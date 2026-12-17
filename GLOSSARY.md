@@ -113,7 +113,7 @@ _Avoid_: 窗口第X世、相对世次、层级
 _Avoid_: 别名（指整类名称时）、`person_alias`
 
 **人物关系（PersonRelation）**:
-同一谱系图内两位人物之间的关系边，底层 `kind` 收口为 7 类（血缘/拟制亲子 5 类：`biological_parent`、`adoptive_parent`、`ritual_heir`、`step_parent`、`foster_parent`，及配偶/伴侣 2 类：`spouse`、`partner`）；禁止自环与跨谱系连边，配偶关系在存储上强制规范序。父母/儿女展示与维护的 13 项传统谱系关系词（`生子`、`出嗣`、`承嗣`、`出祧`、`兼祧`、`抚子`、`养子`、`继子`、`赘子`、`义子`、`抱子`、`奉祀`、`无`）存储于 `toRoleLabel` 并同步联动 `kind`。
+同一谱系图内两位人物之间的关系边，底层 `kind` 收口为 7 类（血缘/拟制亲子 5 类：`biological_parent`、`adoptive_parent`、`ritual_heir`、`step_parent`、`foster_parent`，及配偶/伴侣 2 类：`spouse`、`partner`）；禁止自环与跨谱系连边，配偶关系在存储上强制规范序。13 项传统谱系亲子关系词（`生子`、`出嗣`、`承嗣`、`出祧`、`兼祧`、`抚子`、`养子`、`继子`、`赘子`、`义子`、`抱子`、`奉祀`、`无`）存储于 `toRoleLabel` 并同步联动 `kind`，统一收口至人物详情「父母」分组行内维护；「儿女」与「兄妹」分组统一展示按 `sortOrder` 优先、出生年兜底推导的排行（`长子/次子/长女…`），调整儿女排行时同步更新双亲亲子边的 `sortOrder` 并联动谱系画布顺序。
 _Avoid_: 连线、edge、link
 
 **人物事件（PersonEvent）**:

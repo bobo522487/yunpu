@@ -616,6 +616,9 @@ const LineagePage: React.FC = () => {
                 onUpdatePersonAggregate={(id, mutation) =>
                   session.updatePersonAggregate(id, mutation)
                 }
+                onReorderChildren={(personId, childIds) =>
+                  session.reorderPersonChildren(personId, childIds)
+                }
                 onDeletePerson={(id) => void handleDeletePerson(id)}
                 mutationError={session.mutationError}
                 onClearMutationError={session.clearError}

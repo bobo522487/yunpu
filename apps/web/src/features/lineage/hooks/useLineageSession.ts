@@ -80,6 +80,10 @@ export interface UseLineageSessionResult {
     personId: string,
     mutation: PersonAggregateMutation,
   ) => Promise<boolean>;
+  reorderPersonChildren: (
+    personId: string,
+    childIds: string[],
+  ) => Promise<boolean>;
   reparentPerson: (
     childId: string,
     nextParentId: string | null,
@@ -227,6 +231,10 @@ export function useLineageSession({
     updatePersonAggregate: async (personId, mutation) => {
       if (!session) return false;
       return session.updatePersonAggregate(personId, mutation);
+    },
+    reorderPersonChildren: async (personId, childIds) => {
+      if (!session) return false;
+      return session.reorderPersonChildren(personId, childIds);
     },
     reparentPerson: async (childId, nextParentId, roleLabel) => {
       if (!session) return false;

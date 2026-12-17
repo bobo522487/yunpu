@@ -217,6 +217,16 @@ export const deletePersonRequest = (projectId: string, personId: string) =>
     method: 'DELETE',
   });
 
+export const reorderPersonChildrenRequest = (
+  projectId: string,
+  personId: string,
+  childIds: string[],
+) =>
+  apiRequest<{ updatedCount: number }>(
+    `/api/v1/projects/${projectId}/persons/${personId}/children/reorder`,
+    { method: 'POST', body: { childIds } },
+  );
+
 // ---- 项目媒体 ----
 
 export const uploadProjectMediaRequest = (

@@ -250,7 +250,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
 
     const ritualModel = derivePersonFamilyModel(ritualFather, all, '陈', graphIndex);
     expect(ritualModel.children[0]?.personId).toBe('p-heir');
-    expect(ritualModel.children[0]?.relationLabel).toBe('承嗣');
+    expect(ritualModel.children[0]?.relationLabel).toBe('长子');
   });
 
   it('displays native parents and husband naturally for a spouse person', () => {
@@ -342,7 +342,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(model.children.map((c) => c.displayName)).toEqual(['文昭', '王明']);
   });
 
-  it('attaches editableRelation to parents and children, relationId to spouses, and neither to siblings (ADR-0087)', () => {
+  it('attaches editableRelation only to parents, relationId to spouses, and pure rank labels to siblings and children', () => {
     const father = makePerson({ id: 'p-f', surname: '陈', displayName: '陈伯温', sex: 'male' });
     const mother = makePerson({ id: 'p-m', surname: '王', displayName: '王氏', sex: 'female' });
     const focus = makePerson({ id: 'p-me', surname: '陈', displayName: '陈文昭', sex: 'male' });
@@ -378,10 +378,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(model.siblings[0]?.relationLabel).toBe('次子');
     expect(model.spouses[0]?.relationId).toBe('rel-sp');
     expect(model.spouses[0]?.editableRelation).toBeUndefined();
-    expect(model.children[0]?.editableRelation).toMatchObject({
-      relationId: 'rel-me-c',
-      kind: 'biological_parent',
-      toRoleLabel: '生子',
-    });
+    expect(model.children[0]?.editableRelation).toBeUndefined();
+    expect(model.children[0]?.relationLabel).toBe('长子');
   });
 });

@@ -17,6 +17,7 @@ import {
   createRelativeRequest,
   deletePersonRequest,
   fetchLineageGraph,
+  reorderPersonChildrenRequest,
   fetchLineagePersonsPage,
   fetchPersonDetail,
   fetchSubgraph,
@@ -107,6 +108,11 @@ export interface LineageTransportPort extends Partial<PersonMediaTransportPort> 
     payload: CreateRelativeInput,
   ) => Promise<CreateRelativePayload>;
   deletePerson: (projectId: string, personId: string) => Promise<unknown>;
+  reorderPersonChildren?: (
+    projectId: string,
+    personId: string,
+    childIds: string[],
+  ) => Promise<{ updatedCount: number }>;
 }
 
 export const httpLineageTransport: LineageTransportPort = {
@@ -119,6 +125,7 @@ export const httpLineageTransport: LineageTransportPort = {
   updatePersonAggregate: updatePersonAggregateRequest,
   createRelative: createRelativeRequest,
   deletePerson: deletePersonRequest,
+  reorderPersonChildren: reorderPersonChildrenRequest,
   ...httpPersonMediaTransport,
 };
 
@@ -1247,6 +1254,20 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     }, false);
   }
 
+  function reorderPersonChildren(
+    personId: string,
+    childIds: string[],
+  ): Promise<boolean> {
+    if (!snapshot.graph || childIds.length < 2) return Promise.resolve(false);
+    const reorderFn = transport.reorderPersonChildren;
+    if (!reorderFn) return Promise.resolve(false);
+    return runMutation(async () => {
+      await reorderFn(options.projectId, personId, childIds);
+      await loadCanvas();
+      return true;
+    }, false);
+  }
+
   function reparentPerson(
     childId: string,
     nextParentId: string | null,
@@ -1585,6 +1606,7 @@ export function createLineageSession(options: CreateLineageSessionOptions) {
     loadCanvas,
     refresh,
     updatePersonAggregate,
+    reorderPersonChildren,
     reparentPerson,
     addRelative,
     addPersonDirectly,

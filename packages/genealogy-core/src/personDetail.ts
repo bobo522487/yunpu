@@ -788,9 +788,8 @@ export function buildPersonFamilyGroups(
 
   const childEntries: Array<{
     id: string;
-    label: string;
     relationId?: string;
-    kind: CoreParentChildRelationKind;
+    sortOrder?: number;
   }> = [];
   const seenChildIds = new Set<string>();
   for (const edge of topology.childrenByParent.get(personId) || []) {
@@ -800,16 +799,10 @@ export function buildPersonFamilyGroups(
       !seenChildIds.has(edge.childId)
     ) {
       seenChildIds.add(edge.childId);
-      const kind: CoreParentChildRelationKind = isParentChildRelationKind(
-        edge.kind,
-      )
-        ? edge.kind
-        : "biological_parent";
       childEntries.push({
         id: edge.childId,
-        label: findParentChildRoleLabel(personId, edge.childId, edge, relations),
         relationId: edge.relationId,
-        kind,
+        sortOrder: typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
       });
     }
   }
@@ -857,22 +850,36 @@ export function buildPersonFamilyGroups(
   if (siblingIds.size > 0) {
     allSiblingGroupIds.add(personId);
   }
+  function compareChildRankOrder(
+    a: CorePerson,
+    b: CorePerson,
+    aOrder: number | undefined,
+    bOrder: number | undefined,
+  ): number {
+    if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+    if (aOrder !== undefined && bOrder === undefined) return -1;
+    if (aOrder === undefined && bOrder !== undefined) return 1;
+    const aBirth = typeof a.birthYear === "number" ? a.birthYear : null;
+    const bBirth = typeof b.birthYear === "number" ? b.birthYear : null;
+    if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
+      return aBirth - bBirth;
+    }
+    return 0;
+  }
+
   const orderedSiblingGroup = [...allSiblingGroupIds]
     .map((id) => topology.personById.get(id))
     .filter((p): p is CorePerson => Boolean(p))
-    .sort((a, b) => {
-      const aOrder = a.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(a.id);
-      const bOrder = b.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(b.id);
-      if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
-        return aOrder - bOrder;
-      }
-      const aBirth = typeof a.birthYear === "number" ? a.birthYear : null;
-      const bBirth = typeof b.birthYear === "number" ? b.birthYear : null;
-      if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
-        return aBirth - bBirth;
-      }
-      return 0;
-    });
+    .sort((a, b) =>
+      compareChildRankOrder(
+        a,
+        b,
+        a.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(a.id),
+        b.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(b.id),
+      ),
+    );
   const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
   const siblings = orderedSiblingGroup
     .filter((p) => p.id !== personId)
@@ -888,9 +895,24 @@ export function buildPersonFamilyGroups(
     )
     .filter((r): r is CoreFamilyRow => r !== null);
 
-  const children = childEntries
-    .map((e) =>
-      toRow(e.id, e.label, { relationId: e.relationId, kind: e.kind }),
+  const childEntryById = new Map(childEntries.map((e) => [e.id, e]));
+  const orderedChildrenPersons = childEntries
+    .map((e) => topology.personById.get(e.id))
+    .filter((p): p is CorePerson => Boolean(p))
+    .sort((a, b) =>
+      compareChildRankOrder(
+        a,
+        b,
+        childEntryById.get(a.id)?.sortOrder,
+        childEntryById.get(b.id)?.sortOrder,
+      ),
+    );
+  const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
+  const children = orderedChildrenPersons
+    .map((p) =>
+      toRow(p.id, childRankMap.get(p.id) || "", {
+        relationId: childEntryById.get(p.id)?.relationId,
+      }),
     )
     .filter((r): r is CoreFamilyRow => r !== null);
 

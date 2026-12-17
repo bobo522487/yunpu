@@ -783,6 +783,15 @@ export const UpdateRelationSchema = z
   });
 export type UpdateRelationInput = z.infer<typeof UpdateRelationSchema>;
 
+export const ReorderPersonChildrenSchema = z
+  .object({
+    childIds: z.array(z.uuid()).min(2, "至少需要两位儿女才能调整排行"),
+  })
+  .strict();
+export type ReorderPersonChildrenInput = z.infer<
+  typeof ReorderPersonChildrenSchema
+>;
+
 export const PersonAggregateRelationUpdateSchema = z
   .object({
     id: z.uuid(),

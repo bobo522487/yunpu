@@ -7,6 +7,7 @@ import type {
   CreateRelationInput,
   CreateRelativeInput,
   PersonAttributeDto,
+  ReorderPersonChildrenInput,
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
   UpdatePersonEventInput,
@@ -32,6 +33,7 @@ import {
   deletePersonMutation,
   deletePersonNameMutation,
   deleteRelationMutation,
+  reorderPersonChildrenMutation,
   updatePersonAggregateMutation,
   updatePersonEventMutation,
   updatePersonNameMutation,
@@ -182,6 +184,17 @@ export async function getPersonForProject(
     if (!found) throw notFound();
     return found;
   });
+}
+
+export async function reorderPersonChildrenForProject(
+  userId: string,
+  projectId: string,
+  personId: string,
+  input: ReorderPersonChildrenInput,
+): Promise<{ updatedCount: number }> {
+  return withProjectAction(userId, projectId, "write", (tx) =>
+    reorderPersonChildrenMutation(tx, personId, input),
+  );
 }
 
 export async function updatePersonAggregateForProject(

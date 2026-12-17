@@ -1,5 +1,5 @@
 import { Textarea } from '@/components/ui/textarea';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Camera,
   Crosshair,
@@ -29,6 +29,7 @@ import {
 import { usePersonDetailController } from '../hooks/usePersonDetailController';
 import type { LineageFocusedPersonDetail } from '../hooks/useLineageSession';
 import { getGenderBarClass } from '../utils/lineageTheme';
+import { ChildrenRankModal } from './ChildrenRankModal';
 import { PersonAttributeModal } from './PersonAttributeModal';
 import { PersonAvatarPortrait } from './PersonAvatarPortrait';
 import {
@@ -73,6 +74,10 @@ interface PersonDetailPanelProps {
     id: string,
     mutation: PersonAggregateMutation,
   ) => Promise<boolean> | void;
+  onReorderChildren?: (
+    personId: string,
+    childIds: string[],
+  ) => Promise<boolean> | void;
   onDeletePerson: (id: string) => void;
   mutationError?: string | null;
   onClearMutationError?: () => void;
@@ -98,6 +103,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onSelectPerson: _onSelectPerson,
   onFocusPerson,
   onUpdatePersonAggregate,
+  onReorderChildren,
   onDeletePerson,
   mutationError,
   onClearMutationError,
@@ -128,6 +134,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
     onUpdatePersonAggregate,
   });
 
+  const [childrenRankModalOpen, setChildrenRankModalOpen] = useState(false);
+  const relationTitlesByPersonId = useMemo(
+    () => new Map(allPersons.map((p) => [p.id, p.relationTitle])),
+    [allPersons],
+  );
   const [collapsedMap, setCollapsedMap] = useState<
     Partial<Record<SectionKey, boolean>>
   >(loadCollapsedSections);
@@ -497,6 +508,11 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   relations: { update: [{ id: relationId, kind, toRoleLabel }] },
                 })
               }
+              onReorderChildren={
+                onReorderChildren
+                  ? () => setChildrenRankModalOpen(true)
+                  : undefined
+              }
             />
           </PersonSectionCard>
         )}
@@ -670,6 +686,18 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onClose={vitals.closeEdit}
             onSave={(mutation) => onUpdatePersonAggregate(person.id, mutation)}
           />
+
+          {family.model && onReorderChildren && (
+            <ChildrenRankModal
+              open={childrenRankModalOpen}
+              parentName={header.displayName}
+              childrenRows={family.model.children}
+              relationTitlesByPersonId={relationTitlesByPersonId}
+              errorMessage={mutationError}
+              onClose={() => setChildrenRankModalOpen(false)}
+              onSave={(childIds) => onReorderChildren(person.id, childIds)}
+            />
+          )}
 
           <PersonAttributeModal
             context={attributes.modalContext}

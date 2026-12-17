@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { ArrowUpDown, Pencil } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import {
   PARENT_CHILD_RELATION_OPTIONS,
@@ -17,6 +17,7 @@ export interface PersonFamilySectionProps {
     kind: ParentChildRelationKind,
     toRoleLabel: string,
   ) => Promise<boolean> | void;
+  onReorderChildren?: () => void;
 }
 
 interface RelationKindCellProps {
@@ -151,6 +152,7 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
   model,
   readOnly = false,
   onUpdateRelationKind,
+  onReorderChildren,
 }) => {
   const allGroups: FamilyGroupSpec[] = [
     { key: 'parents', title: '父母', rows: model.parents },
@@ -179,8 +181,24 @@ export const PersonFamilySection: React.FC<PersonFamilySectionProps> = ({
           data-testid={`family-group-${group.key}`}
           className="min-w-0"
         >
-          <div className="text-[12px] font-medium text-muted-foreground mb-1.5">
-            {group.title}
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              {group.title}
+            </span>
+            {!readOnly &&
+              group.key === 'children' &&
+              group.rows.length >= 2 &&
+              onReorderChildren && (
+                <button
+                  type="button"
+                  data-testid="family-children-reorder-btn"
+                  onClick={onReorderChildren}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] font-medium text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ArrowUpDown size={11.5} aria-hidden="true" />
+                  <span>调整排行</span>
+                </button>
+              )}
           </div>
           <ul>
             {group.rows.map((row) => {

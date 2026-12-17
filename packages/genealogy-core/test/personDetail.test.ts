@@ -69,7 +69,7 @@ describe("genealogy-core personDetail", () => {
       relationLabel: "离婚",
       relationId: "r3",
     });
-    expect(groups.children[0]?.relationLabel).toBe("抱子");
+    expect(groups.children[0]?.relationLabel).toBe("长子");
 
     // Verify custom formatDate adapter seam
     const customGroups = buildPersonFamilyGroups(
@@ -177,5 +177,32 @@ describe("genealogy-core personDetail", () => {
         { id: "a2", kind: "custom", label: "特长", value: "太极" },
       ],
     });
+  });
+
+  it("orders children and siblings by explicit sortOrder first and falls back to birthYear", () => {
+    const persons = [
+      { id: "p-dad", displayName: "陈父", surname: "陈", sex: "male" as const, isLiving: false },
+      { id: "p-c1", displayName: "陈甲", surname: "陈", sex: "male" as const, isLiving: true },
+      { id: "p-c2", displayName: "陈乙", surname: "陈", sex: "male" as const, isLiving: true },
+      { id: "p-c3", displayName: "陈丙", surname: "陈", sex: "female" as const, isLiving: true },
+    ];
+    const relations = [
+      { id: "r1", fromPersonId: "p-dad", toPersonId: "p-c1", kind: "biological_parent" as const, sortOrder: 1 },
+      { id: "r2", fromPersonId: "p-dad", toPersonId: "p-c2", kind: "biological_parent" as const, sortOrder: 0 },
+      { id: "r3", fromPersonId: "p-dad", toPersonId: "p-c3", kind: "biological_parent" as const, sortOrder: 2 },
+    ];
+    const topology = buildTopology({ persons, relations });
+    const dadGroups = buildPersonFamilyGroups("p-dad", topology, "陈", [], relations);
+    expect(dadGroups.children.map((c) => [c.id, c.relationLabel])).toEqual([
+      ["p-c2", "长子"],
+      ["p-c1", "次子"],
+      ["p-c3", "长女"],
+    ]);
+
+    const c1Groups = buildPersonFamilyGroups("p-c1", topology, "陈", [], relations);
+    expect(c1Groups.siblings.map((c) => [c.id, c.relationLabel])).toEqual([
+      ["p-c2", "长子"],
+      ["p-c3", "长女"],
+    ]);
   });
 });

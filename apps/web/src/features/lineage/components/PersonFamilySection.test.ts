@@ -91,7 +91,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     ]);
   });
 
-  it('renders single-line name+date rows, plain text relations without capsules, 2-char siblings, marriage date on spouses, and hover edit buttons only on parents/children', () => {
+  it('renders single-line name+date rows, plain text relations without capsules, 2-char siblings & children ranks, marriage date on spouses, and hover edit buttons only on parents', () => {
     const father = makePerson({
       id: 'p-father',
       surname: '陈',
@@ -265,10 +265,11 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).toContain('data-testid="family-date-p-wife"');
     expect(html).toContain('data-testid="family-date-p-ex"');
 
-    // 3. Hover/focus edit button only on parents & children; siblings & spouses are readonly plain text
+    // 3. Hover/focus edit button only on parents; siblings, spouses & children are readonly plain text
     expect(html).toContain('data-testid="family-relation-edit-p-father"');
     expect(html).toContain('data-testid="family-relation-edit-p-adopt"');
-    expect(html).toContain('data-testid="family-relation-edit-p-child"');
+    expect(html).not.toContain('data-testid="family-relation-edit-p-child"');
+    expect(html).toContain('data-testid="family-relation-readonly-p-child"');
     expect(html).toContain('data-testid="family-relation-readonly-p-bro"');
     expect(html).toContain('data-testid="family-relation-readonly-p-sis"');
     expect(html).toContain('data-testid="family-relation-readonly-p-wife"');
@@ -279,7 +280,6 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     // 4. Relation labels: 13-option toRoleLabel (with 生子 default), sibling birth-order rank, spouse 结婚/离婚
     expect(html).toContain('>生子<');
     expect(html).toContain('>出嗣<');
-    expect(html).toContain('>抱子<');
     expect(html).toContain('>长子<');
     expect(html).toContain('>长女<');
     expect(html).toContain('>结婚<');
@@ -367,7 +367,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).not.toContain('>离婚<');
     expect(html).toContain('>结婚<');
     expect(html).toContain('>2002<');
-    expect(html).toContain('>无<');
+    expect(html).toContain('>长子<');
     expect(html).not.toContain('family-relation-edit-');
     expect(html).toContain('data-testid="family-relation-readonly-p-c"');
   });
@@ -392,5 +392,40 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(src).not.toMatch(
       /\b(?:bg|text|border)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d+/,
     );
+  });
+
+  it('shows 调整排行 button in children header only in edit mode with >= 2 children and callback', () => {
+    const parent = makePerson({ id: 'p-dad', surname: '陈', displayName: '陈父' });
+    const c1 = makePerson({ id: 'p-c1', surname: '陈', displayName: '陈甲' });
+    const c2 = makePerson({ id: 'p-c2', surname: '陈', displayName: '陈乙' });
+    const graphIndex = buildIndex(
+      [parent, c1, c2],
+      [
+        relation('r-1', parent.id, c1.id, 'biological_parent', 0),
+        relation('r-2', parent.id, c2.id, 'biological_parent', 1),
+      ],
+    );
+    const model = derivePersonFamilyModel(parent, [parent, c1, c2], '陈', graphIndex);
+
+    const editableHtml = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model,
+        readOnly: false,
+        onReorderChildren: () => {},
+      }),
+    );
+    expect(editableHtml).toContain('data-testid="family-children-reorder-btn"');
+    expect(editableHtml).toContain('调整排行');
+    expect(editableHtml).toContain('>长子<');
+    expect(editableHtml).toContain('>次子<');
+
+    const readOnlyHtml = renderToStaticMarkup(
+      React.createElement(PersonFamilySection, {
+        model,
+        readOnly: true,
+        onReorderChildren: () => {},
+      }),
+    );
+    expect(readOnlyHtml).not.toContain('data-testid="family-children-reorder-btn"');
   });
 });

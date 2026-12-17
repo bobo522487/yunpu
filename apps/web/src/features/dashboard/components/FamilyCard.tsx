@@ -100,15 +100,15 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
         </div>
       </button>
 
-      {/* 3 个独立分离的半透明浮动毛玻璃按钮（无暗幕遮罩，不遮原封面） */}
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center justify-center gap-2 opacity-0 translate-y-1.5 transition-[transform,opacity] duration-150 ease-in group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-200 [@media(hover:hover)]:group-hover:ease-out motion-reduce:translate-y-0 motion-reduce:transition-none">
+      {/* 3 个独立分离的浅色半透明毛玻璃按钮（右移避开左侧 8.5% 装订线） */}
+      <div className="pointer-events-none absolute right-2.5 bottom-3 left-[12.5%] z-10 flex items-center justify-center gap-1.5 opacity-0 translate-y-1.5 transition-[transform,opacity] duration-150 ease-in group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-200 [@media(hover:hover)]:group-hover:ease-out motion-reduce:translate-y-0 motion-reduce:transition-none">
         {SHORTCUTS.map(({ label, subPath, icon: Icon }) => (
           <button
             key={subPath}
             type="button"
             onClick={() => onNavigate(project, subPath)}
             aria-label={`进入「${project.name}」${label}`}
-            className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-full border border-white/25 bg-black/32 px-2 text-[11px] font-medium text-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-white/45 hover:bg-black/50 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none"
+            className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md border border-white/75 bg-white/80 px-1.5 text-[11px] font-medium text-neutral-800 shadow-[0_2px_8px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-white hover:bg-white/95 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 motion-reduce:transition-none"
           >
             <Icon className="h-3 w-3 shrink-0" />
             <span>{label}</span>

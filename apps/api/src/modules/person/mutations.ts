@@ -19,6 +19,7 @@ import type {
   CreateRelativeInput,
   GenealogyDateInput,
   PersonSex,
+  ReorderPersonChildrenInput,
   UpdatePersonAggregateInput,
   UpdatePersonEventInput,
   UpdatePersonNameInput,
@@ -40,6 +41,7 @@ import {
   deletePersonAttributeMutation,
   updatePersonAttributeMutation,
 } from "./attributes";
+import { computeChildOrderUpdates } from "./childOrder";
 import {
   hydratePersonsDetails,
   mapEventRow,
@@ -1720,4 +1722,118 @@ export async function ensureSpouseRelationInTx(
     isPrimary: false,
   });
   return true;
+}
+
+const ALL_PARENT_CHILD_RELATION_KINDS = [
+  "biological_parent",
+  "adoptive_parent",
+  "ritual_heir",
+  "step_parent",
+  "foster_parent",
+] as const;
+
+/**
+ * 调整某位父母名下儿女的排行顺序（写入 person_relation.sort_order），
+ * 并按槽位保持算法同步更新共享 >= 2 名儿女的配偶/共同父母名下排序。
+ */
+export async function reorderPersonChildrenMutation(
+  tx: ProjectTx,
+  personId: string,
+  input: ReorderPersonChildrenInput,
+): Promise<{ updatedCount: number }> {
+  const exists = await personExistsInProject(tx, personId);
+  if (!exists) throw notFound();
+
+  const ownEdges = await tx.db
+    .select({
+      id: personRelation.id,
+      fromPersonId: personRelation.fromPersonId,
+      toPersonId: personRelation.toPersonId,
+      sortOrder: personRelation.sortOrder,
+    })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        eq(personRelation.fromPersonId, personId),
+        inArray(personRelation.kind, [...ALL_PARENT_CHILD_RELATION_KINDS]),
+      ),
+    );
+
+  const ownChildIds = new Set(ownEdges.map((e) => e.toPersonId));
+  const invalidIds = input.childIds.filter((id) => !ownChildIds.has(id));
+  if (invalidIds.length > 0) {
+    throw validationError({
+      childIds: ["存在不属于当前人物的儿女 ID，无法调整排行"],
+    });
+  }
+  if (ownChildIds.size < 2) {
+    return { updatedCount: 0 };
+  }
+
+  const coParentRows = await tx.db
+    .select({ fromPersonId: personRelation.fromPersonId })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        inArray(personRelation.toPersonId, [...ownChildIds]),
+        inArray(personRelation.kind, [...ALL_PARENT_CHILD_RELATION_KINDS]),
+      ),
+    );
+
+  const allParentIds = [...new Set([personId, ...coParentRows.map((r) => r.fromPersonId)])];
+
+  const allRelevantEdges = await tx.db
+    .select({
+      id: personRelation.id,
+      fromPersonId: personRelation.fromPersonId,
+      toPersonId: personRelation.toPersonId,
+      sortOrder: personRelation.sortOrder,
+    })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        inArray(personRelation.fromPersonId, allParentIds),
+        inArray(personRelation.kind, [...ALL_PARENT_CHILD_RELATION_KINDS]),
+      ),
+    );
+
+  const allChildIds = [...new Set(allRelevantEdges.map((e) => e.toPersonId))];
+  const childRows = allChildIds.length
+    ? await tx.db
+        .select({ id: person.id, birthYear: person.birthYear })
+        .from(person)
+        .where(
+          and(
+            eq(person.projectId, tx.projectId),
+            inArray(person.id, allChildIds),
+          ),
+        )
+    : [];
+  const birthYearByChildId = new Map<string, number | null>(
+    childRows.map((r) => [r.id, r.birthYear]),
+  );
+
+  const updates = computeChildOrderUpdates(
+    personId,
+    input.childIds,
+    allRelevantEdges,
+    birthYearByChildId,
+  );
+
+  for (const update of updates) {
+    await tx.db
+      .update(personRelation)
+      .set({ sortOrder: update.sortOrder, updatedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(personRelation.projectId, tx.projectId),
+          eq(personRelation.id, update.relationId),
+        ),
+      );
+  }
+
+  return { updatedCount: updates.length };
 }

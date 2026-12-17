@@ -17,6 +17,7 @@ import {
   getPersonForProject,
   listPersonsForProject,
   querySubgraphForProject,
+  reorderPersonChildrenForProject,
   updatePersonAggregateForProject,
   updatePersonAttributeForProject,
   updatePersonEventForProject,
@@ -67,6 +68,20 @@ route(
       params.personId,
     );
     return c.json({ ok: true, data: { person } });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/persons/:personId/children/reorder",
+  async (c, { user, params, body }) => {
+    const data = await reorderPersonChildrenForProject(
+      user.id,
+      params.projectId,
+      params.personId,
+      body,
+    );
+    return c.json({ ok: true, data });
   },
 );
 

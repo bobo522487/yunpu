@@ -6,6 +6,7 @@ import {
   formatPageNumberLabel,
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
+import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
 import {
   resolveBookLayoutOptions,
@@ -25,9 +26,19 @@ export interface CompiledPageRendererProps {
   book: BookRecord;
   layout: BookLayoutConfig;
   resolvedHall?: string;
+  /** 版心（谱眉）所在书口侧：left=最左，right=最右；未传时按开本方向默认。 */
+  banxinSide?: BanxinSide;
   highlightedField?: string | null;
   qrImageDataUrl?: string;
   onJumpToPage?: (pageNo: number) => void;
+}
+
+function calcVerticalFontSize(text: string, basePx: number, maxPx: number, maxSpanPx: number): number {
+  const len = Array.from(text.trim()).length;
+  if (len <= 0) return basePx;
+  // 按字数与字距(约 1.18 倍字号)估算单竖行所需高度，自动微缩避免折行或裁切
+  const fitted = Math.floor(maxSpanPx / (len * 1.18));
+  return Math.max(8, Math.min(maxPx, Math.min(basePx, fitted)));
 }
 
 export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
@@ -35,6 +46,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   book,
   layout,
   resolvedHall,
+  banxinSide,
   highlightedField,
   qrImageDataUrl,
   onJumpToPage,
@@ -46,9 +58,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     (layout.bindingStyle === 'thread' && resolved.headerStyle !== 'style_3');
   const isWhiteFishtail = resolved.headerStyle === 'style_2';
 
-  const resolvedBookTitle = book.headerName || book.bookName;
+  const resolvedBookTitle = (page.headerTitle || book.headerName || book.bookName || '').trim();
   const resolvedVolume = (book.volumeNo ?? '').trim();
-  const hallName = resolvedHall ?? book.hallName ?? '';
+  const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
+  const effectiveBanxinSide: BanxinSide =
+    banxinSide ?? (resolved.openDirection === 'left' ? 'right' : 'left');
 
   const banxinText = formatBanxinText({
     bookName: resolvedBookTitle,
@@ -95,16 +109,25 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   );
 
   if (useBanxinHeader) {
+    const railOnLeft = effectiveBanxinSide === 'left';
     const fishtailWrapClass = isWhiteFishtail
-      ? 'border-y border-[#111827] dark:border-foreground/60 bg-white dark:bg-card px-1 py-3'
-      : 'bg-[#111827] dark:bg-foreground px-1 py-3';
+      ? 'border-y border-[#111827] dark:border-foreground/60 bg-white dark:bg-card px-1 py-2.5'
+      : 'bg-[#111827] dark:bg-foreground px-1 py-2.5';
+    const railTitle = (page.title || page.eyebrowTitle || '').trim();
+    const bookTitleFontPx = calcVerticalFontSize(resolvedBookTitle, 14, 14, 112);
+    const volumeFontPx = calcVerticalFontSize(resolvedVolume, 12, 12, 84);
+    const railTitleFontPx = calcVerticalFontSize(railTitle, 12, 12, 230);
+    const pageCodeFontPx = calcVerticalFontSize(pageCode, 11, 11, 72);
+    const hallFontPx = calcVerticalFontSize(hallName, 14, 14, 88);
+
     return (
       <div
-        className={`flex-1 flex bg-[#fdfbf7] text-[#1c1917] ${
-          resolved.openDirection === 'left' ? 'flex-row-reverse' : 'flex-row'
+        data-banxin-side={effectiveBanxinSide}
+        className={`h-full min-h-0 flex-1 flex overflow-hidden bg-[#fdfbf7] text-[#1c1917] ${
+          railOnLeft ? 'flex-row' : 'flex-row-reverse'
         } ${
           layout.borderStyle === 'double'
-            ? 'border-y-[4px] border-r-[4px] border-l border-double border-[#111827] dark:border-foreground/70'
+            ? 'border-[4px] border-double border-[#111827] dark:border-foreground/70'
             : layout.borderStyle === 'single'
               ? 'border border-[#111827] dark:border-foreground/70'
               : ''
@@ -113,23 +136,24 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         <aside
           aria-label="古籍版心"
           title={banxinText}
-          className={`w-11 ${
-            resolved.openDirection === 'left' ? 'border-l' : 'border-r'
-          } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0`}
+          className={`w-11 shrink-0 overflow-hidden ${
+            railOnLeft ? 'border-r' : 'border-l'
+          } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
         >
-          <div className={`${fishtailWrapClass} min-h-[140px] flex items-center justify-center`}>
+          <div className={`${fishtailWrapClass} h-[142px] shrink-0 flex items-center justify-center`}>
             <div
-              className="w-full h-full min-h-[105px] bg-white dark:bg-card flex items-center justify-center py-2"
+              className="w-full h-full bg-white dark:bg-card flex items-center justify-center py-2 overflow-hidden"
               style={{
                 clipPath:
                   'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
               }}
             >
               <span
-                className="text-[14px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
+                  fontSize: `${bookTitleFontPx}px`,
                 }}
               >
                 {layout.showHeaderName ? resolvedBookTitle : ''}
@@ -137,54 +161,60 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col items-center justify-between py-3 px-1">
-            <div className="flex flex-col items-center gap-2">
-              <span
-                className="text-[13px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
-                style={{
-                  writingMode: 'vertical-rl',
-                  textOrientation: 'upright',
-                }}
-              >
-                {layout.showHeaderName ? resolvedVolume : ''}
-              </span>
-              {(page.title || page.eyebrowTitle) && (
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-between py-2.5 px-1 overflow-hidden">
+            <div className="flex flex-col items-center gap-2 min-h-0 overflow-hidden">
+              {layout.showHeaderName && resolvedVolume && (
                 <span
-                  className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[140px] overflow-hidden"
+                  className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
+                    fontSize: `${volumeFontPx}px`,
+                  }}
+                >
+                  {resolvedVolume}
+                </span>
+              )}
+              {railTitle && (
+                <span
+                  className="font-medium tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${railTitleFontPx}px`,
                     fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
                   }}
                 >
-                  {page.title || page.eyebrowTitle}
+                  {railTitle}
                 </span>
               )}
             </div>
             <span
-              className="text-[11px] tracking-[0.15em] text-[#111827] dark:text-foreground"
+              className="tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0 pt-2"
               style={{
                 writingMode: 'vertical-rl',
                 textOrientation: 'upright',
+                fontSize: `${pageCodeFontPx}px`,
               }}
             >
               {pageCode}
             </span>
           </div>
 
-          <div className={`${fishtailWrapClass} min-h-[110px] flex items-center justify-center`}>
+          <div className={`${fishtailWrapClass} h-[112px] shrink-0 flex items-center justify-center`}>
             <div
-              className="w-full h-full min-h-[82px] bg-white dark:bg-card flex items-center justify-center py-2"
+              className="w-full h-full bg-white dark:bg-card flex items-center justify-center py-2 overflow-hidden"
               style={{
                 clipPath:
                   'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
               }}
             >
               <span
-                className="text-[14px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
+                  fontSize: `${hallFontPx}px`,
                 }}
               >
                 {layout.showHallName ? hallName : ''}
@@ -193,14 +223,14 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           </div>
         </aside>
 
-        <div className="flex-1 p-5 min-w-0 overflow-hidden">{body}</div>
+        <div className="flex-1 min-h-0 p-5 min-w-0 overflow-hidden">{body}</div>
       </div>
     );
   }
 
   return (
     <div
-      className={`flex-1 flex flex-col p-5 bg-[#fdfbf7] text-[#1c1917] ${
+      className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-[#fdfbf7] text-[#1c1917] ${
         layout.borderStyle === 'double'
           ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
           : layout.borderStyle === 'single'

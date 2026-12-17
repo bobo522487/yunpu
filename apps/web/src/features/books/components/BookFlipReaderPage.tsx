@@ -26,6 +26,7 @@ import {
   extractFlipReaderToc,
   findSpreadIndexForPage,
   resolveDirectionStep,
+  resolvePageBanxinSide,
   resolveSpreadVisualSlots,
   type BookOpenDirection,
 } from '../domain/bookFlipReaderModel';
@@ -336,13 +337,17 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
           }}
-          className="flex flex-col"
+          className="h-full min-h-0 flex flex-col overflow-hidden"
         >
           <CompiledPageRenderer
             page={page}
             book={book}
             layout={layout}
             resolvedHall={resolvedHall}
+            banxinSide={
+              shadowSide ??
+              resolvePageBanxinSide(pageIndex, pages.length, openDirection)
+            }
             onJumpToPage={(pageNo) => {
               const targetIdx = pages.findIndex((item) => item.pageNo === pageNo);
               if (targetIdx >= 0) jumpToPageIndex(targetIdx);

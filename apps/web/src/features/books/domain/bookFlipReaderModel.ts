@@ -2,6 +2,8 @@ import type { CompiledPage } from '../types';
 
 export type BookOpenDirection = 'left' | 'right';
 
+export type BanxinSide = 'left' | 'right';
+
 export interface FlipSpread {
   /**
    * 该页签包含的逻辑页索引（1 页或 2 页），按阅读顺序排列；
@@ -193,4 +195,27 @@ export function extractFlipReaderToc(pages: CompiledPage[]): FlipTocItem[] {
   }
 
   return items;
+}
+
+/**
+ * 解析某页在物理对开跨页中版心（谱眉）应位于书页的最左侧还是最右侧：
+ * - 左页版心置于最左侧（书口在外侧）；
+ * - 右页版心置于最右侧（书口在外侧）；
+ * - 单页模式或页数不足 3 页时，按开本方向回退到默认外侧。
+ */
+export function resolvePageBanxinSide(
+  pageIndex: number,
+  totalPages: number,
+  openDirection: BookOpenDirection,
+): BanxinSide {
+  if (totalPages > 2 && pageIndex >= 0) {
+    const spreads = buildFlipSpreads(totalPages, true);
+    const spread = spreads.find((s) => s.indices.includes(pageIndex));
+    if (spread && spread.indices.length === 2) {
+      const slots = resolveSpreadVisualSlots(spread, openDirection);
+      if (slots.leftIndex === pageIndex) return 'left';
+      if (slots.rightIndex === pageIndex) return 'right';
+    }
+  }
+  return openDirection === 'left' ? 'right' : 'left';
 }

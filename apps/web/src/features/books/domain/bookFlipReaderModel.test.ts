@@ -6,6 +6,7 @@ import {
   extractFlipReaderToc,
   findSpreadIndexForPage,
   resolveDirectionStep,
+  resolvePageBanxinSide,
   resolveSpreadVisualSlots,
 } from './bookFlipReaderModel';
 
@@ -124,5 +125,18 @@ describe('bookFlipReaderModel', () => {
       ['世系表', 5],
       ['封底', 6],
     ]);
+  });
+
+  it('mirrors banxin side onto outer fore-edges for facing spreads', () => {
+    // 7-page book: [0] | [null, 1] | [2, 3] | [4, 5] | [6]
+    // 右开：索引 3 在左页(最左)、索引 4 在右页(最右)、索引 5 在左页(最左)
+    expect(resolvePageBanxinSide(3, 7, 'right')).toBe('left');
+    expect(resolvePageBanxinSide(4, 7, 'right')).toBe('right');
+    expect(resolvePageBanxinSide(5, 7, 'right')).toBe('left');
+
+    // 左开：索引 3 在右页(最右)、索引 4 在左页(最左)、索引 5 在右页(最右)
+    expect(resolvePageBanxinSide(3, 7, 'left')).toBe('right');
+    expect(resolvePageBanxinSide(4, 7, 'left')).toBe('left');
+    expect(resolvePageBanxinSide(5, 7, 'left')).toBe('right');
   });
 });

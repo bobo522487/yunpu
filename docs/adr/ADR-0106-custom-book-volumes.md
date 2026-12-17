@@ -1,6 +1,6 @@
 # ADR-0106: 谱书自定义分卷目录与一键模板
 
-- **状态**: 已采纳
+- **状态**: 已被 ADR-0108 替代
 - **日期**: 2026-12-17
 - **相关**: `packages/shared/src/schemas.ts`, `packages/shared/src/bookDefaults.ts`, `apps/web/src/features/books/domain/bookCatalog.ts`, `apps/web/src/features/books/bookCompiler.ts`, `apps/web/src/features/books/components/BookCatalogWorkbench.tsx`, `apps/web/src/features/books/components/CatalogSection.tsx`, `apps/web/src/features/books/components/CatalogVolumeBar.tsx`, `GLOSSARY.md`
 

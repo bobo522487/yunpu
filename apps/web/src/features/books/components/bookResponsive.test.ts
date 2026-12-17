@@ -62,6 +62,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'BookEditionsStep.tsx',
       'BookRightPanel.tsx',
       'BookMetaModal.tsx',
+      'AddArticleModal.tsx',
+      'AddLineageModal.tsx',
       'BookReaderModal.tsx',
       'BookViewerReader.tsx',
     ];

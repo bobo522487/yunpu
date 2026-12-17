@@ -1,8 +1,4 @@
-import {
-  BOOK_VOLUME_PRESETS,
-  createPresetVolumes,
-  type BookVolumePresetId,
-} from '@yunpu/shared';
+import { CANONICAL_BOOK_SECTIONS } from '@yunpu/shared';
 import { createEntityId } from '../../../lib/id';
 import type {
   BookRecord,
@@ -17,14 +13,14 @@ import type {
   SystemBookNodeKind,
 } from '../types';
 
-export { BOOK_VOLUME_PRESETS, createPresetVolumes };
-export type { BookVolumePresetId };
+export { CANONICAL_BOOK_SECTIONS };
 
 export type BookCatalogSections = BookRecord['sections'];
 
 export const ACTIVE_CATALOG_SECTION_CODES: readonly CatalogSectionCode[] = [
   'preface',
   'body',
+  'lineage',
   'appendix',
 ] as const;
 
@@ -34,18 +30,18 @@ export const SECTION_META: Record<
 > = {
   preface: {
     title: '卷首',
-    tips: '',
+    tips: '显示在目录之前的内容',
   },
   body: {
     title: '正文',
-    tips: '',
+    tips: '建议放源流、字辈、碑文等',
   },
   lineage: {
-    title: '正文',
-    tips: '',
+    title: '谱系',
+    tips: '族丁检索表、吊线图、谱系表',
   },
   appendix: {
-    title: '卷末',
+    title: '附录',
     tips: '',
   },
 };
@@ -70,17 +66,25 @@ export function isPlaceholderArticleNode(node: CatalogNode): boolean {
   return node.nodeType === 'article' && !node.sourceArticleId.trim();
 }
 
+function isCanonicalSectionCode(value: string): value is CatalogSectionCode {
+  return (
+    value === 'preface' ||
+    value === 'body' ||
+    value === 'lineage' ||
+    value === 'appendix'
+  );
+}
+
 function resolveTargetVolumeId(
   volumes: CatalogVolume[],
   volumeId?: string,
   sectionCode?: CatalogSectionCode,
-): string {
-  const raw = volumeId ?? (sectionCode === 'lineage' ? 'body' : sectionCode);
-  if (raw) {
-    const normalizedId = raw === 'lineage' ? 'body' : raw;
-    if (volumes.some((v) => v.id === normalizedId)) return normalizedId;
+): CatalogSectionCode {
+  const raw = volumeId ?? sectionCode;
+  if (raw && isCanonicalSectionCode(raw) && volumes.some((v) => v.id === raw)) {
+    return raw;
   }
-  return volumes[0]?.id ?? 'preface';
+  return 'body';
 }
 
 function stripRemovedSystemNodes(items: CatalogNode[]): CatalogNode[] {
@@ -111,31 +115,53 @@ function stripRemovedSystemNodes(items: CatalogNode[]): CatalogNode[] {
   return changed ? out : items;
 }
 
+function nodeContainsLineage(node: CatalogNode): boolean {
+  if (node.nodeType === 'lineage') return true;
+  if (node.nodeType === 'chapter') {
+    return node.children.some((child) => child.nodeType === 'lineage');
+  }
+  return false;
+}
+
 function syncLegacyMirror(
   sections: BookCatalogSections,
   volumes: CatalogVolume[],
 ): BookCatalogSections {
   const prefaceVol = volumes.find((v) => v.id === 'preface');
   const bodyVol = volumes.find((v) => v.id === 'body');
+  const lineageVol = volumes.find((v) => v.id === 'lineage');
   const appendixVol = volumes.find((v) => v.id === 'appendix');
   return {
     ...sections,
     preface: {
       ...sections.preface,
+      code: 'preface',
+      label: SECTION_META.preface.title,
+      hint: SECTION_META.preface.tips,
       collapsed: prefaceVol?.collapsed ?? false,
       items: prefaceVol?.items ?? [],
     },
     body: {
       ...sections.body,
+      code: 'body',
+      label: SECTION_META.body.title,
+      hint: SECTION_META.body.tips,
       collapsed: bodyVol?.collapsed ?? false,
       items: bodyVol?.items ?? [],
     },
     lineage: {
       ...sections.lineage,
-      items: [],
+      code: 'lineage',
+      label: SECTION_META.lineage.title,
+      hint: SECTION_META.lineage.tips,
+      collapsed: lineageVol?.collapsed ?? false,
+      items: lineageVol?.items ?? [],
     },
     appendix: {
       ...sections.appendix,
+      code: 'appendix',
+      label: SECTION_META.appendix.title,
+      hint: SECTION_META.appendix.tips,
       collapsed: appendixVol?.collapsed ?? false,
       items: appendixVol?.items ?? [],
     },
@@ -144,86 +170,174 @@ function syncLegacyMirror(
 }
 
 /**
- * 唯一真相源（ADR-0106）：
- * - 若 `sections.volumes` 存在且非空，以其有序分卷列表为唯一权威，仅清理已下线的系统节点；
- * - 若为历史四段结构（无 `volumes`），无损迁移为三卷可编辑结构（`preface / body / appendix`），
- *   并将残留的 `lineage.items` 归并入 `body`。
+ * 唯一真相源（ADR-0108）：
+ * 固定为「卷首 / 正文 / 谱系 / 附录」四段结构；
+ * 兼容历史自定义分卷（ADR-0106）与旧四段槽位数据，无损归一化至四段。
  */
 export function normalizeBookCatalogSections(
   sections: BookCatalogSections,
 ): BookCatalogSections {
-  const legacyLineageItems = sections.lineage?.items ?? [];
-  if (sections.volumes && sections.volumes.length > 0) {
-    const volumesHaveAnyItems = sections.volumes.some(
-      (vol) => vol.items.length > 0,
-    );
+  const rawVolumes = sections.volumes;
+  const legacyPreface = sections.preface?.items ?? [];
+  const legacyBody = sections.body?.items ?? [];
+  const legacyLineage = sections.lineage?.items ?? [];
+  const legacyAppendix = sections.appendix?.items ?? [];
+
+  if (rawVolumes && rawVolumes.length > 0) {
+    const isAlreadyCanonical =
+      rawVolumes.length === ACTIVE_CATALOG_SECTION_CODES.length &&
+      ACTIVE_CATALOG_SECTION_CODES.every(
+        (code, idx) =>
+          rawVolumes[idx].id === code &&
+          rawVolumes[idx].title === SECTION_META[code].title,
+      );
+
+    const volumesHaveAnyItems = rawVolumes.some((vol) => vol.items.length > 0);
     const legacySlotsHaveItems =
-      sections.preface.items.length > 0 ||
-      sections.body.items.length > 0 ||
-      sections.appendix.items.length > 0 ||
-      legacyLineageItems.length > 0;
+      legacyPreface.length > 0 ||
+      legacyBody.length > 0 ||
+      legacyLineage.length > 0 ||
+      legacyAppendix.length > 0;
 
     if (!volumesHaveAnyItems && legacySlotsHaveItems) {
-      // 兼容直接向旧槽位写入条目的调用方/测试
-      const prefaceItems = stripRemovedSystemNodes(sections.preface.items);
-      const bodyItems = stripRemovedSystemNodes(
-        legacyLineageItems.length > 0
-          ? [...sections.body.items, ...legacyLineageItems]
-          : sections.body.items,
-      );
-      const appendixItems = stripRemovedSystemNodes(sections.appendix.items);
-      const hydrated = sections.volumes.map((vol) => {
-        if (vol.id === 'preface') return { ...vol, items: prefaceItems };
-        if (vol.id === 'body') return { ...vol, items: bodyItems };
-        if (vol.id === 'appendix') return { ...vol, items: appendixItems };
-        return vol;
-      });
+      const hydrated: CatalogVolume[] = [
+        {
+          id: 'preface',
+          title: SECTION_META.preface.title,
+          collapsed: Boolean(sections.preface?.collapsed),
+          items: stripRemovedSystemNodes(legacyPreface),
+        },
+        {
+          id: 'body',
+          title: SECTION_META.body.title,
+          collapsed: Boolean(sections.body?.collapsed),
+          items: stripRemovedSystemNodes(legacyBody),
+        },
+        {
+          id: 'lineage',
+          title: SECTION_META.lineage.title,
+          collapsed: Boolean(sections.lineage?.collapsed),
+          items: stripRemovedSystemNodes(legacyLineage),
+        },
+        {
+          id: 'appendix',
+          title: SECTION_META.appendix.title,
+          collapsed: Boolean(sections.appendix?.collapsed),
+          items: stripRemovedSystemNodes(legacyAppendix),
+        },
+      ];
       return syncLegacyMirror(sections, hydrated);
     }
 
-    let changed = legacyLineageItems.length > 0;
-    const nextVolumes = sections.volumes.map((vol) => {
-      const base =
-        legacyLineageItems.length > 0 && vol.id === 'body'
-          ? [...vol.items, ...legacyLineageItems]
-          : vol.items;
-      const cleaned = stripRemovedSystemNodes(base);
-      if (cleaned !== vol.items) {
-        changed = true;
-        return { ...vol, items: cleaned };
-      }
-      return vol;
-    });
-    if (!changed) return sections;
-    return syncLegacyMirror(sections, nextVolumes);
-  }
+    if (isAlreadyCanonical) {
+      let changed = false;
+      const cleanedVolumes = rawVolumes.map((vol) => {
+        const cleaned = stripRemovedSystemNodes(vol.items);
+        if (cleaned !== vol.items) {
+          changed = true;
+          return { ...vol, items: cleaned };
+        }
+        return vol;
+      });
+      if (!changed) return sections;
+      return syncLegacyMirror(sections, cleanedVolumes);
+    }
 
-  const prefaceItems = stripRemovedSystemNodes(sections.preface.items);
-  const bodyBase =
-    legacyLineageItems.length > 0
-      ? [...sections.body.items, ...legacyLineageItems]
-      : sections.body.items;
-  const bodyItems = stripRemovedSystemNodes(bodyBase);
-  const appendixItems = stripRemovedSystemNodes(sections.appendix.items);
+    // 迁移历史自定义分卷（如三卷本 / 八卷本 / 自定义卷）至固定四段
+    const prefaceItems: CatalogNode[] = [];
+    const bodyItems: CatalogNode[] = [];
+    const lineageItems: CatalogNode[] = [];
+    const appendixItems: CatalogNode[] = [];
+    const seenIds = new Set<string>();
+
+    const pushUnique = (target: CatalogNode[], items: CatalogNode[]) => {
+      for (const item of items) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        target.push(item);
+      }
+    };
+
+    for (const vol of rawVolumes) {
+      const cleaned = stripRemovedSystemNodes(vol.items);
+      if (vol.id === 'preface') {
+        pushUnique(prefaceItems, cleaned);
+      } else if (vol.id === 'appendix') {
+        pushUnique(appendixItems, cleaned);
+      } else if (vol.id === 'lineage') {
+        pushUnique(lineageItems, cleaned);
+      } else {
+        for (const item of cleaned) {
+          if (nodeContainsLineage(item)) {
+            pushUnique(lineageItems, [item]);
+          } else {
+            pushUnique(bodyItems, [item]);
+          }
+        }
+      }
+    }
+
+    if (legacyLineage.length > 0) {
+      pushUnique(lineageItems, stripRemovedSystemNodes(legacyLineage));
+    }
+
+    const collapsedById = new Map(
+      rawVolumes.map((vol) => [vol.id, Boolean(vol.collapsed)]),
+    );
+
+    const normalizedVolumes: CatalogVolume[] = [
+      {
+        id: 'preface',
+        title: SECTION_META.preface.title,
+        collapsed: collapsedById.get('preface') ?? false,
+        items: prefaceItems,
+      },
+      {
+        id: 'body',
+        title: SECTION_META.body.title,
+        collapsed: collapsedById.get('body') ?? false,
+        items: bodyItems,
+      },
+      {
+        id: 'lineage',
+        title: SECTION_META.lineage.title,
+        collapsed: collapsedById.get('lineage') ?? false,
+        items: lineageItems,
+      },
+      {
+        id: 'appendix',
+        title: SECTION_META.appendix.title,
+        collapsed: collapsedById.get('appendix') ?? false,
+        items: appendixItems,
+      },
+    ];
+    return syncLegacyMirror(sections, normalizedVolumes);
+  }
 
   const migratedVolumes: CatalogVolume[] = [
     {
       id: 'preface',
-      title: sections.preface.label?.trim() || '卷首',
-      collapsed: Boolean(sections.preface.collapsed),
-      items: prefaceItems,
+      title: SECTION_META.preface.title,
+      collapsed: Boolean(sections.preface?.collapsed),
+      items: stripRemovedSystemNodes(legacyPreface),
     },
     {
       id: 'body',
-      title: sections.body.label?.trim() || '正文',
-      collapsed: Boolean(sections.body.collapsed),
-      items: bodyItems,
+      title: SECTION_META.body.title,
+      collapsed: Boolean(sections.body?.collapsed),
+      items: stripRemovedSystemNodes(legacyBody),
+    },
+    {
+      id: 'lineage',
+      title: SECTION_META.lineage.title,
+      collapsed: Boolean(sections.lineage?.collapsed),
+      items: stripRemovedSystemNodes(legacyLineage),
     },
     {
       id: 'appendix',
-      title: sections.appendix.label?.trim() || '卷末',
-      collapsed: Boolean(sections.appendix.collapsed),
-      items: appendixItems,
+      title: SECTION_META.appendix.title,
+      collapsed: Boolean(sections.appendix?.collapsed),
+      items: stripRemovedSystemNodes(legacyAppendix),
     },
   ];
 
@@ -241,8 +355,7 @@ export function findCatalogVolume(
   volumeId: string,
 ): CatalogVolume | undefined {
   const volumes = getCatalogVolumes(sections);
-  const targetId = volumeId === 'lineage' ? 'body' : volumeId;
-  return volumes.find((v) => v.id === targetId);
+  return volumes.find((v) => v.id === volumeId);
 }
 
 export function getVolumeItems(
@@ -307,10 +420,9 @@ export function iterCatalogLeaves(
 ): void {
   const volumes = getCatalogVolumes(sections);
   for (const vol of volumes) {
-    const sectionCode: CatalogSectionCode =
-      vol.id === 'preface' || vol.id === 'body' || vol.id === 'appendix'
-        ? vol.id
-        : 'body';
+    const sectionCode: CatalogSectionCode = isCanonicalSectionCode(vol.id)
+      ? vol.id
+      : 'body';
     for (const entry of flattenCatalogLeaves(vol.items)) {
       visit(entry.leaf, {
         volumeId: vol.id,
@@ -424,12 +536,7 @@ function moveInArray<T extends { id: string }>(
 }
 
 export type BookCatalogCommand =
-  | { type: 'add_volume'; title?: string; afterVolumeId?: string }
-  | { type: 'rename_volume'; volumeId: string; title: string }
-  | { type: 'remove_volume'; volumeId: string }
-  | { type: 'reorder_volume'; volumeId: string; direction: 'up' | 'down' }
   | { type: 'toggle_volume_collapsed'; volumeId: string }
-  | { type: 'apply_volume_preset'; presetId: BookVolumePresetId }
   | { type: 'toggle_section_collapsed'; sectionCode: CatalogSectionCode }
   | {
       type: 'toggle_chapter_collapsed';
@@ -516,7 +623,6 @@ export interface BookCatalogCommandResult {
   sections: BookCatalogSections;
   blockedReason?: string;
   changed: boolean;
-  createdVolumeId?: string;
 }
 
 export function applyBookCatalogCommand(
@@ -527,70 +633,6 @@ export function applyBookCatalogCommand(
   const volumes = sections.volumes ?? [];
 
   switch (command.type) {
-    case 'add_volume': {
-      const title = command.title?.trim() || `新卷 ${volumes.length + 1}`;
-      const newVolume: CatalogVolume = {
-        id: createEntityId('vol'),
-        title,
-        collapsed: false,
-        items: [],
-      };
-      const nextVolumes = [...volumes];
-      if (command.afterVolumeId) {
-        const idx = nextVolumes.findIndex((v) => v.id === command.afterVolumeId);
-        if (idx >= 0) {
-          nextVolumes.splice(idx + 1, 0, newVolume);
-        } else {
-          nextVolumes.push(newVolume);
-        }
-      } else {
-        nextVolumes.push(newVolume);
-      }
-      return {
-        sections: syncLegacyMirror(sections, nextVolumes),
-        changed: true,
-        createdVolumeId: newVolume.id,
-      };
-    }
-
-    case 'rename_volume': {
-      const trimmed = command.title.trim();
-      if (!trimmed) return { sections, changed: false };
-      return {
-        sections: mapVolumes(sections, (vol) =>
-          vol.id === command.volumeId ? { ...vol, title: trimmed } : vol,
-        ),
-        changed: true,
-      };
-    }
-
-    case 'remove_volume': {
-      if (volumes.length <= 1) {
-        return {
-          sections,
-          blockedReason: '至少保留一卷',
-          changed: false,
-        };
-      }
-      const nextVolumes = volumes.filter((v) => v.id !== command.volumeId);
-      if (nextVolumes.length === volumes.length) {
-        return { sections, changed: false };
-      }
-      return {
-        sections: syncLegacyMirror(sections, nextVolumes),
-        changed: true,
-      };
-    }
-
-    case 'reorder_volume': {
-      const nextVolumes = moveInArray(volumes, command.volumeId, command.direction);
-      if (nextVolumes === volumes) return { sections, changed: false };
-      return {
-        sections: syncLegacyMirror(sections, nextVolumes),
-        changed: true,
-      };
-    }
-
     case 'toggle_volume_collapsed': {
       return {
         sections: mapVolumes(sections, (vol) =>
@@ -598,14 +640,6 @@ export function applyBookCatalogCommand(
             ? { ...vol, collapsed: !vol.collapsed }
             : vol,
         ),
-        changed: true,
-      };
-    }
-
-    case 'apply_volume_preset': {
-      const presetVolumes = createPresetVolumes(command.presetId);
-      return {
-        sections: syncLegacyMirror(sections, presetVolumes),
         changed: true,
       };
     }
@@ -658,7 +692,7 @@ export function applyBookCatalogCommand(
         nodeType: 'chapter',
         title: command.title.trim() || '新建章节',
         collapsed: false,
-        inToc: true,
+        inToc: targetId !== 'preface',
         children: [],
       };
       return {
@@ -733,12 +767,14 @@ export function applyBookCatalogCommand(
         command.volumeId,
         command.sectionCode,
       );
+      const defaultInToc = targetId !== 'preface';
       const newNodes: CatalogLeafNode[] = command.articles.map((a) => ({
         id: createEntityId('cat-art'),
         nodeType: 'article',
         sourceArticleId: a.sourceArticleId,
         sourceTitle: a.sourceTitle,
         displayTitle: a.sourceTitle,
+        inToc: defaultInToc,
       }));
       return {
         sections: appendNodesToVolume(
@@ -757,18 +793,20 @@ export function applyBookCatalogCommand(
         command.volumeId,
         command.sectionCode,
       );
+      const defaultInToc = targetId !== 'preface';
       const chapter: CatalogChapterNode = {
         id: createEntityId('cat-ch'),
         nodeType: 'chapter',
-        title: command.folderName.trim() || '新建编章',
+        title: command.folderName.trim() || '新建章节',
         collapsed: false,
-        inToc: true,
+        inToc: defaultInToc,
         children: command.articles.map((a) => ({
           id: createEntityId('cat-art'),
           nodeType: 'article',
           sourceArticleId: a.sourceArticleId,
           sourceTitle: a.sourceTitle,
           displayTitle: a.sourceTitle,
+          inToc: defaultInToc,
         })),
       };
       return {
@@ -817,7 +855,7 @@ export function applyBookCatalogCommand(
       const targetId = resolveTargetVolumeId(
         volumes,
         command.volumeId,
-        command.sectionCode,
+        command.sectionCode ?? 'lineage',
       );
       const newNode: CatalogLineageNode = {
         ...command.payload,
@@ -1037,12 +1075,12 @@ export function resolveCatalogDropCommand(
   if (active.id === over.id) return null;
   const targetVolumeId =
     over.volumeId ??
-    (over.sectionCode === 'lineage' ? 'body' : over.sectionCode) ??
+    over.sectionCode ??
     getCatalogVolumes(sections)[0]?.id ??
     'preface';
   const targetItems = getVolumeItems(sections, targetVolumeId);
 
-  // 1. 落到空白或容器级 droppable（卷 / 编章）
+  // 1. 落到空白或容器级 droppable（分节 / 章节）
   if (over.kind === 'section') {
     return {
       type: 'reorder_node',
@@ -1081,7 +1119,7 @@ export function resolveCatalogDropCommand(
     };
   }
 
-  // 叶子节点落到编章标题上 -> 追加至该编章末尾
+  // 叶子节点落到章节标题上 -> 追加至该章节末尾
   if (over.nodeType === 'chapter') {
     const targetCh = targetItems.find(
       (n): n is CatalogChapterNode =>

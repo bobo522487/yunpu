@@ -18,13 +18,13 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     expect(css).toContain('min-height: 44px');
   });
 
-  it('moves the asset picker to a mobile drawer and hides inline panel below lg', () => {
+  it('hides inline asset picker below lg and opens direct modals without bottom footer', () => {
     const step = read('./BookCatalogStep.tsx');
     expect(step).toContain('hidden lg:flex shrink-0');
-    expect(step).toContain('素材池');
-    expect(step).toContain('ariaLabel={`素材池 · ${activeSectionLabel}`}');
-    expect(step).toContain("'w-full border-l-0 flex-1 min-h-0'");
-    expect(step).toContain('lg:hidden');
+    expect(step).toContain('AddArticleModal');
+    expect(step).toContain('AddLineageModal');
+    expect(step).toContain('LineageMemberPickerModal');
+    expect(step).not.toContain('设置版式');
     expect(read('./BookWorkspace.tsx')).toContain('BookCatalogStep');
 
     const picker = read('./BookAssetPickerPanel.tsx');
@@ -50,13 +50,12 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'BookWorkspace.tsx',
       'BookStepNav.tsx',
       'FrontMatterTemplateSelectors.tsx',
-      'BookCatalogStep.tsx',
       'CatalogSection.tsx',
       'CatalogArticleCard.tsx',
       'CatalogLineageCard.tsx',
       'CatalogSystemCard.tsx',
       'CatalogToolbar.tsx',
-      'CatalogFrontMatter.tsx',
+      'LineageMemberPickerModal.tsx',
       'BookAssetPickerPanel.tsx',
       'BookLayoutStep.tsx',
       'BookEditionsStep.tsx',

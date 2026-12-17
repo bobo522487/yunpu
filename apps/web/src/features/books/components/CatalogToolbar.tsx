@@ -3,7 +3,6 @@ import { useImeInputProps } from '@/lib/ime';
 import {
   ArrowDown,
   ArrowUp,
-  ListTree,
   Pencil,
   Trash2,
 } from 'lucide-react';
@@ -96,29 +95,6 @@ export const CatalogPageBadge: React.FC<{
     </span>
   );
 };
-
-export const CatalogTocToggle: React.FC<{
-  inToc: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-}> = ({ inToc, onToggle, disabled }) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={onToggle}
-    title={inToc ? '已计入总目（点击排除）' : '未计入总目（点击加入总目）'}
-    aria-label={inToc ? '取消计入总目' : '计入总目'}
-    aria-pressed={inToc}
-    className={`yp-touch-target px-1.5 h-6 rounded text-[12px] inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-      inToc
-        ? 'bg-primary/10 text-primary hover:bg-primary/15'
-        : 'text-muted-foreground hover:text-foreground hover:bg-background'
-    }`}
-  >
-    <ListTree size={11} />
-    <span className="hidden sm:inline">{inToc ? '进总目' : '不进目'}</span>
-  </button>
-);
 
 export interface CatalogItemActionsProps {
   index: number;

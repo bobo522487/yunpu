@@ -16,7 +16,7 @@ describe('book workflow component split (W14)', () => {
     expect(lines('CatalogToolbar.tsx')).toBeLessThan(220);
 
     const workbench = read('BookCatalogWorkbench.tsx');
-    expect(workbench).toContain("from './CatalogFrontMatter'");
+    expect(workbench).not.toContain("from './CatalogFrontMatter'");
     expect(workbench).toContain("from './CatalogSection'");
     expect(workbench).not.toContain('const renderArticleCard');
     expect(workbench).not.toContain('const renderLineageCard');

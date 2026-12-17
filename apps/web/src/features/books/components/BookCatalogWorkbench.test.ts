@@ -82,8 +82,10 @@ describe('BookCatalogWorkbench', () => {
       }),
     );
 
-    expect(html).toContain('封面与扉页');
-    expect(html).toContain('扉页与版权页');
+    expect(html).not.toContain('封面与扉页');
+    expect(html).not.toContain('扉页与版权页');
+    expect(html).not.toContain('进总目');
+    expect(html).not.toContain('不进目');
     expect(html).not.toContain('分卷目录');
     expect(html).not.toContain('新增卷');
     expect(html).not.toContain('套用模板');
@@ -174,7 +176,7 @@ describe('BookCatalogWorkbench', () => {
       'CatalogSystemCard.tsx',
       'CatalogToolbar.tsx',
       'CatalogDnd.tsx',
-      'CatalogFrontMatter.tsx',
+      'LineageMemberPickerModal.tsx',
       'AddArticleModal.tsx',
       'AddLineageModal.tsx',
       'useBookCatalogInteractions.ts',

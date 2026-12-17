@@ -25,7 +25,6 @@ import type {
   CatalogLineageNode,
   CatalogVolume,
 } from '../types';
-import { CatalogFrontMatter } from './CatalogFrontMatter';
 import { CatalogSection } from './CatalogSection';
 import { LineageSettingsModal } from './LineageSettingsModal';
 
@@ -39,8 +38,6 @@ export interface BookCatalogWorkbenchProps {
   generationWords?: string[];
   graphIndexByChart: Record<string, LineageGraphIndex>;
   onCommand: (command: BookCatalogCommand) => void;
-  onEditBookMeta?: () => void;
-  onToggleTitlePage?: (enabled: boolean) => void;
   onRequestAddArticle?: (volume: CatalogVolume) => void;
   onRequestAddLineage?: (volume: CatalogVolume) => void;
   onRequestReplaceArticle: (node: CatalogArticleNode) => void;
@@ -69,8 +66,6 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   generationWords = [],
   graphIndexByChart,
   onCommand,
-  onEditBookMeta,
-  onToggleTitlePage,
   onRequestAddArticle,
   onRequestAddLineage,
   onRequestReplaceArticle,
@@ -134,12 +129,6 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
       onDragEnd={handleDragEnd}
     >
       <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 sm:px-5 py-4 space-y-4">
-        <CatalogFrontMatter
-          book={book}
-          onEditBookMeta={onEditBookMeta}
-          onToggleTitlePage={onToggleTitlePage}
-        />
-
         {volumes.map((volume) => (
           <CatalogSection
             key={volume.id}

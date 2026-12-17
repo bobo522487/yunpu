@@ -15,7 +15,6 @@ import { SortableRow } from './CatalogDnd';
 import {
   CatalogItemActions,
   CatalogPageBadge,
-  CatalogTocToggle,
   InlineEditableText,
 } from './CatalogToolbar';
 
@@ -45,7 +44,6 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
   onRequestDelete,
 }) => {
   const isPlaceholder = isPlaceholderArticleNode(node);
-  const inToc = node.inToc !== false;
 
   return (
     <SortableRow
@@ -110,7 +108,10 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => onRequestReplaceArticle(node)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestReplaceArticle(node);
+                  }}
                   className="yp-touch-target inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-card text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
                 >
                   <Link2 size={11} />
@@ -124,7 +125,10 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() => onRequestReplaceArticle(node)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestReplaceArticle(node);
+                  }}
                   title="点击从右侧替换引用谱文"
                   className="inline-flex items-center gap-1 text-[13px] text-primary hover:underline underline-offset-2 truncate cursor-pointer min-w-0"
                 >
@@ -151,18 +155,6 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
             moveDownLabel="下移条目"
             deleteLabel={`删除 ${node.displayTitle}`}
             deleteTitle="删除"
-            extra={
-              <CatalogTocToggle
-                inToc={inToc}
-                onToggle={() =>
-                  onCommand({
-                    type: 'update_article_ref',
-                    nodeId: node.id,
-                    updates: { inToc: !inToc },
-                  })
-                }
-              />
-            }
             onMoveUp={() =>
               onCommand({
                 type: 'move_node',

@@ -10,7 +10,7 @@ import {
   isPlaceholderArticleNode,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
-import type { CatalogArticleNode, CatalogSectionCode } from '../types';
+import type { CatalogArticleNode } from '../types';
 import { SortableRow } from './CatalogDnd';
 import {
   CatalogItemActions,
@@ -20,7 +20,7 @@ import {
 } from './CatalogToolbar';
 
 export interface CatalogArticleCardProps {
-  sectionCode: CatalogSectionCode;
+  volumeId: string;
   node: CatalogArticleNode;
   index: number;
   total: number;
@@ -33,7 +33,7 @@ export interface CatalogArticleCardProps {
 }
 
 export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
-  sectionCode,
+  volumeId,
   node,
   index,
   total,
@@ -51,7 +51,7 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
     <SortableRow
       id={node.id}
       data={{
-        sectionCode,
+        volumeId,
         parentChapterId,
         nodeType: 'article',
         index,
@@ -152,23 +152,21 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
             deleteLabel={`删除 ${node.displayTitle}`}
             deleteTitle="删除"
             extra={
-              sectionCode !== 'preface' ? (
-                <CatalogTocToggle
-                  inToc={inToc}
-                  onToggle={() =>
-                    onCommand({
-                      type: 'update_article_ref',
-                      nodeId: node.id,
-                      updates: { inToc: !inToc },
-                    })
-                  }
-                />
-              ) : null
+              <CatalogTocToggle
+                inToc={inToc}
+                onToggle={() =>
+                  onCommand({
+                    type: 'update_article_ref',
+                    nodeId: node.id,
+                    updates: { inToc: !inToc },
+                  })
+                }
+              />
             }
             onMoveUp={() =>
               onCommand({
                 type: 'move_node',
-                sectionCode,
+                volumeId,
                 parentChapterId,
                 nodeId: node.id,
                 direction: 'up',
@@ -177,7 +175,7 @@ export const CatalogArticleCard: React.FC<CatalogArticleCardProps> = ({
             onMoveDown={() =>
               onCommand({
                 type: 'move_node',
-                sectionCode,
+                volumeId,
                 parentChapterId,
                 nodeId: node.id,
                 direction: 'down',

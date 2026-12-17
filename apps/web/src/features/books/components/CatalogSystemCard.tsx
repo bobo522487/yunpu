@@ -1,7 +1,7 @@
 import React from 'react';
 import { GripVertical, Sparkles } from 'lucide-react';
 import { SYSTEM_NODE_META, type BookCatalogCommand } from '../domain/bookCatalog';
-import type { CatalogSectionCode, CatalogSystemNode } from '../types';
+import type { CatalogSystemNode } from '../types';
 import { SortableRow } from './CatalogDnd';
 import {
   CatalogItemActions,
@@ -11,7 +11,7 @@ import {
 } from './CatalogToolbar';
 
 export interface CatalogSystemCardProps {
-  sectionCode: CatalogSectionCode;
+  volumeId: string;
   node: CatalogSystemNode;
   index: number;
   total: number;
@@ -23,7 +23,7 @@ export interface CatalogSystemCardProps {
 }
 
 export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
-  sectionCode,
+  volumeId,
   node,
   index,
   total,
@@ -46,7 +46,7 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
     <SortableRow
       id={node.id}
       data={{
-        sectionCode,
+        volumeId,
         parentChapterId,
         nodeType: 'system',
         index,
@@ -98,23 +98,21 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
             deleteLabel={`删除 ${node.displayTitle}`}
             deleteTitle="删除"
             extra={
-              sectionCode !== 'preface' ? (
-                <CatalogTocToggle
-                  inToc={inToc}
-                  onToggle={() =>
-                    onCommand({
-                      type: 'update_system_node',
-                      nodeId: node.id,
-                      updates: { inToc: !inToc },
-                    })
-                  }
-                />
-              ) : null
+              <CatalogTocToggle
+                inToc={inToc}
+                onToggle={() =>
+                  onCommand({
+                    type: 'update_system_node',
+                    nodeId: node.id,
+                    updates: { inToc: !inToc },
+                  })
+                }
+              />
             }
             onMoveUp={() =>
               onCommand({
                 type: 'move_node',
-                sectionCode,
+                volumeId,
                 parentChapterId,
                 nodeId: node.id,
                 direction: 'up',
@@ -123,7 +121,7 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
             onMoveDown={() =>
               onCommand({
                 type: 'move_node',
-                sectionCode,
+                volumeId,
                 parentChapterId,
                 nodeId: node.id,
                 direction: 'down',

@@ -1428,11 +1428,21 @@ export const CatalogSectionStateSchema = z.object({
 export type CatalogSectionState = z.infer<typeof CatalogSectionStateSchema>;
 export type CatalogSectionCode = CatalogSectionState["code"];
 
+export const CatalogVolumeSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().trim().min(1).max(80),
+  collapsed: z.boolean(),
+  items: z.array(CatalogNodeSchema),
+});
+export type CatalogVolume = z.infer<typeof CatalogVolumeSchema>;
+
 export const BookSectionsSchema = z.object({
   preface: CatalogSectionStateSchema,
   body: CatalogSectionStateSchema,
   lineage: CatalogSectionStateSchema,
   appendix: CatalogSectionStateSchema,
+  /** 自定义有序分卷列表（ADR-0106）；存在时作为目录唯一真相源，缺省时由读路径从四段旧结构无损迁移。 */
+  volumes: z.array(CatalogVolumeSchema).max(60).optional(),
 });
 export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
 

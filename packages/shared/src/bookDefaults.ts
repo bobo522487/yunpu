@@ -1,4 +1,8 @@
-import type { BookLayoutConfigInput, BookSectionsInput } from "./schemas";
+import type {
+  BookLayoutConfigInput,
+  BookSectionsInput,
+  CatalogVolume,
+} from "./schemas";
 
 /** 单本谱书最多允许生成的谱书版本数（API 与 Web 唯一权威上限）。 */
 export const MAX_EDITIONS_PER_BOOK = 9;
@@ -23,20 +27,69 @@ export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
     showCoverCompilationDate: true,
   });
 
-/** 创建空谱书四段目录结构（权威卷末标签统一为「卷末」）。 */
+export type BookVolumePresetId = "minimal_3" | "classic_8";
+
+export interface BookVolumePresetDefinition {
+  id: BookVolumePresetId;
+  name: string;
+  volumes: ReadonlyArray<{ id: string; title: string }>;
+}
+
+/** 内置分卷模板（ADR-0106）：所有卷名均可在套用后自由增删改序。 */
+export const BOOK_VOLUME_PRESETS: readonly BookVolumePresetDefinition[] = [
+  {
+    id: "classic_8",
+    name: "传统八卷宗谱",
+    volumes: [
+      { id: "preface", title: "卷首" },
+      { id: "vol-1", title: "卷一 源流与规制" },
+      { id: "vol-2", title: "卷二 祠堂・茔墓・大事记" },
+      { id: "vol-3", title: "卷三 世系图" },
+      { id: "vol-4", title: "卷四 世系行传" },
+      { id: "vol-5", title: "卷五 人物志与艺文" },
+      { id: "vol-6", title: "卷六 丛录・外编・纪实・余庆" },
+      { id: "appendix", title: "卷末 索引" },
+    ],
+  },
+  {
+    id: "minimal_3",
+    name: "精简三卷本",
+    volumes: [
+      { id: "preface", title: "卷首" },
+      { id: "body", title: "卷一 正文" },
+      { id: "appendix", title: "卷末" },
+    ],
+  },
+] as const;
+
+export function createPresetVolumes(
+  presetId: BookVolumePresetId,
+): CatalogVolume[] {
+  const preset =
+    BOOK_VOLUME_PRESETS.find((item) => item.id === presetId) ??
+    BOOK_VOLUME_PRESETS[BOOK_VOLUME_PRESETS.length - 1];
+  return preset.volumes.map((vol) => ({
+    id: vol.id,
+    title: vol.title,
+    collapsed: false,
+    items: [],
+  }));
+}
+
+/** 创建空谱书目录结构（默认精简三卷，保留四段旧键兼容历史快照与接口）。 */
 export function createEmptyBookSections(): BookSectionsInput {
   return {
     preface: {
       code: "preface",
       label: "卷首",
-      hint: "（源流与规制：谱序、凡例、源流迁徙、字辈派语、家训文化等）",
+      hint: "",
       collapsed: false,
       items: [],
     },
     body: {
       code: "body",
       label: "正文",
-      hint: "（谱系图录：谱系总图、分房谱系图与传记，支持与谱文混排）",
+      hint: "",
       collapsed: false,
       items: [],
     },
@@ -50,9 +103,10 @@ export function createEmptyBookSections(): BookSectionsInput {
     appendix: {
       code: "appendix",
       label: "卷末",
-      hint: "（人物、文献与纪实：人物志、艺文录、捐赠名录、编委会、后记、领谱登记等）",
+      hint: "",
       collapsed: false,
       items: [],
     },
+    volumes: createPresetVolumes("minimal_3"),
   };
 }

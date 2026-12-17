@@ -6,12 +6,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { CatalogNode, CatalogSectionCode } from '../types';
+import type { CatalogNode } from '../types';
 
 export interface SortableWrapperProps {
   id: string;
   data: {
-    sectionCode: CatalogSectionCode;
+    volumeId: string;
     parentChapterId?: string;
     nodeType: CatalogNode['nodeType'];
     index: number;
@@ -55,7 +55,7 @@ export interface DroppableContainerProps {
   id: string;
   data: {
     kind: 'section' | 'chapter';
-    sectionCode: CatalogSectionCode;
+    volumeId: string;
     chapterId?: string;
   };
   className?: string;

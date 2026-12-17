@@ -30,7 +30,7 @@ import {
   toggleCollapsedFolder,
 } from '../domain/articlePickerCollapse';
 import { collectReferencedArticleIds } from '../domain/bookCatalog';
-import type { BookRecord, CatalogSectionCode } from '../types';
+import type { BookRecord } from '../types';
 
 export type AssetPickerTab = 'lineage' | 'article';
 
@@ -43,7 +43,6 @@ export interface AssetPickerSelectionMode {
 export interface BookAssetPickerPanelProps {
   projectId: string;
   book: BookRecord;
-  activeSection: CatalogSectionCode;
   activeSectionLabel: string;
   activeTab: AssetPickerTab;
   onTabChange: (tab: AssetPickerTab) => void;
@@ -239,7 +238,6 @@ const MemberTreeRow: React.FC<MemberTreeRowProps> = ({
 export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   projectId,
   book,
-  activeSection,
   activeSectionLabel,
   activeTab,
   onTabChange,
@@ -501,9 +499,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           <span>
             点击加入至：
             <strong className="font-medium text-foreground ml-0.5">
-              {activeTab === 'lineage' && activeSection !== 'lineage'
-                ? '谱系目录'
-                : activeSectionLabel}
+              {activeSectionLabel}
             </strong>
           </span>
         </div>

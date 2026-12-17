@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import { SECTION_META, type BookCatalogCommand } from '../domain/bookCatalog';
-import type { BookRecord, CatalogSectionCode } from '../types';
+import {
+  getCatalogVolumes,
+  type BookCatalogCommand,
+} from '../domain/bookCatalog';
+import type { BookRecord } from '../types';
 import {
   BookAssetPickerPanel,
   type AssetPickerSelectionMode,
@@ -38,8 +41,8 @@ export interface BookCatalogStepProps {
 }
 
 /**
- * 第一步「目录编排」步骤模块（ADR-0099 W2/W13/W14）：
- * 自管理分区切换、素材池 Tab 与替换选择模式，统一通过 useBookCatalogInteractions
+ * 第一步「目录编排」步骤模块（ADR-0099 W2/W13/W14 / ADR-0106）：
+ * 自管理当前选中分卷、素材池 Tab 与替换选择模式，统一通过 useBookCatalogInteractions
  * 调度目录命令；桌面端展示主编辑区 + 右侧素材池，窄屏将素材池收拢为可访问抽屉。
  */
 export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
@@ -58,16 +61,25 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   articlesByKey,
   onNextStep,
 }) => {
-  const [activeSection, setActiveSection] =
-    useState<CatalogSectionCode>('preface');
+  const volumes = useMemo(
+    () => getCatalogVolumes(book.sections),
+    [book.sections],
+  );
+  const [selectedVolumeId, setSelectedVolumeId] = useState<string>(
+    () => volumes[0]?.id ?? 'preface',
+  );
   const [pickerTab, setPickerTab] = useState<AssetPickerTab>('article');
   const [selectionMode, setSelectionMode] =
     useState<AssetPickerSelectionMode | null>(null);
   const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
 
-  const handleSelectSection = (section: CatalogSectionCode) => {
-    setActiveSection(section);
-    setPickerTab(section === 'body' ? 'lineage' : 'article');
+  const activeVolume =
+    volumes.find((v) => v.id === selectedVolumeId) ?? volumes[0];
+  const activeVolumeId = activeVolume?.id ?? 'preface';
+  const activeSectionLabel = activeVolume?.title ?? '卷首';
+
+  const handleSelectVolume = (volumeId: string) => {
+    setSelectedVolumeId(volumeId);
     setSelectionMode(null);
   };
 
@@ -81,14 +93,13 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
     handleRequestPickLineageEnd,
   } = useBookCatalogInteractions({
     activeBook: book,
-    activeSection,
+    activeVolumeId,
+    activeVolumeTitle: activeSectionLabel,
     selectionMode,
     setSelectionMode,
     setPickerTab,
     dispatchCatalogCommand,
   });
-
-  const activeSectionLabel = SECTION_META[activeSection].title;
 
   const handlePickLineageMember: BookAssetPickerPanelProps['onPickLineageMember'] =
     (payload) => {
@@ -112,7 +123,6 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
     <BookAssetPickerPanel
       projectId={projectId}
       book={book}
-      activeSection={activeSection}
       activeSectionLabel={activeSectionLabel}
       activeTab={pickerTab}
       onTabChange={setPickerTab}
@@ -137,8 +147,8 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
           <BookCatalogWorkbench
             projectId={projectId}
             book={book}
-            activeSection={activeSection}
-            onSelectSection={handleSelectSection}
+            activeVolumeId={activeVolumeId}
+            onSelectVolume={handleSelectVolume}
             auditIssues={auditIssues}
             pageRanges={pageRanges}
             generationWords={generationWords}
@@ -155,9 +165,6 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
         <div className="hidden lg:flex shrink-0">{renderPicker()}</div>
       </div>
       <div className="min-h-10 px-4 py-2 border-t border-border bg-card flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span className="text-[12px] text-muted-foreground truncate hidden sm:inline">
-          目录编排完成后，下一步设置版式并预览分页效果。
-        </span>
         <div className="flex items-center gap-2 shrink-0 ml-auto">
           <Button
             type="button"
@@ -174,7 +181,7 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
             onClick={onNextStep}
             className="yp-touch-target h-8 px-3 gap-1.5 text-[12px] shrink-0"
           >
-            下一步：设置版式 <ChevronRight size={13} />
+            设置版式 <ChevronRight size={13} />
           </Button>
         </div>
       </div>

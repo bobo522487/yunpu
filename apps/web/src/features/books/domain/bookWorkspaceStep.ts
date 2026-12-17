@@ -91,12 +91,27 @@ export function getNextBookStep(
 }
 
 export function countBookCatalogNodes(
-  sections: Record<string, { items?: unknown[] } | undefined> | undefined,
+  sections:
+    | {
+        volumes?: Array<{ items?: unknown[] }>;
+        preface?: { items?: unknown[] };
+        body?: { items?: unknown[] };
+        appendix?: { items?: unknown[] };
+        [key: string]: unknown;
+      }
+    | undefined,
 ): number {
   if (!sections) return 0;
+  if (Array.isArray(sections.volumes) && sections.volumes.length > 0) {
+    const volTotal = sections.volumes.reduce(
+      (sum, vol) => sum + (vol.items?.length ?? 0),
+      0,
+    );
+    if (volTotal > 0) return volTotal;
+  }
   let total = 0;
-  for (const code of ['preface', 'body', 'appendix']) {
-    total += sections[code]?.items?.length ?? 0;
+  for (const sec of [sections.preface, sections.body, sections.appendix]) {
+    total += sec?.items?.length ?? 0;
   }
   return total;
 }

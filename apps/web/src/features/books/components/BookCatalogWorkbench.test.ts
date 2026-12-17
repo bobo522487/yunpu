@@ -60,8 +60,8 @@ describe('BookCatalogWorkbench', () => {
       React.createElement(BookCatalogWorkbench, {
         projectId: 'proj-1',
         book: makeTestBook(),
-        activeSection: 'lineage',
-        onSelectSection: vi.fn(),
+        activeVolumeId: 'body',
+        onSelectVolume: vi.fn(),
         auditIssues: [
           {
             sourceArticleId: 'src-art-1',
@@ -79,9 +79,12 @@ describe('BookCatalogWorkbench', () => {
 
     expect(html).toContain('封面与扉页');
     expect(html).toContain('扉页与版权页');
-    expect(html).toContain('卷首 · 源流与规制');
-    expect(html).toContain('正文 · 谱系图录');
-    expect(html).toContain('卷末 · 人物、文献与纪实');
+    expect(html).toContain('分卷目录');
+    expect(html).toContain('新增卷');
+    expect(html).toContain('套用模板');
+    expect(html).toContain('卷首');
+    expect(html).toContain('卷一 正文');
+    expect(html).toContain('卷末');
     expect(html).not.toContain('谱系目录');
     expect(html).not.toContain('套用目录骨架');
     expect(html).not.toContain('插入活数据块');
@@ -111,8 +114,7 @@ describe('BookCatalogWorkbench', () => {
       React.createElement(BookAssetPickerPanel, {
         projectId: 'proj-1',
         book: makeTestBook(),
-        activeSection: 'preface',
-        activeSectionLabel: '卷首 · 源流与规制',
+        activeSectionLabel: '卷首',
         activeTab: 'article',
         onTabChange: vi.fn(),
         selectionMode: null,

@@ -1,5 +1,5 @@
 import { BookOpen, FileText, GitBranch } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
 import type { ProjectRecord } from '../api';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
@@ -37,13 +37,14 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   const coverBoxRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState<number>(0.46);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = coverBoxRef.current;
     if (!el) return;
     const update = () => {
       const width = el.clientWidth;
       if (width > 0) {
-        setScale(width / COVER_BASE_WIDTH);
+        const next = Math.round((width / COVER_BASE_WIDTH) * 10000) / 10000;
+        setScale((prev) => (prev === next ? prev : next));
       }
     };
     update();
@@ -66,9 +67,9 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className="family-card group relative overflow-hidden rounded-[3px] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_14px_28px_-6px_rgba(0,0,0,0.32),0_4px_10px_-2px_rgba(0,0,0,0.16)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="family-card group relative overflow-hidden rounded-[3px] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-shadow duration-200 hover:shadow-[0_12px_24px_-6px_rgba(0,0,0,0.3),0_4px_10px_-2px_rgba(0,0,0,0.16)] motion-reduce:transition-none"
     >
-      {/* 100% 纯净谱书封面（等比缩放，不含卷号），点击直达谱系 */}
+      {/* 100% 纯净谱书封面（零位移不抖动，不含卷号），点击直达谱系 */}
       <button
         type="button"
         onClick={() => onNavigate(project, '/lineage')}
@@ -82,7 +83,7 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
           style={{ aspectRatio: `${COVER_BASE_WIDTH} / ${COVER_BASE_HEIGHT}` }}
         >
           <div
-            className="pointer-events-none absolute top-0 left-0 flex"
+            className="pointer-events-none absolute top-0 left-0 flex will-change-transform"
             style={{
               width: `${COVER_BASE_WIDTH}px`,
               height: `${COVER_BASE_HEIGHT}px`,
@@ -99,28 +100,20 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
         </div>
       </button>
 
-      {/* 底部暗幕渐变：仅落在底部 34% 纯布面留白区，绝不遮挡上方题签 */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-black/72 via-black/28 to-transparent opacity-0 transition-opacity duration-150 ease-in group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-[220ms] [@media(hover:hover)]:group-hover:ease-out motion-reduce:transition-none"
-      />
-
-      {/* 悬停 / 键盘聚焦浮现的毛玻璃三入口胶囊（触屏移动端保持纯书封零遮挡） */}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 translate-y-2 opacity-0 transition-[transform,opacity] duration-150 ease-in group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-[220ms] [@media(hover:hover)]:group-hover:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:translate-y-0 motion-reduce:transition-none">
-        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-white/18 bg-black/58 p-1 shadow-[0_6px_16px_rgba(0,0,0,0.32)] backdrop-blur-md">
-          {SHORTCUTS.map(({ label, subPath, icon: Icon }) => (
-            <button
-              key={subPath}
-              type="button"
-              onClick={() => onNavigate(project, subPath)}
-              aria-label={`进入「${project.name}」${label}`}
-              className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-white/92 transition-[background-color,color,transform] duration-150 hover:bg-white/18 hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none"
-            >
-              <Icon className="h-3 w-3 shrink-0" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+      {/* 3 个独立分离的半透明浮动毛玻璃按钮（无暗幕遮罩，不遮原封面） */}
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-center justify-center gap-2 opacity-0 translate-y-1.5 transition-[transform,opacity] duration-150 ease-in group-focus-within:pointer-events-auto group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-hover:duration-200 [@media(hover:hover)]:group-hover:ease-out motion-reduce:translate-y-0 motion-reduce:transition-none">
+        {SHORTCUTS.map(({ label, subPath, icon: Icon }) => (
+          <button
+            key={subPath}
+            type="button"
+            onClick={() => onNavigate(project, subPath)}
+            aria-label={`进入「${project.name}」${label}`}
+            className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-full border border-white/25 bg-black/32 px-2 text-[11px] font-medium text-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.2)] backdrop-blur-md transition-[background-color,border-color,transform] duration-150 hover:border-white/45 hover:bg-black/50 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 motion-reduce:transition-none"
+          >
+            <Icon className="h-3 w-3 shrink-0" />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
     </article>
   );

@@ -36,6 +36,7 @@ import type {
 import { formatTimestampNow } from './bookFormat';
 import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
+import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 
 
 export function resolveChartPersons(
@@ -302,6 +303,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     qrUrl,
   } = params;
   const layout: BookLayoutConfig = { ...book.layoutConfig };
+  const resolvedLayout = resolveBookLayoutOptions(layout);
 
   const charsPerPage =
     layout.density === 'loose' ? 420 : layout.density === 'compact' ? 760 : 580;
@@ -446,41 +448,66 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       projectId,
     );
 
-    const entries: CompiledLineageEntry[] = sliced.map((p) => {
-      const parentId = resolveParentId(p);
-      const father = parentId ? personById.get(parentId) : undefined;
-      const kids = childrenMap.get(p.id) || [];
-      const spouses = readModel.getSpouses(p.id);
-      const rank = readModel.getRankLabel(p.id);
-      const aliasesText = readModel.getAliasesText(p.id) || undefined;
-      const summary =
-        p.biography?.trim() ||
-        generatePersonBiography(p, chartPersons, chartGraphIndex, {
-          clanSurname: projectSurname,
-        }) ||
-        readModel.getSummary(p.id, {
-          rankOverride: rank,
-          childrenNamesOverride: kids,
-        });
-      const given = getPersonGivenName(p);
-      totalWords += given.length + summary.length;
-      return {
-        id: p.id,
-        name: given,
-        surname: p.surname ?? undefined,
-        aliasesText,
-        generation: getPersonGeneration(p.id, chartGraphIndex),
-        rank: rank || undefined,
-        fatherName: father ? getPersonGivenName(father) : undefined,
-        spousesText:
-          spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
-        summaryText: summary,
-        childrenNames: kids,
-      };
-    });
+    const entries: CompiledLineageEntry[] = sliced
+      .map((p) => {
+        const parentId = resolveParentId(p);
+        const father = parentId ? personById.get(parentId) : undefined;
+        const kids = childrenMap.get(p.id) || [];
+        const spouses = readModel.getSpouses(p.id);
+        const rank = readModel.getRankLabel(p.id);
+        const aliasesText = readModel.getAliasesText(p.id) || undefined;
+        const manualBio = p.biography?.trim() || '';
+        const summary = !resolvedLayout.showBiography
+          ? ''
+          : manualBio ||
+            generatePersonBiography(p, chartPersons, chartGraphIndex, {
+              clanSurname: projectSurname,
+              format: {
+                fields: resolvedLayout.biographyFields,
+                biographyPunctuation: resolvedLayout.biographyPunctuation,
+                childrenPunctuation: resolvedLayout.childrenPunctuation,
+                emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
+                birthDateFormat: resolvedLayout.birthDateFormat,
+                deathDateFormat: resolvedLayout.deathDateFormat,
+              },
+            });
+        if (
+          resolvedLayout.showBiography &&
+          !summary &&
+          (resolvedLayout.emptyBiographyPolicy === 'none' ||
+            (resolvedLayout.emptyBiographyPolicy === 'male_only' &&
+              p.sex === 'female') ||
+            (resolvedLayout.emptyBiographyPolicy === 'female_only' &&
+              p.sex !== 'female'))
+        ) {
+          return null;
+        }
+        const given = getPersonGivenName(p);
+        totalWords += given.length + summary.length;
+        return {
+          id: p.id,
+          name: given,
+          surname: p.surname ?? undefined,
+          aliasesText,
+          generation: getPersonGeneration(p.id, chartGraphIndex),
+          rank: rank || undefined,
+          fatherName: father ? getPersonGivenName(father) : undefined,
+          spousesText:
+            spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
+          summaryText: summary,
+          childrenNames: kids,
+          avatarUrl:
+            resolvedLayout.photoDisplayMode !== 'none'
+              ? (p.avatarKey ?? undefined)
+              : undefined,
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
 
+    const effectiveIndexEnabled =
+      resolvedLayout.showIndexTable && leaf.indexConfig.enabled;
     const indexPagesCount =
-      leaf.indexConfig.enabled && sliced.length > 0
+      effectiveIndexEnabled && sliced.length > 0
         ? Math.max(1, Math.ceil(sliced.length / 18))
         : 0;
     const diaoxianPagesCount =
@@ -490,7 +517,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       pages.length + 1 + indexPagesCount + diaoxianPagesCount;
 
     // 1. 族丁检索表
-    if (leaf.indexConfig.enabled) {
+    if (effectiveIndexEnabled) {
       const rowsPerPage = 18;
       const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
       for (let i = 0; i < totalIdxPages; i++) {
@@ -554,7 +581,19 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         hallName: book.hallName || '',
         chapterTitle,
         title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
-        treePersons: sliced.slice(0, 32).map((p) => ({
+        treePersons: (() => {
+          const minGen = sliced.reduce(
+            (acc, p) => Math.min(acc, getPersonGeneration(p.id, chartGraphIndex)),
+            Infinity,
+          );
+          const maxGen =
+            Number.isFinite(minGen)
+              ? minGen + resolvedLayout.lineageTreeGenerations - 1
+              : Infinity;
+          return sliced
+            .filter((p) => getPersonGeneration(p.id, chartGraphIndex) <= maxGen)
+            .slice(0, 48);
+        })().map((p) => ({
           id: p.id,
           name: getPersonGivenName(p),
           generation: getPersonGeneration(p.id, chartGraphIndex),

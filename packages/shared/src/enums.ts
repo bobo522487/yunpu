@@ -278,3 +278,68 @@ export type BookPageNumberStyle = (typeof BOOK_PAGE_NUMBER_STYLES)[number];
 export const BOOK_EDITION_PRINT_STATUSES = ["none", "finalized"] as const;
 export type BookEditionPrintStatus =
   (typeof BOOK_EDITION_PRINT_STATUSES)[number];
+
+export const BOOK_OPEN_DIRECTIONS = ["right", "left"] as const;
+export type BookOpenDirection = (typeof BOOK_OPEN_DIRECTIONS)[number];
+
+export const BOOK_WRITING_DIRECTIONS = ["vertical", "horizontal"] as const;
+export type BookWritingDirection = (typeof BOOK_WRITING_DIRECTIONS)[number];
+
+export const BOOK_HEADER_STYLES = ["style_1", "style_2", "style_3"] as const;
+export type BookHeaderStyle = (typeof BOOK_HEADER_STYLES)[number];
+
+export const BOOK_INDEX_COLUMNS = [3, 4, 6] as const;
+export type BookIndexColumnCount = (typeof BOOK_INDEX_COLUMNS)[number];
+
+export const BOOK_BIOGRAPHY_FIELDS = [
+  "aliases",
+  "rank",
+  "birth_date",
+  "birth_place",
+  "spouses",
+  "children",
+  "life_facts",
+  "death_date",
+  "age",
+  "burial_place",
+] as const;
+export type BookBiographyField = (typeof BOOK_BIOGRAPHY_FIELDS)[number];
+
+export const BOOK_PUNCTUATION_STYLES = [
+  "space",
+  "punctuation",
+  "punctuation_no_period",
+  "punctuation_ellipsis",
+  "none",
+] as const;
+export type BookPunctuationStyle = (typeof BOOK_PUNCTUATION_STYLES)[number];
+
+export const BOOK_PHOTO_DISPLAY_MODES = [
+  "none",
+  "inline_euler",
+  "standalone",
+] as const;
+export type BookPhotoDisplayMode = (typeof BOOK_PHOTO_DISPLAY_MODES)[number];
+
+export const BOOK_EMPTY_BIO_POLICIES = [
+  "all",
+  "male_only",
+  "female_only",
+  "none",
+  "self_none",
+] as const;
+export type BookEmptyBioPolicy = (typeof BOOK_EMPTY_BIO_POLICIES)[number];
+
+export const BOOK_BIRTH_DATE_FORMATS = [
+  "born_in",
+  "date_born",
+  "born_date",
+] as const;
+export type BookBirthDateFormat = (typeof BOOK_BIRTH_DATE_FORMATS)[number];
+
+export const BOOK_DEATH_DATE_FORMATS = [
+  "died_in",
+  "date_died",
+  "zu_date",
+] as const;
+export type BookDeathDateFormat = (typeof BOOK_DEATH_DATE_FORMATS)[number];

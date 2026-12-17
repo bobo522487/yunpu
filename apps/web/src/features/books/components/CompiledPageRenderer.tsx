@@ -7,6 +7,10 @@ import {
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
+import {
+  resolveBookLayoutOptions,
+  type ResolvedBookLayoutOptions,
+} from '../domain/bookLayoutPresets';
 import { FrontMatterPage } from './FrontMatterPage';
 import type {
   BookLayoutConfig,
@@ -35,7 +39,13 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   qrImageDataUrl,
   onJumpToPage,
 }) => {
-  const isThread = layout.bindingStyle === 'thread';
+  const resolved = resolveBookLayoutOptions(layout);
+  const useBanxinHeader =
+    resolved.headerStyle === 'style_1' ||
+    resolved.headerStyle === 'style_2' ||
+    (layout.bindingStyle === 'thread' && resolved.headerStyle !== 'style_3');
+  const isWhiteFishtail = resolved.headerStyle === 'style_2';
+
   const resolvedBookTitle = book.headerName || book.bookName;
   const resolvedVolume = (book.volumeNo ?? '').trim();
   const hallName = resolvedHall ?? book.hallName ?? '';
@@ -79,14 +89,20 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       page={page}
       pageNumberStyle={layout.pageNumberStyle}
       densityClass={densityClass}
+      resolved={resolved}
       onJumpToPage={onJumpToPage}
     />
   );
 
-  if (isThread) {
+  if (useBanxinHeader) {
+    const fishtailWrapClass = isWhiteFishtail
+      ? 'border-y border-[#111827] dark:border-foreground/60 bg-white dark:bg-card px-1 py-3'
+      : 'bg-[#111827] dark:bg-foreground px-1 py-3';
     return (
       <div
         className={`flex-1 flex ${
+          resolved.openDirection === 'left' ? 'flex-row-reverse' : 'flex-row'
+        } ${
           layout.borderStyle === 'double'
             ? 'border-y-[4px] border-r-[4px] border-l border-double border-[#111827] dark:border-foreground/70'
             : layout.borderStyle === 'single'
@@ -97,18 +113,20 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         <aside
           aria-label="古籍版心"
           title={banxinText}
-          className="w-11 border-r border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0"
+          className={`w-11 ${
+            resolved.openDirection === 'left' ? 'border-l' : 'border-r'
+          } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card shrink-0`}
         >
-          <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[155px] flex items-center justify-center">
+          <div className={`${fishtailWrapClass} min-h-[140px] flex items-center justify-center`}>
             <div
-              className="w-full h-full min-h-[115px] bg-white dark:bg-card flex items-center justify-center py-2.5"
+              className="w-full h-full min-h-[105px] bg-white dark:bg-card flex items-center justify-center py-2"
               style={{
                 clipPath:
                   'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
               }}
             >
               <span
-                className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                className="text-[14px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
@@ -119,10 +137,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col items-center justify-between py-3.5 px-1">
-            <div className="flex flex-col items-center gap-2.5">
+          <div className="flex-1 flex flex-col items-center justify-between py-3 px-1">
+            <div className="flex flex-col items-center gap-2">
               <span
-                className="text-[14px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
+                className="text-[13px] font-bold tracking-[0.18em] text-[#111827] dark:text-foreground"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
@@ -132,7 +150,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               </span>
               {(page.title || page.eyebrowTitle) && (
                 <span
-                  className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[150px] overflow-hidden"
+                  className="text-[12px] font-medium tracking-[0.18em] text-[#111827] dark:text-foreground max-h-[140px] overflow-hidden"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
@@ -154,16 +172,16 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </span>
           </div>
 
-          <div className="bg-[#111827] dark:bg-foreground px-1 py-3 min-h-[125px] flex items-center justify-center">
+          <div className={`${fishtailWrapClass} min-h-[110px] flex items-center justify-center`}>
             <div
-              className="w-full h-full min-h-[92px] bg-white dark:bg-card flex items-center justify-center py-2"
+              className="w-full h-full min-h-[82px] bg-white dark:bg-card flex items-center justify-center py-2"
               style={{
                 clipPath:
                   'polygon(50% 0%, 100% 10%, 100% 90%, 50% 100%, 0% 90%, 0% 10%)',
               }}
             >
               <span
-                className="text-[15px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
+                className="text-[14px] font-bold tracking-[0.2em] text-[#111827] dark:text-foreground leading-none"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
@@ -175,14 +193,14 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           </div>
         </aside>
 
-        <div className="flex-1 p-6 min-w-0">{body}</div>
+        <div className="flex-1 p-5 min-w-0 overflow-hidden">{body}</div>
       </div>
     );
   }
 
   return (
     <div
-      className={`flex-1 flex flex-col p-6 ${
+      className={`flex-1 flex flex-col p-5 ${
         layout.borderStyle === 'double'
           ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
           : layout.borderStyle === 'single'
@@ -190,15 +208,15 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             : ''
       }`}
     >
-      <div className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-4">
+      <div className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-3">
         <span>
           {layout.showHeaderName ? `${resolvedBookTitle} ${resolvedVolume}` : ''}
         </span>
         <span>{page.eyebrowTitle}</span>
         <span>{layout.showHallName ? hallName : ''}</span>
       </div>
-      <div className="flex-1">{body}</div>
-      <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-3 mt-3 border-t border-current/15">
+      <div className="flex-1 min-h-0 overflow-hidden">{body}</div>
+      <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-2.5 mt-2.5 border-t border-current/15">
         {formatPageNumberLabel(page.pageNo, layout.pageNumberStyle)}
       </div>
     </div>
@@ -211,21 +229,42 @@ const CompiledPageBody: React.FC<{
   page: CompiledPage;
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
+  resolved: ResolvedBookLayoutOptions;
   onJumpToPage?: (pageNo: number) => void;
-}> = ({ page, pageNumberStyle, densityClass, onJumpToPage }) => {
+}> = ({ page, pageNumberStyle, densityClass, resolved, onJumpToPage }) => {
   const vm = normalizeCompiledPage(page, Math.max(0, (page.pageNo || 1) - 1));
 
   if (vm.type === 'toc') {
     const entries = vm.tocEntries;
+    const isVertical = resolved.tocStyle === 'vertical';
     return (
-      <div>
-        <h2 className="text-[18px] font-bold border-b border-current/40 pb-2 mb-4">
+      <div className="h-full flex flex-col">
+        <h2 className="text-[17px] font-bold border-b border-current/40 pb-2 mb-3">
           谱书总目
         </h2>
         {entries.length === 0 ? (
           <p className="text-[13px] opacity-60">
             在目录编排中添加谱文或谱系后，此处自动生成页码总目。
           </p>
+        ) : isVertical ? (
+          <div
+            className="flex-1 overflow-x-auto flex gap-3 py-1 text-[13px]"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            {entries.map((entry) => (
+              <div
+                key={entry.key}
+                className="flex items-center justify-between gap-2 border-l border-dashed border-current/20 pl-2"
+              >
+                <span className={entry.level === 1 ? 'font-bold' : ''}>
+                  {entry.title}
+                </span>
+                <span className="tabular-nums opacity-75">
+                  {formatPageNumberLabel(entry.pageNo, pageNumberStyle)}
+                </span>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="space-y-1.5 text-[13px]">
             {entries.map((entry) => {
@@ -276,7 +315,7 @@ const CompiledPageBody: React.FC<{
   if (vm.type === 'article') {
     return (
       <div>
-        <h2 className="text-[18px] font-bold mb-1.5">{page.title || ''}</h2>
+        <h2 className="text-[17px] font-bold mb-1.5">{page.title || ''}</h2>
         {page.author && (
           <div className="text-[12px] opacity-70 mb-3">{page.author}</div>
         )}
@@ -290,43 +329,65 @@ const CompiledPageBody: React.FC<{
 
   if (vm.type === 'lineage_index') {
     const rows = vm.indexRows;
+    const colsClass =
+      resolved.indexTableColumns === 6
+        ? 'grid-cols-3 sm:grid-cols-6'
+        : resolved.indexTableColumns === 4
+          ? 'grid-cols-2 sm:grid-cols-4'
+          : 'grid-cols-3';
     return (
       <div>
-        <h2 className="text-[17px] font-bold mb-3">
+        <h2 className="text-[16px] font-bold mb-3">
           {page.title || '族丁检索表'}
         </h2>
-        <table className="w-full border-collapse text-[12px]">
-          <thead>
-            <tr className="border-b border-current/50">
-              <th className="text-left py-1.5">世次</th>
-              <th className="text-left py-1.5">谱名</th>
-              <th className="text-left py-1.5">父讳</th>
-              <th className="text-right py-1.5">页码</th>
-            </tr>
-          </thead>
-          <tbody>
+        {resolved.indexTableStyle === 'vertical' ? (
+          <div className={`grid ${colsClass} gap-2 text-[12px]`}>
             {rows.map((r) => (
-              <tr key={r.key} className="border-b border-current/15">
-                <td className="py-1">{r.generationLabel}</td>
-                <td className="py-1 font-semibold">{r.name}</td>
-                <td className="py-1">{r.fatherName}</td>
-                <td className="py-1 text-right tabular-nums">
-                  {onJumpToPage && r.targetPageNo > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onJumpToPage(r.targetPageNo)}
-                      className="text-primary hover:underline cursor-pointer"
-                    >
-                      {formatPageNumberLabel(r.targetPageNo, pageNumberStyle)}
-                    </button>
-                  ) : (
-                    r.refLabel
-                  )}
-                </td>
-              </tr>
+              <div
+                key={r.key}
+                className="border border-current/20 rounded px-2 py-1.5 flex items-center justify-between gap-1"
+              >
+                <span className="truncate font-semibold">{r.name}</span>
+                <span className="tabular-nums opacity-75 shrink-0">
+                  {formatPageNumberLabel(r.targetPageNo || 1, pageNumberStyle)}
+                </span>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-[12px]">
+            <thead>
+              <tr className="border-b border-current/50">
+                <th className="text-left py-1.5">世次</th>
+                <th className="text-left py-1.5">谱名</th>
+                <th className="text-left py-1.5">父讳</th>
+                <th className="text-right py-1.5">页码</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key} className="border-b border-current/15">
+                  <td className="py-1">{r.generationLabel}</td>
+                  <td className="py-1 font-semibold">{r.name}</td>
+                  <td className="py-1">{r.fatherName}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {onJumpToPage && r.targetPageNo > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToPage(r.targetPageNo)}
+                        className="text-primary hover:underline cursor-pointer"
+                      >
+                        {formatPageNumberLabel(r.targetPageNo, pageNumberStyle)}
+                      </button>
+                    ) : (
+                      r.refLabel
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     );
   }
@@ -334,22 +395,40 @@ const CompiledPageBody: React.FC<{
   if (vm.type === 'lineage_tree') {
     return (
       <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '吊线图'}</h2>
-        <div className="space-y-1 text-[12px]">
-          {vm.treePersons.map((tp) => (
-            <div
-              key={tp.key}
-              style={{
-                marginLeft: `${tp.indentLevel * PREVIEW_TREE_INDENT_STEP_PX}px`,
-              }}
-            >
-              <span className="text-[#8c2d25] dark:text-primary">
-                {tp.generationLabel}
-              </span>{' '}
-              <strong>{tp.name}</strong> {tp.rank ? `(${tp.rank})` : ''}
-            </div>
-          ))}
-        </div>
+        <h2 className="text-[16px] font-bold mb-3">{page.title || '吊线图'}</h2>
+        {resolved.lineageTreeStyle === 'vertical' ? (
+          <div className="space-y-1.5 text-[12px]">
+            {vm.treePersons.map((tp) => (
+              <div
+                key={tp.key}
+                className="flex items-center gap-1.5"
+                style={{
+                  marginLeft: `${tp.indentLevel * PREVIEW_TREE_INDENT_STEP_PX}px`,
+                }}
+              >
+                <span className="text-[#8c2d25] dark:text-primary shrink-0">
+                  {tp.generationLabel}
+                </span>
+                <strong>{tp.name}</strong>
+                {tp.rank && <span className="opacity-70">({tp.rank})</span>}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2 text-[12px]">
+            {vm.treePersons.map((tp) => (
+              <div
+                key={tp.key}
+                className="px-2 py-1 rounded border border-current/25 bg-current/[0.02]"
+              >
+                <span className="text-[#8c2d25] dark:text-primary mr-1">
+                  {tp.generationLabel}
+                </span>
+                <strong>{tp.name}</strong>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -357,21 +436,47 @@ const CompiledPageBody: React.FC<{
   if (vm.type === 'lineage_table') {
     return (
       <div>
-        <h2 className="text-[17px] font-bold mb-3">{page.title || '谱系表'}</h2>
+        <h2 className="text-[16px] font-bold mb-3">{page.title || '谱系表'}</h2>
         <div className="space-y-2.5">
-          {vm.lineageEntries.map((e) => (
-            <div
-              key={e.key}
-              className="pb-2 border-b border-dashed border-current/20"
-            >
-              <div className="font-bold text-[13px]">
-                {e.bracketGenerationLabel} {e.name} {e.fatherText}
+          {vm.lineageEntries.map((e, idx) => {
+            const rawEntry = page.lineageEntries?.[idx];
+            const avatarUrl =
+              resolved.photoDisplayMode !== 'none'
+                ? rawEntry?.avatarUrl
+                : undefined;
+            return (
+              <div
+                key={e.key}
+                className={`pb-2 border-b border-dashed border-current/20 ${
+                  avatarUrl && resolved.photoDisplayMode === 'inline_euler'
+                    ? 'flex items-start gap-2.5'
+                    : ''
+                }`}
+              >
+                {avatarUrl && (
+                  <img
+                    src={avatarUrl}
+                    alt={e.name}
+                    className={`rounded object-cover border border-current/20 shrink-0 ${
+                      resolved.photoDisplayMode === 'standalone'
+                        ? 'w-14 h-16 mb-1.5'
+                        : 'w-10 h-12 mt-0.5'
+                    }`}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-[13px]">
+                    {e.bracketGenerationLabel} {e.name} {e.fatherText}
+                  </div>
+                  {resolved.showBiography && e.summaryText && (
+                    <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
+                      {e.summaryText}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="text-[12px] opacity-80 mt-0.5 leading-relaxed">
-                {e.summaryText}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     );

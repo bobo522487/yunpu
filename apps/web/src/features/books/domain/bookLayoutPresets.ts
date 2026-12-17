@@ -1,0 +1,322 @@
+import {
+  BOOK_BIOGRAPHY_FIELDS,
+  type BookBiographyField,
+  type BookBirthDateFormat,
+  type BookDeathDateFormat,
+  type BookEmptyBioPolicy,
+  type BookHeaderStyle,
+  type BookIndexColumnCount,
+  type BookLineageStyle,
+  type BookOpenDirection,
+  type BookPhotoDisplayMode,
+  type BookPunctuationStyle,
+  type BookWritingDirection,
+} from '@yunpu/shared';
+import type { BookLayoutConfig } from '../types';
+
+export interface BookStylePreset {
+  id: BookLineageStyle;
+  name: string;
+  subtitle: string;
+  badge: string;
+  description: string;
+  layoutPatch: Partial<BookLayoutConfig>;
+}
+
+export const ALL_BIOGRAPHY_FIELDS: BookBiographyField[] = [
+  ...BOOK_BIOGRAPHY_FIELDS,
+];
+
+export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
+  {
+    id: 'euler',
+    name: '欧式',
+    subtitle: '五世提行 · 古籍经典',
+    badge: '欧阳修体例',
+    description: '仿古线装右开、正度16开，双边黑鱼尾版心，五世一提行配传记。',
+    layoutPatch: {
+      lineageStyle: 'euler',
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'k16_185x260',
+      borderStyle: 'double',
+      fontFamily: 'song',
+      density: 'standard',
+      fishtailStyle: 'black',
+      headerStyle: 'style_1',
+      tocStyle: 'vertical',
+      pageNumberStyle: 'chinese',
+      showHeaderName: true,
+      showHallName: true,
+      showIndexTable: true,
+      indexTableStyle: 'vertical',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'vertical',
+      lineageTreeGenerations: 5,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'inline_euler',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'born_in',
+      deathDateFormat: 'died_in',
+    },
+  },
+  {
+    id: 'su',
+    name: '苏式',
+    subtitle: '垂丝横列 · 脉络清晰',
+    badge: '苏洵体例',
+    description: '仿古线装右开、正度16开，双边白鱼尾版心，纵横垂丝适合大族。',
+    layoutPatch: {
+      lineageStyle: 'su',
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'k16_185x260',
+      borderStyle: 'double',
+      fontFamily: 'song',
+      density: 'standard',
+      fishtailStyle: 'white',
+      headerStyle: 'style_2',
+      tocStyle: 'vertical',
+      pageNumberStyle: 'chinese',
+      showHeaderName: true,
+      showHallName: true,
+      showIndexTable: true,
+      indexTableStyle: 'vertical',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'vertical',
+      lineageTreeGenerations: 5,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'none',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'born_in',
+      deathDateFormat: 'died_in',
+    },
+  },
+  {
+    id: 'modern_double',
+    name: '现代式',
+    subtitle: '精装横排 · 清晰易读',
+    badge: '现代精装',
+    description: '硬壳精装左开、大度16开，单线简约页眉，横排阿拉伯页码易检索。',
+    layoutPatch: {
+      lineageStyle: 'modern_double',
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'a4_210x297',
+      borderStyle: 'single',
+      fontFamily: 'song',
+      density: 'standard',
+      fishtailStyle: 'none',
+      headerStyle: 'style_3',
+      tocStyle: 'horizontal',
+      pageNumberStyle: 'arabic',
+      showHeaderName: true,
+      showHallName: true,
+      showIndexTable: true,
+      indexTableStyle: 'horizontal',
+      indexTableColumns: 3,
+      lineageTreeStyle: 'horizontal',
+      lineageTreeGenerations: 6,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'standalone',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'born_in',
+      deathDateFormat: 'died_in',
+    },
+  },
+];
+
+export interface ResolvedBookLayoutOptions {
+  openDirection: BookOpenDirection;
+  tocStyle: BookWritingDirection;
+  headerStyle: BookHeaderStyle;
+  showIndexTable: boolean;
+  indexTableStyle: BookWritingDirection;
+  indexTableColumns: BookIndexColumnCount;
+  lineageTreeStyle: BookWritingDirection;
+  lineageTreeGenerations: number;
+  showBiography: boolean;
+  biographyFields: BookBiographyField[];
+  biographyPunctuation: BookPunctuationStyle;
+  childrenPunctuation: BookPunctuationStyle;
+  photoDisplayMode: BookPhotoDisplayMode;
+  emptyBiographyPolicy: BookEmptyBioPolicy;
+  birthDateFormat: BookBirthDateFormat;
+  deathDateFormat: BookDeathDateFormat;
+}
+
+export function resolveBookLayoutOptions(
+  layout: BookLayoutConfig,
+): ResolvedBookLayoutOptions {
+  const isModern = layout.lineageStyle === 'modern_double';
+  const defaultHeader: BookHeaderStyle =
+    layout.bindingStyle === 'hardcover' || isModern
+      ? 'style_3'
+      : layout.fishtailStyle === 'white'
+        ? 'style_2'
+        : 'style_1';
+
+  return {
+    openDirection:
+      layout.openDirection ??
+      (layout.bindingStyle === 'thread' ? 'right' : 'left'),
+    tocStyle:
+      layout.tocStyle ??
+      (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
+    headerStyle: layout.headerStyle ?? defaultHeader,
+    showIndexTable: layout.showIndexTable ?? true,
+    indexTableStyle:
+      layout.indexTableStyle ??
+      (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
+    indexTableColumns: layout.indexTableColumns ?? (isModern ? 3 : 4),
+    lineageTreeStyle:
+      layout.lineageTreeStyle ?? (isModern ? 'horizontal' : 'vertical'),
+    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 6 : 5),
+    showBiography: layout.showBiography ?? true,
+    biographyFields:
+      layout.biographyFields !== undefined
+        ? layout.biographyFields
+        : [...ALL_BIOGRAPHY_FIELDS],
+    biographyPunctuation: layout.biographyPunctuation ?? 'punctuation',
+    childrenPunctuation: layout.childrenPunctuation ?? 'punctuation',
+    photoDisplayMode:
+      layout.photoDisplayMode ??
+      (layout.lineageStyle === 'euler' ? 'inline_euler' : 'none'),
+    emptyBiographyPolicy: layout.emptyBiographyPolicy ?? 'all',
+    birthDateFormat: layout.birthDateFormat ?? 'born_in',
+    deathDateFormat: layout.deathDateFormat ?? 'died_in',
+  };
+}
+
+export const HEADER_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookHeaderStyle;
+  label: string;
+  desc: string;
+  fishtailStyle: BookLayoutConfig['fishtailStyle'];
+  borderStyle: BookLayoutConfig['borderStyle'];
+}> = [
+  {
+    value: 'style_1',
+    label: '样式一 · 双边黑鱼尾',
+    desc: '传统古籍黑鱼尾版心，双线边框',
+    fishtailStyle: 'black',
+    borderStyle: 'double',
+  },
+  {
+    value: 'style_2',
+    label: '样式二 · 双边白鱼尾',
+    desc: '清雅白鱼尾版心，双线边框',
+    fishtailStyle: 'white',
+    borderStyle: 'double',
+  },
+  {
+    value: 'style_3',
+    label: '样式三 · 现代单线页眉',
+    desc: '顶栏单线分隔，居中谱眉与堂号',
+    fishtailStyle: 'none',
+    borderStyle: 'single',
+  },
+];
+
+export const BIOGRAPHY_FIELD_OPTIONS: ReadonlyArray<{
+  value: BookBiographyField;
+  label: string;
+}> = [
+  { value: 'aliases', label: '字号别称' },
+  { value: 'rank', label: '排行称谓' },
+  { value: 'birth_date', label: '出生日期' },
+  { value: 'birth_place', label: '出生地' },
+  { value: 'spouses', label: '配偶信息' },
+  { value: 'children', label: '子女信息' },
+  { value: 'life_facts', label: '生平事迹' },
+  { value: 'death_date', label: '去世日期' },
+  { value: 'age', label: '享年寿数' },
+  { value: 'burial_place', label: '安葬地' },
+];
+
+export const PUNCTUATION_OPTIONS: ReadonlyArray<{
+  value: BookPunctuationStyle;
+  label: string;
+}> = [
+  { value: 'space', label: '空格' },
+  { value: 'punctuation', label: '标点' },
+  { value: 'punctuation_no_period', label: '标点（无句号）' },
+  { value: 'punctuation_ellipsis', label: '标点（省略号）' },
+  { value: 'none', label: '无' },
+];
+
+export const PHOTO_DISPLAY_OPTIONS: ReadonlyArray<{
+  value: BookPhotoDisplayMode;
+  label: string;
+}> = [
+  { value: 'none', label: '不显示' },
+  { value: 'inline_euler', label: '自动并列（适用于欧式）' },
+  { value: 'standalone', label: '独立显示' },
+];
+
+export const EMPTY_BIO_POLICY_OPTIONS: ReadonlyArray<{
+  value: BookEmptyBioPolicy;
+  label: string;
+}> = [
+  { value: 'all', label: '立传' },
+  { value: 'male_only', label: '男性立传' },
+  { value: 'female_only', label: '女性立传' },
+  { value: 'none', label: '不立传' },
+  { value: 'self_none', label: '自身不立传' },
+];
+
+export const BIRTH_DATE_FORMAT_OPTIONS: ReadonlyArray<{
+  value: BookBirthDateFormat;
+  label: string;
+  example: string;
+}> = [
+  { value: 'born_in', label: '生于', example: '例：生于1900年2月14日' },
+  { value: 'date_born', label: '生（后置）', example: '例：1900年2月14日生' },
+  { value: 'born_date', label: '生（前置）', example: '例：生1900年2月14日' },
+];
+
+export const DEATH_DATE_FORMAT_OPTIONS: ReadonlyArray<{
+  value: BookDeathDateFormat;
+  label: string;
+  example: string;
+}> = [
+  { value: 'died_in', label: '殁于', example: '例：殁于1900年2月14日' },
+  { value: 'date_died', label: '殁（后置）', example: '例：1900年2月14日殁' },
+  { value: 'zu_date', label: '卒（前置）', example: '例：卒1900年2月14日' },
+];
+
+export const FONT_OPTIONS: ReadonlyArray<{
+  value: BookLayoutConfig['fontFamily'];
+  label: string;
+}> = [
+  { value: 'song', label: '宋体（经典古籍）' },
+  { value: 'fangsong', label: '仿宋（清雅线装）' },
+  { value: 'kai', label: '楷体（端庄序传）' },
+  { value: 'hei', label: '黑体（现代精装）' },
+];
+
+export const DENSITY_OPTIONS: ReadonlyArray<{
+  value: BookLayoutConfig['density'];
+  label: string;
+}> = [
+  { value: 'loose', label: '疏朗' },
+  { value: 'standard', label: '标准' },
+  { value: 'compact', label: '紧凑' },
+];
+
+export const PAGE_NUMBER_OPTIONS: ReadonlyArray<{
+  value: BookLayoutConfig['pageNumberStyle'];
+  label: string;
+}> = [
+  { value: 'chinese', label: '中文数字' },
+  { value: 'arabic', label: '阿拉伯数字' },
+];

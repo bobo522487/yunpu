@@ -1,3 +1,10 @@
+import type {
+  BookBiographyField,
+  BookBirthDateFormat,
+  BookDeathDateFormat,
+  BookEmptyBioPolicy,
+  BookPunctuationStyle,
+} from '@yunpu/shared';
 import { formatGenealogyDate } from '../../date-input';
 import { formatGenealogyPlace } from '../../place-input';
 import type { PersonDto, PersonEventDto } from '../api';
@@ -67,6 +74,15 @@ const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
   adoption: '过继',
 };
 
+export interface BiographyFormatOptions {
+  fields?: readonly BookBiographyField[];
+  biographyPunctuation?: BookPunctuationStyle;
+  childrenPunctuation?: BookPunctuationStyle;
+  emptyBiographyPolicy?: BookEmptyBioPolicy;
+  birthDateFormat?: BookBirthDateFormat;
+  deathDateFormat?: BookDeathDateFormat;
+}
+
 export interface GenerateBiographyOptions {
   clanSurname?: string;
   lookups?: ReadModelTopologyLookups;
@@ -74,6 +90,44 @@ export interface GenerateBiographyOptions {
   referenceYear?: number;
   /** 第③段履历字数预算（默认 80 字，全场景通用）。 */
   lifeFactsBudget?: number;
+  /** 谱书版式行传格式规则（ADR-0109）；缺省保持默认七段式句号格式。 */
+  format?: BiographyFormatOptions;
+}
+
+function formatBirthPhrase(dateText: string, fmt?: BookBirthDateFormat): string {
+  if (fmt === 'date_born') return `${dateText}生`;
+  if (fmt === 'born_date') return `生${dateText}`;
+  return `生于${dateText}`;
+}
+
+function formatDeathPhrase(dateText: string, fmt?: BookDeathDateFormat): string {
+  if (fmt === 'died_in') return `殁于${dateText}`;
+  if (fmt === 'date_died') return `${dateText}殁`;
+  if (fmt === 'zu_date') return `卒${dateText}`;
+  return `卒于${dateText}`;
+}
+
+function joinWithPunctuationStyle(
+  parts: string[],
+  style: BookPunctuationStyle | undefined,
+  defaultInner: string,
+  defaultEnd: string,
+): string {
+  const cleaned = parts.map(stripTrailingPunctuation).filter(Boolean);
+  if (cleaned.length === 0) return '';
+  if (!style) return `${cleaned.join(defaultInner)}${defaultEnd}`;
+  switch (style) {
+    case 'space':
+      return cleaned.join(' ');
+    case 'punctuation':
+      return `${cleaned.join(defaultInner)}${defaultEnd}`;
+    case 'punctuation_no_period':
+      return cleaned.join(defaultInner);
+    case 'punctuation_ellipsis':
+      return `${cleaned.join(defaultInner)}……`;
+    case 'none':
+      return cleaned.join('');
+  }
 }
 
 /**
@@ -321,8 +375,12 @@ export function generatePersonBiography(
       '未命名';
   const headBase = [genLabel, nameLabel].filter(Boolean).join(' ');
 
+  const fmt = options?.format;
+  const fieldSet = fmt?.fields ? new Set<BookBiographyField>(fmt.fields) : null;
+  const hasField = (f: BookBiographyField) => !fieldSet || fieldSet.has(f);
+
   const headerParts: string[] = [headBase];
-  const aliasParts = formatHeaderAliases(person);
+  const aliasParts = hasField('aliases') ? formatHeaderAliases(person) : [];
   if (aliasParts.length > 0) {
     headerParts.push(...aliasParts);
   }
@@ -340,7 +398,9 @@ export function generatePersonBiography(
     : '';
   const resolvedRank = topology.getRankLabel(person.id);
 
-  if (person.relationTitle?.trim()) {
+  if (!hasField('rank')) {
+    // 排行称谓已关闭
+  } else if (person.relationTitle?.trim()) {
     headerParts.push(person.relationTitle.trim());
   } else if (fatherName && !isSpouse) {
     if (fatherEdge?.kind === 'ritual_heir') {
@@ -391,10 +451,14 @@ export function generatePersonBiography(
   if (headerSentence) sentences.push(headerSentence);
 
   // ② 出生
-  const birthDate = formatBioDate(birthEv, person.birthYear);
-  const birthPlace = getPersonPlaceDisplay(person, 'birth').trim();
+  const birthDate = hasField('birth_date')
+    ? formatBioDate(birthEv, person.birthYear)
+    : '';
+  const birthPlace = hasField('birth_place')
+    ? getPersonPlaceDisplay(person, 'birth').trim()
+    : '';
   const birthParts: string[] = [];
-  if (birthDate) birthParts.push(`生于${birthDate}`);
+  if (birthDate) birthParts.push(formatBirthPhrase(birthDate, fmt?.birthDateFormat));
   if (birthPlace) birthParts.push(`出生地${birthPlace}`);
   if (birthParts.length > 0) {
     sentences.push(birthParts.join('，'));
@@ -402,7 +466,9 @@ export function generatePersonBiography(
 
   // ③ 生平履历（80字整条打包）
   const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
-  const lifeSentence = buildLifeFactsSentence(person, lifeBudget);
+  const lifeSentence = hasField('life_facts')
+    ? buildLifeFactsSentence(person, lifeBudget)
+    : '';
   if (lifeSentence) {
     sentences.push(lifeSentence);
   }
@@ -429,8 +495,10 @@ export function generatePersonBiography(
       sentences.push('卒葬不详');
     } else {
       const deathParts: string[] = [];
-      if (deathDate) deathParts.push(`卒于${deathDate}`);
-      if (deathPlace) {
+      if (deathDate && hasField('death_date')) {
+        deathParts.push(formatDeathPhrase(deathDate, fmt?.deathDateFormat));
+      }
+      if (deathPlace && hasField('death_date')) {
         deathParts.push(deathDate ? `卒地${deathPlace}` : `卒于${deathPlace}`);
       }
 
@@ -444,11 +512,11 @@ export function generatePersonBiography(
         (birthYear !== null && deathYear !== null && deathYear >= birthYear
           ? deathYear - birthYear
           : null);
-      if (derivedAge !== null && derivedAge !== undefined) {
+      if (hasField('age') && derivedAge !== null && derivedAge !== undefined) {
         deathParts.push(`享年${derivedAge}岁`);
       }
 
-      if (burialDate || burialPlace) {
+      if (hasField('burial_place') && (burialDate || burialPlace)) {
         deathParts.push(`葬${[burialDate, burialPlace].filter(Boolean).join('')}`);
       }
 
@@ -459,7 +527,7 @@ export function generatePersonBiography(
   }
 
   // ⑤ 配偶（硬句号分句）
-  if (!isSpouse) {
+  if (!isSpouse && hasField('spouses')) {
     const spouses = topology.getSpouses(person.id);
     const spouseSentences = buildSpouseSentences(
       person,
@@ -471,16 +539,24 @@ export function generatePersonBiography(
   }
 
   // ⑥ 子嗣（永不自动推断“无嗣”）
-  const children = topology.getChildren(person.id);
+  const children = hasField('children') ? topology.getChildren(person.id) : [];
   const sons = children.filter((c) => c.sex !== 'female');
   const daughters = children.filter((c) => c.sex === 'female');
+  const childSep =
+    fmt?.childrenPunctuation === 'space'
+      ? ' '
+      : fmt?.childrenPunctuation === 'none'
+        ? ''
+        : '、';
   const childSegments: string[] = [];
   if (sons.length > 0) {
     const sonNames = sons
       .map((s) => formatGivenName(getPersonGivenName(s), effectiveSurname))
       .filter(Boolean);
     if (sonNames.length > 0) {
-      childSegments.push(`生${toChineseNumber(sons.length)}子：${sonNames.join('、')}`);
+      childSegments.push(
+        `生${toChineseNumber(sons.length)}子${fmt?.childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
+      );
     }
   }
   if (daughters.length > 0) {
@@ -490,14 +566,35 @@ export function generatePersonBiography(
     if (daughterNames.length > 0) {
       const prefix = childSegments.length > 0 ? '' : '生';
       childSegments.push(
-        `${prefix}${toChineseNumber(daughters.length)}女：${daughterNames.join('、')}`,
+        `${prefix}${toChineseNumber(daughters.length)}女${fmt?.childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
       );
     }
   }
   if (childSegments.length > 0) {
-    sentences.push(childSegments.join('；'));
+    sentences.push(
+      joinWithPunctuationStyle(
+        childSegments,
+        fmt?.childrenPunctuation,
+        '；',
+        '',
+      ),
+    );
+  }
+
+  // 无传记内容成员策略（仅当仅剩身份头、无其他实质内容时生效）
+  const hasSubstantiveContent = sentences.length > (headerSentence ? 1 : 0);
+  if (!hasSubstantiveContent && fmt?.emptyBiographyPolicy) {
+    const policy = fmt.emptyBiographyPolicy;
+    if (policy === 'none' || policy === 'self_none') return '';
+    if (policy === 'male_only' && person.sex === 'female') return '';
+    if (policy === 'female_only' && person.sex !== 'female') return '';
   }
 
   if (sentences.length === 0) return '';
-  return `${sentences.map(stripTrailingPunctuation).filter(Boolean).join('。')}。`;
+  return joinWithPunctuationStyle(
+    sentences,
+    fmt?.biographyPunctuation,
+    '。',
+    '。',
+  );
 }

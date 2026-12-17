@@ -92,6 +92,7 @@ export interface CompiledLineageEntry {
   spousesText?: string;
   summaryText: string;
   childrenNames: string[];
+  avatarUrl?: string;
 }
 
 export type CompiledPage = SharedCompiledPage & {

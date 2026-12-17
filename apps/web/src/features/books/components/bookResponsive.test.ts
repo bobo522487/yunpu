@@ -32,17 +32,13 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     expect(picker).toContain("className || 'w-[320px] shrink-0 border-l border-border'");
   });
 
-  it('stacks layout step panels on narrow screens while keeping page actions reachable', () => {
+  it('stacks layout step panels on narrow screens while keeping live preview reachable', () => {
     const layout = read('./BookLayoutStep.tsx');
     expect(layout).toContain('flex-col lg:flex-row');
-    expect(layout).toContain('w-full lg:w-[296px]');
-    expect(layout).toContain('max-h-[42vh] lg:max-h-none');
+    expect(layout).toContain('w-full lg:w-[224px]');
     expect(layout).toContain('hidden xl:flex');
-    expect(layout).toContain('min-h-[320px] lg:min-h-0');
-    expect(layout).toContain('grid-cols-1 sm:grid-cols-2 lg:grid-cols-1');
-
-    const rightPanel = read('./BookRightPanel.tsx');
-    expect(rightPanel).toContain('className?: string;');
+    expect(layout).toContain('min-h-[360px] lg:min-h-0');
+    expect(layout).toContain('grid-cols-3 lg:grid-cols-1');
   });
 
   it('uses at least 12px workflow chrome text and touch classes across step controls', () => {
@@ -58,6 +54,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'LineageMemberPickerModal.tsx',
       'BookAssetPickerPanel.tsx',
       'BookLayoutStep.tsx',
+      'BookLayoutSettingsPanel.tsx',
       'BookEditionsStep.tsx',
       'BookRightPanel.tsx',
       'BookMetaModal.tsx',

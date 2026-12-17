@@ -154,6 +154,7 @@ function createHarness(
       path: string,
       body?: Record<string, unknown>,
     ) => Promise<unknown>;
+    isFresh?: (path: string, query?: Record<string, unknown>) => boolean;
   } = {},
 ) {
   let savedProjectId = "";
@@ -180,6 +181,7 @@ function createHarness(
       ensureSession: async () => ({
         authenticated: overrides.authenticated !== false,
       }),
+      isFresh: overrides.isFresh,
       get: async (path: string, query?: Record<string, unknown>) => {
         getCalls.push({ path, query });
         if (overrides.getHandler) {
@@ -689,7 +691,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 1. 改名 + 字辈 + 排行
-    const namePayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "name", {
+    const namePayload = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "name", {
       displayName: "陈守义",
       surname: "陈",
       generationWord: "守",
@@ -703,7 +709,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 2. 切回在世应自动清空 deathYear 并删除 death + burial 事件
-    const livingPayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "death", {
+    const livingPayload = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "death", {
       isLiving: true,
     });
     expect(() =>
@@ -716,7 +726,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 3. 查看者编辑本人出生仅更新 birthYear 标量（严守后端白名单）
-    const viewerBirthPayload = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(
+    const viewerBirthPayload = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(
       deceased,
       "birth",
       { dateText: "1988-05-12", placeText: "贵阳" },
@@ -731,7 +745,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 4. 编者新建出生事件（空描述不得传 description: null，且精确日期必须走 kind:"date"+qualifier:"exact"+parts）
-    const editorBirthCreate = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "birth", {
+    const editorBirthCreate = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "birth", {
       dateText: "1988-05-12",
       placeText: "贵阳",
       descText: "",
@@ -753,7 +771,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 5. 新增字号与自定义属性 & 删除
-    const nameCreate = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "basicInfo", {
+    const nameCreate = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "basicInfo", {
       group: "name",
       code: "courtesy",
       value: "德明",
@@ -765,7 +787,11 @@ describe("miniprogram lineage-session", () => {
         create: [{ kind: "courtesy", value: "德明", isPrimary: false }],
       },
     });
-    const attrDelete = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(
+    const attrDelete = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(
       deceased,
       "basicInfo",
       { group: "attribute", rawId: ATTR_1 },
@@ -778,7 +804,11 @@ describe("miniprogram lineage-session", () => {
     });
 
     // 6. 新增个人事件（含描述与空描述两种情况）
-    const eventWithDesc = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "event", {
+    const eventWithDesc = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "event", {
       eventType: "career",
       dateText: "1952",
       placeText: "遵义",
@@ -813,7 +843,11 @@ describe("miniprogram lineage-session", () => {
       },
     });
 
-    const eventBlankDesc = ((...a) => { const r = buildInlinePersonAggregateCommand(...a); expect(r.ok).toBe(true); return r.payload; })(deceased, "event", {
+    const eventBlankDesc = ((...a) => {
+      const r = buildInlinePersonAggregateCommand(...a);
+      expect(r.ok).toBe(true);
+      return r.payload;
+    })(deceased, "event", {
       eventType: "residence",
       dateText: "清光绪年间",
       placeText: "毛台村",
@@ -823,5 +857,90 @@ describe("miniprogram lineage-session", () => {
       UpdatePersonAggregateSchema.parse(eventBlankDesc),
     ).not.toThrow();
     expect(eventBlankDesc.events.create[0]).not.toHaveProperty("description");
+  });
+
+  it("re-running bootstrap within fresh GET cache skips graph refetch and preserves fold/viewport layout", async () => {
+    const h = createHarness({ isFresh: () => true });
+    await h.session.bootstrap();
+    const firstLayoutCount = h.layouts.length;
+    const firstGraphCalls = h.getCalls.filter((c) => c.path.endsWith("/graph"));
+    expect(firstLayoutCount).toBe(1);
+    expect(firstGraphCalls).toHaveLength(1);
+
+    // 用户在谱系页折叠某个分支后切到其它 tab 再回来
+    h.session.toggleCollapse("p1");
+    expect(h.session.getState().viewScope).toBe("custom");
+    const layoutCountAfterFold = h.layouts.length;
+
+    const callsBeforeSecondBootstrap = h.getCalls.length;
+    await h.session.bootstrap();
+
+    const addedPaths = h.getCalls
+      .slice(callsBeforeSecondBootstrap)
+      .map((c) => c.path);
+    // 仅重新校验 /projects 当前上下文；lineages/binding/graph 命中新鲜缓存不再请求
+    expect(addedPaths).toEqual(["/api/v1/projects"]);
+    expect(h.getCalls.filter((c) => c.path.endsWith("/graph"))).toHaveLength(1);
+    expect(h.layouts.length).toBe(layoutCountAfterFold);
+    expect(h.session.getState().viewScope).toBe("custom");
+    expect(h.session.getState().loadingTree).toBe(false);
+  });
+
+  it("refreshes stale metadata silently and keeps fold state when graph payload is unchanged", async () => {
+    let fresh = true;
+    const h = createHarness({ isFresh: () => fresh });
+    await h.session.bootstrap();
+    h.session.toggleCollapse("p1");
+    const layoutCountBefore = h.layouts.length;
+    const callsBefore = h.getCalls.length;
+
+    fresh = false;
+    await h.session.bootstrap();
+
+    const addedPaths = h.getCalls.slice(callsBefore).map((c) => c.path);
+    expect(addedPaths).toEqual([
+      "/api/v1/projects",
+      "/api/v1/projects/proj-1/lineages",
+      "/api/v1/projects/proj-1/person-binding",
+      "/api/v1/projects/proj-1/lineages/lin-1/graph",
+    ]);
+    expect(h.layouts.length).toBe(layoutCountBefore);
+    expect(h.session.getState().viewScope).toBe("custom");
+    expect(h.session.getState().loadingTree).toBe(false);
+  });
+
+  it("re-applies layout only when refreshed graph content actually changed", async () => {
+    let extraPerson = false;
+    const h = createHarness({
+      isFresh: () => false,
+      getHandler: async (path) => {
+        if (path === "/api/v1/projects/proj-1/lineages/lin-1/graph") {
+          return extraPerson
+            ? {
+                ...sampleSubgraph,
+                persons: [
+                  ...sampleSubgraph.persons,
+                  {
+                    id: "p4",
+                    lineageId: "lin-1",
+                    displayName: "张四",
+                    surname: "张",
+                    sex: "male",
+                    isLiving: true,
+                  },
+                ],
+              }
+            : sampleSubgraph;
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+    const layoutsBeforeSecond = h.layouts.length;
+
+    extraPerson = true;
+    await h.session.bootstrap();
+    expect(h.session.hasPerson("p4")).toBe(true);
+    expect(h.layouts.length).toBeGreaterThan(layoutsBeforeSecond);
   });
 });

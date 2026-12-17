@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "家族"
+  "navigationBarTitleText": "家族",
+  "usingComponents": {
+    "invite-sheet": "/components/invite-sheet/index"
+  }
 }

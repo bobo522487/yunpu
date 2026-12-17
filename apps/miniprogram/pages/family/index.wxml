@@ -154,17 +154,12 @@
     </view>
   </scroll-view>
 
-  <!-- 邀请族人分享面板 -->
-  <view wx:if="{{inviteSheetVisible}}" class="invite-mask" bindtap="onCloseInviteSheet">
-    <view class="invite-sheet" catchtap="noop">
-      <view class="invite-sheet-title">邀请族人加入「{{activeProject.name || '我的家族'}}」</view>
-      <view wx:if="{{inviteLoading}}" class="invite-sheet-status">正在生成邀请链接…</view>
-      <view wx:elif="{{inviteError}}" class="invite-sheet-error">{{inviteError}}</view>
-      <view wx:else class="invite-sheet-actions">
-        <button class="btn-primary invite-sheet-btn" open-type="share">转发</button>
-        <button class="btn-secondary invite-sheet-btn" bindtap="onCopyInviteLink">复制链接</button>
-      </view>
-      <button class="btn-ghost invite-sheet-cancel" bindtap="onCloseInviteSheet">取消</button>
-    </view>
-  </view>
+  <!-- 邀请族人分享面板（state 与分享链接由 invite-sheet 组件持有） -->
+  <invite-sheet
+    visible="{{inviteSheetVisible}}"
+    project-id="{{activeProject.id}}"
+    project-name="{{activeProject.name}}"
+    bind:close="onCloseInviteSheet"
+    bind:sharechange="onInviteShareChange"
+  />
 </view>

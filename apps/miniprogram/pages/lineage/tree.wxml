@@ -743,19 +743,14 @@
     </view>
   </view>
 
-  <!-- 邀请加入分享面板（从人物详情「邀请」触发） -->
-  <view wx:if="{{inviteSheetVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInviteSheet">
-    <view class="invite-share-sheet" catchtap="noop">
-      <view class="invite-share-title">邀请加入「{{(activeProject && activeProject.name) || '我的家族'}}」</view>
-      <view wx:if="{{inviteLoading}}" class="invite-share-status">正在生成邀请链接…</view>
-      <view wx:elif="{{inviteError}}" class="invite-share-error">{{inviteError}}</view>
-      <view wx:else class="invite-share-actions">
-        <button class="btn-primary invite-share-btn" open-type="share">转发</button>
-        <button class="btn-secondary invite-share-btn" bindtap="onCopyInviteLink">复制链接</button>
-      </view>
-      <button class="invite-share-cancel" bindtap="onCloseInviteSheet">取消</button>
-    </view>
-  </view>
+  <!-- 邀请加入分享面板（从人物详情「邀请」触发，状态由 invite-sheet 组件持有） -->
+  <invite-sheet
+    visible="{{inviteSheetVisible}}"
+    project-id="{{activeProject.id}}"
+    project-name="{{activeProject.name}}"
+    bind:close="onCloseInviteSheet"
+    bind:sharechange="onInviteShareChange"
+  />
 
   <!-- 轻量单项就地编辑浮层（对齐 Web 分区编辑交互） -->
   <view wx:if="{{inlineEditorVisible}}" class="sheet-mask modal-mask-top" bindtap="onCloseInlineEditor">

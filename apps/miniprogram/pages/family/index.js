@@ -10,13 +10,7 @@ const {
   applyPageTheme,
   subscribeThemeChange,
 } = require("../../lib/theme");
-const { createUnifiedFamilyInvite } = require("../../lib/invite-helper");
-
-const ROLE_LABELS = {
-  owner: "所有者",
-  editor: "编辑者",
-  viewer: "查看者",
-};
+const { formatRoleLabel } = require("../../lib/role-labels");
 
 function getFamilySealChar(project) {
   if (!project) return "族";
@@ -43,10 +37,6 @@ Page({
     myRoleLabel: "查看者",
     isOwner: false,
     inviteSheetVisible: false,
-    inviteLoading: false,
-    inviteError: "",
-    inviteUrl: "",
-    inviteSharePath: "",
 
     lineages: [],
     activeLineageId: "",
@@ -55,6 +45,7 @@ Page({
   },
 
   _unsubTheme: null,
+  _inviteSharePath: "",
 
   onLoad() {
     this._unsubTheme = subscribeThemeChange(() => {
@@ -102,7 +93,7 @@ Page({
         projectIndex: ctx.projectIndex,
         activeProject: ctx.activeProject,
         familySealChar: getFamilySealChar(ctx.activeProject),
-        myRoleLabel: ROLE_LABELS[ctx.activeProject.myRole] || "查看者",
+        myRoleLabel: formatRoleLabel(ctx.activeProject.myRole),
         isOwner: ctx.activeProject.myRole === "owner",
       });
 
@@ -183,15 +174,15 @@ Page({
       projectIndex: idx,
       activeProject: project,
       familySealChar: getFamilySealChar(project),
-      myRoleLabel: ROLE_LABELS[project.myRole] || "查看者",
+      myRoleLabel: formatRoleLabel(project.myRole),
       isOwner: project.myRole === "owner",
-      inviteUrl: "",
-      inviteSharePath: "",
+      inviteSheetVisible: false,
       lineages: [],
       activeLineageId: "",
       boundPerson: null,
       bookCount: 0,
     });
+    this._inviteSharePath = "";
     this.loadFamilyOverview(project.id);
   },
 
@@ -219,53 +210,30 @@ Page({
     wx.switchTab({ url: "/pages/me/index" });
   },
 
-  async onOpenInviteSheet() {
+  onOpenInviteSheet() {
     const project = this.data.activeProject;
     if (!project || !project.id || !this.data.isOwner) return;
-    this.setData({
-      inviteSheetVisible: true,
-      inviteError: "",
-    });
-    if (this.data.inviteSharePath) return;
-    this.setData({ inviteLoading: true });
-    try {
-      const invite = await createUnifiedFamilyInvite(project.id);
-      this.setData({
-        inviteLoading: false,
-        inviteUrl: invite.inviteUrl,
-        inviteSharePath: invite.sharePath,
-      });
-    } catch (err) {
-      this.setData({
-        inviteLoading: false,
-        inviteError: (err && err.message) || "生成邀请链接失败，请稍后重试",
-      });
-    }
+    this.setData({ inviteSheetVisible: true });
   },
 
   onCloseInviteSheet() {
-    this.setData({ inviteSheetVisible: false });
+    if (this.data.inviteSheetVisible) {
+      this.setData({ inviteSheetVisible: false });
+    }
   },
 
-  onCopyInviteLink() {
-    if (!this.data.inviteUrl) return;
-    wx.setClipboardData({
-      data: this.data.inviteUrl,
-      success: () => {
-        wx.showToast({ title: "邀请链接已复制", icon: "success" });
-        this.setData({ inviteSheetVisible: false });
-      },
-    });
+  onInviteShareChange(e) {
+    this._inviteSharePath = (e && e.detail && e.detail.sharePath) || "";
   },
 
   onShareAppMessage() {
     const project = this.data.activeProject;
     const name = (project && project.name) || "我的家族";
-    if (this.data.inviteSharePath) {
+    if (this._inviteSharePath) {
       this.setData({ inviteSheetVisible: false });
       return {
         title: `邀请您加入「${name}」`,
-        path: this.data.inviteSharePath,
+        path: this._inviteSharePath,
       };
     }
     return {

@@ -9,6 +9,7 @@ const {
   setActiveLineageId,
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
+const { createSmsCooldown } = require("../../lib/sms-cooldown");
 
 const apiClient = createYunpuClient();
 
@@ -86,8 +87,8 @@ Page({
   },
 
   _unsubTheme: null,
-  _loginTimer: null,
-  _verifyTimer: null,
+  _loginCooldown: null,
+  _verifyCooldown: null,
 
   onLoad(options) {
     this._unsubTheme = subscribeThemeChange(() => {
@@ -113,8 +114,14 @@ Page({
       this._unsubTheme();
       this._unsubTheme = null;
     }
-    if (this._loginTimer) clearInterval(this._loginTimer);
-    if (this._verifyTimer) clearInterval(this._verifyTimer);
+    if (this._loginCooldown) {
+      this._loginCooldown.stop();
+      this._loginCooldown = null;
+    }
+    if (this._verifyCooldown) {
+      this._verifyCooldown.stop();
+      this._verifyCooldown = null;
+    }
   },
 
   async fetchInvitePreview(token, bearerToken) {
@@ -235,7 +242,7 @@ Page({
     try {
       const res = await sendLoginSmsCode(phone);
       const cooldown = (res && res.cooldownSeconds) || 60;
-      this.startCooldown("loginCooldown", "_loginTimer", cooldown);
+      this._getCooldown("login").start(cooldown);
       wx.showToast({
         title: res && res.devCode ? `测试验证码: ${res.devCode}` : "验证码已发送",
         icon: "none",
@@ -401,7 +408,7 @@ Page({
       }
 
       const cooldown = res.resendAfterSeconds || 60;
-      this.startCooldown("verifyCooldown", "_verifyTimer", cooldown);
+      this._getCooldown("verify").start(cooldown);
       this.setData({
         verifyMatched: true,
         verifyNotice: res.devCode
@@ -476,19 +483,20 @@ Page({
     wx.switchTab({ url: "/pages/family/index" });
   },
 
-  startCooldown(field, timerKey, seconds) {
-    if (this[timerKey]) clearInterval(this[timerKey]);
-    let remain = seconds;
-    this.setData({ [field]: remain });
-    this[timerKey] = setInterval(() => {
-      remain -= 1;
-      if (remain <= 0) {
-        clearInterval(this[timerKey]);
-        this[timerKey] = null;
-        this.setData({ [field]: 0 });
-      } else {
-        this.setData({ [field]: remain });
+  _getCooldown(kind) {
+    if (kind === "login") {
+      if (!this._loginCooldown) {
+        this._loginCooldown = createSmsCooldown({
+          onTick: (value) => this.setData({ loginCooldown: value }),
+        });
       }
-    }, 1000);
+      return this._loginCooldown;
+    }
+    if (!this._verifyCooldown) {
+      this._verifyCooldown = createSmsCooldown({
+        onTick: (value) => this.setData({ verifyCooldown: value }),
+      });
+    }
+    return this._verifyCooldown;
   },
 });

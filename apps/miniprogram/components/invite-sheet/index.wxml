@@ -1,0 +1,12 @@
+<view wx:if="{{visible}}" class="invite-mask" bindtap="onClose">
+  <view class="invite-sheet" catchtap="noop">
+    <view class="invite-sheet-title">邀请加入「{{projectName || '我的家族'}}」</view>
+    <view wx:if="{{loading}}" class="invite-sheet-status">正在生成邀请链接…</view>
+    <view wx:elif="{{error}}" class="invite-sheet-error">{{error}}</view>
+    <view wx:else class="invite-sheet-actions">
+      <button class="btn-primary invite-sheet-btn" open-type="share">转发</button>
+      <button class="btn-secondary invite-sheet-btn" bindtap="onCopy">复制链接</button>
+    </view>
+    <button class="invite-sheet-cancel" bindtap="onClose">取消</button>
+  </view>
+</view>

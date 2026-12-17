@@ -2,5 +2,8 @@
   "navigationStyle": "custom",
   "navigationBarTitleText": "谱系",
   "pageOrientation": "auto",
-  "disableScroll": true
+  "disableScroll": true,
+  "usingComponents": {
+    "invite-sheet": "/components/invite-sheet/index"
+  }
 }

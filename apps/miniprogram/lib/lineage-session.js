@@ -109,6 +109,7 @@ function createMiniProgramLineageSession(deps) {
     collapsedPersonIds: new Set(),
     preset: "full",
   };
+  let loadedContext = null;
   let searchTimer = null;
   let searchSeq = 0;
   let subtreeLoadSeq = 0;
@@ -130,7 +131,30 @@ function createMiniProgramLineageSession(deps) {
       collapsedPersonIds: new Set(),
       preset: "full",
     };
+    loadedContext = null;
     personEditor.resetCache();
+  }
+
+  function hashString(input) {
+    let hash = 2166136261;
+    for (let i = 0; i < input.length; i += 1) {
+      hash ^= input.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  function buildGraphSignature(persons, relations) {
+    const personPart = persons
+      .map((p) => `${p.id}:${p.version ?? ""}:${p.updatedAt ?? ""}`)
+      .join(",");
+    const relationPart = relations
+      .map(
+        (r) =>
+          `${r.id}:${r.fromPersonId}:${r.toPersonId}:${r.kind}:${r.sortOrder ?? ""}`,
+      )
+      .join(",");
+    return `${persons.length}:${relations.length}:${hashString(personPart)}:${hashString(relationPart)}`;
   }
 
   function resolveClanSurname() {
@@ -218,6 +242,147 @@ function createMiniProgramLineageSession(deps) {
     return layout;
   }
 
+  async function refreshLoadedContext(activeProject, myRole) {
+    const projectId = activeProject.id;
+    const savedLineageId = storage.getActiveLineageId();
+    const loadedLineageId = loadedContext && loadedContext.lineageId;
+    const allFresh =
+      Boolean(loadedLineageId) &&
+      savedLineageId === loadedLineageId &&
+      typeof transport.isFresh === "function" &&
+      transport.isFresh(`/api/v1/projects/${projectId}/lineages`) &&
+      transport.isFresh(`/api/v1/projects/${projectId}/person-binding`) &&
+      transport.isFresh(
+        `/api/v1/projects/${projectId}/lineages/${loadedLineageId}/graph`,
+      );
+
+    // 命中短 TTL 缓存：不重新请求、不重置折叠/视口。
+    if (allFresh) {
+      patchState({
+        loadingTree: false,
+        errorMsg: "",
+        myRole,
+        canAddPerson: canAddRelative(myRole),
+      });
+      return;
+    }
+
+    const refreshSeq = subtreeLoadSeq;
+    try {
+      const [dirPayload, bindingPayload] = await Promise.all([
+        transport.get(`/api/v1/projects/${projectId}/lineages`),
+        transport
+          .get(`/api/v1/projects/${projectId}/person-binding`)
+          .catch(() => ({ boundPerson: null })),
+      ]);
+      if (refreshSeq !== subtreeLoadSeq) return;
+      const lineages = (dirPayload && dirPayload.lineages) || [];
+      const boundPerson =
+        (bindingPayload && bindingPayload.boundPerson) || null;
+
+      if (lineages.length === 0) {
+        resetGraphCache();
+        patchState({
+          lineages: [],
+          activeLineage: null,
+          boundPerson,
+          canLocateSelf: false,
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          horizontalRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const savedId = storage.getActiveLineageId();
+      let lIdx = lineages.findIndex((l) => l.id === savedId);
+      if (lIdx < 0 && boundPerson && boundPerson.lineageId) {
+        lIdx = lineages.findIndex((l) => l.id === boundPerson.lineageId);
+      }
+      if (lIdx < 0) lIdx = 0;
+      const activeLineage = lineages[lIdx];
+      const canLocate = canLocateSelfInLineage(boundPerson, activeLineage);
+
+      if (!loadedLineageId || activeLineage.id !== loadedLineageId) {
+        patchState({
+          lineages,
+          lineageIndex: lIdx,
+          activeLineage,
+          boundPerson,
+          canLocateSelf: canLocate,
+        });
+        await loadProjectContext(projectId);
+        return;
+      }
+
+      const graph = await transport.get(
+        `/api/v1/projects/${projectId}/lineages/${activeLineage.id}/graph`,
+      );
+      if (refreshSeq !== subtreeLoadSeq || loadedContext === null) return;
+      const persons = (graph && graph.persons) || [];
+      const relations = (graph && graph.relations) || [];
+      if (persons.length === 0) {
+        resetGraphCache();
+        patchState({
+          lineages,
+          lineageIndex: lIdx,
+          activeLineage,
+          boundPerson,
+          canLocateSelf: canLocate,
+          units: [],
+          horizontalRows: [],
+          connectors: [],
+          floatingRuler: [],
+          horizontalRuler: [],
+          loadingTree: false,
+        });
+        return;
+      }
+
+      const nextSig = buildGraphSignature(persons, relations);
+      if (nextSig === loadedContext.graphSig) {
+        // 数据未变化：只同步元数据与折叠/视口保持现状。
+        patchState({
+          lineages,
+          lineageIndex: lIdx,
+          activeLineage,
+          boundPerson,
+          canLocateSelf: canLocate,
+          myRole,
+          canAddPerson: canAddRelative(myRole),
+          loadingTree: false,
+          errorMsg: "",
+        });
+        return;
+      }
+
+      // 数据变化：复用已取回的 graph 重新建图与布局。
+      const preferredRootId = canLocate ? boundPerson.personId : "";
+      await loadSubtreeForLineage(
+        projectId,
+        activeLineage,
+        preferredRootId,
+        canLocate ? "wufu" : "window",
+        graph,
+      );
+    } catch (err) {
+      if (err && err.code === "UNAUTHORIZED") {
+        resetGraphCache();
+        patchState({ authState: "guest", loadingTree: false });
+        return;
+      }
+      // 静默刷新失败时保留当前视图，仅提示并结束 loading。
+      patchState({ loadingTree: false });
+      onToast({
+        title: (err && err.message) || "刷新谱系数据失败，请稍后重试",
+        icon: "none",
+      });
+    }
+  }
+
   async function bootstrap() {
     try {
       const ctx =
@@ -230,6 +395,7 @@ function createMiniProgramLineageSession(deps) {
               setActiveProjectId: storage.setActiveProjectId,
             });
       if (!ctx || !ctx.authenticated) {
+        resetGraphCache();
         patchState({ authState: "guest", loadingTree: false, errorMsg: "" });
         return;
       }
@@ -276,9 +442,17 @@ function createMiniProgramLineageSession(deps) {
         canAddPerson: canAddRelative(myRole),
       });
 
+      if (
+        loadedContext &&
+        loadedContext.projectId === activeProject.id &&
+        rawPersons.length > 0
+      ) {
+        await refreshLoadedContext(activeProject, myRole);
+        return;
+      }
+
       await loadProjectContext(activeProject.id);
     } catch (err) {
-      if (reqSeq !== subtreeLoadSeq) return;
       if (err && err.code === "UNAUTHORIZED") {
         patchState({ authState: "guest", loadingTree: false });
         return;
@@ -377,6 +551,7 @@ function createMiniProgramLineageSession(deps) {
     lineage,
     rootPersonId,
     explicitMode,
+    preloadedGraph,
   ) {
     subtreeLoadSeq += 1;
     const reqSeq = subtreeLoadSeq;
@@ -395,9 +570,12 @@ function createMiniProgramLineageSession(deps) {
           ));
 
       // ADR-0092：统一只请求单一轻量全量 `/graph`，五服与展开全部在本地 0ms 渐进折叠完成
-      const graph = await transport.get(
-        `/api/v1/projects/${projectId}/lineages/${lineage.id}/graph`,
-      );
+      const graph =
+        preloadedGraph !== undefined
+          ? preloadedGraph
+          : await transport.get(
+              `/api/v1/projects/${projectId}/lineages/${lineage.id}/graph`,
+            );
       if (reqSeq !== subtreeLoadSeq) return;
       const persons = (graph && graph.persons) || [];
       const relations = (graph && graph.relations) || [];
@@ -432,6 +610,11 @@ function createMiniProgramLineageSession(deps) {
       for (const p of persons) {
         personMap[p.id] = p;
       }
+      loadedContext = {
+        projectId,
+        lineageId: lineage.id,
+        graphSig: buildGraphSignature(rawPersons, rawRelations),
+      };
 
       const resolvedRootId =
         (rootPersonId && personMap[rootPersonId] ? rootPersonId : "") ||

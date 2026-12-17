@@ -145,6 +145,43 @@ function createMiniProgramSession(deps) {
   let inFlightEnsure = null;
   let sessionEpoch = 0;
 
+  // GET 响应短 TTL 缓存：tab 回显先读缓存、写操作与登录态变化立即失效。
+  const cacheTtlMs =
+    options.cacheTtlMs !== undefined &&
+    Number.isFinite(Number(options.cacheTtlMs)) &&
+    Number(options.cacheTtlMs) >= 0
+      ? Number(options.cacheTtlMs)
+      : 30 * 1000;
+  const getCache = new Map();
+
+  function buildGetCacheKey(path, query) {
+    if (!query || typeof query !== "object") return String(path);
+    const keys = Object.keys(query)
+      .filter(
+        (key) =>
+          query[key] !== undefined && query[key] !== null && query[key] !== "",
+      )
+      .sort();
+    if (keys.length === 0) return String(path);
+    const queryString = keys
+      .map(
+        (key) =>
+          `${encodeURIComponent(key)}=${encodeURIComponent(String(query[key]))}`,
+      )
+      .join("&");
+    return `${String(path)}?${queryString}`;
+  }
+
+  function clearGetCache() {
+    getCache.clear();
+  }
+
+  function isGetCacheFresh(path, query) {
+    if (cacheTtlMs <= 0) return false;
+    const entry = getCache.get(buildGetCacheKey(path, query));
+    return Boolean(entry && now() - entry.at < cacheTtlMs);
+  }
+
   function readStorage(key) {
     const wxApi = getWx();
     if (!wxApi || typeof wxApi.getStorageSync !== "function") return "";
@@ -202,6 +239,7 @@ function createMiniProgramSession(deps) {
   }
 
   function clearSession() {
+    clearGetCache();
     writeStorage(STORAGE_TOKEN_KEY, "");
     writeStorage(STORAGE_EXPIRES_KEY, "");
     writeStorage(STORAGE_USER_KEY, "");
@@ -236,6 +274,7 @@ function createMiniProgramSession(deps) {
   function saveSession(token, expiresAt, user) {
     sessionEpoch += 1;
     inFlightEnsure = null;
+    clearGetCache();
     writeStorage(STORAGE_SIGNED_OUT_KEY, "");
     writeStorage(STORAGE_TOKEN_KEY, token);
     writeStorage(STORAGE_EXPIRES_KEY, expiresAt);
@@ -445,6 +484,7 @@ function createMiniProgramSession(deps) {
     const current = getStoredSession();
     sessionEpoch += 1;
     inFlightEnsure = null;
+    clearGetCache();
     clearSession();
     clearAuthDiagnostic();
     writeStorage(STORAGE_SIGNED_OUT_KEY, "1");
@@ -548,28 +588,49 @@ function createMiniProgramSession(deps) {
     return res.data.data;
   }
 
-  async function authedGet(path, query) {
-    return executeAuthedRequest({
+  async function authedGet(path, query, opts) {
+    const forceFresh = Boolean(opts && opts.fresh);
+    const cacheKey = buildGetCacheKey(path, query);
+    if (!forceFresh && cacheTtlMs > 0) {
+      const cached = getCache.get(cacheKey);
+      if (cached && now() - cached.at < cacheTtlMs) {
+        return cached.value;
+      }
+    }
+    const data = await executeAuthedRequest({
       method: "GET",
       path,
       query,
       fallbackMessage: "请求失败",
     });
+    if (cacheTtlMs > 0) {
+      getCache.set(cacheKey, { value: data, at: now() });
+    }
+    return data;
   }
 
   async function authedMutate(method, path, body) {
-    return executeAuthedRequest({
+    const data = await executeAuthedRequest({
       method,
       path,
       body,
       fallbackMessage: "操作失败",
     });
+    clearGetCache();
+    return data;
   }
 
   async function resolveActiveFamilyContext() {
+    // 当前家族上下文必须实时反映服务端权威状态（登出/401 立即生效），
+    // 因此仅 `/projects` 列表绕过 GET 缓存，其余业务数据仍享受短 TTL 缓存。
     return resolveActiveFamilyContextWithDeps({
       ensureSession: ensureMiniProgramSession,
-      get: authedGet,
+      get: (path, query) =>
+        authedGet(
+          path,
+          query,
+          path === "/api/v1/projects" ? { fresh: true } : undefined,
+        ),
       getActiveProjectId,
       setActiveProjectId,
     });
@@ -592,6 +653,8 @@ function createMiniProgramSession(deps) {
     signOutMiniProgram,
     authedGet,
     authedMutate,
+    isGetCacheFresh,
+    clearGetCache,
     resolveActiveFamilyContext,
     callAction: client.callAction,
     apiRequest: client.apiRequest,
@@ -620,5 +683,7 @@ module.exports = {
   signOutMiniProgram: defaultSession.signOutMiniProgram,
   authedGet: defaultSession.authedGet,
   authedMutate: defaultSession.authedMutate,
+  isGetCacheFresh: defaultSession.isGetCacheFresh,
+  clearGetCache: defaultSession.clearGetCache,
   resolveActiveFamilyContext: defaultSession.resolveActiveFamilyContext,
 };

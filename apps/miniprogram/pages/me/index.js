@@ -15,12 +15,8 @@ const {
   setStoredThemePreset,
   subscribeThemeChange,
 } = require("../../lib/theme");
-
-const ROLE_LABELS = {
-  owner: "所有者",
-  editor: "编辑者",
-  viewer: "查看者",
-};
+const { formatRoleLabel } = require("../../lib/role-labels");
+const { createSmsCooldown } = require("../../lib/sms-cooldown");
 
 Page({
   data: {
@@ -54,7 +50,7 @@ Page({
     scanning: false,
   },
 
-  _cooldownTimer: null,
+  _smsCooldown: null,
   _unsubTheme: null,
 
   onLoad() {
@@ -69,9 +65,9 @@ Page({
   },
 
   onUnload() {
-    if (this._cooldownTimer) {
-      clearInterval(this._cooldownTimer);
-      this._cooldownTimer = null;
+    if (this._smsCooldown) {
+      this._smsCooldown.stop();
+      this._smsCooldown = null;
     }
     if (this._unsubTheme) {
       this._unsubTheme();
@@ -128,7 +124,7 @@ Page({
         projects: ctx.projects,
         projectIndex: ctx.projectIndex,
         activeProject: ctx.activeProject,
-        roleLabel: ROLE_LABELS[ctx.activeProject.myRole] || "查看者",
+        roleLabel: formatRoleLabel(ctx.activeProject.myRole),
         surnameBadge:
           String(ctx.activeProject.surname || user.name || "族").slice(0, 1) ||
           "族",
@@ -189,7 +185,7 @@ Page({
     try {
       await sendLoginSmsCode(this.data.phone);
       wx.showToast({ title: "验证码已发送", icon: "success" });
-      this.startCooldown(60);
+      this._getSmsCooldown().start(60);
     } catch (err) {
       wx.showToast({
         title: (err && err.message) || "发送失败，请稍后重试",
@@ -200,19 +196,13 @@ Page({
     }
   },
 
-  startCooldown(seconds) {
-    if (this._cooldownTimer) clearInterval(this._cooldownTimer);
-    this.setData({ smsCooldown: seconds });
-    this._cooldownTimer = setInterval(() => {
-      const next = this.data.smsCooldown - 1;
-      if (next <= 0) {
-        clearInterval(this._cooldownTimer);
-        this._cooldownTimer = null;
-        this.setData({ smsCooldown: 0 });
-      } else {
-        this.setData({ smsCooldown: next });
-      }
-    }, 1000);
+  _getSmsCooldown() {
+    if (!this._smsCooldown) {
+      this._smsCooldown = createSmsCooldown({
+        onTick: (value) => this.setData({ smsCooldown: value }),
+      });
+    }
+    return this._smsCooldown;
   },
 
   async onSubmitLogin() {

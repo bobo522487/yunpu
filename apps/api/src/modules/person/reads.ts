@@ -79,7 +79,8 @@ export async function listPersons(
     const pattern = `%${keyword}%`;
     conditions.push(
       sql`(
-        coalesce(${person.surname}, '') ILIKE ${pattern}
+        coalesce(${person.displayName}, '') ILIKE ${pattern}
+        OR coalesce(${person.surname}, '') ILIKE ${pattern}
         OR coalesce(${person.generationWord}, '') ILIKE ${pattern}
         OR coalesce(${person.relationTitle}, '') ILIKE ${pattern}
         OR EXISTS (
@@ -87,7 +88,10 @@ export async function listPersons(
             FROM ${personName} pn
            WHERE pn.project_id = ${person.projectId}
              AND pn.person_id = ${person.id}
-             AND pn.value ILIKE ${pattern}
+             AND (
+               pn.value ILIKE ${pattern}
+               OR (coalesce(${person.surname}, '') || coalesce(pn.value, '')) ILIKE ${pattern}
+             )
         )
       )`,
     );

@@ -2,10 +2,21 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
-import type { BookEdition, BookRecord } from '../types';
+import type { BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
+import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
+import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
+import type { PersonDto } from '../../lineage/api';
+import {
+  BOOK_STYLE_PRESETS,
+  resolveBookLayoutOptions,
+} from '../domain/bookLayoutPresets';
+import {
+  BOOK_TEMPLATE_SAMPLES,
+  getTemplateSamplesForStyle,
+} from '../domain/bookTemplateSamples';
 
-function makeBook(): BookRecord {
+function makeBook(overrides?: Partial<BookRecord>): BookRecord {
   return {
     id: 'book-1',
     projectId: 'proj-1',
@@ -22,44 +33,15 @@ function makeBook(): BookRecord {
     version: 1,
     createdAt: '2026-12-17T00:00:00Z',
     updatedAt: '2026-12-17T00:00:00Z',
+    ...overrides,
   };
 }
 
-function makeEdition(): BookEdition {
-  return {
-    id: 'ed-1',
-    createdAt: '2026-12-17T00:00:00Z',
-    bindingStyle: 'thread',
-    lineageStyle: 'euler',
-    paperSize: 'k16_185x260',
-    pageCount: 1,
-    memberCount: 2,
-    wordCount: 100,
-    printStatus: 'none',
-    publishedAt: null,
-    layoutSnapshot: { ...DEFAULT_BOOK_LAYOUT },
-    pages: [
-      {
-        pageNo: 1,
-        type: 'toc',
-        sectionCode: 'toc',
-        headerTitle: '陈氏宗谱',
-        eyebrowTitle: '目录',
-        hallName: '颍川堂',
-        title: '谱书总目',
-        tocEntries: [{ title: '正文', sectionLabel: '正文', pageNo: 2, level: 1 }],
-      },
-    ],
-  };
-}
-
-describe('BookLayoutStep (ADR-0109)', () => {
-  it('renders 3 canonical presets (欧式/苏式/现代式) and 6 structured setting sections without PDF/proof controls', () => {
+describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
+  it('renders 3 canonical presets, 6 setting sections, and static template sample viewer without live compilation', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
-        edition: makeEdition(),
-        resolvedHall: '颍川堂',
         onLayoutPatch: vi.fn(),
         onUpdateHeaderName: vi.fn(),
       }),
@@ -78,20 +60,29 @@ describe('BookLayoutStep (ADR-0109)', () => {
     expect(html).toContain('正度16开');
     expect(html).toContain('大度16开');
 
+    // Static template sample image (ADR-0110)
+    expect(html).toContain('data-testid="book-template-sample-panel"');
+    expect(html).toContain('/images/book-samples/euler-01.png');
+    expect(html).toContain('1/6');
+    expect(html).toContain('版式静态参考样张');
+
+    expect(html).not.toContain('实时样页预览');
     expect(html).not.toContain('印刷校样');
     expect(html).not.toContain('导出 PDF');
     expect(html).not.toContain('我的收藏');
     expect(html).not.toContain('世系');
   });
-});
 
-import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
-import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
-import type { PersonDto } from '../../lineage/api';
-import {
-  BOOK_STYLE_PRESETS,
-  resolveBookLayoutOptions,
-} from '../domain/bookLayoutPresets';
+  it('maps template sample images for euler (6), su (1), and modern_double (1)', () => {
+    expect(BOOK_TEMPLATE_SAMPLES.euler).toHaveLength(6);
+    expect(getTemplateSamplesForStyle('su')[0]?.src).toBe(
+      '/images/book-samples/su-01.svg',
+    );
+    expect(getTemplateSamplesForStyle('modern_double')[0]?.src).toBe(
+      '/images/book-samples/modern-01.svg',
+    );
+  });
+});
 
 describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
   it('provides distinct defaults for euler, su, and modern_double presets', () => {

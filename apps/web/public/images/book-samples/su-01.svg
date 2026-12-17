@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 1040" width="740" height="1040">
+  <rect width="740" height="1040" fill="#fcfaf4"/>
+  <!-- 双边外框 -->
+  <rect x="64" y="54" width="626" height="932" fill="none" stroke="#1f1a17" stroke-width="4.5"/>
+  <rect x="72" y="62" width="610" height="916" fill="none" stroke="#1f1a17" stroke-width="1.5"/>
+  <!-- 左侧版心（白鱼尾） -->
+  <line x1="126" y1="62" x2="126" y2="978" stroke="#1f1a17" stroke-width="1.5"/>
+  <g fill="#1f1a17" font-family="'Songti SC','STSong','SimSun',serif" text-anchor="middle">
+    <text x="99" y="135" font-size="24" font-weight="700">百</text>
+    <text x="99" y="170" font-size="24" font-weight="700">家</text>
+    <text x="99" y="205" font-size="24" font-weight="700">宗</text>
+    <text x="99" y="240" font-size="24" font-weight="700">谱</text>
+  </g>
+  <!-- 上白鱼尾 -->
+  <polygon points="78,278 120,278 120,308 99,294 78,308" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.8"/>
+  <line x1="78" y1="316" x2="120" y2="316" stroke="#1f1a17" stroke-width="1.2"/>
+  <g fill="#1f1a17" font-family="'Songti SC','STSong','SimSun',serif" text-anchor="middle" font-size="16">
+    <text x="99" y="362">苏</text>
+    <text x="99" y="388">式</text>
+    <text x="99" y="414">垂</text>
+    <text x="99" y="440">丝</text>
+    <text x="99" y="466">世</text>
+    <text x="99" y="492">系</text>
+    <text x="99" y="610">〇</text>
+    <text x="99" y="636">〇</text>
+    <text x="99" y="662">一</text>
+  </g>
+  <!-- 下白鱼尾 -->
+  <line x1="78" y1="734" x2="120" y2="734" stroke="#1f1a17" stroke-width="1.2"/>
+  <polygon points="78,772 120,772 120,742 99,756 78,742" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.8"/>
+  <g fill="#1f1a17" font-family="'Songti SC','STSong','SimSun',serif" text-anchor="middle">
+    <text x="99" y="838" font-size="22" font-weight="700">百</text>
+    <text x="99" y="874" font-size="22" font-weight="700">望</text>
+    <text x="99" y="910" font-size="22" font-weight="700">堂</text>
+  </g>
+  <!-- 苏式世系垂丝图 -->
+  <g stroke="#1f1a17" stroke-width="1.6" fill="none">
+    <!-- 世次标栏 -->
+    <line x1="126" y1="244" x2="682" y2="244" stroke-dasharray="5,5" stroke-opacity="0.35"/>
+    <line x1="126" y1="428" x2="682" y2="428" stroke-dasharray="5,5" stroke-opacity="0.35"/>
+    <line x1="126" y1="612" x2="682" y2="612" stroke-dasharray="5,5" stroke-opacity="0.35"/>
+    <line x1="126" y1="796" x2="682" y2="796" stroke-dasharray="5,5" stroke-opacity="0.35"/>
+    <!-- 一世到二世垂丝 -->
+    <line x1="404" y1="168" x2="404" y2="220"/>
+    <line x1="252" y1="220" x2="556" y2="220"/>
+    <line x1="252" y1="220" x2="252" y2="262"/>
+    <line x1="404" y1="220" x2="404" y2="262"/>
+    <line x1="556" y1="220" x2="556" y2="262"/>
+    <!-- 二世到三世垂丝 -->
+    <line x1="556" y1="354" x2="556" y2="404"/>
+    <line x1="480" y1="404" x2="620" y2="404"/>
+    <line x1="480" y1="404" x2="480" y2="446"/>
+    <line x1="620" y1="404" x2="620" y2="446"/>
+    <line x1="252" y1="354" x2="252" y2="404"/>
+    <line x1="186" y1="404" x2="318" y2="404"/>
+    <line x1="186" y1="404" x2="186" y2="446"/>
+    <line x1="318" y1="404" x2="318" y2="446"/>
+    <!-- 三世到四世垂丝 -->
+    <line x1="620" y1="538" x2="620" y2="630"/>
+    <line x1="480" y1="538" x2="480" y2="630"/>
+    <line x1="318" y1="538" x2="318" y2="630"/>
+    <!-- 四世到五世垂丝 -->
+    <line x1="620" y1="722" x2="620" y2="814"/>
+    <line x1="480" y1="722" x2="480" y2="814"/>
+  </g>
+  <!-- 右侧世次徽章 -->
+  <g font-family="'Songti SC','STSong','SimSun',serif" text-anchor="middle" fill="#1f1a17">
+    <rect x="634" y="84" width="32" height="72" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="650" y="109" font-size="15">十</text><text x="650" y="128" font-size="15">三</text><text x="650" y="147" font-size="15">世</text>
+    <rect x="634" y="268" width="32" height="72" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="650" y="293" font-size="15">十</text><text x="650" y="312" font-size="15">四</text><text x="650" y="331" font-size="15">世</text>
+    <rect x="634" y="452" width="32" height="72" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="650" y="477" font-size="15">十</text><text x="650" y="496" font-size="15">五</text><text x="650" y="515" font-size="15">世</text>
+    <rect x="634" y="636" width="32" height="72" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="650" y="661" font-size="15">十</text><text x="650" y="680" font-size="15">六</text><text x="650" y="699" font-size="15">世</text>
+    <rect x="634" y="820" width="32" height="72" fill="#fcfaf4" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="650" y="845" font-size="15">十</text><text x="650" y="864" font-size="15">七</text><text x="650" y="883" font-size="15">世</text>
+  </g>
+  <!-- 族人竖排节点 -->
+  <g font-family="'Songti SC','STSong','SimSun',serif" text-anchor="middle" fill="#1f1a17">
+    <!-- 十三世 -->
+    <rect x="380" y="84" width="48" height="84" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.6"/>
+    <text x="404" y="114" font-size="20" font-weight="700">聚</text>
+    <text x="404" y="142" font-size="20" font-weight="700">元</text>
+    <!-- 十四世 -->
+    <rect x="532" y="262" width="48" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.4"/>
+    <text x="556" y="294" font-size="18" font-weight="700">裕</text><text x="556" y="320" font-size="18" font-weight="700">丰</text>
+    <rect x="380" y="262" width="48" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.4"/>
+    <text x="404" y="294" font-size="18" font-weight="700">裕</text><text x="404" y="320" font-size="18" font-weight="700">龙</text>
+    <rect x="228" y="262" width="48" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.4"/>
+    <text x="252" y="294" font-size="18" font-weight="700">裕</text><text x="252" y="320" font-size="18" font-weight="700">祥</text>
+    <!-- 十五世 -->
+    <rect x="598" y="446" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="620" y="478" font-size="17" font-weight="700">杰</text><text x="620" y="504" font-size="17" font-weight="700">文</text>
+    <rect x="458" y="446" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="480" y="478" font-size="17" font-weight="700">晓</text><text x="480" y="504" font-size="17" font-weight="700">文</text>
+    <rect x="296" y="446" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="318" y="478" font-size="17" font-weight="700">启</text><text x="318" y="504" font-size="17" font-weight="700">文</text>
+    <rect x="164" y="446" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="186" y="478" font-size="17" font-weight="700">明</text><text x="186" y="504" font-size="17" font-weight="700">文</text>
+    <!-- 十六世 -->
+    <rect x="598" y="630" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="620" y="662" font-size="17" font-weight="700">瑾</text><text x="620" y="688" font-size="17" font-weight="700">波</text>
+    <rect x="458" y="630" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="480" y="662" font-size="17" font-weight="700">瑾</text><text x="480" y="688" font-size="17" font-weight="700">秋</text>
+    <rect x="296" y="630" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="318" y="662" font-size="17" font-weight="700">瑾</text><text x="318" y="688" font-size="17" font-weight="700">明</text>
+    <!-- 十七世 -->
+    <rect x="598" y="814" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="620" y="846" font-size="17" font-weight="700">宇</text><text x="620" y="872" font-size="17" font-weight="700">春</text>
+    <rect x="458" y="814" width="44" height="92" fill="#fffdf8" stroke="#1f1a17" stroke-width="1.3"/>
+    <text x="480" y="846" font-size="17" font-weight="700">丽</text><text x="480" y="872" font-size="17" font-weight="700">春</text>
+  </g>
+</svg>

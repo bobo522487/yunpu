@@ -1,7 +1,10 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptyBookSections as createEmptySections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  createEmptyBookSections as createEmptySections,
+  DEFAULT_BOOK_LAYOUT,
+} from '@yunpu/shared';
 import type { BookEdition, BookRecord } from '../types';
 
 const mocks = vi.hoisted(() => ({
@@ -45,7 +48,7 @@ function makeEdition(index: number, published = true): BookEdition {
     bookId: 'book-1',
     bindingStyle: 'thread',
     lineageStyle: 'euler',
-    paperSize: 'thread_185x290',
+    paperSize: 'k16_185x260',
     pageCount: index,
     memberCount: index,
     wordCount: index * 100,
@@ -57,8 +60,8 @@ function makeEdition(index: number, published = true): BookEdition {
   };
 }
 
-describe('BookEditionsStep', () => {
-  it('renders unified 谱书版本 terminology, publish toggle and no payment UI', () => {
+describe('BookEditionsStep (ADR-0110)', () => {
+  it('renders embedded PDF preview pane, 谱书版本 terminology, publish toggle, and no payment UI', () => {
     mocks.editions = [makeEdition(1, true)];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
@@ -68,18 +71,37 @@ describe('BookEditionsStep', () => {
       }),
     );
     expect(html).toContain('谱书版本');
+    expect(html).toContain('生成谱书 PDF');
+    expect(html).toContain('data-testid="book-pdf-preview-pane"');
+    expect(html).toContain('data-testid="download-book-pdf-button"');
+    expect(html).toContain('下载高清印刷 PDF');
     expect(html).toContain('已同步手机端');
     expect(html).toContain('取消同步');
     expect(html).toContain('同步到手机端');
     expect(html).toContain('已定稿');
+    expect(html).not.toContain('下载校对稿');
     expect(html).not.toContain('谱例');
-    expect(html).not.toContain('发行版本');
     expect(html).not.toContain('余额');
     expect(html).not.toContain('微信支付');
   });
 
+  it('renders empty PDF generation CTA when no editions exist', () => {
+    mocks.editions = [];
+    const html = renderToStaticMarkup(
+      React.createElement(BookEditionsStep, {
+        book: makeBook(),
+        onGenerateNewEdition: vi.fn(async () => null),
+        onPrevStep: vi.fn(),
+      }),
+    );
+    expect(html).toContain('data-testid="book-pdf-empty-state"');
+    expect(html).toContain('立即生成谱书 PDF');
+  });
+
   it('explains the 9-version limit and disables generation when reached', () => {
-    mocks.editions = Array.from({ length: 9 }, (_, i) => makeEdition(i + 1, false));
+    mocks.editions = Array.from({ length: 9 }, (_, i) =>
+      makeEdition(i + 1, false),
+    );
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
         book: makeBook(),
@@ -90,8 +112,9 @@ describe('BookEditionsStep', () => {
     expect(html).toContain('已达 9 份上限');
     expect(html).toContain('未同步手机端');
     const generateTag =
-      html.match(/<button[^>]*data-testid="generate-edition-button"[^>]*>/)?.[0] ??
-      '';
+      html.match(
+        /<button[^>]*data-testid="generate-edition-button"[^>]*>/,
+      )?.[0] ?? '';
     expect(generateTag).toContain('data-testid="generate-edition-button"');
     expect(generateTag).toContain('disabled');
   });

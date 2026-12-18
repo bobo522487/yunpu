@@ -133,20 +133,6 @@ function formatDeathPhrase(
   return `${dateText}殁${missingSuffix}`;
 }
 
-function formatEventRegionAndPosition(
-  ev: PersonEventDto | undefined,
-  fallbackPlaceText: string,
-): string {
-  const region = fallbackPlaceText.trim();
-  const position = ev?.description?.trim() || '';
-  if (region && position) {
-    if (position.includes(region)) return position;
-    if (region.includes(position)) return region;
-    return `${region}${position}`;
-  }
-  return region || position;
-}
-
 interface MissingVitalClauses {
   birthMissing: string | null;
   deathMissing: string | null;
@@ -399,10 +385,7 @@ function buildSpouseSentences(
       'birth',
       { isLiving: Boolean(sp.isLiving) },
     );
-    const spBirthPlace = formatEventRegionAndPosition(
-      spBirthEv,
-      getPersonPlaceDisplay(sp, 'birth'),
-    );
+    const spBirthPlace = getPersonPlaceDisplay(sp, 'birth').trim();
 
     const spDeathEv = !sp.isLiving ? getPersonVitalEvent(sp, 'death') : undefined;
     const spBurialEv = !sp.isLiving ? getPersonVitalEvent(sp, 'burial') : undefined;
@@ -719,10 +702,7 @@ function renderSpouseDetailClauses(
     'birth',
     { isLiving: Boolean(spouse.isLiving) },
   );
-  const birthPlace = formatEventRegionAndPosition(
-    birthEv,
-    getPersonPlaceDisplay(spouse, 'birth'),
-  );
+  const birthPlace = getPersonPlaceDisplay(spouse, 'birth').trim();
   const deathEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'death') : undefined;
   const burialEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'burial') : undefined;
   const deathFormatted = !spouse.isLiving
@@ -731,7 +711,7 @@ function renderSpouseDetailClauses(
       })
     : null;
   const deathPlace = !spouse.isLiving
-    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(spouse, 'death'))
+    ? getPersonPlaceDisplay(spouse, 'death').trim()
     : '';
   const burialDate = !spouse.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !spouse.isLiving
@@ -977,10 +957,7 @@ function generateTemplateBiography(
     'birth',
     { isLiving: Boolean(person.isLiving) },
   );
-  const birthPlace = formatEventRegionAndPosition(
-    birthEv,
-    getPersonPlaceDisplay(person, 'birth'),
-  );
+  const birthPlace = getPersonPlaceDisplay(person, 'birth').trim();
   const deathEv = !person.isLiving ? getPersonVitalEvent(person, 'death') : undefined;
   const burialEv = !person.isLiving ? getPersonVitalEvent(person, 'burial') : undefined;
   const deathFormatted = !person.isLiving
@@ -989,7 +966,7 @@ function generateTemplateBiography(
       })
     : null;
   const deathPlace = !person.isLiving
-    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+    ? getPersonPlaceDisplay(person, 'death').trim()
     : '';
   const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !person.isLiving
@@ -1330,7 +1307,7 @@ export function generatePersonBiography(
       })
     : null;
   const birthPlace = hasField('birth_place')
-    ? formatEventRegionAndPosition(birthEv, getPersonPlaceDisplay(person, 'birth'))
+    ? getPersonPlaceDisplay(person, 'birth').trim()
     : '';
   const birthParts: string[] = [];
   if (birthFormatted) {
@@ -1349,7 +1326,7 @@ export function generatePersonBiography(
       : null;
   const deathPlace =
     !person.isLiving && hasField('death_date')
-      ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+      ? getPersonPlaceDisplay(person, 'death').trim()
       : '';
   const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !person.isLiving

@@ -436,29 +436,29 @@ export function formatOrderedSpouseTitle(params: {
 
 /**
  * 提取葬所「小地名＋方位」（ADR-0120）：
- * - 埋葬事件的「位置」（description）直接承载 `<小地名><方位>`（如「毛台村后山癸山丁向」）；
- * - 若「区域」（structuredPlace）为短语型旧数据（如「毛台老坟山」），与「位置」互补拼接且避免重复；
- * - 若未填「位置」，回退展示「区域」。
+ * - 优先取埋葬事件 `structuredPlace.detail`（「位置」，承载 `<小地名><方位>`，如「毛台村后山癸山丁向」）；
+ * - 若为短语型旧数据（`kind === 'phrase'`），与 `detail` 互补拼接且避免重复；
+ * - 若未填「位置」，回退展示「区域」（`formatGenealogyPlace`）；绝不误读事件「说明」（`description`）。
  */
 export function formatBurialLocation(
   burialEv: PersonEventDto | undefined,
   fallbackPlaceText = '',
 ): string {
-  const position = burialEv?.description?.trim() || '';
   const sp = burialEv?.structuredPlace;
+  const detail = sp?.detail?.trim() || '';
 
   if (sp?.kind === 'phrase') {
     const phrasePlace = sp.originalText?.trim() || '';
-    if (position && phrasePlace) {
-      if (position.includes(phrasePlace)) return position;
-      if (phrasePlace.includes(position)) return phrasePlace;
-      return `${phrasePlace}${position}`;
+    if (detail && phrasePlace) {
+      if (detail.includes(phrasePlace)) return detail;
+      if (phrasePlace.includes(detail)) return phrasePlace;
+      return `${phrasePlace}${detail}`;
     }
-    return position || phrasePlace || fallbackPlaceText.trim();
+    return detail || phrasePlace || fallbackPlaceText.trim();
   }
 
-  if (position) {
-    return position;
+  if (detail) {
+    return detail;
   }
 
   if (sp) {

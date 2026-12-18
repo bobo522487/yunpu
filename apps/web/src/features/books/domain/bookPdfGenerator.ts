@@ -1,4 +1,4 @@
-import { formatPageNumberLabel } from '@/lib/banxinTypography';
+import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
 import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
@@ -6,6 +6,7 @@ import {
   getFrontMatterFontStack,
   normalizeCoverStyle,
   normalizeTitleStyle,
+  resolveCoverSubtitle,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
   TITLE_TEMPLATE_VISUALS,
@@ -16,6 +17,7 @@ import {
 } from './bookFrontMatter';
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildPdfDocument,
@@ -52,6 +54,10 @@ export function resolvePaperDimensionsMm(paperSize: BookPaperSize): {
   }
   // k16_185x260 (正度16开)
   return { widthMm: 185, heightMm: 260 };
+}
+
+function formatCompactPageNo(pageNo: number, style: BookLayoutConfig['pageNumberStyle']): string {
+  return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
 }
 
 function ptToPx(pt: number, pxPerMm: number): number {
@@ -406,6 +412,46 @@ interface ContentBox {
   h: number;
 }
 
+function drawChamferedPlaque(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  text: string,
+  fontPx: number,
+) {
+  const cut = Math.max(3, Math.round(Math.min(w, h) * 0.24));
+  const traceOct = (ox: number, oy: number, ow: number, oh: number, oc: number) => {
+    ctx.beginPath();
+    ctx.moveTo(ox + oc, oy);
+    ctx.lineTo(ox + ow - oc, oy);
+    ctx.lineTo(ox + ow, oy + oc);
+    ctx.lineTo(ox + ow, oy + oh - oc);
+    ctx.lineTo(ox + ow - oc, oy + oh);
+    ctx.lineTo(ox + oc, oy + oh);
+    ctx.lineTo(ox, oy + oh - oc);
+    ctx.lineTo(ox, oy + oc);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.fillStyle = '#1c1815';
+  traceOct(x, y, w, h, cut);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1, Math.round(h * 0.05));
+  const inset = Math.max(2, Math.round(h * 0.1));
+  traceOct(x + inset, y + inset, w - inset * 2, h - inset * 2, Math.max(2, cut - 1));
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${fontPx}px ${PDF_HEADING_FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + w / 2, y + h / 2 + 1);
+  ctx.restore();
+}
+
 function drawPageChrome(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -548,7 +594,9 @@ function drawPageChrome(
     );
   }
 
-  // Upper & lower fishtails
+  const isModernBook = layout.lineageStyle === 'modern_double';
+
+  // Upper fishtail
   drawFishtail(
     ctx,
     railX + fishPad,
@@ -560,66 +608,139 @@ function drawPageChrome(
     ink,
     paperBg,
   );
-  drawFishtail(
-    ctx,
-    railX + fishPad,
-    lowerFishY,
-    railW - fishPad * 2,
-    fishH,
-    'up',
-    filledFishtail,
-    ink,
-    paperBg,
-  );
 
-  // Middle eyebrow + page number (single vertical column, non-overlapping)
-  const midMaxFont = Math.round(railW * 0.31);
-  const midTop = upperFishY + fishH + 12;
-  const midBot = lowerFishY - 10;
-  const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
-  ctx.fillStyle = ink;
-  if (eyebrow) {
+  if (isModernBook) {
+    // Lower black bar (matching classical-1 modern book style)
+    const barH = Math.round(innerH * 0.024);
+    const barY = innerY + Math.round(innerH * 0.77);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(railX, barY - 4);
+    ctx.lineTo(railX + railW, barY - 4);
+    ctx.stroke();
+    if (filledFishtail) {
+      ctx.fillStyle = ink;
+      ctx.fillRect(railX, barY, railW, barH);
+    } else {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(railX + 2, barY, railW - 4, barH);
+    }
+
+    // Symmetric middle text: left page = chapter/section name, right page = book subtitle
+    const bookSubtitle =
+      resolveCoverSubtitle(book.layoutConfig?.publishingMeta, book.compilationDate) ||
+      (book.volumeNo || '').trim();
+    const chapterLabel = [eyebrow, page.title && page.title !== eyebrow ? page.title : '']
+      .filter(Boolean)
+      .join('·');
+    const midText = railOnLeft
+      ? eyebrow || (page.title || '').trim()
+      : bookSubtitle || chapterLabel;
+    const midMaxFont = Math.round(railW * 0.3);
+    const midTop = upperFishY + fishH + 16;
+    const midBot = barY - 14;
+    if (midText) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        midText,
+        railCenterX,
+        midTop,
+        midBot,
+        midMaxFont,
+        '400',
+        font,
+        1.22,
+        'top',
+      );
+    }
+
+    // Bottom section: vertical hall name + centered horizontal Arabic page number at foot
+    const footPageFont = Math.max(12, Math.round(railW * 0.3));
+    const footPageY = innerY + innerH - Math.round(footPageFont * 0.85);
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        railCenterX,
+        barY + barH + 12,
+        footPageY - footPageFont - 8,
+        Math.round(railW * 0.38),
+        '400',
+        font,
+        1.24,
+        'center',
+      );
+    }
+    ctx.fillStyle = ink;
+    ctx.font = `400 ${footPageFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(formatCompactPageNo(page.pageNo, layout.pageNumberStyle), railCenterX, footPageY);
+  } else {
+    drawFishtail(
+      ctx,
+      railX + fishPad,
+      lowerFishY,
+      railW - fishPad * 2,
+      fishH,
+      'up',
+      filledFishtail,
+      ink,
+      paperBg,
+    );
+
+    // Middle eyebrow + page number (single vertical column, non-overlapping)
+    const midMaxFont = Math.round(railW * 0.31);
+    const midTop = upperFishY + fishH + 12;
+    const midBot = lowerFishY - 10;
+    const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
+    ctx.fillStyle = ink;
+    if (eyebrow) {
+      drawSingleVerticalColumnFit(
+        ctx,
+        eyebrow,
+        railCenterX,
+        midTop,
+        midBot - pageCodeBoxH - 8,
+        midMaxFont,
+        '400',
+        font,
+        1.22,
+        'top',
+      );
+    }
     drawSingleVerticalColumnFit(
       ctx,
-      eyebrow,
+      pageNoLabel,
       railCenterX,
-      midTop,
-      midBot - pageCodeBoxH - 8,
+      midBot - pageCodeBoxH,
+      midBot,
       midMaxFont,
       '400',
       font,
-      1.22,
-      'top',
+      1.18,
+      'bottom',
     );
-  }
-  drawSingleVerticalColumnFit(
-    ctx,
-    pageNoLabel,
-    railCenterX,
-    midBot - pageCodeBoxH,
-    midBot,
-    midMaxFont,
-    '400',
-    font,
-    1.18,
-    'bottom',
-  );
 
-  // Hall name below lower fishtail (single vertical column, auto-fit)
-  if (layout.showHallName !== false && hallName) {
-    ctx.fillStyle = ink;
-    drawSingleVerticalColumnFit(
-      ctx,
-      hallName,
-      railCenterX,
-      lowerFishY + fishH + 12,
-      innerY + innerH - 12,
-      Math.round(railW * 0.4),
-      '700',
-      font,
-      1.24,
-      'center',
-    );
+    // Hall name below lower fishtail (single vertical column, auto-fit)
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        railCenterX,
+        lowerFishY + fishH + 12,
+        innerY + innerH - 12,
+        Math.round(railW * 0.4),
+        '700',
+        font,
+        1.24,
+        'center',
+      );
+    }
   }
 
   const contentPad = Math.round(w * 0.024);
@@ -1811,6 +1932,100 @@ function drawLineageIndexPage(
 
   const startY = box.y + titleFont + Math.round(titleFont * 0.9);
   const availH = box.h - (startY - box.y);
+
+  if (layout.lineageStyle === 'modern_double') {
+    const colGap = Math.max(8, Math.round(box.w * 0.018));
+    const colWidth = (box.w - colGap * (cols - 1)) / cols;
+    // Vertical column dividers
+    ctx.strokeStyle = '#9b948c';
+    ctx.lineWidth = 1;
+    for (let c = 1; c < cols; c++) {
+      const divX = box.x + c * colWidth + (c - 0.5) * colGap;
+      ctx.beginPath();
+      ctx.moveTo(divX, startY);
+      ctx.lineTo(divX, box.y + box.h - 6);
+      ctx.stroke();
+    }
+
+    const groups = groupIndexRowsByStrokeAndPinyin(rows);
+    type FlatIdxItem =
+      | { kind: 'stroke'; label: string }
+      | { kind: 'initial'; label: string }
+      | { kind: 'row'; name: string; pageRef: number };
+    const flat: FlatIdxItem[] = [];
+    for (const g of groups) {
+      flat.push({ kind: 'stroke', label: g.strokeLabel });
+      for (const ig of g.initialGroups) {
+        flat.push({ kind: 'initial', label: `【 ${ig.initial} 】` });
+        for (const r of ig.rows) {
+          flat.push({ kind: 'row', name: r.name, pageRef: r.pageRef });
+        }
+      }
+    }
+
+    const cellFont = Math.max(
+      ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm), Math.round(colWidth * 0.12)),
+    );
+    const pillH = Math.round(cellFont * 1.65);
+    const initH = Math.round(cellFont * 1.5);
+    const rowH = Math.round(cellFont * 1.62);
+    const maxY = box.y + box.h - 8;
+
+    let colIdx = 0;
+    let cursorY = startY;
+    for (let i = 0; i < flat.length; i++) {
+      const item = flat[i];
+      const itemH =
+        item.kind === 'stroke'
+          ? pillH + 6
+          : item.kind === 'initial'
+            ? initH + 2
+            : rowH;
+      const lookaheadH =
+        item.kind === 'stroke'
+          ? pillH + initH + rowH + 8
+          : item.kind === 'initial'
+            ? initH + rowH + 4
+            : rowH;
+      if (cursorY + lookaheadH > maxY && cursorY > startY) {
+        colIdx += 1;
+        cursorY = startY;
+      }
+      if (colIdx >= cols) break;
+
+      const cx = box.x + colIdx * (colWidth + colGap);
+      if (item.kind === 'stroke') {
+        const radius = Math.max(3, Math.round(pillH * 0.2));
+        ctx.fillStyle = '#1c1815';
+        ctx.beginPath();
+        ctx.roundRect(cx + 2, cursorY, colWidth - 4, pillH, radius);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `700 ${Math.round(cellFont * 0.96)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(item.label, cx + colWidth / 2, cursorY + pillH * 0.72);
+      } else if (item.kind === 'initial') {
+        ctx.fillStyle = '#1c1815';
+        ctx.font = `700 ${Math.round(cellFont * 0.92)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(item.label, cx + colWidth / 2, cursorY + initH * 0.74);
+      } else {
+        ctx.fillStyle = '#1c1815';
+        ctx.font = `400 ${cellFont}px ${font}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(item.name, cx + 4, cursorY + rowH * 0.72);
+        ctx.textAlign = 'right';
+        ctx.fillText(
+          formatCompactPageNo(item.pageRef, layout.pageNumberStyle),
+          cx + colWidth - 4,
+          cursorY + rowH * 0.72,
+        );
+      }
+      cursorY += itemH;
+    }
+    return;
+  }
   const targetCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm);
   const minCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm);
   const cellFont = Math.max(
@@ -1869,7 +2084,168 @@ function drawLineageTreePage(
 
   if (persons.length === 0) return;
 
+  const opts = resolveBookLayoutOptions(layout);
   const startY = box.y + titleFont + Math.round(titleFont * 0.95);
+
+  if (layout.lineageStyle === 'modern_double' || opts.lineageTreeStyle === 'horizontal') {
+    const minGen = Math.min(...persons.map((p) => p.generation));
+    const maxDataGen = Math.max(...persons.map((p) => p.generation));
+    const genSpan = Math.max(
+      opts.lineageTreeGenerations || 9,
+      maxDataGen - minGen + 1,
+    );
+    const colCount = Math.min(9, Math.max(1, genSpan));
+    const colGap = Math.max(4, Math.round(box.w * 0.01));
+    const colW = (box.w - colGap * (colCount - 1)) / colCount;
+
+    // Top row of horizontal chamfered plaques (1世–9世)
+    const plaqueH = Math.max(20, Math.round(pxPerMm * 6.5));
+    const plaqueFont = Math.max(
+      ptToPx(8.5, pxPerMm),
+      Math.min(ptToPx(10, pxPerMm), Math.round(colW * 0.24)),
+    );
+    for (let c = 0; c < colCount; c++) {
+      const gx = box.x + c * (colW + colGap);
+      drawChamferedPlaque(
+        ctx,
+        gx,
+        startY,
+        colW,
+        plaqueH,
+        `${minGen + c}世`,
+        plaqueFont,
+      );
+    }
+
+    // Build parent-child adjacency within visible persons
+    const visiblePersons = persons.filter((p) => p.generation < minGen + colCount);
+    const byId = new Map(visiblePersons.map((p) => [p.id, p]));
+    const kidsOf = new Map<string, typeof visiblePersons>();
+    const roots: typeof visiblePersons = [];
+    for (const p of visiblePersons) {
+      if (p.fatherId && byId.has(p.fatherId)) {
+        const arr = kidsOf.get(p.fatherId) ?? [];
+        arr.push(p);
+        kidsOf.set(p.fatherId, arr);
+      } else {
+        roots.push(p);
+      }
+    }
+
+    // Assign vertical row indices via DFS so parent aligns with its first child
+    const rowById = new Map<string, number>();
+    let nextRow = 0;
+    const assignRows = (p: (typeof visiblePersons)[number]): number => {
+      if (rowById.has(p.id)) return rowById.get(p.id)!;
+      const kids = kidsOf.get(p.id) ?? [];
+      if (kids.length === 0) {
+        const r = nextRow++;
+        rowById.set(p.id, r);
+        return r;
+      }
+      const firstRow = assignRows(kids[0]);
+      rowById.set(p.id, firstRow);
+      for (let i = 1; i < kids.length; i++) {
+        assignRows(kids[i]);
+      }
+      return firstRow;
+    };
+    for (const r of roots) {
+      assignRows(r);
+    }
+    const totalRows = Math.max(1, nextRow);
+
+    const treeTop = startY + plaqueH + Math.round(pxPerMm * 5);
+    const treeAvailH = Math.max(60, box.y + box.h - treeTop - 12);
+    const maxRowStep = Math.round(pxPerMm * 14);
+    const minRowStep = Math.round(pxPerMm * 7.5);
+    const rowStep = Math.max(
+      minRowStep,
+      Math.min(maxRowStep, Math.floor(treeAvailH / totalRows)),
+    );
+
+    const nameFont = Math.max(
+      ptToPx(8.5, pxPerMm),
+      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.27)),
+    );
+    const refFont = Math.max(ptToPx(6.8, pxPerMm), Math.round(nameFont * 0.68));
+    const dotR = Math.max(2.2, Math.round(nameFont * 0.19));
+
+    const nodeAnchor = new Map<string, { dotX: number; rightX: number; y: number }>();
+    ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
+    for (const p of visiblePersons) {
+      const colIdx = p.generation - minGen;
+      const rowIdx = rowById.get(p.id) ?? 0;
+      const gx = box.x + colIdx * (colW + colGap);
+      const ny = treeTop + rowIdx * rowStep + Math.round(rowStep * 0.35);
+      if (ny > box.y + box.h - 14) continue;
+      const dotX = gx + dotR + 2;
+      const nameW = ctx.measureText(p.name.slice(0, 3)).width;
+      const rightX = Math.min(gx + colW - 2, dotX + dotR + 4 + nameW + 4);
+      nodeAnchor.set(p.id, { dotX, rightX, y: ny });
+    }
+
+    // Draw orthogonal horizontal connectors
+    ctx.strokeStyle = '#2c2724';
+    ctx.lineWidth = 1.2;
+    for (const [parentId, kids] of kidsOf.entries()) {
+      const parentPos = nodeAnchor.get(parentId);
+      if (!parentPos) continue;
+      const childPositions = kids
+        .map((k) => nodeAnchor.get(k.id))
+        .filter((pos): pos is NonNullable<typeof pos> => Boolean(pos));
+      if (childPositions.length === 0) continue;
+
+      const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
+      const spineX = Math.max(parentPos.rightX + 2, minChildDotX - Math.max(6, colGap * 0.8));
+      const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
+      const maxY = Math.max(parentPos.y, ...childPositions.map((c) => c.y));
+
+      ctx.beginPath();
+      ctx.moveTo(parentPos.rightX, parentPos.y);
+      ctx.lineTo(spineX, parentPos.y);
+      if (maxY > minY) {
+        ctx.moveTo(spineX, minY);
+        ctx.lineTo(spineX, maxY);
+      }
+      for (const cp of childPositions) {
+        ctx.moveTo(spineX, cp.y);
+        ctx.lineTo(cp.dotX - dotR - 2, cp.y);
+      }
+      ctx.stroke();
+    }
+
+    // Draw nodes (red dot + bold name + 图N underneath)
+    for (const p of visiblePersons) {
+      const pos = nodeAnchor.get(p.id);
+      if (!pos) continue;
+      ctx.fillStyle = '#c81e1e';
+      ctx.beginPath();
+      ctx.arc(pos.dotX, pos.y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const textX = pos.dotX + dotR + 4;
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(p.name.slice(0, 3), textX, pos.y + 1);
+
+      if (p.shixiPageRef) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          `图${formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)}`,
+          textX,
+          pos.y + Math.round(nameFont * 0.56),
+        );
+      }
+    }
+    ctx.textBaseline = 'alphabetic';
+    return;
+  }
   const treeH = box.h - (startY - box.y);
   const gens = Array.from(new Set(persons.map((p) => p.generation))).sort((a, b) => a - b);
   const tierCount = Math.max(1, gens.length);
@@ -1978,7 +2354,7 @@ function drawLineageTablePage(
   const ink = '#1c1815';
   const muted = '#5c544d';
 
-  // Modern horizontal cards
+  // Modern book full-width biography (行传·不分栏 + 居中黑框世次牌 + PN 互见页码)
   if (style === 'modern_double' || opts.headerStyle === 'style_3') {
     const grouped = new Map<number, typeof entries>();
     for (const entry of entries) {
@@ -1987,46 +2363,140 @@ function drawLineageTablePage(
       grouped.set(entry.generation, list);
     }
     const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
-    let y = box.y + 6;
+    let y = box.y + 4;
+    const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
     const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
     const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
     const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
+    const refFont = Math.max(ptToPx(7.5, pxPerMm), Math.round(bodyFont * 0.72));
+    const indentX = box.x + Math.round(bodyFont * 2);
+
+    if (page.title) {
+      const genRangeLabel =
+        gens.length > 1
+          ? `  第${toChineseGenerationLabel(gens[0])}—第${toChineseGenerationLabel(gens[gens.length - 1])}`
+          : '';
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${page.title}${genRangeLabel}`, box.x + box.w / 2, y + titleFont);
+      y += titleFont + Math.round(titleFont * 0.75);
+    }
+
+    const cnCount = (n: number) => {
+      const digits = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+      return n <= 10 ? digits[n] : String(n);
+    };
 
     for (const gen of gens) {
-      if (y > box.y + box.h - 40) break;
-      ctx.fillStyle = '#f2ebe2';
-      ctx.fillRect(box.x, y, box.w, headFont + 16);
-      ctx.fillStyle = '#8b1e1e';
-      ctx.font = `700 ${headFont}px ${PDF_HEADING_FONT_STACK}`;
-      ctx.textAlign = 'left';
-      ctx.fillText(`第${toChineseGenerationLabel(gen)}`, box.x + 12, y + headFont + 4);
-      y += headFont + 28;
+      if (y > box.y + box.h - 48) break;
+      const plaqueW = Math.min(Math.round(box.w * 0.28), Math.round(headFont * 9));
+      const plaqueH = Math.round(headFont * 1.95);
+      drawChamferedPlaque(
+        ctx,
+        box.x + (box.w - plaqueW) / 2,
+        y,
+        plaqueW,
+        plaqueH,
+        `第${toChineseGenerationLabel(gen)}`,
+        headFont,
+      );
+      y += plaqueH + Math.round(bodyFont * 1.45);
 
       for (const entry of grouped.get(gen) ?? []) {
         if (y > box.y + box.h - 24) break;
+        // Bold left-aligned name
         ctx.fillStyle = ink;
-        ctx.font = `700 ${nameFont}px ${font}`;
-        const headerLine = [
-          entry.name,
-          entry.rank ? `（${entry.rank}）` : '',
-          entry.fatherName ? `父：${entry.fatherName}` : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        ctx.fillText(headerLine, box.x + 10, y);
-        y += bodyFont * 1.45;
+        ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(entry.name, box.x + 6, y);
+        y += Math.round(nameFont * 1.38);
 
-        if (opts.showBiography && entry.summaryText) {
-          ctx.fillStyle = '#3a332c';
+        // Parent cross-reference line (e.g. 启元之子 P6)
+        if (entry.fatherName) {
+          const parentText = `${entry.fatherName}${entry.rank ? entry.rank : '之子'}`;
+          ctx.fillStyle = '#2c2724';
           ctx.font = `400 ${bodyFont}px ${font}`;
-          const lines = wrapHorizontalLines(ctx, entry.summaryText, box.w - 20);
-          for (const line of lines) {
-            if (y > box.y + box.h - 12) break;
-            ctx.fillText(line, box.x + 10, y);
-            y += bodyFont * 1.48;
+          ctx.textAlign = 'left';
+          ctx.fillText(parentText, indentX, y);
+          if (entry.fatherPageRef) {
+            const pw = ctx.measureText(parentText).width;
+            ctx.fillStyle = muted;
+            ctx.font = `400 ${refFont}px ${font}`;
+            ctx.fillText(
+              ` P${formatCompactPageNo(entry.fatherPageRef, layout.pageNumberStyle)}`,
+              indentX + pw + 2,
+              y,
+            );
           }
+          y += Math.round(bodyFont * 1.48);
         }
-        y += 10;
+
+        // Biography text (or structured spouse line when summaryText is empty)
+        if (opts.showBiography && entry.summaryText) {
+          ctx.fillStyle = '#2c2724';
+          ctx.font = `400 ${bodyFont}px ${font}`;
+          const lines = wrapHorizontalLines(
+            ctx,
+            entry.summaryText,
+            box.w - (indentX - box.x) - 8,
+          );
+          for (const line of lines) {
+            if (y > box.y + box.h - 14) break;
+            ctx.fillText(line, indentX, y);
+            y += Math.round(bodyFont * 1.5);
+          }
+        } else if (entry.spousesText) {
+          ctx.fillStyle = '#2c2724';
+          ctx.font = `400 ${bodyFont}px ${font}`;
+          ctx.fillText(`妣 `, indentX, y);
+          const prefixW = ctx.measureText('妣 ').width;
+          ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+          ctx.fillText(entry.spousesText, indentX + prefixW, y);
+          y += Math.round(bodyFont * 1.48);
+        }
+
+        // Children cross-reference line (e.g. 子一 法清 P6 / 子六 荣祥 P7 德祥 P7 ...)
+        if (entry.childrenRefs && entry.childrenRefs.length > 0 && y <= box.y + box.h - 14) {
+          const prefix = `子${cnCount(entry.childrenRefs.length)} `;
+          let cx = indentX;
+          const maxRight = box.x + box.w - 8;
+          ctx.fillStyle = '#2c2724';
+          ctx.font = `400 ${bodyFont}px ${font}`;
+          ctx.textAlign = 'left';
+          ctx.fillText(prefix, cx, y);
+          cx += ctx.measureText(prefix).width;
+
+          for (const child of entry.childrenRefs) {
+            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+            const nw = ctx.measureText(child.name).width;
+            const refLabel = child.pageRef
+              ? ` P${formatCompactPageNo(child.pageRef, layout.pageNumberStyle)}`
+              : '';
+            ctx.font = `400 ${refFont}px ${font}`;
+            const rw = refLabel ? ctx.measureText(refLabel).width : 0;
+            const segW = nw + rw + Math.round(bodyFont * 0.65);
+            if (cx + segW > maxRight && cx > indentX) {
+              y += Math.round(bodyFont * 1.48);
+              if (y > box.y + box.h - 14) break;
+              cx = indentX;
+            }
+            ctx.fillStyle = ink;
+            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+            ctx.fillText(child.name, cx, y);
+            cx += nw;
+            if (refLabel) {
+              ctx.fillStyle = muted;
+              ctx.font = `400 ${refFont}px ${font}`;
+              ctx.fillText(refLabel, cx + 1, y);
+              cx += rw + 1;
+            }
+            cx += Math.round(bodyFont * 0.65);
+          }
+          y += Math.round(bodyFont * 1.5);
+        }
+
+        y += Math.round(bodyFont * 0.65);
       }
     }
     return;

@@ -23,7 +23,7 @@ export const LINEAGE_STYLE_LABELS: Record<
 > = {
   euler: '欧式',
   su: '苏式',
-  modern_double: '现代双栏',
+  modern_double: '现代书籍',
 };
 
 export function sanitizeVolumeNo(raw: string): string {

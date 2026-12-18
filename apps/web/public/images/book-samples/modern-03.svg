@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 848" width="600" height="848">
+  <rect width="600" height="848" fill="#ffffff"/>
+  <rect x="28" y="32" width="544" height="784" fill="none" stroke="#1c1815" stroke-width="3.2"/>
+  <rect x="34" y="38" width="532" height="772" fill="none" stroke="#1c1815" stroke-width="1"/>
+  <!-- Left banxin rail (even page: shows chapter name) -->
+  <line x1="82" y1="38" x2="82" y2="810" stroke="#1c1815" stroke-width="1.2"/>
+  <text x="58" y="76" font-family="SimHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#1c1815" text-anchor="middle" writing-mode="tb">陈氏家谱</text>
+  <polygon points="34,196 82,196 82,220 58,232 34,220" fill="#1c1815"/>
+  <line x1="34" y1="226" x2="58" y2="238" stroke="#1c1815" stroke-width="1"/>
+  <line x1="58" y1="238" x2="82" y2="226" stroke="#1c1815" stroke-width="1"/>
+  <text x="58" y="270" font-family="SimSun, Noto Serif SC, serif" font-size="12" fill="#2c2724" text-anchor="middle" writing-mode="tb">世系·陈氏家谱源流世系</text>
+  <rect x="34" y="652" width="48" height="22" fill="#1c1815"/>
+  <line x1="34" y1="648" x2="82" y2="648" stroke="#1c1815" stroke-width="1"/>
+  <text x="58" y="704" font-family="SimSun, Noto Serif SC, serif" font-size="14" fill="#1c1815" text-anchor="middle" writing-mode="tb">聚兴堂</text>
+  <text x="58" y="794" font-family="SimSun, serif" font-size="13" fill="#1c1815" text-anchor="middle">6</text>
+
+  <!-- Title -->
+  <text x="324" y="88" font-family="SimHei, PingFang SC, sans-serif" font-size="19" font-weight="700" fill="#1c1815" text-anchor="middle">陈氏家谱源流世系  第一世—第七世</text>
+
+  <!-- Generation 1 plaque -->
+  <g transform="translate(262,106)">
+    <polygon points="8,0 116,0 124,8 124,20 116,28 8,28 0,20 0,8" fill="#1c1815"/>
+    <polygon points="9,2.5 115,2.5 121.5,9 121.5,19 115,25.5 9,25.5 2.5,19 2.5,9" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <text x="62" y="19" font-family="SimHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">第一世</text>
+  </g>
+  <text x="108" y="170" font-family="SimHei, sans-serif" font-size="17" font-weight="700" fill="#1c1815">箕</text>
+  <text x="132" y="196" font-family="SimSun, serif" font-size="13" fill="#2c2724">妣 <tspan font-family="SimHei, sans-serif" font-weight="700">金氏</tspan></text>
+  <text x="132" y="218" font-family="SimSun, serif" font-size="13" fill="#2c2724">子一 <tspan font-family="SimHei, sans-serif" font-weight="700">法清</tspan> <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+
+  <!-- Generation 2 plaque -->
+  <g transform="translate(262,250)">
+    <polygon points="8,0 116,0 124,8 124,20 116,28 8,28 0,20 0,8" fill="#1c1815"/>
+    <polygon points="9,2.5 115,2.5 121.5,9 121.5,19 115,25.5 9,25.5 2.5,19 2.5,9" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <text x="62" y="19" font-family="SimHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">第二世</text>
+  </g>
+  <text x="108" y="314" font-family="SimHei, sans-serif" font-size="17" font-weight="700" fill="#1c1815">法清</text>
+  <text x="132" y="340" font-family="SimSun, serif" font-size="13" fill="#2c2724">箕之子 <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+  <text x="132" y="362" font-family="SimSun, serif" font-size="13" fill="#2c2724">子一 <tspan font-family="SimHei, sans-serif" font-weight="700">振刚</tspan> <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+
+  <!-- Generation 3 plaque -->
+  <g transform="translate(262,394)">
+    <polygon points="8,0 116,0 124,8 124,20 116,28 8,28 0,20 0,8" fill="#1c1815"/>
+    <polygon points="9,2.5 115,2.5 121.5,9 121.5,19 115,25.5 9,25.5 2.5,19 2.5,9" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <text x="62" y="19" font-family="SimHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">第三世</text>
+  </g>
+  <text x="108" y="458" font-family="SimHei, sans-serif" font-size="17" font-weight="700" fill="#1c1815">振刚</text>
+  <text x="132" y="484" font-family="SimSun, serif" font-size="13" fill="#2c2724">法清之子 <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+  <text x="132" y="506" font-family="SimSun, serif" font-size="13" fill="#2c2724">子一 <tspan font-family="SimHei, sans-serif" font-weight="700">肖云</tspan> <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+
+  <!-- Generation 4 plaque -->
+  <g transform="translate(262,538)">
+    <polygon points="8,0 116,0 124,8 124,20 116,28 8,28 0,20 0,8" fill="#1c1815"/>
+    <polygon points="9,2.5 115,2.5 121.5,9 121.5,19 115,25.5 9,25.5 2.5,19 2.5,9" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <text x="62" y="19" font-family="SimHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">第四世</text>
+  </g>
+  <text x="108" y="602" font-family="SimHei, sans-serif" font-size="17" font-weight="700" fill="#1c1815">肖云</text>
+  <text x="132" y="628" font-family="SimSun, serif" font-size="13" fill="#2c2724">振刚之子 <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+  <text x="132" y="650" font-family="SimSun, serif" font-size="13" fill="#2c2724">子一 <tspan font-family="SimHei, sans-serif" font-weight="700">启元</tspan> <tspan font-size="10" fill="#6b635b">P6</tspan></text>
+
+  <!-- Generation 5 plaque -->
+  <g transform="translate(262,682)">
+    <polygon points="8,0 116,0 124,8 124,20 116,28 8,28 0,20 0,8" fill="#1c1815"/>
+    <polygon points="9,2.5 115,2.5 121.5,9 121.5,19 115,25.5 9,25.5 2.5,19 2.5,9" fill="none" stroke="#ffffff" stroke-width="1"/>
+    <text x="62" y="19" font-family="SimHei, sans-serif" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">第五世</text>
+  </g>
+  <text x="108" y="746" font-family="SimHei, sans-serif" font-size="17" font-weight="700" fill="#1c1815">启元</text>
+  <text x="132" y="772" font-family="SimSun, serif" font-size="13" fill="#2c2724">肖云之子 <tspan font-size="10" fill="#6b635b">P6</tspan>　子一 <tspan font-family="SimHei, sans-serif" font-weight="700">良弼</tspan> <tspan font-size="10" fill="#6b635b">P7</tspan></text>
+</svg>

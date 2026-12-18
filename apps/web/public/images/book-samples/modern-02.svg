@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 848" width="600" height="848">
+  <rect width="600" height="848" fill="#ffffff"/>
+  <rect x="28" y="32" width="544" height="784" fill="none" stroke="#1c1815" stroke-width="3.2"/>
+  <rect x="34" y="38" width="532" height="772" fill="none" stroke="#1c1815" stroke-width="1"/>
+  <!-- Right banxin rail -->
+  <line x1="518" y1="38" x2="518" y2="810" stroke="#1c1815" stroke-width="1.2"/>
+  <text x="542" y="76" font-family="SimHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#1c1815" text-anchor="middle" writing-mode="tb">陈氏家谱</text>
+  <polygon points="518,196 566,196 566,220 542,232 518,220" fill="#1c1815"/>
+  <line x1="518" y1="226" x2="542" y2="238" stroke="#1c1815" stroke-width="1"/>
+  <line x1="542" y1="238" x2="566" y2="226" stroke="#1c1815" stroke-width="1"/>
+  <text x="542" y="270" font-family="SimSun, Noto Serif SC, serif" font-size="12" fill="#2c2724" text-anchor="middle" writing-mode="tb">箕公支系·丙午三修</text>
+  <rect x="518" y="652" width="48" height="22" fill="#1c1815"/>
+  <line x1="518" y1="648" x2="566" y2="648" stroke="#1c1815" stroke-width="1"/>
+  <text x="542" y="704" font-family="SimSun, Noto Serif SC, serif" font-size="14" fill="#1c1815" text-anchor="middle" writing-mode="tb">聚兴堂</text>
+  <text x="542" y="794" font-family="SimSun, serif" font-size="13" fill="#1c1815" text-anchor="middle">5</text>
+
+  <!-- Title -->
+  <text x="276" y="92" font-family="SimHei, PingFang SC, sans-serif" font-size="20" font-weight="700" fill="#1c1815" text-anchor="middle">陈氏家谱源流世系</text>
+
+  <!-- 9 generation chamfered plaques -->
+  <g font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <g transform="translate(48,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">1世</text></g>
+    <g transform="translate(99,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">2世</text></g>
+    <g transform="translate(150,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">3世</text></g>
+    <g transform="translate(201,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">4世</text></g>
+    <g transform="translate(252,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">5世</text></g>
+    <g transform="translate(303,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">6世</text></g>
+    <g transform="translate(354,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">7世</text></g>
+    <g transform="translate(405,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">8世</text></g>
+    <g transform="translate(456,112)"><polygon points="6,0 40,0 46,6 46,18 40,24 6,24 0,18 0,6" fill="#1c1815"/><polygon points="7,2 39,2 44,7 44,17 39,22 7,22 2,17 2,7" fill="none" stroke="#ffffff" stroke-width="1"/><text x="23" y="16">9世</text></g>
+  </g>
+
+  <!-- Horizontal connectors -->
+  <g stroke="#2c2724" stroke-width="1" fill="none">
+    <line x1="88" y1="162" x2="104" y2="162"/>
+    <line x1="140" y1="162" x2="155" y2="162"/>
+    <line x1="192" y1="162" x2="206" y2="162"/>
+    <line x1="243" y1="162" x2="257" y2="162"/>
+    <line x1="294" y1="162" x2="308" y2="162"/>
+    <line x1="344" y1="162" x2="352" y2="162"/>
+    <!-- Vertical spine for 6 children of 6th gen -->
+    <line x1="352" y1="162" x2="352" y2="382"/>
+    <line x1="352" y1="162" x2="360" y2="162"/>
+    <line x1="352" y1="206" x2="360" y2="206"/>
+    <line x1="352" y1="250" x2="360" y2="250"/>
+    <line x1="352" y1="294" x2="360" y2="294"/>
+    <line x1="352" y1="338" x2="360" y2="338"/>
+    <line x1="352" y1="382" x2="360" y2="382"/>
+  </g>
+
+  <!-- Nodes with red dot + name + 图N -->
+  <g font-family="SimHei, PingFang SC, sans-serif">
+    <circle cx="56" cy="162" r="2.8" fill="#c81e1e"/><text x="64" y="166" font-size="13" font-weight="700" fill="#1c1815">箕</text><text x="68" y="180" font-size="9" fill="#6b635b">图6</text>
+    <circle cx="107" cy="162" r="2.8" fill="#c81e1e"/><text x="114" y="166" font-size="13" font-weight="700" fill="#1c1815">法清</text><text x="118" y="180" font-size="9" fill="#6b635b">图6</text>
+    <circle cx="158" cy="162" r="2.8" fill="#c81e1e"/><text x="165" y="166" font-size="13" font-weight="700" fill="#1c1815">振刚</text><text x="169" y="180" font-size="9" fill="#6b635b">图6</text>
+    <circle cx="209" cy="162" r="2.8" fill="#c81e1e"/><text x="216" y="166" font-size="13" font-weight="700" fill="#1c1815">肖云</text><text x="220" y="180" font-size="9" fill="#6b635b">图6</text>
+    <circle cx="260" cy="162" r="2.8" fill="#c81e1e"/><text x="267" y="166" font-size="13" font-weight="700" fill="#1c1815">启元</text><text x="271" y="180" font-size="9" fill="#6b635b">图6</text>
+    <circle cx="311" cy="162" r="2.8" fill="#c81e1e"/><text x="318" y="166" font-size="13" font-weight="700" fill="#1c1815">良弼</text><text x="322" y="180" font-size="9" fill="#6b635b">图7</text>
+
+    <circle cx="363" cy="162" r="2.8" fill="#c81e1e"/><text x="370" y="166" font-size="13" font-weight="700" fill="#1c1815">荣祥</text><text x="374" y="180" font-size="9" fill="#6b635b">图7</text>
+    <circle cx="363" cy="206" r="2.8" fill="#c81e1e"/><text x="370" y="210" font-size="13" font-weight="700" fill="#1c1815">德祥</text><text x="374" y="224" font-size="9" fill="#6b635b">图7</text>
+    <circle cx="363" cy="250" r="2.8" fill="#c81e1e"/><text x="370" y="254" font-size="13" font-weight="700" fill="#1c1815">仁祥</text><text x="374" y="268" font-size="9" fill="#6b635b">图7</text>
+    <circle cx="363" cy="294" r="2.8" fill="#c81e1e"/><text x="370" y="298" font-size="13" font-weight="700" fill="#1c1815">文祥</text><text x="374" y="312" font-size="9" fill="#6b635b">图7</text>
+    <circle cx="363" cy="338" r="2.8" fill="#c81e1e"/><text x="370" y="342" font-size="13" font-weight="700" fill="#1c1815">茂祥</text><text x="374" y="356" font-size="9" fill="#6b635b">图7</text>
+    <circle cx="363" cy="382" r="2.8" fill="#c81e1e"/><text x="370" y="386" font-size="13" font-weight="700" fill="#1c1815">瑞祥</text><text x="374" y="400" font-size="9" fill="#6b635b">图7</text>
+  </g>
+</svg>

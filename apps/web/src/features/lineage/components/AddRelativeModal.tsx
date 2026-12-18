@@ -378,7 +378,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={givenNameInputId} className={labelClass}>
-                    名字 <span aria-hidden="true" className="text-destructive ml-0.5">*</span>
+                    谱名 <span aria-hidden="true" className="text-destructive ml-0.5">*</span>
                   </label>
                   <Input
                     ref={givenNameRef}

@@ -38,21 +38,28 @@ export const BIOGRAPHY_ITEM_META: Readonly<
   zi: {
     key: 'zi',
     label: '字',
-    description: '人物表字（名号类型为「字」）',
+    description: '人物表字（称谓类型为「字」）',
     prefixable: true,
     memberOnly: false,
   },
   hao: {
     key: 'hao',
     label: '号',
-    description: '人物别号（名号类型为「号」）',
+    description: '人物别号（称谓类型为「号」）',
+    prefixable: true,
+    memberOnly: false,
+  },
+  common_name: {
+    key: 'common_name',
+    label: '常用名',
+    description: '身份证名 / 常用名（称谓类型为「常用名」）',
     prefixable: true,
     memberOnly: false,
   },
   other_names: {
     key: 'other_names',
-    label: '别称',
-    description: '谱名、乳名、曾用名、别名等其余名号',
+    label: '别名',
+    description: '别名（乳名、学名等）及其他称谓',
     prefixable: true,
     memberOnly: false,
   },
@@ -126,7 +133,7 @@ export const BIOGRAPHY_ITEM_META: Readonly<
   posthumous: {
     key: 'posthumous',
     label: '谥号',
-    description: '人物谥号（名号类型为「谥号」）',
+    description: '人物谥号（称谓类型为「谥号」）',
     prefixable: true,
     memberOnly: false,
   },
@@ -194,6 +201,7 @@ function buildPresetProfile(
     ? {
         zi: '字',
         hao: '号',
+        common_name: '常用名：',
         other_names: '',
         birth_place: '出生地：',
         education: '学历：',
@@ -206,6 +214,7 @@ function buildPresetProfile(
     : {
         zi: '字',
         hao: '号',
+        common_name: '常用名',
         other_names: '',
         birth_place: '出生地',
         education: '',
@@ -285,6 +294,7 @@ function applyLegacyFieldFlags(
   const keyToLegacy: Record<BookBiographyItemKey, BookBiographyField> = {
     zi: 'aliases',
     hao: 'aliases',
+    common_name: 'aliases',
     other_names: 'aliases',
     posthumous: 'aliases',
     rank: 'rank',

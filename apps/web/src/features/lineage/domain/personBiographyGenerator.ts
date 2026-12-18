@@ -207,7 +207,7 @@ function formatHeaderAliases(person: PersonDto): string[] {
     const type = item.type?.trim();
     if (type === '字' || type === '号') {
       parts.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
-    } else if (type === '曾用名' || type === '乳名' || type === '谱名') {
+    } else if (type === '常用名' || type === '曾用名' || type === '乳名' || type === '谱名') {
       parts.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
     } else if (type === '谥号' || type === '谥') {
       parts.push(fullName.startsWith('谥') ? fullName : `谥${fullName}`);
@@ -377,12 +377,13 @@ const EVENT_TYPE_TO_BUCKET: Partial<Record<PersonEventType, LifeFactBucket>> = {
 interface AliasBuckets {
   zi: string[];
   hao: string[];
+  commonNames: string[];
   posthumous: string[];
   otherNames: string[];
 }
 
 function extractAliasBuckets(person: PersonDto): AliasBuckets {
-  const buckets: AliasBuckets = { zi: [], hao: [], posthumous: [], otherNames: [] };
+  const buckets: AliasBuckets = { zi: [], hao: [], commonNames: [], posthumous: [], otherNames: [] };
   const items = getPersonAliasItems(person);
   for (const item of items) {
     const fullName = [item.surname?.trim(), item.name?.trim()].filter(Boolean).join('');
@@ -392,6 +393,8 @@ function extractAliasBuckets(person: PersonDto): AliasBuckets {
       buckets.zi.push(fullName.replace(/^字/, '').trim() || fullName);
     } else if (type === '号') {
       buckets.hao.push(fullName.replace(/^号/, '').trim() || fullName);
+    } else if (type === '常用名' || type === '常用名（身份证名）') {
+      buckets.commonNames.push(fullName.replace(/^常用名[：:]?/, '').trim() || fullName);
     } else if (type === '谥号' || type === '谥') {
       buckets.posthumous.push(fullName.replace(/^谥号?/, '').trim() || fullName);
     } else if (type === '曾用名' || type === '乳名' || type === '谱名') {
@@ -652,6 +655,12 @@ function renderSpouseDetailClauses(
           if (t) clauses.push(t);
         }
         break;
+      case 'common_name':
+        for (const v of aliases.commonNames) {
+          const t = applyBiographyPrefix(v, item.prefix);
+          if (t) clauses.push(t);
+        }
+        break;
       case 'other_names':
         for (const v of aliases.otherNames) {
           const t = applyBiographyPrefix(v, item.prefix);
@@ -907,6 +916,11 @@ function generateTemplateBiography(
         break;
       case 'hao':
         for (const v of aliases.hao) {
+          pushClause('header', applyBiographyPrefix(v, item.prefix), false);
+        }
+        break;
+      case 'common_name':
+        for (const v of aliases.commonNames) {
           pushClause('header', applyBiographyPrefix(v, item.prefix), false);
         }
         break;

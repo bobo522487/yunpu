@@ -159,7 +159,7 @@ export function buildPersonDetailSections(params: {
   const aliasItems: BasicInfoAliasItem[] = aliases.map((raw, index) => ({
     id: raw.id || `alias-${index}`,
     index,
-    typeLabel: raw.type || '名号',
+    typeLabel: raw.type || '称谓',
     displayValue: formatAliasItemDisplayName(raw),
     raw,
   }));

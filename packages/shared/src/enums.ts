@@ -113,6 +113,7 @@ export type ApiRelationKind = RelationKind;
 
 export const PERSON_NAME_KINDS = [
   "formal",
+  "common",
   "aka",
   "courtesy",
   "art",
@@ -308,6 +309,7 @@ export type BookBiographyField = (typeof BOOK_BIOGRAPHY_FIELDS)[number];
 export const BOOK_BIOGRAPHY_ITEM_KEYS = [
   "zi",
   "hao",
+  "common_name",
   "other_names",
   "rank",
   "birth_date",
@@ -328,6 +330,7 @@ export type BookBiographyItemKey = (typeof BOOK_BIOGRAPHY_ITEM_KEYS)[number];
 export const BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS = [
   "zi",
   "hao",
+  "common_name",
   "other_names",
   "birth_date",
   "birth_place",
@@ -346,6 +349,7 @@ export type BookBiographySpouseItemKey =
 export const BOOK_BIOGRAPHY_PREFIXABLE_KEYS = [
   "zi",
   "hao",
+  "common_name",
   "other_names",
   "birth_place",
   "education",

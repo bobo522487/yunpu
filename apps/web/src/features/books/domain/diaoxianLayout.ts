@@ -46,7 +46,7 @@ export function buildHorizontalDiaoxianWindows(
   maxRowsPerPage = 16,
 ): HorizontalDiaoxianWindowSlice[] {
   if (persons.length === 0) return [];
-  const safeCols = Math.min(9, Math.max(2, colCount || 9));
+  const safeCols = Math.min(10, Math.max(2, colCount || 9));
   const safeMaxRows = Math.max(4, maxRowsPerPage || 16);
   const step = Math.max(1, safeCols - 1);
   const minGen = Math.min(...persons.map((p) => p.generation));
@@ -175,7 +175,7 @@ export function computeHorizontalDiaoxianLayout(
   if (persons.length === 0) {
     return {
       minGen: 1,
-      colCount: Math.min(9, Math.max(1, requestedColCount)),
+      colCount: Math.min(10, Math.max(1, requestedColCount)),
       totalRows: 1,
       nodes: [],
       edges: [],
@@ -187,7 +187,7 @@ export function computeHorizontalDiaoxianLayout(
   const minGen = Math.min(...persons.map((p) => p.generation));
   const maxDataGen = Math.max(...persons.map((p) => p.generation));
   const colCount = Math.min(
-    9,
+    10,
     Math.max(1, Math.max(requestedColCount || 9, maxDataGen - minGen + 1)),
   );
 

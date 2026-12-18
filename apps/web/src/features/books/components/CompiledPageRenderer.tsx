@@ -1,6 +1,7 @@
 import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import React from 'react';
 import {
+  derivePageBanxinNavTitle,
   formatBanxinMiddleParts,
   formatBanxinPageNumber,
   formatBanxinText,
@@ -8,7 +9,6 @@ import {
   toChineseNumeral,
 } from '../bookFormat';
 import { getPublicationFontStack } from '@/lib/banxinTypography';
-import { resolveCoverSubtitle } from '../domain/bookCover';
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
 import {
@@ -71,10 +71,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   const resolvedBookTitle = (page.headerTitle || book.headerName || book.bookName || '').trim();
   const resolvedVolume = (book.volumeNo ?? '').trim();
-  const resolvedSubtitle = resolveCoverSubtitle(
-    book.layoutConfig?.publishingMeta,
-    book.compilationDate,
-  );
+  const pageRightNavTitle = derivePageBanxinNavTitle(page);
   const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
   const effectiveBanxinSide: BanxinSide =
     banxinSide ?? (resolved.openDirection === 'left' ? 'right' : 'left');
@@ -133,16 +130,19 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : 'bg-[#111827] dark:bg-foreground px-1 py-2.5';
     const modernMidParts = formatBanxinMiddleParts({
       railOnLeft,
+      mode: 'spread',
       volumeNo: resolvedVolume,
       chapterTitle: page.eyebrowTitle || page.chapterTitle,
       articleTitle: page.banxinTitle || page.title,
-      bookSubtitle: resolvedSubtitle,
+      rightNavTitle: pageRightNavTitle,
     });
     const classicalMidParts = formatBanxinMiddleParts({
       railOnLeft: true,
+      mode: 'single',
       volumeNo: resolvedVolume,
       chapterTitle: page.eyebrowTitle || page.chapterTitle,
       articleTitle: page.banxinTitle || page.title,
+      rightNavTitle: pageRightNavTitle,
     });
     const activeMidParts = isModernBook ? modernMidParts : classicalMidParts;
     const bookTitleCharCount = layout.showHeaderName
@@ -171,8 +171,8 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     );
     const pageCodeFontPx = calcVerticalFontSize(pageCode, 11, 11, 72);
     const hallFontPx = calcVerticalFontSize(hallName, 12.5, 12.5, 88);
-    const banxinTitleFontFamily =
-      "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Heiti SC', sans-serif";
+    // All banxin typography uses unified Songti (distinguished by size & weight, ADR-0114)
+    const banxinTitleFontFamily = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
     const banxinBodyFontFamily = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
 
     if (isModernBook) {
@@ -414,12 +414,27 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             : ''
       }`}
     >
-      <div className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-3">
-        <span>
-          {layout.showHeaderName ? `${resolvedBookTitle} ${resolvedVolume}` : ''}
+      <div
+        className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-3"
+        style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
+      >
+        <span className="font-bold text-[#111827] dark:text-foreground">
+          {layout.showHeaderName ? resolvedBookTitle : ''}
+          {layout.showHeaderName && layout.showHallName && hallName ? ` · ${hallName}` : ''}
         </span>
-        <span>{page.eyebrowTitle}</span>
-        <span>{layout.showHallName ? hallName : ''}</span>
+        <span>
+          {(() => {
+            const nav = formatBanxinMiddleParts({
+              railOnLeft: effectiveBanxinSide === 'left',
+              mode: 'spread',
+              volumeNo: resolvedVolume,
+              chapterTitle: page.eyebrowTitle || page.chapterTitle,
+              articleTitle: page.banxinTitle || page.title,
+              rightNavTitle: pageRightNavTitle,
+            });
+            return [nav.volumeNo, nav.bodyText].filter(Boolean).join(' · ');
+          })()}
+        </span>
       </div>
       <div className="flex-1 min-h-0 overflow-hidden">{body}</div>
       <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-2.5 mt-2.5 border-t border-current/15">

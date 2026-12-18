@@ -1,5 +1,5 @@
 import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
-import { formatBanxinMiddleParts } from '../bookFormat';
+import { derivePageBanxinNavTitle, formatBanxinMiddleParts } from '../bookFormat';
 import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
@@ -7,7 +7,6 @@ import {
   getFrontMatterFontStack,
   normalizeCoverStyle,
   normalizeTitleStyle,
-  resolveCoverSubtitle,
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
   TITLE_TEMPLATE_VISUALS,
@@ -572,16 +571,29 @@ function drawPageChrome(
   ctx.fillStyle = paperBg;
   ctx.fillRect(0, 0, w, h);
 
-  // Modern single-line header (style_3)
+  const banxinSongFont = getCanvasFontFamily('song');
+  const pageRightNavTitle = derivePageBanxinNavTitle(page);
+
+  // Borderless modern header (无边框 / style_3) — all Songti, left-macro / right-detail navigation
   if (opts.headerStyle === 'style_3') {
     const padX = Math.round(w * 0.085);
     const topY = Math.round(h * 0.06);
     const botY = Math.round(h * 0.945);
-    const headerFontPx = ptToPx(9, pxPerMm);
-    const metaFontPx = ptToPx(8.5, pxPerMm);
+    const headerFontPx = ptToPx(9.5, pxPerMm);
+    const metaFontPx = ptToPx(8.8, pxPerMm);
+    const railOnLeft = banxinSide ? banxinSide === 'left' : opts.openDirection === 'right';
+    const navParts = formatBanxinMiddleParts({
+      railOnLeft,
+      mode: 'spread',
+      volumeNo: book.volumeNo,
+      chapterTitle: eyebrow || page.chapterTitle,
+      articleTitle: page.banxinTitle || page.title,
+      rightNavTitle: pageRightNavTitle,
+    });
+    const navText = [navParts.volumeNo, navParts.bodyText].filter(Boolean).join(' · ');
 
     ctx.fillStyle = ink;
-    ctx.font = `600 ${headerFontPx}px ${font}`;
+    ctx.font = `700 ${headerFontPx}px ${banxinSongFont}`;
     ctx.textAlign = 'left';
     const leftParts: string[] = [];
     if (layout.showHeaderName !== false && headerName) leftParts.push(headerName);
@@ -590,11 +602,11 @@ function drawPageChrome(
       ctx.fillText(leftParts.join(' · '), padX, topY);
     }
 
-    if (eyebrow) {
+    if (navText) {
       ctx.fillStyle = muted;
-      ctx.font = `400 ${metaFontPx}px ${font}`;
+      ctx.font = `400 ${metaFontPx}px ${banxinSongFont}`;
       ctx.textAlign = 'right';
-      ctx.fillText(eyebrow, w - padX, topY);
+      ctx.fillText(navText, w - padX, topY);
     }
 
     const ruleY = topY + Math.round(headerFontPx * 0.65);
@@ -684,7 +696,7 @@ function drawPageChrome(
   const fishH = Math.round(innerH * 0.032);
   const fishPad = 6;
 
-  // Book header name above upper fishtail (bold Heiti, one size larger than hall/subtitle)
+  // Book header name above upper fishtail (bold Songti, one size larger than middle/hall)
   if (layout.showHeaderName !== false && headerName) {
     ctx.fillStyle = ink;
     drawSingleVerticalColumnFit(
@@ -695,7 +707,7 @@ function drawPageChrome(
       upperFishY - 10,
       headerTargetFont,
       '700',
-      PDF_HEADING_FONT_STACK,
+      banxinSongFont,
       1.22,
       'center',
     );
@@ -735,17 +747,14 @@ function drawPageChrome(
       ctx.strokeRect(railX + 2, barY, railW - 4, barH);
     }
 
-    // Symmetric middle text: left = [bold volumeNo] + 章节 · 谱文标题; right = book subtitle (or fallback)
-    const bookSubtitle = resolveCoverSubtitle(
-      book.layoutConfig?.publishingMeta,
-      book.compilationDate,
-    );
+    // Left-macro / right-detail banxin navigation (all Songti, ADR-0114)
     const midParts = formatBanxinMiddleParts({
       railOnLeft,
+      mode: 'spread',
       volumeNo: book.volumeNo,
       chapterTitle: eyebrow || page.chapterTitle,
       articleTitle: page.banxinTitle || page.title,
-      bookSubtitle,
+      rightNavTitle: pageRightNavTitle,
     });
     const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 16;
@@ -766,7 +775,7 @@ function drawPageChrome(
         midTop + volBoxH,
         midMaxFont,
         '700',
-        PDF_HEADING_FONT_STACK,
+        banxinSongFont,
         1.22,
         'top',
       );
@@ -782,13 +791,13 @@ function drawPageChrome(
         midBot,
         midMaxFont,
         '400',
-        font,
+        banxinSongFont,
         1.22,
         'top',
       );
     }
 
-    // Bottom section: vertical hall name + centered horizontal Arabic page number at foot
+    // Bottom section: vertical hall name + centered horizontal page number at foot (Songti)
     const footPageFont = Math.max(12, Math.round(railW * 0.3));
     const footPageY = innerY + innerH - Math.round(footPageFont * 0.85);
     if (layout.showHallName !== false && hallName) {
@@ -801,13 +810,13 @@ function drawPageChrome(
         footPageY - footPageFont - 8,
         midMaxFont,
         '400',
-        font,
+        banxinSongFont,
         1.24,
         'center',
       );
     }
     ctx.fillStyle = ink;
-    ctx.font = `400 ${footPageFont}px ${font}`;
+    ctx.font = `400 ${footPageFont}px ${banxinSongFont}`;
     ctx.textAlign = 'center';
     ctx.fillText(formatCompactPageNo(page.pageNo, layout.pageNumberStyle), railCenterX, footPageY);
   } else {
@@ -830,9 +839,11 @@ function drawPageChrome(
     const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
     const classicalMidParts = formatBanxinMiddleParts({
       railOnLeft: true,
+      mode: 'single',
       volumeNo: book.volumeNo,
       chapterTitle: eyebrow || page.chapterTitle,
       articleTitle: page.banxinTitle || page.title,
+      rightNavTitle: pageRightNavTitle,
     });
     const textBot = midBot - pageCodeBoxH - 8;
     let classicalBodyTop = midTop;
@@ -851,7 +862,7 @@ function drawPageChrome(
         midTop + volBoxH,
         midMaxFont,
         '700',
-        PDF_HEADING_FONT_STACK,
+        banxinSongFont,
         1.22,
         'top',
       );
@@ -866,7 +877,7 @@ function drawPageChrome(
         textBot,
         midMaxFont,
         '400',
-        font,
+        banxinSongFont,
         1.22,
         'top',
       );

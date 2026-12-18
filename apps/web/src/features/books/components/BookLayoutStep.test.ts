@@ -66,9 +66,15 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).not.toContain('aria-label="装订方式"');
     expect(html).not.toContain('aria-label="开本方向"');
     expect(html).not.toContain('aria-label="装订尺寸"');
+    expect(html).toContain('谱眉样式');
+    expect(html).toContain('无边框');
+    expect(html).toContain('古典一');
     expect(html).toContain('页码样式');
     expect(html).toContain('显示堂号');
-    expect(html).toContain('谱系图每页世数');
+    expect(html).toContain('世系图世系数');
+    expect(html).toContain('横七世');
+    expect(html).toContain('横九世');
+    expect(html).toContain('横十世');
     expect(html).toContain('显示检索表');
     expect(html).toContain('显示照片');
 
@@ -181,7 +187,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     },
   });
 
-  it('renders symmetric classical-1 banxin: left page shows chapter name, right page shows book subtitle', () => {
+  it('renders left-macro / right-detail Songti banxin: left page shows volume+chapter, right page shows article title or generation range', () => {
     const leftHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         book: modernBook,
@@ -192,14 +198,16 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'article',
           sectionCode: 'body',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '凡例',
+          eyebrowTitle: '序言',
+          banxinTitle: '清河张氏云岭支系谱序',
           hallName: '聚兴堂',
           contentHtml: '<p>正文内容</p>',
         },
       }),
     );
     expect(leftHtml).toContain('data-banxin-side="left"');
-    expect(leftHtml).toContain('凡例');
+    expect(leftHtml).toContain('卷一');
+    expect(leftHtml).toContain('序言');
     expect(leftHtml).not.toContain('箕公支系 · 丙午三修');
 
     const rightHtml = renderToStaticMarkup(
@@ -212,14 +220,16 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'article',
           sectionCode: 'body',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '凡例',
+          eyebrowTitle: '序言',
+          banxinTitle: '清河张氏云岭支系谱序',
           hallName: '聚兴堂',
           contentHtml: '<p>正文内容</p>',
         },
       }),
     );
     expect(rightHtml).toContain('data-banxin-side="right"');
-    expect(rightHtml).toContain('箕公支系 · 丙午三修');
+    expect(rightHtml).toContain('清河张氏云岭支系谱序');
+    expect(rightHtml).not.toContain('箕公支系 · 丙午三修');
     expect(rightHtml).toContain('聚兴堂');
   });
 

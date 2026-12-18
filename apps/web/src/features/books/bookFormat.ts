@@ -1,4 +1,6 @@
-import type { BookPaperSize } from './types';
+import { toChineseNumeral } from '@/lib/banxinTypography';
+import { groupIndexRowsByStrokeAndPinyin } from './domain/chineseIndexGrouper';
+import type { BookPaperSize, CompiledPage } from './types';
 export {
   formatBanxinPageNumber,
   formatBanxinText,
@@ -34,53 +36,136 @@ export function sanitizeVolumeNo(raw: string): string {
 }
 
 export interface BanxinMiddleParts {
-  /** Bold Heiti volume label when book.volumeNo is set (e.g. "卷一") */
+  /** Bold Songti volume label when book.volumeNo is set (e.g. "卷一") */
   volumeNo: string;
-  /** Regular Songti text: "章节 · 谱文标题" (deduplicated) or right-page book subtitle */
+  /** Regular Songti navigation text */
   bodyText: string;
 }
 
 /**
- * Resolve banxin middle rail content for left/right spreads (ADR-0114):
- * - Left page: optional bold volumeNo + "章节 · 谱文标题" (deduplicated)
- * - Right page: book subtitle when present, otherwise falls back to left-page rule
+ * Format generation numbers into concise Chinese range text for banxin navigation:
+ * - Single gen: "第七世"
+ * - Range: "一至九世" / "九至十七世"
+ */
+export function formatGenerationRangeText(generations: number[]): string {
+  const valid = generations.filter((g) => Number.isFinite(g) && g > 0);
+  if (valid.length === 0) return '';
+  const minGen = Math.min(...valid);
+  const maxGen = Math.max(...valid);
+  if (minGen === maxGen) {
+    return `第${toChineseNumeral(minGen)}世`;
+  }
+  return `${toChineseNumeral(minGen)}至${toChineseNumeral(maxGen)}世`;
+}
+
+/**
+ * Derive fine-grained page-level navigation title for right-page banxin (recto)
+ * based on page content type (ADR-0114):
+ * - article: article title (persisted across continuation pages via banxinTitle)
+ * - lineage_tree / lineage_table: "支系/世系名 · 世代范围" (e.g. "陈氏源流世系 · 一至九世")
+ * - lineage_index: "索引 · 四画至十四画"
+ * - toc: "目录"
+ */
+export function derivePageBanxinNavTitle(
+  page: Pick<
+    CompiledPage,
+    'type' | 'title' | 'banxinTitle' | 'treePersons' | 'lineageEntries' | 'indexRows'
+  >,
+): string {
+  if (page.type === 'toc') {
+    return '目录';
+  }
+
+  const rawBase = (page.banxinTitle || page.title || '')
+    .replace(/\s*第[一二三四五六七八九十百千0-9]+世\s*[-—–至]\s*第?[一二三四五六七八九十百千0-9]+世\s*$/, '')
+    .trim();
+
+  if (page.type === 'lineage_tree') {
+    const range = formatGenerationRangeText(
+      (page.treePersons ?? []).map((p) => p.generation),
+    );
+    if (rawBase && range) return `${rawBase} · ${range}`;
+    return range || rawBase || '吊线图';
+  }
+
+  if (page.type === 'lineage_table') {
+    const range = formatGenerationRangeText(
+      (page.lineageEntries ?? []).map((e) => e.generation),
+    );
+    if (rawBase && range) return `${rawBase} · ${range}`;
+    return range || rawBase || '世系表';
+  }
+
+  if (page.type === 'lineage_index') {
+    const rows = page.indexRows ?? [];
+    if (rows.length > 0) {
+      const groups = groupIndexRowsByStrokeAndPinyin(rows);
+      if (groups.length === 1) {
+        return `索引 · ${groups[0].strokeLabel}`;
+      }
+      if (groups.length > 1) {
+        return `索引 · ${groups[0].strokeLabel}至${groups[groups.length - 1].strokeLabel}`;
+      }
+    }
+    return rawBase || '索引';
+  }
+
+  return rawBase;
+}
+
+function joinDedupNav(chapter: string, detail: string): string {
+  if (chapter && detail) {
+    if (
+      detail === chapter ||
+      detail.startsWith(`${chapter} ·`) ||
+      detail.startsWith(`${chapter}·`)
+    ) {
+      return detail;
+    }
+    if (chapter.endsWith(detail)) {
+      return chapter;
+    }
+    return `${chapter} · ${detail}`;
+  }
+  return chapter || detail;
+}
+
+/**
+ * Resolve banxin middle rail content using publishing "left-macro / right-detail" hierarchy (ADR-0114):
+ * - Spread left page (verso): optional bold Songti volumeNo + top-level chapter name
+ * - Spread right page (recto): fine-grained current-page locator (article title / branch + gen range / stroke range)
+ * - Single-side / classical mode: optional bold Songti volumeNo + deduplicated "chapter · detail"
  */
 export function formatBanxinMiddleParts(opts: {
   railOnLeft: boolean;
+  mode?: 'spread' | 'single';
   volumeNo?: string;
   chapterTitle?: string;
   articleTitle?: string;
-  bookSubtitle?: string;
+  rightNavTitle?: string;
 }): BanxinMiddleParts {
   const vol = (opts.volumeNo ?? '').trim();
   const chapter = (opts.chapterTitle ?? '').trim();
-  const article = (opts.articleTitle ?? '').trim();
-  const subtitle = (opts.bookSubtitle ?? '').trim();
+  const detail = (opts.rightNavTitle || opts.articleTitle || '').trim();
 
-  let chapterAndTitle: string;
-  if (chapter && article) {
-    if (
-      article === chapter ||
-      article.startsWith(`${chapter} ·`) ||
-      article.startsWith(`${chapter}·`)
-    ) {
-      chapterAndTitle = article;
-    } else if (chapter.endsWith(article)) {
-      chapterAndTitle = chapter;
-    } else {
-      chapterAndTitle = `${chapter} · ${article}`;
-    }
-  } else {
-    chapterAndTitle = chapter || article;
+  if (opts.mode === 'single') {
+    return {
+      volumeNo: vol,
+      bodyText: joinDedupNav(chapter, detail),
+    };
   }
 
   if (opts.railOnLeft) {
-    return { volumeNo: vol, bodyText: chapterAndTitle };
+    return {
+      volumeNo: vol,
+      bodyText: chapter || detail,
+    };
   }
-  if (subtitle) {
-    return { volumeNo: '', bodyText: subtitle };
-  }
-  return { volumeNo: vol, bodyText: chapterAndTitle };
+
+  return {
+    volumeNo: '',
+    bodyText: detail || chapter,
+  };
 }
 
 export function formatTimestampNow(): string {

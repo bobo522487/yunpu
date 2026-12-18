@@ -62,20 +62,30 @@ const SettingRow: React.FC<{
   </div>
 );
 
-const GENERATION_OPTIONS = [5, 6, 7, 8, 9, 10].map((n) => ({
-  value: String(n),
-  label: `${['五', '六', '七', '八', '九', '十'][n - 5]}世`,
-}));
+const HORIZONTAL_GENERATION_OPTIONS = [
+  { value: '7', label: '横七世' },
+  { value: '9', label: '横九世' },
+  { value: '10', label: '横十世' },
+] as const;
+
+const HEADER_STYLE_CHOICES = [
+  { value: 'none', label: '无边框' },
+  { value: 'style_1', label: '古典一' },
+] as const;
 
 /**
- * 第二步「设置版式」右侧极简核心参数面板（第一性原理精简版）：
- * 仅保留 5 项内容与版式开关；装订方式、开本方向与装订尺寸已收口至「谱书设置」弹窗，其余细节由左侧版式预设统一接管。
+ * 第二步「设置版式」右侧核心参数面板（ADR-0109 / ADR-0114）：
+ * 支持按选中版式自定义【谱眉样式】（无边框 / 古典一）、【世系图世系数】（横七世 / 横九世 / 横十世）及页码、堂号、检索表与照片设置。
  */
 export const BookLayoutSettingsPanel: React.FC<
   BookLayoutSettingsPanelProps
 > = ({ book, onLayoutPatch }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
+  const currentHeaderChoice =
+    resolved.headerStyle === 'style_3' || layout.borderStyle === 'none'
+      ? 'none'
+      : 'style_1';
 
   return (
     <div
@@ -85,16 +95,38 @@ export const BookLayoutSettingsPanel: React.FC<
       <div className="px-4 py-2.5 border-b border-border/70 shrink-0">
         <h3 className="text-[13px] font-semibold text-foreground">版式核心设置</h3>
         <p className="text-[12px] text-muted-foreground mt-0.5">
-          装订方式、开本与尺寸请在「谱书设置」中调整；字体与鱼尾等随左侧预设自动配置
+          装订方式、开本与尺寸请在「谱书设置」中调整；选中左侧版式后可按需微调谱眉与世系图世数
         </p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3.5">
-        {/* 2. 页码与堂号 */}
+        {/* 1. 谱眉与页码 */}
         <section className="rounded-xl border border-border/80 bg-background px-3.5 py-2">
           <div className="text-[12px] font-semibold text-muted-foreground pb-1.5 border-b border-border/50">
-            页码与堂号
+            谱眉与页码
           </div>
+          <SettingRow label="谱眉样式">
+            <SegmentedChoice
+              ariaLabel="谱眉样式"
+              value={currentHeaderChoice}
+              options={HEADER_STYLE_CHOICES}
+              onChange={(v) => {
+                if (v === 'none') {
+                  onLayoutPatch({
+                    headerStyle: 'style_3',
+                    borderStyle: 'none',
+                    fishtailStyle: 'none',
+                  });
+                } else {
+                  onLayoutPatch({
+                    headerStyle: 'style_1',
+                    borderStyle: 'double',
+                    fishtailStyle: 'black',
+                  });
+                }
+              }}
+            />
+          </SettingRow>
           <SettingRow label="页码样式">
             <SegmentedChoice
               ariaLabel="页码样式"
@@ -123,20 +155,22 @@ export const BookLayoutSettingsPanel: React.FC<
           </SettingRow>
         </section>
 
-        {/* 3. 谱系结构 */}
+        {/* 2. 谱系结构 */}
         <section className="rounded-xl border border-border/80 bg-background px-3.5 py-2">
           <div className="text-[12px] font-semibold text-muted-foreground pb-1.5 border-b border-border/50">
             谱系结构
           </div>
-          <SettingRow label="谱系图每页世数">
-            <FormSelect
-              size="sm"
+          <SettingRow label="世系图世系数">
+            <SegmentedChoice
+              ariaLabel="世系图世系数"
               value={String(resolved.lineageTreeGenerations)}
-              onValueChange={(v) =>
-                onLayoutPatch({ lineageTreeGenerations: Number(v) })
+              options={HORIZONTAL_GENERATION_OPTIONS}
+              onChange={(v) =>
+                onLayoutPatch({
+                  lineageTreeGenerations: Number(v),
+                  lineageTreeStyle: 'horizontal',
+                })
               }
-              className="w-[112px] bg-card"
-              options={GENERATION_OPTIONS}
             />
           </SettingRow>
           <SettingRow label="显示检索表">

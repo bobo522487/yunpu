@@ -109,6 +109,24 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     expect(g10?.parentOnPrevPage).toBe(true);
   });
 
+  it('supports 10-generation horizontal windows (横十世) without clamping to 9', () => {
+    const tenGen = Array.from({ length: 10 }, (_, idx) => ({
+      id: `t${idx + 1}`,
+      name: `第${idx + 1}世`,
+      generation: idx + 1,
+      fatherId: idx === 0 ? null : `t${idx}`,
+      shixiPageRef: 10 + idx,
+    }));
+    const slices = buildHorizontalDiaoxianWindows(tenGen, 10);
+    expect(slices).toHaveLength(1);
+    expect(slices[0].startGen).toBe(1);
+    expect(slices[0].endGen).toBe(10);
+
+    const layout = computeHorizontalDiaoxianLayout(slices[0].persons, 10);
+    expect(layout.colCount).toBe(10);
+    expect(layout.nodeById.get('t10')?.colIdx).toBe(9);
+  });
+
   it('computes vertical tier layout with parent-child edges', () => {
     const layout = computeVerticalDiaoxianLayout(samplePersons);
     expect(layout.generations).toEqual([1, 2, 3, 4]);

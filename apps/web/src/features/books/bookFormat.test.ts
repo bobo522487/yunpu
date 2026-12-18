@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  derivePageBanxinNavTitle,
   formatBanxinMiddleParts,
   formatBanxinPageNumber,
   formatBanxinText,
+  formatGenerationRangeText,
 } from './bookFormat';
 
 describe('bookFormat Banxin helpers', () => {
@@ -39,61 +41,99 @@ describe('bookFormat Banxin helpers', () => {
     ).toBe('012百忍堂');
   });
 
-  it('formats Banxin middle parts with optional bold volumeNo and deduplicated chapter/article title', () => {
-    // Left page with volumeNo + chapter + article title
+  it('derives fine-grained right-page navigation titles by page type (ADR-0114)', () => {
+    expect(formatGenerationRangeText([7])).toBe('第七世');
+    expect(formatGenerationRangeText([1, 2, 9])).toBe('一至九世');
+
+    expect(
+      derivePageBanxinNavTitle({
+        type: 'article',
+        banxinTitle: '清河张氏云岭支系谱序',
+        title: '',
+      }),
+    ).toBe('清河张氏云岭支系谱序');
+
+    expect(
+      derivePageBanxinNavTitle({
+        type: 'lineage_tree',
+        banxinTitle: '陈氏源流世系',
+        treePersons: [
+          { id: '1', name: '箕', generation: 1, fatherId: null },
+          { id: '9', name: '昌', generation: 9, fatherId: '8' },
+        ],
+      }),
+    ).toBe('陈氏源流世系 · 一至九世');
+
+    expect(
+      derivePageBanxinNavTitle({
+        type: 'lineage_table',
+        banxinTitle: '陈氏源流世系',
+        lineageEntries: [
+          {
+            id: '7',
+            name: '荣祥',
+            generation: 7,
+            summaryText: '',
+            childrenNames: [],
+          },
+        ],
+      }),
+    ).toBe('陈氏源流世系 · 第七世');
+
+    expect(
+      derivePageBanxinNavTitle({
+        type: 'lineage_index',
+        indexRows: [
+          { name: '王启元', generation: 5, fatherName: '肖云', pageRef: 6 },
+          { name: '陈箕', generation: 1, fatherName: '—', pageRef: 6 },
+        ],
+      }),
+    ).toBe('索引 · 四画至七画');
+
+    expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('目录');
+  });
+
+  it('formats Banxin middle parts using left-macro / right-detail and single-page rules', () => {
+    // Spread left page: bold volumeNo + top-level chapter name
     expect(
       formatBanxinMiddleParts({
         railOnLeft: true,
+        mode: 'spread',
         volumeNo: '卷一',
         chapterTitle: '世系',
-        articleTitle: '陈氏家谱源流世系',
-        bookSubtitle: '箕公支系 · 丙午三修',
+        rightNavTitle: '陈氏源流世系 · 一至九世',
       }),
     ).toEqual({
       volumeNo: '卷一',
-      bodyText: '世系 · 陈氏家谱源流世系',
+      bodyText: '世系',
     });
 
-    // Left page without volumeNo and identical chapter/article title (deduplicated)
+    // Spread right page: fine-grained page locator (no static subtitle)
+    expect(
+      formatBanxinMiddleParts({
+        railOnLeft: false,
+        mode: 'spread',
+        volumeNo: '卷一',
+        chapterTitle: '世系',
+        rightNavTitle: '陈氏源流世系 · 一至九世',
+      }),
+    ).toEqual({
+      volumeNo: '',
+      bodyText: '陈氏源流世系 · 一至九世',
+    });
+
+    // Single-side / classical mode: bold volumeNo + deduplicated chapter · detail
     expect(
       formatBanxinMiddleParts({
         railOnLeft: true,
-        volumeNo: '',
-        chapterTitle: '凡例',
-        articleTitle: '凡例',
-        bookSubtitle: '箕公支系 · 丙午三修',
-      }),
-    ).toEqual({
-      volumeNo: '',
-      bodyText: '凡例',
-    });
-
-    // Right page uses bookSubtitle when present
-    expect(
-      formatBanxinMiddleParts({
-        railOnLeft: false,
-        volumeNo: '卷一',
-        chapterTitle: '世系',
-        articleTitle: '陈氏家谱源流世系',
-        bookSubtitle: '箕公支系 · 丙午三修',
-      }),
-    ).toEqual({
-      volumeNo: '',
-      bodyText: '箕公支系 · 丙午三修',
-    });
-
-    // Right page falls back to volumeNo + chapter/title when subtitle is empty
-    expect(
-      formatBanxinMiddleParts({
-        railOnLeft: false,
+        mode: 'single',
         volumeNo: '卷上',
-        chapterTitle: '序言',
-        articleTitle: '清河张氏云岭支系谱序',
-        bookSubtitle: '',
+        chapterTitle: '凡例',
+        rightNavTitle: '凡例',
       }),
     ).toEqual({
       volumeNo: '卷上',
-      bodyText: '序言 · 清河张氏云岭支系谱序',
+      bodyText: '凡例',
     });
   });
 });

@@ -9,6 +9,7 @@ import {
   getBookFontStack,
   htmlToArticleBlocks,
   paginateArticlePages,
+  paginateLineageTableEntries,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
   remapBookCrossReferences,
@@ -137,5 +138,26 @@ describe('bookTypesettingEngine', () => {
     const remapped = remapBookCrossReferences(pages, new Map([[3, 5]]));
     expect(remapped[2].indexRows![0].pageRef).toBe(5);
     expect(computePageContentBox(w, h, BASE_LAYOUT, 4).w).toBeGreaterThan(0);
+  });
+
+  it('paginates lineage_table entries by physical height so long biographies are never truncated', () => {
+    const longBio = '字子敬，号松涛，生于1938年5月12日，出生地贵州省遵义市桐梓县，本科，县中学高级教师，晚年移居贵阳。殁于2016年10月8日，享年78岁，葬桐梓毛台青山祖茔。配李秀兰，生于1940年8月20日，殁于2018年4月3日，与夫合葬。生二子：志强、志明；一女：静雅。';
+    const entries = Array.from({ length: 8 }, (_, idx) => ({
+      id: `p-${idx + 1}`,
+      name: `陈文${idx + 1}`,
+      generation: idx < 4 ? 19 : 20,
+      fatherName: '陈德明',
+      rank: '长子',
+      summaryText: longBio,
+      childrenNames: ['志强', '志明'],
+      childrenRefs: [
+        { name: '志强', pageRef: 12 },
+        { name: '志明', pageRef: 13 },
+      ],
+    }));
+
+    const chunks = paginateLineageTableEntries(entries, BASE_LAYOUT, true, true);
+    expect(chunks.length).toBeGreaterThan(2);
+    expect(chunks.flat().map((e) => e.id)).toEqual(entries.map((e) => e.id));
   });
 });

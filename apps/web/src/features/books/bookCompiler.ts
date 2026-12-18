@@ -45,6 +45,7 @@ import {
   resolveDefaultTextMeasurer,
   shouldSuppressArticlePageTitle,
   splitArticleHtmlToPages,
+  paginateLineageTableEntries,
 } from './domain/bookTypesettingEngine';
 import { buildHorizontalDiaoxianWindows } from './domain/diaoxianLayout';
 
@@ -594,14 +595,17 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
     const firstShixiPageNo =
       pages.length + 1 + indexPagesCount + diaoxianPagesCount;
-    const entriesPerPage =
-      layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
+    const shixiPageChunks = paginateLineageTableEntries(
+      entries,
+      layout,
+      resolvedLayout.showBiography,
+      true,
+    );
     const shixiPageByPersonId = new Map<string, number>();
-    entries.forEach((entry, idx) => {
-      shixiPageByPersonId.set(
-        entry.id,
-        firstShixiPageNo + Math.floor(idx / entriesPerPage),
-      );
+    shixiPageChunks.forEach((chunk, pageIdx) => {
+      for (const entry of chunk) {
+        shixiPageByPersonId.set(entry.id, firstShixiPageNo + pageIdx);
+      }
     });
     for (const entry of entries) {
       const person = personById.get(entry.id);
@@ -634,7 +638,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         }
         const sliceRows = sliced
           .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
-          .map((p, idx) => ({
+          .map((p) => ({
             name: getPersonGivenName(p),
             generation: getPersonGeneration(p.id, chartGraphIndex),
             fatherName:
@@ -643,9 +647,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
                 const parent = pid ? personById.get(pid) : undefined;
                 return parent ? getPersonGivenName(parent) : undefined;
               })() || '—',
-            pageRef:
-              shixiPageByPersonId.get(p.id) ??
-              firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / entriesPerPage),
+            pageRef: shixiPageByPersonId.get(p.id) ?? firstShixiPageNo,
           }));
 
         pages.push({
@@ -773,13 +775,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       }
     }
 
-    // 3. 谱系表
+    // 3. 谱系表（按物理高度分页，杜绝预览与 PDF 底部截断）
     if (leaf.shixiConfig.enabled) {
-      const totalShixiPages = Math.max(
-        1,
-        Math.ceil(entries.length / entriesPerPage),
-      );
-      for (let i = 0; i < totalShixiPages; i++) {
+      for (let i = 0; i < shixiPageChunks.length; i++) {
         const pageNo = pages.length + 1;
         if (i === 0 && sectionCode !== 'preface') {
           tocEntries.push({
@@ -800,10 +798,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           chapterTitle,
           banxinTitle: totalTitle,
           title: `${totalTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
-          lineageEntries: entries.slice(
-            i * entriesPerPage,
-            (i + 1) * entriesPerPage,
-          ),
+          lineageEntries: shixiPageChunks[i],
           lineageStyle: layout.lineageStyle,
         });
       }

@@ -25,9 +25,9 @@ function makeProject(overrides: Partial<ProjectRecord> = {}): ProjectRecord {
 }
 
 describe('buildFamilyCoverPreview', () => {
-  it('uses default pine_gold book cover template without volumeNo when project has no custom book', () => {
+  it('uses default cinnabar_gold book cover template without volumeNo when project has no custom book', () => {
     const { coverPage } = buildFamilyCoverPreview(makeProject());
-    expect(coverPage.pageTemplate).toBe('pine_gold');
+    expect(coverPage.pageTemplate).toBe('cinnabar_gold');
     expect(coverPage.frontMatter?.title).toBe('桐梓毛台陈氏');
     expect(coverPage.frontMatter?.junwang).toBe('颍川郡');
     expect(coverPage.frontMatter?.hallName).toBe('聚兴堂');

@@ -316,7 +316,7 @@ export const BookLayoutSettingsPanel: React.FC<
                     <SlidersHorizontal size={13} />
                     <span>自定义内容与顺序…</span>
                   </span>
-                  <span className="text-[11px] text-primary/80 tabular-nums">
+                  <span className="text-[12px] text-primary/80 tabular-nums">
                     已启用 {enabledMemberCount}/{totalMemberCount} 项
                     {resolved.biographyTemplate.customized ? ' · 已定制' : ''}
                   </span>

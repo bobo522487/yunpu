@@ -77,7 +77,7 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)'
 
   it('splits a single ultra-long paragraph across multiple pages without dropping text', () => {
     const sentence = '盖闻木发千枝必有其本，川流万派必溯其源。';
-    const longText = sentence.repeat(40);
+    const longText = sentence.repeat(120);
     const html = `<p>${longText}</p>`;
     const pages = splitHtmlIntoPages(html, {
       charsPerLine: 26,

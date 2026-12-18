@@ -69,6 +69,7 @@ describe('bookTemplates', () => {
     expect(byId.get('builtin-lineage-su')!.layoutPatch.lineageStyle).toBe('su');
     expect(byId.get('builtin-lineage-su')!.description).toContain('苏洵');
     expect(byId.get('builtin-lineage-modern')!.layoutPatch.lineageStyle).toBe('modern_double');
-    expect(byId.get('builtin-lineage-modern')!.description).toContain('双栏');
+    expect(byId.get('builtin-lineage-modern')!.name).toBe('现代书籍');
+    expect(byId.get('builtin-lineage-modern')!.description).toContain('现代书籍');
   });
 });

@@ -27,7 +27,7 @@ export interface BookLayoutStepProps {
 
 /**
  * 第二步「设置版式」步骤模块（ADR-0109 / ADR-0110）：
- * 左栏三体例预设（欧式 / 苏式 / 现代式）+ 中央翻书式模板样张预览 + 右栏极简核心设置。
+ * 左栏三体例预设（欧式 / 苏式 / 现代书籍）+ 中央翻书式模板样张预览 + 右栏极简核心设置。
  */
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   book,
@@ -167,7 +167,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-[var(--surface-subtle)]">
-      {/* 左栏：三套版式预设（欧式 / 苏式 / 现代式） */}
+      {/* 左栏：三套版式预设（欧式 / 苏式 / 现代书籍） */}
       <aside
         aria-label="版式预设"
         className="w-full lg:w-[224px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"

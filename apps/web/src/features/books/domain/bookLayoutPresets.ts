@@ -100,29 +100,30 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
   },
   {
     id: 'modern_double',
-    name: '现代式',
-    subtitle: '精装横排 · 清晰易读',
-    badge: '现代精装',
-    description: '硬壳精装左开、大度16开，单线简约页眉，横排阿拉伯页码易检索。',
+    name: '现代书籍',
+    subtitle: '横九世 · 行传不分栏 · 古典一页眉',
+    badge: '现代书籍',
+    description:
+      '以现代书籍阅读习惯及设计风格，对世系、行传进行排版设计；符合现代人从左至右的阅读习惯。',
     layoutPatch: {
       lineageStyle: 'modern_double',
       bindingStyle: 'hardcover',
       openDirection: 'left',
       paperSize: 'a4_210x297',
-      borderStyle: 'single',
+      borderStyle: 'double',
       fontFamily: 'song',
       density: 'standard',
-      fishtailStyle: 'none',
-      headerStyle: 'style_3',
+      fishtailStyle: 'black',
+      headerStyle: 'style_1',
       tocStyle: 'horizontal',
       pageNumberStyle: 'arabic',
       showHeaderName: true,
       showHallName: true,
       showIndexTable: true,
       indexTableStyle: 'horizontal',
-      indexTableColumns: 3,
+      indexTableColumns: 4,
       lineageTreeStyle: 'horizontal',
-      lineageTreeGenerations: 6,
+      lineageTreeGenerations: 9,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
       biographyPunctuation: 'punctuation',
@@ -158,8 +159,9 @@ export function resolveBookLayoutOptions(
   layout: BookLayoutConfig,
 ): ResolvedBookLayoutOptions {
   const isModern = layout.lineageStyle === 'modern_double';
-  const defaultHeader: BookHeaderStyle =
-    layout.bindingStyle === 'hardcover' || isModern
+  const defaultHeader: BookHeaderStyle = isModern
+    ? 'style_1'
+    : layout.bindingStyle === 'hardcover'
       ? 'style_3'
       : layout.fishtailStyle === 'white'
         ? 'style_2'
@@ -177,10 +179,10 @@ export function resolveBookLayoutOptions(
     indexTableStyle:
       layout.indexTableStyle ??
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
-    indexTableColumns: layout.indexTableColumns ?? (isModern ? 3 : 4),
+    indexTableColumns: layout.indexTableColumns ?? 4,
     lineageTreeStyle:
       layout.lineageTreeStyle ?? (isModern ? 'horizontal' : 'vertical'),
-    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 6 : 5),
+    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 9 : 5),
     showBiography: layout.showBiography ?? true,
     biographyFields:
       layout.biographyFields !== undefined
@@ -206,14 +208,14 @@ export const HEADER_STYLE_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: 'style_1',
-    label: '样式一 · 双边黑鱼尾',
+    label: '古典一 · 双边黑鱼尾',
     desc: '传统古籍黑鱼尾版心，双线边框',
     fishtailStyle: 'black',
     borderStyle: 'double',
   },
   {
     value: 'style_2',
-    label: '样式二 · 双边白鱼尾',
+    label: '古典二 · 双边白鱼尾',
     desc: '清雅白鱼尾版心，双线边框',
     fishtailStyle: 'white',
     borderStyle: 'double',

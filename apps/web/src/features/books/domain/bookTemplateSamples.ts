@@ -8,7 +8,7 @@ export interface BookTemplateSample {
 }
 
 /**
- * 步骤 2「设置版式」右侧静态模板示例样张（ADR-0110）。
+ * 步骤 2「设置版式」右侧静态模板示例样张（ADR-0110 / ADR-0112）。
  * 仅展示各体例预设的标准排版参考图，不实时编译当前谱书数据。
  */
 export const BOOK_TEMPLATE_SAMPLES: Record<
@@ -64,9 +64,21 @@ export const BOOK_TEMPLATE_SAMPLES: Record<
   modern_double: [
     {
       id: 'modern-01',
-      title: '现代精装横排 · 样页一',
-      caption: '单线页眉、分世卡片横排行传与阿拉伯数字页码示意',
+      title: '现代书籍 · 索引与目录',
+      caption: '四栏笔画拼音检索表、点线横排目录与古典一对称外书口版心',
       src: '/images/book-samples/modern-01.svg',
+    },
+    {
+      id: 'modern-02',
+      title: '现代书籍 · 横九世吊线图',
+      caption: '横排一至九世八角黑框世次牌，红点族人节点配行传页码（图N）',
+      src: '/images/book-samples/modern-02.svg',
+    },
+    {
+      id: 'modern-03',
+      title: '现代书籍 · 行传（不分栏）',
+      caption: '通栏横排行传、居中黑框世次牌与父子跨页互见页码（PN）',
+      src: '/images/book-samples/modern-03.svg',
     },
   ],
 };

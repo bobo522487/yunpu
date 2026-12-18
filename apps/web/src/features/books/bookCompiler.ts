@@ -446,12 +446,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const isAttachedSpouse = (p: PersonDto): boolean =>
       Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
 
-    const childrenMap = new Map<string, string[]>();
+    const childrenMap = new Map<string, Array<{ id: string; name: string }>>();
     for (const p of sliced) {
       const parentId = resolveParentId(p);
       if (parentId && !isAttachedSpouse(p)) {
         const arr = childrenMap.get(parentId) || [];
-        arr.push(getPersonGivenName(p));
+        arr.push({ id: p.id, name: getPersonGivenName(p) });
         childrenMap.set(parentId, arr);
       }
     }
@@ -513,7 +513,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           spousesText:
             spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
           summaryText: summary,
-          childrenNames: kids,
+          childrenNames: kids.map((c) => c.name),
           avatarUrl:
             resolvedLayout.photoDisplayMode !== 'none'
               ? (p.avatarKey ?? undefined)
@@ -524,19 +524,43 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
     const effectiveIndexEnabled =
       resolvedLayout.showIndexTable && leaf.indexConfig.enabled;
+    const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
     const indexPagesCount =
       effectiveIndexEnabled && sliced.length > 0
-        ? Math.max(1, Math.ceil(sliced.length / 18))
+        ? Math.max(1, Math.ceil(sliced.length / indexRowsPerPage))
         : 0;
     const diaoxianPagesCount =
       leaf.diaoxianConfig.enabled && sliced.length > 0 ? 1 : 0;
 
     const firstShixiPageNo =
       pages.length + 1 + indexPagesCount + diaoxianPagesCount;
+    const entriesPerPage =
+      layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
+    const shixiPageByPersonId = new Map<string, number>();
+    entries.forEach((entry, idx) => {
+      shixiPageByPersonId.set(
+        entry.id,
+        firstShixiPageNo + Math.floor(idx / entriesPerPage),
+      );
+    });
+    for (const entry of entries) {
+      const person = personById.get(entry.id);
+      const pid = person ? resolveParentId(person) : null;
+      if (pid) {
+        entry.fatherPageRef = shixiPageByPersonId.get(pid);
+      }
+      const kidObjs = childrenMap.get(entry.id) || [];
+      if (kidObjs.length > 0) {
+        entry.childrenRefs = kidObjs.map((c) => ({
+          name: c.name,
+          pageRef: shixiPageByPersonId.get(c.id),
+        }));
+      }
+    }
 
     // 1. 族丁检索表
     if (effectiveIndexEnabled) {
-      const rowsPerPage = 18;
+      const rowsPerPage = indexRowsPerPage;
       const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
       for (let i = 0; i < totalIdxPages; i++) {
         const pageNo = pages.length + 1;
@@ -560,7 +584,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
                 return parent ? getPersonGivenName(parent) : undefined;
               })() || '—',
             pageRef:
-              firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / 6),
+              shixiPageByPersonId.get(p.id) ??
+              firstShixiPageNo + Math.floor((i * rowsPerPage + idx) / entriesPerPage),
           }));
 
         pages.push({
@@ -617,14 +642,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           generation: getPersonGeneration(p.id, chartGraphIndex),
           fatherId: resolveParentId(p),
           rank: readModel.getRankLabel(p.id) || undefined,
+          shixiPageRef: shixiPageByPersonId.get(p.id),
         })),
       });
     }
 
     // 3. 谱系表
     if (leaf.shixiConfig.enabled) {
-      const entriesPerPage =
-        layout.density === 'loose' ? 4 : layout.density === 'compact' ? 8 : 6;
       const totalShixiPages = Math.max(
         1,
         Math.ceil(entries.length / entriesPerPage),
@@ -766,6 +790,36 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
                     row.pageRef > tocFirstPageNo
                       ? row.pageRef + extraTocPages
                       : row.pageRef,
+                })),
+              }
+            : {}),
+          ...(pg.treePersons
+            ? {
+                treePersons: pg.treePersons.map((tp) => ({
+                  ...tp,
+                  ...(tp.shixiPageRef && tp.shixiPageRef > tocFirstPageNo
+                    ? { shixiPageRef: tp.shixiPageRef + extraTocPages }
+                    : {}),
+                })),
+              }
+            : {}),
+          ...(pg.lineageEntries
+            ? {
+                lineageEntries: pg.lineageEntries.map((entry) => ({
+                  ...entry,
+                  ...(entry.fatherPageRef && entry.fatherPageRef > tocFirstPageNo
+                    ? { fatherPageRef: entry.fatherPageRef + extraTocPages }
+                    : {}),
+                  ...(entry.childrenRefs
+                    ? {
+                        childrenRefs: entry.childrenRefs.map((c) => ({
+                          ...c,
+                          ...(c.pageRef && c.pageRef > tocFirstPageNo
+                            ? { pageRef: c.pageRef + extraTocPages }
+                            : {}),
+                        })),
+                      }
+                    : {}),
                 })),
               }
             : {}),

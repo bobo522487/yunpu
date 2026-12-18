@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import type { BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
+import { CompiledPageRenderer } from './CompiledPageRenderer';
 import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
 import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { PersonDto } from '../../lineage/api';
@@ -50,7 +51,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     // Left: 3 presets
     expect(html).toContain('欧式');
     expect(html).toContain('苏式');
-    expect(html).toContain('现代式');
+    expect(html).toContain('现代书籍');
 
     // Center: flip-book template preview (euler pairs 2 samples per spread)
     expect(html).toContain('data-testid="book-template-sample-panel"');
@@ -80,14 +81,18 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).not.toContain('印刷校样');
   });
 
-  it('maps template sample images for euler (6), su (1), and modern_double (1)', () => {
+  it('maps template sample images for euler (6), su (1), and modern_double (3)', () => {
     expect(BOOK_TEMPLATE_SAMPLES.euler).toHaveLength(6);
     expect(getTemplateSamplesForStyle('su')[0]?.src).toBe(
       '/images/book-samples/su-01.svg',
     );
-    expect(getTemplateSamplesForStyle('modern_double')[0]?.src).toBe(
+    const modernSamples = getTemplateSamplesForStyle('modern_double');
+    expect(modernSamples).toHaveLength(3);
+    expect(modernSamples.map((s) => s.src)).toEqual([
       '/images/book-samples/modern-01.svg',
-    );
+      '/images/book-samples/modern-02.svg',
+      '/images/book-samples/modern-03.svg',
+    ]);
   });
 });
 
@@ -104,7 +109,10 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
     });
     expect(modern.openDirection).toBe('left');
     expect(modern.tocStyle).toBe('horizontal');
-    expect(modern.indexTableColumns).toBe(3);
+    expect(modern.headerStyle).toBe('style_1');
+    expect(modern.indexTableColumns).toBe(4);
+    expect(modern.lineageTreeStyle).toBe('horizontal');
+    expect(modern.lineageTreeGenerations).toBe(9);
     expect(modern.photoDisplayMode).toBe('standalone');
   });
 
@@ -155,5 +163,157 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
     expect(bioSpace).toContain('生1900年');
     expect(bioSpace).toContain('1970年殁');
     expect(bioSpace).not.toContain('。');
+  });
+});
+
+describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
+  const modernLayout = {
+    ...DEFAULT_BOOK_LAYOUT,
+    ...BOOK_STYLE_PRESETS[2].layoutPatch,
+  };
+  const modernBook = makeBook({
+    bookName: '陈氏家谱',
+    headerName: '陈氏家谱',
+    hallName: '聚兴堂',
+    layoutConfig: {
+      ...modernLayout,
+      publishingMeta: { coverSubtitle: '箕公支系 · 丙午三修' },
+    },
+  });
+
+  it('renders symmetric classical-1 banxin: left page shows chapter name, right page shows book subtitle', () => {
+    const leftHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'left',
+        page: {
+          pageNo: 4,
+          type: 'article',
+          sectionCode: 'body',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '凡例',
+          hallName: '聚兴堂',
+          contentHtml: '<p>正文内容</p>',
+        },
+      }),
+    );
+    expect(leftHtml).toContain('data-banxin-side="left"');
+    expect(leftHtml).toContain('凡例');
+    expect(leftHtml).not.toContain('箕公支系 · 丙午三修');
+
+    const rightHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'right',
+        page: {
+          pageNo: 5,
+          type: 'article',
+          sectionCode: 'body',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '凡例',
+          hallName: '聚兴堂',
+          contentHtml: '<p>正文内容</p>',
+        },
+      }),
+    );
+    expect(rightHtml).toContain('data-banxin-side="right"');
+    expect(rightHtml).toContain('箕公支系 · 丙午三修');
+    expect(rightHtml).toContain('聚兴堂');
+  });
+
+  it('renders 4-column stroke+pinyin index, horizontal 9-gen tree, and full-width biography with PN cross-refs', () => {
+    const indexHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'right',
+        page: {
+          pageNo: 1,
+          type: 'lineage_index',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '索引',
+          hallName: '聚兴堂',
+          title: '索引',
+          indexRows: [
+            { name: '王启元', generation: 5, fatherName: '肖云', pageRef: 6 },
+            { name: '陈箕', generation: 1, fatherName: '—', pageRef: 6 },
+          ],
+        },
+      }),
+    );
+    expect(indexHtml).toContain('四画');
+    expect(indexHtml).toContain('【 W 】');
+    expect(indexHtml).toContain('王启元');
+
+    const treeHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'right',
+        page: {
+          pageNo: 5,
+          type: 'lineage_tree',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '陈氏家谱源流',
+          treePersons: [
+            { id: 'p1', name: '箕', generation: 1, fatherId: null, shixiPageRef: 6 },
+            { id: 'p2', name: '法清', generation: 2, fatherId: 'p1', shixiPageRef: 6 },
+          ],
+        },
+      }),
+    );
+    expect(treeHtml).toContain('1世');
+    expect(treeHtml).toContain('9世');
+    expect(treeHtml).toContain('图6');
+
+    const bioHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'left',
+        page: {
+          pageNo: 6,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '陈氏家谱源流',
+          lineageStyle: 'modern_double',
+          lineageEntries: [
+            {
+              id: 'p1',
+              name: '箕',
+              generation: 1,
+              spousesText: '金氏',
+              summaryText: '',
+              childrenNames: ['法清'],
+              childrenRefs: [{ name: '法清', pageRef: 6 }],
+            },
+            {
+              id: 'p2',
+              name: '法清',
+              generation: 2,
+              fatherName: '箕',
+              fatherPageRef: 6,
+              summaryText: '',
+              childrenNames: [],
+            },
+          ],
+        },
+      }),
+    );
+    expect(bioHtml).toContain('第一世');
+    expect(bioHtml).toContain('第二世');
+    expect(bioHtml).toContain('金氏');
+    expect(bioHtml).toContain('子一');
+    expect(bioHtml).toContain('箕之子');
+    expect(bioHtml).toContain('P6');
   });
 });

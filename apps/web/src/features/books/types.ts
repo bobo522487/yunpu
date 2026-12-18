@@ -64,9 +64,9 @@ export type {
   CatalogLineageNode,
   CatalogNode,
   CatalogSectionCode,
+  CatalogSystemNode,
   CatalogSectionState,
   CatalogVolume,
-  CatalogSystemNode,
   DescendantScope,
   LineageSubTableConfig,
   SystemBookNodeKind,
@@ -89,9 +89,11 @@ export interface CompiledLineageEntry {
   generation: number;
   rank?: string;
   fatherName?: string;
+  fatherPageRef?: number;
   spousesText?: string;
   summaryText: string;
   childrenNames: string[];
+  childrenRefs?: Array<{ name: string; pageRef?: number }>;
   avatarUrl?: string;
 }
 
@@ -115,6 +117,7 @@ export type CompiledPage = SharedCompiledPage & {
     generation: number;
     fatherId: string | null;
     rank?: string;
+    shixiPageRef?: number;
   }>;
   lineageEntries?: CompiledLineageEntry[];
   lineageStyle?: BookLineageStyle;

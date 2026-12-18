@@ -1,61 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 1040" width="740" height="1040">
-  <rect width="740" height="1040" fill="#ffffff"/>
-  <!-- 现代单线页眉 -->
-  <g font-family="'Songti SC','STSong','PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
-    <text x="58" y="74" font-size="15" font-weight="600">百家宗谱 · 百望堂</text>
-    <text x="682" y="74" font-size="14" text-anchor="end" fill="#6b635b">世系行传 · 第十三至十七世</text>
-    <line x1="58" y1="88" x2="682" y2="88" stroke="#8b1e1e" stroke-width="1.6"/>
-  </g>
-  <!-- 章节标题 -->
-  <text x="58" y="138" font-family="'Songti SC','STSong',serif" font-size="24" font-weight="700" fill="#1f1a17">聚元派下世系行传</text>
-  <text x="58" y="164" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" fill="#736a61">现代精装横排 · 清晰分世 · 阿拉伯页码</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 848" width="600" height="848">
+  <rect width="600" height="848" fill="#ffffff"/>
+  <!-- Outer & inner classical double frame -->
+  <rect x="28" y="32" width="544" height="784" fill="none" stroke="#1c1815" stroke-width="3.2"/>
+  <rect x="34" y="38" width="532" height="772" fill="none" stroke="#1c1815" stroke-width="1"/>
+  <!-- Right banxin rail (odd page) -->
+  <line x1="518" y1="38" x2="518" y2="810" stroke="#1c1815" stroke-width="1.2"/>
+  <!-- Top book title in banxin -->
+  <text x="542" y="76" font-family="SimHei, PingFang SC, sans-serif" font-size="18" font-weight="700" fill="#1c1815" text-anchor="middle" writing-mode="tb" glyph-orientation-vertical="0">陈氏家谱</text>
+  <!-- Upper black fishtail -->
+  <polygon points="518,196 566,196 566,220 542,232 518,220" fill="#1c1815"/>
+  <line x1="518" y1="226" x2="542" y2="238" stroke="#1c1815" stroke-width="1"/>
+  <line x1="542" y1="238" x2="566" y2="226" stroke="#1c1815" stroke-width="1"/>
+  <!-- Middle book subtitle in banxin -->
+  <text x="542" y="270" font-family="SimSun, Noto Serif SC, serif" font-size="12" fill="#2c2724" text-anchor="middle" writing-mode="tb">箕公支系·丙午三修</text>
+  <!-- Lower black bar -->
+  <rect x="518" y="652" width="48" height="22" fill="#1c1815"/>
+  <line x1="518" y1="648" x2="566" y2="648" stroke="#1c1815" stroke-width="1"/>
+  <!-- Hall name & Arabic page number -->
+  <text x="542" y="704" font-family="SimSun, Noto Serif SC, serif" font-size="14" fill="#1c1815" text-anchor="middle" writing-mode="tb">聚兴堂</text>
+  <text x="542" y="794" font-family="SimSun, serif" font-size="13" fill="#1c1815" text-anchor="middle">1</text>
 
-  <!-- 第十五世区块 -->
-  <rect x="58" y="192" width="624" height="228" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
-  <rect x="58" y="192" width="624" height="36" rx="6" fill="#f2ebe2"/>
-  <text x="76" y="216" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十五世</text>
-  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
-    <text x="76" y="258" font-size="17" font-weight="700">晓文</text>
-    <text x="128" y="258" font-size="13" fill="#6b635b">（又名亚胜 · 裕丰次子）</text>
-    <text x="76" y="286" font-size="14" fill="#3a332c">生于1957年6月20日，殁于2009年8月29日，葬屋坤岭坐东向西。</text>
-    <text x="76" y="312" font-size="14" fill="#3a332c">配李氏，生于1962年7月11日。生子三：瑾秋、瑾明、瑾良；生女一：瑾英。</text>
-    <line x1="76" y1="334" x2="664" y2="334" stroke="#e8e1d8" stroke-width="1"/>
-    <text x="76" y="362" font-size="17" font-weight="700">阿康</text>
-    <text x="128" y="362" font-size="13" fill="#6b635b">（长女）</text>
-    <text x="76" y="390" font-size="14" fill="#3a332c">生于1949年5月27日卯时，适李阿宝（生于1949年5月20日）。</text>
-  </g>
+  <!-- Main content: 索引 -->
+  <text x="276" y="100" font-family="SimHei, PingFang SC, sans-serif" font-size="24" font-weight="700" fill="#1c1815" text-anchor="middle">索引</text>
 
-  <!-- 第十六世区块 -->
-  <rect x="58" y="446" width="624" height="260" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
-  <rect x="58" y="446" width="624" height="36" rx="6" fill="#f2ebe2"/>
-  <text x="76" y="470" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十六世</text>
-  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
-    <text x="76" y="512" font-size="17" font-weight="700">瑾秋</text>
-    <text x="128" y="512" font-size="13" fill="#6b635b">（又名阿虎 · 晓文长子 · 本科毕业）</text>
-    <text x="76" y="540" font-size="14" fill="#3a332c">生于1986年8月16日午时，毕业于五邑大学信息学院计算机科学与技术专业。</text>
-    <text x="76" y="566" font-size="14" fill="#3a332c">配高氏，生于1988年8月16日午时。生女一：丽春。</text>
-    <line x1="76" y1="588" x2="664" y2="588" stroke="#e8e1d8" stroke-width="1"/>
-    <text x="76" y="616" font-size="17" font-weight="700">瑾明</text>
-    <text x="128" y="616" font-size="13" fill="#6b635b">（晓文次子 · 硕士毕业）</text>
-    <text x="76" y="644" font-size="14" fill="#3a332c">生于1987年9月18日卯时，中共党员，毕业于广州中医药大学本硕连读。</text>
-    <text x="76" y="670" font-size="14" fill="#3a332c">生女二：韵韵、佟佟。</text>
-  </g>
+  <!-- 4-column dividers -->
+  <line x1="162" y1="128" x2="162" y2="782" stroke="#9b948c" stroke-width="1"/>
+  <line x1="276" y1="128" x2="276" y2="782" stroke="#9b948c" stroke-width="1"/>
+  <line x1="390" y1="128" x2="390" y2="782" stroke="#9b948c" stroke-width="1"/>
 
-  <!-- 第十七世区块 -->
-  <rect x="58" y="732" width="624" height="176" rx="6" fill="#faf8f5" stroke="#e4ddd3" stroke-width="1.2"/>
-  <rect x="58" y="732" width="624" height="36" rx="6" fill="#f2ebe2"/>
-  <text x="76" y="756" font-family="'Songti SC','STSong',serif" font-size="16" font-weight="700" fill="#8b1e1e">第十七世</text>
-  <g font-family="'PingFang SC','Microsoft YaHei',sans-serif" fill="#2c2520">
-    <text x="76" y="798" font-size="17" font-weight="700">丽春</text>
-    <text x="128" y="798" font-size="13" fill="#6b635b">（又名茜茹 · 瑾秋之女）</text>
-    <text x="76" y="826" font-size="14" fill="#3a332c">生于2019年8月初七辰时。</text>
-    <line x1="76" y1="846" x2="664" y2="846" stroke="#e8e1d8" stroke-width="1"/>
-    <text x="76" y="874" font-size="17" font-weight="700">佟佟</text>
-    <text x="128" y="874" font-size="13" fill="#6b635b">（瑾明次女）</text>
-    <text x="76" y="896" font-size="14" fill="#3a332c">生于2020年8月初六申时。</text>
-  </g>
+  <!-- Column 1 content -->
+  <rect x="56" y="132" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="104" y="146" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">四 画</text>
+  <text x="104" y="168" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 Y 】</text>
+  <text x="58" y="190" font-family="SimSun, serif" font-size="12" fill="#1c1815">启元</text>
+  <text x="150" y="190" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">6</text>
+  <text x="58" y="210" font-family="SimSun, serif" font-size="12" fill="#1c1815">肖云</text>
+  <text x="150" y="210" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">6</text>
 
-  <!-- 页脚页码 -->
-  <line x1="58" y1="956" x2="682" y2="956" stroke="#e4ddd3" stroke-width="1"/>
-  <text x="370" y="982" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" text-anchor="middle" fill="#6b635b">第 6 页</text>
+  <rect x="56" y="226" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="104" y="240" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">六 画</text>
+  <text x="104" y="262" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 G 】</text>
+  <text x="58" y="284" font-family="SimSun, serif" font-size="12" fill="#1c1815">振刚</text>
+  <text x="150" y="284" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">6</text>
+
+  <rect x="56" y="300" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="104" y="314" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">十 画</text>
+  <text x="104" y="336" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 X 】</text>
+  <text x="58" y="358" font-family="SimSun, serif" font-size="12" fill="#1c1815">瑞祥</text>
+  <text x="150" y="358" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+  <text x="58" y="378" font-family="SimSun, serif" font-size="12" fill="#1c1815">茂祥</text>
+  <text x="150" y="378" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+  <text x="58" y="398" font-family="SimSun, serif" font-size="12" fill="#1c1815">文祥</text>
+  <text x="150" y="398" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+  <text x="58" y="418" font-family="SimSun, serif" font-size="12" fill="#1c1815">仁祥</text>
+  <text x="150" y="418" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+  <text x="58" y="438" font-family="SimSun, serif" font-size="12" fill="#1c1815">德祥</text>
+  <text x="150" y="438" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+  <text x="58" y="458" font-family="SimSun, serif" font-size="12" fill="#1c1815">荣祥</text>
+  <text x="150" y="458" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+
+  <!-- Column 2 content -->
+  <rect x="171" y="132" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="219" y="146" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">十一画</text>
+  <text x="219" y="168" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 Q 】</text>
+  <text x="173" y="190" font-family="SimSun, serif" font-size="12" fill="#1c1815">法清</text>
+  <text x="265" y="190" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">6</text>
+
+  <rect x="171" y="206" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="219" y="220" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">十二画</text>
+  <text x="219" y="242" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 B 】</text>
+  <text x="173" y="264" font-family="SimSun, serif" font-size="12" fill="#1c1815">良弼</text>
+  <text x="265" y="264" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">7</text>
+
+  <rect x="171" y="280" width="96" height="20" rx="3" fill="#1c1815"/>
+  <text x="219" y="294" font-family="SimHei, sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">十四画</text>
+  <text x="219" y="316" font-family="SimHei, sans-serif" font-size="11" font-weight="700" fill="#1c1815" text-anchor="middle">【 J 】</text>
+  <text x="173" y="338" font-family="SimSun, serif" font-size="12" fill="#1c1815">陈箕</text>
+  <text x="265" y="338" font-family="SimSun, serif" font-size="12" fill="#1c1815" text-anchor="end">6</text>
 </svg>

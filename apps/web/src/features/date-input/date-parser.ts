@@ -2,6 +2,7 @@ import {
   LUNAR_DAY_LABELS,
   LUNAR_MONTH_LABELS,
   SIXTY_JIAZI,
+  TRADITIONAL_BRANCHES,
   isValidGregorianDate,
 } from './calendar-adapter';
 import {
@@ -17,6 +18,7 @@ import type {
   CalendarType,
   DatePrecision,
   DateQualifier,
+  DateTimeValue,
   GenealogyDate,
   GregorianParts,
   LunarParts,
@@ -364,6 +366,54 @@ function tryParseRegnal(
   return { matched: false };
 }
 
+
+/** 从三段纪年文本尾部提取时辰或钟点时刻，并去除括注年份/干支与行内干支以支持回写解析。 */
+function extractTrailingTimeAndCleanThreeEra(core: string): {
+  cleanedCore: string;
+  time: DateTimeValue | null;
+} {
+  let text = core.trim();
+  let time: DateTimeValue | null = null;
+
+  // 1) 提取尾部传统时辰（如 巳时 / 辰时初 / 卯时正）
+  const branchMatch = text.match(/([子丑寅卯辰巳午未申酉戌亥])时([初正])?$/);
+  if (branchMatch) {
+    const found = TRADITIONAL_BRANCHES.find(
+      (b) => b.label === `${branchMatch[1]}时`,
+    );
+    if (found) {
+      time = {
+        type: 'traditional_hour',
+        branch: found.branch,
+        ...(branchMatch[2] === '初'
+          ? { subPeriod: 'early' as const }
+          : branchMatch[2] === '正'
+            ? { subPeriod: 'late' as const }
+            : {}),
+      };
+      text = text.slice(0, branchMatch.index).trim();
+    }
+  } else {
+    // 2) 提取尾部钟点时刻（如 14时 / 14时30分）
+    const clockMatch = text.match(/(\d{1,2})时(?:(\d{1,2})分)?$/);
+    if (clockMatch) {
+      const hour = Number(clockMatch[1]);
+      const minute = clockMatch[2] ? Number(clockMatch[2]) : 0;
+      if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        time = { type: 'clock', hour, minute };
+        text = text.slice(0, clockMatch.index).trim();
+      }
+    }
+  }
+
+  // 3) 剥离三段纪年括注年份/干支与年后的行内干支（如「年(1568)戊辰」「年(庚寅)」->「年」）
+  const cleanedCore = text
+    .replace(/年\s*\([^)]+\)\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?/g, '年')
+    .trim();
+
+  return { cleanedCore, time };
+}
+
 export function parseQuickDateInput(
   raw: string,
   options: QuickParseOptions = {}
@@ -380,7 +430,9 @@ export function parseQuickDateInput(
     return { ok: true, value: null };
   }
 
-  const { qualifier, core } = extractQualifier(normalized);
+  const { qualifier, core: rawCore } = extractQualifier(normalized);
+  const { cleanedCore: core, time: parsedTime } =
+    extractTrailingTimeAndCleanThreeEra(rawCore);
 
   // 1. Gregorian fast path
   if (calendars.includes('gregorian')) {
@@ -397,7 +449,7 @@ export function parseQuickDateInput(
         qualifier,
         precision,
         parts: greg.parts,
-        time: null,
+        time: parsedTime,
         originalText: null,
         normalized: null,
       };
@@ -422,7 +474,7 @@ export function parseQuickDateInput(
         qualifier,
         precision,
         parts: lunar.parts,
-        time: null,
+        time: parsedTime,
         originalText: null,
         normalized: null,
       };
@@ -447,7 +499,7 @@ export function parseQuickDateInput(
         qualifier,
         precision,
         parts: regnal.parts,
-        time: null,
+        time: parsedTime,
         originalText: null,
         normalized: null,
       };

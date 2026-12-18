@@ -550,9 +550,8 @@ function buildRankText(
       customRelation ||
       resolvedRank ||
       (person.sex === 'female' ? '女' : '子');
-    return displayRank.startsWith('之')
-      ? `${fatherName}${displayRank}`
-      : `${fatherName}之${displayRank}`;
+    const cleanRank = displayRank.replace(/^之/, '');
+    return `${fatherName}${cleanRank}`;
   }
   if (
     !isSpouse &&
@@ -1150,11 +1149,8 @@ export function generatePersonBiography(
         customRelation ||
         resolvedRank ||
         (person.sex === 'female' ? '女' : '子');
-      headerParts.push(
-        displayRank.startsWith('之')
-          ? `${fatherName}${displayRank}`
-          : `${fatherName}之${displayRank}`,
-      );
+      const cleanRank = displayRank.replace(/^之/, '');
+      headerParts.push(`${fatherName}${cleanRank}`);
     }
   } else if (
     !isSpouse &&

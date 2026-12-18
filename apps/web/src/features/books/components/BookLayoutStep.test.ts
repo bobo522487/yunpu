@@ -280,7 +280,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     );
     expect(treeHtml).toContain('1世');
     expect(treeHtml).toContain('9世');
-    expect(treeHtml).toContain('图6');
+    expect(treeHtml).not.toContain('图6');
 
     const bioHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -401,5 +401,108 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     );
     expect(classicalTableHtml).toContain('妻');
     expect(classicalTableHtml).toContain('王氏');
+  });
+
+  it('uses hollow red circle only for female nodes, removes duplicate father/children rows when biography exists, bolds names in biography, and splits sons/daughters in fallback (ADR-0119)', () => {
+    const genderTreeHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: modernBook.layoutConfig,
+        banxinSide: 'right',
+        page: {
+          pageNo: 4,
+          type: 'lineage_tree',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '吊线图',
+          treePersons: [
+            { id: 'p1', name: '世松', sex: 'male', generation: 1, fatherId: null, shixiPageRef: 25 },
+            { id: 'p2', name: '兴兰', sex: 'female', generation: 2, fatherId: 'p1', shixiPageRef: 28 },
+          ],
+        },
+      }),
+    );
+    expect(genderTreeHtml).not.toContain('图25');
+    expect(genderTreeHtml).toContain('bg-[#c81e1e]');
+    expect(genderTreeHtml).toContain('bg-white border-[1.5px] border-[#c81e1e]');
+
+    const bioDedupHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: { ...modernBook.layoutConfig, showBiography: true },
+        banxinSide: 'left',
+        page: {
+          pageNo: 25,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '谱系表',
+          lineageStyle: 'modern_double',
+          lineageEntries: [
+            {
+              id: 'p1',
+              name: '明远',
+              generation: 2,
+              fatherName: '世松',
+              rank: '长子',
+              fatherPageRef: 25,
+              summaryText: '世松长子，配王氏，生三子：兴恕、兴明、兴国；一女：兴兰。',
+              highlightNames: ['世松', '王氏', '兴恕', '兴明', '兴国', '兴兰'],
+              childrenNames: ['兴恕', '兴明', '兴国', '兴兰'],
+              childrenRefs: [
+                { name: '兴恕', sex: 'male', pageRef: 25 },
+                { name: '兴明', sex: 'male', pageRef: 27 },
+                { name: '兴国', sex: 'male', pageRef: 28 },
+                { name: '兴兰', sex: 'female', pageRef: 28 },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(bioDedupHtml).not.toContain('子四');
+    expect(bioDedupHtml).not.toContain('P25');
+    expect(bioDedupHtml).toContain('<strong class="font-bold text-[#1c1815]">兴恕</strong>');
+    expect(bioDedupHtml).toContain('<strong class="font-bold text-[#1c1815]">兴兰</strong>');
+
+    const fallbackSplitHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: { ...modernBook.layoutConfig, showBiography: false },
+        banxinSide: 'left',
+        page: {
+          pageNo: 25,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '谱系表',
+          lineageStyle: 'modern_double',
+          lineageEntries: [
+            {
+              id: 'p1',
+              name: '明远',
+              generation: 2,
+              summaryText: '',
+              childrenNames: ['兴恕', '兴明', '兴国', '兴兰'],
+              childrenRefs: [
+                { name: '兴恕', sex: 'male', pageRef: 25 },
+                { name: '兴明', sex: 'male', pageRef: 27 },
+                { name: '兴国', sex: 'male', pageRef: 28 },
+                { name: '兴兰', sex: 'female', pageRef: 28 },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(fallbackSplitHtml).toContain('子三');
+    expect(fallbackSplitHtml).toContain('女一');
+    expect(fallbackSplitHtml).not.toContain('子四');
   });
 });

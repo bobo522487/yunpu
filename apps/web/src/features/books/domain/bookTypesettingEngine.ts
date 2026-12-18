@@ -1003,27 +1003,30 @@ export function paginateLineageTableEntries(
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
     let eh = Math.round(nameFont * 1.5);
-    if (entry.fatherName) {
-      eh += Math.round(bodyFont * 1.55);
-    }
-    if (showBiography && entry.summaryText) {
+    const hasBio = Boolean(showBiography && entry.summaryText);
+    if (hasBio) {
       const bioLines = Math.max(
         1,
         Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine),
       );
       eh += Math.round(bioLines * bodyFont * 1.62);
-    } else if (entry.spousesText) {
-      eh += Math.round(bodyFont * 1.55);
-    }
-    if (entry.childrenRefs && entry.childrenRefs.length > 0) {
-      const childrenText = `子一 ${entry.childrenRefs
-        .map((c) => `${c.name}${c.pageRef ? ` P${c.pageRef}` : ''}`)
-        .join(' ')}`;
-      const childLines = Math.max(
-        1,
-        Math.ceil(estimateWeightedChars(childrenText) / charsPerLine),
-      );
-      eh += Math.round(childLines * bodyFont * 1.58);
+    } else {
+      if (entry.fatherName) {
+        eh += Math.round(bodyFont * 1.55);
+      }
+      if (entry.spousesText) {
+        eh += Math.round(bodyFont * 1.55);
+      }
+      if (entry.childrenRefs && entry.childrenRefs.length > 0) {
+        const childrenText = `子一 ${entry.childrenRefs
+          .map((c) => `${c.name}${c.pageRef ? ` P${c.pageRef}` : ''}`)
+          .join(' ')}`;
+        const childLines = Math.max(
+          1,
+          Math.ceil(estimateWeightedChars(childrenText) / charsPerLine),
+        );
+        eh += Math.round(childLines * bodyFont * 1.58);
+      }
     }
     eh += Math.round(bodyFont * 0.9);
     return Math.round(eh * densityFactor);

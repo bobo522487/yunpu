@@ -48,6 +48,7 @@ import {
   splitArticleHtmlToPages,
   paginateLineageTableEntries,
 } from './domain/bookTypesettingEngine';
+import { collectBiographyHighlightNames } from './domain/bookBiographyHighlight';
 import {
   formatBookSpousesText,
   resolveSpouseFallbackPrefix,
@@ -481,12 +482,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const isAttachedSpouse = (p: PersonDto): boolean =>
       Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
 
-    const childrenMap = new Map<string, Array<{ id: string; name: string }>>();
+    const childrenMap = new Map<
+      string,
+      Array<{ id: string; name: string; sex?: PersonDto['sex'] }>
+    >();
     for (const p of sliced) {
       const parentId = resolveParentId(p);
       if (parentId && !isAttachedSpouse(p)) {
         const arr = childrenMap.get(parentId) || [];
-        arr.push({ id: p.id, name: getPersonGivenName(p) });
+        arr.push({ id: p.id, name: getPersonGivenName(p), sex: p.sex });
         childrenMap.set(parentId, arr);
       }
     }
@@ -557,6 +561,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
               ? resolveSpouseFallbackPrefix(spouses, p.sex)
               : undefined,
           summaryText: summary,
+          highlightNames: collectBiographyHighlightNames({
+            selfName: given,
+            fatherName: father ? getPersonGivenName(father) : undefined,
+            spouses,
+            childrenNames: kids.map((c) => c.name),
+          }),
           childrenNames: kids.map((c) => c.name),
           avatarUrl:
             resolvedLayout.photoDisplayMode !== 'none'
@@ -580,6 +590,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       ? sliced.map((p) => ({
           id: p.id,
           name: getPersonGivenName(p),
+          sex: p.sex,
           generation: getPersonGeneration(p.id, chartGraphIndex),
           fatherId: resolveParentId(p),
           rank: readModel.getRankLabel(p.id) || undefined,
@@ -632,6 +643,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       if (kidObjs.length > 0) {
         entry.childrenRefs = kidObjs.map((c) => ({
           name: c.name,
+          sex: c.sex,
           pageRef: shixiPageByPersonId.get(c.id),
         }));
       }

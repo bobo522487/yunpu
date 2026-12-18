@@ -4,8 +4,10 @@ export { DatePickerPopover } from './components/DatePickerPopover';
 export {
   formatGenealogyDate,
   formatCalendarDatePoint,
+  resolveThreeEraBand,
+  lookupImperialEraByGregorianYear,
 } from './date-format';
-export type { FormatGenealogyDateOptions } from './date-format';
+export type { FormatGenealogyDateOptions, ThreeEraBand } from './date-format';
 export {
   validateGenealogyDate,
   finalizeGenealogyDate,

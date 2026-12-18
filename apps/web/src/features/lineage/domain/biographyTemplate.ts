@@ -227,7 +227,7 @@ function buildPresetProfile(
 
   return allowedKeys.map((key) => ({
     key,
-    enabled: true,
+    enabled: key !== 'other_facts',
     ...(isBiographyItemPrefixable(key) ? { prefix: prefixes[key] ?? '' } : {}),
   }));
 }
@@ -312,7 +312,7 @@ function applyLegacyFieldFlags(
   };
   return items.map((item) => ({
     ...item,
-    enabled: set.has(keyToLegacy[item.key]),
+    enabled: item.key === 'other_facts' ? false : set.has(keyToLegacy[item.key]),
   }));
 }
 

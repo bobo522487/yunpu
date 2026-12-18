@@ -4,20 +4,25 @@ import { ChevronRight } from 'lucide-react';
 import { FormSelect } from '@/components/ui/form-select';
 import { cn } from '../../../lib/utils';
 import {
+  computeRegnalGregorianYear,
   getGanzhiForLunarYear,
   getGregorianDayOptions,
   getLunarYearInfo,
   LUNAR_DAY_LABELS,
   LUNAR_MONTH_LABELS,
+  lunarToGregorianParts,
+  resolveEraForRegnalParts,
   TRADITIONAL_BRANCHES,
 } from '../calendar-adapter';
 import { convertCalendarPoint, finalizeGenealogyDate } from '../date-core';
 import {
+  formatGenealogyDate,
   formatLunarDayLabel,
   formatLunarMonthLabel,
-  hasLunarGanzhiFlag,
-  toChineseYearDigits,
+  lookupImperialEraByGregorianYear,
+  resolveThreeEraBand,
   toTraditionalEraYearLabel,
+  type ThreeEraBand,
 } from '../date-format';
 import type {
   CalendarDatePoint,
@@ -44,11 +49,18 @@ export interface DatePickerPopoverProps {
   maxYear?: number;
 }
 
-const MODE_TABS: ReadonlyArray<{ id: PickerMode; label: string }> = [
-  { id: 'gregorian', label: '公历' },
-  { id: 'chinese_lunisolar', label: '农历' },
-  { id: 'regnal', label: '年号' },
+const ERA_BAND_TABS: ReadonlyArray<{
+  id: ThreeEraBand;
+  label: string;
+  title: string;
+}> = [
+  { id: 'modern', label: '建国后', title: '1949年10月1日及以后（公元纪年）' },
+  { id: 'republic', label: '民国', title: '1912年–1949年9月（民国纪年）' },
+  { id: 'imperial', label: '清及以前', title: '1911年及以前（朝代帝号纪年）' },
 ];
+
+const IMPERIAL_DYNASTIES = DYNASTIES.filter((d) => d.id !== 'republic');
+const MINGUO_ERA = REIGN_ERAS.find((e) => e.id === 'minguo')!;
 
 interface GridOption {
   key: string;
@@ -58,12 +70,87 @@ interface GridOption {
   isLeap?: boolean;
 }
 
-function deriveInitialMode(value: GenealogyDate | null): PickerMode {
-  if (value?.kind === 'date') {
-    if (value.calendar === 'chinese_lunisolar') return 'chinese_lunisolar';
-    if (value.calendar === 'regnal') return 'regnal';
+function resolveGregorianYmdFromValue(
+  value: GenealogyDate | null,
+): { year: number; month?: number | null; day?: number | null } | null {
+  if (!value || value.kind !== 'date') return null;
+  if (value.calendar === 'gregorian') {
+    const p = value.parts as GregorianParts;
+    return { year: p.year, month: p.month ?? null, day: p.day ?? null };
   }
-  return 'gregorian';
+  if (value.calendar === 'chinese_lunisolar') {
+    const p = value.parts as LunarParts;
+    if (value.precision === 'day' && p.month && p.day) {
+      const solar = lunarToGregorianParts(p);
+      if (solar) return solar;
+    }
+    return { year: p.year, month: p.month ?? null, day: p.day ?? null };
+  }
+  if (value.calendar === 'regnal') {
+    const p = value.parts as RegnalParts;
+    const era = resolveEraForRegnalParts(p);
+    if (era) {
+      return {
+        year: computeRegnalGregorianYear(era, p.yearInEra),
+        month: p.month ?? null,
+        day: p.day ?? null,
+      };
+    }
+  }
+  return null;
+}
+
+function deriveInitialBandAndMode(value: GenealogyDate | null): {
+  band: ThreeEraBand;
+  mode: PickerMode;
+  dynastyId?: string;
+  eraId?: string;
+} {
+  if (!value || value.kind !== 'date') {
+    return { band: 'modern', mode: 'gregorian' };
+  }
+  const ymd = resolveGregorianYmdFromValue(value);
+  const band = ymd ? resolveThreeEraBand(ymd.year, ymd.month, ymd.day) : 'modern';
+
+  if (band === 'modern') {
+    return {
+      band: 'modern',
+      mode: value.calendar === 'chinese_lunisolar' ? 'chinese_lunisolar' : 'gregorian',
+    };
+  }
+
+  if (band === 'republic') {
+    return {
+      band: 'republic',
+      mode: value.calendar === 'chinese_lunisolar' ? 'chinese_lunisolar' : 'regnal',
+    };
+  }
+
+  // imperial (<= 1911)
+  if (value.calendar === 'regnal') {
+    const p = value.parts as RegnalParts;
+    const found = findEraById(p.eraId) ?? findEraByName(p.eraName);
+    if (found && found.dynastyId !== 'republic') {
+      return {
+        band: 'imperial',
+        mode: 'regnal',
+        dynastyId: found.dynastyId,
+        eraId: found.id,
+      };
+    }
+  }
+  if (ymd) {
+    const lookedUp = lookupImperialEraByGregorianYear(ymd.year);
+    if (lookedUp) {
+      return {
+        band: 'imperial',
+        mode: 'regnal',
+        dynastyId: lookedUp.era.dynastyId,
+        eraId: lookedUp.era.id,
+      };
+    }
+  }
+  return { band: 'imperial', mode: 'regnal' };
 }
 
 function deriveInitialStep(value: GenealogyDate | null): PickerStep {
@@ -84,12 +171,14 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const wasOpenRef = useRef(false);
 
+  const [eraBand, setEraBand] = useState<ThreeEraBand>('modern');
   const [mode, setMode] = useState<PickerMode>('gregorian');
   const [activeStep, setActiveStep] = useState<PickerStep>('y');
-  const [includeGanzhi, setIncludeGanzhi] = useState(false);
 
-  // 年号两级选择
-  const [dynastyId, setDynastyId] = useState<string>(DYNASTIES[1]?.id ?? 'qing');
+  // 清及以前：朝代 + 帝号年号两级选择
+  const [dynastyId, setDynastyId] = useState<string>(
+    IMPERIAL_DYNASTIES[0]?.id ?? 'qing',
+  );
   const [eraId, setEraId] = useState<string>(
     REIGN_ERAS.find((e) => e.dynastyId === 'qing')?.id ?? REIGN_ERAS[0]?.id ?? '',
   );
@@ -99,34 +188,27 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     null,
   );
 
-  // 仅在浮层由关闭变为打开时初始化模式、干支与激活层级，避免点选写入时重置步骤
+  // 仅在浮层由关闭变为打开时初始化三段纪年分区与激活层级
   useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
     wasOpenRef.current = open;
     if (!justOpened) return;
 
-    const initMode = deriveInitialMode(value);
-    setMode(initMode);
+    const init = deriveInitialBandAndMode(value);
+    setEraBand(init.band);
+    setMode(init.mode);
     setActiveStep(deriveInitialStep(value));
-    setIncludeGanzhi(hasLunarGanzhiFlag(value));
-
-    if (value?.kind === 'date' && value.calendar === 'regnal') {
-      const p = value.parts as RegnalParts;
-      const found = findEraById(p.eraId) ?? findEraByName(p.eraName);
-      if (found) {
-        setDynastyId(found.dynastyId);
-        setEraId(found.id);
-      }
-    }
+    if (init.dynastyId) setDynastyId(init.dynastyId);
+    if (init.eraId) setEraId(init.eraId);
   }, [open, value]);
 
-  // 计算浮层位置（与 PlaceInput 保持一致的视口翻转与宽度策略）
+  // 计算浮层位置
   useEffect(() => {
     if (!open || !anchorEl) return;
     const updatePosition = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const width = Math.min(Math.max(rect.width, 380), window.innerWidth - 24);
-      const estimatedHeight = 320;
+      const width = Math.min(Math.max(rect.width, 392), window.innerWidth - 24);
+      const estimatedHeight = 348;
       const spaceBelow = window.innerHeight - rect.bottom - 12;
       const spaceAbove = rect.top - 12;
       const left = Math.max(
@@ -183,15 +265,16 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     [dynastyId],
   );
 
-  const selectedEra = useMemo(
-    () =>
+  const selectedEra = useMemo(() => {
+    if (eraBand === 'republic') return MINGUO_ERA;
+    return (
       erasForDynasty.find((e) => e.id === eraId) ??
       erasForDynasty[0] ??
-      REIGN_ERAS[0],
-    [erasForDynasty, eraId],
-  );
+      REIGN_ERAS[1] ??
+      REIGN_ERAS[0]
+    );
+  }, [eraBand, erasForDynasty, eraId]);
 
-  // 从当前 value 派生已选年/月/日/时（若历法一致）
   const activeDate =
     value?.kind === 'date' && value.calendar === mode ? value : null;
 
@@ -205,9 +288,11 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       const y = (activeDate.parts as LunarParts).year;
       return Number.isInteger(y) ? y : null;
     }
-    const y = (activeDate.parts as RegnalParts).yearInEra;
-    return Number.isInteger(y) ? y : null;
-  }, [activeDate, mode]);
+    const p = activeDate.parts as RegnalParts;
+    if (eraBand === 'republic' && p.eraId !== 'minguo') return null;
+    if (eraBand === 'imperial' && p.eraId === 'minguo') return null;
+    return Number.isInteger(p.yearInEra) ? p.yearInEra : null;
+  }, [activeDate, mode, eraBand]);
 
   const selectedMonth: number | null = useMemo(() => {
     if (!activeDate || activeDate.precision === 'year') return null;
@@ -217,8 +302,9 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   const selectedIsLeap = useMemo(() => {
     if (!activeDate || mode === 'gregorian') return false;
+    if (eraBand === 'republic' && mode === 'regnal') return false;
     return Boolean((activeDate.parts as LunarParts | RegnalParts).isLeapMonth);
-  }, [activeDate, mode]);
+  }, [activeDate, mode, eraBand]);
 
   const selectedDay: number | null = useMemo(() => {
     if (!activeDate || activeDate.precision !== 'day') return null;
@@ -231,7 +317,10 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const selectedBranch: TimeBranch | null =
     activeDate?.time?.type === 'traditional_hour' ? activeDate.time.branch : null;
 
-  const isLunarLike = mode === 'chinese_lunisolar' || mode === 'regnal';
+  // 民国公历模式下月日走公历（1月..12月、1日..31日），其余年号/农历模式走农历月日
+  const useGregorianMonthDay =
+    mode === 'gregorian' || (eraBand === 'republic' && mode === 'regnal');
+  const useTraditionalHour = !useGregorianMonthDay || eraBand !== 'modern';
 
   const lunarInfo = useMemo(() => {
     if (mode !== 'chinese_lunisolar' || selectedYear === null) return null;
@@ -243,9 +332,13 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   }, [mode, selectedYear]);
 
   const dayCount = useMemo(() => {
-    if (mode === 'gregorian') {
-      if (selectedYear !== null && selectedMonth !== null) {
-        return getGregorianDayOptions(selectedYear, selectedMonth).length || 31;
+    if (useGregorianMonthDay) {
+      const gYear =
+        eraBand === 'republic' && mode === 'regnal' && selectedYear !== null
+          ? 1911 + selectedYear
+          : selectedYear;
+      if (gYear !== null && selectedMonth !== null) {
+        return getGregorianDayOptions(gYear, selectedMonth).length || 31;
       }
       return 31;
     }
@@ -256,21 +349,22 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       if (found) return found.days;
     }
     return 30;
-  }, [mode, selectedYear, selectedMonth, selectedIsLeap, lunarInfo]);
+  }, [useGregorianMonthDay, eraBand, mode, selectedYear, selectedMonth, selectedIsLeap, lunarInfo]);
 
   // 组装并立即提交 GenealogyDate
   const emitDate = (next: {
     mode?: PickerMode;
+    band?: ThreeEraBand;
     year: number | null;
     month: number | null;
     isLeapMonth?: boolean;
     day: number | null;
     clockHour?: number | null;
     branch?: TimeBranch | null;
-    ganzhi?: boolean;
     era?: typeof selectedEra;
   }) => {
     const targetMode = next.mode ?? mode;
+    const targetBand = next.band ?? eraBand;
     if (next.year === null) {
       onChange(null);
       return;
@@ -283,10 +377,10 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           : 'year';
 
     let time: DateTimeValue | undefined;
-    if (targetMode === 'gregorian' && next.clockHour !== null && next.clockHour !== undefined) {
-      time = { type: 'clock', hour: next.clockHour, minute: 0 };
-    } else if (targetMode !== 'gregorian' && next.branch) {
+    if (next.branch) {
       time = { type: 'traditional_hour', branch: next.branch };
+    } else if (next.clockHour !== null && next.clockHour !== undefined) {
+      time = { type: 'clock', hour: next.clockHour, minute: 0 };
     }
 
     if (targetMode === 'gregorian') {
@@ -318,7 +412,6 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     }
 
     if (targetMode === 'chinese_lunisolar') {
-      const useGanzhi = next.ganzhi ?? includeGanzhi;
       onChange(
         finalizeGenealogyDate({
           schemaVersion: 1,
@@ -335,15 +428,30 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
               ? { day: Math.min(next.day, 30) }
               : {}),
           },
-          ...(useGanzhi ? { originalText: 'ganzhi' } : {}),
           ...(time ? { time } : {}),
         }),
       );
       return;
     }
 
-    const era = next.era ?? selectedEra;
+    const era = targetBand === 'republic' ? MINGUO_ERA : next.era ?? selectedEra;
     if (!era) return;
+    const clampedYear =
+      targetBand === 'republic'
+        ? Math.max(1, Math.min(next.year, 38))
+        : Math.max(1, Math.min(next.year, era.maxYear));
+    const safeDay =
+      precision === 'day' && next.day !== null
+        ? targetBand === 'republic'
+          ? Math.min(
+              next.day,
+              next.month !== null
+                ? getGregorianDayOptions(1911 + clampedYear, next.month).length || 31
+                : 31,
+            )
+          : Math.min(next.day, 30)
+        : undefined;
+
     onChange(
       finalizeGenealogyDate({
         schemaVersion: 1,
@@ -355,21 +463,43 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           dynastyId: era.dynastyId,
           eraId: era.id,
           eraName: era.eraName,
-          yearInEra: Math.max(1, Math.min(next.year, era.maxYear)),
+          yearInEra: clampedYear,
           ...(next.month !== null
-            ? { month: next.month, isLeapMonth: Boolean(next.isLeapMonth) }
+            ? {
+                month: next.month,
+                isLeapMonth:
+                  targetBand === 'republic' ? false : Boolean(next.isLeapMonth),
+              }
             : {}),
-          ...(precision === 'day' && next.day !== null
-            ? { day: Math.min(next.day, 30) }
-            : {}),
+          ...(safeDay !== undefined ? { day: safeDay } : {}),
         },
         ...(time ? { time } : {}),
       }),
     );
   };
 
-  // 模式切换：若已有结构化日期则尝试历法换算并立即同步
-  const handleSwitchMode = (nextMode: PickerMode) => {
+  // 切换三段纪年分区
+  const handleSwitchBand = (nextBand: ThreeEraBand) => {
+    if (nextBand === eraBand) return;
+    setEraBand(nextBand);
+    if (nextBand === 'modern') {
+      setMode('gregorian');
+    } else if (nextBand === 'republic') {
+      setMode('regnal');
+    } else {
+      setMode('regnal');
+    }
+    setActiveStep('y');
+  };
+
+  // 在「建国后」或「民国」段内切换公历 / 农历录入
+  const handleSwitchSubCalendar = (sub: 'solar' | 'lunar') => {
+    const nextMode: PickerMode =
+      sub === 'lunar'
+        ? 'chinese_lunisolar'
+        : eraBand === 'republic'
+          ? 'regnal'
+          : 'gregorian';
     if (nextMode === mode) return;
     setMode(nextMode);
 
@@ -401,6 +531,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           if (res.point.calendar === 'gregorian') {
             emitDate({
               mode: 'gregorian',
+              band: eraBand,
               year: res.point.parts.year,
               month: res.point.parts.month ?? null,
               day: res.point.parts.day ?? null,
@@ -411,6 +542,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           if (res.point.calendar === 'chinese_lunisolar') {
             emitDate({
               mode: 'chinese_lunisolar',
+              band: eraBand,
               year: res.point.parts.year,
               month: res.point.parts.month ?? null,
               isLeapMonth: Boolean(res.point.parts.isLeapMonth),
@@ -423,16 +555,10 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
             return;
           }
           if (res.point.calendar === 'regnal') {
-            const found =
-              findEraById(res.point.parts.eraId) ??
-              findEraByName(res.point.parts.eraName);
-            if (found) {
-              setDynastyId(found.dynastyId);
-              setEraId(found.id);
-            }
             emitDate({
               mode: 'regnal',
-              era: found ?? selectedEra,
+              band: eraBand,
+              era: eraBand === 'republic' ? MINGUO_ERA : selectedEra,
               year: res.point.parts.yearInEra,
               month: res.point.parts.month ?? null,
               isLeapMonth: Boolean(res.point.parts.isLeapMonth),
@@ -447,49 +573,67 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         }
       }
     }
-
     setActiveStep('y');
   };
 
-  // 候选项（当前年 -> 1800 年，约 227 年，农历每格双行带干支）
+  // 年份候选网格（严格按三段纪年区间呈现，附带公元与干支提示）
   const yearOptions = useMemo<GridOption[]>(() => {
-    if (mode === 'regnal') {
-      const max = Math.min(selectedEra?.maxYear ?? 60, 120);
-      return Array.from({ length: max }, (_, i) => {
-        const y = i + 1;
+    if (eraBand === 'modern') {
+      const currentYear = new Date().getFullYear();
+      const count = Math.max(1, currentYear - 1949 + 1);
+      return Array.from({ length: count }, (_, i) => {
+        const y = currentYear - i;
+        const gz = getGanzhiForLunarYear(y)?.cycleYear ?? '';
         return {
           key: String(y),
-          label: `${toTraditionalEraYearLabel(y)}年`,
+          label: `${y}`,
+          hint: gz,
           isSelected: selectedYear === y,
         };
       });
     }
-    const currentYear = new Date().getFullYear();
-    const minGridYear = 1800;
-    const count = Math.max(1, currentYear - minGridYear + 1);
-    return Array.from({ length: count }, (_, i) => {
-      const y = currentYear - i;
-      if (mode === 'chinese_lunisolar') {
-        const gz = getGanzhiForLunarYear(y)?.cycleYear ?? '';
+
+    if (eraBand === 'republic') {
+      // 民国元年（1912）至民国三十八年（1949）
+      return Array.from({ length: 38 }, (_, i) => {
+        const minguoY = 38 - i;
+        const gYear = 1911 + minguoY;
+        const gz = getGanzhiForLunarYear(gYear)?.cycleYear ?? '';
+        const keyVal = mode === 'chinese_lunisolar' ? gYear : minguoY;
         return {
-          key: String(y),
-          label: String(y),
-          hint: gz,
-          isSelected: selectedYear === y,
+          key: String(keyVal),
+          label: `民国${toTraditionalEraYearLabel(minguoY)}年`,
+          hint: `${gYear} ${gz}`,
+          isSelected: selectedYear === keyVal,
         };
-      }
+      });
+    }
+
+    // 清及以前（<= 1911）：按所选朝代与帝号年号列出年次，双行标注公元 + 干支
+    const max = Math.min(selectedEra?.maxYear ?? 60, 120);
+    return Array.from({ length: max }, (_, i) => {
+      const y = i + 1;
+      const gYear = selectedEra
+        ? computeRegnalGregorianYear(selectedEra, y)
+        : null;
+      const gz =
+        gYear && gYear > 0 ? getGanzhiForLunarYear(gYear)?.cycleYear ?? '' : '';
       return {
         key: String(y),
-        label: String(y),
+        label: `${toTraditionalEraYearLabel(y)}年`,
+        hint: gYear !== null ? `${gYear}${gz ? ` ${gz}` : ''}` : undefined,
         isSelected: selectedYear === y,
       };
     });
-  }, [mode, selectedEra, selectedYear]);
+  }, [eraBand, mode, selectedEra, selectedYear]);
 
   const monthOptions = useMemo<GridOption[]>(() => {
     const list: GridOption[] = [];
-    if (mode === 'gregorian') {
+    if (useGregorianMonthDay) {
       for (let m = 1; m <= 12; m += 1) {
+        // 民国三十八年（1949）仅至 9 月；1949 年建国后从 10 月起
+        if (eraBand === 'republic' && selectedYear === 38 && m >= 10) continue;
+        if (eraBand === 'modern' && selectedYear === 1949 && m < 10) continue;
         list.push({
           key: String(m),
           label: `${m}月`,
@@ -515,14 +659,14 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       }
     }
     return list;
-  }, [mode, lunarInfo, selectedMonth, selectedIsLeap]);
+  }, [useGregorianMonthDay, eraBand, selectedYear, mode, lunarInfo, selectedMonth, selectedIsLeap]);
 
   const dayOptions = useMemo<GridOption[]>(() => {
     const list: GridOption[] = [];
     for (let d = 1; d <= dayCount; d += 1) {
-      const label = isLunarLike
-        ? (LUNAR_DAY_LABELS[d - 1] ?? String(d))
-        : `${d}日`;
+      const label = useGregorianMonthDay
+        ? `${d}日`
+        : (LUNAR_DAY_LABELS[d - 1] ?? String(d));
       list.push({
         key: String(d),
         label,
@@ -530,11 +674,11 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       });
     }
     return list;
-  }, [dayCount, isLunarLike, selectedDay]);
+  }, [dayCount, useGregorianMonthDay, selectedDay]);
 
   const hourOptions = useMemo<GridOption[]>(() => {
     const list: GridOption[] = [];
-    if (mode === 'gregorian') {
+    if (!useTraditionalHour) {
       for (let h = 0; h < 24; h += 1) {
         list.push({
           key: String(h),
@@ -553,10 +697,10 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       });
     }
     return list;
-  }, [mode, selectedClockHour, selectedBranch]);
+  }, [useTraditionalHour, selectedClockHour, selectedBranch]);
 
   const dynastySelectOptions = useMemo(
-    () => DYNASTIES.map((d) => ({ value: d.id, label: d.name })),
+    () => IMPERIAL_DYNASTIES.map((d) => ({ value: d.id, label: d.name })),
     [],
   );
 
@@ -569,6 +713,11 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     [erasForDynasty],
   );
 
+  const threeEraPreview = useMemo(
+    () => (value ? formatGenealogyDate(value, { style: 'three_era' }) : ''),
+    [value],
+  );
+
   if (!open || !pos || typeof document === 'undefined') return null;
 
   const handleDynastyChange = (nextDynastyId: string) => {
@@ -579,6 +728,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       if (selectedYear !== null) {
         emitDate({
           mode: 'regnal',
+          band: 'imperial',
           era: firstEra,
           year: Math.min(selectedYear, firstEra.maxYear),
           month: selectedMonth,
@@ -596,27 +746,13 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     if (nextEra && selectedYear !== null) {
       emitDate({
         mode: 'regnal',
+        band: 'imperial',
         era: nextEra,
         year: Math.min(selectedYear, nextEra.maxYear),
         month: selectedMonth,
         isLeapMonth: selectedIsLeap,
         day: selectedDay,
         branch: selectedBranch,
-      });
-    }
-  };
-
-  const handleToggleGanzhi = (checked: boolean) => {
-    setIncludeGanzhi(checked);
-    if (mode === 'chinese_lunisolar' && selectedYear !== null) {
-      emitDate({
-        mode: 'chinese_lunisolar',
-        year: selectedYear,
-        month: selectedMonth,
-        isLeapMonth: selectedIsLeap,
-        day: selectedDay,
-        branch: selectedBranch,
-        ganzhi: checked,
       });
     }
   };
@@ -655,11 +791,11 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       const y = Number(opt.key);
       emitDate({
         year: y,
-        month: selectedMonth,
+        month: null,
         isLeapMonth: false,
-        day: selectedDay,
-        clockHour: selectedClockHour,
-        branch: selectedBranch,
+        day: null,
+        clockHour: null,
+        branch: null,
       });
       setActiveStep('m');
       return;
@@ -691,7 +827,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       setActiveStep('s');
       return;
     }
-    if (mode === 'gregorian') {
+    if (!useTraditionalHour) {
       emitDate({
         year: selectedYear,
         month: selectedMonth,
@@ -714,35 +850,36 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const yearCrumbLabel =
     selectedYear === null
       ? '年'
-      : mode === 'gregorian'
-        ? `${selectedYear}年`
-        : mode === 'chinese_lunisolar'
-          ? `${toChineseYearDigits(selectedYear)}年`
-          : `${selectedEra?.eraName ?? ''}${toTraditionalEraYearLabel(selectedYear)}年`;
+      : eraBand === 'republic'
+        ? mode === 'chinese_lunisolar'
+          ? `民国${toTraditionalEraYearLabel(selectedYear - 1911)}年`
+          : `民国${toTraditionalEraYearLabel(selectedYear)}年`
+        : eraBand === 'imperial'
+          ? `${selectedEra?.eraName ?? ''}${toTraditionalEraYearLabel(selectedYear)}年`
+          : `公元${selectedYear}年`;
 
   const monthCrumbLabel =
     selectedMonth === null
       ? '月'
-      : mode === 'gregorian'
+      : useGregorianMonthDay
         ? `${selectedMonth}月`
         : formatLunarMonthLabel(selectedMonth, selectedIsLeap);
 
   const dayCrumbLabel =
     selectedDay === null
       ? '日'
-      : mode === 'gregorian'
+      : useGregorianMonthDay
         ? `${selectedDay}日`
         : formatLunarDayLabel(selectedDay);
 
-  const hourCrumbLabel =
-    mode === 'gregorian'
-      ? selectedClockHour !== null
-        ? `${selectedClockHour}时`
-        : '时'
-      : selectedBranch
-        ? (TRADITIONAL_BRANCHES.find((b) => b.branch === selectedBranch)?.label ??
-          '时')
-        : '时';
+  const hourCrumbLabel = !useTraditionalHour
+    ? selectedClockHour !== null
+      ? `${selectedClockHour}时`
+      : '时'
+    : selectedBranch
+      ? (TRADITIONAL_BRANCHES.find((b) => b.branch === selectedBranch)?.label ??
+        '时')
+      : '时';
 
   const activeGridOptions =
     activeStep === 'y'
@@ -755,16 +892,19 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   const activeGridColsClass =
     activeStep === 'y'
-      ? 'grid-cols-4'
+      ? eraBand === 'republic'
+        ? 'grid-cols-3'
+        : 'grid-cols-4'
       : activeStep === 'm'
         ? 'grid-cols-4'
         : activeStep === 'd'
           ? 'grid-cols-5'
-          : mode === 'gregorian'
+          : !useTraditionalHour
             ? 'grid-cols-6'
             : 'grid-cols-4';
 
-  const anchorWidth = anchorEl?.getBoundingClientRect().width ?? 380;
+  const anchorWidth = anchorEl?.getBoundingClientRect().width ?? 392;
+  const isLunarSub = mode === 'chinese_lunisolar';
 
   return createPortal(
     <div
@@ -776,26 +916,28 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         left: pos.left,
         top: pos.top,
         bottom: pos.bottom,
-        width: Math.min(Math.max(anchorWidth, 380), window.innerWidth - 24),
+        width: Math.min(Math.max(anchorWidth, 392), window.innerWidth - 24),
       }}
       className="z-[130] rounded-lg border border-border bg-popover text-popover-foreground shadow-[var(--shadow-popover)] p-2.5 space-y-2"
     >
-      {/* 1. 历法模式栏：公历（默认）/ 农历 / 年号 + 农历带干支 */}
+      {/* 1. 三段纪年分期栏 + 建国后/民国段内公历/农历切换 */}
       <div className="flex items-center justify-between gap-2">
         <div
           role="tablist"
+          aria-label="三段纪年分期"
           className="inline-flex items-center rounded-md bg-[var(--surface-subtle)] p-0.5 border border-border/60"
         >
-          {MODE_TABS.map((t) => {
-            const active = mode === t.id;
+          {ERA_BAND_TABS.map((t) => {
+            const active = eraBand === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
+                title={t.title}
                 aria-selected={active}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleSwitchMode(t.id)}
+                onClick={() => handleSwitchBand(t.id)}
                 className={cn(
                   'px-2.5 py-0.5 rounded text-[12.5px] transition-colors cursor-pointer',
                   active
@@ -809,24 +951,44 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           })}
         </div>
 
-        {mode === 'chinese_lunisolar' && (
-          <label
-            title="农历年份后是否带干支，如「辛丑」"
-            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground cursor-pointer select-none shrink-0"
+        {eraBand !== 'imperial' && (
+          <div
+            role="group"
+            aria-label="历法录入方式"
+            className="inline-flex items-center rounded-md bg-[var(--surface-subtle)] p-0.5 border border-border/60 shrink-0"
           >
-            <input
-              type="checkbox"
-              checked={includeGanzhi}
-              onChange={(e) => handleToggleGanzhi(e.target.checked)}
-              className="rounded border-border accent-primary"
-            />
-            <span>带干支</span>
-          </label>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSwitchSubCalendar('solar')}
+              className={cn(
+                'px-2 py-0.5 rounded text-[11.5px] transition-colors cursor-pointer',
+                !isLunarSub
+                  ? 'bg-card text-foreground font-medium shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              公历
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSwitchSubCalendar('lunar')}
+              className={cn(
+                'px-2 py-0.5 rounded text-[11.5px] transition-colors cursor-pointer',
+                isLunarSub
+                  ? 'bg-card text-foreground font-medium shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              农历
+            </button>
+          </div>
         )}
       </div>
 
-      {/* 2. 年号两级选择（仅年号模式） */}
-      {mode === 'regnal' && (
+      {/* 2. 清及以前：朝代 + 帝号年号两级选择 */}
+      {eraBand === 'imperial' && (
         <div className="grid grid-cols-2 gap-2">
           <FormSelect
             aria-label="朝代"
@@ -847,7 +1009,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         </div>
       )}
 
-      {/* 3. 可点击回退的面包屑条（与 PlaceInput 省 › 市 › 地区 完全同构） */}
+      {/* 3. 可点击回退的面包屑条 */}
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
         <div className="flex items-center flex-wrap gap-1 text-[12.5px] min-w-0">
           <button
@@ -950,7 +1112,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         </button>
       </div>
 
-      {/* 4. 全宽平铺候选网格（即点即生效，非末级自动推进下一级） */}
+      {/* 4. 全宽平铺候选网格 */}
       <div
         className={cn(
           'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
@@ -988,6 +1150,16 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           </button>
         ))}
       </div>
+
+      {/* 5. 三段纪年实时预览条 */}
+      {threeEraPreview && (
+        <div className="pt-1.5 border-t border-border/60 flex items-center justify-between gap-2 text-[12px]">
+          <span className="text-muted-foreground shrink-0">三段纪年</span>
+          <span className="font-medium text-foreground truncate tabular-nums">
+            {threeEraPreview}
+          </span>
+        </div>
+      )}
     </div>,
     document.body,
   );

@@ -169,8 +169,9 @@ describe('personBiographyGenerator', () => {
             schemaVersion: 1,
             kind: 'phrase',
             originalText: '毛台老坟山',
+            detail: '癸山丁向',
           },
-          description: '癸山丁向',
+          description: '后人重修墓碑',
           metadata: null,
           sortOrder: 4,
         },
@@ -197,8 +198,9 @@ describe('personBiographyGenerator', () => {
             schemaVersion: 1,
             kind: 'phrase',
             originalText: '毛台老坟山',
+            detail: '癸山丁向',
           },
-          description: '癸山丁向',
+          description: '后人重修墓碑',
           metadata: null,
           sortOrder: 0,
         },
@@ -303,20 +305,21 @@ describe('personBiographyGenerator', () => {
     );
     assert.ok(bio.includes('公元2018年（戊戌）6月1日殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
     assert.ok(bio.includes('配王氏，与夫合葬。继配李秀英，公元1952年（壬辰）生。'), bio);
-    assert.ok(bio.includes('生二子：明礼、明义；一女：明兰。'), bio);
+    assert.ok(bio.includes('二子：明礼、明义；一女：明兰。'), bio);
+    assert.ok(!bio.includes('生二子'), bio);
     assert.ok(bio.includes('1965年毕业于贵阳师院；1980年任教于桐梓中学。'), bio);
     assert.ok(!bio.includes('（）'), 'must never emit empty parens');
 
-    // 验证固定要素主序：父 → 名 → 字 → 生 → 卒 → 葬 → 配 → 子女 → 特殊情形
+    // 验证固定要素主序：父 → 名 → 字 → 生 → 学历/职业/居地 → 卒 → 葬 → 配 → 子女
     const positions = [
       bio.indexOf('德明男 贵文'),
       bio.indexOf('字子敬'),
       bio.indexOf('民国三十二年'),
+      bio.indexOf('1965年毕业于贵阳师院'),
       bio.indexOf('公元2018年'),
       bio.indexOf('葬毛台老坟山癸山丁向'),
       bio.indexOf('配王氏'),
-      bio.indexOf('生二子'),
-      bio.indexOf('1965年毕业于贵阳师院'),
+      bio.indexOf('二子：明礼、明义'),
     ];
     for (let i = 1; i < positions.length; i += 1) {
       assert.ok(

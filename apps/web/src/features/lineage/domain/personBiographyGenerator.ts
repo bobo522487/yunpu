@@ -133,20 +133,6 @@ function formatDeathPhrase(
   return `${dateText}殁${missingSuffix}`;
 }
 
-function formatEventRegionAndPosition(
-  ev: PersonEventDto | undefined,
-  fallbackPlaceText: string,
-): string {
-  const region = fallbackPlaceText.trim();
-  const position = ev?.description?.trim() || '';
-  if (region && position) {
-    if (position.includes(region)) return position;
-    if (region.includes(position)) return region;
-    return `${region}${position}`;
-  }
-  return region || position;
-}
-
 interface MissingVitalClauses {
   birthMissing: string | null;
   deathMissing: string | null;
@@ -313,6 +299,8 @@ function buildLifeFactsSentence(person: PersonDto, budget: number): string {
   rawEvents.forEach((ev, index) => {
     const evType = normalizeEventType(ev.type);
     if (LIFE_EVENT_EXCLUDE.has(evType)) return;
+    const bucket = EVENT_TYPE_TO_BUCKET[evType] ?? 'other_facts';
+    if (bucket === 'other_facts') return;
 
     const dateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate, { includeTime: false }).trim()
@@ -399,10 +387,7 @@ function buildSpouseSentences(
       'birth',
       { isLiving: Boolean(sp.isLiving) },
     );
-    const spBirthPlace = formatEventRegionAndPosition(
-      spBirthEv,
-      getPersonPlaceDisplay(sp, 'birth'),
-    );
+    const spBirthPlace = getPersonPlaceDisplay(sp, 'birth').trim();
 
     const spDeathEv = !sp.isLiving ? getPersonVitalEvent(sp, 'death') : undefined;
     const spBurialEv = !sp.isLiving ? getPersonVitalEvent(sp, 'burial') : undefined;
@@ -683,7 +668,7 @@ function buildChildrenSentence(
       .filter(Boolean);
     if (sonNames.length > 0) {
       childSegments.push(
-        `生${toChineseNumber(sons.length)}子${childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
+        `${toChineseNumber(sons.length)}子${childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
       );
     }
   }
@@ -692,9 +677,8 @@ function buildChildrenSentence(
       .map((d) => formatGivenName(getPersonGivenName(d), effectiveSurname))
       .filter(Boolean);
     if (daughterNames.length > 0) {
-      const prefix = childSegments.length > 0 ? '' : '生';
       childSegments.push(
-        `${prefix}${toChineseNumber(daughters.length)}女${childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
+        `${toChineseNumber(daughters.length)}女${childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
       );
     }
   }
@@ -719,10 +703,7 @@ function renderSpouseDetailClauses(
     'birth',
     { isLiving: Boolean(spouse.isLiving) },
   );
-  const birthPlace = formatEventRegionAndPosition(
-    birthEv,
-    getPersonPlaceDisplay(spouse, 'birth'),
-  );
+  const birthPlace = getPersonPlaceDisplay(spouse, 'birth').trim();
   const deathEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'death') : undefined;
   const burialEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'burial') : undefined;
   const deathFormatted = !spouse.isLiving
@@ -731,7 +712,7 @@ function renderSpouseDetailClauses(
       })
     : null;
   const deathPlace = !spouse.isLiving
-    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(spouse, 'death'))
+    ? getPersonPlaceDisplay(spouse, 'death').trim()
     : '';
   const burialDate = !spouse.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !spouse.isLiving
@@ -977,10 +958,7 @@ function generateTemplateBiography(
     'birth',
     { isLiving: Boolean(person.isLiving) },
   );
-  const birthPlace = formatEventRegionAndPosition(
-    birthEv,
-    getPersonPlaceDisplay(person, 'birth'),
-  );
+  const birthPlace = getPersonPlaceDisplay(person, 'birth').trim();
   const deathEv = !person.isLiving ? getPersonVitalEvent(person, 'death') : undefined;
   const burialEv = !person.isLiving ? getPersonVitalEvent(person, 'burial') : undefined;
   const deathFormatted = !person.isLiving
@@ -989,7 +967,7 @@ function generateTemplateBiography(
       })
     : null;
   const deathPlace = !person.isLiving
-    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+    ? getPersonPlaceDisplay(person, 'death').trim()
     : '';
   const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !person.isLiving
@@ -1330,7 +1308,7 @@ export function generatePersonBiography(
       })
     : null;
   const birthPlace = hasField('birth_place')
-    ? formatEventRegionAndPosition(birthEv, getPersonPlaceDisplay(person, 'birth'))
+    ? getPersonPlaceDisplay(person, 'birth').trim()
     : '';
   const birthParts: string[] = [];
   if (birthFormatted) {
@@ -1349,16 +1327,24 @@ export function generatePersonBiography(
       : null;
   const deathPlace =
     !person.isLiving && hasField('death_date')
-      ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+      ? getPersonPlaceDisplay(person, 'death').trim()
       : '';
   const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !person.isLiving
     ? formatBurialLocation(burialEv, getPersonPlaceDisplay(person, 'burial'))
     : '';
 
+  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
+  const lifeSentence = hasField('life_facts')
+    ? buildLifeFactsSentence(person, lifeBudget)
+    : '';
+
   if (person.isLiving) {
     if (birthParts.length > 0) {
       sentences.push(birthParts.join('，'));
+    }
+    if (lifeSentence) {
+      sentences.push(lifeSentence);
     }
   } else {
     const hasBirthInfo = birthParts.length > 0;
@@ -1376,6 +1362,9 @@ export function generatePersonBiography(
       sentences.push(birthParts.join('，'));
     } else if (missing.birthMissing) {
       sentences.push(missing.birthMissing);
+    }
+    if (lifeSentence) {
+      sentences.push(lifeSentence);
     }
 
     const deathParts: string[] = [];
@@ -1445,14 +1434,6 @@ export function generatePersonBiography(
     }
   }
 
-  // ⑥ 特殊情形（学历、任职、居地、迁徙、出嗣/过继等事迹，置于子女之后）
-  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
-  const lifeSentence = hasField('life_facts')
-    ? buildLifeFactsSentence(person, lifeBudget)
-    : '';
-  if (lifeSentence) {
-    sentences.push(lifeSentence);
-  }
 
   // 无传记内容成员策略（仅当仅剩身份头、无其他实质内容时生效）
   const hasSubstantiveContent = sentences.length > (headerSentence ? 1 : 0);

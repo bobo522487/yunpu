@@ -491,6 +491,7 @@ export const GenealogyPlaceSchema = z.object({
   city: z.string().trim().max(120).optional(),
   districtCode: z.string().trim().max(32).optional(),
   district: z.string().trim().max(120).optional(),
+  detail: z.string().trim().max(200).optional(),
   originalText: z.string().trim().max(500).nullable().optional(),
 });
 export type GenealogyPlaceInput = z.infer<typeof GenealogyPlaceSchema>;

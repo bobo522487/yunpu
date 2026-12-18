@@ -31,6 +31,13 @@ describe('biographyTemplate', () => {
 
     const modernEdu = modern.member.find((i) => i.key === 'education');
     assert.equal(modernEdu?.prefix, '学历：');
+
+    // other_facts 默认关闭，且学历/职业/居地位于生卒之间
+    assert.equal(euler.member.find((i) => i.key === 'other_facts')?.enabled, false);
+    assert.equal(euler.spouse.find((i) => i.key === 'other_facts')?.enabled, false);
+    const keys = euler.member.map((i) => i.key);
+    assert.ok(keys.indexOf('birth_place') < keys.indexOf('education'));
+    assert.ok(keys.indexOf('residence') < keys.indexOf('death_date'));
   });
 
   test('falls back cleanly from legacy biographyFields when biographyTemplate is absent', () => {

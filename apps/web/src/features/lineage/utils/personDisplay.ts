@@ -152,7 +152,7 @@ export function getPersonDateDisplay(
 ): string {
   const ev = getPersonVitalEvent(person, field);
   if (!ev?.structuredDate) return '';
-  return formatGenealogyDate(ev.structuredDate);
+  return formatGenealogyDate(ev.structuredDate, { style: 'three_era' });
 }
 
 export function getPersonPlaceDisplay(

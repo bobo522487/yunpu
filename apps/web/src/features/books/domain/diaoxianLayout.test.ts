@@ -150,7 +150,7 @@ describe('computeHorizontalDiaoxianConnectors', () => {
       edges: [{ parentId: 'p1', childIds: ['c1', 'c2'] }],
       topContinuationNodes: [
         {
-          person: { id: 't1', name: '续支', generation: 3 },
+          person: { id: 't1', name: '续支', generation: 3, fatherId: 'p1' },
           colIdx: 2,
           rowIdx: 1,
           isRoot: false,

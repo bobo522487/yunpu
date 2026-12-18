@@ -1,4 +1,4 @@
-import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
+import { formatPageNumberLabel } from '@/lib/banxinTypography';
 import { resolvePageChromeSpec } from './banxinChromeModel';
 import { computeClassicalCoverSceneGeometry } from './frontMatterScene';
 import type { BookEdition, BookLayoutConfig, BookRecord, CompiledPage } from '../types';
@@ -20,9 +20,7 @@ import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   articleBlocksToHtml,
-  computePageContentBox,
   createCanvasTextMeasurer,
-  escapeBookHtmlText,
   formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
   htmlToArticleBlocks,
@@ -540,14 +538,10 @@ function drawPageChrome(
     }
 
     // Left-macro / right-detail banxin navigation (all Songti, ADR-0114)
-    const midParts = formatBanxinMiddleParts({
-      railOnLeft,
-      mode: 'spread',
-      volumeNo: book.volumeNo,
-      chapterTitle: eyebrow || page.chapterTitle,
-      articleTitle: page.banxinTitle || page.title,
-      rightNavTitle: pageRightNavTitle,
-    });
+    const midParts = {
+      volumeNo: chrome.middleVolumeNo,
+      bodyText: chrome.middleBodyText,
+    };
     const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 16;
     const midBot = barY - 14;
@@ -629,14 +623,10 @@ function drawPageChrome(
     const midTop = upperFishY + fishH + 12;
     const midBot = lowerFishY - 10;
     const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
-    const classicalMidParts = formatBanxinMiddleParts({
-      railOnLeft: true,
-      mode: 'single',
-      volumeNo: book.volumeNo,
-      chapterTitle: eyebrow || page.chapterTitle,
-      articleTitle: page.banxinTitle || page.title,
-      rightNavTitle: pageRightNavTitle,
-    });
+    const classicalMidParts = {
+      volumeNo: chrome.middleVolumeNo,
+      bodyText: chrome.middleBodyText,
+    };
     const textBot = midBot - pageCodeBoxH - 8;
     let classicalBodyTop = midTop;
     ctx.fillStyle = ink;

@@ -6,6 +6,8 @@ export interface HorizontalDiaoxianNode {
   person: DiaoxianPerson;
   colIdx: number;
   rowIdx: number;
+  /** True for top-level lineage ancestors rendered with a hollow red ring ○ */
+  isRoot: boolean;
 }
 
 export interface HorizontalDiaoxianEdge {
@@ -23,7 +25,75 @@ export interface HorizontalDiaoxianLayout {
 }
 
 /**
- * Compute deterministic left-to-right DFS row layout for horizontal lineage trees (ADR-0112/0113).
+ * Partition persons into overlapping horizontal generation windows (e.g. 1–9, 9–17, 17–25)
+ * so lineages deeper than 9 generations flow seamlessly across continuation pages (ADR-0114).
+ */
+export function buildHorizontalDiaoxianWindows(
+  persons: DiaoxianPerson[],
+  colCount = 9,
+): Array<{ startGen: number; endGen: number; persons: DiaoxianPerson[] }> {
+  if (persons.length === 0) return [];
+  const safeCols = Math.min(9, Math.max(2, colCount || 9));
+  const step = Math.max(1, safeCols - 1);
+  const minGen = Math.min(...persons.map((p) => p.generation));
+  const maxGen = Math.max(...persons.map((p) => p.generation));
+
+  const childrenByParent = new Map<string, DiaoxianPerson[]>();
+  for (const p of persons) {
+    if (p.fatherId) {
+      const list = childrenByParent.get(p.fatherId) ?? [];
+      list.push(p);
+      childrenByParent.set(p.fatherId, list);
+    }
+  }
+
+  const hasDescendantBeyond = (personId: string, genLimit: number): boolean => {
+    const stack = [...(childrenByParent.get(personId) ?? [])];
+    const visited = new Set<string>();
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (visited.has(cur.id)) continue;
+      visited.add(cur.id);
+      if (cur.generation > genLimit) return true;
+      for (const kid of childrenByParent.get(cur.id) ?? []) {
+        stack.push(kid);
+      }
+    }
+    return false;
+  };
+
+  const windows: Array<{ startGen: number; endGen: number; persons: DiaoxianPerson[] }> = [];
+  for (let startGen = minGen; startGen <= maxGen; startGen += step) {
+    const endGen = startGen + safeCols - 1;
+    let windowPersons: DiaoxianPerson[];
+    if (windows.length === 0) {
+      windowPersons = persons.filter(
+        (p) => p.generation >= startGen && p.generation <= endGen,
+      );
+    } else {
+      // For continuation windows (e.g. 9–17), include only anchors at startGen that have
+      // descendants in (startGen..endGen], plus all persons in (startGen..endGen].
+      const descendants = persons.filter(
+        (p) => p.generation > startGen && p.generation <= endGen,
+      );
+      if (descendants.length === 0) break;
+      const anchors = persons.filter(
+        (p) => p.generation === startGen && hasDescendantBeyond(p.id, startGen),
+      );
+      windowPersons = [...anchors, ...descendants];
+    }
+
+    if (windowPersons.length > 0) {
+      windows.push({ startGen, endGen, persons: windowPersons });
+    }
+    if (endGen >= maxGen) break;
+  }
+
+  return windows;
+}
+
+/**
+ * Compute deterministic left-to-right DFS row layout for horizontal lineage trees (ADR-0112/0113/0114).
  * Parents align on the same row as their first child; sibling branches stack downward.
  */
 export function computeHorizontalDiaoxianLayout(
@@ -63,6 +133,7 @@ export function computeHorizontalDiaoxianLayout(
     }
   }
 
+  const rootIds = new Set(roots.map((r) => r.id));
   const rowById = new Map<string, number>();
   let nextRow = 0;
 
@@ -86,18 +157,21 @@ export function computeHorizontalDiaoxianLayout(
   for (const root of roots) {
     assignRows(root);
   }
-  // Ensure any cyclic or unvisited node still gets a row
   for (const p of visiblePersons) {
     if (!rowById.has(p.id)) {
       assignRows(p);
     }
   }
 
-  const nodes: HorizontalDiaoxianNode[] = visiblePersons.map((person) => ({
-    person,
-    colIdx: person.generation - minGen,
-    rowIdx: rowById.get(person.id) ?? 0,
-  }));
+  const nodes: HorizontalDiaoxianNode[] = visiblePersons.map((person) => {
+    const colIdx = person.generation - minGen;
+    return {
+      person,
+      colIdx,
+      rowIdx: rowById.get(person.id) ?? 0,
+      isRoot: colIdx === 0 && rootIds.has(person.id) && !person.fatherId,
+    };
+  });
   const nodeById = new Map(nodes.map((n) => [n.person.id, n]));
   const edges: HorizontalDiaoxianEdge[] = [];
   for (const [parentId, kids] of kidsOf.entries()) {

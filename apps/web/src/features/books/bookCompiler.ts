@@ -38,6 +38,7 @@ import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import { shouldSuppressArticlePageTitle } from './domain/articleHeadingDedup';
+import { buildHorizontalDiaoxianWindows } from './domain/diaoxianLayout';
 
 
 export function resolveChartPersons(
@@ -158,15 +159,15 @@ function computeArticlePageBudget(
   const usableWidthMm = headerStyle === 'style_3' ? w * 0.83 : w * 0.74;
   const usableHeightMm = headerStyle === 'style_3' ? h * 0.80 : h * 0.82;
   const bodyPt =
-    layout.density === 'compact' ? 10.5 : layout.density === 'loose' ? 13 : 12;
+    layout.density === 'compact' ? 11.5 : layout.density === 'loose' ? 14.5 : 13.5;
 
   const charsPerLine = Math.max(
-    16,
+    14,
     Math.floor(((usableWidthMm * mmToPt) / bodyPt) * 0.94),
   );
   const maxLinesPerPage = Math.max(
-    10,
-    Math.floor(((usableHeightMm * mmToPt) / (bodyPt * 1.8)) * 0.9),
+    9,
+    Math.floor(((usableHeightMm * mmToPt) / (bodyPt * 1.9)) * 0.9),
   );
 
   let firstPageReservedLines = 0;
@@ -689,8 +690,31 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       effectiveIndexEnabled && sliced.length > 0
         ? Math.max(1, Math.ceil(sliced.length / indexRowsPerPage))
         : 0;
+    const isHorizontalDiaoxian =
+      layout.lineageStyle === 'modern_double' ||
+      resolvedLayout.lineageTreeStyle === 'horizontal';
+    const rawTreePersons = leaf.diaoxianConfig.enabled
+      ? sliced.map((p) => ({
+          id: p.id,
+          name: getPersonGivenName(p),
+          generation: getPersonGeneration(p.id, chartGraphIndex),
+          fatherId: resolveParentId(p),
+          rank: readModel.getRankLabel(p.id) || undefined,
+        }))
+      : [];
+    const horizontalDiaoxianWindows =
+      leaf.diaoxianConfig.enabled && isHorizontalDiaoxian
+        ? buildHorizontalDiaoxianWindows(
+            rawTreePersons,
+            resolvedLayout.lineageTreeGenerations || 9,
+          )
+        : [];
     const diaoxianPagesCount =
-      leaf.diaoxianConfig.enabled && sliced.length > 0 ? 1 : 0;
+      leaf.diaoxianConfig.enabled && sliced.length > 0
+        ? isHorizontalDiaoxian
+          ? Math.max(1, horizontalDiaoxianWindows.length)
+          : 1
+        : 0;
 
     const firstShixiPageNo =
       pages.length + 1 + indexPagesCount + diaoxianPagesCount;
@@ -765,46 +789,88 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
     // 2. 吊线图
     if (leaf.diaoxianConfig.enabled) {
-      const pageNo = pages.length + 1;
-      if (sectionCode !== 'preface') {
-        tocEntries.push({
-          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
-          sectionLabel: chapterTitle || volumeTitle,
+      if (isHorizontalDiaoxian && horizontalDiaoxianWindows.length > 0) {
+        const firstDiaoxianPageNo = pages.length + 1;
+        horizontalDiaoxianWindows.forEach((win, wIdx) => {
+          const pageNo = pages.length + 1;
+          if (wIdx === 0 && sectionCode !== 'preface') {
+            tocEntries.push({
+              title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
+              sectionLabel: chapterTitle || volumeTitle,
+              pageNo,
+              level: 2,
+            });
+          }
+          const nextWin = horizontalDiaoxianWindows[wIdx + 1];
+          const nextWinIds = new Set(nextWin ? nextWin.persons.map((tp) => tp.id) : []);
+          const nextWinPageNo = nextWin ? firstDiaoxianPageNo + wIdx + 1 : undefined;
+
+          pages.push({
+            pageNo,
+            sourceNodeId: leaf.id,
+            type: 'lineage_tree',
+            sectionCode: 'lineage',
+            headerTitle: book.headerName || book.bookName,
+            eyebrowTitle: eyebrow,
+            hallName: book.hallName || '',
+            chapterTitle,
+            title:
+              wIdx === 0
+                ? `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`
+                : '',
+            treePersons: win.persons.map((tp) => ({
+              ...tp,
+              shixiPageRef: shixiPageByPersonId.get(tp.id),
+              ...(nextWinPageNo &&
+              tp.generation === win.endGen &&
+              nextWinIds.has(tp.id)
+                ? { continuationPageRef: nextWinPageNo }
+                : {}),
+            })),
+          });
+        });
+      } else {
+        const pageNo = pages.length + 1;
+        if (sectionCode !== 'preface') {
+          tocEntries.push({
+            title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
+            sectionLabel: chapterTitle || volumeTitle,
+            pageNo,
+            level: 2,
+          });
+        }
+        pages.push({
           pageNo,
-          level: 2,
+          sourceNodeId: leaf.id,
+          type: 'lineage_tree',
+          sectionCode: 'lineage',
+          headerTitle: book.headerName || book.bookName,
+          eyebrowTitle: eyebrow,
+          hallName: book.hallName || '',
+          chapterTitle,
+          title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
+          treePersons: (() => {
+            const minGen = sliced.reduce(
+              (acc, p) => Math.min(acc, getPersonGeneration(p.id, chartGraphIndex)),
+              Infinity,
+            );
+            const maxGen =
+              Number.isFinite(minGen)
+                ? minGen + resolvedLayout.lineageTreeGenerations - 1
+                : Infinity;
+            return sliced
+              .filter((p) => getPersonGeneration(p.id, chartGraphIndex) <= maxGen)
+              .slice(0, 48);
+          })().map((p) => ({
+            id: p.id,
+            name: getPersonGivenName(p),
+            generation: getPersonGeneration(p.id, chartGraphIndex),
+            fatherId: resolveParentId(p),
+            rank: readModel.getRankLabel(p.id) || undefined,
+            shixiPageRef: shixiPageByPersonId.get(p.id),
+          })),
         });
       }
-      pages.push({
-        pageNo,
-        sourceNodeId: leaf.id,
-        type: 'lineage_tree',
-        sectionCode: 'lineage',
-        headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: eyebrow,
-        hallName: book.hallName || '',
-        chapterTitle,
-        title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
-        treePersons: (() => {
-          const minGen = sliced.reduce(
-            (acc, p) => Math.min(acc, getPersonGeneration(p.id, chartGraphIndex)),
-            Infinity,
-          );
-          const maxGen =
-            Number.isFinite(minGen)
-              ? minGen + resolvedLayout.lineageTreeGenerations - 1
-              : Infinity;
-          return sliced
-            .filter((p) => getPersonGeneration(p.id, chartGraphIndex) <= maxGen)
-            .slice(0, 48);
-        })().map((p) => ({
-          id: p.id,
-          name: getPersonGivenName(p),
-          generation: getPersonGeneration(p.id, chartGraphIndex),
-          fatherId: resolveParentId(p),
-          rank: readModel.getRankLabel(p.id) || undefined,
-          shixiPageRef: shixiPageByPersonId.get(p.id),
-        })),
-      });
     }
 
     // 3. 谱系表
@@ -959,6 +1025,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
                   ...tp,
                   ...(tp.shixiPageRef && tp.shixiPageRef > tocFirstPageNo
                     ? { shixiPageRef: tp.shixiPageRef + extraTocPages }
+                    : {}),
+                  ...(tp.continuationPageRef && tp.continuationPageRef > tocFirstPageNo
+                    ? { continuationPageRef: tp.continuationPageRef + extraTocPages }
                     : {}),
                 })),
               }

@@ -499,7 +499,7 @@ const CompiledPageBody: React.FC<{
           </div>
         )}
         <div
-          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p[data-cont='1']]:indent-0 ${
+          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 ${
             suppressTitle
               ? '[&_h1:first-child]:text-center [&_h1:first-child]:text-[17px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:text-center [&_h2:first-child]:text-[17px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
               : ''
@@ -633,128 +633,188 @@ const CompiledPageBody: React.FC<{
       );
       const { minGen, colCount, totalRows, nodes, edges, nodeById } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
-      const ROW_STEP = 44;
-      const COL_UNIT = 100;
-      const svgW = colCount * COL_UNIT;
-      const svgH = Math.max(ROW_STEP, totalRows * ROW_STEP);
+
+      // Exact shared pixel coordinate system for plaques, dots, names, and red SVG lines (ADR-0114)
+      const COL_PX = 66;
+      const ROW_PX = 42;
+      const DOT_R = 3;
+      const DOT_CX_IN_COL = 6;
+      const DOT_CY_IN_ROW = 9;
+      const PARENT_LINE_START_IN_COL = 48;
+      const SPINE_OFFSET_LEFT_OF_DOT = 8;
+      const svgW = colCount * COL_PX;
+      const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
+      const treeTitleText = (page.title ?? '吊线图').trim();
 
       return (
         <div className="h-full flex flex-col">
-          <h2 className="text-[16px] font-bold text-center mb-2.5">
-            {page.title || '吊线图'}
-          </h2>
-          <div
-            className="grid gap-1 mb-2.5"
-            style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
-          >
-            {genCols.map((g) => (
+          {treeTitleText && (
+            <h2 className="text-[16px] font-bold text-center mb-2.5">
+              {treeTitleText}
+            </h2>
+          )}
+          <div className="flex-1 overflow-auto">
+            <div className="mx-auto" style={{ width: `${svgW}px` }}>
               <div
-                key={g}
-                className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-1 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px]"
+                className="grid gap-1 mb-2.5"
+                style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
               >
-                {g}世
-              </div>
-            ))}
-          </div>
-          <div
-            className="relative flex-1 overflow-auto"
-            style={{ minHeight: `${svgH}px` }}
-          >
-            <svg
-              className="absolute inset-0 w-full h-full pointer-events-none"
-              viewBox={`0 0 ${svgW} ${svgH}`}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              data-testid="diaoxian-connectors-horizontal"
-            >
-              {edges.map((edge) => {
-                const parentNode = nodeById.get(edge.parentId);
-                if (!parentNode) return null;
-                const childNodes = edge.childIds
-                  .map((id) => nodeById.get(id))
-                  .filter((n): n is NonNullable<typeof n> => Boolean(n));
-                if (childNodes.length === 0) return null;
-
-                const parentRightX = parentNode.colIdx * COL_UNIT + COL_UNIT * 0.72;
-                const parentY = parentNode.rowIdx * ROW_STEP + 11;
-                const minChildLeftX = Math.min(
-                  ...childNodes.map((c) => c.colIdx * COL_UNIT + 2),
-                );
-                const spineX = Math.max(
-                  parentRightX + 4,
-                  minChildLeftX - COL_UNIT * 0.12,
-                );
-                const minY = Math.min(
-                  parentY,
-                  ...childNodes.map((c) => c.rowIdx * ROW_STEP + 11),
-                );
-                const maxY = Math.max(
-                  parentY,
-                  ...childNodes.map((c) => c.rowIdx * ROW_STEP + 11),
-                );
-
-                return (
-                  <g
-                    key={edge.parentId}
-                    stroke="#2c2724"
-                    strokeWidth="1.25"
-                    fill="none"
-                    vectorEffect="non-scaling-stroke"
+                {genCols.map((g) => (
+                  <div
+                    key={g}
+                    className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-1 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px]"
                   >
-                    <line x1={parentRightX} y1={parentY} x2={spineX} y2={parentY} />
-                    {maxY > minY && (
-                      <line x1={spineX} y1={minY} x2={spineX} y2={maxY} />
-                    )}
-                    {childNodes.map((cn) => {
-                      const cy = cn.rowIdx * ROW_STEP + 11;
-                      const cx = cn.colIdx * COL_UNIT + 2;
-                      return (
-                        <line
-                          key={cn.person.id}
-                          x1={spineX}
-                          y1={cy}
-                          x2={cx}
-                          y2={cy}
-                        />
-                      );
-                    })}
-                  </g>
-                );
-              })}
-            </svg>
-            {nodes.map(({ person: p, colIdx, rowIdx }) => (
-              <div
-                key={p.id}
-                className="absolute leading-tight pr-2"
-                style={{
-                  left: `${(colIdx / colCount) * 100}%`,
-                  width: `${(1 / colCount) * 100}%`,
-                  top: `${rowIdx * ROW_STEP}px`,
-                }}
-              >
-                <div className="flex items-center gap-1 bg-white/85 w-fit max-w-[76%] pr-0.5 rounded-[2px]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#c81e1e] shrink-0" />
-                  <span className="font-bold text-[11px] truncate">
-                    {p.name}
-                  </span>
-                </div>
-                {p.shixiPageRef && (
-                  <div className="pl-2.5 text-[9px] text-[#6b635b] tabular-nums">
-                    {onJumpToPage ? (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToPage(p.shixiPageRef!)}
-                        className="hover:text-primary cursor-pointer"
-                      >
-                        图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}
-                      </button>
-                    ) : (
-                      <>图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}</>
-                    )}
+                    {g}世
                   </div>
-                )}
+                ))}
               </div>
-            ))}
+              <div
+                className="relative"
+                style={{ width: `${svgW}px`, height: `${svgH}px` }}
+              >
+                <svg
+                  className="absolute inset-0 pointer-events-none"
+                  width={svgW}
+                  height={svgH}
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  aria-hidden="true"
+                  data-testid="diaoxian-connectors-horizontal"
+                >
+                  {edges.map((edge) => {
+                    const parentNode = nodeById.get(edge.parentId);
+                    if (!parentNode) return null;
+                    const childNodes = edge.childIds
+                      .map((id) => nodeById.get(id))
+                      .filter((n): n is NonNullable<typeof n> => Boolean(n));
+                    if (childNodes.length === 0) return null;
+
+                    const parentStartX =
+                      parentNode.colIdx * COL_PX + PARENT_LINE_START_IN_COL;
+                    const parentY = parentNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                    const minChildDotX = Math.min(
+                      ...childNodes.map((c) => c.colIdx * COL_PX + DOT_CX_IN_COL),
+                    );
+                    const spineX = Math.max(
+                      parentStartX + 4,
+                      minChildDotX - DOT_R - SPINE_OFFSET_LEFT_OF_DOT,
+                    );
+                    const minY = Math.min(
+                      parentY,
+                      ...childNodes.map((c) => c.rowIdx * ROW_PX + DOT_CY_IN_ROW),
+                    );
+                    const maxY = Math.max(
+                      parentY,
+                      ...childNodes.map((c) => c.rowIdx * ROW_PX + DOT_CY_IN_ROW),
+                    );
+                    const firstChild = childNodes[0];
+                    const firstChildTipX =
+                      firstChild.colIdx * COL_PX + DOT_CX_IN_COL - DOT_R - 1;
+                    const showArrow =
+                      firstChild.rowIdx === parentNode.rowIdx &&
+                      firstChildTipX - spineX >= 5;
+
+                    return (
+                      <g
+                        key={edge.parentId}
+                        stroke="#c81e1e"
+                        strokeWidth="1.15"
+                        fill="none"
+                      >
+                        <line x1={parentStartX} y1={parentY} x2={spineX} y2={parentY} />
+                        {maxY > minY && (
+                          <line x1={spineX} y1={minY} x2={spineX} y2={maxY} />
+                        )}
+                        {childNodes.map((cn) => {
+                          const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                          const tipX = cn.colIdx * COL_PX + DOT_CX_IN_COL - DOT_R - 1;
+                          return (
+                            <line
+                              key={cn.person.id}
+                              x1={spineX}
+                              y1={cy}
+                              x2={tipX}
+                              y2={cy}
+                            />
+                          );
+                        })}
+                        {showArrow && (
+                          <polygon
+                            points={`${firstChildTipX},${parentY} ${firstChildTipX - 4.5},${parentY - 2.3} ${firstChildTipX - 4.5},${parentY + 2.3}`}
+                            fill="#c81e1e"
+                            stroke="none"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+                {nodes.map(({ person: p, colIdx, rowIdx, isRoot }) => {
+                  const dotLeft = colIdx * COL_PX + DOT_CX_IN_COL - DOT_R;
+                  const dotTop = rowIdx * ROW_PX + DOT_CY_IN_ROW - DOT_R;
+                  const textLeft = colIdx * COL_PX + DOT_CX_IN_COL + DOT_R + 4;
+                  const textTop = rowIdx * ROW_PX + 1;
+                  return (
+                    <React.Fragment key={p.id}>
+                      <span
+                        className={`absolute rounded-full ${
+                          isRoot
+                            ? 'bg-white border-[1.5px] border-[#c81e1e]'
+                            : 'bg-[#c81e1e]'
+                        }`}
+                        style={{
+                          left: `${dotLeft}px`,
+                          top: `${dotTop}px`,
+                          width: `${DOT_R * 2}px`,
+                          height: `${DOT_R * 2}px`,
+                        }}
+                      />
+                      <div
+                        className="absolute leading-tight"
+                        style={{
+                          left: `${textLeft}px`,
+                          top: `${textTop}px`,
+                          width: `${PARENT_LINE_START_IN_COL - (DOT_CX_IN_COL + DOT_R + 4) + 2}px`,
+                        }}
+                      >
+                        <div className="font-normal text-[11px] leading-[16px] text-[#1c1815] truncate">
+                          {p.name}
+                        </div>
+                        {p.shixiPageRef && (
+                          <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
+                            {onJumpToPage ? (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToPage(p.shixiPageRef!)}
+                                className="hover:text-primary cursor-pointer"
+                              >
+                                图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}
+                              </button>
+                            ) : (
+                              <>图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}</>
+                            )}
+                          </div>
+                        )}
+                        {p.continuationPageRef && (
+                          <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
+                            {onJumpToPage ? (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToPage(p.continuationPageRef!)}
+                                className="hover:text-primary cursor-pointer"
+                              >
+                                ↘{formatCompactPageNo(p.continuationPageRef, pageNumberStyle)}
+                              </button>
+                            ) : (
+                              <>↘{formatCompactPageNo(p.continuationPageRef, pageNumberStyle)}</>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
       );
@@ -770,62 +830,62 @@ const CompiledPageBody: React.FC<{
         <h2 className="text-[16px] font-bold text-center mb-3">
           {page.title || '吊线图'}
         </h2>
-        <div
-          className="relative flex-1 overflow-auto"
-          style={{ minHeight: `${svgH}px` }}
-        >
-          <svg
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            viewBox={`0 0 ${SVG_W} ${svgH}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            data-testid="diaoxian-connectors-vertical"
-          >
-            {vLayout.edges.map((edge) => {
-              const pNode = vLayout.nodeById.get(edge.parentId);
-              const cNode = vLayout.nodeById.get(edge.childId);
-              if (!pNode || !cNode) return null;
-              const px = pNode.centerRatio * SVG_W * 0.88;
-              const cx = cNode.centerRatio * SVG_W * 0.88;
-              const py = pNode.tierIdx * TIER_H + 46;
-              const cy = cNode.tierIdx * TIER_H + 10;
-              const midY = (py + cy) / 2;
-              return (
-                <path
-                  key={`${edge.parentId}-${edge.childId}`}
-                  d={`M ${px} ${py} L ${px} ${midY} L ${cx} ${midY} L ${cx} ${cy}`}
-                  stroke="#5c544d"
-                  strokeWidth="1.25"
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              );
-            })}
-          </svg>
-          {vLayout.generations.map((gen, tierIdx) => (
-            <div
-              key={gen}
-              className="absolute left-0 right-0 flex items-center border-t border-dashed border-[#d6cfc7] first:border-t-0"
-              style={{ top: `${tierIdx * TIER_H}px`, height: `${TIER_H}px` }}
+        <div className="flex-1 overflow-auto">
+          <div className="relative w-full" style={{ height: `${svgH}px` }}>
+            <svg
+              className="absolute inset-0 w-full pointer-events-none"
+              height={svgH}
+              viewBox={`0 0 ${SVG_W} ${svgH}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              data-testid="diaoxian-connectors-vertical"
             >
-              <div className="relative flex-1 h-full">
-                {vLayout.nodes
-                  .filter((n) => n.tierIdx === tierIdx)
-                  .map((n) => (
-                    <div
-                      key={n.person.id}
-                      className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2 py-1 text-[11px] font-bold text-center whitespace-nowrap rounded-[2px]"
-                      style={{ left: `${n.centerRatio * 88}%` }}
-                    >
-                      {n.person.name}
-                    </div>
-                  ))}
+              {vLayout.edges.map((edge) => {
+                const pNode = vLayout.nodeById.get(edge.parentId);
+                const cNode = vLayout.nodeById.get(edge.childId);
+                if (!pNode || !cNode) return null;
+                const px = pNode.centerRatio * SVG_W * 0.88;
+                const cx = cNode.centerRatio * SVG_W * 0.88;
+                const py = pNode.tierIdx * TIER_H + 38;
+                const cy = cNode.tierIdx * TIER_H + 10;
+                const midY = (py + cy) / 2;
+                return (
+                  <path
+                    key={`${edge.parentId}-${edge.childId}`}
+                    d={`M ${px} ${py} L ${px} ${midY} L ${cx} ${midY} L ${cx} ${cy}`}
+                    stroke="#c81e1e"
+                    strokeWidth="1.25"
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+            </svg>
+            {vLayout.generations.map((gen, tierIdx) => (
+              <div
+                key={gen}
+                className="absolute left-0 right-0 flex items-center border-t border-dashed border-[#d6cfc7] first:border-t-0"
+                style={{ top: `${tierIdx * TIER_H}px`, height: `${TIER_H}px` }}
+              >
+                <div className="relative flex-1 h-full">
+                  {vLayout.nodes
+                    .filter((n) => n.tierIdx === tierIdx)
+                    .map((n) => (
+                      <div
+                        key={n.person.id}
+                        className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2 py-1 text-[11px] font-normal text-center whitespace-nowrap rounded-[2px]"
+                        style={{ left: `${n.centerRatio * 88}%` }}
+                      >
+                        {n.person.name}
+                      </div>
+                    ))}
+                </div>
+                <div className="w-[12%] text-right text-[11px] font-semibold text-[#6b635b] pr-1">
+                  {toChineseNumeral(gen)}世
+                </div>
               </div>
-              <div className="w-[12%] text-right text-[11px] font-semibold text-[#6b635b] pr-1">
-                {toChineseNumeral(gen)}世
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     );

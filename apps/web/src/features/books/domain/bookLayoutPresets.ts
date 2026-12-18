@@ -226,6 +226,7 @@ export function resolveBookLayoutOptions(
             birthDateFormat: layout.birthDateFormat,
             deathDateFormat: layout.deathDateFormat,
             biographyPunctuation: layout.biographyPunctuation,
+            childrenPunctuation: layout.childrenPunctuation,
           },
     ),
     startPageNo: normalizeStartPageNo(layout.startPageNo),

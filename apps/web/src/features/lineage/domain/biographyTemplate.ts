@@ -3,6 +3,8 @@ import {
   BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS,
   type BookBiographyField,
   type BookBiographyItemConfig,
+  type BookBiographyItemFormat,
+  type BookBiographySeparator,
   type BookBiographyItemKey,
   type BookBiographyTemplate,
   type BookBirthDateFormat,
@@ -179,6 +181,28 @@ export interface LegacyBiographyFormatOptions {
   birthDateFormat?: BookBirthDateFormat;
   deathDateFormat?: BookDeathDateFormat;
   biographyPunctuation?: BookPunctuationStyle;
+  childrenPunctuation?: BookPunctuationStyle;
+}
+
+export function getDefaultItemFormat(
+  key: BookBiographyItemKey,
+): BookBiographyItemFormat | undefined {
+  if (key === 'birth_date' || key === 'death_date') {
+    return { dateStyle: 'three_era', includeTime: true, missingPolicy: 'mark' };
+  }
+  if (key === 'age') {
+    return { ageConvention: 'virtual' };
+  }
+  if (key === 'birth_place') {
+    return { placeGranularity: 'full' };
+  }
+  if (key === 'burial_place') {
+    return { placeGranularity: 'detail_only' };
+  }
+  if (key === 'children') {
+    return { childrenPunctuation: 'punctuation' };
+  }
+  return undefined;
 }
 
 /** ADR-0121：全部行传条目均支持前/后拼接词。保留导出名以兼容历史调用方。 */
@@ -272,15 +296,18 @@ function buildPresetProfile(
     age: '岁',
   };
 
-  return allowedKeys.map((key) => ({
-    key,
-    enabled: key !== 'other_facts',
-    prefix: prefixes[key] ?? '',
-    suffix: suffixes[key] ?? '',
-    newline: false,
-    space: false,
-    bold: false,
-  }));
+  return allowedKeys.map((key) => {
+    const defaultFormat = getDefaultItemFormat(key);
+    return {
+      key,
+      enabled: key !== 'other_facts',
+      prefix: prefixes[key] ?? '',
+      suffix: suffixes[key] ?? '',
+      separator: 'auto' as BookBiographySeparator,
+      bold: false,
+      ...(defaultFormat ? { format: { ...defaultFormat } } : {}),
+    };
+  });
 }
 
 export function getDefaultBiographyTemplate(
@@ -322,14 +349,27 @@ function normalizeProfileItems(
     const fb = fallbackByKey.get(item.key);
     const hasCustomPrefix = item.prefix !== undefined;
     const hasCustomSuffix = item.suffix !== undefined;
+    const defaultFmt = getDefaultItemFormat(item.key);
+    const mergedFormat =
+      defaultFmt || item.format
+        ? { ...(defaultFmt ?? {}), ...(fb?.format ?? {}), ...(item.format ?? {}) }
+        : undefined;
+    // 兼容旧版前导 newline/space：若前一项尚为默认 auto，则迁移到前一项的 separator
+    if (result.length > 0 && item.separator === undefined) {
+      const prev = result[result.length - 1];
+      if (prev && prev.separator === 'auto') {
+        if (item.newline) prev.separator = 'newline';
+        else if (item.space) prev.separator = 'space';
+      }
+    }
     result.push({
       key: item.key,
       enabled: Boolean(item.enabled),
       prefix: (hasCustomPrefix ? item.prefix ?? '' : fb?.prefix ?? '').slice(0, 12),
       suffix: (hasCustomSuffix ? item.suffix ?? '' : fb?.suffix ?? '').slice(0, 12),
-      newline: Boolean(item.newline),
-      space: Boolean(item.space),
+      separator: item.separator ?? fb?.separator ?? 'auto',
       bold: Boolean(item.bold),
+      ...(mergedFormat ? { format: mergedFormat } : {}),
     });
   }
 
@@ -382,7 +422,7 @@ function applyLegacyFormatMigration(
   legacyFormat?: LegacyBiographyFormatOptions,
 ): BookBiographyItemConfig[] {
   if (!legacyFormat) return items;
-  return items.map((item, idx) => {
+  return items.map((item) => {
     let next = { ...item };
     if (item.key === 'birth_date' && legacyFormat.birthDateFormat) {
       if (legacyFormat.birthDateFormat === 'born_in') {
@@ -401,8 +441,17 @@ function applyLegacyFormatMigration(
         next = { ...next, prefix: '', suffix: '殁' };
       }
     }
-    if (legacyFormat.biographyPunctuation === 'space' && idx > 0) {
-      next = { ...next, space: true };
+    if (legacyFormat.biographyPunctuation === 'space') {
+      next = { ...next, separator: 'space' };
+    }
+    if (item.key === 'children' && legacyFormat.childrenPunctuation) {
+      next = {
+        ...next,
+        format: {
+          ...(next.format ?? {}),
+          childrenPunctuation: legacyFormat.childrenPunctuation,
+        },
+      };
     }
     return next;
   });

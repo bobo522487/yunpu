@@ -113,7 +113,7 @@ describe('biographyTemplate', () => {
     assert.equal(pickedMale.find((i) => i.key === 'education')?.prefix, '');
   });
 
-  test('ADR-0121: supports item-level prefix, suffix, newline, space, bold, and rich runs', () => {
+  test('ADR-0121: supports item-level prefix, suffix, separator, bold, and rich runs', () => {
     assert.equal(applyBiographySuffix('1950年', '生'), '1950年生');
     assert.equal(applyBiographySuffix('1950年生', '生'), '1950年生');
     assert.equal(applyBiographyAffixes('76', '享年', '岁'), '享年76岁');
@@ -124,17 +124,24 @@ describe('biographyTemplate', () => {
     )!;
     const tpl = getDefaultBiographyTemplate('euler');
     tpl.member = tpl.member.map((item) => {
+      if (item.key === 'zi') {
+        return { ...item, separator: 'space' };
+      }
+      if (item.key === 'hao') {
+        return { ...item, separator: 'none' };
+      }
       if (item.key === 'birth_date') {
-        return { ...item, prefix: '生于', suffix: '', bold: true };
+        return { ...item, prefix: '生于', suffix: '', bold: true, separator: 'newline' };
       }
       if (item.key === 'career') {
-        return { ...item, newline: true, prefix: '曾任', suffix: '；' };
+        return { ...item, prefix: '曾任', suffix: '；', separator: 'newline' };
       }
       if (item.key === 'spouses') {
-        return { ...item, newline: true, bold: true };
+        return { ...item, bold: true, separator: 'newline' };
       }
       if (item.key === 'children') {
-        return { ...item, space: true };
+        // 末项后接换行不应在整段末尾留下悬空换行
+        return { ...item, separator: 'newline' };
       }
       return item;
     });
@@ -149,27 +156,102 @@ describe('biographyTemplate', () => {
       },
     );
     const fullText = runs.map((r) => r.text).join('');
+    assert.ok(fullText.includes('字子敬 号松涛'), fullText);
+    assert.ok(fullText.includes('号松涛曾用名陈安'), fullText);
     assert.ok(fullText.includes('生于'), fullText);
-    assert.ok(fullText.includes('\n曾任县中学高级教师；'), fullText);
+    assert.ok(fullText.includes('曾任县中学高级教师；\n'), fullText);
     assert.ok(!fullText.includes('；，') && !fullText.includes('；。'), fullText);
-    assert.ok(fullText.includes('\n配李秀兰'), fullText);
+    assert.ok(!fullText.endsWith('\n'), 'final item separator should not emit trailing newline');
     assert.ok(runs.some((r) => r.bold && r.text.includes('生于')), 'birth_date run should be bold');
     assert.ok(runs.some((r) => r.bold && r.text.includes('配李秀兰')), 'spouses run should be bold');
   });
 
-  test('ADR-0121: migrates legacy birthDateFormat, deathDateFormat, and space punctuation seamlessly', () => {
+  test('ADR-0121 v2: supports type-aware per-item format (dateStyle, ageConvention, placeGranularity, childrenPunctuation)', () => {
+    const sample = getBiographyPreviewSampleSet();
+    const maleMember = sample.persons.find(
+      (p) => p.id === sample.rolePersonIds.maleMember,
+    )!;
+
+    const tpl = getDefaultBiographyTemplate('euler');
+    tpl.member = tpl.member.map((item) => {
+      if (item.key === 'birth_date') {
+        return {
+          ...item,
+          prefix: '生于',
+          suffix: '',
+          format: { dateStyle: 'gregorian', includeTime: false, missingPolicy: 'omit' },
+        };
+      }
+      if (item.key === 'age') {
+        return {
+          ...item,
+          format: { ageConvention: 'actual' },
+        };
+      }
+      if (item.key === 'birth_place') {
+        return {
+          ...item,
+          format: { placeGranularity: 'region_only' },
+        };
+      }
+      if (item.key === 'children') {
+        return {
+          ...item,
+          format: { childrenPunctuation: 'space' },
+        };
+      }
+      return item;
+    });
+
+    const bio = generatePersonBiography(
+      maleMember,
+      sample.persons,
+      sample.graphIndex,
+      {
+        clanSurname: sample.clanSurname,
+        format: { template: tpl, lineageStyle: 'euler' },
+      },
+    );
+
+    assert.ok(bio.includes('生于1938年5月12日'), bio);
+    assert.ok(!bio.includes('民国二十七年'), bio);
+    assert.ok(bio.includes('贵州省遵义市桐梓县'), bio);
+    assert.ok(bio.includes('享年78岁'), bio);
+    assert.ok(bio.includes('一子：志强 一女：静雅'), bio);
+  });
+
+  test('ADR-0121: migrates legacy birthDateFormat, deathDateFormat, punctuation, and boolean newline/space seamlessly', () => {
     const migrated = resolveBiographyTemplate(undefined, undefined, 'euler', {
       birthDateFormat: 'born_in',
       deathDateFormat: 'zu_date',
       biographyPunctuation: 'space',
+      childrenPunctuation: 'space',
     });
     const birth = migrated.member.find((i) => i.key === 'birth_date');
     const death = migrated.member.find((i) => i.key === 'death_date');
     const zi = migrated.member.find((i) => i.key === 'zi');
+    const children = migrated.member.find((i) => i.key === 'children');
     assert.equal(birth?.prefix, '生于');
     assert.equal(birth?.suffix, '');
     assert.equal(death?.prefix, '卒');
     assert.equal(death?.suffix, '');
-    assert.equal(zi?.space, true);
+    assert.equal(zi?.separator, 'space');
+    assert.equal(children?.format?.childrenPunctuation, 'space');
+
+    // 旧版模板里的前导 newline / space 布尔值应自动迁移到前一项的后接 separator
+    const normalized = resolveBiographyTemplate(
+      {
+        customized: true,
+        member: [
+          { key: 'zi', enabled: true },
+          { key: 'hao', enabled: true, space: true },
+          { key: 'career', enabled: true, newline: true },
+        ],
+      },
+      undefined,
+      'euler',
+    );
+    assert.equal(normalized.member.find((i) => i.key === 'zi')?.separator, 'space');
+    assert.equal(normalized.member.find((i) => i.key === 'hao')?.separator, 'newline');
   });
 });

@@ -464,7 +464,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
               <div>
                 <label htmlFor={placeInputId} className={labelClass}>
-                  地点
+                  {eventType === 'birth' || eventType === 'death' || eventType === 'burial'
+                    ? '区域'
+                    : '地点'}
                 </label>
                 <PlaceInput
                   id={placeInputId}
@@ -475,12 +477,21 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
               <div>
                 <label htmlFor={descInputId} className={labelClass}>
-                  备注
+                  {eventType === 'birth' || eventType === 'death' || eventType === 'burial'
+                    ? '位置'
+                    : '备注'}
                 </label>
                 <Textarea
                   id={descInputId}
                   rows={2}
                   value={description}
+                  placeholder={
+                    eventType === 'burial'
+                      ? '填写小地名与方位，如：毛台村后山癸山丁向'
+                      : eventType === 'birth' || eventType === 'death'
+                        ? '填写具体小地名或位置'
+                        : undefined
+                  }
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>

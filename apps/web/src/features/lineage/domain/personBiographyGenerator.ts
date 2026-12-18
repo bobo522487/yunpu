@@ -9,6 +9,14 @@ import type {
   BookPunctuationStyle,
 } from '@yunpu/shared';
 import {
+  computeUnifiedAge,
+  formatBiographyVitalDate,
+  formatBurialLocation,
+  formatOrderedSpouseTitle,
+  type BiographyAgeConvention,
+  type FormattedBiographyDate,
+} from './biographyChronology';
+import {
   applyBiographyPrefix,
   resolveBiographyTemplate,
   selectBiographyProfile,
@@ -22,8 +30,6 @@ import { extractGregorianYear } from '../utils/dateRange';
 import { formatGivenName } from '../utils/nameUtils';
 import { getPersonAliasItems } from '../utils/personAliases';
 import {
-  calculateAgeDisplay,
-  getPersonDeathManualAge,
   getPersonGeneration,
   getPersonGivenName,
   getPersonPlaceDisplay,
@@ -42,7 +48,7 @@ import {
 /** Person.extras 中用于标记传记是否已由人工编辑的布尔键。 */
 export const BIOGRAPHY_MANUAL_KEY = 'biographyManual';
 
-/** 第③段生平履历通用字数预算（全场景统一，不区分详情页与谱书编译）。 */
+/** 特殊情形/生平履历通用字数预算（全场景统一，不区分详情页与谱书编译）。 */
 export const DEFAULT_LIFE_FACTS_BUDGET = 80;
 
 const LIFE_EVENT_EXCLUDE = new Set<PersonEventType>([
@@ -92,6 +98,8 @@ export interface BiographyFormatOptions {
   emptyBiographyPolicy?: BookEmptyBioPolicy;
   birthDateFormat?: BookBirthDateFormat;
   deathDateFormat?: BookDeathDateFormat;
+  /** 享年统一口径（ADR-0120）：默认 virtual（虚岁 = 卒年 - 生年 + 1），可选 actual（周岁）。 */
+  ageConvention?: BiographyAgeConvention;
 }
 
 export interface GenerateBiographyOptions {
@@ -99,23 +107,91 @@ export interface GenerateBiographyOptions {
   lookups?: ReadModelTopologyLookups;
   /** 用于未成年人（<18岁）判断的基准公历年，默认当前年份。 */
   referenceYear?: number;
-  /** 第③段履历字数预算（默认 80 字，全场景通用）。 */
+  /** 特殊情形/履历字数预算（默认 80 字，全场景通用）。 */
   lifeFactsBudget?: number;
-  /** 谱书版式行传格式规则（ADR-0109）；缺省保持默认七段式句号格式。 */
+  /** 谱书版式行传格式规则（ADR-0109 / ADR-0120）。 */
   format?: BiographyFormatOptions;
 }
 
-function formatBirthPhrase(dateText: string, fmt?: BookBirthDateFormat): string {
-  if (fmt === 'date_born') return `${dateText}生`;
-  if (fmt === 'born_date') return `生${dateText}`;
-  return `生于${dateText}`;
+function formatBirthPhrase(
+  formatted: FormattedBiographyDate,
+  fmt?: BookBirthDateFormat,
+): string {
+  const { dateText, missingSuffix } = formatted;
+  if (fmt === 'born_date') return `生${dateText}${missingSuffix}`;
+  if (fmt === 'born_in') return `生于${dateText}${missingSuffix}`;
+  return `${dateText}生${missingSuffix}`;
 }
 
-function formatDeathPhrase(dateText: string, fmt?: BookDeathDateFormat): string {
-  if (fmt === 'died_in') return `殁于${dateText}`;
-  if (fmt === 'date_died') return `${dateText}殁`;
-  if (fmt === 'zu_date') return `卒${dateText}`;
-  return `卒于${dateText}`;
+function formatDeathPhrase(
+  formatted: FormattedBiographyDate,
+  fmt?: BookDeathDateFormat,
+): string {
+  const { dateText, missingSuffix } = formatted;
+  if (fmt === 'died_in') return `殁于${dateText}${missingSuffix}`;
+  if (fmt === 'zu_date') return `卒${dateText}${missingSuffix}`;
+  return `${dateText}殁${missingSuffix}`;
+}
+
+function formatEventRegionAndPosition(
+  ev: PersonEventDto | undefined,
+  fallbackPlaceText: string,
+): string {
+  const region = fallbackPlaceText.trim();
+  const position = ev?.description?.trim() || '';
+  if (region && position) {
+    if (position.includes(region)) return position;
+    if (region.includes(position)) return region;
+    return `${region}${position}`;
+  }
+  return region || position;
+}
+
+interface MissingVitalClauses {
+  birthMissing: string | null;
+  deathMissing: string | null;
+  burialMissing: string | null;
+  combinedMissing: string | null;
+}
+
+/**
+ * ADR-0120 已故族人生/卒/葬缺项失考判定矩阵（绝不对在世族人调用）。
+ */
+function resolveMissingVitalClauses(
+  hasBirth: boolean,
+  hasDeath: boolean,
+  hasBurial: boolean,
+): MissingVitalClauses {
+  if (!hasBirth && !hasDeath && !hasBurial) {
+    return {
+      birthMissing: null,
+      deathMissing: null,
+      burialMissing: null,
+      combinedMissing: '生卒失考，葬所失考',
+    };
+  }
+  if (!hasBirth && !hasDeath && hasBurial) {
+    return {
+      birthMissing: null,
+      deathMissing: null,
+      burialMissing: null,
+      combinedMissing: '生卒失考',
+    };
+  }
+  if (hasBirth && !hasDeath && !hasBurial) {
+    return {
+      birthMissing: null,
+      deathMissing: null,
+      burialMissing: null,
+      combinedMissing: '卒葬失考',
+    };
+  }
+  return {
+    birthMissing: !hasBirth ? '生年失考' : null,
+    deathMissing: !hasDeath ? '卒年失考' : null,
+    burialMissing: !hasBurial ? '葬所失考' : null,
+    combinedMissing: null,
+  };
 }
 
 function joinWithPunctuationStyle(
@@ -198,24 +274,28 @@ function formatSpouseFullName(sp: PersonDto): string {
   return sRaw || sSurname || '配偶';
 }
 
-function formatHeaderAliases(person: PersonDto): string[] {
+function formatHeaderAliases(person: PersonDto): {
+  headerAliases: string[];
+  posthumousAliases: string[];
+} {
   const items = getPersonAliasItems(person);
-  const parts: string[] = [];
+  const headerAliases: string[] = [];
+  const posthumousAliases: string[] = [];
   for (const item of items) {
     const fullName = [item.surname?.trim(), item.name?.trim()].filter(Boolean).join('');
     if (!fullName) continue;
     const type = item.type?.trim();
     if (type === '字' || type === '号') {
-      parts.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
+      headerAliases.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
     } else if (type === '常用名' || type === '曾用名' || type === '乳名' || type === '谱名') {
-      parts.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
+      headerAliases.push(fullName.startsWith(type) ? fullName : `${type}${fullName}`);
     } else if (type === '谥号' || type === '谥') {
-      parts.push(fullName.startsWith('谥') ? fullName : `谥${fullName}`);
+      posthumousAliases.push(fullName.startsWith('谥') ? fullName : `谥${fullName}`);
     } else {
-      parts.push(fullName);
+      headerAliases.push(fullName);
     }
   }
-  return parts;
+  return { headerAliases, posthumousAliases };
 }
 
 interface PackedFact {
@@ -298,32 +378,51 @@ function buildSpouseSentences(
   spouses: PersonDto[],
   topology: ReadModelTopologyLookups,
   personBurialPlace: string,
+  fmt?: BiographyFormatOptions,
 ): string[] {
   if (spouses.length === 0) return [];
 
   const items = spouses.map((sp, index) => {
     const rawRel = topology.getRankLabel(sp.id)?.trim() || '';
-    const defaultRel =
-      person.sex === 'female' && sp.sex === 'male'
-        ? '夫'
-        : index === 0
-          ? '配'
-          : '继配';
-    const rel = rawRel || defaultRel;
+    const rel = formatOrderedSpouseTitle({
+      personSex: person.sex,
+      spouseSex: sp.sex,
+      index,
+      manualLabel: rawRel,
+    });
     const fullName = formatSpouseFullName(sp);
 
     const spBirthEv = getPersonVitalEvent(sp, 'birth');
-    const spBirthDate = formatBioDate(spBirthEv, sp.birthYear);
-    const spBirthPlace = getPersonPlaceDisplay(sp, 'birth').trim();
+    const spBirthFormatted = formatBiographyVitalDate(
+      spBirthEv,
+      sp.birthYear,
+      'birth',
+      { isLiving: Boolean(sp.isLiving) },
+    );
+    const spBirthPlace = formatEventRegionAndPosition(
+      spBirthEv,
+      getPersonPlaceDisplay(sp, 'birth'),
+    );
 
-    const spDeathEv = getPersonVitalEvent(sp, 'death');
-    const spDeathDate = !sp.isLiving ? formatBioDate(spDeathEv, sp.deathYear) : '';
-    const spBurialPlace = !sp.isLiving ? getPersonPlaceDisplay(sp, 'burial').trim() : '';
+    const spDeathEv = !sp.isLiving ? getPersonVitalEvent(sp, 'death') : undefined;
+    const spBurialEv = !sp.isLiving ? getPersonVitalEvent(sp, 'burial') : undefined;
+    const spDeathFormatted = !sp.isLiving
+      ? formatBiographyVitalDate(spDeathEv, sp.deathYear, 'death', {
+          isLiving: false,
+        })
+      : null;
+    const spBurialPlace = !sp.isLiving
+      ? formatBurialLocation(spBurialEv, getPersonPlaceDisplay(sp, 'burial'))
+      : '';
 
     const detailParts: string[] = [];
-    if (spBirthDate) detailParts.push(`生于${spBirthDate}`);
+    if (spBirthFormatted) {
+      detailParts.push(formatBirthPhrase(spBirthFormatted, fmt?.birthDateFormat));
+    }
     if (spBirthPlace) detailParts.push(`出生地${spBirthPlace}`);
-    if (spDeathDate) detailParts.push(`卒于${spDeathDate}`);
+    if (spDeathFormatted) {
+      detailParts.push(formatDeathPhrase(spDeathFormatted, fmt?.deathDateFormat));
+    }
     if (spBurialPlace) {
       if (
         person.sex === 'male' &&
@@ -356,7 +455,6 @@ function buildSpouseSentences(
       : head;
   });
 }
-
 
 type LifeFactBucket = 'education' | 'career' | 'residence' | 'other_facts';
 
@@ -615,28 +713,39 @@ function renderSpouseDetailClauses(
   const aliases = extractAliasBuckets(spouse);
   const lifeFacts = buildCategorizedLifeFacts(spouse, lifeBudget);
   const birthEv = getPersonVitalEvent(spouse, 'birth');
-  const birthYear =
-    extractGregorianYear(birthEv?.structuredDate) ?? spouse.birthYear ?? null;
-  const birthDate = formatBioDate(birthEv, spouse.birthYear);
-  const birthPlace = getPersonPlaceDisplay(spouse, 'birth').trim();
+  const birthFormatted = formatBiographyVitalDate(
+    birthEv,
+    spouse.birthYear,
+    'birth',
+    { isLiving: Boolean(spouse.isLiving) },
+  );
+  const birthPlace = formatEventRegionAndPosition(
+    birthEv,
+    getPersonPlaceDisplay(spouse, 'birth'),
+  );
   const deathEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'death') : undefined;
   const burialEv = !spouse.isLiving ? getPersonVitalEvent(spouse, 'burial') : undefined;
-  const deathDate = !spouse.isLiving ? formatBioDate(deathEv, spouse.deathYear) : '';
-  const deathPlace = !spouse.isLiving ? getPersonPlaceDisplay(spouse, 'death').trim() : '';
+  const deathFormatted = !spouse.isLiving
+    ? formatBiographyVitalDate(deathEv, spouse.deathYear, 'death', {
+        isLiving: false,
+      })
+    : null;
+  const deathPlace = !spouse.isLiving
+    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(spouse, 'death'))
+    : '';
   const burialDate = !spouse.isLiving ? formatBioDate(burialEv, null) : '';
-  const burialPlace = !spouse.isLiving ? getPersonPlaceDisplay(spouse, 'burial').trim() : '';
-  const manualAge = !spouse.isLiving ? getPersonDeathManualAge(spouse) : null;
-  const calcAge = !spouse.isLiving ? calculateAgeDisplay(spouse) : null;
-  const deathYear =
-    !spouse.isLiving
-      ? extractGregorianYear(deathEv?.structuredDate) ?? spouse.deathYear ?? null
-      : null;
-  const derivedAge =
-    manualAge ??
-    calcAge ??
-    (birthYear !== null && deathYear !== null && deathYear >= birthYear
-      ? deathYear - birthYear
-      : null);
+  const burialPlace = !spouse.isLiving
+    ? formatBurialLocation(burialEv, getPersonPlaceDisplay(spouse, 'burial'))
+    : '';
+  const derivedAge = !spouse.isLiving
+    ? computeUnifiedAge(
+        birthEv,
+        deathEv,
+        spouse.birthYear,
+        spouse.deathYear,
+        fmt?.ageConvention ?? 'virtual',
+      )
+    : null;
 
   const clauses: string[] = [];
   for (const item of items) {
@@ -673,7 +782,9 @@ function renderSpouseDetailClauses(
         }
         break;
       case 'birth_date':
-        if (birthDate) clauses.push(formatBirthPhrase(birthDate, fmt?.birthDateFormat));
+        if (birthFormatted) {
+          clauses.push(formatBirthPhrase(birthFormatted, fmt?.birthDateFormat));
+        }
         break;
       case 'birth_place':
         if (birthPlace) clauses.push(applyBiographyPrefix(birthPlace, item.prefix));
@@ -700,12 +811,16 @@ function renderSpouseDetailClauses(
         break;
       case 'death_date':
         if (!spouse.isLiving) {
-          if (deathDate) clauses.push(formatDeathPhrase(deathDate, fmt?.deathDateFormat));
-          if (deathPlace) clauses.push(deathDate ? `卒地${deathPlace}` : `卒于${deathPlace}`);
+          if (deathFormatted) {
+            clauses.push(formatDeathPhrase(deathFormatted, fmt?.deathDateFormat));
+          }
+          if (deathPlace) {
+            clauses.push(deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`);
+          }
         }
         break;
       case 'age':
-        if (!spouse.isLiving && derivedAge !== null && derivedAge !== undefined) {
+        if (!spouse.isLiving && derivedAge !== null) {
           clauses.push(`享年${derivedAge}岁`);
         }
         break;
@@ -749,13 +864,12 @@ function buildSpouseSentencesWithTemplate(
 
   const items = spouses.map((sp, index) => {
     const rawRel = topology.getRankLabel(sp.id)?.trim() || '';
-    const defaultRel =
-      person.sex === 'female' && sp.sex === 'male'
-        ? '夫'
-        : index === 0
-          ? '配'
-          : '继配';
-    const rel = rawRel || defaultRel;
+    const rel = formatOrderedSpouseTitle({
+      personSex: person.sex,
+      spouseSex: sp.sex,
+      index,
+      manualLabel: rawRel,
+    });
     const fullName = formatSpouseFullName(sp);
     const spProfile = selectBiographyProfile(resolvedTemplate, true, sp.sex);
     const detailParts = renderSpouseDetailClauses(
@@ -804,43 +918,12 @@ function generateTemplateBiography(
     : formatGivenName(getPersonGivenName(person), effectiveSurname) ||
       person.displayName.trim() ||
       '未命名';
-  const headBase = [genLabel, nameLabel].filter(Boolean).join(' ');
 
   const birthEv = getPersonVitalEvent(person, 'birth');
   const birthYear =
     extractGregorianYear(birthEv?.structuredDate) ?? person.birthYear ?? null;
   const referenceYear = options.referenceYear ?? new Date().getFullYear();
 
-  // 未成年人（在世且 < 18 岁）隐私脱敏不变量：不受模板配置覆盖
-  if (
-    person.isLiving &&
-    birthYear !== null &&
-    referenceYear - birthYear >= 0 &&
-    referenceYear - birthYear < 18
-  ) {
-    const rankText = buildRankText(
-      person,
-      isSpouse,
-      effectiveSurname,
-      generation,
-      graphIndex,
-      personById,
-      topology,
-    );
-    const minorHead = [headBase, rankText].filter(Boolean).join('，');
-    return `${minorHead}，生于${birthYear}年。`;
-  }
-
-  const fmt = options.format;
-  const lifeBudget = options.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
-  const profileItems = selectBiographyProfile(
-    resolvedTemplate,
-    isSpouse,
-    person.sex,
-  );
-
-  const aliases = extractAliasBuckets(person);
-  const lifeFacts = buildCategorizedLifeFacts(person, lifeBudget);
   const rankText = buildRankText(
     person,
     isSpouse,
@@ -851,27 +934,93 @@ function generateTemplateBiography(
     topology,
   );
 
-  const birthDate = formatBioDate(birthEv, person.birthYear);
-  const birthPlace = getPersonPlaceDisplay(person, 'birth').trim();
+  // 未成年人（在世且 < 18 岁）隐私脱敏不变量：不受模板配置覆盖，不输出「失考」
+  if (
+    person.isLiving &&
+    birthYear !== null &&
+    referenceYear - birthYear >= 0 &&
+    referenceYear - birthYear < 18
+  ) {
+    const minorHead = [genLabel, rankText, nameLabel].filter(Boolean).join(' ');
+    const minorBirth = formatBiographyVitalDate(undefined, birthYear, 'birth', {
+      isLiving: true,
+    });
+    const birthPhrase = minorBirth
+      ? formatBirthPhrase(minorBirth, options.format?.birthDateFormat)
+      : `${birthYear}年生`;
+    return `${minorHead}，${birthPhrase}。`;
+  }
+
+  const fmt = options.format;
+  const lifeBudget = options.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
+  const profileItems = selectBiographyProfile(
+    resolvedTemplate,
+    isSpouse,
+    person.sex,
+  );
+
+  // 若模板保持 ADR-0120 规范序（rank 居首且启用），首句按「父排行 谱名」排列
+  const rankFirstInHeader =
+    Boolean(rankText) &&
+    profileItems[0]?.key === 'rank' &&
+    profileItems[0]?.enabled;
+  const headBase = rankFirstInHeader
+    ? [genLabel, rankText, nameLabel].filter(Boolean).join(' ')
+    : [genLabel, nameLabel].filter(Boolean).join(' ');
+
+  const aliases = extractAliasBuckets(person);
+  const lifeFacts = buildCategorizedLifeFacts(person, lifeBudget);
+
+  const birthFormatted = formatBiographyVitalDate(
+    birthEv,
+    person.birthYear,
+    'birth',
+    { isLiving: Boolean(person.isLiving) },
+  );
+  const birthPlace = formatEventRegionAndPosition(
+    birthEv,
+    getPersonPlaceDisplay(person, 'birth'),
+  );
   const deathEv = !person.isLiving ? getPersonVitalEvent(person, 'death') : undefined;
   const burialEv = !person.isLiving ? getPersonVitalEvent(person, 'burial') : undefined;
-  const deathDate = !person.isLiving ? formatBioDate(deathEv, person.deathYear) : '';
-  const deathPlace = !person.isLiving ? getPersonPlaceDisplay(person, 'death').trim() : '';
+  const deathFormatted = !person.isLiving
+    ? formatBiographyVitalDate(deathEv, person.deathYear, 'death', {
+        isLiving: false,
+      })
+    : null;
+  const deathPlace = !person.isLiving
+    ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+    : '';
   const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
-  const burialPlace = !person.isLiving ? getPersonPlaceDisplay(person, 'burial').trim() : '';
+  const burialPlace = !person.isLiving
+    ? formatBurialLocation(burialEv, getPersonPlaceDisplay(person, 'burial'))
+    : '';
+  const derivedAge = !person.isLiving
+    ? computeUnifiedAge(
+        birthEv,
+        deathEv,
+        person.birthYear,
+        person.deathYear,
+        fmt?.ageConvention ?? 'virtual',
+      )
+    : null;
 
-  const manualAge = !person.isLiving ? getPersonDeathManualAge(person) : null;
-  const calcAge = !person.isLiving ? calculateAgeDisplay(person) : null;
-  const deathYear =
-    !person.isLiving
-      ? extractGregorianYear(deathEv?.structuredDate) ?? person.deathYear ?? null
-      : null;
-  const derivedAge =
-    manualAge ??
-    calcAge ??
-    (birthYear !== null && deathYear !== null && deathYear >= birthYear
-      ? deathYear - birthYear
-      : null);
+  const hasBirth = Boolean(birthFormatted || birthPlace);
+  const hasDeath = Boolean(deathFormatted || deathPlace);
+  const hasBurial = Boolean(burialDate || burialPlace);
+  const missingVitals = !person.isLiving
+    ? resolveMissingVitalClauses(hasBirth, hasDeath, hasBurial)
+    : null;
+
+  const birthDateEnabled = profileItems.some(
+    (i) => i.key === 'birth_date' && i.enabled,
+  );
+  const deathDateEnabled = profileItems.some(
+    (i) => i.key === 'death_date' && i.enabled,
+  );
+  const burialEnabled = profileItems.some(
+    (i) => i.key === 'burial_place' && i.enabled,
+  );
 
   // 按段落语义分句：同一语段内以逗号连接，跨段或配偶/子女独立成句
   type SegmentGroup = 'header' | 'birth' | 'life' | 'death' | 'spouses' | 'children';
@@ -879,8 +1028,7 @@ function generateTemplateBiography(
   let currentGroup: SegmentGroup | null = null;
   let currentClauses: string[] = [];
   let substantiveCount = 0;
-  let hasBirthOutput = false;
-  let hasDeathOrBurialOutput = false;
+  let combinedMissingInserted = false;
 
   const flushCurrent = () => {
     if (currentClauses.length > 0) {
@@ -929,20 +1077,27 @@ function generateTemplateBiography(
         }
         break;
       case 'rank':
-        if (rankText) {
+        if (rankText && !rankFirstInHeader) {
           pushClause('header', rankText, false);
         }
         break;
       case 'birth_date':
-        if (birthDate) {
-          pushClause('birth', formatBirthPhrase(birthDate, fmt?.birthDateFormat));
-          hasBirthOutput = true;
+        if (birthFormatted) {
+          pushClause('birth', formatBirthPhrase(birthFormatted, fmt?.birthDateFormat));
+        } else if (missingVitals?.birthMissing) {
+          pushClause('birth', missingVitals.birthMissing);
+        } else if (
+          missingVitals?.combinedMissing &&
+          !hasBirth &&
+          !combinedMissingInserted
+        ) {
+          pushClause('death', missingVitals.combinedMissing);
+          combinedMissingInserted = true;
         }
         break;
       case 'birth_place':
         if (birthPlace) {
           pushClause('birth', applyBiographyPrefix(birthPlace, item.prefix));
-          hasBirthOutput = true;
         }
         break;
       case 'education':
@@ -967,20 +1122,28 @@ function generateTemplateBiography(
         break;
       case 'death_date':
         if (!person.isLiving) {
-          if (deathDate) {
-            pushClause('death', formatDeathPhrase(deathDate, fmt?.deathDateFormat));
-            hasDeathOrBurialOutput = true;
+          if (deathFormatted) {
+            pushClause('death', formatDeathPhrase(deathFormatted, fmt?.deathDateFormat));
+          } else if (missingVitals?.deathMissing) {
+            pushClause('death', missingVitals.deathMissing);
+          } else if (
+            missingVitals?.combinedMissing &&
+            !combinedMissingInserted
+          ) {
+            pushClause('death', missingVitals.combinedMissing);
+            combinedMissingInserted = true;
           }
           if (deathPlace) {
-            pushClause('death', deathDate ? `卒地${deathPlace}` : `卒于${deathPlace}`);
-            hasDeathOrBurialOutput = true;
+            pushClause(
+              'death',
+              deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`,
+            );
           }
         }
         break;
       case 'age':
-        if (!person.isLiving && derivedAge !== null && derivedAge !== undefined) {
+        if (!person.isLiving && derivedAge !== null) {
           pushClause('death', `享年${derivedAge}岁`);
-          hasDeathOrBurialOutput = true;
         }
         break;
       case 'posthumous':
@@ -989,15 +1152,18 @@ function generateTemplateBiography(
         }
         break;
       case 'burial_place':
-        if (!person.isLiving && (burialDate || burialPlace)) {
-          pushClause(
-            'death',
-            applyBiographyPrefix(
-              [burialDate, burialPlace].filter(Boolean).join(''),
-              item.prefix,
-            ),
-          );
-          hasDeathOrBurialOutput = true;
+        if (!person.isLiving) {
+          if (burialDate || burialPlace) {
+            pushClause(
+              'death',
+              applyBiographyPrefix(
+                [burialDate, burialPlace].filter(Boolean).join(''),
+                item.prefix,
+              ),
+            );
+          } else if (missingVitals?.burialMissing) {
+            pushClause('death', missingVitals.burialMissing);
+          }
         }
         break;
       case 'spouses':
@@ -1039,12 +1205,15 @@ function generateTemplateBiography(
 
   flushCurrent();
 
-  // 已故人物缺生卒葬记录时的传统缺省词
-  if (!person.isLiving && !hasDeathOrBurialOutput) {
-    const fallback = !hasBirthOutput ? '生卒葬不详' : '卒葬不详';
-    // 插入到配偶/子女之前，紧随标头或出生之后
-    const insertAt = Math.min(sentences.length, headBase ? (hasBirthOutput ? 2 : 1) : 0);
-    sentences.splice(insertAt, 0, fallback);
+  // 若模板关闭了生卒字段但仍需要兜底（仅当至少启用生/卒/葬之一时已由上方循环处理）
+  if (
+    !person.isLiving &&
+    missingVitals?.combinedMissing &&
+    !combinedMissingInserted &&
+    (birthDateEnabled || deathDateEnabled || burialEnabled)
+  ) {
+    const insertAt = Math.min(sentences.length, headBase ? (hasBirth ? 2 : 1) : 0);
+    sentences.splice(insertAt, 0, missingVitals.combinedMissing);
     substantiveCount += 1;
   }
 
@@ -1065,9 +1234,11 @@ function generateTemplateBiography(
 }
 
 /**
- * 根据谱系规范（ADR-0080）自动生成人物七段式传记纯文本。
- * - 内置脱敏：不输出手机号/身份证号/邮箱/详细门牌，剥离时辰；在世未成年人（<18岁）仅输出身份头+出生年份。
- * - 缺项自动省略，严禁空括号，严禁自动推断“无嗣”。
+ * 根据修谱最佳实践规范（ADR-0120）自动生成人物行传纯文本：
+ * - 固定要素主序：父 → 名 → 字/号 → 生 → 卒（含享年、谥号） → 葬 → 配 → 子女 → 特殊情形。
+ * - 三段纪年 + 时间前置（生/殁） + 已故人物缺级照直标「失考」。
+ * - 内置脱敏：不输出手机号/身份证号/邮箱/详细门牌；在世未成年人（<18岁）仅输出身份头+出生年份且不标失考。
+ * - 严禁空括号，严禁自动推断「无嗣」。
  */
 export function generatePersonBiography(
   person: PersonDto,
@@ -1097,7 +1268,11 @@ export function generatePersonBiography(
     ? person.surname?.trim() || ''
     : person.surname?.trim() || clanSurname;
 
-  // ① 身份头
+  const fmt = options?.format;
+  const fieldSet = fmt?.fields ? new Set<BookBiographyField>(fmt.fields) : null;
+  const hasField = (f: BookBiographyField) => !fieldSet || fieldSet.has(f);
+
+  // ① 身份头：父（排行） → 名 → 字 / 号（含常用名/别名）
   const generation = getPersonGeneration(person.id, graphIndex);
   const genLabel = generation >= 1 ? `第${toChineseNumber(generation)}世` : '';
   const nameLabel = isSpouse
@@ -1105,64 +1280,27 @@ export function generatePersonBiography(
     : formatGivenName(getPersonGivenName(person), effectiveSurname) ||
       person.displayName.trim() ||
       '未命名';
-  const headBase = [genLabel, nameLabel].filter(Boolean).join(' ');
-
-  const fmt = options?.format;
-  const fieldSet = fmt?.fields ? new Set<BookBiographyField>(fmt.fields) : null;
-  const hasField = (f: BookBiographyField) => !fieldSet || fieldSet.has(f);
-
-  const headerParts: string[] = [headBase];
-  const aliasParts = hasField('aliases') ? formatHeaderAliases(person) : [];
-  if (aliasParts.length > 0) {
-    headerParts.push(...aliasParts);
-  }
-
-  const parentEdges = getParents(graphIndex, person.id);
-  const fatherEdge =
-    parentEdges.find(
-      (edge) =>
-        edge.roleLabel?.includes('父') ||
-        personById.get(edge.parentId)?.sex === 'male',
-    ) ?? parentEdges[0];
-  const father = fatherEdge ? personById.get(fatherEdge.parentId) ?? null : null;
-  const fatherName = father
-    ? formatGivenName(getPersonGivenName(father), effectiveSurname)
+  const rankText = hasField('rank')
+    ? buildRankText(
+        person,
+        isSpouse,
+        effectiveSurname,
+        generation,
+        graphIndex,
+        personById,
+        topology,
+      )
     : '';
-  const resolvedRank = topology.getRankLabel(person.id);
+  const headBase = [genLabel, rankText, nameLabel].filter(Boolean).join(' ');
 
-  if (!hasField('rank')) {
-    // 排行称谓已关闭
-  } else if (person.relationTitle?.trim()) {
-    headerParts.push(person.relationTitle.trim());
-  } else if (fatherName && !isSpouse) {
-    if (fatherEdge?.kind === 'ritual_heir') {
-      headerParts.push(`出嗣${fatherName}`);
-    } else if (fatherEdge?.kind === 'adoptive_parent') {
-      headerParts.push(`养于${fatherName}`);
-    } else {
-      const relationLabel = fatherEdge?.roleLabel?.trim();
-      const customRelation =
-        relationLabel && relationLabel !== '生子' && relationLabel !== '生女'
-          ? relationLabel
-          : '';
-      const displayRank =
-        customRelation ||
-        resolvedRank ||
-        (person.sex === 'female' ? '女' : '子');
-      const cleanRank = displayRank.replace(/^之/, '');
-      headerParts.push(`${fatherName}${cleanRank}`);
-    }
-  } else if (
-    !isSpouse &&
-    generation <= Math.max(1, graphIndex.startGeneration || 1) &&
-    parentEdges.length === 0
-  ) {
-    headerParts.push('开基始祖');
-  }
+  const { headerAliases, posthumousAliases } = hasField('aliases')
+    ? formatHeaderAliases(person)
+    : { headerAliases: [], posthumousAliases: [] };
 
+  const headerParts: string[] = [headBase, ...headerAliases];
   const headerSentence = headerParts.filter(Boolean).join('，');
 
-  // 未成年人（在世且 < 18 岁）脱敏保护：仅保留身份头 + 出生年份
+  // 未成年人（在世且 < 18 岁）脱敏保护：仅保留身份头 + 出生年份，绝不输出「失考」
   const birthEv = getPersonVitalEvent(person, 'birth');
   const birthYear =
     extractGregorianYear(birthEv?.structuredDate) ?? person.birthYear ?? null;
@@ -1173,89 +1311,115 @@ export function generatePersonBiography(
     referenceYear - birthYear >= 0 &&
     referenceYear - birthYear < 18
   ) {
-    return `${headerSentence}，生于${birthYear}年。`;
+    const minorBirth = formatBiographyVitalDate(undefined, birthYear, 'birth', {
+      isLiving: true,
+    });
+    const birthPhrase = minorBirth
+      ? formatBirthPhrase(minorBirth, fmt?.birthDateFormat)
+      : `${birthYear}年生`;
+    return `${headerSentence}，${birthPhrase}。`;
   }
 
   const sentences: string[] = [];
   if (headerSentence) sentences.push(headerSentence);
 
-  // ② 出生
-  const birthDate = hasField('birth_date')
-    ? formatBioDate(birthEv, person.birthYear)
-    : '';
+  // ② 生
+  const birthFormatted = hasField('birth_date')
+    ? formatBiographyVitalDate(birthEv, person.birthYear, 'birth', {
+        isLiving: Boolean(person.isLiving),
+      })
+    : null;
   const birthPlace = hasField('birth_place')
-    ? getPersonPlaceDisplay(person, 'birth').trim()
+    ? formatEventRegionAndPosition(birthEv, getPersonPlaceDisplay(person, 'birth'))
     : '';
   const birthParts: string[] = [];
-  if (birthDate) birthParts.push(formatBirthPhrase(birthDate, fmt?.birthDateFormat));
+  if (birthFormatted) {
+    birthParts.push(formatBirthPhrase(birthFormatted, fmt?.birthDateFormat));
+  }
   if (birthPlace) birthParts.push(`出生地${birthPlace}`);
-  if (birthParts.length > 0) {
-    sentences.push(birthParts.join('，'));
-  }
 
-  // ③ 生平履历（80字整条打包）
-  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
-  const lifeSentence = hasField('life_facts')
-    ? buildLifeFactsSentence(person, lifeBudget)
-    : '';
-  if (lifeSentence) {
-    sentences.push(lifeSentence);
-  }
-
-  // ④ 卒年与安葬
+  // ③ 卒与葬（已故人员按 ADR-0120 失考矩阵直标，无手填享年字段）
+  const deathEv = !person.isLiving ? getPersonVitalEvent(person, 'death') : undefined;
+  const burialEv = !person.isLiving ? getPersonVitalEvent(person, 'burial') : undefined;
+  const deathFormatted =
+    !person.isLiving && hasField('death_date')
+      ? formatBiographyVitalDate(deathEv, person.deathYear, 'death', {
+          isLiving: false,
+        })
+      : null;
+  const deathPlace =
+    !person.isLiving && hasField('death_date')
+      ? formatEventRegionAndPosition(deathEv, getPersonPlaceDisplay(person, 'death'))
+      : '';
+  const burialDate = !person.isLiving ? formatBioDate(burialEv, null) : '';
   const burialPlace = !person.isLiving
-    ? getPersonPlaceDisplay(person, 'burial').trim()
+    ? formatBurialLocation(burialEv, getPersonPlaceDisplay(person, 'burial'))
     : '';
-  if (!person.isLiving) {
-    const deathEv = getPersonVitalEvent(person, 'death');
-    const burialEv = getPersonVitalEvent(person, 'burial');
-    const deathDate = formatBioDate(deathEv, person.deathYear);
-    const deathPlace = getPersonPlaceDisplay(person, 'death').trim();
-    const burialDate = formatBioDate(burialEv, null);
 
+  if (person.isLiving) {
+    if (birthParts.length > 0) {
+      sentences.push(birthParts.join('，'));
+    }
+  } else {
     const hasBirthInfo = birthParts.length > 0;
-    const hasDeathOrBurial = Boolean(
-      deathDate || deathPlace || burialDate || burialPlace,
+    const hasDeathInfo = Boolean(deathFormatted || deathPlace);
+    const hasBurialInfo = Boolean(
+      hasField('burial_place') && (burialDate || burialPlace),
+    );
+    const missing = resolveMissingVitalClauses(
+      hasBirthInfo,
+      hasDeathInfo,
+      hasBurialInfo,
     );
 
-    if (!hasBirthInfo && !hasDeathOrBurial) {
-      sentences.push('生卒葬不详');
-    } else if (!hasDeathOrBurial) {
-      sentences.push('卒葬不详');
+    if (hasBirthInfo) {
+      sentences.push(birthParts.join('，'));
+    } else if (missing.birthMissing) {
+      sentences.push(missing.birthMissing);
+    }
+
+    const deathParts: string[] = [];
+    if (missing.combinedMissing) {
+      deathParts.push(missing.combinedMissing);
     } else {
-      const deathParts: string[] = [];
-      if (deathDate && hasField('death_date')) {
-        deathParts.push(formatDeathPhrase(deathDate, fmt?.deathDateFormat));
+      if (deathFormatted) {
+        deathParts.push(formatDeathPhrase(deathFormatted, fmt?.deathDateFormat));
+      } else if (missing.deathMissing) {
+        deathParts.push(missing.deathMissing);
       }
-      if (deathPlace && hasField('death_date')) {
-        deathParts.push(deathDate ? `卒地${deathPlace}` : `卒于${deathPlace}`);
+      if (deathPlace) {
+        deathParts.push(
+          deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`,
+        );
       }
+    }
 
-      const manualAge = getPersonDeathManualAge(person);
-      const calcAge = calculateAgeDisplay(person);
-      const deathYear =
-        extractGregorianYear(deathEv?.structuredDate) ?? person.deathYear ?? null;
-      const derivedAge =
-        manualAge ??
-        calcAge ??
-        (birthYear !== null && deathYear !== null && deathYear >= birthYear
-          ? deathYear - birthYear
-          : null);
-      if (hasField('age') && derivedAge !== null && derivedAge !== undefined) {
-        deathParts.push(`享年${derivedAge}岁`);
-      }
+    const derivedAge = computeUnifiedAge(
+      birthEv,
+      deathEv,
+      person.birthYear,
+      person.deathYear,
+      fmt?.ageConvention ?? 'virtual',
+    );
+    if (hasField('age') && derivedAge !== null) {
+      deathParts.push(`享年${derivedAge}岁`);
+    }
+    if (posthumousAliases.length > 0) {
+      deathParts.push(...posthumousAliases);
+    }
 
-      if (hasField('burial_place') && (burialDate || burialPlace)) {
-        deathParts.push(`葬${[burialDate, burialPlace].filter(Boolean).join('')}`);
-      }
+    if (hasBurialInfo) {
+      deathParts.push(`葬${[burialDate, burialPlace].filter(Boolean).join('')}`);
+    } else if (missing.burialMissing) {
+      deathParts.push(missing.burialMissing);
+    }
 
-      if (deathParts.length > 0) {
-        sentences.push(deathParts.join('，'));
-      }
+    if (deathParts.length > 0) {
+      sentences.push(deathParts.join('，'));
     }
   }
 
-  // ⑤ 配偶（硬句号分句）
+  // ④ 配偶（成套称谓：配/继配/三配…；适/再适/三适…）
   if (!isSpouse && hasField('spouses')) {
     const spouses = topology.getSpouses(person.id);
     const spouseSentences = buildSpouseSentences(
@@ -1263,51 +1427,31 @@ export function generatePersonBiography(
       spouses,
       topology,
       burialPlace,
+      fmt,
     );
     sentences.push(...spouseSentences);
   }
 
-  // ⑥ 子嗣（永不自动推断“无嗣”）
-  const children = hasField('children') ? topology.getChildren(person.id) : [];
-  const sons = children.filter((c) => c.sex !== 'female');
-  const daughters = children.filter((c) => c.sex === 'female');
-  const childSep =
-    fmt?.childrenPunctuation === 'space'
-      ? ' '
-      : fmt?.childrenPunctuation === 'none'
-        ? ''
-        : '、';
-  const childSegments: string[] = [];
-  if (sons.length > 0) {
-    const sonNames = sons
-      .map((s) => formatGivenName(getPersonGivenName(s), effectiveSurname))
-      .filter(Boolean);
-    if (sonNames.length > 0) {
-      childSegments.push(
-        `生${toChineseNumber(sons.length)}子${fmt?.childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
-      );
-    }
-  }
-  if (daughters.length > 0) {
-    const daughterNames = daughters
-      .map((d) => formatGivenName(getPersonGivenName(d), effectiveSurname))
-      .filter(Boolean);
-    if (daughterNames.length > 0) {
-      const prefix = childSegments.length > 0 ? '' : '生';
-      childSegments.push(
-        `${prefix}${toChineseNumber(daughters.length)}女${fmt?.childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
-      );
-    }
-  }
-  if (childSegments.length > 0) {
-    sentences.push(
-      joinWithPunctuationStyle(
-        childSegments,
-        fmt?.childrenPunctuation,
-        '；',
-        '',
-      ),
+  // ⑤ 子女（永不自动推断「无嗣」）
+  if (!isSpouse && hasField('children')) {
+    const childSentence = buildChildrenSentence(
+      person,
+      effectiveSurname,
+      topology,
+      fmt?.childrenPunctuation,
     );
+    if (childSentence) {
+      sentences.push(childSentence);
+    }
+  }
+
+  // ⑥ 特殊情形（学历、任职、居地、迁徙、出嗣/过继等事迹，置于子女之后）
+  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
+  const lifeSentence = hasField('life_facts')
+    ? buildLifeFactsSentence(person, lifeBudget)
+    : '';
+  if (lifeSentence) {
+    sentences.push(lifeSentence);
   }
 
   // 无传记内容成员策略（仅当仅剩身份头、无其他实质内容时生效）

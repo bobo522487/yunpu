@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildHorizontalDiaoxianWindows,
+  computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianLayout,
 } from './diaoxianLayout';
@@ -136,7 +137,6 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
   });
 });
 
-import { computeHorizontalDiaoxianConnectors } from './diaoxianLayout';
 
 describe('computeHorizontalDiaoxianConnectors', () => {
   it('emits orthogonal parent-child and top-continuation red line segments', () => {

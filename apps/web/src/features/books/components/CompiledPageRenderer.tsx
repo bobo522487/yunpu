@@ -703,7 +703,7 @@ const CompiledPageBody: React.FC<{
         );
         return Math.max(
           colIdx * COL_UNIT + 5.5,
-          colCenterX - approxNameUnits / 2 - 3.6,
+          colCenterX - approxNameUnits / 2 - 5.4,
         );
       };
 

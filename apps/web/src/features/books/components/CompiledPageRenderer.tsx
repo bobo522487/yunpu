@@ -10,6 +10,10 @@ import {
   type ResolvedBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
 import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from '../domain/bookSpouseFormat';
+import {
   formatCompactPageNo,
   getBookFontStack,
   normalizeBookArticleHtml,
@@ -676,7 +680,7 @@ const CompiledPageBody: React.FC<{
 
       // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
       const COL_UNIT = 52;
-      const ROW_PX = 42;
+      const ROW_PX = resolved.showTreeSpouse ? 52 : 42;
       const DOT_R = 2.6;
       const DOT_CX_IN_COL = 6.5;
       const DOT_CY_IN_ROW = 9;
@@ -879,6 +883,18 @@ const CompiledPageBody: React.FC<{
                         >
                           {p.name}
                         </div>
+                        {resolved.showTreeSpouse &&
+                          (() => {
+                            const spouseCaption = formatDiaoxianSpouseCaption(
+                              p.spousesText,
+                              6,
+                            );
+                            return spouseCaption ? (
+                              <div className="text-[9px] leading-[11px] text-[#5c544d] truncate">
+                                {spouseCaption}
+                              </div>
+                            ) : null;
+                          })()}
                         {p.shixiPageRef && (
                           <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (
@@ -936,7 +952,7 @@ const CompiledPageBody: React.FC<{
     }
 
     const vLayout = computeVerticalDiaoxianLayout(rawPersons);
-    const TIER_H = 68;
+    const TIER_H = resolved.showTreeSpouse ? 82 : 68;
     const SVG_W = 1000;
     const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
@@ -961,7 +977,7 @@ const CompiledPageBody: React.FC<{
                 if (!pNode || !cNode) return null;
                 const px = pNode.centerRatio * SVG_W * 0.88;
                 const cx = cNode.centerRatio * SVG_W * 0.88;
-                const py = pNode.tierIdx * TIER_H + 38;
+                const py = pNode.tierIdx * TIER_H + (resolved.showTreeSpouse ? 50 : 38);
                 const cy = cNode.tierIdx * TIER_H + 10;
                 const midY = (py + cy) / 2;
                 return (
@@ -991,7 +1007,19 @@ const CompiledPageBody: React.FC<{
                         className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2.5 py-1 text-[13px] font-bold text-center whitespace-nowrap rounded-[2px]"
                         style={{ left: `${n.centerRatio * 88}%` }}
                       >
-                        {n.person.name}
+                        <div>{n.person.name}</div>
+                        {resolved.showTreeSpouse &&
+                          (() => {
+                            const spouseCaption = formatDiaoxianSpouseCaption(
+                              n.person.spousesText,
+                              6,
+                            );
+                            return spouseCaption ? (
+                              <div className="text-[10px] font-normal text-[#5c544d] leading-tight mt-0.5">
+                                {spouseCaption}
+                              </div>
+                            ) : null;
+                          })()}
                       </div>
                     ))}
                 </div>
@@ -1056,11 +1084,15 @@ const CompiledPageBody: React.FC<{
                     )}
                     {resolved.showBiography && entry.summaryText ? (
                       <div>{entry.summaryText}</div>
-                    ) : entry.spousesText ? (
-                      <div>
-                        妣 <strong className="font-bold">{entry.spousesText}</strong>
-                      </div>
-                    ) : null}
+                    ) : (() => {
+                      const spouseFallback = formatSpouseFallbackLine(entry);
+                      return spouseFallback ? (
+                        <div>
+                          {spouseFallback.prefix}{' '}
+                          <strong className="font-bold">{spouseFallback.names}</strong>
+                        </div>
+                      ) : null;
+                    })()}
                     {entry.childrenRefs && entry.childrenRefs.length > 0 && (
                       <div className="flex flex-wrap items-baseline gap-x-2">
                         <span>子{cnCount(entry.childrenRefs.length)}</span>
@@ -1119,11 +1151,23 @@ const CompiledPageBody: React.FC<{
                   <div className="font-bold text-[14px]">
                     {e.bracketGenerationLabel} {e.name} {e.fatherText}
                   </div>
-                  {resolved.showBiography && e.summaryText && (
+                  {resolved.showBiography && e.summaryText ? (
                     <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
                       {e.summaryText}
                     </div>
-                  )}
+                  ) : (() => {
+                    const spouseFallback = rawEntry
+                      ? formatSpouseFallbackLine(rawEntry)
+                      : null;
+                    return spouseFallback ? (
+                      <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
+                        {spouseFallback.prefix}{' '}
+                        <strong className="font-semibold">
+                          {spouseFallback.names}
+                        </strong>
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
               </div>
             );

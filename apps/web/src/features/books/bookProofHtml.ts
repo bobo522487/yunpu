@@ -1,5 +1,9 @@
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from './domain/bookSpouseFormat';
+import {
   type CoreFrontMatterPayload,
   normalizeCompiledPage,
 } from '@yunpu/genealogy-core';
@@ -425,23 +429,32 @@ export function generateProofHtmlDocument(
           </table>`;
       } else if (vm.type === 'lineage_tree') {
         const items = vm.treePersons
-          .map(
-            (tp) =>
-              `<div style="margin-left:${tp.indentLevel * PROOF_TREE_INDENT_STEP_PX}px; padding:4px 0; font-size:13px;">
-                <span style="color:#8c2d25;">${escapeProofHtml(tp.generationLabel)}</span> <strong>${escapeProofHtml(tp.name)}</strong> ${tp.rank ? `(${escapeProofHtml(tp.rank)})` : ''}
-              </div>`,
-          )
+          .map((tp, idx) => {
+            const spouseCaption = layout.showTreeSpouse
+              ? formatDiaoxianSpouseCaption(p.treePersons?.[idx]?.spousesText, 12)
+              : undefined;
+            return `<div style="margin-left:${tp.indentLevel * PROOF_TREE_INDENT_STEP_PX}px; padding:4px 0; font-size:13px;">
+                <span style="color:#8c2d25;">${escapeProofHtml(tp.generationLabel)}</span> <strong>${escapeProofHtml(tp.name)}</strong> ${tp.rank ? `(${escapeProofHtml(tp.rank)})` : ''} ${spouseCaption ? `<span style="color:#5c544d; font-size:12px;">${escapeProofHtml(spouseCaption)}</span>` : ''}
+              </div>`;
+          })
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${escapeProofHtml(p.title || '吊线图')}</h2><div>${items}</div>`;
       } else if (vm.type === 'lineage_table') {
+        const showBio = layout.showBiography ?? true;
         const items = vm.lineageEntries
-          .map(
-            (e) =>
-              `<div style="padding:10px 0; border-bottom:1px dashed #d6cfc4;">
+          .map((e, idx) => {
+            const rawEntry = p.lineageEntries?.[idx];
+            const detailText =
+              showBio && e.summaryText
+                ? e.summaryText
+                : rawEntry
+                  ? (formatSpouseFallbackLine(rawEntry)?.text ?? '')
+                  : '';
+            return `<div style="padding:10px 0; border-bottom:1px dashed #d6cfc4;">
                 <div style="font-weight:bold; font-size:15px;">${escapeProofHtml(e.bracketGenerationLabel)} ${escapeProofHtml(e.name)} ${escapeProofHtml(e.fatherText)}</div>
-                <div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${escapeProofHtml(e.summaryText)}</div>
-              </div>`,
-          )
+                ${detailText ? `<div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${escapeProofHtml(detailText)}</div>` : ''}
+              </div>`;
+          })
           .join('');
         body = `<h2 style="font-size:18px; margin-bottom:12px;">${escapeProofHtml(p.title || '谱系表')}</h2>${items}`;
       }

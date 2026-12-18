@@ -1571,6 +1571,7 @@ export const BookLayoutConfigSchema = z.object({
     .optional(),
   lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
+  showTreeSpouse: z.boolean().optional(),
   showBiography: z.boolean().optional(),
   biographyFields: z.array(z.enum(BOOK_BIOGRAPHY_FIELDS)).optional(),
   biographyPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),

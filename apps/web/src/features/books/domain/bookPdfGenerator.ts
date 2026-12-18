@@ -19,6 +19,10 @@ import {
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from './bookSpouseFormat';
+import {
   articleBlocksToHtml,
   createCanvasTextMeasurer,
   formatCompactPageNo,
@@ -2291,6 +2295,21 @@ function drawLineageTreePage(
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
+      if (opts.showTreeSpouse) {
+        const spouseCaption = formatDiaoxianSpouseCaption(p.spousesText, 6);
+        if (spouseCaption) {
+          const spouseFont = Math.max(
+            ptToPx(6.8, pxPerMm),
+            Math.round(pos.fittedFont * 0.62),
+          );
+          ctx.fillStyle = '#5c544d';
+          ctx.font = `400 ${spouseFont}px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(spouseCaption, pos.colCenterX, subY);
+          subY += Math.round(spouseFont * 1.25);
+        }
+      }
       if (p.shixiPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
@@ -2410,17 +2429,36 @@ function drawLineageTreePage(
       ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm),
       Math.min(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm), Math.round(pos.w * 0.42)),
     );
+    const spouseCaption = opts.showTreeSpouse
+      ? formatDiaoxianSpouseCaption(p.spousesText, 5)
+      : undefined;
     ctx.fillStyle = ink;
     ctx.font = `700 ${nameFont}px ${font}`;
     ctx.textAlign = 'center';
     drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
-      pos.x,
+      spouseCaption ? pos.x + Math.round(nameFont * 0.42) : pos.x,
       pos.y + nameFont + 6,
       nameFont * 1.15,
       pos.y + pos.h - 4,
     );
+    if (spouseCaption) {
+      const spouseFont = Math.max(
+        ptToPx(6.5, pxPerMm),
+        Math.round(nameFont * 0.62),
+      );
+      ctx.fillStyle = '#5c544d';
+      ctx.font = `400 ${spouseFont}px ${font}`;
+      drawVerticalColumn(
+        ctx,
+        spouseCaption,
+        pos.x - Math.round(nameFont * 0.48),
+        pos.y + spouseFont + 6,
+        spouseFont * 1.12,
+        pos.y + pos.h - 4,
+      );
+    }
   }
 }
 
@@ -2530,14 +2568,18 @@ function drawLineageTablePage(
             ctx.fillText(line, indentX, y);
             y += Math.round(bodyFont * 1.5);
           }
-        } else if (entry.spousesText) {
-          ctx.fillStyle = '#2c2724';
-          ctx.font = `400 ${bodyFont}px ${font}`;
-          ctx.fillText(`妣 `, indentX, y);
-          const prefixW = ctx.measureText('妣 ').width;
-          ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
-          ctx.fillText(entry.spousesText, indentX + prefixW, y);
-          y += Math.round(bodyFont * 1.48);
+        } else {
+          const spouseFallback = formatSpouseFallbackLine(entry);
+          if (spouseFallback) {
+            ctx.fillStyle = '#2c2724';
+            ctx.font = `400 ${bodyFont}px ${font}`;
+            const prefixText = `${spouseFallback.prefix} `;
+            ctx.fillText(prefixText, indentX, y);
+            const prefixW = ctx.measureText(prefixText).width;
+            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+            ctx.fillText(spouseFallback.names, indentX + prefixW, y);
+            y += Math.round(bodyFont * 1.48);
+          }
         }
 
         // Children cross-reference line (e.g. 子一 法清 P6 / 子六 荣祥 P7 德祥 P7 ...)
@@ -2665,16 +2707,20 @@ function drawLineageTablePage(
       );
       cursorRightX -= nameFont + colGap + 6;
 
-      if (opts.showBiography) {
-        const bioParts = [
-          entry.summaryText || '',
-          entry.childrenNames.length > 0
-            ? `嗣：${entry.childrenNames.join('、')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        if (bioParts) {
+      const spouseFallback = formatSpouseFallbackLine(entry);
+      const bioPrimary =
+        opts.showBiography && entry.summaryText
+          ? entry.summaryText
+          : spouseFallback?.text || '';
+      const bioParts = [
+        bioPrimary,
+        opts.showBiography && entry.childrenNames.length > 0
+          ? `嗣：${entry.childrenNames.join('、')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (bioParts) {
           ctx.fillStyle = muted;
           ctx.font = `400 ${bioFont}px ${font}`;
           const colsUsed = drawVerticalTextBlock(
@@ -2692,8 +2738,7 @@ function drawLineageTablePage(
             true,
             Math.max(2, Math.floor(textAreaW / (bioFont + colGap) / Math.max(1, tierEntries.length))),
           );
-          cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
-        }
+        cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
       }
     }
   }

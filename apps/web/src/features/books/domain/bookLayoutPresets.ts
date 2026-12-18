@@ -57,6 +57,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableColumns: 4,
       lineageTreeStyle: 'vertical',
       lineageTreeGenerations: 5,
+      showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
       biographyPunctuation: 'punctuation',
@@ -92,6 +93,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableColumns: 4,
       lineageTreeStyle: 'vertical',
       lineageTreeGenerations: 5,
+      showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
       biographyPunctuation: 'punctuation',
@@ -128,6 +130,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableColumns: 4,
       lineageTreeStyle: 'horizontal',
       lineageTreeGenerations: 9,
+      showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
       biographyPunctuation: 'punctuation',
@@ -149,6 +152,7 @@ export interface ResolvedBookLayoutOptions {
   indexTableColumns: BookIndexColumnCount;
   lineageTreeStyle: BookWritingDirection;
   lineageTreeGenerations: number;
+  showTreeSpouse: boolean;
   showBiography: boolean;
   biographyFields: BookBiographyField[];
   biographyPunctuation: BookPunctuationStyle;
@@ -198,6 +202,7 @@ export function resolveBookLayoutOptions(
     lineageTreeStyle:
       layout.lineageTreeStyle ?? (isModern ? 'horizontal' : 'vertical'),
     lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 9 : 5),
+    showTreeSpouse: layout.showTreeSpouse ?? false,
     showBiography: layout.showBiography ?? true,
     biographyFields:
       layout.biographyFields !== undefined

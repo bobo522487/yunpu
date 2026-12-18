@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FormSelect } from '@/components/ui/form-select';
 import type { Editor } from '@tiptap/react';
 import {
+  DEFAULT_ARTICLE_FONT_SIZE,
+  DEFAULT_ARTICLE_HEADING_SIZES,
   FONT_FAMILIES,
   FONT_SIZES,
   TEXT_COLORS,
@@ -132,8 +134,16 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
   const currentFontFamily =
     (editor?.getAttributes('textStyle')?.fontFamily as string) || '';
+  const fallbackFontSize =
+    currentHeadingValue === 'h1'
+      ? DEFAULT_ARTICLE_HEADING_SIZES.h1
+      : currentHeadingValue === 'h2'
+        ? DEFAULT_ARTICLE_HEADING_SIZES.h2
+        : currentHeadingValue === 'h3'
+          ? DEFAULT_ARTICLE_HEADING_SIZES.h3
+          : DEFAULT_ARTICLE_FONT_SIZE;
   const currentFontSize =
-    (editor?.getAttributes('textStyle')?.fontSize as string) || '16px';
+    (editor?.getAttributes('textStyle')?.fontSize as string) || fallbackFontSize;
   const currentColor =
     (editor?.getAttributes('textStyle')?.color as string) || '';
   const isInTable = Boolean(editor?.isActive('table'));

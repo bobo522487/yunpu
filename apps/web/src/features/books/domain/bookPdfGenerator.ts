@@ -58,12 +58,57 @@ function ptToPx(pt: number, pxPerMm: number): number {
   return Math.round(((pt * 25.4) / 72) * pxPerMm);
 }
 
+export const PDF_HEADING_FONT_STACK =
+  '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Heiti SC", "SimHei", sans-serif';
+
+/**
+ * Physical typography scale in typographic points (pt) for PDF book generation (ADR-0111).
+ * Titles, section/volume headings, inline H1–H3, and generation badges default to Heiti;
+ * body prose, TOC items, index rows, and member names use the book's body font (default Songti).
+ */
+export const PDF_TYPOGRAPHY_PT = {
+  article: {
+    pageTitle: 18,
+    h1: 16,
+    h2: 14,
+    h3: 12.5,
+    bodyCompact: 10.5,
+    bodyStandard: 12,
+    bodyLoose: 13,
+    author: 10.5,
+  },
+  toc: {
+    title: 18,
+    volume: 12.5,
+    item: 11,
+  },
+  index: {
+    title: 18,
+    cell: 10.5,
+    cellMin: 9,
+  },
+  diaoxian: {
+    title: 18,
+    genBadge: 11,
+    nodeName: 12,
+    nodeNameMin: 9.5,
+  },
+  shixi: {
+    modernGenHeader: 13,
+    modernName: 12,
+    modernBody: 10.5,
+    classicalName: 12.5,
+    classicalBio: 10.5,
+    classicalBioMin: 9,
+  },
+} as const;
+
 function getCanvasFontFamily(fontFamily: BookLayoutConfig['fontFamily']): string {
   if (fontFamily === 'kai') {
     return '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif';
   }
   if (fontFamily === 'hei') {
-    return '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif';
+    return PDF_HEADING_FONT_STACK;
   }
   return '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 }
@@ -83,21 +128,70 @@ export function toChineseGenerationLabel(gen: number): string {
   return `${gen}世`;
 }
 
-function htmlToParagraphs(html?: string): string[] {
-  if (!html) return [];
-  const withBreaks = html
-    .replace(/<\/(p|div|h1|h2|h3|h4|li|blockquote)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+export interface PdfArticleBlock {
+  kind: 'h1' | 'h2' | 'h3' | 'p';
+  text: string;
+}
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"');
-  return withBreaks
-    .split('\n')
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function stripInlineTags(raw: string): string {
+  return decodeHtmlEntities(
+    raw
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ''),
+  );
+}
+
+/**
+ * Parse article HTML into ordered semantic blocks preserving H1/H2/H3 vs body paragraphs
+ * so editor heading hierarchy renders faithfully in PDF output (ADR-0111).
+ */
+export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
+  if (!html) return [];
+  const blocks: PdfArticleBlock[] = [];
+  const blockRe = /<(h1|h2|h3|p|div|li|blockquote)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  const pushPlain = (fragment: string) => {
+    const cleaned = stripInlineTags(fragment);
+    for (const line of cleaned.split('\n')) {
+      const text = line.replace(/\s+/g, ' ').trim();
+      if (text) blocks.push({ kind: 'p', text });
+    }
+  };
+
+  while ((match = blockRe.exec(html)) !== null) {
+    if (match.index > lastIndex) {
+      pushPlain(html.slice(lastIndex, match.index));
+    }
+    const tag = match[1].toLowerCase();
+    const inner = stripInlineTags(match[2]);
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
+      const text = inner.replace(/\s+/g, ' ').trim();
+      if (text) blocks.push({ kind: tag, text });
+    } else {
+      for (const line of inner.split('\n')) {
+        const text = line.replace(/\s+/g, ' ').trim();
+        if (text) blocks.push({ kind: 'p', text });
+      }
+    }
+    lastIndex = blockRe.lastIndex;
+  }
+
+  if (lastIndex < html.length) {
+    pushPlain(html.slice(lastIndex));
+  }
+  return blocks;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -1425,15 +1519,16 @@ function drawTocPage(
   const ink = '#1c1815';
   const secondary = '#332e2a';
   const muted = '#5c544d';
-  const titleFont = ptToPx(18, pxPerMm);
-  const volFont = ptToPx(12, pxPerMm);
-  const itemFont = ptToPx(11, pxPerMm);
+  const headingFont = PDF_HEADING_FONT_STACK;
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.title, pxPerMm);
+  const volFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.volume, pxPerMm);
+  const itemFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.item, pxPerMm);
 
   if (opts.tocStyle === 'vertical') {
     let colX = box.x + box.w - itemFont * 1.1;
     if (page.title?.trim()) {
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${font}`;
+      ctx.font = `700 ${titleFont}px ${headingFont}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
@@ -1460,7 +1555,7 @@ function drawTocPage(
       const isVol = entry.level === 1;
       const curFont = isVol ? volFont : itemFont;
       ctx.fillStyle = isVol ? ink : secondary;
-      ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
+      ctx.font = `${isVol ? 700 : 400} ${curFont}px ${isVol ? headingFont : font}`;
       const indentY = isVol ? 0 : Math.round(itemFont * 1.6);
       const pageStr = formatPageNumberLabel(entry.pageNo, layout.pageNumberStyle);
       drawVerticalColumn(
@@ -1490,7 +1585,7 @@ function drawTocPage(
   let y = box.y + Math.round(volFont * 1.2);
   if (page.title?.trim()) {
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${font}`;
+    ctx.font = `700 ${titleFont}px ${headingFont}`;
     ctx.textAlign = 'center';
     ctx.fillText(page.title.trim(), box.x + box.w / 2, box.y + titleFont + 8);
     y = box.y + titleFont + Math.round(titleFont * 1.35);
@@ -1511,8 +1606,9 @@ function drawTocPage(
     const isVol = entry.level === 1;
     const curFont = isVol ? volFont : itemFont;
     const indent = isVol ? 0 : indentPx;
+    const entryFontStack = isVol ? headingFont : font;
     ctx.fillStyle = isVol ? ink : secondary;
-    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${entryFontStack}`;
     ctx.textAlign = 'left';
     ctx.fillText(entry.title, box.x + indent, y);
 
@@ -1523,7 +1619,7 @@ function drawTocPage(
     ctx.fillText(pageStr, box.x + box.w, y);
 
     // Dotted leader
-    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${entryFontStack}`;
     const titleW = ctx.measureText(entry.title).width;
     ctx.font = `400 ${itemFont}px ${font}`;
     const pageW = ctx.measureText(pageStr).width;
@@ -1553,14 +1649,24 @@ function drawArticlePage(
 ) {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
-  const paragraphs = htmlToParagraphs(page.contentHtml);
+  const headingFont = PDF_HEADING_FONT_STACK;
+  const blocks = htmlToArticleBlocks(page.contentHtml);
   const ink = '#1c1815';
   const muted = '#5c544d';
   const bodyPt =
-    layout.density === 'compact' ? 10.5 : layout.density === 'loose' ? 13 : 12;
+    layout.density === 'compact'
+      ? PDF_TYPOGRAPHY_PT.article.bodyCompact
+      : layout.density === 'loose'
+        ? PDF_TYPOGRAPHY_PT.article.bodyLoose
+        : PDF_TYPOGRAPHY_PT.article.bodyStandard;
   const bodyFont = ptToPx(bodyPt, pxPerMm);
-  const titleFont = ptToPx(18, pxPerMm);
-  const authorFont = ptToPx(10.5, pxPerMm);
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm);
+  const authorFont = ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm);
+  const headingSizePx = {
+    h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
+    h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
+    h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
+  };
   const pageTitle = (page.title || '').trim();
   const pageAuthor = (page.author || '').trim();
 
@@ -1569,7 +1675,7 @@ function drawArticlePage(
     let rightEdge = box.x + box.w;
     if (pageTitle) {
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${font}`;
+      ctx.font = `700 ${titleFont}px ${headingFont}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
@@ -1594,18 +1700,39 @@ function drawArticlePage(
         rightEdge -= authorFont * 1.65;
       }
     }
-    ctx.fillStyle = ink;
-    ctx.font = `400 ${bodyFont}px ${font}`;
-    const combined = paragraphs.map((p) => `\u3000\u3000${p}`).join('\n');
-    drawVerticalTextBlock(
-      ctx,
-      combined,
-      { x: box.x, y: box.y + 8, w: Math.max(40, rightEdge - box.x), h: box.h - 16 },
-      bodyFont,
-      Math.round(bodyFont * 0.78),
-      1.18,
-      true,
-    );
+    const bodyColGap = Math.round(bodyFont * 0.78);
+    for (const block of blocks) {
+      const availW = rightEdge - box.x;
+      if (availW < bodyFont) break;
+      ctx.fillStyle = ink;
+      if (block.kind !== 'p') {
+        const hFont = headingSizePx[block.kind];
+        const hColGap = Math.round(hFont * 0.65);
+        ctx.font = `700 ${hFont}px ${headingFont}`;
+        const cols = drawVerticalTextBlock(
+          ctx,
+          block.text,
+          { x: box.x, y: box.y + 8, w: availW, h: box.h - 16 },
+          hFont,
+          hColGap,
+          1.2,
+          true,
+        );
+        rightEdge -= cols * (hFont + hColGap) + Math.round(hFont * 0.35);
+      } else {
+        ctx.font = `400 ${bodyFont}px ${font}`;
+        const cols = drawVerticalTextBlock(
+          ctx,
+          `\u3000\u3000${block.text}`,
+          { x: box.x, y: box.y + 8, w: availW, h: box.h - 16 },
+          bodyFont,
+          bodyColGap,
+          1.18,
+          true,
+        );
+        rightEdge -= cols * (bodyFont + bodyColGap);
+      }
+    }
     return;
   }
 
@@ -1613,7 +1740,7 @@ function drawArticlePage(
   let y = box.y + Math.round(pxPerMm * 2);
   if (pageTitle) {
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${font}`;
+    ctx.font = `700 ${titleFont}px ${headingFont}`;
     ctx.textAlign = 'center';
     ctx.fillText(pageTitle, box.x + box.w / 2, y + titleFont);
     y += Math.round(titleFont * (pageAuthor ? 1.55 : 2.15));
@@ -1625,17 +1752,42 @@ function drawArticlePage(
     ctx.fillText(pageAuthor, box.x + box.w / 2, y + authorFont);
     y += Math.round(authorFont * 2.2);
   }
-  ctx.fillStyle = ink;
-  ctx.font = `400 ${bodyFont}px ${font}`;
-  drawHorizontalParagraphs(
-    ctx,
-    paragraphs,
-    { x: box.x, y, w: box.w, h: Math.max(40, box.y + box.h - y) },
-    bodyFont,
-    Math.round(bodyFont * 1.8),
-    bodyFont * 2,
-    Math.round(bodyFont * 0.65),
-  );
+  const maxY = box.y + box.h;
+  const bodyLineH = Math.round(bodyFont * 1.8);
+  const bodyParaGap = Math.round(bodyFont * 0.65);
+
+  blocks.forEach((block, idx) => {
+    if (y > maxY) return;
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    if (block.kind !== 'p') {
+      const hFont = headingSizePx[block.kind];
+      if (idx > 0) y += Math.round(hFont * 0.5);
+      ctx.font = `700 ${hFont}px ${headingFont}`;
+      const hLineH = Math.round(hFont * 1.4);
+      const lines = wrapHorizontalLines(ctx, block.text, box.w);
+      y += hFont;
+      for (const line of lines) {
+        if (y > maxY) return;
+        ctx.fillText(line, box.x, y);
+        y += hLineH;
+      }
+      y -= hFont;
+      y += Math.round(hFont * 0.35);
+    } else {
+      ctx.font = `400 ${bodyFont}px ${font}`;
+      y = drawHorizontalParagraphs(
+        ctx,
+        [block.text],
+        { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
+        bodyFont,
+        bodyLineH,
+        bodyFont * 2,
+        bodyParaGap,
+      ) - bodyFont;
+    }
+  });
 }
 
 function drawLineageIndexPage(
@@ -1651,16 +1803,16 @@ function drawLineageIndexPage(
   const cols = opts.indexTableColumns;
   const colW = box.w / cols;
 
-  const titleFont = Math.round(box.w * 0.03);
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.index.title, pxPerMm);
   ctx.fillStyle = '#1c1815';
-  ctx.font = `700 ${titleFont}px ${font}`;
+  ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.fillText(page.title || '族人检索表', box.x + box.w / 2, box.y + titleFont + 4);
 
-  const startY = box.y + titleFont + 26;
+  const startY = box.y + titleFont + Math.round(titleFont * 0.9);
   const availH = box.h - (startY - box.y);
-  const targetCellFont = ptToPx(10, pxPerMm);
-  const minCellFont = ptToPx(8.5, pxPerMm);
+  const targetCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm);
+  const minCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm);
   const cellFont = Math.max(
     minCellFont,
     Math.min(targetCellFont, Math.round(colW * 0.11)),
@@ -1709,15 +1861,15 @@ function drawLineageTreePage(
   const persons = page.treePersons ?? [];
   const ink = '#1c1815';
 
-  const titleFont = Math.round(box.w * 0.03);
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
   ctx.fillStyle = ink;
-  ctx.font = `700 ${titleFont}px ${font}`;
+  ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
   ctx.textAlign = 'center';
   ctx.fillText(page.title || '世系吊线图', box.x + box.w / 2, box.y + titleFont + 4);
 
   if (persons.length === 0) return;
 
-  const startY = box.y + titleFont + 30;
+  const startY = box.y + titleFont + Math.round(titleFont * 0.95);
   const treeH = box.h - (startY - box.y);
   const gens = Array.from(new Set(persons.map((p) => p.generation))).sort((a, b) => a - b);
   const tierCount = Math.max(1, gens.length);
@@ -1741,10 +1893,10 @@ function drawLineageTreePage(
       ctx.restore();
     }
 
-    // Generation label on right (11pt physical)
-    const badgeFont = Math.max(ptToPx(9, pxPerMm), ptToPx(11, pxPerMm));
+    // Generation label on right (11pt physical Heiti)
+    const badgeFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm);
     ctx.fillStyle = '#6b635b';
-    ctx.font = `600 ${badgeFont}px ${font}`;
+    ctx.font = `600 ${badgeFont}px ${PDF_HEADING_FONT_STACK}`;
     ctx.textAlign = 'right';
     ctx.fillText(toChineseGenerationLabel(gen), box.x + box.w - 4, tierY + badgeFont + 8);
 
@@ -1795,8 +1947,8 @@ function drawLineageTreePage(
     ctx.strokeRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
 
     const nameFont = Math.max(
-      ptToPx(9, pxPerMm),
-      Math.min(ptToPx(12, pxPerMm), Math.round(pos.w * 0.42)),
+      ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm), Math.round(pos.w * 0.42)),
     );
     ctx.fillStyle = ink;
     ctx.font = `700 ${nameFont}px ${font}`;
@@ -1836,15 +1988,16 @@ function drawLineageTablePage(
     }
     const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
     let y = box.y + 6;
-    const headFont = ptToPx(12.5, pxPerMm);
-    const bodyFont = ptToPx(10.5, pxPerMm);
+    const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
+    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
 
     for (const gen of gens) {
       if (y > box.y + box.h - 40) break;
       ctx.fillStyle = '#f2ebe2';
       ctx.fillRect(box.x, y, box.w, headFont + 16);
       ctx.fillStyle = '#8b1e1e';
-      ctx.font = `700 ${headFont}px ${font}`;
+      ctx.font = `700 ${headFont}px ${PDF_HEADING_FONT_STACK}`;
       ctx.textAlign = 'left';
       ctx.fillText(`第${toChineseGenerationLabel(gen)}`, box.x + 12, y + headFont + 4);
       y += headFont + 28;
@@ -1852,7 +2005,7 @@ function drawLineageTablePage(
       for (const entry of grouped.get(gen) ?? []) {
         if (y > box.y + box.h - 24) break;
         ctx.fillStyle = ink;
-        ctx.font = `700 ${bodyFont + 2}px ${font}`;
+        ctx.font = `700 ${nameFont}px ${font}`;
         const headerLine = [
           entry.name,
           entry.rank ? `（${entry.rank}）` : '',
@@ -1916,7 +2069,7 @@ function drawLineageTablePage(
       Math.floor((badgeH - 18) / Math.max(2, Array.from(badgeText).length) / 1.15),
     );
     ctx.fillStyle = ink;
-    ctx.font = `700 ${badgeFont}px ${font}`;
+    ctx.font = `700 ${badgeFont}px ${PDF_HEADING_FONT_STACK}`;
     ctx.textAlign = 'center';
     const bChars = Array.from(badgeText);
     const bTotalH = bChars.length * badgeFont * 1.18;
@@ -1934,10 +2087,10 @@ function drawLineageTablePage(
     if (tierEntries.length === 0) continue;
 
     const textAreaW = box.w - badgeW - 18;
-    const nameFont = ptToPx(12, pxPerMm);
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
     const bioFont = Math.max(
-      ptToPx(9, pxPerMm),
-      Math.min(ptToPx(10.5, pxPerMm), Math.round(tierH * 0.12)),
+      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm), Math.round(tierH * 0.12)),
     );
     const colGap = Math.round(bioFont * 0.42);
     let cursorRightX = box.x + textAreaW;

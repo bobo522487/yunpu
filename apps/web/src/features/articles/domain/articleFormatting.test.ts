@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   clampContextMenuPosition,
+  DEFAULT_ARTICLE_FONT_SIZE,
+  DEFAULT_ARTICLE_HEADING_SIZES,
   FONT_FAMILIES,
   getFontFamilyShortLabel,
   getFontSizeShortLabel,
@@ -77,8 +79,11 @@ describe('articleFormatting helpers', () => {
 
     expect(stepFontSize('16px', 1)).toBe('18px');
     expect(stepFontSize('16px', -1)).toBe('15px');
-    expect(stepFontSize('32px', 1)).toBe('32px');
+    expect(stepFontSize('32px', 1)).toBe('36px');
+    expect(stepFontSize('36px', 1)).toBe('36px');
     expect(stepFontSize('12px', -1)).toBe('12px');
+    expect(DEFAULT_ARTICLE_FONT_SIZE).toBe('22px');
+    expect(DEFAULT_ARTICLE_HEADING_SIZES).toEqual({ h1: '36px', h2: '30px', h3: '26px' });
   });
 
   test('clampContextMenuPosition keeps menu inside viewport edges', () => {

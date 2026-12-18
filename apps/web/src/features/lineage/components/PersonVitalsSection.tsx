@@ -92,8 +92,14 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
           {placeText}
         </div>
       )}
-      {!dateText && !placeText && descText && (
-        <div className="text-[14px] font-medium text-foreground break-words">
+      {descText && (
+        <div
+          className={
+            dateText || placeText
+              ? 'text-[13px] text-muted-foreground break-words'
+              : 'text-[14px] font-medium text-foreground break-words'
+          }
+        >
           {descText}
         </div>
       )}

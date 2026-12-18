@@ -2,13 +2,20 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   GripVertical,
   RotateCcw,
   SlidersHorizontal,
-  X,
 } from 'lucide-react';
 import type {
+  BookBiographyAgeConvention,
+  BookBiographyDateStyle,
   BookBiographyItemConfig,
+  BookBiographyItemFormat,
+  BookBiographyItemKey,
+  BookBiographyPlaceGranularity,
+  BookBiographySeparator,
   BookBiographyTemplate,
   BookLineageStyle,
   BookPunctuationStyle,
@@ -23,6 +30,7 @@ import {
   countEnabledTemplateItems,
   getBiographyPreviewSampleSet,
   getDefaultBiographyTemplate,
+  getDefaultItemFormat,
   type BiographyProfileRole,
   type ResolvedBiographyTemplate,
 } from '../../lineage/domain/biographyTemplate';
@@ -55,22 +63,151 @@ const FOUR_ROLE_TABS: ReadonlyArray<{
   { role: 'femaleSpouse', label: '女性配偶' },
 ];
 
+const SEPARATOR_OPTIONS: ReadonlyArray<{
+  value: BookBiographySeparator;
+  label: string;
+}> = [
+  { value: 'auto', label: '标点' },
+  { value: 'space', label: '空格' },
+  { value: 'newline', label: '换行' },
+  { value: 'none', label: '无' },
+];
+
+const DATE_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookBiographyDateStyle;
+  label: string;
+}> = [
+  { value: 'three_era', label: '三段纪年' },
+  { value: 'gregorian', label: '纯公历' },
+  { value: 'lunar', label: '农历' },
+];
+
+const MISSING_POLICY_OPTIONS: ReadonlyArray<{
+  value: 'mark' | 'omit';
+  label: string;
+}> = [
+  { value: 'mark', label: '写明失考' },
+  { value: 'omit', label: '缺项省略' },
+];
+
+const AGE_CONVENTION_OPTIONS: ReadonlyArray<{
+  value: BookBiographyAgeConvention;
+  label: string;
+}> = [
+  { value: 'virtual', label: '虚岁' },
+  { value: 'actual', label: '周岁' },
+];
+
+const PLACE_GRANULARITY_OPTIONS: ReadonlyArray<{
+  value: BookBiographyPlaceGranularity;
+  label: string;
+}> = [
+  { value: 'full', label: '完整地名' },
+  { value: 'detail_only', label: '仅具体位置' },
+  { value: 'region_only', label: '仅行政区划' },
+];
+
+const CHILDREN_PUNCTUATION_OPTIONS: ReadonlyArray<{
+  value: BookPunctuationStyle;
+  label: string;
+}> = [
+  { value: 'punctuation', label: '顿号+句号' },
+  { value: 'space', label: '空格' },
+  { value: 'punctuation_no_period', label: '顿号无句号' },
+  { value: 'none', label: '无标点' },
+];
+
 const QUICK_AFFIX_PRESETS: Record<'prefix' | 'suffix', readonly string[]> = {
   prefix: ['字', '号', '常用名', '出生地', '生于', '殁于', '卒', '享年', '谥', '葬', '安葬于'],
   suffix: ['生', '殁', '卒', '岁', '，', '。', '；', '：'],
 };
+
+function hasTypeFormat(key: BookBiographyItemKey): boolean {
+  return (
+    key === 'birth_date' ||
+    key === 'death_date' ||
+    key === 'age' ||
+    key === 'birth_place' ||
+    key === 'burial_place' ||
+    key === 'children'
+  );
+}
+
+function resolveItemSeparator(item: BookBiographyItemConfig): BookBiographySeparator {
+  if (item.separator) return item.separator;
+  if (item.newline) return 'newline';
+  if (item.space) return 'space';
+  return 'auto';
+}
+
+function getEffectiveFormat(item: BookBiographyItemConfig): BookBiographyItemFormat {
+  return {
+    ...(getDefaultItemFormat(item.key) ?? {}),
+    ...(item.format ?? {}),
+  };
+}
+
+function getFormatSummaryBadge(item: BookBiographyItemConfig): string | null {
+  if (!hasTypeFormat(item.key)) return null;
+  const fmt = getEffectiveFormat(item);
+  if (item.key === 'birth_date' || item.key === 'death_date') {
+    const styleLabel =
+      DATE_STYLE_OPTIONS.find((o) => o.value === (fmt.dateStyle ?? 'three_era'))
+        ?.label ?? '三段纪年';
+    const extras: string[] = [];
+    if (fmt.includeTime === false) extras.push('无时辰');
+    if (fmt.missingPolicy === 'omit') extras.push('缺项省');
+    return extras.length > 0 ? `${styleLabel}·${extras.join('·')}` : styleLabel;
+  }
+  if (item.key === 'age') {
+    return fmt.ageConvention === 'actual' ? '周岁' : '虚岁';
+  }
+  if (item.key === 'birth_place' || item.key === 'burial_place') {
+    const fallback: BookBiographyPlaceGranularity =
+      item.key === 'burial_place' ? 'detail_only' : 'full';
+    return (
+      PLACE_GRANULARITY_OPTIONS.find(
+        (o) => o.value === (fmt.placeGranularity ?? fallback),
+      )?.label ?? '完整地名'
+    );
+  }
+  if (item.key === 'children') {
+    return (
+      CHILDREN_PUNCTUATION_OPTIONS.find(
+        (o) => o.value === (fmt.childrenPunctuation ?? 'punctuation'),
+      )?.label ?? '顿号+句号'
+    );
+  }
+  return null;
+}
+
+function isFormatCustomized(item: BookBiographyItemConfig): boolean {
+  const def = getDefaultItemFormat(item.key);
+  if (!def || !item.format) return false;
+  const eff = getEffectiveFormat(item);
+  return (Object.keys(def) as Array<keyof BookBiographyItemFormat>).some(
+    (k) => eff[k] !== def[k],
+  );
+}
+
+function cloneItem(item: BookBiographyItemConfig): BookBiographyItemConfig {
+  return {
+    ...item,
+    format: item.format ? { ...item.format } : undefined,
+  };
+}
 
 function cloneTemplate(tpl: ResolvedBiographyTemplate): ResolvedBiographyTemplate {
   return {
     splitByGender: tpl.splitByGender,
     overrideManualBiography: tpl.overrideManualBiography,
     customized: tpl.customized,
-    member: tpl.member.map((i) => ({ ...i })),
-    spouse: tpl.spouse.map((i) => ({ ...i })),
-    maleMember: tpl.maleMember.map((i) => ({ ...i })),
-    femaleMember: tpl.femaleMember.map((i) => ({ ...i })),
-    maleSpouse: tpl.maleSpouse.map((i) => ({ ...i })),
-    femaleSpouse: tpl.femaleSpouse.map((i) => ({ ...i })),
+    member: tpl.member.map(cloneItem),
+    spouse: tpl.spouse.map(cloneItem),
+    maleMember: tpl.maleMember.map(cloneItem),
+    femaleMember: tpl.femaleMember.map(cloneItem),
+    maleSpouse: tpl.maleSpouse.map(cloneItem),
+    femaleSpouse: tpl.femaleSpouse.map(cloneItem),
   };
 }
 
@@ -110,6 +247,49 @@ const CompactToggle: React.FC<{
   </button>
 );
 
+function SegmentedPills<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  size = 'sm',
+}: {
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+  ariaLabel: string;
+  size?: 'xs' | 'sm';
+}) {
+  const heightCls = size === 'xs' ? 'h-[22px] px-2 text-[11px]' : 'h-7 px-2.5 text-[11.5px]';
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className="inline-flex items-center rounded-md border border-border/80 bg-[var(--surface-subtle)]/70 p-[2px] shrink-0"
+    >
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(opt.value)}
+            className={`${heightCls} rounded-[4px] font-medium transition-colors cursor-pointer ${
+              active
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   open,
   onClose,
@@ -126,10 +306,9 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   );
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [editingAffix, setEditingAffix] = useState<{
-    key: BookBiographyItemConfig['key'];
-    side: 'prefix' | 'suffix';
-  } | null>(null);
+  const [expandedKey, setExpandedKey] = useState<BookBiographyItemKey | null>(
+    null,
+  );
 
   const tabs = draft.splitByGender ? FOUR_ROLE_TABS : TWO_ROLE_TABS;
   const effectiveRole: BiographyProfileRole = tabs.some(
@@ -144,23 +323,23 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     updater: (items: BookBiographyItemConfig[]) => BookBiographyItemConfig[],
   ) => {
     setDraft((prev) => {
-      const nextItems = updater(prev[effectiveRole].map((i) => ({ ...i })));
+      const nextItems = updater(prev[effectiveRole].map(cloneItem));
       if (!prev.splitByGender) {
         if (effectiveRole === 'member') {
           return {
             ...prev,
             customized: true,
             member: nextItems,
-            maleMember: nextItems.map((i) => ({ ...i })),
-            femaleMember: nextItems.map((i) => ({ ...i })),
+            maleMember: nextItems.map(cloneItem),
+            femaleMember: nextItems.map(cloneItem),
           };
         }
         return {
           ...prev,
           customized: true,
           spouse: nextItems,
-          maleSpouse: nextItems.map((i) => ({ ...i })),
-          femaleSpouse: nextItems.map((i) => ({ ...i })),
+          maleSpouse: nextItems.map(cloneItem),
+          femaleSpouse: nextItems.map(cloneItem),
         };
       }
       return {
@@ -179,29 +358,29 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
           splitByGender: true,
           customized: true,
           maleMember: prev.maleMember.length
-            ? prev.maleMember.map((i) => ({ ...i }))
-            : prev.member.map((i) => ({ ...i })),
+            ? prev.maleMember.map(cloneItem)
+            : prev.member.map(cloneItem),
           femaleMember: prev.femaleMember.length
-            ? prev.femaleMember.map((i) => ({ ...i }))
-            : prev.member.map((i) => ({ ...i })),
+            ? prev.femaleMember.map(cloneItem)
+            : prev.member.map(cloneItem),
           maleSpouse: prev.maleSpouse.length
-            ? prev.maleSpouse.map((i) => ({ ...i }))
-            : prev.spouse.map((i) => ({ ...i })),
+            ? prev.maleSpouse.map(cloneItem)
+            : prev.spouse.map(cloneItem),
           femaleSpouse: prev.femaleSpouse.length
-            ? prev.femaleSpouse.map((i) => ({ ...i }))
-            : prev.spouse.map((i) => ({ ...i })),
+            ? prev.femaleSpouse.map(cloneItem)
+            : prev.spouse.map(cloneItem),
         };
       }
       return {
         ...prev,
         splitByGender: false,
         customized: true,
-        member: prev.maleMember.map((i) => ({ ...i })),
-        spouse: prev.maleSpouse.map((i) => ({ ...i })),
+        member: prev.maleMember.map(cloneItem),
+        spouse: prev.maleSpouse.map(cloneItem),
       };
     });
     setActiveRole(nextSplit ? 'maleMember' : 'member');
-    setEditingAffix(null);
+    setExpandedKey(null);
   };
 
   const handleMove = (fromIdx: number, toIdx: number) => {
@@ -230,18 +409,41 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     );
   };
 
+  const handlePatchFormat = (
+    idx: number,
+    formatPatch: Partial<BookBiographyItemFormat>,
+  ) => {
+    updateActiveItems((items) =>
+      items.map((item, i) =>
+        i === idx
+          ? {
+              ...item,
+              format: {
+                ...(getDefaultItemFormat(item.key) ?? {}),
+                ...(item.format ?? {}),
+                ...formatPatch,
+              },
+            }
+          : item,
+      ),
+    );
+  };
+
   const handleReset = () => {
     const fresh = getDefaultBiographyTemplate(lineageStyle);
     fresh.overrideManualBiography = draft.overrideManualBiography;
     setDraft(fresh);
     setActiveRole('member');
-    setEditingAffix(null);
+    setExpandedKey(null);
   };
 
   const sampleSet = useMemo(() => getBiographyPreviewSampleSet(), []);
 
   const previewTarget = useMemo(() => {
-    const idMap: Record<BiographyProfileRole, { personId: string; title: string }> = {
+    const idMap: Record<
+      BiographyProfileRole,
+      { personId: string; title: string }
+    > = {
       member: {
         personId: sampleSet.rolePersonIds.maleMember,
         title: '人物行传实时预览（示范：陈贵文）',
@@ -288,7 +490,13 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
         },
       },
     );
-  }, [sampleSet, previewTarget.personId, draft, lineageStyle, childrenPunctuation]);
+  }, [
+    sampleSet,
+    previewTarget.personId,
+    draft,
+    lineageStyle,
+    childrenPunctuation,
+  ]);
 
   const handleConfirm = () => {
     onSave({
@@ -313,11 +521,11 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
       onClose={onClose}
       size="lg"
       ariaLabel="行传设置"
-      className="max-w-[880px]"
+      className="max-w-[920px]"
     >
       <ModalHeader
         title="行传设置"
-        subtitle="按项调整顺序、前/后拼接词及换行、空格、加粗、隐藏开关（仅作用于当前谱书）"
+        subtitle="按项调整顺序、后接分隔、加粗与隐藏，展开可配置专属格式与前/后拼接词（仅作用于当前谱书）"
         icon={<SlidersHorizontal size={18} className="text-primary" />}
         onClose={onClose}
       />
@@ -336,7 +544,7 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
                   aria-selected={active}
                   onClick={() => {
                     setActiveRole(tab.role);
-                    setEditingAffix(null);
+                    setExpandedKey(null);
                   }}
                   className={`h-8 px-3.5 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${
                     active
@@ -375,8 +583,12 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
             const isHidden = !item.enabled;
             const hasPrefix = Boolean(item.prefix?.trim());
             const hasSuffix = Boolean(item.suffix?.trim());
-            const editingSide =
-              editingAffix?.key === item.key ? editingAffix.side : null;
+            const itemHasFormat = hasTypeFormat(item.key);
+            const formatBadge = getFormatSummaryBadge(item);
+            const formatCustomized = isFormatCustomized(item);
+            const isExpanded = expandedKey === item.key;
+            const separator = resolveItemSeparator(item);
+            const effFormat = getEffectiveFormat(item);
 
             return (
               <div
@@ -437,42 +649,65 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
                     </button>
                   </div>
 
-                  {/* 字段名 + 行内前后拼接词实时预览 */}
+                  {/* 字段名 + 行内前后拼接词实时预览 + 格式摘要 */}
                   <div
-                    className="min-w-[140px] flex-1 flex items-center gap-1 text-[13px] truncate"
+                    className="min-w-[150px] flex-1 flex items-center gap-1.5 text-[13px] truncate"
                     title={meta.description}
                   >
-                    {hasPrefix && (
-                      <span className="text-muted-foreground/80 font-normal">
-                        {item.prefix} +
+                    <div className="flex items-center gap-1 truncate">
+                      {hasPrefix && (
+                        <span className="text-muted-foreground/80 font-normal shrink-0">
+                          {item.prefix} +
+                        </span>
+                      )}
+                      <span
+                        className={`truncate ${
+                          item.bold
+                            ? 'font-bold text-foreground'
+                            : 'font-semibold text-foreground'
+                        }`}
+                      >
+                        {meta.label}
                       </span>
-                    )}
-                    <span
-                      className={`truncate ${
-                        item.bold ? 'font-bold text-foreground' : 'font-semibold text-foreground'
-                      }`}
-                    >
-                      {meta.label}
-                    </span>
-                    {hasSuffix && (
-                      <span className="text-muted-foreground/80 font-normal">
-                        + {item.suffix}
+                      {hasSuffix && (
+                        <span className="text-muted-foreground/80 font-normal shrink-0">
+                          + {item.suffix}
+                        </span>
+                      )}
+                    </div>
+                    {formatBadge && (
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] leading-none ${
+                          formatCustomized
+                            ? 'bg-primary/12 text-primary font-medium'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {formatBadge}
                       </span>
                     )}
                   </div>
 
-                  {/* 四个排版/显隐开关 */}
+                  {/* 高频行内控制：后接分隔 + 加粗 + 隐藏 */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <CompactToggle
-                      label="换行"
-                      checked={Boolean(item.newline)}
-                      onChange={(next) => handlePatchItem(idx, { newline: next })}
-                    />
-                    <CompactToggle
-                      label="空格"
-                      checked={Boolean(item.space)}
-                      onChange={(next) => handlePatchItem(idx, { space: next })}
-                    />
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11.5px] text-muted-foreground select-none">
+                        后接：
+                      </span>
+                      <SegmentedPills
+                        options={SEPARATOR_OPTIONS}
+                        value={separator}
+                        ariaLabel={`${meta.label}后接分隔`}
+                        size="xs"
+                        onChange={(nextSep) =>
+                          handlePatchItem(idx, {
+                            separator: nextSep,
+                            newline: false,
+                            space: false,
+                          })
+                        }
+                      />
+                    </div>
                     <CompactToggle
                       label="加粗"
                       checked={Boolean(item.bold)}
@@ -481,105 +716,203 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
                     <CompactToggle
                       label="隐藏"
                       checked={isHidden}
-                      onChange={(hide) => handlePatchItem(idx, { enabled: !hide })}
+                      onChange={(hide) =>
+                        handlePatchItem(idx, { enabled: !hide })
+                      }
                     />
                   </div>
 
-                  {/* 前拼接词 / 后拼接词 按钮 */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingAffix((prev) =>
-                          prev?.key === item.key && prev.side === 'prefix'
-                            ? null
-                            : { key: item.key, side: 'prefix' },
-                        )
-                      }
-                      className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
-                        editingSide === 'prefix'
-                          ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
-                          : hasPrefix
-                            ? 'bg-primary/90 text-primary-foreground hover:bg-primary'
-                            : 'bg-primary/12 text-primary hover:bg-primary/20'
-                      }`}
-                    >
-                      前拼接词
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingAffix((prev) =>
-                          prev?.key === item.key && prev.side === 'suffix'
-                            ? null
-                            : { key: item.key, side: 'suffix' },
-                        )
-                      }
-                      className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
-                        editingSide === 'suffix'
-                          ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
-                          : hasSuffix
-                            ? 'bg-primary/90 text-primary-foreground hover:bg-primary'
-                            : 'bg-primary/12 text-primary hover:bg-primary/20'
-                      }`}
-                    >
-                      后拼接词
-                    </button>
-                  </div>
+                  {/* 展开按钮：格式与拼接 */}
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpandedKey((prev) =>
+                        prev === item.key ? null : item.key,
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer shrink-0 ${
+                      isExpanded
+                        ? 'bg-primary text-primary-foreground ring-2 ring-primary/25'
+                        : hasPrefix || hasSuffix || formatCustomized
+                          ? 'bg-primary/15 text-primary hover:bg-primary/22'
+                          : 'border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                    }`}
+                  >
+                    <span>{itemHasFormat ? '格式与拼接' : '拼接词'}</span>
+                    {isExpanded ? (
+                      <ChevronUp size={13} />
+                    ) : (
+                      <ChevronDown size={13} />
+                    )}
+                  </button>
                 </div>
 
-                {/* 展开的前/后拼接词行内编辑条 */}
-                {editingSide && (
-                  <div className="px-3 pb-2.5 pt-2 border-t border-border/60 bg-[var(--surface-subtle)]/70 rounded-b-lg flex flex-wrap items-center gap-2">
-                    <span className="text-[11.5px] font-medium text-foreground shrink-0">
-                      {editingSide === 'prefix' ? '前拼接词：' : '后拼接词：'}
-                    </span>
-                    <input
-                      type="text"
-                      autoFocus
-                      maxLength={12}
-                      value={(editingSide === 'prefix' ? item.prefix : item.suffix) ?? ''}
-                      onChange={(e) =>
-                        handlePatchItem(idx, {
-                          [editingSide]: e.target.value.slice(0, 12),
-                        })
-                      }
-                      placeholder={
-                        editingSide === 'prefix'
-                          ? '如：字、出生地、生于、享年'
-                          : '如：生、殁、岁、，、。'
-                      }
-                      className="h-7 w-44 px-2 rounded-md border border-border bg-card text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                    <div className="flex flex-wrap items-center gap-1">
-                      {QUICK_AFFIX_PRESETS[editingSide].map((chip) => (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() =>
-                            handlePatchItem(idx, { [editingSide]: chip })
-                          }
-                          className="h-6 px-2 rounded border border-border/80 bg-card hover:bg-primary/10 hover:border-primary/40 text-[11px] text-foreground cursor-pointer"
-                        >
-                          {chip}
-                        </button>
+                {/* 展开区：专属格式 + 前/后拼接词 */}
+                {isExpanded && (
+                  <div className="px-3.5 py-3 border-t border-border/60 bg-[var(--surface-subtle)]/75 rounded-b-lg space-y-3">
+                    {itemHasFormat && (
+                      <div className="space-y-2 pb-2.5 border-b border-border/50">
+                        <div className="text-[11px] font-semibold text-muted-foreground">
+                          数据格式（仅作用于「{meta.label}」）
+                        </div>
+
+                        {(item.key === 'birth_date' ||
+                          item.key === 'death_date') && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="text-[11.5px] text-muted-foreground">
+                                纪年口径：
+                              </span>
+                              <SegmentedPills
+                                options={DATE_STYLE_OPTIONS}
+                                value={effFormat.dateStyle ?? 'three_era'}
+                                ariaLabel={`${meta.label}纪年口径`}
+                                onChange={(dateStyle) =>
+                                  handlePatchFormat(idx, { dateStyle })
+                                }
+                              />
+                            </div>
+                            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-foreground cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={effFormat.includeTime !== false}
+                                onChange={(e) =>
+                                  handlePatchFormat(idx, {
+                                    includeTime: e.target.checked,
+                                  })
+                                }
+                                className="rounded border-border accent-primary cursor-pointer"
+                              />
+                              <span>包含时辰</span>
+                            </label>
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="text-[11.5px] text-muted-foreground">
+                                缺项时：
+                              </span>
+                              <SegmentedPills
+                                options={MISSING_POLICY_OPTIONS}
+                                value={effFormat.missingPolicy ?? 'mark'}
+                                ariaLabel={`${meta.label}缺项策略`}
+                                onChange={(missingPolicy) =>
+                                  handlePatchFormat(idx, { missingPolicy })
+                                }
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {item.key === 'age' && (
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="text-[11.5px] text-muted-foreground">
+                              寿数口径：
+                            </span>
+                            <SegmentedPills
+                              options={AGE_CONVENTION_OPTIONS}
+                              value={effFormat.ageConvention ?? 'virtual'}
+                              ariaLabel="享年寿数口径"
+                              onChange={(ageConvention) =>
+                                handlePatchFormat(idx, { ageConvention })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        {(item.key === 'birth_place' ||
+                          item.key === 'burial_place') && (
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="text-[11.5px] text-muted-foreground">
+                              地点粒度：
+                            </span>
+                            <SegmentedPills
+                              options={PLACE_GRANULARITY_OPTIONS}
+                              value={
+                                effFormat.placeGranularity ??
+                                (item.key === 'burial_place'
+                                  ? 'detail_only'
+                                  : 'full')
+                              }
+                              ariaLabel={`${meta.label}地点粒度`}
+                              onChange={(placeGranularity) =>
+                                handlePatchFormat(idx, { placeGranularity })
+                              }
+                            />
+                          </div>
+                        )}
+
+                        {item.key === 'children' && (
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="text-[11.5px] text-muted-foreground">
+                              子女分隔：
+                            </span>
+                            <SegmentedPills
+                              options={CHILDREN_PUNCTUATION_OPTIONS}
+                              value={
+                                effFormat.childrenPunctuation ?? 'punctuation'
+                              }
+                              ariaLabel="子女列表分隔样式"
+                              onChange={(nextPunc) =>
+                                handlePatchFormat(idx, {
+                                  childrenPunctuation: nextPunc,
+                                })
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 语义前/后拼接词 */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {(['prefix', 'suffix'] as const).map((side) => (
+                        <div key={side} className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11.5px] font-medium text-foreground shrink-0">
+                              {side === 'prefix' ? '前拼接词：' : '后拼接词：'}
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={12}
+                              value={item[side] ?? ''}
+                              onChange={(e) =>
+                                handlePatchItem(idx, {
+                                  [side]: e.target.value.slice(0, 12),
+                                })
+                              }
+                              placeholder={
+                                side === 'prefix'
+                                  ? '如：字、出生地、生于、享年'
+                                  : '如：生、殁、岁、，、。'
+                              }
+                              className="h-7 flex-1 min-w-0 px-2 rounded-md border border-border bg-card text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handlePatchItem(idx, { [side]: '' })
+                              }
+                              className="h-7 px-2 rounded text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer shrink-0"
+                            >
+                              清空
+                            </button>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {QUICK_AFFIX_PRESETS[side].map((chip) => (
+                              <button
+                                key={chip}
+                                type="button"
+                                onClick={() =>
+                                  handlePatchItem(idx, { [side]: chip })
+                                }
+                                className="h-5 px-1.5 rounded border border-border/80 bg-card hover:bg-primary/10 hover:border-primary/40 text-[10.5px] text-foreground cursor-pointer"
+                              >
+                                {chip}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handlePatchItem(idx, { [editingSide]: '' })}
-                      className="h-6 px-2 rounded text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer ml-auto"
-                    >
-                      清空
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="收起拼接词编辑"
-                      onClick={() => setEditingAffix(null)}
-                      className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
-                    >
-                      <X size={13} />
-                    </button>
                   </div>
                 )}
               </div>
@@ -609,7 +942,9 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
                 ),
               )
             ) : (
-              <span className="text-muted-foreground">（当前配置下无输出内容）</span>
+              <span className="text-muted-foreground">
+                （当前配置下无输出内容）
+              </span>
             )}
           </div>
         </div>

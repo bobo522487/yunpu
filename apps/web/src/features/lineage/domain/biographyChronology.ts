@@ -301,14 +301,15 @@ export function formatBiographyVitalDate(
   ev: PersonEventDto | undefined,
   fallbackYear: number | null | undefined,
   kind: 'birth' | 'death',
-  options: { isLiving: boolean },
+  options: { isLiving: boolean; includeTime?: boolean },
 ): FormattedBiographyDate | null {
   const verb = kind === 'birth' ? '生' : '殁';
   const markMissing = !options.isLiving;
 
   const gd = ev?.structuredDate;
   if (gd) {
-    const { point, time, phraseText } = extractPointAndTime(gd);
+    const { point, time: rawTime, phraseText } = extractPointAndTime(gd);
+    const time = options.includeTime === false ? null : rawTime;
     if (phraseText) {
       return {
         phrase: `${phraseText}${verb}`,

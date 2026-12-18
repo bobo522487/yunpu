@@ -4726,9 +4726,21 @@
           "enabled": {"type":"boolean"},
           "prefix": {"type":"string","maxLength":12},
           "suffix": {"type":"string","maxLength":12},
+          "separator": {"type":"string","enum":["auto","space","newline","none"]},
           "newline": {"type":"boolean"},
           "space": {"type":"boolean"},
-          "bold": {"type":"boolean"}
+          "bold": {"type":"boolean"},
+          "format": {
+            "type":"object",
+            "properties": {
+              "dateStyle": {"type":"string","enum":["three_era","gregorian","lunar"]},
+              "includeTime": {"type":"boolean"},
+              "missingPolicy": {"type":"string","enum":["mark","omit"]},
+              "ageConvention": {"type":"string","enum":["virtual","actual"]},
+              "placeGranularity": {"type":"string","enum":["full","detail_only","region_only"]},
+              "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","none"]}
+            }
+          }
         },
         "required": ["key","enabled"]
       },

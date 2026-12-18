@@ -7,7 +7,11 @@ import {
   ARTICLE_STATUSES,
   BOOK_BINDING_STYLES,
   BOOK_BIOGRAPHY_FIELDS,
+  BOOK_BIOGRAPHY_AGE_CONVENTIONS,
+  BOOK_BIOGRAPHY_DATE_STYLES,
   BOOK_BIOGRAPHY_ITEM_KEYS,
+  BOOK_BIOGRAPHY_PLACE_GRANULARITIES,
+  BOOK_BIOGRAPHY_SEPARATORS,
   BOOK_BIRTH_DATE_FORMATS,
   BOOK_BORDER_STYLES,
   BOOK_DEATH_DATE_FORMATS,
@@ -1519,14 +1523,28 @@ export const BookPublishingMetaSchema = z.object({
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
+export const BookBiographyItemFormatSchema = z.object({
+  dateStyle: z.enum(BOOK_BIOGRAPHY_DATE_STYLES).optional(),
+  includeTime: z.boolean().optional(),
+  missingPolicy: z.enum(['mark', 'omit']).optional(),
+  ageConvention: z.enum(BOOK_BIOGRAPHY_AGE_CONVENTIONS).optional(),
+  placeGranularity: z.enum(BOOK_BIOGRAPHY_PLACE_GRANULARITIES).optional(),
+  childrenPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+});
+export type BookBiographyItemFormat = z.infer<
+  typeof BookBiographyItemFormatSchema
+>;
+
 export const BookBiographyItemConfigSchema = z.object({
   key: z.enum(BOOK_BIOGRAPHY_ITEM_KEYS),
   enabled: z.boolean(),
   prefix: z.string().max(12).optional(),
   suffix: z.string().max(12).optional(),
+  separator: z.enum(BOOK_BIOGRAPHY_SEPARATORS).optional(),
   newline: z.boolean().optional(),
   space: z.boolean().optional(),
   bold: z.boolean().optional(),
+  format: BookBiographyItemFormatSchema.optional(),
 });
 export type BookBiographyItemConfig = z.infer<
   typeof BookBiographyItemConfigSchema

@@ -1,3 +1,4 @@
+import { COVER_TITLE_SLIP_RATIOS } from '../domain/frontMatterScene';
 import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import React from 'react';
 import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
@@ -178,10 +179,10 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
           <div
             className="absolute shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
             style={{
-              top: '7.5%',
-              ...(spineSide === 'right' ? { left: '9.5%' } : { right: '9.5%' }),
-              width: '29.5%',
-              height: '58.5%',
+              top: `${COVER_TITLE_SLIP_RATIOS.top * 100}%`,
+              ...(spineSide === 'right' ? { left: `${COVER_TITLE_SLIP_RATIOS.side * 100}%` } : { right: `${COVER_TITLE_SLIP_RATIOS.side * 100}%` }),
+              width: `${COVER_TITLE_SLIP_RATIOS.width * 100}%`,
+              height: `${COVER_TITLE_SLIP_RATIOS.height * 100}%`,
               backgroundColor: palette.slipBg,
               padding: '7px',
               color: palette.slipText,

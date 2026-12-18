@@ -1,0 +1,236 @@
+import {
+  type ApiRelationKind,
+  type CoupleEventType,
+  type GenealogyDateInput,
+  type GenealogyPlaceInput,
+  PERSON_NAME_KINDS,
+  type PersonEventType,
+  type PersonNameKind,
+  type PersonSex,
+  RELATION_KINDS,
+  type VisibilityLevel,
+} from "@yunpu/shared";
+
+/**
+ * GEDCOM 7.0 编解码基础契约类型与映射常量（P3-2C / ADR-0040）。
+ */
+
+// ---- 导出输入模型（与数据库解耦的纯数据结构） ----
+
+export interface GedcomExportLineage {
+  name: string;
+  surname?: string | null;
+  hallName?: string | null;
+  progenitor?: string | null;
+}
+
+export interface GedcomExportPersonName {
+  kind: PersonNameKind;
+  value: string;
+  label?: string | null;
+  isPrimary: boolean;
+}
+
+export interface GedcomExportEvent {
+  type: PersonEventType;
+  subType?: string | null;
+  personId?: string | null;
+  relationId?: string | null;
+  structuredDate?: GenealogyDateInput | null;
+  sortDate?: string | null;
+  structuredPlace?: GenealogyPlaceInput | null;
+  description?: string | null;
+  metadata?: Record<string, unknown> | null;
+  visibility?: VisibilityLevel | null;
+  sortOrder?: number;
+}
+
+export interface GedcomExportPerson {
+  id: string;
+  surname?: string | null;
+  displayName: string;
+  sex: PersonSex;
+  isLiving: boolean;
+  generationWord?: string | null;
+  relationTitle?: string | null;
+  biography?: string | null;
+  notes?: string | null;
+  birthYear?: number | null;
+  deathYear?: number | null;
+  names: GedcomExportPersonName[];
+  events: GedcomExportEvent[];
+}
+
+export interface GedcomExportRelation {
+  id: string;
+  fromPersonId: string;
+  toPersonId: string;
+  kind: ApiRelationKind;
+  isPrimary: boolean;
+  fromRoleLabel?: string | null;
+  toRoleLabel?: string | null;
+  sortOrder: number;
+  notes?: string | null;
+}
+
+export interface GedcomExportBundle {
+  lineage: GedcomExportLineage;
+  persons: GedcomExportPerson[];
+  relations: GedcomExportRelation[];
+  coupleEvents: GedcomExportEvent[];
+  exportedAt?: Date;
+  /** 是否包含 editors_only 事件（开启时会输出 2 RESN CONFIDENTIAL，默认 false 裁剪） */
+  includePrivate?: boolean;
+}
+
+// ---- 导入解析输出模型 ----
+
+export interface GedcomImportPerson {
+  xref: string;
+  surname?: string;
+  displayName: string;
+  sex: PersonSex;
+  isLiving: boolean;
+  generationWord?: string;
+  relationTitle?: string;
+  biography?: string;
+  notes?: string;
+  birthYear?: number | null;
+  deathYear?: number | null;
+  names: Array<{
+    kind: PersonNameKind;
+    value: string;
+    label?: string;
+  }>;
+  events: Array<{
+    type: Exclude<PersonEventType, CoupleEventType>;
+    subType?: string;
+    structuredDate?: GenealogyDateInput | null;
+    sortDate?: string;
+    structuredPlace?: GenealogyPlaceInput | null;
+    description?: string;
+    metadata?: Record<string, unknown>;
+    visibility?: VisibilityLevel;
+    sortOrder: number;
+  }>;
+}
+
+export interface GedcomImportRelation {
+  fromXref: string;
+  toXref: string;
+  kind: ApiRelationKind;
+  isPrimary: boolean;
+  sortOrder: number;
+  notes?: string;
+}
+
+export interface GedcomImportCoupleEvent {
+  husbandXref: string;
+  wifeXref: string;
+  type: CoupleEventType;
+  subType?: string;
+  structuredDate?: GenealogyDateInput | null;
+  sortDate?: string;
+  structuredPlace?: GenealogyPlaceInput | null;
+  description?: string;
+  metadata?: Record<string, unknown>;
+  visibility?: VisibilityLevel;
+  sortOrder: number;
+}
+
+export interface GedcomImportResult {
+  surname?: string;
+  persons: GedcomImportPerson[];
+  relations: GedcomImportRelation[];
+  coupleEvents: GedcomImportCoupleEvent[];
+  warnings: string[];
+  sourceVersion?: string;
+}
+
+// ---- 内部 AST 与共享常量 ----
+
+export interface GedcomNode {
+  level: number;
+  xref?: string;
+  tag: string;
+  value: string;
+  lineNumber: number;
+  children: GedcomNode[];
+}
+
+export const GEDCOM_MONTHS = [
+  "JAN",
+  "FEB",
+  "MAR",
+  "APR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AUG",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DEC",
+] as const;
+
+export const GEDCOM_MONTH_INDEX = new Map<string, number>(
+  GEDCOM_MONTHS.map((m, i) => [m, i + 1]),
+);
+
+export const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
+  ["_YUNPU_NAME_KIND", "https://yunpu.app/gedcom/v1/name-kind"],
+  ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
+  ["_YUNPU_DATE", "https://yunpu.app/gedcom/v1/date"],
+  ["_YUNPU_PLACE", "https://yunpu.app/gedcom/v1/place"],
+];
+
+export const PARENT_RELATION_SET = new Set<ApiRelationKind>([
+  "biological_parent",
+  "adoptive_parent",
+  "ritual_heir",
+  "step_parent",
+  "foster_parent",
+]);
+
+export const SPOUSE_RELATION_SET = new Set<ApiRelationKind>([
+  "spouse",
+  "partner",
+]);
+
+export const COUPLE_EVENT_SET = new Set<string>([
+  "engagement",
+  "marriage",
+  "divorce",
+  "annulment",
+]);
+
+export const NAME_KIND_SET = new Set<string>(PERSON_NAME_KINDS);
+export const RELATION_KIND_SET = new Set<string>(RELATION_KINDS);
+
+export const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
+  formal: "本名",
+  common: "常用名",
+  aka: "别名",
+  courtesy: "字",
+  art: "号",
+  milk: "乳名",
+  genealogy: "谱名",
+  posthumous: "谥号",
+  former: "曾用名",
+  other: "其他",
+};
+
+export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
+  ...Object.entries(NAME_KIND_LABEL).map(
+    ([k, v]) => [v, k as PersonNameKind] as const,
+  ),
+  ["谥", "posthumous"],
+  ["小字", "milk"],
+  ["别名", "aka"],
+  ["别称", "aka"],
+  ["又名", "aka"],
+  ["常用名（身份证名）", "common"],
+  ["身份证名", "common"],
+]);
+
+export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;

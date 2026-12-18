@@ -1,0 +1,543 @@
+import {
+  type ApiRelationKind,
+  type CoupleEventType,
+  type GenealogyDateInput,
+  GenealogyDateSchema,
+  type GenealogyPlaceInput,
+  GenealogyPlaceSchema,
+  type PersonEventType,
+  type PersonSex,
+} from "@yunpu/shared";
+import {
+  CJK_RE,
+  GEDCOM_MONTH_INDEX,
+  GEDCOM_MONTHS,
+  PARENT_RELATION_SET,
+  RELATION_KIND_SET,
+} from "./gedcomTypes";
+
+/**
+ * GEDCOM 7.0 原语行写入、姓名/性别/日期/地点/事件标签与亲子关系映射器（P3-2C）。
+ */
+
+const EVENT_TYPE_TO_GEDCOM_TAG = new Map<PersonEventType, string>([
+  ["birth", "BIRT"],
+  ["death", "DEAT"],
+  ["burial", "BURI"],
+  ["cremation", "CREM"],
+  ["adoption", "ADOP"],
+  ["education", "EDUC"],
+  ["graduation", "GRAD"],
+  ["career", "OCCU"],
+  ["retirement", "RETI"],
+  ["residence", "RESI"],
+  ["emigration", "EMIG"],
+  ["immigration", "IMMI"],
+  ["engagement", "ENGA"],
+  ["marriage", "MARR"],
+  ["divorce", "DIV"],
+  ["annulment", "ANUL"],
+]);
+
+const GEDCOM_TAG_TO_PERSON_EVENT = new Map<
+  string,
+  Exclude<PersonEventType, CoupleEventType>
+>([
+  ["BIRT", "birth"],
+  ["DEAT", "death"],
+  ["BURI", "burial"],
+  ["CREM", "cremation"],
+  ["ADOP", "adoption"],
+  ["BAPM", "other"],
+  ["CHR", "other"],
+  ["EDUC", "education"],
+  ["GRAD", "graduation"],
+  ["OCCU", "career"],
+  ["RETI", "retirement"],
+  ["RESI", "residence"],
+  ["EMIG", "emigration"],
+  ["IMMI", "immigration"],
+  ["CENS", "other"],
+  ["WILL", "other"],
+  ["EVEN", "other"],
+]);
+
+const GEDCOM_TAG_TO_COUPLE_EVENT = new Map<string, CoupleEventType>([
+  ["ENGA", "engagement"],
+  ["MARR", "marriage"],
+  ["DIV", "divorce"],
+  ["ANUL", "annulment"],
+]);
+
+export function escapeGedcomPayload(text: string): string {
+  // GEDCOM 7.0 规范：仅当 payload 以 '@' 开头且不是 xref 指针时转义为 '@@'
+  return text.startsWith("@") ? `@${text}` : text;
+}
+
+export function unescapeGedcomPayload(text: string): string {
+  return text.startsWith("@@") ? text.slice(1) : text;
+}
+
+export function pushLine(
+  lines: string[],
+  level: number,
+  tag: string,
+  payload?: string,
+  xref?: string,
+): void {
+  const parts: string[] = [String(level)];
+  if (xref) parts.push(xref);
+  parts.push(tag);
+  if (payload !== undefined && payload !== "") {
+    parts.push(payload);
+  }
+  lines.push(parts.join(" "));
+}
+
+export function pushMultiline(
+  lines: string[],
+  level: number,
+  tag: string,
+  text: string,
+): void {
+  const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const segments = normalized.split("\n");
+  pushLine(lines, level, tag, escapeGedcomPayload(segments[0] ?? ""));
+  for (let i = 1; i < segments.length; i += 1) {
+    const seg = segments[i] ?? "";
+    pushLine(lines, level + 1, "CONT", escapeGedcomPayload(seg));
+  }
+}
+
+export function formatGedcomToday(date: Date): string {
+  const day = date.getUTCDate();
+  const month = GEDCOM_MONTHS[date.getUTCMonth()] ?? "JAN";
+  const year = date.getUTCFullYear();
+  return `${day} ${month} ${year}`;
+}
+
+export function formatSexToGedcom(sex: PersonSex): string {
+  switch (sex) {
+    case "male":
+      return "M";
+    case "female":
+      return "F";
+    case "other":
+      return "X";
+    default:
+      return "U";
+  }
+}
+
+export function parseSexFromGedcom(raw?: string): PersonSex {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (v === "M") return "male";
+  if (v === "F") return "female";
+  if (v === "X") return "other";
+  return "unknown";
+}
+
+export function formatNameForGedcom(
+  displayName: string,
+  surname?: string | null,
+): { full: string; surname?: string; given?: string } {
+  const cleanDisplay = displayName.trim();
+  const cleanSurname = surname?.trim() || "";
+  if (!cleanSurname) {
+    return { full: cleanDisplay || "无名氏" };
+  }
+  let given = cleanDisplay;
+  if (cleanDisplay.startsWith(cleanSurname)) {
+    given = cleanDisplay.slice(cleanSurname.length).trim();
+  } else if (cleanDisplay.endsWith(` ${cleanSurname}`)) {
+    given = cleanDisplay.slice(0, -cleanSurname.length).trim();
+  }
+  const full = given ? `${given} /${cleanSurname}/` : `/${cleanSurname}/`;
+  return { full, surname: cleanSurname, given: given || undefined };
+}
+
+export function parseGedcomName(
+  rawValue: string,
+  surnSub?: string,
+  givnSub?: string,
+): { displayName: string; surname?: string } {
+  const match = rawValue.match(/^([^/]*)\/([^/]*)\/(.*)$/);
+  let surname = surnSub?.trim() || "";
+  let given = givnSub?.trim() || "";
+
+  if (match) {
+    const before = (match[1] ?? "").trim();
+    const inside = (match[2] ?? "").trim();
+    const after = (match[3] ?? "").trim();
+    if (!surname && inside) surname = inside;
+    if (!given) {
+      given = [before, after].filter(Boolean).join(" ").trim();
+    }
+  } else if (!given) {
+    given = rawValue.trim();
+  }
+
+  let displayName = "";
+  if (surname && given) {
+    const isCjk = CJK_RE.test(surname) || CJK_RE.test(given);
+    displayName = isCjk ? `${surname}${given}` : `${given} ${surname}`;
+  } else {
+    displayName = surname || given || rawValue.replaceAll("/", "").trim();
+  }
+
+  return {
+    displayName: displayName || "未命名",
+    surname: surname || undefined,
+  };
+}
+
+function formatGregorianParts(parts: {
+  year: number;
+  month?: number | null;
+  day?: number | null;
+}): string {
+  const absYear = Math.abs(parts.year);
+  const eraSuffix = parts.year < 0 ? " BCE" : "";
+  if (
+    typeof parts.month === "number" &&
+    parts.month >= 1 &&
+    parts.month <= 12
+  ) {
+    const monthStr = GEDCOM_MONTHS[parts.month - 1];
+    if (typeof parts.day === "number" && parts.day >= 1 && parts.day <= 31) {
+      return `${parts.day} ${monthStr} ${absYear}${eraSuffix}`;
+    }
+    return `${monthStr} ${absYear}${eraSuffix}`;
+  }
+  return `${absYear}${eraSuffix}`;
+}
+
+export function formatDateToGedcom(date: GenealogyDateInput): {
+  value?: string;
+  phrase?: string;
+} {
+  if (date.kind === "phrase") {
+    return { phrase: date.originalText };
+  }
+  if (date.kind === "range") {
+    if (
+      date.start.calendar === "gregorian" &&
+      date.end.calendar === "gregorian" &&
+      "year" in date.start.parts &&
+      "year" in date.end.parts
+    ) {
+      const startStr = formatGregorianParts(date.start.parts);
+      const endStr = formatGregorianParts(date.end.parts);
+      return {
+        value: `BET ${startStr} AND ${endStr}`,
+        phrase: date.originalText ?? undefined,
+      };
+    }
+    return { phrase: date.originalText ?? undefined };
+  }
+
+  const prefix =
+    date.qualifier === "about"
+      ? "ABT "
+      : date.qualifier === "before"
+        ? "BEF "
+        : date.qualifier === "after"
+          ? "AFT "
+          : "";
+
+  if (date.calendar === "gregorian" && "year" in date.parts) {
+    return {
+      value: `${prefix}${formatGregorianParts(date.parts)}`,
+      phrase: date.originalText ?? undefined,
+    };
+  }
+
+  // 非公历（农历/年号/干支）：若 normalized.start 是 YYYY-MM-DD 则输出公历近似值，并始终用 PHRASE 保留原始中文文本
+  const fallbackPhrase =
+    date.originalText ||
+    ("eraName" in date.parts
+      ? `${date.parts.eraName}${date.parts.yearInEra}年`
+      : "cycleYear" in date.parts
+        ? `${date.parts.cycleYear}年`
+        : "year" in date.parts
+          ? `农历${date.parts.year}年`
+          : undefined);
+
+  if (date.normalized?.start) {
+    const iso = date.normalized.start.match(
+      /^(-?\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?$/,
+    );
+    if (iso) {
+      const year = Number(iso[1]);
+      const month = iso[2] ? Number(iso[2]) : null;
+      const day = iso[3] ? Number(iso[3]) : null;
+      return {
+        value: `${prefix}${formatGregorianParts({ year, month, day })}`,
+        phrase: fallbackPhrase,
+      };
+    }
+  }
+
+  return { phrase: fallbackPhrase };
+}
+
+function parseSingleGedcomDate(
+  raw: string,
+): { year: number; month?: number; day?: number } | null {
+  const cleaned = raw.trim().toUpperCase();
+  const isBce = cleaned.endsWith(" BCE") || cleaned.endsWith(" BC");
+  const core = cleaned.replace(/\s+(BCE|BC)$/, "").trim();
+
+  // DD MMM YYYY
+  const dmy = core.match(/^(\d{1,2})\s+([A-Z]{3})\s+(\d{1,4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = GEDCOM_MONTH_INDEX.get(dmy[2] ?? "");
+    const year = Number(dmy[3]) * (isBce ? -1 : 1);
+    if (month && day >= 1 && day <= 31) {
+      return { year, month, day };
+    }
+  }
+
+  // MMM YYYY
+  const my = core.match(/^([A-Z]{3})\s+(\d{1,4})$/);
+  if (my) {
+    const month = GEDCOM_MONTH_INDEX.get(my[1] ?? "");
+    const year = Number(my[2]) * (isBce ? -1 : 1);
+    if (month) {
+      return { year, month };
+    }
+  }
+
+  // YYYY
+  const y = core.match(/^(\d{1,4})$/);
+  if (y) {
+    const year = Number(y[1]) * (isBce ? -1 : 1);
+    return { year };
+  }
+
+  return null;
+}
+
+export function parseGedcomDateToStructured(
+  rawDate?: string,
+  phrase?: string,
+  yunpuDateJson?: string,
+): GenealogyDateInput | null {
+  if (yunpuDateJson) {
+    try {
+      const parsed = GenealogyDateSchema.safeParse(JSON.parse(yunpuDateJson));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // 忽略损坏的扩展 JSON，回退标准解析
+    }
+  }
+
+  const trimmed = (rawDate ?? "").trim();
+  if (!trimmed) {
+    return phrase?.trim()
+      ? { schemaVersion: 1, kind: "phrase", originalText: phrase.trim() }
+      : null;
+  }
+
+  // BET <d1> AND <d2>
+  const betMatch = trimmed.match(/^BET\s+(.+?)\s+AND\s+(.+)$/i);
+  if (betMatch) {
+    const start = parseSingleGedcomDate(betMatch[1] ?? "");
+    const end = parseSingleGedcomDate(betMatch[2] ?? "");
+    if (start && end) {
+      return {
+        schemaVersion: 1,
+        kind: "range",
+        start: {
+          calendar: "gregorian",
+          precision: start.day ? "day" : start.month ? "month" : "year",
+          parts: start,
+        },
+        end: {
+          calendar: "gregorian",
+          precision: end.day ? "day" : end.month ? "month" : "year",
+          parts: end,
+        },
+        originalText: phrase?.trim() || trimmed,
+      };
+    }
+  }
+
+  let qualifier: "exact" | "about" | "before" | "after" = "exact";
+  let dateBody = trimmed;
+  const qualMatch = trimmed.match(/^(ABT|EST|CAL|BEF|AFT)\s+(.+)$/i);
+  if (qualMatch) {
+    const q = (qualMatch[1] ?? "").toUpperCase();
+    dateBody = qualMatch[2] ?? "";
+    if (q === "ABT" || q === "EST" || q === "CAL") qualifier = "about";
+    else if (q === "BEF") qualifier = "before";
+    else if (q === "AFT") qualifier = "after";
+  }
+
+  const single = parseSingleGedcomDate(dateBody);
+  if (single) {
+    return {
+      schemaVersion: 1,
+      kind: "date",
+      calendar: "gregorian",
+      qualifier,
+      precision: single.day ? "day" : single.month ? "month" : "year",
+      parts: single,
+      originalText: phrase?.trim() || null,
+    };
+  }
+
+  // 回退为 phrase
+  const text = phrase?.trim() || trimmed;
+  return text ? { schemaVersion: 1, kind: "phrase", originalText: text } : null;
+}
+
+export function extractYearFromStructuredDate(
+  date: GenealogyDateInput | null | undefined,
+): number | null {
+  if (!date) return null;
+  if (date.kind === "date" && "year" in date.parts) {
+    return date.parts.year;
+  }
+  if (date.kind === "range" && "year" in date.start.parts) {
+    return date.start.parts.year;
+  }
+  return null;
+}
+
+export function formatPlaceToGedcom(place: GenealogyPlaceInput): string {
+  if (place.originalText?.trim()) {
+    return place.originalText.trim();
+  }
+  const parts = [
+    place.country,
+    place.province,
+    place.city,
+    place.district,
+  ].filter((p): p is string => Boolean(p?.trim()));
+  return parts.join(", ");
+}
+
+export function parseGedcomPlaceToStructured(
+  rawPlace?: string,
+  yunpuPlaceJson?: string,
+): GenealogyPlaceInput | null {
+  if (yunpuPlaceJson) {
+    try {
+      const parsed = GenealogyPlaceSchema.safeParse(JSON.parse(yunpuPlaceJson));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // 忽略损坏扩展 JSON
+    }
+  }
+  const text = (rawPlace ?? "").trim();
+  if (!text) return null;
+  return {
+    schemaVersion: 1,
+    kind: "phrase",
+    originalText: text,
+  };
+}
+
+export function mapEventTypeToGedcomTag(type: PersonEventType): string {
+  return EVENT_TYPE_TO_GEDCOM_TAG.get(type) ?? "EVEN";
+}
+
+export function mapGedcomTagToPersonEventType(
+  tag: string,
+): Exclude<PersonEventType, CoupleEventType> | null {
+  return GEDCOM_TAG_TO_PERSON_EVENT.get(tag) ?? null;
+}
+
+export function mapGedcomTagToCoupleEventType(
+  tag: string,
+): CoupleEventType | null {
+  return GEDCOM_TAG_TO_COUPLE_EVENT.get(tag) ?? null;
+}
+
+export function formatIsoDateToGedcomSdate(iso: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const mon = GEDCOM_MONTHS[month - 1];
+  if (!mon || day < 1 || day > 31) return null;
+  return `${day} ${mon} ${year}`;
+}
+
+export function parseGedcomSdateToIso(
+  raw: string | undefined,
+): string | undefined {
+  if (!raw?.trim()) return undefined;
+  const m = /^(\d{1,2})\s+([A-Z]{3})\s+(\d{4})$/.exec(raw.trim().toUpperCase());
+  if (!m) return undefined;
+  const day = Number(m[1]);
+  const month = GEDCOM_MONTH_INDEX.get(m[2]);
+  const year = Number(m[3]);
+  if (!month || day < 1 || day > 31) return undefined;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function mapRelationKindToPedi(kind: ApiRelationKind): string {
+  switch (kind) {
+    case "biological_parent":
+      return "BIRTH";
+    case "adoptive_parent":
+    case "ritual_heir":
+      return "ADOPTED";
+    case "foster_parent":
+      return "FOSTER";
+    default:
+      return "OTHER";
+  }
+}
+
+export function mapRelationKindToPediPhrase(
+  kind: ApiRelationKind,
+): string | undefined {
+  if (kind === "ritual_heir") return "承嗣";
+  if (kind === "step_parent") return "继亲";
+  return undefined;
+}
+
+export function mapPediToRelationKind(
+  pedi?: string,
+  pediPhrase?: string,
+  yunpuKind?: string,
+): ApiRelationKind {
+  if (
+    yunpuKind &&
+    RELATION_KIND_SET.has(yunpuKind) &&
+    PARENT_RELATION_SET.has(yunpuKind as ApiRelationKind)
+  ) {
+    return yunpuKind as ApiRelationKind;
+  }
+  const phrase = (pediPhrase ?? "").trim();
+  if (phrase === "承嗣" || phrase === "立嗣" || phrase === "过继") {
+    return "ritual_heir";
+  }
+  if (phrase === "继亲") {
+    return "step_parent";
+  }
+  const p = (pedi ?? "").trim().toUpperCase();
+  if (p === "ADOPTED") return "adoptive_parent";
+  if (p === "FOSTER") return "foster_parent";
+  return "biological_parent";
+}
+
+export function needsExtensionDate(date: GenealogyDateInput): boolean {
+  if (date.kind === "range") return true;
+  if (date.kind === "date" && date.calendar !== "gregorian") return true;
+  return false;
+}
+
+export function needsExtensionPlace(place: GenealogyPlaceInput): boolean {
+  return Boolean(
+    place.countryCode?.trim() ||
+      place.provinceCode?.trim() ||
+      place.cityCode?.trim() ||
+      place.districtCode?.trim(),
+  );
+}

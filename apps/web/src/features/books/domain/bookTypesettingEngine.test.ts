@@ -12,6 +12,7 @@ import {
   paginateLineageTableEntries,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
+  applyBookStartPageNumbering,
   remapBookCrossReferences,
   resolveDensityToken,
   resolvePaperDimensionsMm,
@@ -159,5 +160,70 @@ describe('bookTypesettingEngine', () => {
     const chunks = paginateLineageTableEntries(entries, BASE_LAYOUT, true, true);
     expect(chunks.length).toBeGreaterThan(2);
     expect(chunks.flat().map((e) => e.id)).toEqual(entries.map((e) => e.id));
+  });
+
+  it('offsets numbered interior pages, TOC entries, and cross-references by startPageNo while leaving front/back matter unnumbered', () => {
+    const pages: CompiledPage[] = [
+      {
+        pageNo: 1,
+        type: 'cover',
+        sectionCode: 'cover',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '封面',
+        hallName: '聚兴堂',
+      },
+      {
+        pageNo: 2,
+        type: 'title_page',
+        sectionCode: 'title_page',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '扉页',
+        hallName: '聚兴堂',
+      },
+      {
+        pageNo: 3,
+        type: 'toc',
+        sectionCode: 'toc',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '目录',
+        hallName: '聚兴堂',
+        tocEntries: [
+          { title: '源流考', sectionLabel: '正文', pageNo: 4, level: 2 },
+          { title: '谱系表', sectionLabel: '谱系', pageNo: 5, level: 2 },
+        ],
+      },
+      {
+        pageNo: 4,
+        type: 'article',
+        sectionCode: 'body',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '正文',
+        hallName: '聚兴堂',
+        title: '源流考',
+        contentHtml: '<p>源流</p>',
+      },
+      {
+        pageNo: 5,
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '谱系',
+        hallName: '聚兴堂',
+        indexRows: [{ name: '陈文祥', generation: 1, fatherName: '', pageRef: 5 }],
+      },
+      {
+        pageNo: 6,
+        type: 'back_cover',
+        sectionCode: 'back_cover',
+        headerTitle: '桐梓毛台陈氏宗谱',
+        eyebrowTitle: '封底',
+        hallName: '聚兴堂',
+      },
+    ];
+
+    const shifted = applyBookStartPageNumbering(pages, 121);
+    expect(shifted.map((p) => p.pageNo)).toEqual([1, 2, 121, 122, 123, 6]);
+    expect(shifted[2].tocEntries!.map((e) => e.pageNo)).toEqual([122, 123]);
+    expect(shifted[4].indexRows![0].pageRef).toBe(123);
   });
 });

@@ -1551,6 +1551,8 @@ export const BookLayoutConfigSchema = z.object({
   showHallName: z.boolean(),
   showHeaderName: z.boolean(),
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES),
+  /** 内页逻辑起始页码（正整数 >= 1，缺省为 1）；仅偏移编号内页及目录/跨页引用，不影响封面/扉页/版权/封底与物理对页 */
+  startPageNo: z.coerce.number().int().min(1).max(99999).optional(),
   // 封面字段级显示开关（ADR-0100）：缺省视为 true，兼容历史快照与已有草稿。
   // 仅影响封面页渲染，不改变 book 数据本身，保证预览与输出同源。
   showCoverHallName: z.boolean().optional(),

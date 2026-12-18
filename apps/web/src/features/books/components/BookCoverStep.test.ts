@@ -37,7 +37,7 @@ function render(mode: 'create' | 'edit' = 'create') {
 }
 
 describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · 封面与扉页融合 · ADR-0107）', () => {
-  it('渲染双 Tab、精简 5 项封面表单、无字段级复选框、每项字体触发器及 5 套封面模板', () => {
+  it('渲染双 Tab、封面表单含起始页、无字段级复选框、每项字体触发器及 4 套封面模板（朱红鎏金居首）', () => {
     const html = render('create');
     expect(html).toContain('新建谱书');
     expect(html).toContain('封面 · 封底');
@@ -52,20 +52,22 @@ describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · 封面与扉页�
     const checkboxMatches = html.match(/type="checkbox"/g) ?? [];
     expect(checkboxMatches.length).toBe(0);
 
-    // 精简 5 项：标题、副标题、郡望、堂号、卷号
+    // 封面表单项：标题、副标题、郡望、堂号、卷号、起始页
     expect(html).toContain('桐梓毛台陈氏宗谱');
     expect(html).toContain('标题');
     expect(html).toContain('副标题');
     expect(html).toContain('郡望');
     expect(html).toContain('堂号');
     expect(html).toContain('卷号');
+    expect(html).toContain('起始页');
 
-    // 5 套封面模板（含朱红鎏金），且卡片不展示冗长副标题说明
+    // 4 套封面模板（朱红鎏金排第一，移除现代素雅），且卡片不展示冗长副标题说明
+    expect(html).toContain('朱红鎏金');
     expect(html).toContain('墨绿松烟');
     expect(html).toContain('藏青绀蓝');
     expect(html).toContain('御黄洒金');
-    expect(html).toContain('朱红鎏金');
-    expect(html).toContain('现代素雅');
+    expect(html).not.toContain('现代素雅');
+    expect(html.indexOf('朱红鎏金')).toBeLessThan(html.indexOf('墨绿松烟'));
     expect(html).not.toContain('四眼线装');
     expect(html).not.toContain('素纸细线');
     expect(html).toContain('齐伋复刻体 一号');

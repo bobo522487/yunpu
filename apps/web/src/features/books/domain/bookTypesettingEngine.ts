@@ -2,7 +2,7 @@ import { toChineseNumeral } from '@yunpu/genealogy-core';
 import { stripInlineTypographyStyles } from '../../articles/domain/articleFormatting';
 import type { BookLayoutConfig, BookPaperSize, CompiledLineageEntry, CompiledPage } from '../types';
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
-import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { normalizeStartPageNo, resolveBookLayoutOptions } from './bookLayoutPresets';
 
 /**
  * Deep module owning Book typesetting specifications, dual-track typography
@@ -795,20 +795,40 @@ export function splitArticleHtmlToPages(
   return chunks.map((chunk) => articleBlocksToHtml(chunk));
 }
 
+const UNNUMBERED_FRONT_BACK_PAGE_TYPES = new Set<CompiledPage['type']>([
+  'cover',
+  'title_page',
+  'copyright',
+  'back_cover',
+]);
+
+/** 封面、扉页、版权页、封底不计入内页印刷页码，也不随 startPageNo 偏移。 */
+export function isUnnumberedFrontBackPage(type: CompiledPage['type']): boolean {
+  return UNNUMBERED_FRONT_BACK_PAGE_TYPES.has(type);
+}
+
 /**
  * Expand any article pages that overflow real measurer metrics into continuation
  * pages, and remap all page numbers, TOC entries, index refs, and lineage refs.
+ * Numbered interior pages start at `startPageNo` (default 1); unnumbered front/back
+ * matter pages retain positive physical indices for schema compatibility.
  */
 export function remapBookCrossReferences(
   pages: CompiledPage[],
   oldToNewFirstPageNo: Map<number, number>,
+  startPageNo = 1,
 ): CompiledPage[] {
   const remapPageNo = (oldNo: number): number =>
     oldToNewFirstPageNo.get(oldNo) ?? oldNo;
+  let nextInteriorPageNo = normalizeStartPageNo(startPageNo);
 
-  return pages.map((pg, idx) => ({
-    ...pg,
-    pageNo: idx + 1,
+  return pages.map((pg, idx) => {
+    const resolvedPageNo = isUnnumberedFrontBackPage(pg.type)
+      ? idx + 1
+      : nextInteriorPageNo++;
+    return {
+      ...pg,
+      pageNo: resolvedPageNo,
     ...(pg.tocEntries
       ? {
           tocEntries: pg.tocEntries.map((entry) => ({
@@ -858,7 +878,31 @@ export function remapBookCrossReferences(
           })),
         }
       : {}),
-  }));
+    };
+  });
+}
+
+/**
+ * 将编译后的所有编号内页（卷首/目录/正文/检索表/吊线图/谱系表/附录）从 `startPageNo`
+ * 开始连续编号，并同步重映射目录页码与全书跨页引用（Pxx / ↘ / ↖ / 索引）。
+ * 封面、扉页、版权页、封底不印刷页码，仅保留正整数占位以满足版本快照校验。
+ */
+export function applyBookStartPageNumbering(
+  pages: CompiledPage[],
+  startPageNo?: number,
+): CompiledPage[] {
+  if (pages.length === 0) return pages;
+  const baseStart = normalizeStartPageNo(startPageNo);
+  const oldToNew = new Map<number, number>();
+  let nextInteriorPageNo = baseStart;
+
+  for (const pg of pages) {
+    if (!isUnnumberedFrontBackPage(pg.type)) {
+      oldToNew.set(pg.pageNo, nextInteriorPageNo++);
+    }
+  }
+
+  return remapBookCrossReferences(pages, oldToNew, baseStart);
 }
 
 
@@ -1017,18 +1061,25 @@ export function paginateArticlePages(
   pxPerMm: number,
 ): CompiledPage[] {
   if (pages.length === 0) return pages;
-  const openDirection = resolveBookLayoutOptions(layout).openDirection;
+  const resolvedOpts = resolveBookLayoutOptions(layout);
+  const openDirection = resolvedOpts.openDirection;
+  const startPageNo = resolvedOpts.startPageNo;
   const expanded: CompiledPage[] = [];
   const oldToNewFirstPageNo = new Map<number, number>();
+  let nextInteriorPageNo = startPageNo;
   let anyExpanded = false;
 
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
-    const newStartPageNo = expanded.length + 1;
+    if (isUnnumberedFrontBackPage(page.type)) {
+      expanded.push(page);
+      continue;
+    }
+
+    const newStartPageNo = nextInteriorPageNo;
     oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
 
     if (page.type === 'lineage_table' && page.lineageEntries && page.lineageEntries.length > 1) {
-      const resolvedOpts = resolveBookLayoutOptions(layout);
       const chunks = paginateLineageTableEntries(
         page.lineageEntries,
         layout,
@@ -1044,20 +1095,24 @@ export function paginateArticlePages(
             lineageEntries: chunkEntries,
           });
         });
+        nextInteriorPageNo += chunks.length;
         continue;
       }
       expanded.push(page);
+      nextInteriorPageNo += 1;
       continue;
     }
 
     if (page.type !== 'article' || !page.contentHtml) {
       expanded.push(page);
+      nextInteriorPageNo += 1;
       continue;
     }
 
     const blocks = htmlToArticleBlocks(page.contentHtml);
     if (blocks.length === 0) {
       expanded.push(page);
+      nextInteriorPageNo += 1;
       continue;
     }
 
@@ -1089,6 +1144,7 @@ export function paginateArticlePages(
 
     if (chunks.length <= 1) {
       expanded.push(page);
+      nextInteriorPageNo += 1;
       continue;
     }
 
@@ -1102,8 +1158,9 @@ export function paginateArticlePages(
         contentHtml: articleBlocksToHtml(chunkBlocks),
       });
     });
+    nextInteriorPageNo += chunks.length;
   }
 
   if (!anyExpanded) return pages;
-  return remapBookCrossReferences(expanded, oldToNewFirstPageNo);
+  return remapBookCrossReferences(expanded, oldToNewFirstPageNo, startPageNo);
 }

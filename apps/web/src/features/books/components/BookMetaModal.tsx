@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { ModalShell } from '@/components/ui/modal';
 import { sanitizeVolumeNo } from '../bookFormat';
 import { resolveCoverSubtitle } from '../domain/bookCover';
+import { normalizeStartPageNo } from '../domain/bookLayoutPresets';
 import {
   buildInitialFrontMatterDraft as buildInitialDraft,
   type FrontMatterDraftState as DraftState,
@@ -62,8 +63,8 @@ export interface BookFrontMatterEditorProps {
 /**
  * 封面与扉页配置器主体（ADR-0103 / ADR-0107）：
  * - 新建与编辑谱书统一采用草稿态 + 双页实时预览 + 显式「确定」提交；
- * - 封面 · 封底：标题、副标题、郡望、堂号、卷号 + 5 套封面模板；
- * - 扉页 · 版权：共享 5 项 + 主编、责任编辑、编修日期 + 2 套扉页模板，预览自带小程序太阳码。
+ * - 封面 · 封底：标题、副标题、郡望、堂号、卷号、起始页 + 4 套封面模板；
+ * - 扉页 · 版权：共享字段 + 主编、责任编辑、编修日期 + 3 套扉页模板，预览自带小程序太阳码。
  */
 export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   mode,
@@ -130,6 +131,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
         bindingStyle: draft.bindingStyle,
         openDirection: draft.openDirection,
         paperSize: draft.paperSize,
+        startPageNo: draft.startPageNo,
         publishingMeta: pub,
       },
       updatedAt: '',
@@ -278,6 +280,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       bindingStyle: draft.bindingStyle,
       openDirection: draft.openDirection,
       paperSize: draft.paperSize,
+      startPageNo: normalizeStartPageNo(draft.startPageNo),
       publishingMeta: {
         ...draft.publishingMeta,
         ...(draft.publishingMeta.fieldStyles === undefined
@@ -452,6 +455,45 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           className="h-8 text-[13px]"
         />
       </TypographyFieldRow>
+
+      <div className="space-y-1">
+        <label
+          htmlFor={`fm-${fieldPrefix}-start-page`}
+          className="block text-[12px] font-medium text-muted-foreground"
+        >
+          起始页
+        </label>
+        <Input
+          id={`fm-${fieldPrefix}-start-page`}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={99999}
+          step={1}
+          value={draft.startPageNo}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (raw === '') {
+              setDraft((prev) => ({ ...prev, startPageNo: 1 }));
+              return;
+            }
+            const parsed = Number(raw);
+            if (Number.isFinite(parsed) && parsed >= 1) {
+              setDraft((prev) => ({
+                ...prev,
+                startPageNo: Math.min(99999, Math.floor(parsed)),
+              }));
+            }
+          }}
+          onBlur={() =>
+            setDraft((prev) => ({
+              ...prev,
+              startPageNo: normalizeStartPageNo(prev.startPageNo),
+            }))
+          }
+          className="h-8 text-[13px]"
+        />
+      </div>
     </>
   );
 
@@ -630,12 +672,12 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] text-muted-foreground">装订尺寸</span>
+              <div className="space-y-1.5">
+                <span className="block text-[12px] text-muted-foreground">装订尺寸</span>
                 <div
                   role="radiogroup"
                   aria-label="装订尺寸"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
+                  className="grid grid-cols-3 gap-0.5 p-0.5 rounded-md border border-border bg-background"
                 >
                   {(
                     [
@@ -670,7 +712,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                             paperSize: opt.value,
                           }))
                         }
-                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
+                        className={`h-6 px-1.5 rounded text-[12px] font-medium whitespace-nowrap text-center transition-colors cursor-pointer ${
                           active
                             ? 'bg-primary/10 text-primary'
                             : 'text-muted-foreground hover:text-foreground'

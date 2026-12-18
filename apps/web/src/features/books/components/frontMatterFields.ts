@@ -45,12 +45,13 @@ export interface TitleTemplateCardDef {
 
 export const TITLE_TEMPLATE_CARDS: readonly TitleTemplateCardDef[] = [
   {
-    style: 'traditional',
-    name: '古籍雅韵',
-    surfaceBg: TITLE_TEMPLATE_VISUALS.traditional.titlePaperBg,
-    copyrightBg: TITLE_TEMPLATE_VISUALS.traditional.copyrightPaperBg,
+    style: 'palace_dragon',
+    name: '宫廷双龙',
+    surfaceBg: TITLE_TEMPLATE_VISUALS.palace_dragon.titlePaperBg,
+    copyrightBg: TITLE_TEMPLATE_VISUALS.palace_dragon.copyrightPaperBg,
     inkColor: '#1E1C1A',
-    accentColor: '#C8A24A',
+    accentColor: '#C4A052',
+    bgImageUrl: TITLE_TEMPLATE_VISUALS.palace_dragon.bgImageUrl,
   },
   {
     style: 'song_landscape',
@@ -60,15 +61,6 @@ export const TITLE_TEMPLATE_CARDS: readonly TitleTemplateCardDef[] = [
     inkColor: '#1E1C1A',
     accentColor: '#8CA394',
     bgImageUrl: TITLE_TEMPLATE_VISUALS.song_landscape.bgImageUrl,
-  },
-  {
-    style: 'palace_dragon',
-    name: '宫廷双龙',
-    surfaceBg: TITLE_TEMPLATE_VISUALS.palace_dragon.titlePaperBg,
-    copyrightBg: TITLE_TEMPLATE_VISUALS.palace_dragon.copyrightPaperBg,
-    inkColor: '#1E1C1A',
-    accentColor: '#C4A052',
-    bgImageUrl: TITLE_TEMPLATE_VISUALS.palace_dragon.bgImageUrl,
   },
   {
     style: 'modern',

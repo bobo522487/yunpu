@@ -1,5 +1,6 @@
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { sanitizeVolumeNo } from '../bookFormat';
+import { normalizeStartPageNo } from './bookLayoutPresets';
 import type {
   BookLayoutConfig,
   BookMetaInput,
@@ -22,6 +23,7 @@ export interface FrontMatterDraftState {
   bindingStyle: BookLayoutConfig['bindingStyle'];
   openDirection: 'right' | 'left';
   paperSize: BookLayoutConfig['paperSize'];
+  startPageNo: number;
   publishingMeta: BookPublishingMeta;
 }
 
@@ -75,6 +77,9 @@ export function buildInitialFrontMatterDraft(
     bindingStyle: baseBinding,
     openDirection: baseDirection,
     paperSize: basePaperSize,
+    startPageNo: normalizeStartPageNo(
+      initialValue?.startPageNo ?? layoutConfig?.startPageNo,
+    ),
     publishingMeta: {
       ...basePub,
       ...(basePub.pageTemplates

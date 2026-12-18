@@ -99,15 +99,15 @@ describe('BookPublishingMetaSchema & CompiledPageSchema (ADR-0103)', () => {
 });
 
 describe('buildFrontMatterPages (ADR-0103)', () => {
-  it('defaults cover to pine_gold thread-bound and builds minimal book with zero fake defaults', () => {
+  it('defaults cover to cinnabar_gold and title to palace_dragon with zero fake defaults', () => {
     const res = buildFrontMatterPages(makeBook());
     const [cover, back] = res.coverSpread;
     const [title, copyright] = res.titleSpread;
 
-    expect(cover.pageTemplate).toBe('pine_gold');
-    expect(back.pageTemplate).toBe('pine_gold');
-    expect(title.pageTemplate).toBe('traditional');
-    expect(copyright.pageTemplate).toBe('traditional');
+    expect(cover.pageTemplate).toBe('cinnabar_gold');
+    expect(back.pageTemplate).toBe('cinnabar_gold');
+    expect(title.pageTemplate).toBe('palace_dragon');
+    expect(copyright.pageTemplate).toBe('palace_dragon');
 
     expect(cover.frontMatter?.title).toBe('桐梓毛台陈氏宗谱');
     expect(cover.frontMatter?.eyebrow).toBeUndefined();
@@ -129,7 +129,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(serialized).not.toContain('—');
   });
 
-  it('maps legacy traditional cover style to pine_gold and pairs modern templates independently', () => {
+  it('maps legacy traditional cover style to cinnabar_gold and preserves legacy modern/traditional snapshots', () => {
     const legacyCover = buildFrontMatterPages(
       makeBook({
         layoutConfig: {
@@ -138,8 +138,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
         },
       }),
     );
-    expect(legacyCover.coverStyle).toBe('pine_gold');
-    expect(legacyCover.coverSpread[0].pageTemplate).toBe('pine_gold');
+    expect(legacyCover.coverStyle).toBe('cinnabar_gold');
+    expect(legacyCover.coverSpread[0].pageTemplate).toBe('cinnabar_gold');
 
     const coverModern = buildFrontMatterPages(
       makeBook({
@@ -154,8 +154,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(coverModern.coverSpread[1].frontMatter?.custodyNote).toBe(
       FRONT_MATTER_CUSTODY_NOTE,
     );
-    expect(coverModern.titleSpread[0].pageTemplate).toBe('traditional');
-    expect(coverModern.titleSpread[1].pageTemplate).toBe('traditional');
+    expect(coverModern.titleSpread[0].pageTemplate).toBe('palace_dragon');
+    expect(coverModern.titleSpread[1].pageTemplate).toBe('palace_dragon');
 
     const titleModern = buildFrontMatterPages(
       makeBook({

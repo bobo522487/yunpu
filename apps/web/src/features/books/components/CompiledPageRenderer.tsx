@@ -15,7 +15,10 @@ import {
   resolveBookLayoutOptions,
   type ResolvedBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
-import { shouldSuppressArticlePageTitle } from '../domain/articleHeadingDedup';
+import {
+  normalizeBookArticleHtml,
+  shouldSuppressArticlePageTitle,
+} from '../domain/articleHeadingDedup';
 import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
 import {
   computeHorizontalDiaoxianLayout,
@@ -548,7 +551,8 @@ const CompiledPageBody: React.FC<{
   }
 
   if (vm.type === 'article') {
-    const suppressTitle = shouldSuppressArticlePageTitle(page.title, vm.contentHtml);
+    const normalizedHtml = normalizeBookArticleHtml(vm.contentHtml);
+    const suppressTitle = shouldSuppressArticlePageTitle(page.title, normalizedHtml);
     return (
       <div>
         {page.title && !suppressTitle && (
@@ -570,12 +574,12 @@ const CompiledPageBody: React.FC<{
           </div>
         )}
         <div
-          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 ${
+          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[16px] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h2]:text-[14.5px] [&_h2]:font-bold [&_h2]:leading-[1.45] [&_h2]:mt-2.5 [&_h2]:mb-1 [&_h3]:text-[13.5px] [&_h3]:font-bold [&_h3]:leading-[1.5] [&_h3]:mt-2 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 ${
             suppressTitle
-              ? '[&_h1:first-child]:text-center [&_h1:first-child]:text-[16px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:text-center [&_h2:first-child]:text-[16px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
+              ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:text-[16px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:text-[16px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
               : ''
           }`}
-          dangerouslySetInnerHTML={{ __html: vm.contentHtml }}
+          dangerouslySetInnerHTML={{ __html: normalizedHtml }}
         />
       </div>
     );

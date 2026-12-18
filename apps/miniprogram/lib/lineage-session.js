@@ -20,6 +20,7 @@ const {
   computeInitialFoldState,
   computeWufuPreset,
   expandUpwardOneGeneration,
+  isUnauthorizedApiError,
   revealPersonByMinimalPath,
 } = require("./generated/genealogy-core/index.js");
 const {
@@ -282,7 +283,7 @@ function createMiniProgramLineageSession(deps) {
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
           .catch((err) => {
-            if (!(err && err.code === "UNAUTHORIZED")) {
+            if (!(isUnauthorizedApiError(err))) {
               reportAppError("lineage_binding", err);
             }
             return { boundPerson: null };
@@ -382,7 +383,7 @@ function createMiniProgramLineageSession(deps) {
         graph,
       );
     } catch (err) {
-      if (err && err.code === "UNAUTHORIZED") {
+      if (isUnauthorizedApiError(err)) {
         resetGraphCache();
         patchState({ authState: "guest", loadingTree: false });
         return;
@@ -466,7 +467,7 @@ function createMiniProgramLineageSession(deps) {
 
       await loadProjectContext(activeProject.id);
     } catch (err) {
-      if (err && err.code === "UNAUTHORIZED") {
+      if (isUnauthorizedApiError(err)) {
         patchState({ authState: "guest", loadingTree: false });
         return;
       }
@@ -495,7 +496,7 @@ function createMiniProgramLineageSession(deps) {
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
           .catch((err) => {
-            if (!(err && err.code === "UNAUTHORIZED")) {
+            if (!(isUnauthorizedApiError(err))) {
               reportAppError("lineage_binding", err);
             }
             return { boundPerson: null };
@@ -552,7 +553,7 @@ function createMiniProgramLineageSession(deps) {
         canLocate ? "wufu" : "window",
       );
     } catch (err) {
-      if (err && err.code === "UNAUTHORIZED") {
+      if (isUnauthorizedApiError(err)) {
         patchState({ authState: "guest", loadingTree: false });
         return;
       }
@@ -677,7 +678,7 @@ function createMiniProgramLineageSession(deps) {
 
       applyLayout(resolvedRootId, false, false);
     } catch (err) {
-      if (err && err.code === "UNAUTHORIZED") {
+      if (isUnauthorizedApiError(err)) {
         patchState({ authState: "guest", loadingTree: false });
         return;
       }
@@ -749,9 +750,17 @@ function createMiniProgramLineageSession(deps) {
       });
     } catch (err) {
       if (seq !== searchSeq) return;
-      if (!(err && err.code === "UNAUTHORIZED")) {
-        reportAppError("lineage_search", err);
+      if (isUnauthorizedApiError(err)) {
+        resetGraphCache();
+        patchState({
+          authState: "guest",
+          searchResults: [],
+          searching: false,
+          searchError: "",
+        });
+        return;
       }
+      reportAppError("lineage_search", err);
       patchState({
         searchResults: [],
         searching: false,
@@ -928,6 +937,10 @@ function createMiniProgramLineageSession(deps) {
     resolveMediaBaseUrl,
     onToast,
     onLoadSubtree: loadSubtreeForLineage,
+    onUnauthorized: () => {
+      resetGraphCache();
+      patchState({ authState: "guest", loadingTree: false });
+    },
   });
 
   function clearTimers() {

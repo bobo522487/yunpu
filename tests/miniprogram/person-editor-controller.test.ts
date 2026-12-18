@@ -19,6 +19,7 @@ function createEditorHarness(opts?: {
     path: string,
     data?: Record<string, unknown>,
   ) => Promise<unknown>;
+  onUnauthorized?: (err: unknown) => void;
 }) {
   const personA = {
     id: "p-a",
@@ -81,6 +82,7 @@ function createEditorHarness(opts?: {
     resolveMediaBaseUrl: () => "",
     onToast: (t: { title: string; icon?: string }) => toasts.push(t),
     onLoadSubtree,
+    onUnauthorized: opts?.onUnauthorized,
   });
 
   return {
@@ -214,5 +216,151 @@ describe("person-editor-controller standalone tests (without full lineage graph)
         }),
       }),
     );
+  });
+
+  it("resets modals and calls onUnauthorized on 401 UNAUTHORIZED errors", async () => {
+    const onUnauthorized = vi.fn();
+    const unauthorizedErr = Object.assign(new Error("会话已过期"), {
+      code: "UNAUTHORIZED",
+      statusCode: 401,
+    });
+    const h = createEditorHarness({
+      mutateImpl: async () => {
+        throw unauthorizedErr;
+      },
+      onUnauthorized,
+    });
+
+    h.controller.openPersonDetail("p-a");
+    await h.controller.openEditModal();
+    h.controller.updateEditField("displayName", "陈甲改");
+    await h.controller.submitEditPerson();
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(h.state.editModalVisible).toBe(false);
+    expect(h.state.detailVisible).toBe(false);
+    expect(h.toasts.at(-1)?.title).toBe("会话已过期");
+
+    h.controller.openPersonDetail("p-b");
+    await h.controller.openInlineEditor("name");
+    h.controller.updateInlineEditorField("displayName", "陈乙改");
+    await h.controller.submitInlineEditor(false);
+
+    expect(onUnauthorized).toHaveBeenCalledTimes(2);
+    expect(h.state.inlineEditorVisible).toBe(false);
+    expect(h.state.detailVisible).toBe(false);
+  });
+
+  it("invalidates stale cache and marks editLoadFailed on 409 VERSION_CONFLICT", async () => {
+    const conflictErr = Object.assign(new Error("版本冲突"), {
+      code: "VERSION_CONFLICT",
+      statusCode: 409,
+    });
+    const mutateImpl = vi.fn(async () => {
+      throw conflictErr;
+    });
+    const h = createEditorHarness({ mutateImpl });
+
+    h.controller.openPersonDetail("p-a");
+    await h.controller.openEditModal();
+    h.controller.updateEditField("displayName", "陈甲改");
+    await h.controller.submitEditPerson();
+
+    expect(h.state.editSubmitting).toBe(false);
+    expect(h.state.editLoadFailed).toBe(true);
+    expect(h.toasts.at(-1)?.title).toBe("版本冲突");
+
+    // Subsequent submit while editLoadFailed=true MUST be blocked until modal reloads
+    mutateImpl.mockClear();
+    await h.controller.submitEditPerson();
+    expect(mutateImpl).not.toHaveBeenCalled();
+
+    // Inline editor 409 clears cache, closes overlay, and triggers detail refresh
+    h.controller.closeEditModal();
+    const initialGetCount = h.get.mock.calls.length;
+    await h.controller.openInlineEditor("biography");
+    h.controller.updateInlineEditorField("biography", "新传记");
+    await h.controller.submitInlineEditor(false);
+
+    expect(h.state.inlineEditorVisible).toBe(false);
+    expect(h.toasts.at(-1)?.title).toBe("版本冲突");
+    expect(h.get.mock.calls.length).toBeGreaterThan(initialGetCount);
+  });
+
+  it("aborts inline submit without PUT when ensureDetailFullPerson gets 401 and blocks empty openEditModal response", async () => {
+    const onUnauthorized = vi.fn();
+    const unauthorizedErr = Object.assign(new Error("会话已过期"), {
+      code: "UNAUTHORIZED",
+      statusCode: 401,
+    });
+    let failGetWith401 = false;
+    let returnEmptyEditPerson = false;
+
+    const h = createEditorHarness({
+      getImpl: async (path) => {
+        if (failGetWith401 && path.endsWith("/persons/p-a")) {
+          throw unauthorizedErr;
+        }
+        if (returnEmptyEditPerson && path.endsWith("/persons/p-a")) {
+          return {};
+        }
+        if (path.endsWith("/persons/p-a")) {
+          return {
+            person: {
+              id: "p-a",
+              displayName: "陈甲",
+              surname: "陈",
+              sex: "male",
+              isLiving: true,
+              birthYear: 1980,
+              events: [],
+              attributes: [],
+            },
+          };
+        }
+        return { items: [] };
+      },
+      onUnauthorized,
+    });
+
+    // 1) Open inline editor after pre-cache, then simulate cache miss + 401 during submitInlineEditor
+    h.controller.openPersonDetail("p-a");
+    await h.controller.openInlineEditor("name");
+    expect(h.state.inlineEditorVisible).toBe(true);
+    failGetWith401 = true;
+    h.controller.resetCache();
+    h.controller.updateInlineEditorField("displayName", "陈甲改");
+    await h.controller.submitInlineEditor(false);
+
+    expect(h.mutate).not.toHaveBeenCalled();
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(h.state.inlineEditorVisible).toBe(false);
+    expect(h.state.detailVisible).toBe(false);
+
+    // 2) openEditModal empty payload marks editLoadFailed=true and prevents submitEditPerson PUT
+    failGetWith401 = false;
+    h.controller.openPersonDetail("p-a");
+    returnEmptyEditPerson = true;
+    await h.controller.openEditModal();
+    expect(h.state.editLoadFailed).toBe(true);
+    h.controller.updateEditField("displayName", "陈甲改");
+    await h.controller.submitEditPerson();
+    expect(h.mutate).not.toHaveBeenCalled();
+
+    // 3) submitAddPerson 401 closes add modal and resets session
+    h.controller.closeEditModal();
+    const hAdd401 = createEditorHarness({
+      mutateImpl: async () => {
+        throw unauthorizedErr;
+      },
+      onUnauthorized,
+    });
+    hAdd401.controller.openPersonDetail("p-a");
+    hAdd401.controller.openAddRelativeModal();
+    hAdd401.controller.updateAddField("displayName", "陈子");
+    await hAdd401.controller.submitAddPerson();
+    expect(onUnauthorized).toHaveBeenCalledTimes(2);
+    expect(hAdd401.state.addModalVisible).toBe(false);
+    expect(hAdd401.state.detailVisible).toBe(false);
   });
 });

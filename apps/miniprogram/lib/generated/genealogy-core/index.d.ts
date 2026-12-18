@@ -14,6 +14,7 @@ export * from "./layout";
 export * from "./permissions";
 export * from "./personCommands";
 export * from "./personDetail";
+export * from "./personEditor";
 export * from "./progressiveFolding";
 export * from "./projection";
 export * from "./relativeGraphCommands";

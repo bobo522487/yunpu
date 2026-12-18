@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { shouldSuppressArticlePageTitle } from './articleHeadingDedup';
+import {
+  normalizeBookArticleHtml,
+  shouldSuppressArticlePageTitle,
+} from './articleHeadingDedup';
 import { splitHtmlIntoPages } from '../bookCompiler';
 import {
   articleBlocksToHtml,
@@ -129,5 +132,25 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)'
       const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(contBlocks));
       expect(roundTripped[0].noIndent).toBe(true);
     }
+  });
+
+  it('normalizeBookArticleHtml strips inline line-height/font-size/font-family while preserving alignment and system tables', () => {
+    const dirtyHtml = [
+      '<p style="line-height: 1.15; text-align: center"><span style="font-size: 18px; font-family: SimHei; color: #333">重修谱序</span></p>',
+      '<p style="line-height: 18px">正文第一段<span style="font-size: 16px">带字号</span>。</p>',
+      '<p style="text-align: right; line-height: 1.2">公元二〇二六年</p>',
+      '<table><tbody><tr><td><div style="font-size:18px;font-weight:700">寿</div></td></tr></tbody></table>',
+    ].join('');
+
+    const normalized = normalizeBookArticleHtml(dirtyHtml);
+    expect(normalized).not.toContain('line-height');
+    expect(normalized).not.toContain('font-family');
+    expect(normalized).not.toContain('font-size: 18px');
+    expect(normalized).not.toContain('font-size: 16px');
+    // Preserves alignment, color, and system zibei table div styling
+    expect(normalized).toContain('text-align: center');
+    expect(normalized).toContain('text-align: right');
+    expect(normalized).toContain('color: #333');
+    expect(normalized).toContain('<div style="font-size:18px;font-weight:700">寿</div>');
   });
 });

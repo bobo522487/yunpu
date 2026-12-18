@@ -37,7 +37,10 @@ import { formatTimestampNow } from './bookFormat';
 import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
-import { shouldSuppressArticlePageTitle } from './domain/articleHeadingDedup';
+import {
+  normalizeBookArticleHtml,
+  shouldSuppressArticlePageTitle,
+} from './domain/articleHeadingDedup';
 import { buildHorizontalDiaoxianWindows } from './domain/diaoxianLayout';
 
 
@@ -537,7 +540,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
     const doc = articlesByKey[key];
     const html = doc?.contentJson
-      ? contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart })
+      ? normalizeBookArticleHtml(
+          contentJsonToOutputHtml(doc.contentJson, { projectId, personsByChart }),
+        )
       : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，暂无正文内容。</p>`;
     const wc = doc ? doc.wordCount : computeWordCount(html);
     totalWords += wc;

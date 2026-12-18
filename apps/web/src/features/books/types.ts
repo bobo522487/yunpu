@@ -99,6 +99,8 @@ export interface CompiledLineageEntry {
 
 export type CompiledPage = SharedCompiledPage & {
   chapterTitle?: string;
+  /** Persisted article/section title for banxin middle rail across continuation pages (ADR-0114) */
+  banxinTitle?: string;
   title?: string;
   author?: string;
   contentHtml?: string;
@@ -119,6 +121,8 @@ export type CompiledPage = SharedCompiledPage & {
     rank?: string;
     shixiPageRef?: number;
     continuationPageRef?: number;
+    continuationFromPageRef?: number;
+    parentOnPrevPage?: boolean;
   }>;
   lineageEntries?: CompiledLineageEntry[];
   lineageStyle?: BookLineageStyle;

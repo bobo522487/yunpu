@@ -517,6 +517,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         eyebrowTitle: chapterTitle || volumeTitle,
         hallName: book.hallName || '',
         chapterTitle,
+        banxinTitle: leaf.displayTitle,
         title: idx === 0 ? leaf.displayTitle : '',
         author: undefined,
         contentHtml: chunkHtml,
@@ -572,6 +573,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         eyebrowTitle: chapterTitle || volumeTitle,
         hallName: book.hallName || '',
         chapterTitle,
+        banxinTitle: leaf.displayTitle,
         title: idx === 0 ? leaf.displayTitle : '',
         author: pageAuthor,
         contentHtml: chunkHtml,
@@ -702,11 +704,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           rank: readModel.getRankLabel(p.id) || undefined,
         }))
       : [];
+    const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;
     const horizontalDiaoxianWindows =
       leaf.diaoxianConfig.enabled && isHorizontalDiaoxian
         ? buildHorizontalDiaoxianWindows(
             rawTreePersons,
             resolvedLayout.lineageTreeGenerations || 9,
+            maxDiaoxianRowsPerPage,
           )
         : [];
     const diaoxianPagesCount =
@@ -781,6 +785,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           eyebrowTitle: eyebrow,
           hallName: book.hallName || '',
           chapterTitle,
+          banxinTitle: leaf.indexConfig.tocTitle || totalTitle,
           title: leaf.indexConfig.tocTitle || '族丁检索表',
           indexRows: sliceRows,
         });
@@ -791,6 +796,18 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     if (leaf.diaoxianConfig.enabled) {
       if (isHorizontalDiaoxian && horizontalDiaoxianWindows.length > 0) {
         const firstDiaoxianPageNo = pages.length + 1;
+        // Map (startGen, personId) -> pageNo for bidirectional cross-window refs (↘ N / ↖ N)
+        const pageByWindowAndPerson = new Map<string, number>();
+        horizontalDiaoxianWindows.forEach((win, wIdx) => {
+          const pNo = firstDiaoxianPageNo + wIdx;
+          for (const tp of win.persons) {
+            const key = `${win.startGen}:${tp.id}`;
+            if (!pageByWindowAndPerson.has(key)) {
+              pageByWindowAndPerson.set(key, pNo);
+            }
+          }
+        });
+
         horizontalDiaoxianWindows.forEach((win, wIdx) => {
           const pageNo = pages.length + 1;
           if (wIdx === 0 && sectionCode !== 'preface') {
@@ -801,9 +818,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
               level: 2,
             });
           }
-          const nextWin = horizontalDiaoxianWindows[wIdx + 1];
-          const nextWinIds = new Set(nextWin ? nextWin.persons.map((tp) => tp.id) : []);
-          const nextWinPageNo = nextWin ? firstDiaoxianPageNo + wIdx + 1 : undefined;
+          const prevStartGen = win.startGen - Math.max(1, (resolvedLayout.lineageTreeGenerations || 9) - 1);
 
           pages.push({
             pageNo,
@@ -814,19 +829,31 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
             eyebrowTitle: eyebrow,
             hallName: book.hallName || '',
             chapterTitle,
+            banxinTitle: totalTitle,
             title:
               wIdx === 0
                 ? `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`
                 : '',
-            treePersons: win.persons.map((tp) => ({
-              ...tp,
-              shixiPageRef: shixiPageByPersonId.get(tp.id),
-              ...(nextWinPageNo &&
-              tp.generation === win.endGen &&
-              nextWinIds.has(tp.id)
-                ? { continuationPageRef: nextWinPageNo }
-                : {}),
-            })),
+            treePersons: win.persons.map((tp) => {
+              const forwardRef =
+                tp.generation === win.endGen
+                  ? pageByWindowAndPerson.get(`${win.endGen}:${tp.id}`)
+                  : undefined;
+              const backwardRef =
+                win.isHorizontalContinuation && tp.generation === win.startGen
+                  ? pageByWindowAndPerson.get(`${prevStartGen}:${tp.id}`)
+                  : undefined;
+              return {
+                ...tp,
+                shixiPageRef: shixiPageByPersonId.get(tp.id),
+                ...(forwardRef && forwardRef !== pageNo
+                  ? { continuationPageRef: forwardRef }
+                  : {}),
+                ...(backwardRef && backwardRef !== pageNo
+                  ? { continuationFromPageRef: backwardRef }
+                  : {}),
+              };
+            }),
           });
         });
       } else {
@@ -848,6 +875,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           eyebrowTitle: eyebrow,
           hallName: book.hallName || '',
           chapterTitle,
+          banxinTitle: totalTitle,
           title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
           treePersons: (() => {
             const minGen = sliced.reduce(
@@ -898,6 +926,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           eyebrowTitle: eyebrow,
           hallName: book.hallName || '',
           chapterTitle,
+          banxinTitle: totalTitle,
           title: `${totalTitle} · ${leaf.shixiConfig.tocTitle || '谱系表'}`,
           lineageEntries: entries.slice(
             i * entriesPerPage,
@@ -1028,6 +1057,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
                     : {}),
                   ...(tp.continuationPageRef && tp.continuationPageRef > tocFirstPageNo
                     ? { continuationPageRef: tp.continuationPageRef + extraTocPages }
+                    : {}),
+                  ...(tp.continuationFromPageRef && tp.continuationFromPageRef > tocFirstPageNo
+                    ? { continuationFromPageRef: tp.continuationFromPageRef + extraTocPages }
                     : {}),
                 })),
               }

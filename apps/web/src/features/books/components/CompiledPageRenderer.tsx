@@ -1,6 +1,7 @@
 import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import React from 'react';
 import {
+  formatBanxinMiddleParts,
   formatBanxinPageNumber,
   formatBanxinText,
   formatPageNumberLabel,
@@ -70,9 +71,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   const resolvedBookTitle = (page.headerTitle || book.headerName || book.bookName || '').trim();
   const resolvedVolume = (book.volumeNo ?? '').trim();
-  const resolvedSubtitle =
-    resolveCoverSubtitle(book.layoutConfig?.publishingMeta, book.compilationDate) ||
-    resolvedVolume;
+  const resolvedSubtitle = resolveCoverSubtitle(
+    book.layoutConfig?.publishingMeta,
+    book.compilationDate,
+  );
   const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
   const effectiveBanxinSide: BanxinSide =
     banxinSide ?? (resolved.openDirection === 'left' ? 'right' : 'left');
@@ -129,15 +131,27 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     const fishtailWrapClass = isWhiteFishtail
       ? 'border-y border-[#111827] dark:border-foreground/60 bg-white dark:bg-card px-1 py-2.5'
       : 'bg-[#111827] dark:bg-foreground px-1 py-2.5';
-    const railTitle = (page.eyebrowTitle || page.chapterTitle || page.title || '').trim();
-    const modernMidText = railOnLeft ? railTitle : resolvedSubtitle || railTitle;
+    const modernMidParts = formatBanxinMiddleParts({
+      railOnLeft,
+      volumeNo: resolvedVolume,
+      chapterTitle: page.eyebrowTitle || page.chapterTitle,
+      articleTitle: page.banxinTitle || page.title,
+      bookSubtitle: resolvedSubtitle,
+    });
+    const classicalMidParts = formatBanxinMiddleParts({
+      railOnLeft: true,
+      volumeNo: resolvedVolume,
+      chapterTitle: page.eyebrowTitle || page.chapterTitle,
+      articleTitle: page.banxinTitle || page.title,
+    });
+    const activeMidParts = isModernBook ? modernMidParts : classicalMidParts;
     const bookTitleFontPx = calcVerticalFontSize(resolvedBookTitle, 16, 16, 112);
-    const volumeFontPx = calcVerticalFontSize(resolvedVolume, 12.5, 12.5, 84);
+    const volumeFontPx = calcVerticalFontSize(activeMidParts.volumeNo || resolvedVolume, 12.5, 12.5, 84);
     const railTitleFontPx = calcVerticalFontSize(
-      isModernBook ? modernMidText : railTitle,
+      activeMidParts.bodyText,
       12.5,
       12.5,
-      230,
+      activeMidParts.volumeNo ? 190 : 230,
     );
     const pageCodeFontPx = calcVerticalFontSize(pageCode, 11, 11, 72);
     const hallFontPx = calcVerticalFontSize(hallName, 12.5, 12.5, 88);
@@ -193,19 +207,32 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               />
             </div>
 
-            {/* Middle: left page = chapter name, right page = book subtitle */}
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-start pt-4 px-1 overflow-hidden">
-              {modernMidText && (
+            {/* Middle: left = [bold Heiti volumeNo] + 章节 · 谱文标题; right = subtitle (or fallback) */}
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-start gap-2 pt-4 px-1 overflow-hidden">
+              {modernMidParts.volumeNo && (
                 <span
-                  className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[260px] overflow-hidden text-ellipsis"
+                  className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${volumeFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
+                  }}
+                >
+                  {modernMidParts.volumeNo}
+                </span>
+              )}
+              {modernMidParts.bodyText && (
+                <span
+                  className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
                     fontSize: `${railTitleFontPx}px`,
-                    fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                    fontFamily: banxinBodyFontFamily,
                   }}
                 >
-                  {modernMidText}
+                  {modernMidParts.bodyText}
                 </span>
               )}
             </div>
@@ -288,21 +315,22 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
           <div className="flex-1 min-h-0 flex flex-col items-center justify-between py-2.5 px-1 overflow-hidden">
             <div className="flex flex-col items-center gap-2 min-h-0 overflow-hidden">
-              {layout.showHeaderName && resolvedVolume && (
+              {classicalMidParts.volumeNo && (
                 <span
-                  className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
+                  className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
                     fontSize: `${volumeFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
                   }}
                 >
-                  {resolvedVolume}
+                  {classicalMidParts.volumeNo}
                 </span>
               )}
-              {railTitle && (
+              {classicalMidParts.bodyText && (
                 <span
-                  className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
+                  className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[220px] overflow-hidden text-ellipsis"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
@@ -310,7 +338,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
                     fontFamily: banxinBodyFontFamily,
                   }}
                 >
-                  {railTitle}
+                  {classicalMidParts.bodyText}
                 </span>
               )}
             </div>
@@ -637,20 +665,38 @@ const CompiledPageBody: React.FC<{
         rawPersons,
         resolved.lineageTreeGenerations || 9,
       );
-      const { minGen, colCount, totalRows, nodes, edges, nodeById } = hLayout;
+      const {
+        minGen,
+        colCount,
+        totalRows,
+        nodes,
+        edges,
+        nodeById,
+        topContinuationNodes,
+      } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
-      // Exact shared pixel coordinate system for plaques, dots, names, and direct red SVG lines (ADR-0114)
-      const COL_PX = 76;
-      const ROW_PX = 46;
+      // Exact shared pixel coordinate system: name + 图XX centered under each generation plaque (ADR-0114)
+      const COL_PX = 80;
+      const ROW_PX = 48;
       const DOT_R = 3.5;
-      const DOT_CX_IN_COL = 7;
+      const DOT_CX_IN_COL = 12;
       const DOT_CY_IN_ROW = 10;
-      const PARENT_LINE_START_IN_COL = 60;
-      const SPINE_OFFSET_LEFT_OF_DOT = 7;
+      const NAME_BOX_LEFT_IN_COL = 18;
+      const NAME_BOX_W = 44; // centered at colIdx * 80 + 40 === exact column/plaque center
+      const PARENT_LINE_START_IN_COL = 64;
+      const SPINE_X_IN_COL = 2;
       const svgW = colCount * COL_PX;
-      const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
+      const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 10);
       const treeTitleText = (page.title ?? '吊线图').trim();
+
+      // Group vertical top-continuation nodes by column so each column gets one clean vertical red spine
+      const topContByCol = new Map<number, number[]>();
+      for (const tn of topContinuationNodes) {
+        const list = topContByCol.get(tn.colIdx) ?? [];
+        list.push(tn.rowIdx * ROW_PX + DOT_CY_IN_ROW);
+        topContByCol.set(tn.colIdx, list);
+      }
 
       return (
         <div className="h-full flex flex-col">
@@ -697,12 +743,10 @@ const CompiledPageBody: React.FC<{
                     const parentStartX =
                       parentNode.colIdx * COL_PX + PARENT_LINE_START_IN_COL;
                     const parentY = parentNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                    const minChildDotX = Math.min(
-                      ...childNodes.map((c) => c.colIdx * COL_PX + DOT_CX_IN_COL),
-                    );
+                    const minChildCol = Math.min(...childNodes.map((c) => c.colIdx));
                     const spineX = Math.max(
                       parentStartX + 4,
-                      minChildDotX - DOT_R - SPINE_OFFSET_LEFT_OF_DOT,
+                      minChildCol * COL_PX + SPINE_X_IN_COL,
                     );
                     const minY = Math.min(
                       parentY,
@@ -740,11 +784,53 @@ const CompiledPageBody: React.FC<{
                       </g>
                     );
                   })}
+                  {Array.from(topContByCol.entries()).map(([colIdx, ys]) => {
+                    const spineX = colIdx * COL_PX + SPINE_X_IN_COL;
+                    const dotCenterX = colIdx * COL_PX + DOT_CX_IN_COL;
+                    const maxY = Math.max(...ys);
+                    return (
+                      <g
+                        key={`top-cont-${colIdx}`}
+                        stroke="#c81e1e"
+                        strokeWidth="1.2"
+                        fill="none"
+                      >
+                        <line x1={spineX} y1={0} x2={spineX} y2={maxY} />
+                        {ys.map((cy, idx) => (
+                          <line
+                            key={idx}
+                            x1={spineX}
+                            y1={cy}
+                            x2={dotCenterX}
+                            y2={cy}
+                          />
+                        ))}
+                      </g>
+                    );
+                  })}
+                  {nodes
+                    .filter((n) => Boolean(n.person.continuationFromPageRef))
+                    .map((n) => {
+                      const cy = n.rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                      const dotCenterX = n.colIdx * COL_PX + DOT_CX_IN_COL;
+                      const stubStartX = Math.max(1, n.colIdx * COL_PX + SPINE_X_IN_COL);
+                      return (
+                        <line
+                          key={`anchor-stub-${n.person.id}`}
+                          x1={stubStartX}
+                          y1={cy}
+                          x2={dotCenterX}
+                          y2={cy}
+                          stroke="#c81e1e"
+                          strokeWidth="1.2"
+                        />
+                      );
+                    })}
                 </svg>
                 {nodes.map(({ person: p, colIdx, rowIdx, isRoot }) => {
                   const dotLeft = colIdx * COL_PX + DOT_CX_IN_COL - DOT_R;
                   const dotTop = rowIdx * ROW_PX + DOT_CY_IN_ROW - DOT_R;
-                  const textLeft = colIdx * COL_PX + DOT_CX_IN_COL + DOT_R + 4;
+                  const textLeft = colIdx * COL_PX + NAME_BOX_LEFT_IN_COL;
                   const textTop = rowIdx * ROW_PX + 1;
                   return (
                     <React.Fragment key={p.id}>
@@ -762,11 +848,11 @@ const CompiledPageBody: React.FC<{
                         }}
                       />
                       <div
-                        className="absolute leading-tight"
+                        className="absolute leading-tight text-center"
                         style={{
                           left: `${textLeft}px`,
                           top: `${textTop}px`,
-                          width: `${PARENT_LINE_START_IN_COL - (DOT_CX_IN_COL + DOT_R + 4) + 2}px`,
+                          width: `${NAME_BOX_W}px`,
                         }}
                       >
                         <div
@@ -802,6 +888,21 @@ const CompiledPageBody: React.FC<{
                               </button>
                             ) : (
                               <>↘{formatCompactPageNo(p.continuationPageRef, pageNumberStyle)}</>
+                            )}
+                          </div>
+                        )}
+                        {p.continuationFromPageRef && (
+                          <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
+                            {onJumpToPage ? (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToPage(p.continuationFromPageRef!)}
+                                className="hover:text-primary cursor-pointer"
+                              >
+                                ↖{formatCompactPageNo(p.continuationFromPageRef, pageNumberStyle)}
+                              </button>
+                            ) : (
+                              <>↖{formatCompactPageNo(p.continuationFromPageRef, pageNumberStyle)}</>
                             )}
                           </div>
                         )}

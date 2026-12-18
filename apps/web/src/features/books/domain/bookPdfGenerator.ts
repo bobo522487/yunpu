@@ -1,4 +1,5 @@
 import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
+import { formatBanxinMiddleParts } from '../bookFormat';
 import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
@@ -723,26 +724,50 @@ function drawPageChrome(
       ctx.strokeRect(railX + 2, barY, railW - 4, barH);
     }
 
-    // Symmetric middle text: left page = chapter/section name, right page = book subtitle
-    const bookSubtitle =
-      resolveCoverSubtitle(book.layoutConfig?.publishingMeta, book.compilationDate) ||
-      (book.volumeNo || '').trim();
-    const chapterLabel = [eyebrow, page.title && page.title !== eyebrow ? page.title : '']
-      .filter(Boolean)
-      .join('·');
-    const midText = railOnLeft
-      ? eyebrow || (page.title || '').trim()
-      : bookSubtitle || chapterLabel;
+    // Symmetric middle text: left = [bold volumeNo] + 章节 · 谱文标题; right = book subtitle (or fallback)
+    const bookSubtitle = resolveCoverSubtitle(
+      book.layoutConfig?.publishingMeta,
+      book.compilationDate,
+    );
+    const midParts = formatBanxinMiddleParts({
+      railOnLeft,
+      volumeNo: book.volumeNo,
+      chapterTitle: eyebrow || page.chapterTitle,
+      articleTitle: page.banxinTitle || page.title,
+      bookSubtitle,
+    });
     const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 16;
     const midBot = barY - 14;
-    if (midText) {
+    let bodyTopY = midTop;
+    if (midParts.volumeNo) {
+      const volChars = Array.from(midParts.volumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((midBot - midTop) * 0.32),
+        Math.round(volChars * midMaxFont * 1.24) + 4,
+      );
       ctx.fillStyle = ink;
       drawSingleVerticalColumnFit(
         ctx,
-        midText,
+        midParts.volumeNo,
         railCenterX,
         midTop,
+        midTop + volBoxH,
+        midMaxFont,
+        '700',
+        PDF_HEADING_FONT_STACK,
+        1.22,
+        'top',
+      );
+      bodyTopY = midTop + volBoxH + Math.round(midMaxFont * 0.45);
+    }
+    if (midParts.bodyText && bodyTopY < midBot - midMaxFont) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        midParts.bodyText,
+        railCenterX,
+        bodyTopY,
         midBot,
         midMaxFont,
         '400',
@@ -787,19 +812,47 @@ function drawPageChrome(
       paperBg,
     );
 
-    // Middle eyebrow + page number (single vertical column, non-overlapping)
+    // Middle [bold volumeNo] + 章节 · 谱文标题 + page number
     const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 12;
     const midBot = lowerFishY - 10;
     const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
+    const classicalMidParts = formatBanxinMiddleParts({
+      railOnLeft: true,
+      volumeNo: book.volumeNo,
+      chapterTitle: eyebrow || page.chapterTitle,
+      articleTitle: page.banxinTitle || page.title,
+    });
+    const textBot = midBot - pageCodeBoxH - 8;
+    let classicalBodyTop = midTop;
     ctx.fillStyle = ink;
-    if (eyebrow) {
+    if (classicalMidParts.volumeNo) {
+      const volChars = Array.from(classicalMidParts.volumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((textBot - midTop) * 0.34),
+        Math.round(volChars * midMaxFont * 1.24) + 4,
+      );
       drawSingleVerticalColumnFit(
         ctx,
-        eyebrow,
+        classicalMidParts.volumeNo,
         railCenterX,
         midTop,
-        midBot - pageCodeBoxH - 8,
+        midTop + volBoxH,
+        midMaxFont,
+        '700',
+        PDF_HEADING_FONT_STACK,
+        1.22,
+        'top',
+      );
+      classicalBodyTop = midTop + volBoxH + Math.round(midMaxFont * 0.4);
+    }
+    if (classicalMidParts.bodyText && classicalBodyTop < textBot - midMaxFont) {
+      drawSingleVerticalColumnFit(
+        ctx,
+        classicalMidParts.bodyText,
+        railCenterX,
+        classicalBodyTop,
+        textBot,
         midMaxFont,
         '400',
         font,
@@ -2246,6 +2299,9 @@ function paginateArticlePagesForPdf(
             ...(tp.continuationPageRef
               ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
               : {}),
+            ...(tp.continuationFromPageRef
+              ? { continuationFromPageRef: remapPageNo(tp.continuationFromPageRef) }
+              : {}),
           })),
         }
       : {}),
@@ -2623,9 +2679,9 @@ function drawLineageTreePage(
       persons,
       opts.lineageTreeGenerations || 9,
     );
-    const { minGen, colCount, totalRows, nodes, edges } = hLayout;
+    const { minGen, colCount, totalRows, nodes, edges, topContinuationNodes } = hLayout;
     const red = '#c81e1e';
-    const colGap = Math.max(Math.round(pxPerMm * 1.8), Math.round(box.w * 0.012));
+    const colGap = Math.max(Math.round(pxPerMm * 2.0), Math.round(box.w * 0.014));
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
     const hasTitle = Boolean((page.title || '').trim());
     const plaqueTopY = hasTitle ? startY : box.y + Math.round(pxPerMm * 1.5);
@@ -2665,17 +2721,18 @@ function drawLineageTreePage(
     const minNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm);
     const refFont = ptToPx(6.8, pxPerMm);
     const dotR = Math.max(2.6, Math.round(baseNameFont * 0.17));
-    // Compact connector channel on the right side of each column so names stay generous
-    const connectorReserve = Math.max(Math.round(pxPerMm * 2.0), Math.round(colW * 0.14));
+    const dotTextGap = Math.max(3, Math.round(pxPerMm * 0.7));
+    // Reserve symmetric margins so centered names + left red dots never collide with column gutters
     const maxNameBoxW = Math.max(
-      Math.round(baseNameFont * 1.5),
-      colW - (dotR * 2 + 6) - connectorReserve,
+      Math.round(baseNameFont * 1.4),
+      colW - (dotR * 2 + dotTextGap + 8),
     );
 
     const nodeAnchor = new Map<
       string,
       {
         colIdx: number;
+        colCenterX: number;
         dotX: number;
         rightX: number;
         y: number;
@@ -2688,6 +2745,7 @@ function drawLineageTreePage(
     for (const node of nodes) {
       const { person: p, colIdx, rowIdx, isRoot } = node;
       const gx = box.x + colIdx * (colW + colGap);
+      const colCenterX = Math.round(gx + colW / 2);
       const ny = Math.round(treeTop + rowIdx * rowStep + rowStep * 0.34);
       if (ny > box.y + box.h - 14) continue;
 
@@ -2701,11 +2759,25 @@ function drawLineageTreePage(
         nameW = ctx.measureText(label).width;
       }
 
-      const dotX = Math.round(gx + dotR + 2);
-      const rightX = Math.round(
-        Math.min(gx + colW - connectorReserve + 2, dotX + dotR + 4 + nameW + 4),
+      // Center name + 图XX under the generation plaque; place red dot immediately left of name
+      const dotX = Math.max(
+        Math.round(gx + dotR + 2),
+        Math.round(colCenterX - nameW / 2 - dotTextGap - dotR),
       );
-      nodeAnchor.set(p.id, { colIdx, dotX, rightX, y: ny, fittedFont, label, isRoot });
+      const rightX = Math.min(
+        Math.round(gx + colW - 2),
+        Math.round(colCenterX + nameW / 2 + 4),
+      );
+      nodeAnchor.set(p.id, {
+        colIdx,
+        colCenterX,
+        dotX,
+        rightX,
+        y: ny,
+        fittedFont,
+        label,
+        isRoot,
+      });
     }
 
     // Draw crisp RED orthogonal connectors terminating directly at each child's red dot center (no arrowheads)
@@ -2720,27 +2792,25 @@ function drawLineageTreePage(
         .filter((pos): pos is NonNullable<typeof pos> => Boolean(pos));
       if (childPositions.length === 0) continue;
 
+      const minChildCol = Math.min(...childPositions.map((c) => c.colIdx));
+      const childColLeft = box.x + minChildCol * (colW + colGap);
       const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
-      const gapSpan = minChildDotX - parentPos.rightX;
-      // Uniform column-gutter spine aligned just left of child red dots
-      const spineX = Math.round(
-        gapSpan >= 10
-          ? minChildDotX - Math.max(dotR + 5, Math.min(Math.round(gapSpan * 0.48), Math.round(pxPerMm * 2.6)))
-          : parentPos.rightX + gapSpan * 0.5,
+      // Lock vertical spine cleanly inside the inter-column gutter
+      const gutterMid = Math.round(childColLeft - colGap / 2);
+      const spineX = Math.max(
+        parentPos.rightX + 3,
+        Math.min(minChildDotX - dotR - 3, gutterMid),
       );
       const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
       const maxY = Math.max(parentPos.y, ...childPositions.map((c) => c.y));
 
       ctx.beginPath();
-      // Horizontal line from parent right edge to vertical spine (exact parentPos.y)
       ctx.moveTo(parentPos.rightX, parentPos.y);
       ctx.lineTo(spineX, parentPos.y);
-      // Vertical red spine connecting siblings
       if (maxY > minY) {
         ctx.moveTo(spineX, minY);
         ctx.lineTo(spineX, maxY);
       }
-      // Horizontal red ticks from spine directly into each child's red dot center
       for (const cp of childPositions) {
         ctx.moveTo(spineX, cp.y);
         ctx.lineTo(cp.dotX, cp.y);
@@ -2748,7 +2818,47 @@ function drawLineageTreePage(
       ctx.stroke();
     }
 
-    // Draw nodes: hollow red circle ○ for roots, solid red dot ● for descendants + Songti name + refs
+    // Top-down red continuation spines for branches whose parent appeared on the previous page (M_S_001.png)
+    if (topContinuationNodes.length > 0) {
+      const byCol = new Map<number, Array<{ dotX: number; y: number }>>();
+      for (const tn of topContinuationNodes) {
+        const pos = nodeAnchor.get(tn.person.id);
+        if (!pos) continue;
+        const list = byCol.get(pos.colIdx) ?? [];
+        list.push({ dotX: pos.dotX, y: pos.y });
+        byCol.set(pos.colIdx, list);
+      }
+      const contTopY = plaqueTopY + plaqueH + Math.round(pxPerMm * 1.2);
+      for (const [colIdx, pts] of byCol.entries()) {
+        const colLeft = box.x + colIdx * (colW + colGap);
+        const spineX = Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
+        const maxY = Math.max(...pts.map((p) => p.y));
+        ctx.beginPath();
+        ctx.moveTo(spineX, contTopY);
+        ctx.lineTo(spineX, maxY);
+        for (const pt of pts) {
+          ctx.moveTo(spineX, pt.y);
+          ctx.lineTo(pt.dotX, pt.y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Short incoming red stub on left of horizontal continuation anchors (page 2+ gen-9 anchors)
+    for (const node of nodes) {
+      if (!node.person.continuationFromPageRef) continue;
+      const pos = nodeAnchor.get(node.person.id);
+      if (!pos) continue;
+      const stubStart = Math.max(box.x + 1, pos.dotX - Math.round(pxPerMm * 3.0));
+      if (pos.dotX - stubStart >= 3) {
+        ctx.beginPath();
+        ctx.moveTo(stubStart, pos.y);
+        ctx.lineTo(pos.dotX, pos.y);
+        ctx.stroke();
+      }
+    }
+
+    // Draw nodes: hollow red circle ○ for roots, solid red dot ● for descendants + centered Songti name + refs
     for (const node of nodes) {
       const p = node.person;
       const pos = nodeAnchor.get(p.id);
@@ -2769,22 +2879,21 @@ function drawLineageTreePage(
         ctx.fill();
       }
 
-      const textX = pos.dotX + dotR + 4;
       ctx.fillStyle = ink;
       ctx.font = `400 ${pos.fittedFont}px ${font}`;
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pos.label, textX, pos.y);
+      ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
       if (p.shixiPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillText(
           `图${formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)}`,
-          textX,
+          pos.colCenterX,
           subY,
         );
         subY += Math.round(refFont * 1.25);
@@ -2792,11 +2901,23 @@ function drawLineageTreePage(
       if (p.continuationPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillText(
           `↘${formatCompactPageNo(p.continuationPageRef, layout.pageNumberStyle)}`,
-          textX,
+          pos.colCenterX,
+          subY,
+        );
+        subY += Math.round(refFont * 1.2);
+      }
+      if (p.continuationFromPageRef) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          `↖${formatCompactPageNo(p.continuationFromPageRef, layout.pageNumberStyle)}`,
+          pos.colCenterX,
           subY,
         );
       }

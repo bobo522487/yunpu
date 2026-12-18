@@ -22,22 +22,37 @@ export interface HorizontalDiaoxianLayout {
   nodes: HorizontalDiaoxianNode[];
   edges: HorizontalDiaoxianEdge[];
   nodeById: Map<string, HorizontalDiaoxianNode>;
+  /** Nodes on vertical continuation pages whose parent was rendered on an earlier page */
+  topContinuationNodes: HorizontalDiaoxianNode[];
+}
+
+export interface HorizontalDiaoxianWindowSlice {
+  startGen: number;
+  endGen: number;
+  persons: DiaoxianPerson[];
+  isHorizontalContinuation: boolean;
+  isVerticalContinuation: boolean;
 }
 
 /**
  * Partition persons into overlapping horizontal generation windows (e.g. 1–9, 9–17, 17–25)
- * so lineages deeper than 9 generations flow seamlessly across continuation pages (ADR-0114).
+ * AND vertically slice any window whose DFS row count exceeds `maxRowsPerPage` (ADR-0114).
+ * Nodes whose parent resides on an earlier vertical slice are marked `parentOnPrevPage: true`
+ * so renderers draw a top-down red continuation spine directly into their red dots.
  */
 export function buildHorizontalDiaoxianWindows(
   persons: DiaoxianPerson[],
   colCount = 9,
-): Array<{ startGen: number; endGen: number; persons: DiaoxianPerson[] }> {
+  maxRowsPerPage = 16,
+): HorizontalDiaoxianWindowSlice[] {
   if (persons.length === 0) return [];
   const safeCols = Math.min(9, Math.max(2, colCount || 9));
+  const safeMaxRows = Math.max(4, maxRowsPerPage || 16);
   const step = Math.max(1, safeCols - 1);
   const minGen = Math.min(...persons.map((p) => p.generation));
   const maxGen = Math.max(...persons.map((p) => p.generation));
 
+  const byIdAll = new Map(persons.map((p) => [p.id, p]));
   const childrenByParent = new Map<string, DiaoxianPerson[]>();
   for (const p of persons) {
     if (p.fatherId) {
@@ -62,34 +77,91 @@ export function buildHorizontalDiaoxianWindows(
     return false;
   };
 
-  const windows: Array<{ startGen: number; endGen: number; persons: DiaoxianPerson[] }> = [];
+  const slices: HorizontalDiaoxianWindowSlice[] = [];
+  let genWinIdx = 0;
+
   for (let startGen = minGen; startGen <= maxGen; startGen += step) {
     const endGen = startGen + safeCols - 1;
+    const isHorizontalContinuation = genWinIdx > 0;
     let windowPersons: DiaoxianPerson[];
-    if (windows.length === 0) {
+
+    if (!isHorizontalContinuation) {
       windowPersons = persons.filter(
         (p) => p.generation >= startGen && p.generation <= endGen,
       );
     } else {
-      // For continuation windows (e.g. 9–17), include only anchors at startGen that have
+      // For continuation windows (e.g. 9–17), include anchors at startGen that have
       // descendants in (startGen..endGen], plus all persons in (startGen..endGen].
       const descendants = persons.filter(
         (p) => p.generation > startGen && p.generation <= endGen,
       );
       if (descendants.length === 0) break;
-      const anchors = persons.filter(
-        (p) => p.generation === startGen && hasDescendantBeyond(p.id, startGen),
-      );
-      windowPersons = [...anchors, ...descendants];
+
+      const anchorMap = new Map<string, DiaoxianPerson>();
+      for (const p of persons) {
+        if (p.generation === startGen && hasDescendantBeyond(p.id, startGen)) {
+          anchorMap.set(p.id, p);
+        }
+      }
+      // If any descendant has a generation-gap father (< startGen), keep an anchor/flag so no dot is left unlinked
+      const normalizedDescendants = descendants.map((d) => {
+        if (d.fatherId && !anchorMap.has(d.fatherId)) {
+          const father = byIdAll.get(d.fatherId);
+          if (father && father.generation < startGen) {
+            return { ...d, parentOnPrevPage: true };
+          }
+        }
+        return d;
+      });
+      windowPersons = [...anchorMap.values(), ...normalizedDescendants];
     }
 
     if (windowPersons.length > 0) {
-      windows.push({ startGen, endGen, persons: windowPersons });
+      const fullLayout = computeHorizontalDiaoxianLayout(windowPersons, safeCols);
+      if (fullLayout.totalRows <= safeMaxRows) {
+        slices.push({
+          startGen,
+          endGen,
+          persons: windowPersons,
+          isHorizontalContinuation,
+          isVerticalContinuation: false,
+        });
+      } else {
+        // Vertically paginate by row slices so dense branches never clip and continue cleanly across pages
+        for (let rowStart = 0; rowStart < fullLayout.totalRows; rowStart += safeMaxRows) {
+          const rowEnd = rowStart + safeMaxRows;
+          const sliceNodes = fullLayout.nodes.filter(
+            (n) => n.rowIdx >= rowStart && n.rowIdx < rowEnd,
+          );
+          if (sliceNodes.length === 0) continue;
+          const sliceIds = new Set(sliceNodes.map((n) => n.person.id));
+          const isVerticalContinuation = rowStart > 0;
+          const slicePersons = sliceNodes.map((n) => {
+            const hasParentOnPrevSlice =
+              isVerticalContinuation &&
+              Boolean(n.person.fatherId) &&
+              !sliceIds.has(n.person.fatherId!) &&
+              fullLayout.nodeById.has(n.person.fatherId!);
+            return hasParentOnPrevSlice
+              ? { ...n.person, parentOnPrevPage: true }
+              : n.person;
+          });
+          slices.push({
+            startGen,
+            endGen,
+            persons: slicePersons,
+            isHorizontalContinuation,
+            isVerticalContinuation,
+          });
+        }
+      }
     }
+
+    genWinIdx += 1;
     if (endGen >= maxGen) break;
   }
 
-  return windows;
+  return slices;
 }
 
 /**
@@ -108,6 +180,7 @@ export function computeHorizontalDiaoxianLayout(
       nodes: [],
       edges: [],
       nodeById: new Map(),
+      topContinuationNodes: [],
     };
   }
 
@@ -169,7 +242,12 @@ export function computeHorizontalDiaoxianLayout(
       person,
       colIdx,
       rowIdx: rowById.get(person.id) ?? 0,
-      isRoot: colIdx === 0 && rootIds.has(person.id) && !person.fatherId,
+      isRoot:
+        colIdx === 0 &&
+        rootIds.has(person.id) &&
+        !person.fatherId &&
+        !person.continuationFromPageRef &&
+        !person.parentOnPrevPage,
     };
   });
   const nodeById = new Map(nodes.map((n) => [n.person.id, n]));
@@ -179,6 +257,9 @@ export function computeHorizontalDiaoxianLayout(
       edges.push({ parentId, childIds: kids.map((k) => k.id) });
     }
   }
+  const topContinuationNodes = nodes.filter(
+    (n) => Boolean(n.person.parentOnPrevPage) && (!n.person.fatherId || !byId.has(n.person.fatherId)),
+  );
 
   return {
     minGen,
@@ -187,6 +268,7 @@ export function computeHorizontalDiaoxianLayout(
     nodes,
     edges,
     nodeById,
+    topContinuationNodes,
   };
 }
 

@@ -33,6 +33,56 @@ export function sanitizeVolumeNo(raw: string): string {
   return chars.slice(0, 5).join('');
 }
 
+export interface BanxinMiddleParts {
+  /** Bold Heiti volume label when book.volumeNo is set (e.g. "卷一") */
+  volumeNo: string;
+  /** Regular Songti text: "章节 · 谱文标题" (deduplicated) or right-page book subtitle */
+  bodyText: string;
+}
+
+/**
+ * Resolve banxin middle rail content for left/right spreads (ADR-0114):
+ * - Left page: optional bold volumeNo + "章节 · 谱文标题" (deduplicated)
+ * - Right page: book subtitle when present, otherwise falls back to left-page rule
+ */
+export function formatBanxinMiddleParts(opts: {
+  railOnLeft: boolean;
+  volumeNo?: string;
+  chapterTitle?: string;
+  articleTitle?: string;
+  bookSubtitle?: string;
+}): BanxinMiddleParts {
+  const vol = (opts.volumeNo ?? '').trim();
+  const chapter = (opts.chapterTitle ?? '').trim();
+  const article = (opts.articleTitle ?? '').trim();
+  const subtitle = (opts.bookSubtitle ?? '').trim();
+
+  let chapterAndTitle: string;
+  if (chapter && article) {
+    if (
+      article === chapter ||
+      article.startsWith(`${chapter} ·`) ||
+      article.startsWith(`${chapter}·`)
+    ) {
+      chapterAndTitle = article;
+    } else if (chapter.endsWith(article)) {
+      chapterAndTitle = chapter;
+    } else {
+      chapterAndTitle = `${chapter} · ${article}`;
+    }
+  } else {
+    chapterAndTitle = chapter || article;
+  }
+
+  if (opts.railOnLeft) {
+    return { volumeNo: vol, bodyText: chapterAndTitle };
+  }
+  if (subtitle) {
+    return { volumeNo: '', bodyText: subtitle };
+  }
+  return { volumeNo: vol, bodyText: chapterAndTitle };
+}
+
 export function formatTimestampNow(): string {
   const now = new Date();
   const y = now.getFullYear();

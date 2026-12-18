@@ -64,8 +64,8 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       childrenPunctuation: 'punctuation',
       photoDisplayMode: 'inline_euler',
       emptyBiographyPolicy: 'all',
-      birthDateFormat: 'born_in',
-      deathDateFormat: 'died_in',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
     },
   },
   {
@@ -100,8 +100,8 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       childrenPunctuation: 'punctuation',
       photoDisplayMode: 'none',
       emptyBiographyPolicy: 'all',
-      birthDateFormat: 'born_in',
-      deathDateFormat: 'died_in',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
     },
   },
   {
@@ -137,8 +137,8 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       childrenPunctuation: 'punctuation',
       photoDisplayMode: 'standalone',
       emptyBiographyPolicy: 'all',
-      birthDateFormat: 'born_in',
-      deathDateFormat: 'died_in',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
     },
   },
 ];
@@ -214,12 +214,19 @@ export function resolveBookLayoutOptions(
       layout.photoDisplayMode ??
       (layout.lineageStyle === 'euler' ? 'inline_euler' : 'none'),
     emptyBiographyPolicy: layout.emptyBiographyPolicy ?? 'all',
-    birthDateFormat: layout.birthDateFormat ?? 'born_in',
-    deathDateFormat: layout.deathDateFormat ?? 'died_in',
+    birthDateFormat: layout.birthDateFormat ?? 'date_born',
+    deathDateFormat: layout.deathDateFormat ?? 'date_died',
     biographyTemplate: resolveBiographyTemplate(
       layout.biographyTemplate,
       layout.biographyFields,
       layout.lineageStyle,
+      layout.biographyTemplate
+        ? undefined
+        : {
+            birthDateFormat: layout.birthDateFormat,
+            deathDateFormat: layout.deathDateFormat,
+            biographyPunctuation: layout.biographyPunctuation,
+          },
     ),
     startPageNo: normalizeStartPageNo(layout.startPageNo),
   };

@@ -1,12 +1,14 @@
 import {
   BOOK_BIOGRAPHY_ITEM_KEYS,
-  BOOK_BIOGRAPHY_PREFIXABLE_KEYS,
   BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS,
   type BookBiographyField,
   type BookBiographyItemConfig,
   type BookBiographyItemKey,
   type BookBiographyTemplate,
+  type BookBirthDateFormat,
+  type BookDeathDateFormat,
   type BookLineageStyle,
+  type BookPunctuationStyle,
 } from '@yunpu/shared';
 import { finalizeGenealogyDate } from '../../date-input';
 import type { PersonDto } from '../api';
@@ -29,7 +31,6 @@ export interface BiographyItemMeta {
   fixedFormatHint?: string;
 }
 
-const PREFIXABLE_SET = new Set<string>(BOOK_BIOGRAPHY_PREFIXABLE_KEYS);
 const SPOUSE_ALLOWED_SET = new Set<string>(BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS);
 
 export const BIOGRAPHY_ITEM_META: Readonly<
@@ -174,14 +175,21 @@ export interface ResolvedBiographyTemplate {
   femaleSpouse: BookBiographyItemConfig[];
 }
 
-export function isBiographyItemPrefixable(key: BookBiographyItemKey): boolean {
-  return PREFIXABLE_SET.has(key);
+export interface LegacyBiographyFormatOptions {
+  birthDateFormat?: BookBirthDateFormat;
+  deathDateFormat?: BookDeathDateFormat;
+  biographyPunctuation?: BookPunctuationStyle;
+}
+
+/** ADR-0121：全部行传条目均支持前/后拼接词。保留导出名以兼容历史调用方。 */
+export function isBiographyItemPrefixable(_key: BookBiographyItemKey): boolean {
+  return true;
 }
 
 export function applyBiographyPrefix(value: string, prefix?: string): string {
   const cleanVal = value.trim();
   if (!cleanVal) return '';
-  const cleanPrefix = (prefix ?? '').trim().slice(0, 6);
+  const cleanPrefix = (prefix ?? '').trim().slice(0, 12);
   if (!cleanPrefix) return cleanVal;
   if (cleanVal.startsWith(cleanPrefix)) return cleanVal;
   // 去掉前缀末尾标点做幂等对比（例如前缀「葬」与值「葬青山」、前缀「谥号：」与值「谥号：文正」）
@@ -190,6 +198,33 @@ export function applyBiographyPrefix(value: string, prefix?: string): string {
     return cleanVal;
   }
   return `${cleanPrefix}${cleanVal}`;
+}
+
+export function applyBiographySuffix(value: string, suffix?: string): string {
+  const cleanVal = value.trim();
+  if (!cleanVal) return '';
+  const cleanSuffix = (suffix ?? '').trim().slice(0, 12);
+  if (!cleanSuffix) return cleanVal;
+  if (cleanVal.endsWith(cleanSuffix)) return cleanVal;
+  // 若后缀仅由标点组成，直接拼接
+  if (/^[，。；：、,.!?;:]+$/.test(cleanSuffix)) {
+    return `${cleanVal}${cleanSuffix}`;
+  }
+  const bareSuffix = cleanSuffix.replace(/^[：:、\s]+|[，。；：、,.!?;:\s]+$/g, '');
+  if (bareSuffix && cleanVal.endsWith(bareSuffix)) {
+    const trailingPunct = cleanSuffix.slice(cleanSuffix.indexOf(bareSuffix) + bareSuffix.length);
+    return `${cleanVal}${trailingPunct}`;
+  }
+  return `${cleanVal}${cleanSuffix}`;
+}
+
+export function applyBiographyAffixes(
+  value: string,
+  prefix?: string,
+  suffix?: string,
+): string {
+  const withPrefix = applyBiographyPrefix(value, prefix);
+  return applyBiographySuffix(withPrefix, suffix);
 }
 
 function buildPresetProfile(
@@ -203,32 +238,48 @@ function buildPresetProfile(
         hao: '号',
         common_name: '常用名：',
         other_names: '',
+        birth_date: '',
         birth_place: '出生地：',
         education: '学历：',
         career: '任职：',
         residence: '居地：',
-        other_facts: '',
+        death_date: '',
+        age: '享年',
         posthumous: '谥号：',
         burial_place: '安葬于',
+        other_facts: '',
       }
     : {
         zi: '字',
         hao: '号',
         common_name: '常用名',
         other_names: '',
+        birth_date: '',
         birth_place: '出生地',
         education: '',
         career: '',
         residence: '',
-        other_facts: '',
+        death_date: '',
+        age: '享年',
         posthumous: '谥',
         burial_place: '葬',
+        other_facts: '',
       };
+
+  const suffixes: Partial<Record<BookBiographyItemKey, string>> = {
+    birth_date: '生',
+    death_date: '殁',
+    age: '岁',
+  };
 
   return allowedKeys.map((key) => ({
     key,
     enabled: key !== 'other_facts',
-    ...(isBiographyItemPrefixable(key) ? { prefix: prefixes[key] ?? '' } : {}),
+    prefix: prefixes[key] ?? '',
+    suffix: suffixes[key] ?? '',
+    newline: false,
+    space: false,
+    bold: false,
   }));
 }
 
@@ -268,12 +319,17 @@ function normalizeProfileItems(
     if (isSpouseProfile && !SPOUSE_ALLOWED_SET.has(item.key)) continue;
     if (!fallbackByKey.has(item.key)) continue;
     seen.add(item.key);
+    const fb = fallbackByKey.get(item.key);
+    const hasCustomPrefix = item.prefix !== undefined;
+    const hasCustomSuffix = item.suffix !== undefined;
     result.push({
       key: item.key,
       enabled: Boolean(item.enabled),
-      ...(isBiographyItemPrefixable(item.key)
-        ? { prefix: (item.prefix ?? '').slice(0, 6) }
-        : {}),
+      prefix: (hasCustomPrefix ? item.prefix ?? '' : fb?.prefix ?? '').slice(0, 12),
+      suffix: (hasCustomSuffix ? item.suffix ?? '' : fb?.suffix ?? '').slice(0, 12),
+      newline: Boolean(item.newline),
+      space: Boolean(item.space),
+      bold: Boolean(item.bold),
     });
   }
 
@@ -321,28 +377,65 @@ function applyLegacyFieldFlags(
  * - 若未配置 `biographyTemplate`，按当前体例生成默认模板并兼容旧版 `biographyFields` 开关；
  * - 若已配置，补全缺漏原子项并过滤配偶不允许的条目，保证结构稳定。
  */
+function applyLegacyFormatMigration(
+  items: BookBiographyItemConfig[],
+  legacyFormat?: LegacyBiographyFormatOptions,
+): BookBiographyItemConfig[] {
+  if (!legacyFormat) return items;
+  return items.map((item, idx) => {
+    let next = { ...item };
+    if (item.key === 'birth_date' && legacyFormat.birthDateFormat) {
+      if (legacyFormat.birthDateFormat === 'born_in') {
+        next = { ...next, prefix: '生于', suffix: '' };
+      } else if (legacyFormat.birthDateFormat === 'born_date') {
+        next = { ...next, prefix: '生', suffix: '' };
+      } else if (legacyFormat.birthDateFormat === 'date_born') {
+        next = { ...next, prefix: '', suffix: '生' };
+      }
+    } else if (item.key === 'death_date' && legacyFormat.deathDateFormat) {
+      if (legacyFormat.deathDateFormat === 'died_in') {
+        next = { ...next, prefix: '殁于', suffix: '' };
+      } else if (legacyFormat.deathDateFormat === 'zu_date') {
+        next = { ...next, prefix: '卒', suffix: '' };
+      } else if (legacyFormat.deathDateFormat === 'date_died') {
+        next = { ...next, prefix: '', suffix: '殁' };
+      }
+    }
+    if (legacyFormat.biographyPunctuation === 'space' && idx > 0) {
+      next = { ...next, space: true };
+    }
+    return next;
+  });
+}
+
 export function resolveBiographyTemplate(
   template: BookBiographyTemplate | undefined,
   legacyFields: readonly BookBiographyField[] | undefined,
   style?: BookLineageStyle,
+  legacyFormat?: LegacyBiographyFormatOptions,
 ): ResolvedBiographyTemplate {
   const defaults = getDefaultBiographyTemplate(style);
 
   if (!template) {
+    let member = defaults.member.map((i) => ({ ...i }));
+    let spouse = defaults.spouse.map((i) => ({ ...i }));
     if (legacyFields) {
-      const member = applyLegacyFieldFlags(defaults.member, legacyFields);
-      const spouse = applyLegacyFieldFlags(defaults.spouse, legacyFields);
-      return {
-        ...defaults,
-        member,
-        spouse,
-        maleMember: member.map((i) => ({ ...i })),
-        femaleMember: member.map((i) => ({ ...i })),
-        maleSpouse: spouse.map((i) => ({ ...i })),
-        femaleSpouse: spouse.map((i) => ({ ...i })),
-      };
+      member = applyLegacyFieldFlags(member, legacyFields);
+      spouse = applyLegacyFieldFlags(spouse, legacyFields);
     }
-    return defaults;
+    if (legacyFormat) {
+      member = applyLegacyFormatMigration(member, legacyFormat);
+      spouse = applyLegacyFormatMigration(spouse, legacyFormat);
+    }
+    return {
+      ...defaults,
+      member,
+      spouse,
+      maleMember: member.map((i) => ({ ...i })),
+      femaleMember: member.map((i) => ({ ...i })),
+      maleSpouse: spouse.map((i) => ({ ...i })),
+      femaleSpouse: spouse.map((i) => ({ ...i })),
+    };
   }
 
   const member = normalizeProfileItems(template.member, defaults.member, false);

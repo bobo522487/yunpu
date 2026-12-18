@@ -1429,7 +1429,7 @@ export function paginateLineageTableEntries(
     for (const entry of entries) {
       const bioLines =
         showBiography && entry.summaryText
-          ? Math.max(1, Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine))
+          ? Math.max(1, entry.summaryText.split('\n').reduce((sum, seg) => sum + Math.max(1, Math.ceil(estimateWeightedChars(seg) / charsPerLine)), 0))
           : entry.spousesText
             ? 1
             : 0;
@@ -1473,7 +1473,12 @@ export function paginateLineageTableEntries(
     if (hasBio) {
       const bioLines = Math.max(
         1,
-        Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine),
+        entry.summaryText
+          .split('\n')
+          .reduce(
+            (sum, seg) => sum + Math.max(1, Math.ceil(estimateWeightedChars(seg) / charsPerLine)),
+            0,
+          ),
       );
       eh += Math.round(bioLines * bodyFont * 1.62);
     } else {

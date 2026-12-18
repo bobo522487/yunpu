@@ -93,6 +93,7 @@ export interface CompiledLineageEntry {
   spousesText?: string;
   spouseFallbackPrefix?: string;
   summaryText: string;
+  summaryRuns?: Array<{ text: string; bold: boolean }>;
   highlightNames?: string[];
   childrenNames: string[];
   childrenRefs?: Array<{

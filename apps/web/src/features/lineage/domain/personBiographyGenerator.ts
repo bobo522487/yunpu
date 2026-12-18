@@ -17,7 +17,7 @@ import {
   type FormattedBiographyDate,
 } from './biographyChronology';
 import {
-  applyBiographyPrefix,
+  applyBiographyAffixes,
   resolveBiographyTemplate,
   selectBiographyProfile,
   type ResolvedBiographyTemplate,
@@ -88,6 +88,11 @@ const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
   immigration: '迁入',
   adoption: '过继',
 };
+
+export interface BiographyTextRun {
+  text: string;
+  bold: boolean;
+}
 
 export interface BiographyFormatOptions {
   fields?: readonly BookBiographyField[];
@@ -686,14 +691,54 @@ function buildChildrenSentence(
   return joinWithPunctuationStyle(childSegments, childrenPunctuation, '；', '');
 }
 
-function renderSpouseDetailClauses(
+const TRAILING_PUNCT_RE = /[，。；：、,.!?;:]$/;
+
+function mergeAdjacentRuns(runs: readonly BiographyTextRun[]): BiographyTextRun[] {
+  const merged: BiographyTextRun[] = [];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.bold === run.bold) {
+      prev.text += run.text;
+    } else {
+      merged.push({ text: run.text, bold: run.bold });
+    }
+  }
+  return merged;
+}
+
+function formatBirthItemText(
+  formatted: FormattedBiographyDate,
+  item: BookBiographyItemConfig,
+  legacyFmt?: BookBirthDateFormat,
+): string {
+  if (item.prefix !== undefined || item.suffix !== undefined) {
+    const core = applyBiographyAffixes(formatted.dateText, item.prefix, item.suffix);
+    return `${core}${formatted.missingSuffix}`;
+  }
+  return formatBirthPhrase(formatted, legacyFmt);
+}
+
+function formatDeathItemText(
+  formatted: FormattedBiographyDate,
+  item: BookBiographyItemConfig,
+  legacyFmt?: BookDeathDateFormat,
+): string {
+  if (item.prefix !== undefined || item.suffix !== undefined) {
+    const core = applyBiographyAffixes(formatted.dateText, item.prefix, item.suffix);
+    return `${core}${formatted.missingSuffix}`;
+  }
+  return formatDeathPhrase(formatted, legacyFmt);
+}
+
+function renderSpouseDetailRuns(
   spouse: PersonDto,
   items: readonly BookBiographyItemConfig[],
   fmt: BiographyFormatOptions | undefined,
   lifeBudget: number,
   partnerSex: string | null | undefined,
   partnerBurialPlace: string,
-): string[] {
+): BiographyTextRun[] {
   const aliases = extractAliasBuckets(spouse);
   const lifeFacts = buildCategorizedLifeFacts(spouse, lifeBudget);
   const birthEv = getPersonVitalEvent(spouse, 'birth');
@@ -728,81 +773,89 @@ function renderSpouseDetailClauses(
       )
     : null;
 
-  const clauses: string[] = [];
+  const runs: BiographyTextRun[] = [];
+  let hasPrev = false;
+  let prevEndedWithPunct = false;
+
+  const pushSpouseClause = (
+    text: string,
+    item: BookBiographyItemConfig,
+    isFirstOfItem: boolean,
+  ) => {
+    const clean = text.trim();
+    if (!clean) return;
+    if (hasPrev) {
+      if (isFirstOfItem && item.newline) {
+        runs.push({ text: '\n', bold: false });
+      } else if (isFirstOfItem && item.space) {
+        runs.push({ text: ' ', bold: false });
+      } else if (!prevEndedWithPunct) {
+        runs.push({ text: '，', bold: false });
+      }
+    }
+    runs.push({ text: clean, bold: Boolean(item.bold) });
+    hasPrev = true;
+    prevEndedWithPunct = TRAILING_PUNCT_RE.test(clean);
+  };
+
   for (const item of items) {
     if (!item.enabled) continue;
+    let emittedInItem = 0;
+    const emit = (text: string) => {
+      if (!text.trim()) return;
+      pushSpouseClause(text, item, emittedInItem === 0);
+      emittedInItem += 1;
+    };
+
     switch (item.key) {
       case 'zi':
-        for (const v of aliases.zi) {
-          const t = applyBiographyPrefix(v, item.prefix);
-          if (t) clauses.push(t);
-        }
+        for (const v of aliases.zi) emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
       case 'hao':
-        for (const v of aliases.hao) {
-          const t = applyBiographyPrefix(v, item.prefix);
-          if (t) clauses.push(t);
-        }
+        for (const v of aliases.hao) emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
       case 'common_name':
-        for (const v of aliases.commonNames) {
-          const t = applyBiographyPrefix(v, item.prefix);
-          if (t) clauses.push(t);
-        }
+        for (const v of aliases.commonNames) emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
       case 'other_names':
-        for (const v of aliases.otherNames) {
-          const t = applyBiographyPrefix(v, item.prefix);
-          if (t) clauses.push(t);
-        }
+        for (const v of aliases.otherNames) emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
       case 'posthumous':
-        for (const v of aliases.posthumous) {
-          const t = applyBiographyPrefix(v, item.prefix);
-          if (t) clauses.push(t);
-        }
+        for (const v of aliases.posthumous) emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
       case 'birth_date':
         if (birthFormatted) {
-          clauses.push(formatBirthPhrase(birthFormatted, fmt?.birthDateFormat));
+          emit(formatBirthItemText(birthFormatted, item, fmt?.birthDateFormat));
         }
         break;
       case 'birth_place':
-        if (birthPlace) clauses.push(applyBiographyPrefix(birthPlace, item.prefix));
+        if (birthPlace) emit(applyBiographyAffixes(birthPlace, item.prefix, item.suffix));
         break;
       case 'education':
-        if (lifeFacts.education) {
-          clauses.push(applyBiographyPrefix(lifeFacts.education, item.prefix));
-        }
+        if (lifeFacts.education) emit(applyBiographyAffixes(lifeFacts.education, item.prefix, item.suffix));
         break;
       case 'career':
-        if (lifeFacts.career) {
-          clauses.push(applyBiographyPrefix(lifeFacts.career, item.prefix));
-        }
+        if (lifeFacts.career) emit(applyBiographyAffixes(lifeFacts.career, item.prefix, item.suffix));
         break;
       case 'residence':
-        if (lifeFacts.residence) {
-          clauses.push(applyBiographyPrefix(lifeFacts.residence, item.prefix));
-        }
+        if (lifeFacts.residence) emit(applyBiographyAffixes(lifeFacts.residence, item.prefix, item.suffix));
         break;
       case 'other_facts':
-        if (lifeFacts.other_facts) {
-          clauses.push(applyBiographyPrefix(lifeFacts.other_facts, item.prefix));
-        }
+        if (lifeFacts.other_facts) emit(applyBiographyAffixes(lifeFacts.other_facts, item.prefix, item.suffix));
         break;
       case 'death_date':
         if (!spouse.isLiving) {
           if (deathFormatted) {
-            clauses.push(formatDeathPhrase(deathFormatted, fmt?.deathDateFormat));
+            emit(formatDeathItemText(deathFormatted, item, fmt?.deathDateFormat));
           }
           if (deathPlace) {
-            clauses.push(deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`);
+            emit(deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`);
           }
         }
         break;
       case 'age':
         if (!spouse.isLiving && derivedAge !== null) {
-          clauses.push(`享年${derivedAge}岁`);
+          emit(applyBiographyAffixes(String(derivedAge), item.prefix ?? '享年', item.suffix ?? '岁'));
         }
         break;
       case 'burial_place':
@@ -814,12 +867,13 @@ function renderSpouseDetailClauses(
             burialPlace === partnerBurialPlace &&
             !burialDate
           ) {
-            clauses.push('与夫合葬');
+            emit('与夫合葬');
           } else {
-            clauses.push(
-              applyBiographyPrefix(
+            emit(
+              applyBiographyAffixes(
                 [burialDate, burialPlace].filter(Boolean).join(''),
                 item.prefix,
+                item.suffix,
               ),
             );
           }
@@ -829,10 +883,10 @@ function renderSpouseDetailClauses(
         break;
     }
   }
-  return clauses.filter(Boolean);
+  return mergeAdjacentRuns(runs);
 }
 
-function buildSpouseSentencesWithTemplate(
+function buildSpouseRunEntriesWithTemplate(
   person: PersonDto,
   spouses: PersonDto[],
   topology: ReadModelTopologyLookups,
@@ -840,10 +894,11 @@ function buildSpouseSentencesWithTemplate(
   resolvedTemplate: ResolvedBiographyTemplate,
   fmt: BiographyFormatOptions | undefined,
   lifeBudget: number,
-): string[] {
+  spouseItem: BookBiographyItemConfig,
+): BiographyTextRun[][] {
   if (spouses.length === 0) return [];
 
-  const items = spouses.map((sp, index) => {
+  const entries = spouses.map((sp, index) => {
     const rawRel = topology.getRankLabel(sp.id)?.trim() || '';
     const rel = formatOrderedSpouseTitle({
       personSex: person.sex,
@@ -853,7 +908,7 @@ function buildSpouseSentencesWithTemplate(
     });
     const fullName = formatSpouseFullName(sp);
     const spProfile = selectBiographyProfile(resolvedTemplate, true, sp.sex);
-    const detailParts = renderSpouseDetailClauses(
+    const detailRuns = renderSpouseDetailRuns(
       sp,
       spProfile,
       fmt,
@@ -861,29 +916,54 @@ function buildSpouseSentencesWithTemplate(
       person.sex,
       personBurialPlace,
     );
-    return { rel, fullName, detailParts };
+    return { rel, fullName, detailRuns };
   });
 
-  const allDataless = items.every((item) => item.detailParts.length === 0);
-  if (items.length > 1 && allDataless) {
-    return [items.map((item) => `${item.rel}${item.fullName}`).join('、')];
+  const itemBold = Boolean(spouseItem.bold);
+  const allDataless = entries.every((entry) => entry.detailRuns.length === 0);
+  if (entries.length > 1 && allDataless) {
+    const combined = applyBiographyAffixes(
+      entries.map((entry) => `${entry.rel}${entry.fullName}`).join('、'),
+      spouseItem.prefix,
+      spouseItem.suffix,
+    );
+    return [[{ text: combined, bold: itemBold }]];
   }
 
-  return items.map((item) => {
-    const head = `${item.rel}${item.fullName}`;
-    return item.detailParts.length > 0
-      ? `${head}，${item.detailParts.join('，')}`
-      : head;
+  return entries.map((entry) => {
+    const head = applyBiographyAffixes(
+      `${entry.rel}${entry.fullName}`,
+      spouseItem.prefix,
+      entry.detailRuns.length === 0 ? spouseItem.suffix : undefined,
+    );
+    if (entry.detailRuns.length === 0) {
+      return [{ text: head, bold: itemBold }];
+    }
+    const runs: BiographyTextRun[] = [{ text: head, bold: itemBold }];
+    const firstDetailText = entry.detailRuns[0]?.text ?? '';
+    if (!firstDetailText.startsWith('\n') && !firstDetailText.startsWith(' ')) {
+      runs.push({ text: '，', bold: false });
+    }
+    for (const r of entry.detailRuns) {
+      runs.push({ text: r.text, bold: Boolean(r.bold || itemBold) });
+    }
+    if (spouseItem.suffix?.trim()) {
+      const last = runs[runs.length - 1];
+      if (last) {
+        last.text = applyBiographyAffixes(last.text, undefined, spouseItem.suffix);
+      }
+    }
+    return mergeAdjacentRuns(runs);
   });
 }
 
-function generateTemplateBiography(
+function generateTemplateBiographyRuns(
   person: PersonDto,
   allPersons: PersonDto[],
   graphIndex: LineageGraphIndex,
   options: GenerateBiographyOptions,
   resolvedTemplate: ResolvedBiographyTemplate,
-): string {
+): BiographyTextRun[] {
   const clanSurname = options.clanSurname?.trim() || '';
   const topology = options.lookups ?? createTopologyLookups(allPersons, graphIndex);
   const personById = new Map(allPersons.map((p) => [p.id, p]));
@@ -929,7 +1009,7 @@ function generateTemplateBiography(
     const birthPhrase = minorBirth
       ? formatBirthPhrase(minorBirth, options.format?.birthDateFormat)
       : `${birthYear}年生`;
-    return `${minorHead}，${birthPhrase}。`;
+    return [{ text: `${minorHead}，${birthPhrase}。`, bold: false }];
   }
 
   const fmt = options.format;
@@ -940,14 +1020,11 @@ function generateTemplateBiography(
     person.sex,
   );
 
-  // 若模板保持 ADR-0120 规范序（rank 居首且启用），首句按「父排行 谱名」排列
+  const firstItem = profileItems[0];
   const rankFirstInHeader =
     Boolean(rankText) &&
-    profileItems[0]?.key === 'rank' &&
-    profileItems[0]?.enabled;
-  const headBase = rankFirstInHeader
-    ? [genLabel, rankText, nameLabel].filter(Boolean).join(' ')
-    : [genLabel, nameLabel].filter(Boolean).join(' ');
+    firstItem?.key === 'rank' &&
+    firstItem?.enabled;
 
   const aliases = extractAliasBuckets(person);
   const lifeFacts = buildCategorizedLifeFacts(person, lifeBudget);
@@ -1000,119 +1077,177 @@ function generateTemplateBiography(
     (i) => i.key === 'burial_place' && i.enabled,
   );
 
-  // 按段落语义分句：同一语段内以逗号连接，跨段或配偶/子女独立成句
+  // 按段落语义分句：支持单项前/后拼接词、换行、空格与加粗（ADR-0121）
   type SegmentGroup = 'header' | 'birth' | 'life' | 'death' | 'spouses' | 'children';
-  const sentences: string[] = [];
-  let currentGroup: SegmentGroup | null = null;
-  let currentClauses: string[] = [];
+  const runs: BiographyTextRun[] = [];
+  let prevGroup: SegmentGroup | null = null;
+  let prevEndedWithPunct = false;
   let substantiveCount = 0;
   let combinedMissingInserted = false;
 
-  const flushCurrent = () => {
-    if (currentClauses.length > 0) {
-      sentences.push(currentClauses.join('，'));
-      currentClauses = [];
-    }
-    currentGroup = null;
-  };
+  const pushRuns = (
+    group: SegmentGroup,
+    itemRuns: BiographyTextRun[],
+    opts: { newline?: boolean; space?: boolean; forceNewSentence?: boolean } = {},
+    isSubstantive = true,
+  ) => {
+    const cleaned = mergeAdjacentRuns(
+      itemRuns.filter((r) => r.text.length > 0),
+    );
+    if (cleaned.length === 0) return;
 
-  const pushClause = (group: SegmentGroup, text: string, isSubstantive = true) => {
-    const clean = text.trim();
-    if (!clean) return;
-    if (currentGroup !== null && currentGroup !== group) {
-      flushCurrent();
+    if (prevGroup !== null) {
+      if (opts.newline) {
+        runs.push({ text: '\n', bold: false });
+      } else if (opts.space) {
+        runs.push({ text: ' ', bold: false });
+      } else if (!prevEndedWithPunct) {
+        if (fmt?.biographyPunctuation === 'space') {
+          runs.push({ text: ' ', bold: false });
+        } else {
+          const isGroupBreak = opts.forceNewSentence || prevGroup !== group;
+          const sep =
+            fmt?.biographyPunctuation === 'punctuation_no_period'
+              ? '，'
+              : isGroupBreak
+                ? '。'
+                : '，';
+          runs.push({ text: sep, bold: false });
+        }
+      }
     }
-    currentGroup = group;
-    currentClauses.push(clean);
+
+    runs.push(...cleaned);
+    prevGroup = group;
+    const lastText = cleaned[cleaned.length - 1]?.text ?? '';
+    prevEndedWithPunct = TRAILING_PUNCT_RE.test(lastText);
     if (isSubstantive) substantiveCount += 1;
   };
 
-  if (headBase) {
-    pushClause('header', headBase, false);
+  const pushItemText = (
+    group: SegmentGroup,
+    text: string,
+    item: BookBiographyItemConfig,
+    isFirstOfItem: boolean,
+    isSubstantive = true,
+  ) => {
+    const clean = text.trim();
+    if (!clean) return;
+    pushRuns(
+      group,
+      [{ text: clean, bold: Boolean(item.bold) }],
+      {
+        newline: isFirstOfItem ? Boolean(item.newline) : false,
+        space: isFirstOfItem ? Boolean(item.space) : false,
+      },
+      isSubstantive,
+    );
+  };
+
+  // 头部身份句（世次 + 可选父排行 + 谱名）
+  if (rankFirstInHeader && firstItem) {
+    const rankAffixed = applyBiographyAffixes(rankText, firstItem.prefix, firstItem.suffix);
+    const headRuns: BiographyTextRun[] = [];
+    if (genLabel) headRuns.push({ text: `${genLabel} `, bold: false });
+    headRuns.push({ text: rankAffixed, bold: Boolean(firstItem.bold) });
+    if (nameLabel) headRuns.push({ text: ` ${nameLabel}`, bold: false });
+    pushRuns('header', headRuns, {}, false);
+  } else {
+    const headBase = [genLabel, nameLabel].filter(Boolean).join(' ');
+    if (headBase) {
+      pushRuns('header', [{ text: headBase, bold: false }], {}, false);
+    }
   }
 
   for (const item of profileItems) {
     if (!item.enabled) continue;
+    let emittedInItem = 0;
+    const emit = (group: SegmentGroup, text: string, isSubstantive = true) => {
+      if (!text.trim()) return;
+      pushItemText(group, text, item, emittedInItem === 0, isSubstantive);
+      emittedInItem += 1;
+    };
+
     switch (item.key) {
       case 'zi':
         for (const v of aliases.zi) {
-          pushClause('header', applyBiographyPrefix(v, item.prefix), false);
+          emit('header', applyBiographyAffixes(v, item.prefix, item.suffix), false);
         }
         break;
       case 'hao':
         for (const v of aliases.hao) {
-          pushClause('header', applyBiographyPrefix(v, item.prefix), false);
+          emit('header', applyBiographyAffixes(v, item.prefix, item.suffix), false);
         }
         break;
       case 'common_name':
         for (const v of aliases.commonNames) {
-          pushClause('header', applyBiographyPrefix(v, item.prefix), false);
+          emit('header', applyBiographyAffixes(v, item.prefix, item.suffix), false);
         }
         break;
       case 'other_names':
         for (const v of aliases.otherNames) {
-          pushClause('header', applyBiographyPrefix(v, item.prefix), false);
+          emit('header', applyBiographyAffixes(v, item.prefix, item.suffix), false);
         }
         break;
       case 'rank':
         if (rankText && !rankFirstInHeader) {
-          pushClause('header', rankText, false);
+          emit('header', applyBiographyAffixes(rankText, item.prefix, item.suffix), false);
         }
         break;
       case 'birth_date':
         if (birthFormatted) {
-          pushClause('birth', formatBirthPhrase(birthFormatted, fmt?.birthDateFormat));
+          emit('birth', formatBirthItemText(birthFormatted, item, fmt?.birthDateFormat));
         } else if (missingVitals?.birthMissing) {
-          pushClause('birth', missingVitals.birthMissing);
+          emit('birth', missingVitals.birthMissing);
         } else if (
           missingVitals?.combinedMissing &&
           !hasBirth &&
           !combinedMissingInserted
         ) {
-          pushClause('death', missingVitals.combinedMissing);
+          emit('death', missingVitals.combinedMissing);
           combinedMissingInserted = true;
         }
         break;
       case 'birth_place':
         if (birthPlace) {
-          pushClause('birth', applyBiographyPrefix(birthPlace, item.prefix));
+          emit('birth', applyBiographyAffixes(birthPlace, item.prefix, item.suffix));
         }
         break;
       case 'education':
         if (lifeFacts.education) {
-          pushClause('life', applyBiographyPrefix(lifeFacts.education, item.prefix));
+          emit('life', applyBiographyAffixes(lifeFacts.education, item.prefix, item.suffix));
         }
         break;
       case 'career':
         if (lifeFacts.career) {
-          pushClause('life', applyBiographyPrefix(lifeFacts.career, item.prefix));
+          emit('life', applyBiographyAffixes(lifeFacts.career, item.prefix, item.suffix));
         }
         break;
       case 'residence':
         if (lifeFacts.residence) {
-          pushClause('life', applyBiographyPrefix(lifeFacts.residence, item.prefix));
+          emit('life', applyBiographyAffixes(lifeFacts.residence, item.prefix, item.suffix));
         }
         break;
       case 'other_facts':
         if (lifeFacts.other_facts) {
-          pushClause('life', applyBiographyPrefix(lifeFacts.other_facts, item.prefix));
+          emit('life', applyBiographyAffixes(lifeFacts.other_facts, item.prefix, item.suffix));
         }
         break;
       case 'death_date':
         if (!person.isLiving) {
           if (deathFormatted) {
-            pushClause('death', formatDeathPhrase(deathFormatted, fmt?.deathDateFormat));
+            emit('death', formatDeathItemText(deathFormatted, item, fmt?.deathDateFormat));
           } else if (missingVitals?.deathMissing) {
-            pushClause('death', missingVitals.deathMissing);
+            emit('death', missingVitals.deathMissing);
           } else if (
             missingVitals?.combinedMissing &&
             !combinedMissingInserted
           ) {
-            pushClause('death', missingVitals.combinedMissing);
+            emit('death', missingVitals.combinedMissing);
             combinedMissingInserted = true;
           }
           if (deathPlace) {
-            pushClause(
+            emit(
               'death',
               deathFormatted ? `卒地${deathPlace}` : `卒于${deathPlace}`,
             );
@@ -1121,33 +1256,41 @@ function generateTemplateBiography(
         break;
       case 'age':
         if (!person.isLiving && derivedAge !== null) {
-          pushClause('death', `享年${derivedAge}岁`);
+          emit(
+            'death',
+            applyBiographyAffixes(
+              String(derivedAge),
+              item.prefix ?? '享年',
+              item.suffix ?? '岁',
+            ),
+          );
         }
         break;
       case 'posthumous':
         for (const v of aliases.posthumous) {
-          pushClause('death', applyBiographyPrefix(v, item.prefix));
+          emit('death', applyBiographyAffixes(v, item.prefix, item.suffix));
         }
         break;
       case 'burial_place':
         if (!person.isLiving) {
           if (burialDate || burialPlace) {
-            pushClause(
+            emit(
               'death',
-              applyBiographyPrefix(
+              applyBiographyAffixes(
                 [burialDate, burialPlace].filter(Boolean).join(''),
                 item.prefix,
+                item.suffix,
               ),
             );
           } else if (missingVitals?.burialMissing) {
-            pushClause('death', missingVitals.burialMissing);
+            emit('death', missingVitals.burialMissing);
           }
         }
         break;
       case 'spouses':
         if (!isSpouse) {
           const spouses = topology.getSpouses(person.id);
-          const spouseSentences = buildSpouseSentencesWithTemplate(
+          const spouseRunEntries = buildSpouseRunEntriesWithTemplate(
             person,
             spouses,
             topology,
@@ -1155,12 +1298,20 @@ function generateTemplateBiography(
             resolvedTemplate,
             fmt,
             lifeBudget,
+            item,
           );
-          if (spouseSentences.length > 0) {
-            flushCurrent();
-            sentences.push(...spouseSentences);
-            substantiveCount += spouseSentences.length;
-          }
+          spouseRunEntries.forEach((spRuns, spIdx) => {
+            pushRuns(
+              'spouses',
+              spRuns,
+              {
+                newline: spIdx === 0 ? Boolean(item.newline) : false,
+                space: spIdx === 0 ? Boolean(item.space) : false,
+                forceNewSentence: true,
+              },
+              true,
+            );
+          });
         }
         break;
       case 'children':
@@ -1172,43 +1323,88 @@ function generateTemplateBiography(
             fmt?.childrenPunctuation,
           );
           if (childSentence) {
-            flushCurrent();
-            sentences.push(childSentence);
-            substantiveCount += 1;
+            const affixed = applyBiographyAffixes(
+              childSentence,
+              item.prefix,
+              item.suffix,
+            );
+            pushRuns(
+              'children',
+              [{ text: affixed, bold: Boolean(item.bold) }],
+              {
+                newline: Boolean(item.newline),
+                space: Boolean(item.space),
+                forceNewSentence: true,
+              },
+              true,
+            );
           }
         }
         break;
     }
   }
 
-  flushCurrent();
-
-  // 若模板关闭了生卒字段但仍需要兜底（仅当至少启用生/卒/葬之一时已由上方循环处理）
+  // 若模板关闭了生卒字段但仍需要兜底
   if (
     !person.isLiving &&
     missingVitals?.combinedMissing &&
     !combinedMissingInserted &&
     (birthDateEnabled || deathDateEnabled || burialEnabled)
   ) {
-    const insertAt = Math.min(sentences.length, headBase ? (hasBirth ? 2 : 1) : 0);
-    sentences.splice(insertAt, 0, missingVitals.combinedMissing);
-    substantiveCount += 1;
+    pushRuns(
+      'death',
+      [{ text: missingVitals.combinedMissing, bold: false }],
+      { forceNewSentence: true },
+      true,
+    );
   }
 
   if (substantiveCount === 0 && fmt?.emptyBiographyPolicy) {
     const policy = fmt.emptyBiographyPolicy;
-    if (policy === 'none' || policy === 'self_none') return '';
-    if (policy === 'male_only' && person.sex === 'female') return '';
-    if (policy === 'female_only' && person.sex !== 'female') return '';
+    if (policy === 'none' || policy === 'self_none') return [];
+    if (policy === 'male_only' && person.sex === 'female') return [];
+    if (policy === 'female_only' && person.sex !== 'female') return [];
   }
 
-  if (sentences.length === 0) return '';
-  return joinWithPunctuationStyle(
-    sentences,
-    fmt?.biographyPunctuation,
-    '。',
-    '。',
-  );
+  if (runs.length === 0) return [];
+  const lastText = runs[runs.length - 1]?.text ?? '';
+  if (
+    lastText &&
+    !TRAILING_PUNCT_RE.test(lastText) &&
+    !lastText.endsWith('\n') &&
+    fmt?.biographyPunctuation !== 'space' &&
+    fmt?.biographyPunctuation !== 'punctuation_no_period'
+  ) {
+    runs.push({ text: '。', bold: false });
+  }
+  return mergeAdjacentRuns(runs);
+}
+
+/**
+ * 生成带加粗/换行富文本片段的人物行传（供谱书预览与 PDF 渲染使用，ADR-0121）。
+ */
+export function generatePersonBiographyRuns(
+  person: PersonDto,
+  allPersons: PersonDto[],
+  graphIndex: LineageGraphIndex,
+  options?: GenerateBiographyOptions,
+): BiographyTextRun[] {
+  if (options?.format?.template) {
+    const resolvedTemplate = resolveBiographyTemplate(
+      options.format.template,
+      options.format.fields,
+      options.format.lineageStyle,
+    );
+    return generateTemplateBiographyRuns(
+      person,
+      allPersons,
+      graphIndex,
+      options,
+      resolvedTemplate,
+    );
+  }
+  const plain = generatePersonBiography(person, allPersons, graphIndex, options);
+  return plain ? [{ text: plain, bold: false }] : [];
 }
 
 /**
@@ -1230,13 +1426,15 @@ export function generatePersonBiography(
       options.format.fields,
       options.format.lineageStyle,
     );
-    return generateTemplateBiography(
+    return generateTemplateBiographyRuns(
       person,
       allPersons,
       graphIndex,
       options,
       resolvedTemplate,
-    );
+    )
+      .map((r) => r.text)
+      .join('');
   }
   const clanSurname = options?.clanSurname?.trim() || '';
   const topology = options?.lookups ?? createTopologyLookups(allPersons, graphIndex);

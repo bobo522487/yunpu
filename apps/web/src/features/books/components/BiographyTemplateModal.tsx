@@ -5,12 +5,11 @@ import {
   GripVertical,
   RotateCcw,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type {
   BookBiographyItemConfig,
   BookBiographyTemplate,
-  BookBirthDateFormat,
-  BookDeathDateFormat,
   BookLineageStyle,
   BookPunctuationStyle,
 } from '@yunpu/shared';
@@ -24,21 +23,17 @@ import {
   countEnabledTemplateItems,
   getBiographyPreviewSampleSet,
   getDefaultBiographyTemplate,
-  isBiographyItemPrefixable,
   type BiographyProfileRole,
   type ResolvedBiographyTemplate,
 } from '../../lineage/domain/biographyTemplate';
-import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
+import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
 
 export interface BiographyTemplateModalProps {
   open: boolean;
   onClose: () => void;
   lineageStyle: BookLineageStyle;
   initialTemplate: ResolvedBiographyTemplate;
-  biographyPunctuation: BookPunctuationStyle;
   childrenPunctuation: BookPunctuationStyle;
-  birthDateFormat: BookBirthDateFormat;
-  deathDateFormat: BookDeathDateFormat;
   onSave: (next: BookBiographyTemplate) => void;
 }
 
@@ -46,8 +41,8 @@ const TWO_ROLE_TABS: ReadonlyArray<{
   role: BiographyProfileRole;
   label: string;
 }> = [
-  { role: 'member', label: '本宗族人' },
-  { role: 'spouse', label: '外姓配偶' },
+  { role: 'member', label: '人物行传设置' },
+  { role: 'spouse', label: '配偶行传设置' },
 ];
 
 const FOUR_ROLE_TABS: ReadonlyArray<{
@@ -59,6 +54,11 @@ const FOUR_ROLE_TABS: ReadonlyArray<{
   { role: 'maleSpouse', label: '男性配偶' },
   { role: 'femaleSpouse', label: '女性配偶' },
 ];
+
+const QUICK_AFFIX_PRESETS: Record<'prefix' | 'suffix', readonly string[]> = {
+  prefix: ['字', '号', '常用名', '出生地', '生于', '殁于', '卒', '享年', '谥', '葬', '安葬于'],
+  suffix: ['生', '殁', '卒', '岁', '，', '。', '；', '：'],
+};
 
 function cloneTemplate(tpl: ResolvedBiographyTemplate): ResolvedBiographyTemplate {
   return {
@@ -74,15 +74,48 @@ function cloneTemplate(tpl: ResolvedBiographyTemplate): ResolvedBiographyTemplat
   };
 }
 
+const CompactToggle: React.FC<{
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}> = ({ label, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground hover:text-foreground cursor-pointer select-none shrink-0"
+  >
+    <span>{label}：</span>
+    <span
+      className={`relative inline-flex h-[18px] w-[34px] items-center rounded-full transition-colors ${
+        checked ? 'bg-primary' : 'bg-muted-foreground/30'
+      }`}
+    >
+      <span
+        className={`text-[9.5px] font-medium leading-none select-none ${
+          checked
+            ? 'ml-1.5 text-primary-foreground'
+            : 'ml-auto mr-1.5 text-white'
+        }`}
+      >
+        {checked ? '是' : '否'}
+      </span>
+      <span
+        className={`absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-2xs transition-transform ${
+          checked ? 'translate-x-[18px]' : 'translate-x-[2px]'
+        }`}
+      />
+    </span>
+  </button>
+);
+
 export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   open,
   onClose,
   lineageStyle,
   initialTemplate,
-  biographyPunctuation,
   childrenPunctuation,
-  birthDateFormat,
-  deathDateFormat,
   onSave,
 }) => {
   const [draft, setDraft] = useState<ResolvedBiographyTemplate>(() =>
@@ -93,6 +126,10 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   );
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [editingAffix, setEditingAffix] = useState<{
+    key: BookBiographyItemConfig['key'];
+    side: 'prefix' | 'suffix';
+  } | null>(null);
 
   const tabs = draft.splitByGender ? FOUR_ROLE_TABS : TWO_ROLE_TABS;
   const effectiveRole: BiographyProfileRole = tabs.some(
@@ -134,9 +171,9 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     });
   };
 
-  const handleToggleSplitByGender = (checked: boolean) => {
+  const handleToggleSplitByGender = (nextSplit: boolean) => {
     setDraft((prev) => {
-      if (checked) {
+      if (nextSplit) {
         return {
           ...prev,
           splitByGender: true,
@@ -160,55 +197,86 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
         splitByGender: false,
         customized: true,
         member: prev.maleMember.map((i) => ({ ...i })),
-        spouse: prev.femaleSpouse.map((i) => ({ ...i })),
+        spouse: prev.maleSpouse.map((i) => ({ ...i })),
       };
     });
-    setActiveRole(checked ? 'maleMember' : 'member');
+    setActiveRole(nextSplit ? 'maleMember' : 'member');
+    setEditingAffix(null);
   };
 
-  const handleMove = (fromIndex: number, toIndex: number) => {
+  const handleMove = (fromIdx: number, toIdx: number) => {
     if (
-      fromIndex === toIndex ||
-      toIndex < 0 ||
-      toIndex >= activeItems.length
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= activeItems.length ||
+      toIdx >= activeItems.length
     ) {
       return;
     }
-    updateActiveItems((list) => {
-      const [moved] = list.splice(fromIndex, 1);
-      if (moved) list.splice(toIndex, 0, moved);
-      return list;
+    updateActiveItems((items) => {
+      const [moved] = items.splice(fromIdx, 1);
+      items.splice(toIdx, 0, moved);
+      return items;
     });
   };
 
+  const handlePatchItem = (
+    idx: number,
+    patch: Partial<BookBiographyItemConfig>,
+  ) => {
+    updateActiveItems((items) =>
+      items.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+    );
+  };
+
   const handleReset = () => {
-    const defaults = getDefaultBiographyTemplate(lineageStyle);
-    setDraft({
-      ...defaults,
-      overrideManualBiography: draft.overrideManualBiography,
-    });
+    const fresh = getDefaultBiographyTemplate(lineageStyle);
+    fresh.overrideManualBiography = draft.overrideManualBiography;
+    setDraft(fresh);
     setActiveRole('member');
+    setEditingAffix(null);
   };
 
   const sampleSet = useMemo(() => getBiographyPreviewSampleSet(), []);
 
-  const previewText = useMemo(() => {
-    const targetId = sampleSet.rolePersonIds[effectiveRole];
-    const target = sampleSet.persons.find((p) => p.id === targetId);
-    if (!target) return '';
+  const previewTarget = useMemo(() => {
+    const idMap: Record<BiographyProfileRole, { personId: string; title: string }> = {
+      member: {
+        personId: sampleSet.rolePersonIds.maleMember,
+        title: '人物行传实时预览（示范：陈贵文）',
+      },
+      spouse: {
+        personId: sampleSet.rolePersonIds.maleMember,
+        title: '含配偶行传实时预览（示范：陈贵文及配偶李秀兰）',
+      },
+      maleMember: {
+        personId: sampleSet.rolePersonIds.maleMember,
+        title: '男性族人实时预览（示范：陈贵文）',
+      },
+      femaleMember: {
+        personId: sampleSet.rolePersonIds.femaleMember,
+        title: '女性族人实时预览（示范：陈明兰）',
+      },
+      maleSpouse: {
+        personId: sampleSet.rolePersonIds.femaleMember,
+        title: '含男性配偶实时预览（示范：陈明兰及配偶张建国）',
+      },
+      femaleSpouse: {
+        personId: sampleSet.rolePersonIds.maleMember,
+        title: '含女性配偶实时预览（示范：陈贵文及配偶李秀兰）',
+      },
+    };
+    return idMap[effectiveRole];
+  }, [effectiveRole, sampleSet]);
 
-    // 配偶标签页：展示作为配偶嵌入主脉族人时的实际传记片段，同时预览其独立条目效果
-    const previewTargetId =
-      effectiveRole === 'spouse' || effectiveRole === 'femaleSpouse'
-        ? sampleSet.rolePersonIds.maleMember
-        : effectiveRole === 'maleSpouse'
-          ? sampleSet.rolePersonIds.femaleMember
-          : target.id;
-    const previewPerson =
-      sampleSet.persons.find((p) => p.id === previewTargetId) ?? target;
-
-    return generatePersonBiography(
-      previewPerson,
+  const previewRuns = useMemo(() => {
+    const target = sampleSet.persons.find(
+      (p) => p.id === previewTarget.personId,
+    );
+    if (!target) return [];
+    return generatePersonBiographyRuns(
+      target,
       sampleSet.persons,
       sampleSet.graphIndex,
       {
@@ -216,28 +284,11 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
         format: {
           template: draft,
           lineageStyle,
-          biographyPunctuation,
           childrenPunctuation,
-          birthDateFormat,
-          deathDateFormat,
         },
       },
     );
-  }, [
-    sampleSet,
-    effectiveRole,
-    draft,
-    lineageStyle,
-    biographyPunctuation,
-    childrenPunctuation,
-    birthDateFormat,
-    deathDateFormat,
-  ]);
-
-  const isSpouseTab =
-    effectiveRole === 'spouse' ||
-    effectiveRole === 'maleSpouse' ||
-    effectiveRole === 'femaleSpouse';
+  }, [sampleSet, previewTarget.personId, draft, lineageStyle, childrenPunctuation]);
 
   const handleConfirm = () => {
     onSave({
@@ -254,251 +305,338 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     onClose();
   };
 
+  const enabledCount = countEnabledTemplateItems(activeItems);
+
   return (
     <ModalShell
       open={open}
       onClose={onClose}
-      size="3xl"
-      ariaLabel="调整传记内容与顺序"
+      size="lg"
+      ariaLabel="行传设置"
+      className="max-w-[880px]"
     >
       <ModalHeader
-        icon={<SlidersHorizontal size={16} />}
-        title="调整传记内容与顺序"
-        subtitle="勾选需要展示的条目，拖拽或点上下移调整先后顺序，可为纯值项定制前缀（≤6字）"
+        title="行传设置"
+        subtitle="按项调整顺序、前/后拼接词及换行、空格、加粗、隐藏开关（仅作用于当前谱书）"
+        icon={<SlidersHorizontal size={18} className="text-primary" />}
         onClose={onClose}
       />
 
-      {/* 顶栏：角色 Tab + 按性别拆分 + 重置 */}
-      <div className="px-6 py-2.5 border-b border-border bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div role="tablist" aria-label="传记角色模板" className="inline-flex items-center gap-1 p-0.5 rounded-lg border border-border bg-card">
-          {tabs.map((tab) => {
-            const active = tab.role === effectiveRole;
-            const enabledCount = countEnabledTemplateItems(draft[tab.role]);
-            return (
-              <button
-                key={tab.role}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveRole(tab.role)}
-                className={`h-7 px-3 rounded-md text-[12px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  active
-                    ? 'bg-primary text-primary-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] tabular-nums ${
-                    active ? 'text-primary-foreground/85' : 'text-muted-foreground/80'
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* 顶部 Tab 与可选按性别分栏开关 */}
+        <div className="px-5 pt-3.5 pb-2.5 border-b border-border/70 flex flex-wrap items-center justify-between gap-2 bg-card shrink-0">
+          <div className="inline-flex items-center gap-1.5" role="tablist">
+            {tabs.map((tab) => {
+              const active = tab.role === effectiveRole;
+              return (
+                <button
+                  key={tab.role}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setActiveRole(tab.role);
+                    setEditingAffix(null);
+                  }}
+                  className={`h-8 px-3.5 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/40'
                   }`}
                 >
-                  {enabledCount}/{draft[tab.role].length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-[12px] text-foreground cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={draft.splitByGender}
-              onChange={(e) => handleToggleSplitByGender(e.target.checked)}
-              className="rounded border-border text-primary focus:ring-primary"
-            />
-            <span>按性别分别配置</span>
-          </label>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="h-7 px-2.5 rounded-md border border-border bg-card text-[12px] text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors cursor-pointer inline-flex items-center gap-1"
-          >
-            <RotateCcw size={12} />
-            <span>重置为当前体例默认</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 主体：左侧条目配置列表 + 右侧实时样张预览 */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-        {/* 左侧配置列表 */}
-        <div className="flex-[1.35] min-w-0 min-h-0 flex flex-col border-b md:border-b-0 md:border-r border-border">
-          <div className="grid grid-cols-[24px_24px_1fr_116px_76px] items-center gap-2 px-4 py-2 text-[11px] font-medium text-muted-foreground border-b border-border/70 bg-[var(--surface-subtle)]/50 shrink-0">
-            <span />
-            <span>启用</span>
-            <span>条目内容</span>
-            <span>前缀（≤6字）</span>
-            <span className="text-right">排序</span>
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50 px-2 py-1">
-            {activeItems.map((item, idx) => {
-              const meta = BIOGRAPHY_ITEM_META[item.key];
-              const prefixable = isBiographyItemPrefixable(item.key);
-              const isDragOver = dragOverIndex === idx && dragIndex !== idx;
-              return (
-                <div
-                  key={item.key}
-                  draggable
-                  onDragStart={() => setDragIndex(idx)}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (dragOverIndex !== idx) setDragOverIndex(idx);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverIndex === idx) setDragOverIndex(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragIndex !== null) {
-                      handleMove(dragIndex, idx);
-                    }
-                    setDragIndex(null);
-                    setDragOverIndex(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragIndex(null);
-                    setDragOverIndex(null);
-                  }}
-                  className={`grid grid-cols-[24px_24px_1fr_116px_76px] items-center gap-2 px-2 py-1.5 rounded-md transition-colors ${
-                    isDragOver
-                      ? 'bg-primary/10 ring-1 ring-primary/40'
-                      : 'hover:bg-[var(--surface-subtle)]/70'
-                  } ${!item.enabled ? 'opacity-60' : ''}`}
-                >
-                  <span
-                    title="拖拽排序"
-                    className="inline-flex items-center justify-center text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing"
-                  >
-                    <GripVertical size={14} />
-                  </span>
+          <div className="flex items-center gap-3">
+            <span className="text-[11.5px] text-muted-foreground tabular-nums">
+              已显示 {enabledCount}/{activeItems.length} 项
+            </span>
+            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={draft.splitByGender}
+                onChange={(e) => handleToggleSplitByGender(e.target.checked)}
+                className="rounded border-border accent-primary cursor-pointer"
+              />
+              <span>按性别分别配置</span>
+            </label>
+          </div>
+        </div>
 
-                  <input
-                    type="checkbox"
-                    aria-label={`启用${meta.label}`}
-                    checked={item.enabled}
-                    onChange={(e) =>
-                      updateActiveItems((list) => {
-                        list[idx].enabled = e.target.checked;
-                        return list;
-                      })
-                    }
-                    className="rounded border-border text-primary focus:ring-primary cursor-pointer"
-                  />
+        {/* 字段配置列表 */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 space-y-2 bg-[var(--surface-subtle)]/50">
+          {activeItems.map((item, idx) => {
+            const meta = BIOGRAPHY_ITEM_META[item.key];
+            const isDragging = dragIndex === idx;
+            const isDragOver = dragOverIndex === idx && dragIndex !== idx;
+            const isHidden = !item.enabled;
+            const hasPrefix = Boolean(item.prefix?.trim());
+            const hasSuffix = Boolean(item.suffix?.trim());
+            const editingSide =
+              editingAffix?.key === item.key ? editingAffix.side : null;
 
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-foreground truncate">
-                      {meta.label}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground truncate">
-                      {meta.description}
-                    </div>
-                  </div>
-
-                  <div>
-                    {prefixable ? (
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={item.prefix ?? ''}
-                        disabled={!item.enabled}
-                        placeholder="无前缀"
-                        aria-label={`${meta.label}前缀`}
-                        onChange={(e) => {
-                          const val = e.target.value.slice(0, 6);
-                          updateActiveItems((list) => {
-                            list[idx].prefix = val;
-                            return list;
-                          });
-                        }}
-                        className="w-full h-7 px-2 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-                      />
-                    ) : (
-                      <span className="inline-block px-2 py-0.5 rounded bg-[var(--surface-subtle)] text-[11px] text-muted-foreground">
-                        {meta.fixedFormatHint ?? '固定格式'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-end gap-1">
+            return (
+              <div
+                key={item.key}
+                draggable
+                onDragStart={() => setDragIndex(idx)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverIndex(idx);
+                }}
+                onDragLeave={() => {
+                  if (dragOverIndex === idx) setDragOverIndex(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragIndex !== null) {
+                    handleMove(dragIndex, idx);
+                  }
+                  setDragIndex(null);
+                  setDragOverIndex(null);
+                }}
+                onDragEnd={() => {
+                  setDragIndex(null);
+                  setDragOverIndex(null);
+                }}
+                className={`rounded-lg border transition-colors ${
+                  isDragOver
+                    ? 'border-primary bg-primary/[0.06]'
+                    : isHidden
+                      ? 'border-border/50 bg-muted/30 opacity-65'
+                      : 'border-border/75 bg-card'
+                } ${isDragging ? 'opacity-40' : ''}`}
+              >
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+                  {/* 拖拽手柄 + 上下箭头 */}
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <GripVertical
+                      size={14}
+                      className="text-muted-foreground/50 cursor-grab shrink-0 mr-0.5"
+                    />
                     <button
                       type="button"
                       disabled={idx === 0}
-                      onClick={() => handleMove(idx, idx - 1)}
                       aria-label={`上移${meta.label}`}
-                      title="上移"
-                      className="w-6 h-6 rounded border border-border/80 bg-card inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-foreground/30 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                      onClick={() => handleMove(idx, idx - 1)}
+                      className="p-1 rounded text-primary/80 hover:text-primary hover:bg-primary/10 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
                     >
-                      <ArrowUp size={12} />
+                      <ArrowUp size={13} />
                     </button>
                     <button
                       type="button"
                       disabled={idx === activeItems.length - 1}
-                      onClick={() => handleMove(idx, idx + 1)}
                       aria-label={`下移${meta.label}`}
-                      title="下移"
-                      className="w-6 h-6 rounded border border-border/80 bg-card inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-foreground/30 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                      onClick={() => handleMove(idx, idx + 1)}
+                      className="p-1 rounded text-primary/80 hover:text-primary hover:bg-primary/10 disabled:opacity-25 disabled:pointer-events-none cursor-pointer"
                     >
-                      <ArrowDown size={12} />
+                      <ArrowDown size={13} />
+                    </button>
+                  </div>
+
+                  {/* 字段名 + 行内前后拼接词实时预览 */}
+                  <div
+                    className="min-w-[140px] flex-1 flex items-center gap-1 text-[13px] truncate"
+                    title={meta.description}
+                  >
+                    {hasPrefix && (
+                      <span className="text-muted-foreground/80 font-normal">
+                        {item.prefix} +
+                      </span>
+                    )}
+                    <span
+                      className={`truncate ${
+                        item.bold ? 'font-bold text-foreground' : 'font-semibold text-foreground'
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                    {hasSuffix && (
+                      <span className="text-muted-foreground/80 font-normal">
+                        + {item.suffix}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 四个排版/显隐开关 */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    <CompactToggle
+                      label="换行"
+                      checked={Boolean(item.newline)}
+                      onChange={(next) => handlePatchItem(idx, { newline: next })}
+                    />
+                    <CompactToggle
+                      label="空格"
+                      checked={Boolean(item.space)}
+                      onChange={(next) => handlePatchItem(idx, { space: next })}
+                    />
+                    <CompactToggle
+                      label="加粗"
+                      checked={Boolean(item.bold)}
+                      onChange={(next) => handlePatchItem(idx, { bold: next })}
+                    />
+                    <CompactToggle
+                      label="隐藏"
+                      checked={isHidden}
+                      onChange={(hide) => handlePatchItem(idx, { enabled: !hide })}
+                    />
+                  </div>
+
+                  {/* 前拼接词 / 后拼接词 按钮 */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingAffix((prev) =>
+                          prev?.key === item.key && prev.side === 'prefix'
+                            ? null
+                            : { key: item.key, side: 'prefix' },
+                        )
+                      }
+                      className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
+                        editingSide === 'prefix'
+                          ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
+                          : hasPrefix
+                            ? 'bg-primary/90 text-primary-foreground hover:bg-primary'
+                            : 'bg-primary/12 text-primary hover:bg-primary/20'
+                      }`}
+                    >
+                      前拼接词
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingAffix((prev) =>
+                          prev?.key === item.key && prev.side === 'suffix'
+                            ? null
+                            : { key: item.key, side: 'suffix' },
+                        )
+                      }
+                      className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
+                        editingSide === 'suffix'
+                          ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
+                          : hasSuffix
+                            ? 'bg-primary/90 text-primary-foreground hover:bg-primary'
+                            : 'bg-primary/12 text-primary hover:bg-primary/20'
+                      }`}
+                    >
+                      后拼接词
                     </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                {/* 展开的前/后拼接词行内编辑条 */}
+                {editingSide && (
+                  <div className="px-3 pb-2.5 pt-2 border-t border-border/60 bg-[var(--surface-subtle)]/70 rounded-b-lg flex flex-wrap items-center gap-2">
+                    <span className="text-[11.5px] font-medium text-foreground shrink-0">
+                      {editingSide === 'prefix' ? '前拼接词：' : '后拼接词：'}
+                    </span>
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={12}
+                      value={(editingSide === 'prefix' ? item.prefix : item.suffix) ?? ''}
+                      onChange={(e) =>
+                        handlePatchItem(idx, {
+                          [editingSide]: e.target.value.slice(0, 12),
+                        })
+                      }
+                      placeholder={
+                        editingSide === 'prefix'
+                          ? '如：字、出生地、生于、享年'
+                          : '如：生、殁、岁、，、。'
+                      }
+                      className="h-7 w-44 px-2 rounded-md border border-border bg-card text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <div className="flex flex-wrap items-center gap-1">
+                      {QUICK_AFFIX_PRESETS[editingSide].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() =>
+                            handlePatchItem(idx, { [editingSide]: chip })
+                          }
+                          className="h-6 px-2 rounded border border-border/80 bg-card hover:bg-primary/10 hover:border-primary/40 text-[11px] text-foreground cursor-pointer"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handlePatchItem(idx, { [editingSide]: '' })}
+                      className="h-6 px-2 rounded text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer ml-auto"
+                    >
+                      清空
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="收起拼接词编辑"
+                      onClick={() => setEditingAffix(null)}
+                      className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
-        {/* 右侧实时样张预览 */}
-        <aside className="flex-1 min-w-0 bg-[var(--surface-subtle)]/40 p-4 flex flex-col gap-3 overflow-y-auto">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold text-foreground">
-              实时样张预览
+        {/* 底部实时富文本预览区 */}
+        <div className="px-5 py-3 border-t border-border/80 bg-card shrink-0">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[11.5px] font-semibold text-muted-foreground">
+              {previewTarget.title}
             </span>
-            <span className="text-[11px] text-muted-foreground">
-              {isSpouseTab ? '展示配偶嵌入主脉时的效果' : '展示典型族人成书效果'}
+            <span className="text-[11px] text-muted-foreground/80">
+              空字段自动跳过，不会残留多余标点
             </span>
           </div>
-
-          <div
-            data-testid="biography-template-live-preview"
-            className="rounded-xl border border-border bg-card p-4 shadow-2xs"
-          >
-            <div className="text-[14px] leading-[1.85] text-foreground font-serif tracking-[0.02em] break-words">
-              {previewText || '（当前未启用任何可输出条目）'}
-            </div>
+          <div className="rounded-lg border border-border/75 bg-[var(--surface-subtle)]/60 px-3.5 py-2.5 text-[13px] leading-[1.8] text-foreground whitespace-pre-line max-h-[112px] overflow-y-auto">
+            {previewRuns.length > 0 ? (
+              previewRuns.map((run, rIdx) =>
+                run.bold ? (
+                  <strong key={rIdx} className="font-bold text-foreground">
+                    {run.text}
+                  </strong>
+                ) : (
+                  <React.Fragment key={rIdx}>{run.text}</React.Fragment>
+                ),
+              )
+            ) : (
+              <span className="text-muted-foreground">（当前配置下无输出内容）</span>
+            )}
           </div>
-
-          <div className="rounded-lg border border-border/70 bg-background/80 p-3 text-[11.5px] leading-relaxed text-muted-foreground space-y-1.5">
-            <div className="font-medium text-foreground/90">生成保护说明</div>
-            <p>
-              • 在世未成年人（&lt;18岁）始终仅输出身份头与出生年份，不受模板配置覆盖。
-            </p>
-            <p>
-              • 手机、微信、邮箱与联系地址属于敏感字段，默认不进入谱书传记。
-            </p>
-            <p>
-              • 缺项自动省略且不产生空括号；绝不因无子女记录自动推断「无嗣」。
-            </p>
-          </div>
-        </aside>
+        </div>
       </div>
 
       <ModalFooter>
         <button
           type="button"
+          onClick={handleReset}
+          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer mr-auto"
+        >
+          <RotateCcw size={13} />
+          <span>恢复默认规范序</span>
+        </button>
+        <button
+          type="button"
           onClick={onClose}
-          className="h-8 px-3.5 rounded-lg border border-border bg-card text-[13px] text-foreground hover:bg-[var(--surface-subtle)] transition-colors cursor-pointer"
+          className="h-9 px-4 rounded-lg border border-border bg-background hover:bg-muted/60 text-[13px] font-medium text-foreground transition-colors cursor-pointer"
         >
           取消
         </button>
         <button
           type="button"
           onClick={handleConfirm}
-          className="h-8 px-4 rounded-lg bg-primary text-primary-foreground text-[13px] font-medium hover:bg-primary/90 transition-colors cursor-pointer"
+          className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-medium transition-colors cursor-pointer"
         >
-          确定应用
+          保存并应用
         </button>
       </ModalFooter>
     </ModalShell>

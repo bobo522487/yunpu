@@ -131,6 +131,10 @@ export interface OpenApiComponents {
     key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "other_facts";
     enabled: boolean;
     prefix?: string;
+    suffix?: string;
+    newline?: boolean;
+    space?: boolean;
+    bold?: boolean;
   };
   BookBiographyTemplateSchema: {
     splitByGender?: boolean;

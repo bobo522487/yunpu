@@ -257,7 +257,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </div>
           </aside>
 
-          <div className="flex-1 min-h-0 p-5 min-w-0 overflow-hidden">{body}</div>
+          <div className={`flex-1 min-h-0 p-5 min-w-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
         </div>
       );
     }
@@ -371,7 +371,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           </div>
         </aside>
 
-        <div className="flex-1 min-h-0 p-5 min-w-0 overflow-hidden">{body}</div>
+        <div className={`flex-1 min-h-0 p-5 min-w-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
       </div>
     );
   }
@@ -398,7 +398,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 {chrome.middleCombinedText}
         </span>
       </div>
-      <div className="flex-1 min-h-0 overflow-hidden">{body}</div>
+      <div className={`flex-1 min-h-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
       <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-2.5 mt-2.5 border-t border-current/15">
         {pageNumberLabel}
       </div>

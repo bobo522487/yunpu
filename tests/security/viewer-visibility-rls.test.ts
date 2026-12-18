@@ -562,6 +562,82 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       ).map((item) => item.asset.id),
     ).toEqual([clanAssetId]);
 
+    // editors_only asset linked as person avatar: owner/editor see avatarKey/avatarAssetId, viewer sees null on person & subgraph (ADR-0119)
+    const linkAvatar = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: privateAssetId,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(linkAvatar.status).toBe(201);
+
+    const ownerPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      ownerCookie,
+    );
+    expect(ownerPersonGet.status).toBe(200);
+    expect(ownerPersonGet.data?.person).toMatchObject({
+      avatarAssetId: privateAssetId,
+      avatarKey: privateFile,
+    });
+
+    const editorPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      editor.cookie,
+    );
+    expect(editorPersonGet.status).toBe(200);
+    expect(editorPersonGet.data?.person).toMatchObject({
+      avatarAssetId: privateAssetId,
+      avatarKey: privateFile,
+    });
+
+    const viewerPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      viewer.cookie,
+    );
+    expect(viewerPersonGet.status).toBe(200);
+    expect(viewerPersonGet.data?.person).toMatchObject({
+      avatarAssetId: null,
+      avatarKey: null,
+    });
+
+    const viewerPersonsList = await call(
+      `/api/v1/projects/${projectId}/persons?lineageId=${lineageId}`,
+      viewer.cookie,
+    );
+    expect(viewerPersonsList.status).toBe(200);
+    expect(
+      (
+        viewerPersonsList.data?.persons as Array<{
+          id: string;
+          avatarAssetId: string | null;
+          avatarKey: string | null;
+        }>
+      ).find((p) => p.id === personId),
+    ).toMatchObject({ avatarAssetId: null, avatarKey: null });
+
+    const viewerSubgraph = await call(
+      `/api/v1/projects/${projectId}/subgraph?rootPersonId=${personId}`,
+      viewer.cookie,
+    );
+    expect(viewerSubgraph.status).toBe(200);
+    expect(
+      (
+        viewerSubgraph.data?.persons as Array<{
+          id: string;
+          avatarAssetId: string | null;
+          avatarKey: string | null;
+        }>
+      ).find((p) => p.id === personId),
+    ).toMatchObject({ avatarAssetId: null, avatarKey: null });
+
     // Binary download: editors_only -> 404 for viewer, 200 for owner; clan -> 200 for viewer
     expect(
       (

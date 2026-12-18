@@ -16,6 +16,7 @@ import {
   request,
   signUp,
   uniqueEmail,
+  withAdminDb,
 } from "../auth/fixtures";
 import { call, createPerson, seedOwnerProject } from "./fixtures/helpers";
 
@@ -467,5 +468,73 @@ describe("project media magic-byte guard, nosniff headers & reconciliation GC", 
       },
     );
     expect(missingTarget.status).toBe(404);
+
+    // Article asset cannot be linked as person avatar (400 VALIDATION)
+    const articleUpload = await request(
+      `/api/v1/projects/${projectId}/article-assets`,
+      {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": VALID_IMAGE_SAMPLES[1].contentType,
+        },
+        body: VALID_IMAGE_SAMPLES[1].bytes,
+      },
+    );
+    expect(articleUpload.status).toBe(201);
+    const articleAsset = (
+      (await articleUpload.json()) as {
+        data: { key: string; asset: { id: string; objectKey: string } };
+      }
+    ).data.asset;
+    uploadedKeysToCleanup.push(articleAsset.objectKey);
+
+    const crossNamespaceRes = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: articleAsset.id,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(crossNamespaceRes.status).toBe(400);
+
+    // Deleting media_asset clears avatar_asset_id via FK ON DELETE SET NULL and leaves zero dangling avatarKey
+    const relinked = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: uploadJson.data.asset.id,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(relinked.status).toBe(201);
+
+    await withAdminDb(async (client) => {
+      await client.query(
+        `DELETE FROM public.media_asset WHERE project_id = $1::uuid AND id = $2::uuid`,
+        [projectId, uploadJson.data.asset.id],
+      );
+    });
+
+    const afterAssetDelete = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      cookie,
+    );
+    expect(afterAssetDelete.status).toBe(200);
+    expect(afterAssetDelete.data?.person).toMatchObject({
+      avatarAssetId: null,
+      avatarKey: null,
+    });
   });
 });

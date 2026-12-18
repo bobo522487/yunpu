@@ -26,7 +26,7 @@ export interface MediaGcReport {
 const PROJECT_MEDIA_URL_RE = /^\/api\/v1\/projects\/([^/]+)\/media\/([^/?#]+)$/;
 
 /**
- * Normalize a DB `person.avatar_key` value into its canonical S3 object key.
+ * Normalize a referenced DB media key (such as `media_asset.object_key` or `project.icon_key`) into its canonical S3 object key.
  */
 export function toProjectMediaObjectKey(
   projectId: string,
@@ -49,7 +49,7 @@ export function toProjectMediaObjectKey(
 }
 
 /**
- * Normalize and collect referenced project media keys from `person.avatar_key`,
+ * Normalize and collect referenced project media keys from `person.avatar_asset_id`,
  * `project.icon_key`, and `media_link`-referenced `media_asset.object_key` (namespace = 'projects').
  */
 export function collectReferencedProjectMediaKeys(

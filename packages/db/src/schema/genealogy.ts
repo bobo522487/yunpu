@@ -238,7 +238,6 @@ export const person = pgTable(
     biography: text("biography"),
     biographyManual: boolean("biography_manual").notNull().default(false),
     notes: text("notes"),
-    avatarKey: text("avatar_key"),
     avatarAssetId: uuid("avatar_asset_id"),
     mergedIntoId: uuid("merged_into_id"),
     extras: jsonb("extras").$type<Record<string, unknown>>(),
@@ -293,6 +292,9 @@ export const person = pgTable(
     index("idx_person_project_surname")
       .on(table.projectId, table.surname)
       .where(sql`surname IS NOT NULL`),
+    index("idx_person_project_avatar_asset")
+      .on(table.projectId, table.avatarAssetId)
+      .where(sql`avatar_asset_id IS NOT NULL`),
   ],
 );
 

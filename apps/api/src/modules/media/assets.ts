@@ -21,7 +21,7 @@ import type {
 } from "@yunpu/shared";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
-import { notFound } from "../../lib/errors";
+import { notFound, validationError } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 import { folderExistsInTx } from "../folder/service";
 import { filterVisibleItems } from "../person/pii";
@@ -197,15 +197,19 @@ async function assertMediaTargetExistsInTx(
 
 /**
  * Attach a project-level image asset to a Person, PersonEvent, or PersonRelation.
- * When `targetType = 'person'` and `role = 'avatar'`, replaces any prior avatar link
- * and atomically synchronizes `person.avatar_asset_id` and `person.avatar_key`.
+ * When `targetType = 'person'` and `role = 'avatar'`, enforces `namespace = 'projects'`,
+ * replaces any prior avatar link, and atomically synchronizes `person.avatar_asset_id`.
  */
 export async function createMediaLinkInTx(
   tx: MediaTx,
   input: CreateMediaLinkInput,
 ): Promise<{ link: MediaLinkDto; avatar?: DerivedPersonAvatar }> {
   const assetRows = await tx.db
-    .select({ id: mediaAsset.id, objectKey: mediaAsset.objectKey })
+    .select({
+      id: mediaAsset.id,
+      namespace: mediaAsset.namespace,
+      objectKey: mediaAsset.objectKey,
+    })
     .from(mediaAsset)
     .where(
       and(
@@ -217,9 +221,19 @@ export async function createMediaLinkInTx(
   const asset = assetRows[0];
   if (!asset) throw notFound();
 
+  const role = input.role ?? "gallery";
+  if (
+    input.targetType === "person" &&
+    role === "avatar" &&
+    asset.namespace !== "projects"
+  ) {
+    throw validationError({
+      assetId: "人物头像仅支持项目媒体库图片",
+    });
+  }
+
   await assertMediaTargetExistsInTx(tx, input.targetType, input.targetId);
 
-  const role = input.role ?? "gallery";
   if (input.targetType === "person" && role === "avatar") {
     await tx.db
       .delete(mediaLink)
@@ -253,19 +267,20 @@ export async function createMediaLinkInTx(
       .update(person)
       .set({
         avatarAssetId: asset.id,
-        avatarKey: fileName,
         updatedAt: sql`clock_timestamp()`,
       })
       .where(
         and(eq(person.projectId, tx.projectId), eq(person.id, input.targetId)),
       )
       .returning({
-        avatarKey: person.avatarKey,
         avatarAssetId: person.avatarAssetId,
       });
     const updatedPerson = updatedPersons[0];
     if (!updatedPerson) throw notFound();
-    avatar = updatedPerson;
+    avatar = {
+      avatarKey: fileName,
+      avatarAssetId: updatedPerson.avatarAssetId,
+    };
   }
 
   return avatar ? { link: rows[0], avatar } : { link: rows[0] };
@@ -329,7 +344,6 @@ export async function deleteMediaLinkInTx(
       .update(person)
       .set({
         avatarAssetId: null,
-        avatarKey: null,
         updatedAt: sql`clock_timestamp()`,
       })
       .where(
@@ -339,13 +353,15 @@ export async function deleteMediaLinkInTx(
         ),
       )
       .returning({
-        avatarKey: person.avatarKey,
         avatarAssetId: person.avatarAssetId,
       });
     const updatedPerson = updatedPersons[0];
     if (!updatedPerson) throw notFound();
     return {
-      avatar: updatedPerson,
+      avatar: {
+        avatarKey: null,
+        avatarAssetId: updatedPerson.avatarAssetId,
+      },
     };
   }
   return {};

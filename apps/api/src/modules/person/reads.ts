@@ -15,6 +15,7 @@ import { maskSensitiveValue } from "../../lib/pii-crypto";
 import { listPersonAttributes } from "./attributes";
 import {
   applyPrimaryDisplayNames,
+  fetchPersonAvatarMap,
   fetchPrimaryNameMap,
   hydratePersonsDetails,
   mapEventRow,
@@ -105,8 +106,16 @@ export async function listPersons(
     tx,
     page.items.map((item) => item.id),
   );
+  const avatarMap = await fetchPersonAvatarMap(
+    tx,
+    page.items.map((item) => item.avatarAssetId),
+  );
   return {
-    persons: applyPrimaryDisplayNames(page.items, primaryNames),
+    persons: applyPrimaryDisplayNames(
+      page.items.map(mapPersonRow),
+      primaryNames,
+      avatarMap,
+    ),
     nextCursor: page.nextCursor,
   };
 }

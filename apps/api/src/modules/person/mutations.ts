@@ -46,6 +46,7 @@ import {
 } from "./attributes";
 import { computeChildOrderUpdates } from "./childOrder";
 import {
+  hydratePersonsAvatars,
   hydratePersonsDetails,
   mapEventRow,
   mapPersonRow,
@@ -337,7 +338,7 @@ export async function createPersonMutation(
         id, project_id, lineage_id, sex, surname, display_name,
         birth_year, death_year, is_living,
         generation_word, relation_title, biography, biography_manual, notes,
-        avatar_key, avatar_asset_id, version, created_at, updated_at
+        avatar_asset_id, version, created_at, updated_at
     ),
     inserted_name AS (
       INSERT INTO person_name (
@@ -371,7 +372,7 @@ export async function createPersonMutation(
       ip.biography,
       ip.biography_manual AS "biographyManual",
       ip.notes,
-      ip.avatar_key AS "avatarKey",
+      NULL::text AS "avatarKey",
       ip.avatar_asset_id AS "avatarAssetId",
       ip.version,
       to_char(ip.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
@@ -469,7 +470,10 @@ export async function casUpdatePersonCore(
   }
 
   const base = mapPersonRow(updated);
-  if (options.hydrate === false) return base;
+  if (options.hydrate === false) {
+    const resolved = await hydratePersonsAvatars(tx, [base]);
+    return resolved[0] ?? base;
+  }
   const hydrated = await hydratePersonsDetails(tx, [base]);
   return hydrated[0] ?? base;
 }

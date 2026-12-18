@@ -2,7 +2,9 @@ import { person, personRelation } from "@yunpu/db";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   applyPrimaryDisplayNames,
+  fetchPersonAvatarMap,
   fetchPrimaryNameMap,
+  mapPersonRow,
   type PersonView,
   type ProjectTx,
   personBaseColumns,
@@ -899,8 +901,17 @@ async function hydrateSubgraphPayload(
     })),
   );
 
+  const avatarKeyByAssetId = await fetchPersonAvatarMap(
+    tx,
+    personRows.map((row) => row.avatarAssetId),
+  );
+
   return {
-    persons: applyPrimaryDisplayNames(personRows, primaryNameByPersonId),
+    persons: applyPrimaryDisplayNames(
+      personRows.map(mapPersonRow),
+      primaryNameByPersonId,
+      avatarKeyByAssetId,
+    ),
     relations: relationRows,
     parentCounts,
     childCounts,

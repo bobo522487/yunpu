@@ -341,7 +341,7 @@ describe("media storage adapter seam (ADR-0019 prefix isolation & truncation)", 
 });
 
 describe("media_asset GC reference collection", () => {
-  test("collectReferencedProjectMediaKeys merges avatar_key, icon_key, and media_asset object_key", () => {
+  test("collectReferencedProjectMediaKeys merges avatar_asset_id, icon_key, and media_asset object_key", () => {
     const keys = collectReferencedProjectMediaKeys([
       { projectId: "proj-1", mediaKey: "avatar.png" },
       { projectId: "proj-1", mediaKey: "projects/proj-1/asset-1.webp" },

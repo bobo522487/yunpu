@@ -11,7 +11,7 @@ import {
 } from '../domain/bookLayoutPresets';
 import {
   partitionChildrenRefsBySex,
-  tokenizeBiographyWithBoldNames,
+  mergeBiographyRunsWithBoldNames,
 } from '../domain/bookBiographyHighlight';
 import {
   formatDiaoxianSpouseCaption,
@@ -1087,8 +1087,9 @@ const CompiledPageBody: React.FC<{
                     </div>
                     <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
                       {hasRenderedBio ? (
-                        <div>
-                          {tokenizeBiographyWithBoldNames(
+                        <div className="whitespace-pre-line">
+                          {mergeBiographyRunsWithBoldNames(
+                            entry.summaryRuns,
                             entry.summaryText,
                             entry.highlightNames,
                           ).map((seg, sIdx) =>
@@ -1203,8 +1204,9 @@ const CompiledPageBody: React.FC<{
                     {e.bracketGenerationLabel} {e.name} {e.fatherText}
                   </div>
                   {resolved.showBiography && e.summaryText ? (
-                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
-                      {tokenizeBiographyWithBoldNames(
+                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed whitespace-pre-line">
+                      {mergeBiographyRunsWithBoldNames(
+                        rawEntry?.summaryRuns,
                         e.summaryText,
                         rawEntry?.highlightNames,
                       ).map((seg, sIdx) =>

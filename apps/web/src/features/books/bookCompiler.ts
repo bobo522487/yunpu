@@ -16,7 +16,7 @@ import {
 } from '../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../lineage/domain/lineageReadModel';
 import {
-  generatePersonBiography,
+  generatePersonBiographyRuns,
   isBiographyManuallyEdited,
 } from '../lineage/domain/personBiographyGenerator';
 import type { PersonDto } from '../lineage/api';
@@ -518,22 +518,23 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           isBiographyManuallyEdited(p) &&
           Boolean(p.biography?.trim());
         const manualBio = useManualBio ? p.biography!.trim() : '';
+        const generatedRuns =
+          !resolvedLayout.showBiography || manualBio
+            ? undefined
+            : generatePersonBiographyRuns(p, chartPersons, chartGraphIndex, {
+                clanSurname: projectSurname,
+                format: {
+                  fields: resolvedLayout.biographyFields,
+                  template: resolvedLayout.biographyTemplate,
+                  lineageStyle: layout.lineageStyle,
+                  childrenPunctuation: resolvedLayout.childrenPunctuation,
+                  emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
+                },
+              });
         const summary = !resolvedLayout.showBiography
           ? ''
           : manualBio ||
-            generatePersonBiography(p, chartPersons, chartGraphIndex, {
-              clanSurname: projectSurname,
-              format: {
-                fields: resolvedLayout.biographyFields,
-                template: resolvedLayout.biographyTemplate,
-                lineageStyle: layout.lineageStyle,
-                biographyPunctuation: resolvedLayout.biographyPunctuation,
-                childrenPunctuation: resolvedLayout.childrenPunctuation,
-                emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
-                birthDateFormat: resolvedLayout.birthDateFormat,
-                deathDateFormat: resolvedLayout.deathDateFormat,
-              },
-            });
+            (generatedRuns ?? []).map((r) => r.text).join('');
         if (
           resolvedLayout.showBiography &&
           !summary &&
@@ -561,6 +562,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
               ? resolveSpouseFallbackPrefix(spouses, p.sex)
               : undefined,
           summaryText: summary,
+          summaryRuns: generatedRuns && generatedRuns.length > 0 ? generatedRuns : undefined,
           highlightNames: collectBiographyHighlightNames({
             selfName: given,
             fatherName: father ? getPersonGivenName(father) : undefined,

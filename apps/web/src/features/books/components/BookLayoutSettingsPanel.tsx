@@ -1,19 +1,11 @@
 import React, { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import type {
-  BookBirthDateFormat,
-  BookDeathDateFormat,
-  BookPhotoDisplayMode,
-  BookPunctuationStyle,
-} from '@yunpu/shared';
+import type { BookPhotoDisplayMode } from '@yunpu/shared';
 import { FormSelect } from '@/components/ui/form-select';
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
-  BIRTH_DATE_FORMAT_OPTIONS,
-  DEATH_DATE_FORMAT_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
-  PUNCTUATION_OPTIONS,
   resolveBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
@@ -246,51 +238,6 @@ export const BookLayoutSettingsPanel: React.FC<
           </SettingRow>
           {resolved.showBiography && (
             <>
-              <SettingRow label="传记标点">
-                <FormSelect
-                  size="sm"
-                  value={resolved.biographyPunctuation}
-                  onValueChange={(v) =>
-                    onLayoutPatch({
-                      biographyPunctuation: v as BookPunctuationStyle,
-                    })
-                  }
-                  className="w-[152px] bg-card"
-                  options={[...PUNCTUATION_OPTIONS]}
-                />
-              </SettingRow>
-              <SettingRow label="出生日期格式">
-                <FormSelect
-                  size="sm"
-                  value={resolved.birthDateFormat}
-                  onValueChange={(v) =>
-                    onLayoutPatch({
-                      birthDateFormat: v as BookBirthDateFormat,
-                    })
-                  }
-                  className="w-[152px] bg-card"
-                  options={BIRTH_DATE_FORMAT_OPTIONS.map((o) => ({
-                    value: o.value,
-                    label: o.label,
-                  }))}
-                />
-              </SettingRow>
-              <SettingRow label="去世日期格式">
-                <FormSelect
-                  size="sm"
-                  value={resolved.deathDateFormat}
-                  onValueChange={(v) =>
-                    onLayoutPatch({
-                      deathDateFormat: v as BookDeathDateFormat,
-                    })
-                  }
-                  className="w-[152px] bg-card"
-                  options={DEATH_DATE_FORMAT_OPTIONS.map((o) => ({
-                    value: o.value,
-                    label: o.label,
-                  }))}
-                />
-              </SettingRow>
               <SettingRow
                 label="手工传记策略"
                 hint="默认保留族人档案里人工编辑过的传记；选「统一模板」时全书均按本模板生成"
@@ -325,7 +272,7 @@ export const BookLayoutSettingsPanel: React.FC<
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <SlidersHorizontal size={13} />
-                    <span>自定义内容与顺序…</span>
+                    <span>行传设置（顺序、前后缀与排版）…</span>
                   </span>
                   <span className="text-[12px] text-primary/80 tabular-nums">
                     已启用 {enabledMemberCount}/{totalMemberCount} 项
@@ -344,10 +291,7 @@ export const BookLayoutSettingsPanel: React.FC<
           onClose={() => setBioModalOpen(false)}
           lineageStyle={layout.lineageStyle}
           initialTemplate={resolved.biographyTemplate}
-          biographyPunctuation={resolved.biographyPunctuation}
           childrenPunctuation={resolved.childrenPunctuation}
-          birthDateFormat={resolved.birthDateFormat}
-          deathDateFormat={resolved.deathDateFormat}
           onSave={(nextTemplate) =>
             onLayoutPatch({ biographyTemplate: nextTemplate })
           }

@@ -64,13 +64,15 @@ find_service_containers() {
     --format '{{.ID}}' 2>/dev/null || true
 }
 
-remove_service_container() {
+stop_and_remove_service_container() {
   local service="$1"
   local cids
   cids="$(find_service_containers "${service}")"
   if [[ -n "${cids}" ]]; then
     # shellcheck disable=SC2086
-    "${CONTAINER_CLI}" rm -f ${cids} >/dev/null 2>&1 || true
+    "${CONTAINER_CLI}" stop -t 10 ${cids} >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    "${CONTAINER_CLI}" rm -f ${cids} >/dev/null
   fi
 }
 
@@ -114,9 +116,11 @@ WEB_IMAGE="${ACR_REGISTRY}/yunpu-web:${IMAGE_TAG}"
 "${CONTAINER_CLI}" pull "${API_IMAGE}"
 "${CONTAINER_CLI}" pull "${WEB_IMAGE}"
 
-echo "==> [3/7] Stopping and removing old api container to free ~250 MiB RAM before migrate..."
-compose stop api || true
-remove_service_container api
+echo "==> [3/7] Stopping and removing old web & api containers (reverse dependency order)..."
+# web declares depends_on: api (Podman --requires), so remove web first before
+# removing api; otherwise `podman rm` fails with "has dependent containers".
+stop_and_remove_service_container web
+stop_and_remove_service_container api
 
 echo "==> [4/7] Running database migrations (--env production)..."
 # --no-deps avoids podman-compose 1.0.6 calling compose_up/compose_down on
@@ -124,7 +128,9 @@ echo "==> [4/7] Running database migrations (--env production)..."
 compose run --rm --no-deps migrate
 
 echo "==> [5/7] Starting new api container and waiting for /api/ready..."
-compose up -d --no-deps --no-recreate api
+# With web & api already removed, podman-compose creates api cleanly without
+# dependent-container or name-conflict errors.
+compose up -d --no-deps api
 
 READY=0
 for i in $(seq 1 30); do
@@ -142,8 +148,7 @@ if [[ "${READY}" -ne 1 ]]; then
   exit 1
 fi
 
-echo "==> [6/7] Recreating web (Caddy 2 + SPA) container..."
-remove_service_container web
+echo "==> [6/7] Starting new web (Caddy 2 + SPA) container..."
 compose up -d --no-deps --no-recreate web
 
 echo "==> [7/7] Pruning dangling images..."

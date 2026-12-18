@@ -191,6 +191,17 @@ export const BookLayoutSettingsPanel: React.FC<
               }
             />
           </SettingRow>
+          <SettingRow label="吊线图显示配偶">
+            <SegmentedChoice
+              ariaLabel="吊线图显示配偶"
+              value={resolved.showTreeSpouse ? 'show' : 'hide'}
+              options={[
+                { value: 'show', label: '显示' },
+                { value: 'hide', label: '不显示' },
+              ]}
+              onChange={(v) => onLayoutPatch({ showTreeSpouse: v === 'show' })}
+            />
+          </SettingRow>
           <SettingRow label="显示检索表">
             <SegmentedChoice
               ariaLabel="显示检索表"

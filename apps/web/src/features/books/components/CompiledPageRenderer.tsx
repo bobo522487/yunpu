@@ -10,6 +10,14 @@ import {
   type ResolvedBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
 import {
+  partitionChildrenRefsBySex,
+  tokenizeBiographyWithBoldNames,
+} from '../domain/bookBiographyHighlight';
+import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from '../domain/bookSpouseFormat';
+import {
   formatCompactPageNo,
   getBookFontStack,
   normalizeBookArticleHtml,
@@ -676,9 +684,8 @@ const CompiledPageBody: React.FC<{
 
       // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
       const COL_UNIT = 52;
-      const ROW_PX = 42;
+      const ROW_PX = resolved.showTreeSpouse ? 50 : 38;
       const DOT_R = 2.6;
-      const DOT_CX_IN_COL = 6.5;
       const DOT_CY_IN_ROW = 9;
       const NAME_BOX_LEFT_IN_COL = 10;
       const NAME_BOX_W = 32; // centered at colIdx * 52 + 26 === exact column/plaque center
@@ -688,12 +695,29 @@ const CompiledPageBody: React.FC<{
       const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
       const toPct = (x: number) => `${(x / svgW) * 100}%`;
       const treeTitleText = (page.title ?? '吊线图').trim();
+      const getDotCenterX = (colIdx: number, name: string) => {
+        const colCenterX = colIdx * COL_UNIT + COL_UNIT / 2;
+        const approxNameUnits = Math.min(
+          NAME_BOX_W,
+          Math.max(10, Array.from(name).length * 8.2),
+        );
+        return Math.max(
+          colIdx * COL_UNIT + 5.5,
+          colCenterX - approxNameUnits / 2 - 2.6,
+        );
+      };
 
       // Group vertical top-continuation nodes by column so each column gets one clean vertical red spine
-      const topContByCol = new Map<number, number[]>();
+      const topContByCol = new Map<
+        number,
+        Array<{ cy: number; dotCenterX: number }>
+      >();
       for (const tn of topContinuationNodes) {
         const list = topContByCol.get(tn.colIdx) ?? [];
-        list.push(tn.rowIdx * ROW_PX + DOT_CY_IN_ROW);
+        list.push({
+          cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
+          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name),
+        });
         topContByCol.set(tn.colIdx, list);
       }
 
@@ -779,7 +803,7 @@ const CompiledPageBody: React.FC<{
                         )}
                         {childNodes.map((cn) => {
                           const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                          const dotCenterX = cn.colIdx * COL_UNIT + DOT_CX_IN_COL;
+                          const dotCenterX = getDotCenterX(cn.colIdx, cn.person.name);
                           return (
                             <line
                               key={cn.person.id}
@@ -794,10 +818,9 @@ const CompiledPageBody: React.FC<{
                       </g>
                     );
                   })}
-                  {Array.from(topContByCol.entries()).map(([colIdx, ys]) => {
+                  {Array.from(topContByCol.entries()).map(([colIdx, items]) => {
                     const spineX = colIdx * COL_UNIT + SPINE_X_IN_COL;
-                    const dotCenterX = colIdx * COL_UNIT + DOT_CX_IN_COL;
-                    const maxY = Math.max(...ys);
+                    const maxY = Math.max(...items.map((it) => it.cy));
                     return (
                       <g
                         key={`top-cont-${colIdx}`}
@@ -812,13 +835,13 @@ const CompiledPageBody: React.FC<{
                           y2={maxY}
                           vectorEffect="non-scaling-stroke"
                         />
-                        {ys.map((cy, idx) => (
+                        {items.map((it, idx) => (
                           <line
                             key={idx}
                             x1={spineX}
-                            y1={cy}
-                            x2={dotCenterX}
-                            y2={cy}
+                            y1={it.cy}
+                            x2={it.dotCenterX}
+                            y2={it.cy}
                             vectorEffect="non-scaling-stroke"
                           />
                         ))}
@@ -829,7 +852,7 @@ const CompiledPageBody: React.FC<{
                     .filter((n) => Boolean(n.person.continuationFromPageRef))
                     .map((n) => {
                       const cy = n.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                      const dotCenterX = n.colIdx * COL_UNIT + DOT_CX_IN_COL;
+                      const dotCenterX = getDotCenterX(n.colIdx, n.person.name);
                       const stubStartX = Math.max(0.5, n.colIdx * COL_UNIT + SPINE_X_IN_COL);
                       return (
                         <line
@@ -845,8 +868,9 @@ const CompiledPageBody: React.FC<{
                       );
                     })}
                 </svg>
-                {nodes.map(({ person: p, colIdx, rowIdx, isRoot }) => {
-                  const dotCenterX = colIdx * COL_UNIT + DOT_CX_IN_COL;
+                {nodes.map(({ person: p, colIdx, rowIdx }) => {
+                  const isFemale = p.sex === 'female';
+                  const dotCenterX = getDotCenterX(colIdx, p.name);
                   const dotCenterY = rowIdx * ROW_PX + DOT_CY_IN_ROW;
                   const textLeftX = colIdx * COL_UNIT + NAME_BOX_LEFT_IN_COL;
                   const textTop = rowIdx * ROW_PX + 1;
@@ -854,7 +878,7 @@ const CompiledPageBody: React.FC<{
                     <React.Fragment key={p.id}>
                       <span
                         className={`absolute rounded-full -translate-x-1/2 -translate-y-1/2 ${
-                          isRoot
+                          isFemale
                             ? 'bg-white border-[1.5px] border-[#c81e1e]'
                             : 'bg-[#c81e1e]'
                         }`}
@@ -879,21 +903,18 @@ const CompiledPageBody: React.FC<{
                         >
                           {p.name}
                         </div>
-                        {p.shixiPageRef && (
-                          <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
-                            {onJumpToPage ? (
-                              <button
-                                type="button"
-                                onClick={() => onJumpToPage(p.shixiPageRef!)}
-                                className="hover:text-primary cursor-pointer"
-                              >
-                                图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}
-                              </button>
-                            ) : (
-                              <>图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}</>
-                            )}
-                          </div>
-                        )}
+                        {resolved.showTreeSpouse &&
+                          (() => {
+                            const spouseCaption = formatDiaoxianSpouseCaption(
+                              p.spousesText,
+                              6,
+                            );
+                            return spouseCaption ? (
+                              <div className="text-[9px] leading-[11px] text-[#5c544d] truncate">
+                                {spouseCaption}
+                              </div>
+                            ) : null;
+                          })()}
                         {p.continuationPageRef && (
                           <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (
@@ -936,7 +957,7 @@ const CompiledPageBody: React.FC<{
     }
 
     const vLayout = computeVerticalDiaoxianLayout(rawPersons);
-    const TIER_H = 68;
+    const TIER_H = resolved.showTreeSpouse ? 82 : 68;
     const SVG_W = 1000;
     const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
@@ -961,7 +982,7 @@ const CompiledPageBody: React.FC<{
                 if (!pNode || !cNode) return null;
                 const px = pNode.centerRatio * SVG_W * 0.88;
                 const cx = cNode.centerRatio * SVG_W * 0.88;
-                const py = pNode.tierIdx * TIER_H + 38;
+                const py = pNode.tierIdx * TIER_H + (resolved.showTreeSpouse ? 50 : 38);
                 const cy = cNode.tierIdx * TIER_H + 10;
                 const midY = (py + cy) / 2;
                 return (
@@ -991,7 +1012,19 @@ const CompiledPageBody: React.FC<{
                         className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2.5 py-1 text-[13px] font-bold text-center whitespace-nowrap rounded-[2px]"
                         style={{ left: `${n.centerRatio * 88}%` }}
                       >
-                        {n.person.name}
+                        <div>{n.person.name}</div>
+                        {resolved.showTreeSpouse &&
+                          (() => {
+                            const spouseCaption = formatDiaoxianSpouseCaption(
+                              n.person.spousesText,
+                              6,
+                            );
+                            return spouseCaption ? (
+                              <div className="text-[10px] font-normal text-[#5c544d] leading-tight mt-0.5">
+                                {spouseCaption}
+                              </div>
+                            ) : null;
+                          })()}
                       </div>
                     ))}
                 </div>
@@ -1037,48 +1070,98 @@ const CompiledPageBody: React.FC<{
                   第{toChineseNumeral(gen)}世
                 </span>
               </div>
-              {(grouped.get(gen) ?? []).map((entry) => (
-                <div key={entry.id} className="space-y-0.5">
-                  <div className="font-bold text-[15px] text-[#1c1815]">
-                    {entry.name}
+              {(grouped.get(gen) ?? []).map((entry) => {
+                const hasRenderedBio = Boolean(
+                  resolved.showBiography && entry.summaryText,
+                );
+                const { sons, daughters } = partitionChildrenRefsBySex(
+                  entry.childrenRefs,
+                );
+                const spouseFallback = !hasRenderedBio
+                  ? formatSpouseFallbackLine(entry)
+                  : null;
+                return (
+                  <div key={entry.id} className="space-y-0.5">
+                    <div className="font-bold text-[15px] text-[#1c1815]">
+                      {entry.name}
+                    </div>
+                    <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
+                      {hasRenderedBio ? (
+                        <div>
+                          {tokenizeBiographyWithBoldNames(
+                            entry.summaryText,
+                            entry.highlightNames,
+                          ).map((seg, sIdx) =>
+                            seg.bold ? (
+                              <strong key={sIdx} className="font-bold text-[#1c1815]">
+                                {seg.text}
+                              </strong>
+                            ) : (
+                              <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                            ),
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          {entry.fatherName && (
+                            <div>
+                              <strong className="font-bold">{entry.fatherName}</strong>
+                              {entry.rank ? entry.rank : '之子'}
+                              {entry.fatherPageRef && (
+                                <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
+                                  P{formatCompactPageNo(entry.fatherPageRef, pageNumberStyle)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {spouseFallback && (
+                            <div>
+                              {spouseFallback.prefix}{' '}
+                              <strong className="font-bold">
+                                {spouseFallback.names}
+                              </strong>
+                            </div>
+                          )}
+                          {(sons.length > 0 || daughters.length > 0) && (
+                            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                              {sons.length > 0 && (
+                                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                  <span>子{cnCount(sons.length)}</span>
+                                  {sons.map((c, idx) => (
+                                    <span key={`son-${c.name}-${idx}`}>
+                                      <strong className="font-bold">{c.name}</strong>
+                                      {c.pageRef && (
+                                        <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                          P{formatCompactPageNo(c.pageRef, pageNumberStyle)}
+                                        </span>
+                                      )}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                              {daughters.length > 0 && (
+                                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                  <span>女{cnCount(daughters.length)}</span>
+                                  {daughters.map((c, idx) => (
+                                    <span key={`dau-${c.name}-${idx}`}>
+                                      <strong className="font-bold">{c.name}</strong>
+                                      {c.pageRef && (
+                                        <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                          P{formatCompactPageNo(c.pageRef, pageNumberStyle)}
+                                        </span>
+                                      )}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
-                    {entry.fatherName && (
-                      <div>
-                        {entry.fatherName}
-                        {entry.rank ? entry.rank : '之子'}
-                        {entry.fatherPageRef && (
-                          <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
-                            P{formatCompactPageNo(entry.fatherPageRef, pageNumberStyle)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {resolved.showBiography && entry.summaryText ? (
-                      <div>{entry.summaryText}</div>
-                    ) : entry.spousesText ? (
-                      <div>
-                        妣 <strong className="font-bold">{entry.spousesText}</strong>
-                      </div>
-                    ) : null}
-                    {entry.childrenRefs && entry.childrenRefs.length > 0 && (
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span>子{cnCount(entry.childrenRefs.length)}</span>
-                        {entry.childrenRefs.map((c, idx) => (
-                          <span key={`${c.name}-${idx}`}>
-                            <strong className="font-bold">{c.name}</strong>
-                            {c.pageRef && (
-                              <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
-                                P{formatCompactPageNo(c.pageRef, pageNumberStyle)}
-                              </span>
-                            )}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>
@@ -1119,11 +1202,34 @@ const CompiledPageBody: React.FC<{
                   <div className="font-bold text-[14px]">
                     {e.bracketGenerationLabel} {e.name} {e.fatherText}
                   </div>
-                  {resolved.showBiography && e.summaryText && (
+                  {resolved.showBiography && e.summaryText ? (
                     <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
-                      {e.summaryText}
+                      {tokenizeBiographyWithBoldNames(
+                        e.summaryText,
+                        rawEntry?.highlightNames,
+                      ).map((seg, sIdx) =>
+                        seg.bold ? (
+                          <strong key={sIdx} className="font-bold">
+                            {seg.text}
+                          </strong>
+                        ) : (
+                          <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                        ),
+                      )}
                     </div>
-                  )}
+                  ) : (() => {
+                    const spouseFallback = rawEntry
+                      ? formatSpouseFallbackLine(rawEntry)
+                      : null;
+                    return spouseFallback ? (
+                      <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
+                        {spouseFallback.prefix}{' '}
+                        <strong className="font-semibold">
+                          {spouseFallback.names}
+                        </strong>
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
               </div>
             );

@@ -19,6 +19,15 @@ import {
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
+  partitionChildrenRefsBySex,
+  tokenizeBiographyWithBoldNames,
+  type BiographyTextSpan,
+} from './bookBiographyHighlight';
+import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from './bookSpouseFormat';
+import {
   articleBlocksToHtml,
   createCanvasTextMeasurer,
   formatCompactPageNo,
@@ -228,6 +237,123 @@ function wrapHorizontalLines(
   }
   if (current) lines.push(current);
   return lines;
+}
+
+function drawWrappedRichHorizontalLines(
+  ctx: CanvasRenderingContext2D,
+  spans: readonly BiographyTextSpan[],
+  startX: number,
+  startY: number,
+  maxWidth: number,
+  lineStep: number,
+  maxY: number,
+  normalFont: string,
+  boldFont: string,
+  normalColor: string,
+  boldColor: string,
+): number {
+  let y = startY;
+  let lineRuns: Array<{ text: string; bold: boolean }> = [];
+  let lineW = 0;
+
+  const flushLine = () => {
+    if (y > maxY) {
+      lineRuns = [];
+      lineW = 0;
+      return;
+    }
+    let cx = startX;
+    ctx.textAlign = 'left';
+    for (const run of lineRuns) {
+      ctx.font = run.bold ? boldFont : normalFont;
+      ctx.fillStyle = run.bold ? boldColor : normalColor;
+      ctx.fillText(run.text, cx, y);
+      cx += ctx.measureText(run.text).width;
+    }
+    y += lineStep;
+    lineRuns = [];
+    lineW = 0;
+  };
+
+  for (const span of spans) {
+    ctx.font = span.bold ? boldFont : normalFont;
+    for (const ch of Array.from(span.text)) {
+      if (ch === '\n') {
+        flushLine();
+        if (y > maxY) return y;
+        continue;
+      }
+      const cw = ctx.measureText(ch).width;
+      if (lineRuns.length > 0 && lineW + cw > maxWidth) {
+        flushLine();
+        if (y > maxY) return y;
+        ctx.font = span.bold ? boldFont : normalFont;
+      }
+      const prev = lineRuns[lineRuns.length - 1];
+      if (prev && prev.bold === span.bold) {
+        prev.text += ch;
+      } else {
+        lineRuns.push({ text: ch, bold: span.bold });
+      }
+      lineW += cw;
+    }
+  }
+  if (lineRuns.length > 0 && y <= maxY) {
+    flushLine();
+  }
+  return y;
+}
+
+function drawVerticalRichTextBlock(
+  ctx: CanvasRenderingContext2D,
+  spans: readonly BiographyTextSpan[],
+  rect: { x: number; y: number; w: number; h: number },
+  fontSize: number,
+  colGap: number,
+  lineHeightRatio: number,
+  startFromRight: boolean,
+  maxCols: number | undefined,
+  normalFont: string,
+  boldFont: string,
+  normalColor: string,
+  boldColor: string,
+): number {
+  const stepY = fontSize * lineHeightRatio;
+  const stepX = fontSize + colGap;
+  const availableCols = Math.max(
+    1,
+    Math.min(maxCols ?? 999, Math.floor(rect.w / stepX)),
+  );
+  let colIdx = 0;
+  let y = rect.y + fontSize;
+  const maxY = rect.y + rect.h - fontSize * 0.3;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  for (const span of spans) {
+    ctx.font = span.bold ? boldFont : normalFont;
+    ctx.fillStyle = span.bold ? boldColor : normalColor;
+    for (const ch of Array.from(span.text)) {
+      if (ch === '\n') {
+        colIdx += 1;
+        y = rect.y + fontSize;
+        if (colIdx >= availableCols) return colIdx;
+        continue;
+      }
+      if (y > maxY) {
+        colIdx += 1;
+        y = rect.y + fontSize;
+        if (colIdx >= availableCols) return colIdx;
+      }
+      const cx = startFromRight
+        ? rect.x + rect.w - fontSize * 0.55 - colIdx * stepX
+        : rect.x + fontSize * 0.55 + colIdx * stepX;
+      ctx.fillText(ch, cx, y);
+      y += stepY;
+    }
+  }
+  return colIdx + 1;
 }
 
 function drawHorizontalParagraphs(
@@ -2162,7 +2288,7 @@ function drawLineageTreePage(
     const minNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm);
     const refFont = ptToPx(6.8, pxPerMm);
     const dotR = Math.max(2.6, Math.round(baseNameFont * 0.17));
-    const dotTextGap = Math.max(3, Math.round(pxPerMm * 0.7));
+    const dotTextGap = Math.max(1.5, Math.round(pxPerMm * 0.28));
     // Reserve symmetric margins so centered names + left red dots never collide with column gutters
     const maxNameBoxW = Math.max(
       Math.round(baseNameFont * 1.4),
@@ -2179,12 +2305,12 @@ function drawLineageTreePage(
         y: number;
         fittedFont: number;
         label: string;
-        isRoot: boolean;
+        isFemale: boolean;
       }
     >();
 
     for (const node of nodes) {
-      const { person: p, colIdx, rowIdx, isRoot } = node;
+      const { person: p, colIdx, rowIdx } = node;
       const gx = box.x + colIdx * (colW + colGap);
       const colCenterX = Math.round(gx + colW / 2);
       const ny = Math.round(treeTop + rowIdx * rowStep + rowStep * 0.34);
@@ -2217,7 +2343,7 @@ function drawLineageTreePage(
         y: ny,
         fittedFont,
         label,
-        isRoot,
+        isFemale: p.sex === 'female',
       });
     }
 
@@ -2263,13 +2389,13 @@ function drawLineageTreePage(
       }
     }
 
-    // Draw nodes: hollow red circle ○ for roots, solid red dot ● for descendants + centered Songti name + refs
+    // Draw nodes: hollow red circle ○ for female members, solid red dot ● for male/unknown + centered Songti name + refs (ADR-0119)
     for (const node of nodes) {
       const p = node.person;
       const pos = nodeAnchor.get(p.id);
       if (!pos) continue;
 
-      if (pos.isRoot) {
+      if (pos.isFemale) {
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = red;
         ctx.lineWidth = 1.4;
@@ -2291,17 +2417,20 @@ function drawLineageTreePage(
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
-      if (p.shixiPageRef) {
-        ctx.fillStyle = '#6b635b';
-        ctx.font = `400 ${refFont}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(
-          `图${formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)}`,
-          pos.colCenterX,
-          subY,
-        );
-        subY += Math.round(refFont * 1.25);
+      if (opts.showTreeSpouse) {
+        const spouseCaption = formatDiaoxianSpouseCaption(p.spousesText, 6);
+        if (spouseCaption) {
+          const spouseFont = Math.max(
+            ptToPx(6.8, pxPerMm),
+            Math.round(pos.fittedFont * 0.62),
+          );
+          ctx.fillStyle = '#5c544d';
+          ctx.font = `400 ${spouseFont}px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(spouseCaption, pos.colCenterX, subY);
+          subY += Math.round(spouseFont * 1.25);
+        }
       }
       if (p.continuationPageRef) {
         ctx.fillStyle = '#6b635b';
@@ -2410,17 +2539,36 @@ function drawLineageTreePage(
       ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm),
       Math.min(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm), Math.round(pos.w * 0.42)),
     );
+    const spouseCaption = opts.showTreeSpouse
+      ? formatDiaoxianSpouseCaption(p.spousesText, 5)
+      : undefined;
     ctx.fillStyle = ink;
     ctx.font = `700 ${nameFont}px ${font}`;
     ctx.textAlign = 'center';
     drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
-      pos.x,
+      spouseCaption ? pos.x + Math.round(nameFont * 0.42) : pos.x,
       pos.y + nameFont + 6,
       nameFont * 1.15,
       pos.y + pos.h - 4,
     );
+    if (spouseCaption) {
+      const spouseFont = Math.max(
+        ptToPx(6.5, pxPerMm),
+        Math.round(nameFont * 0.62),
+      );
+      ctx.fillStyle = '#5c544d';
+      ctx.font = `400 ${spouseFont}px ${font}`;
+      drawVerticalColumn(
+        ctx,
+        spouseCaption,
+        pos.x - Math.round(nameFont * 0.48),
+        pos.y + spouseFont + 6,
+        spouseFont * 1.12,
+        pos.y + pos.h - 4,
+      );
+    }
   }
 }
 
@@ -2496,88 +2644,117 @@ function drawLineageTablePage(
         ctx.fillText(entry.name, box.x + 6, y);
         y += Math.round(nameFont * 1.38);
 
-        // Parent cross-reference line (e.g. 启元之子 P6)
-        if (entry.fatherName) {
-          const parentText = `${entry.fatherName}${entry.rank ? entry.rank : '之子'}`;
-          ctx.fillStyle = '#2c2724';
-          ctx.font = `400 ${bodyFont}px ${font}`;
-          ctx.textAlign = 'left';
-          ctx.fillText(parentText, indentX, y);
-          if (entry.fatherPageRef) {
-            const pw = ctx.measureText(parentText).width;
-            ctx.fillStyle = muted;
-            ctx.font = `400 ${refFont}px ${font}`;
-            ctx.fillText(
-              ` P${formatCompactPageNo(entry.fatherPageRef, layout.pageNumberStyle)}`,
-              indentX + pw + 2,
-              y,
-            );
-          }
-          y += Math.round(bodyFont * 1.48);
-        }
-
-        // Biography text (or structured spouse line when summaryText is empty)
-        if (opts.showBiography && entry.summaryText) {
-          ctx.fillStyle = '#2c2724';
-          ctx.font = `400 ${bodyFont}px ${font}`;
-          const lines = wrapHorizontalLines(
-            ctx,
+        const hasRenderedBio = Boolean(opts.showBiography && entry.summaryText);
+        if (hasRenderedBio) {
+          const bioSpans = tokenizeBiographyWithBoldNames(
             entry.summaryText,
-            box.w - (indentX - box.x) - 8,
+            entry.highlightNames,
           );
-          for (const line of lines) {
-            if (y > box.y + box.h - 14) break;
-            ctx.fillText(line, indentX, y);
-            y += Math.round(bodyFont * 1.5);
-          }
-        } else if (entry.spousesText) {
-          ctx.fillStyle = '#2c2724';
-          ctx.font = `400 ${bodyFont}px ${font}`;
-          ctx.fillText(`妣 `, indentX, y);
-          const prefixW = ctx.measureText('妣 ').width;
-          ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
-          ctx.fillText(entry.spousesText, indentX + prefixW, y);
-          y += Math.round(bodyFont * 1.48);
-        }
-
-        // Children cross-reference line (e.g. 子一 法清 P6 / 子六 荣祥 P7 德祥 P7 ...)
-        if (entry.childrenRefs && entry.childrenRefs.length > 0 && y <= box.y + box.h - 14) {
-          const prefix = `子${cnCount(entry.childrenRefs.length)} `;
-          let cx = indentX;
-          const maxRight = box.x + box.w - 8;
-          ctx.fillStyle = '#2c2724';
-          ctx.font = `400 ${bodyFont}px ${font}`;
-          ctx.textAlign = 'left';
-          ctx.fillText(prefix, cx, y);
-          cx += ctx.measureText(prefix).width;
-
-          for (const child of entry.childrenRefs) {
-            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
-            const nw = ctx.measureText(child.name).width;
-            const refLabel = child.pageRef
-              ? ` P${formatCompactPageNo(child.pageRef, layout.pageNumberStyle)}`
-              : '';
-            ctx.font = `400 ${refFont}px ${font}`;
-            const rw = refLabel ? ctx.measureText(refLabel).width : 0;
-            const segW = nw + rw + Math.round(bodyFont * 0.65);
-            if (cx + segW > maxRight && cx > indentX) {
-              y += Math.round(bodyFont * 1.48);
-              if (y > box.y + box.h - 14) break;
-              cx = indentX;
-            }
+          y = drawWrappedRichHorizontalLines(
+            ctx,
+            bioSpans,
+            indentX,
+            y,
+            box.w - (indentX - box.x) - 8,
+            Math.round(bodyFont * 1.5),
+            box.y + box.h - 14,
+            `400 ${bodyFont}px ${font}`,
+            `700 ${bodyFont}px ${font}`,
+            '#2c2724',
+            ink,
+          );
+        } else {
+          // Fallback structure when biography is hidden or empty (ADR-0119)
+          if (entry.fatherName && y <= box.y + box.h - 14) {
+            const rankText = entry.rank ? entry.rank : '之子';
+            ctx.textAlign = 'left';
             ctx.fillStyle = ink;
-            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
-            ctx.fillText(child.name, cx, y);
-            cx += nw;
-            if (refLabel) {
+            ctx.font = `700 ${bodyFont}px ${font}`;
+            ctx.fillText(entry.fatherName, indentX, y);
+            let fx = indentX + ctx.measureText(entry.fatherName).width;
+            ctx.fillStyle = '#2c2724';
+            ctx.font = `400 ${bodyFont}px ${font}`;
+            ctx.fillText(rankText, fx, y);
+            fx += ctx.measureText(rankText).width;
+            if (entry.fatherPageRef) {
               ctx.fillStyle = muted;
               ctx.font = `400 ${refFont}px ${font}`;
-              ctx.fillText(refLabel, cx + 1, y);
-              cx += rw + 1;
+              ctx.fillText(
+                ` P${formatCompactPageNo(entry.fatherPageRef, layout.pageNumberStyle)}`,
+                fx + 2,
+                y,
+              );
             }
-            cx += Math.round(bodyFont * 0.65);
+            y += Math.round(bodyFont * 1.48);
           }
-          y += Math.round(bodyFont * 1.5);
+
+          const spouseFallback = formatSpouseFallbackLine(entry);
+          if (spouseFallback && y <= box.y + box.h - 14) {
+            ctx.fillStyle = '#2c2724';
+            ctx.font = `400 ${bodyFont}px ${font}`;
+            const prefixText = `${spouseFallback.prefix} `;
+            ctx.fillText(prefixText, indentX, y);
+            const prefixW = ctx.measureText(prefixText).width;
+            ctx.fillStyle = ink;
+            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+            ctx.fillText(spouseFallback.names, indentX + prefixW, y);
+            y += Math.round(bodyFont * 1.48);
+          }
+
+          const { sons, daughters } = partitionChildrenRefsBySex(entry.childrenRefs);
+          const childGroups: Array<{ label: string; items: typeof sons }> = [];
+          if (sons.length > 0) childGroups.push({ label: `子${cnCount(sons.length)} `, items: sons });
+          if (daughters.length > 0) childGroups.push({ label: `女${cnCount(daughters.length)} `, items: daughters });
+
+          if (childGroups.length > 0 && y <= box.y + box.h - 14) {
+            let cx = indentX;
+            const maxRight = box.x + box.w - 8;
+            ctx.textAlign = 'left';
+            for (let gIdx = 0; gIdx < childGroups.length; gIdx++) {
+              const grp = childGroups[gIdx];
+              if (gIdx > 0 && cx > indentX) {
+                cx += Math.round(bodyFont * 0.6);
+              }
+              ctx.fillStyle = '#2c2724';
+              ctx.font = `400 ${bodyFont}px ${font}`;
+              const labelW = ctx.measureText(grp.label).width;
+              if (cx + labelW > maxRight && cx > indentX) {
+                y += Math.round(bodyFont * 1.48);
+                if (y > box.y + box.h - 14) break;
+                cx = indentX;
+              }
+              ctx.fillText(grp.label, cx, y);
+              cx += labelW;
+
+              for (const child of grp.items) {
+                ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+                const nw = ctx.measureText(child.name).width;
+                const refLabel = child.pageRef
+                  ? ` P${formatCompactPageNo(child.pageRef, layout.pageNumberStyle)}`
+                  : '';
+                ctx.font = `400 ${refFont}px ${font}`;
+                const rw = refLabel ? ctx.measureText(refLabel).width : 0;
+                const segW = nw + rw + Math.round(bodyFont * 0.65);
+                if (cx + segW > maxRight && cx > indentX) {
+                  y += Math.round(bodyFont * 1.48);
+                  if (y > box.y + box.h - 14) break;
+                  cx = indentX;
+                }
+                ctx.fillStyle = ink;
+                ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+                ctx.fillText(child.name, cx, y);
+                cx += nw;
+                if (refLabel) {
+                  ctx.fillStyle = muted;
+                  ctx.font = `400 ${refFont}px ${font}`;
+                  ctx.fillText(refLabel, cx + 1, y);
+                  cx += rw + 1;
+                }
+                cx += Math.round(bodyFont * 0.65);
+              }
+            }
+            y += Math.round(bodyFont * 1.5);
+          }
         }
 
         y += Math.round(bodyFont * 0.65);
@@ -2665,35 +2842,42 @@ function drawLineageTablePage(
       );
       cursorRightX -= nameFont + colGap + 6;
 
-      if (opts.showBiography) {
-        const bioParts = [
-          entry.summaryText || '',
-          entry.childrenNames.length > 0
-            ? `嗣：${entry.childrenNames.join('、')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
-        if (bioParts) {
-          ctx.fillStyle = muted;
-          ctx.font = `400 ${bioFont}px ${font}`;
-          const colsUsed = drawVerticalTextBlock(
-            ctx,
-            bioParts,
-            {
-              x: box.x + 8,
-              y: tierY + 12,
-              w: Math.max(20, cursorRightX - box.x - 8),
-              h: tierH - 22,
-            },
-            bioFont,
-            colGap,
-            1.2,
-            true,
-            Math.max(2, Math.floor(textAreaW / (bioFont + colGap) / Math.max(1, tierEntries.length))),
-          );
-          cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
-        }
+      const spouseFallback = formatSpouseFallbackLine(entry);
+      const bioSpans: BiographyTextSpan[] = [];
+      if (opts.showBiography && entry.summaryText) {
+        bioSpans.push(
+          ...tokenizeBiographyWithBoldNames(
+            entry.summaryText,
+            entry.highlightNames,
+          ),
+        );
+      } else if (spouseFallback) {
+        bioSpans.push(
+          { text: `${spouseFallback.prefix} `, bold: false },
+          { text: spouseFallback.names, bold: true },
+        );
+      }
+      if (bioSpans.length > 0) {
+        const colsUsed = drawVerticalRichTextBlock(
+          ctx,
+          bioSpans,
+          {
+            x: box.x + 8,
+            y: tierY + 12,
+            w: Math.max(20, cursorRightX - box.x - 8),
+            h: tierH - 22,
+          },
+          bioFont,
+          colGap,
+          1.2,
+          true,
+          Math.max(2, Math.floor(textAreaW / (bioFont + colGap) / Math.max(1, tierEntries.length))),
+          `400 ${bioFont}px ${font}`,
+          `700 ${bioFont}px ${font}`,
+          muted,
+          ink,
+        );
+        cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
       }
     }
   }

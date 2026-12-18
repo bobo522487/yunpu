@@ -48,6 +48,11 @@ import {
   splitArticleHtmlToPages,
   paginateLineageTableEntries,
 } from './domain/bookTypesettingEngine';
+import { collectBiographyHighlightNames } from './domain/bookBiographyHighlight';
+import {
+  formatBookSpousesText,
+  resolveSpouseFallbackPrefix,
+} from './domain/bookSpouseFormat';
 import { buildHorizontalDiaoxianWindows } from './domain/diaoxianLayout';
 
 
@@ -477,12 +482,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const isAttachedSpouse = (p: PersonDto): boolean =>
       Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
 
-    const childrenMap = new Map<string, Array<{ id: string; name: string }>>();
+    const childrenMap = new Map<
+      string,
+      Array<{ id: string; name: string; sex?: PersonDto['sex'] }>
+    >();
     for (const p of sliced) {
       const parentId = resolveParentId(p);
       if (parentId && !isAttachedSpouse(p)) {
         const arr = childrenMap.get(parentId) || [];
-        arr.push({ id: p.id, name: getPersonGivenName(p) });
+        arr.push({ id: p.id, name: getPersonGivenName(p), sex: p.sex });
         childrenMap.set(parentId, arr);
       }
     }
@@ -547,9 +555,18 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           generation: getPersonGeneration(p.id, chartGraphIndex),
           rank: rank || undefined,
           fatherName: father ? getPersonGivenName(father) : undefined,
-          spousesText:
-            spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
+          spousesText: formatBookSpousesText(spouses),
+          spouseFallbackPrefix:
+            spouses.length > 0
+              ? resolveSpouseFallbackPrefix(spouses, p.sex)
+              : undefined,
           summaryText: summary,
+          highlightNames: collectBiographyHighlightNames({
+            selfName: given,
+            fatherName: father ? getPersonGivenName(father) : undefined,
+            spouses,
+            childrenNames: kids.map((c) => c.name),
+          }),
           childrenNames: kids.map((c) => c.name),
           avatarUrl:
             resolvedLayout.photoDisplayMode !== 'none'
@@ -573,12 +590,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       ? sliced.map((p) => ({
           id: p.id,
           name: getPersonGivenName(p),
+          sex: p.sex,
           generation: getPersonGeneration(p.id, chartGraphIndex),
           fatherId: resolveParentId(p),
           rank: readModel.getRankLabel(p.id) || undefined,
+          spousesText: formatBookSpousesText(readModel.getSpouses(p.id)),
         }))
       : [];
-    const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;
+    const maxDiaoxianRowsPerPage = resolvedLayout.showTreeSpouse
+      ? layout.paperSize === 'k16_185x260'
+        ? 12
+        : 14
+      : layout.paperSize === 'k16_185x260'
+        ? 14
+        : 16;
     const horizontalDiaoxianWindows =
       leaf.diaoxianConfig.enabled && isHorizontalDiaoxian
         ? buildHorizontalDiaoxianWindows(
@@ -618,6 +643,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       if (kidObjs.length > 0) {
         entry.childrenRefs = kidObjs.map((c) => ({
           name: c.name,
+          sex: c.sex,
           pageRef: shixiPageByPersonId.get(c.id),
         }));
       }

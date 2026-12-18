@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  htmlToArticleBlocks,
+  PDF_TYPOGRAPHY_PT,
   resolvePaperDimensionsMm,
   toChineseGenerationLabel,
 } from './bookPdfGenerator';
@@ -92,5 +94,33 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
     expect(text).toContain('/Dest [6 0 R /Fit]');
     expect(text).toContain('/Dest [9 0 R /Fit]');
     expect(text).toContain('xref\n0 13\n');
+  });
+
+  it('parses H1/H2/H3 and body paragraphs cleanly for PDF article rendering (ADR-0111)', () => {
+    const blocks = htmlToArticleBlocks(
+      '<h1>源流考</h1><p>陈氏自颍川迁黔。</p><h2>毛台支系</h2><h3>文祥五房</h3><p>世代耕读传家。</p>',
+    );
+    expect(blocks).toEqual([
+      { kind: 'h1', text: '源流考' },
+      { kind: 'p', text: '陈氏自颍川迁黔。' },
+      { kind: 'h2', text: '毛台支系' },
+      { kind: 'h3', text: '文祥五房' },
+      { kind: 'p', text: '世代耕读传家。' },
+    ]);
+    expect(PDF_TYPOGRAPHY_PT.article).toMatchObject({
+      pageTitle: 18,
+      h1: 16,
+      h2: 14,
+      h3: 12.5,
+      bodyStandard: 12,
+    });
+    expect(PDF_TYPOGRAPHY_PT.toc).toEqual({ title: 18, volume: 12.5, item: 11 });
+    expect(PDF_TYPOGRAPHY_PT.index).toEqual({ title: 18, cell: 10.5, cellMin: 9 });
+    expect(PDF_TYPOGRAPHY_PT.diaoxian).toEqual({
+      title: 18,
+      genBadge: 11,
+      nodeName: 12,
+      nodeNameMin: 9.5,
+    });
   });
 });

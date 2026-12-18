@@ -265,8 +265,8 @@ export function getTraditionalBanxinCss(
       text-align: center;
     }
     .article-proof-body {
-      font-size: 16px;
-      line-height: 1.9;
+      font-size: 22px;
+      line-height: 1.85;
       color: #1f2937;
     }
     .article-proof-body p {
@@ -276,8 +276,22 @@ export function getTraditionalBanxinCss(
     .article-proof-body h1,
     .article-proof-body h2,
     .article-proof-body h3 {
+      font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
       font-weight: 700;
-      margin: 0.9em 0 0.5em;
+      text-indent: 0;
+      margin: 0.85em 0 0.45em;
+    }
+    .article-proof-body h1 {
+      font-size: 36px;
+      line-height: 1.35;
+    }
+    .article-proof-body h2 {
+      font-size: 30px;
+      line-height: 1.4;
+    }
+    .article-proof-body h3 {
+      font-size: 26px;
+      line-height: 1.45;
     }
     .article-proof-body table {
       width: 100%;

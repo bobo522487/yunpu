@@ -113,7 +113,7 @@ export const BookLayoutSettingsPanel: React.FC<
       <div className="px-4 py-2.5 border-b border-border/70 shrink-0">
         <h3 className="text-[13px] font-semibold text-foreground">版式核心设置</h3>
         <p className="text-[12px] text-muted-foreground mt-0.5">
-          装订方式、开本与尺寸请在「谱书设置」中调整；选中左侧版式后可按需微调谱眉、世系图与传记格式
+          装订方式、开本与尺寸请在「谱书设置」中调整；选中左侧版式后可按需微调谱眉、谱系图与传记格式
         </p>
       </div>
 
@@ -178,9 +178,9 @@ export const BookLayoutSettingsPanel: React.FC<
           <div className="text-[12px] font-semibold text-muted-foreground pb-1.5 border-b border-border/50">
             谱系结构
           </div>
-          <SettingRow label="世系图世系数">
+          <SettingRow label="谱系图世次数">
             <SegmentedChoice
-              ariaLabel="世系图世系数"
+              ariaLabel="谱系图世次数"
               value={String(resolved.lineageTreeGenerations)}
               options={HORIZONTAL_GENERATION_OPTIONS}
               onChange={(v) =>

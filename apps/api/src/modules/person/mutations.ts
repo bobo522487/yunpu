@@ -1046,11 +1046,9 @@ export async function updatePersonAggregateMutation(
     }
   }
 
-  const [hydratedPerson, relations, projection] = await Promise.all([
-    getPerson(tx, personId),
-    listRelationsForPerson(tx, personId),
-    getProjectionForPerson(tx, personId),
-  ]);
+  const hydratedPerson = await getPerson(tx, personId);
+  const relations = await listRelationsForPerson(tx, personId);
+  const projection = await getProjectionForPerson(tx, personId);
 
   return {
     person: hydratedPerson ?? updatedBase,

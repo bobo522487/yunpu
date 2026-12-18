@@ -108,7 +108,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
     subtitle: '横九世 · 行传不分栏 · 古典一页眉',
     badge: '现代书籍',
     description:
-      '以现代书籍阅读习惯及设计风格，对世系、行传进行排版设计；符合现代人从左至右的阅读习惯。',
+      '以现代书籍阅读习惯及设计风格，对谱系、传记进行排版设计；符合现代人从左至右的阅读习惯。',
     layoutPatch: {
       lineageStyle: 'modern_double',
       bindingStyle: 'hardcover',

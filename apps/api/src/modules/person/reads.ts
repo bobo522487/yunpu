@@ -53,10 +53,8 @@ export async function getPerson(
   const row = rows[0];
   if (!row) return null;
   const base = mapPersonRow(row);
-  const [hydrated, attributes] = await Promise.all([
-    hydratePersonsDetails(tx, [base]),
-    listPersonAttributes(tx, personId),
-  ]);
+  const hydrated = await hydratePersonsDetails(tx, [base]);
+  const attributes = await listPersonAttributes(tx, personId);
   return {
     ...(hydrated[0] ?? base),
     attributes,
@@ -144,36 +142,35 @@ export async function queryLineageGraphData(
   }
 
   const personIds = persons.map((item) => item.id);
-  const [relations, projectionRows] = await Promise.all([
-    tx.db
-      .select(relationColumns)
-      .from(personRelation)
-      .where(
-        and(
-          eq(personRelation.projectId, tx.projectId),
-          inArray(personRelation.fromPersonId, personIds),
-          inArray(personRelation.toPersonId, personIds),
-        ),
-      )
-      .orderBy(asc(personRelation.sortOrder), asc(personRelation.createdAt)),
-    tx.db
-      .select({
-        personId: lineageProjection.personId,
-        primaryPath: sql<string>`${lineageProjection.primaryPath}::text`,
-        generation: lineageProjection.generation,
-      })
-      .from(lineageProjection)
-      .where(
-        and(
-          eq(lineageProjection.projectId, tx.projectId),
-          inArray(lineageProjection.personId, personIds),
-        ),
-      )
-      .orderBy(
-        asc(lineageProjection.generation),
-        asc(lineageProjection.personId),
+  const relations = await tx.db
+    .select(relationColumns)
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        inArray(personRelation.fromPersonId, personIds),
+        inArray(personRelation.toPersonId, personIds),
       ),
-  ]);
+    )
+    .orderBy(asc(personRelation.sortOrder), asc(personRelation.createdAt));
+
+  const projectionRows = await tx.db
+    .select({
+      personId: lineageProjection.personId,
+      primaryPath: sql<string>`${lineageProjection.primaryPath}::text`,
+      generation: lineageProjection.generation,
+    })
+    .from(lineageProjection)
+    .where(
+      and(
+        eq(lineageProjection.projectId, tx.projectId),
+        inArray(lineageProjection.personId, personIds),
+      ),
+    )
+    .orderBy(
+      asc(lineageProjection.generation),
+      asc(lineageProjection.personId),
+    );
 
   let coupleEvents: PersonEventView[] = [];
   if (includeEvents) {

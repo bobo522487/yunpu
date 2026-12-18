@@ -93,7 +93,7 @@ export function derivePageBanxinNavTitle(
       (page.lineageEntries ?? []).map((e) => e.generation),
     );
     if (rawBase && range) return `${rawBase} · ${range}`;
-    return range || rawBase || '世系表';
+    return range || rawBase || '谱系表';
   }
 
   if (page.type === 'lineage_index') {

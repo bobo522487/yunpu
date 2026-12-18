@@ -71,7 +71,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('古典一');
     expect(html).toContain('页码样式');
     expect(html).toContain('显示堂号');
-    expect(html).toContain('世系图世系数');
+    expect(html).toContain('谱系图世次数');
     expect(html).toContain('横七世');
     expect(html).toContain('横九世');
     expect(html).toContain('横十世');

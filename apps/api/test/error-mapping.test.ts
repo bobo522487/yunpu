@@ -6,8 +6,10 @@ test("ERROR_STATUS covers genealogy conflict codes", () => {
   expect(ERROR_STATUS.UNAVAILABLE).toBe(503);
   expect(ERROR_STATUS.CYCLE_DETECTED).toBe(409);
   expect(ERROR_STATUS.PARENT_LIMIT).toBe(409);
+  expect(ERROR_STATUS.BOOK_EDITION_LIMIT_REACHED).toBe(409);
   expect(ERROR_STATUS.VERSION_CONFLICT).toBe(409);
-  expect(Object.keys(ERROR_STATUS)).toHaveLength(11);
+  expect(ERROR_STATUS.RATE_LIMITED).toBe(429);
+  expect(Object.keys(ERROR_STATUS)).toHaveLength(12);
 });
 
 test("GX001 maps to CYCLE_DETECTED", () => {

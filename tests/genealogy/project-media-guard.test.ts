@@ -3,6 +3,7 @@ import { config } from "../../apps/api/src/config";
 import { runMediaReconciliationGc } from "../../apps/api/src/modules/project/media-gc";
 import {
   defaultObjectStorage,
+  deleteObjects,
   getObject,
   initStorage,
   listObjects,

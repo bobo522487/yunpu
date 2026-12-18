@@ -603,7 +603,7 @@ describe("miniprogram tree-layout", () => {
     const rootGroups = buildPersonFamilyGroups("p1", layout.topology);
     expect(rootGroups.parents).toEqual([]);
     expect(rootGroups.children.map((p) => p.id)).toEqual(["p2", "p3"]);
-    expect(rootGroups.children[0]?.relationLabel).toBe("生子");
+    expect(rootGroups.children[0]?.relationLabel).toBe("长子");
   });
 
   it("enforces ADR-0077 same-lineage locate-self visibility and orientation view-mode resolution", () => {

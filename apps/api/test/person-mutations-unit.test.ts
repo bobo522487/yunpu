@@ -551,12 +551,12 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
         [{ id: "a-upd" }], // updatePersonAttributeMutation existence check
         [{ id: "p-1" }], // createPersonAttributeMutation personExists check
         [makeBaseRow({ biographyManual: true })], // getPerson base
-        [], // listRelationsForPerson (Promise.all)
-        [], // getProjectionForPerson (Promise.all)
         [], // hydrate names
         [], // hydrate events
         [], // hydrate couple relations
         [attrRow], // listPersonAttributes
+        [], // listRelationsForPerson
+        [], // getProjectionForPerson
       ],
     });
     const result = await updatePersonAggregateMutation(
@@ -616,12 +616,13 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
         [],
         // updatePersonAggregateMutation remainingDeaths check -> []
         [],
-        // getPerson, listRelationsForPerson, getProjectionForPerson (started synchronously in Promise.all)
+        // getPerson -> hydratePersonsDetails (names, events, couple relations) -> listPersonAttributes
         [makeBaseRow({ isLiving: true, deathYear: null })],
         [],
         [],
-        // hydratePersonsDetails: names, events, spouse relations
         [],
+        [],
+        // listRelationsForPerson, getProjectionForPerson
         [],
         [],
       ],

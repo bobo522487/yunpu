@@ -34,9 +34,14 @@ describe("request path", () => {
       "apps/api/src/modules/person/router.ts",
       "utf8",
     );
+    const service = await readFile(
+      "apps/api/src/modules/person/service.ts",
+      "utf8",
+    );
     expect(router).toContain("createContractBinder");
-    expect(router).toContain("withProjectAction");
-    expect(router).toContain("createPersonMutation");
+    expect(router).toContain("createPersonForProject");
+    expect(service).toContain("withProjectAction");
+    expect(service).toContain("createPersonMutation");
   });
 
   test("api, db, and shared stay separate packages", async () => {

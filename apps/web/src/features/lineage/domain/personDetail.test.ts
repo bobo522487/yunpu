@@ -906,4 +906,79 @@ describe('httpLineageTransport & httpPersonMediaTransport — HTTP adapter seam'
       new RegExp(`/projects/${UUID_PROJECT}/media-links/${UUID_LINK_1}$`),
     );
   });
+
+  test('drops stale in-flight media write on A -> B -> A focus switch', async () => {
+    const p1 = makePerson(UUID_P1, '陈大');
+    const p2 = makePerson(UUID_P2, '陈二');
+    const graph: LineageGraphPayload = {
+      lineage: LINEAGE,
+      persons: [p1, p2],
+      relations: [],
+      projections: [
+        { personId: UUID_P1, primaryPath: '0', generation: 0 },
+        { personId: UUID_P2, primaryPath: '1', generation: 0 },
+      ],
+    };
+
+    let releaseLink!: (item: PersonMediaLinkItem) => void;
+    const deferredLink = new Promise<PersonMediaLinkItem>((resolve) => {
+      releaseLink = resolve;
+    });
+
+    const session = createLineageSession({
+      projectId: UUID_PROJECT,
+      lineage: LINEAGE,
+      clanSurname: '陈',
+      transport: {
+        fetchGraph: async () => graph,
+        fetchPersonDetail: async (_proj, id) => ({
+          person: id === UUID_P1 ? p1 : p2,
+        }),
+        createPerson: async () => ({ person: p1 }),
+        updatePersonAggregate: async () => ({
+          person: p1,
+          relations: [],
+          projection: null,
+        }),
+        createRelative: async () => ({
+          person: p1,
+          companionPerson: null,
+          relations: [],
+          anchorEvents: [],
+        }),
+        deletePerson: async () => ({}),
+        fetchPersonMediaLinks: async () => ({ items: [] }),
+        uploadMedia: async () => ({
+          key: 'gallery/stale.jpg',
+          url: '/api/v1/projects/p/media/stale.jpg',
+          size: 4,
+          contentType: 'image/jpeg',
+          asset: makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/stale.jpg')
+            .asset,
+        }),
+        createMediaLink: async () => ({
+          link: (await deferredLink).link,
+          derivedAvatar: undefined,
+        }),
+        deleteMediaLink: async () => ({}),
+      },
+    });
+
+    await session.loadCanvas();
+    session.setSelectedPersonId(UUID_P1);
+
+    const pendingUpload = session.uploadGalleryImage(
+      new File(['img'], 'stale.jpg', { type: 'image/jpeg' }),
+    );
+    // A -> B -> A: personId returns to P1 while focusContextSeq has moved on.
+    session.setSelectedPersonId(UUID_P2);
+    session.setSelectedPersonId(UUID_P1);
+
+    releaseLink(
+      makeMediaItem(UUID_LINK_1, UUID_ASSET_1, 'gallery/stale.jpg'),
+    );
+    const outcome = await pendingUpload;
+    assert.deepEqual(outcome, { item: null, error: '当前人物已切换' });
+    assert.deepEqual(session.getSnapshot().focusedDetail.mediaItems, []);
+  });
 });

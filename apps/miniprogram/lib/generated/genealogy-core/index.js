@@ -32,5 +32,6 @@ __exportStar(require("./personCommands"), exports);
 __exportStar(require("./personDetail"), exports);
 __exportStar(require("./progressiveFolding"), exports);
 __exportStar(require("./projection"), exports);
+__exportStar(require("./relativeGraphCommands"), exports);
 __exportStar(require("./topology"), exports);
 __exportStar(require("./types"), exports);

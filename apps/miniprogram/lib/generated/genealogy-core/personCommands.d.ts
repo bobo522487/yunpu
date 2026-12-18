@@ -230,6 +230,7 @@ export interface BuildCreateProgenitorCommandInput {
     lineageId?: string | null;
     form: CoreCreatePersonForm | null | undefined;
 }
+export declare function normalizeSex(raw: unknown, fallback?: CoreSex): CoreSex;
 /** 校验并解析可选年份（-5000..9999 整数），非法或空白返回 null。 */
 export declare function parseOptionalYear(raw: unknown): number | null;
 /** 从日期文本中提取前导年份（-5000..9999），无法识别返回 null。 */

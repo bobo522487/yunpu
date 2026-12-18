@@ -976,7 +976,6 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
         { personId: UUID_CHILD, primaryPath: 'a.c', generation: 1 },
       ],
     };
-    const subgraphCalls: unknown[] = [];
     const remoteSearchCalls: unknown[] = [];
     let fullGraphCalls = 0;
     let refreshHookCalls = 0;
@@ -985,16 +984,6 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
     transport.fetchGraph = async () => {
       fullGraphCalls += 1;
       return fullGraph;
-    };
-    transport.fetchSubgraph = async (_projId, params) => {
-      subgraphCalls.push(params);
-      return {
-        rootPersonId: UUID_CHILD,
-        persons: [child],
-        relations: [],
-        hasMoreAncestors: true,
-        hasMoreDescendants: false,
-      };
     };
     transport.searchPersonsRemote = async (_projId, params) => {
       remoteSearchCalls.push(params);
@@ -1014,8 +1003,7 @@ describe('LineageSession — ADR-0080 auto-biography persistence & manual-edit g
 
     assert.equal(session.getSnapshot().viewScope, 'wufu');
     await session.loadCanvas();
-    // ADR-0092：五服视角统一走单次 `/graph`，不再调用 `/subgraph`
-    assert.equal(subgraphCalls.length, 0);
+    // ADR-0092：五服视角统一走单次 `/graph`，LineageTransportPort 不再暴露 `fetchSubgraph`
     assert.equal(fullGraphCalls, 1);
     assert.equal(session.getSnapshot().persons.length, 2);
 

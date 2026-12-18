@@ -751,12 +751,17 @@ export function formatGenealogyPlace(
   place: GenealogyPlace | null | undefined
 ): string {
   if (!place) return '';
-  if (place.kind === 'phrase') {
-    return place.originalText?.trim() || '';
+  const detail = place.detail?.trim() || '';
+  const base =
+    place.kind === 'phrase'
+      ? place.originalText?.trim() || ''
+      : getPlaceAdminSegments(place).join('') || place.originalText?.trim() || '';
+  if (base && detail) {
+    if (detail.includes(base)) return detail;
+    if (base.includes(detail)) return base;
+    return `${base}${detail}`;
   }
-
-  const base = getPlaceAdminSegments(place).join('');
-  return base || place.originalText?.trim() || '';
+  return base || detail;
 }
 
 /**

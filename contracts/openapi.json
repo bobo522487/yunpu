@@ -5829,6 +5829,7 @@
           "city": {"type":"string","maxLength":120},
           "districtCode": {"type":"string","maxLength":32},
           "district": {"type":"string","maxLength":120},
+          "detail": {"type":"string","maxLength":200},
           "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]}
         },
         "required": ["schemaVersion","kind"]

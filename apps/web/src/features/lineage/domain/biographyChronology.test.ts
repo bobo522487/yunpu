@@ -161,7 +161,7 @@ describe('biographyChronology (ADR-0120)', () => {
     );
   });
 
-  test('formats burial location prioritizing 位置 (<小地名><方位>) and falling back to 区域', () => {
+  test('formats burial location prioritizing structuredPlace.detail (位置) without misreading description (说明)', () => {
     const withPosition = makeEvent({
       type: 'burial',
       structuredPlace: {
@@ -171,8 +171,9 @@ describe('biographyChronology (ADR-0120)', () => {
         province: '贵州省',
         city: '遵义市',
         district: '桐梓县',
+        detail: '毛台村后山癸山丁向',
       },
-      description: '毛台村后山癸山丁向',
+      description: '后人重修墓碑',
     });
     assert.equal(formatBurialLocation(withPosition), '毛台村后山癸山丁向');
 
@@ -182,12 +183,13 @@ describe('biographyChronology (ADR-0120)', () => {
         schemaVersion: 1,
         kind: 'phrase',
         originalText: '毛台老坟山',
+        detail: '癸山丁向',
       },
-      description: '癸山丁向',
+      description: '迁葬说明',
     });
     assert.equal(formatBurialLocation(phrasePlusOrientation), '毛台老坟山癸山丁向');
 
-    const regionOnly = makeEvent({
+    const regionOnlyWithNote = makeEvent({
       type: 'burial',
       structuredPlace: {
         schemaVersion: 1,
@@ -197,9 +199,9 @@ describe('biographyChronology (ADR-0120)', () => {
         city: '遵义市',
         district: '桐梓县',
       },
-      description: null,
+      description: '与妻合葬',
     });
-    assert.equal(formatBurialLocation(regionOnly), '贵州省遵义市桐梓县');
+    assert.equal(formatBurialLocation(regionOnlyWithNote), '贵州省遵义市桐梓县');
   });
 
   test('computes unified age by virtual (虚岁, default) and actual (周岁) conventions', () => {

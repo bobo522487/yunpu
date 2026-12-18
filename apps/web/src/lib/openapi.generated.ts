@@ -128,7 +128,7 @@ export interface OpenApiComponents {
     ticket: string;
   };
   BookBiographyItemConfigSchema: {
-    key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "education" | "career" | "residence" | "other_facts";
+    key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "other_facts";
     enabled: boolean;
     prefix?: string;
   };
@@ -889,6 +889,7 @@ export interface OpenApiComponents {
     city?: string;
     districtCode?: string;
     district?: string;
+    detail?: string;
     originalText?: string | null;
   };
   GenerationWordsSchema: Array<string>;

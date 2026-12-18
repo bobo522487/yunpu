@@ -64,7 +64,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
-  placeholder = '',
+  placeholder = '如：1950-05-12 / 民国九年 / 明隆庆二年',
   error,
   minYear = -3000,
   maxYear = 9999,
@@ -92,7 +92,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   const suppressNextFocusOpenRef = useRef(false);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
-  const displayText = useMemo(() => formatGenealogyDate(value), [value]);
+  const displayText = useMemo(() => formatGenealogyDate(value, { style: 'three_era' }), [value]);
 
   useEffect(() => {
     setIsEditing(false);
@@ -271,7 +271,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     setIsDirty(false);
     setForceOpenMenu(false);
     setMenuDismissed(true);
-    setDraftText(formatGenealogyDate(res.value));
+    setDraftText(formatGenealogyDate(res.value, { style: 'three_era' }));
     onChange(res.value);
     return true;
   };
@@ -300,7 +300,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     setIsDirty(false);
     setForceOpenMenu(false);
     setMenuDismissed(true);
-    setDraftText(formatGenealogyDate(next));
+    setDraftText(formatGenealogyDate(next, { style: 'three_era' }));
     onChange(next);
   };
 

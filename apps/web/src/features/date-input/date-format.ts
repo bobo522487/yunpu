@@ -9,6 +9,7 @@ import {
   normalizeDatePoint,
   resolveEraForRegnalParts,
 } from './calendar-adapter';
+import { REIGN_ERAS, type EraDefinition } from './era-data';
 import type {
   CalendarDatePoint,
   DatePrecision,
@@ -27,7 +28,7 @@ export interface FormatGenealogyDateOptions {
   /** 是否保留时辰/时刻后缀（默认 true；传记脱敏场景传 false）。 */
   includeTime?: boolean;
   /** 展示风格：'standard'（默认，按 1949-10-01 分界规范输出）或 'native'（原始历法格式）。 */
-  style?: 'standard' | 'native';
+  style?: 'standard' | 'native' | 'three_era';
 }
 
 /** 判断公历日期是否在 1949-10-01（含）之后。 */
@@ -316,10 +317,223 @@ function formatStandardDatePoint(
   }
 }
 
+
+export type ThreeEraBand = 'modern' | 'republic' | 'imperial';
+
+/** 根据公历年月日判定所属三段纪年区间（ADR-0120）。 */
+export function resolveThreeEraBand(
+  gregorianYear: number,
+  month?: number | null,
+  day?: number | null,
+): ThreeEraBand {
+  if (isOnOrAfterModernCutoff(gregorianYear, month, day)) return 'modern';
+  if (gregorianYear >= 1912) return 'republic';
+  return 'imperial';
+}
+
+function shortenDynastyName(dynastyName: string): string {
+  const clean = dynastyName.trim();
+  if (clean.endsWith('朝') && clean.length >= 2) {
+    return clean.slice(0, -1);
+  }
+  return clean;
+}
+
+/** 按公历年份反查 1911 年（含）及以前的帝号年号定义。 */
+export function lookupImperialEraByGregorianYear(
+  gregorianYear: number,
+): { era: EraDefinition; yearInEra: number } | null {
+  if (!Number.isInteger(gregorianYear) || gregorianYear > 1911) return null;
+
+  let fallback: { era: EraDefinition; yearInEra: number } | null = null;
+  for (const era of REIGN_ERAS) {
+    if (era.dynastyId === 'republic') continue;
+    const minY = Math.min(era.startYear, era.endYear);
+    const maxY = Math.max(era.startYear, era.endYear);
+    if (gregorianYear < minY || gregorianYear > maxY) continue;
+    const yearInEra = gregorianYear - era.startYear + 1;
+    if (yearInEra < 1 || yearInEra > era.maxYear) continue;
+    if (era.conversionStatus === 'verified') {
+      return { era, yearInEra };
+    }
+    if (!fallback) {
+      fallback = { era, yearInEra };
+    }
+  }
+  return fallback;
+}
+
+function formatThreeEraYearTag(
+  gregorianYear: number,
+  month?: number | null,
+  day?: number | null,
+  explicitRegnal?: { eraName: string; yearInEra: number; eraId?: string },
+): string {
+  const ganzhi =
+    gregorianYear > 0
+      ? getGanzhiForLunarYear(gregorianYear)?.cycleYear ?? ''
+      : '';
+  const band = resolveThreeEraBand(gregorianYear, month, day);
+
+  if (band === 'modern') {
+    const yearPart =
+      gregorianYear < 0
+        ? `公元前${Math.abs(gregorianYear)}年`
+        : `公元${gregorianYear}年`;
+    return ganzhi ? `${yearPart}（${ganzhi}）` : yearPart;
+  }
+
+  if (band === 'republic') {
+    const minguoYear = gregorianYear - 1911;
+    return `民国${toTraditionalEraYearLabel(minguoYear)}年（${gregorianYear}）${ganzhi}`;
+  }
+
+  if (explicitRegnal && explicitRegnal.eraId !== 'minguo') {
+    const matched = REIGN_ERAS.find(
+      (e) =>
+        e.id === explicitRegnal.eraId || e.eraName === explicitRegnal.eraName,
+    );
+    const dynastyShort = matched ? shortenDynastyName(matched.dynastyName) : '';
+    const eraName = explicitRegnal.eraName.trim();
+    const prefix =
+      dynastyShort && !eraName.startsWith(dynastyShort)
+        ? `${dynastyShort}${eraName}`
+        : eraName;
+    const yearNum = toTraditionalEraYearLabel(explicitRegnal.yearInEra);
+    return `${prefix}${yearNum}年（${gregorianYear}）${ganzhi}`;
+  }
+
+  const found = lookupImperialEraByGregorianYear(gregorianYear);
+  if (found) {
+    const dynastyShort = shortenDynastyName(found.era.dynastyName);
+    const eraName = found.era.eraName;
+    const prefix =
+      dynastyShort && !eraName.startsWith(dynastyShort)
+        ? `${dynastyShort}${eraName}`
+        : eraName;
+    const yearNum = toTraditionalEraYearLabel(found.yearInEra);
+    return `${prefix}${yearNum}年（${gregorianYear}）${ganzhi}`;
+  }
+
+  const fallbackYear =
+    gregorianYear < 0
+      ? `公元前${Math.abs(gregorianYear)}年`
+      : `公元${gregorianYear}年`;
+  return ganzhi ? `${fallbackYear}（${ganzhi}）` : fallbackYear;
+}
+
+function formatThreeEraPoint(point: CalendarDatePoint): string {
+  if (point.calendar === 'sexagenary') {
+    return formatSexagenaryPoint(point.parts);
+  }
+
+  let gYear: number | null = null;
+  let gMonth: number | null = null;
+  let gDay: number | null = null;
+  let explicitRegnal:
+    | { eraName: string; yearInEra: number; eraId?: string }
+    | undefined;
+
+  if (point.calendar === 'gregorian') {
+    gYear = point.parts.year;
+    gMonth = point.parts.month ?? null;
+    gDay = point.parts.day ?? null;
+  } else if (point.calendar === 'chinese_lunisolar') {
+    if (point.precision === 'day' && point.parts.month && point.parts.day) {
+      const solar = lunarToGregorianParts(point.parts);
+      if (solar) {
+        gYear = solar.year;
+        gMonth = solar.month ?? null;
+        gDay = solar.day ?? null;
+      }
+    }
+    if (gYear === null) {
+      gYear = point.parts.year;
+      gMonth = point.parts.month ?? null;
+      gDay = point.parts.day ?? null;
+    }
+  } else if (point.calendar === 'regnal') {
+    const era = resolveEraForRegnalParts(point.parts);
+    if (!era) {
+      return formatRegnalPoint(point.parts, point.precision);
+    }
+    gYear = computeRegnalGregorianYear(era, point.parts.yearInEra);
+    gMonth = point.parts.month ?? null;
+    gDay = point.parts.day ?? null;
+    explicitRegnal = {
+      eraName: point.parts.eraName,
+      yearInEra: point.parts.yearInEra,
+      eraId: point.parts.eraId,
+    };
+  }
+
+  if (gYear === null || !Number.isFinite(gYear)) {
+    return formatStandardDatePoint(point);
+  }
+
+  const band = resolveThreeEraBand(gYear, gMonth, gDay);
+  const yearTag = formatThreeEraYearTag(gYear, gMonth, gDay, explicitRegnal);
+  let mdText = '';
+
+  if (point.calendar === 'gregorian') {
+    const { parts, precision } = point;
+    if (precision !== 'year' && parts.month) {
+      if (band === 'imperial' && precision === 'day' && parts.day && parts.year >= 1) {
+        const lunar = gregorianToLunarParts(parts);
+        mdText = lunar
+          ? `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayLabel(lunar.day)}`
+          : `${parts.month}月${parts.day}日`;
+      } else if (precision === 'month' || !parts.day) {
+        mdText = `${parts.month}月`;
+      } else {
+        mdText = `${parts.month}月${parts.day}日`;
+      }
+    }
+  } else if (point.calendar === 'chinese_lunisolar') {
+    const { parts, precision } = point;
+    if (precision !== 'year' && parts.month) {
+      if (band === 'modern' && precision === 'day' && parts.day) {
+        const solar = lunarToGregorianParts(parts);
+        if (solar?.month && solar?.day) {
+          mdText = `${solar.month}月${solar.day}日`;
+        }
+      }
+      if (!mdText) {
+        const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
+        mdText =
+          precision === 'month' || !parts.day
+            ? mLabel
+            : `${mLabel}${formatLunarDayLabel(parts.day)}`;
+      }
+    }
+  } else if (point.calendar === 'regnal') {
+    const { parts, precision } = point;
+    if (precision !== 'year' && parts.month) {
+      if (parts.eraId === 'minguo' && !parts.isLeapMonth) {
+        mdText =
+          precision === 'month' || !parts.day
+            ? `${parts.month}月`
+            : `${parts.month}月${parts.day}日`;
+      } else {
+        const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
+        mdText =
+          precision === 'month' || !parts.day
+            ? mLabel
+            : `${mLabel}${formatLunarDayLabel(parts.day)}`;
+      }
+    }
+  }
+
+  return `${yearTag}${mdText}`;
+}
+
 export function formatCalendarDatePoint(
   point: CalendarDatePoint,
-  options?: { includeGanzhi?: boolean; style?: 'standard' | 'native' },
+  options?: { includeGanzhi?: boolean; style?: 'standard' | 'native' | 'three_era' },
 ): string {
+  if (options?.style === 'three_era') {
+    return formatThreeEraPoint(point);
+  }
   if (options?.style === 'native') {
     switch (point.calendar) {
       case 'gregorian':

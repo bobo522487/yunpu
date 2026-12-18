@@ -17,9 +17,10 @@ import {
   formatDateTimeValue,
   formatLunarDayLabel,
   formatLunarMonthLabel,
+  lookupImperialEraByGregorianYear,
   toTraditionalEraYearLabel,
 } from '../../date-input/date-format';
-import { REIGN_ERAS, type EraDefinition } from '../../date-input/era-data';
+import { REIGN_ERAS } from '../../date-input/era-data';
 import { formatGenealogyPlace } from '../../place-input';
 import { extractGregorianYear } from '../utils/dateRange';
 
@@ -53,29 +54,7 @@ function shortenDynastyName(dynastyName: string): string {
   return clean;
 }
 
-/** 按公历年份反查 1911 年（含）及以前的帝号年号定义。 */
-export function lookupImperialEraByGregorianYear(
-  gregorianYear: number,
-): { era: EraDefinition; yearInEra: number } | null {
-  if (!Number.isInteger(gregorianYear) || gregorianYear > 1911) return null;
-
-  let fallback: { era: EraDefinition; yearInEra: number } | null = null;
-  for (const era of REIGN_ERAS) {
-    if (era.dynastyId === 'republic') continue;
-    const minY = Math.min(era.startYear, era.endYear);
-    const maxY = Math.max(era.startYear, era.endYear);
-    if (gregorianYear < minY || gregorianYear > maxY) continue;
-    const yearInEra = gregorianYear - era.startYear + 1;
-    if (yearInEra < 1 || yearInEra > era.maxYear) continue;
-    if (era.conversionStatus === 'verified') {
-      return { era, yearInEra };
-    }
-    if (!fallback) {
-      fallback = { era, yearInEra };
-    }
-  }
-  return fallback;
-}
+export { lookupImperialEraByGregorianYear };
 
 function isModernPost1949(
   year: number,

@@ -16,7 +16,7 @@ import {
   finalizeGenealogyDate,
   validateGenealogyDate,
 } from './date-core';
-import { formatGenealogyDate } from './date-format';
+import { formatGenealogyDate, resolveThreeEraBand } from './date-format';
 import {
   CalendarDatePointSchema,
   GenealogyDateSchema,
@@ -571,4 +571,82 @@ test('ADR-0080: 1949-10-01 cutoff standard date display & precision rules', () =
   });
   assert.equal(formatGenealogyDate(withTime), '1943年3月15日（癸未年二月初十）辰时');
   assert.equal(formatGenealogyDate(withTime, { includeTime: false }), '1943年3月15日（癸未年二月初十）');
+});
+
+test('ADR-0120: three_era band resolution, formatting, and quick-parser round-trip', () => {
+  // 三段边界判定
+  assert.equal(resolveThreeEraBand(1911, 12, 31), 'imperial');
+  assert.equal(resolveThreeEraBand(1912, 1, 1), 'republic');
+  assert.equal(resolveThreeEraBand(1949, 9, 30), 'republic');
+  assert.equal(resolveThreeEraBand(1949, 10, 1), 'modern');
+  assert.equal(resolveThreeEraBand(1950, 5, 12), 'modern');
+
+  // 1. 清及以前：朝代简称 + 帝号 + 年次（公元年份）干支 + 农历月日 + 时辰
+  const mingLongqing = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'regnal',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: {
+      dynastyId: 'ming',
+      eraId: 'longqing',
+      eraName: '隆庆',
+      yearInEra: 2,
+      month: 3,
+      isLeapMonth: false,
+      day: 22,
+    },
+    time: { type: 'traditional_hour', branch: 'si' },
+  });
+  const mingStr = formatGenealogyDate(mingLongqing, { style: 'three_era' });
+  assert.equal(mingStr, '明隆庆二年（1568）戊辰三月廿二日巳时');
+
+  // 2. 民国：民国X年（公元年份）干支 + 月日
+  const minguo9 = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'regnal',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: {
+      dynastyId: 'republic',
+      eraId: 'minguo',
+      eraName: '民国',
+      yearInEra: 9,
+      month: 3,
+      isLeapMonth: false,
+      day: 12,
+    },
+  });
+  const minguoStr = formatGenealogyDate(minguo9, { style: 'three_era' });
+  assert.equal(minguoStr, '民国九年（1920）庚申3月12日');
+
+  // 3. 建国后：公元YYYY年（干支）M月D日
+  const modern1950 = finalizeGenealogyDate({
+    schemaVersion: 1,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    parts: { year: 1950, month: 5, day: 12 },
+  });
+  const modernStr = formatGenealogyDate(modern1950, { style: 'three_era' });
+  assert.equal(modernStr, '公元1950年（庚寅）5月12日');
+
+  // 4. 三段纪年字符串回写解析（round-trip）
+  const parsedMing = parseQuickDateInput(mingStr);
+  assert.equal(parsedMing.ok, true);
+  assert.equal(parsedMing.ok && parsedMing.value?.kind, 'date');
+  assert.equal(parsedMing.ok && formatGenealogyDate(parsedMing.value, { style: 'three_era' }), mingStr);
+
+  const parsedMinguo = parseQuickDateInput(minguoStr);
+  assert.equal(parsedMinguo.ok, true);
+  assert.equal(parsedMinguo.ok && parsedMinguo.value?.kind, 'date');
+  assert.equal(parsedMinguo.ok && formatGenealogyDate(parsedMinguo.value, { style: 'three_era' }), minguoStr);
+
+  const parsedModern = parseQuickDateInput(modernStr);
+  assert.equal(parsedModern.ok, true);
+  assert.equal(parsedModern.ok && parsedModern.value?.kind, 'date');
+  assert.equal(parsedModern.ok && formatGenealogyDate(parsedModern.value, { style: 'three_era' }), modernStr);
 });

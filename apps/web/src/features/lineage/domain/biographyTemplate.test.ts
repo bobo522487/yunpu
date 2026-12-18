@@ -157,7 +157,7 @@ describe('biographyTemplate', () => {
     );
     const fullText = runs.map((r) => r.text).join('');
     assert.ok(fullText.includes('字子敬 号松涛'), fullText);
-    assert.ok(fullText.includes('号松涛又名陈安'), fullText);
+    assert.ok(fullText.includes('号松涛曾用名陈安'), fullText);
     assert.ok(fullText.includes('生于'), fullText);
     assert.ok(fullText.includes('曾任县中学高级教师；\n'), fullText);
     assert.ok(!fullText.includes('；，') && !fullText.includes('；。'), fullText);
@@ -238,19 +238,20 @@ describe('biographyTemplate', () => {
     assert.equal(zi?.separator, 'space');
     assert.equal(children?.format?.childrenPunctuation, 'space');
 
-    // 旧版模板里的 newline / space 布尔值应自动归一化为 separator
+    // 旧版模板里的前导 newline / space 布尔值应自动迁移到前一项的后接 separator
     const normalized = resolveBiographyTemplate(
       {
         customized: true,
         member: [
-          { key: 'zi', enabled: true, newline: true },
+          { key: 'zi', enabled: true },
           { key: 'hao', enabled: true, space: true },
+          { key: 'career', enabled: true, newline: true },
         ],
       },
       undefined,
       'euler',
     );
-    assert.equal(normalized.member.find((i) => i.key === 'zi')?.separator, 'newline');
-    assert.equal(normalized.member.find((i) => i.key === 'hao')?.separator, 'space');
+    assert.equal(normalized.member.find((i) => i.key === 'zi')?.separator, 'space');
+    assert.equal(normalized.member.find((i) => i.key === 'hao')?.separator, 'newline');
   });
 });

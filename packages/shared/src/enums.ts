@@ -375,7 +375,8 @@ export const BOOK_BIOGRAPHY_DATE_STYLES = [
   "gregorian",
   "lunar",
 ] as const;
-export type BookBiographyDateStyle = (typeof BOOK_BIOGRAPHY_DATE_STYLES)[number];
+export type BookBiographyDateStyle =
+  (typeof BOOK_BIOGRAPHY_DATE_STYLES)[number];
 
 export const BOOK_BIOGRAPHY_PLACE_GRANULARITIES = [
   "full",
@@ -388,7 +389,6 @@ export type BookBiographyPlaceGranularity =
 export const BOOK_BIOGRAPHY_AGE_CONVENTIONS = ["virtual", "actual"] as const;
 export type BookBiographyAgeConvention =
   (typeof BOOK_BIOGRAPHY_AGE_CONVENTIONS)[number];
-
 
 export const BOOK_PUNCTUATION_STYLES = [
   "space",

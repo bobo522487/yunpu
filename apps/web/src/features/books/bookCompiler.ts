@@ -166,8 +166,10 @@ export function splitHtmlIntoPages(
           : 'standard';
   const syntheticLayout: BookLayoutConfig = {
     paperSize: 'k16_185x260',
-    bindingStyle: 'modern',
+    bindingStyle: 'hardcover',
     lineageStyle: 'modern_double',
+    borderStyle: 'double',
+    fishtailStyle: 'black',
     fontFamily: 'song',
     density,
     pageNumberStyle: 'arabic',

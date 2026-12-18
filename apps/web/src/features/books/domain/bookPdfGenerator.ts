@@ -1,5 +1,6 @@
 import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
 import { resolvePageChromeSpec } from './banxinChromeModel';
+import { computeClassicalCoverSceneGeometry } from './frontMatterScene';
 import type { BookEdition, BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
@@ -923,7 +924,12 @@ function drawCoverPage(
       resolveBookLayoutOptions(book.layoutConfig).openDirection === 'right';
     if (book.layoutConfig.bindingStyle === 'thread') {
       // Vertical spine line + 4-hole thread binding stitches on spine side
-      const stitchX = Math.round(w * (coverSpineOnRight ? 0.928 : 0.072));
+      const coverScene = computeClassicalCoverSceneGeometry(
+        w,
+        h,
+        coverSpineOnRight ? 'right' : 'left',
+      );
+      const stitchX = coverScene.stitchLineX;
       const edgeX = coverSpineOnRight ? w : 0;
       ctx.strokeStyle = palette.threadColor;
       ctx.lineWidth = Math.max(1.8, 1.5 * scale);
@@ -932,7 +938,7 @@ function drawCoverPage(
       ctx.lineTo(stitchX, h);
       ctx.stroke();
 
-      const holeYs = [h * 0.16, h * 0.39, h * 0.61, h * 0.84];
+      const holeYs = coverScene.stitchHoleYs;
       for (const hy of holeYs) {
         ctx.beginPath();
         ctx.moveTo(edgeX, hy);
@@ -955,12 +961,16 @@ function drawCoverPage(
     }
 
     // Title slip (题签) away from spine side (right-open -> left, left-open -> right)
-    const slipW = Math.round(w * 0.295);
-    const slipH = Math.round(h * 0.585);
-    const slipX = coverSpineOnRight
-      ? Math.round(w * 0.095)
-      : Math.round(w * (1 - 0.095 - 0.295));
-    const slipY = Math.round(h * 0.075);
+    const {
+      x: slipX,
+      y: slipY,
+      w: slipW,
+      h: slipH,
+    } = computeClassicalCoverSceneGeometry(
+      w,
+      h,
+      coverSpineOnRight ? 'right' : 'left',
+    ).titleSlipRect;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.28)';

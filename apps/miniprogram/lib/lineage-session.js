@@ -50,6 +50,7 @@ function maskPhone(raw) {
   return String(raw);
 }
 
+/** @returns {Record<string, any>} */
 function createInitialSessionState() {
   return {
     authState: "loading",
@@ -102,15 +103,19 @@ function createMiniProgramLineageSession(deps) {
 
   let rawPersons = [];
   let rawRelations = [];
+  /** @type {Record<string, number> | null} */
   let serverGenerations = null;
   let personMap = {};
+  /** @type {any} */
   let topology = null;
   let generationMap = {};
+  /** @type {import("./generated/genealogy-core/index.js").ProgressiveFoldState} */
   let foldState = {
     visibleRootId: null,
     collapsedPersonIds: new Set(),
     preset: "full",
   };
+  /** @type {any} */
   let loadedContext = null;
   let searchTimer = null;
   let searchSeq = 0;
@@ -168,7 +173,8 @@ function createMiniProgramLineageSession(deps) {
   }
 
   function resolveMediaBaseUrl() {
-    if (!apiBaseUrl || !state.activeProject || !state.activeProject.id) return "";
+    if (!apiBaseUrl || !state.activeProject || !state.activeProject.id)
+      return "";
     return `${apiBaseUrl.replace(/\/+$/, "")}/api/v1/projects/${state.activeProject.id}/media`;
   }
 
@@ -538,7 +544,6 @@ function createMiniProgramLineageSession(deps) {
         canLocateSelf: canLocate,
       });
 
-
       const preferredRootId = canLocate ? boundPerson.personId : "";
       await loadSubtreeForLineage(
         projectId,
@@ -604,13 +609,21 @@ function createMiniProgramLineageSession(deps) {
         return;
       }
 
-      const startGen = Math.max(1, Number(lineage && lineage.startGeneration) || 1);
+      const startGen = Math.max(
+        1,
+        Number(lineage && lineage.startGeneration) || 1,
+      );
+      /** @type {Record<string, number> | null} */
       let derivedServerGenerations = null;
-      if (Array.isArray(graph && graph.projections) && graph.projections.length > 0) {
+      if (
+        Array.isArray(graph && graph.projections) &&
+        graph.projections.length > 0
+      ) {
         derivedServerGenerations = {};
         for (const proj of graph.projections) {
           if (proj && proj.personId && typeof proj.generation === "number") {
-            derivedServerGenerations[proj.personId] = proj.generation + startGen;
+            derivedServerGenerations[proj.personId] =
+              proj.generation + startGen;
           }
         }
       }
@@ -634,10 +647,14 @@ function createMiniProgramLineageSession(deps) {
         "";
 
       // 仅构建轻量拓扑（不做双次全谱布局）以计算初始渐进折叠预设（五服视角 / 全谱视角）
-      const previewTopology = buildCoreTopologyForLayout(rawPersons, rawRelations, {
-        startGeneration: startGen,
-        serverGenerations,
-      });
+      const previewTopology = buildCoreTopologyForLayout(
+        rawPersons,
+        rawRelations,
+        {
+          startGeneration: startGen,
+          serverGenerations,
+        },
+      );
       if (previewTopology) {
         if (useWufu && resolvedRootId) {
           foldState = computeWufuPreset(previewTopology, resolvedRootId);
@@ -823,7 +840,11 @@ function createMiniProgramLineageSession(deps) {
     }
     // ADR-0092：同谱系内 0ms 按最小路径展开并聚焦本人，保留用户已展开的分支
     if (personMap[bound.personId] && topology) {
-      foldState = revealPersonByMinimalPath(topology, foldState, bound.personId);
+      foldState = revealPersonByMinimalPath(
+        topology,
+        foldState,
+        bound.personId,
+      );
       applyLayout(bound.personId, false, false);
       return;
     }
@@ -898,8 +919,6 @@ function createMiniProgramLineageSession(deps) {
     return personEditor.openPersonDetail(memberId);
   }
 
-
-
   const personEditor = createPersonEditorController({
     state,
     patchState,
@@ -910,7 +929,6 @@ function createMiniProgramLineageSession(deps) {
     onToast,
     onLoadSubtree: loadSubtreeForLineage,
   });
-
 
   function clearTimers() {
     if (searchTimer !== null) {

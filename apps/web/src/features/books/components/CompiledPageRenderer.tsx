@@ -1,41 +1,27 @@
-import { normalizeCompiledPage } from '@yunpu/genealogy-core';
+import { toChineseNumeral } from '@yunpu/genealogy-core';
 import React from 'react';
-import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
-import { resolvePageChromeSpec } from '../domain/banxinChromeModel';
-
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
 import {
-  resolveBookLayoutOptions,
-  type ResolvedBookLayoutOptions,
-} from '../domain/bookLayoutPresets';
-import {
-  partitionChildrenRefsBySex,
-  mergeBiographyRunsWithBoldNames,
-} from '../domain/bookBiographyHighlight';
-import {
-  formatDiaoxianSpouseCaption,
-  formatSpouseFallbackLine,
-} from '../domain/bookSpouseFormat';
+  buildDiaoxianSpouseCaptionForNode,
+  buildPageRenderScene,
+  type PageBodyRenderScene,
+} from '../domain/bookPageScene';
 import {
   formatCompactPageNo,
   getBookFontStack,
-  normalizeBookArticleHtml,
   resolveDensityToken,
-  shouldSuppressArticlePageTitle,
 } from '../domain/bookTypesettingEngine';
-import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
 import {
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianLayout,
 } from '../domain/diaoxianLayout';
-import { FrontMatterPage } from './FrontMatterPage';
 import type {
   BookLayoutConfig,
   BookRecord,
-  CompiledLineageEntry,
   CompiledPage,
 } from '../types';
+import { FrontMatterPage } from './FrontMatterPage';
 
 export { getBookFontStack };
 
@@ -43,6 +29,8 @@ export interface CompiledPageRendererProps {
   page: CompiledPage;
   book: BookRecord;
   layout: BookLayoutConfig;
+  /** 整本已编译页列表（用于在 tocEntries 为空时推导 DOM/PDF 一致的回退目录）。 */
+  allPages?: CompiledPage[];
   resolvedHall?: string;
   /** 版心（谱眉）所在书口侧：left=最左，right=最右；未传时按开本方向默认。 */
   banxinSide?: BanxinSide;
@@ -63,20 +51,34 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   page,
   book,
   layout,
+  allPages,
   resolvedHall,
   banxinSide,
   highlightedField,
   qrImageDataUrl,
   onJumpToPage,
 }) => {
-  const resolved = resolveBookLayoutOptions(layout);
-  const chrome = resolvePageChromeSpec({
+  if (isFrontMatterPageType(page.type)) {
+    return (
+      <FrontMatterPage
+        page={page}
+        book={book}
+        resolvedHall={resolvedHall}
+        highlightedField={highlightedField}
+        qrImageDataUrl={qrImageDataUrl}
+      />
+    );
+  }
+
+  const scene = buildPageRenderScene({
     page,
     book,
     layout,
+    allPages,
     resolvedHall,
     banxinSide,
   });
+  const { chrome, pageNumberStyle } = scene;
   const {
     isModernBook,
     isWhiteFishtail,
@@ -91,25 +93,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   const densityClass = resolveDensityToken(layout.density).previewClassName;
 
-  if (isFrontMatterPageType(page.type)) {
-    return (
-      <FrontMatterPage
-        page={page}
-        book={book}
-        resolvedHall={resolvedHall}
-        highlightedField={highlightedField}
-        qrImageDataUrl={qrImageDataUrl}
-      />
-    );
-  }
-
   const body = (
     <CompiledPageBody
-      page={page}
-      pageNumberStyle={layout.pageNumberStyle}
+      body={scene.body}
+      pageNumberStyle={pageNumberStyle}
       densityClass={densityClass}
-      resolved={resolved}
-      isModernBook={isModernBook}
       onJumpToPage={onJumpToPage}
     />
   );
@@ -123,8 +111,6 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       volumeNo: chrome.middleVolumeNo,
       bodyText: chrome.middleBodyText,
     };
-    const modernMidParts = activeMidParts;
-    const classicalMidParts = activeMidParts;
     const bookTitleCharCount = layout.showHeaderName
       ? Array.from(resolvedBookTitle.trim()).length
       : 0;
@@ -208,7 +194,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
             {/* Middle: left = [bold Heiti volumeNo] + 章节 · 谱文标题; right = subtitle (or fallback) */}
             <div className="flex-1 min-h-0 flex flex-col items-center justify-start gap-2 pt-4 px-1 overflow-hidden">
-              {modernMidParts.volumeNo && (
+              {activeMidParts.volumeNo && (
                 <span
                   className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
                   style={{
@@ -218,10 +204,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
                     fontFamily: banxinTitleFontFamily,
                   }}
                 >
-                  {modernMidParts.volumeNo}
+                  {activeMidParts.volumeNo}
                 </span>
               )}
-              {modernMidParts.bodyText && (
+              {activeMidParts.bodyText && (
                 <span
                   className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
                   style={{
@@ -231,7 +217,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
                     fontFamily: banxinBodyFontFamily,
                   }}
                 >
-                  {modernMidParts.bodyText}
+                  {activeMidParts.bodyText}
                 </span>
               )}
             </div>
@@ -317,7 +303,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
           <div className="flex-1 min-h-0 flex flex-col items-center justify-between py-2.5 px-1 overflow-hidden">
             <div className="flex flex-col items-center gap-2 min-h-0 overflow-hidden">
-              {classicalMidParts.volumeNo && (
+              {activeMidParts.volumeNo && (
                 <span
                   className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
                   style={{
@@ -327,10 +313,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
                     fontFamily: banxinTitleFontFamily,
                   }}
                 >
-                  {classicalMidParts.volumeNo}
+                  {activeMidParts.volumeNo}
                 </span>
               )}
-              {classicalMidParts.bodyText && (
+              {activeMidParts.bodyText && (
                 <span
                   className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[220px] overflow-hidden text-ellipsis"
                   style={{
@@ -340,7 +326,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
                     fontFamily: banxinBodyFontFamily,
                   }}
                 >
-                  {classicalMidParts.bodyText}
+                  {activeMidParts.bodyText}
                 </span>
               )}
             </div>
@@ -417,34 +403,25 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
 
 const CompiledPageBody: React.FC<{
-  page: CompiledPage;
+  body: PageBodyRenderScene;
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
-  resolved: ResolvedBookLayoutOptions;
-  isModernBook: boolean;
   onJumpToPage?: (pageNo: number) => void;
-}> = ({
-  page,
-  pageNumberStyle,
-  densityClass,
-  resolved,
-  isModernBook,
-  onJumpToPage,
-}) => {
-  const vm = normalizeCompiledPage(page, Math.max(0, (page.pageNo || 1) - 1));
-
-  if (vm.type === 'toc') {
-    const entries = vm.tocEntries;
-    const isVertical = resolved.tocStyle === 'vertical';
+}> = ({ body, pageNumberStyle, densityClass, onJumpToPage }) => {
+  if (body.kind === 'toc') {
+    const entries = body.entries;
+    const isVertical = body.direction === 'vertical';
     return (
       <div className="h-full flex flex-col">
-        <h2
-          className={`text-[17px] font-bold pb-2 mb-3 ${
-            isModernBook ? 'text-center' : 'border-b border-current/40'
-          }`}
-        >
-          {isModernBook ? '目录' : '谱书总目'}
-        </h2>
+        {body.heading ? (
+          <h2
+            className={`text-[17px] font-bold pb-2 mb-3 ${
+              body.isModernStyle ? 'text-center' : 'border-b border-current/40'
+            }`}
+          >
+            {body.heading}
+          </h2>
+        ) : null}
         {entries.length === 0 ? (
           <p className="text-[13px] opacity-60">
             在目录编排中添加谱文或谱系后，此处自动生成页码总目。
@@ -463,7 +440,7 @@ const CompiledPageBody: React.FC<{
                   {entry.title}
                 </span>
                 <span className="tabular-nums opacity-75">
-                  {formatPageNumberLabel(entry.pageNo, pageNumberStyle)}
+                  {entry.pageNumberLabel}
                 </span>
               </div>
             ))}
@@ -474,13 +451,11 @@ const CompiledPageBody: React.FC<{
               const rowContent = (
                 <>
                   <span className="truncate">
-                    {!isModernBook && entry.sectionLabel && entry.level === 1
-                      ? `[${entry.sectionLabel}] `
-                      : ''}
+                    {entry.showSectionPrefix ? `[${entry.sectionLabel}] ` : ''}
                     {entry.title}
                   </span>
                   <span className="tabular-nums shrink-0 ml-3">
-                    {formatPageNumberLabel(entry.pageNo, pageNumberStyle)}
+                    {entry.pageNumberLabel}
                   </span>
                 </>
               );
@@ -515,52 +490,48 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (vm.type === 'article') {
-    const normalizedHtml = normalizeBookArticleHtml(vm.contentHtml);
-    const suppressTitle = shouldSuppressArticlePageTitle(page.title, normalizedHtml);
+  if (body.kind === 'article') {
     return (
       <div>
-        {page.title && !suppressTitle && (
+        {body.visibleTitle && (
           <h2
             className={`text-[16px] font-bold mb-2 ${
-              isModernBook ? 'text-center' : ''
+              body.isModernCenter ? 'text-center' : ''
             }`}
           >
-            {page.title}
+            {body.visibleTitle}
           </h2>
         )}
-        {page.author && !suppressTitle && (
+        {body.visibleAuthor && (
           <div
             className={`text-[12px] opacity-70 mb-3 ${
-              isModernBook ? 'text-center' : ''
+              body.isModernCenter ? 'text-center' : ''
             }`}
           >
-            {page.author}
+            {body.visibleAuthor}
           </div>
         )}
         <div
           className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[16px] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h2]:text-[14.5px] [&_h2]:font-bold [&_h2]:leading-[1.45] [&_h2]:mt-2.5 [&_h2]:mb-1 [&_h3]:text-[13.5px] [&_h3]:font-bold [&_h3]:leading-[1.5] [&_h3]:mt-2 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-1.5 [&_th]:py-1 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-1.5 [&_td]:py-1 [&_figure]:my-2 [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_img]:max-w-full [&_img]:max-h-[260px] [&_img]:object-contain [&_figcaption]:text-[11px] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_hr]:border-t [&_hr]:border-[#b8b0a4] [&_hr]:my-2 ${
-            suppressTitle
+            body.suppressTitle
               ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:text-[16px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:text-[16px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
               : ''
           }`}
-          dangerouslySetInnerHTML={{ __html: normalizedHtml }}
+          dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}
         />
       </div>
     );
   }
 
-  if (vm.type === 'lineage_index') {
-    if (isModernBook) {
-      const rawRows = page.indexRows ?? [];
-      const groups = groupIndexRowsByStrokeAndPinyin(rawRows);
+  if (body.kind === 'lineage_index') {
+    if (body.isModernStrokeLayout) {
       return (
         <div className="h-full flex flex-col">
           <h2 className="text-[17px] font-bold text-center mb-3">
-            {page.title || '索引'}
+            {body.title}
           </h2>
           <div className="columns-2 sm:columns-4 gap-3 text-[11px] [column-rule:1px_solid_#c8c2ba] flex-1 overflow-hidden">
-            {groups.map((g) => (
+            {body.strokeGroups.map((g) => (
               <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
                 <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] py-0.5 rounded-[3px] mb-1">
                   {g.strokeLabel}
@@ -600,28 +571,25 @@ const CompiledPageBody: React.FC<{
       );
     }
 
-    const rows = vm.indexRows;
     const colsClass =
-      resolved.indexTableColumns === 6
+      body.columns === 6
         ? 'grid-cols-3 sm:grid-cols-6'
-        : resolved.indexTableColumns === 4
+        : body.columns === 4
           ? 'grid-cols-2 sm:grid-cols-4'
           : 'grid-cols-3';
     return (
       <div>
-        <h2 className="text-[16px] font-bold mb-3">
-          {page.title || '族丁检索表'}
-        </h2>
-        {resolved.indexTableStyle === 'vertical' ? (
+        <h2 className="text-[16px] font-bold mb-3">{body.title}</h2>
+        {body.tableDirection === 'vertical' ? (
           <div className={`grid ${colsClass} gap-2 text-[12px]`}>
-            {rows.map((r) => (
+            {body.classicalRows.map((r) => (
               <div
                 key={r.key}
                 className="border border-current/20 rounded px-2 py-1.5 flex items-center justify-between gap-1"
               >
                 <span className="truncate font-semibold">{r.name}</span>
                 <span className="tabular-nums opacity-75 shrink-0">
-                  {formatPageNumberLabel(r.targetPageNo || 1, pageNumberStyle)}
+                  {r.pageNumberLabel}
                 </span>
               </div>
             ))}
@@ -637,7 +605,7 @@ const CompiledPageBody: React.FC<{
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {body.classicalRows.map((r) => (
                 <tr key={r.key} className="border-b border-current/15">
                   <td className="py-1">{r.generationLabel}</td>
                   <td className="py-1 font-semibold">{r.name}</td>
@@ -649,7 +617,7 @@ const CompiledPageBody: React.FC<{
                         onClick={() => onJumpToPage(r.targetPageNo)}
                         className="text-primary hover:underline cursor-pointer"
                       >
-                        {formatPageNumberLabel(r.targetPageNo, pageNumberStyle)}
+                        {r.pageNumberLabel}
                       </button>
                     ) : (
                       r.refLabel
@@ -664,12 +632,12 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (vm.type === 'lineage_tree') {
-    const rawPersons = page.treePersons ?? [];
-    if (isModernBook || resolved.lineageTreeStyle === 'horizontal') {
+  if (body.kind === 'lineage_tree') {
+    const rawPersons = body.persons;
+    if (body.direction === 'horizontal') {
       const hLayout = computeHorizontalDiaoxianLayout(
         rawPersons,
-        resolved.lineageTreeGenerations || 9,
+        body.generationsPerPage,
       );
       const {
         minGen,
@@ -684,7 +652,7 @@ const CompiledPageBody: React.FC<{
 
       // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
       const COL_UNIT = 52;
-      const ROW_PX = resolved.showTreeSpouse ? 50 : 38;
+      const ROW_PX = body.showSpouse ? 50 : 38;
       const DOT_R = 2.6;
       const DOT_CY_IN_ROW = 9;
       const NAME_BOX_LEFT_IN_COL = 10;
@@ -694,7 +662,7 @@ const CompiledPageBody: React.FC<{
       const svgW = colCount * COL_UNIT;
       const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
       const toPct = (x: number) => `${(x / svgW) * 100}%`;
-      const treeTitleText = (page.title ?? '吊线图').trim();
+      const treeTitleText = body.title;
       const getDotCenterX = (colIdx: number, name: string) => {
         const colCenterX = colIdx * COL_UNIT + COL_UNIT / 2;
         const approxNameUnits = Math.min(
@@ -903,18 +871,18 @@ const CompiledPageBody: React.FC<{
                         >
                           {p.name}
                         </div>
-                        {resolved.showTreeSpouse &&
-                          (() => {
-                            const spouseCaption = formatDiaoxianSpouseCaption(
-                              p.spousesText,
-                              6,
-                            );
-                            return spouseCaption ? (
-                              <div className="text-[9px] leading-[11px] text-[#5c544d] truncate">
-                                {spouseCaption}
-                              </div>
-                            ) : null;
-                          })()}
+                        {(() => {
+                          const spouseCaption = buildDiaoxianSpouseCaptionForNode(
+                            p.spousesText,
+                            body.showSpouse,
+                            6,
+                          );
+                          return spouseCaption ? (
+                            <div className="text-[9px] leading-[11px] text-[#5c544d] truncate">
+                              {spouseCaption}
+                            </div>
+                          ) : null;
+                        })()}
                         {p.continuationPageRef && (
                           <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (
@@ -957,14 +925,14 @@ const CompiledPageBody: React.FC<{
     }
 
     const vLayout = computeVerticalDiaoxianLayout(rawPersons);
-    const TIER_H = resolved.showTreeSpouse ? 82 : 68;
+    const TIER_H = body.showSpouse ? 82 : 68;
     const SVG_W = 1000;
     const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
     return (
       <div className="h-full flex flex-col">
         <h2 className="text-[16px] font-bold text-center mb-3">
-          {page.title || '吊线图'}
+          {body.title || '吊线图'}
         </h2>
         <div className="flex-1 overflow-auto">
           <div className="relative w-full" style={{ height: `${svgH}px` }}>
@@ -982,7 +950,7 @@ const CompiledPageBody: React.FC<{
                 if (!pNode || !cNode) return null;
                 const px = pNode.centerRatio * SVG_W * 0.88;
                 const cx = cNode.centerRatio * SVG_W * 0.88;
-                const py = pNode.tierIdx * TIER_H + (resolved.showTreeSpouse ? 50 : 38);
+                const py = pNode.tierIdx * TIER_H + (body.showSpouse ? 50 : 38);
                 const cy = cNode.tierIdx * TIER_H + 10;
                 const midY = (py + cy) / 2;
                 return (
@@ -1013,18 +981,18 @@ const CompiledPageBody: React.FC<{
                         style={{ left: `${n.centerRatio * 88}%` }}
                       >
                         <div>{n.person.name}</div>
-                        {resolved.showTreeSpouse &&
-                          (() => {
-                            const spouseCaption = formatDiaoxianSpouseCaption(
-                              n.person.spousesText,
-                              6,
-                            );
-                            return spouseCaption ? (
-                              <div className="text-[10px] font-normal text-[#5c544d] leading-tight mt-0.5">
-                                {spouseCaption}
-                              </div>
-                            ) : null;
-                          })()}
+                        {(() => {
+                          const spouseCaption = buildDiaoxianSpouseCaptionForNode(
+                            n.person.spousesText,
+                            body.showSpouse,
+                            6,
+                          );
+                          return spouseCaption ? (
+                            <div className="text-[10px] font-normal text-[#5c544d] leading-tight mt-0.5">
+                              {spouseCaption}
+                            </div>
+                          ) : null;
+                        })()}
                       </div>
                     ))}
                 </div>
@@ -1039,130 +1007,101 @@ const CompiledPageBody: React.FC<{
     );
   }
 
-  if (vm.type === 'lineage_table') {
-    if (isModernBook) {
-      const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
-      const grouped = new Map<number, CompiledLineageEntry[]>();
-      for (const entry of rawEntries) {
-        const list = grouped.get(entry.generation) ?? [];
-        list.push(entry);
-        grouped.set(entry.generation, list);
-      }
-      const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
-      const cnCount = (n: number) => {
-        const digits = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-        return n <= 10 ? digits[n] : String(n);
-      };
+  if (body.kind === 'lineage_table') {
+    if (body.variant === 'modern_biography') {
       return (
         <div className="space-y-3">
-          {page.title && (
+          {body.title && (
             <h2 className="text-[16px] font-bold text-center">
-              {page.title}
-              {gens.length > 1
-                ? `  第${toChineseNumeral(gens[0])}世—第${toChineseNumeral(gens[gens.length - 1])}世`
-                : ''}
+              {body.title}
+              {body.genRangeLabel}
             </h2>
           )}
-          {gens.map((gen) => (
-            <div key={gen} className="space-y-2">
+          {body.groups.map((group) => (
+            <div key={group.generation} className="space-y-2">
               <div className="flex justify-center">
                 <span className="inline-block bg-[#1c1815] text-white text-[11px] font-bold px-5 py-0.5 rounded-[3px] outline outline-1 outline-offset-[-2px] outline-white/80">
-                  第{toChineseNumeral(gen)}世
+                  第{group.chineseGenerationLabel}
                 </span>
               </div>
-              {(grouped.get(gen) ?? []).map((entry) => {
-                const hasRenderedBio = Boolean(
-                  resolved.showBiography && entry.summaryText,
-                );
-                const { sons, daughters } = partitionChildrenRefsBySex(
-                  entry.childrenRefs,
-                );
-                const spouseFallback = !hasRenderedBio
-                  ? formatSpouseFallbackLine(entry)
-                  : null;
-                return (
-                  <div key={entry.id} className="space-y-0.5">
-                    <div className="font-bold text-[15px] text-[#1c1815]">
-                      {entry.name}
-                    </div>
-                    <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
-                      {hasRenderedBio ? (
-                        <div className="whitespace-pre-line">
-                          {mergeBiographyRunsWithBoldNames(
-                            entry.summaryRuns,
-                            entry.summaryText,
-                            entry.highlightNames,
-                          ).map((seg, sIdx) =>
-                            seg.bold ? (
-                              <strong key={sIdx} className="font-bold text-[#1c1815]">
-                                {seg.text}
-                              </strong>
-                            ) : (
-                              <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                            ),
-                          )}
-                        </div>
-                      ) : (
-                        <>
-                          {entry.fatherName && (
-                            <div>
-                              <strong className="font-bold">{entry.fatherName}</strong>
-                              {entry.rank ? entry.rank : '之子'}
-                              {entry.fatherPageRef && (
-                                <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
-                                  P{formatCompactPageNo(entry.fatherPageRef, pageNumberStyle)}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {spouseFallback && (
-                            <div>
-                              {spouseFallback.prefix}{' '}
-                              <strong className="font-bold">
-                                {spouseFallback.names}
-                              </strong>
-                            </div>
-                          )}
-                          {(sons.length > 0 || daughters.length > 0) && (
-                            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                              {sons.length > 0 && (
-                                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                                  <span>子{cnCount(sons.length)}</span>
-                                  {sons.map((c, idx) => (
-                                    <span key={`son-${c.name}-${idx}`}>
-                                      <strong className="font-bold">{c.name}</strong>
-                                      {c.pageRef && (
-                                        <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
-                                          P{formatCompactPageNo(c.pageRef, pageNumberStyle)}
-                                        </span>
-                                      )}
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                              {daughters.length > 0 && (
-                                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                                  <span>女{cnCount(daughters.length)}</span>
-                                  {daughters.map((c, idx) => (
-                                    <span key={`dau-${c.name}-${idx}`}>
-                                      <strong className="font-bold">{c.name}</strong>
-                                      {c.pageRef && (
-                                        <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
-                                          P{formatCompactPageNo(c.pageRef, pageNumberStyle)}
-                                        </span>
-                                      )}
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
+              {group.entries.map((entry) => (
+                <div key={entry.id} className="space-y-0.5">
+                  <div className="font-bold text-[15px] text-[#1c1815]">
+                    {entry.name}
                   </div>
-                );
-              })}
+                  <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
+                    {entry.hasRenderedBio ? (
+                      <div className="whitespace-pre-line">
+                        {entry.bioSpans.map((seg, sIdx) =>
+                          seg.bold ? (
+                            <strong key={sIdx} className="font-bold text-[#1c1815]">
+                              {seg.text}
+                            </strong>
+                          ) : (
+                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        {entry.fatherName && (
+                          <div>
+                            <strong className="font-bold">{entry.fatherName}</strong>
+                            {entry.rank ? entry.rank : '之子'}
+                            {entry.fatherCompactPageNo && (
+                              <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
+                                P{entry.fatherCompactPageNo}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {entry.spouseFallback && (
+                          <div>
+                            {entry.spouseFallback.prefix}{' '}
+                            <strong className="font-bold">
+                              {entry.spouseFallback.names}
+                            </strong>
+                          </div>
+                        )}
+                        {(entry.sons.length > 0 || entry.daughters.length > 0) && (
+                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                            {entry.sons.length > 0 && (
+                              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                <span>{entry.sonsCountLabel}</span>
+                                {entry.sons.map((c, idx) => (
+                                  <span key={`son-${c.name}-${idx}`}>
+                                    <strong className="font-bold">{c.name}</strong>
+                                    {c.compactPageNo && (
+                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                        P{c.compactPageNo}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                            {entry.daughters.length > 0 && (
+                              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                <span>{entry.daughtersCountLabel}</span>
+                                {entry.daughters.map((c, idx) => (
+                                  <span key={`dau-${c.name}-${idx}`}>
+                                    <strong className="font-bold">{c.name}</strong>
+                                    {c.compactPageNo && (
+                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                        P{c.compactPageNo}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </div>
@@ -1171,71 +1110,57 @@ const CompiledPageBody: React.FC<{
 
     return (
       <div>
-        <h2 className="text-[16px] font-bold mb-3">{page.title || '谱系表'}</h2>
+        <h2 className="text-[16px] font-bold mb-3">{body.title || '谱系表'}</h2>
         <div className="space-y-2.5">
-          {vm.lineageEntries.map((e, idx) => {
-            const rawEntry = page.lineageEntries?.[idx];
-            const avatarUrl =
-              resolved.photoDisplayMode !== 'none'
-                ? rawEntry?.avatarUrl
-                : undefined;
-            return (
-              <div
-                key={e.key}
-                className={`pb-2 border-b border-dashed border-current/20 ${
-                  avatarUrl && resolved.photoDisplayMode === 'inline_euler'
-                    ? 'flex items-start gap-2.5'
-                    : ''
-                }`}
-              >
-                {avatarUrl && (
-                  <img
-                    src={avatarUrl}
-                    alt={e.name}
-                    className={`rounded object-cover border border-current/20 shrink-0 ${
-                      resolved.photoDisplayMode === 'standalone'
-                        ? 'w-14 h-16 mb-1.5'
-                        : 'w-10 h-12 mt-0.5'
-                    }`}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="font-bold text-[14px]">
-                    {e.bracketGenerationLabel} {e.name} {e.fatherText}
-                  </div>
-                  {resolved.showBiography && e.summaryText ? (
-                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed whitespace-pre-line">
-                      {mergeBiographyRunsWithBoldNames(
-                        rawEntry?.summaryRuns,
-                        e.summaryText,
-                        rawEntry?.highlightNames,
-                      ).map((seg, sIdx) =>
-                        seg.bold ? (
-                          <strong key={sIdx} className="font-bold">
-                            {seg.text}
-                          </strong>
-                        ) : (
-                          <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                        ),
-                      )}
-                    </div>
-                  ) : (() => {
-                    const spouseFallback = rawEntry
-                      ? formatSpouseFallbackLine(rawEntry)
-                      : null;
-                    return spouseFallback ? (
-                      <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
-                        {spouseFallback.prefix}{' '}
-                        <strong className="font-semibold">
-                          {spouseFallback.names}
-                        </strong>
-                      </div>
-                    ) : null;
-                  })()}
+          {body.classicalEntries.map((e) => (
+            <div
+              key={e.key}
+              className={`pb-2 border-b border-dashed border-current/20 ${
+                e.avatarUrl && body.photoDisplayMode === 'inline_euler'
+                  ? 'flex items-start gap-2.5'
+                  : ''
+              }`}
+            >
+              {e.avatarUrl && (
+                <img
+                  src={e.avatarUrl}
+                  alt={e.name}
+                  className={`rounded object-cover border border-current/20 shrink-0 ${
+                    body.photoDisplayMode === 'standalone'
+                      ? 'w-14 h-16 mb-1.5'
+                      : 'w-10 h-12 mt-0.5'
+                  }`}
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-[14px]">
+                  {e.bracketGenerationLabel} {e.name} {e.fatherText}
                 </div>
+                {e.hasRenderedBio ? (
+                  <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed whitespace-pre-line">
+                    {e.bioSpans.map((seg, sIdx) =>
+                      seg.bold ? (
+                        <strong key={sIdx} className="font-bold">
+                          {seg.text}
+                        </strong>
+                      ) : (
+                        <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  e.spouseFallback && (
+                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
+                      {e.spouseFallback.prefix}{' '}
+                      <strong className="font-semibold">
+                        {e.spouseFallback.names}
+                      </strong>
+                    </div>
+                  )
+                )}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
     );

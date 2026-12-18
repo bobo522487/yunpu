@@ -132,9 +132,14 @@ export async function queryAllReferencedMediaKeys(
         project_id: string;
         media_key: string;
       }>(
-        `SELECT project_id::text AS project_id, avatar_key AS media_key
-           FROM public.person
-          WHERE avatar_key IS NOT NULL AND btrim(avatar_key) <> ''
+        `SELECT ma.project_id::text AS project_id, ma.object_key AS media_key
+           FROM public.person p
+           JOIN public.media_asset ma
+             ON ma.project_id = p.project_id
+            AND ma.id = p.avatar_asset_id
+          WHERE p.avatar_asset_id IS NOT NULL
+            AND ma.namespace = 'projects'
+            AND btrim(ma.object_key) <> ''
          UNION ALL
          SELECT id::text AS project_id, icon_key AS media_key
            FROM public.project

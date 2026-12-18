@@ -75,10 +75,8 @@ export async function listLineageDirectoryForProject(
   projectId: string,
 ): Promise<{ folders: FolderRecord[]; lineages: LineageRecord[] }> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [folders, lineages] = await Promise.all([
-      listFoldersInTx(db, projectId, "lineage"),
-      listLineages(db, projectId),
-    ]);
+    const folders = await listFoldersInTx(db, projectId, "lineage");
+    const lineages = await listLineages(db, projectId);
     return { folders, lineages };
   });
 }

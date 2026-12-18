@@ -74,8 +74,12 @@ describe('banxinTypography shared module', () => {
   });
 
   it('severs bidirectional dependency between features/books and features/articles', () => {
-    const bookProof = readFileSync(
-      resolve(SRC_ROOT, 'features/books/bookProofHtml.ts'),
+    const bookPageScene = readFileSync(
+      resolve(SRC_ROOT, 'features/books/domain/bookPageScene.ts'),
+      'utf-8',
+    );
+    const banxinChrome = readFileSync(
+      resolve(SRC_ROOT, 'features/books/domain/banxinChromeModel.ts'),
       'utf-8',
     );
     const articleProof = readFileSync(
@@ -87,7 +91,8 @@ describe('banxinTypography shared module', () => {
       'utf-8',
     );
 
-    expect(bookProof).not.toMatch(/from\s+['"][^'"]*articles/);
+    expect(bookPageScene).not.toMatch(/from\s+['"][^'"]*articles/);
+    expect(banxinChrome).not.toMatch(/from\s+['"][^'"]*articles/);
     expect(articleProof).not.toMatch(/from\s+['"][^'"]*books/);
     expect(banxinOverlay).not.toMatch(/from\s+['"][^'"]*books/);
   });

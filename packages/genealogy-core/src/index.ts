@@ -17,5 +17,6 @@ export * from "./personCommands";
 export * from "./personDetail";
 export * from "./progressiveFolding";
 export * from "./projection";
+export * from "./relativeGraphCommands";
 export * from "./topology";
 export * from "./types";

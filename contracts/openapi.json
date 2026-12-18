@@ -3611,7 +3611,7 @@
     "/api/v1/projects/{projectId}/books/{bookId}/editions": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_books_bookId_editions",
-        "summary": "列出谱书版本（publishedOnly=1 时仅返回已发布版本，按最近发布时间倒序）",
+        "summary": "列出谱书版本摘要（不含 pages；publishedOnly=1 时仅返回已发布版本，按最近发布时间倒序）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
@@ -3624,7 +3624,7 @@
         ],
         "responses": {
           "200": {
-            "description": "列出谱书版本（publishedOnly=1 时仅返回已发布版本，按最近发布时间倒序）",
+            "description": "列出谱书版本摘要（不含 pages；publishedOnly=1 时仅返回已发布版本，按最近发布时间倒序）",
             "content": {
               "application/json": {
                 "schema": {
@@ -3633,7 +3633,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"editions":{"type":"array","items":{"$ref":"#/components/schemas/BookEditionSchema"}}},
+                      "properties": {"editions":{"type":"array","items":{"$ref":"#/components/schemas/BookEditionSummarySchema"}}},
                       "required": ["editions"]
                     }
                   },
@@ -3651,14 +3651,55 @@
       },
       "post": {
         "operationId": "post_api_v1_projects_projectId_books_bookId_editions",
-        "summary": "生成并保存谱书版本快照（可选同步到手机端）",
+        "summary": "生成并保存谱书版本快照（可选同步到手机端，返回摘要）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "201": {
-            "description": "生成并保存谱书版本快照（可选同步到手机端）",
+            "description": "生成并保存谱书版本快照（可选同步到手机端，返回摘要）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSummarySchema"}},
+                      "required": ["edition"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateBookEditionSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_books_bookId_editions_editionId",
+        "summary": "读取单个谱书版本详情与完整逐页载荷",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "读取单个谱书版本详情与完整逐页载荷",
             "content": {
               "application/json": {
                 "schema": {
@@ -3681,17 +3722,11 @@
             "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
           }
         },
-        "x-source": "apps/api/src/modules/book/router.ts",
-        "requestBody": {
-          "required": true,
-          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateBookEditionSchema"}}}
-        }
-      }
-    },
-    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}": {
+        "x-source": "apps/api/src/modules/book/router.ts"
+      },
       "patch": {
         "operationId": "patch_api_v1_projects_projectId_books_bookId_editions_editionId",
-        "summary": "更新谱书版本印刷状态或移动端发布状态",
+        "summary": "更新谱书版本印刷状态或移动端发布状态（返回摘要）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
@@ -3699,7 +3734,7 @@
         ],
         "responses": {
           "200": {
-            "description": "更新谱书版本印刷状态或移动端发布状态",
+            "description": "更新谱书版本印刷状态或移动端发布状态（返回摘要）",
             "content": {
               "application/json": {
                 "schema": {
@@ -3708,7 +3743,7 @@
                     "ok": {"type":"boolean","const":true},
                     "data": {
                       "type": "object",
-                      "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSchema"}},
+                      "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSummarySchema"}},
                       "required": ["edition"]
                     }
                   },
@@ -4703,8 +4738,19 @@
       },
       "AuthDataSchema": {
         "type": "object",
-        "properties": {"user":{"$ref":"#/components/schemas/AccountSchema"},"invite":{}},
+        "properties": {
+          "user": {"$ref":"#/components/schemas/AccountSchema"},
+          "invite": {"$ref":"#/components/schemas/AuthInviteOutcomeSchema"}
+        },
         "required": ["user"]
+      },
+      "AuthInviteOutcomeSchema": {
+        "type": "object",
+        "properties": {
+          "accepted": {"type":"boolean"},
+          "reason": {"type":"string","enum":["email_mismatch","expired","revoked","already_used","pending_approval"]}
+        },
+        "required": ["accepted"]
       },
       "BindAccountPhoneSchema": {
         "type": "object",
@@ -4782,10 +4828,29 @@
           "printStatus": {"type":"string","enum":["none","finalized"]},
           "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
-          "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
+          "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}}
+        },
+        "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","createdAt","pages"]
+      },
+      "BookEditionSummarySchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "bookId": {"$ref":"#/components/schemas/Uuid"},
+          "bindingStyle": {"type":"string","enum":["thread","hardcover"]},
+          "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
+          "paperSize": {"type":"string","enum":["thread_185x290","a4_210x297","k16_185x260"]},
+          "pageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "memberCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "printStatus": {"type":"string","enum":["none","finalized"]},
+          "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
+          "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","pages","createdAt"]
+        "required": ["id","projectId","bookId","bindingStyle","lineageStyle","paperSize","pageCount","memberCount","wordCount","printStatus","publishedAt","layoutSnapshot","createdAt"]
       },
       "BookFrontMatterStyleSchema": {"type":"string","enum":["pine_gold","indigo_gold","ochre_ivory","cinnabar_gold","traditional","song_landscape","palace_dragon","modern"]},
       "BookIdParamsSchema": {

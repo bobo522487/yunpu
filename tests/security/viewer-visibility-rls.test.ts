@@ -311,9 +311,10 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       { method: "POST", body: JSON.stringify(editionPayload) },
     );
     expect(ed2Res.status).toBe(201);
+    const ed2Id = (ed2Res.data?.edition as { id: string }).id;
 
-    // Before publishing: editor sees draft book, editions, and qr-code (200);
-    // viewer gets empty list and 404 on single book, editions, and qr-code
+    // Before publishing: editor sees draft book, editions (list & detail), and qr-code (200);
+    // viewer gets empty list and 404 on single book, editions (list & detail), and qr-code
     expect(
       (
         await call(
@@ -330,6 +331,14 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
         )
       ).status,
     ).toBe(200);
+    const editorDetailBefore = await call(
+      `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
+      editor.cookie,
+    );
+    expect(editorDetailBefore.status).toBe(200);
+    expect(
+      (editorDetailBefore.data?.edition as { pages: unknown[] }).pages,
+    ).toHaveLength(1);
     expect(
       (
         await call(
@@ -358,6 +367,14 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       (
         await call(
           `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+          viewer.cookie,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
           viewer.cookie,
         )
       ).status,
@@ -394,6 +411,27 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     expect(
       (editionsAfter.data?.editions as { id: string }[]).map((e) => e.id),
     ).toEqual([ed1Id]);
+    expect(
+      "pages" in
+        ((editionsAfter.data?.editions as Record<string, unknown>[])[0] ?? {}),
+    ).toBe(false);
+
+    const viewerPublishedDetail = await call(
+      `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
+      viewer.cookie,
+    );
+    expect(viewerPublishedDetail.status).toBe(200);
+    expect(
+      (viewerPublishedDetail.data?.edition as { pages: unknown[] }).pages,
+    ).toHaveLength(1);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed2Id}`,
+          viewer.cookie,
+        )
+      ).status,
+    ).toBe(404);
 
     const qrAfter = await call(
       `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
@@ -523,6 +561,82 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
         }>
       ).map((item) => item.asset.id),
     ).toEqual([clanAssetId]);
+
+    // editors_only asset linked as person avatar: owner/editor see avatarKey/avatarAssetId, viewer sees null on person & subgraph (ADR-0119)
+    const linkAvatar = await call(
+      `/api/v1/projects/${projectId}/media-links`,
+      ownerCookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          assetId: privateAssetId,
+          targetType: "person",
+          targetId: personId,
+          role: "avatar",
+        }),
+      },
+    );
+    expect(linkAvatar.status).toBe(201);
+
+    const ownerPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      ownerCookie,
+    );
+    expect(ownerPersonGet.status).toBe(200);
+    expect(ownerPersonGet.data?.person).toMatchObject({
+      avatarAssetId: privateAssetId,
+      avatarKey: privateFile,
+    });
+
+    const editorPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      editor.cookie,
+    );
+    expect(editorPersonGet.status).toBe(200);
+    expect(editorPersonGet.data?.person).toMatchObject({
+      avatarAssetId: privateAssetId,
+      avatarKey: privateFile,
+    });
+
+    const viewerPersonGet = await call(
+      `/api/v1/projects/${projectId}/persons/${personId}`,
+      viewer.cookie,
+    );
+    expect(viewerPersonGet.status).toBe(200);
+    expect(viewerPersonGet.data?.person).toMatchObject({
+      avatarAssetId: null,
+      avatarKey: null,
+    });
+
+    const viewerPersonsList = await call(
+      `/api/v1/projects/${projectId}/persons?lineageId=${lineageId}`,
+      viewer.cookie,
+    );
+    expect(viewerPersonsList.status).toBe(200);
+    expect(
+      (
+        viewerPersonsList.data?.persons as Array<{
+          id: string;
+          avatarAssetId: string | null;
+          avatarKey: string | null;
+        }>
+      ).find((p) => p.id === personId),
+    ).toMatchObject({ avatarAssetId: null, avatarKey: null });
+
+    const viewerSubgraph = await call(
+      `/api/v1/projects/${projectId}/subgraph?rootPersonId=${personId}`,
+      viewer.cookie,
+    );
+    expect(viewerSubgraph.status).toBe(200);
+    expect(
+      (
+        viewerSubgraph.data?.persons as Array<{
+          id: string;
+          avatarAssetId: string | null;
+          avatarKey: string | null;
+        }>
+      ).find((p) => p.id === personId),
+    ).toMatchObject({ avatarAssetId: null, avatarKey: null });
 
     // Binary download: editors_only -> 404 for viewer, 200 for owner; clan -> 200 for viewer
     expect(

@@ -8,10 +8,12 @@ import {
   type UpdateBookEditionInput,
   type UpdateBookInput,
 } from '@yunpu/shared';
-import { ApiError, apiRequest, errorMessage } from '../../../lib/api';
+import { ApiError, errorMessage } from '../../../lib/api';
+import { contractRequest } from '../../../lib/contract-client';
 import { formatTimestampNow } from '../bookFormat';
 import type {
   BookEdition,
+  BookEditionSummary,
   BookQrCodeResponse,
   BookLayoutConfig,
   BookRecord,
@@ -66,7 +68,13 @@ export interface BookTransport {
   fetchBookEditions(
     projectId: string,
     bookId: string,
-  ): Promise<{ editions: BookEdition[] }>;
+    options?: { publishedOnly?: boolean },
+  ): Promise<{ editions: BookEditionSummary[] }>;
+  fetchBookEdition(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+  ): Promise<{ edition: BookEdition }>;
   fetchBookQrCode?(
     projectId: string,
     bookId: string,
@@ -75,13 +83,13 @@ export interface BookTransport {
     projectId: string,
     bookId: string,
     payload: CreateBookEditionInput,
-  ): Promise<{ edition: BookEdition }>;
+  ): Promise<{ edition: BookEditionSummary }>;
   updateBookEdition(
     projectId: string,
     bookId: string,
     editionId: string,
     payload: UpdateBookEditionInput,
-  ): Promise<{ edition: BookEdition }>;
+  ): Promise<{ edition: BookEditionSummary }>;
   deleteBookEdition(
     projectId: string,
     bookId: string,
@@ -92,56 +100,88 @@ export interface BookTransport {
 export function createHttpBookTransport(): BookTransport {
   return {
     fetchBooks: (projectId) =>
-      apiRequest<{ books: BookRecord[]; folders?: FolderDto[] }>(
-        `/api/v1/projects/${projectId}/books`,
-      ),
+      contractRequest('GET', '/api/v1/projects/{projectId}/books', {
+        params: { projectId },
+      }),
     createBook: (projectId, payload) =>
-      apiRequest<{ book: BookRecord }>(`/api/v1/projects/${projectId}/books`, {
-        method: 'POST',
+      contractRequest('POST', '/api/v1/projects/{projectId}/books', {
+        params: { projectId },
         body: payload,
       }),
     updateBook: (projectId, bookId, payload) =>
-      apiRequest<{ book: BookRecord }>(
-        `/api/v1/projects/${projectId}/books/${bookId}`,
-        { method: 'PATCH', body: payload },
-      ),
+      contractRequest('PATCH', '/api/v1/projects/{projectId}/books/{bookId}', {
+        params: { projectId, bookId },
+        body: payload,
+      }),
     duplicateBook: (projectId, bookId) =>
-      apiRequest<{ book: BookRecord }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/duplicate`,
-        { method: 'POST' },
+      contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/books/{bookId}/duplicate',
+        {
+          params: { projectId, bookId },
+        },
       ),
     reorderBooks: (projectId, bookIds) =>
-      apiRequest<{ books: BookRecord[] }>(
-        `/api/v1/projects/${projectId}/books/reorder`,
-        { method: 'PUT', body: { bookIds } },
-      ),
+      contractRequest('PUT', '/api/v1/projects/{projectId}/books/reorder', {
+        params: { projectId },
+        body: { bookIds },
+      }),
     deleteBook: (projectId, bookId) =>
-      apiRequest<{ deleted: boolean }>(
-        `/api/v1/projects/${projectId}/books/${bookId}`,
-        { method: 'DELETE' },
+      contractRequest('DELETE', '/api/v1/projects/{projectId}/books/{bookId}', {
+        params: { projectId, bookId },
+      }),
+    fetchBookEditions: (projectId, bookId, options) =>
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions',
+        {
+          params: { projectId, bookId },
+          ...(options?.publishedOnly
+            ? { query: { publishedOnly: 'true' } }
+            : {}),
+        },
       ),
-    fetchBookEditions: (projectId, bookId) =>
-      apiRequest<{ editions: BookEdition[] }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+    fetchBookEdition: (projectId, bookId, editionId) =>
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+        },
       ),
     fetchBookQrCode: (projectId, bookId) =>
-      apiRequest<BookQrCodeResponse>(
-        `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/qrcode',
+        {
+          params: { projectId, bookId },
+        },
       ),
     createBookEdition: (projectId, bookId, payload) =>
-      apiRequest<{ edition: BookEdition }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions`,
-        { method: 'POST', body: payload },
+      contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions',
+        {
+          params: { projectId, bookId },
+          body: payload,
+        },
       ),
     updateBookEdition: (projectId, bookId, editionId, payload) =>
-      apiRequest<{ edition: BookEdition }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
-        { method: 'PATCH', body: payload },
+      contractRequest(
+        'PATCH',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+          body: payload,
+        },
       ),
     deleteBookEdition: (projectId, bookId, editionId) =>
-      apiRequest<{ deleted: boolean }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
-        { method: 'DELETE' },
+      contractRequest(
+        'DELETE',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+        },
       ),
   };
 }
@@ -622,14 +662,22 @@ export function createBookPersistence(
       : compileBook(book);
 
     try {
-      const { edition } = await transport.createBookEdition(projectId, bookId, {
-        pageCount: compiled.pageCount,
-        memberCount: compiled.memberCount,
-        wordCount: compiled.wordCount,
-        layoutSnapshot: compiled.layoutSnapshot,
-        pages: compiled.pages as CreateBookEditionInput['pages'],
-        ...(publishToMobile !== undefined ? { publishToMobile } : {}),
-      });
+      const { edition: summary } = await transport.createBookEdition(
+        projectId,
+        bookId,
+        {
+          pageCount: compiled.pageCount,
+          memberCount: compiled.memberCount,
+          wordCount: compiled.wordCount,
+          layoutSnapshot: compiled.layoutSnapshot,
+          pages: compiled.pages as CreateBookEditionInput['pages'],
+          ...(publishToMobile !== undefined ? { publishToMobile } : {}),
+        },
+      );
+      const edition: BookEdition = {
+        ...summary,
+        pages: compiled.pages,
+      };
       await onEditionCreated?.(edition);
       return { ok: true, edition, reusedLiveEdition };
     } catch (error) {

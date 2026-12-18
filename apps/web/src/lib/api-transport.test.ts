@@ -6,6 +6,7 @@ import {
   apiUpload,
   resetApiTransportForTests,
 } from './api.ts';
+import { buildContractPath, contractRequest } from './contract-client.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -81,4 +82,49 @@ test('apiUpload 发送二进制 Blob 与对应 Content-Type 并解析返回结�
   assert.equal(seenMethod, 'POST');
   assert.equal(seenContentType, 'image/jpeg');
   assert.equal(result.key, 'avatar.jpg');
+});
+
+test('buildContractPath 替换并编码路径参数，同时忽略 undefined 查询参数', () => {
+  const url = buildContractPath(
+    '/api/v1/projects/{projectId}/persons',
+    { projectId: 'proj/1 a' },
+    { q: '张 三', limit: 20, cursor: undefined, emptyNull: null },
+  );
+  assert.equal(
+    url,
+    '/api/v1/projects/proj%2F1%20a/persons?q=%E5%BC%A0+%E4%B8%89&limit=20',
+  );
+
+  assert.throws(() =>
+    buildContractPath('/api/v1/projects/{projectId}/persons', {}),
+  );
+});
+
+test('contractRequest 强类型契约客户端发送正确方法、URL、请求体并解包响应', async () => {
+  let seenUrl = '';
+  let seenMethod = '';
+  let seenBody = '';
+  globalThis.fetch = (async (input, init) => {
+    seenUrl = typeof input === 'string' ? input : input.toString();
+    seenMethod = init?.method ?? '';
+    seenBody = typeof init?.body === 'string' ? init.body : '';
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        data: { changed: true },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  const data = await contractRequest('POST', '/api/v1/account/password', {
+    body: { currentPassword: 'old-password', newPassword: 'new-password' },
+  });
+  assert.equal(seenUrl, '/api/v1/account/password');
+  assert.equal(seenMethod, 'POST');
+  assert.deepEqual(JSON.parse(seenBody), {
+    currentPassword: 'old-password',
+    newPassword: 'new-password',
+  });
+  assert.deepEqual(data, { changed: true });
 });

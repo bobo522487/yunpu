@@ -49,19 +49,44 @@ const SECONDARY_NAME_LABELS = {
 };
 
 const INLINE_BASIC_INFO_CATEGORIES = [
-  { key: "name:common", label: "常用名（身份证名）", group: "name", code: "common" },
-  { key: "name:aka", label: "别名（乳名、学名等）", group: "name", code: "aka" },
+  {
+    key: "name:common",
+    label: "常用名（身份证名）",
+    group: "name",
+    code: "common",
+  },
+  {
+    key: "name:aka",
+    label: "别名（乳名、学名等）",
+    group: "name",
+    code: "aka",
+  },
   { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
   { key: "name:art", label: "号", group: "name", code: "art" },
   { key: "name:posthumous", label: "谥号", group: "name", code: "posthumous" },
   { key: "name:other", label: "其他", group: "name", code: "other" },
-  { key: "attr:occupation", label: "职业", group: "attribute", code: "occupation" },
-  { key: "attr:education_level", label: "学历", group: "attribute", code: "education_level" },
+  {
+    key: "attr:occupation",
+    label: "职业",
+    group: "attribute",
+    code: "occupation",
+  },
+  {
+    key: "attr:education_level",
+    label: "学历",
+    group: "attribute",
+    code: "education_level",
+  },
   { key: "attr:address", label: "现居地", group: "attribute", code: "address" },
   { key: "attr:phone", label: "电话", group: "attribute", code: "phone" },
   { key: "attr:wechat", label: "微信", group: "attribute", code: "wechat" },
   { key: "attr:email", label: "邮箱", group: "attribute", code: "email" },
-  { key: "attr:custom", label: "自定义资料", group: "attribute", code: "custom" },
+  {
+    key: "attr:custom",
+    label: "自定义资料",
+    group: "attribute",
+    code: "custom",
+  },
 ];
 
 const INLINE_EVENT_TYPE_OPTIONS = [
@@ -143,7 +168,8 @@ function buildDetailVitals(person, fullPerson) {
   const findVital = (type) => events.find((e) => e && e.type === type) || null;
 
   const formatVitalSlot = (ev, fallbackYear) => {
-    const dateText = extractDateText(ev) || (fallbackYear ? `${fallbackYear}年` : "");
+    const dateText =
+      extractDateText(ev) || (fallbackYear ? `${fallbackYear}年` : "");
     const placeText = extractPlaceText(ev);
     const descText = String((ev && ev.description) || "").trim();
     return {
@@ -152,7 +178,8 @@ function buildDetailVitals(person, fullPerson) {
       placeText,
       descText,
       eventId: (ev && ev.id) || "",
-      rawDate: extractDateText(ev) || (fallbackYear ? String(fallbackYear) : ""),
+      rawDate:
+        extractDateText(ev) || (fallbackYear ? String(fallbackYear) : ""),
       rawPlace: placeText,
       rawDesc: descText,
     };
@@ -180,7 +207,9 @@ function buildDetailVitals(person, fullPerson) {
 
 function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
   const rows = [];
-  const names = Array.isArray(fullPerson && fullPerson.names) ? fullPerson.names : [];
+  const names = Array.isArray(fullPerson && fullPerson.names)
+    ? fullPerson.names
+    : [];
   names.forEach((item, idx) => {
     if (!item || item.isPrimary) return;
     const val = String(item.value || "").trim();
@@ -221,18 +250,21 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
 }
 
 function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
-  const list = Array.isArray(mediaItems) && mediaItems.length > 0
-    ? mediaItems
-    : Array.isArray(fullPerson && fullPerson.media)
-      ? fullPerson.media
-      : Array.isArray(fullPerson && fullPerson.photos)
-        ? fullPerson.photos
-        : [];
+  const list =
+    Array.isArray(mediaItems) && mediaItems.length > 0
+      ? mediaItems
+      : Array.isArray(fullPerson && fullPerson.media)
+        ? fullPerson.media
+        : Array.isArray(fullPerson && fullPerson.photos)
+          ? fullPerson.photos
+          : [];
   return list
     .map((item, idx) => {
       if (!item) return null;
-      const asset = item.asset && typeof item.asset === "object" ? item.asset : item;
-      const link = item.link && typeof item.link === "object" ? item.link : null;
+      const asset =
+        item.asset && typeof item.asset === "object" ? item.asset : item;
+      const link =
+        item.link && typeof item.link === "object" ? item.link : null;
       const url = resolveMediaUrl(
         asset.url || asset.objectKey || asset.key || asset.fileName || "",
         mediaBaseUrl,
@@ -242,7 +274,12 @@ function buildDetailPhotoRows(fullPerson, mediaItems, mediaBaseUrl) {
         id: (link && link.id) || asset.id || item.id || `photo:${idx}`,
         url,
         caption: String(
-          (link && link.caption) || asset.caption || asset.title || item.caption || item.title || "",
+          (link && link.caption) ||
+            asset.caption ||
+            asset.title ||
+            item.caption ||
+            item.title ||
+            "",
         ).trim(),
       };
     })
@@ -290,7 +327,6 @@ function emptyAddForm() {
     biography: "",
   };
 }
-
 
 function toEditForm(person) {
   return {
@@ -382,6 +418,7 @@ function createPersonEditorController(deps) {
   const onLoadSubtree = deps.onLoadSubtree || (async () => {});
 
   let editPersonDetail = null;
+  /** @type {any} */
   let detailFullPerson = null;
   let detailExtrasSeq = 0;
   let editModalSeq = 0;
@@ -433,7 +470,13 @@ function createPersonEditorController(deps) {
       }
     }
     const rankBadge = person.relationTitle || (isAttachedSpouse ? "配" : "");
-    const family = buildPersonFamilyGroups(personId, getGraph().topology, clanSurname, [], getGraph().rawRelations);
+    const family = buildPersonFamilyGroups(
+      personId,
+      getGraph().topology,
+      clanSurname,
+      [],
+      getGraph().rawRelations,
+    );
     const detailFamilyIds = new Set([
       ...family.parents.map((m) => m.id),
       ...family.siblings.map((m) => m.id),
@@ -557,7 +600,11 @@ function createPersonEditorController(deps) {
       const mediaItems = Array.isArray(mediaRes && mediaRes.items)
         ? mediaRes.items
         : [];
-      const photos = buildDetailPhotoRows(full, mediaItems, resolveMediaBaseUrl());
+      const photos = buildDetailPhotoRows(
+        full,
+        mediaItems,
+        resolveMediaBaseUrl(),
+      );
       patchState({
         detailExtrasStatus: "ready",
         detailVitals: buildDetailVitals(state.detailPerson, full),
@@ -802,7 +849,6 @@ function createPersonEditorController(deps) {
     });
   }
 
-
   function closeInlineEditor() {
     patchState({
       inlineEditorVisible: false,
@@ -818,11 +864,15 @@ function createPersonEditorController(deps) {
     if (!field) return;
     const next = { ...state.inlineEditorForm, [field]: value };
     if (field === "categoryIndex") {
-      const cat = INLINE_BASIC_INFO_CATEGORIES[Number(value)] || INLINE_BASIC_INFO_CATEGORIES[0];
+      const cat =
+        INLINE_BASIC_INFO_CATEGORIES[Number(value)] ||
+        INLINE_BASIC_INFO_CATEGORIES[0];
       next.group = cat.group;
       next.code = cat.code;
     } else if (field === "eventTypeIndex") {
-      const opt = INLINE_EVENT_TYPE_OPTIONS[Number(value)] || INLINE_EVENT_TYPE_OPTIONS[0];
+      const opt =
+        INLINE_EVENT_TYPE_OPTIONS[Number(value)] ||
+        INLINE_EVENT_TYPE_OPTIONS[0];
       next.eventType = opt.code;
     }
     patchState({ inlineEditorForm: next });
@@ -927,7 +977,11 @@ function createPersonEditorController(deps) {
   function closeEditModal() {
     editModalSeq += 1;
     editPersonDetail = null;
-    patchState({ editModalVisible: false, editLoading: false, editSubmitting: false });
+    patchState({
+      editModalVisible: false,
+      editLoading: false,
+      editSubmitting: false,
+    });
   }
 
   function updateEditField(field, value) {

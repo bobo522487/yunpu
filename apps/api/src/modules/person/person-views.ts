@@ -1,4 +1,10 @@
-import { person, personEvent, personName, personRelation } from "@yunpu/db";
+import {
+  mediaAsset,
+  person,
+  personEvent,
+  personName,
+  personRelation,
+} from "@yunpu/db";
 import type {
   MemberRole,
   PersonDto,
@@ -42,7 +48,6 @@ export const personBaseColumns = {
   biography: person.biography,
   biographyManual: person.biographyManual,
   notes: person.notes,
-  avatarKey: person.avatarKey,
   avatarAssetId: person.avatarAssetId,
   privacyLevel: person.privacyLevel,
   mergedIntoId: person.mergedIntoId,
@@ -102,9 +107,101 @@ export const relationColumns = {
 };
 
 export type PersonRawRow = Omit<PersonView, "names" | "events">;
+export type PersonDbRow = Omit<PersonRawRow, "avatarKey"> & {
+  avatarKey?: string | null;
+};
 
-export function mapPersonRow(row: PersonRawRow): PersonView {
-  return { ...row };
+export function mapPersonRow(row: PersonDbRow): PersonView {
+  return {
+    ...row,
+    avatarKey: row.avatarKey ?? null,
+  };
+}
+
+/** 从受限 `media_asset` 记录提取人物头像文件名（仅允许 `projects/<projectId>/`，对 viewer 防御性隐匿 `census-` 暂存图）。 */
+export function extractProjectAvatarKey(
+  projectId: string,
+  objectKey: string,
+  namespace: string,
+  role?: MemberRole,
+): string | null {
+  if (namespace !== "projects") return null;
+  const prefix = `projects/${projectId}/`;
+  if (!objectKey.startsWith(prefix)) return null;
+  const fileName = objectKey.slice(prefix.length).trim();
+  if (!fileName || fileName.includes("/")) return null;
+  if (role === "viewer" && fileName.startsWith("census-")) return null;
+  return fileName;
+}
+
+/**
+ * 按 `avatarAssetId` 集合批量读取受 RLS 保护的 `media_asset`，派生只读 `avatarKey`。
+ * 无非空 `avatarAssetId` 时零查询跳过；对 `viewer` 不可见的资产不返回映射，后续同步置空指针。
+ */
+export async function fetchPersonAvatarMap(
+  tx: Pick<ProjectTx, "db" | "projectId" | "role">,
+  avatarAssetIds: readonly (string | null | undefined)[],
+): Promise<Map<string, string>> {
+  const avatarMap = new Map<string, string>();
+  const uniqueIds = Array.from(
+    new Set(avatarAssetIds.filter((id): id is string => Boolean(id))),
+  );
+  if (uniqueIds.length === 0) return avatarMap;
+
+  const assetRows = await tx.db
+    .select({
+      id: mediaAsset.id,
+      namespace: mediaAsset.namespace,
+      objectKey: mediaAsset.objectKey,
+    })
+    .from(mediaAsset)
+    .where(
+      and(
+        eq(mediaAsset.projectId, tx.projectId),
+        inArray(mediaAsset.id, uniqueIds),
+      ),
+    );
+
+  for (const asset of assetRows) {
+    const fileName = extractProjectAvatarKey(
+      tx.projectId,
+      asset.objectKey,
+      asset.namespace,
+      tx.role,
+    );
+    if (fileName) {
+      avatarMap.set(asset.id, fileName);
+    }
+  }
+  return avatarMap;
+}
+
+export function applyPersonAvatars<
+  T extends { avatarAssetId?: string | null; avatarKey?: string | null },
+>(rows: readonly T[], avatarKeyByAssetId: ReadonlyMap<string, string>): T[] {
+  return rows.map((row) => {
+    const assetId = row.avatarAssetId ?? null;
+    if (!assetId) {
+      return { ...row, avatarAssetId: null, avatarKey: null };
+    }
+    const resolvedKey = avatarKeyByAssetId.get(assetId);
+    if (!resolvedKey) {
+      return { ...row, avatarAssetId: null, avatarKey: null };
+    }
+    return { ...row, avatarAssetId: assetId, avatarKey: resolvedKey };
+  });
+}
+
+export async function hydratePersonsAvatars(
+  tx: Pick<ProjectTx, "db" | "projectId" | "role">,
+  persons: PersonView[],
+): Promise<PersonView[]> {
+  if (persons.length === 0) return [];
+  const avatarMap = await fetchPersonAvatarMap(
+    tx,
+    persons.map((item) => item.avatarAssetId),
+  );
+  return applyPersonAvatars(persons, avatarMap);
 }
 
 /** Resolves person displayName with primary person_name taking precedence over stored person.displayName and surname. */
@@ -149,8 +246,9 @@ export async function fetchPrimaryNameMap(
 export function applyPrimaryDisplayNames(
   rows: readonly PersonRawRow[],
   primaryNames: ReadonlyMap<string, string>,
+  avatarKeyByAssetId?: ReadonlyMap<string, string>,
 ): PersonView[] {
-  return rows.map((row) =>
+  const withNames = rows.map((row) =>
     mapPersonRow({
       ...row,
       displayName: resolvePersonDisplayName(
@@ -160,6 +258,9 @@ export function applyPrimaryDisplayNames(
       ),
     }),
   );
+  return avatarKeyByAssetId
+    ? applyPersonAvatars(withNames, avatarKeyByAssetId)
+    : withNames;
 }
 
 export function mapEventRow(row: PersonEventView): PersonEventView {
@@ -180,12 +281,13 @@ export async function hydratePersonsDetails(
   } = {},
 ): Promise<PersonView[]> {
   if (persons.length === 0) return [];
+  const personsWithAvatars = await hydratePersonsAvatars(tx, persons);
   const includeNames = options.includeNames ?? true;
   const includeEvents = options.includeEvents ?? true;
-  if (!includeNames && !includeEvents) return persons;
+  if (!includeNames && !includeEvents) return personsWithAvatars;
 
   const { db, projectId } = tx;
-  const personIds = persons.map((item) => item.id);
+  const personIds = personsWithAvatars.map((item) => item.id);
 
   // Run sequentially on the transaction's single pg.Client connection rather
   // than Promise.all: PG executes them serially anyway, and sequential awaits
@@ -283,7 +385,7 @@ export async function hydratePersonsDetails(
     }
   }
 
-  return persons.map((item) => {
+  return personsWithAvatars.map((item) => {
     const names = namesByPerson.get(item.id) ?? [];
     const rawEvents = eventsByPerson.get(item.id) ?? [];
     const events = tx.role ? filterVisibleItems(rawEvents, tx.role) : rawEvents;

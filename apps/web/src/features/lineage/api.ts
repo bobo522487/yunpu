@@ -31,7 +31,8 @@ import type {
   UpdatePersonAggregateInput,
   UpdatePersonAttributeInput,
 } from '@yunpu/shared';
-import { ApiError, apiRequest, apiUpload } from '../../lib/api';
+import { ApiError, apiUpload } from '../../lib/api';
+import { contractRequest } from '../../lib/contract-client';
 
 export type DerivedPersonAvatarDto = DerivedPersonAvatar;
 export type ProjectMediaUploadPayload = MediaUploadPayload;
@@ -77,14 +78,16 @@ export function projectMediaUrl(projectId: string, avatarKey: string): string {
 // ---- 平铺分组 & 谱系图 ----
 
 export const fetchLineageDirectory = (projectId: string) =>
-  apiRequest<LineageDirectoryPayload>(`/api/v1/projects/${projectId}/lineages`);
+  contractRequest('GET', '/api/v1/projects/{projectId}/lineages', {
+    params: { projectId },
+  });
 
 export const createFolderRequest = (
   projectId: string,
   payload: CreateFolderInput,
 ) =>
-  apiRequest<{ folder: FolderDto }>(`/api/v1/projects/${projectId}/folders`, {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/projects/{projectId}/folders', {
+    params: { projectId },
     body: payload,
   });
 
@@ -93,94 +96,107 @@ export const updateFolderRequest = (
   folderId: string,
   payload: UpdateFolderInput,
 ) =>
-  apiRequest<{ folder: FolderDto }>(
-    `/api/v1/projects/${projectId}/folders/${folderId}`,
-    { method: 'PATCH', body: payload },
+  contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/folders/{folderId}',
+    {
+      params: { projectId, folderId },
+      body: payload,
+    },
   );
 
 export const deleteFolderRequest = (projectId: string, folderId: string) =>
-  apiRequest<{ deleted: boolean }>(
-    `/api/v1/projects/${projectId}/folders/${folderId}`,
-    { method: 'DELETE' },
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/folders/{folderId}',
+    {
+      params: { projectId, folderId },
+    },
   );
 
 export const createLineageRequest = (
   projectId: string,
   payload: CreateLineageInput,
 ) =>
-  apiRequest<{ lineage: LineageDto; progenitorPerson: PersonDto | null }>(
-    `/api/v1/projects/${projectId}/lineages`,
-    { method: 'POST', body: payload },
-  );
+  contractRequest('POST', '/api/v1/projects/{projectId}/lineages', {
+    params: { projectId },
+    body: payload,
+  });
 
 export const updateLineageRequest = (
   projectId: string,
   lineageId: string,
   payload: UpdateLineageInput,
 ) =>
-  apiRequest<{ lineage: LineageDto }>(
-    `/api/v1/projects/${projectId}/lineages/${lineageId}`,
-    { method: 'PATCH', body: payload },
+  contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/lineages/{lineageId}',
+    {
+      params: { projectId, lineageId },
+      body: payload,
+    },
   );
 
 export const deleteLineageRequest = (projectId: string, lineageId: string) =>
-  apiRequest<{ deleted: boolean }>(
-    `/api/v1/projects/${projectId}/lineages/${lineageId}`,
-    { method: 'DELETE' },
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/lineages/{lineageId}',
+    {
+      params: { projectId, lineageId },
+    },
   );
 
 export const fetchLineageGraph = (projectId: string, lineageId: string) =>
-  apiRequest<LineageGraphPayload>(
-    `/api/v1/projects/${projectId}/lineages/${lineageId}/graph`,
+  contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/lineages/{lineageId}/graph',
+    {
+      params: { projectId, lineageId },
+    },
   );
 
 export const fetchPersonDetail = (projectId: string, personId: string) =>
-  apiRequest<{ person: PersonDto }>(
-    `/api/v1/projects/${projectId}/persons/${personId}`,
+  contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/persons/{personId}',
+    {
+      params: { projectId, personId },
+    },
   );
 
 export const fetchLineagePersonsPage = (
   projectId: string,
   options: { lineageId?: string; cursor?: string; limit?: number; q?: string } = {},
 ) => {
-  const search = new URLSearchParams();
-  if (options.lineageId) search.set('lineageId', options.lineageId);
-  if (options.cursor) search.set('cursor', options.cursor);
-  if (options.limit !== undefined) search.set('limit', String(options.limit));
-  if (options.q?.trim()) search.set('q', options.q.trim());
-  const qs = search.toString();
-  return apiRequest<PersonPagePayload>(
-    `/api/v1/projects/${projectId}/persons${qs ? `?${qs}` : ''}`,
-  );
+  const trimmedQuery = options.q?.trim();
+  return contractRequest('GET', '/api/v1/projects/{projectId}/persons', {
+    params: { projectId },
+    query: {
+      ...(options.lineageId ? { lineageId: options.lineageId } : {}),
+      ...(options.cursor ? { cursor: options.cursor } : {}),
+      ...(options.limit !== undefined ? { limit: options.limit } : {}),
+      ...(trimmedQuery ? { q: trimmedQuery } : {}),
+    },
+  });
 };
 
 export const fetchSubgraph = (
   projectId: string,
   options: SubgraphQueryOptions,
-) => {
-  const search = new URLSearchParams();
-  if (options.rootPersonId) {
-    search.set('rootPersonId', options.rootPersonId);
-  }
-  if (options.lineageId) {
-    search.set('lineageId', options.lineageId);
-  }
-  if (options.mode) {
-    search.set('mode', options.mode);
-  }
-  if (options.upDepth !== undefined) {
-    search.set('upDepth', String(options.upDepth));
-  }
-  if (options.downDepth !== undefined) {
-    search.set('downDepth', String(options.downDepth));
-  }
-  if (options.limit !== undefined) {
-    search.set('limit', String(options.limit));
-  }
-  return apiRequest<SubgraphPayload>(
-    `/api/v1/projects/${projectId}/subgraph?${search.toString()}`,
-  );
-};
+) =>
+  contractRequest('GET', '/api/v1/projects/{projectId}/subgraph', {
+    params: { projectId },
+    query: {
+      ...(options.rootPersonId ? { rootPersonId: options.rootPersonId } : {}),
+      ...(options.lineageId ? { lineageId: options.lineageId } : {}),
+      ...(options.mode ? { mode: options.mode } : {}),
+      ...(options.upDepth !== undefined ? { upDepth: options.upDepth } : {}),
+      ...(options.downDepth !== undefined
+        ? { downDepth: options.downDepth }
+        : {}),
+      ...(options.limit !== undefined ? { limit: options.limit } : {}),
+    },
+  });
 
 // ---- 人物（聚合与创建/删除） ----
 
@@ -188,8 +204,8 @@ export const createPersonRequest = (
   projectId: string,
   payload: CreatePersonInput,
 ) =>
-  apiRequest<{ person: PersonDto }>(`/api/v1/projects/${projectId}/persons`, {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/projects/{projectId}/persons', {
+    params: { projectId },
     body: payload,
   });
 
@@ -198,33 +214,45 @@ export const updatePersonAggregateRequest = (
   personId: string,
   payload: UpdatePersonAggregateInput,
 ) =>
-  apiRequest<PersonAggregatePayload>(
-    `/api/v1/projects/${projectId}/persons/${personId}/aggregate`,
-    { method: 'PUT', body: payload },
+  contractRequest(
+    'PUT',
+    '/api/v1/projects/{projectId}/persons/{personId}/aggregate',
+    {
+      params: { projectId, personId },
+      body: payload,
+    },
   );
 
 export const createRelativeRequest = (
   projectId: string,
   payload: CreateRelativeInput,
 ) =>
-  apiRequest<CreateRelativePayload>(
-    `/api/v1/projects/${projectId}/relatives`,
-    { method: 'POST', body: payload },
-  );
+  contractRequest('POST', '/api/v1/projects/{projectId}/relatives', {
+    params: { projectId },
+    body: payload,
+  });
 
 export const deletePersonRequest = (projectId: string, personId: string) =>
-  apiRequest<unknown>(`/api/v1/projects/${projectId}/persons/${personId}`, {
-    method: 'DELETE',
-  });
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/persons/{personId}',
+    {
+      params: { projectId, personId },
+    },
+  );
 
 export const reorderPersonChildrenRequest = (
   projectId: string,
   personId: string,
   childIds: string[],
 ) =>
-  apiRequest<{ updatedCount: number }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/children/reorder`,
-    { method: 'POST', body: { childIds } },
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/persons/{personId}/children/reorder',
+    {
+      params: { projectId, personId },
+      body: { childIds },
+    },
   );
 
 // ---- 项目媒体 ----
@@ -246,10 +274,11 @@ export const importLineageGedcomRequest = (
   projectId: string,
   payload: ImportGedcomInput,
 ) =>
-  apiRequest<ImportGedcomPayload>(
-    `/api/v1/projects/${projectId}/lineages/import-gedcom`,
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/lineages/import-gedcom',
     {
-      method: 'POST',
+      params: { projectId },
       body: payload,
       timeoutMs: 60_000,
     },
@@ -260,10 +289,11 @@ export const replaceLineageGedcomRequest = (
   lineageId: string,
   payload: ImportGedcomInput,
 ) =>
-  apiRequest<ImportGedcomPayload>(
-    `/api/v1/projects/${projectId}/lineages/${lineageId}/import-gedcom`,
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/lineages/{lineageId}/import-gedcom',
     {
-      method: 'POST',
+      params: { projectId, lineageId },
       body: payload,
       timeoutMs: 60_000,
     },
@@ -318,23 +348,28 @@ export async function exportLineageGedcomRequest(
 // ---- 人物图片资产挂载 ----
 
 export const fetchPersonMediaLinks = (projectId: string, personId: string) =>
-  apiRequest<{ items: PersonMediaLinkItem[] }>(
-    `/api/v1/projects/${projectId}/persons/${personId}/media`,
+  contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/persons/{personId}/media',
+    {
+      params: { projectId, personId },
+    },
   );
 
 export const createMediaLinkRequest = (
   projectId: string,
   payload: CreateMediaLinkInput,
 ) =>
-  apiRequest<{ link: MediaLinkDto; avatar?: DerivedPersonAvatarDto }>(
-    `/api/v1/projects/${projectId}/media-links`,
-    { method: 'POST', body: payload },
-  );
+  contractRequest('POST', '/api/v1/projects/{projectId}/media-links', {
+    params: { projectId },
+    body: payload,
+  });
 
 export const deleteMediaLinkRequest = (projectId: string, linkId: string) =>
-  apiRequest<{ avatar?: DerivedPersonAvatarDto }>(
-    `/api/v1/projects/${projectId}/media-links/${linkId}`,
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/media-links/{linkId}',
     {
-      method: 'DELETE',
+      params: { projectId, linkId },
     },
   );

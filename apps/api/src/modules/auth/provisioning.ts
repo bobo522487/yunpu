@@ -1,18 +1,11 @@
+import type { AuthInviteOutcome } from "@yunpu/shared";
 import { withTenantTransaction } from "../../db/with-tenant-transaction";
 import { AppError, extractDatabaseError } from "../../lib/errors";
 import { acceptInvite } from "../project/collaboration";
 import { authPool } from "./better-auth";
 import { seedDemoFamilyProjectInTx } from "./demo-seed";
 
-export type InviteOutcome = {
-  accepted: boolean;
-  reason?:
-    | "email_mismatch"
-    | "expired"
-    | "revoked"
-    | "already_used"
-    | "pending_approval";
-};
+export type InviteOutcome = AuthInviteOutcome;
 
 /** 新用户注册初始化（ADR-0078：不再创建组织，仅按需种入示例家族）。 */
 export async function provisionNewUser(userId: string): Promise<void> {

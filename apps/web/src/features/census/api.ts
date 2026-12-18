@@ -11,7 +11,7 @@ import type {
   RejectCensusSubmissionInput,
   UpdateCensusTaskInput,
 } from '@yunpu/shared';
-import { apiRequest } from '../../lib/api';
+import { contractRequest } from '../../lib/contract-client';
 
 export type {
   ApproveCensusSubmissionInput,
@@ -28,22 +28,19 @@ export type {
 };
 
 export function fetchCensusTasks(projectId: string) {
-  return apiRequest<{ tasks: CensusTaskDto[] }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/tasks`,
-  ).then((data) => data.tasks);
+  return contractRequest('GET', '/api/v1/projects/{projectId}/census/tasks', {
+    params: { projectId },
+  }).then((data) => data.tasks);
 }
 
 export function createCensusTask(
   projectId: string,
   input: CreateCensusTaskInput,
 ) {
-  return apiRequest<{ task: CensusTaskDto; qr: CensusTaskQrDto }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/tasks`,
-    {
-      method: 'POST',
-      body: input,
-    },
-  );
+  return contractRequest('POST', '/api/v1/projects/{projectId}/census/tasks', {
+    params: { projectId },
+    body: input,
+  });
 }
 
 export function updateCensusTask(
@@ -51,24 +48,33 @@ export function updateCensusTask(
   taskId: string,
   input: UpdateCensusTaskInput,
 ) {
-  return apiRequest<{ task: CensusTaskDto }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/tasks/${encodeURIComponent(taskId)}`,
+  return contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/census/tasks/{taskId}',
     {
-      method: 'PATCH',
+      params: { projectId, taskId },
       body: input,
     },
   ).then((data) => data.task);
 }
 
 export function fetchCensusTaskQr(projectId: string, taskId: string) {
-  return apiRequest<{ qr: CensusTaskQrDto }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/tasks/${encodeURIComponent(taskId)}/qr`,
+  return contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/census/tasks/{taskId}/qr',
+    {
+      params: { projectId, taskId },
+    },
   ).then((data) => data.qr);
 }
 
 export function fetchCensusPendingCount(projectId: string) {
-  return apiRequest<CensusPendingCountDto>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/pending-count`,
+  return contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/census/pending-count',
+    {
+      params: { projectId },
+    },
   );
 }
 
@@ -76,15 +82,20 @@ export function fetchCensusSubmissions(
   projectId: string,
   filters?: { taskId?: string; status?: CensusSubmissionStatus },
 ) {
-  const params = new URLSearchParams();
-  if (filters?.taskId) params.set('taskId', filters.taskId);
-  if (filters?.status) params.set('status', filters.status);
-  const qs = params.toString();
-  return apiRequest<{
-    submissions: CensusSubmissionSummaryDto[];
-    pendingTotal: number;
-  }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/submissions${qs ? `?${qs}` : ''}`,
+  return contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/census/submissions',
+    {
+      params: { projectId },
+      ...(filters
+        ? {
+            query: {
+              taskId: filters.taskId,
+              status: filters.status,
+            },
+          }
+        : {}),
+    },
   );
 }
 
@@ -92,8 +103,12 @@ export function fetchCensusSubmissionDetail(
   projectId: string,
   submissionId: string,
 ) {
-  return apiRequest<{ submission: CensusSubmissionDetailDto }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/submissions/${encodeURIComponent(submissionId)}`,
+  return contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/census/submissions/{submissionId}',
+    {
+      params: { projectId, submissionId },
+    },
   ).then((data) => data.submission);
 }
 
@@ -102,10 +117,11 @@ export function approveCensusSubmission(
   submissionId: string,
   input: ApproveCensusSubmissionInput,
 ) {
-  return apiRequest<ApproveCensusSubmissionResult>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/submissions/${encodeURIComponent(submissionId)}/approve`,
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/census/submissions/{submissionId}/approve',
     {
-      method: 'POST',
+      params: { projectId, submissionId },
       body: input,
     },
   );
@@ -116,15 +132,11 @@ export function rejectCensusSubmission(
   submissionId: string,
   input: RejectCensusSubmissionInput,
 ) {
-  return apiRequest<{
-    submissionId: string;
-    status: 'rejected';
-    rejectReason: string;
-    reviewedAt: string;
-  }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/census/submissions/${encodeURIComponent(submissionId)}/reject`,
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/census/submissions/{submissionId}/reject',
     {
-      method: 'POST',
+      params: { projectId, submissionId },
       body: input,
     },
   );

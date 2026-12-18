@@ -3,6 +3,7 @@ import { buildBookCoverThumbModel } from '../domain/bookCoverThumbModel';
 import type {
   BookBindingStyle,
   BookEdition,
+  BookEditionSummary,
   BookFishtailStyle,
   BookRecord,
   CompiledPage,
@@ -19,7 +20,7 @@ const THUMB_DIMENSIONS = {
 
 export interface BookCoverThumbProps {
   book?: BookRecord;
-  edition?: BookEdition;
+  edition?: BookEdition | BookEditionSummary;
   resolvedHall?: string;
   bookName?: string;
   volumeNo?: string;

@@ -30,10 +30,7 @@ const {
   createInitialSessionState,
   createMiniProgramLineageSession,
 } = require("../../lib/lineage-session");
-const {
-  applyPageTheme,
-  subscribeThemeChange,
-} = require("../../lib/theme");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({
   data: {
@@ -66,7 +63,7 @@ Page({
     viewMenuOpen: false,
     avatarErrors: {},
 
-...createInitialSessionState(),
+    ...createInitialSessionState(),
 
     relativeRoles: RELATIVE_ROLES,
     sexOptions: SEX_OPTIONS,
@@ -129,7 +126,12 @@ Page({
       },
       onChange: (patch) => {
         if (patch && Object.keys(patch).length > 0) {
-          if (patch.units && patch.units.length === 0 && patch.horizontalRows && patch.horizontalRows.length === 0) {
+          if (
+            patch.units &&
+            patch.units.length === 0 &&
+            patch.horizontalRows &&
+            patch.horizontalRows.length === 0
+          ) {
             this._generationRuler = [];
             this._personToUnitMap = {};
             this._lastRulerSig = "";
@@ -500,7 +502,11 @@ Page({
   },
 
   onSelectViewMode(e) {
-    const mode = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.mode;
+    const mode =
+      e &&
+      e.currentTarget &&
+      e.currentTarget.dataset &&
+      e.currentTarget.dataset.mode;
     this.setData({ viewMenuOpen: false });
     if (mode === "vertical" || mode === "horizontal") {
       this._ensureSession().setViewMode(mode);
@@ -513,7 +519,11 @@ Page({
   },
 
   onAvatarError(e) {
-    const id = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id;
+    const id =
+      e &&
+      e.currentTarget &&
+      e.currentTarget.dataset &&
+      e.currentTarget.dataset.id;
     if (!id || this.data.avatarErrors[id]) return;
     this.setData({ [`avatarErrors.${id}`]: true });
   },
@@ -533,7 +543,11 @@ Page({
   },
 
   onToggleCollapse(e) {
-    const personId = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id;
+    const personId =
+      e &&
+      e.currentTarget &&
+      e.currentTarget.dataset &&
+      e.currentTarget.dataset.id;
     if (personId) {
       this._ensureSession().toggleCollapse(personId);
     }
@@ -665,7 +679,9 @@ Page({
   },
 
   onToggleDetailBasicInfo() {
-    this.setData({ detailBasicInfoExpanded: !this.data.detailBasicInfoExpanded });
+    this.setData({
+      detailBasicInfoExpanded: !this.data.detailBasicInfoExpanded,
+    });
   },
 
   onToggleDetailEvents() {
@@ -685,14 +701,20 @@ Page({
   },
 
   onPreviewDetailPhoto(e) {
-    const current = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url;
-    const urls = (this.data.detailPhotos || []).map((item) => item.url).filter(Boolean);
+    const current =
+      e &&
+      e.currentTarget &&
+      e.currentTarget.dataset &&
+      e.currentTarget.dataset.url;
+    const urls = (this.data.detailPhotos || [])
+      .map((item) => item.url)
+      .filter(Boolean);
     if (current && urls.length > 0 && wx.previewImage) {
       wx.previewImage({ current, urls });
     }
   },
 
-onCloseDetail() {
+  onCloseDetail() {
     this._ensureSession().closeDetail();
   },
 
@@ -764,7 +786,10 @@ onCloseDetail() {
 
   onEditFieldInput(e) {
     const field = e.currentTarget && e.currentTarget.dataset.field;
-    this._ensureSession().updateEditField(field, (e.detail && e.detail.value) || "");
+    this._ensureSession().updateEditField(
+      field,
+      (e.detail && e.detail.value) || "",
+    );
   },
 
   onEditSexSelect(e) {
@@ -801,7 +826,10 @@ onCloseDetail() {
 
   onAddFieldInput(e) {
     const field = e.currentTarget && e.currentTarget.dataset.field;
-    this._ensureSession().updateAddField(field, (e.detail && e.detail.value) || "");
+    this._ensureSession().updateAddField(
+      field,
+      (e.detail && e.detail.value) || "",
+    );
   },
 
   onAddSexSelect(e) {

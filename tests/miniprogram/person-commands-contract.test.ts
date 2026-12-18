@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import * as tsCore from "../../packages/genealogy-core/src/personCommands.ts";
+import * as tsCore from "../../packages/genealogy-core/src/index.ts";
 import {
   CreatePersonSchema,
   CreateRelativeSchema,
@@ -329,5 +329,86 @@ describe("ADR-0097 §1: Web personVitalMutations adapter parity with genealogy-c
         UpdatePersonAggregateSchema.parse({ version: 1, ...webBio }),
       ).not.toThrow();
     }
+  });
+
+  it("keeps buildCreateRelativeGraphCommand and buildParentEdgeDiff TS/CJS equal and valid under shared Zod schemas", () => {
+    const graphInput = {
+      lineageId: UUID_LIN,
+      relation: "spouse" as const,
+      anchor: {
+        id: UUID_1,
+        sex: "male" as const,
+        isAttachedSpouse: false,
+        displayName: "陈守仁",
+        spousesCount: 0,
+      },
+      form: {
+        surname: "李",
+        name: "淑芬",
+        gender: "female" as const,
+        isLiving: true,
+        marriageDate: {
+          schemaVersion: 1,
+          kind: "date",
+          qualifier: "exact",
+          calendar: "gregorian",
+          precision: "year",
+          parts: { year: 1945 },
+          originalText: "1945",
+        },
+      },
+    };
+    const tsRel = tsCore.buildCreateRelativeGraphCommand(graphInput);
+    const cjsRel = cjsCore.buildCreateRelativeGraphCommand(graphInput);
+    expect(cjsRel).toEqual(tsRel);
+    expect(tsRel.mode).toBe("create_relative");
+    if (tsRel.mode === "create_relative") {
+      expect(() => CreateRelativeSchema.parse(tsRel.payload)).not.toThrow();
+    }
+
+    const orphanInput = {
+      lineageId: UUID_LIN,
+      relation: "sibling" as const,
+      anchor: {
+        id: UUID_1,
+        sex: "male" as const,
+        isAttachedSpouse: false,
+        parents: [],
+      },
+      form: {
+        surname: "陈",
+        name: "守义",
+        gender: "male" as const,
+        isLiving: true,
+      },
+    };
+    const tsOrphan = tsCore.buildCreateRelativeGraphCommand(orphanInput);
+    expect(cjsCore.buildCreateRelativeGraphCommand(orphanInput)).toEqual(
+      tsOrphan,
+    );
+    expect(tsOrphan.mode).toBe("create_person");
+    if (tsOrphan.mode === "create_person") {
+      expect(() => CreatePersonSchema.parse(tsOrphan.person)).not.toThrow();
+    }
+
+    const diffInput = {
+      childId: UUID_1,
+      previousParentId: UUID_2,
+      nextParentId: UUID_3,
+      roleLabel: "过继",
+      parentEdges: [
+        {
+          relationId: UUID_4,
+          parentId: UUID_2,
+          kind: "biological_parent" as const,
+          toRoleLabel: "生子",
+        },
+      ],
+    };
+    const tsDiff = tsCore.buildParentEdgeDiff(diffInput);
+    expect(cjsCore.buildParentEdgeDiff(diffInput)).toEqual(tsDiff);
+    expect(() =>
+      UpdatePersonAggregateSchema.parse({ version: 1, relations: tsDiff }),
+    ).not.toThrow();
   });
 });

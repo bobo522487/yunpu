@@ -18,6 +18,7 @@ function defaultGenerateRequestId() {
 
 function createMiniProgramApiError(opts) {
   const info = opts || {};
+  /** @type {Error & Record<string, any>} */
   const err = new Error(String(info.message || "请求失败"));
   err.name = "MiniProgramApiError";
   err.code = String(info.code || "UNKNOWN_ERROR");
@@ -75,7 +76,9 @@ function buildQueryString(query) {
   Object.keys(query).forEach((key) => {
     const val = query[key];
     if (val !== undefined && val !== null && val !== "") {
-      pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`);
+      pairs.push(
+        `${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`,
+      );
     }
   });
   return pairs.length > 0 ? `?${pairs.join("&")}` : "";

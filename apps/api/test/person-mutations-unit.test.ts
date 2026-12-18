@@ -644,6 +644,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
 describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoupling", () => {
   const assetRow = {
     id: "asset-1",
+    namespace: "projects" as const,
     objectKey: "projects/proj-1/portrait.png",
   };
   const linkRow = {
@@ -702,11 +703,39 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
     ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
   });
 
-  test("syncs avatarKey and avatarAssetId without touching person.version on avatar create & delete", async () => {
+  test("rejects article-assets namespace when linking person avatar with 400 VALIDATION", async () => {
+    const mock = createMockDb({
+      selectQueue: [
+        [
+          {
+            id: "asset-article-1",
+            namespace: "article-assets",
+            objectKey: "article-assets/proj-1/inline.png",
+          },
+        ],
+      ],
+    });
+    const tx: MediaTx = {
+      db: mock.db,
+      projectId: "proj-1",
+    };
+
+    await expect(
+      createMediaLinkInTx(tx, {
+        assetId: "asset-article-1",
+        targetType: "person",
+        targetId: "p-1",
+        role: "avatar",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "VALIDATION" });
+    expect(mock.insertPayloads).toHaveLength(0);
+  });
+
+  test("syncs avatarAssetId without avatar_key column or person.version on avatar create & delete", async () => {
     const createMock = createMockDb({
       selectQueue: [[assetRow], [{ id: "p-1" }]],
       insertReturn: [linkRow],
-      updateReturn: [{ avatarKey: "portrait.png", avatarAssetId: "asset-1" }],
+      updateReturn: [{ avatarAssetId: "asset-1" }],
     });
     const created = await createMediaLinkInTx(
       { db: createMock.db, projectId: "proj-1" },
@@ -722,12 +751,13 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
       avatarAssetId: "asset-1",
     });
     expect(createMock.setPayloads[0]).not.toHaveProperty("version");
+    expect(createMock.setPayloads[0]).not.toHaveProperty("avatarKey");
 
     const deleteOkMock = createMockDb({
       deleteReturn: [
         { id: "link-1", targetType: "person", targetId: "p-1", role: "avatar" },
       ],
-      updateReturn: [{ avatarKey: null, avatarAssetId: null }],
+      updateReturn: [{ avatarAssetId: null }],
     });
     const deleted = await deleteMediaLinkInTx(
       { db: deleteOkMock.db, projectId: "proj-1" },
@@ -735,6 +765,7 @@ describe("createMediaLinkInTx & deleteMediaLinkInTx target check & avatar decoup
     );
     expect(deleted.avatar).toEqual({ avatarKey: null, avatarAssetId: null });
     expect(deleteOkMock.setPayloads[0]).not.toHaveProperty("version");
+    expect(deleteOkMock.setPayloads[0]).not.toHaveProperty("avatarKey");
 
     const deleteMissingPersonMock = createMockDb({
       deleteReturn: [

@@ -28,6 +28,9 @@ jobs:
       - name: OpenAPI contract drift
         run: pnpm contract:check
 
+      - name: OpenAPI derived clients drift
+        run: pnpm clients:check
+
       - name: Docker availability
         run: |
           docker version
@@ -66,8 +69,14 @@ jobs:
       - name: MiniProgram icon asset drift
         run: pnpm icons:check
 
+      - name: OpenAPI derived clients drift
+        run: pnpm clients:check
+
       - name: Lint and typecheck web
         run: pnpm run lint:web
+
+      - name: Typecheck MiniProgram JS
+        run: pnpm run lint:miniprogram
 
       - name: Build web
         run: pnpm run build:web

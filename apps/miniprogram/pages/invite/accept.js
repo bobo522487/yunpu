@@ -96,7 +96,9 @@ Page({
     });
     applyPageTheme(this);
 
-    const token = decodeURIComponent(String((options && options.token) || "")).trim();
+    const token = decodeURIComponent(
+      String((options && options.token) || ""),
+    ).trim();
     if (!token) {
       this.setData({
         loading: false,
@@ -131,7 +133,12 @@ Page({
       query: { token },
       token: bearerToken || "",
     });
-    if (res.statusCode >= 200 && res.statusCode < 300 && res.data && res.data.ok) {
+    if (
+      res.statusCode >= 200 &&
+      res.statusCode < 300 &&
+      res.data &&
+      res.data.ok
+    ) {
       return res.data.data;
     }
     const msg =
@@ -148,7 +155,8 @@ Page({
         user: null,
       }));
       const stored = getStoredSession();
-      const bearer = session && session.authenticated && stored ? stored.token : "";
+      const bearer =
+        session && session.authenticated && stored ? stored.token : "";
 
       const preview = await this.fetchInvitePreview(token, bearer);
       if (preview.alreadyMember) {
@@ -244,7 +252,8 @@ Page({
       const cooldown = (res && res.cooldownSeconds) || 60;
       this._getCooldown("login").start(cooldown);
       wx.showToast({
-        title: res && res.devCode ? `测试验证码: ${res.devCode}` : "验证码已发送",
+        title:
+          res && res.devCode ? `测试验证码: ${res.devCode}` : "验证码已发送",
         icon: "none",
       });
     } catch (err) {
@@ -270,7 +279,9 @@ Page({
       await loginWithSms(phone, code);
       await this.bootstrap(this.data.token);
     } catch (err) {
-      this.setData({ loginError: (err && err.message) || "登录失败，请检查验证码" });
+      this.setData({
+        loginError: (err && err.message) || "登录失败，请检查验证码",
+      });
     } finally {
       this.setData({ loginSubmitting: false });
     }
@@ -293,7 +304,10 @@ Page({
   },
 
   onBirthDateChange(e) {
-    this.setData({ "profile.birthDate": e.detail.value || "", profileError: "" });
+    this.setData({
+      "profile.birthDate": e.detail.value || "",
+      profileError: "",
+    });
   },
 
   onEducationChange(e) {
@@ -321,22 +335,26 @@ Page({
 
     this.setData({ submittingProfile: true, profileError: "" });
     try {
-      const result = await authedMutate("POST", "/api/v1/invites/submit-profile", {
-        token: this.data.token,
-        profile: {
-          displayName,
-          sex: p.sex || "unknown",
-          birthDate,
-          birthPlace: String(p.birthPlace || "").trim() || null,
-          alias: String(p.alias || "").trim() || null,
-          education: String(p.education || "").trim() || null,
-          occupation: String(p.occupation || "").trim() || null,
-          phone: String(p.phone || "").trim() || null,
-          email: String(p.email || "").trim() || null,
-          currentResidence: String(p.currentResidence || "").trim() || null,
-          biography: String(p.biography || "").trim() || null,
+      const result = await authedMutate(
+        "POST",
+        "/api/v1/invites/submit-profile",
+        {
+          token: this.data.token,
+          profile: {
+            displayName,
+            sex: p.sex || "unknown",
+            birthDate,
+            birthPlace: String(p.birthPlace || "").trim() || null,
+            alias: String(p.alias || "").trim() || null,
+            education: String(p.education || "").trim() || null,
+            occupation: String(p.occupation || "").trim() || null,
+            phone: String(p.phone || "").trim() || null,
+            email: String(p.email || "").trim() || null,
+            currentResidence: String(p.currentResidence || "").trim() || null,
+            biography: String(p.biography || "").trim() || null,
+          },
         },
-      });
+      );
 
       if (result && result.status === "already_member") {
         this.setData({ step: "already_member" });

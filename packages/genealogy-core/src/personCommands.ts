@@ -324,7 +324,10 @@ function isValidGenealogyYear(year: number): boolean {
   );
 }
 
-function normalizeSex(raw: unknown, fallback: CoreSex = "unknown"): CoreSex {
+export function normalizeSex(
+  raw: unknown,
+  fallback: CoreSex = "unknown",
+): CoreSex {
   if (
     raw === "male" ||
     raw === "female" ||

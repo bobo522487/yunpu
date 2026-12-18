@@ -2,7 +2,9 @@ import { person, personRelation } from "@yunpu/db";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   applyPrimaryDisplayNames,
+  fetchPersonAvatarMap,
   fetchPrimaryNameMap,
+  mapPersonRow,
   type PersonView,
   type ProjectTx,
   personBaseColumns,
@@ -411,60 +413,57 @@ async function fetchRootContext(
 }> {
   const { db, projectId } = tx;
 
-  const [rootExistsRows, rootProjExecuted, spouseProjExecuted] =
-    await Promise.all([
-      db
-        .select({ id: person.id })
-        .from(person)
-        .where(
-          and(eq(person.projectId, projectId), eq(person.id, rootPersonId)),
-        )
-        .limit(1),
-      db.execute(sql`
-        SELECT lp.person_id,
-               lp.primary_path::text AS primary_path,
-               lp.generation::int AS generation,
-               EXISTS (
-                 SELECT 1
-                   FROM lineage_projection clp
-                  WHERE clp.project_id = ${projectId}::uuid
-                    AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
-                    AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
-               ) AS has_children
-          FROM lineage_projection lp
-         WHERE lp.project_id = ${projectId}::uuid
-           AND lp.person_id = ${rootPersonId}::uuid
-         LIMIT 1
-      `),
-      isWufu
-        ? db.execute(sql`
-            SELECT slp.person_id,
-                   slp.primary_path::text AS primary_path,
-                   slp.generation::int AS generation,
-                   EXISTS (
-                     SELECT 1
-                       FROM lineage_projection clp
-                      WHERE clp.project_id = ${projectId}::uuid
-                        AND clp.primary_path::text ~>=~ (slp.primary_path::text || '.')
-                        AND clp.primary_path::text ~<~ (slp.primary_path::text || '/')
-                   ) AS has_children
-              FROM person_relation sr
-              JOIN lineage_projection slp
-                ON slp.project_id = ${projectId}::uuid
-               AND slp.person_id = CASE
-                     WHEN sr.from_person_id = ${rootPersonId}::uuid THEN sr.to_person_id
-                     ELSE sr.from_person_id
-                   END
-             WHERE sr.project_id = ${projectId}::uuid
-               AND sr.kind IN ('spouse', 'partner')
-               AND ${rootPersonId}::uuid IN (sr.from_person_id, sr.to_person_id)
-          `)
-        : Promise.resolve({ rows: [] }),
-    ]);
+  const rootExistsRows = await db
+    .select({ id: person.id })
+    .from(person)
+    .where(and(eq(person.projectId, projectId), eq(person.id, rootPersonId)))
+    .limit(1);
 
   if (rootExistsRows.length === 0) {
     return { rootOk: false, rootProjection: null, spouseProjections: [] };
   }
+
+  const rootProjExecuted = await db.execute(sql`
+    SELECT lp.person_id,
+           lp.primary_path::text AS primary_path,
+           lp.generation::int AS generation,
+           EXISTS (
+             SELECT 1
+               FROM lineage_projection clp
+              WHERE clp.project_id = ${projectId}::uuid
+                AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
+                AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
+           ) AS has_children
+      FROM lineage_projection lp
+     WHERE lp.project_id = ${projectId}::uuid
+       AND lp.person_id = ${rootPersonId}::uuid
+     LIMIT 1
+  `);
+
+  const spouseProjExecuted = isWufu
+    ? await db.execute(sql`
+        SELECT slp.person_id,
+               slp.primary_path::text AS primary_path,
+               slp.generation::int AS generation,
+               EXISTS (
+                 SELECT 1
+                   FROM lineage_projection clp
+                  WHERE clp.project_id = ${projectId}::uuid
+                    AND clp.primary_path::text ~>=~ (slp.primary_path::text || '.')
+                    AND clp.primary_path::text ~<~ (slp.primary_path::text || '/')
+               ) AS has_children
+          FROM person_relation sr
+          JOIN lineage_projection slp
+            ON slp.project_id = ${projectId}::uuid
+           AND slp.person_id = CASE
+                 WHEN sr.from_person_id = ${rootPersonId}::uuid THEN sr.to_person_id
+                 ELSE sr.from_person_id
+               END
+         WHERE sr.project_id = ${projectId}::uuid
+           AND sr.kind IN ('spouse', 'partner')
+           AND ${rootPersonId}::uuid IN (sr.from_person_id, sr.to_person_id)
+      `)
+    : { rows: [] };
 
   type ProjRow = {
     person_id: string;
@@ -770,101 +769,95 @@ async function hydrateSubgraphPayload(
   const { db, projectId } = tx;
   const idArraySql = toUuidArraySql(selectedPersonIds);
 
-  const [
-    personRows,
-    primaryNameByPersonId,
-    relationRows,
-    parentCountRows,
-    childCountExecuted,
-    generationExecuted,
-  ] = await Promise.all([
-    db
-      .select(personBaseColumns)
-      .from(person)
-      .where(
-        and(
-          eq(person.projectId, projectId),
-          inArray(person.id, selectedPersonIds),
-        ),
-      )
-      .orderBy(asc(person.id)),
-    fetchPrimaryNameMap(tx, selectedPersonIds),
-    db
-      .select(relationColumns)
-      .from(personRelation)
-      .where(
-        and(
-          eq(personRelation.projectId, projectId),
-          inArray(personRelation.fromPersonId, selectedPersonIds),
-          inArray(personRelation.toPersonId, selectedPersonIds),
-        ),
-      )
-      .orderBy(asc(personRelation.id)),
-    db
-      .select({
-        personId: personRelation.toPersonId,
-        cnt: sql<number>`count(${personRelation.id})::int`,
-      })
-      .from(personRelation)
-      .where(
-        and(
-          eq(personRelation.projectId, projectId),
-          inArray(personRelation.toPersonId, selectedPersonIds),
-          inArray(personRelation.kind, [...PARENT_KINDS]),
-        ),
-      )
-      .groupBy(personRelation.toPersonId),
-    db.execute(sql`
-      SELECT parent_lp.person_id, count(child_lp.person_id)::int AS cnt
-        FROM lineage_projection parent_lp
-        JOIN lineage_projection child_lp
-          ON child_lp.project_id = ${projectId}::uuid
-         AND child_lp.primary_path::text ~>=~ (parent_lp.primary_path::text || '.')
-         AND child_lp.primary_path::text ~<~ (parent_lp.primary_path::text || '/')
-         AND nlevel(child_lp.primary_path) = nlevel(parent_lp.primary_path) + 1
-       WHERE parent_lp.project_id = ${projectId}::uuid
-         AND parent_lp.person_id = ANY(${idArraySql})
-       GROUP BY parent_lp.person_id
-    `),
-    db.execute(sql`
-      SELECT p.id AS person_id,
-             lin.start_generation::int AS start_generation,
-             lp.generation::int AS generation,
-             (
-               lp.primary_path IS NOT NULL
-               AND EXISTS (
-                 SELECT 1
-                   FROM lineage_projection clp
-                  WHERE clp.project_id = ${projectId}::uuid
-                    AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
-                    AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
-               )
-             ) AS has_projection_children,
-             (
-               SELECT max(slp.generation)::int
-                 FROM person_relation sr
-                 JOIN lineage_projection slp
-                   ON slp.project_id = ${projectId}::uuid
-                  AND slp.person_id = CASE
-                        WHEN sr.from_person_id = p.id THEN sr.to_person_id
-                        ELSE sr.from_person_id
-                      END
-                WHERE sr.project_id = ${projectId}::uuid
-                  AND sr.kind IN ('spouse', 'partner')
-                  AND p.id IN (sr.from_person_id, sr.to_person_id)
-                  AND slp.generation > 0
-             ) AS max_positive_spouse_generation
-        FROM person p
-        LEFT JOIN lineage lin
-          ON lin.project_id = p.project_id
-         AND lin.id = p.lineage_id
-        LEFT JOIN lineage_projection lp
-          ON lp.project_id = p.project_id
-         AND lp.person_id = p.id
-       WHERE p.project_id = ${projectId}::uuid
-         AND p.id = ANY(${idArraySql})
-    `),
-  ]);
+  const personRows = await db
+    .select(personBaseColumns)
+    .from(person)
+    .where(
+      and(
+        eq(person.projectId, projectId),
+        inArray(person.id, selectedPersonIds),
+      ),
+    )
+    .orderBy(asc(person.id));
+  const primaryNameByPersonId = await fetchPrimaryNameMap(
+    tx,
+    selectedPersonIds,
+  );
+  const relationRows = await db
+    .select(relationColumns)
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, projectId),
+        inArray(personRelation.fromPersonId, selectedPersonIds),
+        inArray(personRelation.toPersonId, selectedPersonIds),
+      ),
+    )
+    .orderBy(asc(personRelation.id));
+  const parentCountRows = await db
+    .select({
+      personId: personRelation.toPersonId,
+      cnt: sql<number>`count(${personRelation.id})::int`,
+    })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, projectId),
+        inArray(personRelation.toPersonId, selectedPersonIds),
+        inArray(personRelation.kind, [...PARENT_KINDS]),
+      ),
+    )
+    .groupBy(personRelation.toPersonId);
+  const childCountExecuted = await db.execute(sql`
+    SELECT parent_lp.person_id, count(child_lp.person_id)::int AS cnt
+      FROM lineage_projection parent_lp
+      JOIN lineage_projection child_lp
+        ON child_lp.project_id = ${projectId}::uuid
+       AND child_lp.primary_path::text ~>=~ (parent_lp.primary_path::text || '.')
+       AND child_lp.primary_path::text ~<~ (parent_lp.primary_path::text || '/')
+       AND nlevel(child_lp.primary_path) = nlevel(parent_lp.primary_path) + 1
+     WHERE parent_lp.project_id = ${projectId}::uuid
+       AND parent_lp.person_id = ANY(${idArraySql})
+     GROUP BY parent_lp.person_id
+  `);
+  const generationExecuted = await db.execute(sql`
+    SELECT p.id AS person_id,
+           lin.start_generation::int AS start_generation,
+           lp.generation::int AS generation,
+           (
+             lp.primary_path IS NOT NULL
+             AND EXISTS (
+               SELECT 1
+                 FROM lineage_projection clp
+                WHERE clp.project_id = ${projectId}::uuid
+                  AND clp.primary_path::text ~>=~ (lp.primary_path::text || '.')
+                  AND clp.primary_path::text ~<~ (lp.primary_path::text || '/')
+             )
+           ) AS has_projection_children,
+           (
+             SELECT max(slp.generation)::int
+               FROM person_relation sr
+               JOIN lineage_projection slp
+                 ON slp.project_id = ${projectId}::uuid
+                AND slp.person_id = CASE
+                      WHEN sr.from_person_id = p.id THEN sr.to_person_id
+                      ELSE sr.from_person_id
+                    END
+              WHERE sr.project_id = ${projectId}::uuid
+                AND sr.kind IN ('spouse', 'partner')
+                AND p.id IN (sr.from_person_id, sr.to_person_id)
+                AND slp.generation > 0
+           ) AS max_positive_spouse_generation
+      FROM person p
+      LEFT JOIN lineage lin
+        ON lin.project_id = p.project_id
+       AND lin.id = p.lineage_id
+      LEFT JOIN lineage_projection lp
+        ON lp.project_id = p.project_id
+       AND lp.person_id = p.id
+     WHERE p.project_id = ${projectId}::uuid
+       AND p.id = ANY(${idArraySql})
+  `);
 
   const parentCounts: Record<string, number> = {};
   for (const row of parentCountRows) {
@@ -899,8 +892,17 @@ async function hydrateSubgraphPayload(
     })),
   );
 
+  const avatarKeyByAssetId = await fetchPersonAvatarMap(
+    tx,
+    personRows.map((row) => row.avatarAssetId),
+  );
+
   return {
-    persons: applyPrimaryDisplayNames(personRows, primaryNameByPersonId),
+    persons: applyPrimaryDisplayNames(
+      personRows.map(mapPersonRow),
+      primaryNameByPersonId,
+      avatarKeyByAssetId,
+    ),
     relations: relationRows,
     parentCounts,
     childCounts,
@@ -936,27 +938,25 @@ export async function executeSubgraphQuery(
   const descendantRoot =
     isWufu && wufuAnchor ? wufuAnchor : rootCtx.rootProjection;
 
-  const [
-    ancestorRes,
-    descendantRes,
-    directDescendantIds,
-    disconnectedPersonIds,
-  ] = await Promise.all([
-    fetchAncestors(tx, {
-      rootPersonId: effectiveRootPersonId,
-      isWufu,
-      upDepth,
-      wufuTrunk,
-      wufuAnchor,
-    }),
-    fetchDescendants(tx, descendantRoot, effectiveDownDepth),
-    isWufu
-      ? fetchDirectDescendantIds(tx, wufuTrunk, effectiveDownDepth)
-      : Promise.resolve(new Set<string>()),
+  const ancestorRes = await fetchAncestors(tx, {
+    rootPersonId: effectiveRootPersonId,
+    isWufu,
+    upDepth,
+    wufuTrunk,
+    wufuAnchor,
+  });
+  const descendantRes = await fetchDescendants(
+    tx,
+    descendantRoot,
+    effectiveDownDepth,
+  );
+  const directDescendantIds = isWufu
+    ? await fetchDirectDescendantIds(tx, wufuTrunk, effectiveDownDepth)
+    : new Set<string>();
+  const disconnectedPersonIds =
     !isWufu && lineageId
-      ? fetchDisconnectedPersonIds(tx, lineageId, wufuTrunk)
-      : Promise.resolve([]),
-  ]);
+      ? await fetchDisconnectedPersonIds(tx, lineageId, wufuTrunk)
+      : [];
 
   const coreIds = Array.from(
     new Set([

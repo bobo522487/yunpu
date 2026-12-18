@@ -83,10 +83,8 @@ export async function listArticleDirectoryForProject(
   query?: ListArticlesQuery,
 ): Promise<{ folders: FolderRecord[]; articles: ArticleRecord[] }> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [folders, articles] = await Promise.all([
-      listFoldersInTx(db, projectId, "article"),
-      listArticles(db, projectId, query),
-    ]);
+    const folders = await listFoldersInTx(db, projectId, "article");
+    const articles = await listArticles(db, projectId, query);
     return { folders, articles };
   });
 }

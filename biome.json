@@ -1,7 +1,15 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.2.6/schema.json",
   "files": {
-    "includes": ["apps/api/src/**", "packages/**/src/**", "tests/**"]
+    "includes": [
+      "apps/api/src/**",
+      "packages/**/src/**",
+      "tests/**",
+      "apps/miniprogram/**/*.js",
+      "!apps/miniprogram/lib/generated",
+      "!apps/miniprogram/components/yp-icon/icons.generated.js",
+      "!apps/miniprogram/lib/theme-presets.generated.js"
+    ]
   },
   "linter": {
     "enabled": true,

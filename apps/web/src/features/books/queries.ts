@@ -38,6 +38,7 @@ import {
 } from './domain/bookPersistence';
 import type {
   BookEdition,
+  BookEditionSummary,
   BookLayoutConfig,
   BookMetaInput,
   BookQrCodeResponse,
@@ -55,8 +56,16 @@ export const booksKeys = {
   all: ['books'] as const,
   list: (projectId: string) => ['books', 'list', projectId] as const,
   directory: (projectId: string) => ['books', 'directory', projectId] as const,
-  editions: (projectId: string, bookId: string) =>
-    ['books', 'editions', projectId, bookId] as const,
+  editions: (
+    projectId: string,
+    bookId: string,
+    options?: { publishedOnly?: boolean },
+  ) =>
+    options?.publishedOnly
+      ? (['books', 'editions', projectId, bookId, 'publishedOnly'] as const)
+      : (['books', 'editions', projectId, bookId] as const),
+  edition: (projectId: string, bookId: string, editionId: string) =>
+    ['books', 'edition', projectId, bookId, editionId] as const,
   qrcode: (projectId: string, bookId: string) =>
     ['books', 'qrcode', projectId, bookId] as const,
 };
@@ -139,17 +148,43 @@ export function useBooksDirectoryQuery(projectId: string) {
   });
 }
 
-export function useBookEditionsQuery(projectId: string, bookId: string) {
-  return useQuery<BookEdition[]>({
-    queryKey: booksKeys.editions(projectId, bookId),
+export function useBookEditionsQuery(
+  projectId: string,
+  bookId: string,
+  options?: { publishedOnly?: boolean },
+) {
+  return useQuery<BookEditionSummary[]>({
+    queryKey: booksKeys.editions(projectId, bookId, options),
     queryFn: async () => {
       const data = await getBookPersistence().transport.fetchBookEditions(
         projectId,
         bookId,
+        options,
       );
       return data.editions;
     },
     enabled: Boolean(projectId && bookId),
+  });
+}
+
+export function useBookEditionQuery(
+  projectId: string,
+  bookId: string,
+  editionId: string,
+  options?: { enabled?: boolean },
+) {
+  return useQuery<BookEdition>({
+    queryKey: booksKeys.edition(projectId, bookId, editionId),
+    queryFn: async () => {
+      const data = await getBookPersistence().transport.fetchBookEdition(
+        projectId,
+        bookId,
+        editionId,
+      );
+      return data.edition;
+    },
+    enabled:
+      (options?.enabled ?? true) && Boolean(projectId && bookId && editionId),
   });
 }
 
@@ -597,8 +632,13 @@ export function useBookActions(projectId: string) {
           }),
         liveEditionSnapshot: ctx.liveEditionSnapshot,
         publishToMobile: options?.publishToMobile,
-        onEditionCreated: () =>
-          invalidateBookEditions(queryClient, projectId, bookId),
+        onEditionCreated: (edition) => {
+          queryClient.setQueryData<BookEdition>(
+            booksKeys.edition(projectId, bookId, edition.id),
+            edition,
+          );
+          return invalidateBookEditions(queryClient, projectId, bookId);
+        },
         onEditionLimitReached: () =>
           invalidateBookEditions(queryClient, projectId, bookId),
       }),
@@ -613,7 +653,30 @@ export function useBookActions(projectId: string) {
         bookId,
         editionId,
       );
+      queryClient.removeQueries({
+        queryKey: booksKeys.edition(projectId, bookId, editionId),
+      });
       await invalidateBookEditions(queryClient, projectId, bookId);
+    },
+    [projectId, queryClient],
+  );
+
+  const loadEditionDetail = useCallback(
+    (bookId: string, editionId: string): Promise<BookEdition> => {
+      if (!projectId || !bookId || !editionId) {
+        return Promise.reject(new Error('缺少谱书版本参数'));
+      }
+      return queryClient.fetchQuery({
+        queryKey: booksKeys.edition(projectId, bookId, editionId),
+        queryFn: async () => {
+          const data = await getBookPersistence().transport.fetchBookEdition(
+            projectId,
+            bookId,
+            editionId,
+          );
+          return data.edition;
+        },
+      });
     },
     [projectId, queryClient],
   );
@@ -621,11 +684,16 @@ export function useBookActions(projectId: string) {
   const finalizeEditionPrint = useCallback(
     async (bookId: string, editionId: string) => {
       if (!projectId) return;
-      await getBookPersistence().transport.updateBookEdition(
-        projectId,
-        bookId,
-        editionId,
-        { printStatus: 'finalized' },
+      const { edition } =
+        await getBookPersistence().transport.updateBookEdition(
+          projectId,
+          bookId,
+          editionId,
+          { printStatus: 'finalized' },
+        );
+      queryClient.setQueryData<BookEdition>(
+        booksKeys.edition(projectId, bookId, editionId),
+        (prev) => (prev ? { ...prev, ...edition } : prev),
       );
       await invalidateBookEditions(queryClient, projectId, bookId);
     },
@@ -637,7 +705,7 @@ export function useBookActions(projectId: string) {
       bookId: string,
       editionId: string,
       publishToMobile: boolean,
-    ): Promise<BookEdition | null> => {
+    ): Promise<BookEditionSummary | null> => {
       if (!projectId) return null;
       const { edition } =
         await getBookPersistence().transport.updateBookEdition(
@@ -646,6 +714,10 @@ export function useBookActions(projectId: string) {
           editionId,
           { publishToMobile },
         );
+      queryClient.setQueryData<BookEdition>(
+        booksKeys.edition(projectId, bookId, editionId),
+        (prev) => (prev ? { ...prev, ...edition } : prev),
+      );
       await invalidateBookEditions(queryClient, projectId, bookId);
       return edition;
     },
@@ -664,5 +736,6 @@ export function useBookActions(projectId: string) {
     setEditionPublished,
     deleteEdition,
     finalizeEditionPrint,
+    loadEditionDetail,
   };
 }

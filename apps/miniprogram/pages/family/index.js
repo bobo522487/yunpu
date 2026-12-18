@@ -5,11 +5,10 @@ const {
   setActiveLineageId,
   authedGet,
 } = require("../../lib/session");
-const { formatGenerationLabel } = require("../../lib/generated/genealogy-core/index.js");
 const {
-  applyPageTheme,
-  subscribeThemeChange,
-} = require("../../lib/theme");
+  formatGenerationLabel,
+} = require("../../lib/generated/genealogy-core/index.js");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 const { reportAppError } = require("../../lib/diagnostics");
 
@@ -125,6 +124,7 @@ Page({
       }
       const dirPayload = dirResult.value;
       let optionalFailed = false;
+      /** @type {any} */
       let bindingPayload = { boundPerson: null };
       if (bindingResult.status === "fulfilled") {
         bindingPayload = bindingResult.value;
@@ -132,6 +132,7 @@ Page({
         optionalFailed = true;
         reportAppError("family_binding", bindingResult.reason);
       }
+      /** @type {any} */
       let booksPayload = { items: [] };
       if (booksResult.status === "fulfilled") {
         booksPayload = booksResult.value;
@@ -141,12 +142,18 @@ Page({
       }
 
       const rawLineages = (dirPayload && dirPayload.lineages) || [];
-      const boundPerson = (bindingPayload && bindingPayload.boundPerson) || null;
-      const books = (booksPayload && (booksPayload.items || booksPayload.books)) || [];
+      const boundPerson =
+        (bindingPayload && bindingPayload.boundPerson) || null;
+      const books =
+        (booksPayload && (booksPayload.items || booksPayload.books)) || [];
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
       if (!rawLineages.some((l) => l.id === activeLineageId)) {
-        if (boundPerson && boundPerson.lineageId && rawLineages.some((l) => l.id === boundPerson.lineageId)) {
+        if (
+          boundPerson &&
+          boundPerson.lineageId &&
+          rawLineages.some((l) => l.id === boundPerson.lineageId)
+        ) {
           activeLineageId = boundPerson.lineageId;
         } else if (rawLineages.length > 0) {
           activeLineageId = rawLineages[0].id;

@@ -1,19 +1,18 @@
 import type {
   AcceptInvitePayload,
-  ApproveJoinRequestInput,
-  InvitePreviewPayload,
-  InviteSelfVerifyConfirmInput,
-  InviteSelfVerifyConfirmPayload,
-  InviteSelfVerifySendSmsInput,
-  InviteSelfVerifySmsSendPayload,
-  SubmitInviteProfileInput,
   AccountRecord,
+  ApproveJoinRequestInput,
   CreateInviteResult,
   CreateProjectInput,
   CreateProjectInviteInput,
   InviteDelivery,
   InviteKind,
+  InvitePreviewPayload,
   InviteRecord,
+  InviteSelfVerifyConfirmInput,
+  InviteSelfVerifyConfirmPayload,
+  InviteSelfVerifySendSmsInput,
+  InviteSelfVerifySmsSendPayload,
   InviteStatus,
   JoinRequestRecord,
   MemberRole,
@@ -24,10 +23,11 @@ import type {
   ProjectRecord,
   ProjectStatus,
   ResendInviteResult,
+  SubmitInviteProfileInput,
   UpdateProjectInput,
   VisibleProjectsPayload,
 } from '@yunpu/shared';
-import { apiRequest } from '../../lib/api';
+import { contractRequest } from '../../lib/contract-client';
 
 export type {
   AcceptInvitePayload,
@@ -54,49 +54,41 @@ export type {
 
 // ---- Projects (ADR-0078: 纯家族顶层接口，零组织层) ----
 
-export function fetchVisibleProjects() {
-  return apiRequest<VisibleProjectsPayload>('/api/v1/projects');
+export function fetchVisibleProjects(): Promise<VisibleProjectsPayload> {
+  return contractRequest('GET', '/api/v1/projects');
 }
 
 export function fetchProject(projectId: string) {
-  return apiRequest<{ project: ProjectRecord }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}`,
-  ).then((data) => data.project);
+  return contractRequest('GET', '/api/v1/projects/{projectId}', {
+    params: { projectId },
+  }).then((data) => data.project);
 }
 
 export function createProject(input: CreateProjectInput) {
-  return apiRequest<{ project: ProjectRecord }>('/api/v1/projects', {
-    method: 'POST',
+  return contractRequest('POST', '/api/v1/projects', {
     body: input,
   }).then((data) => data.project);
 }
 
 export function updateProject(projectId: string, input: UpdateProjectInput) {
-  return apiRequest<{ project: ProjectRecord }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}`,
-    {
-      method: 'PATCH',
-      body: input,
-    },
-  ).then((data) => data.project);
+  return contractRequest('PATCH', '/api/v1/projects/{projectId}', {
+    params: { projectId },
+    body: input,
+  }).then((data) => data.project);
 }
 
 export function deleteProject(projectId: string) {
-  return apiRequest<{ deleted: true }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}`,
-    {
-      method: 'DELETE',
-    },
-  );
+  return contractRequest('DELETE', '/api/v1/projects/{projectId}', {
+    params: { projectId },
+  });
 }
 
 // ---- Project Members & Invites ----
 
 export function fetchProjectMembers(projectId: string) {
-  return apiRequest<{
-    items: ProjectMemberRecord[];
-    myRole: MemberRole;
-  }>(`/api/v1/projects/${encodeURIComponent(projectId)}/members`);
+  return contractRequest('GET', '/api/v1/projects/{projectId}/members', {
+    params: { projectId },
+  });
 }
 
 export function updateProjectMemberRole(
@@ -104,20 +96,22 @@ export function updateProjectMemberRole(
   userId: string,
   role: MemberRole,
 ) {
-  return apiRequest<{ member: ProjectMemberRecord }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+  return contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/members/{userId}',
     {
-      method: 'PATCH',
+      params: { projectId, userId },
       body: { role },
     },
   ).then((data) => data.member);
 }
 
 export function removeProjectMember(projectId: string, userId: string) {
-  return apiRequest<{ removed: true }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`,
+  return contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/members/{userId}',
     {
-      method: 'DELETE',
+      params: { projectId, userId },
     },
   );
 }
@@ -125,47 +119,50 @@ export function removeProjectMember(projectId: string, userId: string) {
 export function fetchProjectInvites(
   projectId: string,
   options?: { limit?: number },
-) {
-  const qs = options?.limit ? `?limit=${options.limit}` : '';
-  return apiRequest<Page<InviteRecord>>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/invites${qs}`,
-  );
+): Promise<Page<InviteRecord>> {
+  return contractRequest('GET', '/api/v1/projects/{projectId}/invites', {
+    params: { projectId },
+    ...(options?.limit !== undefined ? { query: { limit: options.limit } } : {}),
+  });
 }
 
 export function createProjectInvite(
   projectId: string,
   input: CreateProjectInviteInput,
 ) {
-  return apiRequest<CreateInviteResult>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/invites`,
-    {
-      method: 'POST',
-      body: input,
-    },
-  );
+  return contractRequest('POST', '/api/v1/projects/{projectId}/invites', {
+    params: { projectId },
+    body: input,
+  });
 }
 
 export function resendProjectInvite(projectId: string, inviteId: string) {
-  return apiRequest<ResendInviteResult>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}/resend`,
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/invites/{inviteId}/resend',
     {
-      method: 'POST',
+      params: { projectId, inviteId },
     },
   );
 }
 
 export function revokeProjectInvite(projectId: string, inviteId: string) {
-  return apiRequest<{ revoked: true }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/invites/${encodeURIComponent(inviteId)}`,
+  return contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/invites/{inviteId}',
     {
-      method: 'DELETE',
+      params: { projectId, inviteId },
     },
   );
 }
 
 export function fetchProjectJoinRequests(projectId: string) {
-  return apiRequest<{ items: JoinRequestRecord[] }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests`,
+  return contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/join-requests',
+    {
+      params: { projectId },
+    },
   );
 }
 
@@ -174,79 +171,72 @@ export function approveProjectJoinRequest(
   requestId: string,
   body?: ApproveJoinRequestInput,
 ) {
-  return apiRequest<{
-    approved: true;
-    boundPersonId?: string | null;
-    createdPersonId?: string | null;
-  }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests/${encodeURIComponent(requestId)}/approve`,
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/join-requests/{requestId}/approve',
     {
-      method: 'POST',
-      ...(body ? { body } : {}),
+      params: { projectId, requestId },
+      body: body ?? {},
     },
   );
 }
 
 export function rejectProjectJoinRequest(projectId: string, requestId: string) {
-  return apiRequest<{ rejected: true }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/join-requests/${encodeURIComponent(requestId)}/reject`,
+  return contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/join-requests/{requestId}/reject',
     {
-      method: 'POST',
+      params: { projectId, requestId },
     },
   );
 }
 
-export function acceptInvite(token: string) {
-  return apiRequest<AcceptInvitePayload>('/api/v1/invites/accept', {
-    method: 'POST',
+export function acceptInvite(token: string): Promise<AcceptInvitePayload> {
+  return contractRequest('POST', '/api/v1/invites/accept', {
     body: { token },
   });
 }
 
-export function previewInvite(token: string) {
-  return apiRequest<InvitePreviewPayload>(
-    `/api/v1/invites/preview?token=${encodeURIComponent(token)}`,
-  );
+export function previewInvite(token: string): Promise<InvitePreviewPayload> {
+  return contractRequest('GET', '/api/v1/invites/preview', {
+    query: { token },
+  });
 }
 
-export function submitInviteProfile(input: SubmitInviteProfileInput) {
-  return apiRequest<AcceptInvitePayload>('/api/v1/invites/submit-profile', {
-    method: 'POST',
+export function submitInviteProfile(
+  input: SubmitInviteProfileInput,
+): Promise<AcceptInvitePayload> {
+  return contractRequest('POST', '/api/v1/invites/submit-profile', {
     body: input,
   });
 }
 
-export function sendInviteSelfVerifySms(input: InviteSelfVerifySendSmsInput) {
-  return apiRequest<InviteSelfVerifySmsSendPayload>(
-    '/api/v1/invites/self-verify/sms/send',
-    {
-      method: 'POST',
-      body: input,
-    },
-  );
+export function sendInviteSelfVerifySms(
+  input: InviteSelfVerifySendSmsInput,
+): Promise<InviteSelfVerifySmsSendPayload> {
+  return contractRequest('POST', '/api/v1/invites/self-verify/sms/send', {
+    body: input,
+  });
 }
 
-export function confirmInviteSelfVerify(input: InviteSelfVerifyConfirmInput) {
-  return apiRequest<InviteSelfVerifyConfirmPayload>(
-    '/api/v1/invites/self-verify/sms/verify',
-    {
-      method: 'POST',
-      body: input,
-    },
-  );
+export function confirmInviteSelfVerify(
+  input: InviteSelfVerifyConfirmInput,
+): Promise<InviteSelfVerifyConfirmPayload> {
+  return contractRequest('POST', '/api/v1/invites/self-verify/sms/verify', {
+    body: input,
+  });
 }
 
 export function fetchMyPendingInvites() {
-  return apiRequest<{ items: MyPendingInvite[] }>('/api/v1/invites/mine');
+  return contractRequest('GET', '/api/v1/invites/mine');
 }
 
-export function acceptMyInviteById(inviteId: string) {
-  return apiRequest<AcceptInvitePayload>(
-    `/api/v1/invites/${encodeURIComponent(inviteId)}/accept`,
-    {
-      method: 'POST',
-    },
-  );
+export function acceptMyInviteById(
+  inviteId: string,
+): Promise<AcceptInvitePayload> {
+  return contractRequest('POST', '/api/v1/invites/{inviteId}/accept', {
+    params: { inviteId },
+  });
 }
 
 export type CreateProjectPayload = CreateProjectInput;
@@ -260,11 +250,10 @@ export const updateProjectMemberRoleRequest = updateProjectMemberRole;
 // ---- 个人账号 ----
 
 export const fetchAccount = () =>
-  apiRequest<AccountRecord>('/api/v1/account');
+  contractRequest('GET', '/api/v1/account');
 
 export const updateAccountRequest = (name: string) =>
-  apiRequest<AccountRecord>('/api/v1/account', {
-    method: 'PATCH',
+  contractRequest('PATCH', '/api/v1/account', {
     body: { name },
   });
 
@@ -272,32 +261,26 @@ export const changePasswordRequest = (
   currentPassword: string | undefined,
   newPassword: string,
 ) =>
-  apiRequest<{ changed: true }>('/api/v1/account/password', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/account/password', {
     body: currentPassword
       ? { currentPassword, newPassword }
       : { newPassword },
   });
 
 export const bindAccountPhoneRequest = (phone: string, code: string) =>
-  apiRequest<AccountRecord>('/api/v1/account/phone', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/account/phone', {
     body: { phone, code },
   });
 
 export const updateAccountEmailRequest = (email: string) =>
-  apiRequest<AccountRecord>('/api/v1/account/email', {
-    method: 'PATCH',
+  contractRequest('PATCH', '/api/v1/account/email', {
     body: { email },
   });
 
 export const bindAccountWechatRequest = (ticket: string) =>
-  apiRequest<AccountRecord>('/api/v1/account/wechat/bind', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/account/wechat/bind', {
     body: { ticket },
   });
 
 export const unbindAccountWechatRequest = () =>
-  apiRequest<AccountRecord>('/api/v1/account/wechat', {
-    method: 'DELETE',
-  });
+  contractRequest('DELETE', '/api/v1/account/wechat');

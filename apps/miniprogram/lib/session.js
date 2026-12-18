@@ -132,7 +132,8 @@ function createMiniProgramSession(deps) {
     typeof options.getWx === "function"
       ? options.getWx
       : () => options.wxApi || (typeof wx !== "undefined" ? wx : null);
-  const now = typeof options.now === "function" ? options.now : () => Date.now();
+  const now =
+    typeof options.now === "function" ? options.now : () => Date.now();
   const client =
     options.client ||
     createYunpuClient({
@@ -142,6 +143,7 @@ function createMiniProgramSession(deps) {
       generateRequestId: options.generateRequestId,
     });
 
+  /** @type {Promise<any> | null} */
   let inFlightEnsure = null;
   let sessionEpoch = 0;
 
@@ -365,8 +367,7 @@ function createMiniProgramSession(deps) {
         return guestSession(null);
       }
 
-      const body =
-        res.data && typeof res.data === "object" ? res.data : {};
+      const body = res.data && typeof res.data === "object" ? res.data : {};
       const missingToken =
         res.statusCode === 200 && payload && payload.bound === true;
       const authError = recordAuthDiagnostic("mp_session", {
@@ -507,6 +508,9 @@ function createMiniProgramSession(deps) {
    *   因此 authedMutate 单次 401 重试无重复写入风险；网络异常与 5xx 绝不重试）。
    * - 并发请求先后收到 401 时，先检查存储中是否已有其他请求刷新出的新令牌，
    *   若已有新令牌则直接复用，避免误清有效会话或重复触发 wx.login()。
+   */
+  /**
+   * @param {{ method: string; path: string; query?: Record<string, any>; body?: unknown; fallbackMessage?: string }} req
    */
   async function executeAuthedRequest({
     method,

@@ -25,6 +25,7 @@ import {
   resetBookSave,
   retryBookSave,
   useBookActions,
+  useBookEditionQuery,
   useBookEditionsQuery,
   useBookQrCodeQuery,
   useBookSaveState,
@@ -94,9 +95,21 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   }, [books, selectedBookId]);
 
   const activeBookId = activeBook?.id ?? '';
-  const { data: bookEditions = [] } = useBookEditionsQuery(
+  const { data: bookEditions = [], isLoading: editionsLoading } =
+    useBookEditionsQuery(activeProjectId, activeBookId, {
+      publishedOnly: !canWrite,
+    });
+  const latestPublishedEditionId = !canWrite
+    ? (bookEditions[0]?.id ?? '')
+    : '';
+  const {
+    data: publishedEditionDetail,
+    isLoading: publishedEditionLoading,
+  } = useBookEditionQuery(
     activeProjectId,
     activeBookId,
+    latestPublishedEditionId,
+    { enabled: !canWrite && Boolean(latestPublishedEditionId) },
   );
   const { data: bookQrCode } = useBookQrCodeQuery(
     activeProjectId,
@@ -316,8 +329,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const totalPages = liveEdition.pages?.length ?? 0;
 
   if (!canWrite) {
-    const publishedEdition = bookEditions[0];
-    if (!publishedEdition) {
+    if (
+      editionsLoading ||
+      (Boolean(latestPublishedEditionId) && publishedEditionLoading)
+    ) {
+      return (
+        <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
+          正在加载谱书内容…
+        </div>
+      );
+    }
+    if (!publishedEditionDetail) {
       return (
         <div className="flex-1 flex items-center justify-center p-6 bg-background">
           <div className="max-w-md text-center space-y-2">
@@ -333,9 +355,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
     return (
       <BookViewerReader
-        key={publishedEdition.id}
+        key={publishedEditionDetail.id}
         book={activeBook}
-        edition={publishedEdition}
+        edition={publishedEditionDetail}
         resolvedHall={resolvedHall}
       />
     );

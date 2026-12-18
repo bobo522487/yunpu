@@ -251,9 +251,23 @@ export type InviteSelfVerifyConfirmPayload = z.infer<
   typeof InviteSelfVerifyConfirmPayloadSchema
 >;
 
+export const AuthInviteOutcomeSchema = z.object({
+  accepted: z.boolean(),
+  reason: z
+    .enum([
+      "email_mismatch",
+      "expired",
+      "revoked",
+      "already_used",
+      "pending_approval",
+    ])
+    .optional(),
+});
+export type AuthInviteOutcome = z.infer<typeof AuthInviteOutcomeSchema>;
+
 export const AuthDataSchema = z.object({
   user: AccountSchema,
-  invite: z.unknown().optional(),
+  invite: AuthInviteOutcomeSchema.optional(),
 });
 export type AuthDataPayload = z.infer<typeof AuthDataSchema>;
 
@@ -436,7 +450,7 @@ export const BookSchema = z.object({
 });
 export type BookDto = z.infer<typeof BookSchema>;
 
-export const BookEditionSchema = z.object({
+const bookEditionSummaryShape = {
   id,
   projectId: id,
   bookId: id,
@@ -449,8 +463,15 @@ export const BookEditionSchema = z.object({
   printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
   publishedAt: timestamp.nullable(),
   layoutSnapshot: BookLayoutConfigSchema,
-  pages: z.array(CompiledPageSchema),
   createdAt: timestamp,
+};
+
+export const BookEditionSummarySchema = z.object(bookEditionSummaryShape);
+export type BookEditionSummaryDto = z.infer<typeof BookEditionSummarySchema>;
+
+export const BookEditionSchema = z.object({
+  ...bookEditionSummaryShape,
+  pages: z.array(CompiledPageSchema),
 });
 export type BookEditionDto = z.infer<typeof BookEditionSchema>;
 

@@ -24,6 +24,7 @@ function serializeError(error) {
 }
 
 function reportAppError(kind, error, context, wxApi) {
+  /** @type {Record<string, any>} */
   const entry = {
     kind: String(kind || "error"),
     at: new Date().toISOString(),
@@ -38,10 +39,7 @@ function reportAppError(kind, error, context, wxApi) {
       const raw = api.getStorageSync(STORAGE_ERROR_LOG_KEY);
       const list = Array.isArray(raw) ? raw : [];
       list.push(entry);
-      api.setStorageSync(
-        STORAGE_ERROR_LOG_KEY,
-        list.slice(-MAX_ERROR_ENTRIES),
-      );
+      api.setStorageSync(STORAGE_ERROR_LOG_KEY, list.slice(-MAX_ERROR_ENTRIES));
     }
   } catch (_) {
     // 本地诊断写入失败不影响主流程
@@ -52,7 +50,10 @@ function reportAppError(kind, error, context, wxApi) {
 function getRecentErrors(wxApi) {
   const api = pickWx(wxApi);
   try {
-    const raw = api && api.getStorageSync ? api.getStorageSync(STORAGE_ERROR_LOG_KEY) : null;
+    const raw =
+      api && api.getStorageSync
+        ? api.getStorageSync(STORAGE_ERROR_LOG_KEY)
+        : null;
     return Array.isArray(raw) ? raw : [];
   } catch (_) {
     return [];

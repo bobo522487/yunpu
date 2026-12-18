@@ -12,6 +12,7 @@
  * 无变更的空操作返回 `{ ok: true, payload: null }`。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.normalizeSex = normalizeSex;
 exports.parseOptionalYear = parseOptionalYear;
 exports.extractYearFromDateText = extractYearFromDateText;
 exports.buildStructuredDateFromText = buildStructuredDateFromText;

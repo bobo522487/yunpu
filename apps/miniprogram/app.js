@@ -3,10 +3,7 @@ const { reportAppError } = require("./lib/diagnostics");
 const { ensurePrivacyListener } = require("./lib/privacy");
 
 function setupUpdateManager() {
-  if (
-    typeof wx === "undefined" ||
-    typeof wx.getUpdateManager !== "function"
-  ) {
+  if (typeof wx === "undefined" || typeof wx.getUpdateManager !== "function") {
     return;
   }
   try {

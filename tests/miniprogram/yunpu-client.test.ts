@@ -54,6 +54,7 @@ describe("miniprogram route manifest", () => {
       ["GET", "/api/v1/projects", true],
       ["GET", `/api/v1/projects/${pid}/subgraph`, true],
       ["GET", `/api/v1/projects/${pid}/books/${bid}/editions`, true],
+      ["GET", `/api/v1/projects/${pid}/books/${bid}/editions/${bid}`, true],
       ["GET", `/api/v1/projects/${pid}/person-binding`, true],
       ["PUT", `/api/v1/projects/${pid}/person-binding`, false],
       ["DELETE", `/api/v1/projects/${pid}/person-binding`, false],

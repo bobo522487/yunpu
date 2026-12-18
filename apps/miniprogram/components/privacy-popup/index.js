@@ -45,7 +45,10 @@ Component({
     },
 
     onOpenContract() {
-      if (typeof wx !== "undefined" && typeof wx.openPrivacyContract === "function") {
+      if (
+        typeof wx !== "undefined" &&
+        typeof wx.openPrivacyContract === "function"
+      ) {
         wx.openPrivacyContract({});
       }
     },

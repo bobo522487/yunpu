@@ -29,6 +29,7 @@ function installMockBookTransport() {
       reorderBooks: mocks.reorderBooksRequest,
       deleteBook: vi.fn(),
       fetchBookEditions: vi.fn(),
+      fetchBookEdition: vi.fn(),
       createBookEdition: vi.fn(),
       updateBookEdition: vi.fn(),
       deleteBookEdition: vi.fn(),

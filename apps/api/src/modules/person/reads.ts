@@ -15,6 +15,7 @@ import { maskSensitiveValue } from "../../lib/pii-crypto";
 import { listPersonAttributes } from "./attributes";
 import {
   applyPrimaryDisplayNames,
+  fetchPersonAvatarMap,
   fetchPrimaryNameMap,
   hydratePersonsDetails,
   mapEventRow,
@@ -105,8 +106,16 @@ export async function listPersons(
     tx,
     page.items.map((item) => item.id),
   );
+  const avatarMap = await fetchPersonAvatarMap(
+    tx,
+    page.items.map((item) => item.avatarAssetId),
+  );
   return {
-    persons: applyPrimaryDisplayNames(page.items, primaryNames),
+    persons: applyPrimaryDisplayNames(
+      page.items.map(mapPersonRow),
+      primaryNames,
+      avatarMap,
+    ),
     nextCursor: page.nextCursor,
   };
 }
@@ -550,42 +559,40 @@ export async function loadLineagePersonDirectoryInTx(
   if (personRows.length === 0) return [];
 
   const personIds = personRows.map((p) => p.id);
-  const [nameRows, attrRows] = await Promise.all([
-    tx.db
-      .select({
-        personId: personName.personId,
-        kind: personName.kind,
-        value: personName.value,
-      })
-      .from(personName)
-      .where(
-        and(
-          eq(personName.projectId, tx.projectId),
-          inArray(personName.personId, personIds),
-          inArray(personName.kind, ["courtesy", "art"]),
-        ),
+  const nameRows = await tx.db
+    .select({
+      personId: personName.personId,
+      kind: personName.kind,
+      value: personName.value,
+    })
+    .from(personName)
+    .where(
+      and(
+        eq(personName.projectId, tx.projectId),
+        inArray(personName.personId, personIds),
+        inArray(personName.kind, ["courtesy", "art"]),
       ),
-    tx.db
-      .select({
-        personId: personAttribute.personId,
-        kind: personAttribute.kind,
-        valuePlain: personAttribute.valuePlain,
-      })
-      .from(personAttribute)
-      .where(
-        and(
-          eq(personAttribute.projectId, tx.projectId),
-          inArray(personAttribute.personId, personIds),
-          inArray(personAttribute.kind, [
-            "education_level",
-            "occupation",
-            "phone",
-            "address",
-          ]),
-        ),
-      )
-      .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
-  ]);
+    );
+  const attrRows = await tx.db
+    .select({
+      personId: personAttribute.personId,
+      kind: personAttribute.kind,
+      valuePlain: personAttribute.valuePlain,
+    })
+    .from(personAttribute)
+    .where(
+      and(
+        eq(personAttribute.projectId, tx.projectId),
+        inArray(personAttribute.personId, personIds),
+        inArray(personAttribute.kind, [
+          "education_level",
+          "occupation",
+          "phone",
+          "address",
+        ]),
+      ),
+    )
+    .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
 
   const courtesyMap = new Map<string, string>();
   const artMap = new Map<string, string>();

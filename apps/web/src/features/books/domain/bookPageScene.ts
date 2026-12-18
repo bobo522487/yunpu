@@ -1,0 +1,457 @@
+import {
+  normalizeCompiledPage,
+  toChineseNumeral,
+} from '@yunpu/genealogy-core';
+import { formatPageNumberLabel } from '@/lib/banxinTypography';
+import type {
+  BookLayoutConfig,
+  BookRecord,
+  CompiledLineageEntry,
+  CompiledPage,
+} from '../types';
+import {
+  resolvePageChromeSpec,
+  type PageChromeSpec,
+} from './banxinChromeModel';
+import {
+  mergeBiographyRunsWithBoldNames,
+  partitionChildrenRefsBySex,
+  type BiographyTextSpan,
+} from './bookBiographyHighlight';
+import type { BanxinSide } from './bookFlipReaderModel';
+import {
+  resolveBookLayoutOptions,
+  type ResolvedBookLayoutOptions,
+} from './bookLayoutPresets';
+import {
+  formatDiaoxianSpouseCaption,
+  formatSpouseFallbackLine,
+} from './bookSpouseFormat';
+import {
+  formatCompactPageNo,
+  normalizeBookArticleHtml,
+  shouldSuppressArticlePageTitle,
+} from './bookTypesettingEngine';
+import {
+  groupIndexRowsByStrokeAndPinyin,
+  type StrokeIndexGroup,
+} from './chineseIndexGrouper';
+
+type CompiledTreePerson = NonNullable<CompiledPage['treePersons']>[number];
+export type SpouseFallbackLine = NonNullable<
+  ReturnType<typeof formatSpouseFallbackLine>
+>;
+
+/**
+ * 谱书内页统一无像素渲染场景 IR（ADR-0122）：
+ * 消除 `CompiledPageRenderer`（DOM）与 `bookPdfGenerator`（Canvas PDF）之间重复的
+ * 页型分支、目录回退、标头去重、检索分组、吊线排向与谱系表世次分块计算。
+ */
+
+const CN_COUNT_DIGITS = [
+  '〇',
+  '一',
+  '二',
+  '三',
+  '四',
+  '五',
+  '六',
+  '七',
+  '八',
+  '九',
+  '十',
+];
+
+export function toChineseCountWord(n: number): string {
+  return n >= 0 && n <= 10 ? (CN_COUNT_DIGITS[n] ?? String(n)) : String(n);
+}
+
+export interface TocSceneEntry {
+  key: string;
+  title: string;
+  sectionLabel: string;
+  level: number;
+  pageNo: number;
+  pageNumberLabel: string;
+  showSectionPrefix: boolean;
+}
+
+export interface TocPageScene {
+  kind: 'toc';
+  heading: string;
+  isModernStyle: boolean;
+  direction: 'vertical' | 'horizontal';
+  entries: TocSceneEntry[];
+}
+
+export interface ArticlePageScene {
+  kind: 'article';
+  normalizedHtml: string;
+  suppressTitle: boolean;
+  rawTitle: string;
+  rawAuthor: string;
+  visibleTitle: string;
+  visibleAuthor: string;
+  isModernCenter: boolean;
+}
+
+export interface LineageIndexClassicRow {
+  key: string;
+  generation: number;
+  generationLabel: string;
+  name: string;
+  fatherName: string;
+  refLabel: string;
+  compactRefLabel: string;
+  pageNumberLabel: string;
+  targetPageNo: number;
+}
+
+export interface LineageIndexPageScene {
+  kind: 'lineage_index';
+  title: string;
+  isModernStrokeLayout: boolean;
+  columns: 3 | 4 | 6;
+  tableDirection: 'horizontal' | 'vertical';
+  strokeGroups: StrokeIndexGroup[];
+  classicalRows: LineageIndexClassicRow[];
+}
+
+export interface LineageTreePageScene {
+  kind: 'lineage_tree';
+  title: string;
+  direction: 'horizontal' | 'vertical';
+  generationsPerPage: number;
+  showSpouse: boolean;
+  persons: CompiledTreePerson[];
+}
+
+export interface LineageTableChildSceneItem {
+  name: string;
+  pageRef?: number;
+  compactPageNo: string;
+}
+
+export interface LineageTableMemberScene {
+  id: string;
+  key: string;
+  generation: number;
+  name: string;
+  fatherName: string;
+  fatherPageRef?: number;
+  fatherCompactPageNo: string;
+  rank: string;
+  avatarUrl?: string;
+  hasRenderedBio: boolean;
+  bioSpans: BiographyTextSpan[];
+  spouseFallback: SpouseFallbackLine | null;
+  sons: LineageTableChildSceneItem[];
+  daughters: LineageTableChildSceneItem[];
+  sonsCountLabel: string;
+  daughtersCountLabel: string;
+  bracketGenerationLabel: string;
+  fatherText: string;
+  summaryText: string;
+}
+
+export interface LineageTableGenerationGroup {
+  generation: number;
+  chineseGenerationLabel: string;
+  entries: LineageTableMemberScene[];
+}
+
+export interface LineageTablePageScene {
+  kind: 'lineage_table';
+  variant: 'modern_biography' | 'classical_grid';
+  title: string;
+  genRangeLabel: string;
+  showBiography: boolean;
+  photoDisplayMode: ResolvedBookLayoutOptions['photoDisplayMode'];
+  minGen: number;
+  classicalTierCount: number;
+  groups: LineageTableGenerationGroup[];
+  classicalEntries: LineageTableMemberScene[];
+}
+
+export type PageBodyRenderScene =
+  | TocPageScene
+  | ArticlePageScene
+  | LineageIndexPageScene
+  | LineageTreePageScene
+  | LineageTablePageScene;
+
+export interface PageRenderScene {
+  chrome: PageChromeSpec;
+  resolved: ResolvedBookLayoutOptions;
+  pageNumberStyle: BookLayoutConfig['pageNumberStyle'];
+  body: PageBodyRenderScene;
+}
+
+export function deriveFallbackTocEntries(
+  allPages: CompiledPage[],
+): NonNullable<CompiledPage['tocEntries']> {
+  const derived: NonNullable<CompiledPage['tocEntries']> = [];
+  const seen = new Set<string>();
+  for (const pg of allPages) {
+    if (
+      pg.type === 'cover' ||
+      pg.type === 'title_page' ||
+      pg.type === 'copyright' ||
+      pg.type === 'back_cover' ||
+      pg.type === 'toc'
+    ) {
+      continue;
+    }
+    const rawTitle = (pg.title || pg.eyebrowTitle || '').trim();
+    if (!rawTitle) continue;
+    const key = `${pg.sourceNodeId || rawTitle}::${pg.type}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    derived.push({
+      title: rawTitle,
+      sectionLabel: pg.eyebrowTitle || '',
+      pageNo: pg.pageNo,
+      level: 2,
+    });
+  }
+  return derived;
+}
+
+export function buildDiaoxianSpouseCaptionForNode(
+  spousesText: string | undefined,
+  showTreeSpouse: boolean,
+  maxLen: number,
+): string | undefined {
+  return showTreeSpouse
+    ? formatDiaoxianSpouseCaption(spousesText, maxLen)
+    : undefined;
+}
+
+export function buildPageRenderScene(options: {
+  page: CompiledPage;
+  book: BookRecord;
+  layout: BookLayoutConfig;
+  resolvedHall?: string;
+  banxinSide?: BanxinSide;
+  allPages?: CompiledPage[];
+}): PageRenderScene {
+  const { page, book, layout, resolvedHall, banxinSide, allPages = [] } =
+    options;
+  const resolved = resolveBookLayoutOptions(layout);
+  const chrome = resolvePageChromeSpec({
+    page,
+    book,
+    layout,
+    resolvedHall,
+    banxinSide,
+  });
+  const pageNumberStyle = layout.pageNumberStyle;
+  const vm = normalizeCompiledPage(page, Math.max(0, (page.pageNo || 1) - 1));
+  const isModernMode = chrome.isModernBook;
+
+  let body: PageBodyRenderScene;
+
+  if (vm.type === 'toc') {
+    const rawEntries =
+      vm.tocEntries.length > 0
+        ? vm.tocEntries
+        : deriveFallbackTocEntries(allPages).map((entry, idx) => ({
+            key: `fallback-toc-${idx}-${entry.pageNo}`,
+            title: entry.title,
+            sectionLabel: entry.sectionLabel ?? '',
+            level: entry.level ?? 2,
+            pageNo: entry.pageNo,
+          }));
+    const rawExplicit = page.title?.trim() ?? '';
+    const isContinuationToc = page.title === '';
+    const heading = isContinuationToc
+      ? ''
+      : rawExplicit && rawExplicit !== '谱书总目'
+        ? rawExplicit
+        : isModernMode
+          ? '目录'
+          : rawExplicit || '谱书总目';
+    body = {
+      kind: 'toc',
+      heading,
+      isModernStyle: isModernMode,
+      direction: resolved.tocStyle,
+      entries: rawEntries.map((entry) => ({
+        ...entry,
+        pageNumberLabel: formatPageNumberLabel(entry.pageNo, pageNumberStyle),
+        showSectionPrefix:
+          !isModernMode && Boolean(entry.sectionLabel) && entry.level === 1,
+      })),
+    };
+  } else if (vm.type === 'lineage_index') {
+    const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
+    const isModernStrokeLayout =
+      effectiveStyle === 'modern_double' || isModernMode;
+    const rawRows = page.indexRows ?? [];
+    body = {
+      kind: 'lineage_index',
+      title: page.title || (isModernStrokeLayout ? '索引' : '族丁检索表'),
+      isModernStrokeLayout,
+      columns: resolved.indexTableColumns,
+      tableDirection: resolved.indexTableStyle,
+      strokeGroups: isModernStrokeLayout
+        ? groupIndexRowsByStrokeAndPinyin(rawRows)
+        : [],
+      classicalRows: vm.indexRows.map((row, idx) => {
+        const raw = rawRows[idx];
+        const targetPageNo = row.targetPageNo || raw?.pageRef || 0;
+        return {
+          key: row.key,
+          generation: raw?.generation ?? 1,
+          generationLabel: row.generationLabel,
+          name: row.name,
+          fatherName: row.fatherName,
+          refLabel: row.refLabel,
+          compactRefLabel: formatCompactPageNo(targetPageNo, pageNumberStyle),
+          pageNumberLabel: formatPageNumberLabel(
+            targetPageNo || 1,
+            pageNumberStyle,
+          ),
+          targetPageNo,
+        };
+      }),
+    };
+  } else if (vm.type === 'lineage_tree') {
+    const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
+    const direction =
+      effectiveStyle === 'modern_double' ||
+      resolved.lineageTreeStyle === 'horizontal'
+        ? 'horizontal'
+        : 'vertical';
+    body = {
+      kind: 'lineage_tree',
+      title: (page.title ?? '吊线图').trim(),
+      direction,
+      generationsPerPage: resolved.lineageTreeGenerations || 9,
+      showSpouse: resolved.showTreeSpouse,
+      persons: page.treePersons ?? [],
+    };
+  } else if (vm.type === 'lineage_table') {
+    const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
+    const isModernBiography =
+      effectiveStyle === 'modern_double' || resolved.headerStyle === 'style_3';
+    const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
+
+    const memberScenes: LineageTableMemberScene[] = rawEntries.map(
+      (rawEntry, idx) => {
+        const vmItem = vm.lineageEntries[idx];
+        const summaryText = vmItem?.summaryText ?? rawEntry.summaryText ?? '';
+        const hasRenderedBio = Boolean(resolved.showBiography && summaryText);
+        const bioSpans = hasRenderedBio
+          ? mergeBiographyRunsWithBoldNames(
+              rawEntry.summaryRuns,
+              summaryText,
+              rawEntry.highlightNames,
+            )
+          : [];
+        const spouseFallback = !hasRenderedBio
+          ? formatSpouseFallbackLine(rawEntry)
+          : null;
+        const { sons, daughters } = partitionChildrenRefsBySex(
+          rawEntry.childrenRefs,
+        );
+        const mapChild = (c: {
+          name: string;
+          pageRef?: number;
+        }): LineageTableChildSceneItem => ({
+          name: c.name,
+          pageRef: c.pageRef,
+          compactPageNo: c.pageRef
+            ? formatCompactPageNo(c.pageRef, pageNumberStyle)
+            : '',
+        });
+        return {
+          id: rawEntry.id,
+          key: vmItem?.key ?? `${rawEntry.id}-${idx}`,
+          generation: rawEntry.generation,
+          name: vmItem?.name ?? rawEntry.name,
+          fatherName: vmItem?.fatherName ?? rawEntry.fatherName ?? '',
+          fatherPageRef: rawEntry.fatherPageRef,
+          fatherCompactPageNo: rawEntry.fatherPageRef
+            ? formatCompactPageNo(rawEntry.fatherPageRef, pageNumberStyle)
+            : '',
+          rank: rawEntry.rank ?? '',
+          avatarUrl:
+            resolved.photoDisplayMode !== 'none'
+              ? rawEntry.avatarUrl
+              : undefined,
+          hasRenderedBio,
+          bioSpans,
+          spouseFallback,
+          sons: sons.map(mapChild),
+          daughters: daughters.map(mapChild),
+          sonsCountLabel: `子${toChineseCountWord(sons.length)}`,
+          daughtersCountLabel: `女${toChineseCountWord(daughters.length)}`,
+          bracketGenerationLabel:
+            vmItem?.bracketGenerationLabel ??
+            `〔${toChineseNumeral(rawEntry.generation)}世〕`,
+          fatherText: vmItem?.fatherText ?? '',
+          summaryText,
+        };
+      },
+    );
+
+    const grouped = new Map<number, LineageTableMemberScene[]>();
+    for (const member of memberScenes) {
+      const list = grouped.get(member.generation) ?? [];
+      list.push(member);
+      grouped.set(member.generation, list);
+    }
+    const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
+    const groups: LineageTableGenerationGroup[] = gens.map((gen) => ({
+      generation: gen,
+      chineseGenerationLabel: `${toChineseNumeral(gen)}世`,
+      entries: grouped.get(gen) ?? [],
+    }));
+    const genRangeLabel =
+      gens.length > 1
+        ? `  第${toChineseNumeral(gens[0])}世—第${toChineseNumeral(gens[gens.length - 1])}世`
+        : '';
+
+    body = {
+      kind: 'lineage_table',
+      variant: isModernBiography ? 'modern_biography' : 'classical_grid',
+      title: page.title || (isModernBiography ? '' : '谱系表'),
+      genRangeLabel,
+      showBiography: resolved.showBiography,
+      photoDisplayMode: resolved.photoDisplayMode,
+      minGen: gens.length > 0 ? gens[0] : 1,
+      classicalTierCount: Math.min(
+        10,
+        Math.max(5, resolved.lineageTreeGenerations || 5),
+      ),
+      groups,
+      classicalEntries: memberScenes,
+    };
+  } else {
+    const normalizedHtml = normalizeBookArticleHtml(vm.contentHtml);
+    const rawTitle = (page.title || '').trim();
+    const rawAuthor = (page.author || '').trim();
+    const suppressTitle = shouldSuppressArticlePageTitle(
+      rawTitle,
+      normalizedHtml,
+    );
+    body = {
+      kind: 'article',
+      normalizedHtml,
+      suppressTitle,
+      rawTitle,
+      rawAuthor,
+      visibleTitle: suppressTitle ? '' : rawTitle,
+      visibleAuthor: suppressTitle ? '' : rawAuthor,
+      isModernCenter: isModernMode,
+    };
+  }
+
+  return {
+    chrome,
+    resolved,
+    pageNumberStyle,
+    body,
+  };
+}

@@ -1,0 +1,3354 @@
+/**
+ * 由 `contracts/openapi.json` 自动生成的 Web OpenAPI 类型映射（ADR-0120）。
+ * 禁止手工编辑；修改服务端契约后请运行 `pnpm contract:export && pnpm clients:gen`。
+ * CI 使用 `pnpm clients:check` 校验零漂移。
+ */
+
+import type * as Shared from '@yunpu/shared';
+export interface OpenApiComponents {
+  Uuid: string;
+  IsoDateTime: string;
+  AcceptInvitePayloadSchema: {
+    status: "accepted" | "already_member" | "pending_approval";
+    projectId: OpenApiComponents["Uuid"];
+    projectName?: string | null;
+    role?: "owner" | "editor" | "viewer";
+    joinRequestId?: OpenApiComponents["Uuid"] | null;
+  };
+  AcceptInviteSchema: {
+    token: string;
+  };
+  AccountSchema: {
+    id: OpenApiComponents["Uuid"];
+    email: string;
+    name: string;
+    phoneNumber?: string | null;
+    wechatBound?: boolean;
+    hasPassword?: boolean;
+  };
+  AdminBindMemberPersonSchema: {
+    personId: OpenApiComponents["Uuid"];
+  };
+  ApproveCensusSubmissionInputSchema: {
+    attachParentPersonId?: OpenApiComponents["Uuid"] | null;
+    attachRelationKind?: "biological_parent" | "adoptive_parent" | "ritual_heir";
+    decisions: Array<OpenApiComponents["CensusMemberReviewDecisionSchema"]>;
+  };
+  ApproveCensusSubmissionResultSchema: {
+    submissionId: OpenApiComponents["Uuid"];
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    resolvedPersonMap: Record<string, OpenApiComponents["Uuid"]>;
+    createdCount: number;
+    mergedCount: number;
+    skippedCount: number;
+    reviewedAt: string;
+  };
+  ApproveJoinRequestSchema: {
+    mode?: "approve_only" | "bind_existing" | "create_person";
+    personId?: OpenApiComponents["Uuid"];
+    lineageId?: OpenApiComponents["Uuid"];
+    relativePersonId?: OpenApiComponents["Uuid"];
+    relativeRole?: "father" | "mother" | "spouse";
+  };
+  ArticleCitationSchema: {
+    id: string;
+    label: string;
+    sourceType: "old_genealogy" | "stele" | "gazetteer" | "oral" | "archive";
+    detail?: string;
+    mediaAssetId?: string;
+  };
+  ArticleContentJsonSchema: {
+    type: string;
+  } & Record<string, unknown>;
+  ArticleIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    articleId: OpenApiComponents["Uuid"];
+  };
+  ArticleMediaLibraryPayloadSchema: {
+    folders: Array<OpenApiComponents["FolderSchema"]>;
+    assets: Array<OpenApiComponents["MediaAssetSchema"]>;
+  };
+  ArticleRevisionIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    articleId: OpenApiComponents["Uuid"];
+    revisionId: OpenApiComponents["Uuid"];
+  };
+  ArticleRevisionSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    articleId: OpenApiComponents["Uuid"];
+    version: number;
+    title: string;
+    status: "draft" | "review" | "approved";
+    contentJson: OpenApiComponents["ArticleContentJsonSchema"];
+    wordCount: number;
+    summary: string;
+    authorName: string;
+    createdBy: OpenApiComponents["Uuid"] | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  ArticleSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    folderId: OpenApiComponents["Uuid"] | null;
+    seq: number;
+    title: string;
+    subtitle: string;
+    author: string;
+    docType: "preface" | "rules" | "origin" | "motto" | "biography" | "inscription" | "custom";
+    status: "draft" | "review" | "approved";
+    privacy: "public" | "clan" | "editors";
+    contentJson: OpenApiComponents["ArticleContentJsonSchema"];
+    linkedPersonIds: Array<string>;
+    linkedChartIds: Array<string>;
+    citations: Array<OpenApiComponents["ArticleCitationSchema"]>;
+    wordCount: number;
+    version: number;
+    updatedBy: OpenApiComponents["Uuid"] | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  ArticlesDirectoryPayloadSchema: {
+    folders: Array<OpenApiComponents["FolderSchema"]>;
+    articles: Array<OpenApiComponents["ArticleSchema"]>;
+  };
+  AuthDataSchema: {
+    user: OpenApiComponents["AccountSchema"];
+    invite?: OpenApiComponents["AuthInviteOutcomeSchema"];
+  };
+  AuthInviteOutcomeSchema: {
+    accepted: boolean;
+    reason?: "email_mismatch" | "expired" | "revoked" | "already_used" | "pending_approval";
+  };
+  BindAccountPhoneSchema: {
+    phone: OpenApiComponents["normalizedCnPhone"];
+    code: string;
+  };
+  BindAccountWechatSchema: {
+    ticket: string;
+  };
+  BookBiographyItemConfigSchema: {
+    key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "other_facts";
+    enabled: boolean;
+    prefix?: string;
+    suffix?: string;
+    newline?: boolean;
+    space?: boolean;
+    bold?: boolean;
+  };
+  BookBiographyTemplateSchema: {
+    splitByGender?: boolean;
+    overrideManualBiography?: boolean;
+    customized?: boolean;
+    member?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+    spouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+    maleMember?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+    femaleMember?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+    maleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+    femaleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
+  };
+  BookEditionIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+    editionId: OpenApiComponents["Uuid"];
+  };
+  BookEditionSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+    bindingStyle: "thread" | "hardcover";
+    lineageStyle: "euler" | "su" | "modern_double";
+    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    pageCount: number;
+    memberCount: number;
+    wordCount: number;
+    printStatus: "none" | "finalized";
+    publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
+    createdAt: OpenApiComponents["IsoDateTime"];
+    pages: Array<OpenApiComponents["CompiledPageSchema"]>;
+  };
+  BookEditionSummarySchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+    bindingStyle: "thread" | "hardcover";
+    lineageStyle: "euler" | "su" | "modern_double";
+    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    pageCount: number;
+    memberCount: number;
+    wordCount: number;
+    printStatus: "none" | "finalized";
+    publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  BookFrontMatterStyleSchema: "pine_gold" | "indigo_gold" | "ochre_ivory" | "cinnabar_gold" | "traditional" | "song_landscape" | "palace_dragon" | "modern";
+  BookIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+  };
+  BookLayoutConfigSchema: {
+    bindingStyle: "thread" | "hardcover";
+    lineageStyle: "euler" | "su" | "modern_double";
+    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    borderStyle: "double" | "single" | "none";
+    fontFamily: "song" | "kai" | "fangsong" | "hei";
+    density: "loose" | "standard" | "compact";
+    fishtailStyle: "black" | "white" | "double" | "none";
+    showHallName: boolean;
+    showHeaderName: boolean;
+    pageNumberStyle: "chinese" | "arabic";
+    startPageNo?: number;
+    showCoverHallName?: boolean;
+    showCoverVolume?: boolean;
+    showCoverEditor?: boolean;
+    showCoverCompilationDate?: boolean;
+    publishingMeta?: OpenApiComponents["BookPublishingMetaSchema"];
+    openDirection?: "right" | "left";
+    tocStyle?: "vertical" | "horizontal";
+    headerStyle?: "style_1" | "style_2" | "style_3";
+    showIndexTable?: boolean;
+    indexTableStyle?: "vertical" | "horizontal";
+    indexTableColumns?: 3 | 4 | 6;
+    lineageTreeStyle?: "vertical" | "horizontal";
+    lineageTreeGenerations?: number;
+    showTreeSpouse?: boolean;
+    showBiography?: boolean;
+    biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
+    biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
+    childrenPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
+    photoDisplayMode?: "none" | "inline_euler" | "standalone";
+    emptyBiographyPolicy?: "all" | "male_only" | "female_only" | "none" | "self_none";
+    birthDateFormat?: "born_in" | "date_born" | "born_date";
+    deathDateFormat?: "died_in" | "date_died" | "zu_date";
+    biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
+  };
+  BookPageTemplatesSchema: {
+    cover?: OpenApiComponents["BookFrontMatterStyleSchema"];
+    title?: OpenApiComponents["BookFrontMatterStyleSchema"];
+  };
+  BookPublishingMetaSchema: {
+    showCoverPage?: boolean;
+    showTitlePage?: boolean;
+    junwang?: string;
+    coverSubtitle?: string;
+    ancestorLine?: string;
+    editionNo?: number;
+    subtitleOverride?: string;
+    editionRound?: string;
+    summary?: string;
+    responsibleEditor?: string;
+    editorialBoard?: string;
+    publisher?: string;
+    archiveCode?: string;
+    issueDate?: string;
+    hiddenFields?: Array<string>;
+    pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
+    fieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
+  };
+  BookQrCodeResponseSchema: {
+    code: string;
+    qrUrl: string;
+    qrImageDataUrl?: string;
+    mode: "miniprogram" | "dev" | "fallback";
+    fallbackReason?: string | null;
+  };
+  BookSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    folderId: OpenApiComponents["Uuid"] | null;
+    bookName: string;
+    headerName: string;
+    hallName: string;
+    volumeNo: string;
+    editor: string;
+    compilationDate: string;
+    sections: OpenApiComponents["BookSectionsSchema"];
+    layoutConfig: OpenApiComponents["BookLayoutConfigSchema"];
+    seq: number;
+    version: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  BookSectionsSchema: {
+    preface: OpenApiComponents["CatalogSectionStateSchema"];
+    body: OpenApiComponents["CatalogSectionStateSchema"];
+    lineage: OpenApiComponents["CatalogSectionStateSchema"];
+    appendix: OpenApiComponents["CatalogSectionStateSchema"];
+    volumes?: Array<OpenApiComponents["CatalogVolumeSchema"]>;
+  };
+  BoundPersonSummarySchema: {
+    personId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    displayName: string;
+    verificationMethod?: "direct" | "sms_phone";
+  };
+  CalendarBasisSchema: "gregorian" | "julian" | "julian_gregorian_hybrid" | "historical_chinese";
+  CalendarDatePointSchema: {
+    calendar: "gregorian";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["GregorianPartsSchema"];
+  } | {
+    calendar: "chinese_lunisolar";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["LunarPartsSchema"];
+  } | {
+    calendar: "regnal";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["RegnalPartsSchema"];
+  } | {
+    calendar: "sexagenary";
+    precision: "year";
+    parts: OpenApiComponents["SexagenaryPartsSchema"];
+  };
+  CalendarTypeSchema: "gregorian" | "chinese_lunisolar" | "regnal" | "sexagenary";
+  CatalogArticleNodeSchema: {
+    id: string;
+    nodeType: "article";
+    sourceArticleId: string;
+    sourceTitle: string;
+    displayTitle: string;
+    templateId?: string;
+    inToc?: boolean;
+    pageBreakBefore?: boolean;
+  };
+  CatalogChapterNodeSchema: {
+    id: string;
+    nodeType: "chapter";
+    title: string;
+    collapsed?: boolean;
+    inToc?: boolean;
+    pageBreakBefore?: boolean;
+    children: Array<OpenApiComponents["CatalogLeafNodeSchema"]>;
+  };
+  CatalogLeafNodeSchema: OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"];
+  CatalogLineageNodeSchema: {
+    id: string;
+    nodeType: "lineage";
+    totalTitle: string;
+    eyebrowTitle: string;
+    chartId: string;
+    chartName: string;
+    startMemberId: string;
+    startMemberName: string;
+    descendantScope: "all" | "member" | "member_inclusive" | "generations";
+    endMemberId?: string;
+    endMemberName?: string;
+    maxGenerations?: number;
+    indexConfig: OpenApiComponents["LineageSubTableConfigSchema"];
+    diaoxianConfig: OpenApiComponents["LineageSubTableConfigSchema"];
+    shixiConfig: OpenApiComponents["LineageSubTableConfigSchema"];
+  };
+  CatalogNodeSchema: OpenApiComponents["CatalogChapterNodeSchema"] | OpenApiComponents["CatalogArticleNodeSchema"] | OpenApiComponents["CatalogLineageNodeSchema"] | OpenApiComponents["CatalogSystemNodeSchema"];
+  CatalogSectionStateSchema: {
+    code: "preface" | "body" | "lineage" | "appendix";
+    label: string;
+    hint: string;
+    collapsed: boolean;
+    items: Array<OpenApiComponents["CatalogNodeSchema"]>;
+  };
+  CatalogSystemNodeSchema: {
+    id: string;
+    nodeType: "system";
+    kind: "zibei" | "title_page";
+    displayTitle: string;
+    inToc?: boolean;
+    pageBreakBefore?: boolean;
+  };
+  CatalogVolumeSchema: {
+    id: string;
+    title: string;
+    collapsed: boolean;
+    items: Array<OpenApiComponents["CatalogNodeSchema"]>;
+  };
+  CensusAnchorRelationSchema: "child" | "grandchild" | "sibling" | "parent" | "self" | "other";
+  CensusDuplicateCandidateSchema: {
+    id: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generationWord: string | null;
+    courtesyName: string | null;
+    artName: string | null;
+    isLiving: boolean;
+    birthYear: number | null;
+    deathYear: number | null;
+    education: string | null;
+    occupation: string | null;
+    currentResidence: string | null;
+    biography: string | null;
+    phoneMasked: string | null;
+    idCardMasked: string | null;
+    avatarAssetId: OpenApiComponents["Uuid"] | null;
+    matchScore: number;
+    matchReasons: Array<string>;
+  };
+  CensusExistingPersonSnapshotSchema: {
+    id: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generationWord: string | null;
+    courtesyName: string | null;
+    artName: string | null;
+    isLiving: boolean;
+    birthYear: number | null;
+    deathYear: number | null;
+    education: string | null;
+    occupation: string | null;
+    currentResidence: string | null;
+    biography: string | null;
+    phoneMasked: string | null;
+    idCardMasked: string | null;
+    avatarAssetId: OpenApiComponents["Uuid"] | null;
+  };
+  CensusHouseholdPayloadSchema: {
+    relationToAnchor?: OpenApiComponents["CensusAnchorRelationSchema"];
+    relationNote?: string | null;
+    mainPerson: OpenApiComponents["CensusMemberPayloadSchema"];
+    spouse?: OpenApiComponents["CensusMemberPayloadSchema"] | null;
+    children?: Array<OpenApiComponents["CensusMemberPayloadSchema"]>;
+  };
+  CensusLineagePersonOptionSchema: {
+    id: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generationWord: string | null;
+    birthYear: number | null;
+  };
+  CensusMemberPayloadSchema: {
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generationWord?: string | null;
+    courtesyName?: string | null;
+    artName?: string | null;
+    isLiving?: boolean;
+    birthDate?: string | null;
+    deathDate?: string | null;
+    education?: string | null;
+    occupation?: string | null;
+    currentResidence?: string | null;
+    biography?: string | null;
+    phone?: string | null;
+    idCard?: string | null;
+    avatarMediaId?: OpenApiComponents["Uuid"] | null;
+  };
+  CensusMemberReviewDecisionSchema: {
+    memberKey: string;
+    action: "create" | "merge" | "skip";
+    targetPersonId?: OpenApiComponents["Uuid"] | null;
+    overrideFields?: Array<OpenApiComponents["CensusMergeableFieldSchema"]>;
+  };
+  CensusMergeableFieldSchema: "displayName" | "sex" | "generationWord" | "courtesyName" | "artName" | "isLiving" | "birthDate" | "deathDate" | "education" | "occupation" | "currentResidence" | "biography" | "phone" | "idCard" | "avatarMediaId";
+  CensusPendingCountSchema: {
+    pendingCount: number;
+  };
+  CensusReviewMemberSchema: {
+    memberKey: string;
+    role: "main" | "spouse" | "child";
+    roleLabel: string;
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generationWord: string | null;
+    courtesyName: string | null;
+    artName: string | null;
+    isLiving: boolean;
+    birthDate: string | null;
+    deathDate: string | null;
+    education: string | null;
+    occupation: string | null;
+    currentResidence: string | null;
+    biography: string | null;
+    phone: string | null;
+    phoneMasked: string | null;
+    idCard: string | null;
+    idCardMasked: string | null;
+    avatarMediaId: OpenApiComponents["Uuid"] | null;
+    avatarPreviewUrl?: string | null;
+    duplicateCandidates: Array<OpenApiComponents["CensusDuplicateCandidateSchema"]>;
+  };
+  CensusSubmissionDetailSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName: string;
+    taskId: OpenApiComponents["Uuid"];
+    taskTitle: string;
+    anchorPersonId: OpenApiComponents["Uuid"] | null;
+    anchorPersonName: string | null;
+    relationToAnchor: OpenApiComponents["CensusAnchorRelationSchema"];
+    relationNote: string | null;
+    submitterPhone: string | null;
+    submitterPhoneMasked: string | null;
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    rejectReason: string | null;
+    reviewedBy: OpenApiComponents["Uuid"] | null;
+    reviewedAt: string | null;
+    resolvedPersonMap: Record<string, OpenApiComponents["Uuid"]>;
+    members: Array<OpenApiComponents["CensusReviewMemberSchema"]>;
+    parentOptions: Array<OpenApiComponents["CensusLineagePersonOptionSchema"]>;
+    defaultAttachParentPersonId: OpenApiComponents["Uuid"] | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  CensusSubmissionIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    submissionId: OpenApiComponents["Uuid"];
+  };
+  CensusSubmissionStatusSchema: "pending" | "approved" | "rejected" | "withdrawn";
+  CensusSubmissionSummarySchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName: string;
+    taskId: OpenApiComponents["Uuid"];
+    taskTitle: string;
+    anchorPersonId: OpenApiComponents["Uuid"] | null;
+    anchorPersonName: string | null;
+    mainPersonName: string;
+    mainPersonSex: "male" | "female" | "unknown" | "other";
+    hasSpouse: boolean;
+    childrenCount: number;
+    memberCount: number;
+    relationToAnchor: OpenApiComponents["CensusAnchorRelationSchema"];
+    relationNote: string | null;
+    submitterPhoneMasked: string | null;
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    rejectReason: string | null;
+    reviewedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  CensusTaskFieldConfigSchema: {
+    collectIdCard?: boolean;
+  };
+  CensusTaskIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    taskId: OpenApiComponents["Uuid"];
+  };
+  CensusTaskQrSchema: {
+    code: string;
+    qrUrl: string;
+    qrImageDataUrl?: string;
+    mode: "h5" | "miniprogram" | "dev" | "fallback";
+    fallbackReason?: string | null;
+  };
+  CensusTaskSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName: string;
+    anchorPersonId: OpenApiComponents["Uuid"] | null;
+    anchorPersonName: string | null;
+    code: string;
+    title: string;
+    status: OpenApiComponents["CensusTaskStatusSchema"];
+    expiresAt: string | null;
+    hasPasscode: boolean;
+    fieldConfig: OpenApiComponents["CensusTaskFieldConfigSchema"];
+    pendingCount: number;
+    approvedCount: number;
+    createdBy: OpenApiComponents["Uuid"];
+    createdAt: string;
+    updatedAt: string;
+  };
+  CensusTaskStatusSchema: "active" | "paused" | "closed";
+  ChangePasswordSchema: {
+    currentPassword?: string;
+    newPassword: string;
+  };
+  CompiledPageSchema: {
+    pageNo: number;
+    sourceNodeId?: string;
+    type: "cover" | "title_page" | "copyright" | "back_cover" | "toc" | "article" | "lineage_index" | "lineage_tree" | "lineage_table";
+    sectionCode: "preface" | "body" | "lineage" | "appendix" | "cover" | "title_page" | "copyright" | "back_cover" | "toc";
+    headerTitle: string;
+    eyebrowTitle: string;
+    hallName: string;
+  } & Record<string, unknown>;
+  CreateArticleRevisionSchema: {
+    summary?: string;
+    authorName?: string;
+  };
+  CreateArticleSchema: {
+    folderId?: OpenApiComponents["Uuid"] | null;
+    seq?: number;
+    title: string;
+    subtitle?: string;
+    author?: string;
+    docType?: "preface" | "rules" | "origin" | "motto" | "biography" | "inscription" | "custom";
+    status?: "draft" | "review" | "approved";
+    privacy?: "public" | "clan" | "editors";
+    contentJson?: OpenApiComponents["ArticleContentJsonSchema"];
+    citations?: Array<OpenApiComponents["ArticleCitationSchema"]>;
+    wordCount?: number;
+  };
+  CreateBookEditionSchema: {
+    pageCount: number;
+    memberCount: number;
+    wordCount: number;
+    layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
+    pages: Array<OpenApiComponents["CompiledPageSchema"]>;
+    publishToMobile?: boolean;
+  };
+  CreateBookSchema: {
+    folderId?: OpenApiComponents["Uuid"] | null;
+    seq?: number;
+    bookName: string;
+    headerName?: string;
+    hallName?: string;
+    volumeNo?: string;
+    editor?: string;
+    compilationDate?: string;
+    sections?: OpenApiComponents["BookSectionsSchema"];
+    layoutConfig?: OpenApiComponents["BookLayoutConfigSchema"];
+  };
+  CreateCensusTaskSchema: {
+    lineageId: OpenApiComponents["Uuid"];
+    anchorPersonId?: OpenApiComponents["Uuid"] | null;
+    title: string;
+    expiresAt?: string | null;
+    passcode?: string | null;
+    fieldConfig?: {
+      collectIdCard?: boolean;
+    };
+  };
+  CreateFolderSchema: {
+    name: string;
+    kind: "lineage" | "article" | "book" | "media";
+    seq?: number;
+  };
+  CreateInviteResultSchema: {
+    outcome: "added_member" | "already_member" | "invited";
+    projectMember?: OpenApiComponents["ProjectMemberSchema"];
+    invite?: OpenApiComponents["InviteSchema"];
+    inviteUrl?: string;
+    delivery?: OpenApiComponents["InviteDeliverySchema"];
+  };
+  CreateInviteSchema: {
+    kind?: "targeted" | "link";
+    identifier?: string;
+    email?: string;
+    phone?: OpenApiComponents["normalizedCnPhone"];
+    role?: OpenApiComponents["RoleSchema"];
+    expiresInHours?: number;
+    maxUses?: number | null;
+    requireApproval?: boolean;
+  };
+  CreateLineageSchema: {
+    name: string;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    surname?: string;
+    hallName?: string;
+    progenitor?: string;
+    startGeneration?: number;
+    region?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    seq?: number;
+  };
+  CreateMediaLinkSchema: {
+    assetId: OpenApiComponents["Uuid"];
+    targetType: "person" | "person_event" | "person_relation";
+    targetId: OpenApiComponents["Uuid"];
+    role?: "avatar" | "gallery" | "document" | "tombstone";
+    cropRect?: OpenApiComponents["CropRectSchema"] | null;
+    sortOrder?: number;
+  };
+  CreatePersonAttributeSchema: {
+    kind: "education_level" | "occupation" | "phone" | "wechat" | "email" | "address" | "custom";
+    label?: string;
+    value: string;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    validPeriod?: OpenApiComponents["GenealogyDateSchema"] | null;
+    metadata?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  CreatePersonEventSchema: {
+    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "annulment" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    subType?: string | null;
+    relationId?: OpenApiComponents["Uuid"] | null;
+    structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
+    sortDate?: string | null;
+    structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    description?: string;
+    metadata?: OpenApiComponents["PersonEventMetadataSchema"] | null;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    extras?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  CreatePersonNameSchema: {
+    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    value: string;
+    surname?: string;
+    label?: string;
+    isPrimary?: boolean;
+  };
+  CreatePersonSchema: {
+    lineageId?: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex?: "male" | "female" | "unknown" | "other";
+    surname?: string;
+    birthYear?: number;
+    deathYear?: number;
+    isLiving?: boolean;
+    generationWord?: string;
+    relationTitle?: string;
+    biography?: string;
+    notes?: string;
+  };
+  CreateProjectInviteSchema: {
+    kind?: "targeted" | "link";
+    identifier?: string;
+    email?: string;
+    phone?: OpenApiComponents["normalizedCnPhone"];
+    role?: OpenApiComponents["ProjectInviteRoleSchema"];
+    maxUses?: number | null;
+    expiresInHours?: number;
+    requireApproval?: boolean;
+  };
+  CreateProjectSchema: {
+    name: string;
+    status?: "planning" | "in_progress" | "completed";
+    surname?: string;
+    ancestor?: string;
+    junwang?: string;
+    hallName?: string;
+    generationWords?: OpenApiComponents["GenerationWordsSchema"];
+    originText?: string;
+    description?: string;
+    projectLevel?: number;
+    iconKey?: string;
+  };
+  CreateRelationSchema: {
+    fromPersonId: OpenApiComponents["Uuid"];
+    toPersonId: OpenApiComponents["Uuid"];
+    kind: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+    fromRoleLabel?: string;
+    toRoleLabel?: string;
+    sortOrder?: number;
+    isPrimary?: boolean;
+    note?: string;
+  };
+  CreateRelativeEventSchema: {
+    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "annulment" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    subType?: string | null;
+    relationId?: OpenApiComponents["Uuid"] | null;
+    structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
+    sortDate?: string | null;
+    structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    description?: string;
+    metadata?: OpenApiComponents["PersonEventMetadataSchema"] | null;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    extras?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  CreateRelativePayloadSchema: {
+    person: OpenApiComponents["PersonSchema"];
+    companionPerson: OpenApiComponents["PersonSchema"] | null;
+    relations: Array<OpenApiComponents["RelationSchema"]>;
+    anchorEvents: Array<OpenApiComponents["PersonEventSchema"]>;
+  };
+  CreateRelativeRelationSchema: {
+    otherPersonId?: OpenApiComponents["Uuid"];
+    direction: "new_to_other" | "other_to_new";
+    kind: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+    fromRoleLabel?: string;
+    toRoleLabel?: string;
+    sortOrder?: number;
+    note?: string;
+  };
+  CreateRelativeSchema: {
+    anchorPersonId: OpenApiComponents["Uuid"];
+    person: OpenApiComponents["CreatePersonSchema"];
+    names?: Array<OpenApiComponents["CreatePersonNameSchema"]>;
+    events?: Array<OpenApiComponents["CreateRelativeEventSchema"]>;
+    relations: Array<OpenApiComponents["CreateRelativeRelationSchema"]>;
+    anchorEvents?: Array<OpenApiComponents["CreateRelativeEventSchema"]>;
+    companion?: {
+      person: OpenApiComponents["CreatePersonSchema"];
+      spouseRelation?: {
+        fromRoleLabel?: string;
+        toRoleLabel?: string;
+        sortOrder?: number;
+      };
+      childRelation: {
+        kind: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+        toRoleLabel?: string;
+      };
+    };
+  };
+  CreateWechatQrSchema: {
+    inviteToken?: string;
+    purpose?: "login" | "bind";
+  };
+  CropRectSchema: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  };
+  DatePrecisionSchema: "year" | "month" | "day";
+  DateQualifierSchema: "exact" | "about" | "before" | "after";
+  DateTimeValueSchema: {
+    type: "traditional_hour";
+    branch: OpenApiComponents["TimeBranchSchema"];
+    subPeriod?: "early" | "late";
+  } | {
+    type: "clock";
+    hour: number;
+    minute: number;
+  };
+  DerivedPersonAvatarSchema: {
+    avatarKey: string | null;
+    avatarAssetId: OpenApiComponents["Uuid"] | null;
+  };
+  ErrorResponseSchema: {
+    ok: false;
+    code: string;
+    message: string;
+    details?: unknown;
+  };
+  FolderIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    folderId: OpenApiComponents["Uuid"];
+  };
+  FolderSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    kind: "lineage" | "article" | "book" | "media";
+    name: string;
+    seq: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  FrontMatterFieldTypographySchema: {
+    fontFamily?: OpenApiComponents["FrontMatterFontFamilySchema"];
+    fontSize?: number;
+    letterSpacing?: number;
+  };
+  FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
+  GenealogyDateSchema: {
+    schemaVersion: 1;
+    kind: "date";
+    qualifier: OpenApiComponents["DateQualifierSchema"];
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+    originalText?: string | null;
+    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
+    calendar: "gregorian";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["GregorianPartsSchema"];
+  } | {
+    schemaVersion: 1;
+    kind: "date";
+    qualifier: OpenApiComponents["DateQualifierSchema"];
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+    originalText?: string | null;
+    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
+    calendar: "chinese_lunisolar";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["LunarPartsSchema"];
+  } | {
+    schemaVersion: 1;
+    kind: "date";
+    qualifier: OpenApiComponents["DateQualifierSchema"];
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+    originalText?: string | null;
+    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
+    calendar: "regnal";
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    parts: OpenApiComponents["RegnalPartsSchema"];
+  } | {
+    schemaVersion: 1;
+    kind: "date";
+    qualifier: OpenApiComponents["DateQualifierSchema"];
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+    originalText?: string | null;
+    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
+    calendar: "sexagenary";
+    precision: "year";
+    parts: OpenApiComponents["SexagenaryPartsSchema"];
+  } | {
+    schemaVersion: 1;
+    kind: "range";
+    start: OpenApiComponents["CalendarDatePointSchema"];
+    end: OpenApiComponents["CalendarDatePointSchema"];
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+    originalText?: string | null;
+  } | {
+    schemaVersion: 1;
+    kind: "phrase";
+    originalText: string;
+    calendarHint?: OpenApiComponents["CalendarTypeSchema"] | null;
+    time?: OpenApiComponents["DateTimeValueSchema"] | null;
+  };
+  GenealogyPlaceSchema: {
+    schemaVersion: 1;
+    kind: "structured" | "phrase";
+    countryCode?: string;
+    country?: string;
+    provinceCode?: string;
+    province?: string;
+    cityCode?: string;
+    city?: string;
+    districtCode?: string;
+    district?: string;
+    detail?: string;
+    originalText?: string | null;
+  };
+  GenerationWordsSchema: Array<string>;
+  GregorianPartsSchema: {
+    year: number;
+    month?: number | null;
+    day?: number | null;
+  };
+  H5CensusRecoverSendCodeInputSchema: {
+    phone: string;
+  };
+  H5CensusRecoverVerifyInputSchema: {
+    phone: string;
+    code: string;
+  };
+  H5CensusRecoverVerifyResultSchema: {
+    mpToken: string;
+    expiresAt: string;
+    submitterToken?: string | null;
+  };
+  H5CensusSessionInputSchema: {
+    submitterToken?: string;
+  };
+  H5CensusSessionSchema: {
+    mpToken: string;
+    expiresAt: string;
+    submitterToken: string;
+  };
+  ImportGedcomPayloadSchema: {
+    lineage: OpenApiComponents["LineageSchema"];
+    stats: OpenApiComponents["ImportGedcomStatsSchema"];
+    warnings: Array<string>;
+  };
+  ImportGedcomSchema: {
+    name?: string;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    gedcomText: string;
+  };
+  ImportGedcomStatsSchema: {
+    personCount: number;
+    relationCount: number;
+    eventCount: number;
+  };
+  InviteDeliverySchema: {
+    channel: "sms" | "email" | "link";
+    sent: boolean;
+  };
+  InvitePreviewPayloadSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    projectName: string;
+    role: "owner" | "editor" | "viewer";
+    kind: "targeted" | "link";
+    requireApproval: boolean;
+    status: "pending" | "accepted" | "revoked";
+    expiresAt: OpenApiComponents["IsoDateTime"];
+    isExpired: boolean;
+    isExhausted: boolean;
+    alreadyMember: boolean;
+    joinRequestId: OpenApiComponents["Uuid"] | null;
+    joinRequestStatus: "pending" | "approved" | "rejected" | null;
+    applicantProfile: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
+  };
+  InvitePreviewQuerySchema: {
+    token: string;
+  };
+  InviteSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    kind: "targeted" | "link";
+    email: string | null;
+    phone: string | null;
+    role: "owner" | "editor" | "viewer";
+    status: "pending" | "accepted" | "revoked";
+    maxUses: number | null;
+    usedCount: number;
+    requireApproval: boolean;
+    lastSentAt: OpenApiComponents["IsoDateTime"] | null;
+    expiresAt: OpenApiComponents["IsoDateTime"];
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  InviteSelfVerifyConfirmPayloadSchema: {
+    status: "verified";
+    projectId: OpenApiComponents["Uuid"];
+    projectName: string;
+    role: "owner" | "editor" | "viewer";
+    personId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    displayName: string;
+    joinRequestId: OpenApiComponents["Uuid"] | null;
+  };
+  InviteSelfVerifyConfirmSchema: {
+    token: string;
+    phone: string;
+    code: string;
+  };
+  InviteSelfVerifySendSmsSchema: {
+    token: string;
+    phone: string;
+  };
+  InviteSelfVerifySmsSendPayloadSchema: {
+    matched: boolean;
+    reason: "matched" | "not_found" | "already_bound" | "multiple";
+    message: string;
+    expiresInSeconds?: number;
+    resendAfterSeconds?: number;
+    devCode?: string;
+  };
+  InviteStatusSchema: "pending" | "accepted" | "revoked";
+  JoinRequestApplicantProfileSchema: {
+    displayName: string;
+    surname?: string | null;
+    generationWord?: string | null;
+    sex?: "male" | "female" | "other" | "unknown";
+    birthYear?: number | null;
+    birthDate?: string | null;
+    birthPlace?: string | null;
+    alias?: string | null;
+    courtesyName?: string | null;
+    artName?: string | null;
+    education?: string | null;
+    occupation?: string | null;
+    currentResidence?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    wechat?: string | null;
+    biography?: string | null;
+  };
+  JoinRequestSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    projectName?: string | null;
+    inviteId: OpenApiComponents["Uuid"];
+    userId: OpenApiComponents["Uuid"];
+    userName: string;
+    userEmail: string;
+    userPhone: string | null;
+    role: "owner" | "editor" | "viewer";
+    status: "pending" | "approved" | "rejected";
+    note: string | null;
+    applicantProfile?: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
+    reviewedAt: OpenApiComponents["IsoDateTime"] | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  LineageDirectoryPayloadSchema: {
+    folders: Array<OpenApiComponents["FolderSchema"]>;
+    lineages: Array<OpenApiComponents["LineageSchema"]>;
+  };
+  LineageGraphPayloadSchema: {
+    lineage: OpenApiComponents["LineageSchema"];
+    persons: Array<OpenApiComponents["PersonSchema"]>;
+    relations: Array<OpenApiComponents["RelationSchema"]>;
+    projections: Array<OpenApiComponents["ProjectionSchema"]>;
+    parentCounts?: Record<string, number>;
+  };
+  LineageIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+  };
+  LineageSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    folderId: OpenApiComponents["Uuid"] | null;
+    name: string;
+    surname: string | null;
+    hallName: string | null;
+    progenitor: string | null;
+    startGeneration: number;
+    region: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    seq: number;
+    version: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  LineageSubTableConfigSchema: {
+    enabled: boolean;
+    inToc: boolean;
+    tocTitle: string;
+  };
+  ListArticlesQuerySchema: {
+    personId?: OpenApiComponents["Uuid"];
+    lineageId?: OpenApiComponents["Uuid"];
+  };
+  ListCensusSubmissionsQuerySchema: {
+    taskId?: OpenApiComponents["Uuid"];
+    status?: OpenApiComponents["CensusSubmissionStatusSchema"];
+  };
+  ListFoldersQuerySchema: {
+    kind?: "lineage" | "article" | "book" | "media";
+  };
+  ListPersonsQuerySchema: {
+    cursor?: string;
+    limit?: number;
+    lineageId?: OpenApiComponents["Uuid"];
+    q?: string;
+  };
+  ListProjectsQuerySchema: {
+    cursor?: string;
+    limit?: number;
+    sort?: "recent";
+  };
+  LunarPartsSchema: {
+    year: number;
+    month?: number | null;
+    isLeapMonth?: boolean;
+    day?: number | null;
+  };
+  MediaAssetSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    namespace: "projects" | "article-assets";
+    folderId?: OpenApiComponents["Uuid"] | null;
+    objectKey: string;
+    mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+    sha256: string | null;
+    title: string | null;
+    caption: string | null;
+    takenAt: OpenApiComponents["GenealogyDateSchema"] | null;
+    takenPlace: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    visibility: "public" | "clan" | "editors_only";
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  MediaLinkIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    linkId: OpenApiComponents["Uuid"];
+  };
+  MediaLinkItemSchema: {
+    link: OpenApiComponents["MediaLinkSchema"];
+    asset: OpenApiComponents["MediaAssetSchema"];
+  };
+  MediaLinkSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    assetId: OpenApiComponents["Uuid"];
+    targetType: "person" | "person_event" | "person_relation";
+    targetId: OpenApiComponents["Uuid"];
+    role: "avatar" | "gallery" | "document" | "tombstone";
+    cropRect: OpenApiComponents["CropRectSchema"] | null;
+    sortOrder: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  MediaPathParamsSchema: {
+    path: string;
+  };
+  MediaUploadPayloadSchema: {
+    key: string;
+    url: string;
+    asset?: OpenApiComponents["MediaAssetSchema"];
+  };
+  MpCensusAnchorSummarySchema: {
+    displayName: string;
+    generationWord: string | null;
+  };
+  MpCensusAvatarPreviewInputSchema: {
+    mpToken: string;
+    code: string;
+    passcode?: string;
+    assetId: OpenApiComponents["Uuid"];
+  };
+  MpCensusAvatarPreviewResultSchema: {
+    assetId: OpenApiComponents["Uuid"];
+    mimeType: string;
+    dataUrl: string;
+  };
+  MpCensusAvatarUploadInputSchema: {
+    mpToken: string;
+    code: string;
+    passcode?: string;
+    contentType: string;
+    dataBase64: string;
+  };
+  MpCensusAvatarUploadResultSchema: {
+    assetId: OpenApiComponents["Uuid"];
+    mimeType: string;
+    sizeBytes: number;
+    deduplicated: boolean;
+  };
+  MpCensusInspectInputSchema: {
+    code: string;
+    passcode?: string;
+  };
+  MpCensusMyListInputSchema: {
+    mpToken: string;
+    code?: string;
+  };
+  MpCensusMySubmissionSchema: {
+    id: OpenApiComponents["Uuid"];
+    taskId: OpenApiComponents["Uuid"];
+    taskCode: string;
+    taskTitle: string;
+    taskAccepting: boolean;
+    familyName: string;
+    hallName: string | null;
+    lineageName: string;
+    anchorPersonName: string | null;
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    rejectReason: string | null;
+    submitterPhone: string | null;
+    submitterPhoneMasked: string | null;
+    memberCount: number;
+    household: OpenApiComponents["CensusHouseholdPayloadSchema"];
+    collectIdCard: boolean;
+    canEdit: boolean;
+    canWithdraw: boolean;
+    isLockedReadOnly: boolean;
+    reviewedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  MpCensusMyUpdateInputSchema: {
+    mpToken: string;
+    submissionId: OpenApiComponents["Uuid"];
+    passcode?: string;
+    submitterPhone?: string | null;
+    household: OpenApiComponents["CensusHouseholdPayloadSchema"];
+  };
+  MpCensusMyWithdrawInputSchema: {
+    mpToken: string;
+    submissionId: OpenApiComponents["Uuid"];
+  };
+  MpCensusMyWithdrawResultSchema: {
+    id: OpenApiComponents["Uuid"];
+    taskId: OpenApiComponents["Uuid"];
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    updatedAt: string;
+  };
+  MpCensusSessionInputSchema: {
+    jsCode: string;
+  };
+  MpCensusSessionSchema: {
+    mpToken: string;
+    expiresAt: string;
+  };
+  MpCensusSubmissionReceiptSchema: {
+    id: OpenApiComponents["Uuid"];
+    taskId: OpenApiComponents["Uuid"];
+    status: OpenApiComponents["CensusSubmissionStatusSchema"];
+    memberCount: number;
+    submitterPhoneMasked: string | null;
+    createdAt: string;
+  };
+  MpCensusSubmitInputSchema: {
+    mpToken: string;
+    code: string;
+    passcode?: string;
+    submitterPhone?: string | null;
+    household: OpenApiComponents["CensusHouseholdPayloadSchema"];
+  };
+  MpCensusTaskPublicSummarySchema: {
+    taskId: OpenApiComponents["Uuid"];
+    code: string;
+    title: string;
+    status: OpenApiComponents["CensusTaskStatusSchema"];
+    accepting: boolean;
+    unavailableReason: "paused" | "closed" | "expired" | null;
+    requiresPasscode: boolean;
+    passcodeVerified: boolean;
+    familyName: string;
+    hallName: string | null;
+    lineageName: string;
+    anchorPersonSummary: OpenApiComponents["MpCensusAnchorSummarySchema"] | null;
+    fieldConfig: OpenApiComponents["CensusTaskFieldConfigSchema"];
+    expiresAt: string | null;
+  };
+  MyInviteParamsSchema: {
+    inviteId: OpenApiComponents["Uuid"];
+  };
+  MyPendingInviteSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    projectName: string;
+    email: string | null;
+    phone: string | null;
+    role: "owner" | "editor" | "viewer";
+    expiresAt: OpenApiComponents["IsoDateTime"];
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  MyPersonBindingPayloadSchema: {
+    boundPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
+    suggestedBindPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
+  };
+  NormalizedDateSchema: {
+    status: "exact" | "period" | "ambiguous" | "unsupported";
+    calendarBasis?: OpenApiComponents["CalendarBasisSchema"];
+    start?: string | null;
+    end?: string | null;
+    engine?: string;
+    engineVersion?: string;
+    note?: string;
+  };
+  PageQuerySchema: {
+    cursor?: string;
+    limit?: number;
+  };
+  PersonAggregateAttributeUpdateSchema: {
+    id: OpenApiComponents["Uuid"];
+    label?: string | null;
+    value?: string;
+    visibility?: "public" | "clan" | "editors_only";
+    validPeriod?: OpenApiComponents["GenealogyDateSchema"] | null;
+    metadata?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  PersonAggregateEventUpdateSchema: {
+    id: OpenApiComponents["Uuid"];
+    type?: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "annulment" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    subType?: string | null;
+    relationId?: OpenApiComponents["Uuid"] | null;
+    structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
+    sortDate?: string | null;
+    structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    description?: string | null;
+    metadata?: OpenApiComponents["PersonEventMetadataSchema"] | null;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    extras?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  PersonAggregateNameUpdateSchema: {
+    id: OpenApiComponents["Uuid"];
+    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    value?: string;
+    surname?: string | null;
+    label?: string | null;
+    isPrimary?: boolean;
+  };
+  PersonAggregatePayloadSchema: {
+    person: OpenApiComponents["PersonSchema"];
+    relations: Array<OpenApiComponents["RelationSchema"]>;
+    projection: OpenApiComponents["ProjectionSchema"] | null;
+  };
+  PersonAggregateRelationUpdateSchema: {
+    id: OpenApiComponents["Uuid"];
+    kind?: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+    fromRoleLabel?: string | null;
+    toRoleLabel?: string | null;
+    sortOrder?: number | null;
+    isPrimary?: boolean;
+    note?: string | null;
+  };
+  PersonAttributeIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    attributeId: OpenApiComponents["Uuid"];
+  };
+  PersonAttributeSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    kind: "education_level" | "occupation" | "phone" | "wechat" | "email" | "address" | "custom";
+    label: string | null;
+    valuePlain: string | null;
+    visibility: "public" | "clan" | "editors_only";
+    origin: "asserted" | "imported" | "inferred";
+    validPeriod: OpenApiComponents["GenealogyDateSchema"] | null;
+    metadata: Record<string, unknown> | null;
+    sortOrder: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  PersonEventIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    eventId: OpenApiComponents["Uuid"];
+  };
+  PersonEventMetadataSchema: {
+    age?: string | number;
+    manualAge?: number;
+    cause?: string;
+    agency?: string;
+  };
+  PersonEventSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"] | null;
+    relationId: OpenApiComponents["Uuid"] | null;
+    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "annulment" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    subType?: string | null;
+    structuredDate: OpenApiComponents["GenealogyDateSchema"] | null;
+    sortDate?: string | null;
+    structuredPlace: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    description: string | null;
+    metadata: OpenApiComponents["PersonEventMetadataSchema"] | null;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    extras?: Record<string, unknown> | null;
+    sortOrder: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  PersonIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+  };
+  PersonNameIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    nameId: OpenApiComponents["Uuid"];
+  };
+  PersonNameSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    value: string;
+    surname: string | null;
+    label: string | null;
+    isPrimary: boolean;
+    sortOrder?: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  PersonPagePayloadSchema: {
+    persons: Array<OpenApiComponents["PersonSchema"]>;
+    nextCursor: string | null;
+  };
+  PersonScalarPatchSchema: {
+    sex?: "male" | "female" | "unknown" | "other";
+    surname?: string | null;
+    birthYear?: number | null;
+    deathYear?: number | null;
+    isLiving?: boolean;
+    generationWord?: string | null;
+    relationTitle?: string | null;
+    biography?: string | null;
+    biographyManual?: boolean;
+    notes?: string | null;
+    extras?: Record<string, unknown> | null;
+  };
+  PersonSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    surname: string | null;
+    birthYear: number | null;
+    deathYear: number | null;
+    isLiving: boolean;
+    generationWord: string | null;
+    relationTitle: string | null;
+    biography: string | null;
+    biographyManual?: boolean;
+    notes: string | null;
+    avatarKey: string | null;
+    avatarAssetId?: OpenApiComponents["Uuid"] | null;
+    privacyLevel?: "public" | "clan" | "editors_only";
+    mergedIntoId?: OpenApiComponents["Uuid"] | null;
+    extras?: Record<string, unknown> | null;
+    version: number;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+    names?: Array<OpenApiComponents["PersonNameSchema"]>;
+    events?: Array<OpenApiComponents["PersonEventSchema"]>;
+    attributes?: Array<OpenApiComponents["PersonAttributeSchema"]>;
+  };
+  ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
+  ProjectIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+  };
+  ProjectInviteParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    inviteId: OpenApiComponents["Uuid"];
+  };
+  ProjectInviteRoleSchema: "editor" | "viewer";
+  ProjectJoinRequestParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    requestId: OpenApiComponents["Uuid"];
+  };
+  ProjectLatestBookCoverSchema: {
+    bookName: string;
+    hallName: string;
+    compilationDate?: string;
+    layoutConfig: Record<string, unknown>;
+  };
+  ProjectMediaParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    fileName: string;
+  };
+  ProjectMemberParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    userId: OpenApiComponents["Uuid"];
+  };
+  ProjectMemberSchema: {
+    userId: OpenApiComponents["Uuid"];
+    name: string;
+    email: string;
+    phoneNumber?: string | null;
+    role: "owner" | "editor" | "viewer";
+    boundPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
+    joinedAt: OpenApiComponents["IsoDateTime"];
+  };
+  ProjectSchema: {
+    id: OpenApiComponents["Uuid"];
+    name: string;
+    status: "planning" | "in_progress" | "completed";
+    surname: string | null;
+    ancestor: string | null;
+    junwang: string | null;
+    hallName: string | null;
+    generationWords: Array<string>;
+    originText: string | null;
+    description: string | null;
+    projectLevel: number;
+    iconKey: string | null;
+    version: number;
+    myRole: "owner" | "editor" | "viewer";
+    myBoundPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
+    suggestedBindPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
+    personCount?: number;
+    lineageCount?: number;
+    articleCount?: number;
+    bookCount?: number;
+    latestBookCover?: OpenApiComponents["ProjectLatestBookCoverSchema"] | null;
+    ownerName?: string | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  ProjectionSchema: {
+    personId: OpenApiComponents["Uuid"];
+    primaryPath: string;
+    generation: number;
+  };
+  PublishedOnlyQuerySchema: {
+    publishedOnly?: "0" | "1" | "true" | "false";
+  };
+  RegnalPartsSchema: {
+    dynastyId?: string;
+    eraId?: string;
+    eraName: string;
+    yearInEra: number;
+    month?: number | null;
+    isLeapMonth?: boolean;
+    day?: number | null;
+  };
+  RejectCensusSubmissionInputSchema: {
+    reason: string;
+  };
+  RelationIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    relationId: OpenApiComponents["Uuid"];
+  };
+  RelationSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    fromPersonId: OpenApiComponents["Uuid"];
+    toPersonId: OpenApiComponents["Uuid"];
+    kind: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+    fromRoleLabel: string | null;
+    toRoleLabel: string | null;
+    sortOrder: number | null;
+    isPrimary: boolean;
+    note: string | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  ReorderBooksSchema: {
+    bookIds: Array<OpenApiComponents["Uuid"]>;
+  };
+  ReorderPersonChildrenSchema: {
+    childIds: Array<OpenApiComponents["Uuid"]>;
+  };
+  ResendInviteResultSchema: {
+    invite: OpenApiComponents["InviteSchema"];
+    inviteUrl: string;
+    delivery: OpenApiComponents["InviteDeliverySchema"];
+  };
+  ResetPasswordBySmsSchema: {
+    phone: OpenApiComponents["normalizedCnPhone"];
+    code: string;
+    newPassword: string;
+  };
+  RestoreArticleRevisionSchema: {
+    version: number;
+    authorName?: string;
+  };
+  RoleSchema: "owner" | "editor" | "viewer";
+  SendSmsCodeSchema: {
+    phone: OpenApiComponents["normalizedCnPhone"];
+    purpose?: OpenApiComponents["SmsPurposeSchema"];
+  };
+  SessionDataSchema: {
+    user: OpenApiComponents["AccountSchema"] | null;
+  };
+  SexagenaryBasisSchema: "lunar_new_year" | "lichun";
+  SexagenaryPartsSchema: {
+    cycleYear: string;
+    cycleIndex: number;
+    basis: OpenApiComponents["SexagenaryBasisSchema"];
+  };
+  SignInSchema: {
+    email: string;
+    password: string;
+  };
+  SignUpSchema: {
+    email: string;
+    password: string;
+    inviteToken?: string;
+  };
+  SmsPurposeSchema: "login" | "reset_password" | "bind_phone" | "bind_person" | "census_recover";
+  SmsSendResultSchema: {
+    sent: true;
+    cooldownSeconds: number;
+    expiresInSeconds: number;
+    devCode?: string;
+  };
+  SmsSignInSchema: {
+    phone: OpenApiComponents["normalizedCnPhone"];
+    code: string;
+    inviteToken?: string;
+  };
+  SubgraphPayloadSchema: {
+    rootPersonId: OpenApiComponents["Uuid"] | null;
+    persons: Array<OpenApiComponents["PersonSchema"]>;
+    relations: Array<OpenApiComponents["RelationSchema"]>;
+    hasMoreAncestors: boolean;
+    hasMoreDescendants: boolean;
+    parentCounts?: Record<string, number>;
+    childCounts?: Record<string, number>;
+    generations?: Record<string, number>;
+  };
+  SubgraphQuerySchema: {
+    rootPersonId?: OpenApiComponents["Uuid"];
+    lineageId?: OpenApiComponents["Uuid"];
+    mode?: "window" | "wufu";
+    upDepth?: number;
+    downDepth?: number;
+    limit?: number;
+  };
+  SubmitInviteProfileSchema: {
+    token: string;
+    profile: {
+      displayName: string;
+      surname?: string | null;
+      generationWord?: string | null;
+      sex?: "male" | "female" | "other" | "unknown";
+      birthYear?: number | null;
+      birthDate: string;
+      birthPlace?: string | null;
+      alias?: string | null;
+      courtesyName?: string | null;
+      artName?: string | null;
+      education?: string | null;
+      occupation?: string | null;
+      currentResidence?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      wechat?: string | null;
+      biography?: string | null;
+    };
+    note?: string | null;
+  };
+  TimeBranchSchema: "zi" | "chou" | "yin" | "mao" | "chen" | "si" | "wu" | "wei" | "shen" | "you" | "xu" | "hai";
+  TransferOwnerSchema: {
+    newOwnerUserId: OpenApiComponents["Uuid"];
+  };
+  UpdateAccountEmailSchema: {
+    email: string;
+  };
+  UpdateAccountSchema: {
+    name: string;
+  };
+  UpdateArticleSchema: {
+    version: number;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    seq?: number;
+    title?: string;
+    subtitle?: string;
+    author?: string;
+    docType?: "preface" | "rules" | "origin" | "motto" | "biography" | "inscription" | "custom";
+    status?: "draft" | "review" | "approved";
+    privacy?: "public" | "clan" | "editors";
+    contentJson?: OpenApiComponents["ArticleContentJsonSchema"];
+    citations?: Array<OpenApiComponents["ArticleCitationSchema"]>;
+    wordCount?: number;
+  };
+  UpdateBookEditionSchema: {
+    printStatus?: "none" | "finalized";
+    publishToMobile?: boolean;
+  };
+  UpdateBookSchema: {
+    version: number;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    seq?: number;
+    bookName?: string;
+    headerName?: string;
+    hallName?: string;
+    volumeNo?: string;
+    editor?: string;
+    compilationDate?: string;
+    sections?: OpenApiComponents["BookSectionsSchema"];
+    layoutConfig?: OpenApiComponents["BookLayoutConfigSchema"];
+  };
+  UpdateCensusTaskSchema: {
+    title?: string;
+    status?: OpenApiComponents["CensusTaskStatusSchema"];
+    expiresAt?: string | null;
+    passcode?: string | null;
+    fieldConfig?: {
+      collectIdCard?: boolean;
+    };
+  };
+  UpdateFolderSchema: {
+    name?: string;
+    seq?: number;
+  };
+  UpdateLineageSchema: {
+    name?: string;
+    folderId?: OpenApiComponents["Uuid"] | null;
+    surname?: string | null;
+    hallName?: string | null;
+    progenitor?: string | null;
+    startGeneration?: number;
+    region?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    seq?: number;
+    version: number;
+  };
+  UpdateMemberRoleSchema: {
+    role: OpenApiComponents["RoleSchema"];
+  };
+  UpdatePersonAggregateSchema: {
+    version: number;
+    person?: OpenApiComponents["PersonScalarPatchSchema"];
+    names?: {
+      create?: Array<OpenApiComponents["CreatePersonNameSchema"]>;
+      update?: Array<OpenApiComponents["PersonAggregateNameUpdateSchema"]>;
+      deleteIds?: Array<OpenApiComponents["Uuid"]>;
+    };
+    relations?: {
+      create?: Array<OpenApiComponents["CreateRelationSchema"]>;
+      update?: Array<OpenApiComponents["PersonAggregateRelationUpdateSchema"]>;
+      deleteIds?: Array<OpenApiComponents["Uuid"]>;
+    };
+    events?: {
+      create?: Array<OpenApiComponents["CreatePersonEventSchema"]>;
+      update?: Array<OpenApiComponents["PersonAggregateEventUpdateSchema"]>;
+      deleteIds?: Array<OpenApiComponents["Uuid"]>;
+    };
+    attributes?: {
+      create?: Array<OpenApiComponents["CreatePersonAttributeSchema"]>;
+      update?: Array<OpenApiComponents["PersonAggregateAttributeUpdateSchema"]>;
+      deleteIds?: Array<OpenApiComponents["Uuid"]>;
+    };
+  };
+  UpdatePersonAttributeSchema: {
+    label?: string | null;
+    value?: string;
+    visibility?: "public" | "clan" | "editors_only";
+    validPeriod?: OpenApiComponents["GenealogyDateSchema"] | null;
+    metadata?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  UpdatePersonEventSchema: {
+    type?: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "annulment" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    subType?: string | null;
+    relationId?: OpenApiComponents["Uuid"] | null;
+    structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
+    sortDate?: string | null;
+    structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    description?: string | null;
+    metadata?: OpenApiComponents["PersonEventMetadataSchema"] | null;
+    visibility?: "public" | "clan" | "editors_only";
+    origin?: "asserted" | "imported" | "inferred";
+    extras?: Record<string, unknown> | null;
+    sortOrder?: number;
+  };
+  UpdatePersonNameSchema: {
+    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    value?: string;
+    surname?: string | null;
+    label?: string | null;
+    isPrimary?: boolean;
+  };
+  UpdateProjectMemberRoleSchema: {
+    role: OpenApiComponents["ProjectCollaboratorRoleSchema"];
+  };
+  UpdateProjectSchema: {
+    name?: string;
+    status?: "planning" | "in_progress" | "completed";
+    surname?: string | null;
+    ancestor?: string | null;
+    junwang?: string | null;
+    hallName?: string | null;
+    generationWords?: OpenApiComponents["GenerationWordsSchema"];
+    originText?: string | null;
+    description?: string | null;
+    projectLevel?: number;
+    iconKey?: string | null;
+    version: number;
+  };
+  UpdateRelationSchema: {
+    kind?: "biological_parent" | "adoptive_parent" | "ritual_heir" | "step_parent" | "foster_parent" | "spouse" | "partner";
+    fromRoleLabel?: string | null;
+    toRoleLabel?: string | null;
+    sortOrder?: number | null;
+    isPrimary?: boolean;
+    note?: string | null;
+  };
+  VisibleProjectsPayloadSchema: {
+    items: Array<OpenApiComponents["ProjectSchema"]>;
+  };
+  WechatCallbackQuerySchema: {
+    code: string;
+    state: string;
+  };
+  WechatDevActionSchema: {
+    ticket: string;
+    action: "scan" | "confirm";
+    nickname?: string;
+  };
+  WechatMpConfirmSchema: {
+    ticket?: string;
+    shortCode?: string;
+    jsCode: string;
+    nickname?: string;
+  };
+  WechatMpLoginInputSchema: {
+    mode: "sms";
+    phone: string;
+    code: string;
+    jsCode?: string;
+  } | {
+    mode: "password";
+    email: string;
+    password: string;
+    jsCode?: string;
+  };
+  WechatMpLoginResultSchema: {
+    token: string;
+    expiresAt: string;
+    user: OpenApiComponents["AccountSchema"];
+    boundWechat: boolean;
+  };
+  WechatMpScanSchema: {
+    ticket?: string;
+    shortCode?: string;
+  };
+  WechatMpSessionInputSchema: {
+    jsCode: string;
+  };
+  WechatMpSessionResultSchema: {
+    bound: boolean;
+    token: string | null;
+    expiresAt: string | null;
+    user: OpenApiComponents["AccountSchema"] | null;
+  };
+  WechatQrInitSchema: {
+    ticket: string;
+    mode: OpenApiComponents["WechatQrModeSchema"];
+    qrUrl: string;
+    qrImageDataUrl?: string;
+    shortCode?: string;
+    qrFallback?: boolean;
+    expiresInSeconds: number;
+  };
+  WechatQrModeSchema: "live" | "miniprogram" | "dev";
+  WechatQrStatusSchema: {
+    status: "pending" | "scanned" | "confirmed" | "expired";
+    mode: OpenApiComponents["WechatQrModeSchema"];
+    auth?: OpenApiComponents["AuthDataSchema"];
+  };
+  WechatQrTicketParamsSchema: {
+    ticket: string;
+  };
+  normalizedCnPhone: string;
+  okOnlySchema: {
+    ok: true;
+  };
+  Account: OpenApiComponents["AccountSchema"];
+  Invite: OpenApiComponents["InviteSchema"];
+  Project: OpenApiComponents["ProjectSchema"];
+  Folder: OpenApiComponents["FolderSchema"];
+  Lineage: OpenApiComponents["LineageSchema"];
+  Article: OpenApiComponents["ArticleSchema"];
+  ArticleRevision: OpenApiComponents["ArticleRevisionSchema"];
+  Book: OpenApiComponents["BookSchema"];
+  BookEdition: OpenApiComponents["BookEditionSchema"];
+  CensusTask: OpenApiComponents["CensusTaskSchema"];
+  CensusTaskQr: OpenApiComponents["CensusTaskQrSchema"];
+  PersonName: OpenApiComponents["PersonNameSchema"];
+  PersonEvent: OpenApiComponents["PersonEventSchema"];
+  Person: OpenApiComponents["PersonSchema"];
+  Relation: OpenApiComponents["RelationSchema"];
+  Projection: OpenApiComponents["ProjectionSchema"];
+  ErrorResponse: OpenApiComponents["ErrorResponseSchema"];
+  ProjectParams: OpenApiComponents["ProjectIdParamsSchema"];
+  FolderParams: OpenApiComponents["FolderIdParamsSchema"];
+  LineageParams: OpenApiComponents["LineageIdParamsSchema"];
+  ProjectMediaParams: OpenApiComponents["ProjectMediaParamsSchema"];
+  ArticleParams: OpenApiComponents["ArticleIdParamsSchema"];
+  ArticleRevisionParams: OpenApiComponents["ArticleRevisionIdParamsSchema"];
+  BookParams: OpenApiComponents["BookIdParamsSchema"];
+  BookEditionParams: OpenApiComponents["BookEditionIdParamsSchema"];
+  PersonParams: OpenApiComponents["PersonIdParamsSchema"];
+  MemberParams: OpenApiComponents["ProjectMemberParamsSchema"];
+  InviteParams: OpenApiComponents["ProjectInviteParamsSchema"];
+  PersonNameParams: OpenApiComponents["PersonNameIdParamsSchema"];
+  PersonEventParams: OpenApiComponents["PersonEventIdParamsSchema"];
+  RelationParams: OpenApiComponents["RelationIdParamsSchema"];
+  CensusTaskParams: OpenApiComponents["CensusTaskIdParamsSchema"];
+}
+
+export interface OpenApiOperations {
+  "/api/health": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        ok: boolean;
+        checks: {
+          process: "up";
+          database: "up" | "down";
+        };
+      };
+    };
+  };
+  "/api/ready": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        ok: boolean;
+        checks: Record<string, "up" | "down">;
+        version?: string;
+        reason?: string;
+      };
+    };
+  };
+  "/api/v1/auth/sign-up": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["SignUpSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AuthDataSchema>;
+    };
+  };
+  "/api/v1/auth/sign-in": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["SignInSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AuthDataSchema>;
+    };
+  };
+  "/api/v1/auth/sign-out": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        signedOut: true;
+      };
+    };
+  };
+  "/api/v1/auth/session": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.SessionDataSchema>;
+    };
+  };
+  "/api/v1/auth/sms/send": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["SendSmsCodeSchema"];
+      response: Shared.SchemaOutput<typeof Shared.SmsSendResultSchema>;
+    };
+  };
+  "/api/v1/auth/sms/sign-in": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["SmsSignInSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AuthDataSchema>;
+    };
+  };
+  "/api/v1/auth/sms/reset-password": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["ResetPasswordBySmsSchema"];
+      response: {
+        reset: true;
+      };
+    };
+  };
+  "/api/v1/auth/wechat/qr": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["CreateWechatQrSchema"];
+      response: Shared.SchemaOutput<typeof Shared.WechatQrInitSchema>;
+    };
+  };
+  "/api/v1/auth/wechat/qr/{ticket}": {
+    GET: {
+      params: {
+        ticket: string;
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.WechatQrStatusSchema>;
+    };
+  };
+  "/api/v1/auth/wechat/dev-action": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["WechatDevActionSchema"];
+      response: Shared.SchemaOutput<typeof Shared.WechatQrStatusSchema>;
+    };
+  };
+  "/api/v1/auth/wechat/miniprogram/scan": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["WechatMpScanSchema"];
+      response: {
+        status: "scanned" | "expired";
+        purpose?: "login" | "bind";
+        ticket?: string;
+      };
+    };
+  };
+  "/api/v1/auth/wechat/miniprogram/confirm": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["WechatMpConfirmSchema"];
+      response: {
+        status: "confirmed" | "expired";
+        purpose?: "login" | "bind";
+      };
+    };
+  };
+  "/api/v1/auth/wechat/miniprogram/session": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["WechatMpSessionInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.WechatMpSessionResultSchema>;
+    };
+  };
+  "/api/v1/auth/wechat/miniprogram/login": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["WechatMpLoginInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.WechatMpLoginResultSchema>;
+    };
+  };
+  "/api/v1/account": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+    PATCH: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["UpdateAccountSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/account/password": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["ChangePasswordSchema"];
+      response: {
+        changed: true;
+      };
+    };
+  };
+  "/api/v1/account/phone": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["BindAccountPhoneSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/account/email": {
+    PATCH: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["UpdateAccountEmailSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/account/wechat/bind": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["BindAccountWechatSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/account/wechat": {
+    DELETE: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/invites/preview": {
+    GET: {
+      params: undefined;
+      query: {
+        token: string;
+      };
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.InvitePreviewPayloadSchema>;
+    };
+  };
+  "/api/v1/invites/submit-profile": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["SubmitInviteProfileSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AcceptInvitePayloadSchema>;
+    };
+  };
+  "/api/v1/invites/self-verify/sms/send": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["InviteSelfVerifySendSmsSchema"];
+      response: Shared.SchemaOutput<typeof Shared.InviteSelfVerifySmsSendPayloadSchema>;
+    };
+  };
+  "/api/v1/invites/self-verify/sms/verify": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["InviteSelfVerifyConfirmSchema"];
+      response: Shared.SchemaOutput<typeof Shared.InviteSelfVerifyConfirmPayloadSchema>;
+    };
+  };
+  "/api/v1/invites/accept": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["AcceptInviteSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AcceptInvitePayloadSchema>;
+    };
+  };
+  "/api/v1/invites/mine": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.MyPendingInviteSchema>>;
+      };
+    };
+  };
+  "/api/v1/invites/{inviteId}/accept": {
+    POST: {
+      params: {
+        inviteId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.AcceptInvitePayloadSchema>;
+    };
+  };
+  "/api/v1/projects": {
+    GET: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.VisibleProjectsPayloadSchema>;
+    };
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["CreateProjectSchema"];
+      response: {
+        project: Shared.SchemaOutput<typeof Shared.ProjectSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        project: Shared.SchemaOutput<typeof Shared.ProjectSchema>;
+      };
+    };
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateProjectSchema"];
+      response: {
+        project: Shared.SchemaOutput<typeof Shared.ProjectSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/members": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.ProjectMemberSchema>>;
+        myRole: Shared.SchemaOutput<typeof Shared.RoleSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/members/{userId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        userId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateProjectMemberRoleSchema"];
+      response: {
+        member: Shared.SchemaOutput<typeof Shared.ProjectMemberSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        userId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        removed: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.MyPersonBindingPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/members/{userId}/person-binding": {
+    PUT: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        userId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["AdminBindMemberPersonSchema"];
+      response: {
+        boundPerson: Shared.SchemaOutput<typeof Shared.BoundPersonSummarySchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        userId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        unbound: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/invites": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        cursor?: string;
+        limit?: number;
+      };
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.InviteSchema>>;
+        nextCursor: string | null;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateProjectInviteSchema"];
+      response: Shared.SchemaOutput<typeof Shared.CreateInviteResultSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/invites/{inviteId}/resend": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        inviteId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.ResendInviteResultSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/invites/{inviteId}": {
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        inviteId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        revoked: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/join-requests": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.JoinRequestSchema>>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/join-requests/{requestId}/approve": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ApproveJoinRequestSchema"] | null;
+      response: {
+        approved: true;
+        boundPersonId?: string | null;
+        createdPersonId?: string | null;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/join-requests/{requestId}/reject": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        reviewed: true;
+        approved: boolean;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/media": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        key: string;
+        url: string;
+        asset?: Shared.SchemaOutput<typeof Shared.MediaAssetSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/media-links": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateMediaLinkSchema"];
+      response: {
+        link: Shared.SchemaOutput<typeof Shared.MediaLinkSchema>;
+        avatar?: Shared.SchemaOutput<typeof Shared.DerivedPersonAvatarSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/media-links/{linkId}": {
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        linkId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        avatar?: Shared.SchemaOutput<typeof Shared.DerivedPersonAvatarSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/folders": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        kind?: "lineage" | "article" | "book" | "media";
+      };
+      body: undefined;
+      response: {
+        folders: Array<Shared.SchemaOutput<typeof Shared.FolderSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateFolderSchema"];
+      response: {
+        folder: Shared.SchemaOutput<typeof Shared.FolderSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/folders/{folderId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        folderId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateFolderSchema"];
+      response: {
+        folder: Shared.SchemaOutput<typeof Shared.FolderSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        folderId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.LineageDirectoryPayloadSchema>;
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateLineageSchema"];
+      response: {
+        lineage: Shared.SchemaOutput<typeof Shared.LineageSchema>;
+        progenitorPerson: Shared.SchemaOutput<typeof Shared.PersonSchema> | null;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/{lineageId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateLineageSchema"];
+      response: {
+        lineage: Shared.SchemaOutput<typeof Shared.LineageSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/{lineageId}/graph": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.LineageGraphPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/import-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ImportGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/{lineageId}/import-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ImportGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreatePersonSchema"];
+      response: {
+        person: Shared.SchemaOutput<typeof Shared.PersonSchema>;
+      };
+    };
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        cursor?: string;
+        limit?: number;
+        lineageId?: OpenApiComponents["Uuid"];
+        q?: string;
+      };
+      body: undefined;
+      response: {
+        persons: Array<Shared.SchemaOutput<typeof Shared.PersonSchema>>;
+        nextCursor: string | null;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        person: Shared.SchemaOutput<typeof Shared.PersonSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: void;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/children/reorder": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ReorderPersonChildrenSchema"];
+      response: {
+        updatedCount: number;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/aggregate": {
+    PUT: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdatePersonAggregateSchema"];
+      response: Shared.SchemaOutput<typeof Shared.PersonAggregatePayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/relatives": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateRelativeSchema"];
+      response: Shared.SchemaOutput<typeof Shared.CreateRelativePayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/names": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreatePersonNameSchema"];
+      response: {
+        name: Shared.SchemaOutput<typeof Shared.PersonNameSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/names/{nameId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        nameId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdatePersonNameSchema"];
+      response: {
+        name: Shared.SchemaOutput<typeof Shared.PersonNameSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        nameId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: void;
+    };
+  };
+  "/api/v1/projects/{projectId}/relations": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateRelationSchema"];
+      response: {
+        relation: Shared.SchemaOutput<typeof Shared.RelationSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/relations/{relationId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        relationId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateRelationSchema"];
+      response: {
+        relation: Shared.SchemaOutput<typeof Shared.RelationSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        relationId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: void;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/events": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreatePersonEventSchema"];
+      response: {
+        event: Shared.SchemaOutput<typeof Shared.PersonEventSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/events/{eventId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        eventId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdatePersonEventSchema"];
+      response: {
+        event: Shared.SchemaOutput<typeof Shared.PersonEventSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        eventId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: void;
+    };
+  };
+  "/api/v1/projects/{projectId}/subgraph": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        rootPersonId?: OpenApiComponents["Uuid"];
+        lineageId?: OpenApiComponents["Uuid"];
+        mode?: "window" | "wufu";
+        upDepth?: number;
+        downDepth?: number;
+        limit?: number;
+      };
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.SubgraphPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/attributes": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreatePersonAttributeSchema"];
+      response: {
+        attribute: Shared.SchemaOutput<typeof Shared.PersonAttributeSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/attributes/{attributeId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        attributeId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdatePersonAttributeSchema"];
+      response: {
+        attribute: Shared.SchemaOutput<typeof Shared.PersonAttributeSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+        attributeId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: void;
+    };
+  };
+  "/api/v1/projects/{projectId}/persons/{personId}/media": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.MediaLinkItemSchema>>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/articles": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        personId?: OpenApiComponents["Uuid"];
+        lineageId?: OpenApiComponents["Uuid"];
+      };
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.ArticlesDirectoryPayloadSchema>;
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateArticleSchema"];
+      response: {
+        article: Shared.SchemaOutput<typeof Shared.ArticleSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/articles/{articleId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        article: Shared.SchemaOutput<typeof Shared.ArticleSchema>;
+      };
+    };
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateArticleSchema"];
+      response: {
+        article: Shared.SchemaOutput<typeof Shared.ArticleSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/articles/{articleId}/duplicate": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        article: Shared.SchemaOutput<typeof Shared.ArticleSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/articles/{articleId}/revisions": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        revisions: Array<Shared.SchemaOutput<typeof Shared.ArticleRevisionSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateArticleRevisionSchema"];
+      response: {
+        revision: Shared.SchemaOutput<typeof Shared.ArticleRevisionSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/articles/{articleId}/revisions/{revisionId}/restore": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        articleId: OpenApiComponents["Uuid"];
+        revisionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["RestoreArticleRevisionSchema"];
+      response: {
+        article: Shared.SchemaOutput<typeof Shared.ArticleSchema>;
+        revision: Shared.SchemaOutput<typeof Shared.ArticleRevisionSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/article-assets": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.ArticleMediaLibraryPayloadSchema>;
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.MediaUploadPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/article-assets/{assetId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        assetId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: {
+        folderId?: OpenApiComponents["Uuid"] | null;
+        title?: string | null;
+      };
+      response: {
+        asset: Shared.SchemaOutput<typeof Shared.MediaAssetSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        assetId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        id: OpenApiComponents["Uuid"];
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        publishedOnly?: "0" | "1" | "true" | "false";
+      };
+      body: undefined;
+      response: {
+        books: Array<Shared.SchemaOutput<typeof Shared.BookSchema>>;
+        folders: Array<Shared.SchemaOutput<typeof Shared.FolderSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateBookSchema"];
+      response: {
+        book: Shared.SchemaOutput<typeof Shared.BookSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/reorder": {
+    PUT: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ReorderBooksSchema"];
+      response: {
+        books: Array<Shared.SchemaOutput<typeof Shared.BookSchema>>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        book: Shared.SchemaOutput<typeof Shared.BookSchema>;
+      };
+    };
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateBookSchema"];
+      response: {
+        book: Shared.SchemaOutput<typeof Shared.BookSchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/qrcode": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.BookQrCodeResponseSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/duplicate": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        book: Shared.SchemaOutput<typeof Shared.BookSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/editions": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        publishedOnly?: "0" | "1" | "true" | "false";
+      };
+      body: undefined;
+      response: {
+        editions: Array<Shared.SchemaOutput<typeof Shared.BookEditionSummarySchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateBookEditionSchema"];
+      response: {
+        edition: Shared.SchemaOutput<typeof Shared.BookEditionSummarySchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        edition: Shared.SchemaOutput<typeof Shared.BookEditionSchema>;
+      };
+    };
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateBookEditionSchema"];
+      response: {
+        edition: Shared.SchemaOutput<typeof Shared.BookEditionSummarySchema>;
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/media": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        ok: true;
+        key: string;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/tasks": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        tasks: Array<Shared.SchemaOutput<typeof Shared.CensusTaskSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateCensusTaskSchema"];
+      response: {
+        task: Shared.SchemaOutput<typeof Shared.CensusTaskSchema>;
+        qr: Shared.SchemaOutput<typeof Shared.CensusTaskQrSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/tasks/{taskId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        taskId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateCensusTaskSchema"];
+      response: {
+        task: Shared.SchemaOutput<typeof Shared.CensusTaskSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/tasks/{taskId}/qr": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        taskId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        qr: Shared.SchemaOutput<typeof Shared.CensusTaskQrSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/pending-count": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.CensusPendingCountSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/census/submissions": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        taskId?: OpenApiComponents["Uuid"];
+        status?: "pending" | "approved" | "rejected" | "withdrawn";
+      };
+      body: undefined;
+      response: {
+        submissions: Array<Shared.SchemaOutput<typeof Shared.CensusSubmissionSummarySchema>>;
+        pendingTotal: number;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/submissions/{submissionId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        submissionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        submission: Shared.SchemaOutput<typeof Shared.CensusSubmissionDetailSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/census/submissions/{submissionId}/approve": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        submissionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["ApproveCensusSubmissionInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ApproveCensusSubmissionResultSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/census/submissions/{submissionId}/reject": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        submissionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["RejectCensusSubmissionInputSchema"];
+      response: {
+        submissionId: OpenApiComponents["Uuid"];
+        status: "rejected";
+        rejectReason: string;
+        reviewedAt: string;
+      };
+    };
+  };
+  "/api/v1/census/mp/session": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusSessionInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.MpCensusSessionSchema>;
+    };
+  };
+  "/api/v1/census/mp/inspect": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusInspectInputSchema"];
+      response: {
+        task: Shared.SchemaOutput<typeof Shared.MpCensusTaskPublicSummarySchema>;
+      };
+    };
+  };
+  "/api/v1/census/mp/submissions": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusSubmitInputSchema"];
+      response: {
+        submission: Shared.SchemaOutput<typeof Shared.MpCensusSubmissionReceiptSchema>;
+      };
+    };
+  };
+  "/api/v1/census/mp/my-submissions": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusMyListInputSchema"];
+      response: {
+        submissions: Array<Shared.SchemaOutput<typeof Shared.MpCensusMySubmissionSchema>>;
+      };
+    };
+  };
+  "/api/v1/census/mp/my-submissions/update": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusMyUpdateInputSchema"];
+      response: {
+        submission: Shared.SchemaOutput<typeof Shared.MpCensusSubmissionReceiptSchema>;
+      };
+    };
+  };
+  "/api/v1/census/mp/my-submissions/withdraw": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusMyWithdrawInputSchema"];
+      response: {
+        submission: Shared.SchemaOutput<typeof Shared.MpCensusMyWithdrawResultSchema>;
+      };
+    };
+  };
+  "/api/v1/census/mp/avatar-upload": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusAvatarUploadInputSchema"];
+      response: {
+        avatar: Shared.SchemaOutput<typeof Shared.MpCensusAvatarUploadResultSchema>;
+      };
+    };
+  };
+  "/api/v1/census/mp/avatar-preview": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["MpCensusAvatarPreviewInputSchema"];
+      response: {
+        avatar: Shared.SchemaOutput<typeof Shared.MpCensusAvatarPreviewResultSchema>;
+      };
+    };
+  };
+  "/api/v1/census/h5/session": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["H5CensusSessionInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.H5CensusSessionSchema>;
+    };
+  };
+  "/api/v1/census/h5/recover/send-code": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["H5CensusRecoverSendCodeInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.SmsSendResultSchema>;
+    };
+  };
+  "/api/v1/census/h5/recover/verify": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["H5CensusRecoverVerifyInputSchema"];
+      response: Shared.SchemaOutput<typeof Shared.H5CensusRecoverVerifyResultSchema>;
+    };
+  };
+}
+
+export type OpenApiPath = keyof OpenApiOperations;
+
+export type OpenApiMethodForPath<P extends OpenApiPath> =
+  keyof OpenApiOperations[P] & string;

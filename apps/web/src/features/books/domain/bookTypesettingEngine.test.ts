@@ -87,7 +87,7 @@ describe('bookTypesettingEngine', () => {
   });
 
   it('paginates article pages and remaps TOC, index, and lineage cross-references', () => {
-    const longArticle = `<p>${'宗族世系渊源流长。'.repeat(90)}</p>`;
+    const longArticle = `<p>${'宗族世系渊源流长。'.repeat(200)}</p>`;
     const pages: CompiledPage[] = [
       {
         pageNo: 1,

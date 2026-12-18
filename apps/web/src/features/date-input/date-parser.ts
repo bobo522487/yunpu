@@ -408,7 +408,7 @@ function extractTrailingTimeAndCleanThreeEra(core: string): {
 
   // 3) 剥离三段纪年括注年份/干支与年后的行内干支（如「年(1568)戊辰」「年(庚寅)」->「年」）
   const cleanedCore = text
-    .replace(/年\s*\([^)]+\)\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?/g, '年')
+    .replace(/年\s*[（(][^）)]+[）)]\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?/g, '年')
     .trim();
 
   return { cleanedCore, time };

@@ -132,9 +132,19 @@ export interface OpenApiComponents {
     enabled: boolean;
     prefix?: string;
     suffix?: string;
+    separator?: "auto" | "space" | "newline" | "none";
     newline?: boolean;
     space?: boolean;
     bold?: boolean;
+    format?: OpenApiComponents["BookBiographyItemFormatSchema"];
+  };
+  BookBiographyItemFormatSchema: {
+    dateStyle?: "three_era" | "gregorian" | "lunar";
+    includeTime?: boolean;
+    missingPolicy?: "mark" | "omit";
+    ageConvention?: "virtual" | "actual";
+    placeGranularity?: "full" | "detail_only" | "region_only";
+    childrenPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
   };
   BookBiographyTemplateSchema: {
     splitByGender?: boolean;

@@ -362,6 +362,34 @@ export const BOOK_BIOGRAPHY_PREFIXABLE_KEYS = [
 export type BookBiographyPrefixableKey =
   (typeof BOOK_BIOGRAPHY_PREFIXABLE_KEYS)[number];
 
+export const BOOK_BIOGRAPHY_SEPARATORS = [
+  "auto",
+  "space",
+  "newline",
+  "none",
+] as const;
+export type BookBiographySeparator = (typeof BOOK_BIOGRAPHY_SEPARATORS)[number];
+
+export const BOOK_BIOGRAPHY_DATE_STYLES = [
+  "three_era",
+  "gregorian",
+  "lunar",
+] as const;
+export type BookBiographyDateStyle =
+  (typeof BOOK_BIOGRAPHY_DATE_STYLES)[number];
+
+export const BOOK_BIOGRAPHY_PLACE_GRANULARITIES = [
+  "full",
+  "detail_only",
+  "region_only",
+] as const;
+export type BookBiographyPlaceGranularity =
+  (typeof BOOK_BIOGRAPHY_PLACE_GRANULARITIES)[number];
+
+export const BOOK_BIOGRAPHY_AGE_CONVENTIONS = ["virtual", "actual"] as const;
+export type BookBiographyAgeConvention =
+  (typeof BOOK_BIOGRAPHY_AGE_CONVENTIONS)[number];
+
 export const BOOK_PUNCTUATION_STYLES = [
   "space",
   "punctuation",

@@ -1522,7 +1522,11 @@ export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 export const BookBiographyItemConfigSchema = z.object({
   key: z.enum(BOOK_BIOGRAPHY_ITEM_KEYS),
   enabled: z.boolean(),
-  prefix: z.string().max(6).optional(),
+  prefix: z.string().max(12).optional(),
+  suffix: z.string().max(12).optional(),
+  newline: z.boolean().optional(),
+  space: z.boolean().optional(),
+  bold: z.boolean().optional(),
 });
 export type BookBiographyItemConfig = z.infer<
   typeof BookBiographyItemConfigSchema

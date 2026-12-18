@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
 import {
+  applyBiographyAffixes,
   applyBiographyPrefix,
+  applyBiographySuffix,
   getBiographyPreviewSampleSet,
   getDefaultBiographyTemplate,
   resolveBiographyTemplate,
   selectBiographyProfile,
 } from './biographyTemplate';
-import { generatePersonBiography } from './personBiographyGenerator';
+import { generatePersonBiography, generatePersonBiographyRuns } from './personBiographyGenerator';
 
 describe('biographyTemplate', () => {
   test('applies idempotent prefixes without duplication', () => {
@@ -109,5 +111,65 @@ describe('biographyTemplate', () => {
       '学业：',
     );
     assert.equal(pickedMale.find((i) => i.key === 'education')?.prefix, '');
+  });
+
+  test('ADR-0121: supports item-level prefix, suffix, newline, space, bold, and rich runs', () => {
+    assert.equal(applyBiographySuffix('1950年', '生'), '1950年生');
+    assert.equal(applyBiographySuffix('1950年生', '生'), '1950年生');
+    assert.equal(applyBiographyAffixes('76', '享年', '岁'), '享年76岁');
+
+    const sample = getBiographyPreviewSampleSet();
+    const maleMember = sample.persons.find(
+      (p) => p.id === sample.rolePersonIds.maleMember,
+    )!;
+    const tpl = getDefaultBiographyTemplate('euler');
+    tpl.member = tpl.member.map((item) => {
+      if (item.key === 'birth_date') {
+        return { ...item, prefix: '生于', suffix: '', bold: true };
+      }
+      if (item.key === 'career') {
+        return { ...item, newline: true, prefix: '曾任', suffix: '；' };
+      }
+      if (item.key === 'spouses') {
+        return { ...item, newline: true, bold: true };
+      }
+      if (item.key === 'children') {
+        return { ...item, space: true };
+      }
+      return item;
+    });
+
+    const runs = generatePersonBiographyRuns(
+      maleMember,
+      sample.persons,
+      sample.graphIndex,
+      {
+        clanSurname: sample.clanSurname,
+        format: { template: tpl, lineageStyle: 'euler' },
+      },
+    );
+    const fullText = runs.map((r) => r.text).join('');
+    assert.ok(fullText.includes('生于'), fullText);
+    assert.ok(fullText.includes('\n曾任县中学高级教师；'), fullText);
+    assert.ok(!fullText.includes('；，') && !fullText.includes('；。'), fullText);
+    assert.ok(fullText.includes('\n配李秀兰'), fullText);
+    assert.ok(runs.some((r) => r.bold && r.text.includes('生于')), 'birth_date run should be bold');
+    assert.ok(runs.some((r) => r.bold && r.text.includes('配李秀兰')), 'spouses run should be bold');
+  });
+
+  test('ADR-0121: migrates legacy birthDateFormat, deathDateFormat, and space punctuation seamlessly', () => {
+    const migrated = resolveBiographyTemplate(undefined, undefined, 'euler', {
+      birthDateFormat: 'born_in',
+      deathDateFormat: 'zu_date',
+      biographyPunctuation: 'space',
+    });
+    const birth = migrated.member.find((i) => i.key === 'birth_date');
+    const death = migrated.member.find((i) => i.key === 'death_date');
+    const zi = migrated.member.find((i) => i.key === 'zi');
+    assert.equal(birth?.prefix, '生于');
+    assert.equal(birth?.suffix, '');
+    assert.equal(death?.prefix, '卒');
+    assert.equal(death?.suffix, '');
+    assert.equal(zi?.space, true);
   });
 });

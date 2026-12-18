@@ -82,6 +82,9 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).not.toContain('正文字体');
     expect(html).not.toContain('排版密度');
     expect(html).not.toContain('传记断句符号');
+    expect(html).not.toContain('传记标点');
+    expect(html).not.toContain('出生日期格式');
+    expect(html).not.toContain('去世日期格式');
     expect(html).not.toContain('生子断句符号');
     expect(html).not.toContain('实时样页预览');
     expect(html).not.toContain('印刷校样');

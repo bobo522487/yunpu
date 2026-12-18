@@ -4770,7 +4770,11 @@
         "properties": {
           "key": {"type":"string","enum":["rank","zi","hao","common_name","other_names","birth_date","birth_place","education","career","residence","death_date","age","posthumous","burial_place","spouses","children","other_facts"]},
           "enabled": {"type":"boolean"},
-          "prefix": {"type":"string","maxLength":6}
+          "prefix": {"type":"string","maxLength":12},
+          "suffix": {"type":"string","maxLength":12},
+          "newline": {"type":"boolean"},
+          "space": {"type":"boolean"},
+          "bold": {"type":"boolean"}
         },
         "required": ["key","enabled"]
       },

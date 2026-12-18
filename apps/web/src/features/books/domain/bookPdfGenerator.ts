@@ -20,7 +20,7 @@ import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   partitionChildrenRefsBySex,
-  tokenizeBiographyWithBoldNames,
+  mergeBiographyRunsWithBoldNames,
   type BiographyTextSpan,
 } from './bookBiographyHighlight';
 import {
@@ -2896,7 +2896,8 @@ function drawLineageTablePage(
 
         const hasRenderedBio = Boolean(opts.showBiography && entry.summaryText);
         if (hasRenderedBio) {
-          const bioSpans = tokenizeBiographyWithBoldNames(
+          const bioSpans = mergeBiographyRunsWithBoldNames(
+            entry.summaryRuns,
             entry.summaryText,
             entry.highlightNames,
           );
@@ -3096,7 +3097,8 @@ function drawLineageTablePage(
       const bioSpans: BiographyTextSpan[] = [];
       if (opts.showBiography && entry.summaryText) {
         bioSpans.push(
-          ...tokenizeBiographyWithBoldNames(
+          ...mergeBiographyRunsWithBoldNames(
+            entry.summaryRuns,
             entry.summaryText,
             entry.highlightNames,
           ),

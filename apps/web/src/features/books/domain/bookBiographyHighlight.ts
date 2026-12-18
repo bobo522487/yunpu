@@ -158,3 +158,38 @@ export function partitionChildrenRefsBySex<
   }
   return { sons, daughters };
 }
+
+/**
+ * 合并行传模板输出的加粗片段与亲属人名高亮（ADR-0121）：
+ * 已加粗片段保持加粗，非加粗片段仍按亲属人名自动高亮加粗。
+ */
+export function mergeBiographyRunsWithBoldNames(
+  runs: readonly BiographyTextSpan[] | undefined,
+  fallbackText: string,
+  names?: readonly string[],
+): BiographyTextSpan[] {
+  if (!runs || runs.length === 0) {
+    return tokenizeBiographyWithBoldNames(fallbackText, names);
+  }
+  const result: BiographyTextSpan[] = [];
+  const push = (chunk: string, bold: boolean) => {
+    if (!chunk) return;
+    const prev = result[result.length - 1];
+    if (prev && prev.bold === bold) {
+      prev.text += chunk;
+    } else {
+      result.push({ text: chunk, bold });
+    }
+  };
+  for (const run of runs) {
+    if (!run.text) continue;
+    if (run.bold) {
+      push(run.text, true);
+    } else {
+      for (const seg of tokenizeBiographyWithBoldNames(run.text, names)) {
+        push(seg.text, seg.bold);
+      }
+    }
+  }
+  return result;
+}

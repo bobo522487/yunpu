@@ -67,7 +67,46 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     // Second window starts at gen 9 (overlap) and only carries anchors with gen 10+ descendants
     expect(windows[1].startGen).toBe(9);
     expect(windows[1].endGen).toBe(17);
+    expect(windows[1].isHorizontalContinuation).toBe(true);
     expect(windows[1].persons.map((p) => p.id)).toEqual(['g9', 'g10', 'g11', 'g12']);
+  });
+
+  it('slices dense windows vertically and marks overflow children for top-down continuation spines', () => {
+    const denseTree = [
+      { id: 'r1', name: '始祖', generation: 1, fatherId: null, shixiPageRef: 6 },
+      { id: 'c1', name: '长房', generation: 2, fatherId: 'r1', shixiPageRef: 7 },
+      { id: 'c2', name: '二房', generation: 2, fatherId: 'r1', shixiPageRef: 7 },
+      { id: 'c3', name: '三房', generation: 2, fatherId: 'r1', shixiPageRef: 7 },
+      { id: 'c4', name: '四房', generation: 2, fatherId: 'r1', shixiPageRef: 7 },
+      { id: 'c5', name: '五房', generation: 2, fatherId: 'r1', shixiPageRef: 8 },
+      { id: 'c6', name: '六房', generation: 2, fatherId: 'r1', shixiPageRef: 8 },
+    ];
+
+    const slices = buildHorizontalDiaoxianWindows(denseTree, 9, 4);
+    expect(slices).toHaveLength(2);
+    expect(slices[0].isVerticalContinuation).toBe(false);
+    expect(slices[1].isVerticalContinuation).toBe(true);
+
+    // Overflow children (c5, c6) carry parentOnPrevPage so page 2 renders a top-down red spine
+    expect(slices[1].persons.map((p) => p.id)).toEqual(['c5', 'c6']);
+    expect(slices[1].persons.every((p) => p.parentOnPrevPage === true)).toBe(true);
+
+    const page2Layout = computeHorizontalDiaoxianLayout(slices[1].persons, 9);
+    expect(page2Layout.topContinuationNodes.map((n) => n.person.id)).toEqual(['c5', 'c6']);
+    expect(page2Layout.nodes.every((n) => n.isRoot === false)).toBe(true);
+  });
+
+  it('marks generation-gap descendants on continuation windows with parentOnPrevPage', () => {
+    const gapLineage = [
+      { id: 'g1', name: '始祖', generation: 1, fatherId: null, shixiPageRef: 1 },
+      { id: 'g8', name: '八世', generation: 8, fatherId: 'g1', shixiPageRef: 2 },
+      { id: 'g10', name: '十世', generation: 10, fatherId: 'g8', shixiPageRef: 3 },
+    ];
+
+    const slices = buildHorizontalDiaoxianWindows(gapLineage, 9);
+    expect(slices).toHaveLength(2);
+    const g10 = slices[1].persons.find((p) => p.id === 'g10');
+    expect(g10?.parentOnPrevPage).toBe(true);
   });
 
   it('computes vertical tier layout with parent-child edges', () => {

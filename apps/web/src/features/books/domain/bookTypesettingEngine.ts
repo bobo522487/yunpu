@@ -1,6 +1,6 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
 import { stripInlineTypographyStyles } from '../../articles/domain/articleFormatting';
-import type { BookLayoutConfig, BookPaperSize, CompiledPage } from '../types';
+import type { BookLayoutConfig, BookPaperSize, CompiledLineageEntry, CompiledPage } from '../types';
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 
@@ -861,6 +861,153 @@ export function remapBookCrossReferences(
   }));
 }
 
+
+function estimateWeightedChars(text: string): number {
+  let units = 0;
+  for (const ch of Array.from(text)) {
+    const code = ch.codePointAt(0) ?? 0;
+    units += code <= 0x7f ? 0.56 : 1.0;
+  }
+  return units;
+}
+
+/**
+ * Height-aware pagination for `lineage_table` (谱系表) entries so neither PDF
+ * Canvas rendering nor fixed-aspect DOM online preview clips overflowing rows.
+ * Uses a conservative 0.84 vertical budget factor to accommodate both print pt
+ * metrics and web preview px line-height.
+ */
+export function paginateLineageTableEntries(
+  entries: readonly CompiledLineageEntry[],
+  layout: BookLayoutConfig,
+  showBiography: boolean,
+  hasPageTitle = true,
+): CompiledLineageEntry[][] {
+  if (entries.length === 0) return [[]];
+
+  const isModern = layout.lineageStyle === 'modern_double';
+  const pxPerMm = 4;
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
+  const w = Math.round(widthMm * pxPerMm);
+  const h = Math.round(heightMm * pxPerMm);
+  const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
+
+  // Density scaling aligns with loose / standard / compact spacing expectations
+  const densityFactor =
+    layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
+  // Conservative usable height ratio ensuring zero clipping in both PDF Canvas and DOM preview
+  const usableH = Math.max(120, Math.floor(box.h * 0.84));
+
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
+  const titleReserveH = hasPageTitle ? Math.round(titleFont * 1.9) : 0;
+
+  if (!isModern) {
+    // Classical Ou/Su 5-tier table: cap distinct generations per page to tierCount
+    // and also bound total bio height to avoid overflowing a single page.
+    const resolved = resolveBookLayoutOptions(layout);
+    const tierCount = Math.min(10, Math.max(5, resolved.lineageTreeGenerations || 5));
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
+    const charsPerLine = Math.max(16, Math.floor((box.w * 0.86) / bodyFont));
+
+    const pages: CompiledLineageEntry[][] = [];
+    let current: CompiledLineageEntry[] = [];
+    let currentY = titleReserveH;
+    let minGen = Infinity;
+    let maxGen = -Infinity;
+
+    for (const entry of entries) {
+      const bioLines =
+        showBiography && entry.summaryText
+          ? Math.max(1, Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine))
+          : 0;
+      const entryH = Math.round(
+        (nameFont * 1.65 + bioLines * bodyFont * 1.6 + bodyFont * 1.1) * densityFactor,
+      );
+      const nextMin = Math.min(minGen, entry.generation);
+      const nextMax = Math.max(maxGen, entry.generation);
+      const exceedsTier = current.length > 0 && nextMax - nextMin >= tierCount;
+      const exceedsHeight = current.length > 0 && currentY + entryH > usableH;
+
+      if (exceedsTier || exceedsHeight) {
+        pages.push(current);
+        current = [entry];
+        currentY = titleReserveH + entryH;
+        minGen = entry.generation;
+        maxGen = entry.generation;
+      } else {
+        current.push(entry);
+        currentY += entryH;
+        minGen = nextMin;
+        maxGen = nextMax;
+      }
+    }
+    if (current.length > 0) pages.push(current);
+    return pages;
+  }
+
+  // Modern lineage_table (ADR-0114 typography: 13pt gen header, 14pt name, 12pt body)
+  const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
+  const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
+  const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
+  const indentPx = Math.round(bodyFont * 2);
+  const bodyAvailW = Math.max(bodyFont * 12, box.w - indentPx - 12);
+  const charsPerLine = Math.max(12, Math.floor(bodyAvailW / bodyFont));
+  const plaqueTotalH = Math.round((headFont * 1.95 + bodyFont * 1.55) * densityFactor);
+
+  const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
+    let eh = Math.round(nameFont * 1.5);
+    if (entry.fatherName) {
+      eh += Math.round(bodyFont * 1.55);
+    }
+    if (showBiography && entry.summaryText) {
+      const bioLines = Math.max(
+        1,
+        Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine),
+      );
+      eh += Math.round(bioLines * bodyFont * 1.62);
+    } else if (entry.spousesText) {
+      eh += Math.round(bodyFont * 1.55);
+    }
+    if (entry.childrenRefs && entry.childrenRefs.length > 0) {
+      const childrenText = `子一 ${entry.childrenRefs
+        .map((c) => `${c.name}${c.pageRef ? ` P${c.pageRef}` : ''}`)
+        .join(' ')}`;
+      const childLines = Math.max(
+        1,
+        Math.ceil(estimateWeightedChars(childrenText) / charsPerLine),
+      );
+      eh += Math.round(childLines * bodyFont * 1.58);
+    }
+    eh += Math.round(bodyFont * 0.9);
+    return Math.round(eh * densityFactor);
+  };
+
+  const pages: CompiledLineageEntry[][] = [];
+  let current: CompiledLineageEntry[] = [];
+  let currentY = titleReserveH;
+  const seenGens = new Set<number>();
+
+  for (const entry of entries) {
+    const needsPlaque = !seenGens.has(entry.generation);
+    const addH = (needsPlaque ? plaqueTotalH : 0) + estimateEntryHeight(entry);
+
+    if (current.length > 0 && currentY + addH > usableH) {
+      pages.push(current);
+      current = [entry];
+      seenGens.clear();
+      seenGens.add(entry.generation);
+      currentY = titleReserveH + plaqueTotalH + estimateEntryHeight(entry);
+    } else {
+      current.push(entry);
+      seenGens.add(entry.generation);
+      currentY += addH;
+    }
+  }
+  if (current.length > 0) pages.push(current);
+  return pages;
+}
+
 export function paginateArticlePages(
   measurer: TextMeasurer,
   pages: CompiledPage[],
@@ -879,6 +1026,29 @@ export function paginateArticlePages(
     const page = pages[i];
     const newStartPageNo = expanded.length + 1;
     oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
+
+    if (page.type === 'lineage_table' && page.lineageEntries && page.lineageEntries.length > 1) {
+      const resolvedOpts = resolveBookLayoutOptions(layout);
+      const chunks = paginateLineageTableEntries(
+        page.lineageEntries,
+        layout,
+        resolvedOpts.showBiography,
+        Boolean(page.title),
+      );
+      if (chunks.length > 1) {
+        anyExpanded = true;
+        chunks.forEach((chunkEntries, idx) => {
+          expanded.push({
+            ...page,
+            pageNo: newStartPageNo + idx,
+            lineageEntries: chunkEntries,
+          });
+        });
+        continue;
+      }
+      expanded.push(page);
+      continue;
+    }
 
     if (page.type !== 'article' || !page.contentHtml) {
       expanded.push(page);

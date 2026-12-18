@@ -82,6 +82,9 @@ function createInMemoryTransport(
     reorderBooks: vi.fn(async () => ({ books: [] })),
     deleteBook: vi.fn(async () => ({ deleted: true })),
     fetchBookEditions: vi.fn(async () => ({ editions: [] })),
+    fetchBookEdition: vi.fn(async (_projectId, _bookId, editionId) => ({
+      edition: makeEdition(makeBook(), editionId),
+    })),
     createBookEdition: vi.fn(async (projectId, bookId, payload) => ({
       edition: {
         id: 'ed-server-1',
@@ -96,7 +99,6 @@ function createInMemoryTransport(
         printStatus: 'none' as const,
         publishedAt: payload.publishToMobile ? '2026-12-16T10:05:00Z' : null,
         layoutSnapshot: payload.layoutSnapshot,
-        pages: payload.pages,
         createdAt: '2026-12-16 10:05',
       },
     })),
@@ -428,6 +430,9 @@ describe('BookPersistence 深模块', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.reusedLiveEdition).toBe(false);
+      expect(result.edition.pages).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: 'cover' })]),
+      );
     }
     expect(compileBook).toHaveBeenCalledTimes(1);
     expect(compileBook).toHaveBeenCalledWith(

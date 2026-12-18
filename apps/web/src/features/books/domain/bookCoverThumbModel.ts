@@ -2,6 +2,7 @@ import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type {
   BookBindingStyle,
   BookEdition,
+  BookEditionSummary,
   BookLayoutConfig,
   BookRecord,
   CompiledPage,
@@ -10,7 +11,7 @@ import { buildFrontMatterPages } from './bookFrontMatter';
 
 export interface BookCoverThumbModelInput {
   book?: BookRecord;
-  edition?: BookEdition;
+  edition?: BookEdition | BookEditionSummary;
   bookName?: string;
   volumeNo?: string;
   hallName?: string;
@@ -84,7 +85,9 @@ export function buildBookCoverThumbModel(
       ...baseBook,
       layoutConfig: snapshotLayout,
     };
-    const editionCoverPage = input.edition.pages?.find(
+    const editionPages =
+      'pages' in input.edition ? input.edition.pages : undefined;
+    const editionCoverPage = editionPages?.find(
       (p) => p.type === 'cover' && Boolean(p.frontMatter),
     );
     if (editionCoverPage) {

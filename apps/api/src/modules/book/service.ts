@@ -20,22 +20,25 @@ import {
 } from "../folder/service";
 import {
   type BookEditionRecord,
+  type BookEditionSummaryRecord,
   type BookRecord,
   casUpdateBook,
   countBookEditions,
   deleteBook,
   deleteBookEdition,
   getBook,
+  getBookEdition,
   insertBook,
   insertBookEdition,
   listBookEditions,
+  listBookEditionsWithPages,
   listBooks,
   lockBookForUpdate,
   updateBookEdition,
   updateBookSeq,
 } from "./queries";
 
-export type { BookEditionRecord, BookRecord };
+export type { BookEditionRecord, BookEditionSummaryRecord, BookRecord };
 
 function bookVersionConflict(current: BookRecord): AppError {
   return new AppError(
@@ -181,10 +184,13 @@ export async function duplicateBookForProject(
       layoutConfig: source.layoutConfig,
     });
 
-    const sourceEditions = await listBookEditions(db, projectId, bookId);
-    for (const edition of sourceEditions
-      .slice(0, MAX_EDITIONS_PER_BOOK)
-      .reverse()) {
+    const sourceEditions = await listBookEditionsWithPages(
+      db,
+      projectId,
+      bookId,
+      MAX_EDITIONS_PER_BOOK,
+    );
+    for (const edition of [...sourceEditions].reverse()) {
       await insertBookEdition(db, projectId, copy.id, {
         pageCount: edition.pageCount,
         memberCount: edition.memberCount,
@@ -225,13 +231,13 @@ export async function deleteBookForProject(
   });
 }
 
-/** 谱书版本列表（ADR-0099 / ADR-0116）：viewer 仅可见已发布版本，由 PostgreSQL RLS 强制过滤。 */
+/** 谱书版本列表摘要（ADR-0099 / ADR-0116 / ADR-0118）：不含 pages，viewer 仅可见已发布版本。 */
 export async function listBookEditionsForProject(
   userId: string,
   projectId: string,
   bookId: string,
   options?: BookVisibilityOptions,
-): Promise<BookEditionRecord[]> {
+): Promise<BookEditionSummaryRecord[]> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
@@ -240,12 +246,26 @@ export async function listBookEditionsForProject(
   });
 }
 
+/** 单个谱书版本完整详情（ADR-0118）：含完整逐页载荷，viewer 越权读未发布版本由 RLS 拦截为 404。 */
+export async function getBookEditionForProject(
+  userId: string,
+  projectId: string,
+  bookId: string,
+  editionId: string,
+): Promise<BookEditionRecord> {
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+    const edition = await getBookEdition(db, projectId, bookId, editionId);
+    if (!edition) throw notFound();
+    return edition;
+  });
+}
+
 export async function createBookEditionForProject(
   userId: string,
   projectId: string,
   bookId: string,
   input: CreateBookEditionInput,
-): Promise<BookEditionRecord> {
+): Promise<BookEditionSummaryRecord> {
   return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const locked = await lockBookForUpdate(db, projectId, bookId);
     if (!locked) throw notFound();
@@ -277,7 +297,7 @@ export async function updateBookEditionForProject(
   bookId: string,
   editionId: string,
   input: UpdateBookEditionInput,
-): Promise<BookEditionRecord> {
+): Promise<BookEditionSummaryRecord> {
   return withProjectAction(userId, projectId, "write", async ({ db }) => {
     const values: {
       printStatus?: BookEditionRecord["printStatus"];

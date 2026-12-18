@@ -12,6 +12,7 @@ import { ApiError, apiRequest, errorMessage } from '../../../lib/api';
 import { formatTimestampNow } from '../bookFormat';
 import type {
   BookEdition,
+  BookEditionSummary,
   BookQrCodeResponse,
   BookLayoutConfig,
   BookRecord,
@@ -66,7 +67,13 @@ export interface BookTransport {
   fetchBookEditions(
     projectId: string,
     bookId: string,
-  ): Promise<{ editions: BookEdition[] }>;
+    options?: { publishedOnly?: boolean },
+  ): Promise<{ editions: BookEditionSummary[] }>;
+  fetchBookEdition(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+  ): Promise<{ edition: BookEdition }>;
   fetchBookQrCode?(
     projectId: string,
     bookId: string,
@@ -75,13 +82,13 @@ export interface BookTransport {
     projectId: string,
     bookId: string,
     payload: CreateBookEditionInput,
-  ): Promise<{ edition: BookEdition }>;
+  ): Promise<{ edition: BookEditionSummary }>;
   updateBookEdition(
     projectId: string,
     bookId: string,
     editionId: string,
     payload: UpdateBookEditionInput,
-  ): Promise<{ edition: BookEdition }>;
+  ): Promise<{ edition: BookEditionSummary }>;
   deleteBookEdition(
     projectId: string,
     bookId: string,
@@ -120,21 +127,27 @@ export function createHttpBookTransport(): BookTransport {
         `/api/v1/projects/${projectId}/books/${bookId}`,
         { method: 'DELETE' },
       ),
-    fetchBookEditions: (projectId, bookId) =>
-      apiRequest<{ editions: BookEdition[] }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+    fetchBookEditions: (projectId, bookId, options) =>
+      apiRequest<{ editions: BookEditionSummary[] }>(
+        options?.publishedOnly
+          ? `/api/v1/projects/${projectId}/books/${bookId}/editions?publishedOnly=true`
+          : `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+      ),
+    fetchBookEdition: (projectId, bookId, editionId) =>
+      apiRequest<{ edition: BookEdition }>(
+        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
       ),
     fetchBookQrCode: (projectId, bookId) =>
       apiRequest<BookQrCodeResponse>(
         `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
       ),
     createBookEdition: (projectId, bookId, payload) =>
-      apiRequest<{ edition: BookEdition }>(
+      apiRequest<{ edition: BookEditionSummary }>(
         `/api/v1/projects/${projectId}/books/${bookId}/editions`,
         { method: 'POST', body: payload },
       ),
     updateBookEdition: (projectId, bookId, editionId, payload) =>
-      apiRequest<{ edition: BookEdition }>(
+      apiRequest<{ edition: BookEditionSummary }>(
         `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
         { method: 'PATCH', body: payload },
       ),
@@ -622,14 +635,22 @@ export function createBookPersistence(
       : compileBook(book);
 
     try {
-      const { edition } = await transport.createBookEdition(projectId, bookId, {
-        pageCount: compiled.pageCount,
-        memberCount: compiled.memberCount,
-        wordCount: compiled.wordCount,
-        layoutSnapshot: compiled.layoutSnapshot,
-        pages: compiled.pages as CreateBookEditionInput['pages'],
-        ...(publishToMobile !== undefined ? { publishToMobile } : {}),
-      });
+      const { edition: summary } = await transport.createBookEdition(
+        projectId,
+        bookId,
+        {
+          pageCount: compiled.pageCount,
+          memberCount: compiled.memberCount,
+          wordCount: compiled.wordCount,
+          layoutSnapshot: compiled.layoutSnapshot,
+          pages: compiled.pages as CreateBookEditionInput['pages'],
+          ...(publishToMobile !== undefined ? { publishToMobile } : {}),
+        },
+      );
+      const edition: BookEdition = {
+        ...summary,
+        pages: compiled.pages,
+      };
       await onEditionCreated?.(edition);
       return { ok: true, edition, reusedLiveEdition };
     } catch (error) {

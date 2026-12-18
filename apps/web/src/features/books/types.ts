@@ -136,6 +136,8 @@ export type BookEdition = Omit<
     pages: CompiledPage[];
   };
 
+export type BookEditionSummary = Omit<BookEdition, 'pages'>;
+
 export type BookRecord = Omit<
   BookDto,
   'projectId' | 'folderId' | 'seq' | 'version' | 'createdAt'
@@ -143,7 +145,7 @@ export type BookRecord = Omit<
   Partial<
     Pick<BookDto, 'projectId' | 'folderId' | 'seq' | 'version' | 'createdAt'>
   > & {
-    editions?: BookEdition[];
+    editions?: (BookEdition | BookEditionSummary)[];
   };
 
 export interface BookMetaInput {

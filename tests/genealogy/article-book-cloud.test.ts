@@ -613,6 +613,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       expect(createdEdition.lineageStyle).toBe(defaultLayout.lineageStyle);
       expect(createdEdition.paperSize).toBe(defaultLayout.paperSize);
       expect(createdEdition.publishedAt).toBeNull();
+      expect("pages" in createdEdition).toBe(false);
       if (i === 1) firstEditionId = createdEdition.id;
       latestEditionId = createdEdition.id;
     }
@@ -659,6 +660,18 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(editions.length).toBe(9);
     expect(editions[0]?.id).toBe(latestEditionId);
     expect(editions.some((e) => e.id === firstEditionId)).toBe(true);
+    expect(editions.every((e) => !("pages" in e))).toBe(true);
+
+    // Single edition detail endpoint returns full pages while list remains summary-only (ADR-0118).
+    const latestDetail = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${latestEditionId}`,
+      cookie,
+    );
+    expect(latestDetail.status).toBe(200);
+    expect(
+      (latestDetail.data?.edition as { pages: Array<{ eyebrowTitle: string }> })
+        .pages[0]?.eyebrowTitle,
+    ).toBe("第9次成书");
 
     // Publish one edition: publishedOnly lists only that edition; print finalize does not auto-publish.
     const published = await call(
@@ -703,6 +716,9 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       ).printStatus,
     ).toBe("finalized");
     expect(
+      "pages" in (finalized.data?.edition as Record<string, unknown>),
+    ).toBe(false);
+    expect(
       (finalized.data?.edition as { publishedAt: string | null }).publishedAt,
     ).toBeTruthy();
 
@@ -733,6 +749,21 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     );
     expect(dupBook.status).toBe(201);
     const bookB = dupBook.data?.book as { id: string };
+    const bookBEditions = await call(
+      `/api/v1/projects/${projectId}/books/${bookB.id}/editions`,
+      cookie,
+    );
+    expect(bookBEditions.status).toBe(200);
+    const copiedFirst = (bookBEditions.data?.editions as { id: string }[])[0];
+    expect(copiedFirst).toBeDefined();
+    const copiedDetail = await call(
+      `/api/v1/projects/${projectId}/books/${bookB.id}/editions/${copiedFirst.id}`,
+      cookie,
+    );
+    expect(copiedDetail.status).toBe(200);
+    expect(
+      (copiedDetail.data?.edition as { pages: unknown[] }).pages.length,
+    ).toBe(1);
 
     const reordered = await call(
       `/api/v1/projects/${projectId}/books/reorder`,

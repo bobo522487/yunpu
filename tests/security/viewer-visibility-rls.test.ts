@@ -311,9 +311,10 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       { method: "POST", body: JSON.stringify(editionPayload) },
     );
     expect(ed2Res.status).toBe(201);
+    const ed2Id = (ed2Res.data?.edition as { id: string }).id;
 
-    // Before publishing: editor sees draft book, editions, and qr-code (200);
-    // viewer gets empty list and 404 on single book, editions, and qr-code
+    // Before publishing: editor sees draft book, editions (list & detail), and qr-code (200);
+    // viewer gets empty list and 404 on single book, editions (list & detail), and qr-code
     expect(
       (
         await call(
@@ -330,6 +331,14 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
         )
       ).status,
     ).toBe(200);
+    const editorDetailBefore = await call(
+      `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
+      editor.cookie,
+    );
+    expect(editorDetailBefore.status).toBe(200);
+    expect(
+      (editorDetailBefore.data?.edition as { pages: unknown[] }).pages,
+    ).toHaveLength(1);
     expect(
       (
         await call(
@@ -358,6 +367,14 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       (
         await call(
           `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+          viewer.cookie,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
           viewer.cookie,
         )
       ).status,
@@ -394,6 +411,27 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     expect(
       (editionsAfter.data?.editions as { id: string }[]).map((e) => e.id),
     ).toEqual([ed1Id]);
+    expect(
+      "pages" in
+        ((editionsAfter.data?.editions as Record<string, unknown>[])[0] ?? {}),
+    ).toBe(false);
+
+    const viewerPublishedDetail = await call(
+      `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed1Id}`,
+      viewer.cookie,
+    );
+    expect(viewerPublishedDetail.status).toBe(200);
+    expect(
+      (viewerPublishedDetail.data?.edition as { pages: unknown[] }).pages,
+    ).toHaveLength(1);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/editions/${ed2Id}`,
+          viewer.cookie,
+        )
+      ).status,
+    ).toBe(404);
 
     const qrAfter = await call(
       `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,

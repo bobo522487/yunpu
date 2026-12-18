@@ -7,6 +7,7 @@ import {
   deleteBookEditionForProject,
   deleteBookForProject,
   duplicateBookForProject,
+  getBookEditionForProject,
   getBookForProject,
   getBookQrCodeForProject,
   listBookEditionsForProject,
@@ -135,6 +136,20 @@ route(
       { publishedOnly: isPublishedOnlyQuery(query.publishedOnly) },
     );
     return c.json({ ok: true, data: { editions } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/editions/:editionId",
+  async (c, { user, params }) => {
+    const edition = await getBookEditionForProject(
+      user.id,
+      params.projectId,
+      params.bookId,
+      params.editionId,
+    );
+    return c.json({ ok: true, data: { edition } });
   },
 );
 

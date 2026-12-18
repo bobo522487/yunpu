@@ -5,10 +5,10 @@ import {
   createEmptyBookSections as createEmptySections,
   DEFAULT_BOOK_LAYOUT,
 } from '@yunpu/shared';
-import type { BookEdition, BookRecord } from '../types';
+import type { BookEditionSummary, BookRecord } from '../types';
 
 const mocks = vi.hoisted(() => ({
-  editions: [] as BookEdition[],
+  editions: [] as BookEditionSummary[],
 }));
 
 vi.mock('../../../hooks/useProjectId', () => ({
@@ -20,6 +20,7 @@ vi.mock('../queries', () => ({
   useBookActions: () => ({
     deleteEdition: vi.fn(),
     setEditionPublished: vi.fn(),
+    loadEditionDetail: vi.fn(),
   }),
 }));
 
@@ -40,7 +41,7 @@ function makeBook(): BookRecord {
   };
 }
 
-function makeEdition(index: number, published = true): BookEdition {
+function makeEdition(index: number, published = true): BookEditionSummary {
   return {
     id: `ed-${index}`,
     projectId: 'p1',
@@ -54,7 +55,6 @@ function makeEdition(index: number, published = true): BookEdition {
     printStatus: 'none',
     publishedAt: published ? '2026-12-16T02:00:00.000Z' : null,
     layoutSnapshot: DEFAULT_BOOK_LAYOUT,
-    pages: [],
     createdAt: `2026-12-16 10:0${index}`,
   };
 }

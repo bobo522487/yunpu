@@ -65,6 +65,11 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   }),
   Object.freeze({
     method: "GET",
+    template:
+      "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}",
+  }),
+  Object.freeze({
+    method: "GET",
     template: "/api/v1/invites/preview",
   }),
 

@@ -3,6 +3,7 @@ import {
   type BookDto,
   type BookEditionDto,
   type BookEditionPrintStatus,
+  type BookEditionSummaryDto,
   type CreateBookEditionInput,
   type CreateBookInput,
   createEmptyBookSections,
@@ -16,6 +17,7 @@ import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
 export { createEmptyBookSections, DEFAULT_BOOK_LAYOUT };
 
 export type BookRecord = BookDto;
+export type BookEditionSummaryRecord = BookEditionSummaryDto;
 export type BookEditionRecord = BookEditionDto;
 
 const bookColumns = {
@@ -36,7 +38,7 @@ const bookColumns = {
   updatedAt: timestamp(book.updatedAt),
 };
 
-const editionColumns = {
+const editionSummaryColumns = {
   id: bookEdition.id,
   projectId: bookEdition.projectId,
   bookId: bookEdition.bookId,
@@ -49,8 +51,12 @@ const editionColumns = {
   printStatus: bookEdition.printStatus,
   publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
   layoutSnapshot: bookEdition.layoutSnapshot,
-  pages: bookEdition.pages,
   createdAt: timestamp(bookEdition.createdAt),
+};
+
+const editionColumns = {
+  ...editionSummaryColumns,
+  pages: bookEdition.pages,
 };
 
 export interface BookVisibilityOptions {
@@ -191,7 +197,7 @@ export async function listBookEditions(
   projectId: string,
   bookId: string,
   options?: BookVisibilityOptions,
-): Promise<BookEditionRecord[]> {
+): Promise<BookEditionSummaryRecord[]> {
   const conditions = [
     eq(bookEdition.projectId, projectId),
     eq(bookEdition.bookId, bookId),
@@ -200,7 +206,7 @@ export async function listBookEditions(
     conditions.push(isNotNull(bookEdition.publishedAt));
   }
   const query = db
-    .select(editionColumns)
+    .select(editionSummaryColumns)
     .from(bookEdition)
     .where(and(...conditions));
   // 已发布视图按最近发布时间倒序，首个元素即“最新已发布版本”。
@@ -214,6 +220,42 @@ export async function listBookEditions(
   return query.orderBy(desc(bookEdition.createdAt), desc(bookEdition.id));
 }
 
+/** 仅供服务端复制谱书时批量读取完整版本快照（不对外暴露于列表接口）。 */
+export async function listBookEditionsWithPages(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  limit: number,
+): Promise<BookEditionRecord[]> {
+  return db
+    .select(editionColumns)
+    .from(bookEdition)
+    .where(
+      and(eq(bookEdition.projectId, projectId), eq(bookEdition.bookId, bookId)),
+    )
+    .orderBy(desc(bookEdition.createdAt), desc(bookEdition.id))
+    .limit(limit);
+}
+
+export async function getBookEdition(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  editionId: string,
+): Promise<BookEditionRecord | null> {
+  const rows = await db
+    .select(editionColumns)
+    .from(bookEdition)
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        eq(bookEdition.bookId, bookId),
+        eq(bookEdition.id, editionId),
+      ),
+    );
+  return rows[0] ?? null;
+}
+
 export async function insertBookEdition(
   db: TxDatabase,
   projectId: string,
@@ -222,7 +264,7 @@ export async function insertBookEdition(
     printStatus?: BookEditionPrintStatus;
     publishedAt?: Date | null;
   },
-): Promise<BookEditionRecord> {
+): Promise<BookEditionSummaryRecord> {
   const rows = await db
     .insert(bookEdition)
     .values({
@@ -236,7 +278,7 @@ export async function insertBookEdition(
       layoutSnapshot: values.layoutSnapshot,
       pages: values.pages,
     })
-    .returning(editionColumns);
+    .returning(editionSummaryColumns);
   return rows[0];
 }
 
@@ -276,7 +318,7 @@ export async function updateBookEdition(
     printStatus?: BookEditionPrintStatus;
     publishedAt?: Date | null;
   },
-): Promise<BookEditionRecord | null> {
+): Promise<BookEditionSummaryRecord | null> {
   const set: Record<string, unknown> = {};
   if (values.printStatus !== undefined) set.printStatus = values.printStatus;
   if (values.publishedAt !== undefined) set.publishedAt = values.publishedAt;
@@ -291,7 +333,7 @@ export async function updateBookEdition(
         eq(bookEdition.id, editionId),
       ),
     )
-    .returning(editionColumns);
+    .returning(editionSummaryColumns);
   return rows[0] ?? null;
 }
 

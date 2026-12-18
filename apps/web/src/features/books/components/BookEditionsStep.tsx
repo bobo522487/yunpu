@@ -22,11 +22,15 @@ import {
 } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import { generateBookPdfBlob } from '../domain/bookPdfGenerator';
-import type { BookEdition, BookRecord } from '../types';
+import type {
+  BookEdition,
+  BookEditionSummary,
+  BookRecord,
+} from '../types';
 import { BookCoverThumb } from './BookCoverThumb';
 import { HelpTipButton } from './HelpTipButton';
 
-const EMPTY_EDITIONS: BookEdition[] = [];
+const EMPTY_EDITIONS: BookEditionSummary[] = [];
 
 export interface GenerateEditionOptions {
   publishToMobile: boolean;
@@ -61,13 +65,16 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   onPrevStep,
 }) => {
   const activeProjectId = useProjectId();
-  const { deleteEdition, setEditionPublished } = useBookActions(activeProjectId);
+  const { deleteEdition, setEditionPublished, loadEditionDetail } =
+    useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
     activeProjectId,
     book.id,
   );
 
-  const [deleteTarget, setDeleteTarget] = useState<BookEdition | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BookEditionSummary | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -107,7 +114,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleOpenFlipReader = (edition: BookEdition) => {
+  const handleOpenFlipReader = (edition: BookEditionSummary) => {
     const readerUrl = `/book-reader/${encodeURIComponent(activeProjectId)}/${encodeURIComponent(book.id)}/${encodeURIComponent(edition.id)}`;
     const win = window.open(readerUrl, '_blank', 'noopener');
     if (!win) {
@@ -115,13 +122,14 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleDownloadPdf = async (edition: BookEdition) => {
+  const handleDownloadPdf = async (edition: BookEditionSummary) => {
     if (downloadingId) return;
     setDownloadingId(edition.id);
     try {
       let blob = pdfBlobCacheRef.current.get(edition.id);
       if (!blob) {
-        const result = await generateBookPdfBlob(book, edition, {
+        const fullEdition = await loadEditionDetail(book.id, edition.id);
+        const result = await generateBookPdfBlob(book, fullEdition, {
           mode: 'print',
           resolvedHall,
         });
@@ -140,7 +148,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleTogglePublish = async (edition: BookEdition) => {
+  const handleTogglePublish = async (edition: BookEditionSummary) => {
     if (publishingId) return;
     const nextPublished = !edition.publishedAt;
     setPublishingId(edition.id);

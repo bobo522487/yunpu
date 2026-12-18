@@ -15,7 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
 import { useProjectQuery } from '../../dashboard/queries';
-import { useBookEditionsQuery, useBooksQuery } from '../queries';
+import { useBookEditionQuery, useBooksQuery } from '../queries';
 import {
   BINDING_LABELS,
   LINEAGE_STYLE_LABELS,
@@ -702,19 +702,15 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
   const { data: project } = useProjectQuery(projectId);
   const { data: books = [], isLoading: booksLoading } =
     useBooksQuery(projectId);
-  const { data: editions = [], isLoading: editionsLoading } =
-    useBookEditionsQuery(projectId, bookId);
+  const { data: edition = null, isLoading: editionLoading } =
+    useBookEditionQuery(projectId, bookId, editionId);
 
   const book = useMemo(
     () => books.find((b) => b.id === bookId) ?? null,
     [books, bookId],
   );
-  const edition = useMemo(
-    () => editions.find((e) => e.id === editionId) ?? null,
-    [editions, editionId],
-  );
 
-  if (booksLoading || editionsLoading) {
+  if (booksLoading || editionLoading) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#1e1b18] text-stone-300 gap-2 text-[14px]">
         <Loader2 size={18} className="animate-spin" />

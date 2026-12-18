@@ -159,12 +159,14 @@ Page({
     const silentNotFound = Boolean(opts && opts.silentNotFound);
     this.setData({ loading: true, errorMsg: "" });
     try {
-      // 仅读取已发布的谱书版本；接口按最近发布时间倒序返回，首项即最新已发布版本。
-      const payload = await authedGet(
-        `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions`,
+      // 仅读取已发布的谱书版本；列表仅返回轻量摘要并按最近发布时间倒序，按需拉取首项详情 pages。
+      const encodedProjectId = encodeURIComponent(projectId);
+      const encodedBookId = encodeURIComponent(bookId);
+      const listPayload = await authedGet(
+        `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions`,
         { publishedOnly: "true" },
       );
-      const editions = (payload && payload.editions) || [];
+      const editions = (listPayload && listPayload.editions) || [];
       if (editions.length === 0) {
         if (silentNotFound) return false;
         this._pages = [];
@@ -178,7 +180,11 @@ Page({
         return true;
       }
 
-      const latest = editions[0];
+      const latestSummary = editions[0];
+      const detailPayload = await authedGet(
+        `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions/${encodeURIComponent(latestSummary.id)}`,
+      );
+      const latest = (detailPayload && detailPayload.edition) || latestSummary;
       const rawPages = Array.isArray(latest.pages) ? latest.pages : [];
       this._pages = rawPages.map((p, idx) => normalizeCompiledPage(p, idx));
       const tocItems = extractBookToc(rawPages);

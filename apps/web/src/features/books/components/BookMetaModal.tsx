@@ -6,6 +6,10 @@ import { Input } from '@/components/ui/input';
 import { ModalShell } from '@/components/ui/modal';
 import { sanitizeVolumeNo } from '../bookFormat';
 import { resolveCoverSubtitle } from '../domain/bookCover';
+import {
+  buildInitialFrontMatterDraft as buildInitialDraft,
+  type FrontMatterDraftState as DraftState,
+} from '../domain/frontMatterDraft';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import type {
@@ -53,79 +57,6 @@ export interface BookFrontMatterEditorProps {
   qrUrl?: string;
   onClose: () => void;
   onSubmit: (values: BookMetaInput) => void | Promise<void>;
-}
-
-interface DraftState {
-  bookName: string;
-  headerName: string;
-  hallName: string;
-  volumeNo: string;
-  editor: string;
-  compilationDate: string;
-  bindingStyle: BookLayoutConfig['bindingStyle'];
-  openDirection: 'right' | 'left';
-  paperSize: BookLayoutConfig['paperSize'];
-  publishingMeta: BookPublishingMeta;
-}
-
-function buildInitialDraft(
-  mode: 'create' | 'edit',
-  initialValue?: Partial<BookMetaInput>,
-  layoutConfig?: BookLayoutConfig,
-): DraftState {
-  const today = new Date().toISOString().slice(0, 10);
-  const basePub =
-    initialValue?.publishingMeta ??
-    layoutConfig?.publishingMeta ??
-    DEFAULT_BOOK_LAYOUT.publishingMeta ??
-    {};
-
-  const baseBinding =
-    initialValue?.bindingStyle ??
-    layoutConfig?.bindingStyle ??
-    DEFAULT_BOOK_LAYOUT.bindingStyle;
-  const baseDirection =
-    initialValue?.openDirection ??
-    layoutConfig?.openDirection ??
-    (baseBinding === 'thread' ? 'right' : 'left');
-  const rawPaperSize =
-    initialValue?.paperSize ??
-    layoutConfig?.paperSize ??
-    (baseBinding === 'thread' ? 'thread_185x290' : 'a4_210x297');
-  const basePaperSize: BookLayoutConfig['paperSize'] =
-    rawPaperSize === 'thread_185x290' ||
-    rawPaperSize === 'a4_210x297' ||
-    rawPaperSize === 'k16_185x260'
-      ? rawPaperSize
-      : baseBinding === 'thread'
-        ? 'thread_185x290'
-        : 'a4_210x297';
-
-  return {
-    bookName: initialValue?.bookName ?? '',
-    headerName: initialValue?.headerName ?? '',
-    hallName: initialValue?.hallName ?? '',
-    volumeNo:
-      initialValue?.volumeNo !== undefined
-        ? sanitizeVolumeNo(initialValue.volumeNo)
-        : mode === 'create'
-          ? '卷一'
-          : '',
-    editor: initialValue?.editor ?? '',
-    compilationDate: initialValue?.compilationDate ?? (mode === 'create' ? today : ''),
-    bindingStyle: baseBinding,
-    openDirection: baseDirection,
-    paperSize: basePaperSize,
-    publishingMeta: {
-      ...basePub,
-      ...(basePub.pageTemplates
-        ? { pageTemplates: { ...basePub.pageTemplates } }
-        : {}),
-      ...(basePub.fieldStyles
-        ? { fieldStyles: { ...basePub.fieldStyles } }
-        : {}),
-    },
-  };
 }
 
 /**

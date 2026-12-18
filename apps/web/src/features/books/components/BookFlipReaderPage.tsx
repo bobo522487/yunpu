@@ -31,6 +31,7 @@ import {
   type BookOpenDirection,
 } from '../domain/bookFlipReaderModel';
 import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
+import { isUnnumberedFrontBackPage } from '../domain/bookTypesettingEngine';
 import { generateBookPdfBlob } from '../domain/bookPdfGenerator';
 import type { BookEdition, BookRecord } from '../types';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
@@ -363,7 +364,13 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
               resolvePageBanxinSide(pageIndex, pages.length, openDirection)
             }
             onJumpToPage={(pageNo) => {
-              const targetIdx = pages.findIndex((item) => item.pageNo === pageNo);
+              const interiorIdx = pages.findIndex(
+                (item) => !isUnnumberedFrontBackPage(item.type) && item.pageNo === pageNo,
+              );
+              const targetIdx =
+                interiorIdx >= 0
+                  ? interiorIdx
+                  : pages.findIndex((item) => item.pageNo === pageNo);
               if (targetIdx >= 0) jumpToPageIndex(targetIdx);
             }}
           />

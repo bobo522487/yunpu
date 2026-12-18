@@ -24,6 +24,7 @@ import {
   formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
   htmlToArticleBlocks,
+  isUnnumberedFrontBackPage,
   paginateArticlePages,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
@@ -2828,7 +2829,9 @@ export async function generateBookPdfBlob(
   const outlines: PdfOutlineItem[] = [];
   const pageIndexByNo = new Map<number, number>();
   pages.forEach((pg, idx) => {
-    pageIndexByNo.set(pg.pageNo, idx);
+    if (!isUnnumberedFrontBackPage(pg.type) || !pageIndexByNo.has(pg.pageNo)) {
+      pageIndexByNo.set(pg.pageNo, idx);
+    }
   });
   const coverIdx = pages.findIndex((pg) => pg.type === 'cover');
   if (coverIdx >= 0) {

@@ -158,6 +158,16 @@ export interface ResolvedBookLayoutOptions {
   birthDateFormat: BookBirthDateFormat;
   deathDateFormat: BookDeathDateFormat;
   biographyTemplate: ResolvedBiographyTemplate;
+  startPageNo: number;
+}
+
+export function normalizeStartPageNo(value?: number | string | null): number {
+  if (value === undefined || value === null || value === '') return 1;
+  const parsed = typeof value === 'number' ? value : Number(String(value).trim());
+  if (!Number.isFinite(parsed)) return 1;
+  const intVal = Math.floor(parsed);
+  if (intVal < 1) return 1;
+  return Math.min(99999, intVal);
 }
 
 export function resolveBookLayoutOptions(
@@ -206,6 +216,7 @@ export function resolveBookLayoutOptions(
       layout.biographyFields,
       layout.lineageStyle,
     ),
+    startPageNo: normalizeStartPageNo(layout.startPageNo),
   };
 }
 

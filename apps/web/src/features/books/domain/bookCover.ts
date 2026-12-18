@@ -218,100 +218,118 @@ export interface CoverTemplatePalette {
   isThreadBound: boolean;
 }
 
+const CINNABAR_GOLD_PALETTE: CoverTemplatePalette = {
+  style: 'cinnabar_gold',
+  name: '朱红鎏金',
+  clothBg: '#8C221C',
+  clothBorder: '#631612',
+  threadColor: '#FAF5EB',
+  slipBg: '#F4DA6B',
+  slipBorder: '#161412',
+  slipText: '#141210',
+  sealBg: '#B8332A',
+  isThreadBound: true,
+};
+
+const PINE_GOLD_PALETTE: CoverTemplatePalette = {
+  style: 'pine_gold',
+  name: '墨绿松烟',
+  clothBg: '#132220',
+  clothBorder: '#0B1615',
+  threadColor: '#F3F4F2',
+  slipBg: '#F4DA6B',
+  slipBorder: '#161412',
+  slipText: '#141210',
+  sealBg: '#B8332A',
+  isThreadBound: true,
+};
+
+const INDIGO_GOLD_PALETTE: CoverTemplatePalette = {
+  style: 'indigo_gold',
+  name: '藏青绀蓝',
+  clothBg: '#0F213A',
+  clothBorder: '#091527',
+  threadColor: '#F3F4F6',
+  slipBg: '#F4DA6B',
+  slipBorder: '#161412',
+  slipText: '#141210',
+  sealBg: '#B8332A',
+  isThreadBound: true,
+};
+
+const OCHRE_IVORY_PALETTE: CoverTemplatePalette = {
+  style: 'ochre_ivory',
+  name: '御黄洒金',
+  clothBg: '#C9A735',
+  clothBorder: '#A88824',
+  threadColor: '#FAF7EE',
+  slipBg: '#FAF7EE',
+  slipBorder: '#1B1916',
+  slipText: '#1A1815',
+  sealBg: '#B8332A',
+  isThreadBound: true,
+};
+
+/** 历史「现代素雅」封面配色：不再出现在选择器中，仅保留给已发布历史快照渲染兼容。 */
+const MODERN_COVER_PALETTE: CoverTemplatePalette = {
+  style: 'modern',
+  name: '现代素雅',
+  clothBg: '#FAFAF8',
+  clothBorder: '#E4E2DC',
+  threadColor: '#1F2933',
+  slipBg: '#FAFAF8',
+  slipBorder: '#1F2933',
+  slipText: '#1F2933',
+  sealBg: '#B8332A',
+  isThreadBound: false,
+};
+
+/** 封面选择器展示顺序：朱红鎏金排第一位（默认），去除现代素雅。 */
 export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
-  {
-    style: 'pine_gold',
-    name: '墨绿松烟',
-    clothBg: '#132220',
-    clothBorder: '#0B1615',
-    threadColor: '#F3F4F2',
-    slipBg: '#F4DA6B',
-    slipBorder: '#161412',
-    slipText: '#141210',
-    sealBg: '#B8332A',
-    isThreadBound: true,
-  },
-  {
-    style: 'indigo_gold',
-    name: '藏青绀蓝',
-    clothBg: '#0F213A',
-    clothBorder: '#091527',
-    threadColor: '#F3F4F6',
-    slipBg: '#F4DA6B',
-    slipBorder: '#161412',
-    slipText: '#141210',
-    sealBg: '#B8332A',
-    isThreadBound: true,
-  },
-  {
-    style: 'ochre_ivory',
-    name: '御黄洒金',
-    clothBg: '#C9A735',
-    clothBorder: '#A88824',
-    threadColor: '#FAF7EE',
-    slipBg: '#FAF7EE',
-    slipBorder: '#1B1916',
-    slipText: '#1A1815',
-    sealBg: '#B8332A',
-    isThreadBound: true,
-  },
-  {
-    style: 'cinnabar_gold',
-    name: '朱红鎏金',
-    clothBg: '#8C221C',
-    clothBorder: '#631612',
-    threadColor: '#FAF5EB',
-    slipBg: '#F4DA6B',
-    slipBorder: '#161412',
-    slipText: '#141210',
-    sealBg: '#B8332A',
-    isThreadBound: true,
-  },
-  {
-    style: 'modern',
-    name: '现代素雅',
-    clothBg: '#FAFAF8',
-    clothBorder: '#E4E2DC',
-    threadColor: '#1F2933',
-    slipBg: '#FAFAF8',
-    slipBorder: '#1F2933',
-    slipText: '#1F2933',
-    sealBg: '#B8332A',
-    isThreadBound: false,
-  },
+  CINNABAR_GOLD_PALETTE,
+  PINE_GOLD_PALETTE,
+  INDIGO_GOLD_PALETTE,
+  OCHRE_IVORY_PALETTE,
 ] as const;
 
 export const COVER_PALETTE_BY_STYLE: Record<
   NormalizedCoverStyle,
   CoverTemplatePalette
 > = {
-  pine_gold: COVER_TEMPLATE_PALETTES[0],
-  indigo_gold: COVER_TEMPLATE_PALETTES[1],
-  ochre_ivory: COVER_TEMPLATE_PALETTES[2],
-  cinnabar_gold: COVER_TEMPLATE_PALETTES[3],
-  modern: COVER_TEMPLATE_PALETTES[4],
+  cinnabar_gold: CINNABAR_GOLD_PALETTE,
+  pine_gold: PINE_GOLD_PALETTE,
+  indigo_gold: INDIGO_GOLD_PALETTE,
+  ochre_ivory: OCHRE_IVORY_PALETTE,
+  modern: MODERN_COVER_PALETTE,
 };
 
 /**
- * 归一化封面模板键：历史 `'traditional'` 或缺省统一映射为 `'pine_gold'`（墨绿松烟）。
+ * 归一化封面模板键：缺省或历史 `'traditional'` 统一映射为 `'cinnabar_gold'`（朱红鎏金）；
+ * 已保存的 `'modern'` 仍原样保留，确保历史快照渲染兼容。
  */
 export function normalizeCoverStyle(
   style?: BookFrontMatterStyle | null,
 ): NormalizedCoverStyle {
+  if (style === 'cinnabar_gold') return 'cinnabar_gold';
+  if (style === 'pine_gold') return 'pine_gold';
   if (style === 'indigo_gold') return 'indigo_gold';
   if (style === 'ochre_ivory') return 'ochre_ivory';
-  if (style === 'cinnabar_gold') return 'cinnabar_gold';
   if (style === 'modern') return 'modern';
-  return 'pine_gold';
+  return 'cinnabar_gold';
 }
 
+/**
+ * 归一化扉页模板键：缺省或非扉页模板键统一映射为 `'palace_dragon'`（宫廷双龙）；
+ * 已保存的 `'traditional'` 仍原样保留，确保历史快照渲染兼容。
+ */
 export function normalizeTitleStyle(
   style?: BookFrontMatterStyle | null,
 ): NormalizedTitleStyle {
-  if (style === 'song_landscape') return 'song_landscape';
   if (style === 'palace_dragon') return 'palace_dragon';
+  if (style === 'song_landscape') return 'song_landscape';
   if (style === 'modern') return 'modern';
-  return 'traditional';
+  if (style === 'traditional') return 'traditional';
+  return 'palace_dragon';
 }
 
 export interface ResolvedFieldTypography {

@@ -41,6 +41,7 @@ import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import {
+  applyBookStartPageNumbering,
   normalizeBookArticleHtml,
   resolveDefaultTextMeasurer,
   shouldSuppressArticlePageTitle,
@@ -983,18 +984,23 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   }
 
+  const numberedPages = applyBookStartPageNumbering(
+    pages,
+    resolvedLayout.startPageNo,
+  );
+
   return {
     id: createEntityId('ed'),
     createdAt: formatTimestampNow(),
     bindingStyle: layout.bindingStyle,
     lineageStyle: layout.lineageStyle,
     paperSize: layout.paperSize,
-    pageCount: pages.length,
+    pageCount: numberedPages.length,
     memberCount: uniqueMemberIds.size,
     wordCount: totalWords,
     printStatus: 'none',
     publishedAt: null,
     layoutSnapshot: layout,
-    pages,
+    pages: numberedPages,
   };
 }

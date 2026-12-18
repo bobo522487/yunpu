@@ -388,6 +388,9 @@ export function useBookActions(projectId: string) {
             ...(meta.paperSize !== undefined
               ? { paperSize: meta.paperSize }
               : {}),
+            ...(meta.startPageNo !== undefined
+              ? { startPageNo: meta.startPageNo }
+              : {}),
             ...(meta.publishingMeta
               ? { publishingMeta: meta.publishingMeta }
               : {}),
@@ -432,7 +435,8 @@ export function useBookActions(projectId: string) {
         ...(meta.publishingMeta !== undefined ||
         meta.bindingStyle !== undefined ||
         meta.openDirection !== undefined ||
-        meta.paperSize !== undefined
+        meta.paperSize !== undefined ||
+        meta.startPageNo !== undefined
           ? {
               layoutConfig: {
                 ...b.layoutConfig,
@@ -444,6 +448,9 @@ export function useBookActions(projectId: string) {
                   : {}),
                 ...(meta.paperSize !== undefined
                   ? { paperSize: meta.paperSize }
+                  : {}),
+                ...(meta.startPageNo !== undefined
+                  ? { startPageNo: meta.startPageNo }
                   : {}),
                 ...(meta.publishingMeta !== undefined
                   ? {

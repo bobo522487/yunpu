@@ -21,11 +21,11 @@ function makeBook(overrides: Partial<BookRecord> = {}): BookRecord {
 }
 
 describe('buildBookCoverThumbModel', () => {
-  it('初始化时使用默认 pine_gold 封面模板并保留卷号等谱书专有字段', () => {
+  it('初始化时使用默认 cinnabar_gold 封面模板并保留卷号等谱书专有字段', () => {
     const book = makeBook();
     const { coverPage } = buildBookCoverThumbModel({ book });
 
-    expect(coverPage.pageTemplate).toBe('pine_gold');
+    expect(coverPage.pageTemplate).toBe('cinnabar_gold');
     expect(coverPage.frontMatter?.title).toBe('桐梓毛台陈氏宗谱');
     expect(coverPage.frontMatter?.hallName).toBe('聚兴堂');
     expect(coverPage.frontMatter?.volumeNo).toBe('卷一');

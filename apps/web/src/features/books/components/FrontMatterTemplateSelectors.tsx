@@ -236,6 +236,7 @@ export const CoverTemplateSelector: React.FC<CoverTemplateSelectorProps> = ({
   compact = false,
 }) => {
   const normalized = normalizeCoverStyle(activeStyle);
+  const hasMatch = COVER_TEMPLATE_CARDS.some((t) => t.style === normalized);
   const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const handleKeyDown = (
@@ -274,7 +275,7 @@ export const CoverTemplateSelector: React.FC<CoverTemplateSelectorProps> = ({
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected || (!hasMatch && idx === 0) ? 0 : -1}
             onClick={() => onSelectStyle(tpl.style)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={`yp-touch-target text-left rounded-lg border p-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -386,6 +387,7 @@ export const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
   compact = false,
 }) => {
   const normalized = normalizeTitleStyle(activeStyle);
+  const hasMatch = TITLE_TEMPLATE_CARDS.some((t) => t.style === normalized);
   const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const handleKeyDown = (
@@ -425,7 +427,7 @@ export const TitleTemplateSelector: React.FC<TitleTemplateSelectorProps> = ({
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
+            tabIndex={selected || (!hasMatch && idx === 0) ? 0 : -1}
             onClick={() => onSelectStyle(tpl.style)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={`yp-touch-target text-left rounded-lg border p-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${

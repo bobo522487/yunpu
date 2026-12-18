@@ -18,19 +18,20 @@ import {
 
 describe('bookCover domain helpers (ADR-0103)', () => {
   it('normalizes cover and title styles with legacy compatibility', () => {
-    expect(normalizeCoverStyle(undefined)).toBe('pine_gold');
-    expect(normalizeCoverStyle('traditional')).toBe('pine_gold');
+    expect(normalizeCoverStyle(undefined)).toBe('cinnabar_gold');
+    expect(normalizeCoverStyle('traditional')).toBe('cinnabar_gold');
+    expect(normalizeCoverStyle('cinnabar_gold')).toBe('cinnabar_gold');
     expect(normalizeCoverStyle('pine_gold')).toBe('pine_gold');
     expect(normalizeCoverStyle('indigo_gold')).toBe('indigo_gold');
     expect(normalizeCoverStyle('ochre_ivory')).toBe('ochre_ivory');
-    expect(normalizeCoverStyle('cinnabar_gold')).toBe('cinnabar_gold');
     expect(normalizeCoverStyle('modern')).toBe('modern');
 
-    expect(normalizeTitleStyle(undefined)).toBe('traditional');
-    expect(normalizeTitleStyle('pine_gold')).toBe('traditional');
-    expect(normalizeTitleStyle('song_landscape')).toBe('song_landscape');
+    expect(normalizeTitleStyle(undefined)).toBe('palace_dragon');
+    expect(normalizeTitleStyle('pine_gold')).toBe('palace_dragon');
     expect(normalizeTitleStyle('palace_dragon')).toBe('palace_dragon');
+    expect(normalizeTitleStyle('song_landscape')).toBe('song_landscape');
     expect(normalizeTitleStyle('modern')).toBe('modern');
+    expect(normalizeTitleStyle('traditional')).toBe('traditional');
     expect(TITLE_TEMPLATE_VISUALS.song_landscape.bgImageUrl).toBe(
       '/images/front-matter/title-song-landscape.jpg',
     );
@@ -39,17 +40,16 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     );
 
     expect(COVER_TEMPLATE_PALETTES.map((p) => p.style)).toEqual([
+      'cinnabar_gold',
       'pine_gold',
       'indigo_gold',
       'ochre_ivory',
-      'cinnabar_gold',
-      'modern',
     ]);
-    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#132220');
-    expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#0F213A');
-    expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#C9A735');
-    expect(COVER_TEMPLATE_PALETTES[3].clothBg).toBe('#8C221C');
-    expect(COVER_TEMPLATE_PALETTES[3].name).toBe('朱红鎏金');
+    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#8C221C');
+    expect(COVER_TEMPLATE_PALETTES[0].name).toBe('朱红鎏金');
+    expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#132220');
+    expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#0F213A');
+    expect(COVER_TEMPLATE_PALETTES[3].clothBg).toBe('#C9A735');
   });
 
   it('builds 4-char vermilion seal text from hallName with safe fallback', () => {

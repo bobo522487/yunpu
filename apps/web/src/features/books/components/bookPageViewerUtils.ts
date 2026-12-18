@@ -1,3 +1,4 @@
+import { isUnnumberedFrontBackPage } from '../domain/bookTypesettingEngine';
 import type { CompiledPage } from '../types';
 
 export const BOOK_PAGE_BASE_WIDTH_PX = 560;
@@ -47,7 +48,13 @@ export function resolveJumpPageIndex(
   pageNo: number,
   spreadMode = false,
 ): number {
-  const idx = pages.findIndex((p) => p.pageNo === pageNo);
+  const interiorIdx = pages.findIndex(
+    (p) => !isUnnumberedFrontBackPage(p.type) && p.pageNo === pageNo,
+  );
+  const idx =
+    interiorIdx >= 0
+      ? interiorIdx
+      : pages.findIndex((p) => p.pageNo === pageNo);
   if (idx < 0) return -1;
   return spreadMode && idx % 2 === 1 ? idx - 1 : idx;
 }

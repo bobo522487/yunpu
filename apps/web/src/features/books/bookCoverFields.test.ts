@@ -60,7 +60,7 @@ function makeEdition(
 }
 
 describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () => {
-  it('默认墨绿松烟线装封面 + 古籍雅韵扉页/版权页（含 QIJIC 字体、朱红篆印、双龙纹与小程序码）', () => {
+  it('默认朱红鎏金线装封面 + 宫廷双龙扉页/版权页（含 QIJIC 字体、朱红篆印、双龙纹与小程序码）', () => {
     const layout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
       publishingMeta: {
@@ -86,7 +86,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
     const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
     expect(proofHtml).toContain(QIJIC_FONT_CSS_URL);
-    expect(proofHtml).toContain('#132220');
+    expect(proofHtml).toContain('#8C221C');
     expect(proofHtml).toContain('#F4DA6B');
     expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
     expect(proofHtml).toContain('颍川郡');
@@ -151,7 +151,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       }),
     );
     // 线装封底为纯素净对称布面
-    expect(backHtml).toContain('#132220');
+    expect(backHtml).toContain('#8C221C');
     expect(backHtml).not.toContain('陈氏编委会');
   });
 

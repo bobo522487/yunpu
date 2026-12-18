@@ -2,7 +2,7 @@
 
 - **状态**: 已采纳
 - **日期**: 2026-12-18
-- **关联**: 承接 ADR-0076（家族权限与脱敏）、ADR-0078（单表三角色）、ADR-0079（采丁暂存媒体）与 ADR-0099（谱书显式移动端发布）；配合 `0069_viewer_visibility_rls_and_media_guard.sql`
+- **关联**: 承接 ADR-0076（家族权限与脱敏）、ADR-0078（单表三角色）、ADR-0079（采丁暂存媒体）与 ADR-0099（谱书显式移动端发布）；配合 `0069_viewer_visibility_rls_and_media_guard.sql` 与 `0071_harden_media_download_guard.sql`
 
 ## 背景
 
@@ -22,9 +22,10 @@
    - 保持 `person` 拓扑连通性，继续严格执行 ADR-0076 / ADR-0086 的字段与属性级脱敏；`person.privacy_level` 列暂维持现状不动。
 3. **媒体二进制下载通过 `SECURITY DEFINER` 函数判定（防 RLS 零行误判旁路）**：
    - 新增 `app.can_download_project_media(p_project_id uuid, p_object_key text)`（`OWNER TO rls_definer`），在 `downloadProjectMedia` 读 S3 前于单次只读事务内判定：
-     - 非家族成员返回 `false`；`owner / editor` 返回 `true`；
+     - 数据库层独立校验入参非空、不含 `..` / 反斜杠，且必须落在 `projects/<project_id>/` 或 `article-assets/<project_id>/` 命名空间且文件名非空（对含 `owner / editor` 在内的所有角色生效），不满足直接返回 `false`；
+     - 非家族成员返回 `false`；通过前缀校验的 `owner / editor` 返回 `true`；
      - `projects/<project_id>/census-*` 暂存文件对 `viewer` 一律 fail-closed 返回 `false`；
-     - `media_asset` 已登记且 `visibility = 'editors_only'` 对 `viewer` 返回 `false`；
+     - 对同一 `(project_id, object_key)` 多行记录使用 `EXISTS (... AND visibility = 'editors_only')` 执行 fail-closed 拦截，对 `viewer` 返回 `false`；
      - 未在 `media_asset` 登记的非 `census-` 历史对象（如旧 `project.iconKey`）暂放行给家族成员，避免存量旧资产断裂。
 4. **保持 `article.privacy = 'editors'` 既有枚举值不变**：
    - 本次安全加固不修改 `article.privacy` 枚举字符串，避免触发跨端 API 契约破坏性变更。

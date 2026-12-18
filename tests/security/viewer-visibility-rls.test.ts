@@ -55,16 +55,21 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       uniqueEmail(`${prefix}-viewer`),
     );
     const viewer = await addMember(projectId, viewerEmail, "viewer");
+    const editorEmail = cleanupTracker.trackEmail(
+      uniqueEmail(`${prefix}-editor`),
+    );
+    const editor = await addMember(projectId, editorEmail, "editor");
     return {
       ownerId: (owner.json.data as { user: { id: string } }).user.id,
       ownerCookie: owner.cookie,
+      editor,
       viewer,
       projectId,
     };
   }
 
   test("hides editors-only articles and revisions from viewer at DB RLS and HTTP layers", async () => {
-    const { ownerCookie, viewer, projectId } =
+    const { ownerCookie, editor, viewer, projectId } =
       await seedOwnerAndViewer("rls-article");
 
     const editorsArticleRes = await call(
@@ -145,6 +150,19 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     expect(ownerRevs.status).toBe(200);
     expect(ownerRevs.data?.revisions).toHaveLength(1);
 
+    // Editor also sees editors-only article and its revision
+    const editorGetEditors = await call(
+      `/api/v1/projects/${projectId}/articles/${editorsArticleId}`,
+      editor.cookie,
+    );
+    expect(editorGetEditors.status).toBe(200);
+    const editorRevs = await call(
+      `/api/v1/projects/${projectId}/articles/${editorsArticleId}/revisions`,
+      editor.cookie,
+    );
+    expect(editorRevs.status).toBe(200);
+    expect(editorRevs.data?.revisions).toHaveLength(1);
+
     // Viewer only sees clan article; direct read and revision list of editors article return 404
     const viewerList = await call(
       `/api/v1/projects/${projectId}/articles`,
@@ -194,7 +212,7 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
   });
 
   test("blocks viewer single-book, editions, and qr-code reads until an edition is published", async () => {
-    const { ownerCookie, viewer, projectId } =
+    const { ownerCookie, editor, viewer, projectId } =
       await seedOwnerAndViewer("rls-book");
 
     const layout = {
@@ -294,7 +312,33 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     );
     expect(ed2Res.status).toBe(201);
 
-    // Before publishing: viewer gets empty list and 404 on single book, editions, and qr-code
+    // Before publishing: editor sees draft book, editions, and qr-code (200);
+    // viewer gets empty list and 404 on single book, editions, and qr-code
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}`,
+          editor.cookie,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+          editor.cookie,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
+          editor.cookie,
+        )
+      ).status,
+    ).toBe(200);
+
     const listBefore = await call(
       `/api/v1/projects/${projectId}/books`,
       viewer.cookie,
@@ -359,7 +403,7 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
   });
 
   test("guards editors_only media_asset/media_link and census-* staging objects from viewer downloads while keeping legacy unregistered compatibility", async () => {
-    const { ownerId, ownerCookie, viewer, projectId } =
+    const { ownerId, ownerCookie, editor, viewer, projectId } =
       await seedOwnerAndViewer("rls-media");
 
     const linRes = await call(
@@ -497,6 +541,13 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     ).toBe(200);
     expect(
       (
+        await request(`/api/v1/projects/${projectId}/media/${privateFile}`, {
+          headers: { cookie: editor.cookie },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
         await request(`/api/v1/projects/${projectId}/media/${clanFile}`, {
           headers: { cookie: viewer.cookie },
         })
@@ -504,7 +555,7 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
     ).toBe(200);
 
     // 2. Unregistered census-* staging object -> HTTP rejects non-UUID param (400) AND
-    // downloadProjectMedia enforces fail-closed 404 for viewer while allowing owner (200)
+    // downloadProjectMedia enforces fail-closed 404 for viewer while allowing owner & editor (200)
     const censusFile = `census-${randomUUID()}.png`;
     const censusKey = `projects/${projectId}/${censusFile}`;
     await putObject(censusKey, VALID_PNG, "image/png");
@@ -532,6 +583,13 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       fileName: censusFile,
     });
     expect(ownerCensusRes.status).toBe(200);
+    const editorCensusRes = await downloadProjectMedia({
+      userId: editor.userId,
+      projectId,
+      namespace: "projects",
+      fileName: censusFile,
+    });
+    expect(editorCensusRes.status).toBe(200);
 
     // 3. Unregistered non-census legacy UUID object -> backward-compatible 200 for viewer
     const legacyFile = `${randomUUID()}.png`;
@@ -546,5 +604,121 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
         })
       ).status,
     ).toBe(200);
+
+    // 4. article-assets namespace: editors_only -> 404 for viewer, 200 for owner & editor
+    const articleAssetUpload = await request(
+      `/api/v1/projects/${projectId}/article-assets`,
+      {
+        method: "POST",
+        headers: {
+          cookie: ownerCookie,
+          "content-type": "image/png",
+        },
+        body: VALID_PNG,
+      },
+    );
+    expect(articleAssetUpload.status).toBe(201);
+    const uploadedArticleAsset = (
+      (await articleAssetUpload.json()) as {
+        data: { key: string; asset: { id: string; objectKey: string } };
+      }
+    ).data;
+    uploadedKeysToCleanup.push(uploadedArticleAsset.asset.objectKey);
+
+    await withAdminDb(async (client) => {
+      await client.query(
+        `UPDATE public.media_asset SET visibility = 'editors_only' WHERE project_id = $1::uuid AND id = $2::uuid`,
+        [projectId, uploadedArticleAsset.asset.id],
+      );
+    });
+
+    expect(
+      (
+        await request(
+          `/api/v1/projects/${projectId}/article-assets/${uploadedArticleAsset.key}`,
+          { headers: { cookie: viewer.cookie } },
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(
+          `/api/v1/projects/${projectId}/article-assets/${uploadedArticleAsset.key}`,
+          { headers: { cookie: ownerCookie } },
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(
+          `/api/v1/projects/${projectId}/article-assets/${uploadedArticleAsset.key}`,
+          { headers: { cookie: editor.cookie } },
+        )
+      ).status,
+    ).toBe(200);
+
+    // 5. Direct DB boundary checks for app.can_download_project_media (prefix, traversal, NULL, duplicate rows)
+    const dupFile = `${randomUUID()}.png`;
+    const dupKey = `projects/${projectId}/${dupFile}`;
+    await withAdminDb(async (client) => {
+      const insertNoHashSql = `
+        INSERT INTO public.media_asset
+          (project_id, namespace, object_key, mime_type, size_bytes, sha256, title, visibility)
+        VALUES
+          ($1::uuid, 'projects', $2, 'image/png', $3, NULL, $4, $5)
+      `;
+      // Insert clan first, then editors_only, verifying EXISTS fail-closed rather than LIMIT 1
+      await client.query(insertNoHashSql, [
+        projectId,
+        dupKey,
+        VALID_PNG.byteLength,
+        "重名公开行",
+        "clan",
+      ]);
+      await client.query(insertNoHashSql, [
+        projectId,
+        dupKey,
+        VALID_PNG.byteLength,
+        "重名私密行",
+        "editors_only",
+      ]);
+    });
+
+    const otherProjectId = randomUUID();
+    async function evalMediaGuard(
+      actorUserId: string,
+      objectKey: string | null,
+    ): Promise<boolean> {
+      return withAdminDb(async (client) => {
+        await client.query("BEGIN READ ONLY; SET LOCAL ROLE genealogy_app");
+        try {
+          await client.query("SELECT set_config('app.user_id', $1, true)", [
+            actorUserId,
+          ]);
+          const res = await client.query<{ allowed: boolean }>(
+            `SELECT app.can_download_project_media($1::uuid, $2::text) AS allowed`,
+            [projectId, objectKey],
+          );
+          return res.rows[0]?.allowed === true;
+        } finally {
+          await client.query("ROLLBACK");
+        }
+      });
+    }
+
+    for (const badKey of [
+      null,
+      `projects/${otherProjectId}/${randomUUID()}.png`,
+      `projects/${projectId}/../${otherProjectId}/x.png`,
+      `projects/${projectId}\\x.png`,
+      `projects/${projectId}/`,
+    ]) {
+      expect(await evalMediaGuard(ownerId, badKey)).toBe(false);
+      expect(await evalMediaGuard(viewer.userId, badKey)).toBe(false);
+    }
+
+    expect(await evalMediaGuard(viewer.userId, dupKey)).toBe(false);
+    expect(await evalMediaGuard(ownerId, dupKey)).toBe(true);
+    expect(await evalMediaGuard(editor.userId, dupKey)).toBe(true);
   });
 });

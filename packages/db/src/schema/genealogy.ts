@@ -210,6 +210,10 @@ export const mediaAsset = pgTable(
       table.namespace,
       table.folderId,
     ),
+    index("idx_media_asset_project_object_key").on(
+      table.projectId,
+      table.objectKey,
+    ),
   ],
 );
 

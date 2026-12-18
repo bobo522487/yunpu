@@ -323,7 +323,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(bioHtml).toContain('第二世');
     expect(bioHtml).toContain('金氏');
     expect(bioHtml).toContain('子一');
-    expect(bioHtml).toContain('<strong class="font-bold">箕</strong>子');
+    expect(bioHtml).toContain('<strong class="font-bold">箕</strong>之子');
     expect(bioHtml).toContain('P6');
   });
 

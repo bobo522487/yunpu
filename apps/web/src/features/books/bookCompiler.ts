@@ -159,7 +159,9 @@ function computeArticlePageBudget(
   const usableWidthMm = headerStyle === 'style_3' ? w * 0.83 : w * 0.74;
   const usableHeightMm = headerStyle === 'style_3' ? h * 0.80 : h * 0.82;
   const bodyPt =
-    layout.density === 'compact' ? 11.5 : layout.density === 'loose' ? 14.5 : 13.5;
+    layout.density === 'compact' ? 10.5 : layout.density === 'loose' ? 13.5 : 12;
+  const lineHeightRatio =
+    layout.density === 'compact' ? 1.4 : layout.density === 'loose' ? 1.75 : 1.5;
 
   const charsPerLine = Math.max(
     14,
@@ -167,7 +169,7 @@ function computeArticlePageBudget(
   );
   const maxLinesPerPage = Math.max(
     9,
-    Math.floor(((usableHeightMm * mmToPt) / (bodyPt * 1.9)) * 0.9),
+    Math.floor(((usableHeightMm * mmToPt) / (bodyPt * lineHeightRatio)) * 0.9),
   );
 
   let firstPageReservedLines = 0;

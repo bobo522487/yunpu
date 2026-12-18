@@ -110,11 +110,11 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
     expect(PDF_TYPOGRAPHY_PT.article).toMatchObject({
       pageTitle: 18,
       h1: 16,
-      h2: 14.5,
-      h3: 13.5,
-      bodyCompact: 11.5,
-      bodyStandard: 13.5,
-      bodyLoose: 14.5,
+      h2: 14,
+      h3: 13,
+      bodyCompact: 10.5,
+      bodyStandard: 12,
+      bodyLoose: 13.5,
       author: 11,
     });
     expect(PDF_TYPOGRAPHY_PT.toc).toEqual({ title: 18, volume: 12.5, item: 11 });

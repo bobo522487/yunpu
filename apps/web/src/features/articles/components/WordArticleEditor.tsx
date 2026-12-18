@@ -434,15 +434,65 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       };
     }
 
+    let rafId = 0;
+    let lastObservedHeight = 0;
+    let refreshCount = 0;
+    const triggerPaginationReflow = () => {
+      if (editor.isDestroyed || isEditorComposingRef.current) return;
+      const tr = editor.state.tr.setMeta('paginationSync', Date.now());
+      tr.setMeta('addToHistory', false);
+      editor.view.dispatch(tr);
+    };
     const syncHorizontal = () => {
       const count = Math.max(1, root.querySelectorAll('.rm-page-break').length);
       setPaginatedPageCount(count);
       setCurrentPage((prev) => Math.min(prev, count));
     };
+    const scheduleHeightCheck = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        syncHorizontal();
+        const nextHeight = Math.round(root.scrollHeight);
+        if (nextHeight !== lastObservedHeight && refreshCount < 12) {
+          lastObservedHeight = nextHeight;
+          refreshCount += 1;
+          triggerPaginationReflow();
+        }
+      });
+    };
     syncHorizontal();
+    // Kick an initial post-layout reflow for long articles after setContent / mount
+    scheduleHeightCheck();
     const observer = new MutationObserver(syncHorizontal);
     observer.observe(root, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            refreshCount = 0;
+            scheduleHeightCheck();
+          })
+        : null;
+    resizeObserver?.observe(root);
+    const onMediaLoad = (event: Event) => {
+      if ((event.target as HTMLElement | null)?.tagName === 'IMG') {
+        refreshCount = 0;
+        scheduleHeightCheck();
+      }
+    };
+    root.addEventListener('load', onMediaLoad, true);
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void document.fonts.ready.then(() => {
+        refreshCount = 0;
+        scheduleHeightCheck();
+      });
+    }
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+      resizeObserver?.disconnect();
+      root.removeEventListener('load', onMediaLoad, true);
+    };
   }, [editor, article.id, writingMode]);
 
   // Keep fitMode synced when viewport resizes

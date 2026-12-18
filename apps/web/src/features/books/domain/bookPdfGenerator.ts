@@ -668,7 +668,18 @@ function drawPageChrome(
   ctx.stroke();
 
   const filledFishtail = opts.headerStyle !== 'style_2' && layout.fishtailStyle !== 'white';
-  const upperFishY = innerY + Math.round(innerH * 0.23);
+  const headerTargetFont = Math.round(railW * 0.48);
+  const headerCharCount =
+    layout.showHeaderName !== false && headerName ? Array.from(headerName.trim()).length : 0;
+  const minUpperFishY = innerY + Math.round(innerH * 0.21);
+  const maxUpperFishY = innerY + Math.round(innerH * 0.42);
+  const neededHeaderSpan =
+    headerCharCount > 0 ? Math.round(headerCharCount * headerTargetFont * 1.24) + 28 : 0;
+  // Auto-expand top title box downward so longer book names stay at full bold Heiti size
+  const upperFishY = Math.max(
+    minUpperFishY,
+    Math.min(maxUpperFishY, innerY + neededHeaderSpan),
+  );
   const lowerFishY = innerY + Math.round(innerH * 0.74);
   const fishH = Math.round(innerH * 0.032);
   const fishPad = 6;
@@ -682,7 +693,7 @@ function drawPageChrome(
       railCenterX,
       innerY + 12,
       upperFishY - 10,
-      Math.round(railW * 0.48),
+      headerTargetFont,
       '700',
       PDF_HEADING_FONT_STACK,
       1.22,

@@ -990,7 +990,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(ed1.status).toBe(201);
     const edition1 = ed1.data?.edition as { id: string };
 
-    // 未发布版本：编辑者可见，查看者与 publishedOnly 均不可见
+    // 未发布版本：编辑者可见；查看者受 PG RLS 保护不可见未发布谱书（返回 404）；publishedOnly 返回空列表
     const ownerList = await call(
       `/api/v1/projects/${projectId}/books`,
       ownerCookie,
@@ -1005,7 +1005,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       `/api/v1/projects/${projectId}/books/${book.id}/editions`,
       viewer.cookie,
     );
-    expect(viewerEditionsBefore.data?.editions).toEqual([]);
+    expect(viewerEditionsBefore.status).toBe(404);
     const publicEditionsBefore = await call(
       `/api/v1/projects/${projectId}/books/${book.id}/editions?publishedOnly=1`,
       ownerCookie,

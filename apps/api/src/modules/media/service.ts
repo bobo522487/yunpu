@@ -5,7 +5,9 @@ import type {
   MediaAssetDto,
   MediaLinkDto,
 } from "@yunpu/shared";
+import { sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
+import { notFound } from "../../lib/errors";
 import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
 import {
   createMediaLinkInTx,
@@ -17,6 +19,7 @@ import {
   upsertImageMediaAssetInTx,
 } from "./assets";
 import {
+  buildMediaObjectKey,
   buildMediaPublicUrl,
   downloadMediaWithAdapter,
   type MediaNamespace,
@@ -122,6 +125,30 @@ export async function deleteArticleMediaAsset(
   );
 }
 
+export async function assertProjectMediaDownloadAccess(
+  userId: string,
+  projectId: string,
+  namespace: MediaNamespace,
+  fileName: string,
+): Promise<void> {
+  const objectKey = buildMediaObjectKey(namespace, projectId, fileName);
+  await withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      const res = await db.execute<{ allowed: boolean }>(
+        sql`SELECT app.can_download_project_media(${projectId}::uuid, ${objectKey}::text) AS allowed`,
+      );
+      const allowed =
+        (res as unknown as { rows?: Array<{ allowed: boolean }> }).rows?.[0]
+          ?.allowed === true;
+      if (!allowed) throw notFound();
+    },
+    { readOnly: true },
+  );
+}
+
 export async function downloadProjectMedia(params: {
   userId: string;
   projectId: string;
@@ -129,7 +156,12 @@ export async function downloadProjectMedia(params: {
   fileName: string;
   storage?: ObjectStorageAdapter;
 }): Promise<Response> {
-  await assertProjectMediaAccess(params.userId, params.projectId, "read");
+  await assertProjectMediaDownloadAccess(
+    params.userId,
+    params.projectId,
+    params.namespace,
+    params.fileName,
+  );
   return downloadMediaWithAdapter({
     namespace: params.namespace,
     projectId: params.projectId,

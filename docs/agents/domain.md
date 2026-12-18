@@ -13,7 +13,7 @@
 
 ## 目录结构
 
-单上下文（single-context）仓库（`apps/api`、`apps/web`、`packages/db`、`packages/shared` 共享同一谱牒领域）：
+单上下文（single-context）仓库（`apps/api`、`apps/web`、`apps/miniprogram`、`packages/db`、`packages/genealogy-core`、`packages/shared` 共享同一谱牒领域）：
 
 ```
 /

@@ -53,17 +53,17 @@ export interface BookVisibilityOptions {
 }
 
 /**
- * 谱书列表可见性（ADR-0099）：
+ * 谱书列表可见性（ADR-0099 / ADR-0116）：
  * - 所有者/编辑者默认可见全部草稿与版本；显式 `publishedOnly` 时仅返回含已发布版本的谱书；
- * - 查看者（viewer）始终按只读视图处理，仅可见含已发布版本的谱书。
+ * - 查看者（viewer）由 PostgreSQL RLS `tenant_select` 在数据库层强制仅可见含已发布版本的谱书。
  */
 export async function listBooksForProject(
   userId: string,
   projectId: string,
   options?: BookVisibilityOptions,
 ): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
-  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
-    const publishedOnly = Boolean(options?.publishedOnly) || role === "viewer";
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
+    const publishedOnly = Boolean(options?.publishedOnly);
     const [books, folders] = await Promise.all([
       listBooks(db, projectId, { publishedOnly }),
       listFoldersInTx(db, projectId, "book"),
@@ -225,16 +225,17 @@ export async function deleteBookForProject(
   });
 }
 
+/** 谱书版本列表（ADR-0099 / ADR-0116）：viewer 仅可见已发布版本，由 PostgreSQL RLS 强制过滤。 */
 export async function listBookEditionsForProject(
   userId: string,
   projectId: string,
   bookId: string,
   options?: BookVisibilityOptions,
 ): Promise<BookEditionRecord[]> {
-  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
+  return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const found = await getBook(db, projectId, bookId);
     if (!found) throw notFound();
-    const publishedOnly = Boolean(options?.publishedOnly) || role === "viewer";
+    const publishedOnly = Boolean(options?.publishedOnly);
     return listBookEditions(db, projectId, bookId, { publishedOnly });
   });
 }

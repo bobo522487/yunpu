@@ -45,6 +45,6 @@ GitHub 的 Issue 与 PR 共用同一套编号空间，裸编号 `#42` 可能是�
 - **地图（Map）**：带 `wayfinder:map` 标签的单个 Issue，正文维护 Notes / Decisions-so-far / Fog：`gh issue create --label wayfinder:map`。
 - **子任务票（Child ticket）**：作为 GitHub sub-issue 关联到地图（见上文**设为父 Issue 的子任务**）。若未开启 sub-issues，则在地图正文中加入任务列表并在子 Issue 顶部写 `Part of #<map>`。标签使用 `wayfinder:<type>`（`research` / `prototype` / `grilling` / `task`）；认领后指派给执行开发者。
 - **阻塞关系**：见上文**操作约定 → 阻塞关系**。
-- **前沿任务查询（Frontier query）**：列出地图下处于 open 状态的子 Issue（`gh issue list --state open`，限定在地图的 sub-issues / 任务列表范围内），剔除仍有未关闭阻塞项（见**统计未关闭的阻塞项**或检查 `Blocked by` 行）以及已有指派人的条目；按地图顺位取第一个。
+- **前沿任务查询（Frontier query）**：按地图顺位列出无指派人且无未关闭阻塞项的 open 子 Issue，取第一个：`gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`。若未开启 sub-issues，则从地图任务列表中读取子项，剔除已有指派人或 `Blocked by` 中仍有 open Issue 的条目。
 - **认领（Claim）**：`gh issue edit <n> --add-assignee @me`，作为会话的第一次写操作。
 - **结单（Resolve）**：先 `gh issue comment <n> --body "<answer>"`，再 `gh issue close <n>`，然后将结论摘要与链接追加到地图正文的 Decisions-so-far 中。

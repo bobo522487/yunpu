@@ -50,7 +50,7 @@ const HELP_TIPS: Record<HelpTipKey, { title: string; content: string }> = {
   'book-editions': {
     title: '第三步 · 生成谱书',
     content:
-      '每次生成谱书版本都会固化当前目录内容与版式快照，支持在线翻页阅读、下载校对稿、同步到手机端与生成高清印刷版。',
+      '生成谱书版本快照，支持在线翻书预览、下载高清 PDF 与切换发布状态（已发布版本可在小程序端预览）。',
   },
   'chapter-name': {
     title: '章节名称',

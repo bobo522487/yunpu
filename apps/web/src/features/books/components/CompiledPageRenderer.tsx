@@ -8,7 +8,7 @@ import {
   formatPageNumberLabel,
   toChineseNumeral,
 } from '../bookFormat';
-import { getPublicationFontStack } from '@/lib/banxinTypography';
+
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
 import {
@@ -16,9 +16,12 @@ import {
   type ResolvedBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
 import {
+  formatCompactPageNo,
+  getBookFontStack,
   normalizeBookArticleHtml,
+  resolveDensityToken,
   shouldSuppressArticlePageTitle,
-} from '../domain/articleHeadingDedup';
+} from '../domain/bookTypesettingEngine';
 import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
 import {
   computeHorizontalDiaoxianLayout,
@@ -32,7 +35,7 @@ import type {
   CompiledPage,
 } from '../types';
 
-export const getBookFontStack = getPublicationFontStack;
+export { getBookFontStack };
 
 export interface CompiledPageRendererProps {
   page: CompiledPage;
@@ -96,12 +99,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         : String(page.pageNo).padStart(3, '0')
       : formatBanxinPageNumber(page.pageNo);
 
-  const densityClass =
-    layout.density === 'loose'
-      ? 'text-[14px] leading-[1.95]'
-      : layout.density === 'compact'
-        ? 'text-[12px] leading-[1.6]'
-        : 'text-[13px] leading-[1.75]';
+  const densityClass = resolveDensityToken(layout.density).previewClassName;
 
   if (isFrontMatterPageType(page.type)) {
     return (
@@ -447,9 +445,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   );
 };
 
-function formatCompactPageNo(pageNo: number, style: 'chinese' | 'arabic'): string {
-  return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
-}
+
 
 const CompiledPageBody: React.FC<{
   page: CompiledPage;

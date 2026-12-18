@@ -17,7 +17,9 @@ import {
 } from './bookFrontMatter';
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { shouldSuppressArticlePageTitle } from './articleHeadingDedup';
 import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
+import { computeHorizontalDiaoxianLayout } from './diaoxianLayout';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildPdfDocument,
@@ -137,6 +139,7 @@ export function toChineseGenerationLabel(gen: number): string {
 export interface PdfArticleBlock {
   kind: 'h1' | 'h2' | 'h3' | 'p';
   text: string;
+  noIndent?: boolean;
 }
 
 function decodeHtmlEntities(raw: string): string {
@@ -164,7 +167,7 @@ function stripInlineTags(raw: string): string {
 export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
   if (!html) return [];
   const blocks: PdfArticleBlock[] = [];
-  const blockRe = /<(h1|h2|h3|p|div|li|blockquote)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+  const blockRe = /<(h1|h2|h3|p|div|li|blockquote)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
@@ -181,15 +184,20 @@ export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
       pushPlain(html.slice(lastIndex, match.index));
     }
     const tag = match[1].toLowerCase();
-    const inner = stripInlineTags(match[2]);
+    const attrs = match[2] ?? '';
+    const noIndent = /data-cont=["']1["']/i.test(attrs);
+    const inner = stripInlineTags(match[3]);
     if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
       const text = inner.replace(/\s+/g, ' ').trim();
       if (text) blocks.push({ kind: tag, text });
     } else {
-      for (const line of inner.split('\n')) {
+      const lines = inner.split('\n');
+      lines.forEach((line, lineIdx) => {
         const text = line.replace(/\s+/g, ' ').trim();
-        if (text) blocks.push({ kind: 'p', text });
-      }
+        if (text) {
+          blocks.push({ kind: 'p', text, ...(noIndent && lineIdx === 0 ? { noIndent: true } : {}) });
+        }
+      });
     }
     lastIndex = blockRe.lastIndex;
   }
@@ -198,6 +206,25 @@ export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
     pushPlain(html.slice(lastIndex));
   }
   return blocks;
+}
+
+function escapePdfHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function articleBlocksToHtml(blocks: PdfArticleBlock[]): string {
+  return blocks
+    .map((b) => {
+      const safe = escapePdfHtmlText(b.text);
+      if (b.kind === 'p') {
+        return b.noIndent ? `<p data-cont="1">${safe}</p>` : `<p>${safe}</p>`;
+      }
+      return `<${b.kind}>${safe}</${b.kind}>`;
+    })
+    .join('\n');
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -450,6 +477,52 @@ function drawChamferedPlaque(
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x + w / 2, y + h / 2 + 1);
   ctx.restore();
+}
+
+function computePageContentBox(
+  w: number,
+  h: number,
+  layout: BookLayoutConfig,
+  pxPerMm: number,
+  banxinSide?: BanxinSide,
+): ContentBox {
+  const opts = resolveBookLayoutOptions(layout);
+  if (opts.headerStyle === 'style_3') {
+    const padX = Math.round(w * 0.085);
+    const topY = Math.round(h * 0.06);
+    const botY = Math.round(h * 0.945);
+    const headerFontPx = ptToPx(9, pxPerMm);
+    const metaFontPx = ptToPx(8.5, pxPerMm);
+    const ruleY = topY + Math.round(headerFontPx * 0.65);
+    const footerRuleY = botY - Math.round(metaFontPx * 1.15);
+    const contentTop = ruleY + Math.round(pxPerMm * 5);
+    return {
+      x: padX,
+      y: contentTop,
+      w: w - padX * 2,
+      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
+    };
+  }
+  const marginX = Math.round(w * 0.068);
+  const marginY = Math.round(h * 0.052);
+  const frameW = w - marginX * 2;
+  const frameH = h - marginY * 2;
+  const innerX = marginX + 10;
+  const innerY = marginY + 10;
+  const innerW = frameW - 20;
+  const innerH = frameH - 20;
+  const railW = Math.round(w * 0.064);
+  const railOnLeft = banxinSide ? banxinSide === 'left' : opts.openDirection === 'right';
+  const railX = railOnLeft ? innerX : innerX + innerW - railW;
+  const contentPad = Math.round(w * 0.024);
+  const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
+  const contentW = innerW - railW - contentPad * 2;
+  return {
+    x: contentX,
+    y: innerY + contentPad,
+    w: contentW,
+    h: innerH - contentPad * 2,
+  };
 }
 
 function drawPageChrome(
@@ -1761,19 +1834,23 @@ function drawTocPage(
   }
 }
 
-function drawArticlePage(
-  ctx: CanvasRenderingContext2D,
-  box: ContentBox,
-  page: CompiledPage,
+interface ArticleMetrics {
+  font: string;
+  headingFont: string;
+  bodyFont: number;
+  titleFont: number;
+  authorFont: number;
+  headingSizePx: { h1: number; h2: number; h3: number };
+  bodyLineH: number;
+  bodyParaGap: number;
+  isVertical: boolean;
+}
+
+function resolveArticleMetrics(
   layout: BookLayoutConfig,
   pxPerMm: number,
-) {
+): ArticleMetrics {
   const opts = resolveBookLayoutOptions(layout);
-  const font = getCanvasFontFamily(layout.fontFamily);
-  const headingFont = PDF_HEADING_FONT_STACK;
-  const blocks = htmlToArticleBlocks(page.contentHtml);
-  const ink = '#1c1815';
-  const muted = '#5c544d';
   const bodyPt =
     layout.density === 'compact'
       ? PDF_TYPOGRAPHY_PT.article.bodyCompact
@@ -1781,55 +1858,446 @@ function drawArticlePage(
         ? PDF_TYPOGRAPHY_PT.article.bodyLoose
         : PDF_TYPOGRAPHY_PT.article.bodyStandard;
   const bodyFont = ptToPx(bodyPt, pxPerMm);
-  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm);
-  const authorFont = ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm);
-  const headingSizePx = {
-    h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
-    h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
-    h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
+  return {
+    font: getCanvasFontFamily(layout.fontFamily),
+    headingFont: PDF_HEADING_FONT_STACK,
+    bodyFont,
+    titleFont: ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm),
+    authorFont: ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm),
+    headingSizePx: {
+      h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
+      h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
+      h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
+    },
+    bodyLineH: Math.round(bodyFont * 1.8),
+    bodyParaGap: Math.round(bodyFont * 0.65),
+    isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
   };
+}
+
+/**
+ * Split a single article's blocks into 1+ pages using real Canvas text measurement
+ * so PDF output never silently truncates text at the bottom/left edge (ADR-0113).
+ */
+export function splitArticleBlocksToFitCanvas(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  pageTitle: string,
+  pageAuthor: string,
+  blocks: PdfArticleBlock[],
+  suppressPageTitle: boolean,
+  layout: BookLayoutConfig,
+  pxPerMm: number,
+): PdfArticleBlock[][] {
+  if (blocks.length === 0) return [[]];
+  const m = resolveArticleMetrics(layout, pxPerMm);
+
+  // Vertical classical layout pagination
+  if (m.isVertical) {
+    const pagesOut: PdfArticleBlock[][] = [];
+    let currentBlocks: PdfArticleBlock[] = [];
+    let isFirstPage = true;
+
+    const getInitialRightEdge = (firstPage: boolean): number => {
+      let edge = box.x + box.w;
+      if (firstPage && pageTitle && !suppressPageTitle) {
+        edge -= m.titleFont * 1.95;
+        if (pageAuthor) edge -= m.authorFont * 1.65;
+      }
+      return edge;
+    };
+
+    const bodyColGap = Math.round(m.bodyFont * 0.78);
+    let rightEdge = getInitialRightEdge(true);
+    const queue = [...blocks];
+
+    const flushPage = () => {
+      if (currentBlocks.length > 0) {
+        pagesOut.push(currentBlocks);
+        currentBlocks = [];
+      }
+      isFirstPage = false;
+      rightEdge = getInitialRightEdge(false);
+    };
+
+    while (queue.length > 0) {
+      const block = queue.shift()!;
+      const availW = rightEdge - box.x;
+
+      if (block.kind !== 'p') {
+        const hFont = m.headingSizePx[block.kind];
+        const hColGap = Math.round(hFont * 0.65);
+        const stepX = hFont + hColGap;
+        const charsPerCol = Math.max(1, Math.floor((box.h - 16 - hFont * 0.3) / (hFont * 1.2)));
+        const colsNeeded = Math.max(1, Math.ceil(Array.from(block.text).length / charsPerCol));
+        const widthNeeded = colsNeeded * stepX + Math.round(hFont * 0.35);
+
+        if (widthNeeded > availW && currentBlocks.length > 0) {
+          flushPage();
+          queue.unshift(block);
+          continue;
+        }
+        currentBlocks.push(block);
+        rightEdge -= widthNeeded;
+        if (isFirstPage && suppressPageTitle && currentBlocks.length === 1 && pageAuthor) {
+          rightEdge -= m.authorFont * 1.65;
+        }
+        continue;
+      }
+
+      const stepX = m.bodyFont + bodyColGap;
+      const availCols = Math.floor(availW / stepX);
+      if (availCols <= 0) {
+        if (currentBlocks.length > 0) {
+          flushPage();
+          queue.unshift(block);
+          continue;
+        }
+      }
+      const charsPerCol = Math.max(
+        1,
+        Math.floor((box.h - 16 - m.bodyFont * 0.3) / (m.bodyFont * 1.18)),
+      );
+      const prefix = block.noIndent ? '' : '\u3000\u3000';
+      const allChars = Array.from(`${prefix}${block.text}`);
+      const maxColsHere = Math.max(1, availCols);
+      const maxCharsHere = maxColsHere * charsPerCol;
+
+      if (allChars.length <= maxCharsHere) {
+        const colsUsed = Math.max(1, Math.ceil(allChars.length / charsPerCol));
+        currentBlocks.push(block);
+        rightEdge -= colsUsed * stepX;
+      } else {
+        const headRaw = allChars.slice(0, maxCharsHere).join('');
+        const tailRaw = allChars.slice(maxCharsHere).join('');
+        const headText = !block.noIndent && headRaw.startsWith('\u3000\u3000')
+          ? headRaw.slice(2)
+          : headRaw;
+        if (headText) {
+          currentBlocks.push({
+            kind: 'p',
+            text: headText,
+            ...(block.noIndent ? { noIndent: true } : {}),
+          });
+        }
+        flushPage();
+        if (tailRaw) {
+          queue.unshift({ kind: 'p', text: tailRaw, noIndent: true });
+        }
+      }
+    }
+
+    if (currentBlocks.length > 0) {
+      pagesOut.push(currentBlocks);
+    }
+    return pagesOut.length > 0 ? pagesOut : [blocks];
+  }
+
+  // Horizontal modern layout pagination
+  const pagesOut: PdfArticleBlock[][] = [];
+  let currentBlocks: PdfArticleBlock[] = [];
+  const maxY = box.y + box.h;
+  const startTopY = box.y + Math.round(pxPerMm * 2);
+
+  const getInitialY = (firstPage: boolean): number => {
+    let y = startTopY;
+    if (firstPage && pageTitle && !suppressPageTitle) {
+      y += Math.round(m.titleFont * (pageAuthor ? 1.55 : 2.15));
+      if (pageAuthor) {
+        y += Math.round(m.authorFont * 2.2);
+      }
+    }
+    return y;
+  };
+
+  let isFirstPage = true;
+  let y = getInitialY(true);
+  const queue = [...blocks];
+
+  const flushPage = () => {
+    if (currentBlocks.length > 0) {
+      pagesOut.push(currentBlocks);
+      currentBlocks = [];
+    }
+    isFirstPage = false;
+    y = getInitialY(false);
+  };
+
+  while (queue.length > 0) {
+    const block = queue.shift()!;
+    const isLeadingCenteredHeading =
+      isFirstPage && currentBlocks.length === 0 && block.kind !== 'p' && suppressPageTitle;
+
+    if (block.kind !== 'p') {
+      const hFont = isLeadingCenteredHeading ? m.titleFont : m.headingSizePx[block.kind];
+      const topGap = currentBlocks.length > 0 ? Math.round(hFont * 0.5) : 0;
+      ctx.font = `700 ${hFont}px ${m.headingFont}`;
+      const hLineH = Math.round(hFont * 1.4);
+      const lines = wrapHorizontalLines(ctx, block.text, box.w);
+      const lastBaselineY = y + topGap + hFont + Math.max(0, lines.length - 1) * hLineH;
+      const authorExtra =
+        isLeadingCenteredHeading && pageAuthor ? Math.round(m.authorFont * 2.2) : 0;
+      const bottomAfter =
+        y +
+        topGap +
+        lines.length * hLineH +
+        (isLeadingCenteredHeading
+          ? Math.round(hFont * (pageAuthor ? 0.35 : 0.75))
+          : Math.round(hFont * 0.35)) +
+        authorExtra;
+
+      if (lastBaselineY > maxY && currentBlocks.length > 0) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+      currentBlocks.push(block);
+      y = bottomAfter;
+      continue;
+    }
+
+    ctx.font = `400 ${m.bodyFont}px ${m.font}`;
+    const prefix = block.noIndent ? '' : '\u3000\u3000';
+    const lines = wrapHorizontalLines(ctx, `${prefix}${block.text}`, box.w);
+    const linesFitting = Math.floor((maxY - (y + m.bodyFont)) / m.bodyLineH) + 1;
+
+    if (linesFitting <= 0) {
+      if (currentBlocks.length > 0) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+      // Extremely tiny page fallback: force at least 1 line so loop always terminates
+      const headLine = lines[0] ?? block.text;
+      const headText =
+        !block.noIndent && headLine.startsWith('\u3000\u3000')
+          ? headLine.slice(2)
+          : headLine;
+      currentBlocks.push({
+        kind: 'p',
+        text: headText,
+        ...(block.noIndent ? { noIndent: true } : {}),
+      });
+      flushPage();
+      const rest = lines.slice(1).join('');
+      if (rest) queue.unshift({ kind: 'p', text: rest, noIndent: true });
+      continue;
+    }
+
+    if (lines.length <= linesFitting) {
+      currentBlocks.push(block);
+      y += lines.length * m.bodyLineH + m.bodyParaGap;
+    } else {
+      const headLines = lines.slice(0, linesFitting);
+      const tailLines = lines.slice(linesFitting);
+      const headJoined = headLines.join('');
+      const headText =
+        !block.noIndent && headJoined.startsWith('\u3000\u3000')
+          ? headJoined.slice(2)
+          : headJoined;
+      if (headText) {
+        currentBlocks.push({
+          kind: 'p',
+          text: headText,
+          ...(block.noIndent ? { noIndent: true } : {}),
+        });
+      }
+      flushPage();
+      const tailText = tailLines.join('');
+      if (tailText) {
+        queue.unshift({ kind: 'p', text: tailText, noIndent: true });
+      }
+    }
+  }
+
+  if (currentBlocks.length > 0) {
+    pagesOut.push(currentBlocks);
+  }
+  return pagesOut.length > 0 ? pagesOut : [blocks];
+}
+
+/**
+ * Expand any article pages that overflow real Canvas metrics into continuation pages,
+ * and remap all page numbers, TOC entries, index refs, and lineage cross-refs accordingly.
+ */
+function paginateArticlePagesForPdf(
+  ctx: CanvasRenderingContext2D,
+  pages: CompiledPage[],
+  layout: BookLayoutConfig,
+  w: number,
+  h: number,
+  pxPerMm: number,
+): CompiledPage[] {
+  if (pages.length === 0) return pages;
+  const openDirection = resolveBookLayoutOptions(layout).openDirection;
+  const expanded: CompiledPage[] = [];
+  const oldToNewFirstPageNo = new Map<number, number>();
+  let anyExpanded = false;
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    const newStartPageNo = expanded.length + 1;
+    oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
+
+    if (page.type !== 'article' || !page.contentHtml) {
+      expanded.push(page);
+      continue;
+    }
+
+    const blocks = htmlToArticleBlocks(page.contentHtml);
+    if (blocks.length === 0) {
+      expanded.push(page);
+      continue;
+    }
+
+    const box = computePageContentBox(
+      w,
+      h,
+      layout,
+      pxPerMm,
+      resolvePageBanxinSide(expanded.length, Math.max(pages.length, expanded.length + 1), openDirection),
+    );
+    const pageTitle = (page.title || '').trim();
+    const pageAuthor = (page.author || '').trim();
+    const suppressTitle = shouldSuppressArticlePageTitle(pageTitle, page.contentHtml);
+
+    const chunks = splitArticleBlocksToFitCanvas(
+      ctx,
+      box,
+      pageTitle,
+      pageAuthor,
+      blocks,
+      suppressTitle,
+      layout,
+      pxPerMm,
+    );
+
+    if (chunks.length <= 1) {
+      expanded.push(page);
+      continue;
+    }
+
+    anyExpanded = true;
+    chunks.forEach((chunkBlocks, idx) => {
+      expanded.push({
+        ...page,
+        pageNo: newStartPageNo + idx,
+        title: idx === 0 ? page.title : '',
+        author: idx === 0 ? page.author : undefined,
+        contentHtml: articleBlocksToHtml(chunkBlocks),
+      });
+    });
+  }
+
+  if (!anyExpanded) return pages;
+
+  const remapPageNo = (oldNo: number): number =>
+    oldToNewFirstPageNo.get(oldNo) ?? oldNo;
+
+  return expanded.map((pg, idx) => ({
+    ...pg,
+    pageNo: idx + 1,
+    ...(pg.tocEntries
+      ? {
+          tocEntries: pg.tocEntries.map((entry) => ({
+            ...entry,
+            pageNo: remapPageNo(entry.pageNo),
+          })),
+        }
+      : {}),
+    ...(pg.indexRows
+      ? {
+          indexRows: pg.indexRows.map((row) => ({
+            ...row,
+            pageRef: remapPageNo(row.pageRef),
+          })),
+        }
+      : {}),
+    ...(pg.treePersons
+      ? {
+          treePersons: pg.treePersons.map((tp) => ({
+            ...tp,
+            ...(tp.shixiPageRef ? { shixiPageRef: remapPageNo(tp.shixiPageRef) } : {}),
+          })),
+        }
+      : {}),
+    ...(pg.lineageEntries
+      ? {
+          lineageEntries: pg.lineageEntries.map((entry) => ({
+            ...entry,
+            ...(entry.fatherPageRef
+              ? { fatherPageRef: remapPageNo(entry.fatherPageRef) }
+              : {}),
+            ...(entry.childrenRefs
+              ? {
+                  childrenRefs: entry.childrenRefs.map((child) => ({
+                    ...child,
+                    pageRef: child.pageRef !== undefined ? remapPageNo(child.pageRef) : undefined,
+                  })),
+                }
+              : {}),
+          })),
+        }
+      : {}),
+  }));
+}
+
+function drawArticlePage(
+  ctx: CanvasRenderingContext2D,
+  box: ContentBox,
+  page: CompiledPage,
+  layout: BookLayoutConfig,
+  pxPerMm: number,
+) {
+  const m = resolveArticleMetrics(layout, pxPerMm);
+  const blocks = htmlToArticleBlocks(page.contentHtml);
+  const ink = '#1c1815';
+  const muted = '#5c544d';
   const pageTitle = (page.title || '').trim();
   const pageAuthor = (page.author || '').trim();
+  const suppressTitle = shouldSuppressArticlePageTitle(pageTitle, page.contentHtml);
+  const showPageTitle = Boolean(pageTitle && !suppressTitle);
 
-  if (opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread') {
+  if (m.isVertical) {
     // Classical vertical article layout
     let rightEdge = box.x + box.w;
-    if (pageTitle) {
+    if (showPageTitle) {
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${headingFont}`;
+      ctx.font = `700 ${m.titleFont}px ${m.headingFont}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
         pageTitle,
-        rightEdge - titleFont * 0.8,
-        box.y + titleFont + 10,
-        titleFont * 1.22,
+        rightEdge - m.titleFont * 0.8,
+        box.y + m.titleFont + 10,
+        m.titleFont * 1.22,
         box.y + box.h - 10,
       );
-      rightEdge -= titleFont * 1.95;
+      rightEdge -= m.titleFont * 1.95;
       if (pageAuthor) {
         ctx.fillStyle = muted;
-        ctx.font = `400 ${authorFont}px ${font}`;
+        ctx.font = `400 ${m.authorFont}px ${m.font}`;
         drawVerticalColumn(
           ctx,
           pageAuthor,
-          rightEdge - authorFont * 0.55,
-          box.y + authorFont * 2.4,
-          authorFont * 1.2,
+          rightEdge - m.authorFont * 0.55,
+          box.y + m.authorFont * 2.4,
+          m.authorFont * 1.2,
           box.y + box.h - 10,
         );
-        rightEdge -= authorFont * 1.65;
+        rightEdge -= m.authorFont * 1.65;
       }
     }
-    const bodyColGap = Math.round(bodyFont * 0.78);
-    for (const block of blocks) {
+    const bodyColGap = Math.round(m.bodyFont * 0.78);
+    blocks.forEach((block, idx) => {
       const availW = rightEdge - box.x;
-      if (availW < bodyFont) break;
+      if (availW < m.bodyFont) return;
       ctx.fillStyle = ink;
       if (block.kind !== 'p') {
-        const hFont = headingSizePx[block.kind];
+        const hFont =
+          idx === 0 && suppressTitle ? m.titleFont : m.headingSizePx[block.kind];
         const hColGap = Math.round(hFont * 0.65);
-        ctx.font = `700 ${hFont}px ${headingFont}`;
+        ctx.font = `700 ${hFont}px ${m.headingFont}`;
         const cols = drawVerticalTextBlock(
           ctx,
           block.text,
@@ -1840,73 +2308,97 @@ function drawArticlePage(
           true,
         );
         rightEdge -= cols * (hFont + hColGap) + Math.round(hFont * 0.35);
+        if (idx === 0 && suppressTitle && pageAuthor && rightEdge - box.x >= m.authorFont) {
+          ctx.fillStyle = muted;
+          ctx.font = `400 ${m.authorFont}px ${m.font}`;
+          drawVerticalColumn(
+            ctx,
+            pageAuthor,
+            rightEdge - m.authorFont * 0.55,
+            box.y + m.authorFont * 2.4,
+            m.authorFont * 1.2,
+            box.y + box.h - 10,
+          );
+          rightEdge -= m.authorFont * 1.65;
+        }
       } else {
-        ctx.font = `400 ${bodyFont}px ${font}`;
+        ctx.font = `400 ${m.bodyFont}px ${m.font}`;
         const cols = drawVerticalTextBlock(
           ctx,
-          `\u3000\u3000${block.text}`,
+          block.noIndent ? block.text : `\u3000\u3000${block.text}`,
           { x: box.x, y: box.y + 8, w: availW, h: box.h - 16 },
-          bodyFont,
+          m.bodyFont,
           bodyColGap,
           1.18,
           true,
         );
-        rightEdge -= cols * (bodyFont + bodyColGap);
+        rightEdge -= cols * (m.bodyFont + bodyColGap);
       }
-    }
+    });
     return;
   }
 
   // Horizontal modern article layout
   let y = box.y + Math.round(pxPerMm * 2);
-  if (pageTitle) {
+  if (showPageTitle) {
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${headingFont}`;
+    ctx.font = `700 ${m.titleFont}px ${m.headingFont}`;
     ctx.textAlign = 'center';
-    ctx.fillText(pageTitle, box.x + box.w / 2, y + titleFont);
-    y += Math.round(titleFont * (pageAuthor ? 1.55 : 2.15));
-  }
-  if (pageAuthor) {
-    ctx.fillStyle = muted;
-    ctx.font = `400 ${authorFont}px ${font}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(pageAuthor, box.x + box.w / 2, y + authorFont);
-    y += Math.round(authorFont * 2.2);
+    ctx.fillText(pageTitle, box.x + box.w / 2, y + m.titleFont);
+    y += Math.round(m.titleFont * (pageAuthor ? 1.55 : 2.15));
+    if (pageAuthor) {
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${m.authorFont}px ${m.font}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(pageAuthor, box.x + box.w / 2, y + m.authorFont);
+      y += Math.round(m.authorFont * 2.2);
+    }
   }
   const maxY = box.y + box.h;
-  const bodyLineH = Math.round(bodyFont * 1.8);
-  const bodyParaGap = Math.round(bodyFont * 0.65);
 
   blocks.forEach((block, idx) => {
     if (y > maxY) return;
     ctx.fillStyle = ink;
-    ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     if (block.kind !== 'p') {
-      const hFont = headingSizePx[block.kind];
+      const isLeadingCenteredHeading = idx === 0 && suppressTitle;
+      const hFont = isLeadingCenteredHeading ? m.titleFont : m.headingSizePx[block.kind];
       if (idx > 0) y += Math.round(hFont * 0.5);
-      ctx.font = `700 ${hFont}px ${headingFont}`;
+      ctx.font = `700 ${hFont}px ${m.headingFont}`;
+      ctx.textAlign = isLeadingCenteredHeading ? 'center' : 'left';
       const hLineH = Math.round(hFont * 1.4);
       const lines = wrapHorizontalLines(ctx, block.text, box.w);
       y += hFont;
       for (const line of lines) {
         if (y > maxY) return;
-        ctx.fillText(line, box.x, y);
+        ctx.fillText(line, isLeadingCenteredHeading ? box.x + box.w / 2 : box.x, y);
         y += hLineH;
       }
       y -= hFont;
-      y += Math.round(hFont * 0.35);
+      y += isLeadingCenteredHeading
+        ? Math.round(hFont * (pageAuthor ? 0.35 : 0.75))
+        : Math.round(hFont * 0.35);
+
+      if (isLeadingCenteredHeading && pageAuthor && y <= maxY) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${m.authorFont}px ${m.font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(pageAuthor, box.x + box.w / 2, y + m.authorFont);
+        y += Math.round(m.authorFont * 2.2);
+      }
     } else {
-      ctx.font = `400 ${bodyFont}px ${font}`;
-      y = drawHorizontalParagraphs(
-        ctx,
-        [block.text],
-        { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
-        bodyFont,
-        bodyLineH,
-        bodyFont * 2,
-        bodyParaGap,
-      ) - bodyFont;
+      ctx.textAlign = 'left';
+      ctx.font = `400 ${m.bodyFont}px ${m.font}`;
+      y =
+        drawHorizontalParagraphs(
+          ctx,
+          [block.text],
+          { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
+          m.bodyFont,
+          m.bodyLineH,
+          block.noIndent ? 0 : m.bodyFont * 2,
+          m.bodyParaGap,
+        ) - m.bodyFont;
     }
   });
 }
@@ -2088,14 +2580,12 @@ function drawLineageTreePage(
   const startY = box.y + titleFont + Math.round(titleFont * 0.95);
 
   if (layout.lineageStyle === 'modern_double' || opts.lineageTreeStyle === 'horizontal') {
-    const minGen = Math.min(...persons.map((p) => p.generation));
-    const maxDataGen = Math.max(...persons.map((p) => p.generation));
-    const genSpan = Math.max(
+    const hLayout = computeHorizontalDiaoxianLayout(
+      persons,
       opts.lineageTreeGenerations || 9,
-      maxDataGen - minGen + 1,
     );
-    const colCount = Math.min(9, Math.max(1, genSpan));
-    const colGap = Math.max(4, Math.round(box.w * 0.01));
+    const { minGen, colCount, totalRows, nodes, edges } = hLayout;
+    const colGap = Math.max(Math.round(pxPerMm * 2.2), Math.round(box.w * 0.015));
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
 
     // Top row of horizontal chamfered plaques (1世–9世)
@@ -2117,44 +2607,6 @@ function drawLineageTreePage(
       );
     }
 
-    // Build parent-child adjacency within visible persons
-    const visiblePersons = persons.filter((p) => p.generation < minGen + colCount);
-    const byId = new Map(visiblePersons.map((p) => [p.id, p]));
-    const kidsOf = new Map<string, typeof visiblePersons>();
-    const roots: typeof visiblePersons = [];
-    for (const p of visiblePersons) {
-      if (p.fatherId && byId.has(p.fatherId)) {
-        const arr = kidsOf.get(p.fatherId) ?? [];
-        arr.push(p);
-        kidsOf.set(p.fatherId, arr);
-      } else {
-        roots.push(p);
-      }
-    }
-
-    // Assign vertical row indices via DFS so parent aligns with its first child
-    const rowById = new Map<string, number>();
-    let nextRow = 0;
-    const assignRows = (p: (typeof visiblePersons)[number]): number => {
-      if (rowById.has(p.id)) return rowById.get(p.id)!;
-      const kids = kidsOf.get(p.id) ?? [];
-      if (kids.length === 0) {
-        const r = nextRow++;
-        rowById.set(p.id, r);
-        return r;
-      }
-      const firstRow = assignRows(kids[0]);
-      rowById.set(p.id, firstRow);
-      for (let i = 1; i < kids.length; i++) {
-        assignRows(kids[i]);
-      }
-      return firstRow;
-    };
-    for (const r of roots) {
-      assignRows(r);
-    }
-    const totalRows = Math.max(1, nextRow);
-
     const treeTop = startY + plaqueH + Math.round(pxPerMm * 5);
     const treeAvailH = Math.max(60, box.y + box.h - treeTop - 12);
     const maxRowStep = Math.round(pxPerMm * 14);
@@ -2164,40 +2616,62 @@ function drawLineageTreePage(
       Math.min(maxRowStep, Math.floor(treeAvailH / totalRows)),
     );
 
-    const nameFont = Math.max(
-      ptToPx(8.5, pxPerMm),
-      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.27)),
+    const baseNameFont = Math.max(
+      ptToPx(8.2, pxPerMm),
+      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.25)),
     );
-    const refFont = Math.max(ptToPx(6.8, pxPerMm), Math.round(nameFont * 0.68));
-    const dotR = Math.max(2.2, Math.round(nameFont * 0.19));
+    const refFont = Math.max(ptToPx(6.8, pxPerMm), Math.round(baseNameFont * 0.68));
+    const dotR = Math.max(2.2, Math.round(baseNameFont * 0.18));
+    // Reserve explicit connector channel on right side of every column so lines never collapse
+    const connectorReserve = Math.max(Math.round(pxPerMm * 2.6), Math.round(colW * 0.22));
+    const maxNameBoxW = Math.max(
+      Math.round(baseNameFont * 1.4),
+      colW - (dotR * 2 + 6) - connectorReserve,
+    );
 
-    const nodeAnchor = new Map<string, { dotX: number; rightX: number; y: number }>();
-    ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
-    for (const p of visiblePersons) {
-      const colIdx = p.generation - minGen;
-      const rowIdx = rowById.get(p.id) ?? 0;
+    const nodeAnchor = new Map<
+      string,
+      { dotX: number; rightX: number; y: number; fittedFont: number; label: string }
+    >();
+
+    for (const node of nodes) {
+      const { person: p, colIdx, rowIdx } = node;
       const gx = box.x + colIdx * (colW + colGap);
       const ny = treeTop + rowIdx * rowStep + Math.round(rowStep * 0.35);
       if (ny > box.y + box.h - 14) continue;
+
+      const label = p.name.slice(0, 3);
+      let fittedFont = baseNameFont;
+      ctx.font = `700 ${fittedFont}px ${PDF_HEADING_FONT_STACK}`;
+      let nameW = ctx.measureText(label).width;
+      while (nameW > maxNameBoxW && fittedFont > ptToPx(6.5, pxPerMm)) {
+        fittedFont -= 1;
+        ctx.font = `700 ${fittedFont}px ${PDF_HEADING_FONT_STACK}`;
+        nameW = ctx.measureText(label).width;
+      }
+
       const dotX = gx + dotR + 2;
-      const nameW = ctx.measureText(p.name.slice(0, 3)).width;
-      const rightX = Math.min(gx + colW - 2, dotX + dotR + 4 + nameW + 4);
-      nodeAnchor.set(p.id, { dotX, rightX, y: ny });
+      const rightX = Math.min(gx + colW - connectorReserve + 2, dotX + dotR + 4 + nameW + 4);
+      nodeAnchor.set(p.id, { dotX, rightX, y: ny, fittedFont, label });
     }
 
-    // Draw orthogonal horizontal connectors
+    // Draw orthogonal horizontal-vertical-horizontal connectors (matching 04.png)
     ctx.strokeStyle = '#2c2724';
-    ctx.lineWidth = 1.2;
-    for (const [parentId, kids] of kidsOf.entries()) {
-      const parentPos = nodeAnchor.get(parentId);
+    ctx.lineWidth = 1.35;
+    for (const edge of edges) {
+      const parentPos = nodeAnchor.get(edge.parentId);
       if (!parentPos) continue;
-      const childPositions = kids
-        .map((k) => nodeAnchor.get(k.id))
+      const childPositions = edge.childIds
+        .map((cid) => nodeAnchor.get(cid))
         .filter((pos): pos is NonNullable<typeof pos> => Boolean(pos));
       if (childPositions.length === 0) continue;
 
-      const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
-      const spineX = Math.max(parentPos.rightX + 2, minChildDotX - Math.max(6, colGap * 0.8));
+      const minChildLeft = Math.min(...childPositions.map((c) => c.dotX - dotR - 2));
+      const gapSpan = minChildLeft - parentPos.rightX;
+      const spineX =
+        gapSpan >= 8
+          ? minChildLeft - Math.max(5, Math.min(Math.round(gapSpan * 0.42), Math.round(pxPerMm * 2.2)))
+          : parentPos.rightX + gapSpan * 0.5;
       const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
       const maxY = Math.max(parentPos.y, ...childPositions.map((c) => c.y));
 
@@ -2209,14 +2683,16 @@ function drawLineageTreePage(
         ctx.lineTo(spineX, maxY);
       }
       for (const cp of childPositions) {
+        const targetX = cp.dotX - dotR - 2;
         ctx.moveTo(spineX, cp.y);
-        ctx.lineTo(cp.dotX - dotR - 2, cp.y);
+        ctx.lineTo(targetX, cp.y);
       }
       ctx.stroke();
     }
 
     // Draw nodes (red dot + bold name + 图N underneath)
-    for (const p of visiblePersons) {
+    for (const node of nodes) {
+      const p = node.person;
       const pos = nodeAnchor.get(p.id);
       if (!pos) continue;
       ctx.fillStyle = '#c81e1e';
@@ -2226,10 +2702,10 @@ function drawLineageTreePage(
 
       const textX = pos.dotX + dotR + 4;
       ctx.fillStyle = ink;
-      ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.font = `700 ${pos.fittedFont}px ${PDF_HEADING_FONT_STACK}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(p.name.slice(0, 3), textX, pos.y + 1);
+      ctx.fillText(pos.label, textX, pos.y + 1);
 
       if (p.shixiPageRef) {
         ctx.fillStyle = '#6b635b';
@@ -2239,7 +2715,7 @@ function drawLineageTreePage(
         ctx.fillText(
           `图${formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)}`,
           textX,
-          pos.y + Math.round(nameFont * 0.56),
+          pos.y + Math.round(pos.fittedFont * 0.56),
         );
       }
     }
@@ -2693,8 +3169,7 @@ export async function generateBookPdfBlob(
   const pixelWidth = Math.round(widthMm * pxPerMm);
   const pixelHeight = Math.round(heightMm * pxPerMm);
 
-  const pages = edition.pages ?? [];
-  const total = pages.length;
+  const rawPages = edition.pages ?? [];
   const pdfPages: PdfJpegPageInput[] = [];
 
   const canvas = document.createElement('canvas');
@@ -2705,7 +3180,13 @@ export async function generateBookPdfBlob(
   const openDirection = resolveBookLayoutOptions(layout).openDirection;
   const jpegQuality = mode === 'print' ? 0.94 : 0.88;
 
-  await warmFrontMatterFonts(book, pages);
+  await warmFrontMatterFonts(book, rawPages);
+
+  const measureCtx = canvas.getContext('2d');
+  const pages = measureCtx
+    ? paginateArticlePagesForPdf(measureCtx, rawPages, layout, pixelWidth, pixelHeight, pxPerMm)
+    : rawPages;
+  const total = pages.length;
 
   for (let i = 0; i < total; i++) {
     if (options.signal?.aborted) {

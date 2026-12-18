@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { shouldSuppressArticlePageTitle } from './articleHeadingDedup';
+import { splitHtmlIntoPages } from '../bookCompiler';
+import {
+  articleBlocksToHtml,
+  htmlToArticleBlocks,
+  splitArticleBlocksToFitCanvas,
+} from './bookPdfGenerator';
+import type { BookLayoutConfig } from '../types';
+
+const MODERN_LAYOUT: BookLayoutConfig = {
+  lineageStyle: 'modern_double',
+  paperSize: 'a4_210x297',
+  bindingStyle: 'hardcover',
+  openDirection: 'left',
+  headerStyle: 'style_1',
+  borderStyle: 'double',
+  fishtailStyle: 'black',
+  density: 'standard',
+  fontFamily: 'song',
+  pageNumberStyle: 'arabic',
+  showHallName: true,
+  showHeaderName: true,
+};
+
+describe('articleHeadingDedup & non-truncating pagination (ADR-0113)', () => {
+  it('suppresses page.title when content starts with <h1> even if wording differs', () => {
+    expect(
+      shouldSuppressArticlePageTitle(
+        '序言',
+        '<h1>清河张氏云岭支系谱序</h1><p>盖闻木发千枝，必有其本。</p>',
+      ),
+    ).toBe(true);
+  });
+
+  it('suppresses page.title when content starts with matching <h2>', () => {
+    expect(
+      shouldSuppressArticlePageTitle('凡例', '<h2>《凡例》</h2><p>一、本谱...</p>'),
+    ).toBe(true);
+    expect(
+      shouldSuppressArticlePageTitle('序言', '<h2>第一章 缘起</h2><p>正文</p>'),
+    ).toBe(false);
+  });
+
+  it('keeps page.title when content starts with a plain paragraph', () => {
+    expect(
+      shouldSuppressArticlePageTitle('序言', '<p>盖闻木发千枝，必有其本。</p>'),
+    ).toBe(false);
+  });
+
+  it('splits a single ultra-long paragraph across multiple pages without dropping text', () => {
+    const sentence = '盖闻木发千枝必有其本，川流万派必溯其源。';
+    const longText = sentence.repeat(40);
+    const html = `<p>${longText}</p>`;
+    const pages = splitHtmlIntoPages(html, {
+      charsPerLine: 26,
+      maxLinesPerPage: 12,
+      firstPageReservedLines: 2,
+    });
+    expect(pages.length).toBeGreaterThan(2);
+    expect(pages[1]).toContain('data-cont="1"');
+    const reassembled = pages
+      .map((chunk) =>
+        htmlToArticleBlocks(chunk)
+          .map((b) => b.text)
+          .join(''),
+      )
+      .join('');
+    expect(reassembled).toBe(longText);
+  });
+
+  it('Canvas overflow paginator splits overflowing article blocks cleanly with zero loss', () => {
+    const fakeCtx = {
+      font: '',
+      measureText: (str: string) => ({ width: Array.from(str).length * 22 }),
+    } as unknown as CanvasRenderingContext2D;
+
+    const paragraphs = Array.from({ length: 18 }, (_, i) => ({
+      kind: 'p' as const,
+      text: `第${i + 1}段：先世本居江南，明末避乱迁徙黔中云岭山下，垦荒立业以耕读传家。`,
+    }));
+
+    const chunks = splitArticleBlocksToFitCanvas(
+      fakeCtx,
+      { x: 100, y: 100, w: 600, h: 420 },
+      '序言',
+      '',
+      paragraphs,
+      false,
+      MODERN_LAYOUT,
+      5.5,
+    );
+
+    expect(chunks.length).toBeGreaterThan(1);
+    const originalText = paragraphs.map((b) => b.text).join('');
+    const paginatedText = chunks
+      .flat()
+      .map((b) => b.text)
+      .join('');
+    expect(paginatedText).toBe(originalText);
+
+    // Round-trip HTML preserves data-cont="1" noIndent flag
+    const contBlocks = chunks.flat().filter((b) => b.noIndent);
+    if (contBlocks.length > 0) {
+      const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(contBlocks));
+      expect(roundTripped[0].noIndent).toBe(true);
+    }
+  });
+});

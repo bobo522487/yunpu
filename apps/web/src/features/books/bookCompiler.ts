@@ -37,6 +37,7 @@ import { formatTimestampNow } from './bookFormat';
 import { getCatalogVolumes } from './domain/bookCatalog';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
+import { shouldSuppressArticlePageTitle } from './domain/articleHeadingDedup';
 
 
 export function resolveChartPersons(
@@ -127,35 +128,190 @@ export function sliceLineagePersons(
   return result;
 }
 
-function splitHtmlIntoPages(html: string, maxCharsPerPage: number): string[] {
+interface ArticlePageBudget {
+  charsPerLine: number;
+  maxLinesPerPage: number;
+  firstPageReservedLines: number;
+}
+
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function resolvePaperMmForPagination(paperSize?: string): { w: number; h: number } {
+  if (paperSize === 'a4_210x297') return { w: 210, h: 297 };
+  if (paperSize === 'k8_260x370') return { w: 260, h: 370 };
+  return { w: 185, h: 260 };
+}
+
+function computeArticlePageBudget(
+  layout: BookLayoutConfig,
+  headerStyle: string,
+  hasRenderedTitle: boolean,
+  hasRenderedAuthor: boolean,
+): ArticlePageBudget {
+  const { w, h } = resolvePaperMmForPagination(layout.paperSize);
+  const mmToPt = 72 / 25.4;
+  const usableWidthMm = headerStyle === 'style_3' ? w * 0.83 : w * 0.74;
+  const usableHeightMm = headerStyle === 'style_3' ? h * 0.80 : h * 0.82;
+  const bodyPt =
+    layout.density === 'compact' ? 10.5 : layout.density === 'loose' ? 13 : 12;
+
+  const charsPerLine = Math.max(
+    16,
+    Math.floor(((usableWidthMm * mmToPt) / bodyPt) * 0.94),
+  );
+  const maxLinesPerPage = Math.max(
+    10,
+    Math.floor(((usableHeightMm * mmToPt) / (bodyPt * 1.8)) * 0.9),
+  );
+
+  let firstPageReservedLines = 0;
+  if (hasRenderedTitle) firstPageReservedLines += 2.6;
+  if (hasRenderedAuthor) firstPageReservedLines += 1.6;
+
+  return { charsPerLine, maxLinesPerPage, firstPageReservedLines };
+}
+
+function splitLongParagraphText(text: string, maxChars: number): [string, string] {
+  const chars = Array.from(text);
+  if (chars.length <= maxChars) return [text, ''];
+  const minBreak = Math.max(1, Math.floor(maxChars * 0.55));
+  // Prefer breaking after Chinese/ASCII sentence-ending punctuation
+  for (let i = maxChars; i >= minBreak; i--) {
+    if (/[。！？；.!?;]/.test(chars[i - 1])) {
+      return [chars.slice(0, i).join(''), chars.slice(i).join('').trimStart()];
+    }
+  }
+  // Fallback to clause punctuation
+  for (let i = maxChars; i >= minBreak; i--) {
+    if (/[，、,：:]/.test(chars[i - 1])) {
+      return [chars.slice(0, i).join(''), chars.slice(i).join('').trimStart()];
+    }
+  }
+  return [chars.slice(0, maxChars).join(''), chars.slice(maxChars).join('')];
+}
+
+function estimateBlockLines(blockHtml: string, charsPerLine: number): number {
+  const plain = extractPlainTextFromHtml(blockHtml);
+  const len = Array.from(plain).length;
+  const headingMatch = blockHtml.match(/^<(h[1-3])(?:\s|>)/i);
+  if (headingMatch) {
+    const tag = headingMatch[1].toLowerCase();
+    const scale = tag === 'h1' ? 1.75 : tag === 'h2' ? 1.45 : 1.25;
+    const hCharsPerLine = Math.max(8, Math.floor(charsPerLine / scale));
+    const lines = Math.max(1, Math.ceil(len / hCharsPerLine));
+    return lines * scale * 0.85 + 1.0;
+  }
+  const isCont = /data-cont=["']1["']/i.test(blockHtml);
+  const effectiveLen = len + (isCont ? 0 : 2);
+  return Math.max(1, Math.ceil(effectiveLen / charsPerLine)) + 0.4;
+}
+
+export function splitHtmlIntoPages(
+  html: string,
+  budgetOrMaxChars: number | ArticlePageBudget,
+): string[] {
+  const budget: ArticlePageBudget =
+    typeof budgetOrMaxChars === 'number'
+      ? {
+          charsPerLine: 26,
+          maxLinesPerPage: Math.max(8, Math.floor(budgetOrMaxChars / 26)),
+          firstPageReservedLines: 0,
+        }
+      : budgetOrMaxChars;
+
   const plain = extractPlainTextFromHtml(html);
-  if (!plain || plain.length <= maxCharsPerPage) {
+  if (!plain) {
     return [html || '<p>暂无正文内容。</p>'];
   }
 
-  // Split by paragraph / heading boundaries when available
-  const blocks = html
+  // Split by block boundaries when available
+  const rawBlocks = html
     .split(/(?=<(?:p|h[1-6]|blockquote|table|ul|ol)[\s>])/i)
     .map((b) => b.trim())
     .filter(Boolean);
 
-  if (blocks.length <= 1) {
-    return [html];
-  }
-
+  const queue: string[] = rawBlocks.length > 0 ? [...rawBlocks] : [`<p>${escapeHtmlText(plain)}</p>`];
   const pages: string[] = [];
   let currentBlocks: string[] = [];
-  let currentChars = 0;
+  let currentLines = budget.firstPageReservedLines;
 
-  for (const block of blocks) {
-    const blockLen = extractPlainTextFromHtml(block).length || 20;
-    if (currentChars > 0 && currentChars + blockLen > maxCharsPerPage) {
+  while (queue.length > 0) {
+    const block = queue.shift()!;
+    const blockLines = estimateBlockLines(block, budget.charsPerLine);
+    const remainingLines = budget.maxLinesPerPage - currentLines;
+
+    if (blockLines <= remainingLines) {
+      currentBlocks.push(block);
+      currentLines += blockLines;
+      continue;
+    }
+
+    const isPlainParagraph = /^<p(?:\s[^>]*)?>[\s\S]*<\/p>$/i.test(block);
+    const hasInlineMarkup = /<(?!\/?p\b)[a-z]/i.test(block);
+
+    // If a plain paragraph overflows (either remaining space or full page), split it cleanly
+    if (isPlainParagraph && !hasInlineMarkup) {
+      const text = extractPlainTextFromHtml(block);
+      const isCont = /data-cont=["']1["']/i.test(block);
+      const usableLinesHere = Math.floor(remainingLines - 0.4);
+
+      if (usableLinesHere >= 2) {
+        const maxCharsHere = Math.max(
+          budget.charsPerLine,
+          usableLinesHere * budget.charsPerLine - (isCont ? 0 : 2),
+        );
+        const [head, tail] = splitLongParagraphText(text, maxCharsHere);
+        if (head && tail) {
+          currentBlocks.push(
+            isCont
+              ? `<p data-cont="1">${escapeHtmlText(head)}</p>`
+              : `<p>${escapeHtmlText(head)}</p>`,
+          );
+          pages.push(currentBlocks.join('\n'));
+          currentBlocks = [];
+          currentLines = 0;
+          queue.unshift(`<p data-cont="1">${escapeHtmlText(tail)}</p>`);
+          continue;
+        }
+      }
+
+      if (currentBlocks.length > 0) {
+        pages.push(currentBlocks.join('\n'));
+        currentBlocks = [];
+        currentLines = 0;
+        queue.unshift(block);
+        continue;
+      }
+
+      // Single paragraph exceeds an entire fresh page
+      const fullPageChars = Math.max(
+        budget.charsPerLine * 2,
+        Math.floor(budget.maxLinesPerPage - 0.5) * budget.charsPerLine - (isCont ? 0 : 2),
+      );
+      const [head, tail] = splitLongParagraphText(text, fullPageChars);
+      if (head && tail) {
+        pages.push(
+          isCont
+            ? `<p data-cont="1">${escapeHtmlText(head)}</p>`
+            : `<p>${escapeHtmlText(head)}</p>`,
+        );
+        queue.unshift(`<p data-cont="1">${escapeHtmlText(tail)}</p>`);
+        continue;
+      }
+    }
+
+    if (currentBlocks.length > 0) {
       pages.push(currentBlocks.join('\n'));
       currentBlocks = [block];
-      currentChars = blockLen;
+      currentLines = blockLines;
     } else {
       currentBlocks.push(block);
-      currentChars += blockLen;
+      currentLines += blockLines;
     }
   }
 
@@ -305,9 +461,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const layout: BookLayoutConfig = { ...book.layoutConfig };
   const resolvedLayout = resolveBookLayoutOptions(layout);
 
-  // Calibrated for physical 12pt (10.5pt compact / 13pt loose) + 1.8x line-height
-  const charsPerPage =
-    layout.density === 'loose' ? 340 : layout.density === 'compact' ? 600 : 450;
+
 
   const pages: CompiledPage[] = [];
   const tocEntries: CompiledTocEntry[] = [];
@@ -333,7 +487,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   ) => {
     const html = buildSystemNodeHtml(leaf, book, generationWords);
     totalWords += computeWordCount(html);
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
+    const hasSysTitle = !shouldSuppressArticlePageTitle(leaf.displayTitle, html);
+    const chunks = splitHtmlIntoPages(
+      html,
+      computeArticlePageBudget(layout, resolvedLayout.headerStyle, hasSysTitle, false),
+    );
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
       if (idx === 0) {
@@ -380,7 +538,14 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const wc = doc ? doc.wordCount : computeWordCount(html);
     totalWords += wc;
 
-    const chunks = splitHtmlIntoPages(html, charsPerPage);
+    const docAuthor = doc?.author?.trim() || '';
+    const bookEditor = book.editor?.trim() || '';
+    const hasArtAuthor = Boolean(docAuthor && docAuthor !== bookEditor);
+    const hasArtTitle = !shouldSuppressArticlePageTitle(leaf.displayTitle, html);
+    const chunks = splitHtmlIntoPages(
+      html,
+      computeArticlePageBudget(layout, resolvedLayout.headerStyle, hasArtTitle, hasArtAuthor),
+    );
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
       if (idx === 0) {
@@ -396,12 +561,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           tocEntries.push(entry);
         }
       }
-      const docAuthor = doc?.author?.trim() || '';
-      const bookEditor = book.editor?.trim() || '';
-      const pageAuthor =
-        idx === 0 && docAuthor && docAuthor !== bookEditor
-          ? docAuthor
-          : undefined;
+      const pageAuthor = idx === 0 && hasArtAuthor ? docAuthor : undefined;
       pages.push({
         pageNo,
         sourceNodeId: leaf.id,

@@ -2775,11 +2775,11 @@ function drawLineageTreePage(
 
       const label = p.name.slice(0, 3);
       let fittedFont = baseNameFont;
-      ctx.font = `400 ${fittedFont}px ${font}`;
+      ctx.font = `700 ${fittedFont}px ${font}`;
       let nameW = ctx.measureText(label).width;
       while (nameW > maxNameBoxW && fittedFont > minNameFont) {
         fittedFont -= 1;
-        ctx.font = `400 ${fittedFont}px ${font}`;
+        ctx.font = `700 ${fittedFont}px ${font}`;
         nameW = ctx.measureText(label).width;
       }
 
@@ -2904,7 +2904,7 @@ function drawLineageTreePage(
       }
 
       ctx.fillStyle = ink;
-      ctx.font = `400 ${pos.fittedFont}px ${font}`;
+      ctx.font = `700 ${pos.fittedFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(pos.label, pos.colCenterX, pos.y);

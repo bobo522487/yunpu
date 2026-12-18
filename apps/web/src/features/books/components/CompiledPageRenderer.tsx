@@ -917,7 +917,7 @@ const CompiledPageBody: React.FC<{
                         }}
                       >
                         <div
-                          className="font-normal text-[12px] leading-[16px] text-[#1c1815] truncate"
+                          className="font-bold text-[12px] leading-[16px] text-[#1c1815] truncate"
                           style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
                         >
                           {p.name}
@@ -1031,7 +1031,7 @@ const CompiledPageBody: React.FC<{
                     .map((n) => (
                       <div
                         key={n.person.id}
-                        className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2.5 py-1 text-[13px] font-normal text-center whitespace-nowrap rounded-[2px]"
+                        className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2.5 py-1 text-[13px] font-bold text-center whitespace-nowrap rounded-[2px]"
                         style={{ left: `${n.centerRatio * 88}%` }}
                       >
                         {n.person.name}

@@ -39,7 +39,10 @@ import { useProjectLineageSnapshot } from '../../lineage/queries';
 import { articleAssetUrl } from '../api';
 import { useArticleActions } from '../queries';
 import { extractArticleMetrics, persistableContentJson } from '../domain/articleContentCodec';
-import { ensureArticleWebfontsLoaded } from '../domain/articleFormatting';
+import {
+  ensureArticleWebfontsLoaded,
+  stripInlineTypographyStyles,
+} from '../domain/articleFormatting';
 import {
   computeVerticalStackedPageCount,
   computeVerticalStageHeight,
@@ -196,6 +199,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         attributes: {
           class: 'article-word-prose min-h-[820px]',
         },
+        transformPastedHTML: (html) => stripInlineTypographyStyles(html),
         handleDOMEvents: {
           compositionstart: () => {
             isEditorComposingRef.current = true;

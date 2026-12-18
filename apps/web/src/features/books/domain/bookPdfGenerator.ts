@@ -2538,7 +2538,7 @@ function drawLineageTreePage(
     const minNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm);
     const refFont = ptToPx(6.8, pxPerMm);
     const dotR = Math.max(2.6, Math.round(baseNameFont * 0.17));
-    const dotTextGap = Math.max(1.5, Math.round(pxPerMm * 0.28));
+    const dotTextGap = Math.max(3, Math.round(pxPerMm * 0.85));
     // Reserve symmetric margins so centered names + left red dots never collide with column gutters
     const maxNameBoxW = Math.max(
       Math.round(baseNameFont * 1.4),

@@ -297,7 +297,7 @@ describe('personBiographyGenerator', () => {
     });
 
     // ① 身份头 + ② 出生（去时辰、1949前附干支农历）+ ③ 履历 + ④ 卒葬（1949后纯公历）+ ⑤ 配偶硬句号+与夫合葬 + ⑥ 子嗣
-    assert.ok(bio.includes('第十五世 贵文，字子敬，德明之男。'), bio);
+    assert.ok(bio.includes('第十五世 贵文，字子敬，德明男。'), bio);
     assert.ok(bio.includes('生于1943年3月15日（癸未年二月初十），出生地贵州省遵义市桐梓县。'), bio);
     assert.ok(!bio.includes('辰时'), 'should strip traditional hour for redaction');
     assert.ok(bio.includes('1965年毕业于贵阳师院；1980年任教于桐梓中学。'), bio);

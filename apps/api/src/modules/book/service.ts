@@ -67,10 +67,8 @@ export async function listBooksForProject(
 ): Promise<{ books: BookRecord[]; folders: FolderRecord[] }> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
     const publishedOnly = Boolean(options?.publishedOnly);
-    const [books, folders] = await Promise.all([
-      listBooks(db, projectId, { publishedOnly }),
-      listFoldersInTx(db, projectId, "book"),
-    ]);
+    const books = await listBooks(db, projectId, { publishedOnly });
+    const folders = await listFoldersInTx(db, projectId, "book");
     return { books, folders };
   });
 }

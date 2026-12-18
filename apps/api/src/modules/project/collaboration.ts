@@ -130,74 +130,70 @@ export async function listVisibleProjects(
       return { items: [] };
     }
 
-    const [
-      bindingMap,
-      personCounts,
-      lineageCounts,
-      articleCounts,
-      bookCounts,
-      latestBookRows,
-      ownerRows,
-    ] = await Promise.all([
-      getMyPersonBindingMapForProjects(db, userId, projectIds),
-      db
-        .select({
-          projectId: person.projectId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(person)
-        .where(inArray(person.projectId, projectIds))
-        .groupBy(person.projectId),
-      db
-        .select({
-          projectId: lineage.projectId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(lineage)
-        .where(inArray(lineage.projectId, projectIds))
-        .groupBy(lineage.projectId),
-      db
-        .select({
-          projectId: article.projectId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(article)
-        .where(inArray(article.projectId, projectIds))
-        .groupBy(article.projectId),
-      db
-        .select({
-          projectId: book.projectId,
-          count: sql<number>`count(*)::int`,
-        })
-        .from(book)
-        .where(inArray(book.projectId, projectIds))
-        .groupBy(book.projectId),
-      db
-        .select({
-          projectId: book.projectId,
-          bookName: book.bookName,
-          hallName: book.hallName,
-          compilationDate: book.compilationDate,
-          layoutConfig: book.layoutConfig,
-        })
-        .from(book)
-        .where(inArray(book.projectId, projectIds))
-        .orderBy(desc(book.updatedAt), desc(book.id)),
-      db
-        .select({
-          projectId: projectMember.projectId,
-          name: authUser.name,
-        })
-        .from(projectMember)
-        .innerJoin(authUser, eq(authUser.id, projectMember.userId))
-        .where(
-          and(
-            inArray(projectMember.projectId, projectIds),
-            eq(projectMember.role, "owner"),
-          ),
-        )
-        .orderBy(asc(projectMember.createdAt)),
-    ]);
+    // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断；
+    // 封面通过 PostgreSQL DISTINCT ON 每家族仅取最新 1 本，避免全表回传 layoutConfig JSONB。
+    const bindingMap = await getMyPersonBindingMapForProjects(
+      db,
+      userId,
+      projectIds,
+    );
+    const personCounts = await db
+      .select({
+        projectId: person.projectId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(person)
+      .where(inArray(person.projectId, projectIds))
+      .groupBy(person.projectId);
+    const lineageCounts = await db
+      .select({
+        projectId: lineage.projectId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(lineage)
+      .where(inArray(lineage.projectId, projectIds))
+      .groupBy(lineage.projectId);
+    const articleCounts = await db
+      .select({
+        projectId: article.projectId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(article)
+      .where(inArray(article.projectId, projectIds))
+      .groupBy(article.projectId);
+    const bookCounts = await db
+      .select({
+        projectId: book.projectId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(book)
+      .where(inArray(book.projectId, projectIds))
+      .groupBy(book.projectId);
+    const latestBookRows = await db
+      .selectDistinctOn([book.projectId], {
+        projectId: book.projectId,
+        bookName: book.bookName,
+        hallName: book.hallName,
+        compilationDate: book.compilationDate,
+        layoutConfig: book.layoutConfig,
+      })
+      .from(book)
+      .where(inArray(book.projectId, projectIds))
+      .orderBy(asc(book.projectId), desc(book.updatedAt), desc(book.id));
+    const ownerRows = await db
+      .select({
+        projectId: projectMember.projectId,
+        name: authUser.name,
+      })
+      .from(projectMember)
+      .innerJoin(authUser, eq(authUser.id, projectMember.userId))
+      .where(
+        and(
+          inArray(projectMember.projectId, projectIds),
+          eq(projectMember.role, "owner"),
+        ),
+      )
+      .orderBy(asc(projectMember.createdAt));
 
     const personCountMap = new Map(
       personCounts.map((r) => [r.projectId, Number(r.count)]),
@@ -211,25 +207,17 @@ export async function listVisibleProjects(
     const bookCountMap = new Map(
       bookCounts.map((r) => [r.projectId, Number(r.count)]),
     );
-    const latestBookCoverMap = new Map<
-      string,
-      {
-        bookName: string;
-        hallName: string;
-        compilationDate: string;
-        layoutConfig: Record<string, unknown>;
-      }
-    >();
-    for (const b of latestBookRows) {
-      if (!latestBookCoverMap.has(b.projectId)) {
-        latestBookCoverMap.set(b.projectId, {
+    const latestBookCoverMap = new Map(
+      latestBookRows.map((b) => [
+        b.projectId,
+        {
           bookName: b.bookName,
           hallName: b.hallName,
           compilationDate: b.compilationDate,
           layoutConfig: (b.layoutConfig ?? {}) as Record<string, unknown>,
-        });
-      }
-    }
+        },
+      ]),
+    );
     const ownerNameMap = new Map<string, string>();
     for (const ownerRow of ownerRows) {
       if (!ownerNameMap.has(ownerRow.projectId)) {

@@ -209,6 +209,7 @@ export interface OpenApiComponents {
     indexTableColumns?: 3 | 4 | 6;
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeGenerations?: number;
+    showTreeSpouse?: boolean;
     showBiography?: boolean;
     biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
     biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";

@@ -114,53 +114,52 @@ export async function listCensusSubmissions(
         conditions.push(eq(censusSubmission.status, query.status));
       }
 
-      const [rows, pendingRows] = await Promise.all([
-        db
-          .select({
-            id: censusSubmission.id,
-            projectId: censusSubmission.projectId,
-            lineageId: censusSubmission.lineageId,
-            lineageName: lineage.name,
-            taskId: censusSubmission.taskId,
-            taskTitle: censusTask.title,
-            anchorPersonId: censusTask.anchorPersonId,
-            relationToAnchor: censusSubmission.relationToAnchor,
-            relationNote: censusSubmission.relationNote,
-            householdPayload: censusSubmission.householdPayload,
-            submitterPhoneMasked: censusSubmission.submitterPhoneMasked,
-            status: censusSubmission.status,
-            rejectReason: censusSubmission.rejectReason,
-            reviewedAt: censusSubmission.reviewedAt,
-            createdAt: censusSubmission.createdAt,
-            updatedAt: censusSubmission.updatedAt,
-          })
-          .from(censusSubmission)
-          .innerJoin(
-            censusTask,
-            and(
-              eq(censusTask.id, censusSubmission.taskId),
-              eq(censusTask.projectId, censusSubmission.projectId),
-            ),
-          )
-          .innerJoin(
-            lineage,
-            and(
-              eq(lineage.id, censusSubmission.lineageId),
-              eq(lineage.projectId, censusSubmission.projectId),
-            ),
-          )
-          .where(and(...conditions))
-          .orderBy(desc(censusSubmission.createdAt)),
-        db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(censusSubmission)
-          .where(
-            and(
-              eq(censusSubmission.projectId, projectId),
-              eq(censusSubmission.status, "pending"),
-            ),
+      const rows = await db
+        .select({
+          id: censusSubmission.id,
+          projectId: censusSubmission.projectId,
+          lineageId: censusSubmission.lineageId,
+          lineageName: lineage.name,
+          taskId: censusSubmission.taskId,
+          taskTitle: censusTask.title,
+          anchorPersonId: censusTask.anchorPersonId,
+          relationToAnchor: censusSubmission.relationToAnchor,
+          relationNote: censusSubmission.relationNote,
+          householdPayload: censusSubmission.householdPayload,
+          submitterPhoneMasked: censusSubmission.submitterPhoneMasked,
+          status: censusSubmission.status,
+          rejectReason: censusSubmission.rejectReason,
+          reviewedAt: censusSubmission.reviewedAt,
+          createdAt: censusSubmission.createdAt,
+          updatedAt: censusSubmission.updatedAt,
+        })
+        .from(censusSubmission)
+        .innerJoin(
+          censusTask,
+          and(
+            eq(censusTask.id, censusSubmission.taskId),
+            eq(censusTask.projectId, censusSubmission.projectId),
           ),
-      ]);
+        )
+        .innerJoin(
+          lineage,
+          and(
+            eq(lineage.id, censusSubmission.lineageId),
+            eq(lineage.projectId, censusSubmission.projectId),
+          ),
+        )
+        .where(and(...conditions))
+        .orderBy(desc(censusSubmission.createdAt));
+
+      const pendingRows = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(censusSubmission)
+        .where(
+          and(
+            eq(censusSubmission.projectId, projectId),
+            eq(censusSubmission.status, "pending"),
+          ),
+        );
 
       const anchorIds = rows
         .map((row) => row.anchorPersonId)
@@ -287,19 +286,20 @@ export async function getCensusSubmissionDetail(
         ),
       );
 
-      const [
-        directoryEntries,
-        anchorNeighborIds,
-        anchorNameMap,
-        avatarAssetRows,
-      ] = await Promise.all([
-        loadLineagePersonDirectoryInTx(tx, row.lineageId),
-        loadPersonNeighborIdsInTx(tx, row.anchorPersonId),
-        row.anchorPersonId
-          ? loadPersonDisplayNamesInTx(tx, [row.anchorPersonId])
-          : Promise.resolve(new Map<string, string>()),
+      const directoryEntries = await loadLineagePersonDirectoryInTx(
+        tx,
+        row.lineageId,
+      );
+      const anchorNeighborIds = await loadPersonNeighborIdsInTx(
+        tx,
+        row.anchorPersonId,
+      );
+      const anchorNameMap = row.anchorPersonId
+        ? await loadPersonDisplayNamesInTx(tx, [row.anchorPersonId])
+        : new Map<string, string>();
+      const avatarAssetRows =
         avatarMediaIds.length > 0
-          ? db
+          ? await db
               .select({
                 id: mediaAsset.id,
                 objectKey: mediaAsset.objectKey,
@@ -311,8 +311,7 @@ export async function getCensusSubmissionDetail(
                   inArray(mediaAsset.id, avatarMediaIds),
                 ),
               )
-          : Promise.resolve([]),
-      ]);
+          : [];
 
       const { snapshots, options } =
         toCensusSnapshotsAndOptions(directoryEntries);

@@ -381,23 +381,21 @@ export async function listProjectMediaLibraryInTx(
   tx: MediaTx,
   namespace: MediaNamespaceKind,
 ): Promise<{ folders: FolderDto[]; assets: MediaAssetDto[] }> {
-  const [folders, assets] = await Promise.all([
-    tx.db
-      .select(mediaFolderColumns)
-      .from(folder)
-      .where(and(eq(folder.projectId, tx.projectId), eq(folder.kind, "media")))
-      .orderBy(asc(folder.seq), asc(folder.createdAt)),
-    tx.db
-      .select(mediaAssetColumns)
-      .from(mediaAsset)
-      .where(
-        and(
-          eq(mediaAsset.projectId, tx.projectId),
-          eq(mediaAsset.namespace, namespace),
-        ),
-      )
-      .orderBy(desc(mediaAsset.createdAt)),
-  ]);
+  const folders = await tx.db
+    .select(mediaFolderColumns)
+    .from(folder)
+    .where(and(eq(folder.projectId, tx.projectId), eq(folder.kind, "media")))
+    .orderBy(asc(folder.seq), asc(folder.createdAt));
+  const assets = await tx.db
+    .select(mediaAssetColumns)
+    .from(mediaAsset)
+    .where(
+      and(
+        eq(mediaAsset.projectId, tx.projectId),
+        eq(mediaAsset.namespace, namespace),
+      ),
+    )
+    .orderBy(desc(mediaAsset.createdAt));
 
   return { folders, assets };
 }

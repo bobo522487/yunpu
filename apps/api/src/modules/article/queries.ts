@@ -72,34 +72,32 @@ async function hydrateArticleRefs(
   if (rows.length === 0) return [];
   const articleIds = rows.map((row) => row.id);
 
-  const [personRefs, lineageRefs] = await Promise.all([
-    db
-      .select({
-        articleId: articlePersonRef.articleId,
-        personId: articlePersonRef.personId,
-      })
-      .from(articlePersonRef)
-      .where(
-        and(
-          eq(articlePersonRef.projectId, projectId),
-          inArray(articlePersonRef.articleId, articleIds),
-        ),
-      )
-      .orderBy(asc(articlePersonRef.personId)),
-    db
-      .select({
-        articleId: articleLineageRef.articleId,
-        lineageId: articleLineageRef.lineageId,
-      })
-      .from(articleLineageRef)
-      .where(
-        and(
-          eq(articleLineageRef.projectId, projectId),
-          inArray(articleLineageRef.articleId, articleIds),
-        ),
-      )
-      .orderBy(asc(articleLineageRef.lineageId)),
-  ]);
+  const personRefs = await db
+    .select({
+      articleId: articlePersonRef.articleId,
+      personId: articlePersonRef.personId,
+    })
+    .from(articlePersonRef)
+    .where(
+      and(
+        eq(articlePersonRef.projectId, projectId),
+        inArray(articlePersonRef.articleId, articleIds),
+      ),
+    )
+    .orderBy(asc(articlePersonRef.personId));
+  const lineageRefs = await db
+    .select({
+      articleId: articleLineageRef.articleId,
+      lineageId: articleLineageRef.lineageId,
+    })
+    .from(articleLineageRef)
+    .where(
+      and(
+        eq(articleLineageRef.projectId, projectId),
+        inArray(articleLineageRef.articleId, articleIds),
+      ),
+    )
+    .orderBy(asc(articleLineageRef.lineageId));
 
   const personMap = new Map<string, string[]>();
   for (const ref of personRefs) {
@@ -128,24 +126,22 @@ export async function syncArticleRefs(
   articleId: string,
   refs: { personIds: string[]; lineageIds: string[] },
 ): Promise<{ linkedPersonIds: string[]; linkedChartIds: string[] }> {
-  await Promise.all([
-    db
-      .delete(articlePersonRef)
-      .where(
-        and(
-          eq(articlePersonRef.projectId, projectId),
-          eq(articlePersonRef.articleId, articleId),
-        ),
+  await db
+    .delete(articlePersonRef)
+    .where(
+      and(
+        eq(articlePersonRef.projectId, projectId),
+        eq(articlePersonRef.articleId, articleId),
       ),
-    db
-      .delete(articleLineageRef)
-      .where(
-        and(
-          eq(articleLineageRef.projectId, projectId),
-          eq(articleLineageRef.articleId, articleId),
-        ),
+    );
+  await db
+    .delete(articleLineageRef)
+    .where(
+      and(
+        eq(articleLineageRef.projectId, projectId),
+        eq(articleLineageRef.articleId, articleId),
       ),
-  ]);
+    );
 
   let validPersonIds: string[] = [];
   if (refs.personIds.length > 0) {

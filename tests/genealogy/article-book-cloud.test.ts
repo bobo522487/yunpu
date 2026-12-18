@@ -1065,4 +1065,89 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       (viewerEditionsAfter.data?.editions as { id: string }[]).map((e) => e.id),
     ).toEqual([edition1.id]);
   });
+
+  test("GET /projects returns exact bookCount and latestBookCover via DISTINCT ON across multiple projects", async () => {
+    const { cookie, projectId: projectA } = await seedOwnerProject("cover-a");
+    const createdB = await call("/api/v1/projects", cookie, {
+      method: "POST",
+      body: JSON.stringify({ name: "封面测试乙族" }),
+    });
+    expect(createdB.status).toBe(201);
+    const projectB = (createdB.data?.project as { id: string }).id;
+
+    const bookA1Res = await call(`/api/v1/projects/${projectA}/books`, cookie, {
+      method: "POST",
+      body: JSON.stringify({ bookName: "甲族初谱", hallName: "敬爱堂" }),
+    });
+    expect(bookA1Res.status).toBe(201);
+    const bookA1 = bookA1Res.data?.book as { id: string; version: number };
+
+    const bookA2Res = await call(`/api/v1/projects/${projectA}/books`, cookie, {
+      method: "POST",
+      body: JSON.stringify({ bookName: "甲族二谱", hallName: "敦睦堂" }),
+    });
+    expect(bookA2Res.status).toBe(201);
+
+    const bookB1Res = await call(`/api/v1/projects/${projectB}/books`, cookie, {
+      method: "POST",
+      body: JSON.stringify({ bookName: "乙族总谱", hallName: "清白堂" }),
+    });
+    expect(bookB1Res.status).toBe(201);
+
+    // 默认最新应为 bookA2 与 bookB1
+    const firstList = await call("/api/v1/projects", cookie);
+    expect(firstList.status).toBe(200);
+    const firstItems = firstList.data?.items as Array<{
+      id: string;
+      bookCount: number;
+      latestBookCover: { bookName: string; hallName: string } | null;
+    }>;
+    const itemA1 = firstItems.find((i) => i.id === projectA);
+    const itemB1 = firstItems.find((i) => i.id === projectB);
+    expect(itemA1?.bookCount).toBe(2);
+    expect(itemA1?.latestBookCover?.bookName).toBe("甲族二谱");
+    expect(itemB1?.bookCount).toBe(1);
+    expect(itemB1?.latestBookCover?.bookName).toBe("乙族总谱");
+
+    // 更新 bookA1 后，DISTINCT ON (project_id) 应改选 updated_at 最新的 bookA1
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const patchedA1 = await call(
+      `/api/v1/projects/${projectA}/books/${bookA1.id}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ version: bookA1.version, hallName: "崇本堂" }),
+      },
+    );
+    expect(patchedA1.status).toBe(200);
+
+    const secondList = await call("/api/v1/projects", cookie);
+    expect(secondList.status).toBe(200);
+    const secondItems = secondList.data?.items as Array<{
+      id: string;
+      bookCount: number;
+      latestBookCover: { bookName: string; hallName: string } | null;
+    }>;
+    const itemA2 = secondItems.find((i) => i.id === projectA);
+    expect(itemA2?.bookCount).toBe(2);
+    expect(itemA2?.latestBookCover?.bookName).toBe("甲族初谱");
+    expect(itemA2?.latestBookCover?.hallName).toBe("崇本堂");
+
+    // viewer 受 public.book RLS 约束：未发布谱书不计入 GET /projects 的 bookCount 与 latestBookCover
+    const viewer = await addMember(
+      projectA,
+      uniqueEmail("cover-viewer"),
+      "viewer",
+    );
+    const viewerList = await call("/api/v1/projects", viewer.cookie);
+    expect(viewerList.status).toBe(200);
+    const viewerItems = viewerList.data?.items as Array<{
+      id: string;
+      bookCount: number;
+      latestBookCover: { bookName: string } | null;
+    }>;
+    const viewerItemA = viewerItems.find((i) => i.id === projectA);
+    expect(viewerItemA?.bookCount).toBe(0);
+    expect(viewerItemA?.latestBookCover).toBeNull();
+  });
 });

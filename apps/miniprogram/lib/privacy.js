@@ -4,6 +4,7 @@
  * open-type="agreePrivacyAuthorization" 按钮后回调 resolve。
  */
 
+/** @type {any} */
 let pendingRequest = null;
 let requestSeq = 0;
 let registered = false;

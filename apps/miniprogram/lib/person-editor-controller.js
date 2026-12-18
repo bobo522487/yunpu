@@ -418,6 +418,7 @@ function createPersonEditorController(deps) {
   const onLoadSubtree = deps.onLoadSubtree || (async () => {});
 
   let editPersonDetail = null;
+  /** @type {any} */
   let detailFullPerson = null;
   let detailExtrasSeq = 0;
   let editModalSeq = 0;

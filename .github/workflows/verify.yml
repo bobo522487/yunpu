@@ -75,6 +75,9 @@ jobs:
       - name: Lint and typecheck web
         run: pnpm run lint:web
 
+      - name: Typecheck MiniProgram JS
+        run: pnpm run lint:miniprogram
+
       - name: Build web
         run: pnpm run build:web
 

@@ -8,11 +8,13 @@ import { sql } from "drizzle-orm";
 import {
   check,
   customType,
+  foreignKey,
   index,
   jsonb,
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -41,12 +43,8 @@ export const censusTask = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => project.id, { onDelete: "cascade" }),
-    lineageId: uuid("lineage_id")
-      .notNull()
-      .references(() => lineage.id, { onDelete: "cascade" }),
-    anchorPersonId: uuid("anchor_person_id").references(() => person.id, {
-      onDelete: "set null",
-    }),
+    lineageId: uuid("lineage_id").notNull(),
+    anchorPersonId: uuid("anchor_person_id"),
     code: text("code").notNull(),
     title: text("title").notNull(),
     status: text("status", { enum: CENSUS_TASK_STATUSES })
@@ -66,6 +64,17 @@ export const censusTask = pgTable(
   },
   (table) => [
     uniqueIndex("uq_census_task_code").on(table.code),
+    unique("uq_census_task_project_id").on(table.projectId, table.id),
+    foreignKey({
+      columns: [table.projectId, table.lineageId],
+      foreignColumns: [lineage.projectId, lineage.id],
+      name: "fk_census_task_lineage",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.anchorPersonId],
+      foreignColumns: [person.projectId, person.id],
+      name: "fk_census_task_anchor_person",
+    }).onDelete("set null"),
     index("idx_census_task_project_updated").on(
       table.projectId,
       table.updatedAt,
@@ -74,7 +83,15 @@ export const censusTask = pgTable(
       table.projectId,
       table.lineageId,
     ),
+    check(
+      "ck_census_task_code_len",
+      sql`char_length(${table.code}) BETWEEN 6 AND 32`,
+    ),
     check("ck_census_task_title_not_blank", sql`btrim(${table.title}) <> ''`),
+    check(
+      "ck_census_task_status",
+      sql`${table.status} IN ('active', 'paused', 'closed')`,
+    ),
   ],
 );
 
@@ -86,12 +103,8 @@ export const censusSubmission = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => project.id, { onDelete: "cascade" }),
-    lineageId: uuid("lineage_id")
-      .notNull()
-      .references(() => lineage.id, { onDelete: "cascade" }),
-    taskId: uuid("task_id")
-      .notNull()
-      .references(() => censusTask.id, { onDelete: "cascade" }),
+    lineageId: uuid("lineage_id").notNull(),
+    taskId: uuid("task_id").notNull(),
     submitterOpenid: text("submitter_openid").notNull(),
     submitterPhoneEnc: bytea("submitter_phone_enc"),
     submitterPhoneMasked: text("submitter_phone_masked"),
@@ -121,6 +134,16 @@ export const censusSubmission = pgTable(
     updatedAt,
   },
   (table) => [
+    foreignKey({
+      columns: [table.projectId, table.lineageId],
+      foreignColumns: [lineage.projectId, lineage.id],
+      name: "fk_census_submission_lineage",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.projectId, table.taskId],
+      foreignColumns: [censusTask.projectId, censusTask.id],
+      name: "fk_census_submission_task",
+    }).onDelete("cascade"),
     index("idx_census_submission_project_status_created").on(
       table.projectId,
       table.status,
@@ -130,6 +153,18 @@ export const censusSubmission = pgTable(
     index("idx_census_submission_openid_created").on(
       table.submitterOpenid,
       table.createdAt,
+    ),
+    check(
+      "ck_census_submission_openid_not_blank",
+      sql`btrim(${table.submitterOpenid}) <> ''`,
+    ),
+    check(
+      "ck_census_submission_relation",
+      sql`${table.relationToAnchor} IN ('child', 'grandchild', 'sibling', 'parent', 'self', 'other')`,
+    ),
+    check(
+      "ck_census_submission_status",
+      sql`${table.status} IN ('pending', 'approved', 'rejected', 'withdrawn')`,
     ),
   ],
 );

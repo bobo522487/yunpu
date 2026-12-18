@@ -37,6 +37,14 @@ const check = process.argv.includes("--check");
 const tsPackagePath = require.resolve("typescript/package.json");
 const tscBin = join(dirname(tsPackagePath), "bin/tsc");
 
+function listArtifacts(dir) {
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith(".js") || file.endsWith(".d.ts"))
+        .sort()
+    : [];
+}
+
 function listJs(dir) {
   return existsSync(dir)
     ? readdirSync(dir)
@@ -73,8 +81,8 @@ if (check) {
     compile(outDir);
     assertNoExternalRequire(outDir);
 
-    const expected = listJs(outDir);
-    const actual = listJs(targetDir);
+    const expected = listArtifacts(outDir);
+    const actual = listArtifacts(targetDir);
     const mismatches = [];
     if (expected.join("|") !== actual.join("|")) {
       mismatches.push(
@@ -107,6 +115,6 @@ if (check) {
   compile(targetDir);
   assertNoExternalRequire(targetDir);
   console.log(
-    `[core:cjs:gen] 写入 ${listJs(targetDir).length} files -> ${targetDir}`,
+    `[core:cjs:gen] 写入 ${listArtifacts(targetDir).length} files -> ${targetDir}`,
   );
 }

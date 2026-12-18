@@ -124,6 +124,7 @@ Page({
       }
       const dirPayload = dirResult.value;
       let optionalFailed = false;
+      /** @type {any} */
       let bindingPayload = { boundPerson: null };
       if (bindingResult.status === "fulfilled") {
         bindingPayload = bindingResult.value;
@@ -131,6 +132,7 @@ Page({
         optionalFailed = true;
         reportAppError("family_binding", bindingResult.reason);
       }
+      /** @type {any} */
       let booksPayload = { items: [] };
       if (booksResult.status === "fulfilled") {
         booksPayload = booksResult.value;

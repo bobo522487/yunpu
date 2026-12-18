@@ -548,7 +548,9 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     // 与 Web 横版一致：列位置由「绝对世次差」决定，而不是递归深度。
     const x = H_PAD_X + (unit.generation - minGeneration) * H_LEVEL_INDENT;
     const genLabel = formatGenerationLabel(unit.generation);
+    /** @type {any} */
     let primaryRow = null;
+    /** @type {any} */
     let lastMemberRow = null;
     const spouseRows = [];
 

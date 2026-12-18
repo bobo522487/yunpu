@@ -1,7 +1,11 @@
 {
   "description": "云谱 · 微信扫码登录与宗亲助手小程序",
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "file", "value": "jsconfig.json" },
+      { "type": "glob", "value": "types/**" },
+      { "type": "glob", "value": "**/*.d.ts" }
+    ],
     "include": []
   },
   "setting": {

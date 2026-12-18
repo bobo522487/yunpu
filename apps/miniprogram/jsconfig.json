@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "strictNullChecks": true,
+    "target": "ES2022",
+    "module": "CommonJS",
+    "lib": ["ES2022"],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "include": [
+    "types/**/*.d.ts",
+    "app.js",
+    "config.js",
+    "lib/*.js",
+    "components/**/*.js",
+    "pages/**/*.js"
+  ],
+  "exclude": [
+    "lib/generated",
+    "components/yp-icon/icons.generated.js",
+    "lib/theme-presets.generated.js"
+  ]
+}

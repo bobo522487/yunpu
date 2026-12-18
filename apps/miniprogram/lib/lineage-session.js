@@ -50,6 +50,7 @@ function maskPhone(raw) {
   return String(raw);
 }
 
+/** @returns {Record<string, any>} */
 function createInitialSessionState() {
   return {
     authState: "loading",
@@ -102,15 +103,19 @@ function createMiniProgramLineageSession(deps) {
 
   let rawPersons = [];
   let rawRelations = [];
+  /** @type {Record<string, number> | null} */
   let serverGenerations = null;
   let personMap = {};
+  /** @type {any} */
   let topology = null;
   let generationMap = {};
+  /** @type {import("./generated/genealogy-core/index.js").ProgressiveFoldState} */
   let foldState = {
     visibleRootId: null,
     collapsedPersonIds: new Set(),
     preset: "full",
   };
+  /** @type {any} */
   let loadedContext = null;
   let searchTimer = null;
   let searchSeq = 0;
@@ -608,6 +613,7 @@ function createMiniProgramLineageSession(deps) {
         1,
         Number(lineage && lineage.startGeneration) || 1,
       );
+      /** @type {Record<string, number> | null} */
       let derivedServerGenerations = null;
       if (
         Array.isArray(graph && graph.projections) &&

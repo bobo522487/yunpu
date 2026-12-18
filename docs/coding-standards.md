@@ -10,13 +10,14 @@
 
 | 规则域 | 唯一权威 | 自动门禁 |
 | :--- | :--- | :--- |
-| 后端/共享包格式、Lint、导入边界 | `biome.json` | `pnpm run lint:api`（`biome check .`） |
+| 后端/共享包/小程序 JS 格式与 Lint | `biome.json` | `pnpm run lint:api`（`biome check .`） |
 | 后端 TypeScript 类型 | `apps/api/tsconfig.json` | `pnpm run lint:api`（`tsc --noEmit -p apps/api/tsconfig.json`） |
+| 小程序 JSDoc 与空安全类型 | `apps/miniprogram/jsconfig.json` | `pnpm run lint:miniprogram`（`tsc --noEmit -p apps/miniprogram/jsconfig.json`） |
 | 前端 Lint、边界与类型检查 | `apps/web/eslint.config.js`、`apps/web/tsconfig.json` | `pnpm run lint:web`（`eslint .` + `tsr generate && tsc -b`） |
 | 跨模块/包依赖方向 | `biome.json`、`apps/web/eslint.config.js` | `tests/runtime/`、`tests/security/` |
 | 错误码与 HTTP 状态 | `packages/shared/src/errors.ts`、`apps/api/src/lib/errors.ts` | `apps/api/test/error-mapping.test.ts`、`tests/runtime/error-envelope.test.ts` |
 | 租户隔离与事务 | `apps/api/src/db/with-tenant-transaction.ts` | `tests/security/tenant-isolation.test.ts`、`tests/security/tenant-connection-reuse.test.ts` |
-| HTTP 契约 | `apps/api/src/openapi/operations.ts` | `pnpm contract:check` |
+| HTTP 契约与派生客户端 | `apps/api/src/openapi/operations.ts`、`contracts/openapi.json` | `pnpm contract:check`、`pnpm clients:check` |
 
 - 后端与共享包使用 Biome 作为唯一格式化与 Lint 入口，不在根目录或 `apps/api` 新增 ESLint/Prettier；`apps/web` 使用 ESLint（含 React Hooks、TanStack Query 规则及禁止导入 `@yunpu/db`/`apps/api`/`bun` 的边界规则）与 Prettier（含 Tailwind 排序）。
 - 规范类规则优先落在配置、类型或测试中；不能自动化的约定才写入本文。
@@ -140,9 +141,10 @@
 | `pnpm test:all` | 全量后端套件：`tests/env`、`auth`、`console`、`genealogy`、`security`、`runtime`、`apps/api/test` |
 | `pnpm run test:web` | 前端单元测试（Vitest） |
 | `pnpm run test:web:browser` | 前端组件浏览器测试（Vitest + Playwright） |
-| `pnpm lint` | 全仓检查：`lint:api`（Biome + API `tsc --noEmit`）与 `lint:web`（ESLint + `tsr generate && tsc -b`） |
+| `pnpm lint` | 全仓检查：`lint:api`、`lint:miniprogram` 与 `lint:web` |
 | `pnpm dev` | 一键并行启动本地 API（`3001`）与带 `/api` 代理的前端开发服务器（`3000`） |
 | `pnpm contract:check` | 校验 `contracts/openapi.json` 未漂移 |
+| `pnpm clients:check` | 校验 OpenAPI 派生客户端与小程序路由白名单未漂移 |
 
 ### 2. 测试要求
 

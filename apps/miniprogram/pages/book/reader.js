@@ -107,6 +107,7 @@ Page({
         });
         return;
       }
+      /** @type {any} */
       let lastErr = null;
       for (const candidateProjectId of candidateIds) {
         try {

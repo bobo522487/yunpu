@@ -9,6 +9,7 @@ const DEFAULT_PRESET = "default";
 
 const { THEME_PRESETS, CHROME_PALETTES } = require("./theme-presets.generated");
 
+/** @type {"light" | "dark" | null} */
 let currentSystemColorScheme = null;
 const listeners = new Set();
 

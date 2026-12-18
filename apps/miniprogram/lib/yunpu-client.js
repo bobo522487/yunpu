@@ -18,6 +18,7 @@ function defaultGenerateRequestId() {
 
 function createMiniProgramApiError(opts) {
   const info = opts || {};
+  /** @type {Error & Record<string, any>} */
   const err = new Error(String(info.message || "请求失败"));
   err.name = "MiniProgramApiError";
   err.code = String(info.code || "UNKNOWN_ERROR");

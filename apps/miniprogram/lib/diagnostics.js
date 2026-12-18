@@ -24,6 +24,7 @@ function serializeError(error) {
 }
 
 function reportAppError(kind, error, context, wxApi) {
+  /** @type {Record<string, any>} */
   const entry = {
     kind: String(kind || "error"),
     at: new Date().toISOString(),

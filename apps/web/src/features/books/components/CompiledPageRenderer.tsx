@@ -14,7 +14,12 @@ import {
   resolveBookLayoutOptions,
   type ResolvedBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
+import { shouldSuppressArticlePageTitle } from '../domain/articleHeadingDedup';
 import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
+import {
+  computeHorizontalDiaoxianLayout,
+  computeVerticalDiaoxianLayout,
+} from '../domain/diaoxianLayout';
 import { FrontMatterPage } from './FrontMatterPage';
 import type {
   BookLayoutConfig,
@@ -368,8 +373,6 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   );
 };
 
-const PREVIEW_TREE_INDENT_STEP_PX = 14;
-
 function formatCompactPageNo(pageNo: number, style: 'chinese' | 'arabic'): string {
   return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
 }
@@ -474,9 +477,10 @@ const CompiledPageBody: React.FC<{
   }
 
   if (vm.type === 'article') {
+    const suppressTitle = shouldSuppressArticlePageTitle(page.title, vm.contentHtml);
     return (
       <div>
-        {page.title && (
+        {page.title && !suppressTitle && (
           <h2
             className={`text-[17px] font-bold mb-2 ${
               isModernBook ? 'text-center' : ''
@@ -485,7 +489,7 @@ const CompiledPageBody: React.FC<{
             {page.title}
           </h2>
         )}
-        {page.author && (
+        {page.author && !suppressTitle && (
           <div
             className={`text-[12px] opacity-70 mb-3 ${
               isModernBook ? 'text-center' : ''
@@ -495,7 +499,11 @@ const CompiledPageBody: React.FC<{
           </div>
         )}
         <div
-          className={`${densityClass} space-y-2 [&_p]:indent-6`}
+          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p[data-cont='1']]:indent-0 ${
+            suppressTitle
+              ? '[&_h1:first-child]:text-center [&_h1:first-child]:text-[17px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:text-center [&_h2:first-child]:text-[17px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
+              : ''
+          }`}
           dangerouslySetInnerHTML={{ __html: vm.contentHtml }}
         />
       </div>
@@ -617,14 +625,19 @@ const CompiledPageBody: React.FC<{
   }
 
   if (vm.type === 'lineage_tree') {
+    const rawPersons = page.treePersons ?? [];
     if (isModernBook || resolved.lineageTreeStyle === 'horizontal') {
-      const rawPersons = page.treePersons ?? [];
-      const minGen =
-        rawPersons.length > 0
-          ? Math.min(...rawPersons.map((p) => p.generation))
-          : 1;
-      const colCount = Math.min(9, Math.max(1, resolved.lineageTreeGenerations || 9));
+      const hLayout = computeHorizontalDiaoxianLayout(
+        rawPersons,
+        resolved.lineageTreeGenerations || 9,
+      );
+      const { minGen, colCount, totalRows, nodes, edges, nodeById } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
+      const ROW_STEP = 44;
+      const COL_UNIT = 100;
+      const svgW = colCount * COL_UNIT;
+      const svgH = Math.max(ROW_STEP, totalRows * ROW_STEP);
+
       return (
         <div className="h-full flex flex-col">
           <h2 className="text-[16px] font-bold text-center mb-2.5">
@@ -644,63 +657,173 @@ const CompiledPageBody: React.FC<{
             ))}
           </div>
           <div
-            className="grid gap-1 flex-1 overflow-hidden"
-            style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
+            className="relative flex-1 overflow-auto"
+            style={{ minHeight: `${svgH}px` }}
           >
-            {genCols.map((g) => {
-              const colPersons = rawPersons.filter((p) => p.generation === g);
-              return (
-                <div key={g} className="space-y-2">
-                  {colPersons.map((p) => (
-                    <div key={p.id} className="leading-tight">
-                      <div className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#c81e1e] shrink-0" />
-                        <span className="font-bold text-[11px] truncate">
-                          {p.name}
-                        </span>
-                      </div>
-                      {p.shixiPageRef && (
-                        <div className="pl-2.5 text-[9px] text-[#6b635b] tabular-nums">
-                          {onJumpToPage ? (
-                            <button
-                              type="button"
-                              onClick={() => onJumpToPage(p.shixiPageRef!)}
-                              className="hover:text-primary cursor-pointer"
-                            >
-                              图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}
-                            </button>
-                          ) : (
-                            <>图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}</>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+            <svg
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              data-testid="diaoxian-connectors-horizontal"
+            >
+              {edges.map((edge) => {
+                const parentNode = nodeById.get(edge.parentId);
+                if (!parentNode) return null;
+                const childNodes = edge.childIds
+                  .map((id) => nodeById.get(id))
+                  .filter((n): n is NonNullable<typeof n> => Boolean(n));
+                if (childNodes.length === 0) return null;
+
+                const parentRightX = parentNode.colIdx * COL_UNIT + COL_UNIT * 0.72;
+                const parentY = parentNode.rowIdx * ROW_STEP + 11;
+                const minChildLeftX = Math.min(
+                  ...childNodes.map((c) => c.colIdx * COL_UNIT + 2),
+                );
+                const spineX = Math.max(
+                  parentRightX + 4,
+                  minChildLeftX - COL_UNIT * 0.12,
+                );
+                const minY = Math.min(
+                  parentY,
+                  ...childNodes.map((c) => c.rowIdx * ROW_STEP + 11),
+                );
+                const maxY = Math.max(
+                  parentY,
+                  ...childNodes.map((c) => c.rowIdx * ROW_STEP + 11),
+                );
+
+                return (
+                  <g
+                    key={edge.parentId}
+                    stroke="#2c2724"
+                    strokeWidth="1.25"
+                    fill="none"
+                    vectorEffect="non-scaling-stroke"
+                  >
+                    <line x1={parentRightX} y1={parentY} x2={spineX} y2={parentY} />
+                    {maxY > minY && (
+                      <line x1={spineX} y1={minY} x2={spineX} y2={maxY} />
+                    )}
+                    {childNodes.map((cn) => {
+                      const cy = cn.rowIdx * ROW_STEP + 11;
+                      const cx = cn.colIdx * COL_UNIT + 2;
+                      return (
+                        <line
+                          key={cn.person.id}
+                          x1={spineX}
+                          y1={cy}
+                          x2={cx}
+                          y2={cy}
+                        />
+                      );
+                    })}
+                  </g>
+                );
+              })}
+            </svg>
+            {nodes.map(({ person: p, colIdx, rowIdx }) => (
+              <div
+                key={p.id}
+                className="absolute leading-tight pr-2"
+                style={{
+                  left: `${(colIdx / colCount) * 100}%`,
+                  width: `${(1 / colCount) * 100}%`,
+                  top: `${rowIdx * ROW_STEP}px`,
+                }}
+              >
+                <div className="flex items-center gap-1 bg-white/85 w-fit max-w-[76%] pr-0.5 rounded-[2px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#c81e1e] shrink-0" />
+                  <span className="font-bold text-[11px] truncate">
+                    {p.name}
+                  </span>
                 </div>
-              );
-            })}
+                {p.shixiPageRef && (
+                  <div className="pl-2.5 text-[9px] text-[#6b635b] tabular-nums">
+                    {onJumpToPage ? (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToPage(p.shixiPageRef!)}
+                        className="hover:text-primary cursor-pointer"
+                      >
+                        图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}
+                      </button>
+                    ) : (
+                      <>图{formatCompactPageNo(p.shixiPageRef, pageNumberStyle)}</>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       );
     }
 
+    const vLayout = computeVerticalDiaoxianLayout(rawPersons);
+    const TIER_H = 68;
+    const SVG_W = 1000;
+    const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
+
     return (
-      <div>
-        <h2 className="text-[16px] font-bold mb-3">{page.title || '吊线图'}</h2>
-        <div className="space-y-1.5 text-[13px]">
-          {vm.treePersons.map((tp) => (
+      <div className="h-full flex flex-col">
+        <h2 className="text-[16px] font-bold text-center mb-3">
+          {page.title || '吊线图'}
+        </h2>
+        <div
+          className="relative flex-1 overflow-auto"
+          style={{ minHeight: `${svgH}px` }}
+        >
+          <svg
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            viewBox={`0 0 ${SVG_W} ${svgH}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            data-testid="diaoxian-connectors-vertical"
+          >
+            {vLayout.edges.map((edge) => {
+              const pNode = vLayout.nodeById.get(edge.parentId);
+              const cNode = vLayout.nodeById.get(edge.childId);
+              if (!pNode || !cNode) return null;
+              const px = pNode.centerRatio * SVG_W * 0.88;
+              const cx = cNode.centerRatio * SVG_W * 0.88;
+              const py = pNode.tierIdx * TIER_H + 46;
+              const cy = cNode.tierIdx * TIER_H + 10;
+              const midY = (py + cy) / 2;
+              return (
+                <path
+                  key={`${edge.parentId}-${edge.childId}`}
+                  d={`M ${px} ${py} L ${px} ${midY} L ${cx} ${midY} L ${cx} ${cy}`}
+                  stroke="#5c544d"
+                  strokeWidth="1.25"
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+          </svg>
+          {vLayout.generations.map((gen, tierIdx) => (
             <div
-              key={tp.key}
-              className="flex items-center gap-1.5"
-              style={{
-                marginLeft: `${tp.indentLevel * PREVIEW_TREE_INDENT_STEP_PX}px`,
-              }}
+              key={gen}
+              className="absolute left-0 right-0 flex items-center border-t border-dashed border-[#d6cfc7] first:border-t-0"
+              style={{ top: `${tierIdx * TIER_H}px`, height: `${TIER_H}px` }}
             >
-              <span className="text-[#8c2d25] dark:text-primary shrink-0">
-                {tp.generationLabel}
-              </span>
-              <strong>{tp.name}</strong>
-              {tp.rank && <span className="opacity-70">({tp.rank})</span>}
+              <div className="relative flex-1 h-full">
+                {vLayout.nodes
+                  .filter((n) => n.tierIdx === tierIdx)
+                  .map((n) => (
+                    <div
+                      key={n.person.id}
+                      className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2 py-1 text-[11px] font-bold text-center whitespace-nowrap rounded-[2px]"
+                      style={{ left: `${n.centerRatio * 88}%` }}
+                    >
+                      {n.person.name}
+                    </div>
+                  ))}
+              </div>
+              <div className="w-[12%] text-right text-[11px] font-semibold text-[#6b635b] pr-1">
+                {toChineseNumeral(gen)}世
+              </div>
             </div>
           ))}
         </div>

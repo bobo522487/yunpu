@@ -128,7 +128,7 @@ export interface OpenApiComponents {
     ticket: string;
   };
   BookBiographyItemConfigSchema: {
-    key: "zi" | "hao" | "common_name" | "other_names" | "rank" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "other_facts" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children";
+    key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "education" | "career" | "residence" | "other_facts";
     enabled: boolean;
     prefix?: string;
   };

@@ -78,11 +78,11 @@ export const PDF_TYPOGRAPHY_PT = {
   article: {
     pageTitle: 18,
     h1: 16,
-    h2: 14.5,
-    h3: 13.5,
-    bodyCompact: 11.5,
-    bodyStandard: 13.5,
-    bodyLoose: 14.5,
+    h2: 14,
+    h3: 13,
+    bodyCompact: 10.5,
+    bodyStandard: 12,
+    bodyLoose: 13.5,
     author: 11,
   },
   toc: {
@@ -1955,6 +1955,8 @@ function resolveArticleMetrics(
         ? PDF_TYPOGRAPHY_PT.article.bodyLoose
         : PDF_TYPOGRAPHY_PT.article.bodyStandard;
   const bodyFont = ptToPx(bodyPt, pxPerMm);
+  const bodyLineRatio =
+    layout.density === 'compact' ? 1.4 : layout.density === 'loose' ? 1.75 : 1.5;
   return {
     font: getCanvasFontFamily(layout.fontFamily),
     headingFont: PDF_HEADING_FONT_STACK,
@@ -1966,7 +1968,7 @@ function resolveArticleMetrics(
       h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
       h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
     },
-    bodyLineH: Math.round(bodyFont * 1.9),
+    bodyLineH: Math.round(bodyFont * bodyLineRatio),
     bodyParaGap: Math.round(bodyFont * 0.4),
     isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
   };

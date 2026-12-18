@@ -95,10 +95,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   const densityClass =
     layout.density === 'loose'
-      ? 'text-[14px] leading-[2.05]'
+      ? 'text-[14px] leading-[1.95]'
       : layout.density === 'compact'
-        ? 'text-[12px] leading-[1.7]'
-        : 'text-[13px] leading-[1.9]';
+        ? 'text-[12px] leading-[1.6]'
+        : 'text-[13px] leading-[1.75]';
 
   if (isFrontMatterPageType(page.type)) {
     return (
@@ -553,7 +553,7 @@ const CompiledPageBody: React.FC<{
       <div>
         {page.title && !suppressTitle && (
           <h2
-            className={`text-[17px] font-bold mb-2 ${
+            className={`text-[16px] font-bold mb-2 ${
               isModernBook ? 'text-center' : ''
             }`}
           >
@@ -572,7 +572,7 @@ const CompiledPageBody: React.FC<{
         <div
           className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 ${
             suppressTitle
-              ? '[&_h1:first-child]:text-center [&_h1:first-child]:text-[17px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:text-center [&_h2:first-child]:text-[17px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
+              ? '[&_h1:first-child]:text-center [&_h1:first-child]:text-[16px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:text-center [&_h2:first-child]:text-[16px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
               : ''
           }`}
           dangerouslySetInnerHTML={{ __html: vm.contentHtml }}

@@ -358,6 +358,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
             page={page}
             book={book}
             layout={layout}
+            allPages={pages}
             resolvedHall={resolvedHall}
             banxinSide={
               shadowSide ??

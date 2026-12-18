@@ -13,7 +13,6 @@ import type { ArticleDocument } from '../articles/types';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { makeArticleStorageKey } from '../articles/articleData';
 import { compileBookEdition } from './bookCompiler';
-import { generateProofHtmlDocument } from './bookProofHtml';
 import { applyBookCatalogCommand, getSectionItems } from './domain/bookCatalog';
 import {
   buildLineageGraphIndex,
@@ -360,9 +359,6 @@ describe('book compiler performance baseline (W15)', () => {
           generationWords: ['永', '世', '其', '昌'],
         }),
       );
-      const proofSamples = measure(() =>
-        generateProofHtmlDocument(fixture.book, edition, 'print'),
-      );
       const articlePage =
         edition.pages.find((page) => page.type === 'article') ??
         edition.pages[0];
@@ -443,7 +439,6 @@ describe('book compiler performance baseline (W15)', () => {
           members: edition.memberCount,
         },
         compileMs: compileSamples,
-        proofHtmlMs: proofSamples,
         previewArticlePageMs: previewArticleSamples,
         previewLineagePageMs: previewLineageSamples,
         stepSwitchLayoutMs: stepSwitchSamples,

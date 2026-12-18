@@ -1,24 +1,13 @@
-import { COVER_TITLE_SLIP_RATIOS } from '../domain/frontMatterScene';
 import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import React from 'react';
-import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import {
-  buildSealText,
-  COVER_PALETTE_BY_STYLE,
   getFrontMatterFontStack,
-  normalizeCoverStyle,
-  normalizeTitleStyle,
   resolveFieldTypography,
-  sanitizeQrImageDataUrl,
-  TITLE_TEMPLATE_VISUALS,
 } from '../domain/bookCover';
-import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import {
-  buildFrontMatterPages,
-  FRONT_MATTER_COPYRIGHT_FOOTER,
-  FRONT_MATTER_CUSTODY_NOTE,
-  type FrontMatterPageType,
-} from '../domain/bookFrontMatter';
+  COVER_TITLE_SLIP_RATIOS,
+  resolveFrontMatterScene,
+} from '../domain/frontMatterScene';
 import type {
   BookFrontMatterStyle,
   BookRecord,
@@ -38,36 +27,6 @@ export interface FrontMatterPageProps {
   resolvedHall?: string;
   highlightedField?: string | null;
   qrImageDataUrl?: string;
-}
-
-function resolvePayload(
-  page: CompiledPage,
-  book: BookRecord,
-  resolvedHall?: string,
-  qrImageDataUrl?: string,
-): { payload: CoreFrontMatterPayload; style: BookFrontMatterStyle } {
-  if (page.frontMatter) {
-    return {
-      payload: {
-        ...page.frontMatter,
-        qrImageDataUrl: sanitizeQrImageDataUrl(page.frontMatter.qrImageDataUrl ?? qrImageDataUrl),
-      },
-      style: page.pageTemplate ?? page.frontMatter.style ?? 'pine_gold',
-    };
-  }
-  const built = buildFrontMatterPages(book, { resolvedHall, qrImageDataUrl });
-  const map: Record<FrontMatterPageType, CompiledPage> = {
-    cover: built.coverSpread[0],
-    back_cover: built.coverSpread[1],
-    title_page: built.titleSpread[0],
-    copyright: built.titleSpread[1],
-  };
-  const fallbackPage =
-    map[page.type as FrontMatterPageType] ?? built.coverSpread[0];
-  return {
-    payload: fallbackPage.frontMatter ?? { style: 'pine_gold' },
-    style: fallbackPage.pageTemplate ?? 'pine_gold',
-  };
 }
 
 function isFieldHighlighted(
@@ -112,17 +71,30 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   highlightedField,
   qrImageDataUrl,
 }) => {
-  const { payload, style } = resolvePayload(
+  const scene = resolveFrontMatterScene({
     page,
     book,
     resolvedHall,
     qrImageDataUrl,
-  );
+  });
 
   // 1. 封面（封一）
-  if (page.type === 'cover') {
-    const coverStyle = normalizeCoverStyle(style);
-    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+  if (scene.kind === 'cover') {
+    const {
+      coverStyle,
+      palette,
+      isThreadBound,
+      isThreadBinding,
+      spineSide,
+      payload,
+      junwang: junwangText,
+      hallName: hallText,
+      fallbackEyebrow,
+      title: titleText,
+      subtitle: subtitleText,
+      volumeNo: volumeText,
+      sealText,
+    } = scene;
     const titleActive = isFieldHighlighted(highlightedField, [
       'cover.title',
       'bookName',
@@ -136,18 +108,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     const hallActive = isFieldHighlighted(highlightedField, ['cover.hall']);
     const volumeActive = isFieldHighlighted(highlightedField, ['cover.volume']);
 
-    const junwangText = (payload.junwang ?? '').trim();
-    const hallText = (payload.hallName ?? '').trim();
-    const fallbackEyebrow =
-      !junwangText && !hallText ? (payload.eyebrow ?? '').trim() : '';
-    const titleText = (payload.title ?? '').trim();
-    const subtitleText = (payload.subtitle ?? '').trim();
-    const volumeText = (payload.volumeNo ?? '').trim();
-    const sealText = payload.sealText || buildSealText(hallText);
-
-    if (palette.isThreadBound) {
-      const openDirection = resolveBookLayoutOptions(book.layoutConfig).openDirection;
-      const spineSide: 'left' | 'right' = openDirection === 'right' ? 'right' : 'left';
+    if (isThreadBound) {
       return (
         <div
           data-front-matter-type="cover"
@@ -162,7 +123,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                 : 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
-          {book.layoutConfig.bindingStyle === 'thread' ? (
+          {isThreadBinding ? (
             <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
           ) : (
             <div
@@ -381,13 +342,18 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   }
 
   // 2. 封底（封四）
-  if (page.type === 'back_cover') {
-    const coverStyle = normalizeCoverStyle(style);
-    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+  if (scene.kind === 'back_cover') {
+    const {
+      coverStyle,
+      palette,
+      isThreadBound,
+      isThreadBinding,
+      spineSide,
+      eyebrow,
+      custodyNote: custody,
+    } = scene;
 
-    if (palette.isThreadBound) {
-      const openDirection = resolveBookLayoutOptions(book.layoutConfig).openDirection;
-      const spineSide: 'left' | 'right' = openDirection === 'right' ? 'left' : 'right';
+    if (isThreadBound) {
       return (
         <div
           data-front-matter-type="back_cover"
@@ -402,7 +368,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
                 : 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
           }}
         >
-          {book.layoutConfig.bindingStyle === 'thread' ? (
+          {isThreadBinding ? (
             <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
           ) : (
             <div
@@ -418,7 +384,6 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
       );
     }
 
-    const custody = payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE;
     return (
       <div
         data-front-matter-type="back_cover"
@@ -427,7 +392,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
       >
         <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
           <div className="min-h-[20px] text-[12px] tracking-[0.28em] text-[#52606D]">
-            {payload.eyebrow}
+            {eyebrow}
           </div>
           <div
             aria-hidden="true"
@@ -442,8 +407,19 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   }
 
   // 3. 扉页正面
-  if (page.type === 'title_page') {
-    const titleStyle = normalizeTitleStyle(style);
+  if (scene.kind === 'title_page') {
+    const {
+      titleStyle,
+      visual,
+      isModern,
+      payload,
+      title: titleText,
+      subtitle: subtitleText,
+      junwang: junwangText,
+      hallName: hallText,
+      volumeNo: volumeText,
+      compilationDate: dateText,
+    } = scene;
     const titleActive = isFieldHighlighted(highlightedField, [
       'title.title',
       'cover.title',
@@ -469,15 +445,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
       'title.compilationDate',
     ]);
 
-    const titleText = (payload.title ?? '').trim();
-    const subtitleText = (payload.subtitle ?? '').trim();
-    const junwangText = (payload.junwang ?? '').trim();
-    const hallText = (payload.hallName ?? '').trim();
-    const volumeText = (payload.volumeNo ?? '').trim();
-    const dateText = (payload.compilationDate ?? '').trim();
-
-    if (titleStyle !== 'modern') {
-      const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+    if (!isModern) {
       const subtitlePosClass = visual.insetFrame
         ? 'right-[9.5%] top-[10%]'
         : 'right-[7.5%] top-[6%]';
@@ -672,11 +640,20 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   }
 
   // 4. 扉页背面（版权页）
-  const titleStyle = normalizeTitleStyle(style);
-  const titleText = (payload.title ?? '').trim();
-  const editorText = (payload.editor ?? '').trim();
-  const responsibleEditorText = (payload.responsibleEditor ?? '').trim();
-  const dateText = (payload.compilationDate ?? '').trim();
+  const {
+    titleStyle,
+    visual,
+    isModern,
+    payload,
+    title: titleText,
+    editor: editorText,
+    responsibleEditor: responsibleEditorText,
+    compilationDate: dateText,
+    qrSrc,
+    footerNote,
+    titleFontFamily,
+    titleFontWeight,
+  } = scene;
   const editorActive = isFieldHighlighted(highlightedField, ['title.editor']);
   const respActive = isFieldHighlighted(highlightedField, [
     'title.responsibleEditor',
@@ -686,18 +663,12 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
     'cover.title',
   ]);
 
-  const titleTypo = resolveFieldTypography(
-    'title.title',
-    titleStyle,
-    payload.fieldStyles,
-  );
   const copyrightTitleFontStyle: React.CSSProperties = {
-    fontFamily: getFrontMatterFontStack(titleTypo.fontFamily),
-    fontWeight: titleTypo.fontFamily === 'qijic' ? 400 : 600,
+    fontFamily: getFrontMatterFontStack(titleFontFamily),
+    fontWeight: titleFontWeight,
   };
 
-  if (titleStyle !== 'modern') {
-    const visual = TITLE_TEMPLATE_VISUALS[titleStyle];
+  if (!isModern) {
     return (
       <div
         data-front-matter-type="copyright"
@@ -709,7 +680,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
 
         {/* 中央水墨圆环小程序码 */}
         <div className="relative z-10 flex flex-1 items-center justify-center pt-12 pb-6">
-          <CopyrightQrMedallion qrImageDataUrl={payload.qrImageDataUrl} />
+          <CopyrightQrMedallion qrImageDataUrl={qrSrc} />
         </div>
 
         {/* 左下简洁横排版权块 */}
@@ -756,7 +727,6 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
   }
 
   // 现代素雅版权页
-  const footerNote = payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER;
   return (
     <div
       data-front-matter-type="copyright"
@@ -771,10 +741,7 @@ export const FrontMatterPage: React.FC<FrontMatterPageProps> = ({
         <div className="my-auto flex flex-col items-center gap-6 py-4">
           <div className="flex flex-col items-center gap-2">
             <img
-              src={
-                sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
-                BOOK_MINIPROGRAM_QR_DATA_URL
-              }
+              src={qrSrc}
               alt="扫码阅谱小程序码"
               className="h-[128px] w-[128px] rounded-lg border border-[#1F2933]/15 bg-white p-1.5 object-contain"
             />

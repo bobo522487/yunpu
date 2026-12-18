@@ -205,6 +205,7 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
                     page={page}
                     book={book}
                     layout={layout}
+                    allPages={pages}
                     resolvedHall={page.hallName || resolvedHall}
                     onJumpToPage={handleJumpToPage}
                   />

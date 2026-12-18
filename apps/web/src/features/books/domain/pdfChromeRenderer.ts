@@ -1,0 +1,377 @@
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import { resolvePageChromeSpec } from './banxinChromeModel';
+import type { BanxinSide } from './bookFlipReaderModel';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import {
+  formatCompactPageNo,
+  getBookFontStack as getCanvasFontFamily,
+  ptToPx,
+  type ContentBox,
+} from './bookTypesettingEngine';
+import {
+  drawFishtail,
+  drawSingleVerticalColumnFit,
+} from './pdfCanvasPrimitives';
+
+/** Canvas PDF 版心与无框页眉外框绘制器（消费 `banxinChromeModel.resolvePageChromeSpec`）。 */
+export function drawPageChrome(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  page: CompiledPage,
+  book: BookRecord,
+  layout: BookLayoutConfig,
+  resolvedHall: string,
+  paperBg: string,
+  pxPerMm: number,
+  banxinSide?: BanxinSide,
+): ContentBox {
+  const opts = resolveBookLayoutOptions(layout);
+  const font = getCanvasFontFamily(layout.fontFamily);
+  const ink = '#1c1815';
+  const muted = '#5c544d';
+  const chrome = resolvePageChromeSpec({
+    page,
+    book,
+    layout,
+    resolvedHall,
+    banxinSide,
+  });
+  const headerName = chrome.headerNameText;
+  const hallName = chrome.hallNameText;
+  const pageNoLabel = chrome.pageNumberLabel;
+
+  ctx.fillStyle = paperBg;
+  ctx.fillRect(0, 0, w, h);
+
+  const banxinSongFont = getCanvasFontFamily('song');
+
+  if (chrome.variant === 'borderless_header') {
+    const padX = Math.round(w * 0.085);
+    const topY = Math.round(h * 0.06);
+    const botY = Math.round(h * 0.945);
+    const headerFontPx = ptToPx(9.5, pxPerMm);
+    const metaFontPx = ptToPx(8.8, pxPerMm);
+    const navText = chrome.middleCombinedText;
+
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${headerFontPx}px ${banxinSongFont}`;
+    ctx.textAlign = 'left';
+    const leftParts: string[] = [];
+    if (layout.showHeaderName !== false && headerName) {
+      leftParts.push(headerName);
+    }
+    if (layout.showHallName !== false && hallName) leftParts.push(hallName);
+    if (leftParts.length > 0) {
+      ctx.fillText(leftParts.join(' · '), padX, topY);
+    }
+
+    if (navText) {
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${metaFontPx}px ${banxinSongFont}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(navText, w - padX, topY);
+    }
+
+    const ruleY = topY + Math.round(headerFontPx * 0.65);
+    ctx.strokeStyle = '#8b1e1e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, ruleY);
+    ctx.lineTo(w - padX, ruleY);
+    ctx.stroke();
+
+    const footerRuleY = botY - Math.round(metaFontPx * 1.15);
+    ctx.strokeStyle = '#d6cfc7';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padX, footerRuleY);
+    ctx.lineTo(w - padX, footerRuleY);
+    ctx.stroke();
+
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${metaFontPx}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      layout.pageNumberStyle === 'chinese' ? pageNoLabel : `第 ${pageNoLabel} 页`,
+      w / 2,
+      botY + 4,
+    );
+
+    const contentTop = ruleY + Math.round(pxPerMm * 5);
+    return {
+      x: padX,
+      y: contentTop,
+      w: w - padX * 2,
+      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
+    };
+  }
+
+  const marginX = Math.round(w * 0.068);
+  const marginY = Math.round(h * 0.052);
+  const frameW = w - marginX * 2;
+  const frameH = h - marginY * 2;
+
+  ctx.strokeStyle = ink;
+  if (layout.borderStyle === 'double') {
+    ctx.lineWidth = 5;
+    ctx.strokeRect(marginX, marginY, frameW, frameH);
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(marginX + 9, marginY + 9, frameW - 18, frameH - 18);
+  } else {
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(marginX + 4, marginY + 4, frameW - 8, frameH - 8);
+  }
+
+  const innerX = marginX + 10;
+  const innerY = marginY + 10;
+  const innerW = frameW - 20;
+  const innerH = frameH - 20;
+
+  const railW = Math.round(w * 0.064);
+  const railOnLeft = banxinSide
+    ? banxinSide === 'left'
+    : opts.openDirection === 'right';
+  const railX = railOnLeft ? innerX : innerX + innerW - railW;
+  const railCenterX = railX + railW / 2;
+
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  const dividerX = railOnLeft ? railX + railW : railX;
+  ctx.moveTo(dividerX, innerY);
+  ctx.lineTo(dividerX, innerY + innerH);
+  ctx.stroke();
+
+  const filledFishtail =
+    opts.headerStyle !== 'style_2' && layout.fishtailStyle !== 'white';
+  const headerTargetFont = Math.round(railW * 0.48);
+  const headerCharCount =
+    layout.showHeaderName !== false && headerName
+      ? Array.from(headerName.trim()).length
+      : 0;
+  const minUpperFishY = innerY + Math.round(innerH * 0.21);
+  const maxUpperFishY = innerY + Math.round(innerH * 0.42);
+  const neededHeaderSpan =
+    headerCharCount > 0
+      ? Math.round(headerCharCount * headerTargetFont * 1.24) + 28
+      : 0;
+  const upperFishY = Math.max(
+    minUpperFishY,
+    Math.min(maxUpperFishY, innerY + neededHeaderSpan),
+  );
+  const lowerFishY = innerY + Math.round(innerH * 0.74);
+  const fishH = Math.round(innerH * 0.032);
+  const fishPad = 6;
+
+  if (layout.showHeaderName !== false && headerName) {
+    ctx.fillStyle = ink;
+    drawSingleVerticalColumnFit(
+      ctx,
+      headerName,
+      railCenterX,
+      innerY + 12,
+      upperFishY - 10,
+      headerTargetFont,
+      '700',
+      banxinSongFont,
+      1.22,
+      'center',
+    );
+  }
+
+  const isModernBook = chrome.isModernBook;
+
+  drawFishtail(
+    ctx,
+    railX + fishPad,
+    upperFishY,
+    railW - fishPad * 2,
+    fishH,
+    'down',
+    filledFishtail,
+    ink,
+    paperBg,
+  );
+
+  if (isModernBook) {
+    const barH = Math.round(innerH * 0.024);
+    const barY = innerY + Math.round(innerH * 0.77);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(railX, barY - 4);
+    ctx.lineTo(railX + railW, barY - 4);
+    ctx.stroke();
+    if (filledFishtail) {
+      ctx.fillStyle = ink;
+      ctx.fillRect(railX, barY, railW, barH);
+    } else {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(railX + 2, barY, railW - 4, barH);
+    }
+
+    const midMaxFont = Math.round(railW * 0.34);
+    const midTop = upperFishY + fishH + 16;
+    const midBot = barY - 14;
+    let bodyTopY = midTop;
+    if (chrome.middleVolumeNo) {
+      const volChars = Array.from(chrome.middleVolumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((midBot - midTop) * 0.32),
+        Math.round(volChars * midMaxFont * 1.24) + 4,
+      );
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleVolumeNo,
+        railCenterX,
+        midTop,
+        midTop + volBoxH,
+        midMaxFont,
+        '700',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+      bodyTopY = midTop + volBoxH + Math.round(midMaxFont * 0.45);
+    }
+    if (chrome.middleBodyText && bodyTopY < midBot - midMaxFont) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleBodyText,
+        railCenterX,
+        bodyTopY,
+        midBot,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+    }
+
+    const footPageFont = Math.max(12, Math.round(railW * 0.3));
+    const footPageY = innerY + innerH - Math.round(footPageFont * 0.85);
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        railCenterX,
+        barY + barH + 12,
+        footPageY - footPageFont - 8,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.24,
+        'center',
+      );
+    }
+    ctx.fillStyle = ink;
+    ctx.font = `400 ${footPageFont}px ${banxinSongFont}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      formatCompactPageNo(page.pageNo, layout.pageNumberStyle),
+      railCenterX,
+      footPageY,
+    );
+  } else {
+    drawFishtail(
+      ctx,
+      railX + fishPad,
+      lowerFishY,
+      railW - fishPad * 2,
+      fishH,
+      'up',
+      filledFishtail,
+      ink,
+      paperBg,
+    );
+
+    const midMaxFont = Math.round(railW * 0.34);
+    const midTop = upperFishY + fishH + 12;
+    const midBot = lowerFishY - 10;
+    const pageCodeBoxH = Math.min(
+      Math.round(midMaxFont * 5.2),
+      Math.round((midBot - midTop) * 0.32),
+    );
+    const textBot = midBot - pageCodeBoxH - 8;
+    let classicalBodyTop = midTop;
+    ctx.fillStyle = ink;
+    if (chrome.middleVolumeNo) {
+      const volChars = Array.from(chrome.middleVolumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((textBot - midTop) * 0.34),
+        Math.round(volChars * midMaxFont * 1.24) + 4,
+      );
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleVolumeNo,
+        railCenterX,
+        midTop,
+        midTop + volBoxH,
+        midMaxFont,
+        '700',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+      classicalBodyTop = midTop + volBoxH + Math.round(midMaxFont * 0.4);
+    }
+    if (chrome.middleBodyText && classicalBodyTop < textBot - midMaxFont) {
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleBodyText,
+        railCenterX,
+        classicalBodyTop,
+        textBot,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+    }
+    drawSingleVerticalColumnFit(
+      ctx,
+      pageNoLabel,
+      railCenterX,
+      midBot - pageCodeBoxH,
+      midBot,
+      midMaxFont,
+      '400',
+      font,
+      1.18,
+      'bottom',
+    );
+
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        railCenterX,
+        lowerFishY + fishH + 12,
+        innerY + innerH - 12,
+        midMaxFont,
+        '400',
+        font,
+        1.24,
+        'center',
+      );
+    }
+  }
+
+  const contentPad = Math.round(w * 0.024);
+  const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
+  const contentW = innerW - railW - contentPad * 2;
+  return {
+    x: contentX,
+    y: innerY + contentPad,
+    w: contentW,
+    h: innerH - contentPad * 2,
+  };
+}

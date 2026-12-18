@@ -1,14 +1,12 @@
-import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
-import { generateProofHtmlDocument } from './bookProofHtml.ts';
 import { CompiledPageRenderer } from './components/CompiledPageRenderer.tsx';
-import { QIJIC_FONT_CSS_URL } from './domain/bookCover.ts';
 import { buildFrontMatterPages } from './domain/bookFrontMatter.ts';
+import { resolveFrontMatterScene } from './domain/frontMatterScene.ts';
 import type { BookEdition, BookLayoutConfig, BookRecord } from './types.ts';
 
 function makeBook(
@@ -84,20 +82,46 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       'back_cover',
     ]);
 
-    const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-    expect(proofHtml).toContain(QIJIC_FONT_CSS_URL);
-    expect(proofHtml).toContain('#8C221C');
-    expect(proofHtml).toContain('#F4DA6B');
-    expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
-    expect(proofHtml).toContain('颍川郡');
-    expect(proofHtml).toContain('聚兴堂');
-    expect(proofHtml).toContain('箕公支系 · 丙午三修');
-    expect(proofHtml).toContain('卷一');
-    expect(proofHtml).toContain('二零二六年十月');
-    expect(proofHtml).toContain('扫码阅谱');
-    expect(proofHtml).toContain(qrDataUrl);
-    expect(proofHtml).toContain('陈氏编委会');
-    expect(proofHtml).toContain('陈兴恕');
+    const coverScene = resolveFrontMatterScene({
+      page: edition.pages[0]!,
+      book,
+      resolvedHall: book.hallName,
+    });
+    expect(coverScene).toMatchObject({
+      kind: 'cover',
+      palette: { clothBg: '#8C221C', slipBg: '#F4DA6B' },
+      junwang: '颍川郡',
+      hallName: '聚兴堂',
+      title: '桐梓毛台陈氏宗谱',
+      subtitle: '箕公支系 · 丙午三修',
+      volumeNo: '卷一',
+    });
+
+    const titleScene = resolveFrontMatterScene({
+      page: edition.pages[1]!,
+      book,
+      resolvedHall: book.hallName,
+    });
+    expect(titleScene).toMatchObject({
+      kind: 'title_page',
+      title: '桐梓毛台陈氏宗谱',
+      subtitle: '箕公支系 · 丙午三修',
+      compilationDate: '二零二六年十月',
+    });
+
+    const copyrightScene = resolveFrontMatterScene({
+      page: edition.pages[2]!,
+      book,
+      resolvedHall: book.hallName,
+      qrImageDataUrl: qrDataUrl,
+    });
+    expect(copyrightScene).toMatchObject({
+      kind: 'copyright',
+      title: '桐梓毛台陈氏宗谱',
+      editor: '陈氏编委会',
+      responsibleEditor: '陈兴恕',
+      qrSrc: qrDataUrl,
+    });
 
     const coverHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -198,9 +222,37 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     const book = makeBook(layout);
     const edition = makeEdition(layout, book);
 
-    const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-    assert.match(proofHtml, /fm-page fm-modern/);
-    expect(proofHtml).toContain('桐梓毛台陈氏宗谱');
+    const coverScene = resolveFrontMatterScene({
+      page: edition.pages[0]!,
+      book,
+      resolvedHall: book.hallName,
+    });
+    const titleScene = resolveFrontMatterScene({
+      page: edition.pages[1]!,
+      book,
+      resolvedHall: book.hallName,
+    });
+    expect(coverScene).toMatchObject({
+      kind: 'cover',
+      coverStyle: 'modern',
+      isThreadBound: false,
+    });
+    expect(titleScene).toMatchObject({
+      kind: 'title_page',
+      titleStyle: 'modern',
+      title: '桐梓毛台陈氏宗谱',
+    });
+
+    const coverHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: edition.pages[0]!,
+        book,
+        layout,
+        resolvedHall: book.hallName,
+      }),
+    );
+    expect(coverHtml).toContain('data-front-matter-style="modern"');
+    expect(coverHtml).toContain('桐梓毛台陈氏宗谱');
   });
 
   it('BookMetaModal 使用纯函数 buildFrontMatterPages 预览，组件内不触发第二次全书编译', () => {
@@ -251,11 +303,6 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(eyebrowTag).not.toContain('flex-col');
     expect(coverHtml).toContain('QIJIC');
     expect(coverHtml).toContain('QIJIFALLBACK');
-
-    const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-    expect(proofHtml).toContain('registry.npmmirror.com/@chinese-fonts/hldqjt');
-    expect(proofHtml).toContain('fontsapi.zeoseven.com/81/main/result.css');
-    expect(proofHtml).toContain('QIJIFALLBACK');
   });
 
   it('支持宋韵远山与宫廷双龙扉页模板，且版权页书名继承 title.title 字体设置', () => {
@@ -300,10 +347,84 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       expect(copyrightHtml).toContain('Ma Shan Zheng');
       expect(copyrightHtml).toContain(expectedBg);
 
-      const proofHtml = generateProofHtmlDocument(book, edition, 'proof');
-      expect(proofHtml).toContain(expectedImg);
-      expect(proofHtml).toContain('Ma Shan Zheng');
-      expect(proofHtml).toContain(expectedBg);
+      const copyrightScene = resolveFrontMatterScene({
+        page: edition.pages[2]!,
+        book,
+        resolvedHall: book.hallName,
+      });
+      expect(copyrightScene).toMatchObject({
+        kind: 'copyright',
+        titleStyle: style,
+        visual: {
+          insetFrame: style === 'palace_dragon',
+          copyrightPaperBg: expectedBg,
+          bgImageUrl: expectedImg,
+        },
+        titleFontFamily: 'mashanzheng',
+        titleFontWeight: 600,
+      });
     }
+  });
+
+  it('CompiledPageRenderer 支持 allPages 回退目录推导，且现代目录与续页标题语义与场景 IR 一致', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'modern_double',
+      headerStyle: 'style_3',
+    };
+    const book = makeBook(layout);
+    const tocPage = {
+      pageNo: 1,
+      type: 'toc' as const,
+      sectionCode: 'toc' as const,
+      headerTitle: book.headerName,
+      eyebrowTitle: '目录',
+      hallName: book.hallName,
+      title: '谱书总目',
+      tocEntries: [],
+    };
+    const articlePage = {
+      pageNo: 2,
+      type: 'article' as const,
+      sectionCode: 'body' as const,
+      headerTitle: book.headerName,
+      eyebrowTitle: '正文',
+      hallName: book.hallName,
+      title: '重修谱序',
+      sourceNodeId: 'art-1',
+    };
+    const allPages = [tocPage, articlePage];
+
+    const tocHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: tocPage,
+        book,
+        layout,
+        allPages,
+        resolvedHall: book.hallName,
+      }),
+    );
+    expect(tocHtml).toContain('目录');
+    expect(tocHtml).not.toContain('谱书总目');
+    expect(tocHtml).toContain('重修谱序');
+
+    const continuationHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: {
+          ...tocPage,
+          pageNo: 2,
+          title: '',
+          tocEntries: [
+            { title: '家规十则', sectionLabel: '正文', pageNo: 5, level: 2 },
+          ],
+        },
+        book,
+        layout,
+        allPages,
+        resolvedHall: book.hallName,
+      }),
+    );
+    expect(continuationHtml).not.toContain('<h2');
+    expect(continuationHtml).toContain('家规十则');
   });
 });

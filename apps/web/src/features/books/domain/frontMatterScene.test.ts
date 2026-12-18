@@ -1,9 +1,35 @@
 import { describe, expect, it } from 'vitest';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   computeClassicalCoverSceneGeometry,
   COVER_STITCH_HOLE_RATIOS,
   COVER_TITLE_SLIP_RATIOS,
+  resolveFrontMatterScene,
 } from './frontMatterScene';
+
+function makeBook(
+  layoutOverrides?: Partial<BookLayoutConfig>,
+  bookOverrides?: Partial<BookRecord>,
+): BookRecord {
+  const layoutConfig: BookLayoutConfig = {
+    ...DEFAULT_BOOK_LAYOUT,
+    ...layoutOverrides,
+  };
+  return {
+    id: 'book-fm-scene',
+    bookName: '桐梓毛台陈氏宗谱',
+    headerName: '桐梓陈氏',
+    hallName: '聚兴堂',
+    volumeNo: '卷一',
+    editor: '陈氏编委会',
+    compilationDate: '2026-10',
+    sections: createEmptyBookSections(),
+    layoutConfig,
+    updatedAt: '2026-12-18T00:00:00Z',
+    ...bookOverrides,
+  };
+}
 
 describe('frontMatterScene', () => {
   it('computes symmetric stitch and title-slip geometry for right-spine covers', () => {
@@ -23,5 +49,121 @@ describe('frontMatterScene', () => {
     const g = computeClassicalCoverSceneGeometry(1000, 1400, 'left');
     expect(g.stitchLineX).toBe(72);
     expect(g.titleSlipRect.x).toBe(1000 - 95 - 295);
+  });
+
+  it('resolves threadbound cover & mirrored back_cover scene while respecting explicit empty hallName', () => {
+    const book = makeBook(
+      {
+        bindingStyle: 'thread',
+        openDirection: 'right',
+        publishingMeta: {
+          ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+          junwang: '颍川郡',
+          coverSubtitle: '箕公支系',
+        },
+      },
+      { hallName: '' },
+    );
+    const coverPage: CompiledPage = {
+      pageNo: 1,
+      type: 'cover',
+      sectionCode: 'cover',
+      headerTitle: '桐梓陈氏',
+      eyebrowTitle: '',
+      hallName: '',
+      title: '桐梓毛台陈氏宗谱',
+      frontMatter: {
+        style: 'cinnabar_gold',
+        junwang: '颍川郡',
+        hallName: '',
+        title: '桐梓毛台陈氏宗谱',
+        subtitle: '箕公支系',
+        volumeNo: '卷一',
+      },
+    };
+    const coverScene = resolveFrontMatterScene({
+      page: coverPage,
+      book,
+      resolvedHall: '应当被忽略的族堂号',
+    });
+    expect(coverScene.kind).toBe('cover');
+    if (coverScene.kind === 'cover') {
+      expect(coverScene.coverStyle).toBe('cinnabar_gold');
+      expect(coverScene.palette.isThreadBound).toBe(true);
+      expect(coverScene.spineSide).toBe('right');
+      expect(coverScene.hallName).toBe('');
+      expect(coverScene.junwang).toBe('颍川郡');
+      expect(coverScene.eyebrowText).toBe('颍川郡');
+    }
+
+    const backScene = resolveFrontMatterScene({
+      page: {
+        pageNo: 2,
+        type: 'back_cover',
+        sectionCode: 'back_cover',
+        headerTitle: '',
+        eyebrowTitle: '',
+        hallName: '',
+      },
+      book,
+    });
+    expect(backScene.kind).toBe('back_cover');
+    if (backScene.kind === 'back_cover') {
+      expect(backScene.spineSide).toBe('left');
+      expect(backScene.isThreadBinding).toBe(true);
+    }
+  });
+
+  it('resolves title_page & copyright scene with QR sanitization and font weight derivation', () => {
+    const book = makeBook({
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        pageTemplates: { cover: 'modern', title: 'song_landscape' },
+        responsibleEditor: '陈兴恕',
+        fieldStyles: {
+          'title.title': { fontFamily: 'song', fontSize: 32, letterSpacing: 4 },
+        },
+      },
+    });
+    const titleScene = resolveFrontMatterScene({
+      page: {
+        pageNo: 2,
+        type: 'title_page',
+        sectionCode: 'title_page',
+        headerTitle: '',
+        eyebrowTitle: '',
+        hallName: '聚兴堂',
+      },
+      book,
+    });
+    expect(titleScene.kind).toBe('title_page');
+    if (titleScene.kind === 'title_page') {
+      expect(titleScene.titleStyle).toBe('song_landscape');
+      expect(titleScene.isModern).toBe(false);
+      expect(titleScene.visual.insetFrame).toBe(false);
+      expect(titleScene.title).toBe('桐梓毛台陈氏宗谱');
+    }
+
+    const copyrightScene = resolveFrontMatterScene({
+      page: {
+        pageNo: 3,
+        type: 'copyright',
+        sectionCode: 'copyright',
+        headerTitle: '',
+        eyebrowTitle: '',
+        hallName: '聚兴堂',
+        frontMatter: {
+          style: 'song_landscape',
+          qrImageDataUrl: 'javascript:alert(1)',
+        },
+      },
+      book,
+    });
+    expect(copyrightScene.kind).toBe('copyright');
+    if (copyrightScene.kind === 'copyright') {
+      expect(copyrightScene.qrSrc).toMatch(/^data:image\//);
+      expect(copyrightScene.responsibleEditor).toBe('陈兴恕');
+      expect(copyrightScene.titleFontWeight).toBe(600);
+    }
   });
 });

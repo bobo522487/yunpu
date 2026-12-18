@@ -1,4 +1,5 @@
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
+import { tokenizeBiographyWithBoldNames } from './domain/bookBiographyHighlight';
 import {
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
@@ -444,15 +445,24 @@ export function generateProofHtmlDocument(
         const items = vm.lineageEntries
           .map((e, idx) => {
             const rawEntry = p.lineageEntries?.[idx];
-            const detailText =
+            const detailHtml =
               showBio && e.summaryText
-                ? e.summaryText
+                ? tokenizeBiographyWithBoldNames(
+                    e.summaryText,
+                    rawEntry?.highlightNames,
+                  )
+                    .map((seg) =>
+                      seg.bold
+                        ? `<strong>${escapeProofHtml(seg.text)}</strong>`
+                        : escapeProofHtml(seg.text),
+                    )
+                    .join('')
                 : rawEntry
-                  ? (formatSpouseFallbackLine(rawEntry)?.text ?? '')
+                  ? escapeProofHtml(formatSpouseFallbackLine(rawEntry)?.text ?? '')
                   : '';
             return `<div style="padding:10px 0; border-bottom:1px dashed #d6cfc4;">
                 <div style="font-weight:bold; font-size:15px;">${escapeProofHtml(e.bracketGenerationLabel)} ${escapeProofHtml(e.name)} ${escapeProofHtml(e.fatherText)}</div>
-                ${detailText ? `<div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${escapeProofHtml(detailText)}</div>` : ''}
+                ${detailHtml ? `<div style="font-size:13px; color:#3d332a; margin-top:4px; line-height:1.7;">${detailHtml}</div>` : ''}
               </div>`;
           })
           .join('');

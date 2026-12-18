@@ -93,8 +93,13 @@ export interface CompiledLineageEntry {
   spousesText?: string;
   spouseFallbackPrefix?: string;
   summaryText: string;
+  highlightNames?: string[];
   childrenNames: string[];
-  childrenRefs?: Array<{ name: string; pageRef?: number }>;
+  childrenRefs?: Array<{
+    name: string;
+    sex?: 'male' | 'female' | 'other' | 'unknown';
+    pageRef?: number;
+  }>;
   avatarUrl?: string;
 }
 
@@ -117,6 +122,7 @@ export type CompiledPage = SharedCompiledPage & {
   treePersons?: Array<{
     id: string;
     name: string;
+    sex?: 'male' | 'female' | 'other' | 'unknown';
     generation: number;
     fatherId: string | null;
     rank?: string;

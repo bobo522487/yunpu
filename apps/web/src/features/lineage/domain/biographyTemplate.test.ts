@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'vitest';
+import {
+  applyBiographyPrefix,
+  getBiographyPreviewSampleSet,
+  getDefaultBiographyTemplate,
+  resolveBiographyTemplate,
+  selectBiographyProfile,
+} from './biographyTemplate';
+import { generatePersonBiography } from './personBiographyGenerator';
+
+describe('biographyTemplate', () => {
+  test('applies idempotent prefixes without duplication', () => {
+    assert.equal(applyBiographyPrefix('子敬', '字'), '字子敬');
+    assert.equal(applyBiographyPrefix('字子敬', '字'), '字子敬');
+    assert.equal(applyBiographyPrefix('青山祖茔', '葬'), '葬青山祖茔');
+    assert.equal(applyBiographyPrefix('葬青山祖茔', '葬'), '葬青山祖茔');
+    assert.equal(applyBiographyPrefix('文正', '谥号：'), '谥号：文正');
+    assert.equal(applyBiographyPrefix('谥号文正', '谥号：'), '谥号文正');
+    assert.equal(applyBiographyPrefix('本科', ''), '本科');
+  });
+
+  test('provides distinct default prefixes for classical vs modern presets', () => {
+    const euler = getDefaultBiographyTemplate('euler');
+    const modern = getDefaultBiographyTemplate('modern_double');
+
+    const eulerBurial = euler.member.find((i) => i.key === 'burial_place');
+    const modernBurial = modern.member.find((i) => i.key === 'burial_place');
+    assert.equal(eulerBurial?.prefix, '葬');
+    assert.equal(modernBurial?.prefix, '安葬于');
+
+    const modernEdu = modern.member.find((i) => i.key === 'education');
+    assert.equal(modernEdu?.prefix, '学历：');
+  });
+
+  test('falls back cleanly from legacy biographyFields when biographyTemplate is absent', () => {
+    const resolved = resolveBiographyTemplate(
+      undefined,
+      ['birth_date', 'children'],
+      'euler',
+    );
+    const enabledKeys = resolved.member
+      .filter((i) => i.enabled)
+      .map((i) => i.key);
+    assert.deepEqual(enabledKeys, ['birth_date', 'children']);
+  });
+
+  test('reorders items, toggles visibility, and recursively applies spouse template', () => {
+    const sample = getBiographyPreviewSampleSet();
+    const maleMember = sample.persons.find(
+      (p) => p.id === sample.rolePersonIds.maleMember,
+    )!;
+
+    const template = getDefaultBiographyTemplate('modern_double');
+    // 关闭「号」与「别称」，自定义「职业任职」前缀为「曾任」，并把「配偶」的「职业任职」打开
+    template.member = template.member.map((item) => {
+      if (item.key === 'hao' || item.key === 'other_names') {
+        return { ...item, enabled: false };
+      }
+      if (item.key === 'career') {
+        return { ...item, prefix: '曾任' };
+      }
+      return item;
+    });
+
+    const bio = generatePersonBiography(
+      maleMember,
+      sample.persons,
+      sample.graphIndex,
+      {
+        clanSurname: sample.clanSurname,
+        format: {
+          template,
+          lineageStyle: 'modern_double',
+          biographyPunctuation: 'punctuation',
+          childrenPunctuation: 'punctuation',
+          birthDateFormat: 'born_in',
+          deathDateFormat: 'died_in',
+        },
+      },
+    );
+
+    assert.ok(bio.includes('字子敬'));
+    assert.ok(!bio.includes('松涛'));
+    assert.ok(!bio.includes('陈安'));
+    assert.ok(bio.includes('曾任县中学高级教师'));
+    assert.ok(bio.includes('配李秀兰'));
+    assert.ok(bio.includes('与夫合葬'));
+    assert.ok(bio.includes('任职：卫生院医师'));
+  });
+
+  test('supports gender-specific profiles when splitByGender is enabled', () => {
+    const tpl = getDefaultBiographyTemplate('euler');
+    tpl.splitByGender = true;
+    tpl.femaleMember = tpl.femaleMember.map((item) =>
+      item.key === 'education' ? { ...item, prefix: '学业：' } : item,
+    );
+    const pickedFemale = selectBiographyProfile(tpl, false, 'female');
+    const pickedMale = selectBiographyProfile(tpl, false, 'male');
+    assert.equal(
+      pickedFemale.find((i) => i.key === 'education')?.prefix,
+      '学业：',
+    );
+    assert.equal(pickedMale.find((i) => i.key === 'education')?.prefix, '');
+  });
+});

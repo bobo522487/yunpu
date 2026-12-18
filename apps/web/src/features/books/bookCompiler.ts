@@ -15,7 +15,10 @@ import {
   type LineageGraphIndex,
 } from '../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../lineage/domain/lineageReadModel';
-import { generatePersonBiography } from '../lineage/domain/personBiographyGenerator';
+import {
+  generatePersonBiography,
+  isBiographyManuallyEdited,
+} from '../lineage/domain/personBiographyGenerator';
 import type { PersonDto } from '../lineage/api';
 import {
   getPersonGeneration,
@@ -498,7 +501,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         const spouses = readModel.getSpouses(p.id);
         const rank = readModel.getRankLabel(p.id);
         const aliasesText = readModel.getAliasesText(p.id) || undefined;
-        const manualBio = p.biography?.trim() || '';
+        const useManualBio =
+          !resolvedLayout.biographyTemplate.overrideManualBiography &&
+          isBiographyManuallyEdited(p) &&
+          Boolean(p.biography?.trim());
+        const manualBio = useManualBio ? p.biography!.trim() : '';
         const summary = !resolvedLayout.showBiography
           ? ''
           : manualBio ||
@@ -506,6 +513,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
               clanSurname: projectSurname,
               format: {
                 fields: resolvedLayout.biographyFields,
+                template: resolvedLayout.biographyTemplate,
+                lineageStyle: layout.lineageStyle,
                 biographyPunctuation: resolvedLayout.biographyPunctuation,
                 childrenPunctuation: resolvedLayout.childrenPunctuation,
                 emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,

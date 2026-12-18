@@ -23,7 +23,7 @@ const MODERN_LAYOUT: BookLayoutConfig = {
   showHeaderName: true,
 };
 
-describe('articleHeadingDedup & non-truncating pagination (ADR-0113)', () => {
+describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)', () => {
   it('suppresses page.title when content starts with <h1> even if wording differs', () => {
     expect(
       shouldSuppressArticlePageTitle(
@@ -46,6 +46,30 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113)', () => {
     expect(
       shouldSuppressArticlePageTitle('序言', '<p>盖闻木发千枝，必有其本。</p>'),
     ).toBe(false);
+  });
+
+  it('preserves text-align center and right across HTML block parsing and serialization (ADR-0114)', () => {
+    const html = [
+      '<h1>凡例</h1>',
+      '<p style="text-align: center">凡例副标题</p>',
+      '<p>一、本谱以云岭张氏始迁祖文远公为始祖。</p>',
+      '<p style="text-align: right">公元二〇二六年岁次丙午 孟冬之月</p>',
+      '<p align="right">云岭张氏第十一代孙 某某 敬撰</p>',
+    ].join('');
+
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks).toEqual([
+      { kind: 'h1', text: '凡例' },
+      { kind: 'p', text: '凡例副标题', align: 'center' },
+      { kind: 'p', text: '一、本谱以云岭张氏始迁祖文远公为始祖。' },
+      { kind: 'p', text: '公元二〇二六年岁次丙午 孟冬之月', align: 'right' },
+      { kind: 'p', text: '云岭张氏第十一代孙 某某 敬撰', align: 'right' },
+    ]);
+
+    const serialized = articleBlocksToHtml(blocks);
+    expect(serialized).toContain('style="text-align: center"');
+    expect(serialized).toContain('style="text-align: right"');
+    expect(htmlToArticleBlocks(serialized)).toEqual(blocks);
   });
 
   it('splits a single ultra-long paragraph across multiple pages without dropping text', () => {

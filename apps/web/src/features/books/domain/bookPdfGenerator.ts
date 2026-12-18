@@ -78,12 +78,12 @@ export const PDF_TYPOGRAPHY_PT = {
   article: {
     pageTitle: 18,
     h1: 16,
-    h2: 14,
-    h3: 12.5,
-    bodyCompact: 10.5,
-    bodyStandard: 12,
-    bodyLoose: 13,
-    author: 10.5,
+    h2: 14.5,
+    h3: 13.5,
+    bodyCompact: 11.5,
+    bodyStandard: 13.5,
+    bodyLoose: 14.5,
+    author: 11,
   },
   toc: {
     title: 18,
@@ -140,6 +140,7 @@ export interface PdfArticleBlock {
   kind: 'h1' | 'h2' | 'h3' | 'p';
   text: string;
   noIndent?: boolean;
+  align?: 'left' | 'center' | 'right';
 }
 
 function decodeHtmlEntities(raw: string): string {
@@ -186,16 +187,27 @@ export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
     const tag = match[1].toLowerCase();
     const attrs = match[2] ?? '';
     const noIndent = /data-cont=["']1["']/i.test(attrs);
+    const alignMatch =
+      attrs.match(/text-align\s*:\s*(center|right|left)/i) ??
+      attrs.match(/\balign=["'](center|right|left)["']/i);
+    const align = alignMatch
+      ? (alignMatch[1].toLowerCase() as 'left' | 'center' | 'right')
+      : undefined;
     const inner = stripInlineTags(match[3]);
     if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
       const text = inner.replace(/\s+/g, ' ').trim();
-      if (text) blocks.push({ kind: tag, text });
+      if (text) blocks.push({ kind: tag, text, ...(align ? { align } : {}) });
     } else {
       const lines = inner.split('\n');
       lines.forEach((line, lineIdx) => {
         const text = line.replace(/\s+/g, ' ').trim();
         if (text) {
-          blocks.push({ kind: 'p', text, ...(noIndent && lineIdx === 0 ? { noIndent: true } : {}) });
+          blocks.push({
+            kind: 'p',
+            text,
+            ...(noIndent && lineIdx === 0 ? { noIndent: true } : {}),
+            ...(align ? { align } : {}),
+          });
         }
       });
     }
@@ -219,10 +231,13 @@ export function articleBlocksToHtml(blocks: PdfArticleBlock[]): string {
   return blocks
     .map((b) => {
       const safe = escapePdfHtmlText(b.text);
+      const styleAttr =
+        b.align && b.align !== 'left' ? ` style="text-align: ${b.align}"` : '';
       if (b.kind === 'p') {
-        return b.noIndent ? `<p data-cont="1">${safe}</p>` : `<p>${safe}</p>`;
+        const contAttr = b.noIndent ? ' data-cont="1"' : '';
+        return `<p${contAttr}${styleAttr}>${safe}</p>`;
       }
-      return `<${b.kind}>${safe}</${b.kind}>`;
+      return `<${b.kind}${styleAttr}>${safe}</${b.kind}>`;
     })
     .join('\n');
 }
@@ -377,18 +392,25 @@ function drawHorizontalParagraphs(
   lineHeight: number,
   indentPx = 0,
   paraGap = 10,
+  align: 'left' | 'center' | 'right' = 'left',
 ): number {
-  ctx.textAlign = 'left';
+  ctx.textAlign = align;
   ctx.textBaseline = 'alphabetic';
+  const anchorX =
+    align === 'center'
+      ? rect.x + rect.w / 2
+      : align === 'right'
+        ? rect.x + rect.w
+        : rect.x;
   let y = rect.y + fontSize;
   const maxY = rect.y + rect.h;
 
   for (const para of paragraphs) {
-    const firstIndent = indentPx > 0 ? '\u3000\u3000' : '';
+    const firstIndent = indentPx > 0 && align === 'left' ? '\u3000\u3000' : '';
     const lines = wrapHorizontalLines(ctx, `${firstIndent}${para}`, rect.w);
     for (const line of lines) {
       if (y > maxY) return y;
-      ctx.fillText(line, rect.x, y);
+      ctx.fillText(line, anchorX, y);
       y += lineHeight;
     }
     y += paraGap;
@@ -1869,8 +1891,8 @@ function resolveArticleMetrics(
       h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
       h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
     },
-    bodyLineH: Math.round(bodyFont * 1.8),
-    bodyParaGap: Math.round(bodyFont * 0.65),
+    bodyLineH: Math.round(bodyFont * 1.9),
+    bodyParaGap: Math.round(bodyFont * 0.4),
     isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
   };
 }
@@ -2057,7 +2079,8 @@ export function splitArticleBlocksToFitCanvas(
     }
 
     ctx.font = `400 ${m.bodyFont}px ${m.font}`;
-    const prefix = block.noIndent ? '' : '\u3000\u3000';
+    const blockAlign = block.align ?? 'left';
+    const prefix = block.noIndent || blockAlign !== 'left' ? '' : '\u3000\u3000';
     const lines = wrapHorizontalLines(ctx, `${prefix}${block.text}`, box.w);
     const linesFitting = Math.floor((maxY - (y + m.bodyFont)) / m.bodyLineH) + 1;
 
@@ -2077,10 +2100,11 @@ export function splitArticleBlocksToFitCanvas(
         kind: 'p',
         text: headText,
         ...(block.noIndent ? { noIndent: true } : {}),
+        ...(block.align ? { align: block.align } : {}),
       });
       flushPage();
       const rest = lines.slice(1).join('');
-      if (rest) queue.unshift({ kind: 'p', text: rest, noIndent: true });
+      if (rest) queue.unshift({ kind: 'p', text: rest, noIndent: true, ...(block.align ? { align: block.align } : {}) });
       continue;
     }
 
@@ -2100,12 +2124,13 @@ export function splitArticleBlocksToFitCanvas(
           kind: 'p',
           text: headText,
           ...(block.noIndent ? { noIndent: true } : {}),
+          ...(block.align ? { align: block.align } : {}),
         });
       }
       flushPage();
       const tailText = tailLines.join('');
       if (tailText) {
-        queue.unshift({ kind: 'p', text: tailText, noIndent: true });
+        queue.unshift({ kind: 'p', text: tailText, noIndent: true, ...(block.align ? { align: block.align } : {}) });
       }
     }
   }
@@ -2218,6 +2243,9 @@ function paginateArticlePagesForPdf(
           treePersons: pg.treePersons.map((tp) => ({
             ...tp,
             ...(tp.shixiPageRef ? { shixiPageRef: remapPageNo(tp.shixiPageRef) } : {}),
+            ...(tp.continuationPageRef
+              ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
+              : {}),
           })),
         }
       : {}),
@@ -2365,13 +2393,20 @@ function drawArticlePage(
       const hFont = isLeadingCenteredHeading ? m.titleFont : m.headingSizePx[block.kind];
       if (idx > 0) y += Math.round(hFont * 0.5);
       ctx.font = `700 ${hFont}px ${m.headingFont}`;
-      ctx.textAlign = isLeadingCenteredHeading ? 'center' : 'left';
+      const hAlign = isLeadingCenteredHeading ? 'center' : (block.align ?? 'left');
+      ctx.textAlign = hAlign;
+      const hAnchorX =
+        hAlign === 'center'
+          ? box.x + box.w / 2
+          : hAlign === 'right'
+            ? box.x + box.w
+            : box.x;
       const hLineH = Math.round(hFont * 1.4);
       const lines = wrapHorizontalLines(ctx, block.text, box.w);
       y += hFont;
       for (const line of lines) {
         if (y > maxY) return;
-        ctx.fillText(line, isLeadingCenteredHeading ? box.x + box.w / 2 : box.x, y);
+        ctx.fillText(line, hAnchorX, y);
         y += hLineH;
       }
       y -= hFont;
@@ -2387,7 +2422,7 @@ function drawArticlePage(
         y += Math.round(m.authorFont * 2.2);
       }
     } else {
-      ctx.textAlign = 'left';
+      const pAlign = block.align ?? 'left';
       ctx.font = `400 ${m.bodyFont}px ${m.font}`;
       y =
         drawHorizontalParagraphs(
@@ -2396,8 +2431,9 @@ function drawArticlePage(
           { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
           m.bodyFont,
           m.bodyLineH,
-          block.noIndent ? 0 : m.bodyFont * 2,
+          block.noIndent || pAlign !== 'left' ? 0 : m.bodyFont * 2,
           m.bodyParaGap,
+          pAlign,
         ) - m.bodyFont;
     }
   });
@@ -2569,10 +2605,13 @@ function drawLineageTreePage(
   const ink = '#1c1815';
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
-  ctx.fillStyle = ink;
-  ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(page.title || '世系吊线图', box.x + box.w / 2, box.y + titleFont + 4);
+  const treeTitleText = (page.title ?? '吊线图').trim();
+  if (treeTitleText) {
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(treeTitleText, box.x + box.w / 2, box.y + titleFont + 4);
+  }
 
   if (persons.length === 0) return;
 
@@ -2585,21 +2624,24 @@ function drawLineageTreePage(
       opts.lineageTreeGenerations || 9,
     );
     const { minGen, colCount, totalRows, nodes, edges } = hLayout;
-    const colGap = Math.max(Math.round(pxPerMm * 2.2), Math.round(box.w * 0.015));
+    const red = '#c81e1e';
+    const colGap = Math.max(Math.round(pxPerMm * 2.4), Math.round(box.w * 0.016));
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
+    const hasTitle = Boolean((page.title || '').trim());
+    const plaqueTopY = hasTitle ? startY : box.y + Math.round(pxPerMm * 1.5);
 
-    // Top row of horizontal chamfered plaques (1世–9世)
-    const plaqueH = Math.max(20, Math.round(pxPerMm * 6.5));
+    // Top row of horizontal chamfered plaques (e.g. 1世–9世 or 9世–17世)
+    const plaqueH = Math.max(20, Math.round(pxPerMm * 6.4));
     const plaqueFont = Math.max(
       ptToPx(8.5, pxPerMm),
-      Math.min(ptToPx(10, pxPerMm), Math.round(colW * 0.24)),
+      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.24)),
     );
     for (let c = 0; c < colCount; c++) {
       const gx = box.x + c * (colW + colGap);
       drawChamferedPlaque(
         ctx,
         gx,
-        startY,
+        plaqueTopY,
         colW,
         plaqueH,
         `${minGen + c}世`,
@@ -2607,23 +2649,23 @@ function drawLineageTreePage(
       );
     }
 
-    const treeTop = startY + plaqueH + Math.round(pxPerMm * 5);
+    const treeTop = plaqueTopY + plaqueH + Math.round(pxPerMm * 5);
     const treeAvailH = Math.max(60, box.y + box.h - treeTop - 12);
-    const maxRowStep = Math.round(pxPerMm * 14);
-    const minRowStep = Math.round(pxPerMm * 7.5);
+    const maxRowStep = Math.round(pxPerMm * 13.5);
+    const minRowStep = Math.round(pxPerMm * 7.8);
     const rowStep = Math.max(
       minRowStep,
       Math.min(maxRowStep, Math.floor(treeAvailH / totalRows)),
     );
 
     const baseNameFont = Math.max(
-      ptToPx(8.2, pxPerMm),
+      ptToPx(8.5, pxPerMm),
       Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.25)),
     );
-    const refFont = Math.max(ptToPx(6.8, pxPerMm), Math.round(baseNameFont * 0.68));
-    const dotR = Math.max(2.2, Math.round(baseNameFont * 0.18));
-    // Reserve explicit connector channel on right side of every column so lines never collapse
-    const connectorReserve = Math.max(Math.round(pxPerMm * 2.6), Math.round(colW * 0.22));
+    const refFont = Math.max(ptToPx(6.6, pxPerMm), Math.round(baseNameFont * 0.65));
+    const dotR = Math.max(2.4, Math.round(baseNameFont * 0.19));
+    // Reserve explicit connector channel on the right side of every column
+    const connectorReserve = Math.max(Math.round(pxPerMm * 2.8), Math.round(colW * 0.24));
     const maxNameBoxW = Math.max(
       Math.round(baseNameFont * 1.4),
       colW - (dotR * 2 + 6) - connectorReserve,
@@ -2631,33 +2673,47 @@ function drawLineageTreePage(
 
     const nodeAnchor = new Map<
       string,
-      { dotX: number; rightX: number; y: number; fittedFont: number; label: string }
+      {
+        colIdx: number;
+        dotX: number;
+        rightX: number;
+        y: number;
+        fittedFont: number;
+        label: string;
+        isRoot: boolean;
+      }
     >();
 
     for (const node of nodes) {
-      const { person: p, colIdx, rowIdx } = node;
+      const { person: p, colIdx, rowIdx, isRoot } = node;
       const gx = box.x + colIdx * (colW + colGap);
-      const ny = treeTop + rowIdx * rowStep + Math.round(rowStep * 0.35);
+      const ny = Math.round(treeTop + rowIdx * rowStep + rowStep * 0.34);
       if (ny > box.y + box.h - 14) continue;
 
       const label = p.name.slice(0, 3);
       let fittedFont = baseNameFont;
-      ctx.font = `700 ${fittedFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.font = `400 ${fittedFont}px ${font}`;
       let nameW = ctx.measureText(label).width;
-      while (nameW > maxNameBoxW && fittedFont > ptToPx(6.5, pxPerMm)) {
+      while (nameW > maxNameBoxW && fittedFont > ptToPx(6.8, pxPerMm)) {
         fittedFont -= 1;
-        ctx.font = `700 ${fittedFont}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.font = `400 ${fittedFont}px ${font}`;
         nameW = ctx.measureText(label).width;
       }
 
-      const dotX = gx + dotR + 2;
-      const rightX = Math.min(gx + colW - connectorReserve + 2, dotX + dotR + 4 + nameW + 4);
-      nodeAnchor.set(p.id, { dotX, rightX, y: ny, fittedFont, label });
+      const dotX = Math.round(gx + dotR + 2);
+      const rightX = Math.round(
+        Math.min(gx + colW - connectorReserve + 2, dotX + dotR + 4 + nameW + 4),
+      );
+      nodeAnchor.set(p.id, { colIdx, dotX, rightX, y: ny, fittedFont, label, isRoot });
     }
 
-    // Draw orthogonal horizontal-vertical-horizontal connectors (matching 04.png)
-    ctx.strokeStyle = '#2c2724';
-    ctx.lineWidth = 1.35;
+    // Draw crisp RED orthogonal connectors locked to exact dot center Y (M_S_001.png)
+    const arrowLen = Math.max(4, Math.round(pxPerMm * 1.1));
+    const arrowHalfH = Math.max(2.2, Math.round(pxPerMm * 0.55));
+    ctx.strokeStyle = red;
+    ctx.fillStyle = red;
+    ctx.lineWidth = 1.25;
+
     for (const edge of edges) {
       const parentPos = nodeAnchor.get(edge.parentId);
       if (!parentPos) continue;
@@ -2666,47 +2722,77 @@ function drawLineageTreePage(
         .filter((pos): pos is NonNullable<typeof pos> => Boolean(pos));
       if (childPositions.length === 0) continue;
 
-      const minChildLeft = Math.min(...childPositions.map((c) => c.dotX - dotR - 2));
+      const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
+      const minChildLeft = minChildDotX - dotR - 2;
       const gapSpan = minChildLeft - parentPos.rightX;
-      const spineX =
-        gapSpan >= 8
-          ? minChildLeft - Math.max(5, Math.min(Math.round(gapSpan * 0.42), Math.round(pxPerMm * 2.2)))
-          : parentPos.rightX + gapSpan * 0.5;
+      // Uniform column-gutter spine aligned just left of child red dots
+      const spineX = Math.round(
+        gapSpan >= 10
+          ? minChildLeft - Math.max(6, Math.min(Math.round(gapSpan * 0.48), Math.round(pxPerMm * 2.4)))
+          : parentPos.rightX + gapSpan * 0.5,
+      );
       const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
       const maxY = Math.max(parentPos.y, ...childPositions.map((c) => c.y));
 
       ctx.beginPath();
+      // Horizontal line from parent right edge to vertical spine (exact parentPos.y)
       ctx.moveTo(parentPos.rightX, parentPos.y);
       ctx.lineTo(spineX, parentPos.y);
+      // Vertical red spine connecting siblings
       if (maxY > minY) {
         ctx.moveTo(spineX, minY);
         ctx.lineTo(spineX, maxY);
       }
+      // Horizontal red ticks from spine to each child's red dot center Y
       for (const cp of childPositions) {
-        const targetX = cp.dotX - dotR - 2;
+        const tipX = cp.dotX - dotR - 1.5;
         ctx.moveTo(spineX, cp.y);
-        ctx.lineTo(targetX, cp.y);
+        ctx.lineTo(tipX, cp.y);
       }
       ctx.stroke();
+
+      // Tiny solid red arrowhead ▸ pointing into first child's red dot when horizontal gap allows
+      const firstChild = childPositions[0];
+      if (firstChild && firstChild.y === parentPos.y && firstChild.dotX - dotR - 2 - spineX >= arrowLen + 1) {
+        const tipX = firstChild.dotX - dotR - 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tipX, firstChild.y);
+        ctx.lineTo(tipX - arrowLen, firstChild.y - arrowHalfH);
+        ctx.lineTo(tipX - arrowLen, firstChild.y + arrowHalfH);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
-    // Draw nodes (red dot + bold name + 图N underneath)
+    // Draw nodes: hollow red circle ○ for roots, solid red dot ● for descendants + Songti name + refs
     for (const node of nodes) {
       const p = node.person;
       const pos = nodeAnchor.get(p.id);
       if (!pos) continue;
-      ctx.fillStyle = '#c81e1e';
-      ctx.beginPath();
-      ctx.arc(pos.dotX, pos.y, dotR, 0, Math.PI * 2);
-      ctx.fill();
+
+      if (pos.isRoot) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = red;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(pos.dotX, pos.y, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = red;
+        ctx.beginPath();
+        ctx.arc(pos.dotX, pos.y, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       const textX = pos.dotX + dotR + 4;
       ctx.fillStyle = ink;
-      ctx.font = `700 ${pos.fittedFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.font = `400 ${pos.fittedFont}px ${font}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(pos.label, textX, pos.y + 1);
+      ctx.fillText(pos.label, textX, pos.y);
 
+      let subY = pos.y + Math.round(pos.fittedFont * 0.62);
       if (p.shixiPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
@@ -2715,7 +2801,19 @@ function drawLineageTreePage(
         ctx.fillText(
           `图${formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)}`,
           textX,
-          pos.y + Math.round(pos.fittedFont * 0.56),
+          subY,
+        );
+        subY += Math.round(refFont * 1.25);
+      }
+      if (p.continuationPageRef) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          `↘${formatCompactPageNo(p.continuationPageRef, layout.pageNumberStyle)}`,
+          textX,
+          subY,
         );
       }
     }
@@ -2772,7 +2870,7 @@ function drawLineageTreePage(
   });
 
   // Draw orthogonal connectors
-  ctx.strokeStyle = '#5c544d';
+  ctx.strokeStyle = '#c81e1e';
   ctx.lineWidth = 1.6;
   for (const p of persons) {
     if (!p.fatherId) continue;

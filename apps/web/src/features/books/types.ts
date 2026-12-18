@@ -118,6 +118,7 @@ export type CompiledPage = SharedCompiledPage & {
     fatherId: string | null;
     rank?: string;
     shixiPageRef?: number;
+    continuationPageRef?: number;
   }>;
   lineageEntries?: CompiledLineageEntry[];
   lineageStyle?: BookLineageStyle;

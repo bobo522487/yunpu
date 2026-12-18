@@ -122,8 +122,16 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
     expect(PDF_TYPOGRAPHY_PT.diaoxian).toEqual({
       title: 18,
       genBadge: 11,
-      nodeName: 12,
+      nodeName: 12.5,
       nodeNameMin: 9.5,
+    });
+    expect(PDF_TYPOGRAPHY_PT.shixi).toEqual({
+      modernGenHeader: 13,
+      modernName: 14,
+      modernBody: 12,
+      classicalName: 13.5,
+      classicalBio: 11.5,
+      classicalBioMin: 9.5,
     });
   });
 });

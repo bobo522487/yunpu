@@ -131,16 +131,19 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       : 'bg-[#111827] dark:bg-foreground px-1 py-2.5';
     const railTitle = (page.eyebrowTitle || page.chapterTitle || page.title || '').trim();
     const modernMidText = railOnLeft ? railTitle : resolvedSubtitle || railTitle;
-    const bookTitleFontPx = calcVerticalFontSize(resolvedBookTitle, 14, 14, 112);
-    const volumeFontPx = calcVerticalFontSize(resolvedVolume, 12, 12, 84);
+    const bookTitleFontPx = calcVerticalFontSize(resolvedBookTitle, 16, 16, 112);
+    const volumeFontPx = calcVerticalFontSize(resolvedVolume, 12.5, 12.5, 84);
     const railTitleFontPx = calcVerticalFontSize(
       isModernBook ? modernMidText : railTitle,
-      12,
-      12,
+      12.5,
+      12.5,
       230,
     );
     const pageCodeFontPx = calcVerticalFontSize(pageCode, 11, 11, 72);
-    const hallFontPx = calcVerticalFontSize(hallName, 14, 14, 88);
+    const hallFontPx = calcVerticalFontSize(hallName, 12.5, 12.5, 88);
+    const banxinTitleFontFamily =
+      "'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Heiti SC', sans-serif";
+    const banxinBodyFontFamily = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
 
     if (isModernBook) {
       return (
@@ -159,7 +162,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           <aside
             aria-label="古典一版心"
             title={banxinText}
-            className={`w-11 shrink-0 overflow-hidden ${
+            className={`w-12 shrink-0 overflow-hidden ${
               railOnLeft ? 'border-r' : 'border-l'
             } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
           >
@@ -167,11 +170,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             <div className="shrink-0 flex flex-col items-center pt-3">
               <div className="h-[104px] flex items-center justify-center overflow-hidden px-1">
                 <span
-                  className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                  className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
                     fontSize: `${bookTitleFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
                   }}
                 >
                   {layout.showHeaderName ? resolvedBookTitle : ''}
@@ -256,7 +260,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         <aside
           aria-label="古籍版心"
           title={banxinText}
-          className={`w-11 shrink-0 overflow-hidden ${
+          className={`w-12 shrink-0 overflow-hidden ${
             railOnLeft ? 'border-r' : 'border-l'
           } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
         >
@@ -269,11 +273,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               }}
             >
               <span
-                className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
                   fontSize: `${bookTitleFontPx}px`,
+                  fontFamily: banxinTitleFontFamily,
                 }}
               >
                 {layout.showHeaderName ? resolvedBookTitle : ''}
@@ -297,12 +302,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               )}
               {railTitle && (
                 <span
-                  className="font-medium tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
+                  className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[240px] overflow-hidden text-ellipsis"
                   style={{
                     writingMode: 'vertical-rl',
                     textOrientation: 'upright',
                     fontSize: `${railTitleFontPx}px`,
-                    fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
+                    fontFamily: banxinBodyFontFamily,
                   }}
                 >
                   {railTitle}
@@ -330,11 +335,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               }}
             >
               <span
-                className="font-bold tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                className="font-normal tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
                   fontSize: `${hallFontPx}px`,
+                  fontFamily: banxinBodyFontFamily,
                 }}
               >
                 {layout.showHallName ? hallName : ''}
@@ -634,14 +640,14 @@ const CompiledPageBody: React.FC<{
       const { minGen, colCount, totalRows, nodes, edges, nodeById } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
-      // Exact shared pixel coordinate system for plaques, dots, names, and red SVG lines (ADR-0114)
-      const COL_PX = 66;
-      const ROW_PX = 42;
-      const DOT_R = 3;
-      const DOT_CX_IN_COL = 6;
-      const DOT_CY_IN_ROW = 9;
-      const PARENT_LINE_START_IN_COL = 48;
-      const SPINE_OFFSET_LEFT_OF_DOT = 8;
+      // Exact shared pixel coordinate system for plaques, dots, names, and direct red SVG lines (ADR-0114)
+      const COL_PX = 76;
+      const ROW_PX = 46;
+      const DOT_R = 3.5;
+      const DOT_CX_IN_COL = 7;
+      const DOT_CY_IN_ROW = 10;
+      const PARENT_LINE_START_IN_COL = 60;
+      const SPINE_OFFSET_LEFT_OF_DOT = 7;
       const svgW = colCount * COL_PX;
       const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
       const treeTitleText = (page.title ?? '吊线图').trim();
@@ -649,7 +655,7 @@ const CompiledPageBody: React.FC<{
       return (
         <div className="h-full flex flex-col">
           {treeTitleText && (
-            <h2 className="text-[16px] font-bold text-center mb-2.5">
+            <h2 className="text-[17px] font-bold text-center mb-2.5">
               {treeTitleText}
             </h2>
           )}
@@ -662,7 +668,7 @@ const CompiledPageBody: React.FC<{
                 {genCols.map((g) => (
                   <div
                     key={g}
-                    className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-1 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px]"
+                    className="bg-[#1c1815] text-white text-center text-[11px] font-bold py-1 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px]"
                   >
                     {g}世
                   </div>
@@ -706,18 +712,12 @@ const CompiledPageBody: React.FC<{
                       parentY,
                       ...childNodes.map((c) => c.rowIdx * ROW_PX + DOT_CY_IN_ROW),
                     );
-                    const firstChild = childNodes[0];
-                    const firstChildTipX =
-                      firstChild.colIdx * COL_PX + DOT_CX_IN_COL - DOT_R - 1;
-                    const showArrow =
-                      firstChild.rowIdx === parentNode.rowIdx &&
-                      firstChildTipX - spineX >= 5;
 
                     return (
                       <g
                         key={edge.parentId}
                         stroke="#c81e1e"
-                        strokeWidth="1.15"
+                        strokeWidth="1.2"
                         fill="none"
                       >
                         <line x1={parentStartX} y1={parentY} x2={spineX} y2={parentY} />
@@ -726,24 +726,17 @@ const CompiledPageBody: React.FC<{
                         )}
                         {childNodes.map((cn) => {
                           const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                          const tipX = cn.colIdx * COL_PX + DOT_CX_IN_COL - DOT_R - 1;
+                          const dotCenterX = cn.colIdx * COL_PX + DOT_CX_IN_COL;
                           return (
                             <line
                               key={cn.person.id}
                               x1={spineX}
                               y1={cy}
-                              x2={tipX}
+                              x2={dotCenterX}
                               y2={cy}
                             />
                           );
                         })}
-                        {showArrow && (
-                          <polygon
-                            points={`${firstChildTipX},${parentY} ${firstChildTipX - 4.5},${parentY - 2.3} ${firstChildTipX - 4.5},${parentY + 2.3}`}
-                            fill="#c81e1e"
-                            stroke="none"
-                          />
-                        )}
                       </g>
                     );
                   })}
@@ -776,7 +769,10 @@ const CompiledPageBody: React.FC<{
                           width: `${PARENT_LINE_START_IN_COL - (DOT_CX_IN_COL + DOT_R + 4) + 2}px`,
                         }}
                       >
-                        <div className="font-normal text-[11px] leading-[16px] text-[#1c1815] truncate">
+                        <div
+                          className="font-normal text-[14px] leading-[18px] text-[#1c1815] truncate"
+                          style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
+                        >
                           {p.name}
                         </div>
                         {p.shixiPageRef && (
@@ -873,7 +869,7 @@ const CompiledPageBody: React.FC<{
                     .map((n) => (
                       <div
                         key={n.person.id}
-                        className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2 py-1 text-[11px] font-normal text-center whitespace-nowrap rounded-[2px]"
+                        className="absolute top-[10px] -translate-x-1/2 bg-white border border-[#1c1815] px-2.5 py-1 text-[13px] font-normal text-center whitespace-nowrap rounded-[2px]"
                         style={{ left: `${n.centerRatio * 88}%` }}
                       >
                         {n.person.name}
@@ -924,10 +920,10 @@ const CompiledPageBody: React.FC<{
               </div>
               {(grouped.get(gen) ?? []).map((entry) => (
                 <div key={entry.id} className="space-y-0.5">
-                  <div className="font-bold text-[14px] text-[#1c1815]">
+                  <div className="font-bold text-[15px] text-[#1c1815]">
                     {entry.name}
                   </div>
-                  <div className="pl-5 text-[12px] text-[#2c2724] space-y-0.5 leading-relaxed">
+                  <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
                     {entry.fatherName && (
                       <div>
                         {entry.fatherName}

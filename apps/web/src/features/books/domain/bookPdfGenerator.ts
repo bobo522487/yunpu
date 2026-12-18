@@ -98,16 +98,16 @@ export const PDF_TYPOGRAPHY_PT = {
   diaoxian: {
     title: 18,
     genBadge: 11,
-    nodeName: 12,
+    nodeName: 12.5,
     nodeNameMin: 9.5,
   },
   shixi: {
     modernGenHeader: 13,
-    modernName: 12,
-    modernBody: 10.5,
-    classicalName: 12.5,
-    classicalBio: 10.5,
-    classicalBioMin: 9,
+    modernName: 14,
+    modernBody: 12,
+    classicalName: 13.5,
+    classicalBio: 11.5,
+    classicalBioMin: 9.5,
   },
 } as const;
 
@@ -672,7 +672,7 @@ function drawPageChrome(
   const fishH = Math.round(innerH * 0.032);
   const fishPad = 6;
 
-  // Book header name above upper fishtail (single vertical column, auto-fit)
+  // Book header name above upper fishtail (bold Heiti, one size larger than hall/subtitle)
   if (layout.showHeaderName !== false && headerName) {
     ctx.fillStyle = ink;
     drawSingleVerticalColumnFit(
@@ -681,10 +681,10 @@ function drawPageChrome(
       railCenterX,
       innerY + 12,
       upperFishY - 10,
-      Math.round(railW * 0.44),
+      Math.round(railW * 0.48),
       '700',
-      font,
-      1.24,
+      PDF_HEADING_FONT_STACK,
+      1.22,
       'center',
     );
   }
@@ -733,7 +733,7 @@ function drawPageChrome(
     const midText = railOnLeft
       ? eyebrow || (page.title || '').trim()
       : bookSubtitle || chapterLabel;
-    const midMaxFont = Math.round(railW * 0.3);
+    const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 16;
     const midBot = barY - 14;
     if (midText) {
@@ -763,7 +763,7 @@ function drawPageChrome(
         railCenterX,
         barY + barH + 12,
         footPageY - footPageFont - 8,
-        Math.round(railW * 0.38),
+        midMaxFont,
         '400',
         font,
         1.24,
@@ -788,7 +788,7 @@ function drawPageChrome(
     );
 
     // Middle eyebrow + page number (single vertical column, non-overlapping)
-    const midMaxFont = Math.round(railW * 0.31);
+    const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 12;
     const midBot = lowerFishY - 10;
     const pageCodeBoxH = Math.min(Math.round(midMaxFont * 5.2), Math.round((midBot - midTop) * 0.32));
@@ -820,7 +820,7 @@ function drawPageChrome(
       'bottom',
     );
 
-    // Hall name below lower fishtail (single vertical column, auto-fit)
+    // Hall name below lower fishtail (matches subtitle/eyebrow font & size)
     if (layout.showHallName !== false && hallName) {
       ctx.fillStyle = ink;
       drawSingleVerticalColumnFit(
@@ -829,8 +829,8 @@ function drawPageChrome(
         railCenterX,
         lowerFishY + fishH + 12,
         innerY + innerH - 12,
-        Math.round(railW * 0.4),
-        '700',
+        midMaxFont,
+        '400',
         font,
         1.24,
         'center',
@@ -2625,16 +2625,16 @@ function drawLineageTreePage(
     );
     const { minGen, colCount, totalRows, nodes, edges } = hLayout;
     const red = '#c81e1e';
-    const colGap = Math.max(Math.round(pxPerMm * 2.4), Math.round(box.w * 0.016));
+    const colGap = Math.max(Math.round(pxPerMm * 1.8), Math.round(box.w * 0.012));
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
     const hasTitle = Boolean((page.title || '').trim());
     const plaqueTopY = hasTitle ? startY : box.y + Math.round(pxPerMm * 1.5);
 
     // Top row of horizontal chamfered plaques (e.g. 1世–9世 or 9世–17世)
-    const plaqueH = Math.max(20, Math.round(pxPerMm * 6.4));
+    const plaqueH = Math.max(22, Math.round(pxPerMm * 6.8));
     const plaqueFont = Math.max(
-      ptToPx(8.5, pxPerMm),
-      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.24)),
+      ptToPx(9, pxPerMm),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm), Math.round(colW * 0.28)),
     );
     for (let c = 0; c < colCount; c++) {
       const gx = box.x + c * (colW + colGap);
@@ -2651,23 +2651,24 @@ function drawLineageTreePage(
 
     const treeTop = plaqueTopY + plaqueH + Math.round(pxPerMm * 5);
     const treeAvailH = Math.max(60, box.y + box.h - treeTop - 12);
-    const maxRowStep = Math.round(pxPerMm * 13.5);
-    const minRowStep = Math.round(pxPerMm * 7.8);
+    const maxRowStep = Math.round(pxPerMm * 14.5);
+    const minRowStep = Math.round(pxPerMm * 8.6);
     const rowStep = Math.max(
       minRowStep,
       Math.min(maxRowStep, Math.floor(treeAvailH / totalRows)),
     );
 
     const baseNameFont = Math.max(
-      ptToPx(8.5, pxPerMm),
-      Math.min(ptToPx(10.5, pxPerMm), Math.round(colW * 0.25)),
+      ptToPx(10.5, pxPerMm),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm), Math.round(colW * 0.34)),
     );
-    const refFont = Math.max(ptToPx(6.6, pxPerMm), Math.round(baseNameFont * 0.65));
-    const dotR = Math.max(2.4, Math.round(baseNameFont * 0.19));
-    // Reserve explicit connector channel on the right side of every column
-    const connectorReserve = Math.max(Math.round(pxPerMm * 2.8), Math.round(colW * 0.24));
+    const minNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm);
+    const refFont = ptToPx(6.8, pxPerMm);
+    const dotR = Math.max(2.6, Math.round(baseNameFont * 0.17));
+    // Compact connector channel on the right side of each column so names stay generous
+    const connectorReserve = Math.max(Math.round(pxPerMm * 2.0), Math.round(colW * 0.14));
     const maxNameBoxW = Math.max(
-      Math.round(baseNameFont * 1.4),
+      Math.round(baseNameFont * 1.5),
       colW - (dotR * 2 + 6) - connectorReserve,
     );
 
@@ -2694,7 +2695,7 @@ function drawLineageTreePage(
       let fittedFont = baseNameFont;
       ctx.font = `400 ${fittedFont}px ${font}`;
       let nameW = ctx.measureText(label).width;
-      while (nameW > maxNameBoxW && fittedFont > ptToPx(6.8, pxPerMm)) {
+      while (nameW > maxNameBoxW && fittedFont > minNameFont) {
         fittedFont -= 1;
         ctx.font = `400 ${fittedFont}px ${font}`;
         nameW = ctx.measureText(label).width;
@@ -2707,11 +2708,8 @@ function drawLineageTreePage(
       nodeAnchor.set(p.id, { colIdx, dotX, rightX, y: ny, fittedFont, label, isRoot });
     }
 
-    // Draw crisp RED orthogonal connectors locked to exact dot center Y (M_S_001.png)
-    const arrowLen = Math.max(4, Math.round(pxPerMm * 1.1));
-    const arrowHalfH = Math.max(2.2, Math.round(pxPerMm * 0.55));
+    // Draw crisp RED orthogonal connectors terminating directly at each child's red dot center (no arrowheads)
     ctx.strokeStyle = red;
-    ctx.fillStyle = red;
     ctx.lineWidth = 1.25;
 
     for (const edge of edges) {
@@ -2723,12 +2721,11 @@ function drawLineageTreePage(
       if (childPositions.length === 0) continue;
 
       const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
-      const minChildLeft = minChildDotX - dotR - 2;
-      const gapSpan = minChildLeft - parentPos.rightX;
+      const gapSpan = minChildDotX - parentPos.rightX;
       // Uniform column-gutter spine aligned just left of child red dots
       const spineX = Math.round(
         gapSpan >= 10
-          ? minChildLeft - Math.max(6, Math.min(Math.round(gapSpan * 0.48), Math.round(pxPerMm * 2.4)))
+          ? minChildDotX - Math.max(dotR + 5, Math.min(Math.round(gapSpan * 0.48), Math.round(pxPerMm * 2.6)))
           : parentPos.rightX + gapSpan * 0.5,
       );
       const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
@@ -2743,25 +2740,12 @@ function drawLineageTreePage(
         ctx.moveTo(spineX, minY);
         ctx.lineTo(spineX, maxY);
       }
-      // Horizontal red ticks from spine to each child's red dot center Y
+      // Horizontal red ticks from spine directly into each child's red dot center
       for (const cp of childPositions) {
-        const tipX = cp.dotX - dotR - 1.5;
         ctx.moveTo(spineX, cp.y);
-        ctx.lineTo(tipX, cp.y);
+        ctx.lineTo(cp.dotX, cp.y);
       }
       ctx.stroke();
-
-      // Tiny solid red arrowhead ▸ pointing into first child's red dot when horizontal gap allows
-      const firstChild = childPositions[0];
-      if (firstChild && firstChild.y === parentPos.y && firstChild.dotX - dotR - 2 - spineX >= arrowLen + 1) {
-        const tipX = firstChild.dotX - dotR - 1.5;
-        ctx.beginPath();
-        ctx.moveTo(tipX, firstChild.y);
-        ctx.lineTo(tipX - arrowLen, firstChild.y - arrowHalfH);
-        ctx.lineTo(tipX - arrowLen, firstChild.y + arrowHalfH);
-        ctx.closePath();
-        ctx.fill();
-      }
     }
 
     // Draw nodes: hollow red circle ○ for roots, solid red dot ● for descendants + Songti name + refs

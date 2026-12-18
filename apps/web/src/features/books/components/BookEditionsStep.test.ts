@@ -19,7 +19,6 @@ vi.mock('../queries', () => ({
   useBookEditionsQuery: () => ({ data: mocks.editions }),
   useBookActions: () => ({
     deleteEdition: vi.fn(),
-    finalizeEditionPrint: vi.fn(),
     setEditionPublished: vi.fn(),
   }),
 }));
@@ -52,7 +51,7 @@ function makeEdition(index: number, published = true): BookEdition {
     pageCount: index,
     memberCount: index,
     wordCount: index * 100,
-    printStatus: index === 1 ? 'finalized' : 'none',
+    printStatus: 'none',
     publishedAt: published ? '2026-12-16T02:00:00.000Z' : null,
     layoutSnapshot: DEFAULT_BOOK_LAYOUT,
     pages: [],
@@ -61,8 +60,8 @@ function makeEdition(index: number, published = true): BookEdition {
 }
 
 describe('BookEditionsStep (ADR-0110)', () => {
-  it('renders single-column edition cards with new-window PDF preview and download actions', () => {
-    mocks.editions = [makeEdition(1, true)];
+  it('renders clean edition cards with preview, PDF download, and publish toggle', () => {
+    mocks.editions = [makeEdition(1, true), makeEdition(2, false)];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
         book: makeBook(),
@@ -71,16 +70,19 @@ describe('BookEditionsStep (ADR-0110)', () => {
       }),
     );
     expect(html).toContain('谱书版本');
-    expect(html).toContain('生成谱书版本');
+    expect(html).toContain('生成新版本');
     expect(html).toContain('在线预览');
     expect(html).toContain('data-testid="edition-preview-pdf-button-ed-1"');
     expect(html).toContain('data-testid="edition-download-pdf-button-ed-1"');
+    expect(html).toContain('data-testid="edition-publish-toggle-ed-1"');
+    expect(html).toContain('data-testid="edition-publish-toggle-ed-2"');
     expect(html).toContain('下载 PDF');
-    expect(html).toContain('下载高清印刷 PDF');
-    expect(html).toContain('已同步手机端');
-    expect(html).toContain('取消同步');
-    expect(html).toContain('同步到手机端');
-    expect(html).toContain('已定稿');
+    expect(html).toContain('已发布');
+    expect(html).toContain('未发布');
+    expect(html).not.toContain('同步到手机端');
+    expect(html).not.toContain('生成高清印刷 PDF');
+    expect(html).not.toContain('下载高清印刷 PDF');
+    expect(html).not.toContain('已定稿');
     expect(html).not.toContain('data-testid="book-pdf-preview-pane"');
     expect(html).not.toContain('下载校对稿');
     expect(html).not.toContain('谱例');
@@ -88,7 +90,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
     expect(html).not.toContain('微信支付');
   });
 
-  it('renders empty state CTA when no editions exist', () => {
+  it('renders minimal empty state CTA when no editions exist', () => {
     mocks.editions = [];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
@@ -97,10 +99,11 @@ describe('BookEditionsStep (ADR-0110)', () => {
         onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('立即生成第一份谱书版本');
+    expect(html).toContain('暂无谱书版本');
+    expect(html).toContain('生成第一个版本');
   });
 
-  it('explains the 9-version limit and disables generation when reached', () => {
+  it('disables generation when the 9-version limit is reached', () => {
     mocks.editions = Array.from({ length: 9 }, (_, i) =>
       makeEdition(i + 1, false),
     );
@@ -112,7 +115,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
       }),
     );
     expect(html).toContain('已达 9 份上限');
-    expect(html).toContain('未同步手机端');
+    expect(html).toContain('未发布');
     const generateTag =
       html.match(
         /<button[^>]*data-testid="generate-edition-button"[^>]*>/,

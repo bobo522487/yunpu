@@ -5,10 +5,8 @@ import {
   CheckCircle2,
   Download,
   Eye,
-  Info,
+  Globe,
   Loader2,
-  Printer,
-  Smartphone,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -63,8 +61,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   onPrevStep,
 }) => {
   const activeProjectId = useProjectId();
-  const { deleteEdition, finalizeEditionPrint, setEditionPublished } =
-    useBookActions(activeProjectId);
+  const { deleteEdition, setEditionPublished } = useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
     activeProjectId,
     book.id,
@@ -73,12 +70,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<BookEdition | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [publishToMobile, setPublishToMobile] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [printTarget, setPrintTarget] = useState<BookEdition | null>(null);
-  const [printingId, setPrintingId] = useState<string | null>(null);
-  const [printError, setPrintError] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string>('');
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pdfBlobCacheRef = useRef<Map<string, Blob>>(new Map());
@@ -105,13 +98,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (generating || atLimit) return;
     setGenerating(true);
     try {
-      const created = await onGenerateNewEdition({ publishToMobile });
+      const created = await onGenerateNewEdition({ publishToMobile: false });
       if (created) {
-        notify(
-          publishToMobile
-            ? '已生成谱书版本并同步到手机端，点击「在线预览」可在新窗口翻书查阅'
-            : '已生成谱书版本，点击「在线预览」可在新窗口翻书查阅',
-        );
+        notify('已生成新版本');
       }
     } finally {
       setGenerating(false);
@@ -126,57 +115,28 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleDownloadProof = async (edition: BookEdition) => {
+  const handleDownloadPdf = async (edition: BookEdition) => {
     if (downloadingId) return;
     setDownloadingId(edition.id);
     try {
       let blob = pdfBlobCacheRef.current.get(edition.id);
       if (!blob) {
         const result = await generateBookPdfBlob(book, edition, {
-          mode: 'proof',
+          mode: 'print',
           resolvedHall,
         });
         blob = result.blob;
         pdfBlobCacheRef.current.set(edition.id, blob);
       }
       triggerPdfDownload(
-        `${book.bookName}-校对稿-${edition.createdAt.slice(0, 10)}.pdf`,
+        `${book.bookName}-${edition.createdAt.slice(0, 10)}.pdf`,
         blob,
       );
-      notify('已导出谱书 PDF 校对稿');
+      notify('已开始下载 PDF');
     } catch (err) {
       notify(`导出 PDF 失败：${errorMessage(err)}`);
     } finally {
       setDownloadingId(null);
-    }
-  };
-
-  const handleRequestPrint = (edition: BookEdition) => {
-    setPrintError(null);
-    setPrintTarget(edition);
-  };
-
-  const handleConfirmPrint = async () => {
-    if (!printTarget || printingId) return;
-    setPrintingId(printTarget.id);
-    setPrintError(null);
-    try {
-      // 必须先等待定稿状态成功落库，再生成并下载高清印刷 PDF（ADR-0099 / ADR-0110）。
-      await finalizeEditionPrint(book.id, printTarget.id);
-      const { blob } = await generateBookPdfBlob(book, printTarget, {
-        mode: 'print',
-        resolvedHall,
-      });
-      triggerPdfDownload(
-        `${book.bookName}-高清印刷版-${printTarget.createdAt.slice(0, 10)}.pdf`,
-        blob,
-      );
-      notify('已定稿谱书版本并开始下载高清印刷 PDF');
-      setPrintTarget(null);
-    } catch (err) {
-      setPrintError(errorMessage(err));
-    } finally {
-      setPrintingId(null);
     }
   };
 
@@ -186,13 +146,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     setPublishingId(edition.id);
     try {
       await setEditionPublished(book.id, edition.id, nextPublished);
-      notify(
-        nextPublished
-          ? '已同步该谱书版本到手机端'
-          : '已取消该谱书版本的手机端同步',
-      );
+      notify(nextPublished ? '已发布，小程序端可在线预览' : '已取消发布');
     } catch (err) {
-      notify(`更新手机端同步状态失败：${errorMessage(err)}`);
+      notify(`更新发布状态失败：${errorMessage(err)}`);
     } finally {
       setPublishingId(null);
     }
@@ -214,27 +170,31 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const printDescription = printTarget
-    ? `将定稿并生成下载 ${printTarget.createdAt} 谱书版本的高清印刷 PDF（共 ${printTarget.pageCount} 页）。定稿仅更新版本状态，不会收取费用，也不会自动同步到手机端。${
-        printError ? `\n上次操作失败：${printError}，可点击下方按钮重试。` : ''
-      }`
-    : '';
-
   return (
     <div
       data-testid="book-editions-step"
       className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6"
     >
-      <div className="max-w-5xl mx-auto space-y-5">
+      <div className="max-w-5xl mx-auto space-y-4">
         {/* Header Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
             <h2 className="yp-h2 text-foreground truncate">
               {book.bookName} · 谱书版本
             </h2>
             <span className="text-[13px] font-medium text-muted-foreground tabular-nums shrink-0">
               {editions.length} / {MAX_EDITIONS_PER_BOOK}
             </span>
+            {atLimit && (
+              <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300 shrink-0">
+                已达 {MAX_EDITIONS_PER_BOOK} 份上限，请删除旧版本后再生成
+              </span>
+            )}
+            {auditIssues.length > 0 && (
+              <span className="text-[12px] text-amber-700 dark:text-amber-300 font-medium shrink-0">
+                {auditIssues.length} 篇谱文未定稿
+              </span>
+            )}
             {actionToast && (
               <span
                 role="status"
@@ -247,11 +207,6 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {auditIssues.length > 0 && (
-              <span className="text-[12px] text-amber-700 dark:text-amber-300 font-medium">
-                有 {auditIssues.length} 篇谱文尚未定稿或已删除
-              </span>
-            )}
             <Button
               type="button"
               variant="outline"
@@ -260,41 +215,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               className="yp-touch-target gap-1.5 whitespace-nowrap shrink-0"
             >
               <ArrowLeft size={13} />
-              <span>上一步：设置版式</span>
+              <span>上一步</span>
             </Button>
-          </div>
-        </div>
-
-        {/* Generation Controls */}
-        <div className="rounded-xl border border-border bg-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
-            <h3 className="text-[13px] font-semibold text-foreground">
-              生成新谱书版本
-            </h3>
-            <p className="text-[12px] leading-relaxed text-muted-foreground">
-              每次生成都会依据当前目录编排、谱文正文、谱系范围与版式参数固化为独立快照（单本谱书最多保留{' '}
-              {MAX_EDITIONS_PER_BOOK} 份谱书版本），可随时在新窗口左右翻书预览或导出 PDF 文档。
-            </p>
-            {atLimit && (
-              <p className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
-                已达 {MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧谱书版本后再生成。
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
-            <label className="yp-touch-target inline-flex items-center gap-2 text-[12px] text-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={publishToMobile}
-                onChange={(e) => setPublishToMobile(e.target.checked)}
-                className="cursor-pointer"
-              />
-              <span className="inline-flex items-center gap-1">
-                <Smartphone size={12} />
-                同步到手机端
-              </span>
-            </label>
             <Button
               type="button"
               size="sm"
@@ -304,28 +226,16 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               className="yp-touch-target gap-1.5 whitespace-nowrap shrink-0"
             >
               <Sparkles size={14} />
-              <span>{generating ? '正在生成…' : '生成谱书版本'}</span>
+              <span>{generating ? '生成中…' : '生成新版本'}</span>
             </Button>
           </div>
-        </div>
-        <p className="text-[12px] leading-relaxed text-muted-foreground -mt-2">
-          勾选「同步到手机端」后，本次生成的谱书版本会显示在小程序「查看谱书」里；生成或定稿印刷版不会自动同步。
-        </p>
-
-        {/* Notice Banner */}
-        <div className="rounded-xl border border-border bg-[var(--surface-subtle)] px-4 py-3 flex items-start gap-2.5 text-[12px] text-muted-foreground">
-          <Info size={15} className="text-primary shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            每份谱书版本都是生成那一刻的定稿快照，互不覆盖。点击「在线预览」将在新窗口打开仿真翻书阅读器（支持双页对开、左右翻页、目录跳转与下载 PDF）。
-          </p>
         </div>
 
         {/* Edition Cards */}
         {editions.length > 0 ? (
-          <div className="space-y-3.5">
+          <div className="space-y-3">
             {editions.map((edition, idx) => {
               const published = Boolean(edition.publishedAt);
-              const finalized = edition.printStatus === 'finalized';
               const isPublishing = publishingId === edition.id;
               const isDownloading = downloadingId === edition.id;
               return (
@@ -340,68 +250,39 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     <div className="min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[14px] font-semibold text-foreground">
-                          谱书版本 #{editions.length - idx}
+                          版本 #{editions.length - idx}
                         </span>
                         <span className="text-[12px] text-muted-foreground">
                           · {BINDING_LABELS[edition.bindingStyle]} ·{' '}
                           {LINEAGE_STYLE_LABELS[edition.lineageStyle]}
                         </span>
-                        {finalized && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                            <CheckCircle2 size={12} />
-                            <span>已定稿</span>
-                          </span>
-                        )}
                         <span
                           className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[12px] font-medium ${
                             published
-                              ? 'bg-primary/10 text-primary'
+                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                               : 'bg-muted text-muted-foreground'
                           }`}
                         >
-                          <Smartphone size={11} />
-                          <span>{published ? '已同步手机端' : '未同步手机端'}</span>
+                          {published && <CheckCircle2 size={11} />}
+                          <span>{published ? '已发布' : '未发布'}</span>
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground tabular-nums">
-                        <span>
-                          尺寸规格：{PAPER_SIZE_LABELS[edition.paperSize]}
-                        </span>
-                        <span>总页数：{edition.pageCount} 页</span>
+                        <span>{PAPER_SIZE_LABELS[edition.paperSize]}</span>
+                        <span>{edition.pageCount} 页</span>
                         <span className="inline-flex items-center gap-1">
-                          <span>谱系人数：{edition.memberCount} 人</span>
+                          <span>{edition.memberCount} 人</span>
                           <HelpTipButton tipKey="book-member-count" />
                         </span>
-                        <span className="inline-flex items-center gap-2">
-                          <span>
-                            总字数：{edition.wordCount.toLocaleString()} 字
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleTogglePublish(edition)}
-                            disabled={isPublishing}
-                            aria-pressed={published}
-                            data-testid={`edition-publish-toggle-${edition.id}`}
-                            className="yp-touch-target inline-flex items-center gap-1 h-6 px-2 rounded border border-border bg-background text-[12px] font-medium text-foreground hover:border-primary/50 hover:text-primary disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <Smartphone size={11} />
-                            <span>
-                              {isPublishing
-                                ? '处理中…'
-                                : published
-                                  ? '取消同步'
-                                  : '同步到手机端'}
-                            </span>
-                          </button>
-                        </span>
+                        <span>{edition.wordCount.toLocaleString()} 字</span>
                       </div>
 
                       <div className="text-[12px] text-muted-foreground font-mono tabular-nums">
-                        生成时间：{edition.createdAt}
+                        生成：{edition.createdAt}
                         {edition.publishedAt && (
                           <span className="ml-3 font-sans">
-                            最近同步：{edition.publishedAt}
+                            发布：{edition.publishedAt}
                           </span>
                         )}
                       </div>
@@ -424,7 +305,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => void handleDownloadProof(edition)}
+                      onClick={() => void handleDownloadPdf(edition)}
                       disabled={Boolean(downloadingId)}
                       data-testid={`edition-download-pdf-button-${edition.id}`}
                       className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
@@ -438,20 +319,36 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     </Button>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant={published ? 'secondary' : 'outline'}
                       size="sm"
-                      onClick={() => handleRequestPrint(edition)}
-                      disabled={printingId === edition.id}
-                      data-testid={`edition-print-button-${edition.id}`}
-                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
+                      onClick={() => void handleTogglePublish(edition)}
+                      disabled={isPublishing}
+                      aria-pressed={published}
+                      title={
+                        published
+                          ? '点击取消发布，小程序端将不再显示此版本'
+                          : '发布后，小程序端可在线预览此版本'
+                      }
+                      data-testid={`edition-publish-toggle-${edition.id}`}
+                      className={`yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap ${
+                        published
+                          ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300'
+                          : ''
+                      }`}
                     >
-                      <Printer size={13} />
+                      {isPublishing ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : published ? (
+                        <CheckCircle2 size={13} />
+                      ) : (
+                        <Globe size={13} />
+                      )}
                       <span>
-                        {printingId === edition.id
-                          ? '生成中…'
-                          : finalized
-                            ? '下载高清印刷 PDF'
-                            : '生成高清印刷 PDF'}
+                        {isPublishing
+                          ? '处理中…'
+                          : published
+                            ? '已发布'
+                            : '发布'}
                       </span>
                     </Button>
                     <Button
@@ -472,9 +369,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-border bg-card/60 py-14 px-6 text-center space-y-3">
-            <p className="text-[13px] text-muted-foreground">
-              当前谱书尚未生成谱书版本，点击上方「生成谱书版本」即可固化为可在线翻书预览与下载的 PDF 快照。
-            </p>
+            <p className="text-[13px] text-muted-foreground">暂无谱书版本</p>
             <Button
               type="button"
               size="sm"
@@ -483,9 +378,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               className="yp-touch-target gap-1.5"
             >
               <Sparkles size={14} />
-              <span>
-                {generating ? '正在生成…' : '立即生成第一份谱书版本'}
-              </span>
+              <span>{generating ? '生成中…' : '生成第一个版本'}</span>
             </Button>
           </div>
         )}
@@ -494,34 +387,13 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="删除谱书版本"
-        description={`确定要删除生成于 ${deleteTarget?.createdAt || ''} 的谱书版本快照吗？删除后不会影响当前目录编排与版式设置。`}
+        description={`确定删除生成于 ${deleteTarget?.createdAt || ''} 的谱书版本吗？`}
         confirmLabel={deleting ? '删除中…' : '确认删除'}
         pending={deleting}
         onCancel={() => {
           if (!deleting) setDeleteTarget(null);
         }}
         onConfirm={() => void handleConfirmDelete()}
-      />
-
-      <ConfirmDialog
-        open={Boolean(printTarget)}
-        title="生成高清印刷 PDF"
-        description={printDescription}
-        confirmLabel={
-          printingId
-            ? '生成中…'
-            : printError
-              ? '重试生成并下载'
-              : '确认并下载 PDF'
-        }
-        pending={Boolean(printingId)}
-        onCancel={() => {
-          if (!printingId) {
-            setPrintTarget(null);
-            setPrintError(null);
-          }
-        }}
-        onConfirm={() => void handleConfirmPrint()}
       />
     </div>
   );

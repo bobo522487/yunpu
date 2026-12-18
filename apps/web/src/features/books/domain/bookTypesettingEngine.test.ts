@@ -20,7 +20,9 @@ import {
 
 const BASE_LAYOUT: BookLayoutConfig = {
   paperSize: 'k16_185x260',
-  bindingStyle: 'modern',
+  bindingStyle: 'hardcover',
+  borderStyle: 'double',
+  fishtailStyle: 'black',
   lineageStyle: 'modern_double',
   fontFamily: 'song',
   density: 'standard',
@@ -88,20 +90,32 @@ describe('bookTypesettingEngine', () => {
       {
         pageNo: 1,
         type: 'toc',
+      sectionCode: 'toc',
+      headerTitle: '测试宗谱',
+      eyebrowTitle: '目录',
+      hallName: '颍川堂',
         title: '目录',
         tocEntries: [{ title: '源流考', sectionLabel: '卷首', pageNo: 2, level: 2 }],
       },
       {
         pageNo: 2,
         type: 'article',
+        sectionCode: 'body',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '正文',
+        hallName: '颍川堂',
         title: '源流考',
         contentHtml: longArticle,
       },
       {
         pageNo: 3,
-        type: 'index',
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '世系',
+        hallName: '颍川堂',
         title: '族丁检索表',
-        indexRows: [{ name: '陈文祥', generationLabel: '一世', fatherName: '', refLabel: 'P3', pageRef: 3 }],
+        indexRows: [{ name: '陈文祥', generation: 1, fatherName: '', pageRef: 3 }],
       },
     ];
     const w = 185 * 4;
@@ -115,7 +129,7 @@ describe('bookTypesettingEngine', () => {
       4,
     );
     expect(result.length).toBeGreaterThan(pages.length);
-    const indexPage = result.find((p) => p.type === 'index');
+    const indexPage = result.find((p) => p.type === 'lineage_index');
     expect(indexPage).toBeDefined();
     expect(indexPage!.indexRows![0].pageRef).toBe(result.length);
     expect(result[0].tocEntries![0].pageNo).toBe(2);

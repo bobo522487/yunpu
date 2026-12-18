@@ -20,6 +20,7 @@ const MODERN_LAYOUT: BookLayoutConfig = {
   pageNumberStyle: 'arabic',
   headerStyle: 'style_1',
   borderStyle: 'double',
+  fishtailStyle: 'black',
   showHeaderName: true,
   showHallName: true,
 };
@@ -27,6 +28,9 @@ const MODERN_LAYOUT: BookLayoutConfig = {
 const ARTICLE_PAGE: CompiledPage = {
   pageNo: 7,
   type: 'article',
+  sectionCode: 'body',
+  headerTitle: '陈氏宗谱',
+  hallName: '颍川堂',
   title: '源流考',
   eyebrowTitle: '卷首',
   banxinTitle: '源流考',

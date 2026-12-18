@@ -417,7 +417,7 @@ function buildCategorizedLifeFacts(
 
   // 1) 非敏感人物属性（严格排除 phone / wechat / email / address）
   for (const attr of person.attributes ?? []) {
-    const val = stripTrailingPunctuation(attr.value || '');
+    const val = stripTrailingPunctuation(attr.valuePlain || '');
     if (!val || seen.has(val)) continue;
     if (attr.kind === 'education_level') {
       seen.add(val);

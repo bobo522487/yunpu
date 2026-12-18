@@ -1,5 +1,6 @@
 import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import React from 'react';
+import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
 import { resolvePageChromeSpec } from '../domain/banxinChromeModel';
 
 import type { BanxinSide } from '../domain/bookFlipReaderModel';

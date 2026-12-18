@@ -322,3 +322,117 @@ export function computeVerticalDiaoxianLayout(
 
   return { generations, nodes, edges, nodeById };
 }
+
+export interface DiaoxianLineSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: 'parent_child' | 'top_continuation';
+}
+
+export interface DiaoxianNodeAnchor {
+  dotX: number;
+  y: number;
+  rightX?: number;
+}
+
+/**
+ * Pure 2D red orthogonal connector routing shared by both SVG (`CompiledPageRenderer`)
+ * and Canvas (`bookPdfGenerator`) adapters so parent-child forks and vertical
+ * top-continuation spines stay pixel-identical across preview and PDF Export.
+ */
+export function computeHorizontalDiaoxianConnectors(params: {
+  edges: HorizontalDiaoxianEdge[];
+  topContinuationNodes: HorizontalDiaoxianNode[];
+  getAnchor: (personId: string) => DiaoxianNodeAnchor | undefined;
+  getSpineXForColumn: (colIdx: number, fallbackParentRightX?: number) => number;
+  contTopY: number;
+  defaultRightOffset?: number;
+}): DiaoxianLineSegment[] {
+  const {
+    edges,
+    topContinuationNodes,
+    getAnchor,
+    getSpineXForColumn,
+    contTopY,
+    defaultRightOffset = 0,
+  } = params;
+  const segments: DiaoxianLineSegment[] = [];
+
+  for (const edge of edges) {
+    const parentPos = getAnchor(edge.parentId);
+    if (!parentPos) continue;
+    const childAnchors = edge.childIds
+      .map((id) => getAnchor(id))
+      .filter((a): a is DiaoxianNodeAnchor => Boolean(a));
+    if (childAnchors.length === 0) continue;
+
+    const firstChildX = childAnchors[0].dotX;
+    const parentRightX = parentPos.rightX ?? parentPos.dotX + defaultRightOffset;
+    const spineX = getSpineXForColumn(-1, Math.min(parentRightX, firstChildX));
+
+    const ys = [parentPos.y, ...childAnchors.map((c) => c.y)];
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+
+    segments.push({
+      x1: parentRightX,
+      y1: parentPos.y,
+      x2: spineX,
+      y2: parentPos.y,
+      kind: 'parent_child',
+    });
+    if (maxY > minY) {
+      segments.push({
+        x1: spineX,
+        y1: minY,
+        x2: spineX,
+        y2: maxY,
+        kind: 'parent_child',
+      });
+    }
+    for (const c of childAnchors) {
+      segments.push({
+        x1: spineX,
+        y1: c.y,
+        x2: c.dotX,
+        y2: c.y,
+        kind: 'parent_child',
+      });
+    }
+  }
+
+  if (topContinuationNodes.length > 0) {
+    const byCol = new Map<number, DiaoxianNodeAnchor[]>();
+    for (const tn of topContinuationNodes) {
+      const anchor = getAnchor(tn.person.id);
+      if (!anchor) continue;
+      const list = byCol.get(tn.colIdx) ?? [];
+      list.push(anchor);
+      byCol.set(tn.colIdx, list);
+    }
+    for (const [colIdx, anchors] of byCol.entries()) {
+      const spineX = getSpineXForColumn(colIdx);
+      const maxY = Math.max(...anchors.map((a) => a.y));
+      segments.push({
+        x1: spineX,
+        y1: contTopY,
+        x2: spineX,
+        y2: maxY,
+        kind: 'top_continuation',
+      });
+      for (const a of anchors) {
+        segments.push({
+          x1: spineX,
+          y1: a.y,
+          x2: a.dotX,
+          y2: a.y,
+          kind: 'top_continuation',
+        });
+      }
+    }
+  }
+
+  return segments;
+}

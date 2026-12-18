@@ -135,3 +135,40 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     expect(layout.nodeById.get('p5')?.centerRatio).toBeCloseTo(0.5, 4);
   });
 });
+
+import { computeHorizontalDiaoxianConnectors } from './diaoxianLayout';
+
+describe('computeHorizontalDiaoxianConnectors', () => {
+  it('emits orthogonal parent-child and top-continuation red line segments', () => {
+    const anchors = new Map([
+      ['p1', { dotX: 20, y: 40, rightX: 60 }],
+      ['c1', { dotX: 120, y: 40 }],
+      ['c2', { dotX: 120, y: 90 }],
+      ['t1', { dotX: 220, y: 70 }],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: [{ parentId: 'p1', childIds: ['c1', 'c2'] }],
+      topContinuationNodes: [
+        {
+          person: { id: 't1', name: '续支', generation: 3 },
+          colIdx: 2,
+          rowIdx: 1,
+          isRoot: false,
+        },
+      ],
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: (colIdx) => (colIdx === 2 ? 190 : 90),
+      contTopY: 10,
+    });
+    expect(segs.filter((s) => s.kind === 'parent_child')).toEqual([
+      { x1: 60, y1: 40, x2: 90, y2: 40, kind: 'parent_child' },
+      { x1: 90, y1: 40, x2: 90, y2: 90, kind: 'parent_child' },
+      { x1: 90, y1: 40, x2: 120, y2: 40, kind: 'parent_child' },
+      { x1: 90, y1: 90, x2: 120, y2: 90, kind: 'parent_child' },
+    ]);
+    expect(segs.filter((s) => s.kind === 'top_continuation')).toEqual([
+      { x1: 190, y1: 10, x2: 190, y2: 70, kind: 'top_continuation' },
+      { x1: 190, y1: 70, x2: 220, y2: 70, kind: 'top_continuation' },
+    ]);
+  });
+});

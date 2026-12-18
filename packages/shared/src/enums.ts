@@ -307,23 +307,23 @@ export const BOOK_BIOGRAPHY_FIELDS = [
 export type BookBiographyField = (typeof BOOK_BIOGRAPHY_FIELDS)[number];
 
 export const BOOK_BIOGRAPHY_ITEM_KEYS = [
+  "rank",
   "zi",
   "hao",
   "common_name",
   "other_names",
-  "rank",
   "birth_date",
   "birth_place",
-  "education",
-  "career",
-  "residence",
-  "other_facts",
   "death_date",
   "age",
   "posthumous",
   "burial_place",
   "spouses",
   "children",
+  "education",
+  "career",
+  "residence",
+  "other_facts",
 ] as const;
 export type BookBiographyItemKey = (typeof BOOK_BIOGRAPHY_ITEM_KEYS)[number];
 
@@ -334,14 +334,14 @@ export const BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS = [
   "other_names",
   "birth_date",
   "birth_place",
-  "education",
-  "career",
-  "residence",
-  "other_facts",
   "death_date",
   "age",
   "posthumous",
   "burial_place",
+  "education",
+  "career",
+  "residence",
+  "other_facts",
 ] as const;
 export type BookBiographySpouseItemKey =
   (typeof BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS)[number];

@@ -154,8 +154,8 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
         biographyPunctuation: 'punctuation_no_period',
       },
     });
-    expect(bio1).toContain('1900年生');
-    expect(bio1).toContain('卒1970年');
+    expect(bio1).toContain('清光绪二十六年（1900）庚子生');
+    expect(bio1).toContain('卒公元1970年（庚戌）');
     expect(bio1.endsWith('。')).toBe(false);
 
     const bioSpace = generatePersonBiography(p1, [p1], graphIndex, {
@@ -166,8 +166,8 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
         biographyPunctuation: 'space',
       },
     });
-    expect(bioSpace).toContain('生1900年');
-    expect(bioSpace).toContain('1970年殁');
+    expect(bioSpace).toContain('生清光绪二十六年（1900）庚子');
+    expect(bioSpace).toContain('公元1970年（庚戌）殁');
     expect(bioSpace).not.toContain('。');
   });
 });

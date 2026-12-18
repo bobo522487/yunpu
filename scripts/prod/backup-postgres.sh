@@ -6,7 +6,7 @@
 # Usage:
 #   scripts/prod/backup-postgres.sh [label]
 # Cron example (03:30 Asia/Shanghai daily):
-#   30 3 * * * /opt/yunpu/repo/scripts/prod/backup-postgres.sh daily >> /opt/yunpu/backups/backup.log 2>&1
+#   30 3 * * * /root/yunpu/scripts/prod/backup-postgres.sh daily >> /opt/yunpu/backups/backup.log 2>&1
 
 set -euo pipefail
 
@@ -73,13 +73,72 @@ echo "[backup] Dumping ${POSTGRES_DB} -> ${DUMP_FILE}"
 chmod 600 "${TMP_DUMP_FILE}"
 mv "${TMP_DUMP_FILE}" "${DUMP_FILE}"
 
+find_api_container() {
+  local cid
+  cid="$("${CONTAINER_CLI}" ps     --filter "label=com.docker.compose.service=api"     --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}"     --format '{{.ID}}' | head -n 1)"
+  if [[ -z "${cid}" ]]; then
+    cid="$("${CONTAINER_CLI}" ps       --filter "label=com.docker.compose.service=api"       --format '{{.ID}}' | head -n 1)"
+  fi
+  printf '%s' "${cid}"
+}
+
+upload_via_api_s3() {
+  local api_cid="$1"
+  local dest_uri="$2"
+  local file_path="$3"
+  local stripped="${dest_uri#oss://}"
+  local bucket="${stripped%%/*}"
+  local key="${stripped#*/}"
+  if [[ -z "${bucket}" || -z "${key}" || "${stripped}" == "${dest_uri}" ]]; then
+    echo "[backup] WARN: invalid OSS_BACKUP_URI (${dest_uri}); expected oss://<bucket>/<prefix>" >&2
+    return 1
+  fi
+  "${CONTAINER_CLI}" exec -i     -e "BACKUP_BUCKET=${bucket}"     -e "BACKUP_KEY=${key}"     "${api_cid}"     node -e '
+      const { createRequire } = require("node:module");
+      const req = createRequire("/app/apps/api/package.json");
+      const { S3Client, PutObjectCommand } = req("@aws-sdk/client-s3");
+      const chunks = [];
+      process.stdin.on("data", (c) => chunks.push(c));
+      process.stdin.on("end", async () => {
+        try {
+          const client = new S3Client({
+            endpoint: process.env.S3_ENDPOINT,
+            region: process.env.S3_REGION || "us-east-1",
+            forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+            credentials: {
+              accessKeyId: process.env.S3_ACCESS_KEY_ID || "",
+              secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || "",
+            },
+          });
+          await client.send(new PutObjectCommand({
+            Bucket: process.env.BACKUP_BUCKET,
+            Key: process.env.BACKUP_KEY,
+            Body: Buffer.concat(chunks),
+            ContentType: "application/octet-stream",
+          }));
+        } catch (err) {
+          console.error(err?.message || err);
+          process.exit(1);
+        }
+      });
+    ' < "${file_path}"
+}
+
 if [[ -n "${OSS_BACKUP_URI:-}" ]]; then
+  DEST="${OSS_BACKUP_URI%/}/$(basename "${DUMP_FILE}")"
   if command -v ossutil >/dev/null 2>&1; then
-    DEST="${OSS_BACKUP_URI%/}/$(basename "${DUMP_FILE}")"
-    echo "[backup] Uploading to ${DEST}"
+    echo "[backup] Uploading to ${DEST} (via ossutil)"
     ossutil cp "${DUMP_FILE}" "${DEST}"
   else
-    echo "[backup] WARN: OSS_BACKUP_URI is set but ossutil is not installed; keeping local dump only" >&2
+    API_CONTAINER="$(find_api_container)"
+    if [[ -n "${API_CONTAINER}" ]]; then
+      echo "[backup] Uploading to ${DEST} (via api S3 client)"
+      if ! upload_via_api_s3 "${API_CONTAINER}" "${DEST}" "${DUMP_FILE}"; then
+        echo "[backup] WARN: OSS upload via api S3 client failed; keeping local dump only" >&2
+      fi
+    else
+      echo "[backup] WARN: OSS_BACKUP_URI is set but neither ossutil nor a running api container is available; keeping local dump only" >&2
+    fi
   fi
 fi
 

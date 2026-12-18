@@ -91,9 +91,12 @@ async function runOnce<T>(
   const client = await business.pool.connect();
   let destroy = false;
   try {
-    // No parameters -> pg uses the simple query protocol: BEGIN and SET LOCAL
-    // ROLE travel in one round trip. Both statements are transaction-scoped.
-    await client.query("BEGIN; SET LOCAL ROLE genealogy_app");
+    // No parameters -> pg uses the simple query protocol: BEGIN [READ ONLY] and
+    // SET LOCAL ROLE travel in one round trip. Both statements are transaction-scoped.
+    const startSql = options.readOnly
+      ? "BEGIN READ ONLY; SET LOCAL ROLE genealogy_app"
+      : "BEGIN; SET LOCAL ROLE genealogy_app";
+    await client.query(startSql);
 
     // Setting the user GUC and asserting the effective role share one round trip.
     // app.current_org_id was never read by any RLS policy and is intentionally gone.
@@ -150,4 +153,18 @@ export async function withTenantTransaction<T>(
     }
   }
   throw lastError;
+}
+
+/**
+ * 匿名入口调用 SECURITY DEFINER 函数（如公开邀请预览、采丁匿名填报）的唯一事务入口：
+ * 仍强制切换 SET LOCAL ROLE genealogy_app、写入空 app.user_id 并执行角色断言与连接卫生校验。
+ */
+export async function withAnonymousDefinerTx<T>(
+  options: { readOnly?: boolean },
+  fn: (db: TxDatabase) => Promise<T>,
+): Promise<T> {
+  return withTenantTransaction(
+    { userId: "", readOnly: options.readOnly ?? false },
+    fn,
+  );
 }

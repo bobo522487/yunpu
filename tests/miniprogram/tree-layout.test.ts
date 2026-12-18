@@ -463,10 +463,34 @@ describe("miniprogram tree-layout", () => {
 
   it("aligns multiple spouses flush-left with husband and routes a shared left marriage bus in horizontal layout", () => {
     const multiPersons = [
-      { id: "h1", displayName: "陈父", sex: "male", isLiving: false, birthYear: 1920 },
-      { id: "w1", displayName: "李氏", sex: "female", isLiving: false, birthYear: 1922 },
-      { id: "w2", displayName: "王氏", sex: "female", isLiving: false, birthYear: 1928 },
-      { id: "c1", displayName: "陈子", sex: "male", isLiving: true, birthYear: 1950 },
+      {
+        id: "h1",
+        displayName: "陈父",
+        sex: "male",
+        isLiving: false,
+        birthYear: 1920,
+      },
+      {
+        id: "w1",
+        displayName: "李氏",
+        sex: "female",
+        isLiving: false,
+        birthYear: 1922,
+      },
+      {
+        id: "w2",
+        displayName: "王氏",
+        sex: "female",
+        isLiving: false,
+        birthYear: 1928,
+      },
+      {
+        id: "c1",
+        displayName: "陈子",
+        sex: "male",
+        isLiving: true,
+        birthYear: 1950,
+      },
     ];
     const multiRelations = [
       { fromPersonId: "h1", toPersonId: "w1", kind: "spouse" },

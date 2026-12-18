@@ -128,50 +128,52 @@ export type CorePersonAttributeKind =
   | "address"
   | "custom";
 
-export const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>> = {
-  birth: "出生",
-  death: "去世",
-  burial: "埋葬",
-  cremation: "火葬",
-  adoption: "收养",
-  education: "求学",
-  graduation: "毕业",
-  degree: "学位",
-  career: "职业",
-  military_service: "兵役",
-  retirement: "退休",
-  residence: "迁居",
-  emigration: "迁出",
-  immigration: "迁入",
-  engagement: "订婚",
-  marriage: "结婚",
-  divorce: "离婚",
-  annulment: "无效",
-  other: "其他",
-};
+export const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>> =
+  {
+    birth: "出生",
+    death: "去世",
+    burial: "埋葬",
+    cremation: "火葬",
+    adoption: "收养",
+    education: "求学",
+    graduation: "毕业",
+    degree: "学位",
+    career: "职业",
+    military_service: "兵役",
+    retirement: "退休",
+    residence: "迁居",
+    emigration: "迁出",
+    immigration: "迁入",
+    engagement: "订婚",
+    marriage: "结婚",
+    divorce: "离婚",
+    annulment: "无效",
+    other: "其他",
+  };
 
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
-export const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>> = {
-  birth: 0,
-  adoption: 5,
-  education: 10,
-  graduation: 15,
-  degree: 17,
-  career: 20,
-  military_service: 23,
-  engagement: 26,
-  marriage: 30,
-  divorce: 35,
-  annulment: 38,
-  residence: 40,
-  emigration: 42,
-  immigration: 44,
-  retirement: 48,
-  other: 50,
-  death: 80,
-  burial: 90,
-  cremation: 95,
-};
+export const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>> =
+  {
+    birth: 0,
+    adoption: 5,
+    education: 10,
+    graduation: 15,
+    degree: 17,
+    career: 20,
+    military_service: 23,
+    engagement: 26,
+    marriage: 30,
+    divorce: 35,
+    annulment: 38,
+    residence: 40,
+    emigration: 42,
+    immigration: 44,
+    retirement: 48,
+    other: 50,
+    death: 80,
+    burial: 90,
+    cremation: 95,
+  };
 
 export const PERSONAL_TIMELINE_TYPES: ReadonlySet<string> = new Set([
   "adoption",
@@ -197,7 +199,9 @@ export const COUPLE_TIMELINE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** 属性类型 2 字标签（7 种，ADR-0086）。 */
-export const ATTRIBUTE_KIND_LABELS: Readonly<Record<CorePersonAttributeKind, string>> = {
+export const ATTRIBUTE_KIND_LABELS: Readonly<
+  Record<CorePersonAttributeKind, string>
+> = {
   education_level: "学历",
   occupation: "职业",
   phone: "手机",
@@ -276,7 +280,9 @@ export function resolveEventTitle(
     const custom = typeof subType === "string" ? subType.trim() : "";
     if (custom) return custom;
   }
-  return (EVENT_TYPE_LABELS as Readonly<Record<string, string>>)[type] || "其他";
+  return (
+    (EVENT_TYPE_LABELS as Readonly<Record<string, string>>)[type] || "其他"
+  );
 }
 
 /** 属性展示标签：非空自定义 label 优先，否则回退标准 2 字标签。 */
@@ -286,7 +292,11 @@ export function resolveAttributeLabel(
 ): string {
   const trimmed = typeof label === "string" ? label.trim() : "";
   if (trimmed) return trimmed;
-  return (kind && (ATTRIBUTE_KIND_LABELS as Readonly<Record<string, string>>)[kind]) || "其他";
+  return (
+    (kind &&
+      (ATTRIBUTE_KIND_LABELS as Readonly<Record<string, string>>)[kind]) ||
+    "其他"
+  );
 }
 
 function formatSingleDatePoint(
@@ -441,7 +451,10 @@ export function getDetailDateSortKey(
 
 /** 家庭行紧凑生卒文案：`1950–2020` / `1985–存` / `1985–歿` / `–2010` / 空串。 */
 export function formatCompactFamilyLifespan(
-  person: Pick<CorePerson, "birthYear" | "deathYear" | "isLiving"> | null | undefined,
+  person:
+    | Pick<CorePerson, "birthYear" | "deathYear" | "isLiving">
+    | null
+    | undefined,
 ): string {
   if (!person) return "";
   const birth =
@@ -489,7 +502,18 @@ export function resolveSiblingLabel(
   return "同胞";
 }
 
-const CN_RANK_DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const CN_RANK_DIGITS = [
+  "",
+  "一",
+  "二",
+  "三",
+  "四",
+  "五",
+  "六",
+  "七",
+  "八",
+  "九",
+];
 
 function formatGenderedSiblingRank(order: number, suffix: "子" | "女"): string {
   if (order <= 1) return `长${suffix}`;
@@ -553,7 +577,11 @@ export function resolveSpouseRowInfo(
   personEvents?: readonly CorePersonEvent[] | null,
   formatDate: DetailDateFormatter = formatDetailDateYear,
 ): SpouseRowInfo {
-  if (!relationId || !Array.isArray(personEvents) || personEvents.length === 0) {
+  if (
+    !relationId ||
+    !Array.isArray(personEvents) ||
+    personEvents.length === 0
+  ) {
     return { marriageDate: "", relationLabel: "结婚" };
   }
   const relEvents = personEvents
@@ -712,8 +740,10 @@ export function buildPersonFamilyGroups(
   const sortedParentEdges = [...(topology.parentsByChild.get(personId) || [])]
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
     .sort((a, b) => {
-      const aScore = (a.isPrimary ? 0 : 2) + (a.kind === "biological_parent" ? 0 : 1);
-      const bScore = (b.isPrimary ? 0 : 2) + (b.kind === "biological_parent" ? 0 : 1);
+      const aScore =
+        (a.isPrimary ? 0 : 2) + (a.kind === "biological_parent" ? 0 : 1);
+      const bScore =
+        (b.isPrimary ? 0 : 2) + (b.kind === "biological_parent" ? 0 : 1);
       return aScore - bScore;
     });
   for (const edge of sortedParentEdges) {
@@ -730,7 +760,12 @@ export function buildPersonFamilyGroups(
         : "biological_parent";
       parentEntries.push({
         id: edge.parentId,
-        label: findParentChildRoleLabel(edge.parentId, personId, edge, relations),
+        label: findParentChildRoleLabel(
+          edge.parentId,
+          personId,
+          edge,
+          relations,
+        ),
         relationId: edge.relationId,
         kind,
       });
@@ -802,7 +837,8 @@ export function buildPersonFamilyGroups(
       childEntries.push({
         id: edge.childId,
         relationId: edge.relationId,
-        sortOrder: typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
+        sortOrder:
+          typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
       });
     }
   }
@@ -876,8 +912,12 @@ export function buildPersonFamilyGroups(
       compareChildRankOrder(
         a,
         b,
-        a.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(a.id),
-        b.id === personId ? (focusSortOrder ?? undefined) : siblingSortMap.get(b.id),
+        a.id === personId
+          ? (focusSortOrder ?? undefined)
+          : siblingSortMap.get(a.id),
+        b.id === personId
+          ? (focusSortOrder ?? undefined)
+          : siblingSortMap.get(b.id),
       ),
     );
   const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
@@ -1060,7 +1100,8 @@ export function buildPersonTimelineFacts(
       detailText: String(ev.description || "").trim(),
       ageLabel: formatTimelineAgeLabel(birthYear, evYear),
       subLabel,
-      typeRank: (PERSONAL_TYPE_RANK as Readonly<Record<string, number>>)[ev.type] ?? 50,
+      typeRank:
+        (PERSONAL_TYPE_RANK as Readonly<Record<string, number>>)[ev.type] ?? 50,
       order: Number(ev.sortOrder) || 0,
       sortDateKey: getDetailDateSortKey(ev.structuredDate),
     });

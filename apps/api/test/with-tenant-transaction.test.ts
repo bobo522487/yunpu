@@ -6,10 +6,12 @@ import {
   isConnectionLevelError,
   isNonRetryableConflictError,
   isRetryableTenantError,
+  withAnonymousDefinerTx,
   withTenantTransaction,
 } from "../src/db/with-tenant-transaction";
 
 const START_SQL = "BEGIN; SET LOCAL ROLE genealogy_app";
+const START_READ_ONLY_SQL = "BEGIN READ ONLY; SET LOCAL ROLE genealogy_app";
 const CONTEXT_SQL =
   "SELECT set_config('app.user_id', $1, true), current_user AS role";
 
@@ -275,5 +277,46 @@ describe("withTenantTransaction session setup and pool hygiene", () => {
     expect(res).toBe("read-ok");
     expect(readCalls).toBe(2);
     expect(brokenRead.release).toHaveBeenCalledWith(true);
+  });
+
+  test("emits BEGIN READ ONLY for readOnly transactions and defaults to BEGIN for write transactions", async () => {
+    const readClient = mockClient();
+    const writeClient = mockClient();
+    vi.spyOn(businessPool, "connect")
+      .mockResolvedValueOnce(readClient as never)
+      .mockResolvedValueOnce(writeClient as never);
+
+    await withTenantTransaction({ userId: "u", readOnly: true }, async () => "ro");
+    await withTenantTransaction({ userId: "u" }, async () => "rw");
+
+    expect(readClient.query.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      START_READ_ONLY_SQL,
+      CONTEXT_SQL,
+      "COMMIT",
+    ]);
+    expect(writeClient.query.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      START_SQL,
+      CONTEXT_SQL,
+      "COMMIT",
+    ]);
+  });
+
+  test("withAnonymousDefinerTx sets empty app.user_id, enforces genealogy_app role, and supports readOnly", async () => {
+    const client = mockClient();
+    vi.spyOn(businessPool, "connect").mockResolvedValue(client as never);
+
+    const value = await withAnonymousDefinerTx(
+      { readOnly: true },
+      async () => "anon-ok",
+    );
+
+    expect(value).toBe("anon-ok");
+    expect(client.query.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      START_READ_ONLY_SQL,
+      CONTEXT_SQL,
+      "COMMIT",
+    ]);
+    expect(client.query.mock.calls[1][1]).toEqual([""]);
+    expect(client.release).toHaveBeenCalledWith(false);
   });
 });

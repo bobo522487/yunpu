@@ -15,7 +15,8 @@ import type {
 import { JoinRequestApplicantProfileSchema } from "@yunpu/shared";
 import { and, eq, sql } from "drizzle-orm";
 import {
-  businessPool,
+  type TxDatabase,
+  withAnonymousDefinerTx,
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
@@ -203,29 +204,17 @@ export async function previewInvite(
   userId: string | null,
   token: string,
 ): Promise<InvitePreviewPayload> {
-  if (userId) {
-    return withTenantTransaction({ userId, readOnly: true }, async (db) => {
-      const res = await db.execute<PreviewRow>(
-        sql`SELECT * FROM app.preview_invite(${token}::text)`,
-      );
-      const row = (res as unknown as { rows?: PreviewRow[] }).rows?.[0];
-      if (!row) throw new AppError("NOT_FOUND", "邀请链接无效或不存在");
-      return mapPreviewRow(row);
-    });
-  }
-
-  const client = await businessPool.connect();
-  try {
-    const res = await client.query<PreviewRow>(
-      "SELECT * FROM app.preview_invite($1::text)",
-      [token],
+  const run = async (db: TxDatabase): Promise<InvitePreviewPayload> => {
+    const res = await db.execute<PreviewRow>(
+      sql`SELECT * FROM app.preview_invite(${token}::text)`,
     );
-    const row = res.rows[0];
+    const row = (res as unknown as { rows?: PreviewRow[] }).rows?.[0];
     if (!row) throw new AppError("NOT_FOUND", "邀请链接无效或不存在");
     return mapPreviewRow(row);
-  } finally {
-    client.release();
-  }
+  };
+  return userId
+    ? withTenantTransaction({ userId, readOnly: true }, run)
+    : withAnonymousDefinerTx({ readOnly: true }, run);
 }
 
 async function loadAuthUserContactFallback(userId: string): Promise<{

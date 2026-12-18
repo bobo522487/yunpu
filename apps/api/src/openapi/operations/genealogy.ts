@@ -239,7 +239,9 @@ export const GENEALOGY_OPERATIONS = [
     params: PersonIdParamsSchema,
     body: ReorderPersonChildrenSchema,
     successStatus: 200,
-    success: okDataSchema(z.object({ updatedCount: z.number().int().nonnegative() })),
+    success: okDataSchema(
+      z.object({ updatedCount: z.number().int().nonnegative() }),
+    ),
     errors: ErrorResponseSchema,
   },
   {

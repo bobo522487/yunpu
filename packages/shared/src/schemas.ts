@@ -6,18 +6,18 @@ import {
   ARTICLE_PRIVACIES,
   ARTICLE_STATUSES,
   BOOK_BINDING_STYLES,
-  BOOK_BORDER_STYLES,
-  BOOK_DENSITIES,
-  BOOK_EDITION_PRINT_STATUSES,
-  BOOK_FISHTAIL_STYLES,
-  BOOK_FONT_FAMILIES,
-  BOOK_LINEAGE_STYLES,
   BOOK_BIOGRAPHY_FIELDS,
   BOOK_BIOGRAPHY_ITEM_KEYS,
   BOOK_BIRTH_DATE_FORMATS,
+  BOOK_BORDER_STYLES,
   BOOK_DEATH_DATE_FORMATS,
+  BOOK_DENSITIES,
+  BOOK_EDITION_PRINT_STATUSES,
   BOOK_EMPTY_BIO_POLICIES,
+  BOOK_FISHTAIL_STYLES,
+  BOOK_FONT_FAMILIES,
   BOOK_HEADER_STYLES,
+  BOOK_LINEAGE_STYLES,
   BOOK_OPEN_DIRECTIONS,
   BOOK_PAGE_NUMBER_STYLES,
   BOOK_PAPER_SIZES,
@@ -1523,7 +1523,9 @@ export const BookBiographyItemConfigSchema = z.object({
   enabled: z.boolean(),
   prefix: z.string().max(6).optional(),
 });
-export type BookBiographyItemConfig = z.infer<typeof BookBiographyItemConfigSchema>;
+export type BookBiographyItemConfig = z.infer<
+  typeof BookBiographyItemConfigSchema
+>;
 
 export const BookBiographyTemplateSchema = z.object({
   splitByGender: z.boolean().optional(),
@@ -1562,7 +1564,9 @@ export const BookLayoutConfigSchema = z.object({
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
   showIndexTable: z.boolean().optional(),
   indexTableStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
-  indexTableColumns: z.union([z.literal(3), z.literal(4), z.literal(6)]).optional(),
+  indexTableColumns: z
+    .union([z.literal(3), z.literal(4), z.literal(6)])
+    .optional(),
   lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showBiography: z.boolean().optional(),

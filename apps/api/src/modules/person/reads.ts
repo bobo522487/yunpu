@@ -134,13 +134,10 @@ export async function queryLineageGraphData(
     )
     .orderBy(asc(person.createdAt), asc(person.id));
 
-  // Omit full person_event rows from /graph by default, but always hydrate birth/death
-  // vital events so initial canvas cards render exact birthInfo/deathInfo lifespans
-  // (regnal dates, lunisolar year boundaries, manualAge) before clicking a person.
   const persons = await hydratePersonsDetails(
     tx,
     personRows.map(mapPersonRow),
-    { includeNames: true, includeEvents, includeVitalEvents: true },
+    { includeNames: true, includeEvents },
   );
   if (persons.length === 0) {
     return { persons: [], relations: [], projections: [], coupleEvents: [] };

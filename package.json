@@ -29,7 +29,7 @@
     "gc:media": "node --import ./scripts/ts-ext-register.mjs scripts/gc-media.ts",
     "seed:demo": "node --import ./scripts/ts-ext-register.mjs scripts/seed-demo.ts",
     "sms:check": "node --import ./scripts/ts-ext-register.mjs scripts/sms-check.ts",
-    "test:all": "vitest run --config vitest.config.ts tests/env && vitest run --config vitest.config.ts --fileParallelism=false tests/auth tests/console tests/genealogy tests/miniprogram tests/security tests/runtime apps/api/test",
+    "test:all": "vitest run --config vitest.config.ts tests/env && vitest run --config vitest.config.ts --fileParallelism=false tests/auth tests/api tests/console tests/genealogy tests/miniprogram tests/security tests/runtime apps/api/test apps/api/src && pnpm --filter @yunpu/genealogy-core test && pnpm --filter @yunpu/genealogy-core typecheck",
     "start:api": "node --import ./scripts/ts-ext-register.mjs apps/api/src/index.ts",
     "dev:api": "node --import ./scripts/ts-ext-register.mjs apps/api/src/index.ts",
     "dev:web": "VITE_API_PROXY_TARGET=${VITE_API_PROXY_TARGET:-http://127.0.0.1:3001} pnpm --filter @yunpu/web run dev",

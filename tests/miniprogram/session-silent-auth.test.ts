@@ -119,7 +119,9 @@ describe("miniprogram session silent exchange degradation (ADR-0096 / A2)", () =
 
   it("treats bound:false as an expected guest state without an error diagnostic", async () => {
     installWx({
-      storage: new Map([["yunpu_mp_last_auth_error_v1", '{"code":"OLD"}' as unknown]]),
+      storage: new Map([
+        ["yunpu_mp_last_auth_error_v1", '{"code":"OLD"}' as unknown],
+      ]),
       onRequest: (options) =>
         respond(options, 200, {
           ok: true,

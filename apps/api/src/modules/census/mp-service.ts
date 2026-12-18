@@ -30,7 +30,7 @@ import {
 import { desc, eq, sql } from "drizzle-orm";
 import {
   type TxDatabase,
-  withTenantTransaction,
+  withAnonymousDefinerTx,
 } from "../../db/with-tenant-transaction";
 import { AppError } from "../../lib/errors";
 import { uuidv7 } from "../../lib/ids";
@@ -369,9 +369,8 @@ export async function verifyH5CensusRecoverCode(
 export async function inspectMpCensusTask(
   input: MpCensusInspectInput,
 ): Promise<MpCensusTaskPublicSummary> {
-  const task = await withTenantTransaction(
-    { userId: "", readOnly: true },
-    (db) => resolveTaskByCode(db, input.code),
+  const task = await withAnonymousDefinerTx({ readOnly: true }, (db) =>
+    resolveTaskByCode(db, input.code),
   );
 
   if (!task) {
@@ -428,7 +427,7 @@ export async function submitMpCensusHousehold(
   const claims = requireValidMpToken(input.mpToken);
   const piiKeys = derivePiiKeys();
 
-  const receipt = await withTenantTransaction({ userId: "" }, async (db) => {
+  const receipt = await withAnonymousDefinerTx({}, async (db) => {
     const task = await resolveTaskByCode(db, input.code);
     if (!task) {
       throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
@@ -530,15 +529,12 @@ export async function listMyMpCensusSubmissions(
   const claims = requireValidMpToken(input.mpToken);
   const piiKeys = derivePiiKeys();
 
-  const rows = await withTenantTransaction(
-    { userId: "", readOnly: true },
-    async (db) => {
-      const res = await db.execute<MySubmissionListRow>(
-        sql`SELECT * FROM app.list_my_census_submissions(${claims.openid}::text, ${input.code?.trim() || null}::text)`,
-      );
-      return res.rows;
-    },
-  );
+  const rows = await withAnonymousDefinerTx({ readOnly: true }, async (db) => {
+    const res = await db.execute<MySubmissionListRow>(
+      sql`SELECT * FROM app.list_my_census_submissions(${claims.openid}::text, ${input.code?.trim() || null}::text)`,
+    );
+    return res.rows;
+  });
 
   const nowMs = Date.now();
   return rows.map((row) => {
@@ -598,7 +594,7 @@ export async function updateMyMpCensusSubmission(
   const claims = requireValidMpToken(input.mpToken);
   const piiKeys = derivePiiKeys();
 
-  const receipt = await withTenantTransaction({ userId: "" }, async (db) => {
+  const receipt = await withAnonymousDefinerTx({}, async (db) => {
     const lookupRes = await db.execute<MySubmissionLookupRow>(
       sql`SELECT * FROM app.get_my_census_submission(${input.submissionId}::uuid, ${claims.openid}::text)`,
     );
@@ -713,7 +709,7 @@ export async function withdrawMyMpCensusSubmission(
 ): Promise<MpCensusMyWithdrawResult> {
   const claims = requireValidMpToken(input.mpToken);
 
-  const result = await withTenantTransaction({ userId: "" }, async (db) => {
+  const result = await withAnonymousDefinerTx({}, async (db) => {
     const lookupRes = await db.execute<MySubmissionLookupRow>(
       sql`SELECT * FROM app.get_my_census_submission(${input.submissionId}::uuid, ${claims.openid}::text)`,
     );
@@ -833,9 +829,8 @@ export async function uploadMpCensusAvatar(
     dataBase64: input.dataBase64,
   });
 
-  const task = await withTenantTransaction(
-    { userId: "", readOnly: true },
-    (db) => resolveTaskByCode(db, input.code),
+  const task = await withAnonymousDefinerTx({ readOnly: true }, (db) =>
+    resolveTaskByCode(db, input.code),
   );
   if (!task) {
     throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
@@ -877,7 +872,7 @@ export async function uploadMpCensusAvatar(
     mimeType: decoded.mimeType,
     storage,
     persistRecord: () =>
-      withTenantTransaction({ userId: "" }, async (db) => {
+      withAnonymousDefinerTx({}, async (db) => {
         const res = await db.execute<StagedCensusAvatarRecord>(
           sql`SELECT * FROM app.upsert_census_staging_media_asset(
             ${task.project_id}::uuid,
@@ -912,36 +907,29 @@ export async function previewMpCensusAvatar(
 ): Promise<MpCensusAvatarPreviewResult> {
   requireValidMpToken(input.mpToken);
 
-  const asset = await withTenantTransaction(
-    { userId: "", readOnly: true },
-    async (db) => {
-      const task = await resolveTaskByCode(db, input.code);
-      if (!task) {
-        throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
+  const asset = await withAnonymousDefinerTx({ readOnly: true }, async (db) => {
+    const task = await resolveTaskByCode(db, input.code);
+    if (!task) {
+      throw new AppError("NOT_FOUND", "采丁任务不存在或已失效", 404);
+    }
+    if (task.passcode_hash && input.passcode !== undefined) {
+      if (!verifyCensusPasscode(input.passcode, task.passcode_hash)) {
+        throw new AppError("FORBIDDEN", "填报口令不正确，请向修谱人核实", 403);
       }
-      if (task.passcode_hash && input.passcode !== undefined) {
-        if (!verifyCensusPasscode(input.passcode, task.passcode_hash)) {
-          throw new AppError(
-            "FORBIDDEN",
-            "填报口令不正确，请向修谱人核实",
-            403,
-          );
-        }
-      }
-      const res = await db.execute<{
-        id: string;
-        object_key: string;
-        mime_type: string;
-        size_bytes: string | number;
-      }>(
-        sql`SELECT * FROM app.get_census_staging_media_asset(
+    }
+    const res = await db.execute<{
+      id: string;
+      object_key: string;
+      mime_type: string;
+      size_bytes: string | number;
+    }>(
+      sql`SELECT * FROM app.get_census_staging_media_asset(
           ${task.project_id}::uuid,
           ${input.assetId}::uuid
         )`,
-      );
-      return res.rows[0] ?? null;
-    },
-  );
+    );
+    return res.rows[0] ?? null;
+  });
 
   if (!asset) {
     throw new AppError("NOT_FOUND", "暂存头像不存在或已回收", 404);

@@ -167,14 +167,16 @@ function resolveEventTitle(type, subType) {
         if (custom)
             return custom;
     }
-    return exports.EVENT_TYPE_LABELS[type] || "其他";
+    return (exports.EVENT_TYPE_LABELS[type] || "其他");
 }
 /** 属性展示标签：非空自定义 label 优先，否则回退标准 2 字标签。 */
 function resolveAttributeLabel(kind, label) {
     const trimmed = typeof label === "string" ? label.trim() : "";
     if (trimmed)
         return trimmed;
-    return (kind && exports.ATTRIBUTE_KIND_LABELS[kind]) || "其他";
+    return ((kind &&
+        exports.ATTRIBUTE_KIND_LABELS[kind]) ||
+        "其他");
 }
 function formatSingleDatePoint(point) {
     if (!point || !point.parts)
@@ -363,7 +365,18 @@ function resolveSiblingLabel(sibling, focus, siblingSortOrder, focusSortOrder) {
     }
     return "同胞";
 }
-const CN_RANK_DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const CN_RANK_DIGITS = [
+    "",
+    "一",
+    "二",
+    "三",
+    "四",
+    "五",
+    "六",
+    "七",
+    "八",
+    "九",
+];
 function formatGenderedSiblingRank(order, suffix) {
     if (order <= 1)
         return `长${suffix}`;
@@ -417,7 +430,9 @@ function resolveSiblingRankMap(orderedAllChildren) {
  * - 其余（在婚 / 复婚 / 无婚离事件）：返回 `结婚`，日期为最近一次结婚年份（无则为空）。
  */
 function resolveSpouseRowInfo(relationId, personEvents, formatDate = formatDetailDateYear) {
-    if (!relationId || !Array.isArray(personEvents) || personEvents.length === 0) {
+    if (!relationId ||
+        !Array.isArray(personEvents) ||
+        personEvents.length === 0) {
         return { marriageDate: "", relationLabel: "结婚" };
     }
     const relEvents = personEvents
@@ -644,7 +659,11 @@ function buildPersonFamilyGroups(personId, topology, clanSurname = "", personEve
     const orderedSiblingGroup = [...allSiblingGroupIds]
         .map((id) => topology.personById.get(id))
         .filter((p) => Boolean(p))
-        .sort((a, b) => compareChildRankOrder(a, b, a.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(a.id), b.id === personId ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined) : siblingSortMap.get(b.id)));
+        .sort((a, b) => compareChildRankOrder(a, b, a.id === personId
+        ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined)
+        : siblingSortMap.get(a.id), b.id === personId
+        ? (focusSortOrder !== null && focusSortOrder !== void 0 ? focusSortOrder : undefined)
+        : siblingSortMap.get(b.id)));
     const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
     const siblings = orderedSiblingGroup
         .filter((p) => p.id !== personId)

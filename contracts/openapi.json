@@ -4719,6 +4719,29 @@
         "properties": {"ticket":{"type":"string","minLength":8,"maxLength":128}},
         "required": ["ticket"]
       },
+      "BookBiographyItemConfigSchema": {
+        "type": "object",
+        "properties": {
+          "key": {"type":"string","enum":["zi","hao","other_names","rank","birth_date","birth_place","education","career","residence","other_facts","death_date","age","posthumous","burial_place","spouses","children"]},
+          "enabled": {"type":"boolean"},
+          "prefix": {"type":"string","maxLength":6}
+        },
+        "required": ["key","enabled"]
+      },
+      "BookBiographyTemplateSchema": {
+        "type": "object",
+        "properties": {
+          "splitByGender": {"type":"boolean"},
+          "overrideManualBiography": {"type":"boolean"},
+          "customized": {"type":"boolean"},
+          "member": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}},
+          "spouse": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}},
+          "maleMember": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}},
+          "femaleMember": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}},
+          "maleSpouse": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}},
+          "femaleSpouse": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}}
+        }
+      },
       "BookEditionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -4771,7 +4794,27 @@
           "showCoverVolume": {"type":"boolean"},
           "showCoverEditor": {"type":"boolean"},
           "showCoverCompilationDate": {"type":"boolean"},
-          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"}
+          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
+          "openDirection": {"type":"string","enum":["right","left"]},
+          "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "headerStyle": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "showIndexTable": {"type":"boolean"},
+          "indexTableStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "indexTableColumns": {"anyOf":[{"type":"number","const":3},{"type":"number","const":4},{"type":"number","const":6}]},
+          "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
+          "showBiography": {"type":"boolean"},
+          "biographyFields": {
+            "type": "array",
+            "items": {"type":"string","enum":["aliases","rank","birth_date","birth_place","spouses","children","life_facts","death_date","age","burial_place"]}
+          },
+          "biographyPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]},
+          "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]},
+          "photoDisplayMode": {"type":"string","enum":["none","inline_euler","standalone"]},
+          "emptyBiographyPolicy": {"type":"string","enum":["all","male_only","female_only","none","self_none"]},
+          "birthDateFormat": {"type":"string","enum":["born_in","date_born","born_date"]},
+          "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
+          "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"}
         },
         "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
       },
@@ -4846,7 +4889,8 @@
           "preface": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "body": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
           "lineage": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
-          "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"}
+          "appendix": {"$ref":"#/components/schemas/CatalogSectionStateSchema"},
+          "volumes": {"maxItems":60,"type":"array","items":{"$ref":"#/components/schemas/CatalogVolumeSchema"}}
         },
         "required": ["preface","body","lineage","appendix"]
       },
@@ -4987,6 +5031,16 @@
           "pageBreakBefore": {"type":"boolean"}
         },
         "required": ["id","nodeType","kind","displayTitle"]
+      },
+      "CatalogVolumeSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":80},
+          "title": {"type":"string","minLength":1,"maxLength":80},
+          "collapsed": {"type":"boolean"},
+          "items": {"type":"array","items":{"$ref":"#/components/schemas/CatalogNodeSchema"}}
+        },
+        "required": ["id","title","collapsed","items"]
       },
       "CensusAnchorRelationSchema": {"type":"string","enum":["child","grandchild","sibling","parent","self","other"]},
       "CensusDuplicateCandidateSchema": {

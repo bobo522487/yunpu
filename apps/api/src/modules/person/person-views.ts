@@ -177,69 +177,64 @@ export async function hydratePersonsDetails(
   options: {
     includeNames?: boolean;
     includeEvents?: boolean;
-    /** When true (and includeEvents is false), still loads birth/death rows to project birthInfo/deathInfo for accurate card lifespans. */
-    includeVitalEvents?: boolean;
   } = {},
 ): Promise<PersonView[]> {
   if (persons.length === 0) return [];
   const includeNames = options.includeNames ?? true;
   const includeEvents = options.includeEvents ?? true;
-  const includeVitalEvents = options.includeVitalEvents ?? includeEvents;
-  if (!includeNames && !includeEvents && !includeVitalEvents) return persons;
+  if (!includeNames && !includeEvents) return persons;
 
   const { db, projectId } = tx;
   const personIds = persons.map((item) => item.id);
-  const [nameRows, personalEventRows, coupleRelations] = await Promise.all([
-    includeNames
-      ? db
-          .select(personNameColumns)
-          .from(personName)
-          .where(
-            and(
-              eq(personName.projectId, projectId),
-              inArray(personName.personId, personIds),
+
+  // Run sequentially on the transaction's single pg.Client connection rather
+  // than Promise.all: PG executes them serially anyway, and sequential awaits
+  // prevent cascading 25P02 aborted-transaction errors if one query fails.
+  const nameRows = includeNames
+    ? await db
+        .select(personNameColumns)
+        .from(personName)
+        .where(
+          and(
+            eq(personName.projectId, projectId),
+            inArray(personName.personId, personIds),
+          ),
+        )
+        .orderBy(asc(personName.createdAt), asc(personName.id))
+    : [];
+
+  const personalEventRows = includeEvents
+    ? await db
+        .select(personEventColumns)
+        .from(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            inArray(personEvent.personId, personIds),
+          ),
+        )
+        .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
+    : [];
+
+  const coupleRelations = includeEvents
+    ? await db
+        .select({
+          id: personRelation.id,
+          fromPersonId: personRelation.fromPersonId,
+          toPersonId: personRelation.toPersonId,
+        })
+        .from(personRelation)
+        .where(
+          and(
+            eq(personRelation.projectId, projectId),
+            inArray(personRelation.kind, ["spouse", "partner"]),
+            or(
+              inArray(personRelation.fromPersonId, personIds),
+              inArray(personRelation.toPersonId, personIds),
             ),
-          )
-          .orderBy(asc(personName.createdAt), asc(personName.id))
-      : Promise.resolve([]),
-    includeEvents || includeVitalEvents
-      ? db
-          .select(personEventColumns)
-          .from(personEvent)
-          .where(
-            includeEvents
-              ? and(
-                  eq(personEvent.projectId, projectId),
-                  inArray(personEvent.personId, personIds),
-                )
-              : and(
-                  eq(personEvent.projectId, projectId),
-                  inArray(personEvent.personId, personIds),
-                  inArray(personEvent.type, ["birth", "death"]),
-                ),
-          )
-          .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
-      : Promise.resolve([]),
-    includeEvents
-      ? db
-          .select({
-            id: personRelation.id,
-            fromPersonId: personRelation.fromPersonId,
-            toPersonId: personRelation.toPersonId,
-          })
-          .from(personRelation)
-          .where(
-            and(
-              eq(personRelation.projectId, projectId),
-              inArray(personRelation.kind, ["spouse", "partner"]),
-              or(
-                inArray(personRelation.fromPersonId, personIds),
-                inArray(personRelation.toPersonId, personIds),
-              ),
-            ),
-          )
-      : Promise.resolve([]),
-  ]);
+          ),
+        )
+    : [];
 
   const coupleRelationIds = coupleRelations.map((r) => r.id);
   const relationEventRows =

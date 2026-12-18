@@ -1,4 +1,7 @@
-import { findBirthYearOrderConflict, needsManualRankReorder } from "@yunpu/shared";
+import {
+  findBirthYearOrderConflict,
+  needsManualRankReorder,
+} from "@yunpu/shared";
 import { describe, expect, it } from "vitest";
 import {
   computeChildOrderUpdates,
@@ -66,10 +69,7 @@ describe("computeChildOrderUpdates", () => {
     ).toBe(true);
 
     expect(
-      needsManualRankReorder([
-        { birthYear: 1965 },
-        { birthYear: 1965 },
-      ]),
+      needsManualRankReorder([{ birthYear: 1965 }, { birthYear: 1965 }]),
     ).toBe(true);
 
     expect(

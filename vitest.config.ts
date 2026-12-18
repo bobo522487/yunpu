@@ -26,6 +26,7 @@ export default defineConfig({
     include: [
       "tests/**/*.test.ts",
       "apps/api/test/**/*.test.ts",
+      "apps/api/src/**/*.test.ts",
     ],
     fileParallelism: false,
     sequence: { concurrent: false },

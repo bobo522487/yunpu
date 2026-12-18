@@ -157,11 +157,9 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
     session.saveSession("tok-valid", futureIso(), { id: "u1", name: "张三" });
 
     await expect(
-      session.authedMutate(
-        "POST",
-        "/api/v1/invites/self-verify/sms/send",
-        { personId: "p1" },
-      ),
+      session.authedMutate("POST", "/api/v1/invites/self-verify/sms/send", {
+        personId: "p1",
+      }),
     ).rejects.toMatchObject({
       name: "MiniProgramApiError",
       code: "VALIDATION",

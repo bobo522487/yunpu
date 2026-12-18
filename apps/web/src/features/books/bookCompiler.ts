@@ -48,6 +48,10 @@ import {
   splitArticleHtmlToPages,
   paginateLineageTableEntries,
 } from './domain/bookTypesettingEngine';
+import {
+  formatBookSpousesText,
+  resolveSpouseFallbackPrefix,
+} from './domain/bookSpouseFormat';
 import { buildHorizontalDiaoxianWindows } from './domain/diaoxianLayout';
 
 
@@ -547,8 +551,11 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           generation: getPersonGeneration(p.id, chartGraphIndex),
           rank: rank || undefined,
           fatherName: father ? getPersonGivenName(father) : undefined,
-          spousesText:
-            spouses.map((s) => getPersonGivenName(s)).join('、') || undefined,
+          spousesText: formatBookSpousesText(spouses),
+          spouseFallbackPrefix:
+            spouses.length > 0
+              ? resolveSpouseFallbackPrefix(spouses, p.sex)
+              : undefined,
           summaryText: summary,
           childrenNames: kids.map((c) => c.name),
           avatarUrl:
@@ -576,9 +583,16 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           generation: getPersonGeneration(p.id, chartGraphIndex),
           fatherId: resolveParentId(p),
           rank: readModel.getRankLabel(p.id) || undefined,
+          spousesText: formatBookSpousesText(readModel.getSpouses(p.id)),
         }))
       : [];
-    const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;
+    const maxDiaoxianRowsPerPage = resolvedLayout.showTreeSpouse
+      ? layout.paperSize === 'k16_185x260'
+        ? 12
+        : 14
+      : layout.paperSize === 'k16_185x260'
+        ? 14
+        : 16;
     const horizontalDiaoxianWindows =
       leaf.diaoxianConfig.enabled && isHorizontalDiaoxian
         ? buildHorizontalDiaoxianWindows(

@@ -326,4 +326,80 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(bioHtml).toContain('箕之子');
     expect(bioHtml).toContain('P6');
   });
+
+  it('toggles spouse captions in diaoxian tree and renders dynamic spouse fallback in both modern and classical lineage tables (ADR-0118)', () => {
+    const baseTreePage = {
+      pageNo: 4,
+      type: 'lineage_tree' as const,
+      sectionCode: 'lineage' as const,
+      headerTitle: '陈氏家谱',
+      eyebrowTitle: '谱系',
+      hallName: '聚兴堂',
+      title: '吊线图',
+      treePersons: [
+        {
+          id: 'p1',
+          name: '箕',
+          generation: 1,
+          fatherId: null,
+          spousesText: '王氏',
+        },
+      ],
+    };
+
+    const hiddenHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: { ...modernBook.layoutConfig, showTreeSpouse: false },
+        banxinSide: 'right',
+        page: baseTreePage,
+      }),
+    );
+    expect(hiddenHtml).not.toContain('配王氏');
+
+    const shownHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: { ...modernBook.layoutConfig, showTreeSpouse: true },
+        banxinSide: 'right',
+        page: baseTreePage,
+      }),
+    );
+    expect(shownHtml).toContain('配王氏');
+
+    const classicalTableHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: {
+          ...modernBook.layoutConfig,
+          lineageStyle: 'euler',
+          showBiography: false,
+        },
+        banxinSide: 'left',
+        page: {
+          pageNo: 7,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '谱系表',
+          lineageStyle: 'euler',
+          lineageEntries: [
+            {
+              id: 'p1',
+              name: '箕',
+              generation: 1,
+              spousesText: '王氏',
+              spouseFallbackPrefix: '妻',
+              summaryText: '',
+              childrenNames: [],
+            },
+          ],
+        },
+      }),
+    );
+    expect(classicalTableHtml).toContain('妻');
+    expect(classicalTableHtml).toContain('王氏');
+  });
 });

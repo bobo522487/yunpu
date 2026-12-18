@@ -964,7 +964,9 @@ export function paginateLineageTableEntries(
       const bioLines =
         showBiography && entry.summaryText
           ? Math.max(1, Math.ceil(estimateWeightedChars(entry.summaryText) / charsPerLine))
-          : 0;
+          : entry.spousesText
+            ? 1
+            : 0;
       const entryH = Math.round(
         (nameFont * 1.65 + bioLines * bodyFont * 1.6 + bodyFont * 1.1) * densityFactor,
       );

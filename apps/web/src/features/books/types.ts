@@ -91,6 +91,7 @@ export interface CompiledLineageEntry {
   fatherName?: string;
   fatherPageRef?: number;
   spousesText?: string;
+  spouseFallbackPrefix?: string;
   summaryText: string;
   childrenNames: string[];
   childrenRefs?: Array<{ name: string; pageRef?: number }>;
@@ -119,6 +120,7 @@ export type CompiledPage = SharedCompiledPage & {
     generation: number;
     fatherId: string | null;
     rank?: string;
+    spousesText?: string;
     shixiPageRef?: number;
     continuationPageRef?: number;
     continuationFromPageRef?: number;

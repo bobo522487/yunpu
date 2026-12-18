@@ -86,7 +86,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   const [attrLabel, setAttrLabel] = useState('');
   const [attrValue, setAttrValue] = useState('');
 
-  const [aliasType, setAliasType] = useState('字');
+  const [aliasType, setAliasType] = useState('常用名');
   const [aliasSurname, setAliasSurname] = useState('');
   const [aliasName, setAliasName] = useState('');
 
@@ -102,7 +102,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
         value: opt.value as BasicInfoTileValue,
         label: opt.value === 'custom' ? '自定义' : opt.label,
       }));
-    return [{ value: 'alias', label: '名号' }, ...attrs];
+    return [{ value: 'alias', label: '称谓' }, ...attrs];
   }, []);
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     setSelectedKind('');
     setAttrLabel('');
     setAttrValue('');
-    setAliasType('字');
+    setAliasType('常用名');
     setAliasSurname('');
     setAliasName('');
 
@@ -126,7 +126,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
       });
     } else if (context.mode === 'create_alias') {
       setSelectedKind('alias');
-      setAliasType('字');
+      setAliasType('常用名');
       requestAnimationFrame(() => {
         aliasGivenNameInputRef.current?.focus();
       });
@@ -158,7 +158,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
 
   const modalTitle = (() => {
     if (isCreate) return '新增基本资料';
-    if (isEditAlias) return '编辑名号';
+    if (isEditAlias) return '编辑称谓';
     return `编辑${resolveAttributeDisplayLabel(
       context.attribute.kind,
       attrLabel || context.attribute.label,
@@ -361,14 +361,17 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
               )}
             >
               <div>
-                <span className={labelClass}>名号类型</span>
+                <span className={labelClass}>称谓类型</span>
                 <div
                   role="radiogroup"
-                  aria-label="名号类型"
+                  aria-label="称谓类型"
                   data-testid="alias-type-tiles"
                   className="flex flex-wrap gap-2"
                 >
-                  {FLAT_ALIAS_OPTIONS.map((opt) => {
+                  {(aliasType && !FLAT_ALIAS_OPTIONS.some((o) => o.value === aliasType)
+                    ? [...FLAT_ALIAS_OPTIONS, { value: aliasType, label: aliasType }]
+                    : FLAT_ALIAS_OPTIONS
+                  ).map((opt) => {
                     const selected = aliasType === opt.value;
                     return (
                       <button

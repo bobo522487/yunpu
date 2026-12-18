@@ -7,19 +7,21 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: '', label: '未指定' },
-  { value: '别名', label: '别名' },
+  { value: '常用名', label: '常用名（身份证名）' },
+  { value: '别名', label: '别名（乳名、学名等）' },
   { value: '字', label: '字' },
   { value: '号', label: '号' },
-  { value: '曾用名', label: '曾用名' },
-  { value: '乳名', label: '乳名' },
-  { value: '谱名', label: '谱名' },
   { value: '谥号', label: '谥号' },
   { value: '其他', label: '其他' },
 ];
 
 export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
   switch (type?.trim()) {
+    case '常用名':
+    case '常用名（身份证名）':
+      return 'common';
     case '别名':
+    case '别名（乳名、学名等）':
       return 'aka';
     case '字':
       return 'courtesy';
@@ -45,6 +47,8 @@ export function personNameKindToAliasType(
 ): PersonAliasType | string {
   if (label?.trim()) return label.trim();
   switch (kind) {
+    case 'common':
+      return '常用名';
     case 'aka':
       return '别名';
     case 'courtesy':

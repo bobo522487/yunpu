@@ -168,7 +168,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
 
     expect(attrModalSrc).not.toContain('FormSelect');
     expect(attrModalSrc).toContain('新增基本资料');
-    expect(attrModalSrc).toContain("label: '名号'");
+    expect(attrModalSrc).toContain("label: '称谓'");
     expect(attrModalSrc).toContain("label: opt.value === 'custom' ? '自定义' : opt.label");
     expect(attrModalSrc).toContain('data-testid="alias-type-tiles"');
     expect(attrModalSrc).toContain('data-testid="attribute-kind-tiles"');

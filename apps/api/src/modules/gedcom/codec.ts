@@ -188,6 +188,7 @@ const RELATION_KIND_SET = new Set<string>(RELATION_KINDS);
 
 const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   formal: "本名",
+  common: "常用名",
   aka: "别名",
   courtesy: "字",
   art: "号",
@@ -207,6 +208,8 @@ const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
   ["别名", "aka"],
   ["别称", "aka"],
   ["又名", "aka"],
+  ["常用名（身份证名）", "common"],
+  ["身份证名", "common"],
 ]);
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;

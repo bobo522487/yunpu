@@ -35,6 +35,7 @@ const SEX_LABELS = {
 };
 
 const SECONDARY_NAME_LABELS = {
+  common: "常用名",
   aka: "别名",
   zi: "字",
   hao: "号",
@@ -48,13 +49,12 @@ const SECONDARY_NAME_LABELS = {
 };
 
 const INLINE_BASIC_INFO_CATEGORIES = [
-  { key: "name:aka", label: "别名", group: "name", code: "aka" },
+  { key: "name:common", label: "常用名（身份证名）", group: "name", code: "common" },
+  { key: "name:aka", label: "别名（乳名、学名等）", group: "name", code: "aka" },
   { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
   { key: "name:art", label: "号", group: "name", code: "art" },
-  { key: "name:milk", label: "乳名", group: "name", code: "milk" },
-  { key: "name:genealogy", label: "谱名", group: "name", code: "genealogy" },
   { key: "name:posthumous", label: "谥号", group: "name", code: "posthumous" },
-  { key: "name:former", label: "曾用名", group: "name", code: "former" },
+  { key: "name:other", label: "其他", group: "name", code: "other" },
   { key: "attr:occupation", label: "职业", group: "attribute", code: "occupation" },
   { key: "attr:education_level", label: "学历", group: "attribute", code: "education_level" },
   { key: "attr:address", label: "现居地", group: "attribute", code: "address" },
@@ -186,7 +186,7 @@ function buildUnifiedBasicInfoRows(fullPerson, attributeRows) {
     const val = String(item.value || "").trim();
     if (!val) return;
     const nameKind = item.kind || item.type || "other";
-    const label = SECONDARY_NAME_LABELS[nameKind] || "名号";
+    const label = SECONDARY_NAME_LABELS[nameKind] || "称谓";
     rows.push({
       id: `name:${item.id || idx}`,
       rawId: item.id || "",

@@ -201,7 +201,7 @@ export const PersonVitalEditModal: React.FC<PersonVitalEditModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <label htmlFor={givenNameInputId} className={labelClass}>
-                    名字{' '}
+                    谱名{' '}
                     <span aria-hidden="true" className="text-destructive ml-0.5">
                       *
                     </span>

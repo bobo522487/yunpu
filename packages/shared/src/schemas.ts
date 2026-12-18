@@ -1719,3 +1719,7 @@ export const AdminBindMemberPersonSchema = z.object({
 export type AdminBindMemberPersonInput = z.infer<
   typeof AdminBindMemberPersonSchema
 >;
+
+// ---- OpenAPI Codegen Type Helpers (ADR-0120) ----
+
+export type SchemaOutput<S extends z.ZodType> = z.output<S>;

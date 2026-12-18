@@ -1,5 +1,9 @@
 import { authUser } from "@yunpu/db";
-import type { SignInInput, SignUpInput } from "@yunpu/shared";
+import type {
+  AuthInviteOutcome,
+  SignInInput,
+  SignUpInput,
+} from "@yunpu/shared";
 import { eq } from "drizzle-orm";
 import { AppError, tryMapDatabaseError } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
@@ -13,15 +17,7 @@ import {
 } from "./provisioning";
 import { toPublicEmail } from "./session-issuer";
 
-export type InviteResult = {
-  accepted: boolean;
-  reason?:
-    | "email_mismatch"
-    | "expired"
-    | "revoked"
-    | "already_used"
-    | "pending_approval";
-};
+export type InviteResult = AuthInviteOutcome;
 
 export type AuthView = {
   user: SessionUser;

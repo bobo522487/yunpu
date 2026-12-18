@@ -20,6 +20,8 @@
     "test:web:browser": "pnpm --filter @yunpu/web run test:browser",
     "contract:export": "node --import ./scripts/ts-ext-register.mjs scripts/export-contract.ts",
     "contract:check": "pnpm contract:export && git diff --exit-code -- contracts/openapi.json",
+    "clients:gen": "node --import ./scripts/ts-ext-register.mjs scripts/gen-api-clients.ts",
+    "clients:check": "node --import ./scripts/ts-ext-register.mjs scripts/gen-api-clients.ts --check",
     "tokens:gen": "node --import ./scripts/ts-ext-register.mjs scripts/gen-design-tokens.ts",
     "tokens:check": "node --import ./scripts/ts-ext-register.mjs scripts/gen-design-tokens.ts --check",
     "core:cjs:gen": "node scripts/gen-genealogy-core-cjs.mjs",

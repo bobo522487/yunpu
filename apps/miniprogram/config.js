@@ -28,8 +28,7 @@ function normalizeBaseUrl(url) {
 
 function readMiniProgramEnvVersion(wxApi) {
   try {
-    const runtime =
-      wxApi || (typeof wx !== "undefined" && wx ? wx : null);
+    const runtime = wxApi || (typeof wx !== "undefined" && wx ? wx : null);
     if (!runtime || typeof runtime.getAccountInfoSync !== "function") {
       return "";
     }
@@ -63,7 +62,9 @@ function resolveRuntimeConfig(wxApi, overrides) {
   }
 
   const apiBaseUrl =
-    normalizeBaseUrl(baseUrlOverride) || API_BASE_URLS[env] || API_BASE_URLS.prod;
+    normalizeBaseUrl(baseUrlOverride) ||
+    API_BASE_URLS[env] ||
+    API_BASE_URLS.prod;
 
   return {
     env,

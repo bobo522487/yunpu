@@ -251,9 +251,23 @@ export type InviteSelfVerifyConfirmPayload = z.infer<
   typeof InviteSelfVerifyConfirmPayloadSchema
 >;
 
+export const AuthInviteOutcomeSchema = z.object({
+  accepted: z.boolean(),
+  reason: z
+    .enum([
+      "email_mismatch",
+      "expired",
+      "revoked",
+      "already_used",
+      "pending_approval",
+    ])
+    .optional(),
+});
+export type AuthInviteOutcome = z.infer<typeof AuthInviteOutcomeSchema>;
+
 export const AuthDataSchema = z.object({
   user: AccountSchema,
-  invite: z.unknown().optional(),
+  invite: AuthInviteOutcomeSchema.optional(),
 });
 export type AuthDataPayload = z.infer<typeof AuthDataSchema>;
 

@@ -4738,8 +4738,19 @@
       },
       "AuthDataSchema": {
         "type": "object",
-        "properties": {"user":{"$ref":"#/components/schemas/AccountSchema"},"invite":{}},
+        "properties": {
+          "user": {"$ref":"#/components/schemas/AccountSchema"},
+          "invite": {"$ref":"#/components/schemas/AuthInviteOutcomeSchema"}
+        },
         "required": ["user"]
+      },
+      "AuthInviteOutcomeSchema": {
+        "type": "object",
+        "properties": {
+          "accepted": {"type":"boolean"},
+          "reason": {"type":"string","enum":["email_mismatch","expired","revoked","already_used","pending_approval"]}
+        },
+        "required": ["accepted"]
       },
       "BindAccountPhoneSchema": {
         "type": "object",

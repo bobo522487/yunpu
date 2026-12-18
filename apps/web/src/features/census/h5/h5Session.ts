@@ -8,7 +8,7 @@ import type {
   MpCensusTaskPublicSummary,
   SmsSendResult,
 } from '@yunpu/shared';
-import { apiRequest } from '@/lib/api';
+import { contractRequest } from '@/lib/contract-client';
 
 const STORAGE_SUBMITTER_TOKEN_KEY = 'yunpu:h5_census_submitter_token';
 const STORAGE_MP_TOKEN_KEY = 'yunpu:h5_census_mp_token';
@@ -49,10 +49,13 @@ export async function ensureH5CensusToken(): Promise<string> {
   }
 
   const submitterToken = readStorage(STORAGE_SUBMITTER_TOKEN_KEY) ?? undefined;
-  const session = await apiRequest<H5CensusSessionDto>('/api/v1/census/h5/session', {
-    method: 'POST',
-    body: submitterToken ? { submitterToken } : {},
-  });
+  const session: H5CensusSessionDto = await contractRequest(
+    'POST',
+    '/api/v1/census/h5/session',
+    {
+      body: submitterToken ? { submitterToken } : {},
+    },
+  );
 
   writeStorage(STORAGE_SUBMITTER_TOKEN_KEY, session.submitterToken);
   writeStorage(STORAGE_MP_TOKEN_KEY, session.mpToken);
@@ -64,26 +67,18 @@ export async function inspectH5CensusTask(
   code: string,
   passcode?: string,
 ): Promise<MpCensusTaskPublicSummary> {
-  const res = await apiRequest<{ task: MpCensusTaskPublicSummary }>(
-    '/api/v1/census/mp/inspect',
-    {
-      method: 'POST',
-      body: passcode ? { code, passcode } : { code },
-    },
-  );
+  const res = await contractRequest('POST', '/api/v1/census/mp/inspect', {
+    body: passcode ? { code, passcode } : { code },
+  });
   return res.task;
 }
 
 export async function submitH5Household(
   input: MpCensusSubmitInput,
 ): Promise<MpCensusSubmissionReceipt> {
-  const res = await apiRequest<{ submission: MpCensusSubmissionReceipt }>(
-    '/api/v1/census/mp/submissions',
-    {
-      method: 'POST',
-      body: input,
-    },
-  );
+  const res = await contractRequest('POST', '/api/v1/census/mp/submissions', {
+    body: input,
+  });
   return res.submission;
 }
 
@@ -91,13 +86,9 @@ export async function listMyH5Submissions(
   mpToken: string,
   code?: string,
 ): Promise<MpCensusMySubmissionDto[]> {
-  const res = await apiRequest<{ submissions: MpCensusMySubmissionDto[] }>(
-    '/api/v1/census/mp/my-submissions',
-    {
-      method: 'POST',
-      body: code ? { mpToken, code } : { mpToken },
-    },
-  );
+  const res = await contractRequest('POST', '/api/v1/census/mp/my-submissions', {
+    body: code ? { mpToken, code } : { mpToken },
+  });
   return res.submissions;
 }
 
@@ -108,10 +99,10 @@ export async function updateMyH5Submission(input: {
   submitterPhone?: string | null;
   household: MpCensusSubmitInput['household'];
 }): Promise<MpCensusSubmissionReceipt> {
-  const res = await apiRequest<{ submission: MpCensusSubmissionReceipt }>(
+  const res = await contractRequest(
+    'POST',
     '/api/v1/census/mp/my-submissions/update',
     {
-      method: 'POST',
       body: input,
     },
   );
@@ -122,8 +113,7 @@ export async function withdrawMyH5Submission(
   mpToken: string,
   submissionId: string,
 ): Promise<void> {
-  await apiRequest('/api/v1/census/mp/my-submissions/withdraw', {
-    method: 'POST',
+  await contractRequest('POST', '/api/v1/census/mp/my-submissions/withdraw', {
     body: { mpToken, submissionId },
   });
 }
@@ -143,25 +133,20 @@ export async function uploadH5CensusAvatar(input: {
   dataUrl: string;
 }): Promise<MpCensusAvatarUploadResult> {
   const { contentType, dataBase64 } = parseDataUrl(input.dataUrl);
-  const res = await apiRequest<{ avatar: MpCensusAvatarUploadResult }>(
-    '/api/v1/census/mp/avatar-upload',
-    {
-      method: 'POST',
-      body: {
-        mpToken: input.mpToken,
-        code: input.code,
-        passcode: input.passcode,
-        contentType,
-        dataBase64,
-      },
+  const res = await contractRequest('POST', '/api/v1/census/mp/avatar-upload', {
+    body: {
+      mpToken: input.mpToken,
+      code: input.code,
+      passcode: input.passcode,
+      contentType,
+      dataBase64,
     },
-  );
+  });
   return res.avatar;
 }
 
 export async function sendH5RecoverSmsCode(phone: string): Promise<SmsSendResult> {
-  return apiRequest<SmsSendResult>('/api/v1/census/h5/recover/send-code', {
-    method: 'POST',
+  return contractRequest('POST', '/api/v1/census/h5/recover/send-code', {
     body: { phone },
   });
 }
@@ -170,13 +155,9 @@ export async function verifyH5RecoverSmsCode(
   phone: string,
   code: string,
 ): Promise<H5CensusRecoverVerifyResult> {
-  const session = await apiRequest<H5CensusRecoverVerifyResult>(
-    '/api/v1/census/h5/recover/verify',
-    {
-      method: 'POST',
-      body: { phone, code },
-    },
-  );
+  const session = await contractRequest('POST', '/api/v1/census/h5/recover/verify', {
+    body: { phone, code },
+  });
   saveRecoveredH5Token(session);
   return session;
 }

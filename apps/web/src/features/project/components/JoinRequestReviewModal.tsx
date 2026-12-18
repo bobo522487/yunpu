@@ -10,26 +10,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { apiRequest, errorMessage } from '@/lib/api';
+import { errorMessage } from '@/lib/api';
+import {
+  fetchLineageDirectory,
+  fetchLineagePersonsPage,
+  type LineageDto,
+  type PersonDto,
+} from '../../lineage/api';
 import {
   approveProjectJoinRequest,
   type JoinRequestRecord,
 } from '../../dashboard/api';
-
-interface CandidatePerson {
-  id: string;
-  lineageId: string;
-  displayName: string;
-  sex: string;
-  generationWord?: string | null;
-  birthYear?: number | null;
-  isLiving: boolean;
-}
-
-interface LineageOption {
-  id: string;
-  name: string;
-}
 
 export interface JoinRequestReviewModalProps {
   open: boolean;
@@ -65,17 +56,15 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
   onCompleted,
 }) => {
   const [query, setQuery] = useState('');
-  const [candidates, setCandidates] = useState<CandidatePerson[]>([]);
+  const [candidates, setCandidates] = useState<PersonDto[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [selectedPersonId, setSelectedPersonId] = useState<string>('');
 
-  const [lineages, setLineages] = useState<LineageOption[]>([]);
+  const [lineages, setLineages] = useState<LineageDto[]>([]);
   const [loadingLineages, setLoadingLineages] = useState(false);
   const [selectedLineageId, setSelectedLineageId] = useState<string>('');
   const [relativeQuery, setRelativeQuery] = useState('');
-  const [relativeCandidates, setRelativeCandidates] = useState<
-    CandidatePerson[]
-  >([]);
+  const [relativeCandidates, setRelativeCandidates] = useState<PersonDto[]>([]);
   const [selectedRelativeId, setSelectedRelativeId] = useState<string>('');
   const [relativeRole, setRelativeRole] = useState<
     'father' | 'mother' | 'spouse'
@@ -101,15 +90,14 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoadingCandidates(true);
-      const qs = new URLSearchParams({ limit: '30' });
       const trimmed = query.trim();
-      if (trimmed) qs.set('q', trimmed);
-      void apiRequest<{ persons?: CandidatePerson[] }>(
-        `/api/v1/projects/${encodeURIComponent(projectId)}/persons?${qs.toString()}`,
-      )
+      void fetchLineagePersonsPage(projectId, {
+        limit: 30,
+        ...(trimmed ? { q: trimmed } : {}),
+      })
         .then((res) => {
           if (cancelled) return;
-          const living = (res.persons ?? []).filter((p) => p.isLiving);
+          const living = res.persons.filter((p) => p.isLiving);
           setCandidates(living);
         })
         .catch(() => {
@@ -130,12 +118,10 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
     if (!open || mode !== 'create_person') return;
     let cancelled = false;
     setLoadingLineages(true);
-    void apiRequest<{ lineages?: LineageOption[]; items?: LineageOption[] }>(
-      `/api/v1/projects/${encodeURIComponent(projectId)}/lineages`,
-    )
+    void fetchLineageDirectory(projectId)
       .then((res) => {
         if (cancelled) return;
-        const list = res.lineages ?? res.items ?? [];
+        const list = res.lineages;
         setLineages(list);
         if (list.length > 0) {
           setSelectedLineageId((prev) =>
@@ -164,16 +150,13 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      const qs = new URLSearchParams({
+      void fetchLineagePersonsPage(projectId, {
         lineageId: selectedLineageId,
         q: trimmed,
-        limit: '20',
-      });
-      void apiRequest<{ persons?: CandidatePerson[] }>(
-        `/api/v1/projects/${encodeURIComponent(projectId)}/persons?${qs.toString()}`,
-      )
+        limit: 20,
+      })
         .then((res) => {
-          if (!cancelled) setRelativeCandidates(res.persons ?? []);
+          if (!cancelled) setRelativeCandidates(res.persons);
         })
         .catch(() => {
           if (!cancelled) setRelativeCandidates([]);

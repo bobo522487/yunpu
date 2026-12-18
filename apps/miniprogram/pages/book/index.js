@@ -1,7 +1,4 @@
-const {
-  resolveActiveFamilyContext,
-  authedGet,
-} = require("../../lib/session");
+const { resolveActiveFamilyContext, authedGet } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({

@@ -75,7 +75,9 @@ function buildQueryString(query) {
   Object.keys(query).forEach((key) => {
     const val = query[key];
     if (val !== undefined && val !== null && val !== "") {
-      pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`);
+      pairs.push(
+        `${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`,
+      );
     }
   });
   return pairs.length > 0 ? `?${pairs.join("&")}` : "";

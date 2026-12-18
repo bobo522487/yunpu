@@ -5,11 +5,10 @@ const {
   setActiveLineageId,
   authedGet,
 } = require("../../lib/session");
-const { formatGenerationLabel } = require("../../lib/generated/genealogy-core/index.js");
 const {
-  applyPageTheme,
-  subscribeThemeChange,
-} = require("../../lib/theme");
+  formatGenerationLabel,
+} = require("../../lib/generated/genealogy-core/index.js");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 const { reportAppError } = require("../../lib/diagnostics");
 
@@ -141,12 +140,18 @@ Page({
       }
 
       const rawLineages = (dirPayload && dirPayload.lineages) || [];
-      const boundPerson = (bindingPayload && bindingPayload.boundPerson) || null;
-      const books = (booksPayload && (booksPayload.items || booksPayload.books)) || [];
+      const boundPerson =
+        (bindingPayload && bindingPayload.boundPerson) || null;
+      const books =
+        (booksPayload && (booksPayload.items || booksPayload.books)) || [];
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
       if (!rawLineages.some((l) => l.id === activeLineageId)) {
-        if (boundPerson && boundPerson.lineageId && rawLineages.some((l) => l.id === boundPerson.lineageId)) {
+        if (
+          boundPerson &&
+          boundPerson.lineageId &&
+          rawLineages.some((l) => l.id === boundPerson.lineageId)
+        ) {
           activeLineageId = boundPerson.lineageId;
         } else if (rawLineages.length > 0) {
           activeLineageId = rawLineages[0].id;

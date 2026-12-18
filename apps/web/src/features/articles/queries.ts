@@ -157,7 +157,16 @@ function patchArticleInCache(
               ? { ...item, version: nextDoc.version }
               : item;
           }
-          return nextDoc;
+          return {
+            ...item,
+            ...nextDoc,
+            projectId,
+            folderId: nextDoc.folderId ?? item.folderId ?? null,
+            contentJson:
+              nextDoc.contentJson && typeof nextDoc.contentJson.type === 'string'
+                ? { ...nextDoc.contentJson, type: nextDoc.contentJson.type }
+                : item.contentJson,
+          };
         }),
       };
     },

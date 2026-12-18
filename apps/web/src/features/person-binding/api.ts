@@ -2,14 +2,14 @@ import type {
   BoundPersonSummary,
   MyPersonBindingPayload,
 } from '@yunpu/shared'
-import { apiRequest } from '../../lib/api'
+import { contractRequest } from '../../lib/contract-client'
 
 export type { BoundPersonSummary, MyPersonBindingPayload }
 
 export function fetchMyPersonBinding(projectId: string) {
-  return apiRequest<MyPersonBindingPayload>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/person-binding`
-  )
+  return contractRequest('GET', '/api/v1/projects/{projectId}/person-binding', {
+    params: { projectId },
+  })
 }
 
 export function adminBindMemberPerson(
@@ -17,20 +17,22 @@ export function adminBindMemberPerson(
   userId: string,
   personId: string
 ) {
-  return apiRequest<{ boundPerson: BoundPersonSummary }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/person-binding`,
+  return contractRequest(
+    'PUT',
+    '/api/v1/projects/{projectId}/members/{userId}/person-binding',
     {
-      method: 'PUT',
+      params: { projectId, userId },
       body: { personId },
     }
   )
 }
 
 export function adminUnbindMemberPerson(projectId: string, userId: string) {
-  return apiRequest<{ unbound: true }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}/person-binding`,
+  return contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/members/{userId}/person-binding',
     {
-      method: 'DELETE',
+      params: { projectId, userId },
     }
   )
 }

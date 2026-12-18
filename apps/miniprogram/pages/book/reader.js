@@ -110,9 +110,13 @@ Page({
       let lastErr = null;
       for (const candidateProjectId of candidateIds) {
         try {
-          const found = await this.loadLatestEdition(candidateProjectId, bookId, {
-            silentNotFound: candidateIds.length > 1,
-          });
+          const found = await this.loadLatestEdition(
+            candidateProjectId,
+            bookId,
+            {
+              silentNotFound: candidateIds.length > 1,
+            },
+          );
           if (found) {
             this._projectId = candidateProjectId;
             return;

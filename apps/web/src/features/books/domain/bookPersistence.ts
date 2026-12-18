@@ -8,7 +8,8 @@ import {
   type UpdateBookEditionInput,
   type UpdateBookInput,
 } from '@yunpu/shared';
-import { ApiError, apiRequest, errorMessage } from '../../../lib/api';
+import { ApiError, errorMessage } from '../../../lib/api';
+import { contractRequest } from '../../../lib/contract-client';
 import { formatTimestampNow } from '../bookFormat';
 import type {
   BookEdition,
@@ -99,62 +100,88 @@ export interface BookTransport {
 export function createHttpBookTransport(): BookTransport {
   return {
     fetchBooks: (projectId) =>
-      apiRequest<{ books: BookRecord[]; folders?: FolderDto[] }>(
-        `/api/v1/projects/${projectId}/books`,
-      ),
+      contractRequest('GET', '/api/v1/projects/{projectId}/books', {
+        params: { projectId },
+      }),
     createBook: (projectId, payload) =>
-      apiRequest<{ book: BookRecord }>(`/api/v1/projects/${projectId}/books`, {
-        method: 'POST',
+      contractRequest('POST', '/api/v1/projects/{projectId}/books', {
+        params: { projectId },
         body: payload,
       }),
     updateBook: (projectId, bookId, payload) =>
-      apiRequest<{ book: BookRecord }>(
-        `/api/v1/projects/${projectId}/books/${bookId}`,
-        { method: 'PATCH', body: payload },
-      ),
+      contractRequest('PATCH', '/api/v1/projects/{projectId}/books/{bookId}', {
+        params: { projectId, bookId },
+        body: payload,
+      }),
     duplicateBook: (projectId, bookId) =>
-      apiRequest<{ book: BookRecord }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/duplicate`,
-        { method: 'POST' },
+      contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/books/{bookId}/duplicate',
+        {
+          params: { projectId, bookId },
+        },
       ),
     reorderBooks: (projectId, bookIds) =>
-      apiRequest<{ books: BookRecord[] }>(
-        `/api/v1/projects/${projectId}/books/reorder`,
-        { method: 'PUT', body: { bookIds } },
-      ),
+      contractRequest('PUT', '/api/v1/projects/{projectId}/books/reorder', {
+        params: { projectId },
+        body: { bookIds },
+      }),
     deleteBook: (projectId, bookId) =>
-      apiRequest<{ deleted: boolean }>(
-        `/api/v1/projects/${projectId}/books/${bookId}`,
-        { method: 'DELETE' },
-      ),
+      contractRequest('DELETE', '/api/v1/projects/{projectId}/books/{bookId}', {
+        params: { projectId, bookId },
+      }),
     fetchBookEditions: (projectId, bookId, options) =>
-      apiRequest<{ editions: BookEditionSummary[] }>(
-        options?.publishedOnly
-          ? `/api/v1/projects/${projectId}/books/${bookId}/editions?publishedOnly=true`
-          : `/api/v1/projects/${projectId}/books/${bookId}/editions`,
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions',
+        {
+          params: { projectId, bookId },
+          ...(options?.publishedOnly
+            ? { query: { publishedOnly: 'true' } }
+            : {}),
+        },
       ),
     fetchBookEdition: (projectId, bookId, editionId) =>
-      apiRequest<{ edition: BookEdition }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+        },
       ),
     fetchBookQrCode: (projectId, bookId) =>
-      apiRequest<BookQrCodeResponse>(
-        `/api/v1/projects/${projectId}/books/${bookId}/qrcode`,
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/qrcode',
+        {
+          params: { projectId, bookId },
+        },
       ),
     createBookEdition: (projectId, bookId, payload) =>
-      apiRequest<{ edition: BookEditionSummary }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions`,
-        { method: 'POST', body: payload },
+      contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions',
+        {
+          params: { projectId, bookId },
+          body: payload,
+        },
       ),
     updateBookEdition: (projectId, bookId, editionId, payload) =>
-      apiRequest<{ edition: BookEditionSummary }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
-        { method: 'PATCH', body: payload },
+      contractRequest(
+        'PATCH',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+          body: payload,
+        },
       ),
     deleteBookEdition: (projectId, bookId, editionId) =>
-      apiRequest<{ deleted: boolean }>(
-        `/api/v1/projects/${projectId}/books/${bookId}/editions/${editionId}`,
-        { method: 'DELETE' },
+      contractRequest(
+        'DELETE',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
+        {
+          params: { projectId, bookId, editionId },
+        },
       ),
   };
 }

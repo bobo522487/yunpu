@@ -132,7 +132,8 @@ function createMiniProgramSession(deps) {
     typeof options.getWx === "function"
       ? options.getWx
       : () => options.wxApi || (typeof wx !== "undefined" ? wx : null);
-  const now = typeof options.now === "function" ? options.now : () => Date.now();
+  const now =
+    typeof options.now === "function" ? options.now : () => Date.now();
   const client =
     options.client ||
     createYunpuClient({
@@ -365,8 +366,7 @@ function createMiniProgramSession(deps) {
         return guestSession(null);
       }
 
-      const body =
-        res.data && typeof res.data === "object" ? res.data : {};
+      const body = res.data && typeof res.data === "object" ? res.data : {};
       const missingToken =
         res.statusCode === 200 && payload && payload.bound === true;
       const authError = recordAuthDiagnostic("mp_session", {

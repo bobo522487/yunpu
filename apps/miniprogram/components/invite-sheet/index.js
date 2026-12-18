@@ -61,7 +61,8 @@ Component({
       const projectId = this._projectId;
       if (!projectId) return;
       if (this._loadedProjectId === projectId) return;
-      const seq = (this._requestSeq = (this._requestSeq || 0) + 1);
+      const seq = (this._requestSeq || 0) + 1;
+      this._requestSeq = seq;
       this._loadedProjectId = projectId;
       this.setData({ loading: true, error: "", inviteUrl: "" });
       createUnifiedFamilyInvite(projectId)

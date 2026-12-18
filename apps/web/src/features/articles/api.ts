@@ -1,18 +1,18 @@
 import type {
   ArticleMediaLibraryPayload,
+  ArticlesDirectoryPayload,
   CreateArticleInput,
   CreateArticleRevisionInput,
-  FolderDto,
-  MediaAssetDto,
   MediaUploadPayload,
   RestoreArticleRevisionInput,
   UpdateArticleInput,
 } from '@yunpu/shared';
-import { ApiError, apiRequest, apiUpload } from '../../lib/api';
-import type { ArticleDocument, ArticleRevision } from './types';
+import { ApiError, apiUpload } from '../../lib/api';
+import { contractRequest } from '../../lib/contract-client';
+import type { ArticleDocument } from './types';
 
 export type ArticleAssetUploadPayload = MediaUploadPayload;
-export type { ArticleMediaLibraryPayload };
+export type { ArticleMediaLibraryPayload, ArticlesDirectoryPayload };
 
 export interface ArticleWriteRequest {
   projectId?: string;
@@ -21,22 +21,21 @@ export interface ArticleWriteRequest {
   article: ArticleDocument;
 }
 
-export interface ArticlesDirectoryPayload {
-  folders: FolderDto[];
-  articles: ArticleDocument[];
-}
-
 export function articleAssetUrl(projectId: string, assetId: string): string {
   const clean = assetId.trim();
   if (!clean) return '';
-  if (clean.startsWith('/api/') || clean.startsWith('http://') || clean.startsWith('https://')) {
+  if (
+    clean.startsWith('/api/') ||
+    clean.startsWith('http://') ||
+    clean.startsWith('https://')
+  ) {
     return clean;
   }
   return `/api/v1/projects/${projectId}/article-assets/${encodeURIComponent(clean)}`;
 }
 
 export async function saveArticleRemote(
-  url: string,
+  projectId: string,
   request: ArticleWriteRequest,
 ): Promise<
   | { ok: true; article: ArticleDocument }
@@ -59,10 +58,14 @@ export async function saveArticleRemote(
   };
 
   try {
-    const data = await apiRequest<{ article?: ArticleDocument }>(url, {
-      method: 'PATCH',
-      body,
-    });
+    const data = await contractRequest(
+      'PATCH',
+      '/api/v1/projects/{projectId}/articles/{articleId}',
+      {
+        params: { projectId, articleId: request.articleId },
+        body,
+      },
+    );
     if (!data?.article) {
       throw new ApiError('谱文保存响应缺少文档数据', 'INVALID_RESPONSE', 500);
     }
@@ -81,42 +84,58 @@ export async function saveArticleRemote(
 }
 
 export const fetchArticlesDirectory = (projectId: string) =>
-  apiRequest<ArticlesDirectoryPayload>(`/api/v1/projects/${projectId}/articles`);
+  contractRequest('GET', '/api/v1/projects/{projectId}/articles', {
+    params: { projectId },
+  });
 
 export const createArticleRequest = (
   projectId: string,
   payload: CreateArticleInput,
 ) =>
-  apiRequest<{ article: ArticleDocument }>(
-    `/api/v1/projects/${projectId}/articles`,
-    { method: 'POST', body: payload },
-  );
+  contractRequest('POST', '/api/v1/projects/{projectId}/articles', {
+    params: { projectId },
+    body: payload,
+  });
 
 export const updateArticleRequest = (
   projectId: string,
   articleId: string,
   payload: UpdateArticleInput,
 ) =>
-  apiRequest<{ article: ArticleDocument }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}`,
-    { method: 'PATCH', body: payload },
+  contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/articles/{articleId}',
+    {
+      params: { projectId, articleId },
+      body: payload,
+    },
   );
 
 export const duplicateArticleRequest = (projectId: string, articleId: string) =>
-  apiRequest<{ article: ArticleDocument }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}/duplicate`,
-    { method: 'POST' },
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/articles/{articleId}/duplicate',
+    {
+      params: { projectId, articleId },
+    },
   );
 
 export const deleteArticleRequest = (projectId: string, articleId: string) =>
-  apiRequest<{ deleted: boolean }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}`,
-    { method: 'DELETE' },
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/articles/{articleId}',
+    {
+      params: { projectId, articleId },
+    },
   );
 
 export const fetchArticleRevisions = (projectId: string, articleId: string) =>
-  apiRequest<{ revisions: ArticleRevision[] }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}/revisions`,
+  contractRequest(
+    'GET',
+    '/api/v1/projects/{projectId}/articles/{articleId}/revisions',
+    {
+      params: { projectId, articleId },
+    },
   );
 
 export const createArticleRevisionRequest = (
@@ -124,9 +143,13 @@ export const createArticleRevisionRequest = (
   articleId: string,
   payload: CreateArticleRevisionInput,
 ) =>
-  apiRequest<{ revision: ArticleRevision }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}/revisions`,
-    { method: 'POST', body: payload },
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/articles/{articleId}/revisions',
+    {
+      params: { projectId, articleId },
+      body: payload,
+    },
   );
 
 export const restoreArticleRevisionRequest = (
@@ -135,15 +158,19 @@ export const restoreArticleRevisionRequest = (
   revisionId: string,
   payload: RestoreArticleRevisionInput,
 ) =>
-  apiRequest<{ article: ArticleDocument; revision: ArticleRevision }>(
-    `/api/v1/projects/${projectId}/articles/${articleId}/revisions/${revisionId}/restore`,
-    { method: 'POST', body: payload },
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/articles/{articleId}/revisions/{revisionId}/restore',
+    {
+      params: { projectId, articleId, revisionId },
+      body: payload,
+    },
   );
 
 export const fetchArticleMediaLibrary = (projectId: string) =>
-  apiRequest<ArticleMediaLibraryPayload>(
-    `/api/v1/projects/${projectId}/article-assets`,
-  );
+  contractRequest('GET', '/api/v1/projects/{projectId}/article-assets', {
+    params: { projectId },
+  });
 
 export const uploadArticleAssetRequest = (
   projectId: string,
@@ -167,16 +194,23 @@ export const updateArticleMediaAssetRequest = (
   assetId: string,
   patch: { folderId?: string | null; title?: string | null },
 ) =>
-  apiRequest<{ asset: MediaAssetDto }>(
-    `/api/v1/projects/${projectId}/article-assets/${assetId}`,
-    { method: 'PATCH', body: patch },
+  contractRequest(
+    'PATCH',
+    '/api/v1/projects/{projectId}/article-assets/{assetId}',
+    {
+      params: { projectId, assetId },
+      body: patch,
+    },
   );
 
 export const deleteArticleMediaAssetRequest = (
   projectId: string,
   assetId: string,
 ) =>
-  apiRequest<{ id: string }>(
-    `/api/v1/projects/${projectId}/article-assets/${assetId}`,
-    { method: 'DELETE' },
+  contractRequest(
+    'DELETE',
+    '/api/v1/projects/{projectId}/article-assets/{assetId}',
+    {
+      params: { projectId, assetId },
+    },
   );

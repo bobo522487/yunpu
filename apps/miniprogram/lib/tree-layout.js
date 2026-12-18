@@ -67,7 +67,8 @@ function resolveMediaUrl(keyOrUrl, mediaBaseUrl) {
   const raw = typeof keyOrUrl === "string" ? keyOrUrl.trim() : "";
   if (!raw) return "";
   if (/^https?:\/\//i.test(raw)) return raw;
-  const base = typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
+  const base =
+    typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
   if (raw.startsWith("/")) {
     const originMatch = base.match(/^(https?:\/\/[^/]+)/i);
     return originMatch ? `${originMatch[1]}${raw}` : "";
@@ -80,9 +81,11 @@ function resolveMediaUrl(keyOrUrl, mediaBaseUrl) {
 
 function resolvePersonAvatarUrl(person, mediaBaseUrl) {
   if (!person) return "";
-  const direct = typeof person.avatarUrl === "string" ? person.avatarUrl.trim() : "";
+  const direct =
+    typeof person.avatarUrl === "string" ? person.avatarUrl.trim() : "";
   if (direct) return resolveMediaUrl(direct, mediaBaseUrl);
-  const key = typeof person.avatarKey === "string" ? person.avatarKey.trim() : "";
+  const key =
+    typeof person.avatarKey === "string" ? person.avatarKey.trim() : "";
   return key ? resolveMediaUrl(key, mediaBaseUrl) : "";
 }
 
@@ -105,7 +108,12 @@ function countHiddenDescendants(personId, topology, visiblePersonIds) {
   return hidden;
 }
 
-function buildPersonDisplayCard(person, isAttachedSpouse, clanSurname, mediaBaseUrl) {
+function buildPersonDisplayCard(
+  person,
+  isAttachedSpouse,
+  clanSurname,
+  mediaBaseUrl,
+) {
   const { displayName } = resolveCardName(
     person,
     Boolean(isAttachedSpouse),
@@ -185,7 +193,8 @@ function buildUnitsGraph(persons, relations, options) {
   const unitByPerson = new Map();
   const personToUnit = new Map();
 
-  const mediaBaseUrl = typeof opts.mediaBaseUrl === "string" ? opts.mediaBaseUrl : "";
+  const mediaBaseUrl =
+    typeof opts.mediaBaseUrl === "string" ? opts.mediaBaseUrl : "";
   const collapsedSet = new Set(opts.collapsedPersonIds || []);
   const visiblePersonIds = new Set(layout.nodes.map((n) => n.personId));
   const toMember = (person, isAttachedSpouse, node) => {
@@ -202,10 +211,16 @@ function buildUnitsGraph(persons, relations, options) {
         : "+"
       : "−";
     return {
-      ...buildPersonDisplayCard(person, isAttachedSpouse, clanSurname, mediaBaseUrl),
+      ...buildPersonDisplayCard(
+        person,
+        isAttachedSpouse,
+        clanSurname,
+        mediaBaseUrl,
+      ),
       isFocused: person.id === focusPersonId,
       isBound: person.id === boundPersonId,
-      isFirstAncestor: !effectiveHasMoreAncestors && Boolean(node.isFirstAncestor),
+      isFirstAncestor:
+        !effectiveHasMoreAncestors && Boolean(node.isFirstAncestor),
       isSpouse: isAttachedSpouse,
       isVisibleRoot: Boolean(
         layout.hasHiddenAncestors &&
@@ -266,7 +281,8 @@ function buildUnitsGraph(persons, relations, options) {
   for (const unit of units) {
     for (const mid of unit.memberIds) {
       const primaryParentId = getPrimaryParentId(topology, mid);
-      const fallbackParentId = (topology.parentsByChild.get(mid) || [])[0]?.parentId;
+      const fallbackParentId = (topology.parentsByChild.get(mid) || [])[0]
+        ?.parentId;
       const parentId = primaryParentId || fallbackParentId;
       if (parentId) {
         const parentUnit = personToUnit.get(parentId);
@@ -515,11 +531,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     topology,
     visibleRootId,
     hasHiddenAncestors,
-  } = buildUnitsGraph(
-    list,
-    rels,
-    opts,
-  );
+  } = buildUnitsGraph(list, rels, opts);
 
   const rows = [];
   const connectors = [];
@@ -688,9 +700,7 @@ function buildHorizontalTreeLayout(persons, relations, options) {
     generationMap[pid] = g;
   }
 
-  const generationRuler = [
-    ...new Set(rows.map((row) => row.generation)),
-  ]
+  const generationRuler = [...new Set(rows.map((row) => row.generation))]
     .sort((a, b) => a - b)
     .map((generation) => ({
       generation,

@@ -7,7 +7,7 @@ import type {
   WechatQrInit,
   WechatQrStatus,
 } from '@yunpu/shared';
-import { apiRequest } from '../../lib/api';
+import { contractRequest } from '../../lib/contract-client';
 
 export type AuthUser = AccountRecord;
 export type {
@@ -18,28 +18,14 @@ export type {
 };
 
 export type SessionPayload = SessionDataPayload;
+export type SignInPayload = Awaited<ReturnType<typeof signInRequest>>;
+export type SignUpPayload = Awaited<ReturnType<typeof signUpRequest>>;
+export type InviteResult = SignInPayload['invite'];
 
-export type InviteResult = {
-  accepted: boolean;
-  reason?: 'email_mismatch' | 'expired' | 'revoked' | 'already_used';
-};
-
-export type SignUpPayload = {
-  user: AuthUser;
-  invite?: InviteResult;
-};
-
-export type SignInPayload = {
-  user: AuthUser;
-  invite?: InviteResult;
-};
-
-export const fetchSession = () =>
-  apiRequest<SessionPayload>('/api/v1/auth/session');
+export const fetchSession = () => contractRequest('GET', '/api/v1/auth/session');
 
 export const signInRequest = (email: string, password: string) =>
-  apiRequest<SignInPayload>('/api/v1/auth/sign-in', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/sign-in', {
     body: { email, password },
   });
 
@@ -48,8 +34,7 @@ export const signUpRequest = (
   password: string,
   inviteToken?: string,
 ) =>
-  apiRequest<SignUpPayload>('/api/v1/auth/sign-up', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/sign-up', {
     body: { email, password, inviteToken: inviteToken || undefined },
   });
 
@@ -57,8 +42,7 @@ export const sendSmsCodeRequest = (
   phone: string,
   purpose: SmsPurpose = 'login',
 ) =>
-  apiRequest<SmsSendResult>('/api/v1/auth/sms/send', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/sms/send', {
     body: { phone, purpose },
   });
 
@@ -67,8 +51,7 @@ export const signInWithSmsRequest = (
   code: string,
   inviteToken?: string,
 ) =>
-  apiRequest<SignInPayload>('/api/v1/auth/sms/sign-in', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/sms/sign-in', {
     body: { phone, code, inviteToken: inviteToken || undefined },
   });
 
@@ -77,8 +60,7 @@ export const resetPasswordBySmsRequest = (
   code: string,
   newPassword: string,
 ) =>
-  apiRequest<{ reset: true }>('/api/v1/auth/sms/reset-password', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/sms/reset-password', {
     body: { phone, code, newPassword },
   });
 
@@ -86,31 +68,30 @@ export const createWechatQrRequest = (
   inviteToken?: string,
   purpose: 'login' | 'bind' = 'login',
 ) =>
-  apiRequest<WechatQrInit>('/api/v1/auth/wechat/qr', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/wechat/qr', {
     body: { inviteToken: inviteToken || undefined, purpose },
   });
 
 export const pollWechatQrRequest = (ticket: string) =>
-  apiRequest<WechatQrStatus>(`/api/v1/auth/wechat/qr/${encodeURIComponent(ticket)}`);
+  contractRequest('GET', '/api/v1/auth/wechat/qr/{ticket}', {
+    params: { ticket },
+  });
 
 export const triggerWechatDevActionRequest = (
   ticket: string,
   action: 'scan' | 'confirm',
   nickname?: string,
 ) =>
-  apiRequest<WechatQrStatus>('/api/v1/auth/wechat/dev-action', {
-    method: 'POST',
+  contractRequest('POST', '/api/v1/auth/wechat/dev-action', {
     body: { ticket, action, nickname },
   });
 
 export const signOutRequest = () =>
-  apiRequest<{ signedOut: boolean }>('/api/v1/auth/sign-out', {
-    method: 'POST',
-  });
+  contractRequest('POST', '/api/v1/auth/sign-out');
 
-export const acceptInviteRequest = (token: string) =>
-  apiRequest<AcceptInvitePayload>('/api/v1/invites/accept', {
-    method: 'POST',
+export const acceptInviteRequest = (
+  token: string,
+): Promise<AcceptInvitePayload> =>
+  contractRequest('POST', '/api/v1/invites/accept', {
     body: { token },
   });

@@ -19,10 +19,7 @@ export const httpArticleSaveAdapter: ArticleSavePort = (request) => {
   if (!request.projectId) {
     return Promise.reject(new Error('缺少 projectId'));
   }
-  return saveArticleRemote(
-    `/api/v1/projects/${request.projectId}/articles/${request.articleId}`,
-    request,
-  );
+  return saveArticleRemote(request.projectId, request);
 };
 
 export interface ArticleSyncOptions {

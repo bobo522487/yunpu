@@ -1,7 +1,7 @@
 /**
- * 云谱小程序动作与后端接口路径的单一真相源（ADR-0082 / ADR-0096 / ADR-0097）。
- * 所有允许的路径模板均采用 OpenAPI 路径格式，并由单测与 contracts/openapi.json 自动比对校验，
- * 杜绝手写白名单与服务端契约漂移。
+ * 云谱小程序动作与后端接口路径的单一真相源（ADR-0082 / ADR-0096 / ADR-0097 / ADR-0120）。
+ * 由 `scripts/miniprogram-routes.manifest.json` + `contracts/openapi.json` 自动生成，禁止手改。
+ * 更新请运行 `pnpm clients:gen`；CI 与单测用 `pnpm clients:check` 校验零漂移。
  */
 const ACTION_ROUTE_MAP = Object.freeze({
   scan: "/api/v1/auth/wechat/miniprogram/scan",
@@ -11,7 +11,8 @@ const ACTION_ROUTE_MAP = Object.freeze({
   smsSend: "/api/v1/auth/sms/send",
 });
 
-const UUID_PARAM_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const UUID_PARAM_PATTERN =
+  "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 /**
  * 小程序 Bearer 鉴权业务接口白名单声明（OpenAPI 模板格式）：
@@ -19,8 +20,8 @@ const UUID_PARAM_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-f
  * 严禁删除族人或修改/导出谱书。
  */
 const ALLOWED_API_ROUTE_SPECS = Object.freeze([
-  // GET: 会话、家族、谱系、人物、绑定、谱书只读
   Object.freeze({ method: "GET", template: "/api/v1/auth/session" }),
+  Object.freeze({ method: "POST", template: "/api/v1/auth/sign-out" }),
   Object.freeze({ method: "GET", template: "/api/v1/projects" }),
   Object.freeze({ method: "GET", template: "/api/v1/projects/{projectId}" }),
   Object.freeze({
@@ -40,8 +41,16 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
     template: "/api/v1/projects/{projectId}/persons",
   }),
   Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/persons",
+  }),
+  Object.freeze({
     method: "GET",
     template: "/api/v1/projects/{projectId}/persons/{personId}",
+  }),
+  Object.freeze({
+    method: "PUT",
+    template: "/api/v1/projects/{projectId}/persons/{personId}/aggregate",
   }),
   Object.freeze({
     method: "GET",
@@ -50,6 +59,10 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   Object.freeze({
     method: "GET",
     template: "/api/v1/projects/{projectId}/person-binding",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/relatives",
   }),
   Object.freeze({
     method: "GET",
@@ -69,28 +82,11 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
       "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}",
   }),
   Object.freeze({
-    method: "GET",
-    template: "/api/v1/invites/preview",
-  }),
-
-  // POST: 会话退出、本人绑定短信核验、权限化人物/亲属创建
-  Object.freeze({ method: "POST", template: "/api/v1/auth/sign-out" }),
-  Object.freeze({
-    method: "POST",
-    template: "/api/v1/projects/{projectId}/persons",
-  }),
-  Object.freeze({
-    method: "POST",
-    template: "/api/v1/projects/{projectId}/relatives",
-  }),
-  Object.freeze({
     method: "POST",
     template: "/api/v1/projects/{projectId}/invites",
   }),
-  Object.freeze({
-    method: "POST",
-    template: "/api/v1/invites/submit-profile",
-  }),
+  Object.freeze({ method: "GET", template: "/api/v1/invites/preview" }),
+  Object.freeze({ method: "POST", template: "/api/v1/invites/submit-profile" }),
   Object.freeze({
     method: "POST",
     template: "/api/v1/invites/self-verify/sms/send",
@@ -99,14 +95,6 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
     method: "POST",
     template: "/api/v1/invites/self-verify/sms/verify",
   }),
-
-  // PUT: 本人绑定、人物聚合编辑
-  Object.freeze({
-    method: "PUT",
-    template: "/api/v1/projects/{projectId}/persons/{personId}/aggregate",
-  }),
-
-  // DELETE: 解除本人绑定
 ]);
 
 function compileTemplateToRegex(template) {

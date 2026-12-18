@@ -4722,7 +4722,7 @@
       "BookBiographyItemConfigSchema": {
         "type": "object",
         "properties": {
-          "key": {"type":"string","enum":["rank","zi","hao","common_name","other_names","birth_date","birth_place","death_date","age","posthumous","burial_place","spouses","children","education","career","residence","other_facts"]},
+          "key": {"type":"string","enum":["rank","zi","hao","common_name","other_names","birth_date","birth_place","education","career","residence","death_date","age","posthumous","burial_place","spouses","children","other_facts"]},
           "enabled": {"type":"boolean"},
           "prefix": {"type":"string","maxLength":6}
         },

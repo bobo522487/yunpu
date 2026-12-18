@@ -299,6 +299,8 @@ function buildLifeFactsSentence(person: PersonDto, budget: number): string {
   rawEvents.forEach((ev, index) => {
     const evType = normalizeEventType(ev.type);
     if (LIFE_EVENT_EXCLUDE.has(evType)) return;
+    const bucket = EVENT_TYPE_TO_BUCKET[evType] ?? 'other_facts';
+    if (bucket === 'other_facts') return;
 
     const dateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate, { includeTime: false }).trim()
@@ -666,7 +668,7 @@ function buildChildrenSentence(
       .filter(Boolean);
     if (sonNames.length > 0) {
       childSegments.push(
-        `生${toChineseNumber(sons.length)}子${childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
+        `${toChineseNumber(sons.length)}子${childrenPunctuation === 'none' ? '' : '：'}${sonNames.join(childSep)}`,
       );
     }
   }
@@ -675,9 +677,8 @@ function buildChildrenSentence(
       .map((d) => formatGivenName(getPersonGivenName(d), effectiveSurname))
       .filter(Boolean);
     if (daughterNames.length > 0) {
-      const prefix = childSegments.length > 0 ? '' : '生';
       childSegments.push(
-        `${prefix}${toChineseNumber(daughters.length)}女${childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
+        `${toChineseNumber(daughters.length)}女${childrenPunctuation === 'none' ? '' : '：'}${daughterNames.join(childSep)}`,
       );
     }
   }
@@ -1333,9 +1334,17 @@ export function generatePersonBiography(
     ? formatBurialLocation(burialEv, getPersonPlaceDisplay(person, 'burial'))
     : '';
 
+  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
+  const lifeSentence = hasField('life_facts')
+    ? buildLifeFactsSentence(person, lifeBudget)
+    : '';
+
   if (person.isLiving) {
     if (birthParts.length > 0) {
       sentences.push(birthParts.join('，'));
+    }
+    if (lifeSentence) {
+      sentences.push(lifeSentence);
     }
   } else {
     const hasBirthInfo = birthParts.length > 0;
@@ -1353,6 +1362,9 @@ export function generatePersonBiography(
       sentences.push(birthParts.join('，'));
     } else if (missing.birthMissing) {
       sentences.push(missing.birthMissing);
+    }
+    if (lifeSentence) {
+      sentences.push(lifeSentence);
     }
 
     const deathParts: string[] = [];
@@ -1422,14 +1434,6 @@ export function generatePersonBiography(
     }
   }
 
-  // ⑥ 特殊情形（学历、任职、居地、迁徙、出嗣/过继等事迹，置于子女之后）
-  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
-  const lifeSentence = hasField('life_facts')
-    ? buildLifeFactsSentence(person, lifeBudget)
-    : '';
-  if (lifeSentence) {
-    sentences.push(lifeSentence);
-  }
 
   // 无传记内容成员策略（仅当仅剩身份头、无其他实质内容时生效）
   const hasSubstantiveContent = sentences.length > (headerSentence ? 1 : 0);

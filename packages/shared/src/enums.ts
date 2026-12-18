@@ -305,6 +305,59 @@ export const BOOK_BIOGRAPHY_FIELDS = [
 ] as const;
 export type BookBiographyField = (typeof BOOK_BIOGRAPHY_FIELDS)[number];
 
+export const BOOK_BIOGRAPHY_ITEM_KEYS = [
+  "zi",
+  "hao",
+  "other_names",
+  "rank",
+  "birth_date",
+  "birth_place",
+  "education",
+  "career",
+  "residence",
+  "other_facts",
+  "death_date",
+  "age",
+  "posthumous",
+  "burial_place",
+  "spouses",
+  "children",
+] as const;
+export type BookBiographyItemKey = (typeof BOOK_BIOGRAPHY_ITEM_KEYS)[number];
+
+export const BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS = [
+  "zi",
+  "hao",
+  "other_names",
+  "birth_date",
+  "birth_place",
+  "education",
+  "career",
+  "residence",
+  "other_facts",
+  "death_date",
+  "age",
+  "posthumous",
+  "burial_place",
+] as const;
+export type BookBiographySpouseItemKey =
+  (typeof BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS)[number];
+
+export const BOOK_BIOGRAPHY_PREFIXABLE_KEYS = [
+  "zi",
+  "hao",
+  "other_names",
+  "birth_place",
+  "education",
+  "career",
+  "residence",
+  "other_facts",
+  "posthumous",
+  "burial_place",
+] as const;
+export type BookBiographyPrefixableKey =
+  (typeof BOOK_BIOGRAPHY_PREFIXABLE_KEYS)[number];
+
 export const BOOK_PUNCTUATION_STYLES = [
   "space",
   "punctuation",

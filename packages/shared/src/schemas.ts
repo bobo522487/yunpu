@@ -13,6 +13,7 @@ import {
   BOOK_FONT_FAMILIES,
   BOOK_LINEAGE_STYLES,
   BOOK_BIOGRAPHY_FIELDS,
+  BOOK_BIOGRAPHY_ITEM_KEYS,
   BOOK_BIRTH_DATE_FORMATS,
   BOOK_DEATH_DATE_FORMATS,
   BOOK_EMPTY_BIO_POLICIES,
@@ -1517,6 +1518,26 @@ export const BookPublishingMetaSchema = z.object({
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
+export const BookBiographyItemConfigSchema = z.object({
+  key: z.enum(BOOK_BIOGRAPHY_ITEM_KEYS),
+  enabled: z.boolean(),
+  prefix: z.string().max(6).optional(),
+});
+export type BookBiographyItemConfig = z.infer<typeof BookBiographyItemConfigSchema>;
+
+export const BookBiographyTemplateSchema = z.object({
+  splitByGender: z.boolean().optional(),
+  overrideManualBiography: z.boolean().optional(),
+  customized: z.boolean().optional(),
+  member: z.array(BookBiographyItemConfigSchema).optional(),
+  spouse: z.array(BookBiographyItemConfigSchema).optional(),
+  maleMember: z.array(BookBiographyItemConfigSchema).optional(),
+  femaleMember: z.array(BookBiographyItemConfigSchema).optional(),
+  maleSpouse: z.array(BookBiographyItemConfigSchema).optional(),
+  femaleSpouse: z.array(BookBiographyItemConfigSchema).optional(),
+});
+export type BookBiographyTemplate = z.infer<typeof BookBiographyTemplateSchema>;
+
 export const BookLayoutConfigSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES),
   lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
@@ -1552,6 +1573,7 @@ export const BookLayoutConfigSchema = z.object({
   emptyBiographyPolicy: z.enum(BOOK_EMPTY_BIO_POLICIES).optional(),
   birthDateFormat: z.enum(BOOK_BIRTH_DATE_FORMATS).optional(),
   deathDateFormat: z.enum(BOOK_DEATH_DATE_FORMATS).optional(),
+  biographyTemplate: BookBiographyTemplateSchema.optional(),
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 

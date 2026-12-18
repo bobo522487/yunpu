@@ -1,12 +1,23 @@
-import React from 'react';
-import type { BookPhotoDisplayMode } from '@yunpu/shared';
+import React, { useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import type {
+  BookBirthDateFormat,
+  BookDeathDateFormat,
+  BookPhotoDisplayMode,
+  BookPunctuationStyle,
+} from '@yunpu/shared';
 import { FormSelect } from '@/components/ui/form-select';
+import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
+  BIRTH_DATE_FORMAT_OPTIONS,
+  DEATH_DATE_FORMAT_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
+  PUNCTUATION_OPTIONS,
   resolveBookLayoutOptions,
 } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
+import { BiographyTemplateModal } from './BiographyTemplateModal';
 
 export interface BookLayoutSettingsPanelProps {
   book: BookRecord;
@@ -74,18 +85,25 @@ const HEADER_STYLE_CHOICES = [
 ] as const;
 
 /**
- * 第二步「设置版式」右侧核心参数面板（ADR-0109 / ADR-0114）：
- * 支持按选中版式自定义【谱眉样式】（无边框 / 古典一）、【世系图世系数】（横七世 / 横九世 / 横十世）及页码、堂号、检索表与照片设置。
+ * 第二步「设置版式」右侧核心参数面板（ADR-0109 / ADR-0114 / ADR-0115）：
+ * 支持按选中版式自定义谱眉样式、世系图世系数、页码、堂号、检索表、照片与传记模板（行传内容与顺序）。
  */
 export const BookLayoutSettingsPanel: React.FC<
   BookLayoutSettingsPanelProps
 > = ({ book, onLayoutPatch }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
+  const [bioModalOpen, setBioModalOpen] = useState(false);
+
   const currentHeaderChoice =
     resolved.headerStyle === 'style_3' || layout.borderStyle === 'none'
       ? 'none'
       : 'style_1';
+
+  const enabledMemberCount = countEnabledTemplateItems(
+    resolved.biographyTemplate.member,
+  );
+  const totalMemberCount = resolved.biographyTemplate.member.length;
 
   return (
     <div
@@ -95,7 +113,7 @@ export const BookLayoutSettingsPanel: React.FC<
       <div className="px-4 py-2.5 border-b border-border/70 shrink-0">
         <h3 className="text-[13px] font-semibold text-foreground">版式核心设置</h3>
         <p className="text-[12px] text-muted-foreground mt-0.5">
-          装订方式、开本与尺寸请在「谱书设置」中调整；选中左侧版式后可按需微调谱眉与世系图世数
+          装订方式、开本与尺寸请在「谱书设置」中调整；选中左侧版式后可按需微调谱眉、世系图与传记格式
         </p>
       </div>
 
@@ -198,7 +216,132 @@ export const BookLayoutSettingsPanel: React.FC<
             />
           </SettingRow>
         </section>
+
+        {/* 3. 传记格式（行传内容与顺序） */}
+        <section className="rounded-xl border border-border/80 bg-background px-3.5 py-2">
+          <div className="text-[12px] font-semibold text-muted-foreground pb-1.5 border-b border-border/50">
+            传记格式（行传内容与顺序）
+          </div>
+          <SettingRow label="显示传记">
+            <SegmentedChoice
+              ariaLabel="显示传记"
+              value={resolved.showBiography ? 'show' : 'hide'}
+              options={[
+                { value: 'show', label: '显示' },
+                { value: 'hide', label: '不显示' },
+              ]}
+              onChange={(v) => onLayoutPatch({ showBiography: v === 'show' })}
+            />
+          </SettingRow>
+          {resolved.showBiography && (
+            <>
+              <SettingRow label="传记标点">
+                <FormSelect
+                  size="sm"
+                  value={resolved.biographyPunctuation}
+                  onValueChange={(v) =>
+                    onLayoutPatch({
+                      biographyPunctuation: v as BookPunctuationStyle,
+                    })
+                  }
+                  className="w-[152px] bg-card"
+                  options={[...PUNCTUATION_OPTIONS]}
+                />
+              </SettingRow>
+              <SettingRow label="出生日期格式">
+                <FormSelect
+                  size="sm"
+                  value={resolved.birthDateFormat}
+                  onValueChange={(v) =>
+                    onLayoutPatch({
+                      birthDateFormat: v as BookBirthDateFormat,
+                    })
+                  }
+                  className="w-[152px] bg-card"
+                  options={BIRTH_DATE_FORMAT_OPTIONS.map((o) => ({
+                    value: o.value,
+                    label: o.label,
+                  }))}
+                />
+              </SettingRow>
+              <SettingRow label="去世日期格式">
+                <FormSelect
+                  size="sm"
+                  value={resolved.deathDateFormat}
+                  onValueChange={(v) =>
+                    onLayoutPatch({
+                      deathDateFormat: v as BookDeathDateFormat,
+                    })
+                  }
+                  className="w-[152px] bg-card"
+                  options={DEATH_DATE_FORMAT_OPTIONS.map((o) => ({
+                    value: o.value,
+                    label: o.label,
+                  }))}
+                />
+              </SettingRow>
+              <SettingRow
+                label="手工传记策略"
+                hint="默认保留族人档案里人工编辑过的传记；选「统一模板」时全书均按本模板生成"
+              >
+                <SegmentedChoice
+                  ariaLabel="手工传记策略"
+                  value={
+                    resolved.biographyTemplate.overrideManualBiography
+                      ? 'override'
+                      : 'keep'
+                  }
+                  options={[
+                    { value: 'keep', label: '保留手工' },
+                    { value: 'override', label: '统一模板' },
+                  ]}
+                  onChange={(v) =>
+                    onLayoutPatch({
+                      biographyTemplate: {
+                        ...resolved.biographyTemplate,
+                        overrideManualBiography: v === 'override',
+                      },
+                    })
+                  }
+                />
+              </SettingRow>
+              <div className="pt-2.5 pb-1">
+                <button
+                  type="button"
+                  data-testid="open-biography-template-modal"
+                  onClick={() => setBioModalOpen(true)}
+                  className="w-full h-9 px-3 rounded-lg border border-primary/35 bg-primary/[0.05] hover:bg-primary/[0.1] text-primary text-[12.5px] font-medium transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <SlidersHorizontal size={13} />
+                    <span>自定义内容与顺序…</span>
+                  </span>
+                  <span className="text-[11px] text-primary/80 tabular-nums">
+                    已启用 {enabledMemberCount}/{totalMemberCount} 项
+                    {resolved.biographyTemplate.customized ? ' · 已定制' : ''}
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
+        </section>
       </div>
+
+      {bioModalOpen && (
+        <BiographyTemplateModal
+          open={bioModalOpen}
+          onClose={() => setBioModalOpen(false)}
+          lineageStyle={layout.lineageStyle}
+          initialTemplate={resolved.biographyTemplate}
+          biographyPunctuation={resolved.biographyPunctuation}
+          childrenPunctuation={resolved.childrenPunctuation}
+          birthDateFormat={resolved.birthDateFormat}
+          deathDateFormat={resolved.deathDateFormat}
+          onSave={(nextTemplate) =>
+            onLayoutPatch({ biographyTemplate: nextTemplate })
+          }
+        />
+      )}
     </div>
   );
 };

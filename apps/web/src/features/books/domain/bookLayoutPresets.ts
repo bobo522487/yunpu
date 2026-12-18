@@ -13,6 +13,10 @@ import {
   type BookWritingDirection,
 } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
+import {
+  resolveBiographyTemplate,
+  type ResolvedBiographyTemplate,
+} from '../../lineage/domain/biographyTemplate';
 
 export interface BookStylePreset {
   id: BookLineageStyle;
@@ -153,6 +157,7 @@ export interface ResolvedBookLayoutOptions {
   emptyBiographyPolicy: BookEmptyBioPolicy;
   birthDateFormat: BookBirthDateFormat;
   deathDateFormat: BookDeathDateFormat;
+  biographyTemplate: ResolvedBiographyTemplate;
 }
 
 export function resolveBookLayoutOptions(
@@ -196,6 +201,11 @@ export function resolveBookLayoutOptions(
     emptyBiographyPolicy: layout.emptyBiographyPolicy ?? 'all',
     birthDateFormat: layout.birthDateFormat ?? 'born_in',
     deathDateFormat: layout.deathDateFormat ?? 'died_in',
+    biographyTemplate: resolveBiographyTemplate(
+      layout.biographyTemplate,
+      layout.biographyFields,
+      layout.lineageStyle,
+    ),
   };
 }
 

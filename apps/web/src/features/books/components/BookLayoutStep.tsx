@@ -78,8 +78,12 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const handleSelectPreset = (preset: BookStylePreset) => {
     setSpreadIdx(0);
     setZoomSample(null);
-    // 切换预设即全量套用该预设的标准组合，重置所有隐藏细节项
-    onLayoutPatch(preset.layoutPatch);
+    // 切换预设时，若用户已手动定制过传记模板则保留，避免静默覆盖（ADR-0115）
+    const keepCustomBio = layout.biographyTemplate?.customized === true;
+    onLayoutPatch({
+      ...preset.layoutPatch,
+      biographyTemplate: keepCustomBio ? layout.biographyTemplate : undefined,
+    });
   };
 
   const triggerFlip = (delta: -1 | 1) => {

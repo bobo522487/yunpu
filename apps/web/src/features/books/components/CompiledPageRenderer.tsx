@@ -145,7 +145,23 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       articleTitle: page.banxinTitle || page.title,
     });
     const activeMidParts = isModernBook ? modernMidParts : classicalMidParts;
-    const bookTitleFontPx = calcVerticalFontSize(resolvedBookTitle, 16, 16, 112);
+    const bookTitleCharCount = layout.showHeaderName
+      ? Array.from(resolvedBookTitle.trim()).length
+      : 0;
+    const BOOK_TITLE_MAX_SPAN_PX = 240;
+    const bookTitleFontPx = calcVerticalFontSize(
+      resolvedBookTitle,
+      16,
+      16,
+      BOOK_TITLE_MAX_SPAN_PX,
+    );
+    const bookTitleBoxMinH = Math.max(
+      96,
+      Math.min(
+        BOOK_TITLE_MAX_SPAN_PX + 12,
+        Math.ceil(bookTitleCharCount * bookTitleFontPx * 1.22) + 16,
+      ),
+    );
     const volumeFontPx = calcVerticalFontSize(activeMidParts.volumeNo || resolvedVolume, 12.5, 12.5, 84);
     const railTitleFontPx = calcVerticalFontSize(
       activeMidParts.bodyText,
@@ -180,9 +196,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               railOnLeft ? 'border-r' : 'border-l'
             } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
           >
-            {/* Top book title + upper fishtail */}
+            {/* Top book title + upper fishtail (auto-expands downward for longer titles) */}
             <div className="shrink-0 flex flex-col items-center pt-3">
-              <div className="h-[104px] flex items-center justify-center overflow-hidden px-1">
+              <div
+                className="flex items-center justify-center overflow-hidden px-1 py-1"
+                style={{ minHeight: `${bookTitleBoxMinH}px` }}
+              >
                 <span
                   className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
                   style={{
@@ -291,7 +310,10 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             railOnLeft ? 'border-r' : 'border-l'
           } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
         >
-          <div className={`${fishtailWrapClass} h-[142px] shrink-0 flex items-center justify-center`}>
+          <div
+            className={`${fishtailWrapClass} shrink-0 flex items-center justify-center`}
+            style={{ minHeight: `${bookTitleBoxMinH + 24}px` }}
+          >
             <div
               className="w-full h-full bg-white dark:bg-card flex items-center justify-center py-2 overflow-hidden"
               style={{
@@ -676,18 +698,19 @@ const CompiledPageBody: React.FC<{
       } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
-      // Exact shared pixel coordinate system: name + 图XX centered under each generation plaque (ADR-0114)
-      const COL_PX = 80;
-      const ROW_PX = 48;
-      const DOT_R = 3.5;
-      const DOT_CX_IN_COL = 12;
-      const DOT_CY_IN_ROW = 10;
-      const NAME_BOX_LEFT_IN_COL = 18;
-      const NAME_BOX_W = 44; // centered at colIdx * 80 + 40 === exact column/plaque center
-      const PARENT_LINE_START_IN_COL = 64;
-      const SPINE_X_IN_COL = 2;
-      const svgW = colCount * COL_PX;
-      const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 10);
+      // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
+      const COL_UNIT = 52;
+      const ROW_PX = 42;
+      const DOT_R = 2.6;
+      const DOT_CX_IN_COL = 6.5;
+      const DOT_CY_IN_ROW = 9;
+      const NAME_BOX_LEFT_IN_COL = 10;
+      const NAME_BOX_W = 32; // centered at colIdx * 52 + 26 === exact column/plaque center
+      const PARENT_LINE_START_IN_COL = 43.5;
+      const SPINE_X_IN_COL = 1.5;
+      const svgW = colCount * COL_UNIT;
+      const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
+      const toPct = (x: number) => `${(x / svgW) * 100}%`;
       const treeTitleText = (page.title ?? '吊线图').trim();
 
       // Group vertical top-continuation nodes by column so each column gets one clean vertical red spine
@@ -701,34 +724,32 @@ const CompiledPageBody: React.FC<{
       return (
         <div className="h-full flex flex-col">
           {treeTitleText && (
-            <h2 className="text-[17px] font-bold text-center mb-2.5">
+            <h2 className="text-[16px] font-bold text-center mb-2">
               {treeTitleText}
             </h2>
           )}
-          <div className="flex-1 overflow-auto">
-            <div className="mx-auto" style={{ width: `${svgW}px` }}>
+          <div className="flex-1 overflow-y-auto overflow-x-hidden">
+            <div className="w-full">
               <div
-                className="grid gap-1 mb-2.5"
+                className="grid mb-2"
                 style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))` }}
               >
                 {genCols.map((g) => (
-                  <div
-                    key={g}
-                    className="bg-[#1c1815] text-white text-center text-[11px] font-bold py-1 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px]"
-                  >
-                    {g}世
+                  <div key={g} className="px-[1.5px]">
+                    <div className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-0.5 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[3px] whitespace-nowrap">
+                      {g}世
+                    </div>
                   </div>
                 ))}
               </div>
               <div
-                className="relative"
-                style={{ width: `${svgW}px`, height: `${svgH}px` }}
+                className="relative w-full"
+                style={{ height: `${svgH}px` }}
               >
                 <svg
-                  className="absolute inset-0 pointer-events-none"
-                  width={svgW}
-                  height={svgH}
+                  className="absolute inset-0 w-full h-full pointer-events-none"
                   viewBox={`0 0 ${svgW} ${svgH}`}
+                  preserveAspectRatio="none"
                   aria-hidden="true"
                   data-testid="diaoxian-connectors-horizontal"
                 >
@@ -741,12 +762,12 @@ const CompiledPageBody: React.FC<{
                     if (childNodes.length === 0) return null;
 
                     const parentStartX =
-                      parentNode.colIdx * COL_PX + PARENT_LINE_START_IN_COL;
+                      parentNode.colIdx * COL_UNIT + PARENT_LINE_START_IN_COL;
                     const parentY = parentNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
                     const minChildCol = Math.min(...childNodes.map((c) => c.colIdx));
                     const spineX = Math.max(
-                      parentStartX + 4,
-                      minChildCol * COL_PX + SPINE_X_IN_COL,
+                      parentStartX + 2,
+                      minChildCol * COL_UNIT + SPINE_X_IN_COL,
                     );
                     const minY = Math.min(
                       parentY,
@@ -764,13 +785,25 @@ const CompiledPageBody: React.FC<{
                         strokeWidth="1.2"
                         fill="none"
                       >
-                        <line x1={parentStartX} y1={parentY} x2={spineX} y2={parentY} />
+                        <line
+                          x1={parentStartX}
+                          y1={parentY}
+                          x2={spineX}
+                          y2={parentY}
+                          vectorEffect="non-scaling-stroke"
+                        />
                         {maxY > minY && (
-                          <line x1={spineX} y1={minY} x2={spineX} y2={maxY} />
+                          <line
+                            x1={spineX}
+                            y1={minY}
+                            x2={spineX}
+                            y2={maxY}
+                            vectorEffect="non-scaling-stroke"
+                          />
                         )}
                         {childNodes.map((cn) => {
                           const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                          const dotCenterX = cn.colIdx * COL_PX + DOT_CX_IN_COL;
+                          const dotCenterX = cn.colIdx * COL_UNIT + DOT_CX_IN_COL;
                           return (
                             <line
                               key={cn.person.id}
@@ -778,6 +811,7 @@ const CompiledPageBody: React.FC<{
                               y1={cy}
                               x2={dotCenterX}
                               y2={cy}
+                              vectorEffect="non-scaling-stroke"
                             />
                           );
                         })}
@@ -785,8 +819,8 @@ const CompiledPageBody: React.FC<{
                     );
                   })}
                   {Array.from(topContByCol.entries()).map(([colIdx, ys]) => {
-                    const spineX = colIdx * COL_PX + SPINE_X_IN_COL;
-                    const dotCenterX = colIdx * COL_PX + DOT_CX_IN_COL;
+                    const spineX = colIdx * COL_UNIT + SPINE_X_IN_COL;
+                    const dotCenterX = colIdx * COL_UNIT + DOT_CX_IN_COL;
                     const maxY = Math.max(...ys);
                     return (
                       <g
@@ -795,7 +829,13 @@ const CompiledPageBody: React.FC<{
                         strokeWidth="1.2"
                         fill="none"
                       >
-                        <line x1={spineX} y1={0} x2={spineX} y2={maxY} />
+                        <line
+                          x1={spineX}
+                          y1={0}
+                          x2={spineX}
+                          y2={maxY}
+                          vectorEffect="non-scaling-stroke"
+                        />
                         {ys.map((cy, idx) => (
                           <line
                             key={idx}
@@ -803,6 +843,7 @@ const CompiledPageBody: React.FC<{
                             y1={cy}
                             x2={dotCenterX}
                             y2={cy}
+                            vectorEffect="non-scaling-stroke"
                           />
                         ))}
                       </g>
@@ -812,8 +853,8 @@ const CompiledPageBody: React.FC<{
                     .filter((n) => Boolean(n.person.continuationFromPageRef))
                     .map((n) => {
                       const cy = n.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                      const dotCenterX = n.colIdx * COL_PX + DOT_CX_IN_COL;
-                      const stubStartX = Math.max(1, n.colIdx * COL_PX + SPINE_X_IN_COL);
+                      const dotCenterX = n.colIdx * COL_UNIT + DOT_CX_IN_COL;
+                      const stubStartX = Math.max(0.5, n.colIdx * COL_UNIT + SPINE_X_IN_COL);
                       return (
                         <line
                           key={`anchor-stub-${n.person.id}`}
@@ -823,26 +864,27 @@ const CompiledPageBody: React.FC<{
                           y2={cy}
                           stroke="#c81e1e"
                           strokeWidth="1.2"
+                          vectorEffect="non-scaling-stroke"
                         />
                       );
                     })}
                 </svg>
                 {nodes.map(({ person: p, colIdx, rowIdx, isRoot }) => {
-                  const dotLeft = colIdx * COL_PX + DOT_CX_IN_COL - DOT_R;
-                  const dotTop = rowIdx * ROW_PX + DOT_CY_IN_ROW - DOT_R;
-                  const textLeft = colIdx * COL_PX + NAME_BOX_LEFT_IN_COL;
+                  const dotCenterX = colIdx * COL_UNIT + DOT_CX_IN_COL;
+                  const dotCenterY = rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                  const textLeftX = colIdx * COL_UNIT + NAME_BOX_LEFT_IN_COL;
                   const textTop = rowIdx * ROW_PX + 1;
                   return (
                     <React.Fragment key={p.id}>
                       <span
-                        className={`absolute rounded-full ${
+                        className={`absolute rounded-full -translate-x-1/2 -translate-y-1/2 ${
                           isRoot
                             ? 'bg-white border-[1.5px] border-[#c81e1e]'
                             : 'bg-[#c81e1e]'
                         }`}
                         style={{
-                          left: `${dotLeft}px`,
-                          top: `${dotTop}px`,
+                          left: toPct(dotCenterX),
+                          top: `${dotCenterY}px`,
                           width: `${DOT_R * 2}px`,
                           height: `${DOT_R * 2}px`,
                         }}
@@ -850,19 +892,19 @@ const CompiledPageBody: React.FC<{
                       <div
                         className="absolute leading-tight text-center"
                         style={{
-                          left: `${textLeft}px`,
+                          left: toPct(textLeftX),
                           top: `${textTop}px`,
-                          width: `${NAME_BOX_W}px`,
+                          width: toPct(NAME_BOX_W),
                         }}
                       >
                         <div
-                          className="font-normal text-[14px] leading-[18px] text-[#1c1815] truncate"
+                          className="font-normal text-[12px] leading-[16px] text-[#1c1815] truncate"
                           style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
                         >
                           {p.name}
                         </div>
                         {p.shixiPageRef && (
-                          <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
+                          <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (
                               <button
                                 type="button"

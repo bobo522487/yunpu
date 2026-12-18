@@ -1,5 +1,5 @@
 import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
-import { derivePageBanxinNavTitle, formatBanxinMiddleParts } from '../bookFormat';
+import { resolvePageChromeSpec } from './banxinChromeModel';
 import type { BookEdition, BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
@@ -355,34 +355,30 @@ function drawPageChrome(
   const font = getCanvasFontFamily(layout.fontFamily);
   const ink = '#1c1815';
   const muted = '#5c544d';
-  const headerName = (page.headerTitle || book.headerName || book.bookName || '').trim();
-  const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
-  const eyebrow = (page.eyebrowTitle || page.chapterTitle || '').trim();
-  const pageNoLabel = formatPageNumberLabel(page.pageNo, layout.pageNumberStyle);
+  const chrome = resolvePageChromeSpec({
+    page,
+    book,
+    layout,
+    resolvedHall,
+    banxinSide,
+  });
+  const headerName = chrome.headerNameText;
+  const hallName = chrome.hallNameText;
+  const pageNoLabel = chrome.pageNumberLabel;
 
   ctx.fillStyle = paperBg;
   ctx.fillRect(0, 0, w, h);
 
   const banxinSongFont = getCanvasFontFamily('song');
-  const pageRightNavTitle = derivePageBanxinNavTitle(page);
 
   // Borderless modern header (无边框 / style_3) — all Songti, left-macro / right-detail navigation
-  if (opts.headerStyle === 'style_3') {
+  if (chrome.variant === 'borderless_header') {
     const padX = Math.round(w * 0.085);
     const topY = Math.round(h * 0.06);
     const botY = Math.round(h * 0.945);
     const headerFontPx = ptToPx(9.5, pxPerMm);
     const metaFontPx = ptToPx(8.8, pxPerMm);
-    const railOnLeft = banxinSide ? banxinSide === 'left' : opts.openDirection === 'right';
-    const navParts = formatBanxinMiddleParts({
-      railOnLeft,
-      mode: 'spread',
-      volumeNo: book.volumeNo,
-      chapterTitle: eyebrow || page.chapterTitle,
-      articleTitle: page.banxinTitle || page.title,
-      rightNavTitle: pageRightNavTitle,
-    });
-    const navText = [navParts.volumeNo, navParts.bodyText].filter(Boolean).join(' · ');
+    const navText = chrome.middleCombinedText;
 
     ctx.fillStyle = ink;
     ctx.font = `700 ${headerFontPx}px ${banxinSongFont}`;

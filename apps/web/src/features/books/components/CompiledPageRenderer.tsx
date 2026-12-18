@@ -1,13 +1,6 @@
 import { normalizeCompiledPage } from '@yunpu/genealogy-core';
 import React from 'react';
-import {
-  derivePageBanxinNavTitle,
-  formatBanxinMiddleParts,
-  formatBanxinPageNumber,
-  formatBanxinText,
-  formatPageNumberLabel,
-  toChineseNumeral,
-} from '../bookFormat';
+import { resolvePageChromeSpec } from '../domain/banxinChromeModel';
 
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
@@ -68,36 +61,24 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   onJumpToPage,
 }) => {
   const resolved = resolveBookLayoutOptions(layout);
-  const isModernBook = layout.lineageStyle === 'modern_double';
-  const useBanxinHeader =
-    resolved.headerStyle === 'style_1' ||
-    resolved.headerStyle === 'style_2' ||
-    (layout.bindingStyle === 'thread' && resolved.headerStyle !== 'style_3');
-  const isWhiteFishtail = resolved.headerStyle === 'style_2';
-
-  const resolvedBookTitle = (page.headerTitle || book.headerName || book.bookName || '').trim();
-  const resolvedVolume = (book.volumeNo ?? '').trim();
-  const pageRightNavTitle = derivePageBanxinNavTitle(page);
-  const hallName = (page.hallName || book.hallName || resolvedHall || '').trim();
-  const effectiveBanxinSide: BanxinSide =
-    banxinSide ?? (resolved.openDirection === 'left' ? 'right' : 'left');
-
-  const banxinText = formatBanxinText({
-    bookName: resolvedBookTitle,
-    volumeNo: resolvedVolume,
-    pageNo: page.pageNo,
-    hallName,
-    showHeaderName: layout.showHeaderName,
-    showHallName: layout.showHallName,
-    pageNumberStyle: layout.pageNumberStyle,
+  const chrome = resolvePageChromeSpec({
+    page,
+    book,
+    layout,
+    resolvedHall,
+    banxinSide,
   });
-
-  const pageCode =
-    layout.pageNumberStyle === 'arabic'
-      ? isModernBook
-        ? String(page.pageNo)
-        : String(page.pageNo).padStart(3, '0')
-      : formatBanxinPageNumber(page.pageNo);
+  const {
+    isModernBook,
+    isWhiteFishtail,
+    effectiveBanxinSide,
+    banxinText,
+    headerNameText: resolvedBookTitle,
+    hallNameText: hallName,
+    pageCode,
+    pageNumberLabel,
+  } = chrome;
+  const useBanxinHeader = chrome.variant !== 'borderless_header';
 
   const densityClass = resolveDensityToken(layout.density).previewClassName;
 
@@ -129,23 +110,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     const fishtailWrapClass = isWhiteFishtail
       ? 'border-y border-[#111827] dark:border-foreground/60 bg-white dark:bg-card px-1 py-2.5'
       : 'bg-[#111827] dark:bg-foreground px-1 py-2.5';
-    const modernMidParts = formatBanxinMiddleParts({
-      railOnLeft,
-      mode: 'spread',
-      volumeNo: resolvedVolume,
-      chapterTitle: page.eyebrowTitle || page.chapterTitle,
-      articleTitle: page.banxinTitle || page.title,
-      rightNavTitle: pageRightNavTitle,
-    });
-    const classicalMidParts = formatBanxinMiddleParts({
-      railOnLeft: true,
-      mode: 'single',
-      volumeNo: resolvedVolume,
-      chapterTitle: page.eyebrowTitle || page.chapterTitle,
-      articleTitle: page.banxinTitle || page.title,
-      rightNavTitle: pageRightNavTitle,
-    });
-    const activeMidParts = isModernBook ? modernMidParts : classicalMidParts;
+    const activeMidParts = {
+      volumeNo: chrome.middleVolumeNo,
+      bodyText: chrome.middleBodyText,
+    };
+    const modernMidParts = activeMidParts;
+    const classicalMidParts = activeMidParts;
     const bookTitleCharCount = layout.showHeaderName
       ? Array.from(resolvedBookTitle.trim()).length
       : 0;
@@ -163,7 +133,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         Math.ceil(bookTitleCharCount * bookTitleFontPx * 1.22) + 16,
       ),
     );
-    const volumeFontPx = calcVerticalFontSize(activeMidParts.volumeNo || resolvedVolume, 12.5, 12.5, 84);
+    const volumeFontPx = calcVerticalFontSize(activeMidParts.volumeNo, 12.5, 12.5, 84);
     const railTitleFontPx = calcVerticalFontSize(
       activeMidParts.bodyText,
       12.5,
@@ -424,22 +394,12 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           {layout.showHeaderName && layout.showHallName && hallName ? ` · ${hallName}` : ''}
         </span>
         <span>
-          {(() => {
-            const nav = formatBanxinMiddleParts({
-              railOnLeft: effectiveBanxinSide === 'left',
-              mode: 'spread',
-              volumeNo: resolvedVolume,
-              chapterTitle: page.eyebrowTitle || page.chapterTitle,
-              articleTitle: page.banxinTitle || page.title,
-              rightNavTitle: pageRightNavTitle,
-            });
-            return [nav.volumeNo, nav.bodyText].filter(Boolean).join(' · ');
-          })()}
+{chrome.middleCombinedText}
         </span>
       </div>
       <div className="flex-1 min-h-0 overflow-hidden">{body}</div>
       <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-2.5 mt-2.5 border-t border-current/15">
-        {formatPageNumberLabel(page.pageNo, layout.pageNumberStyle)}
+        {pageNumberLabel}
       </div>
     </div>
   );

@@ -227,3 +227,81 @@ describe('bookTypesettingEngine', () => {
     expect(shifted[4].indexRows![0].pageRef).toBe(123);
   });
 });
+
+describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => {
+  it('preserves tables, figures/images, lists, and hr across htmlToArticleBlocks and articleBlocksToHtml round-trip', () => {
+    const html = [
+      '<h2>家族大事记</h2>',
+      '<p>前文说明。</p>',
+      '<table><tbody><tr><th>年代</th><th>事件</th></tr><tr><td>清乾隆</td><td>迁居桐梓毛台</td></tr><tr><td>民国十年</td><td>重修宗祠</td></tr></tbody></table>',
+      '<figure class="puwen-figure" data-width-pct="75" data-align="center"><img src="/api/v1/projects/p1/article-assets/ancestral.jpg" alt="祖祠旧照" /><figcaption>祖祠旧照</figcaption></figure>',
+      '<ul><li>第一条家规</li><li>第二条家规</li></ul>',
+      '<hr />',
+      '<p>后记。</p>',
+    ].join('');
+
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks.map((b) => b.kind)).toEqual([
+      'h2',
+      'p',
+      'table',
+      'image',
+      'p',
+      'p',
+      'hr',
+      'p',
+    ]);
+
+    const tableBlock = blocks[2];
+    expect(tableBlock.kind).toBe('table');
+    if (tableBlock.kind === 'table') {
+      expect(tableBlock.rows).toHaveLength(3);
+      expect(tableBlock.rows[0].cells[0]).toMatchObject({ text: '年代', isHeader: true });
+      expect(tableBlock.rows[1].cells[1]).toMatchObject({ text: '迁居桐梓毛台' });
+    }
+
+    const imageBlock = blocks[3];
+    expect(imageBlock.kind).toBe('image');
+    if (imageBlock.kind === 'image') {
+      expect(imageBlock.src).toBe('/api/v1/projects/p1/article-assets/ancestral.jpg');
+      expect(imageBlock.caption).toBe('祖祠旧照');
+      expect(imageBlock.widthPct).toBe(75);
+    }
+
+    const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(blocks));
+    expect(roundTripped).toEqual(blocks);
+  });
+
+  it('splits tall tables across pages while repeating the header row and keeps images intact', () => {
+    const rowsHtml = [
+      '<tr><th>世次</th><th>讳名</th><th>事略</th></tr>',
+      ...Array.from({ length: 45 }, (_, i) =>
+        `<tr><td>第${i + 1}世</td><td>陈公${i + 1}</td><td>迁居桐梓毛台立业兴家</td></tr>`,
+      ),
+    ].join('');
+    const html = `<h2>世系简表</h2><table><tbody>${rowsHtml}</tbody></table><figure data-width-pct="80"><img src="/api/v1/projects/p1/article-assets/photo.png" alt="合影" /><figcaption>族人合影</figcaption></figure>`;
+
+    const chunks = splitArticleHtmlToPages(html, {
+      layout: {
+        paperSize: 'k16_185x260',
+        bindingStyle: 'hardcover',
+        lineageStyle: 'modern_double',
+        borderStyle: 'double',
+        fishtailStyle: 'black',
+        fontFamily: 'song',
+        density: 'standard',
+        pageNumberStyle: 'arabic',
+        showHeaderName: true,
+        showHallName: true,
+      },
+      pageTitle: '世系简表',
+      suppressPageTitle: true,
+      measurer: createDeterministicTextMeasurer(),
+    });
+
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks[0]).toContain('<table');
+    expect(chunks[1]).toContain('<th>世次</th>');
+    expect(chunks.some((c) => c.includes('/api/v1/projects/p1/article-assets/photo.png'))).toBe(true);
+  });
+});

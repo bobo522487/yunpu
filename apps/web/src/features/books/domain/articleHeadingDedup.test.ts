@@ -89,7 +89,7 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)'
     const reassembled = pages
       .map((chunk) =>
         htmlToArticleBlocks(chunk)
-          .map((b) => b.text)
+          .map((b) => ('text' in b ? b.text : ''))
           .join(''),
       )
       .join('');
@@ -119,18 +119,18 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)'
     );
 
     expect(chunks.length).toBeGreaterThan(1);
-    const originalText = paragraphs.map((b) => b.text).join('');
+    const originalText = paragraphs.map((b) => ('text' in b ? b.text : '')).join('');
     const paginatedText = chunks
       .flat()
-      .map((b) => b.text)
+      .map((b) => ('text' in b ? b.text : ''))
       .join('');
     expect(paginatedText).toBe(originalText);
 
     // Round-trip HTML preserves data-cont="1" noIndent flag
-    const contBlocks = chunks.flat().filter((b) => b.noIndent);
+    const contBlocks = chunks.flat().filter((b) => b.kind === 'p' && b.noIndent);
     if (contBlocks.length > 0) {
       const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(contBlocks));
-      expect(roundTripped[0].noIndent).toBe(true);
+      expect(roundTripped[0].kind === 'p' && roundTripped[0].noIndent).toBe(true);
     }
   });
 

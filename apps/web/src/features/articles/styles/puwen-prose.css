@@ -232,13 +232,40 @@
   color: var(--primary);
 }
 
-/* tiptap-pagination-plus visual refinement */
+/* tiptap-pagination-plus visual refinement & exact 1048px stride lock.
+   PaginationPlus injects inline-flex headers/footers inside .breaker (inheriting
+   22px/1.85 prose line-box) and a content-box 28px+2px gap, causing ~20px cumulative
+   stride drift per page vs BanxinPageOverlay (1020 + 28 = 1048px). Lock box-sizing,
+   flex layout, and zero line-box struts so page breaks stay 1:1 aligned at any length. */
 .puwen-paginated-stage .rm-with-pagination {
   margin: 0 auto;
   box-shadow: none;
+  border: none !important;
+  box-sizing: border-box !important;
+}
+
+.puwen-paginated-stage .rm-pages-wrapper,
+.puwen-paginated-stage .rm-page-break,
+.puwen-paginated-stage .rm-page-break .breaker {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.puwen-paginated-stage .rm-first-page-header,
+.puwen-paginated-stage .rm-page-header,
+.puwen-paginated-stage .rm-page-footer {
+  display: flex !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .puwen-paginated-stage .rm-pagination-gap {
+  display: block !important;
+  box-sizing: border-box !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
   box-shadow: inset 0 6px 10px -8px rgba(0, 0, 0, 0.14),
     inset 0 -6px 10px -8px rgba(0, 0, 0, 0.08);
 }

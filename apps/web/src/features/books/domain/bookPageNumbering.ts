@@ -1,0 +1,301 @@
+import type {
+  BookLayoutConfig,
+  CompiledLineageEntry,
+  CompiledPage,
+} from '../types';
+import {
+  normalizeStartPageNo,
+  resolveBookLayoutOptions,
+} from './bookLayoutPresets';
+import {
+  computePageContentBox,
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+  resolvePaperDimensionsMm,
+} from './bookTypesettingSpec';
+
+/**
+ * 谱书页码编排、跨页索引重映射与世系表高度分页器（P3-2A）。
+ */
+
+const UNNUMBERED_FRONT_BACK_PAGE_TYPES = new Set<CompiledPage['type']>([
+  'cover',
+  'title_page',
+  'copyright',
+  'back_cover',
+]);
+
+/** 封面、扉页、版权页、封底不计入内页印刷页码，也不随 startPageNo 偏移。 */
+export function isUnnumberedFrontBackPage(
+  type: CompiledPage['type'],
+): boolean {
+  return UNNUMBERED_FRONT_BACK_PAGE_TYPES.has(type);
+}
+
+/**
+ * Expand any article pages that overflow real measurer metrics into continuation
+ * pages, and remap all page numbers, TOC entries, index refs, and lineage refs.
+ * Numbered interior pages start at `startPageNo` (default 1); unnumbered front/back
+ * matter pages retain positive physical indices for schema compatibility.
+ */
+export function remapBookCrossReferences(
+  pages: CompiledPage[],
+  oldToNewFirstPageNo: Map<number, number>,
+  startPageNo = 1,
+): CompiledPage[] {
+  const remapPageNo = (oldNo: number): number =>
+    oldToNewFirstPageNo.get(oldNo) ?? oldNo;
+  let nextInteriorPageNo = normalizeStartPageNo(startPageNo);
+
+  return pages.map((pg, idx) => {
+    const resolvedPageNo = isUnnumberedFrontBackPage(pg.type)
+      ? idx + 1
+      : nextInteriorPageNo++;
+    return {
+      ...pg,
+      pageNo: resolvedPageNo,
+      ...(pg.tocEntries
+        ? {
+            tocEntries: pg.tocEntries.map((entry) => ({
+              ...entry,
+              pageNo: remapPageNo(entry.pageNo),
+            })),
+          }
+        : {}),
+      ...(pg.indexRows
+        ? {
+            indexRows: pg.indexRows.map((row) => ({
+              ...row,
+              pageRef: remapPageNo(row.pageRef),
+            })),
+          }
+        : {}),
+      ...(pg.treePersons
+        ? {
+            treePersons: pg.treePersons.map((tp) => ({
+              ...tp,
+              ...(tp.shixiPageRef
+                ? { shixiPageRef: remapPageNo(tp.shixiPageRef) }
+                : {}),
+              ...(tp.continuationPageRef
+                ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
+                : {}),
+              ...(tp.continuationFromPageRef
+                ? {
+                    continuationFromPageRef: remapPageNo(
+                      tp.continuationFromPageRef,
+                    ),
+                  }
+                : {}),
+            })),
+          }
+        : {}),
+      ...(pg.lineageEntries
+        ? {
+            lineageEntries: pg.lineageEntries.map((entry) => ({
+              ...entry,
+              ...(entry.fatherPageRef
+                ? { fatherPageRef: remapPageNo(entry.fatherPageRef) }
+                : {}),
+              ...(entry.childrenRefs
+                ? {
+                    childrenRefs: entry.childrenRefs.map((child) => ({
+                      ...child,
+                      pageRef:
+                        child.pageRef !== undefined
+                          ? remapPageNo(child.pageRef)
+                          : undefined,
+                    })),
+                  }
+                : {}),
+            })),
+          }
+        : {}),
+    };
+  });
+}
+
+/**
+ * 将编译后的所有编号内页（卷首/目录/正文/检索表/吊线图/谱系表/附录）从 `startPageNo`
+ * 开始连续编号，并同步重映射目录页码与全书跨页引用（Pxx / ↘ / ↖ / 索引）。
+ * 封面、扉页、版权页、封底不印刷页码，仅保留正整数占位以满足版本快照校验。
+ */
+export function applyBookStartPageNumbering(
+  pages: CompiledPage[],
+  startPageNo?: number,
+): CompiledPage[] {
+  if (pages.length === 0) return pages;
+  const baseStart = normalizeStartPageNo(startPageNo);
+  const oldToNew = new Map<number, number>();
+  let nextInteriorPageNo = baseStart;
+
+  for (const pg of pages) {
+    if (!isUnnumberedFrontBackPage(pg.type)) {
+      oldToNew.set(pg.pageNo, nextInteriorPageNo++);
+    }
+  }
+
+  return remapBookCrossReferences(pages, oldToNew, baseStart);
+}
+
+function estimateWeightedChars(text: string): number {
+  let units = 0;
+  for (const ch of Array.from(text)) {
+    const code = ch.codePointAt(0) ?? 0;
+    units += code <= 0x7f ? 0.56 : 1.0;
+  }
+  return units;
+}
+
+function countWrappedBioLines(text: string, charsPerLine: number): number {
+  return Math.max(
+    1,
+    text
+      .split('\n')
+      .reduce(
+        (sum, seg) =>
+          sum + Math.max(1, Math.ceil(estimateWeightedChars(seg) / charsPerLine)),
+        0,
+      ),
+  );
+}
+
+/**
+ * Height-aware pagination for `lineage_table` (谱系表) entries so neither PDF
+ * Canvas rendering nor fixed-aspect DOM online preview clips overflowing rows.
+ * Uses a conservative 0.84 vertical budget factor to accommodate both print pt
+ * metrics and web preview px line-height.
+ */
+export function paginateLineageTableEntries(
+  entries: readonly CompiledLineageEntry[],
+  layout: BookLayoutConfig,
+  showBiography: boolean,
+  hasPageTitle = true,
+): CompiledLineageEntry[][] {
+  if (entries.length === 0) return [[]];
+
+  const isModern = layout.lineageStyle === 'modern_double';
+  const pxPerMm = 4;
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
+  const w = Math.round(widthMm * pxPerMm);
+  const h = Math.round(heightMm * pxPerMm);
+  const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
+
+  const densityFactor =
+    layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
+  const usableH = Math.max(120, Math.floor(box.h * 0.84));
+
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
+  const titleReserveH = hasPageTitle ? Math.round(titleFont * 1.9) : 0;
+
+  if (!isModern) {
+    const resolved = resolveBookLayoutOptions(layout);
+    const tierCount = Math.min(
+      10,
+      Math.max(5, resolved.lineageTreeGenerations || 5),
+    );
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
+    const charsPerLine = Math.max(16, Math.floor((box.w * 0.86) / bodyFont));
+
+    const pages: CompiledLineageEntry[][] = [];
+    let current: CompiledLineageEntry[] = [];
+    let currentY = titleReserveH;
+    let minGen = Infinity;
+    let maxGen = -Infinity;
+
+    for (const entry of entries) {
+      const bioLines =
+        showBiography && entry.summaryText
+          ? countWrappedBioLines(entry.summaryText, charsPerLine)
+          : entry.spousesText
+            ? 1
+            : 0;
+      const entryH = Math.round(
+        (nameFont * 1.65 + bioLines * bodyFont * 1.6 + bodyFont * 1.1) *
+          densityFactor,
+      );
+      const nextMin = Math.min(minGen, entry.generation);
+      const nextMax = Math.max(maxGen, entry.generation);
+      const exceedsTier = current.length > 0 && nextMax - nextMin >= tierCount;
+      const exceedsHeight = current.length > 0 && currentY + entryH > usableH;
+
+      if (exceedsTier || exceedsHeight) {
+        pages.push(current);
+        current = [entry];
+        currentY = titleReserveH + entryH;
+        minGen = entry.generation;
+        maxGen = entry.generation;
+      } else {
+        current.push(entry);
+        currentY += entryH;
+        minGen = nextMin;
+        maxGen = nextMax;
+      }
+    }
+    if (current.length > 0) pages.push(current);
+    return pages;
+  }
+
+  const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
+  const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
+  const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
+  const indentPx = Math.round(bodyFont * 2);
+  const bodyAvailW = Math.max(bodyFont * 12, box.w - indentPx - 12);
+  const charsPerLine = Math.max(12, Math.floor(bodyAvailW / bodyFont));
+  const plaqueTotalH = Math.round(
+    (headFont * 1.95 + bodyFont * 1.55) * densityFactor,
+  );
+
+  const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
+    let eh = Math.round(nameFont * 1.5);
+    const hasBio = Boolean(showBiography && entry.summaryText);
+    if (hasBio) {
+      const bioLines = countWrappedBioLines(entry.summaryText, charsPerLine);
+      eh += Math.round(bioLines * bodyFont * 1.62);
+    } else {
+      if (entry.fatherName) {
+        eh += Math.round(bodyFont * 1.55);
+      }
+      if (entry.spousesText) {
+        eh += Math.round(bodyFont * 1.55);
+      }
+      if (entry.childrenRefs && entry.childrenRefs.length > 0) {
+        const childrenText = `子一 ${entry.childrenRefs
+          .map((c) => `${c.name}${c.pageRef ? ` P${c.pageRef}` : ''}`)
+          .join(' ')}`;
+        const childLines = Math.max(
+          1,
+          Math.ceil(estimateWeightedChars(childrenText) / charsPerLine),
+        );
+        eh += Math.round(childLines * bodyFont * 1.58);
+      }
+    }
+    eh += Math.round(bodyFont * 0.9);
+    return Math.round(eh * densityFactor);
+  };
+
+  const pages: CompiledLineageEntry[][] = [];
+  let current: CompiledLineageEntry[] = [];
+  let currentY = titleReserveH;
+  const seenGens = new Set<number>();
+
+  for (const entry of entries) {
+    const needsPlaque = !seenGens.has(entry.generation);
+    const addH = (needsPlaque ? plaqueTotalH : 0) + estimateEntryHeight(entry);
+
+    if (current.length > 0 && currentY + addH > usableH) {
+      pages.push(current);
+      current = [entry];
+      seenGens.clear();
+      seenGens.add(entry.generation);
+      currentY = titleReserveH + plaqueTotalH + estimateEntryHeight(entry);
+    } else {
+      current.push(entry);
+      seenGens.add(entry.generation);
+      currentY += addH;
+    }
+  }
+  if (current.length > 0) pages.push(current);
+  return pages;
+}

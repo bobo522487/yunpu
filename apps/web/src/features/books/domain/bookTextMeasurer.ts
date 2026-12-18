@@ -1,0 +1,137 @@
+import type { BookLayoutConfig } from '../types';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import {
+  getBookFontStack,
+  PDF_HEADING_FONT_STACK,
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+  resolveDensityToken,
+} from './bookTypesettingSpec';
+
+/**
+ * 文本测量与单轨道字体度量 seam（Canvas-first + SSR/Node 确定性兜底，P3-2A）。
+ */
+
+export interface TextMeasurer {
+  setFont(fontSpec: string): void;
+  measureWidth(text: string): number;
+}
+
+/**
+ * Deterministic CJK/ASCII glyph-width measurer for Node tests, SSR, and any
+ * environment where Canvas 2D is unavailable.
+ */
+export function createDeterministicTextMeasurer(
+  initialFontPx = 12,
+): TextMeasurer {
+  let fontPx = initialFontPx;
+  const parseFontPx = (fontSpec: string): number => {
+    const match = fontSpec.match(/(\d+(?:\.\d+)?)px/);
+    return match ? Number(match[1]) : fontPx;
+  };
+  return {
+    setFont(fontSpec: string) {
+      fontPx = parseFontPx(fontSpec);
+    },
+    measureWidth(text: string) {
+      let width = 0;
+      for (const ch of Array.from(text)) {
+        const code = ch.codePointAt(0) ?? 0;
+        if (code === 0x3000) {
+          width += fontPx;
+        } else if (code <= 0x7f) {
+          width += fontPx * 0.54;
+        } else {
+          width += fontPx * 1.02;
+        }
+      }
+      return width;
+    },
+  };
+}
+
+export function createCanvasTextMeasurer(
+  ctx: CanvasRenderingContext2D,
+): TextMeasurer {
+  return {
+    setFont(fontSpec: string) {
+      ctx.font = fontSpec;
+    },
+    measureWidth(text: string) {
+      return ctx.measureText(text).width;
+    },
+  };
+}
+
+export function resolveDefaultTextMeasurer(): TextMeasurer {
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      return createCanvasTextMeasurer(ctx);
+    }
+  }
+  return createDeterministicTextMeasurer();
+}
+
+export function wrapHorizontalText(
+  measurer: TextMeasurer,
+  text: string,
+  maxWidth: number,
+): string[] {
+  const chars = Array.from(text);
+  const lines: string[] = [];
+  let cur = '';
+  for (const ch of chars) {
+    if (ch === '\n') {
+      lines.push(cur);
+      cur = '';
+      continue;
+    }
+    const next = cur + ch;
+    if (measurer.measureWidth(next) > maxWidth && cur.length > 0) {
+      lines.push(cur);
+      cur = ch;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur.length > 0) lines.push(cur);
+  return lines.length > 0 ? lines : [''];
+}
+
+export interface ArticleMetrics {
+  font: string;
+  headingFont: string;
+  bodyFont: number;
+  titleFont: number;
+  authorFont: number;
+  headingSizePx: { h1: number; h2: number; h3: number };
+  bodyLineH: number;
+  bodyParaGap: number;
+  isVertical: boolean;
+}
+
+export function resolveArticleMetrics(
+  layout: BookLayoutConfig,
+  pxPerMm: number,
+): ArticleMetrics {
+  const opts = resolveBookLayoutOptions(layout);
+  const token = resolveDensityToken(layout.density);
+  const bodyFont = ptToPx(token.bodyPt, pxPerMm);
+  return {
+    font: getBookFontStack(layout.fontFamily),
+    headingFont: PDF_HEADING_FONT_STACK,
+    bodyFont,
+    titleFont: ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm),
+    authorFont: ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm),
+    headingSizePx: {
+      h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
+      h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
+      h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
+    },
+    bodyLineH: Math.round(bodyFont * token.lineHeightRatio),
+    bodyParaGap: Math.round(bodyFont * 0.4),
+    isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
+  };
+}

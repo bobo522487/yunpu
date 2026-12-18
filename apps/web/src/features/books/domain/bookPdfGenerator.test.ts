@@ -57,4 +57,40 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
     expect(toChineseGenerationLabel(20)).toBe('二十世');
     expect(toChineseGenerationLabel(24)).toBe('二十四世');
   });
+
+  it('writes valid PDF 1.4 /Outlines bookmarks when outlines are provided', () => {
+    const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+    const pdfBytes = buildPdfDocument(
+      [
+        {
+          jpegBytes: fakeJpeg,
+          pixelWidth: 1000,
+          pixelHeight: 1400,
+          widthPt: 524.41,
+          heightPt: 737.01,
+        },
+        {
+          jpegBytes: fakeJpeg,
+          pixelWidth: 1000,
+          pixelHeight: 1400,
+          widthPt: 524.41,
+          heightPt: 737.01,
+        },
+      ],
+      {
+        title: '毛台陈氏宗谱',
+        outlines: [
+          { title: '封面', pageIndex: 0 },
+          { title: '谱书总目', pageIndex: 1 },
+        ],
+      },
+    );
+
+    const text = new TextDecoder('latin1').decode(pdfBytes);
+    expect(text).toContain('/Type /Catalog /Pages 2 0 R /Outlines 10 0 R');
+    expect(text).toContain('/Type /Outlines /First 11 0 R /Last 12 0 R /Count 2');
+    expect(text).toContain('/Dest [6 0 R /Fit]');
+    expect(text).toContain('/Dest [9 0 R /Fit]');
+    expect(text).toContain('xref\n0 13\n');
+  });
 });

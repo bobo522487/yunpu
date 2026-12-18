@@ -345,7 +345,9 @@ const CompiledPageBody: React.FC<{
   if (vm.type === 'article') {
     return (
       <div>
-        <h2 className="text-[17px] font-bold mb-1.5">{page.title || ''}</h2>
+        {page.title && (
+          <h2 className="text-[17px] font-bold mb-1.5">{page.title}</h2>
+        )}
         {page.author && (
           <div className="text-[12px] opacity-70 mb-3">{page.author}</div>
         )}

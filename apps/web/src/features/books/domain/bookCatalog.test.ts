@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { compileBookEdition } from '../bookCompiler';
 import {
@@ -445,5 +446,90 @@ describe('bookCatalog deep module', () => {
     expect(normalized.body.items.map((i) => i.id)).toEqual(['art-2']);
     expect(normalized.lineage.items.map((i) => i.id)).toEqual(['lin-1']);
     expect(normalized.appendix.items.map((i) => i.id)).toEqual(['art-3']);
+  });
+
+  it('omits repeated title and book editor on article continuation pages, and falls back to preface TOC when body is empty', () => {
+    let sections = createEmptySections();
+    sections = applyBookCatalogCommand(sections, {
+      type: 'add_articles',
+      sectionCode: 'preface',
+      articles: [{ sourceArticleId: 'art-long', sourceTitle: '重修总序' }],
+    }).sections;
+
+    const longParagraph = '陈氏源远流长，自唐宋迁黔以来，耕读传家，世代相承。'.repeat(28);
+    const edition = compileBookEdition({
+      projectId: 'p1',
+      book: { ...makeBook(), sections },
+      articlesByKey: {
+        'p1::art-long': {
+          id: 'art-long',
+          projectId: 'p1',
+          folderId: null,
+          title: '重修总序',
+          subtitle: '',
+          author: '陈氏编委会',
+          docType: 'preface',
+          status: 'approved',
+          privacy: 'clan',
+          linkedPersonIds: [],
+          linkedChartIds: [],
+          citations: [],
+          version: 1,
+          wordCount: longParagraph.length * 2,
+          contentJson: {
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: longParagraph }] },
+              { type: 'paragraph', content: [{ type: 'text', text: longParagraph }] },
+            ],
+          },
+          createdAt: '2026-12-17T00:00:00Z',
+          updatedAt: '2026-12-17T00:00:00Z',
+        },
+      },
+      lineageTree: [],
+      personsByChart: {},
+      graphIndexByChart: {},
+    });
+
+    const articlePages = edition.pages.filter((pg) => pg.type === 'article');
+    expect(articlePages.length).toBeGreaterThanOrEqual(2);
+    expect(articlePages[0].title).toBe('重修总序');
+    expect(articlePages[0].author).toBeUndefined();
+    expect(articlePages[1].title).toBe('');
+    expect(articlePages[1].author).toBeUndefined();
+
+    const tocPage = edition.pages.find((pg) => pg.type === 'toc');
+    expect(tocPage?.tocEntries?.map((e) => e.title)).toContain('重修总序');
+  });
+
+  it('paginates long TOC lists across multiple toc pages and shifts subsequent page numbers', () => {
+    let sections = createEmptySections();
+    const articles = Array.from({ length: 16 }, (_, idx) => ({
+      sourceArticleId: `body-art-${idx + 1}`,
+      sourceTitle: `宗族纪事第${idx + 1}篇`,
+    }));
+    sections = applyBookCatalogCommand(sections, {
+      type: 'add_articles',
+      sectionCode: 'body',
+      articles,
+    }).sections;
+
+    const edition = compileBookEdition({
+      projectId: 'p1',
+      book: { ...makeBook(), sections },
+      articlesByKey: {},
+      lineageTree: [],
+      personsByChart: {},
+      graphIndexByChart: {},
+    });
+
+    const tocPages = edition.pages.filter((pg) => pg.type === 'toc');
+    expect(tocPages.length).toBe(2);
+    expect(tocPages[0].title).toBe('谱书总目');
+    expect(tocPages[1].title).toBe('');
+    const firstBodyEntry = tocPages[0].tocEntries?.find((e) => e.title === '宗族纪事第1篇');
+    const firstBodyPage = edition.pages.find((pg) => pg.title === '宗族纪事第1篇');
+    expect(firstBodyEntry?.pageNo).toBe(firstBodyPage?.pageNo);
   });
 });

@@ -12,9 +12,16 @@ export interface PdfJpegPageInput {
   heightPt: number;
 }
 
+export interface PdfOutlineItem {
+  title: string;
+  /** 0-based page index in the PDF pages array */
+  pageIndex: number;
+}
+
 export interface PdfDocumentOptions {
   title?: string;
   creator?: string;
+  outlines?: PdfOutlineItem[];
 }
 
 const ASCII = new TextEncoder();
@@ -81,10 +88,19 @@ export function buildPdfDocument(
   // Reserve object numbers:
   // 1 = Catalog, 2 = Pages, 3 = Info
   // Each page i uses: imgObj = 4 + i*3, contentObj = 5 + i*3, pageObj = 6 + i*3
+  // Optional Outlines: root = 4 + N*3, items = root + 1 .. root + M
   const pageObjIds: number[] = [];
   for (let i = 0; i < safePages.length; i++) {
     pageObjIds.push(6 + i * 3);
   }
+  const validOutlines = (options.outlines ?? []).filter(
+    (item) =>
+      item.title.trim().length > 0 &&
+      item.pageIndex >= 0 &&
+      item.pageIndex < safePages.length,
+  );
+  const outlinesRootId =
+    validOutlines.length > 0 ? 4 + safePages.length * 3 : null;
 
   const startObj = (objNum: number) => {
     offsets[objNum] = cursor;
@@ -94,7 +110,11 @@ export function buildPdfDocument(
 
   // 1: Catalog
   startObj(1);
-  pushStr('<< /Type /Catalog /Pages 2 0 R >>');
+  pushStr(
+    outlinesRootId !== null
+      ? `<< /Type /Catalog /Pages 2 0 R /Outlines ${outlinesRootId} 0 R >>`
+      : '<< /Type /Catalog /Pages 2 0 R >>',
+  );
   endObj();
 
   // 2: Pages
@@ -144,9 +164,37 @@ export function buildPdfDocument(
     endObj();
   }
 
+  // Optional PDF Outlines (sidebar bookmarks)
+  if (outlinesRootId !== null) {
+    const firstId = outlinesRootId + 1;
+    const lastId = outlinesRootId + validOutlines.length;
+    startObj(outlinesRootId);
+    pushStr(
+      `<< /Type /Outlines /First ${firstId} 0 R /Last ${lastId} 0 R /Count ${validOutlines.length} >>`,
+    );
+    endObj();
+
+    for (let k = 0; k < validOutlines.length; k++) {
+      const item = validOutlines[k];
+      const itemId = firstId + k;
+      const prevPart = k > 0 ? ` /Prev ${itemId - 1} 0 R` : '';
+      const nextPart =
+        k < validOutlines.length - 1 ? ` /Next ${itemId + 1} 0 R` : '';
+      const destPageObjId = pageObjIds[item.pageIndex];
+      startObj(itemId);
+      pushStr(
+        `<< /Title ${encodeUtf16BeHex(item.title.trim())} /Parent ${outlinesRootId} 0 R${prevPart}${nextPart} /Dest [${destPageObjId} 0 R /Fit] >>`,
+      );
+      endObj();
+    }
+  }
+
   // XRef table
   const xrefOffset = cursor;
-  const totalObjects = 4 + safePages.length * 3;
+  const totalObjects =
+    4 +
+    safePages.length * 3 +
+    (outlinesRootId !== null ? 1 + validOutlines.length : 0);
   pushStr(`xref\n0 ${totalObjects}\n`);
   pushStr('0000000000 65535 f \n');
   for (let id = 1; id < totalObjects; id++) {

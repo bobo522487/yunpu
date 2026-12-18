@@ -22,6 +22,7 @@ import {
   dataUrlToBytes,
   mmToPt,
   type PdfJpegPageInput,
+  type PdfOutlineItem,
 } from './pdfBinaryWriter';
 
 export interface BookPdfGenerationOptions {
@@ -320,6 +321,7 @@ function drawPageChrome(
   layout: BookLayoutConfig,
   resolvedHall: string,
   paperBg: string,
+  pxPerMm: number,
   banxinSide?: BanxinSide,
 ): ContentBox {
   const opts = resolveBookLayoutOptions(layout);
@@ -336,12 +338,14 @@ function drawPageChrome(
 
   // Modern single-line header (style_3)
   if (opts.headerStyle === 'style_3') {
-    const padX = Math.round(w * 0.075);
-    const topY = Math.round(h * 0.058);
+    const padX = Math.round(w * 0.085);
+    const topY = Math.round(h * 0.06);
     const botY = Math.round(h * 0.945);
+    const headerFontPx = ptToPx(9, pxPerMm);
+    const metaFontPx = ptToPx(8.5, pxPerMm);
 
     ctx.fillStyle = ink;
-    ctx.font = `600 ${Math.round(w * 0.018)}px ${font}`;
+    ctx.font = `600 ${headerFontPx}px ${font}`;
     ctx.textAlign = 'left';
     const leftParts: string[] = [];
     if (layout.showHeaderName !== false && headerName) leftParts.push(headerName);
@@ -352,28 +356,30 @@ function drawPageChrome(
 
     if (eyebrow) {
       ctx.fillStyle = muted;
-      ctx.font = `400 ${Math.round(w * 0.016)}px ${font}`;
+      ctx.font = `400 ${metaFontPx}px ${font}`;
       ctx.textAlign = 'right';
       ctx.fillText(eyebrow, w - padX, topY);
     }
 
+    const ruleY = topY + Math.round(headerFontPx * 0.65);
     ctx.strokeStyle = '#8b1e1e';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(padX, topY + 14);
-    ctx.lineTo(w - padX, topY + 14);
+    ctx.moveTo(padX, ruleY);
+    ctx.lineTo(w - padX, ruleY);
     ctx.stroke();
 
     // Footer
+    const footerRuleY = botY - Math.round(metaFontPx * 1.15);
     ctx.strokeStyle = '#d6cfc7';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(padX, botY - 22);
-    ctx.lineTo(w - padX, botY - 22);
+    ctx.moveTo(padX, footerRuleY);
+    ctx.lineTo(w - padX, footerRuleY);
     ctx.stroke();
 
     ctx.fillStyle = muted;
-    ctx.font = `400 ${Math.round(w * 0.016)}px ${font}`;
+    ctx.font = `400 ${metaFontPx}px ${font}`;
     ctx.textAlign = 'center';
     ctx.fillText(
       layout.pageNumberStyle === 'chinese' ? pageNoLabel : `第 ${pageNoLabel} 页`,
@@ -381,11 +387,12 @@ function drawPageChrome(
       botY + 4,
     );
 
+    const contentTop = ruleY + Math.round(pxPerMm * 5);
     return {
       x: padX,
-      y: topY + 34,
+      y: contentTop,
       w: w - padX * 2,
-      h: botY - 40 - (topY + 34),
+      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
     };
   }
 
@@ -1372,55 +1379,105 @@ function drawBackCoverPage(
   ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
 }
 
+function deriveFallbackTocEntries(
+  allPages: CompiledPage[],
+): NonNullable<CompiledPage['tocEntries']> {
+  const derived: NonNullable<CompiledPage['tocEntries']> = [];
+  const seen = new Set<string>();
+  for (const pg of allPages) {
+    if (
+      pg.type === 'cover' ||
+      pg.type === 'title_page' ||
+      pg.type === 'copyright' ||
+      pg.type === 'back_cover' ||
+      pg.type === 'toc'
+    ) {
+      continue;
+    }
+    const rawTitle = (pg.title || pg.eyebrowTitle || '').trim();
+    if (!rawTitle) continue;
+    const key = `${pg.sourceNodeId || rawTitle}::${pg.type}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    derived.push({
+      title: rawTitle,
+      sectionLabel: pg.eyebrowTitle || '',
+      pageNo: pg.pageNo,
+      level: 2,
+    });
+  }
+  return derived;
+}
+
 function drawTocPage(
   ctx: CanvasRenderingContext2D,
   box: ContentBox,
   page: CompiledPage,
   layout: BookLayoutConfig,
+  pxPerMm: number,
+  allPages: CompiledPage[] = [],
 ) {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
-  const entries = page.tocEntries ?? [];
+  const rawEntries = page.tocEntries ?? [];
+  const entries =
+    rawEntries.length > 0 ? rawEntries : deriveFallbackTocEntries(allPages);
   const ink = '#1c1815';
+  const secondary = '#332e2a';
   const muted = '#5c544d';
+  const titleFont = ptToPx(18, pxPerMm);
+  const volFont = ptToPx(12, pxPerMm);
+  const itemFont = ptToPx(11, pxPerMm);
 
   if (opts.tocStyle === 'vertical') {
-    const titleFont = Math.round(box.w * 0.044);
-    ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${font}`;
-    ctx.textAlign = 'center';
-    drawVerticalColumn(
-      ctx,
-      page.title || '总目录',
-      box.x + box.w - titleFont * 0.8,
-      box.y + titleFont + 10,
-      titleFont * 1.32,
-      box.y + box.h,
-    );
+    let colX = box.x + box.w - itemFont * 1.1;
+    if (page.title?.trim()) {
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${titleFont}px ${font}`;
+      ctx.textAlign = 'center';
+      drawVerticalColumn(
+        ctx,
+        page.title.trim(),
+        box.x + box.w - titleFont * 0.85,
+        box.y + titleFont + 10,
+        titleFont * 1.28,
+        box.y + box.h,
+      );
+      colX = box.x + box.w - titleFont * 2.35;
+    }
 
-    const itemFont = Math.round(box.w * 0.025);
-    const colStep = itemFont * 1.85;
-    let colX = box.x + box.w - titleFont * 2.4;
+    if (entries.length === 0) {
+      ctx.fillStyle = muted;
+      ctx.font = `400 ${itemFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('暂无目录条目', box.x + box.w / 2, box.y + box.h * 0.45);
+      return;
+    }
+
+    const colStep = Math.round(volFont * 1.95);
     for (const entry of entries) {
       if (colX < box.x + itemFont) break;
-      ctx.fillStyle = entry.level === 1 ? ink : muted;
-      ctx.font = `${entry.level === 1 ? 700 : 400} ${itemFont}px ${font}`;
-      const indentY = entry.level === 2 ? itemFont * 1.8 : 0;
+      const isVol = entry.level === 1;
+      const curFont = isVol ? volFont : itemFont;
+      ctx.fillStyle = isVol ? ink : secondary;
+      ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
+      const indentY = isVol ? 0 : Math.round(itemFont * 1.6);
       const pageStr = formatPageNumberLabel(entry.pageNo, layout.pageNumberStyle);
       drawVerticalColumn(
         ctx,
         entry.title.slice(0, 18),
         colX,
-        box.y + itemFont + 14 + indentY,
-        itemFont * 1.26,
-        box.y + box.h - itemFont * 4,
+        box.y + curFont + 14 + indentY,
+        curFont * 1.22,
+        box.y + box.h - itemFont * 4.2,
       );
       ctx.fillStyle = muted;
+      ctx.font = `400 ${itemFont}px ${font}`;
       drawVerticalColumn(
         ctx,
         pageStr,
         colX,
-        box.y + box.h - itemFont * 3.2,
+        box.y + box.h - itemFont * 3.3,
         itemFont * 1.15,
         box.y + box.h - 6,
       );
@@ -1430,28 +1487,45 @@ function drawTocPage(
   }
 
   // Horizontal TOC
-  const titleFont = Math.round(box.w * 0.036);
-  ctx.fillStyle = ink;
-  ctx.font = `700 ${titleFont}px ${font}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(page.title || '谱书总目', box.x + box.w / 2, box.y + titleFont + 8);
+  let y = box.y + Math.round(volFont * 1.2);
+  if (page.title?.trim()) {
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(page.title.trim(), box.x + box.w / 2, box.y + titleFont + 8);
+    y = box.y + titleFont + Math.round(titleFont * 1.35);
+  }
 
-  const rowFont = Math.round(box.w * 0.022);
-  let y = box.y + titleFont + 54;
+  if (entries.length === 0) {
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${itemFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('暂无目录条目', box.x + box.w / 2, y + itemFont * 2);
+    return;
+  }
+
+  const rowStep = Math.round(volFont * 1.9);
+  const indentPx = Math.round(itemFont * 1.6);
   for (const entry of entries) {
     if (y > box.y + box.h - 12) break;
-    const indent = entry.level === 2 ? 28 : 0;
-    ctx.fillStyle = entry.level === 1 ? ink : muted;
-    ctx.font = `${entry.level === 1 ? 700 : 400} ${rowFont}px ${font}`;
+    const isVol = entry.level === 1;
+    const curFont = isVol ? volFont : itemFont;
+    const indent = isVol ? 0 : indentPx;
+    ctx.fillStyle = isVol ? ink : secondary;
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
     ctx.textAlign = 'left';
     ctx.fillText(entry.title, box.x + indent, y);
 
     const pageStr = formatPageNumberLabel(entry.pageNo, layout.pageNumberStyle);
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${itemFont}px ${font}`;
     ctx.textAlign = 'right';
     ctx.fillText(pageStr, box.x + box.w, y);
 
     // Dotted leader
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${font}`;
     const titleW = ctx.measureText(entry.title).width;
+    ctx.font = `400 ${itemFont}px ${font}`;
     const pageW = ctx.measureText(pageStr).width;
     const lineStart = box.x + indent + titleW + 12;
     const lineEnd = box.x + box.w - pageW - 12;
@@ -1461,12 +1535,12 @@ function drawTocPage(
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 5]);
       ctx.beginPath();
-      ctx.moveTo(lineStart, y - rowFont * 0.3);
-      ctx.lineTo(lineEnd, y - rowFont * 0.3);
+      ctx.moveTo(lineStart, y - curFont * 0.3);
+      ctx.lineTo(lineEnd, y - curFont * 0.3);
       ctx.stroke();
       ctx.restore();
     }
-    y += rowFont * 1.85;
+    y += rowStep;
   }
 }
 
@@ -1475,34 +1549,51 @@ function drawArticlePage(
   box: ContentBox,
   page: CompiledPage,
   layout: BookLayoutConfig,
+  pxPerMm: number,
 ) {
   const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
   const paragraphs = htmlToParagraphs(page.contentHtml);
   const ink = '#1c1815';
   const muted = '#5c544d';
-  const densityScale =
-    layout.density === 'compact' ? 0.9 : layout.density === 'loose' ? 1.12 : 1;
+  const bodyPt =
+    layout.density === 'compact' ? 10.5 : layout.density === 'loose' ? 13 : 12;
+  const bodyFont = ptToPx(bodyPt, pxPerMm);
+  const titleFont = ptToPx(18, pxPerMm);
+  const authorFont = ptToPx(10.5, pxPerMm);
+  const pageTitle = (page.title || '').trim();
+  const pageAuthor = (page.author || '').trim();
 
   if (opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread') {
     // Classical vertical article layout
-    const titleFont = Math.round(box.w * 0.036);
     let rightEdge = box.x + box.w;
-    if (page.title) {
+    if (pageTitle) {
       ctx.fillStyle = ink;
       ctx.font = `700 ${titleFont}px ${font}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
-        page.title,
+        pageTitle,
         rightEdge - titleFont * 0.8,
         box.y + titleFont + 10,
-        titleFont * 1.25,
+        titleFont * 1.22,
         box.y + box.h - 10,
       );
-      rightEdge -= titleFont * 2.1;
+      rightEdge -= titleFont * 1.95;
+      if (pageAuthor) {
+        ctx.fillStyle = muted;
+        ctx.font = `400 ${authorFont}px ${font}`;
+        drawVerticalColumn(
+          ctx,
+          pageAuthor,
+          rightEdge - authorFont * 0.55,
+          box.y + authorFont * 2.4,
+          authorFont * 1.2,
+          box.y + box.h - 10,
+        );
+        rightEdge -= authorFont * 1.65;
+      }
     }
-    const bodyFont = Math.round(box.w * 0.023 * densityScale);
     ctx.fillStyle = ink;
     ctx.font = `400 ${bodyFont}px ${font}`;
     const combined = paragraphs.map((p) => `\u3000\u3000${p}`).join('\n');
@@ -1511,32 +1602,29 @@ function drawArticlePage(
       combined,
       { x: box.x, y: box.y + 8, w: Math.max(40, rightEdge - box.x), h: box.h - 16 },
       bodyFont,
-      Math.round(bodyFont * 0.55),
-      1.26,
+      Math.round(bodyFont * 0.78),
+      1.18,
       true,
     );
     return;
   }
 
   // Horizontal modern article layout
-  let y = box.y + 10;
-  if (page.title) {
-    const titleFont = Math.round(box.w * 0.036);
+  let y = box.y + Math.round(pxPerMm * 2);
+  if (pageTitle) {
     ctx.fillStyle = ink;
     ctx.font = `700 ${titleFont}px ${font}`;
     ctx.textAlign = 'center';
-    ctx.fillText(page.title, box.x + box.w / 2, y + titleFont);
-    y += titleFont + 22;
+    ctx.fillText(pageTitle, box.x + box.w / 2, y + titleFont);
+    y += Math.round(titleFont * (pageAuthor ? 1.55 : 2.15));
   }
-  if (page.author) {
-    const authorFont = Math.round(box.w * 0.02);
+  if (pageAuthor) {
     ctx.fillStyle = muted;
     ctx.font = `400 ${authorFont}px ${font}`;
     ctx.textAlign = 'center';
-    ctx.fillText(page.author, box.x + box.w / 2, y + authorFont);
-    y += authorFont + 22;
+    ctx.fillText(pageAuthor, box.x + box.w / 2, y + authorFont);
+    y += Math.round(authorFont * 2.2);
   }
-  const bodyFont = Math.round(box.w * 0.022 * densityScale);
   ctx.fillStyle = ink;
   ctx.font = `400 ${bodyFont}px ${font}`;
   drawHorizontalParagraphs(
@@ -1544,7 +1632,7 @@ function drawArticlePage(
     paragraphs,
     { x: box.x, y, w: box.w, h: Math.max(40, box.y + box.h - y) },
     bodyFont,
-    bodyFont * 1.65,
+    Math.round(bodyFont * 1.8),
     bodyFont * 2,
     Math.round(bodyFont * 0.65),
   );
@@ -1912,6 +2000,7 @@ async function renderCompiledPageToCanvas(
   resolvedHall: string,
   mode: 'proof' | 'print',
   banxinSide?: BanxinSide,
+  allPages: CompiledPage[] = [],
 ): Promise<void> {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -1939,13 +2028,13 @@ async function renderCompiledPageToCanvas(
   }
 
   const pxPerMm = mode === 'print' ? 7 : 5.5;
-  const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg, banxinSide);
+  const box = drawPageChrome(ctx, w, h, page, book, layout, resolvedHall, paperBg, pxPerMm, banxinSide);
   switch (page.type) {
     case 'toc':
-      drawTocPage(ctx, box, page, layout);
+      drawTocPage(ctx, box, page, layout, pxPerMm, allPages);
       break;
     case 'article':
-      drawArticlePage(ctx, box, page, layout);
+      drawArticlePage(ctx, box, page, layout, pxPerMm);
       break;
     case 'lineage_index':
       drawLineageIndexPage(ctx, box, page, layout, pxPerMm);
@@ -1957,7 +2046,7 @@ async function renderCompiledPageToCanvas(
       drawLineageTablePage(ctx, box, page, layout, pxPerMm);
       break;
     default:
-      drawArticlePage(ctx, box, page, layout);
+      drawArticlePage(ctx, box, page, layout, pxPerMm);
       break;
   }
 }
@@ -2007,6 +2096,7 @@ export async function generateBookPdfBlob(
       resolvedHall,
       mode,
       resolvePageBanxinSide(i, total, openDirection),
+      pages,
     );
     const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
     pdfPages.push({
@@ -2024,9 +2114,37 @@ export async function generateBookPdfBlob(
     }
   }
 
+  const outlines: PdfOutlineItem[] = [];
+  const pageIndexByNo = new Map<number, number>();
+  pages.forEach((pg, idx) => {
+    pageIndexByNo.set(pg.pageNo, idx);
+  });
+  const coverIdx = pages.findIndex((pg) => pg.type === 'cover');
+  if (coverIdx >= 0) {
+    outlines.push({ title: '封面', pageIndex: coverIdx });
+  }
+  const firstTocIdx = pages.findIndex((pg) => pg.type === 'toc');
+  if (firstTocIdx >= 0) {
+    outlines.push({ title: '谱书总目', pageIndex: firstTocIdx });
+  }
+  const mergedTocEntries = pages
+    .filter((pg) => pg.type === 'toc')
+    .flatMap((pg) => pg.tocEntries ?? []);
+  const outlineEntries =
+    mergedTocEntries.length > 0
+      ? mergedTocEntries
+      : deriveFallbackTocEntries(pages);
+  for (const entry of outlineEntries) {
+    const idx = pageIndexByNo.get(entry.pageNo);
+    if (idx !== undefined) {
+      outlines.push({ title: entry.title, pageIndex: idx });
+    }
+  }
+
   const bytes = buildPdfDocument(pdfPages, {
     title: `${book.bookName}${book.volumeNo ? ` ${book.volumeNo}` : ''}`,
     creator: '云谱修谱排版引擎',
+    outlines,
   });
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/pdf',

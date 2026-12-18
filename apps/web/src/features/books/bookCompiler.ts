@@ -305,11 +305,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const layout: BookLayoutConfig = { ...book.layoutConfig };
   const resolvedLayout = resolveBookLayoutOptions(layout);
 
+  // Calibrated for physical 12pt (10.5pt compact / 13pt loose) + 1.8x line-height
   const charsPerPage =
-    layout.density === 'loose' ? 420 : layout.density === 'compact' ? 760 : 580;
+    layout.density === 'loose' ? 340 : layout.density === 'compact' ? 600 : 450;
 
   const pages: CompiledPage[] = [];
   const tocEntries: CompiledTocEntry[] = [];
+  const prefaceTocEntries: CompiledTocEntry[] = [];
   const uniqueMemberIds = new Set<string>();
   let totalWords = 0;
 
@@ -334,13 +336,18 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const chunks = splitHtmlIntoPages(html, charsPerPage);
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
-      if (idx === 0 && sectionCode !== 'preface') {
-        tocEntries.push({
+      if (idx === 0) {
+        const entry = {
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
-          level: 2,
-        });
+          level: 2 as const,
+        };
+        if (sectionCode === 'preface') {
+          prefaceTocEntries.push(entry);
+        } else {
+          tocEntries.push(entry);
+        }
       }
       pages.push({
         pageNo,
@@ -351,8 +358,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         eyebrowTitle: chapterTitle || volumeTitle,
         hallName: book.hallName || '',
         chapterTitle,
-        title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
-        author: book.editor || undefined,
+        title: idx === 0 ? leaf.displayTitle : '',
+        author: undefined,
         contentHtml: chunkHtml,
       });
     });
@@ -376,14 +383,25 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const chunks = splitHtmlIntoPages(html, charsPerPage);
     chunks.forEach((chunkHtml, idx) => {
       const pageNo = pages.length + 1;
-      if (idx === 0 && sectionCode !== 'preface') {
-        tocEntries.push({
+      if (idx === 0) {
+        const entry = {
           title: leaf.displayTitle,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
-          level: 2,
-        });
+          level: 2 as const,
+        };
+        if (sectionCode === 'preface') {
+          prefaceTocEntries.push(entry);
+        } else {
+          tocEntries.push(entry);
+        }
       }
+      const docAuthor = doc?.author?.trim() || '';
+      const bookEditor = book.editor?.trim() || '';
+      const pageAuthor =
+        idx === 0 && docAuthor && docAuthor !== bookEditor
+          ? docAuthor
+          : undefined;
       pages.push({
         pageNo,
         sourceNodeId: leaf.id,
@@ -393,8 +411,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         eyebrowTitle: chapterTitle || volumeTitle,
         hallName: book.hallName || '',
         chapterTitle,
-        title: idx === 0 ? leaf.displayTitle : `${leaf.displayTitle}（续）`,
-        author: doc?.author || book.editor,
+        title: idx === 0 ? leaf.displayTitle : '',
+        author: pageAuthor,
         contentHtml: chunkHtml,
       });
     });
@@ -718,12 +736,61 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     if (vol.id !== 'preface') compileVolume(vol);
   }
 
-  // Update TOC entries
+  // Update TOC entries (fallback to preface entries when body/lineage/appendix are empty)
+  const finalTocEntries =
+    tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
+  const maxEntriesPerTocPage = resolvedLayout.tocStyle === 'vertical' ? 14 : 20;
   if (tocPageIndex >= 0) {
-    pages[tocPageIndex] = {
-      ...pages[tocPageIndex],
-      tocEntries,
-    };
+    const tocPageCount = Math.max(
+      1,
+      Math.ceil(finalTocEntries.length / maxEntriesPerTocPage),
+    );
+    const extraTocPages = tocPageCount - 1;
+    if (extraTocPages > 0) {
+      const tocFirstPageNo = tocPageIndex + 1;
+      for (const entry of finalTocEntries) {
+        if (entry.pageNo > tocFirstPageNo) {
+          entry.pageNo += extraTocPages;
+        }
+      }
+      for (let i = tocPageIndex + 1; i < pages.length; i++) {
+        const pg = pages[i];
+        pages[i] = {
+          ...pg,
+          pageNo: pg.pageNo + extraTocPages,
+          ...(pg.indexRows
+            ? {
+                indexRows: pg.indexRows.map((row) => ({
+                  ...row,
+                  pageRef:
+                    row.pageRef > tocFirstPageNo
+                      ? row.pageRef + extraTocPages
+                      : row.pageRef,
+                })),
+              }
+            : {}),
+        };
+      }
+      const baseTocPage = pages[tocPageIndex];
+      const expandedTocPages: CompiledPage[] = [];
+      for (let t = 0; t < tocPageCount; t++) {
+        expandedTocPages.push({
+          ...baseTocPage,
+          pageNo: tocPageIndex + 1 + t,
+          title: t === 0 ? '谱书总目' : '',
+          tocEntries: finalTocEntries.slice(
+            t * maxEntriesPerTocPage,
+            (t + 1) * maxEntriesPerTocPage,
+          ),
+        });
+      }
+      pages.splice(tocPageIndex, 1, ...expandedTocPages);
+    } else {
+      pages[tocPageIndex] = {
+        ...pages[tocPageIndex],
+        tocEntries: finalTocEntries,
+      };
+    }
   }
 
   // Back cover (封底：随封面组开关追加至全书末页，不入总目录)

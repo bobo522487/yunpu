@@ -1,3 +1,5 @@
+import { stripInlineTypographyStyles } from '../../articles/domain/articleFormatting';
+
 function normalizeHeadingForCompare(text: string): string {
   return text
     .replace(/[《》「」『』【】\s\u3000]/g, '')
@@ -60,14 +62,6 @@ export function shouldSuppressArticlePageTitle(
   return false;
 }
 
-const STRIPPED_BOOK_PROSE_STYLE_PROPS = new Set([
-  'line-height',
-  'font-size',
-  'font-family',
-]);
-
-const PROSE_TAG_RE = /<(p|span|h[1-6]|li|blockquote|strong|em|u|a)\b([^>]*)>/gi;
-
 /**
  * Strip editor/pasted inline typography declarations (`line-height`, `font-size`,
  * `font-family`) from article prose tags so every article in a compiled book
@@ -75,26 +69,5 @@ const PROSE_TAG_RE = /<(p|span|h[1-6]|li|blockquote|strong|em|u|a)\b([^>]*)>/gi;
  * (`text-align`), emphasis (`font-weight`, `color`), and system `<table>` blocks.
  */
 export function normalizeBookArticleHtml(html?: string): string {
-  if (!html) return '';
-  return html.replace(PROSE_TAG_RE, (full, tag: string, attrs: string) => {
-    if (!/\bstyle\s*=/i.test(attrs)) return full;
-    const nextAttrs = attrs.replace(
-      /\s*\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi,
-      (_m: string, quote: string, styleBody: string) => {
-        const kept = styleBody
-          .split(';')
-          .map((decl) => decl.trim())
-          .filter(Boolean)
-          .filter((decl) => {
-            const colonIdx = decl.indexOf(':');
-            if (colonIdx <= 0) return false;
-            const prop = decl.slice(0, colonIdx).trim().toLowerCase();
-            return !STRIPPED_BOOK_PROSE_STYLE_PROPS.has(prop);
-          });
-        if (kept.length === 0) return '';
-        return ` style=${quote}${kept.join('; ')}${quote}`;
-      },
-    );
-    return `<${tag}${nextAttrs}>`;
-  });
+  return stripInlineTypographyStyles(html);
 }

@@ -339,7 +339,13 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         <ToolbarButton
           title="清除格式"
           onClick={() =>
-            editor?.chain().focus().unsetAllMarks().clearNodes().run()
+            editor
+              ?.chain()
+              .focus()
+              .unsetAllMarks()
+              .clearNodes()
+              .setLineHeight(null)
+              .run()
           }
         >
           <RemoveFormatting size={14} />

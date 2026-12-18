@@ -4776,19 +4776,20 @@
           "newline": {"type":"boolean"},
           "space": {"type":"boolean"},
           "bold": {"type":"boolean"},
-          "format": {
-            "type":"object",
-            "properties": {
-              "dateStyle": {"type":"string","enum":["three_era","gregorian","lunar"]},
-              "includeTime": {"type":"boolean"},
-              "missingPolicy": {"type":"string","enum":["mark","omit"]},
-              "ageConvention": {"type":"string","enum":["virtual","actual"]},
-              "placeGranularity": {"type":"string","enum":["full","detail_only","region_only"]},
-              "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","none"]}
-            }
-          }
+          "format": {"$ref":"#/components/schemas/BookBiographyItemFormatSchema"}
         },
         "required": ["key","enabled"]
+      },
+      "BookBiographyItemFormatSchema": {
+        "type": "object",
+        "properties": {
+          "dateStyle": {"type":"string","enum":["three_era","gregorian","lunar"]},
+          "includeTime": {"type":"boolean"},
+          "missingPolicy": {"type":"string","enum":["mark","omit"]},
+          "ageConvention": {"type":"string","enum":["virtual","actual"]},
+          "placeGranularity": {"type":"string","enum":["full","detail_only","region_only"]},
+          "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]}
+        }
       },
       "BookBiographyTemplateSchema": {
         "type": "object",

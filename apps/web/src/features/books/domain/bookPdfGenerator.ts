@@ -1,6 +1,6 @@
 import { formatPageNumberLabel, toChineseNumeral } from '@/lib/banxinTypography';
 import { derivePageBanxinNavTitle, formatBanxinMiddleParts } from '../bookFormat';
-import type { BookEdition, BookLayoutConfig, BookPaperSize, BookRecord, CompiledPage } from '../types';
+import type { BookEdition, BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   buildSealText,
   COVER_PALETTE_BY_STYLE,
@@ -17,7 +17,33 @@ import {
 } from './bookFrontMatter';
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
-import { shouldSuppressArticlePageTitle } from './articleHeadingDedup';
+import {
+  articleBlocksToHtml,
+  computePageContentBox,
+  createCanvasTextMeasurer,
+  escapeBookHtmlText,
+  formatCompactPageNo,
+  getBookFontStack as getCanvasFontFamily,
+  htmlToArticleBlocks,
+  paginateArticlePages,
+  PDF_HEADING_FONT_STACK,
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+  resolveArticleMetrics,
+  resolvePaperDimensionsMm,
+  shouldSuppressArticlePageTitle,
+  splitArticleBlocksToFit,
+  type ArticleBlock as PdfArticleBlock,
+  type ContentBox,
+} from './bookTypesettingEngine';
+export {
+  articleBlocksToHtml,
+  htmlToArticleBlocks,
+  PDF_HEADING_FONT_STACK,
+  PDF_TYPOGRAPHY_PT,
+  resolvePaperDimensionsMm,
+  type PdfArticleBlock,
+};
 import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
 import { computeHorizontalDiaoxianLayout } from './diaoxianLayout';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
@@ -44,83 +70,6 @@ export interface BookPdfGenerationResult {
   heightMm: number;
 }
 
-export function resolvePaperDimensionsMm(paperSize: BookPaperSize): {
-  widthMm: number;
-  heightMm: number;
-} {
-  if (paperSize === 'a4_210x297') {
-    return { widthMm: 210, heightMm: 297 };
-  }
-  if (paperSize === 'thread_185x290') {
-    return { widthMm: 185, heightMm: 290 };
-  }
-  // k16_185x260 (正度16开)
-  return { widthMm: 185, heightMm: 260 };
-}
-
-function formatCompactPageNo(pageNo: number, style: BookLayoutConfig['pageNumberStyle']): string {
-  return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
-}
-
-function ptToPx(pt: number, pxPerMm: number): number {
-  return Math.round(((pt * 25.4) / 72) * pxPerMm);
-}
-
-export const PDF_HEADING_FONT_STACK =
-  '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Heiti SC", "SimHei", sans-serif';
-
-/**
- * Physical typography scale in typographic points (pt) for PDF book generation (ADR-0111).
- * Titles, section/volume headings, inline H1–H3, and generation badges default to Heiti;
- * body prose, TOC items, index rows, and member names use the book's body font (default Songti).
- */
-export const PDF_TYPOGRAPHY_PT = {
-  article: {
-    pageTitle: 18,
-    h1: 16,
-    h2: 14,
-    h3: 13,
-    bodyCompact: 10.5,
-    bodyStandard: 12,
-    bodyLoose: 13.5,
-    author: 11,
-  },
-  toc: {
-    title: 18,
-    volume: 12.5,
-    item: 11,
-  },
-  index: {
-    title: 18,
-    cell: 10.5,
-    cellMin: 9,
-  },
-  diaoxian: {
-    title: 18,
-    genBadge: 11,
-    nodeName: 12.5,
-    nodeNameMin: 9.5,
-  },
-  shixi: {
-    modernGenHeader: 13,
-    modernName: 14,
-    modernBody: 12,
-    classicalName: 13.5,
-    classicalBio: 11.5,
-    classicalBioMin: 9.5,
-  },
-} as const;
-
-function getCanvasFontFamily(fontFamily: BookLayoutConfig['fontFamily']): string {
-  if (fontFamily === 'kai') {
-    return '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif';
-  }
-  if (fontFamily === 'hei') {
-    return PDF_HEADING_FONT_STACK;
-  }
-  return '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
-}
-
 const CN_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 
 export function toChineseGenerationLabel(gen: number): string {
@@ -134,112 +83,6 @@ export function toChineseGenerationLabel(gen: number): string {
     return `${CN_DIGITS[tens]}十${ones > 0 ? CN_DIGITS[ones] : ''}世`;
   }
   return `${gen}世`;
-}
-
-export interface PdfArticleBlock {
-  kind: 'h1' | 'h2' | 'h3' | 'p';
-  text: string;
-  noIndent?: boolean;
-  align?: 'left' | 'center' | 'right';
-}
-
-function decodeHtmlEntities(raw: string): string {
-  return raw
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-}
-
-function stripInlineTags(raw: string): string {
-  return decodeHtmlEntities(
-    raw
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, ''),
-  );
-}
-
-/**
- * Parse article HTML into ordered semantic blocks preserving H1/H2/H3 vs body paragraphs
- * so editor heading hierarchy renders faithfully in PDF output (ADR-0111).
- */
-export function htmlToArticleBlocks(html?: string): PdfArticleBlock[] {
-  if (!html) return [];
-  const blocks: PdfArticleBlock[] = [];
-  const blockRe = /<(h1|h2|h3|p|div|li|blockquote)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  const pushPlain = (fragment: string) => {
-    const cleaned = stripInlineTags(fragment);
-    for (const line of cleaned.split('\n')) {
-      const text = line.replace(/\s+/g, ' ').trim();
-      if (text) blocks.push({ kind: 'p', text });
-    }
-  };
-
-  while ((match = blockRe.exec(html)) !== null) {
-    if (match.index > lastIndex) {
-      pushPlain(html.slice(lastIndex, match.index));
-    }
-    const tag = match[1].toLowerCase();
-    const attrs = match[2] ?? '';
-    const noIndent = /data-cont=["']1["']/i.test(attrs);
-    const alignMatch =
-      attrs.match(/text-align\s*:\s*(center|right|left)/i) ??
-      attrs.match(/\balign=["'](center|right|left)["']/i);
-    const align = alignMatch
-      ? (alignMatch[1].toLowerCase() as 'left' | 'center' | 'right')
-      : undefined;
-    const inner = stripInlineTags(match[3]);
-    if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
-      const text = inner.replace(/\s+/g, ' ').trim();
-      if (text) blocks.push({ kind: tag, text, ...(align ? { align } : {}) });
-    } else {
-      const lines = inner.split('\n');
-      lines.forEach((line, lineIdx) => {
-        const text = line.replace(/\s+/g, ' ').trim();
-        if (text) {
-          blocks.push({
-            kind: 'p',
-            text,
-            ...(noIndent && lineIdx === 0 ? { noIndent: true } : {}),
-            ...(align ? { align } : {}),
-          });
-        }
-      });
-    }
-    lastIndex = blockRe.lastIndex;
-  }
-
-  if (lastIndex < html.length) {
-    pushPlain(html.slice(lastIndex));
-  }
-  return blocks;
-}
-
-function escapePdfHtmlText(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-export function articleBlocksToHtml(blocks: PdfArticleBlock[]): string {
-  return blocks
-    .map((b) => {
-      const safe = escapePdfHtmlText(b.text);
-      const styleAttr =
-        b.align && b.align !== 'left' ? ` style="text-align: ${b.align}"` : '';
-      if (b.kind === 'p') {
-        const contAttr = b.noIndent ? ' data-cont="1"' : '';
-        return `<p${contAttr}${styleAttr}>${safe}</p>`;
-      }
-      return `<${b.kind}${styleAttr}>${safe}</${b.kind}>`;
-    })
-    .join('\n');
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -454,12 +297,7 @@ function drawFishtail(
   ctx.restore();
 }
 
-interface ContentBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+
 
 function drawChamferedPlaque(
   ctx: CanvasRenderingContext2D,
@@ -499,52 +337,6 @@ function drawChamferedPlaque(
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x + w / 2, y + h / 2 + 1);
   ctx.restore();
-}
-
-function computePageContentBox(
-  w: number,
-  h: number,
-  layout: BookLayoutConfig,
-  pxPerMm: number,
-  banxinSide?: BanxinSide,
-): ContentBox {
-  const opts = resolveBookLayoutOptions(layout);
-  if (opts.headerStyle === 'style_3') {
-    const padX = Math.round(w * 0.085);
-    const topY = Math.round(h * 0.06);
-    const botY = Math.round(h * 0.945);
-    const headerFontPx = ptToPx(9, pxPerMm);
-    const metaFontPx = ptToPx(8.5, pxPerMm);
-    const ruleY = topY + Math.round(headerFontPx * 0.65);
-    const footerRuleY = botY - Math.round(metaFontPx * 1.15);
-    const contentTop = ruleY + Math.round(pxPerMm * 5);
-    return {
-      x: padX,
-      y: contentTop,
-      w: w - padX * 2,
-      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
-    };
-  }
-  const marginX = Math.round(w * 0.068);
-  const marginY = Math.round(h * 0.052);
-  const frameW = w - marginX * 2;
-  const frameH = h - marginY * 2;
-  const innerX = marginX + 10;
-  const innerY = marginY + 10;
-  const innerW = frameW - 20;
-  const innerH = frameH - 20;
-  const railW = Math.round(w * 0.064);
-  const railOnLeft = banxinSide ? banxinSide === 'left' : opts.openDirection === 'right';
-  const railX = railOnLeft ? innerX : innerX + innerW - railW;
-  const contentPad = Math.round(w * 0.024);
-  const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
-  const contentW = innerW - railW - contentPad * 2;
-  return {
-    x: contentX,
-    y: innerY + contentPad,
-    w: contentW,
-    h: innerH - contentPad * 2,
-  };
 }
 
 function drawPageChrome(
@@ -1931,49 +1723,6 @@ function drawTocPage(
   }
 }
 
-interface ArticleMetrics {
-  font: string;
-  headingFont: string;
-  bodyFont: number;
-  titleFont: number;
-  authorFont: number;
-  headingSizePx: { h1: number; h2: number; h3: number };
-  bodyLineH: number;
-  bodyParaGap: number;
-  isVertical: boolean;
-}
-
-function resolveArticleMetrics(
-  layout: BookLayoutConfig,
-  pxPerMm: number,
-): ArticleMetrics {
-  const opts = resolveBookLayoutOptions(layout);
-  const bodyPt =
-    layout.density === 'compact'
-      ? PDF_TYPOGRAPHY_PT.article.bodyCompact
-      : layout.density === 'loose'
-        ? PDF_TYPOGRAPHY_PT.article.bodyLoose
-        : PDF_TYPOGRAPHY_PT.article.bodyStandard;
-  const bodyFont = ptToPx(bodyPt, pxPerMm);
-  const bodyLineRatio =
-    layout.density === 'compact' ? 1.4 : layout.density === 'loose' ? 1.75 : 1.5;
-  return {
-    font: getCanvasFontFamily(layout.fontFamily),
-    headingFont: PDF_HEADING_FONT_STACK,
-    bodyFont,
-    titleFont: ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm),
-    authorFont: ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm),
-    headingSizePx: {
-      h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
-      h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
-      h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
-    },
-    bodyLineH: Math.round(bodyFont * bodyLineRatio),
-    bodyParaGap: Math.round(bodyFont * 0.4),
-    isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
-  };
-}
-
 /**
  * Split a single article's blocks into 1+ pages using real Canvas text measurement
  * so PDF output never silently truncates text at the bottom/left edge (ADR-0113).
@@ -1988,240 +1737,18 @@ export function splitArticleBlocksToFitCanvas(
   layout: BookLayoutConfig,
   pxPerMm: number,
 ): PdfArticleBlock[][] {
-  if (blocks.length === 0) return [[]];
-  const m = resolveArticleMetrics(layout, pxPerMm);
-
-  // Vertical classical layout pagination
-  if (m.isVertical) {
-    const pagesOut: PdfArticleBlock[][] = [];
-    let currentBlocks: PdfArticleBlock[] = [];
-    let isFirstPage = true;
-
-    const getInitialRightEdge = (firstPage: boolean): number => {
-      let edge = box.x + box.w;
-      if (firstPage && pageTitle && !suppressPageTitle) {
-        edge -= m.titleFont * 1.95;
-        if (pageAuthor) edge -= m.authorFont * 1.65;
-      }
-      return edge;
-    };
-
-    const bodyColGap = Math.round(m.bodyFont * 0.78);
-    let rightEdge = getInitialRightEdge(true);
-    const queue = [...blocks];
-
-    const flushPage = () => {
-      if (currentBlocks.length > 0) {
-        pagesOut.push(currentBlocks);
-        currentBlocks = [];
-      }
-      isFirstPage = false;
-      rightEdge = getInitialRightEdge(false);
-    };
-
-    while (queue.length > 0) {
-      const block = queue.shift()!;
-      const availW = rightEdge - box.x;
-
-      if (block.kind !== 'p') {
-        const hFont = m.headingSizePx[block.kind];
-        const hColGap = Math.round(hFont * 0.65);
-        const stepX = hFont + hColGap;
-        const charsPerCol = Math.max(1, Math.floor((box.h - 16 - hFont * 0.3) / (hFont * 1.2)));
-        const colsNeeded = Math.max(1, Math.ceil(Array.from(block.text).length / charsPerCol));
-        const widthNeeded = colsNeeded * stepX + Math.round(hFont * 0.35);
-
-        if (widthNeeded > availW && currentBlocks.length > 0) {
-          flushPage();
-          queue.unshift(block);
-          continue;
-        }
-        currentBlocks.push(block);
-        rightEdge -= widthNeeded;
-        if (isFirstPage && suppressPageTitle && currentBlocks.length === 1 && pageAuthor) {
-          rightEdge -= m.authorFont * 1.65;
-        }
-        continue;
-      }
-
-      const stepX = m.bodyFont + bodyColGap;
-      const availCols = Math.floor(availW / stepX);
-      if (availCols <= 0) {
-        if (currentBlocks.length > 0) {
-          flushPage();
-          queue.unshift(block);
-          continue;
-        }
-      }
-      const charsPerCol = Math.max(
-        1,
-        Math.floor((box.h - 16 - m.bodyFont * 0.3) / (m.bodyFont * 1.18)),
-      );
-      const prefix = block.noIndent ? '' : '\u3000\u3000';
-      const allChars = Array.from(`${prefix}${block.text}`);
-      const maxColsHere = Math.max(1, availCols);
-      const maxCharsHere = maxColsHere * charsPerCol;
-
-      if (allChars.length <= maxCharsHere) {
-        const colsUsed = Math.max(1, Math.ceil(allChars.length / charsPerCol));
-        currentBlocks.push(block);
-        rightEdge -= colsUsed * stepX;
-      } else {
-        const headRaw = allChars.slice(0, maxCharsHere).join('');
-        const tailRaw = allChars.slice(maxCharsHere).join('');
-        const headText = !block.noIndent && headRaw.startsWith('\u3000\u3000')
-          ? headRaw.slice(2)
-          : headRaw;
-        if (headText) {
-          currentBlocks.push({
-            kind: 'p',
-            text: headText,
-            ...(block.noIndent ? { noIndent: true } : {}),
-          });
-        }
-        flushPage();
-        if (tailRaw) {
-          queue.unshift({ kind: 'p', text: tailRaw, noIndent: true });
-        }
-      }
-    }
-
-    if (currentBlocks.length > 0) {
-      pagesOut.push(currentBlocks);
-    }
-    return pagesOut.length > 0 ? pagesOut : [blocks];
-  }
-
-  // Horizontal modern layout pagination
-  const pagesOut: PdfArticleBlock[][] = [];
-  let currentBlocks: PdfArticleBlock[] = [];
-  const maxY = box.y + box.h;
-  const startTopY = box.y + Math.round(pxPerMm * 2);
-
-  const getInitialY = (firstPage: boolean): number => {
-    let y = startTopY;
-    if (firstPage && pageTitle && !suppressPageTitle) {
-      y += Math.round(m.titleFont * (pageAuthor ? 1.55 : 2.15));
-      if (pageAuthor) {
-        y += Math.round(m.authorFont * 2.2);
-      }
-    }
-    return y;
-  };
-
-  let isFirstPage = true;
-  let y = getInitialY(true);
-  const queue = [...blocks];
-
-  const flushPage = () => {
-    if (currentBlocks.length > 0) {
-      pagesOut.push(currentBlocks);
-      currentBlocks = [];
-    }
-    isFirstPage = false;
-    y = getInitialY(false);
-  };
-
-  while (queue.length > 0) {
-    const block = queue.shift()!;
-    const isLeadingCenteredHeading =
-      isFirstPage && currentBlocks.length === 0 && block.kind !== 'p' && suppressPageTitle;
-
-    if (block.kind !== 'p') {
-      const hFont = isLeadingCenteredHeading ? m.titleFont : m.headingSizePx[block.kind];
-      const topGap = currentBlocks.length > 0 ? Math.round(hFont * 0.5) : 0;
-      ctx.font = `700 ${hFont}px ${m.headingFont}`;
-      const hLineH = Math.round(hFont * 1.4);
-      const lines = wrapHorizontalLines(ctx, block.text, box.w);
-      const lastBaselineY = y + topGap + hFont + Math.max(0, lines.length - 1) * hLineH;
-      const authorExtra =
-        isLeadingCenteredHeading && pageAuthor ? Math.round(m.authorFont * 2.2) : 0;
-      const bottomAfter =
-        y +
-        topGap +
-        lines.length * hLineH +
-        (isLeadingCenteredHeading
-          ? Math.round(hFont * (pageAuthor ? 0.35 : 0.75))
-          : Math.round(hFont * 0.35)) +
-        authorExtra;
-
-      if (lastBaselineY > maxY && currentBlocks.length > 0) {
-        flushPage();
-        queue.unshift(block);
-        continue;
-      }
-      currentBlocks.push(block);
-      y = bottomAfter;
-      continue;
-    }
-
-    ctx.font = `400 ${m.bodyFont}px ${m.font}`;
-    const blockAlign = block.align ?? 'left';
-    const prefix = block.noIndent || blockAlign !== 'left' ? '' : '\u3000\u3000';
-    const lines = wrapHorizontalLines(ctx, `${prefix}${block.text}`, box.w);
-    const linesFitting = Math.floor((maxY - (y + m.bodyFont)) / m.bodyLineH) + 1;
-
-    if (linesFitting <= 0) {
-      if (currentBlocks.length > 0) {
-        flushPage();
-        queue.unshift(block);
-        continue;
-      }
-      // Extremely tiny page fallback: force at least 1 line so loop always terminates
-      const headLine = lines[0] ?? block.text;
-      const headText =
-        !block.noIndent && headLine.startsWith('\u3000\u3000')
-          ? headLine.slice(2)
-          : headLine;
-      currentBlocks.push({
-        kind: 'p',
-        text: headText,
-        ...(block.noIndent ? { noIndent: true } : {}),
-        ...(block.align ? { align: block.align } : {}),
-      });
-      flushPage();
-      const rest = lines.slice(1).join('');
-      if (rest) queue.unshift({ kind: 'p', text: rest, noIndent: true, ...(block.align ? { align: block.align } : {}) });
-      continue;
-    }
-
-    if (lines.length <= linesFitting) {
-      currentBlocks.push(block);
-      y += lines.length * m.bodyLineH + m.bodyParaGap;
-    } else {
-      const headLines = lines.slice(0, linesFitting);
-      const tailLines = lines.slice(linesFitting);
-      const headJoined = headLines.join('');
-      const headText =
-        !block.noIndent && headJoined.startsWith('\u3000\u3000')
-          ? headJoined.slice(2)
-          : headJoined;
-      if (headText) {
-        currentBlocks.push({
-          kind: 'p',
-          text: headText,
-          ...(block.noIndent ? { noIndent: true } : {}),
-          ...(block.align ? { align: block.align } : {}),
-        });
-      }
-      flushPage();
-      const tailText = tailLines.join('');
-      if (tailText) {
-        queue.unshift({ kind: 'p', text: tailText, noIndent: true, ...(block.align ? { align: block.align } : {}) });
-      }
-    }
-  }
-
-  if (currentBlocks.length > 0) {
-    pagesOut.push(currentBlocks);
-  }
-  return pagesOut.length > 0 ? pagesOut : [blocks];
+  return splitArticleBlocksToFit(
+    createCanvasTextMeasurer(ctx),
+    box,
+    pageTitle,
+    pageAuthor,
+    blocks,
+    suppressPageTitle,
+    layout,
+    pxPerMm,
+  );
 }
 
-/**
- * Expand any article pages that overflow real Canvas metrics into continuation pages,
- * and remap all page numbers, TOC entries, index refs, and lineage cross-refs accordingly.
- */
 function paginateArticlePagesForPdf(
   ctx: CanvasRenderingContext2D,
   pages: CompiledPage[],
@@ -2230,124 +1757,14 @@ function paginateArticlePagesForPdf(
   h: number,
   pxPerMm: number,
 ): CompiledPage[] {
-  if (pages.length === 0) return pages;
-  const openDirection = resolveBookLayoutOptions(layout).openDirection;
-  const expanded: CompiledPage[] = [];
-  const oldToNewFirstPageNo = new Map<number, number>();
-  let anyExpanded = false;
-
-  for (let i = 0; i < pages.length; i++) {
-    const page = pages[i];
-    const newStartPageNo = expanded.length + 1;
-    oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
-
-    if (page.type !== 'article' || !page.contentHtml) {
-      expanded.push(page);
-      continue;
-    }
-
-    const blocks = htmlToArticleBlocks(page.contentHtml);
-    if (blocks.length === 0) {
-      expanded.push(page);
-      continue;
-    }
-
-    const box = computePageContentBox(
-      w,
-      h,
-      layout,
-      pxPerMm,
-      resolvePageBanxinSide(expanded.length, Math.max(pages.length, expanded.length + 1), openDirection),
-    );
-    const pageTitle = (page.title || '').trim();
-    const pageAuthor = (page.author || '').trim();
-    const suppressTitle = shouldSuppressArticlePageTitle(pageTitle, page.contentHtml);
-
-    const chunks = splitArticleBlocksToFitCanvas(
-      ctx,
-      box,
-      pageTitle,
-      pageAuthor,
-      blocks,
-      suppressTitle,
-      layout,
-      pxPerMm,
-    );
-
-    if (chunks.length <= 1) {
-      expanded.push(page);
-      continue;
-    }
-
-    anyExpanded = true;
-    chunks.forEach((chunkBlocks, idx) => {
-      expanded.push({
-        ...page,
-        pageNo: newStartPageNo + idx,
-        title: idx === 0 ? page.title : '',
-        author: idx === 0 ? page.author : undefined,
-        contentHtml: articleBlocksToHtml(chunkBlocks),
-      });
-    });
-  }
-
-  if (!anyExpanded) return pages;
-
-  const remapPageNo = (oldNo: number): number =>
-    oldToNewFirstPageNo.get(oldNo) ?? oldNo;
-
-  return expanded.map((pg, idx) => ({
-    ...pg,
-    pageNo: idx + 1,
-    ...(pg.tocEntries
-      ? {
-          tocEntries: pg.tocEntries.map((entry) => ({
-            ...entry,
-            pageNo: remapPageNo(entry.pageNo),
-          })),
-        }
-      : {}),
-    ...(pg.indexRows
-      ? {
-          indexRows: pg.indexRows.map((row) => ({
-            ...row,
-            pageRef: remapPageNo(row.pageRef),
-          })),
-        }
-      : {}),
-    ...(pg.treePersons
-      ? {
-          treePersons: pg.treePersons.map((tp) => ({
-            ...tp,
-            ...(tp.shixiPageRef ? { shixiPageRef: remapPageNo(tp.shixiPageRef) } : {}),
-            ...(tp.continuationPageRef
-              ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
-              : {}),
-            ...(tp.continuationFromPageRef
-              ? { continuationFromPageRef: remapPageNo(tp.continuationFromPageRef) }
-              : {}),
-          })),
-        }
-      : {}),
-    ...(pg.lineageEntries
-      ? {
-          lineageEntries: pg.lineageEntries.map((entry) => ({
-            ...entry,
-            ...(entry.fatherPageRef
-              ? { fatherPageRef: remapPageNo(entry.fatherPageRef) }
-              : {}),
-            ...(entry.childrenRefs
-              ? {
-                  childrenRefs: entry.childrenRefs.map((child) => ({
-                    ...child,
-                    pageRef: child.pageRef !== undefined ? remapPageNo(child.pageRef) : undefined,
-                  })),
-                }
-              : {}),
-          })),
-        }
-      : {}),
-  }));
+  return paginateArticlePages(
+    createCanvasTextMeasurer(ctx),
+    pages,
+    layout,
+    w,
+    h,
+    pxPerMm,
+  );
 }
 
 function drawArticlePage(

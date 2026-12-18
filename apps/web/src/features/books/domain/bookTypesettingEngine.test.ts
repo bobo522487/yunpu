@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import type { BookLayoutConfig, CompiledPage } from '../types';
+import {
+  articleBlocksToHtml,
+  computePageContentBox,
+  createDeterministicTextMeasurer,
+  escapeBookHtml,
+  formatCompactPageNo,
+  getBookFontStack,
+  htmlToArticleBlocks,
+  paginateArticlePages,
+  PDF_HEADING_FONT_STACK,
+  PDF_TYPOGRAPHY_PT,
+  remapBookCrossReferences,
+  resolveDensityToken,
+  resolvePaperDimensionsMm,
+  shouldSuppressArticlePageTitle,
+  splitArticleHtmlToPages,
+} from './bookTypesettingEngine';
+
+const BASE_LAYOUT: BookLayoutConfig = {
+  paperSize: 'k16_185x260',
+  bindingStyle: 'modern',
+  lineageStyle: 'modern_double',
+  fontFamily: 'song',
+  density: 'standard',
+  pageNumberStyle: 'arabic',
+  showHeaderName: true,
+  showHallName: true,
+};
+
+describe('bookTypesettingEngine', () => {
+  it('resolves exact physical paper dimensions including thread_185x290', () => {
+    expect(resolvePaperDimensionsMm('k16_185x260')).toEqual({ widthMm: 185, heightMm: 260 });
+    expect(resolvePaperDimensionsMm('a4_210x297')).toEqual({ widthMm: 210, heightMm: 297 });
+    expect(resolvePaperDimensionsMm('thread_185x290')).toEqual({ widthMm: 185, heightMm: 290 });
+    expect(resolvePaperDimensionsMm('unknown_size')).toEqual({ widthMm: 185, heightMm: 260 });
+  });
+
+  it('exposes dual-track density tokens and shared font stacks/escaping', () => {
+    const standard = resolveDensityToken('standard');
+    expect(standard.bodyPt).toBe(PDF_TYPOGRAPHY_PT.article.bodyStandard);
+    expect(standard.lineHeightRatio).toBe(1.5);
+    expect(standard.previewFontPx).toBe(13);
+    expect(standard.previewLineHeight).toBe(1.75);
+
+    expect(getBookFontStack('hei')).toBe(PDF_HEADING_FONT_STACK);
+    expect(getBookFontStack('kai')).toContain('Kaiti SC');
+    expect(getBookFontStack('song')).toContain('Noto Serif SC');
+    expect(escapeBookHtml(`<a href="x">'&</a>`)).toBe(
+      '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&lt;/a&gt;',
+    );
+    expect(formatCompactPageNo(12, 'arabic')).toBe('12');
+    expect(formatCompactPageNo(12, 'chinese')).toBe('十二');
+  });
+
+  it('round-trips article blocks preserving data-cont and text-align', () => {
+    const html =
+      '<h1>源流考</h1><p style="text-align: center">陈氏序</p><p data-cont="1">续行正文。</p>';
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks).toEqual([
+      { kind: 'h1', text: '源流考' },
+      { kind: 'p', text: '陈氏序', align: 'center' },
+      { kind: 'p', text: '续行正文。', noIndent: true },
+    ]);
+    expect(articleBlocksToHtml(blocks)).toContain('style="text-align: center"');
+    expect(articleBlocksToHtml(blocks)).toContain('data-cont="1"');
+    expect(shouldSuppressArticlePageTitle('源流考', html)).toBe(true);
+  });
+
+  it('splits overflowing article HTML using the deterministic fallback measurer without truncating', () => {
+    const longPara = '陈氏自颍川迁居贵州桐梓毛台，世代耕读传家。'.repeat(55);
+    const pages = splitArticleHtmlToPages(`<p>${longPara}</p>`, {
+      layout: BASE_LAYOUT,
+      pageTitle: '源流考',
+      suppressPageTitle: false,
+      measurer: createDeterministicTextMeasurer(),
+    });
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[1]).toContain('data-cont="1"');
+    const joined = pages.map((p) => p.replace(/<[^>]+>/g, '').replace(/\s+/g, '')).join('');
+    expect(joined).toBe(longPara);
+  });
+
+  it('paginates article pages and remaps TOC, index, and lineage cross-references', () => {
+    const longArticle = `<p>${'宗族世系渊源流长。'.repeat(90)}</p>`;
+    const pages: CompiledPage[] = [
+      {
+        pageNo: 1,
+        type: 'toc',
+        title: '目录',
+        tocEntries: [{ title: '源流考', sectionLabel: '卷首', pageNo: 2, level: 2 }],
+      },
+      {
+        pageNo: 2,
+        type: 'article',
+        title: '源流考',
+        contentHtml: longArticle,
+      },
+      {
+        pageNo: 3,
+        type: 'index',
+        title: '族丁检索表',
+        indexRows: [{ name: '陈文祥', generationLabel: '一世', fatherName: '', refLabel: 'P3', pageRef: 3 }],
+      },
+    ];
+    const w = 185 * 4;
+    const h = 260 * 4;
+    const result = paginateArticlePages(
+      createDeterministicTextMeasurer(),
+      pages,
+      BASE_LAYOUT,
+      w,
+      h,
+      4,
+    );
+    expect(result.length).toBeGreaterThan(pages.length);
+    const indexPage = result.find((p) => p.type === 'index');
+    expect(indexPage).toBeDefined();
+    expect(indexPage!.indexRows![0].pageRef).toBe(result.length);
+    expect(result[0].tocEntries![0].pageNo).toBe(2);
+
+    const remapped = remapBookCrossReferences(pages, new Map([[3, 5]]));
+    expect(remapped[2].indexRows![0].pageRef).toBe(5);
+    expect(computePageContentBox(w, h, BASE_LAYOUT, 4).w).toBeGreaterThan(0);
+  });
+});

@@ -283,12 +283,40 @@ export function normalizeBookArticleHtml(html?: string): string {
 // Semantic article blocks
 // ---------------------------------------------------------------------------
 
-export interface ArticleBlock {
-  kind: 'h1' | 'h2' | 'h3' | 'p';
+export interface ArticleTableCell {
   text: string;
-  noIndent?: boolean;
+  isHeader?: boolean;
+  colSpan?: number;
+  rowSpan?: number;
   align?: 'left' | 'center' | 'right';
 }
+
+export interface ArticleTableRow {
+  cells: ArticleTableCell[];
+}
+
+export type ArticleBlock =
+  | {
+      kind: 'h1' | 'h2' | 'h3' | 'p';
+      text: string;
+      noIndent?: boolean;
+      align?: 'left' | 'center' | 'right';
+    }
+  | {
+      kind: 'table';
+      rows: ArticleTableRow[];
+    }
+  | {
+      kind: 'image';
+      src: string;
+      alt?: string;
+      caption?: string;
+      widthPct?: number;
+      align?: 'left' | 'center' | 'right';
+    }
+  | {
+      kind: 'hr';
+    };
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -308,40 +336,299 @@ function stripInlineTags(html: string): string {
   );
 }
 
+function readHtmlAttr(attrs: string, name: string): string {
+  const re = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`, 'i');
+  const m = attrs.match(re);
+  if (!m) return '';
+  return decodeHtmlEntities(m[1] ?? m[2] ?? m[3] ?? '').trim();
+}
+
+function parseAlignFromAttrs(attrs: string): 'left' | 'center' | 'right' | undefined {
+  const m =
+    attrs.match(/text-align\s*:\s*(center|right|left)/i) ??
+    attrs.match(/\bdata-align=["'](center|right|left)["']/i) ??
+    attrs.match(/\balignment=["'](center|right|left)["']/i) ??
+    attrs.match(/\balign=["'](center|right|left)["']/i);
+  return m ? (m[1].toLowerCase() as 'left' | 'center' | 'right') : undefined;
+}
+
+function parseWidthPctFromAttrs(attrs: string): number | undefined {
+  const dataPct = readHtmlAttr(attrs, 'data-width-pct');
+  if (dataPct && /^\d+(?:\.\d+)?$/.test(dataPct)) {
+    return Math.max(15, Math.min(100, Math.round(Number(dataPct))));
+  }
+  const styleWidthPct = attrs.match(/width\s*:\s*(\d+(?:\.\d+)?)%/i);
+  if (styleWidthPct) {
+    return Math.max(15, Math.min(100, Math.round(Number(styleWidthPct[1]))));
+  }
+  const attrWidth = readHtmlAttr(attrs, 'width');
+  if (attrWidth.endsWith('%')) {
+    const n = Number(attrWidth.slice(0, -1));
+    if (Number.isFinite(n) && n > 0) {
+      return Math.max(15, Math.min(100, Math.round(n)));
+    }
+  }
+  return undefined;
+}
+
+function parseImageBlockFromImgTag(
+  imgAttrs: string,
+  outerAttrs = '',
+  figcaptionText = '',
+): Extract<ArticleBlock, { kind: 'image' }> | null {
+  const src = readHtmlAttr(imgAttrs, 'src');
+  const assetId = readHtmlAttr(imgAttrs, 'data-asset-id') || readHtmlAttr(outerAttrs, 'data-asset-id');
+  const resolvedSrc = src || (assetId ? `asset://${assetId}` : '');
+  if (!resolvedSrc) return null;
+  const alt = readHtmlAttr(imgAttrs, 'alt');
+  const caption =
+    figcaptionText.trim() ||
+    readHtmlAttr(imgAttrs, 'data-caption') ||
+    readHtmlAttr(outerAttrs, 'data-caption') ||
+    '';
+  const widthPct =
+    parseWidthPctFromAttrs(imgAttrs) ?? parseWidthPctFromAttrs(outerAttrs);
+  const align =
+    parseAlignFromAttrs(imgAttrs) ?? parseAlignFromAttrs(outerAttrs);
+  return {
+    kind: 'image',
+    src: resolvedSrc,
+    ...(alt ? { alt } : {}),
+    ...(caption ? { caption } : {}),
+    ...(widthPct ? { widthPct } : {}),
+    ...(align ? { align } : {}),
+  };
+}
+
+function parseTableHtml(tableInnerHtml: string): Extract<ArticleBlock, { kind: 'table' }> | null {
+  const rows: ArticleTableRow[] = [];
+  const trRe = /<tr(?:\s[^>]*)?>([\s\S]*?)<\/tr>/gi;
+  let trMatch: RegExpExecArray | null;
+  while ((trMatch = trRe.exec(tableInnerHtml)) !== null) {
+    const cells: ArticleTableCell[] = [];
+    const cellRe = /<(th|td)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
+    let cellMatch: RegExpExecArray | null;
+    while ((cellMatch = cellRe.exec(trMatch[1])) !== null) {
+      const isHeader = cellMatch[1].toLowerCase() === 'th';
+      const cellAttrs = cellMatch[2] ?? '';
+      const rawInner = cellMatch[3] ?? '';
+      const cellText = stripInlineTags(
+        rawInner.replace(/<\/p>\s*<p[^>]*>/gi, '\n'),
+      )
+        .split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join('\n');
+      const colSpanVal = Number(readHtmlAttr(cellAttrs, 'colspan') || '1');
+      const rowSpanVal = Number(readHtmlAttr(cellAttrs, 'rowspan') || '1');
+      const align =
+        parseAlignFromAttrs(cellAttrs) ??
+        parseAlignFromAttrs(rawInner.match(/<p(\s[^>]*)?>/i)?.[1] ?? '');
+      cells.push({
+        text: cellText,
+        ...(isHeader ? { isHeader: true } : {}),
+        ...(Number.isFinite(colSpanVal) && colSpanVal > 1
+          ? { colSpan: Math.round(colSpanVal) }
+          : {}),
+        ...(Number.isFinite(rowSpanVal) && rowSpanVal > 1
+          ? { rowSpan: Math.round(rowSpanVal) }
+          : {}),
+        ...(align ? { align } : {}),
+      });
+    }
+    if (cells.length > 0) {
+      rows.push({ cells });
+    }
+  }
+  return rows.length > 0 ? { kind: 'table', rows } : null;
+}
+
+function findMatchingCloseTag(html: string, tagName: string, openEndIndex: number): { innerEnd: number; closeEnd: number } | null {
+  const tagRe = new RegExp(`<(/?)${tagName}(?=[\\s>/])[^>]*>`, 'gi');
+  tagRe.lastIndex = openEndIndex;
+  let depth = 1;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(html)) !== null) {
+    const isClose = m[1] === '/';
+    const isSelfClose = m[0].endsWith('/>');
+    if (isSelfClose) continue;
+    if (isClose) {
+      depth -= 1;
+      if (depth === 0) {
+        return { innerEnd: m.index, closeEnd: tagRe.lastIndex };
+      }
+    } else {
+      depth += 1;
+    }
+  }
+  return null;
+}
+
 export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
   if (!html) return [];
   const blocks: ArticleBlock[] = [];
-  const blockRe = /<(h1|h2|h3|p|div|li|blockquote)(\s[^>]*)?>([\s\S]*?)<\/\1>/gi;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
 
   const pushPlain = (fragment: string) => {
-    const cleaned = stripInlineTags(fragment);
-    for (const line of cleaned.split('\n')) {
+    // Capture any standalone <img> inside plain fragments
+    const imgRe = /<img(\s[^>]*?)\/?>/gi;
+    let cursor = 0;
+    let imgMatch: RegExpExecArray | null;
+    while ((imgMatch = imgRe.exec(fragment)) !== null) {
+      const before = stripInlineTags(fragment.slice(cursor, imgMatch.index));
+      for (const line of before.split('\n')) {
+        const text = line.replace(/\s+/g, ' ').trim();
+        if (text) blocks.push({ kind: 'p', text });
+      }
+      const imgBlock = parseImageBlockFromImgTag(imgMatch[1] ?? '');
+      if (imgBlock) blocks.push(imgBlock);
+      cursor = imgRe.lastIndex;
+    }
+    const tail = stripInlineTags(fragment.slice(cursor));
+    for (const line of tail.split('\n')) {
       const text = line.replace(/\s+/g, ' ').trim();
       if (text) blocks.push({ kind: 'p', text });
     }
   };
 
-  while ((match = blockRe.exec(html)) !== null) {
-    if (match.index > lastIndex) {
-      pushPlain(html.slice(lastIndex, match.index));
-    }
-    const tag = match[1].toLowerCase();
-    const attrs = match[2] ?? '';
-    const noIndent = /data-cont=["']1["']/i.test(attrs);
-    const alignMatch =
-      attrs.match(/text-align\s*:\s*(center|right|left)/i) ??
-      attrs.match(/\balign=["'](center|right|left)["']/i);
-    const align = alignMatch
-      ? (alignMatch[1].toLowerCase() as 'left' | 'center' | 'right')
-      : undefined;
-    const inner = stripInlineTags(match[3]);
-    if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
-      const text = inner.replace(/\s+/g, ' ').trim();
-      if (text) blocks.push({ kind: tag, text, ...(align ? { align } : {}) });
-    } else {
-      const lines = inner.split('\n');
+  const scan = (input: string) => {
+    const openRe = /<(table|figure|ul|ol|h1|h2|h3|p|div|blockquote|img|hr)(\s[^>]*)?(\/?)>/gi;
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = openRe.exec(input)) !== null) {
+      if (match.index < cursor) continue;
+      if (match.index > cursor) {
+        pushPlain(input.slice(cursor, match.index));
+      }
+
+      const tag = match[1].toLowerCase();
+      const attrs = match[2] ?? '';
+      const selfClose = match[3] === '/' || tag === 'img' || tag === 'hr';
+
+      if (tag === 'hr') {
+        blocks.push({ kind: 'hr' });
+        cursor = openRe.lastIndex;
+        continue;
+      }
+
+      if (tag === 'img') {
+        const imgBlock = parseImageBlockFromImgTag(attrs);
+        if (imgBlock) blocks.push(imgBlock);
+        cursor = openRe.lastIndex;
+        continue;
+      }
+
+      if (selfClose) {
+        cursor = openRe.lastIndex;
+        continue;
+      }
+
+      const close = findMatchingCloseTag(input, tag, openRe.lastIndex);
+      if (!close) {
+        pushPlain(input.slice(openRe.lastIndex));
+        cursor = input.length;
+        break;
+      }
+
+      const innerHtml = input.slice(openRe.lastIndex, close.innerEnd);
+      cursor = close.closeEnd;
+      openRe.lastIndex = cursor;
+
+      if (tag === 'table') {
+        const tableBlock = parseTableHtml(innerHtml);
+        if (tableBlock) blocks.push(tableBlock);
+        continue;
+      }
+
+      if (tag === 'figure') {
+        const imgMatch = innerHtml.match(/<img(\s[^>]*?)\/?>/i);
+        const capMatch = innerHtml.match(/<figcaption(?:\s[^>]*)?>([\s\S]*?)<\/figcaption>/i);
+        const capText = capMatch ? stripInlineTags(capMatch[1]).replace(/\s+/g, ' ').trim() : '';
+        if (imgMatch) {
+          const imgBlock = parseImageBlockFromImgTag(imgMatch[1] ?? '', attrs, capText);
+          if (imgBlock) blocks.push(imgBlock);
+        }
+        continue;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        const liRe = /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi;
+        let liMatch: RegExpExecArray | null;
+        let idx = 0;
+        while ((liMatch = liRe.exec(innerHtml)) !== null) {
+          idx += 1;
+          const liText = stripInlineTags(
+            liMatch[1].replace(/<\/p>\s*<p[^>]*>/gi, '\n'),
+          )
+            .split('\n')
+            .map((l) => l.replace(/\s+/g, ' ').trim())
+            .filter(Boolean)
+            .join(' ');
+          if (liText) {
+            const prefix = tag === 'ol' ? `${idx}. ` : '• ';
+            blocks.push({ kind: 'p', text: `${prefix}${liText}`, noIndent: true });
+          }
+        }
+        continue;
+      }
+
+      if (tag === 'div') {
+        // Skip manual editor page-break markers
+        if (/data-type=["']page-break["']/i.test(attrs)) continue;
+        // If a div wraps rich blocks (table, figure, img, p, h1-h3, ul, ol, div), recurse!
+        if (/<(?:table|figure|img|p|h[1-3]|ul|ol|blockquote|hr|div)[\s>/]/i.test(innerHtml)) {
+          scan(innerHtml);
+          continue;
+        }
+      }
+
+      const noIndent = /data-cont=["']1["']/i.test(attrs);
+      const align = parseAlignFromAttrs(attrs);
+
+      if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
+        const text = stripInlineTags(innerHtml).replace(/\s+/g, ' ').trim();
+        if (text) blocks.push({ kind: tag, text, ...(align ? { align } : {}) });
+        continue;
+      }
+
+      // <p>, <blockquote>, or plain <div>: check for embedded <img> first
+      if (/<img[\s>]/i.test(innerHtml)) {
+        const imgRe = /<img(\s[^>]*?)\/?>/gi;
+        let subCursor = 0;
+        let imgMatch: RegExpExecArray | null;
+        while ((imgMatch = imgRe.exec(innerHtml)) !== null) {
+          const textBefore = stripInlineTags(innerHtml.slice(subCursor, imgMatch.index));
+          for (const line of textBefore.split('\n')) {
+            const text = line.replace(/\s+/g, ' ').trim();
+            if (text) {
+              blocks.push({
+                kind: 'p',
+                text,
+                ...(noIndent ? { noIndent: true } : {}),
+                ...(align ? { align } : {}),
+              });
+            }
+          }
+          const imgBlock = parseImageBlockFromImgTag(imgMatch[1] ?? '', attrs);
+          if (imgBlock) blocks.push(imgBlock);
+          subCursor = imgRe.lastIndex;
+        }
+        const textAfter = stripInlineTags(innerHtml.slice(subCursor));
+        for (const line of textAfter.split('\n')) {
+          const text = line.replace(/\s+/g, ' ').trim();
+          if (text) {
+            blocks.push({
+              kind: 'p',
+              text,
+              ...(align ? { align } : {}),
+            });
+          }
+        }
+        continue;
+      }
+
+      const innerText = stripInlineTags(innerHtml);
+      const lines = innerText.split('\n');
       lines.forEach((line, lineIdx) => {
         const text = line.replace(/\s+/g, ' ').trim();
         if (text) {
@@ -354,18 +641,53 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
         }
       });
     }
-    lastIndex = blockRe.lastIndex;
-  }
 
-  if (lastIndex < html.length) {
-    pushPlain(html.slice(lastIndex));
-  }
+    if (cursor < input.length) {
+      pushPlain(input.slice(cursor));
+    }
+  };
+
+  scan(html);
   return blocks;
 }
 
 export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
   return blocks
     .map((b) => {
+      if (b.kind === 'hr') {
+        return '<hr />';
+      }
+      if (b.kind === 'image') {
+        const safeSrc = escapeBookHtmlText(b.src);
+        const safeAlt = escapeBookHtmlText(b.alt ?? b.caption ?? '');
+        const safeCap = b.caption ? escapeBookHtmlText(b.caption) : '';
+        const widthAttr = b.widthPct ? ` data-width-pct="${b.widthPct}"` : '';
+        const alignAttr = b.align ? ` data-align="${b.align}"` : '';
+        const widthStyle = b.widthPct ? ` style="width: ${b.widthPct}%"` : '';
+        const capHtml = safeCap ? `<figcaption>${safeCap}</figcaption>` : '';
+        return `<figure class="puwen-figure"${widthAttr}${alignAttr}><img src="${safeSrc}" alt="${safeAlt}"${widthStyle} />${capHtml}</figure>`;
+      }
+      if (b.kind === 'table') {
+        const trs = b.rows
+          .map((row) => {
+            const tds = row.cells
+              .map((cell) => {
+                const tag = cell.isHeader ? 'th' : 'td';
+                const cs = cell.colSpan && cell.colSpan > 1 ? ` colspan="${cell.colSpan}"` : '';
+                const rs = cell.rowSpan && cell.rowSpan > 1 ? ` rowspan="${cell.rowSpan}"` : '';
+                const align =
+                  cell.align && cell.align !== 'left'
+                    ? ` style="text-align: ${cell.align}"`
+                    : '';
+                const content = escapeBookHtmlText(cell.text).replace(/\n/g, '<br />');
+                return `<${tag}${cs}${rs}${align}>${content}</${tag}>`;
+              })
+              .join('');
+            return `<tr>${tds}</tr>`;
+          })
+          .join('');
+        return `<table style="width:100%;border-collapse:collapse;margin:8px 0"><tbody>${trs}</tbody></table>`;
+      }
       const safe = escapeBookHtmlText(b.text);
       const styleAttr =
         b.align && b.align !== 'left' ? ` style="text-align: ${b.align}"` : '';
@@ -550,6 +872,42 @@ export function splitArticleBlocksToFit(
       const block = queue.shift()!;
       const availW = rightEdge - box.x;
 
+      if (block.kind === 'hr') {
+        const widthNeeded = Math.round(m.bodyFont * 1.2);
+        if (widthNeeded > availW && currentBlocks.length > 0) {
+          flushPage();
+          queue.unshift(block);
+          continue;
+        }
+        currentBlocks.push(block);
+        rightEdge -= widthNeeded;
+        continue;
+      }
+
+      if (block.kind === 'image') {
+        const widthNeeded = Math.min(box.w * 0.65, Math.max(m.bodyFont * 6, box.w * ((block.widthPct ?? 60) / 100) * 0.6));
+        if (widthNeeded > availW && currentBlocks.length > 0) {
+          flushPage();
+          queue.unshift(block);
+          continue;
+        }
+        currentBlocks.push(block);
+        rightEdge -= widthNeeded + Math.round(m.bodyFont * 0.8);
+        continue;
+      }
+
+      if (block.kind === 'table') {
+        const widthNeeded = Math.min(box.w * 0.85, Math.max(m.bodyFont * 8, box.w * 0.48));
+        if (widthNeeded > availW && currentBlocks.length > 0) {
+          flushPage();
+          queue.unshift(block);
+          continue;
+        }
+        currentBlocks.push(block);
+        rightEdge -= widthNeeded + Math.round(m.bodyFont * 0.8);
+        continue;
+      }
+
       if (block.kind !== 'p') {
         const hFont = m.headingSizePx[block.kind];
         const hColGap = Math.round(hFont * 0.65);
@@ -648,8 +1006,116 @@ export function splitArticleBlocksToFit(
     y = getInitialY(false);
   };
 
+  const tableFontPx = Math.max(9, Math.round(m.bodyFont * 0.84));
+  const tableLineH = Math.round(tableFontPx * 1.45);
+  const tablePadX = Math.max(4, Math.round(tableFontPx * 0.45));
+  const tablePadY = Math.max(4, Math.round(tableFontPx * 0.4));
+
+  const measureTableRowHeight = (row: ArticleTableRow, colCount: number): number => {
+    const colW = box.w / Math.max(1, colCount);
+    let maxLines = 1;
+    for (const cell of row.cells) {
+      const span = Math.max(1, cell.colSpan ?? 1);
+      const cellInnerW = Math.max(tableFontPx * 1.5, colW * span - tablePadX * 2);
+      measurer.setFont(`${cell.isHeader ? 700 : 400} ${tableFontPx}px ${m.font}`);
+      const lines = wrapHorizontalText(measurer, cell.text || ' ', cellInnerW);
+      if (lines.length > maxLines) maxLines = lines.length;
+    }
+    return maxLines * tableLineH + tablePadY * 2;
+  };
+
   while (queue.length > 0) {
     const block = queue.shift()!;
+
+    if (block.kind === 'hr') {
+      const hrH = Math.round(m.bodyLineH * 0.9);
+      if (y + hrH > maxY && currentBlocks.length > 0) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+      currentBlocks.push(block);
+      y += hrH;
+      continue;
+    }
+
+    if (block.kind === 'image') {
+      const pct = Math.max(20, Math.min(100, block.widthPct ?? 80)) / 100;
+      const drawW = Math.round(box.w * pct);
+      const estImgH = Math.min(Math.round(box.h * 0.52), Math.round(drawW * 0.68));
+      const capH = block.caption ? Math.round(m.bodyFont * 1.6) : 0;
+      const totalH = estImgH + capH + m.bodyParaGap * 2;
+      if (y + totalH > maxY && currentBlocks.length > 0) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+      currentBlocks.push(block);
+      y += totalH;
+      continue;
+    }
+
+    if (block.kind === 'table') {
+      const colCount = Math.max(
+        1,
+        ...block.rows.map((r) =>
+          r.cells.reduce((acc, c) => acc + Math.max(1, c.colSpan ?? 1), 0),
+        ),
+      );
+      const rowHeights = block.rows.map((r) => measureTableRowHeight(r, colCount));
+      const totalTableH =
+        rowHeights.reduce((sum, rh) => sum + rh, 0) + m.bodyParaGap * 2;
+
+      if (y + totalTableH <= maxY) {
+        currentBlocks.push(block);
+        y += totalTableH;
+        continue;
+      }
+
+      // If table fits cleanly on a fresh page and current page already has content, move whole table
+      const freshAvail = maxY - getInitialY(false);
+      if (currentBlocks.length > 0 && totalTableH <= freshAvail) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+
+      // Otherwise split table across pages by row (repeating header row on continuation pages)
+      let accH = m.bodyParaGap;
+      let fitCount = 0;
+      for (let i = 0; i < rowHeights.length; i += 1) {
+        if (y + accH + rowHeights[i] + m.bodyParaGap <= maxY) {
+          accH += rowHeights[i];
+          fitCount += 1;
+        } else {
+          break;
+        }
+      }
+
+      if (fitCount === 0 && currentBlocks.length > 0) {
+        flushPage();
+        queue.unshift(block);
+        continue;
+      }
+
+      const takeCount = Math.max(1, fitCount);
+      const headRows = block.rows.slice(0, takeCount);
+      const tailRows = block.rows.slice(takeCount);
+      currentBlocks.push({ kind: 'table', rows: headRows });
+      y += accH + m.bodyParaGap;
+
+      if (tailRows.length > 0) {
+        flushPage();
+        const firstRowIsHeader =
+          block.rows.length > 1 &&
+          block.rows[0].cells.length > 0 &&
+          block.rows[0].cells.every((c) => c.isHeader);
+        const nextRows = firstRowIsHeader ? [block.rows[0], ...tailRows] : tailRows;
+        queue.unshift({ kind: 'table', rows: nextRows });
+      }
+      continue;
+    }
+
     const isLeadingCenteredHeading =
       isFirstPage && currentBlocks.length === 0 && block.kind !== 'p' && suppressPageTitle;
 

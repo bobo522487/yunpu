@@ -17,7 +17,7 @@ export const FigureImage = Image.extend({
       src: {
         default: null,
         parseHTML: (element) => element.getAttribute('src'),
-        renderHTML: () => ({}),
+        renderHTML: (attributes) => (attributes.src ? { src: attributes.src } : {}),
       },
       alt: { default: '' },
       caption: {
@@ -54,11 +54,19 @@ export const FigureImage = Image.extend({
   },
 
   renderHTML({ HTMLAttributes }) {
-    const caption = String(HTMLAttributes['data-caption'] ?? '');
+    const { src, ...figureAttrs } = HTMLAttributes;
+    const caption = String(figureAttrs['data-caption'] ?? '');
+    const imgAttrs: Record<string, unknown> = {
+      'data-asset-id': figureAttrs['data-asset-id'],
+      alt: caption,
+    };
+    if (src) {
+      imgAttrs.src = src;
+    }
     return [
       'figure',
-      mergeAttributes(HTMLAttributes, { class: 'puwen-figure' }),
-      ['img', { 'data-asset-id': HTMLAttributes['data-asset-id'], alt: caption }],
+      mergeAttributes(figureAttrs, { class: 'puwen-figure' }),
+      ['img', imgAttrs],
       ['figcaption', {}, caption],
     ];
   },

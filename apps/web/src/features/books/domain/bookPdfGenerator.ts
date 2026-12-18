@@ -43,6 +43,7 @@ import {
   shouldSuppressArticlePageTitle,
   splitArticleBlocksToFit,
   type ArticleBlock as PdfArticleBlock,
+  type ArticleTableRow,
   type ContentBox,
 } from './bookTypesettingEngine';
 export {
@@ -97,18 +98,47 @@ export function toChineseGenerationLabel(gen: number): string {
   return `${gen}世`;
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+function loadImageFromSrc(src: string, crossOrigin?: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     if (!src || typeof Image === 'undefined') {
       resolve(null);
       return;
     }
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (crossOrigin) {
+      img.crossOrigin = crossOrigin;
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  if (!src || typeof Image === 'undefined') return null;
+  if (src.startsWith('data:') || src.startsWith('blob:')) {
+    return loadImageFromSrc(src);
+  }
+  const isSameOriginRelative = src.startsWith('/') && !src.startsWith('//');
+  if (isSameOriginRelative && typeof fetch === 'function' && typeof URL !== 'undefined') {
+    try {
+      const resp = await fetch(src, { credentials: 'include' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+          const img = await loadImageFromSrc(objectUrl);
+          if (img) return img;
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      }
+    } catch {
+      // Fall through to direct Image load
+    }
+    return loadImageFromSrc(src);
+  }
+  return loadImageFromSrc(src, 'anonymous');
 }
 
 function drawVerticalColumn(
@@ -1893,7 +1923,153 @@ function paginateArticlePagesForPdf(
   );
 }
 
-function drawArticlePage(
+function drawArticleTable(
+  ctx: CanvasRenderingContext2D,
+  rows: ArticleTableRow[],
+  rect: { x: number; y: number; w: number; maxY: number },
+  bodyFont: number,
+  fontStack: string,
+  ink: string,
+): number {
+  if (rows.length === 0) return rect.y;
+  const colCount = Math.max(
+    1,
+    ...rows.map((r) =>
+      r.cells.reduce((acc, c) => acc + Math.max(1, c.colSpan ?? 1), 0),
+    ),
+  );
+  const colW = rect.w / colCount;
+  const cellFont = Math.max(9, Math.round(bodyFont * 0.84));
+  const lineH = Math.round(cellFont * 1.45);
+  const padX = Math.max(4, Math.round(cellFont * 0.45));
+  const padY = Math.max(4, Math.round(cellFont * 0.4));
+
+  let curY = rect.y;
+  for (const row of rows) {
+    // Measure all cells in this row first
+    const prepared = row.cells.map((cell) => {
+      const span = Math.max(1, cell.colSpan ?? 1);
+      const cellW = colW * span;
+      const innerW = Math.max(cellFont * 1.5, cellW - padX * 2);
+      ctx.font = `${cell.isHeader ? 700 : 400} ${cellFont}px ${fontStack}`;
+      const lines = wrapHorizontalLines(ctx, cell.text || '', innerW);
+      return { cell, span, cellW, lines };
+    });
+    const maxLines = Math.max(1, ...prepared.map((p) => p.lines.length));
+    const rowH = maxLines * lineH + padY * 2;
+    if (curY + rowH > rect.maxY + 4 && curY > rect.y) {
+      break;
+    }
+
+    let curX = rect.x;
+    for (const item of prepared) {
+      const { cell, cellW, lines } = item;
+      if (cell.isHeader) {
+        ctx.fillStyle = '#f3efe6';
+        ctx.fillRect(curX, curY, cellW, rowH);
+      }
+      ctx.strokeStyle = '#6b635a';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(curX, curY, cellW, rowH);
+
+      ctx.fillStyle = ink;
+      ctx.font = `${cell.isHeader ? 700 : 400} ${cellFont}px ${fontStack}`;
+      ctx.textBaseline = 'alphabetic';
+      const align = cell.align ?? (cell.isHeader ? 'center' : 'left');
+      ctx.textAlign = align;
+      const textX =
+        align === 'center'
+          ? curX + cellW / 2
+          : align === 'right'
+            ? curX + cellW - padX
+            : curX + padX;
+      let textY = curY + padY + cellFont;
+      for (const line of lines) {
+        if (textY <= curY + rowH - padY + 2) {
+          ctx.fillText(line, textX, textY);
+        }
+        textY += lineH;
+      }
+      curX += cellW;
+    }
+    curY += rowH;
+  }
+  return curY;
+}
+
+async function drawArticleImageBlock(
+  ctx: CanvasRenderingContext2D,
+  block: Extract<PdfArticleBlock, { kind: 'image' }>,
+  rect: { x: number; y: number; w: number; maxY: number },
+  bodyFont: number,
+  fontStack: string,
+  muted: string,
+): Promise<number> {
+  const availH = Math.max(24, rect.maxY - rect.y);
+  const pct = Math.max(20, Math.min(100, block.widthPct ?? 80)) / 100;
+  const maxDrawW = Math.round(rect.w * pct);
+  const capFont = Math.max(9, Math.round(bodyFont * 0.8));
+  const capH = block.caption ? Math.round(capFont * 1.7) : 0;
+  const maxDrawH = Math.max(24, Math.min(Math.round(availH - capH), Math.round(rect.w * 0.72)));
+
+  const img = await loadImage(block.src);
+  let drawW = maxDrawW;
+  let drawH = Math.min(maxDrawH, Math.round(maxDrawW * 0.65));
+
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    const ratio = img.naturalWidth / img.naturalHeight;
+    drawW = maxDrawW;
+    drawH = Math.round(drawW / ratio);
+    if (drawH > maxDrawH) {
+      drawH = maxDrawH;
+      drawW = Math.round(drawH * ratio);
+    }
+  }
+
+  const align = block.align ?? 'center';
+  const drawX =
+    align === 'left'
+      ? rect.x
+      : align === 'right'
+        ? rect.x + rect.w - drawW
+        : rect.x + Math.round((rect.w - drawW) / 2);
+
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    ctx.drawImage(img, drawX, rect.y, drawW, drawH);
+    ctx.strokeStyle = '#d8d0c4';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(drawX, rect.y, drawW, drawH);
+  } else {
+    ctx.fillStyle = '#f7f4ee';
+    ctx.fillRect(drawX, rect.y, drawW, drawH);
+    ctx.strokeStyle = '#c4bbb0';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(drawX, rect.y, drawW, drawH);
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${capFont}px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      block.caption || block.alt || '图片加载失败',
+      drawX + drawW / 2,
+      rect.y + drawH / 2,
+    );
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  let endY = rect.y + drawH;
+  if (block.caption) {
+    ctx.fillStyle = muted;
+    ctx.font = `400 ${capFont}px ${fontStack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(block.caption, drawX + drawW / 2, endY + Math.round(capFont * 1.25));
+    endY += capH;
+  }
+  return endY;
+}
+
+async function drawArticlePage(
   ctx: CanvasRenderingContext2D,
   box: ContentBox,
   page: CompiledPage,
@@ -1940,11 +2116,43 @@ function drawArticlePage(
       }
     }
     const bodyColGap = Math.round(m.bodyFont * 0.78);
-    blocks.forEach((block, idx) => {
+    for (let idx = 0; idx < blocks.length; idx += 1) {
+      const block = blocks[idx];
       const availW = rightEdge - box.x;
-      if (availW < m.bodyFont) return;
+      if (availW < m.bodyFont) break;
       ctx.fillStyle = ink;
-      if (block.kind !== 'p') {
+      if (block.kind === 'hr') {
+        const lineX = rightEdge - Math.round(m.bodyFont * 0.6);
+        ctx.strokeStyle = '#9b948c';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lineX, box.y + 12);
+        ctx.lineTo(lineX, box.y + box.h - 12);
+        ctx.stroke();
+        rightEdge -= Math.round(m.bodyFont * 1.2);
+      } else if (block.kind === 'image') {
+        const bandW = Math.min(availW, Math.max(m.bodyFont * 6, box.w * ((block.widthPct ?? 60) / 100) * 0.6));
+        await drawArticleImageBlock(
+          ctx,
+          { ...block, widthPct: 100, align: 'center' },
+          { x: rightEdge - bandW, y: box.y + 12, w: bandW, maxY: box.y + box.h - 12 },
+          m.bodyFont,
+          m.font,
+          muted,
+        );
+        rightEdge -= bandW + Math.round(m.bodyFont * 0.8);
+      } else if (block.kind === 'table') {
+        const bandW = Math.min(availW, Math.max(m.bodyFont * 8, box.w * 0.48));
+        drawArticleTable(
+          ctx,
+          block.rows,
+          { x: rightEdge - bandW, y: box.y + 12, w: bandW, maxY: box.y + box.h - 12 },
+          m.bodyFont,
+          m.font,
+          ink,
+        );
+        rightEdge -= bandW + Math.round(m.bodyFont * 0.8);
+      } else if (block.kind !== 'p') {
         const hFont =
           idx === 0 && suppressTitle ? m.titleFont : m.headingSizePx[block.kind];
         const hColGap = Math.round(hFont * 0.65);
@@ -1985,7 +2193,7 @@ function drawArticlePage(
         );
         rightEdge -= cols * (m.bodyFont + bodyColGap);
       }
-    });
+    }
     return;
   }
 
@@ -2007,10 +2215,52 @@ function drawArticlePage(
   }
   const maxY = box.y + box.h;
 
-  blocks.forEach((block, idx) => {
-    if (y > maxY) return;
+  for (let idx = 0; idx < blocks.length; idx += 1) {
+    const block = blocks[idx];
+    if (y > maxY) break;
     ctx.fillStyle = ink;
     ctx.textBaseline = 'alphabetic';
+
+    if (block.kind === 'hr') {
+      const midY = y + Math.round(m.bodyLineH * 0.45);
+      ctx.strokeStyle = '#b8b0a4';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(box.x, midY);
+      ctx.lineTo(box.x + box.w, midY);
+      ctx.stroke();
+      y += Math.round(m.bodyLineH * 0.9);
+      continue;
+    }
+
+    if (block.kind === 'table') {
+      y += m.bodyParaGap;
+      y = drawArticleTable(
+        ctx,
+        block.rows,
+        { x: box.x, y, w: box.w, maxY },
+        m.bodyFont,
+        m.font,
+        ink,
+      );
+      y += m.bodyParaGap;
+      continue;
+    }
+
+    if (block.kind === 'image') {
+      y += m.bodyParaGap;
+      y = await drawArticleImageBlock(
+        ctx,
+        block,
+        { x: box.x, y, w: box.w, maxY },
+        m.bodyFont,
+        m.font,
+        muted,
+      );
+      y += m.bodyParaGap;
+      continue;
+    }
+
     if (block.kind !== 'p') {
       const isLeadingCenteredHeading = idx === 0 && suppressTitle;
       const hFont = isLeadingCenteredHeading ? m.titleFont : m.headingSizePx[block.kind];
@@ -2028,7 +2278,7 @@ function drawArticlePage(
       const lines = wrapHorizontalLines(ctx, block.text, box.w);
       y += hFont;
       for (const line of lines) {
-        if (y > maxY) return;
+        if (y > maxY) break;
         ctx.fillText(line, hAnchorX, y);
         y += hLineH;
       }
@@ -2059,7 +2309,7 @@ function drawArticlePage(
           pAlign,
         ) - m.bodyFont;
     }
-  });
+  }
 }
 
 function drawLineageIndexPage(
@@ -2925,7 +3175,7 @@ async function renderCompiledPageToCanvas(
       drawTocPage(ctx, box, page, layout, pxPerMm, allPages);
       break;
     case 'article':
-      drawArticlePage(ctx, box, page, layout, pxPerMm);
+      await drawArticlePage(ctx, box, page, layout, pxPerMm);
       break;
     case 'lineage_index':
       drawLineageIndexPage(ctx, box, page, layout, pxPerMm);
@@ -2937,7 +3187,7 @@ async function renderCompiledPageToCanvas(
       drawLineageTablePage(ctx, box, page, layout, pxPerMm);
       break;
     default:
-      drawArticlePage(ctx, box, page, layout, pxPerMm);
+      await drawArticlePage(ctx, box, page, layout, pxPerMm);
       break;
   }
 }

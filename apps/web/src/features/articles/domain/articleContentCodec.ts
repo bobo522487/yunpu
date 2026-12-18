@@ -1,6 +1,7 @@
 import { generateHTML, generateJSON, type JSONContent } from '@tiptap/core';
 import type { PersonDto } from '../../lineage/api';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
+import { articleAssetUrl } from '../api';
 import { resolvePersonMentionLabel } from './personMention';
 
 export interface ArticleHeading {
@@ -170,6 +171,23 @@ export function mapContentJsonPersonMentionsForOutput(
   json: JSONContent,
   ctx: PersonMentionOutputContext,
 ): JSONContent {
+  if ((json.type === 'figureImage' || json.type === 'imagePlus') && json.attrs) {
+    const assetId = String(json.attrs.assetId ?? '').trim();
+    const rawSrc = String(json.attrs.src ?? '').trim();
+    const needsHydration =
+      Boolean(assetId && ctx.projectId) &&
+      (!rawSrc || rawSrc.startsWith('asset://'));
+    if (needsHydration) {
+      return {
+        ...json,
+        attrs: {
+          ...json.attrs,
+          src: articleAssetUrl(ctx.projectId, assetId),
+        },
+      };
+    }
+  }
+
   if (json.type === 'personMention' && json.attrs) {
     const chartId = String(json.attrs.chartId ?? '');
     const personId = String(json.attrs.personId ?? '');

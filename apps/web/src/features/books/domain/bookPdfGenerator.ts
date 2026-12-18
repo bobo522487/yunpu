@@ -46,7 +46,10 @@ export {
   type PdfArticleBlock,
 };
 import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
-import { computeHorizontalDiaoxianLayout } from './diaoxianLayout';
+import {
+  computeHorizontalDiaoxianConnectors,
+  computeHorizontalDiaoxianLayout,
+} from './diaoxianLayout';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildPdfDocument,
@@ -2231,65 +2234,29 @@ function drawLineageTreePage(
     ctx.strokeStyle = red;
     ctx.lineWidth = 1.25;
 
-    for (const edge of edges) {
-      const parentPos = nodeAnchor.get(edge.parentId);
-      if (!parentPos) continue;
-      const childPositions = edge.childIds
-        .map((cid) => nodeAnchor.get(cid))
-        .filter((pos): pos is NonNullable<typeof pos> => Boolean(pos));
-      if (childPositions.length === 0) continue;
-
-      const minChildCol = Math.min(...childPositions.map((c) => c.colIdx));
-      const childColLeft = box.x + minChildCol * (colW + colGap);
-      const minChildDotX = Math.min(...childPositions.map((c) => c.dotX));
-      // Lock vertical spine cleanly inside the inter-column gutter
-      const gutterMid = Math.round(childColLeft - colGap / 2);
-      const spineX = Math.max(
-        parentPos.rightX + 3,
-        Math.min(minChildDotX - dotR - 3, gutterMid),
-      );
-      const minY = Math.min(parentPos.y, ...childPositions.map((c) => c.y));
-      const maxY = Math.max(parentPos.y, ...childPositions.map((c) => c.y));
-
-      ctx.beginPath();
-      ctx.moveTo(parentPos.rightX, parentPos.y);
-      ctx.lineTo(spineX, parentPos.y);
-      if (maxY > minY) {
-        ctx.moveTo(spineX, minY);
-        ctx.lineTo(spineX, maxY);
-      }
-      for (const cp of childPositions) {
-        ctx.moveTo(spineX, cp.y);
-        ctx.lineTo(cp.dotX, cp.y);
-      }
-      ctx.stroke();
-    }
-
-    // Top-down red continuation spines for branches whose parent appeared on the previous page (M_S_001.png)
-    if (topContinuationNodes.length > 0) {
-      const byCol = new Map<number, Array<{ dotX: number; y: number }>>();
-      for (const tn of topContinuationNodes) {
-        const pos = nodeAnchor.get(tn.person.id);
-        if (!pos) continue;
-        const list = byCol.get(pos.colIdx) ?? [];
-        list.push({ dotX: pos.dotX, y: pos.y });
-        byCol.set(pos.colIdx, list);
-      }
-      const contTopY = plaqueTopY + plaqueH + Math.round(pxPerMm * 1.2);
-      for (const [colIdx, pts] of byCol.entries()) {
-        const colLeft = box.x + colIdx * (colW + colGap);
-        const spineX = Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
-        const maxY = Math.max(...pts.map((p) => p.y));
-        ctx.beginPath();
-        ctx.moveTo(spineX, contTopY);
-        ctx.lineTo(spineX, maxY);
-        for (const pt of pts) {
-          ctx.moveTo(spineX, pt.y);
-          ctx.lineTo(pt.dotX, pt.y);
+    const contTopY = plaqueTopY + plaqueH + Math.round(pxPerMm * 1.2);
+    const segments = computeHorizontalDiaoxianConnectors({
+      edges,
+      topContinuationNodes,
+      getAnchor: (id) => nodeAnchor.get(id),
+      getSpineXForColumn: (colIdx, fallbackX) => {
+        if (colIdx >= 0) {
+          const colLeft = box.x + colIdx * (colW + colGap);
+          return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
         }
-        ctx.stroke();
-      }
+        const approxX = fallbackX ?? box.x + 2;
+        const approxCol = Math.max(0, Math.round((approxX - box.x) / (colW + colGap)));
+        const colLeft = box.x + approxCol * (colW + colGap);
+        return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
+      },
+      contTopY,
+    });
+    ctx.beginPath();
+    for (const seg of segments) {
+      ctx.moveTo(seg.x1, seg.y1);
+      ctx.lineTo(seg.x2, seg.y2);
     }
+    ctx.stroke();
 
     // Short incoming red stub on left of horizontal continuation anchors (page 2+ gen-9 anchors)
     for (const node of nodes) {

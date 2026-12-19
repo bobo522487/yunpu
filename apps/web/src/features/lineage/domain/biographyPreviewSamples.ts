@@ -1,6 +1,6 @@
 import { finalizeGenealogyDate } from '../../date-input';
 import type { PersonDto } from '../api';
-import type { BiographyProfileRole } from './biographyTypes';
+import type { BiographyProfileRole } from './biographyTemplate';
 import { buildLineageGraphIndex, type LineageGraphIndex } from './lineageGraphIndex';
 
 /** 构造用于传记模板实时预览的典型族人样本集。 */

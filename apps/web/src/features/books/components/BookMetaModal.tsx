@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { BookMarked, BookOpen, RotateCcw, X } from 'lucide-react';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { ModalShell } from '@/components/ui/modal';
 import { sanitizeVolumeNo } from '../bookFormat';
 import { resolveCoverSubtitle } from '../domain/bookCover';
@@ -21,6 +20,8 @@ import type {
   BookRecord,
   FrontMatterFieldTypography,
 } from '../types';
+import { BookMetaBindingCard } from './BookMetaBindingCard';
+import { BookMetaFieldsSection } from './BookMetaFieldsSection';
 import { getBookFontStack } from './CompiledPageRenderer';
 import {
   FRONT_MATTER_TABS,
@@ -31,7 +32,6 @@ import {
   ScaledPageCard,
   SPREAD_GAP_PX,
   TitleTemplateSelector,
-  TypographyFieldRow,
   VIRTUAL_PAGE_H,
   VIRTUAL_PAGE_W,
 } from './FrontMatterTemplateSelectors';
@@ -237,7 +237,25 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       : frontMatter.titleSpread[1];
 
   const subtitleValue = resolveCoverSubtitle(pub, draft.compilationDate);
-  const fieldPrefix = activeTab === 'cover' ? 'cover' : 'title';
+
+  const patchDraft = useCallback((patch: Partial<DraftState>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleNormalizeStartPageNo = useCallback(() => {
+    setDraft((prev) => ({
+      ...prev,
+      startPageNo: normalizeStartPageNo(prev.startPageNo),
+    }));
+  }, []);
+
+  const toggleExpandTypography = useCallback((fieldKey: string) => {
+    setExpandedTypographyField((cur) => (cur === fieldKey ? null : fieldKey));
+  }, []);
+
+  const clearTitleError = useCallback(() => {
+    setTitleError(undefined);
+  }, []);
 
   const handleTabKeyDown = (
     e: React.KeyboardEvent<HTMLButtonElement>,
@@ -296,206 +314,6 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       setSubmitting(false);
     }
   };
-
-  const sharedFiveFields = (
-    <>
-      <TypographyFieldRow
-        label="标题"
-        required
-        htmlFor={`fm-${fieldPrefix}-title`}
-        fieldKey={`${fieldPrefix}.title`}
-        style={activeStyle}
-        fieldStyles={pub.fieldStyles}
-        expanded={expandedTypographyField === `${fieldPrefix}.title`}
-        onToggleExpand={() =>
-          setExpandedTypographyField((cur) =>
-            cur === `${fieldPrefix}.title` ? null : `${fieldPrefix}.title`,
-          )
-        }
-        onUpdateTypography={(patch) =>
-          handleFieldTypographyPatch(`${fieldPrefix}.title`, patch)
-        }
-        error={titleError}
-      >
-        <Input
-          ref={titleInputRef}
-          id={`fm-${fieldPrefix}-title`}
-          data-modal-autofocus={mode === 'create' ? 'true' : undefined}
-          value={draft.bookName}
-          maxLength={40}
-          onFocus={() => setFocusedField(`${fieldPrefix}.title`)}
-          onBlur={() => setFocusedField(null)}
-          onChange={(e) => {
-            setDraft((prev) => ({ ...prev, bookName: e.target.value }));
-            if (titleError) setTitleError(undefined);
-          }}
-          className={`h-8 text-[13px] ${
-            titleError
-              ? 'border-destructive focus-visible:border-destructive'
-              : ''
-          }`}
-        />
-      </TypographyFieldRow>
-
-      <TypographyFieldRow
-        label="副标题"
-        htmlFor={`fm-${fieldPrefix}-subtitle`}
-        fieldKey={`${fieldPrefix}.subtitle`}
-        style={activeStyle}
-        fieldStyles={pub.fieldStyles}
-        expanded={expandedTypographyField === `${fieldPrefix}.subtitle`}
-        onToggleExpand={() =>
-          setExpandedTypographyField((cur) =>
-            cur === `${fieldPrefix}.subtitle`
-              ? null
-              : `${fieldPrefix}.subtitle`,
-          )
-        }
-        onUpdateTypography={(patch) =>
-          handleFieldTypographyPatch(`${fieldPrefix}.subtitle`, patch)
-        }
-      >
-        <Input
-          id={`fm-${fieldPrefix}-subtitle`}
-          value={subtitleValue}
-          maxLength={80}
-          onFocus={() => setFocusedField(`${fieldPrefix}.subtitle`)}
-          onBlur={() => setFocusedField(null)}
-          onChange={(e) =>
-            patchPublishingMeta({ coverSubtitle: e.target.value })
-          }
-          className="h-8 text-[13px]"
-        />
-      </TypographyFieldRow>
-
-      <TypographyFieldRow
-        label="郡望"
-        htmlFor={`fm-${fieldPrefix}-junwang`}
-        fieldKey={`${fieldPrefix}.junwang`}
-        style={activeStyle}
-        fieldStyles={pub.fieldStyles}
-        expanded={expandedTypographyField === `${fieldPrefix}.junwang`}
-        onToggleExpand={() =>
-          setExpandedTypographyField((cur) =>
-            cur === `${fieldPrefix}.junwang` ? null : `${fieldPrefix}.junwang`,
-          )
-        }
-        onUpdateTypography={(patch) =>
-          handleFieldTypographyPatch(`${fieldPrefix}.junwang`, patch)
-        }
-      >
-        <Input
-          id={`fm-${fieldPrefix}-junwang`}
-          value={pub.junwang ?? ''}
-          maxLength={60}
-          onFocus={() => setFocusedField(`${fieldPrefix}.junwang`)}
-          onBlur={() => setFocusedField(null)}
-          onChange={(e) => patchPublishingMeta({ junwang: e.target.value })}
-          className="h-8 text-[13px]"
-        />
-      </TypographyFieldRow>
-
-      <TypographyFieldRow
-        label="堂号"
-        htmlFor={`fm-${fieldPrefix}-hall`}
-        fieldKey={`${fieldPrefix}.hall`}
-        style={activeStyle}
-        fieldStyles={pub.fieldStyles}
-        expanded={expandedTypographyField === `${fieldPrefix}.hall`}
-        onToggleExpand={() =>
-          setExpandedTypographyField((cur) =>
-            cur === `${fieldPrefix}.hall` ? null : `${fieldPrefix}.hall`,
-          )
-        }
-        onUpdateTypography={(patch) =>
-          handleFieldTypographyPatch(`${fieldPrefix}.hall`, patch)
-        }
-      >
-        <Input
-          id={`fm-${fieldPrefix}-hall`}
-          value={draft.hallName}
-          maxLength={40}
-          onFocus={() => setFocusedField(`${fieldPrefix}.hall`)}
-          onBlur={() => setFocusedField(null)}
-          onChange={(e) =>
-            setDraft((prev) => ({ ...prev, hallName: e.target.value }))
-          }
-          className="h-8 text-[13px]"
-        />
-      </TypographyFieldRow>
-
-      <TypographyFieldRow
-        label="卷号"
-        htmlFor={`fm-${fieldPrefix}-volume`}
-        fieldKey={`${fieldPrefix}.volume`}
-        style={activeStyle}
-        fieldStyles={pub.fieldStyles}
-        expanded={expandedTypographyField === `${fieldPrefix}.volume`}
-        onToggleExpand={() =>
-          setExpandedTypographyField((cur) =>
-            cur === `${fieldPrefix}.volume` ? null : `${fieldPrefix}.volume`,
-          )
-        }
-        onUpdateTypography={(patch) =>
-          handleFieldTypographyPatch(`${fieldPrefix}.volume`, patch)
-        }
-      >
-        <Input
-          id={`fm-${fieldPrefix}-volume`}
-          value={draft.volumeNo}
-          maxLength={20}
-          onFocus={() => setFocusedField(`${fieldPrefix}.volume`)}
-          onBlur={() => setFocusedField(null)}
-          onChange={(e) =>
-            setDraft((prev) => ({
-              ...prev,
-              volumeNo: sanitizeVolumeNo(e.target.value),
-            }))
-          }
-          className="h-8 text-[13px]"
-        />
-      </TypographyFieldRow>
-
-      <div className="space-y-1">
-        <label
-          htmlFor={`fm-${fieldPrefix}-start-page`}
-          className="block text-[12px] font-medium text-muted-foreground"
-        >
-          起始页
-        </label>
-        <Input
-          id={`fm-${fieldPrefix}-start-page`}
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={99999}
-          step={1}
-          value={draft.startPageNo}
-          onChange={(e) => {
-            const raw = e.target.value;
-            if (raw === '') {
-              setDraft((prev) => ({ ...prev, startPageNo: 1 }));
-              return;
-            }
-            const parsed = Number(raw);
-            if (Number.isFinite(parsed) && parsed >= 1) {
-              setDraft((prev) => ({
-                ...prev,
-                startPageNo: Math.min(99999, Math.floor(parsed)),
-              }));
-            }
-          }}
-          onBlur={() =>
-            setDraft((prev) => ({
-              ...prev,
-              startPageNo: normalizeStartPageNo(prev.startPageNo),
-            }))
-          }
-          className="h-8 text-[13px]"
-        />
-      </div>
-    </>
-  );
 
   return (
     <form
@@ -581,260 +399,30 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           className="w-full lg:w-[300px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
           {/* 全局装订与开本（单一真相源，影响预览顺序与 PDF/翻书生成） */}
-          <div
-            data-testid="book-settings-binding-card"
-            className="rounded-lg border border-border/80 bg-[var(--surface-subtle)]/40 p-3 space-y-2.5"
-          >
-            <div className="text-[12px] font-semibold text-foreground">
-              装订与开本
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] text-muted-foreground">装订方式</span>
-                <div
-                  role="radiogroup"
-                  aria-label="装订方式"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
-                >
-                  {(
-                    [
-                      { value: 'thread', label: '仿古线装' },
-                      { value: 'hardcover', label: '硬壳精装' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = draft.bindingStyle === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            bindingStyle: opt.value,
-                            openDirection: opt.value === 'thread' ? 'right' : 'left',
-                            paperSize:
-                              opt.value === 'thread'
-                                ? 'thread_185x290'
-                                : 'a4_210x297',
-                          }))
-                        }
-                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-primary/10 text-primary'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+          <BookMetaBindingCard
+            bindingStyle={draft.bindingStyle}
+            openDirection={draft.openDirection}
+            paperSize={draft.paperSize}
+            onChange={patchDraft}
+          />
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] text-muted-foreground">开本方向</span>
-                <div
-                  role="radiogroup"
-                  aria-label="开本方向"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-background"
-                >
-                  {(
-                    [
-                      { value: 'right', label: '右开' },
-                      { value: 'left', label: '左开' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = draft.openDirection === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            openDirection: opt.value,
-                          }))
-                        }
-                        className={`h-6 px-2 rounded text-[12px] font-medium transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-primary/10 text-primary'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="block text-[12px] text-muted-foreground">装订尺寸</span>
-                <div
-                  role="radiogroup"
-                  aria-label="装订尺寸"
-                  className="grid grid-cols-3 gap-0.5 p-0.5 rounded-md border border-border bg-background"
-                >
-                  {(
-                    [
-                      {
-                        value: 'thread_185x290',
-                        label: '标准线装',
-                        title: '18.5 × 29.0 cm',
-                      },
-                      {
-                        value: 'k16_185x260',
-                        label: '正度16开',
-                        title: '18.5 × 26.0 cm',
-                      },
-                      {
-                        value: 'a4_210x297',
-                        label: '大度16开',
-                        title: '21.0 × 29.7 cm',
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const active = draft.paperSize === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        title={opt.title}
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            paperSize: opt.value,
-                          }))
-                        }
-                        className={`h-6 px-1.5 rounded text-[12px] font-medium whitespace-nowrap text-center transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-primary/10 text-primary'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {activeTab === 'cover' ? (
-            <div className="space-y-3">{sharedFiveFields}</div>
-          ) : (
-            <div className="space-y-3">
-              {sharedFiveFields}
-
-              <div className="pt-3 border-t border-border/70 space-y-3">
-                <TypographyFieldRow
-                  label="主编"
-                  htmlFor="fm-title-editor"
-                  fieldKey="title.editor"
-                  style={activeStyle}
-                  fieldStyles={pub.fieldStyles}
-                  expanded={expandedTypographyField === 'title.editor'}
-                  onToggleExpand={() =>
-                    setExpandedTypographyField((cur) =>
-                      cur === 'title.editor' ? null : 'title.editor',
-                    )
-                  }
-                  onUpdateTypography={(patch) =>
-                    handleFieldTypographyPatch('title.editor', patch)
-                  }
-                >
-                  <Input
-                    id="fm-title-editor"
-                    value={draft.editor}
-                    maxLength={60}
-                    onFocus={() => setFocusedField('title.editor')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      setDraft((prev) => ({ ...prev, editor: e.target.value }))
-                    }
-                    className="h-8 text-[13px]"
-                  />
-                </TypographyFieldRow>
-
-                <TypographyFieldRow
-                  label="责任编辑"
-                  htmlFor="fm-title-responsible-editor"
-                  fieldKey="title.responsibleEditor"
-                  style={activeStyle}
-                  fieldStyles={pub.fieldStyles}
-                  expanded={
-                    expandedTypographyField === 'title.responsibleEditor'
-                  }
-                  onToggleExpand={() =>
-                    setExpandedTypographyField((cur) =>
-                      cur === 'title.responsibleEditor'
-                        ? null
-                        : 'title.responsibleEditor',
-                    )
-                  }
-                  onUpdateTypography={(patch) =>
-                    handleFieldTypographyPatch(
-                      'title.responsibleEditor',
-                      patch,
-                    )
-                  }
-                >
-                  <Input
-                    id="fm-title-responsible-editor"
-                    value={pub.responsibleEditor ?? ''}
-                    maxLength={60}
-                    onFocus={() => setFocusedField('title.responsibleEditor')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      patchPublishingMeta({ responsibleEditor: e.target.value })
-                    }
-                    className="h-8 text-[13px]"
-                  />
-                </TypographyFieldRow>
-
-                <TypographyFieldRow
-                  label="编修日期"
-                  htmlFor="fm-title-date"
-                  fieldKey="title.compilationDate"
-                  style={activeStyle}
-                  fieldStyles={pub.fieldStyles}
-                  expanded={expandedTypographyField === 'title.compilationDate'}
-                  onToggleExpand={() =>
-                    setExpandedTypographyField((cur) =>
-                      cur === 'title.compilationDate'
-                        ? null
-                        : 'title.compilationDate',
-                    )
-                  }
-                  onUpdateTypography={(patch) =>
-                    handleFieldTypographyPatch('title.compilationDate', patch)
-                  }
-                >
-                  <Input
-                    id="fm-title-date"
-                    value={draft.compilationDate}
-                    maxLength={40}
-                    onFocus={() => setFocusedField('title.compilationDate')}
-                    onBlur={() => setFocusedField(null)}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        compilationDate: e.target.value,
-                      }))
-                    }
-                    className="h-8 text-[13px]"
-                  />
-                </TypographyFieldRow>
-              </div>
-            </div>
-          )}
+          <BookMetaFieldsSection
+            mode={mode}
+            activeTab={activeTab}
+            activeStyle={activeStyle}
+            draft={draft}
+            subtitleValue={subtitleValue}
+            titleError={titleError}
+            titleInputRef={titleInputRef}
+            expandedTypographyField={expandedTypographyField}
+            onToggleExpand={toggleExpandTypography}
+            onUpdateTypography={handleFieldTypographyPatch}
+            onFocusField={setFocusedField}
+            onPatchDraft={patchDraft}
+            onNormalizeStartPageNo={handleNormalizeStartPageNo}
+            onPatchPublishingMeta={patchPublishingMeta}
+            onClearTitleError={clearTitleError}
+          />
 
           {/* 窄屏内联模板选择 */}
           <div className="lg:hidden pt-3 border-t border-border/70 space-y-2">

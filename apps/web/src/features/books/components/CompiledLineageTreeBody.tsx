@@ -457,8 +457,11 @@ export const CompiledLineageTreeBody: React.FC<{
                       )}
                       {variant === 'style_3' && p.briefBio && (
                         <div
-                          className="text-[8.5px] leading-[11px] text-[#6b635b] truncate"
+                          className={`flex justify-center whitespace-nowrap tabular-nums leading-[11px] text-[#6b635b] ${
+                            p.briefBio.length >= 13 ? 'text-[7.5px]' : 'text-[8.5px]'
+                          }`}
                           style={{ fontFamily: SERIF_FONT }}
+                          data-testid="diaoxian-lifespan-caption"
                         >
                           {p.briefBio}
                         </div>

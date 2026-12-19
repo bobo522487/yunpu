@@ -1,36 +1,12 @@
-import { Input } from '@/components/ui/input';
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Folder,
-  FolderOpen,
-  GitFork,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
-import { FormSelect } from '@/components/ui/form-select';
-import { Tree } from '../../../components/common/Tree/Tree';
-import type { FlattenedItem, TreeItem } from '../../../components/common/Tree/types';
+import React, { useState } from 'react';
+import { FileText, GitFork, X } from 'lucide-react';
+import type { TreeItem } from '../../../components/common/Tree/types';
 import type { ArticleDocument } from '../../articles/types';
 import type { PersonDto } from '../../lineage/api';
-import {
-  getChildren,
-  getParents,
-  resolveAttachedSpouseAnchorId,
-  type LineageGraphIndex,
-} from '../../lineage/domain/lineageGraphIndex';
-import { getPersonGeneration } from '../../lineage/utils/personDisplay';
-import {
-  applyArticleFolderCollapsed,
-  setCollapsedFolder,
-  toggleCollapsedFolder,
-} from '../domain/articlePickerCollapse';
-import { collectReferencedArticleIds } from '../domain/bookCatalog';
+import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookRecord } from '../types';
+import { BookArticlePickerTab } from './BookArticlePickerTab';
+import { BookLineagePickerTab } from './BookLineagePickerTab';
 
 export type AssetPickerTab = 'lineage' | 'article';
 
@@ -72,169 +48,6 @@ export interface BookAssetPickerPanelProps {
   className?: string;
 }
 
-interface FlatChartOption {
-  id: string;
-  name: string;
-}
-
-function collectCharts(items: TreeItem[], acc: FlatChartOption[] = []): FlatChartOption[] {
-  for (const item of items) {
-    if (item.type === 'chart') {
-      acc.push({
-        id: String(item.id),
-        name: String(item.data?.name ?? '未命名谱系'),
-      });
-    }
-    if (item.children?.length) {
-      collectCharts(item.children, acc);
-    }
-  }
-  return acc;
-}
-
-function collectFolderArticles(
-  items: TreeItem[] | undefined,
-  resolveDoc: (id: string) => ArticleDocument | undefined,
-  acc: Array<{ sourceArticleId: string; sourceTitle: string }> = [],
-): Array<{ sourceArticleId: string; sourceTitle: string }> {
-  if (!items) return acc;
-  for (const item of items) {
-    if (item.type === 'folder') {
-      collectFolderArticles(item.children, resolveDoc, acc);
-    } else {
-      const id = String(item.id);
-      const doc = resolveDoc(id);
-      const title = doc?.title ?? String(item.data?.name ?? '未命名谱文');
-      acc.push({ sourceArticleId: id, sourceTitle: title });
-    }
-  }
-  return acc;
-}
-
-function filterArticleTree(
-  items: TreeItem[],
-  keyword: string,
-  resolveDoc: (id: string) => ArticleDocument | undefined,
-): TreeItem[] {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return items;
-  const out: TreeItem[] = [];
-  for (const item of items) {
-    if (item.type === 'folder') {
-      const folderName = String(item.data?.name ?? '').toLowerCase();
-      if (folderName.includes(kw)) {
-        out.push(item);
-      } else {
-        const filteredChildren = filterArticleTree(
-          item.children ?? [],
-          keyword,
-          resolveDoc,
-        );
-        if (filteredChildren.length > 0) {
-          out.push({ ...item, children: filteredChildren });
-        }
-      }
-    } else {
-      const id = String(item.id);
-      const title = (
-        resolveDoc(id)?.title ?? String(item.data?.name ?? '')
-      ).toLowerCase();
-      if (title.includes(kw)) {
-        out.push(item);
-      }
-    }
-  }
-  return out;
-}
-
-interface MemberTreeRowProps {
-  person: PersonDto;
-  depth: number;
-  graphIndex: LineageGraphIndex;
-  personById: ReadonlyMap<string, PersonDto>;
-  expandedIds: ReadonlySet<string>;
-  onToggleExpand: (personId: string) => void;
-  actionLabel: string;
-  onPick: (person: PersonDto, generation: number) => void;
-}
-
-const MemberTreeRow: React.FC<MemberTreeRowProps> = ({
-  person,
-  depth,
-  graphIndex,
-  personById,
-  expandedIds,
-  onToggleExpand,
-  actionLabel,
-  onPick,
-}) => {
-  const generation = getPersonGeneration(person.id, graphIndex);
-  const childPersons = getChildren(graphIndex, person.id)
-    .map((edge) => personById.get(edge.childId))
-    .filter((p): p is PersonDto => Boolean(p))
-    .filter((p) => !resolveAttachedSpouseAnchorId(graphIndex, p.id));
-
-  const hasChildren = childPersons.length > 0;
-  const isExpanded = expandedIds.has(person.id);
-
-  return (
-    <div>
-      <div
-        className="group flex items-center gap-1.5 py-1.5 pr-2 rounded-md hover:bg-[var(--surface-hover)] transition-colors"
-        style={{ paddingLeft: `${8 + depth * 16}px` }}
-      >
-        <button
-          type="button"
-          onClick={() => hasChildren && onToggleExpand(person.id)}
-          aria-label={isExpanded ? '收起子代' : '展开子代'}
-          className={`w-4 h-4 flex items-center justify-center shrink-0 rounded text-muted-foreground ${
-            hasChildren
-              ? 'hover:text-foreground cursor-pointer'
-              : 'opacity-0 pointer-events-none'
-          }`}
-        >
-          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        </button>
-
-        <span className="truncate text-[13px] text-foreground flex-1 min-w-0">
-          {person.displayName}
-        </span>
-
-        <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
-          [{generation}世]
-        </span>
-
-        <button
-          type="button"
-          onClick={() => onPick(person, generation)}
-          className="yp-touch-target ml-1 h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
-        >
-          <Plus size={11} />
-          <span>{actionLabel}</span>
-        </button>
-      </div>
-
-      {hasChildren && isExpanded && (
-        <div>
-          {childPersons.map((child) => (
-            <MemberTreeRow
-              key={child.id}
-              person={child}
-              depth={depth + 1}
-              graphIndex={graphIndex}
-              personById={personById}
-              expandedIds={expandedIds}
-              onToggleExpand={onToggleExpand}
-              actionLabel={actionLabel}
-              onPick={onPick}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
 export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   projectId,
   book,
@@ -253,187 +66,15 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
   onPickArticleFolder,
   className = '',
 }) => {
-  const chartOptions = useMemo(() => collectCharts(lineageTree), [lineageTree]);
   const [selectedChartId, setSelectedChartId] = useState<string>('');
   const [generationFilter, setGenerationFilter] = useState<string>('all');
   const [memberKeyword, setMemberKeyword] = useState('');
   const [articleKeyword, setArticleKeyword] = useState('');
-  const deferredArticleKeyword = useDeferredValue(articleKeyword);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [expandedRootSig, setExpandedRootSig] = useState<string>('');
   const [collapsedArticleFolders, setCollapsedArticleFolders] = useState<
     Record<string, boolean>
   >({});
-
-  const effectiveChartId = useMemo(() => {
-    if (selectedChartId && chartOptions.some((c) => c.id === selectedChartId)) {
-      return selectedChartId;
-    }
-    return chartOptions[0]?.id ?? '';
-  }, [selectedChartId, chartOptions]);
-
-  const activeChart = useMemo(
-    () => chartOptions.find((c) => c.id === effectiveChartId) ?? null,
-    [chartOptions, effectiveChartId],
-  );
-
-  const chartKey = `${projectId}::${effectiveChartId}`;
-  const chartPersons = useMemo(
-    () => personsByChart[chartKey] ?? personsByChart[effectiveChartId] ?? [],
-    [personsByChart, chartKey, effectiveChartId],
-  );
-  const chartGraphIndex =
-    graphIndexByChart[chartKey] ?? graphIndexByChart[effectiveChartId];
-
-  const mainPersons = useMemo(() => {
-    if (!chartGraphIndex) return chartPersons;
-    return chartPersons.filter(
-      (p) => !resolveAttachedSpouseAnchorId(chartGraphIndex, p.id),
-    );
-  }, [chartPersons, chartGraphIndex]);
-
-  const personById = useMemo(
-    () => new Map(chartPersons.map((p) => [p.id, p])),
-    [chartPersons],
-  );
-
-  const rootPersons = useMemo(() => {
-    if (!chartGraphIndex) return mainPersons;
-    const roots = mainPersons.filter(
-      (p) => getParents(chartGraphIndex, p.id).length === 0,
-    );
-    return roots.length > 0 ? roots : mainPersons.slice(0, 1);
-  }, [mainPersons, chartGraphIndex]);
-
-  // 默认展开当前谱系根节点，方便一眼看到前两代
-  useEffect(() => {
-    if (rootPersons.length === 0) return;
-    setExpandedIds(new Set(rootPersons.map((p) => p.id)));
-  }, [effectiveChartId, rootPersons]);
-
-  const generationOptions = useMemo(() => {
-    if (!chartGraphIndex || mainPersons.length === 0) {
-      return [{ value: 'all', label: '全部世代' }];
-    }
-    const gens = new Set<number>();
-    for (const p of mainPersons) {
-      gens.add(getPersonGeneration(p.id, chartGraphIndex));
-    }
-    const sorted = Array.from(gens).sort((a, b) => a - b);
-    return [
-      { value: 'all', label: '全部世代' },
-      ...sorted.map((g) => ({ value: String(g), label: `${g}世` })),
-    ];
-  }, [mainPersons, chartGraphIndex]);
-
-  const isFilteredListMode =
-    generationFilter !== 'all' || memberKeyword.trim().length > 0;
-
-  const filteredMembers = useMemo(() => {
-    if (!chartGraphIndex) return [];
-    const kw = memberKeyword.trim().toLowerCase();
-    const targetGen =
-      generationFilter === 'all' ? null : Number(generationFilter);
-    return mainPersons
-      .filter((p) => {
-        if (targetGen !== null && getPersonGeneration(p.id, chartGraphIndex) !== targetGen) {
-          return false;
-        }
-        if (kw && !p.displayName.toLowerCase().includes(kw)) {
-          return false;
-        }
-        return true;
-      })
-      .sort(
-        (a, b) =>
-          getPersonGeneration(a.id, chartGraphIndex) -
-          getPersonGeneration(b.id, chartGraphIndex),
-      );
-  }, [mainPersons, chartGraphIndex, memberKeyword, generationFilter]);
-
-  const referencedArticleIds = useMemo(
-    () => collectReferencedArticleIds(book.sections),
-    [book.sections],
-  );
-
-  const projectArticles = useMemo(() => {
-    const prefix = `${projectId}::`;
-    const list: ArticleDocument[] = [];
-    for (const [key, doc] of Object.entries(articlesByKey)) {
-      if (key.startsWith(prefix) || !key.includes('::')) {
-        list.push(doc);
-      }
-    }
-    const kw = deferredArticleKeyword.trim().toLowerCase();
-    return list
-      .filter((doc) => !kw || doc.title.toLowerCase().includes(kw))
-      .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
-  }, [articlesByKey, projectId, deferredArticleKeyword]);
-
-  const resolveArticleDoc = useMemo(() => {
-    const prefix = `${projectId}::`;
-    return (articleId: string): ArticleDocument | undefined =>
-      articlesByKey[`${prefix}${articleId}`] ?? articlesByKey[articleId];
-  }, [articlesByKey, projectId]);
-
-  const effectiveArticleTree = useMemo(() => {
-    const isSearching = deferredArticleKeyword.trim().length > 0;
-    if (articleTree && articleTree.length > 0) {
-      const filtered = filterArticleTree(
-        articleTree,
-        deferredArticleKeyword,
-        resolveArticleDoc,
-      );
-      return applyArticleFolderCollapsed(
-        filtered,
-        collapsedArticleFolders,
-        isSearching,
-      );
-    }
-    return projectArticles.map<TreeItem>((doc) => ({
-      id: doc.id,
-      type: 'article',
-      children: [],
-      data: { name: doc.title },
-    }));
-  }, [
-    articleTree,
-    deferredArticleKeyword,
-    resolveArticleDoc,
-    projectArticles,
-    collapsedArticleFolders,
-  ]);
-
-  const renderArticleTreeIcon = (item: FlattenedItem) => {
-    if (item.type === 'folder') {
-      return item.collapsed ? (
-        <Folder size={15} className="text-primary/85" />
-      ) : (
-        <FolderOpen size={15} className="text-primary/85" />
-      );
-    }
-    return <FileText size={14} className="text-primary/80" />;
-  };
-
-  const toggleArticleFolder = (folderId: string) => {
-    const isSearching = deferredArticleKeyword.trim().length > 0;
-    setCollapsedArticleFolders((prev) =>
-      isSearching
-        ? setCollapsedFolder(prev, folderId, true)
-        : toggleCollapsedFolder(prev, folderId),
-    );
-  };
-
-  const toggleExpand = (personId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(personId)) {
-        next.delete(personId);
-      } else {
-        next.add(personId);
-      }
-      return next;
-    });
-  };
 
   const memberActionLabel =
     selectionMode?.kind === 'replace_lineage_start' ||
@@ -505,259 +146,40 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
         </div>
       )}
 
-      {/* Tab 1：谱系分支树 */}
       {activeTab === 'lineage' ? (
-        <div className="flex-1 min-h-0 flex flex-col">
-          <div className="p-3 space-y-2 border-b border-border/70 shrink-0">
-            <div className="grid grid-cols-12 gap-2">
-              <div className="col-span-7">
-                <FormSelect
-                  size="sm"
-                  value={effectiveChartId}
-                  onValueChange={(val) => {
-                    setSelectedChartId(val);
-                    setGenerationFilter('all');
-                  }}
-                  className="w-full bg-background"
-                  options={
-                    chartOptions.length > 0
-                      ? chartOptions.map((c) => ({ value: c.id, label: c.name }))
-                      : [{ value: '', label: '暂无谱系' }]
-                  }
-                />
-              </div>
-              <div className="col-span-5">
-                <FormSelect
-                  size="sm"
-                  value={generationFilter}
-                  onValueChange={setGenerationFilter}
-                  className="w-full bg-background"
-                  options={generationOptions}
-                />
-              </div>
-            </div>
-
-            <div className="relative">
-              <Search
-                size={13}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="text"
-                value={memberKeyword}
-                onChange={(e) => setMemberKeyword(e.target.value)}
-                placeholder="搜索族人姓名"
-                aria-label="搜索族人姓名"
-                className="yp-touch-target w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
-              />
-              {memberKeyword && (
-                <button
-                  type="button"
-                  onClick={() => setMemberKeyword('')}
-                  aria-label="清空族人搜索"
-                  className="yp-touch-target absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5">
-            {!activeChart || !chartGraphIndex || mainPersons.length === 0 ? (
-              <div className="py-12 text-center text-[12px] text-muted-foreground">
-                当前谱系暂无可选族人
-              </div>
-            ) : isFilteredListMode ? (
-              filteredMembers.length === 0 ? (
-                <div className="py-10 text-center text-[12px] text-muted-foreground">
-                  未找到匹配的族人
-                </div>
-              ) : (
-                filteredMembers.map((person) => {
-                  const gen = getPersonGeneration(person.id, chartGraphIndex);
-                  return (
-                    <div
-                      key={person.id}
-                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--surface-hover)] transition-colors"
-                    >
-                      <span className="truncate text-[13px] text-foreground flex-1 min-w-0">
-                        {person.displayName}
-                      </span>
-                      <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
-                        [{gen}世]
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onPickLineageMember({
-                            chartId: activeChart.id,
-                            chartName: activeChart.name,
-                            person,
-                            generation: gen,
-                          })
-                        }
-                        className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
-                      >
-                        <Plus size={11} />
-                        <span>{memberActionLabel}</span>
-                      </button>
-                    </div>
-                  );
-                })
-              )
-            ) : (
-              rootPersons.map((root) => (
-                <MemberTreeRow
-                  key={root.id}
-                  person={root}
-                  depth={0}
-                  graphIndex={chartGraphIndex}
-                  personById={personById}
-                  expandedIds={expandedIds}
-                  onToggleExpand={toggleExpand}
-                  actionLabel={memberActionLabel}
-                  onPick={(person, generation) =>
-                    onPickLineageMember({
-                      chartId: activeChart.id,
-                      chartName: activeChart.name,
-                      person,
-                      generation,
-                    })
-                  }
-                />
-              ))
-            )}
-          </div>
-        </div>
+        <BookLineagePickerTab
+          projectId={projectId}
+          lineageTree={lineageTree}
+          personsByChart={personsByChart}
+          graphIndexByChart={graphIndexByChart}
+          actionLabel={memberActionLabel}
+          selectedChartId={selectedChartId}
+          onSelectedChartIdChange={setSelectedChartId}
+          generationFilter={generationFilter}
+          onGenerationFilterChange={setGenerationFilter}
+          memberKeyword={memberKeyword}
+          onMemberKeywordChange={setMemberKeyword}
+          expandedIds={expandedIds}
+          onExpandedIdsChange={setExpandedIds}
+          expandedRootSig={expandedRootSig}
+          onExpandedRootSigChange={setExpandedRootSig}
+          onPickLineageMember={onPickLineageMember}
+        />
       ) : (
-        /* Tab 2：谱文（含文件夹树） */
-        <div className="flex-1 min-h-0 flex flex-col">
-          <div className="p-3 border-b border-border/70 shrink-0">
-            <div className="relative">
-              <Search
-                size={13}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="text"
-                value={articleKeyword}
-                onChange={(e) => setArticleKeyword(e.target.value)}
-                placeholder="搜索谱文或文件夹"
-                aria-label="搜索谱文或文件夹"
-                className="yp-touch-target w-full h-8 pl-7 pr-7 rounded-md border border-border bg-background text-[12px] text-foreground placeholder:text-muted-foreground/75 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-colors"
-              />
-              {articleKeyword && (
-                <button
-                  type="button"
-                  onClick={() => setArticleKeyword('')}
-                  aria-label="清空谱文搜索"
-                  className="yp-touch-target absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2">
-            {effectiveArticleTree.length === 0 ? (
-              <div className="py-12 text-center text-[12px] text-muted-foreground">
-                {deferredArticleKeyword.trim()
-                  ? '未找到匹配的谱文或文件夹'
-                  : '当前家族暂无谱文，可先前往「谱文」模块撰写'}
-              </div>
-            ) : (
-              <Tree
-                items={effectiveArticleTree}
-                onItemsChange={() => {
-                  /* 折叠由 onCollapse 拥有；选择器只读，不回写整树 */
-                }}
-                onCollapse={(id) => toggleArticleFolder(id)}
-                onSelect={(item) => {
-                  if (item.type === 'folder') {
-                    toggleArticleFolder(String(item.id));
-                  }
-                }}
-                draggable={false}
-                collapsible
-                canHaveChildren={(item) => item.type === 'folder'}
-                renderIcon={renderArticleTreeIcon}
-                alwaysShowActions
-                renderActions={(item) => {
-                  const id = String(item.id);
-                  if (item.type === 'folder') {
-                    const folderName = String(item.data?.name ?? '未命名文件夹');
-                    const folderArticles = collectFolderArticles(
-                      item.children,
-                      resolveArticleDoc,
-                    );
-                    const canAddFolder =
-                      selectionMode?.kind !== 'replace_article' &&
-                      Boolean(onPickArticleFolder);
-                    return (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[12px] text-muted-foreground tabular-nums">
-                          {folderArticles.length} 篇
-                        </span>
-                        {canAddFolder && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onPickArticleFolder?.({
-                                folderId: id,
-                                folderName,
-                                articles: folderArticles,
-                              });
-                            }}
-                            title="作为编章加入当前分节，并带入夹内全部谱文"
-                            className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
-                          >
-                            <Plus size={11} />
-                            <span>整夹</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  }
-
-                  const doc = resolveArticleDoc(id);
-                  const title =
-                    doc?.title ?? String(item.data?.name ?? '未命名谱文');
-                  const isReferenced = referencedArticleIds.has(id);
-                  return (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {isReferenced && (
-                        <span
-                          title="已入册"
-                          className="inline-flex items-center gap-0.5 text-[12px] text-emerald-600 dark:text-emerald-400 shrink-0"
-                        >
-                          <Check size={10} />
-                          <span>已入册</span>
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onPickArticle({
-                            sourceArticleId: id,
-                            sourceTitle: title,
-                          });
-                        }}
-                        className="yp-touch-target h-6 px-2 rounded text-[12px] font-medium text-primary bg-primary/10 hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer shrink-0 inline-flex items-center gap-0.5"
-                      >
-                        <Plus size={11} />
-                        <span>{articleActionLabel}</span>
-                      </button>
-                    </div>
-                  );
-                }}
-              />
-            )}
-          </div>
-        </div>
+        <BookArticlePickerTab
+          projectId={projectId}
+          book={book}
+          articleTree={articleTree}
+          articlesByKey={articlesByKey}
+          isReplacingArticle={selectionMode?.kind === 'replace_article'}
+          actionLabel={articleActionLabel}
+          articleKeyword={articleKeyword}
+          onArticleKeywordChange={setArticleKeyword}
+          collapsedArticleFolders={collapsedArticleFolders}
+          onCollapsedArticleFoldersChange={setCollapsedArticleFolders}
+          onPickArticle={onPickArticle}
+          onPickArticleFolder={onPickArticleFolder}
+        />
       )}
     </aside>
   );

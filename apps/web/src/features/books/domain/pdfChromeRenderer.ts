@@ -161,6 +161,33 @@ export function drawPageChrome(
   const frameW = Math.max(40, w - marginLeft - marginRight);
   const frameH = Math.max(40, h - marginTop - marginBottom);
 
+  if (chrome.variant === 'none') {
+    if (layout.borderStyle !== 'none') {
+      drawOuterFrame(
+        ctx,
+        marginLeft,
+        marginTop,
+        frameW,
+        frameH,
+        layout.borderStyle,
+        ink,
+      );
+      const pad = 16;
+      return {
+        x: marginLeft + pad,
+        y: marginTop + pad,
+        w: Math.max(40, frameW - pad * 2),
+        h: Math.max(40, frameH - pad * 2),
+      };
+    }
+    return {
+      x: marginLeft,
+      y: marginTop,
+      w: frameW,
+      h: frameH,
+    };
+  }
+
   if (chrome.variant === 'borderless_header') {
     drawOuterFrame(
       ctx,
@@ -388,6 +415,180 @@ export function drawPageChrome(
     }
 
     ctx.restore();
+
+    const contentPad = Math.round(w * 0.022);
+    const contentX = railOnLeft
+      ? railX + railW + contentPad
+      : innerX + contentPad;
+    const contentW = innerW - railW - contentPad * 2;
+    return {
+      x: contentX,
+      y: innerY + contentPad,
+      w: contentW,
+      h: innerH - contentPad * 2,
+    };
+  }
+
+  // 古典三：上下方框书名/堂号 + 对向斜切实心黑栏版心（ADR-0132）
+  if (chrome.banxinLayout === 'classical_3') {
+    const titleMaxFont = Math.round(railW * 0.5);
+    const titleChars =
+      layout.showHeaderName !== false && headerName
+        ? Array.from(headerName.trim()).length
+        : 0;
+    const topBoxH = Math.max(
+      Math.round(innerH * 0.16),
+      Math.min(
+        Math.round(innerH * 0.34),
+        Math.round(titleChars * titleMaxFont * 1.24) + 32,
+      ),
+    );
+    const botBoxH = Math.round(innerH * 0.16);
+    const slantH = Math.round(innerH * 0.055);
+    const slantShortH = Math.round(slantH * 0.34);
+
+    // 顶部白底黑框书名
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(railX + 1, innerY, railW - 2, topBoxH);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(railX, innerY + topBoxH);
+    ctx.lineTo(railX + railW, innerY + topBoxH);
+    ctx.stroke();
+
+    if (layout.showHeaderName !== false && headerName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        headerName,
+        railCenterX,
+        innerY + 14,
+        innerY + topBoxH - 14,
+        titleMaxFont,
+        '700',
+        banxinSongFont,
+        1.22,
+        'center',
+      );
+    }
+
+    // 上方斜切实心黑栏（靠近正文的内侧更长，外侧更短）
+    const upperSlantTopY = innerY + topBoxH;
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(railX, upperSlantTopY);
+    ctx.lineTo(railX + railW, upperSlantTopY);
+    if (railOnLeft) {
+      ctx.lineTo(railX + railW, upperSlantTopY + slantH);
+      ctx.lineTo(railX, upperSlantTopY + slantShortH);
+    } else {
+      ctx.lineTo(railX + railW, upperSlantTopY + slantShortH);
+      ctx.lineTo(railX, upperSlantTopY + slantH);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // 底部白底黑框堂号
+    const botBoxTopY = innerY + innerH - botBoxH;
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(railX + 1, botBoxTopY, railW - 2, botBoxH);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(railX, botBoxTopY);
+    ctx.lineTo(railX + railW, botBoxTopY);
+    ctx.stroke();
+
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        railCenterX,
+        botBoxTopY + 14,
+        innerY + innerH - 14,
+        titleMaxFont,
+        '700',
+        banxinSongFont,
+        1.24,
+        'center',
+      );
+    }
+
+    // 下方对向斜切实心黑栏
+    const lowerSlantBotY = botBoxTopY;
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    if (railOnLeft) {
+      ctx.moveTo(railX, lowerSlantBotY - slantShortH);
+      ctx.lineTo(railX + railW, lowerSlantBotY - slantH);
+    } else {
+      ctx.moveTo(railX, lowerSlantBotY - slantH);
+      ctx.lineTo(railX + railW, lowerSlantBotY - slantShortH);
+    }
+    ctx.lineTo(railX + railW, lowerSlantBotY);
+    ctx.lineTo(railX, lowerSlantBotY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中段留白：上排卷次/篇名，下排页码
+    const midMaxFont = Math.round(railW * 0.34);
+    const midTop = upperSlantTopY + slantH + 14;
+    const midBot = lowerSlantBotY - slantH - 12;
+    const pageCodeBoxH = Math.min(
+      Math.round(midMaxFont * 5.2),
+      Math.round((midBot - midTop) * 0.32),
+    );
+    const textBot = midBot - pageCodeBoxH - 8;
+    let bodyTopY = midTop;
+    ctx.fillStyle = ink;
+    if (chrome.middleVolumeNo) {
+      const volChars = Array.from(chrome.middleVolumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((textBot - midTop) * 0.34),
+        Math.round(volChars * midMaxFont * 1.24) + 4,
+      );
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleVolumeNo,
+        railCenterX,
+        midTop,
+        midTop + volBoxH,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+      bodyTopY = midTop + volBoxH + Math.round(midMaxFont * 0.4);
+    }
+    if (chrome.middleBodyText && bodyTopY < textBot - midMaxFont) {
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleBodyText,
+        railCenterX,
+        bodyTopY,
+        textBot,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.22,
+        'top',
+      );
+    }
+    drawSingleVerticalColumnFit(
+      ctx,
+      chrome.pageCode,
+      railCenterX,
+      midBot - pageCodeBoxH,
+      midBot,
+      midMaxFont,
+      '400',
+      banxinSongFont,
+      1.18,
+      'bottom',
+    );
 
     const contentPad = Math.round(w * 0.022);
     const contentX = railOnLeft

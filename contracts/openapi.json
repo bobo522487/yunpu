@@ -4880,7 +4880,7 @@
           "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
-          "headerStyle": {"type":"string","enum":["style_1","style_2","style_3","tongzi","tongzi_center"]},
+          "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "showIndexTable": {"type":"boolean"},
           "indexTableStyle": {"type":"string","enum":["vertical","horizontal"]},
           "indexTableColumns": {

@@ -356,7 +356,9 @@ export function buildPageRenderScene(options: {
   } else if (vm.type === 'lineage_table') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
     const isModernBiography =
-      effectiveStyle === 'modern_double' || resolved.headerStyle === 'style_3';
+      effectiveStyle === 'modern_double' ||
+      resolved.headerStyle === 'style_3' ||
+      resolved.headerStyle === 'none';
     const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
 
     const memberScenes: LineageTableMemberScene[] = rawEntries.map(

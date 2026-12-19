@@ -67,6 +67,36 @@ export function resolveArticleSheetSpec(
   const frameLeftPx = Math.round(marginsMm.foreEdgeMm * pxPerMm);
   const frameRightPx = Math.round(marginsMm.spineMm * pxPerMm);
 
+  if (opts.headerStyle === 'none') {
+    const innerPadX = effectiveLayout.borderStyle === 'none' ? 0 : 18;
+    const innerPadY = effectiveLayout.borderStyle === 'none' ? 0 : 14;
+    return {
+      pageWidth,
+      pageHeight,
+      pageGap,
+      marginLeft: frameLeftPx + innerPadX,
+      marginRight: frameRightPx + innerPadX,
+      marginTop: frameTopPx + innerPadY,
+      marginBottom: frameBottomPx + innerPadY,
+      contentMarginTop: 0,
+      contentMarginBottom: 0,
+      frameTopPx,
+      frameBottomPx,
+      frameLeftPx,
+      frameRightPx,
+      railWidthPx: 0,
+      headerStyle: opts.headerStyle,
+      borderStyle: effectiveLayout.borderStyle,
+      fishtailStyle: effectiveLayout.fishtailStyle,
+      pageNumberStyle: effectiveLayout.pageNumberStyle,
+      showHeaderName: effectiveLayout.showHeaderName,
+      showHallName: effectiveLayout.showHallName,
+      paperSize: effectiveLayout.paperSize,
+      bindingStyle: effectiveLayout.bindingStyle,
+      marginsMm,
+    };
+  }
+
   if (opts.headerStyle === 'style_3') {
     const headerStripPx = 30;
     const footerStripPx = 26;

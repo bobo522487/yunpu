@@ -303,9 +303,11 @@ export type BookLineageTreeVariant =
 export const BOOK_HEADER_STYLES = [
   "style_1",
   "style_2",
+  "classical_3",
   "style_3",
   "tongzi",
   "tongzi_center",
+  "none",
 ] as const;
 export type BookHeaderStyle = (typeof BOOK_HEADER_STYLES)[number];
 

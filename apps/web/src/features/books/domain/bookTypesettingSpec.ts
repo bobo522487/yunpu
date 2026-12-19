@@ -122,7 +122,7 @@ export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
     };
   }
   const opts = resolveBookLayoutOptions(layout);
-  if (opts.headerStyle === 'style_3') {
+  if (opts.headerStyle === 'style_3' || opts.headerStyle === 'none') {
     return DEFAULT_BORDERLESS_PAGE_MARGINS_MM;
   }
   return layout.bindingStyle === 'thread'
@@ -265,6 +265,18 @@ export function computePageContentBox(
   const marginRight = Math.round(edges.rightMm * pxPerMm);
   const marginTop = Math.round(edges.topMm * pxPerMm);
   const marginBottom = Math.round(edges.bottomMm * pxPerMm);
+
+  if (opts.headerStyle === 'none') {
+    const frameW = Math.max(40, w - marginLeft - marginRight);
+    const frameH = Math.max(40, h - marginTop - marginBottom);
+    const pad = layout.borderStyle !== 'none' ? 16 : 0;
+    return {
+      x: marginLeft + pad,
+      y: marginTop + pad,
+      w: Math.max(40, frameW - pad * 2),
+      h: Math.max(40, frameH - pad * 2),
+    };
+  }
 
   if (opts.headerStyle === 'style_3') {
     const frameInset =

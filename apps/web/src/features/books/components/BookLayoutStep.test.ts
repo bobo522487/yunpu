@@ -96,7 +96,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).not.toContain('aria-label="放大双页预览"');
   });
 
-  it('renders 页眉 tab with all 5 header styles including 古典二, 筒子页 and 筒子页-居中 (ADR-0126)', () => {
+  it('renders 页眉 tab with all 7 header styles including 古典三 and 无样式 in approved order (ADR-0126 / ADR-0132)', () => {
     const headerHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -107,16 +107,28 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     );
     expect(headerHtml).toContain('data-testid="layout-panel-header"');
     expect(headerHtml).toContain('页眉样式');
-    expect(headerHtml).toContain('data-testid="header-style-opt-style_1"');
-    expect(headerHtml).toContain('data-testid="header-style-opt-style_2"');
-    expect(headerHtml).toContain('data-testid="header-style-opt-tongzi"');
-    expect(headerHtml).toContain('data-testid="header-style-opt-tongzi_center"');
-    expect(headerHtml).toContain('data-testid="header-style-opt-style_3"');
+    const orderedIds = [
+      'header-style-opt-style_1',
+      'header-style-opt-style_2',
+      'header-style-opt-classical_3',
+      'header-style-opt-tongzi',
+      'header-style-opt-tongzi_center',
+      'header-style-opt-style_3',
+      'header-style-opt-none',
+    ];
+    let prevPos = -1;
+    for (const id of orderedIds) {
+      const pos = headerHtml.indexOf(`data-testid="${id}"`);
+      expect(pos, `missing ${id}`).toBeGreaterThan(prevPos);
+      prevPos = pos;
+    }
     expect(headerHtml).toContain('古典一');
     expect(headerHtml).toContain('古典二');
+    expect(headerHtml).toContain('古典三');
     expect(headerHtml).toContain('筒子页');
     expect(headerHtml).toContain('筒子页-居中');
     expect(headerHtml).toContain('现代单线');
+    expect(headerHtml).toContain('无样式');
   });
 
   it('renders 通用 and 检索表 detail tabs with script conversion, 9-style generation border picker, and 3/4/5 index columns (ADR-0125)', () => {

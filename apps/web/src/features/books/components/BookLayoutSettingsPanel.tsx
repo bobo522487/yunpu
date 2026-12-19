@@ -227,6 +227,11 @@ const HEADER_STYLE_CARDS = [
     desc: '上下双黑鱼尾版心',
   },
   {
+    value: 'classical_3',
+    label: '古典三',
+    desc: '方框书名堂号斜切版心',
+  },
+  {
     value: 'tongzi',
     label: '筒子页',
     desc: '外书口对折半版心',
@@ -240,6 +245,11 @@ const HEADER_STYLE_CARDS = [
     value: 'style_3',
     label: '现代单线',
     desc: '顶栏单线页眉',
+  },
+  {
+    value: 'none',
+    label: '无样式',
+    desc: '无页眉页码版心',
   },
 ] as const;
 
@@ -268,9 +278,11 @@ export const BookLayoutSettingsPanel: React.FC<
 
   const currentHeaderChoice: (typeof HEADER_STYLE_CARDS)[number]['value'] =
     resolved.headerStyle === 'style_2' ||
+    resolved.headerStyle === 'classical_3' ||
     resolved.headerStyle === 'tongzi' ||
     resolved.headerStyle === 'tongzi_center' ||
-    resolved.headerStyle === 'style_3'
+    resolved.headerStyle === 'style_3' ||
+    resolved.headerStyle === 'none'
       ? resolved.headerStyle
       : 'style_1';
 
@@ -332,7 +344,13 @@ export const BookLayoutSettingsPanel: React.FC<
   const handleHeaderChoice = (
     v: (typeof HEADER_STYLE_CARDS)[number]['value'],
   ) => {
-    if (v === 'style_3') {
+    if (v === 'none') {
+      onLayoutPatch({
+        headerStyle: 'none',
+        fishtailStyle: 'none',
+        borderStyle: 'none',
+      });
+    } else if (v === 'style_3') {
       onLayoutPatch({
         headerStyle: 'style_3',
         fishtailStyle: 'none',

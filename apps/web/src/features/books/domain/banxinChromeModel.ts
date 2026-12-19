@@ -20,11 +20,13 @@ import { resolveBookLayoutOptions } from './bookLayoutPresets';
 export type PageChromeVariant =
   | 'modern_banxin'
   | 'classical_banxin'
-  | 'borderless_header';
+  | 'borderless_header'
+  | 'none';
 
 export type BanxinLayoutKind =
   | 'standard'
   | 'double_black_fishtail'
+  | 'classical_3'
   | 'tongzi_outer'
   | 'tongzi_center';
 
@@ -65,24 +67,32 @@ export function resolvePageChromeSpec(options: {
   const useBanxinHeader =
     headerStyle === 'style_1' ||
     headerStyle === 'style_2' ||
+    headerStyle === 'classical_3' ||
     headerStyle === 'tongzi' ||
     headerStyle === 'tongzi_center' ||
-    (layout.bindingStyle === 'thread' && headerStyle !== 'style_3');
+    (layout.bindingStyle === 'thread' &&
+      headerStyle !== 'style_3' &&
+      headerStyle !== 'none');
 
-  const variant: PageChromeVariant = useBanxinHeader
-    ? isModernBook
-      ? 'modern_banxin'
-      : 'classical_banxin'
-    : 'borderless_header';
+  const variant: PageChromeVariant =
+    headerStyle === 'none'
+      ? 'none'
+      : useBanxinHeader
+        ? isModernBook
+          ? 'modern_banxin'
+          : 'classical_banxin'
+        : 'borderless_header';
 
   const banxinLayout: BanxinLayoutKind =
     headerStyle === 'style_2'
       ? 'double_black_fishtail'
-      : headerStyle === 'tongzi'
-        ? 'tongzi_outer'
-        : headerStyle === 'tongzi_center'
-          ? 'tongzi_center'
-          : 'standard';
+      : headerStyle === 'classical_3'
+        ? 'classical_3'
+        : headerStyle === 'tongzi'
+          ? 'tongzi_outer'
+          : headerStyle === 'tongzi_center'
+            ? 'tongzi_center'
+            : 'standard';
 
   const isSplitTongzi =
     banxinLayout === 'tongzi_outer' || banxinLayout === 'tongzi_center';

@@ -131,4 +131,41 @@ describe('banxinChromeModel', () => {
     expect(centerRight.railOnLeft).toBe(true);
     expect(centerRight.middleBodyText).toBe('源流考');
   });
+
+  it('resolves classical_3 slanted black bar banxin and none header styles (ADR-0132)', () => {
+    const c3Right = resolvePageChromeSpec({
+      page: ARTICLE_PAGE,
+      book: BOOK,
+      layout: {
+        ...MODERN_LAYOUT,
+        bindingStyle: 'thread',
+        lineageStyle: 'euler',
+        headerStyle: 'classical_3',
+        fishtailStyle: 'white',
+      },
+      banxinSide: 'right',
+    });
+    expect(c3Right.variant).toBe('classical_banxin');
+    expect(c3Right.banxinLayout).toBe('classical_3');
+    expect(c3Right.isSplitTongzi).toBe(false);
+    expect(c3Right.isWhiteFishtail).toBe(false);
+    expect(c3Right.effectiveBanxinSide).toBe('right');
+    expect(c3Right.railOnLeft).toBe(false);
+
+    // Even under thread binding, headerStyle: 'none' MUST NOT force banxin chrome
+    const noneThread = resolvePageChromeSpec({
+      page: ARTICLE_PAGE,
+      book: BOOK,
+      layout: {
+        ...MODERN_LAYOUT,
+        bindingStyle: 'thread',
+        lineageStyle: 'euler',
+        headerStyle: 'none',
+        borderStyle: 'none',
+      },
+      banxinSide: 'left',
+    });
+    expect(noneThread.variant).toBe('none');
+    expect(noneThread.headerStyle).toBe('none');
+  });
 });

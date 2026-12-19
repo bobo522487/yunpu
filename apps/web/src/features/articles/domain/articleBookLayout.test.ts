@@ -91,6 +91,52 @@ describe('resolveArticleSheetSpec', () => {
     expect(tongziCenter.headerStyle).toBe('tongzi_center');
   });
 
+  it('keeps standard 52px side rail for classical_3', () => {
+    const spec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      headerStyle: 'classical_3',
+    });
+    expect(spec.headerStyle).toBe('classical_3');
+    expect(spec.railWidthPx).toBe(52);
+    expect(spec.marginLeft).toBe(spec.frameLeftPx + 52 + 20);
+  });
+
+  it('uses borderless safe margins without header/footer strips or side rail for none', () => {
+    const spec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'a4_210x297',
+      headerStyle: 'none',
+      borderStyle: 'none',
+    });
+    expect(spec.headerStyle).toBe('none');
+    expect(spec.railWidthPx).toBe(0);
+    expect(spec.marginsMm).toEqual({
+      topMm: 22,
+      bottomMm: 22,
+      spineMm: 26,
+      foreEdgeMm: 18,
+    });
+    expect(spec.marginTop).toBe(spec.frameTopPx);
+    expect(spec.marginBottom).toBe(spec.frameBottomPx);
+    expect(spec.marginLeft).toBe(spec.frameLeftPx);
+    expect(spec.marginRight).toBe(spec.frameRightPx);
+    expect(spec.contentMarginTop).toBe(0);
+    expect(spec.contentMarginBottom).toBe(0);
+
+    const bordered = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'a4_210x297',
+      headerStyle: 'none',
+      borderStyle: 'single',
+    });
+    expect(bordered.marginTop).toBe(bordered.frameTopPx + 14);
+    expect(bordered.marginBottom).toBe(bordered.frameBottomPx + 14);
+    expect(bordered.marginLeft).toBe(bordered.frameLeftPx + 18);
+    expect(bordered.marginRight).toBe(bordered.frameRightPx + 18);
+  });
+
   it('switches to borderless safe margins (22/22/26/18mm) and zero side rail for style_3', () => {
     const spec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,

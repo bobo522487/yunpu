@@ -314,6 +314,13 @@ export const HEADER_STYLE_OPTIONS: ReadonlyArray<{
     borderStyle: 'double',
   },
   {
+    value: 'classical_3',
+    label: '古典三',
+    desc: '上下方框书名堂号与斜切黑栏版心',
+    fishtailStyle: 'black',
+    borderStyle: 'double',
+  },
+  {
     value: 'tongzi',
     label: '筒子页',
     desc: '外书口对折半版心，大字书名与鱼尾半裁',
@@ -333,6 +340,13 @@ export const HEADER_STYLE_OPTIONS: ReadonlyArray<{
     desc: '顶栏单线分隔，居中书名与堂号页眉',
     fishtailStyle: 'none',
     borderStyle: 'single',
+  },
+  {
+    value: 'none',
+    label: '无样式',
+    desc: '无页眉、页码与版心',
+    fishtailStyle: 'none',
+    borderStyle: 'none',
   },
 ];
 

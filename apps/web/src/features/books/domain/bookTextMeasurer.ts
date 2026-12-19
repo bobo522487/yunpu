@@ -132,6 +132,9 @@ export function resolveArticleMetrics(
     },
     bodyLineH: Math.round(bodyFont * token.lineHeightRatio),
     bodyParaGap: Math.round(bodyFont * 0.4),
-    isVertical: opts.headerStyle !== 'style_3' && layout.bindingStyle === 'thread',
+    isVertical:
+      opts.headerStyle !== 'style_3' &&
+      opts.headerStyle !== 'none' &&
+      layout.bindingStyle === 'thread',
   };
 }

@@ -429,10 +429,114 @@ const SplitTongziBanxinRail: React.FC<RailProps> = ({
   );
 };
 
+/** 古典三：上下方框书名/堂号 + 对向斜切实心黑栏（ADR-0132） */
+const Classical3BanxinRail: React.FC<RailProps> = ({
+  bookName,
+  volumeNo,
+  articleTitle,
+  hallName,
+  pageCode,
+  spec,
+}) => {
+  const titleFontPx = calcVerticalFontSize(bookName, 18, 18, 175);
+  const hallFontPx = calcVerticalFontSize(hallName, 16, 16, 108);
+
+  return (
+    <div
+      style={{
+        width: `${spec.railWidthPx}px`,
+        fontFamily: BANXIN_SERIF_FONT_STACK,
+      }}
+      className="shrink-0 border-r-[1.5px] border-[#111827] dark:border-foreground/75 flex flex-col items-stretch justify-between bg-white dark:bg-card box-border overflow-hidden"
+    >
+      <div className="shrink-0 flex flex-col items-stretch">
+        <div className="min-h-[144px] flex items-center justify-center overflow-hidden px-1 py-2.5 border-b-[1.5px] border-[#111827] dark:border-foreground/75 bg-white dark:bg-card">
+          <span
+            className="font-bold tracking-[3px] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+            style={{
+              writingMode: 'vertical-rl',
+              textOrientation: 'upright',
+              fontSize: `${titleFontPx}px`,
+            }}
+          >
+            {spec.showHeaderName ? bookName : ''}
+          </span>
+        </div>
+        <div
+          className="w-full h-11 bg-[#111827] dark:bg-foreground"
+          style={{
+            clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 34%)',
+          }}
+        />
+      </div>
+
+      <div className="flex-1 flex flex-col items-center justify-between py-3.5 px-1 min-h-0 overflow-hidden">
+        <div className="flex flex-col items-center gap-3 min-h-0 overflow-hidden">
+          {volumeNo && (
+            <span
+              className="text-[14px] font-normal tracking-[2px] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
+              style={{
+                writingMode: 'vertical-rl',
+                textOrientation: 'upright',
+              }}
+            >
+              {volumeNo}
+            </span>
+          )}
+          {articleTitle && (
+            <span
+              className="text-[14px] font-normal tracking-[2px] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[260px] overflow-hidden"
+              style={{
+                writingMode: 'vertical-rl',
+                textOrientation: 'upright',
+              }}
+            >
+              {articleTitle}
+            </span>
+          )}
+        </div>
+        <span
+          className="text-[13px] font-normal tracking-[2px] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0 pt-2"
+          style={{
+            writingMode: 'vertical-rl',
+            textOrientation: 'upright',
+          }}
+        >
+          {pageCode}
+        </span>
+      </div>
+
+      <div className="shrink-0 flex flex-col items-stretch">
+        <div
+          className="w-full h-11 bg-[#111827] dark:bg-foreground"
+          style={{
+            clipPath: 'polygon(0% 66%, 100% 0%, 100% 100%, 0% 100%)',
+          }}
+        />
+        <div className="h-[104px] flex items-center justify-center overflow-hidden px-1 py-2 border-t-[1.5px] border-[#111827] dark:border-foreground/75 bg-white dark:bg-card">
+          <span
+            className="font-bold tracking-[3px] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+            style={{
+              writingMode: 'vertical-rl',
+              textOrientation: 'upright',
+              fontSize: `${hallFontPx}px`,
+            }}
+          >
+            {spec.showHallName ? hallName : ''}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const ActiveBanxinRail: React.FC<RailProps> = (props) => {
   const { headerStyle } = props.spec;
   if (headerStyle === 'tongzi' || headerStyle === 'tongzi_center') {
     return <SplitTongziBanxinRail {...props} />;
+  }
+  if (headerStyle === 'classical_3') {
+    return <Classical3BanxinRail {...props} />;
   }
   if (headerStyle === 'style_2') {
     return <Style2BanxinRail {...props} />;
@@ -480,7 +584,7 @@ const ModernHeaderFrame: React.FC<{
 };
 
 /**
- * Renders 1:1 per-page book chrome (5 header styles + outer border + exact physical
+ * Renders 1:1 per-page book chrome (7 header styles + outer border + exact physical
  * page margins) aligned directly over horizontal tiptap-pagination-plus sheets OR
  * vertical-rl ancient book pages (ADR-0063 / ADR-0067 / ADR-0128).
  */
@@ -510,6 +614,7 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
   const pagePadding = `${frameTopPx}px ${frameRightPx}px ${frameBottomPx}px ${frameLeftPx}px`;
   const marginDataAttr = `${marginsMm.topMm}/${marginsMm.spineMm}/${marginsMm.bottomMm}/${marginsMm.foreEdgeMm}`;
   const isModernHeader = headerStyle === 'style_3';
+  const isNoHeader = headerStyle === 'none';
 
   if (writingMode === 'vertical') {
     const verticalMetrics = computeVerticalLayoutMetrics(spec);
@@ -539,7 +644,45 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
             padding: pagePadding,
           }}
         >
-          {isModernHeader ? (
+          {isNoHeader ? (
+            <div
+              className={`relative w-full h-full box-border ${resolveOuterBorderClass(
+                spec.borderStyle,
+                'modern_header',
+              )}`}
+            >
+              {safeCount > 1 &&
+                Array.from({ length: safeCount - 1 }, (_, idx) => {
+                  const boundaryIndex = idx + 1;
+                  const rightOffset =
+                    Math.max(0, marginRight - frameRightPx) +
+                    boundaryIndex * verticalMetrics.prosePageWidth;
+                  return (
+                    <div
+                      key={boundaryIndex}
+                      data-no-print="true"
+                      style={{ right: `${rightOffset}px` }}
+                      className="absolute inset-y-0 w-[3px] border-x border-dashed border-primary/35 bg-primary/[0.04] flex flex-col items-center justify-between py-2"
+                    >
+                      <span className="px-1.5 py-0.5 rounded bg-card/95 border border-border text-[12px] font-medium text-muted-foreground whitespace-nowrap shadow-2xs">
+                        第 {boundaryIndex + 1} 页 ← 第 {boundaryIndex} 页
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-card/95 border border-border text-[12px] font-mono text-muted-foreground whitespace-nowrap">
+                        {formatOverlayPageCode(
+                          boundaryIndex + 1,
+                          spec.pageNumberStyle,
+                        )}{' '}
+                        /{' '}
+                        {formatOverlayPageCode(
+                          boundaryIndex,
+                          spec.pageNumberStyle,
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+          ) : isModernHeader ? (
             <ModernHeaderFrame
               bookName={bookName}
               volumeNo={volumeNo}
@@ -629,7 +772,14 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
               padding: pagePadding,
             }}
           >
-            {isModernHeader ? (
+            {isNoHeader ? (
+              <div
+                className={`w-full h-full box-border ${resolveOuterBorderClass(
+                  spec.borderStyle,
+                  'modern_header',
+                )}`}
+              />
+            ) : isModernHeader ? (
               <ModernHeaderFrame
                 bookName={bookName}
                 volumeNo={volumeNo}

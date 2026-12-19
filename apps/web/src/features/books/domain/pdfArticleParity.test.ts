@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { drawPageChrome } from './pdfChromeRenderer';
-import { computePageContentBox } from './bookTypesettingSpec';
+import {
+  computePageContentBox,
+  editorCssPxToCanvasPx,
+} from './bookTypesettingSpec';
+import { splitArticleBlocksToFit } from './bookArticleSplitter';
+import { createDeterministicTextMeasurer } from './bookTextMeasurer';
+import { drawArticlePage } from './pdfArticleTocRenderer';
 
 interface RecordedCanvasOp {
   op: string;
@@ -273,5 +279,134 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
       lineHeight: 1.8,
       fontSizePx: 24,
     });
+  });
+
+  it('preserves justify alignment, explicit text-indent, block color, and list markers across round-trip (ADR-0134)', () => {
+    const html = [
+      '<p style="text-align: justify; text-indent: 2em; color: #3b2f2f">敬宗收族，木本水源。</p>',
+      '<p style="text-indent: 0">无缩进段落</p>',
+      '<ol><li>第一条家训</li><li>第二条家训</li></ol>',
+    ].join('');
+
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks[0]).toMatchObject({
+      kind: 'p',
+      align: 'justify',
+      indentEm: 2,
+      color: '#3b2f2f',
+    });
+    expect(blocks[1]).toMatchObject({
+      kind: 'p',
+      noIndent: true,
+    });
+    expect(blocks[2]).toMatchObject({
+      kind: 'p',
+      listMarker: '1.',
+      listDepth: 0,
+      noIndent: true,
+    });
+
+    const roundTrip = htmlToArticleBlocks(articleBlocksToHtml(blocks));
+    expect(roundTrip[0]).toMatchObject({
+      align: 'justify',
+      indentEm: 2,
+      color: '#3b2f2f',
+    });
+    expect(roundTrip[2]).toMatchObject({
+      listMarker: '1.',
+      listDepth: 0,
+    });
+  });
+
+  it('uses preloaded real image aspect ratios and preserves vertical split styles (ADR-0134)', () => {
+    const layout: BookLayoutConfig = {
+      ...BASE_LAYOUT,
+      paperSize: 'a4_210x297',
+      headerStyle: 'style_3',
+    };
+    const pxPerMm = 5.5;
+    const w = Math.round(210 * pxPerMm);
+    const h = Math.round(297 * pxPerMm);
+    const box = computePageContentBox(w, h, layout, pxPerMm);
+    const measurer = createDeterministicTextMeasurer();
+    const imgUrl = '/api/v1/projects/p1/article-assets/tall.png';
+    const blocks = htmlToArticleBlocks(
+      `<p>前导段落</p><img src="${imgUrl}" width="80%" /><p>紧随图片后的正文段落</p>`,
+    );
+
+    // Tall portrait photo (aspect ratio 0.45) forces following text onto page 2
+    const portraitPages = splitArticleBlocksToFit(
+      measurer,
+      box,
+      '',
+      '',
+      blocks,
+      true,
+      layout,
+      pxPerMm,
+      { [imgUrl]: 0.45 },
+    );
+    // Wide panoramic photo (aspect ratio 3.0) keeps everything on page 1
+    const panoramicPages = splitArticleBlocksToFit(
+      measurer,
+      box,
+      '',
+      '',
+      blocks,
+      true,
+      layout,
+      pxPerMm,
+      { [imgUrl]: 3.0 },
+    );
+
+    expect(portraitPages.length).toBeGreaterThan(panoramicPages.length);
+    expect(panoramicPages.length).toBe(1);
+
+    // Editor CSS px maps proportionally to physical paper width
+    const a4Px = editorCssPxToCanvasPx(19, 210, 5.5);
+    const d16Px = editorCssPxToCanvasPx(19, 185, 5.5);
+    expect(a4Px).toBeGreaterThan(d16Px);
+    expect(a4Px).toBe(30);
+    expect(d16Px).toBe(27);
+  });
+
+  it('renders justified lines, blockquote archival tint, and list markers cleanly on Canvas (ADR-0134)', async () => {
+    const { ctx, ops } = createMockCanvasContext();
+    const layout: BookLayoutConfig = {
+      ...BASE_LAYOUT,
+      headerStyle: 'style_3',
+    };
+    const box = computePageContentBox(1260, 1710, layout, 6);
+    await drawArticlePage(
+      ctx,
+      box,
+      {
+        kind: 'article',
+        normalizedHtml:
+          '<blockquote><p>引用家训内容</p></blockquote><ul><li>列表项正文</li></ul><p style="text-align: justify">一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十</p>',
+        suppressTitle: true,
+        rawTitle: '',
+        rawAuthor: '',
+        visibleTitle: '',
+        visibleAuthor: '',
+        isModernCenter: false,
+      },
+      layout,
+      6,
+    );
+
+    // Blockquote draws warm tint + vermilion accent bar
+    expect(
+      ops.some(
+        (o) => o.op === 'fillRect' && o.fillStyle === 'rgba(155, 138, 114, 0.08)',
+      ),
+    ).toBe(true);
+    expect(
+      ops.some((o) => o.op === 'fillRect' && o.fillStyle === '#8f3a2b'),
+    ).toBe(true);
+    // List marker drawn separately in hanging gutter
+    expect(
+      ops.some((o) => o.op === 'fillText' && o.args[0] === '•'),
+    ).toBe(true);
   });
 });

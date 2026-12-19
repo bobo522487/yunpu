@@ -28,4 +28,26 @@ describe('articlePdfExport', () => {
     expect(html).toContain('data-print-page="2"');
     expect(html).toContain('top:-1048px;');
   });
+
+  test('buildVectorPrintDocumentHtml adapts @page size and zoom for non-A4 book paper sizes (ADR-0134)', () => {
+    const html = buildVectorPrintDocumentHtml({
+      stageHtml: '<div data-article-paper="true">古籍谱文</div>',
+      headStylesHtml: '',
+      pageCount: 2,
+      title: '古籍谱序',
+      spec: {
+        pageWidth: 720,
+        pageHeight: 1129,
+        pageGap: 28,
+        paperWidthMm: 185,
+        paperHeightMm: 290,
+      },
+    });
+
+    expect(html).toContain('size: 185mm 290mm;');
+    expect(html).toContain('width: 185mm;');
+    expect(html).toContain('height: 290mm;');
+    expect(html).toContain('zoom: 0.9712;');
+    expect(html).toContain('top:-1157px;');
+  });
 });

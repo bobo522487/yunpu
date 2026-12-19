@@ -38,6 +38,8 @@ export interface ArticleSheetSpec {
   showHeaderName: boolean;
   showHallName: boolean;
   paperSize: BookLayoutConfig['paperSize'];
+  paperWidthMm: number;
+  paperHeightMm: number;
   bindingStyle: BookLayoutConfig['bindingStyle'];
   marginsMm: PageMarginsMm;
 }
@@ -92,6 +94,8 @@ export function resolveArticleSheetSpec(
       showHeaderName: effectiveLayout.showHeaderName,
       showHallName: effectiveLayout.showHallName,
       paperSize: effectiveLayout.paperSize,
+      paperWidthMm: paperMm.widthMm,
+      paperHeightMm: paperMm.heightMm,
       bindingStyle: effectiveLayout.bindingStyle,
       marginsMm,
     };
@@ -123,6 +127,8 @@ export function resolveArticleSheetSpec(
       showHeaderName: effectiveLayout.showHeaderName,
       showHallName: effectiveLayout.showHallName,
       paperSize: effectiveLayout.paperSize,
+      paperWidthMm: paperMm.widthMm,
+      paperHeightMm: paperMm.heightMm,
       bindingStyle: effectiveLayout.bindingStyle,
       marginsMm,
     };
@@ -156,6 +162,8 @@ export function resolveArticleSheetSpec(
     showHeaderName: effectiveLayout.showHeaderName,
     showHallName: effectiveLayout.showHallName,
     paperSize: effectiveLayout.paperSize,
+    paperWidthMm: paperMm.widthMm,
+    paperHeightMm: paperMm.heightMm,
     bindingStyle: effectiveLayout.bindingStyle,
     marginsMm,
   };

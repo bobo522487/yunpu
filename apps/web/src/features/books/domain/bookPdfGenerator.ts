@@ -28,7 +28,9 @@ import {
   drawArticlePage,
   drawTocPage,
   paginateArticlePagesForPdf,
+  preloadArticleImageAspectRatios,
   splitArticleBlocksToFitCanvas,
+  warmArticleFonts,
 } from './pdfArticleTocRenderer';
 import {
   buildPdfDocument,
@@ -191,7 +193,11 @@ export async function generateBookPdfBlob(
   const openDirection = resolveBookLayoutOptions(layout).openDirection;
   const jpegQuality = mode === 'print' ? 0.94 : 0.88;
 
-  await warmFrontMatterFonts(effectiveBook, rawPages);
+  const [, , imageAspectRatios] = await Promise.all([
+    warmFrontMatterFonts(effectiveBook, rawPages),
+    warmArticleFonts(rawPages, layout),
+    preloadArticleImageAspectRatios(rawPages),
+  ]);
 
   const measureCtx = canvas.getContext('2d');
   const pages = measureCtx
@@ -202,6 +208,7 @@ export async function generateBookPdfBlob(
         pixelWidth,
         pixelHeight,
         pxPerMm,
+        imageAspectRatios,
       )
     : rawPages;
   const total = pages.length;

@@ -1,6 +1,6 @@
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
-import { splitArticleBlocksToFit } from './bookArticleSplitter';
+import { type ImageAspectRatioMap, splitArticleBlocksToFit } from './bookArticleSplitter';
 import { resolvePageBanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
@@ -34,6 +34,7 @@ export function paginateArticlePages(
   w: number,
   h: number,
   pxPerMm: number,
+  imageAspectRatios?: ImageAspectRatioMap,
 ): CompiledPage[] {
   if (pages.length === 0) return pages;
   const resolvedOpts = resolveBookLayoutOptions(layout);
@@ -122,6 +123,7 @@ export function paginateArticlePages(
       suppressTitle,
       layout,
       pxPerMm,
+      imageAspectRatios,
     );
 
     if (chunks.length <= 1) {

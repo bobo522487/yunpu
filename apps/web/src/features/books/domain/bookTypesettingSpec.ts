@@ -252,6 +252,37 @@ export interface ContentBox {
   h: number;
 }
 
+
+/** Reference page width (px) used by WordArticleEditor (PAGINATED_SHEET_SPEC). */
+export const EDITOR_REFERENCE_PAGE_WIDTH_PX = 720;
+
+/**
+ * Maps an explicit CSS pixel font size authored in the 720px Puwen editor onto
+ * the physical paper width at `pxPerMm` so typography and pagination stay 1:1
+ * across paper sizes (ADR-0134).
+ */
+export function editorCssPxToCanvasPx(
+  cssPx: number,
+  paperWidthMm: number,
+  pxPerMm: number,
+): number {
+  const safeWidthMm = paperWidthMm > 0 ? paperWidthMm : 185;
+  return Math.max(
+    8,
+    Math.round(cssPx * (safeWidthMm / EDITOR_REFERENCE_PAGE_WIDTH_PX) * pxPerMm),
+  );
+}
+
+/** Proportional inner inset (1.8mm) between outer frame and classic banxin rail. */
+export function resolveClassicInnerInsetPx(pxPerMm: number): number {
+  return Math.max(4, Math.round(pxPerMm * 1.8));
+}
+
+/** Proportional inner padding (2.8mm) when headerStyle is 'none' with a border. */
+export function resolveNoneBorderPadPx(pxPerMm: number): number {
+  return Math.max(6, Math.round(pxPerMm * 2.8));
+}
+
 export function computePageContentBox(
   w: number,
   h: number,
@@ -269,7 +300,7 @@ export function computePageContentBox(
   if (opts.headerStyle === 'none') {
     const frameW = Math.max(40, w - marginLeft - marginRight);
     const frameH = Math.max(40, h - marginTop - marginBottom);
-    const pad = layout.borderStyle !== 'none' ? 16 : 0;
+    const pad = layout.borderStyle !== 'none' ? resolveNoneBorderPadPx(pxPerMm) : 0;
     return {
       x: marginLeft + pad,
       y: marginTop + pad,
@@ -301,10 +332,11 @@ export function computePageContentBox(
   const frameY = marginTop;
   const frameW = Math.max(40, w - marginLeft - marginRight);
   const frameH = Math.max(40, h - marginTop - marginBottom);
-  const innerX = frameX + 10;
-  const innerY = frameY + 10;
-  const innerW = Math.max(20, frameW - 20);
-  const innerH = Math.max(20, frameH - 20);
+  const innerInset = resolveClassicInnerInsetPx(pxPerMm);
+  const innerX = frameX + innerInset;
+  const innerY = frameY + innerInset;
+  const innerW = Math.max(20, frameW - innerInset * 2);
+  const innerH = Math.max(20, frameH - innerInset * 2);
   const isSplitTongzi =
     opts.headerStyle === 'tongzi' || opts.headerStyle === 'tongzi_center';
   const railW = isSplitTongzi ? Math.round(w * 0.044) : Math.round(w * 0.064);
@@ -382,7 +414,7 @@ export function shouldSuppressArticlePageTitle(
   if (!leading) return false;
   if (leading.tag === 'h1') return true;
   if (
-    leading.tag === 'h2' &&
+    (leading.tag === 'h2' || leading.tag === 'h3') &&
     normalizeHeadingForCompare(leading.text) ===
       normalizeHeadingForCompare(title)
   ) {

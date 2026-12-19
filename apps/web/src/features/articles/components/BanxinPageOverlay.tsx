@@ -36,6 +36,8 @@ const LEGACY_OVERLAY_SPEC: ArticleSheetSpec = {
   showHeaderName: true,
   showHallName: true,
   paperSize: 'a4_210x297',
+  paperWidthMm: 210,
+  paperHeightMm: 297,
   bindingStyle: 'thread',
   marginsMm: {
     topMm: 4,

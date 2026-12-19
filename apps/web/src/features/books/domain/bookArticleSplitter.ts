@@ -2,6 +2,7 @@ import type { BookLayoutConfig } from '../types';
 import {
   type ArticleBlock,
   type ArticleTableRow,
+  type ArticleTextRun,
   articleBlocksToHtml,
   htmlToArticleBlocks,
   MIN_IMAGE_WIDTH_PCT,
@@ -17,15 +18,19 @@ import {
 import {
   type ContentBox,
   computePageContentBox,
-  ptToPx,
+  editorCssPxToCanvasPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
 
+/** Map from image `src` URL to preloaded natural aspect ratio (`width / height`). */
+export type ImageAspectRatioMap = Record<string, number>;
+
 type TextArticleBlock = Extract<ArticleBlock, { kind: 'h1' | 'h2' | 'h3' | 'p' }>;
 
-function resolveBlockFontSizePx(
-  block: TextArticleBlock,
+export function resolveBlockFontSizePx(
+  block: { fontSizePx?: number; runs?: ArticleTextRun[] },
   defaultFontPx: number,
+  paperWidthMm: number,
   pxPerMm: number,
 ): number {
   let cssPx = block.fontSizePx;
@@ -37,7 +42,7 @@ function resolveBlockFontSizePx(
     }
   }
   if (!cssPx) return defaultFontPx;
-  return ptToPx(cssPx * 0.75, pxPerMm);
+  return editorCssPxToCanvasPx(cssPx, paperWidthMm, pxPerMm);
 }
 
 function buildSplitParagraphBlock(
@@ -55,12 +60,89 @@ function buildSplitParagraphBlock(
     text,
     ...(slicedRuns && slicedRuns.length > 0 ? { runs: slicedRuns } : {}),
     ...(forceNoIndent || source.noIndent ? { noIndent: true } : {}),
+    ...(!forceNoIndent && source.indentEm !== undefined
+      ? { indentEm: source.indentEm }
+      : {}),
     ...(source.align ? { align: source.align } : {}),
     ...(source.lineHeight ? { lineHeight: source.lineHeight } : {}),
     ...(source.fontSizePx ? { fontSizePx: source.fontSizePx } : {}),
     ...(source.fontFamily ? { fontFamily: source.fontFamily } : {}),
+    ...(source.color ? { color: source.color } : {}),
     ...(source.isQuote ? { isQuote: true } : {}),
+    ...(!forceNoIndent && source.listMarker
+      ? { listMarker: source.listMarker }
+      : {}),
+    ...(source.listDepth !== undefined ? { listDepth: source.listDepth } : {}),
   };
+}
+
+interface MeasuredRichLine {
+  charCount: number;
+  heightPx: number;
+}
+
+function measureRichHorizontalLines(
+  measurer: TextMeasurer,
+  runs: ArticleTextRun[],
+  maxWidth: number,
+  firstLineIndentPx: number,
+  defaultFontPx: number,
+  defaultFontFamily: string,
+  defaultBold: boolean,
+  lineH: number,
+  paperWidthMm: number,
+  pxPerMm: number,
+): MeasuredRichLine[] {
+  const lineRatio = lineH / Math.max(1, defaultFontPx);
+  const lines: MeasuredRichLine[] = [];
+  let curCharCount = 0;
+  let curW = 0;
+  let curIndent = firstLineIndentPx;
+  let curMaxFontPx = defaultFontPx;
+
+  const commitLine = () => {
+    lines.push({
+      charCount: curCharCount,
+      heightPx: Math.max(lineH, Math.round(curMaxFontPx * lineRatio)),
+    });
+    curCharCount = 0;
+    curW = 0;
+    curIndent = 0;
+    curMaxFontPx = defaultFontPx;
+  };
+
+  for (const run of runs) {
+    const fontPx = run.fontSizePx
+      ? editorCssPxToCanvasPx(run.fontSizePx, paperWidthMm, pxPerMm)
+      : run.isAnnotation
+        ? Math.max(8, Math.round(defaultFontPx * 0.8))
+        : defaultFontPx;
+    const family = run.fontFamily || defaultFontFamily;
+    const weight = defaultBold || run.bold ? '700' : '400';
+    const style = run.italic ? 'italic ' : '';
+    measurer.setFont(`${style}${weight} ${fontPx}px ${family}`);
+
+    for (const ch of Array.from(run.text)) {
+      if (ch === '\n') {
+        curCharCount += 1;
+        commitLine();
+        continue;
+      }
+      const cw = measurer.measureWidth(ch);
+      const lineLimit = Math.max(fontPx, maxWidth - curIndent);
+      if (curCharCount > 0 && curW + cw > lineLimit) {
+        commitLine();
+        measurer.setFont(`${style}${weight} ${fontPx}px ${family}`);
+      }
+      curCharCount += 1;
+      curW += cw;
+      if (fontPx > curMaxFontPx) curMaxFontPx = fontPx;
+    }
+  }
+  if (curCharCount > 0 || lines.length === 0) {
+    commitLine();
+  }
+  return lines;
 }
 
 /**
@@ -224,16 +306,24 @@ function splitVerticalArticleBlocks(
         !block.noIndent && headRaw.startsWith('\u3000\u3000')
           ? headRaw.slice(2)
           : headRaw;
+      const headCharLen = Array.from(headText).length;
+      const totalChars = Array.from(block.text).length;
       if (headText) {
-        currentBlocks.push({
-          kind: 'p',
-          text: headText,
-          ...(block.noIndent ? { noIndent: true } : {}),
-        });
+        currentBlocks.push(
+          buildSplitParagraphBlock(
+            block,
+            headText,
+            0,
+            headCharLen,
+            Boolean(block.noIndent),
+          ),
+        );
       }
       flushPage();
       if (tailRaw) {
-        queue.unshift({ kind: 'p', text: tailRaw, noIndent: true });
+        queue.unshift(
+          buildSplitParagraphBlock(block, tailRaw, headCharLen, totalChars, true),
+        );
       }
     }
   }
@@ -252,7 +342,9 @@ function splitHorizontalArticleBlocks(
   blocks: ArticleBlock[],
   suppressPageTitle: boolean,
   m: ArticleMetrics,
+  paperWidthMm: number,
   pxPerMm: number,
+  imageAspectRatios?: ImageAspectRatioMap,
 ): ArticleBlock[][] {
   const pagesOut: ArticleBlock[][] = [];
   let currentBlocks: ArticleBlock[] = [];
@@ -345,11 +437,14 @@ function splitHorizontalArticleBlocks(
     if (block.kind === 'image') {
       const pct = Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, block.widthPct ?? 80)) / 100;
       const drawW = Math.round(box.w * pct);
-      const estImgH = Math.min(
-        Math.round(box.h * 0.78),
-        Math.round(drawW * 0.75),
-      );
-      const capH = block.caption ? Math.round(m.bodyFont * 1.6) : 0;
+      const capFont = Math.max(9, Math.round(m.bodyFont * 0.8));
+      const capH = block.caption ? Math.round(capFont * 1.7) : 0;
+      const maxSinglePageH = Math.max(24, Math.round(box.h * 0.88 - capH));
+      const knownRatio = imageAspectRatios?.[block.src];
+      const estImgH =
+        knownRatio && Number.isFinite(knownRatio) && knownRatio > 0
+          ? Math.min(maxSinglePageH, Math.round(drawW / knownRatio))
+          : Math.min(Math.round(box.h * 0.78), Math.round(drawW * 0.75));
       const totalH = estImgH + capH + m.bodyParaGap * 2;
       if (y + totalH > maxY && currentBlocks.length > 0) {
         flushPage();
@@ -434,7 +529,7 @@ function splitHorizontalArticleBlocks(
       const defaultHFont = isLeadingCenteredHeading
         ? m.titleFont
         : m.headingSizePx[block.kind];
-      const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
+      const hFont = resolveBlockFontSizePx(block, defaultHFont, paperWidthMm, pxPerMm);
       const hFamily = block.fontFamily || m.headingFont;
       const topGap = currentBlocks.length > 0 ? Math.round(hFont * 0.5) : 0;
       measurer.setFont(`700 ${hFont}px ${hFamily}`);
@@ -467,69 +562,110 @@ function splitHorizontalArticleBlocks(
       continue;
     }
 
-    const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
+    const pFont = resolveBlockFontSizePx(block, m.bodyFont, paperWidthMm, pxPerMm);
     const pFamily = block.fontFamily || m.font;
     const pLineH = block.lineHeight
       ? Math.round(pFont * block.lineHeight)
       : Math.round(pFont * (m.bodyLineH / Math.max(1, m.bodyFont)));
     const pParaGap = Math.round(pFont * 0.4);
-    const quotePadX = block.isQuote ? Math.round(pFont * 0.9) : 0;
-    const quotePadY = block.isQuote ? Math.round(pFont * 0.45) : 0;
-    const effectiveW = Math.max(pFont * 4, box.w - quotePadX * 2);
+    const quotePadX = block.isQuote ? Math.round(pFont * 0.95) : 0;
+    const quotePadY = block.isQuote ? Math.round(pFont * 0.48) : 0;
+    const listIndentPx = block.listMarker
+      ? Math.round(pFont * (1.6 + (block.listDepth ?? 0) * 1.2))
+      : 0;
+    const effectiveW = Math.max(pFont * 4, box.w - quotePadX * 2 - listIndentPx);
 
-    measurer.setFont(`400 ${pFont}px ${pFamily}`);
     const blockAlign = block.align ?? 'left';
-    const prefix =
-      block.noIndent || block.isQuote || blockAlign !== 'left' ? '' : '\u3000\u3000';
-    const lines = wrapHorizontalText(measurer, `${prefix}${block.text}`, effectiveW);
-    const linesFitting =
-      Math.floor((maxY - (y + quotePadY + pFont)) / pLineH) + 1;
-    const totalChars = Array.from(block.text).length;
+    const allowsFirstLineIndent =
+      !block.noIndent &&
+      !block.isQuote &&
+      !block.listMarker &&
+      (blockAlign === 'left' || blockAlign === 'justify');
+    const firstLineIndentPx = allowsFirstLineIndent
+      ? Math.round(pFont * (block.indentEm ?? 2))
+      : 0;
 
-    if (linesFitting <= 0) {
+    const allChars = Array.from(block.text);
+    const totalChars = allChars.length;
+    const effectiveRuns: ArticleTextRun[] =
+      block.runs && block.runs.length > 0
+        ? block.runs
+        : [{ text: block.text }];
+
+    // Strip visual marker prefix from measured width when listMarker is drawn in the hanging gutter
+    const markerPrefix = block.listMarker ? `${block.listMarker} ` : '';
+    const markerPrefixLen =
+      markerPrefix && block.text.startsWith(markerPrefix)
+        ? Array.from(markerPrefix).length
+        : 0;
+    const runsForMeasure =
+      markerPrefixLen > 0
+        ? sliceArticleTextRuns(effectiveRuns, markerPrefixLen, totalChars)
+        : effectiveRuns;
+
+    const measuredLines = measureRichHorizontalLines(
+      measurer,
+      runsForMeasure.length > 0 ? runsForMeasure : [{ text: ' ' }],
+      effectiveW,
+      firstLineIndentPx,
+      pFont,
+      pFamily,
+      false,
+      pLineH,
+      paperWidthMm,
+      pxPerMm,
+    );
+
+    let fitLines = 0;
+    let fitHeight = 0;
+    let cursorY = y + quotePadY;
+    for (const line of measuredLines) {
+      if (cursorY + pFont > maxY) break;
+      cursorY += line.heightPx;
+      fitHeight += line.heightPx;
+      fitLines += 1;
+    }
+
+    if (fitLines <= 0) {
       if (currentBlocks.length > 0) {
         flushPage();
         queue.unshift(block);
         continue;
       }
-      const headLine = lines[0] ?? block.text;
-      const headText =
-        !block.noIndent && !block.isQuote && headLine.startsWith('\u3000\u3000')
-          ? headLine.slice(2)
-          : headLine;
-      const headCharLen = Array.from(headText).length;
+      const firstLineChars = Math.min(
+        totalChars,
+        markerPrefixLen + Math.max(1, measuredLines[0]?.charCount ?? totalChars),
+      );
+      const headText = allChars.slice(0, firstLineChars).join('');
       currentBlocks.push(
-        buildSplitParagraphBlock(block, headText, 0, headCharLen, Boolean(block.noIndent)),
+        buildSplitParagraphBlock(block, headText, 0, firstLineChars, Boolean(block.noIndent)),
       );
       flushPage();
-      const rest = lines.slice(1).join('');
+      const rest = allChars.slice(firstLineChars).join('');
       if (rest) {
         queue.unshift(
-          buildSplitParagraphBlock(block, rest, headCharLen, totalChars, true),
+          buildSplitParagraphBlock(block, rest, firstLineChars, totalChars, true),
         );
       }
       continue;
     }
 
-    if (lines.length <= linesFitting) {
+    if (fitLines >= measuredLines.length) {
       currentBlocks.push(block);
-      y += lines.length * pLineH + quotePadY * 2 + pParaGap;
+      y += fitHeight + quotePadY * 2 + pParaGap;
     } else {
-      const headLines = lines.slice(0, linesFitting);
-      const tailLines = lines.slice(linesFitting);
-      const headJoined = headLines.join('');
-      const headText =
-        !block.noIndent && !block.isQuote && headJoined.startsWith('\u3000\u3000')
-          ? headJoined.slice(2)
-          : headJoined;
-      const headCharLen = Array.from(headText).length;
+      const headBodyChars = measuredLines
+        .slice(0, fitLines)
+        .reduce((sum, l) => sum + l.charCount, 0);
+      const headCharLen = Math.min(totalChars, markerPrefixLen + headBodyChars);
+      const headText = allChars.slice(0, headCharLen).join('');
       if (headText) {
         currentBlocks.push(
           buildSplitParagraphBlock(block, headText, 0, headCharLen, Boolean(block.noIndent)),
         );
       }
       flushPage();
-      const tailText = tailLines.join('');
+      const tailText = allChars.slice(headCharLen).join('');
       if (tailText) {
         queue.unshift(
           buildSplitParagraphBlock(block, tailText, headCharLen, totalChars, true),
@@ -553,6 +689,7 @@ export function splitArticleBlocksToFit(
   suppressPageTitle: boolean,
   layout: BookLayoutConfig,
   pxPerMm: number,
+  imageAspectRatios?: ImageAspectRatioMap,
 ): ArticleBlock[][] {
   if (blocks.length === 0) return [[]];
   const m = resolveArticleMetrics(layout, pxPerMm);
@@ -566,6 +703,7 @@ export function splitArticleBlocksToFit(
       m,
     );
   }
+  const { widthMm } = resolvePaperDimensionsMm(layout.paperSize);
   return splitHorizontalArticleBlocks(
     measurer,
     box,
@@ -574,7 +712,9 @@ export function splitArticleBlocksToFit(
     blocks,
     suppressPageTitle,
     m,
+    widthMm,
     pxPerMm,
+    imageAspectRatios,
   );
 }
 

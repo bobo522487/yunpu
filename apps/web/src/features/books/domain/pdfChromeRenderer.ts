@@ -6,7 +6,11 @@ import {
   ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
-import { resolvePageEdgeMarginsMm } from './bookTypesettingSpec';
+import {
+  resolveClassicInnerInsetPx,
+  resolveNoneBorderPadPx,
+  resolvePageEdgeMarginsMm,
+} from './bookTypesettingSpec';
 import {
   drawFishtail,
   drawSingleVerticalColumnFit,
@@ -172,7 +176,7 @@ export function drawPageChrome(
         layout.borderStyle,
         ink,
       );
-      const pad = 16;
+      const pad = resolveNoneBorderPadPx(pxPerMm);
       return {
         x: marginLeft + pad,
         y: marginTop + pad,
@@ -261,10 +265,11 @@ export function drawPageChrome(
   const marginY = marginTop;
   drawOuterFrame(ctx, marginX, marginY, frameW, frameH, layout.borderStyle, ink);
 
-  const innerX = marginX + 10;
-  const innerY = marginY + 10;
-  const innerW = frameW - 20;
-  const innerH = frameH - 20;
+  const innerInset = resolveClassicInnerInsetPx(pxPerMm);
+  const innerX = marginX + innerInset;
+  const innerY = marginY + innerInset;
+  const innerW = Math.max(20, frameW - innerInset * 2);
+  const innerH = Math.max(20, frameH - innerInset * 2);
 
   const railW = chrome.isSplitTongzi
     ? Math.round(w * 0.044)

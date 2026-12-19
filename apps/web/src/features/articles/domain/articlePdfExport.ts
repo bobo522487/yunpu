@@ -10,12 +10,37 @@ export interface PaginatedPdfSpec {
   pageWidth: number;
   pageHeight: number;
   pageGap: number;
+  paperWidthMm?: number;
+  paperHeightMm?: number;
 }
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
-// 297mm at 96dpi = 1122.52px; 1122.52 / 1020 ≈ 1.1005 (fits 210mm = 793.7px cleanly since 720 * 1.1005 = 792.36px)
-const A4_PRINT_ZOOM = 1.1005;
+const CSS_PX_PER_MM = 96 / 25.4;
+
+function resolvePrintGeometry(spec: PaginatedPdfSpec): {
+  widthMm: number;
+  heightMm: number;
+  pageSizeCss: string;
+  printZoom: number;
+} {
+  const widthMm =
+    spec.paperWidthMm && spec.paperWidthMm > 0 ? spec.paperWidthMm : A4_WIDTH_MM;
+  const heightMm =
+    spec.paperHeightMm && spec.paperHeightMm > 0
+      ? spec.paperHeightMm
+      : A4_HEIGHT_MM;
+  const isA4 = widthMm === A4_WIDTH_MM && heightMm === A4_HEIGHT_MM;
+  const scaleX = (widthMm * CSS_PX_PER_MM) / Math.max(1, spec.pageWidth);
+  const scaleY = (heightMm * CSS_PX_PER_MM) / Math.max(1, spec.pageHeight);
+  const printZoom = Math.round(Math.min(scaleX, scaleY) * 10000) / 10000;
+  return {
+    widthMm,
+    heightMm,
+    pageSizeCss: isA4 ? 'A4 portrait' : `${widthMm}mm ${heightMm}mm`,
+    printZoom,
+  };
+}
 
 export function sanitizePdfFileName(title: string): string {
   const cleaned = title
@@ -45,6 +70,7 @@ export function buildVectorPrintDocumentHtml(params: {
 
   const safeCount = Math.max(1, Math.floor(pageCount));
   const stride = spec.pageHeight + spec.pageGap;
+  const { widthMm, heightMm, pageSizeCss, printZoom } = resolvePrintGeometry(spec);
   const escapedTitle = title
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -86,7 +112,7 @@ export function buildVectorPrintDocumentHtml(params: {
   ${headStylesHtml}
   <style>
     @page {
-      size: A4 portrait;
+      size: ${pageSizeCss};
       margin: 0;
     }
     html, body {
@@ -98,8 +124,8 @@ export function buildVectorPrintDocumentHtml(params: {
       print-color-adjust: exact !important;
     }
     .puwen-print-sheet {
-      width: ${A4_WIDTH_MM}mm;
-      height: ${A4_HEIGHT_MM}mm;
+      width: ${widthMm}mm;
+      height: ${heightMm}mm;
       overflow: hidden;
       background: #ffffff;
       display: flex;
@@ -116,7 +142,7 @@ export function buildVectorPrintDocumentHtml(params: {
       position: relative;
       overflow: hidden;
       flex-shrink: 0;
-      zoom: ${A4_PRINT_ZOOM};
+      zoom: ${printZoom};
     }
     .puwen-print-offset {
       position: relative;

@@ -24,8 +24,10 @@ import {
   type ResolvedBookLayoutOptions,
 } from './bookLayoutPresets';
 import {
+  type DiaoxianSpouseItem,
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
+  parseLegacySpousesTextToItems,
 } from './bookSpouseFormat';
 import {
   formatCompactPageNo,
@@ -225,6 +227,20 @@ export function buildDiaoxianSpouseCaptionForNode(
   return showTreeSpouse
     ? formatDiaoxianSpouseCaption(spousesText, maxLen)
     : undefined;
+}
+
+export function resolveDiaoxianSpouseItems(
+  person: {
+    spouses?: ReadonlyArray<DiaoxianSpouseItem>;
+    spousesText?: string;
+  },
+  showTreeSpouse: boolean,
+): DiaoxianSpouseItem[] {
+  if (!showTreeSpouse) return [];
+  if (person.spouses && person.spouses.length > 0) {
+    return person.spouses.filter((item) => Boolean(item.name?.trim()));
+  }
+  return parseLegacySpousesTextToItems(person.spousesText);
 }
 
 export function buildPageRenderScene(options: {

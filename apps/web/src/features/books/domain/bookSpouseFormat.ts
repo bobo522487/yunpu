@@ -59,6 +59,74 @@ export function formatSpouseFallbackLine(entry: {
   return { prefix, names, text: `${prefix} ${names}` };
 }
 
+export interface DiaoxianSpouseItem {
+  prefix: string;
+  name: string;
+}
+
+/**
+ * Resolve structured diaoxian spouse annotations using the biography template's
+ * `spouses.prefix` setting (ADR-0123 v2).
+ */
+export function buildDiaoxianSpouseItems(
+  spouses: readonly (SpouseLike & { id?: string })[],
+  options: {
+    configuredPrefix?: string;
+    subjectSex?: SpouseLike['sex'];
+    getRoleLabel?: (spouseId: string) => string | undefined;
+  } = {},
+): DiaoxianSpouseItem[] {
+  if (spouses.length === 0) return [];
+  const hasExplicit = options.configuredPrefix !== undefined;
+  const basePrefix = hasExplicit
+    ? (options.configuredPrefix ?? '').trim()
+    : options.subjectSex === 'female'
+      ? '适'
+      : '配';
+
+  const result: DiaoxianSpouseItem[] = [];
+  spouses.forEach((sp, index) => {
+    const name = formatBookSpouseName(sp);
+    if (!name) return;
+    const rawRel = (sp.id ? options.getRoleLabel?.(sp.id) : undefined)?.trim() || '';
+    let prefix: string;
+    if (index === 0) {
+      prefix = basePrefix;
+    } else if (
+      rawRel &&
+      rawRel !== '配' &&
+      rawRel !== '夫' &&
+      rawRel !== '妻'
+    ) {
+      prefix = rawRel;
+    } else if (basePrefix === '配') {
+      prefix = '继配';
+    } else if (basePrefix === '适') {
+      prefix = '再适';
+    } else {
+      prefix = basePrefix;
+    }
+    result.push({ prefix, name });
+  });
+  return result;
+}
+
+export function parseLegacySpousesTextToItems(
+  spousesText?: string | null,
+  fallbackPrefix = '配',
+): DiaoxianSpouseItem[] {
+  const raw = spousesText?.trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/[、,，\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.map((name, idx) => ({
+    prefix: idx === 0 ? fallbackPrefix : fallbackPrefix === '配' ? '继配' : fallbackPrefix,
+    name,
+  }));
+}
+
 export function formatDiaoxianSpouseCaption(
   spousesText?: string | null,
   maxChars = 6,

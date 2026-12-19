@@ -1,7 +1,7 @@
 import type { BookLayoutConfig } from '../types';
 import type { BiographyTextSpan } from './bookBiographyHighlight';
 import {
-  buildDiaoxianSpouseCaptionForNode,
+  resolveDiaoxianSpouseItems,
   type LineageIndexPageScene,
   type LineageTablePageScene,
   type LineageTreePageScene,
@@ -409,6 +409,66 @@ export function drawLineageTreePage(
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
+      const spouseItems = !isSpouseNode
+        ? resolveDiaoxianSpouseItems(p, showSpouse)
+        : [];
+      if (spouseItems.length > 0) {
+        const spouseFont = Math.max(
+          ptToPx(6.5, pxPerMm),
+          Math.round(pos.fittedFont * 0.82),
+        );
+        const lineH = Math.round(spouseFont * 1.28);
+        const maxLineW = Math.max(Math.round(spouseFont * 3), colW - 4);
+        const spaceW = Math.round(spouseFont * 0.35);
+
+        const measured = spouseItems.map((sp) => {
+          ctx.font = `400 ${spouseFont}px ${font}`;
+          const prefixW = sp.prefix ? ctx.measureText(sp.prefix).width : 0;
+          ctx.font = `700 ${spouseFont}px ${font}`;
+          const nameW = ctx.measureText(sp.name).width;
+          return { ...sp, prefixW, nameW, totalW: prefixW + nameW };
+        });
+
+        const lines: Array<typeof measured> = [];
+        let curLine: typeof measured = [];
+        let curW = 0;
+        for (const item of measured) {
+          const addW = curLine.length > 0 ? spaceW + item.totalW : item.totalW;
+          if (curLine.length > 0 && curW + addW > maxLineW) {
+            lines.push(curLine);
+            curLine = [item];
+            curW = item.totalW;
+          } else {
+            curLine.push(item);
+            curW += addW;
+          }
+        }
+        if (curLine.length > 0) lines.push(curLine);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        for (const line of lines.slice(0, 2)) {
+          const lineTotalW =
+            line.reduce((acc, it) => acc + it.totalW, 0) +
+            Math.max(0, line.length - 1) * spaceW;
+          let drawX = Math.round(pos.colCenterX - lineTotalW / 2);
+          for (let i = 0; i < line.length; i += 1) {
+            const it = line[i]!;
+            if (i > 0) drawX += spaceW;
+            if (it.prefix) {
+              ctx.fillStyle = '#6b635b';
+              ctx.font = `400 ${spouseFont}px ${font}`;
+              ctx.fillText(it.prefix, drawX, subY);
+              drawX += it.prefixW;
+            }
+            ctx.fillStyle = '#3a332d';
+            ctx.font = `700 ${spouseFont}px ${font}`;
+            ctx.fillText(it.name, drawX, subY);
+            drawX += it.nameW;
+          }
+          subY += lineH;
+        }
+      }
       if (p.continuationPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
@@ -531,37 +591,47 @@ export function drawLineageTreePage(
         Math.round(pos.w * 0.42),
       ),
     );
-    const spouseCaption = buildDiaoxianSpouseCaptionForNode(
-      p.spousesText,
-      showSpouse,
-      5,
-    );
+    const spouseItems = resolveDiaoxianSpouseItems(p, showSpouse);
+    const hasSpouseCaption = spouseItems.length > 0;
     ctx.fillStyle = ink;
     ctx.font = `700 ${nameFont}px ${font}`;
     ctx.textAlign = 'center';
     drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
-      spouseCaption ? pos.x + Math.round(nameFont * 0.42) : pos.x,
+      hasSpouseCaption ? pos.x + Math.round(nameFont * 0.42) : pos.x,
       pos.y + nameFont + 6,
       nameFont * 1.15,
       pos.y + pos.h - 4,
     );
-    if (spouseCaption) {
+    if (hasSpouseCaption) {
       const spouseFont = Math.max(
         ptToPx(6.5, pxPerMm),
-        Math.round(nameFont * 0.62),
+        Math.round(nameFont * 0.72),
       );
-      ctx.fillStyle = '#5c544d';
-      ctx.font = `400 ${spouseFont}px ${font}`;
-      drawVerticalColumn(
-        ctx,
-        spouseCaption,
-        pos.x - Math.round(nameFont * 0.48),
-        pos.y + spouseFont + 6,
-        spouseFont * 1.12,
-        pos.y + pos.h - 4,
-      );
+      const colX = pos.x - Math.round(nameFont * 0.48);
+      const maxY = pos.y + pos.h - 4;
+      const stepY = spouseFont * 1.12;
+      let cy = pos.y + spouseFont + 6;
+      ctx.textAlign = 'center';
+      for (const sp of spouseItems) {
+        for (const ch of Array.from(sp.prefix)) {
+          if (cy > maxY) break;
+          ctx.fillStyle = '#6b635b';
+          ctx.font = `400 ${spouseFont}px ${font}`;
+          ctx.fillText(ch, colX, cy);
+          cy += stepY;
+        }
+        for (const ch of Array.from(sp.name)) {
+          if (cy > maxY) break;
+          ctx.fillStyle = '#3a332d';
+          ctx.font = `700 ${spouseFont}px ${font}`;
+          ctx.fillText(ch, colX, cy);
+          cy += stepY;
+        }
+        cy += Math.round(spouseFont * 0.25);
+        if (cy > maxY) break;
+      }
     }
   }
 }

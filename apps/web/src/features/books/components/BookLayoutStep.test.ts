@@ -330,8 +330,8 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(bioHtml).toContain('P6');
   });
 
-  it('toggles spouse captions in diaoxian tree and renders dynamic spouse fallback in both modern and classical lineage tables (ADR-0118)', () => {
-    const baseTreePage = {
+  it('renders spouse nodes with marriage bus in horizontal diaoxian, keeps captions in vertical diaoxian, and renders dynamic spouse fallback in lineage tables (ADR-0118 / ADR-0123)', () => {
+    const horizontalTreePage = {
       pageNo: 4,
       type: 'lineage_tree' as const,
       sectionCode: 'lineage' as const,
@@ -343,32 +343,84 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         {
           id: 'p1',
           name: '箕',
+          sex: 'male' as const,
+          generation: 1,
+          fatherId: null,
+          spousesText: '王氏',
+        },
+        {
+          id: 'sp1',
+          name: '王氏',
+          sex: 'female' as const,
+          generation: 1,
+          fatherId: null,
+          isSpouse: true,
+          spouseOfId: 'p1',
+        },
+        {
+          id: 'c1',
+          name: '法清',
+          sex: 'male' as const,
+          generation: 2,
+          fatherId: 'sp1',
+        },
+      ],
+    };
+
+    const horizontalHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: { ...modernBook.layoutConfig, showTreeSpouse: true },
+        banxinSide: 'right',
+        page: horizontalTreePage,
+      }),
+    );
+    expect(horizontalHtml).toContain('王氏');
+    expect(horizontalHtml).toContain('data-diaoxian-spouse="true"');
+    expect(horizontalHtml).toContain('data-testid="diaoxian-spouse-bus"');
+    expect(horizontalHtml).not.toContain('配王氏');
+
+    const verticalTreePage = {
+      ...horizontalTreePage,
+      treePersons: [
+        {
+          id: 'p1',
+          name: '箕',
           generation: 1,
           fatherId: null,
           spousesText: '王氏',
         },
       ],
     };
-
-    const hiddenHtml = renderToStaticMarkup(
+    const verticalHiddenHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         book: modernBook,
-        layout: { ...modernBook.layoutConfig, showTreeSpouse: false },
+        layout: {
+          ...modernBook.layoutConfig,
+          lineageStyle: 'euler',
+          lineageTreeStyle: 'vertical',
+          showTreeSpouse: false,
+        },
         banxinSide: 'right',
-        page: baseTreePage,
+        page: verticalTreePage,
       }),
     );
-    expect(hiddenHtml).not.toContain('配王氏');
+    expect(verticalHiddenHtml).not.toContain('配王氏');
 
-    const shownHtml = renderToStaticMarkup(
+    const verticalShownHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         book: modernBook,
-        layout: { ...modernBook.layoutConfig, showTreeSpouse: true },
+        layout: {
+          ...modernBook.layoutConfig,
+          lineageStyle: 'euler',
+          lineageTreeStyle: 'vertical',
+          showTreeSpouse: true,
+        },
         banxinSide: 'right',
-        page: baseTreePage,
+        page: verticalTreePage,
       }),
     );
-    expect(shownHtml).toContain('配王氏');
+    expect(verticalShownHtml).toContain('配王氏');
 
     const classicalTableHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {

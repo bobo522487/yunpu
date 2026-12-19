@@ -209,7 +209,9 @@ export function drawLineageTreePage(
       totalRows,
       nodes,
       edges,
+      spouseEdges,
       topContinuationNodes,
+      topSpouseContinuationNodes,
     } = hLayout;
     const red = '#c81e1e';
     const colGap = Math.max(
@@ -287,18 +289,26 @@ export function drawLineageTreePage(
       const ny = Math.round(treeTop + rowIdx * rowStep + rowStep * 0.34);
       if (ny > box.y + box.h - 14) continue;
 
-      const label = p.name.slice(0, 3);
-      let fittedFont = baseNameFont;
-      ctx.font = `700 ${fittedFont}px ${font}`;
+      const isSpouse = Boolean(p.isSpouse);
+      const label = isSpouse ? p.name.slice(0, 4) : p.name.slice(0, 3);
+      const fontWeight = isSpouse ? 400 : 700;
+      let fittedFont = isSpouse
+        ? Math.max(minNameFont, Math.round(baseNameFont * 0.92))
+        : baseNameFont;
+      ctx.font = `${fontWeight} ${fittedFont}px ${font}`;
       let nameW = ctx.measureText(label).width;
       while (nameW > maxNameBoxW && fittedFont > minNameFont) {
         fittedFont -= 1;
-        ctx.font = `700 ${fittedFont}px ${font}`;
+        ctx.font = `${fontWeight} ${fittedFont}px ${font}`;
         nameW = ctx.measureText(label).width;
       }
 
+      const spouseBusOffset = Math.max(1.5, Math.round(pxPerMm * 0.45));
+      const minDotX = Math.round(
+        gx + spouseBusOffset + dotR + Math.max(2.5, Math.round(pxPerMm * 0.75)),
+      );
       const dotX = Math.max(
-        Math.round(gx + dotR + 2),
+        minDotX,
         Math.round(colCenterX - nameW / 2 - dotTextGap - dotR),
       );
       const rightX = Math.min(
@@ -321,9 +331,12 @@ export function drawLineageTreePage(
     ctx.lineWidth = 1.25;
 
     const contTopY = plaqueTopY + plaqueH + Math.round(pxPerMm * 1.2);
+    const spouseBusOffset = Math.max(1.5, Math.round(pxPerMm * 0.45));
     const segments = computeHorizontalDiaoxianConnectors({
       edges,
+      spouseEdges,
       topContinuationNodes,
+      topSpouseContinuationNodes,
       getAnchor: (id) => nodeAnchor.get(id),
       getSpineXForColumn: (colIdx, fallbackX) => {
         if (colIdx >= 0) {
@@ -338,14 +351,38 @@ export function drawLineageTreePage(
         const colLeft = box.x + approxCol * (colW + colGap);
         return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
       },
+      getSpouseBusXForColumn: (colIdx) => {
+        const colLeft = box.x + colIdx * (colW + colGap);
+        return Math.round(colLeft + spouseBusOffset);
+      },
       contTopY,
     });
+    const bloodlineSegs = segments.filter(
+      (s) => s.kind === 'parent_child' || s.kind === 'top_continuation',
+    );
+    const spouseSegs = segments.filter(
+      (s) => s.kind === 'spouse_bus' || s.kind === 'top_spouse_continuation',
+    );
     ctx.beginPath();
-    for (const seg of segments) {
+    for (const seg of bloodlineSegs) {
       ctx.moveTo(seg.x1, seg.y1);
       ctx.lineTo(seg.x2, seg.y2);
     }
     ctx.stroke();
+
+    if (spouseSegs.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#a87676';
+      ctx.lineWidth = 1.0;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (const seg of spouseSegs) {
+        ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (const node of nodes) {
       if (!node.person.continuationFromPageRef) continue;
@@ -380,30 +417,14 @@ export function drawLineageTreePage(
         ctx.fill();
       }
 
-      ctx.fillStyle = ink;
-      ctx.font = `700 ${pos.fittedFont}px ${font}`;
+      const isSpouseNode = Boolean(p.isSpouse);
+      ctx.fillStyle = isSpouseNode ? '#3f3833' : ink;
+      ctx.font = `${isSpouseNode ? 400 : 700} ${pos.fittedFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
-      const spouseCaption = buildDiaoxianSpouseCaptionForNode(
-        p.spousesText,
-        showSpouse,
-        6,
-      );
-      if (spouseCaption) {
-        const spouseFont = Math.max(
-          ptToPx(6.8, pxPerMm),
-          Math.round(pos.fittedFont * 0.62),
-        );
-        ctx.fillStyle = '#5c544d';
-        ctx.font = `400 ${spouseFont}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(spouseCaption, pos.colCenterX, subY);
-        subY += Math.round(spouseFont * 1.25);
-      }
       if (p.continuationPageRef) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;

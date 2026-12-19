@@ -27,6 +27,14 @@ export const DEFAULT_LIFE_FACTS_BUDGET = 80;
 
 export const TRAILING_PUNCT_RE = /[，。；：、,.!?;:]$/;
 
+export type BiographyProfileRole =
+  | 'member'
+  | 'spouse'
+  | 'maleMember'
+  | 'femaleMember'
+  | 'maleSpouse'
+  | 'femaleSpouse';
+
 export interface BiographyTextRun {
   text: string;
   bold: boolean;

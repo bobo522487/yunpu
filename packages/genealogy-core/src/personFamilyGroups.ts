@@ -171,8 +171,10 @@ export function resolvePersonRankLabel(
     const ao = orderByChildId.get(a.id) ?? Number.MAX_SAFE_INTEGER;
     const bo = orderByChildId.get(b.id) ?? Number.MAX_SAFE_INTEGER;
     if (ao !== bo) return ao - bo;
-    const ab = typeof a.birthYear === "number" ? a.birthYear : Number.MAX_SAFE_INTEGER;
-    const bb = typeof b.birthYear === "number" ? b.birthYear : Number.MAX_SAFE_INTEGER;
+    const ab =
+      typeof a.birthYear === "number" ? a.birthYear : Number.MAX_SAFE_INTEGER;
+    const bb =
+      typeof b.birthYear === "number" ? b.birthYear : Number.MAX_SAFE_INTEGER;
     if (ab !== bb) return ab - bb;
     return a.id.localeCompare(b.id);
   });

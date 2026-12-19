@@ -16,6 +16,7 @@ import type {
   BookFontFamily,
   BookLayoutConfigInput,
   BookLineageStyle,
+  BookLineageTreeVariant,
   BookPageNumberStyle,
   BookPaperSize,
   BookPublishingMeta,
@@ -52,6 +53,7 @@ export type {
   BookFishtailStyle,
   BookFontFamily,
   BookLineageStyle,
+  BookLineageTreeVariant,
   BookPageNumberStyle,
   BookPaperSize,
   BookPublishingMeta,
@@ -127,6 +129,8 @@ export type CompiledPage = SharedCompiledPage & {
     generation: number;
     fatherId: string | null;
     rank?: string;
+    /** 简要生平（横排样式三名下内嵌使用，ADR-0124） */
+    briefBio?: string;
     spousesText?: string;
     /** Structured spouse annotations driven by biography spouses.prefix (ADR-0123 v2) */
     spouses?: Array<{ prefix: string; name: string }>;

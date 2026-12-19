@@ -11,6 +11,7 @@ import type { PersonDto } from '../../lineage/api';
 import {
   BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
+  resolveGenerationsForTreeStyle,
 } from '../domain/bookLayoutPresets';
 import {
   BOOK_TEMPLATE_SAMPLES,
@@ -39,7 +40,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders 3 presets on left, flip-book template preview in center, and minimal 5-item settings on right', () => {
+  it('renders 3-column workbench: presets on left, 3-tab detail settings in middle, and live preview on right (ADR-0124)', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -49,45 +50,39 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     );
 
     // Left: 3 presets
+    expect(html).toContain('data-testid="book-layout-preset-column"');
+    expect(html).toContain('版式选择');
     expect(html).toContain('欧式');
     expect(html).toContain('苏式');
     expect(html).toContain('现代书籍');
 
-    // Center: flip-book template preview (euler pairs 2 samples per spread)
-    expect(html).toContain('data-testid="book-template-sample-panel"');
-    expect(html).toContain('data-testid="book-template-flip-spread"');
-    expect(html).toContain('/images/book-samples/euler-01.png');
-    expect(html).toContain('/images/book-samples/euler-02.png');
-    expect(html).toContain('第 1-2 页 / 共 6 页');
-    expect(html).toContain('版式静态参考样张');
-
-    // Right: minimal 5-item core settings (binding 3 items consolidated into「谱书设置」弹窗)
+    // Middle: 3-tab detail settings (谱眉 / 谱系 / 行传)
+    expect(html).toContain('data-testid="book-layout-settings-column"');
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
+    expect(html).toContain('data-testid="layout-detail-tab-header"');
+    expect(html).toContain('data-testid="layout-detail-tab-lineage"');
+    expect(html).toContain('data-testid="layout-detail-tab-biography"');
     expect(html).not.toContain('aria-label="装订方式"');
     expect(html).not.toContain('aria-label="开本方向"');
     expect(html).not.toContain('aria-label="装订尺寸"');
-    expect(html).toContain('谱眉样式');
-    expect(html).toContain('无边框');
-    expect(html).toContain('古典一');
-    expect(html).toContain('页码样式');
-    expect(html).toContain('显示堂号');
-    expect(html).toContain('谱系图世次数');
-    expect(html).toContain('横七世');
-    expect(html).toContain('横九世');
-    expect(html).toContain('横十世');
+
+    // Default active tab is「谱系」with direction + variant dropdown + 5-8 gen options
+    expect(html).toContain('谱系图样式');
+    expect(html).toContain('data-testid="lineage-tree-direction-group"');
+    expect(html).toContain('data-testid="lineage-tree-variant-select"');
+    expect(html).toContain('谱系图世数');
+    expect(html).toContain('五世');
+    expect(html).toContain('六世');
     expect(html).toContain('显示检索表');
     expect(html).toContain('显示照片');
 
-    // Removed/preset-managed controls must not appear
-    expect(html).not.toContain('正文字体');
-    expect(html).not.toContain('排版密度');
-    expect(html).not.toContain('传记断句符号');
-    expect(html).not.toContain('传记标点');
-    expect(html).not.toContain('出生日期格式');
-    expect(html).not.toContain('去世日期格式');
-    expect(html).not.toContain('生子断句符号');
-    expect(html).not.toContain('实时样页预览');
-    expect(html).not.toContain('印刷校样');
+    // Right: live preview rendered by CompiledPageRenderer
+    expect(html).toContain('data-testid="book-layout-live-preview"');
+    expect(html).toContain('data-testid="book-layout-live-sheet"');
+    expect(html).toContain('data-testid="preview-switch-tree"');
+    expect(html).toContain('data-testid="preview-switch-table"');
+    expect(html).toContain('实时效果预览');
+    expect(html).toContain('data-testid="book-layout-status-summary"');
   });
 
   it('maps template sample images for euler (6), su (1), and modern_double (3)', () => {
@@ -121,9 +116,19 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
     expect(modern.headerStyle).toBe('style_1');
     expect(modern.indexTableColumns).toBe(4);
     expect(modern.lineageTreeStyle).toBe('horizontal');
-    expect(modern.lineageTreeGenerations).toBe(9);
+    expect(modern.lineageTreeVariant).toBe('style_1');
+    expect(modern.lineageTreeGenerations).toBe(6);
     expect(modern.photoDisplayMode).toBe('standalone');
   });
+
+  it('enforces 5-8 generation bounds per diaoxian direction and variant (ADR-0124)', () => {
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_1', 8)).toBe(5);
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_2', 6)).toBe(6);
+    expect(resolveGenerationsForTreeStyle('horizontal', 'style_1', 8)).toBe(8);
+    expect(resolveGenerationsForTreeStyle('horizontal', 'style_3', 8)).toBe(5);
+    expect(resolveGenerationsForTreeStyle('horizontal', 'style_3', 6)).toBe(6);
+  });
+
 
   it('applies birthDateFormat, deathDateFormat, and punctuation rules in generatePersonBiography', () => {
     const p1 = {
@@ -236,7 +241,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(rightHtml).toContain('聚兴堂');
   });
 
-  it('renders 4-column stroke+pinyin index, horizontal 9-gen tree, and full-width biography with PN cross-refs', () => {
+  it('renders 4-column stroke+pinyin index, horizontal 6-gen tree, and full-width biography with PN cross-refs', () => {
     const indexHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         book: modernBook,
@@ -281,8 +286,10 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         },
       }),
     );
-    expect(treeHtml).toContain('1世');
-    expect(treeHtml).toContain('9世');
+    expect(treeHtml).toContain('一世');
+    expect(treeHtml).toContain('六世');
+    expect(treeHtml).toContain('data-diaoxian-direction="horizontal"');
+    expect(treeHtml).toContain('data-diaoxian-variant="style_1"');
     expect(treeHtml).not.toContain('图6');
 
     const bioHtml = renderToStaticMarkup(

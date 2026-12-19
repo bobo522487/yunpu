@@ -222,6 +222,7 @@ export interface OpenApiComponents {
     indexTableStyle?: "vertical" | "horizontal";
     indexTableColumns?: 3 | 4 | 6;
     lineageTreeStyle?: "vertical" | "horizontal";
+    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     showBiography?: boolean;

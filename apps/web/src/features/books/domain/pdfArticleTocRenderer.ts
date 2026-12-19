@@ -203,6 +203,7 @@ function drawArticleTable(
   bodyFont: number,
   fontStack: string,
   ink: string,
+  pxPerMm: number,
 ): number {
   if (rows.length === 0) return rect.y;
   const colCount = Math.max(
@@ -244,23 +245,41 @@ function drawArticleTable(
       ctx.lineWidth = 1;
       ctx.strokeRect(curX, curY, cellW, rowH);
 
-      ctx.fillStyle = ink;
-      ctx.font = `${cell.isHeader ? 700 : 400} ${cellFont}px ${fontStack}`;
-      ctx.textBaseline = 'alphabetic';
       const align = cell.align ?? (cell.isHeader ? 'center' : 'left');
-      ctx.textAlign = align;
-      const textX =
-        align === 'center'
-          ? curX + cellW / 2
-          : align === 'right'
-            ? curX + cellW - padX
-            : curX + padX;
-      let textY = curY + padY + cellFont;
-      for (const line of lines) {
-        if (textY <= curY + rowH - padY + 2) {
-          ctx.fillText(line, textX, textY);
+      if (cell.runs && cell.runs.length > 0) {
+        drawRichHorizontalTextBlock(ctx, {
+          runs: cell.runs,
+          x: curX + padX,
+          y: curY + padY,
+          w: Math.max(cellFont * 1.5, cellW - padX * 2),
+          maxY: curY + rowH - padY + 2,
+          defaultFontPx: cellFont,
+          defaultFontFamily: fontStack,
+          defaultColor: ink,
+          defaultBold: Boolean(cell.isHeader),
+          lineH,
+          firstLineIndentPx: 0,
+          align,
+          pxPerMm,
+        });
+      } else {
+        ctx.fillStyle = ink;
+        ctx.font = `${cell.isHeader ? 700 : 400} ${cellFont}px ${fontStack}`;
+        ctx.textBaseline = 'alphabetic';
+        ctx.textAlign = align;
+        const textX =
+          align === 'center'
+            ? curX + cellW / 2
+            : align === 'right'
+              ? curX + cellW - padX
+              : curX + padX;
+        let textY = curY + padY + cellFont;
+        for (const line of lines) {
+          if (textY <= curY + rowH - padY + 2) {
+            ctx.fillText(line, textX, textY);
+          }
+          textY += lineH;
         }
-        textY += lineH;
       }
       curX += cellW;
     }
@@ -282,10 +301,7 @@ async function drawArticleImageBlock(
   const maxDrawW = Math.round(rect.w * pct);
   const capFont = Math.max(9, Math.round(bodyFont * 0.8));
   const capH = block.caption ? Math.round(capFont * 1.7) : 0;
-  const maxDrawH = Math.max(
-    24,
-    Math.min(Math.round(availH - capH), Math.round(rect.w * 0.72)),
-  );
+  const maxDrawH = Math.max(24, Math.round(availH - capH));
 
   const img = await loadImage(block.src);
   let drawW = maxDrawW;
@@ -357,7 +373,9 @@ function buildCanvasRunFont(
 ): { fontCss: string; fontPx: number } {
   const fontPx = run.fontSizePx
     ? ptToPx(run.fontSizePx * 0.75, pxPerMm)
-    : defaultFontPx;
+    : run.isAnnotation
+      ? Math.max(8, Math.round(defaultFontPx * 0.8))
+      : defaultFontPx;
   const family = run.fontFamily || defaultFontFamily;
   const weight = defaultBold || run.bold ? '700' : '400';
   const style = run.italic ? 'italic ' : '';
@@ -402,7 +420,9 @@ function drawRichHorizontalTextBlock(
     fontCss: string;
     fontPx: number;
     color: string;
+    backgroundColor?: string;
     underline: boolean;
+    strike: boolean;
     width: number;
   }
 
@@ -426,8 +446,10 @@ function drawRichHorizontalTextBlock(
       defaultBold,
       pxPerMm,
     );
-    const color = run.color || defaultColor;
+    const color = run.color || (run.isAnnotation ? '#6b5c4d' : defaultColor);
+    const backgroundColor = run.backgroundColor;
     const underline = Boolean(run.underline);
+    const strike = Boolean(run.strike);
     ctx.font = fontCss;
     for (const ch of Array.from(run.text)) {
       if (ch === '\n') {
@@ -445,12 +467,23 @@ function drawRichHorizontalTextBlock(
         prev &&
         prev.fontCss === fontCss &&
         prev.color === color &&
-        prev.underline === underline
+        prev.backgroundColor === backgroundColor &&
+        prev.underline === underline &&
+        prev.strike === strike
       ) {
         prev.text += ch;
         prev.width += cw;
       } else {
-        curSegments.push({ text: ch, fontCss, fontPx, color, underline, width: cw });
+        curSegments.push({
+          text: ch,
+          fontCss,
+          fontPx,
+          color,
+          backgroundColor,
+          underline,
+          strike,
+          width: cw,
+        });
       }
       curW += cw;
     }
@@ -471,6 +504,17 @@ function drawRichHorizontalTextBlock(
           ? x + Math.max(0, w - line.totalW)
           : x + line.indentPx;
     for (const seg of line.segments) {
+      if (seg.backgroundColor) {
+        ctx.save();
+        ctx.fillStyle = seg.backgroundColor;
+        ctx.fillRect(
+          cx,
+          baselineY - seg.fontPx * 0.88,
+          seg.width,
+          seg.fontPx * 1.12,
+        );
+        ctx.restore();
+      }
       ctx.font = seg.fontCss;
       ctx.fillStyle = seg.color;
       ctx.fillText(seg.text, cx, baselineY);
@@ -482,6 +526,17 @@ function drawRichHorizontalTextBlock(
         ctx.beginPath();
         ctx.moveTo(cx, uy);
         ctx.lineTo(cx + seg.width, uy);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (seg.strike) {
+        ctx.save();
+        ctx.strokeStyle = seg.color;
+        ctx.lineWidth = Math.max(1, Math.round(seg.fontPx * 0.06));
+        const sy = baselineY - seg.fontPx * 0.32;
+        ctx.beginPath();
+        ctx.moveTo(cx, sy);
+        ctx.lineTo(cx + seg.width, sy);
         ctx.stroke();
         ctx.restore();
       }
@@ -545,6 +600,10 @@ export async function drawArticlePage(
       if (block.kind === 'pageBreak') {
         continue;
       }
+      if (block.kind === 'spacer') {
+        rightEdge -= m.bodyFont + bodyColGap;
+        continue;
+      }
       if (block.kind === 'hr') {
         const lineX = rightEdge - Math.round(m.bodyFont * 0.6);
         ctx.strokeStyle = '#9b948c';
@@ -557,7 +616,7 @@ export async function drawArticlePage(
       } else if (block.kind === 'image') {
         const bandW = Math.min(
           availW,
-          Math.max(m.bodyFont * 6, box.w * ((block.widthPct ?? 60) / 100) * 0.6),
+          Math.max(m.bodyFont * 5, box.w * ((block.widthPct ?? 70) / 100)),
         );
         await drawArticleImageBlock(
           ctx,
@@ -587,16 +646,22 @@ export async function drawArticlePage(
           m.bodyFont,
           m.font,
           ink,
+          pxPerMm,
         );
         rightEdge -= bandW + Math.round(m.bodyFont * 0.8);
       } else if (block.kind !== 'p') {
-        const hFont =
+        const defaultHFont =
           idx === 0 && suppressTitle
             ? m.titleFont
             : m.headingSizePx[block.kind];
+        const hFont = block.fontSizePx
+          ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
+          : defaultHFont;
         const hColGap = Math.round(hFont * 0.65);
         const hFamily = block.fontFamily || m.headingFont;
-        ctx.font = `700 ${hFont}px ${hFamily}`;
+        const firstRun = block.runs?.[0];
+        ctx.fillStyle = firstRun?.color || ink;
+        ctx.font = `700 ${hFont}px ${firstRun?.fontFamily || hFamily}`;
         const cols = drawVerticalTextBlock(
           ctx,
           block.text,
@@ -626,17 +691,36 @@ export async function drawArticlePage(
           rightEdge -= m.authorFont * 1.65;
         }
       } else {
-        ctx.font = `400 ${m.bodyFont}px ${m.font}`;
+        const pFont = block.fontSizePx
+          ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
+          : m.bodyFont;
+        const pColGap = Math.round(pFont * 0.78);
+        const pFamily = block.fontFamily || m.font;
+        const firstRun = block.runs?.[0];
+        const isBold = Boolean(firstRun?.bold);
+        const isItalic = Boolean(firstRun?.italic);
+        ctx.fillStyle = firstRun?.color || (block.isQuote ? muted : ink);
+        ctx.font = `${isItalic ? 'italic ' : ''}${isBold ? 700 : 400} ${pFont}px ${firstRun?.fontFamily || pFamily}`;
+        if (block.isQuote) {
+          const ruleX = rightEdge - Math.round(pFont * 0.2);
+          ctx.strokeStyle = '#b8b0a4';
+          ctx.lineWidth = Math.max(2, Math.round(pFont * 0.12));
+          ctx.beginPath();
+          ctx.moveTo(ruleX, box.y + 12);
+          ctx.lineTo(ruleX, box.y + box.h - 12);
+          ctx.stroke();
+          rightEdge -= Math.round(pFont * 0.55);
+        }
         const cols = drawVerticalTextBlock(
           ctx,
-          block.noIndent ? block.text : `\u3000\u3000${block.text}`,
-          { x: box.x, y: box.y + 8, w: availW, h: box.h - 16 },
-          m.bodyFont,
-          bodyColGap,
+          block.noIndent || block.isQuote ? block.text : `\u3000\u3000${block.text}`,
+          { x: box.x, y: box.y + 8, w: Math.max(pFont, rightEdge - box.x), h: box.h - 16 },
+          pFont,
+          pColGap,
           1.18,
           true,
         );
-        rightEdge -= cols * (m.bodyFont + bodyColGap);
+        rightEdge -= cols * (pFont + pColGap);
       }
     }
     return;
@@ -669,6 +753,11 @@ export async function drawArticlePage(
       continue;
     }
 
+    if (block.kind === 'spacer') {
+      y += m.bodyLineH;
+      continue;
+    }
+
     if (block.kind === 'hr') {
       const midY = y + Math.round(m.bodyLineH * 0.45);
       ctx.strokeStyle = '#b8b0a4';
@@ -690,6 +779,7 @@ export async function drawArticlePage(
         m.bodyFont,
         m.font,
         ink,
+        pxPerMm,
       );
       y += m.bodyParaGap;
       continue;

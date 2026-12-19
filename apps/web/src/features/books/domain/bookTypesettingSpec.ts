@@ -168,14 +168,14 @@ export function ptToPx(pt: number, pxPerMm: number): number {
  */
 export const PDF_TYPOGRAPHY_PT = {
   article: {
-    pageTitle: 18,
-    h1: 16,
-    h2: 14,
-    h3: 13,
-    bodyCompact: 10.5,
-    bodyStandard: 12,
-    bodyLoose: 13.5,
-    author: 11,
+    pageTitle: 22,
+    h1: 21.75,
+    h2: 15.75,
+    h3: 15,
+    bodyCompact: 12,
+    bodyStandard: 14.25,
+    bodyLoose: 16,
+    author: 12,
   },
   toc: {
     title: 18,
@@ -267,18 +267,22 @@ export function computePageContentBox(
   const marginBottom = Math.round(edges.bottomMm * pxPerMm);
 
   if (opts.headerStyle === 'style_3') {
-    const topY = marginTop;
-    const botY = h - marginBottom;
-    const headerFontPx = ptToPx(9, pxPerMm);
-    const metaFontPx = ptToPx(8.5, pxPerMm);
+    const frameInset =
+      layout.borderStyle !== 'none' ? Math.round(pxPerMm * 4.5) : 0;
+    const headerFontPx = ptToPx(9.5, pxPerMm);
+    const metaFontPx = ptToPx(8.8, pxPerMm);
+    const leftX = marginLeft + frameInset;
+    const rightX = w - marginRight - frameInset;
+    const topY = marginTop + frameInset + Math.round(headerFontPx * 0.85);
+    const botY = h - marginBottom - frameInset - Math.round(metaFontPx * 0.2);
     const ruleY = topY + Math.round(headerFontPx * 0.65);
     const footerRuleY = botY - Math.round(metaFontPx * 1.15);
-    const contentTop = ruleY + Math.round(pxPerMm * 5);
+    const contentTop = ruleY + Math.round(pxPerMm * 4.5);
     return {
-      x: marginLeft,
+      x: leftX,
       y: contentTop,
-      w: Math.max(40, w - marginLeft - marginRight),
-      h: Math.max(40, footerRuleY - Math.round(pxPerMm * 4) - contentTop),
+      w: Math.max(40, rightX - leftX),
+      h: Math.max(40, footerRuleY - Math.round(pxPerMm * 3.5) - contentTop),
     };
   }
   const frameX = marginLeft;

@@ -570,6 +570,33 @@ export const StablePaginationPlus = PaginationPlus.extend({
 
     const storage = this.storage as unknown as Record<string, unknown>;
     const options = this.options as unknown as Record<string, unknown>;
+    // Seed storage from configured extension options (PaginationPlus.addStorage
+    // pre-populates defaultOptions such as pageHeight=800 / pageGap=50, which
+    // would otherwise shadow sheetSpec options until explicitly copied).
+    const optionKeys = [
+      'enabled',
+      'pageHeight',
+      'pageWidth',
+      'marginTop',
+      'marginBottom',
+      'marginLeft',
+      'marginRight',
+      'pageGap',
+      'pageGapBorderSize',
+      'pageGapBorderColor',
+      'pageBreakBackground',
+      'contentMarginTop',
+      'contentMarginBottom',
+      'headerLeft',
+      'headerRight',
+      'footerLeft',
+      'footerRight',
+    ] as const;
+    for (const key of optionKeys) {
+      if (options[key] !== undefined) {
+        storage[key] = options[key];
+      }
+    }
     const guard = new PaginationOscillationGuard();
 
     const stablePlugin = new Plugin<StablePaginationState>({

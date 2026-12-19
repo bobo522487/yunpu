@@ -303,6 +303,19 @@
   display: block;
 }
 
+/* Also clamp legacy FigureImage nodes inside paginated sheets (ADR-0133 Rev 2) */
+.puwen-paginated-stage .rm-with-pagination .puwen-figure {
+  max-height: calc(var(--rm-max-content-child-height, 640px) - 24px) !important;
+  overflow: hidden !important;
+}
+
+.puwen-paginated-stage .rm-with-pagination .puwen-figure img {
+  max-width: 100% !important;
+  max-height: calc(var(--rm-max-content-child-height, 640px) - 48px) !important;
+  height: auto !important;
+  object-fit: contain !important;
+}
+
 /* Vertical ancient writing mode (ADR-0067 rev3):
    First-principles CSS Multi-column along the vertical-rl inline axis.
    In vertical-rl, inline = vertical (top->bottom) and block = horizontal (right->left).

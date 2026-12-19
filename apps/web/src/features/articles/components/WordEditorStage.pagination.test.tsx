@@ -19,9 +19,11 @@ import '@/styles/index.css';
 function EditorStageHarness({
   content,
   sheetSpec,
+  zoom = 1,
 }: {
   content: Record<string, unknown>;
   sheetSpec?: ArticleSheetSpec;
+  zoom?: number;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -55,7 +57,7 @@ function EditorStageHarness({
         editor={editor}
         scrollContainerRef={scrollRef}
         stageRef={stageRef}
-        zoom={1}
+        zoom={zoom}
         writingMode="horizontal"
         paginatedPageCount={pageCount}
         isPreview={false}
@@ -185,6 +187,82 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
     expect(Math.round(banxinPage.getBoundingClientRect().height)).toBe(
       hardcoverSpec.pageHeight,
     );
+
+    unmount();
+  });
+
+  it('converges cleanly with zero pagination oscillation when rendering a portrait image at 125% zoom', async () => {
+    const portraitSvg =
+      'data:image/svg+xml,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#d6d3d1"/></svg>',
+      );
+
+    const paragraphs = Array.from({ length: 14 }, (_, i) => ({
+      type: 'paragraph',
+      content: [
+        {
+          type: 'text',
+          text: `第 ${i + 1} 段：宗谱世系源远流长，图文并茂以记先祖遗风。`,
+        },
+      ],
+    }));
+
+    const { container, unmount } = await render(
+      <EditorStageHarness
+        zoom={1.25}
+        content={{
+          type: 'doc',
+          content: [
+            ...paragraphs,
+            {
+              type: 'imagePlus',
+              attrs: {
+                src: portraitSvg,
+                alt: '测试竖图',
+                caption: '',
+                width: '60%',
+                alignment: 'center',
+              },
+            },
+            { type: 'paragraph', content: [{ type: 'text', text: '图后正文段落。' }] },
+          ],
+        }}
+      />,
+    );
+    await waitForPagination();
+
+    const prose = container.querySelector('.article-word-prose') as HTMLElement;
+    const stableBreakCount = container.querySelectorAll('.rm-page-break').length;
+    expect(stableBreakCount).toBeGreaterThanOrEqual(2);
+
+    // Watch for any pagination DOM rebuilds over 350ms after settling
+    let paginationMutations = 0;
+    const observer = new MutationObserver((records) => {
+      for (const rec of records) {
+        for (const node of [...Array.from(rec.addedNodes), ...Array.from(rec.removedNodes)]) {
+          if (
+            node instanceof HTMLElement &&
+            (node.hasAttribute('data-rm-pagination') ||
+              node.classList.contains('rm-page-break'))
+          ) {
+            paginationMutations += 1;
+          }
+        }
+      }
+    });
+    observer.observe(prose, { childList: true, subtree: true });
+
+    // Simulate clicking inside the editor (selection-only transaction)
+    prose.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    prose.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    prose.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await new Promise((r) => setTimeout(r, 350));
+    observer.disconnect();
+
+    expect(paginationMutations).toBe(0);
+    expect(container.querySelectorAll('.rm-page-break').length).toBe(stableBreakCount);
 
     unmount();
   });

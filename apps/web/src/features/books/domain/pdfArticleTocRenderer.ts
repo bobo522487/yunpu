@@ -364,6 +364,22 @@ async function drawArticleImageBlock(
   return endY;
 }
 
+function resolveEffectiveBlockFontPx(
+  block: { fontSizePx?: number; runs?: ArticleTextRun[] },
+  defaultFontPx: number,
+  pxPerMm: number,
+): number {
+  let cssPx = block.fontSizePx;
+  if (block.runs) {
+    for (const run of block.runs) {
+      if (run.fontSizePx && (!cssPx || run.fontSizePx > cssPx)) {
+        cssPx = run.fontSizePx;
+      }
+    }
+  }
+  return cssPx ? ptToPx(cssPx * 0.75, pxPerMm) : defaultFontPx;
+}
+
 function buildCanvasRunFont(
   run: ArticleTextRun,
   defaultFontPx: number,
@@ -492,10 +508,16 @@ function drawRichHorizontalTextBlock(
     commitLine();
   }
 
-  let baselineY = params.y + defaultFontPx;
+  let curY = params.y;
+  const lineRatio = lineH / Math.max(1, defaultFontPx);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   for (const line of wrappedLines) {
+    const lineMaxFontPx = line.segments.reduce(
+      (maxPx, seg) => Math.max(maxPx, seg.fontPx),
+      defaultFontPx,
+    );
+    const baselineY = curY + lineMaxFontPx;
     if (baselineY > maxY) break;
     let cx =
       align === 'center'
@@ -542,10 +564,10 @@ function drawRichHorizontalTextBlock(
       }
       cx += seg.width;
     }
-    baselineY += lineH;
+    curY += Math.max(lineH, Math.round(lineMaxFontPx * lineRatio));
   }
 
-  return baselineY - defaultFontPx;
+  return curY;
 }
 
 export async function drawArticlePage(
@@ -654,9 +676,7 @@ export async function drawArticlePage(
           idx === 0 && suppressTitle
             ? m.titleFont
             : m.headingSizePx[block.kind];
-        const hFont = block.fontSizePx
-          ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
-          : defaultHFont;
+        const hFont = resolveEffectiveBlockFontPx(block, defaultHFont, pxPerMm);
         const hColGap = Math.round(hFont * 0.65);
         const hFamily = block.fontFamily || m.headingFont;
         const firstRun = block.runs?.[0];
@@ -691,9 +711,7 @@ export async function drawArticlePage(
           rightEdge -= m.authorFont * 1.65;
         }
       } else {
-        const pFont = block.fontSizePx
-          ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
-          : m.bodyFont;
+        const pFont = resolveEffectiveBlockFontPx(block, m.bodyFont, pxPerMm);
         const pColGap = Math.round(pFont * 0.78);
         const pFamily = block.fontFamily || m.font;
         const firstRun = block.runs?.[0];
@@ -804,9 +822,7 @@ export async function drawArticlePage(
       const defaultHFont = isLeadingCenteredHeading
         ? m.titleFont
         : m.headingSizePx[block.kind];
-      const hFont = block.fontSizePx
-        ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
-        : defaultHFont;
+      const hFont = resolveEffectiveBlockFontPx(block, defaultHFont, pxPerMm);
       const hFamily = block.fontFamily || m.headingFont;
       if (idx > 0) y += Math.round(hFont * 0.5);
       const hAlign = isLeadingCenteredHeading ? 'center' : (block.align ?? 'left');
@@ -845,9 +861,7 @@ export async function drawArticlePage(
       }
     } else {
       const pAlign = block.align ?? 'left';
-      const defaultPFont = block.fontSizePx
-        ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
-        : m.bodyFont;
+      const defaultPFont = resolveEffectiveBlockFontPx(block, m.bodyFont, pxPerMm);
       const pFamily = block.fontFamily || m.font;
       const pLineH = block.lineHeight
         ? Math.round(defaultPFont * block.lineHeight)

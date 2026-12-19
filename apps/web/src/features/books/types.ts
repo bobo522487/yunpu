@@ -128,6 +128,8 @@ export type CompiledPage = SharedCompiledPage & {
     fatherId: string | null;
     rank?: string;
     spousesText?: string;
+    /** Structured spouse annotations driven by biography spouses.prefix (ADR-0123 v2) */
+    spouses?: Array<{ prefix: string; name: string }>;
     /** True when rendered as an attached spouse row in horizontal diaoxian (ADR-0123) */
     isSpouse?: boolean;
     /** Main-line partner personId for an attached spouse row (ADR-0123) */

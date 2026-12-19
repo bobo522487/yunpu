@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDiaoxianSpouseItems,
   formatBookSpouseName,
   formatBookSpousesText,
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
+  parseLegacySpousesTextToItems,
   resolveSpouseFallbackPrefix,
 } from './bookSpouseFormat';
 
@@ -67,5 +69,55 @@ describe('bookSpouseFormat (ADR-0118)', () => {
     expect(formatDiaoxianSpouseCaption(undefined)).toBeUndefined();
     expect(formatDiaoxianSpouseCaption('王氏')).toBe('配王氏');
     expect(formatDiaoxianSpouseCaption('王氏、李秀英', 6)).toBe('配王氏、李…');
+  });
+
+  it('builds structured diaoxian spouse items from biography prefix (ADR-0123 v2)', () => {
+    expect(
+      buildDiaoxianSpouseItems(
+        [
+          { surname: '李', displayName: '李氏' },
+          { surname: '王', displayName: '王氏' },
+        ],
+        { configuredPrefix: '配', subjectSex: 'male' },
+      ),
+    ).toEqual([
+      { prefix: '配', name: '李氏' },
+      { prefix: '继配', name: '王氏' },
+    ]);
+
+    expect(
+      buildDiaoxianSpouseItems(
+        [
+          { surname: '张', displayName: '建国' },
+          { surname: '赵', displayName: '明' },
+        ],
+        { configuredPrefix: '适', subjectSex: 'female' },
+      ),
+    ).toEqual([
+      { prefix: '适', name: '张建国' },
+      { prefix: '再适', name: '赵明' },
+    ]);
+
+    expect(
+      buildDiaoxianSpouseItems(
+        [
+          { id: 'sp1', surname: '李', displayName: '秀兰' },
+          { id: 'sp2', surname: '王', displayName: '桂芬' },
+        ],
+        {
+          configuredPrefix: '配偶：',
+          subjectSex: 'male',
+          getRoleLabel: (id) => (id === 'sp2' ? '侧室' : undefined),
+        },
+      ),
+    ).toEqual([
+      { prefix: '配偶：', name: '李秀兰' },
+      { prefix: '侧室', name: '王桂芬' },
+    ]);
+
+    expect(parseLegacySpousesTextToItems('李氏、王氏')).toEqual([
+      { prefix: '配', name: '李氏' },
+      { prefix: '继配', name: '王氏' },
+    ]);
   });
 });

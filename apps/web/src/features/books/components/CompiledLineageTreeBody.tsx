@@ -1,7 +1,7 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
 import React from 'react';
 import {
-  buildDiaoxianSpouseCaptionForNode,
+  resolveDiaoxianSpouseItems,
   type PageBodyRenderScene,
 } from '../domain/bookPageScene';
 import { formatCompactPageNo } from '../domain/bookTypesettingEngine';
@@ -36,7 +36,7 @@ export const CompiledLineageTreeBody: React.FC<{
 
       // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
       const COL_UNIT = 52;
-      const ROW_PX = 38;
+      const ROW_PX = body.showSpouse ? 50 : 38;
       const DOT_R = 2.6;
       const DOT_CY_IN_ROW = 9;
       const NAME_BOX_LEFT_IN_COL = 10;
@@ -356,6 +356,36 @@ export const CompiledLineageTreeBody: React.FC<{
                         >
                           {p.name}
                         </div>
+                        {!p.isSpouse && (() => {
+                          const spouseItems = resolveDiaoxianSpouseItems(
+                            p,
+                            body.showSpouse,
+                          );
+                          if (spouseItems.length === 0) return null;
+                          return (
+                            <div
+                              className="text-[10px] leading-[12.5px] mt-[1px] break-words"
+                              style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
+                              data-testid="diaoxian-spouse-caption"
+                            >
+                              {spouseItems.map((sp, spIdx) => (
+                                <span
+                                  key={`${sp.prefix}-${sp.name}-${spIdx}`}
+                                  className={spIdx > 0 ? 'ml-1 inline-block' : 'inline-block'}
+                                >
+                                  {sp.prefix && (
+                                    <span className="font-normal text-[#6b635b]">
+                                      {sp.prefix}
+                                    </span>
+                                  )}
+                                  <span className="font-bold text-[#3a332d]">
+                                    {sp.name}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                         {p.continuationPageRef && (
                           <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (
@@ -455,16 +485,33 @@ export const CompiledLineageTreeBody: React.FC<{
                       >
                         <div>{n.person.name}</div>
                         {(() => {
-                          const spouseCaption = buildDiaoxianSpouseCaptionForNode(
-                            n.person.spousesText,
+                          const spouseItems = resolveDiaoxianSpouseItems(
+                            n.person,
                             body.showSpouse,
-                            6,
                           );
-                          return spouseCaption ? (
-                            <div className="text-[10px] font-normal text-[#5c544d] leading-tight mt-0.5">
-                              {spouseCaption}
+                          if (spouseItems.length === 0) return null;
+                          return (
+                            <div
+                              className="text-[10px] leading-tight mt-0.5"
+                              data-testid="diaoxian-spouse-caption"
+                            >
+                              {spouseItems.map((sp, spIdx) => (
+                                <span
+                                  key={`${sp.prefix}-${sp.name}-${spIdx}`}
+                                  className={spIdx > 0 ? 'ml-1 inline-block' : 'inline-block'}
+                                >
+                                  {sp.prefix && (
+                                    <span className="font-normal text-[#6b635b]">
+                                      {sp.prefix}
+                                    </span>
+                                  )}
+                                  <span className="font-bold text-[#3a332d]">
+                                    {sp.name}
+                                  </span>
+                                </span>
+                              ))}
                             </div>
-                          ) : null;
+                          );
                         })()}
                       </div>
                     ))}

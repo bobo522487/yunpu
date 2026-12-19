@@ -1,5 +1,5 @@
-import { groupChildrenBySpouse } from '@yunpu/genealogy-core';
 import type { TreeItem } from '../../../components/common/Tree/types';
+import { selectBiographyProfile } from '../../lineage/domain/biographyTemplate';
 import type { PersonDto } from '../../lineage/api';
 import {
   getPrimaryParentId,
@@ -28,7 +28,7 @@ import { collectBiographyHighlightNames } from './bookBiographyHighlight';
 import { resolveChartPersons, sliceLineagePersons } from './bookCompilerHelpers';
 import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
-  formatBookSpouseName,
+  buildDiaoxianSpouseItems,
   formatBookSpousesText,
   resolveSpouseFallbackPrefix,
 } from './bookSpouseFormat';
@@ -210,76 +210,30 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     resolvedLayout.lineageTreeStyle === 'horizontal';
   const rawTreePersons: NonNullable<CompiledPage['treePersons']> = [];
   if (leaf.diaoxianConfig.enabled) {
-    if (isHorizontalDiaoxian && resolvedLayout.showTreeSpouse) {
-      // ADR-0123: 横排吊线图开启显示配偶时，对齐横向谱系视图：
-      // 配偶作为同世次独立节点入图，子女按 groupChildrenBySpouse 归属对应配偶出线
-      const slicedIdSet = new Set(sliced.map((p) => p.id));
-      const childrenDtoByParent = new Map<string, PersonDto[]>();
-      for (const p of sliced) {
-        const pid = resolveParentId(p);
-        if (pid && !isAttachedSpouse(p)) {
-          const arr = childrenDtoByParent.get(pid) ?? [];
-          arr.push(p);
-          childrenDtoByParent.set(pid, arr);
-        }
-      }
-      const childAnchorById = new Map<string, string>();
-      const spousesByPartner = new Map<string, PersonDto[]>();
-      const claimedSpouseIds = new Set<string>();
-      for (const p of sliced) {
-        const attachedSpouses = readModel
-          .getSpouses(p.id)
-          .filter((sp) => !slicedIdSet.has(sp.id) && !claimedSpouseIds.has(sp.id));
-        if (attachedSpouses.length === 0) continue;
-        attachedSpouses.forEach((sp) => claimedSpouseIds.add(sp.id));
-        spousesByPartner.set(p.id, attachedSpouses);
-        const { childrenBySpouse } = groupChildrenBySpouse(
-          p.id,
-          childrenDtoByParent.get(p.id) ?? [],
-          attachedSpouses,
-          chartGraphIndex.topology,
-        );
-        for (const sp of attachedSpouses) {
-          for (const child of childrenBySpouse.get(sp.id) ?? []) {
-            childAnchorById.set(child.id, sp.id);
-          }
-        }
-      }
-      for (const p of sliced) {
-        const gen = getPersonGeneration(p.id, chartGraphIndex);
-        rawTreePersons.push({
-          id: p.id,
-          name: getPersonGivenName(p),
-          sex: p.sex,
-          generation: gen,
-          fatherId: childAnchorById.get(p.id) ?? resolveParentId(p),
-          rank: readModel.getRankLabel(p.id) || undefined,
-          spousesText: formatBookSpousesText(readModel.getSpouses(p.id)),
-        });
-        for (const sp of spousesByPartner.get(p.id) ?? []) {
-          rawTreePersons.push({
-            id: sp.id,
-            name: formatBookSpouseName(sp),
-            sex: sp.sex,
-            generation: gen,
-            fatherId: null,
-            isSpouse: true,
-            spouseOfId: p.id,
-          });
-        }
-      }
-    } else {
-      for (const p of sliced) {
-        rawTreePersons.push({
-          id: p.id,
-          name: getPersonGivenName(p),
-          sex: p.sex,
-          generation: getPersonGeneration(p.id, chartGraphIndex),
-          fatherId: resolveParentId(p),
-          rank: readModel.getRankLabel(p.id) || undefined,
-          spousesText: formatBookSpousesText(readModel.getSpouses(p.id)),
-        });
-      }
+    // ADR-0123 v2: 吊线图不增加配偶连线与独立节点，在主脉族人名下以结构化文字展示配偶（称谓词取自行传设置「配偶信息」前拼接词）
+    for (const p of sliced) {
+      const spouses = readModel.getSpouses(p.id);
+      const profile = selectBiographyProfile(
+        resolvedLayout.biographyTemplate,
+        false,
+        p.sex,
+      );
+      const spouseItemCfg = profile.find((i) => i.key === 'spouses');
+      const spouseEntries = buildDiaoxianSpouseItems(spouses, {
+        configuredPrefix: spouseItemCfg?.prefix,
+        subjectSex: p.sex,
+        getRoleLabel: (spId) => readModel.getRankLabel(spId),
+      });
+      rawTreePersons.push({
+        id: p.id,
+        name: getPersonGivenName(p),
+        sex: p.sex,
+        generation: getPersonGeneration(p.id, chartGraphIndex),
+        fatherId: resolveParentId(p),
+        rank: readModel.getRankLabel(p.id) || undefined,
+        spousesText: formatBookSpousesText(spouses),
+        spouses: spouseEntries.length > 0 ? spouseEntries : undefined,
+      });
     }
   }
   const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;

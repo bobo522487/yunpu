@@ -1,4 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import {
+  convertBookRecordScript,
+  convertCompiledPageScript,
+  useBookScriptConverter,
+} from '../domain/bookScriptConverter';
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import { isFrontMatterPageType } from '../domain/bookFrontMatter';
 import { buildPageRenderScene } from '../domain/bookPageScene';
@@ -30,6 +35,24 @@ export interface CompiledPageRendererProps {
   onJumpToPage?: (pageNo: number) => void;
 }
 
+function resolveOuterBorderClass(
+  borderStyle: BookLayoutConfig['borderStyle'],
+  variant: 'banxin' | 'modern_header',
+): string {
+  if (borderStyle === 'none') return '';
+  if (borderStyle === 'single') {
+    return variant === 'banxin'
+      ? 'border border-[#111827] dark:border-foreground/70'
+      : 'border border-[#2b2118] dark:border-foreground/60';
+  }
+  if (borderStyle === 'ornate') {
+    return 'border-[3px] border-double border-[#7c2d23] outline outline-1 outline-offset-[-6px] outline-[#b97a6b]';
+  }
+  return variant === 'banxin'
+    ? 'border-[4px] border-double border-[#111827] dark:border-foreground/70'
+    : 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60';
+}
+
 function calcVerticalFontSize(text: string, basePx: number, maxPx: number, maxSpanPx: number): number {
   const len = Array.from(text.trim()).length;
   if (len <= 0) return basePx;
@@ -49,12 +72,31 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   qrImageDataUrl,
   onJumpToPage,
 }) => {
-  if (isFrontMatterPageType(page.type)) {
+  const convertScript = useBookScriptConverter(layout.scriptConversion);
+  const effectiveBook = useMemo(
+    () => convertBookRecordScript(book, convertScript),
+    [book, convertScript],
+  );
+  const effectivePage = useMemo(
+    () => convertCompiledPageScript(page, convertScript),
+    [page, convertScript],
+  );
+  const effectiveAllPages = useMemo(
+    () =>
+      allPages
+        ? allPages.map((p) => convertCompiledPageScript(p, convertScript))
+        : undefined,
+    [allPages, convertScript],
+  );
+  const effectiveResolvedHall =
+    resolvedHall !== undefined ? convertScript(resolvedHall) : undefined;
+
+  if (isFrontMatterPageType(effectivePage.type)) {
     return (
       <FrontMatterPage
-        page={page}
-        book={book}
-        resolvedHall={resolvedHall}
+        page={effectivePage}
+        book={effectiveBook}
+        resolvedHall={effectiveResolvedHall}
         highlightedField={highlightedField}
         qrImageDataUrl={qrImageDataUrl}
       />
@@ -62,11 +104,11 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   }
 
   const scene = buildPageRenderScene({
-    page,
-    book,
+    page: effectivePage,
+    book: effectiveBook,
     layout,
-    allPages,
-    resolvedHall,
+    allPages: effectiveAllPages,
+    resolvedHall: effectiveResolvedHall,
     banxinSide,
   });
   const { chrome, pageNumberStyle } = scene;
@@ -138,13 +180,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           data-banxin-side={effectiveBanxinSide}
           className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
             railOnLeft ? 'flex-row' : 'flex-row-reverse'
-          } ${
-            layout.borderStyle === 'double'
-              ? 'border-[4px] border-double border-[#111827] dark:border-foreground/70'
-              : layout.borderStyle === 'single'
-                ? 'border border-[#111827] dark:border-foreground/70'
-                : ''
-          }`}
+          } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
         >
           <aside
             aria-label="古典一版心"
@@ -252,13 +288,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         data-banxin-side={effectiveBanxinSide}
         className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
           railOnLeft ? 'flex-row' : 'flex-row-reverse'
-        } ${
-          layout.borderStyle === 'double'
-            ? 'border-[4px] border-double border-[#111827] dark:border-foreground/70'
-            : layout.borderStyle === 'single'
-              ? 'border border-[#111827] dark:border-foreground/70'
-              : ''
-        }`}
+        } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
       >
         <aside
           aria-label="古籍版心"
@@ -363,13 +393,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
   return (
     <div
-      className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-white text-[#1c1917] ${
-        layout.borderStyle === 'double'
-          ? 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60'
-          : layout.borderStyle === 'single'
-            ? 'border border-[#2b2118] dark:border-foreground/60'
-            : ''
-      }`}
+      className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-white text-[#1c1917] ${resolveOuterBorderClass(layout.borderStyle, 'modern_header')}`}
     >
       <div
         className="flex items-center justify-between text-[11px] text-[#6b5c4d] dark:text-muted-foreground border-b border-current/30 pb-2 mb-3"

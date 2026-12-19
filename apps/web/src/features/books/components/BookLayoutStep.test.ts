@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import type { BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
+import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
 import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
@@ -40,7 +41,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders 3-column workbench: presets on left, 3-tab detail settings in middle, and live preview on right (ADR-0124)', () => {
+  it('renders 3-column workbench: presets on left, 5-tab detail settings in middle, and light dual-page book spread on right (ADR-0124 / ADR-0125)', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -56,12 +57,14 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('苏式');
     expect(html).toContain('现代书籍');
 
-    // Middle: 3-tab detail settings (谱眉 / 谱系 / 行传)
-    expect(html).toContain('data-testid="book-layout-settings-column"');
+    // Middle: 5-tab detail settings (通用 / 谱眉 / 谱系 / 行传 / 检索表)
+    expect(html).toContain('data-testid="book-layout-detail-column"');
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
+    expect(html).toContain('data-testid="layout-detail-tab-general"');
     expect(html).toContain('data-testid="layout-detail-tab-header"');
     expect(html).toContain('data-testid="layout-detail-tab-lineage"');
     expect(html).toContain('data-testid="layout-detail-tab-biography"');
+    expect(html).toContain('data-testid="layout-detail-tab-index"');
     expect(html).not.toContain('aria-label="装订方式"');
     expect(html).not.toContain('aria-label="开本方向"');
     expect(html).not.toContain('aria-label="装订尺寸"');
@@ -73,16 +76,52 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('谱系图世数');
     expect(html).toContain('五世');
     expect(html).toContain('六世');
-    expect(html).toContain('显示检索表');
     expect(html).toContain('显示照片');
 
-    // Right: live preview rendered by CompiledPageRenderer
-    expect(html).toContain('data-testid="book-layout-live-preview"');
-    expect(html).toContain('data-testid="book-layout-live-sheet"');
-    expect(html).toContain('data-testid="preview-switch-tree"');
-    expect(html).toContain('data-testid="preview-switch-table"');
-    expect(html).toContain('实时效果预览');
-    expect(html).toContain('data-testid="book-layout-status-summary"');
+    // Right: light dual-page book spread with flip controls
+    expect(html).toContain('data-testid="book-layout-preview-column"');
+    expect(html).toContain('data-testid="book-layout-dual-spread"');
+    expect(html).toContain('data-testid="preview-spread-tab-toc_index"');
+    expect(html).toContain('data-testid="preview-spread-tab-lineage_tree"');
+    expect(html).toContain('data-testid="preview-spread-tab-lineage_table"');
+    expect(html).toContain('data-testid="preview-spread-prev-left"');
+    expect(html).toContain('data-testid="preview-spread-next-right"');
+    expect(html).toContain('当前版式实时效果');
+  });
+
+  it('renders 通用 and 检索表 detail tabs with script conversion, 9-style generation border picker, and 3/4/5 index columns (ADR-0125)', () => {
+    const generalHtml = renderToStaticMarkup(
+      React.createElement(BookLayoutSettingsPanel, {
+        book: makeBook(),
+        activeTab: 'general',
+        onTabChange: vi.fn(),
+        onLayoutPatch: vi.fn(),
+      }),
+    );
+    expect(generalHtml).toContain('data-testid="layout-panel-general"');
+    expect(generalHtml).toContain('简繁转换');
+    expect(generalHtml).toContain('不转换');
+    expect(generalHtml).toContain('全部简体');
+    expect(generalHtml).toContain('全部繁体');
+    expect(generalHtml).toContain('data-testid="generation-title-border-picker"');
+    expect(generalHtml).toContain('data-testid="page-border-style-group"');
+    expect(generalHtml).toContain('目录样式');
+    expect(generalHtml).toContain('页码样式');
+
+    const indexHtml = renderToStaticMarkup(
+      React.createElement(BookLayoutSettingsPanel, {
+        book: makeBook(),
+        activeTab: 'index',
+        onTabChange: vi.fn(),
+        onLayoutPatch: vi.fn(),
+      }),
+    );
+    expect(indexHtml).toContain('data-testid="layout-panel-index"');
+    expect(indexHtml).toContain('显示检索表');
+    expect(indexHtml).toContain('检索表样式');
+    expect(indexHtml).toContain('三列');
+    expect(indexHtml).toContain('四列');
+    expect(indexHtml).toContain('五列');
   });
 
   it('maps template sample images for euler (6), su (1), and modern_double (3)', () => {
@@ -567,5 +606,67 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(fallbackSplitHtml).toContain('子三');
     expect(fallbackSplitHtml).toContain('女一');
     expect(fallbackSplitHtml).not.toContain('子四');
+  });
+
+  it('renders custom generationTitleBorderStyle and 5-column index table in CompiledPageRenderer (ADR-0125)', () => {
+    const bioPlaqueHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: {
+          ...modernBook.layoutConfig,
+          generationTitleBorderStyle: 'style_8',
+          borderStyle: 'ornate',
+        },
+        banxinSide: 'left',
+        page: {
+          pageNo: 6,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '谱系',
+          hallName: '聚兴堂',
+          title: '陈氏家谱源流',
+          lineageStyle: 'modern_double',
+          lineageEntries: [
+            {
+              id: 'p1',
+              name: '箕',
+              generation: 1,
+              spousesText: '金氏',
+              summaryText: '始迁祖。',
+              childrenNames: [],
+            },
+          ],
+        },
+      }),
+    );
+    expect(bioPlaqueHtml).toContain('data-gen-plaque-style="style_8"');
+
+    const index5Html = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: modernBook,
+        layout: {
+          ...modernBook.layoutConfig,
+          indexTableStyle: 'horizontal',
+          indexTableColumns: 5,
+        },
+        banxinSide: 'right',
+        page: {
+          pageNo: 2,
+          type: 'lineage_index',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏家谱',
+          eyebrowTitle: '索引',
+          hallName: '聚兴堂',
+          title: '索引',
+          indexRows: [
+            { name: '陈箕', generation: 1, fatherName: '—', pageRef: 6 },
+            { name: '王启元', generation: 5, fatherName: '肖云', pageRef: 6 },
+          ],
+        },
+      }),
+    );
+    expect(index5Html).toContain('data-index-columns="5"');
+    expect(index5Html).toContain('data-index-direction="horizontal"');
   });
 });

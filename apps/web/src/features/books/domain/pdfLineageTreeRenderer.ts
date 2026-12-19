@@ -22,6 +22,7 @@ import {
   PDF_TYPOGRAPHY_PT,
   toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
+import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
 export function drawLineageTreePage(
   ctx: CanvasRenderingContext2D,
@@ -87,7 +88,19 @@ export function drawLineageTreePage(
         variant === 'style_3'
           ? `第${toChineseGenerationLabel(genNum)}`
           : toChineseGenerationLabel(genNum);
-      if (variant === 'style_1') {
+      if (scene.generationTitleBorderStyle) {
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: scene.generationTitleBorderStyle,
+          label: genLabel,
+          x: gx,
+          y: plaqueTopY,
+          w: colW,
+          h: plaqueH,
+          orientation: 'horizontal',
+          fontFamily: font,
+          fontSize: plaqueFont,
+        });
+      } else if (variant === 'style_1') {
         ctx.save();
         ctx.fillStyle = '#fdfaf7';
         ctx.fillRect(gx, plaqueTopY, colW, plaqueH);
@@ -447,6 +460,25 @@ export function drawLineageTreePage(
         ? `第${toChineseGenerationLabel(gen)}`
         : toChineseGenerationLabel(gen);
 
+    if (scene.generationTitleBorderStyle) {
+      const chars = Array.from(genText);
+      const bFont = Math.min(
+        badgeFont,
+        Math.floor(((badgeH - 8) / Math.max(1, chars.length)) * 0.88),
+      );
+      drawPdfGenerationTitlePlaque(ctx, {
+        styleId: scene.generationTitleBorderStyle,
+        label: genText,
+        x: badgeX,
+        y: badgeY,
+        w: badgeW,
+        h: badgeH,
+        orientation: 'vertical',
+        fontFamily: font,
+        fontSize: bFont,
+      });
+      return;
+    }
     ctx.save();
     if (variant === 'style_3') {
       ctx.fillStyle = '#fdfaf7';

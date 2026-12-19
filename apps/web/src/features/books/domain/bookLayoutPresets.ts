@@ -2,9 +2,12 @@ import {
   BOOK_BIOGRAPHY_FIELDS,
   type BookBiographyField,
   type BookBirthDateFormat,
+  type BookBorderStyle,
   type BookDeathDateFormat,
   type BookEmptyBioPolicy,
+  type BookGenerationTitleBorderStyle,
   type BookHeaderStyle,
+  type BookScriptConversion,
   type BookIndexColumnCount,
   type BookLineageStyle,
   type BookLineageTreeVariant,
@@ -168,6 +171,8 @@ export interface ResolvedBookLayoutOptions {
   deathDateFormat: BookDeathDateFormat;
   biographyTemplate: ResolvedBiographyTemplate;
   startPageNo: number;
+  scriptConversion: BookScriptConversion;
+  generationTitleBorderStyle: BookGenerationTitleBorderStyle | undefined;
 }
 
 export function normalizeStartPageNo(value?: number | string | null): number {
@@ -238,8 +243,54 @@ export function resolveBookLayoutOptions(
           },
     ),
     startPageNo: normalizeStartPageNo(layout.startPageNo),
+    scriptConversion: layout.scriptConversion ?? 'none',
+    generationTitleBorderStyle: layout.generationTitleBorderStyle,
   };
 }
+
+export const SCRIPT_CONVERSION_OPTIONS: ReadonlyArray<{
+  value: BookScriptConversion;
+  label: string;
+}> = [
+  { value: 'none', label: '不转换' },
+  { value: 'simplified', label: '全部简体' },
+  { value: 'traditional', label: '全部繁体' },
+];
+
+export const GENERATION_TITLE_BORDER_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookGenerationTitleBorderStyle;
+  label: string;
+}> = [
+  { value: 'style_1', label: '样式一' },
+  { value: 'style_2', label: '样式二' },
+  { value: 'style_3', label: '样式三' },
+  { value: 'style_4', label: '样式四' },
+  { value: 'style_5', label: '样式五' },
+  { value: 'style_6', label: '样式六' },
+  { value: 'style_7', label: '样式七' },
+  { value: 'style_8', label: '样式八' },
+  { value: 'none', label: '无边框' },
+];
+
+export const PAGE_BORDER_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookBorderStyle;
+  label: string;
+  desc: string;
+}> = [
+  { value: 'double', label: '样式一', desc: '古典外粗内细双线框' },
+  { value: 'single', label: '样式二', desc: '素雅单线细框' },
+  { value: 'ornate', label: '样式三', desc: '古典回纹角饰双框' },
+  { value: 'none', label: '无边框', desc: '极简无框留白' },
+];
+
+export const INDEX_COLUMN_OPTIONS: ReadonlyArray<{
+  value: 3 | 4 | 5;
+  label: string;
+}> = [
+  { value: 3, label: '三列' },
+  { value: 4, label: '四列' },
+  { value: 5, label: '五列' },
+];
 
 export const HEADER_STYLE_OPTIONS: ReadonlyArray<{
   value: BookHeaderStyle;

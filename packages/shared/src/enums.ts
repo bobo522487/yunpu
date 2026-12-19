@@ -256,7 +256,12 @@ export const BOOK_PAPER_SIZES = [
 ] as const;
 export type BookPaperSize = (typeof BOOK_PAPER_SIZES)[number];
 
-export const BOOK_BORDER_STYLES = ["double", "single", "none"] as const;
+export const BOOK_BORDER_STYLES = [
+  "double",
+  "single",
+  "ornate",
+  "none",
+] as const;
 export type BookBorderStyle = (typeof BOOK_BORDER_STYLES)[number];
 
 export const BOOK_FONT_FAMILIES = ["song", "kai", "fangsong", "hei"] as const;
@@ -297,7 +302,28 @@ export type BookLineageTreeVariant =
 export const BOOK_HEADER_STYLES = ["style_1", "style_2", "style_3"] as const;
 export type BookHeaderStyle = (typeof BOOK_HEADER_STYLES)[number];
 
-export const BOOK_INDEX_COLUMNS = [3, 4, 6] as const;
+export const BOOK_INDEX_COLUMNS = [3, 4, 5, 6] as const;
+
+export const BOOK_SCRIPT_CONVERSIONS = [
+  "none",
+  "simplified",
+  "traditional",
+] as const;
+export type BookScriptConversion = (typeof BOOK_SCRIPT_CONVERSIONS)[number];
+
+export const BOOK_GENERATION_TITLE_BORDER_STYLES = [
+  "style_1",
+  "style_2",
+  "style_3",
+  "style_4",
+  "style_5",
+  "style_6",
+  "style_7",
+  "style_8",
+  "none",
+] as const;
+export type BookGenerationTitleBorderStyle =
+  (typeof BOOK_GENERATION_TITLE_BORDER_STYLES)[number];
 export type BookIndexColumnCount = (typeof BOOK_INDEX_COLUMNS)[number];
 
 export const BOOK_BIOGRAPHY_FIELDS = [

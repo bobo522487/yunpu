@@ -17,6 +17,18 @@ export const SEX_LABELS: Record<string, string> = {
   unknown: "未知",
 };
 
+export const EDUCATION_LEVEL_OPTIONS: ReadonlyArray<string> = [
+  "小学",
+  "初中",
+  "高中",
+  "中专",
+  "大专",
+  "本科",
+  "硕士",
+  "博士",
+  "其他",
+];
+
 export const SECONDARY_NAME_LABELS: Record<string, string> = {
   common: "常用名",
   aka: "别名",

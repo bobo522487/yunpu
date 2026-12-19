@@ -20,17 +20,9 @@ const SEX_OPTIONS = [
   { key: "unknown", label: "未知" },
 ];
 
-const EDUCATION_OPTIONS = [
-  "小学",
-  "初中",
-  "高中",
-  "中专",
-  "大专",
-  "本科",
-  "硕士",
-  "博士",
-  "其他",
-];
+const {
+  EDUCATION_LEVEL_OPTIONS: EDUCATION_OPTIONS,
+} = require("../../lib/generated/genealogy-core/index.js");
 
 function createEmptyProfile(user) {
   return {

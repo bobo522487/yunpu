@@ -56,6 +56,10 @@ Component({
       type: Array,
       value: [],
     },
+    educationLevelOptions: {
+      type: Array,
+      value: [],
+    },
     isEditingSelfOnly: {
       type: Boolean,
       value: false,

@@ -1,0 +1,407 @@
+import React from 'react';
+import type { PageBodyRenderScene } from '../domain/bookPageScene';
+import { formatCompactPageNo } from '../domain/bookTypesettingEngine';
+import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
+
+export const CompiledPageBody: React.FC<{
+  body: PageBodyRenderScene;
+  pageNumberStyle: 'chinese' | 'arabic';
+  densityClass: string;
+  onJumpToPage?: (pageNo: number) => void;
+}> = ({ body, pageNumberStyle, densityClass, onJumpToPage }) => {
+  if (body.kind === 'toc') {
+    const entries = body.entries;
+    const isVertical = body.direction === 'vertical';
+    return (
+      <div className="h-full flex flex-col">
+        {body.heading ? (
+          <h2
+            className={`text-[17px] font-bold pb-2 mb-3 ${
+              body.isModernStyle ? 'text-center' : 'border-b border-current/40'
+            }`}
+          >
+            {body.heading}
+          </h2>
+        ) : null}
+        {entries.length === 0 ? (
+          <p className="text-[13px] opacity-60">
+            在目录编排中添加谱文或谱系后，此处自动生成页码总目。
+          </p>
+        ) : isVertical ? (
+          <div
+            className="flex-1 overflow-x-auto flex gap-3 py-1 text-[13px]"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            {entries.map((entry) => (
+              <div
+                key={entry.key}
+                className="flex items-center justify-between gap-2 border-l border-dashed border-current/20 pl-2"
+              >
+                <span className={entry.level === 1 ? 'font-bold' : ''}>
+                  {entry.title}
+                </span>
+                <span className="tabular-nums opacity-75">
+                  {entry.pageNumberLabel}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-1.5 text-[13px]">
+            {entries.map((entry) => {
+              const rowContent = (
+                <>
+                  <span className="truncate">
+                    {entry.showSectionPrefix ? `[${entry.sectionLabel}] ` : ''}
+                    {entry.title}
+                  </span>
+                  <span className="tabular-nums shrink-0 ml-3">
+                    {entry.pageNumberLabel}
+                  </span>
+                </>
+              );
+
+              if (onJumpToPage) {
+                return (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    onClick={() => onJumpToPage(entry.pageNo)}
+                    style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
+                    className="w-full flex items-center justify-between py-1 border-b border-dotted border-current/25 hover:text-primary transition-colors text-left cursor-pointer"
+                  >
+                    {rowContent}
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={entry.key}
+                  style={{ paddingLeft: entry.level === 2 ? '18px' : '0' }}
+                  className="flex items-center justify-between py-1 border-b border-dotted border-current/25"
+                >
+                  {rowContent}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (body.kind === 'article') {
+    return (
+      <div>
+        {body.visibleTitle && (
+          <h2
+            className={`text-[16px] font-bold mb-2 ${
+              body.isModernCenter ? 'text-center' : ''
+            }`}
+          >
+            {body.visibleTitle}
+          </h2>
+        )}
+        {body.visibleAuthor && (
+          <div
+            className={`text-[12px] opacity-70 mb-3 ${
+              body.isModernCenter ? 'text-center' : ''
+            }`}
+          >
+            {body.visibleAuthor}
+          </div>
+        )}
+        <div
+          className={`${densityClass} space-y-2 [&_p]:indent-6 [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[16px] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h2]:text-[14.5px] [&_h2]:font-bold [&_h2]:leading-[1.45] [&_h2]:mt-2.5 [&_h2]:mb-1 [&_h3]:text-[13.5px] [&_h3]:font-bold [&_h3]:leading-[1.5] [&_h3]:mt-2 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_table]:text-[11px] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-1.5 [&_th]:py-1 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-1.5 [&_td]:py-1 [&_figure]:my-2 [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_img]:max-w-full [&_img]:max-h-[260px] [&_img]:object-contain [&_figcaption]:text-[11px] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_hr]:border-t [&_hr]:border-[#b8b0a4] [&_hr]:my-2 ${
+            body.suppressTitle
+              ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:text-[16px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-2 [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:text-[16px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-2'
+              : ''
+          }`}
+          dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}
+        />
+      </div>
+    );
+  }
+
+  if (body.kind === 'lineage_index') {
+    if (body.isModernStrokeLayout) {
+      return (
+        <div className="h-full flex flex-col">
+          <h2 className="text-[17px] font-bold text-center mb-3">
+            {body.title}
+          </h2>
+          <div className="columns-2 sm:columns-4 gap-3 text-[11px] [column-rule:1px_solid_#c8c2ba] flex-1 overflow-hidden">
+            {body.strokeGroups.map((g) => (
+              <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
+                <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] py-0.5 rounded-[3px] mb-1">
+                  {g.strokeLabel}
+                </div>
+                {g.initialGroups.map((ig) => (
+                  <div key={ig.initial} className="mb-1">
+                    <div className="text-center font-bold text-[10px] text-[#1c1815] mb-0.5">
+                      【 {ig.initial} 】
+                    </div>
+                    {ig.rows.map((r, rIdx) => (
+                      <div
+                        key={`${r.name}-${r.pageRef}-${rIdx}`}
+                        className="flex items-center justify-between py-0.5 px-0.5"
+                      >
+                        <span className="truncate">{r.name}</span>
+                        {onJumpToPage && r.pageRef > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToPage(r.pageRef)}
+                            className="tabular-nums text-[#1c1815] hover:text-primary cursor-pointer shrink-0 ml-1"
+                          >
+                            {formatCompactPageNo(r.pageRef, pageNumberStyle)}
+                          </button>
+                        ) : (
+                          <span className="tabular-nums shrink-0 ml-1">
+                            {formatCompactPageNo(r.pageRef, pageNumberStyle)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const colsClass =
+      body.columns === 6
+        ? 'grid-cols-3 sm:grid-cols-6'
+        : body.columns === 4
+          ? 'grid-cols-2 sm:grid-cols-4'
+          : 'grid-cols-3';
+    return (
+      <div>
+        <h2 className="text-[16px] font-bold mb-3">{body.title}</h2>
+        {body.tableDirection === 'vertical' ? (
+          <div className={`grid ${colsClass} gap-2 text-[12px]`}>
+            {body.classicalRows.map((r) => (
+              <div
+                key={r.key}
+                className="border border-current/20 rounded px-2 py-1.5 flex items-center justify-between gap-1"
+              >
+                <span className="truncate font-semibold">{r.name}</span>
+                <span className="tabular-nums opacity-75 shrink-0">
+                  {r.pageNumberLabel}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-[12px]">
+            <thead>
+              <tr className="border-b border-current/50">
+                <th className="text-left py-1.5">世次</th>
+                <th className="text-left py-1.5">谱名</th>
+                <th className="text-left py-1.5">父讳</th>
+                <th className="text-right py-1.5">页码</th>
+              </tr>
+            </thead>
+            <tbody>
+              {body.classicalRows.map((r) => (
+                <tr key={r.key} className="border-b border-current/15">
+                  <td className="py-1">{r.generationLabel}</td>
+                  <td className="py-1 font-semibold">{r.name}</td>
+                  <td className="py-1">{r.fatherName}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {onJumpToPage && r.targetPageNo > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToPage(r.targetPageNo)}
+                        className="text-primary hover:underline cursor-pointer"
+                      >
+                        {r.pageNumberLabel}
+                      </button>
+                    ) : (
+                      r.refLabel
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  }
+
+
+  if (body.kind === 'lineage_tree') {
+    return (
+      <CompiledLineageTreeBody
+        body={body}
+        pageNumberStyle={pageNumberStyle}
+        onJumpToPage={onJumpToPage}
+      />
+    );
+  }
+
+  if (body.kind === 'lineage_table') {
+    if (body.variant === 'modern_biography') {
+      return (
+        <div className="space-y-3">
+          {body.title && (
+            <h2 className="text-[16px] font-bold text-center">
+              {body.title}
+              {body.genRangeLabel}
+            </h2>
+          )}
+          {body.groups.map((group) => (
+            <div key={group.generation} className="space-y-2">
+              <div className="flex justify-center">
+                <span className="inline-block bg-[#1c1815] text-white text-[11px] font-bold px-5 py-0.5 rounded-[3px] outline outline-1 outline-offset-[-2px] outline-white/80">
+                  第{group.chineseGenerationLabel}
+                </span>
+              </div>
+              {group.entries.map((entry) => (
+                <div key={entry.id} className="space-y-0.5">
+                  <div className="font-bold text-[15px] text-[#1c1815]">
+                    {entry.name}
+                  </div>
+                  <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
+                    {entry.hasRenderedBio ? (
+                      <div className="whitespace-pre-line">
+                        {entry.bioSpans.map((seg, sIdx) =>
+                          seg.bold ? (
+                            <strong key={sIdx} className="font-bold text-[#1c1815]">
+                              {seg.text}
+                            </strong>
+                          ) : (
+                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        {entry.fatherName && (
+                          <div>
+                            <strong className="font-bold">{entry.fatherName}</strong>
+                            {entry.rank ? entry.rank : '之子'}
+                            {entry.fatherCompactPageNo && (
+                              <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
+                                P{entry.fatherCompactPageNo}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {entry.spouseFallback && (
+                          <div>
+                            {entry.spouseFallback.prefix}{' '}
+                            <strong className="font-bold">
+                              {entry.spouseFallback.names}
+                            </strong>
+                          </div>
+                        )}
+                        {(entry.sons.length > 0 || entry.daughters.length > 0) && (
+                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                            {entry.sons.length > 0 && (
+                              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                <span>{entry.sonsCountLabel}</span>
+                                {entry.sons.map((c, idx) => (
+                                  <span key={`son-${c.name}-${idx}`}>
+                                    <strong className="font-bold">{c.name}</strong>
+                                    {c.compactPageNo && (
+                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                        P{c.compactPageNo}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                            {entry.daughters.length > 0 && (
+                              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                <span>{entry.daughtersCountLabel}</span>
+                                {entry.daughters.map((c, idx) => (
+                                  <span key={`dau-${c.name}-${idx}`}>
+                                    <strong className="font-bold">{c.name}</strong>
+                                    {c.compactPageNo && (
+                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                        P{c.compactPageNo}
+                                      </span>
+                                    )}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div>
+        <h2 className="text-[16px] font-bold mb-3">{body.title || '谱系表'}</h2>
+        <div className="space-y-2.5">
+          {body.classicalEntries.map((e) => (
+            <div
+              key={e.key}
+              className={`pb-2 border-b border-dashed border-current/20 ${
+                e.avatarUrl && body.photoDisplayMode === 'inline_euler'
+                  ? 'flex items-start gap-2.5'
+                  : ''
+              }`}
+            >
+              {e.avatarUrl && (
+                <img
+                  src={e.avatarUrl}
+                  alt={e.name}
+                  className={`rounded object-cover border border-current/20 shrink-0 ${
+                    body.photoDisplayMode === 'standalone'
+                      ? 'w-14 h-16 mb-1.5'
+                      : 'w-10 h-12 mt-0.5'
+                  }`}
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-[14px]">
+                  {e.bracketGenerationLabel} {e.name} {e.fatherText}
+                </div>
+                {e.hasRenderedBio ? (
+                  <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed whitespace-pre-line">
+                    {e.bioSpans.map((seg, sIdx) =>
+                      seg.bold ? (
+                        <strong key={sIdx} className="font-bold">
+                          {seg.text}
+                        </strong>
+                      ) : (
+                        <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  e.spouseFallback && (
+                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
+                      {e.spouseFallback.prefix}{' '}
+                      <strong className="font-semibold">
+                        {e.spouseFallback.names}
+                      </strong>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};

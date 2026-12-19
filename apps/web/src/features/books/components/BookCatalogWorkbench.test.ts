@@ -185,6 +185,8 @@ describe('BookCatalogWorkbench', () => {
       'BookEditionsStep.tsx',
       'BookReaderModal.tsx',
       'CompiledPageRenderer.tsx',
+      'CompiledPageBody.tsx',
+      'CompiledLineageTreeBody.tsx',
       'BookWorkspace.tsx',
     ];
     for (const file of files) {

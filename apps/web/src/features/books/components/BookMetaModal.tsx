@@ -446,7 +446,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
         >
           <div
             data-testid="front-matter-paper-size-badge"
-            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/90 px-3 py-0.5 text-[11px] font-medium text-muted-foreground shadow-2xs tabular-nums"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/90 px-3 py-0.5 text-xs font-medium text-muted-foreground shadow-2xs tabular-nums"
           >
             <span className="text-foreground">
               {PAPER_SIZE_SHORT_LABELS[draft.paperSize]}

@@ -46,7 +46,6 @@ describe('bookTypesettingEngine', () => {
   it('resolves exact physical paper dimensions including thread_185x290 and d16_210x285 (ADR-0127)', () => {
     expect(resolvePaperDimensionsMm('k16_185x260')).toEqual({ widthMm: 185, heightMm: 260 });
     expect(resolvePaperDimensionsMm('d16_210x285')).toEqual({ widthMm: 210, heightMm: 285 });
-    expect(resolvePaperDimensionsMm('a4_210x297')).toEqual({ widthMm: 210, heightMm: 297 });
     expect(resolvePaperDimensionsMm('thread_185x290')).toEqual({ widthMm: 185, heightMm: 290 });
     expect(resolvePaperDimensionsMm('unknown_size')).toEqual({ widthMm: 185, heightMm: 260 });
   });

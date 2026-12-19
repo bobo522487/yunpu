@@ -212,6 +212,19 @@ function bookContainsArticle(book: BookRecord, articleId: string): boolean {
 }
 
 /**
+ * Returns all books whose catalog sections explicitly include `articleId`.
+ * When 2+ books include the same article, the editor status bar allows switching
+ * which referencing book drives the live canvas geometry.
+ */
+export function resolveReferencingBooksForArticle(
+  books: readonly BookRecord[] | undefined,
+  articleId: string | undefined,
+): BookRecord[] {
+  if (!books || books.length === 0 || !articleId) return [];
+  return books.filter((book) => bookContainsArticle(book, articleId));
+}
+
+/**
  * 4-tier active book resolution for an article in the editor (ADR-0128):
  * 1. Books whose catalog sections reference `articleId` (if multiple, prefer `selectedBookId`, else first match)
  * 2. Else the currently selected book (`selectedBookId`) if present in `books`

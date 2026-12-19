@@ -34,11 +34,6 @@ const PAPER_SIZE_OPTIONS = [
     label: '正度16开',
     title: '185 × 260 mm',
   },
-  {
-    value: 'a4_210x297',
-    label: '标准A4',
-    title: '210 × 297 mm',
-  },
 ] as const;
 
 export const BookMetaBindingCard: React.FC<BookMetaBindingCardProps> = ({
@@ -127,7 +122,7 @@ export const BookMetaBindingCard: React.FC<BookMetaBindingCardProps> = ({
         <div
           role="radiogroup"
           aria-label="装订尺寸"
-          className="grid grid-cols-2 gap-0.5 p-0.5 rounded-md border border-border bg-background"
+          className="grid grid-cols-3 gap-0.5 p-0.5 rounded-md border border-border bg-background"
         >
           {PAPER_SIZE_OPTIONS.map((opt) => {
             const active = paperSize === opt.value;

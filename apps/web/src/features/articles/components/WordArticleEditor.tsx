@@ -10,6 +10,10 @@ import { useEditor } from '@tiptap/react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
 import { ArticleUtilityRail } from './ArticleUtilityRail';
+import {
+  BINDING_LABELS,
+  PAPER_SIZE_SHORT_LABELS,
+} from '../../books/bookFormat';
 import { ArticleStatusBar } from './ArticleStatusBar';
 import type { MediaAssetDto } from '@yunpu/shared';
 import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
@@ -59,6 +63,13 @@ interface WordArticleEditorProps {
   volumeNo?: string;
   hallName?: string;
   bookLayout?: BookLayoutConfig | null;
+  activeBookId?: string;
+  switchableBooks?: ReadonlyArray<{
+    id: string;
+    bookName: string;
+    paperSizeLabel: string;
+  }>;
+  onSelectReferenceBook?: (bookId: string) => void;
   readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
@@ -102,6 +113,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   volumeNo,
   hallName,
   bookLayout,
+  activeBookId,
+  switchableBooks,
+  onSelectReferenceBook,
   readOnly = false,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -563,6 +577,19 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         zoomPercent={zoomPercent}
         fitMode={fitMode}
         isFullscreen={effectiveFullscreen}
+        layoutBadge={{
+          bookName: resolvedBookName,
+          paperSizeLabel:
+            PAPER_SIZE_SHORT_LABELS[sheetSpec.paperSize] ?? sheetSpec.paperSize,
+          paperWidthMm: sheetSpec.paperWidthMm,
+          paperHeightMm: sheetSpec.paperHeightMm,
+          bindingLabel:
+            BINDING_LABELS[sheetSpec.bindingStyle] ?? sheetSpec.bindingStyle,
+          marginsMm: sheetSpec.marginsMm,
+          activeBookId,
+          switchableBooks,
+          onSelectBook: onSelectReferenceBook,
+        }}
         errorMessage={wordIoError}
         onChangeZoomPercent={handleChangeZoomPercent}
         onSelectFitMode={handleSelectFitMode}

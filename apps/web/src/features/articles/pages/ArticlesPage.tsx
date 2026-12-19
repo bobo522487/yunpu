@@ -16,9 +16,11 @@ import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useBookStore } from '../../../store/useBookStore';
 import { useBooksQuery } from '../../books/queries';
+import { PAPER_SIZE_SHORT_LABELS } from '../../books/bookFormat';
 import {
   resolveActiveBookForArticle,
   resolveArticleHeaderMeta,
+  resolveReferencingBooksForArticle,
 } from '../domain/articleBookLayout';
 
 import {
@@ -60,6 +62,7 @@ const ArticlesPage: React.FC = () => {
   const selectedBookIdByProject = useBookStore(
     (s) => s.selectedBookIdByProject,
   );
+  const selectBook = useBookStore((s) => s.selectBook);
   const {
     addFolder: addArticleFolder,
     addArticle,
@@ -121,6 +124,21 @@ const ArticlesPage: React.FC = () => {
     [projectBooks, activeArticleDoc?.id, selectedBookIdByProject, activeProjectId],
   );
 
+  const switchableBooks = useMemo(() => {
+    const referencing = resolveReferencingBooksForArticle(
+      projectBooks,
+      activeArticleDoc?.id,
+    );
+    if (referencing.length < 2) return undefined;
+    return referencing.map((b) => ({
+      id: b.id,
+      bookName: b.bookName,
+      paperSizeLabel:
+        PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize] ??
+        b.layoutConfig.paperSize,
+    }));
+  }, [projectBooks, activeArticleDoc?.id]);
+
   const activeHeaderMeta = useMemo(
     () =>
       resolveArticleHeaderMeta({
@@ -141,6 +159,13 @@ const ArticlesPage: React.FC = () => {
           volumeNo={activeHeaderMeta.volumeNo}
           hallName={activeHeaderMeta.hallName}
           bookLayout={activeBook?.layoutConfig}
+          activeBookId={activeBook?.id}
+          switchableBooks={switchableBooks}
+          onSelectReferenceBook={
+            activeProjectId
+              ? (bookId) => selectBook(activeProjectId, bookId)
+              : undefined
+          }
           readOnly={!canWrite}
           onUpdateArticle={
             canWrite

@@ -35,9 +35,9 @@ const LEGACY_OVERLAY_SPEC: ArticleSheetSpec = {
   pageNumberStyle: 'chinese',
   showHeaderName: true,
   showHallName: true,
-  paperSize: 'a4_210x297',
+  paperSize: 'd16_210x285',
   paperWidthMm: 210,
-  paperHeightMm: 297,
+  paperHeightMm: 285,
   bindingStyle: 'thread',
   marginsMm: {
     topMm: 4,

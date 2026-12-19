@@ -14,10 +14,10 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
     expect(mmToPt(k16.widthMm)).toBeCloseTo(524.41, 1);
     expect(mmToPt(k16.heightMm)).toBeCloseTo(737.01, 1);
 
-    const a4 = resolvePaperDimensionsMm('a4_210x297');
-    expect(a4).toEqual({ widthMm: 210, heightMm: 297 });
-    expect(mmToPt(a4.widthMm)).toBeCloseTo(595.28, 1);
-    expect(mmToPt(a4.heightMm)).toBeCloseTo(841.89, 1);
+    const d16 = resolvePaperDimensionsMm('d16_210x285');
+    expect(d16).toEqual({ widthMm: 210, heightMm: 285 });
+    expect(mmToPt(d16.widthMm)).toBeCloseTo(595.28, 1);
+    expect(mmToPt(d16.heightMm)).toBeCloseTo(807.87, 1);
   });
 
   it('builds a standards-compliant multi-page PDF 1.4 binary with xref and MediaBox', () => {

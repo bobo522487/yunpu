@@ -252,7 +252,6 @@ export type BookLineageStyle = (typeof BOOK_LINEAGE_STYLES)[number];
 export const BOOK_PAPER_SIZES = [
   "thread_185x290",
   "d16_210x285",
-  "a4_210x297",
   "k16_185x260",
 ] as const;
 export type BookPaperSize = (typeof BOOK_PAPER_SIZES)[number];

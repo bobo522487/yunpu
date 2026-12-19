@@ -54,7 +54,8 @@ export function formatCompactPageNo(
 
 /**
  * Exact physical paper dimensions in millimeters (ADR-0127).
- * Covers thread_185x290 (标准线装), d16_210x285 (大度16开), a4_210x297 (标准A4), and k16_185x260 (正度16开).
+ * Covers the 3 canonical genealogy book sizes:
+ * thread_185x290 (标准线装), d16_210x285 (大度16开), and k16_185x260 (正度16开).
  */
 export function resolvePaperDimensionsMm(
   paperSize: BookPaperSize | string | undefined,
@@ -64,9 +65,6 @@ export function resolvePaperDimensionsMm(
 } {
   if (paperSize === 'd16_210x285') {
     return { widthMm: 210, heightMm: 285 };
-  }
-  if (paperSize === 'a4_210x297') {
-    return { widthMm: 210, heightMm: 297 };
   }
   if (paperSize === 'thread_185x290') {
     return { widthMm: 185, heightMm: 290 };

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord } from '../../books/types';
 import {
+  EDITOR_CSS_PX_PER_MM,
+  resolveNoneBorderPadPx,
+} from '../../books/domain/bookTypesettingSpec';
+import {
   getArticleSheetSpecKey,
   resolveActiveBookForArticle,
   resolveArticleHeaderMeta,
@@ -131,10 +135,11 @@ describe('resolveArticleSheetSpec', () => {
       headerStyle: 'none',
       borderStyle: 'single',
     });
-    expect(bordered.marginTop).toBe(bordered.frameTopPx + 14);
-    expect(bordered.marginBottom).toBe(bordered.frameBottomPx + 14);
-    expect(bordered.marginLeft).toBe(bordered.frameLeftPx + 18);
-    expect(bordered.marginRight).toBe(bordered.frameRightPx + 18);
+    const nonePad = resolveNoneBorderPadPx(EDITOR_CSS_PX_PER_MM);
+    expect(bordered.marginTop).toBe(bordered.frameTopPx + nonePad);
+    expect(bordered.marginBottom).toBe(bordered.frameBottomPx + nonePad);
+    expect(bordered.marginLeft).toBe(bordered.frameLeftPx + nonePad);
+    expect(bordered.marginRight).toBe(bordered.frameRightPx + nonePad);
   });
 
   it('switches to borderless safe margins (22/22/26/18mm) and zero side rail for style_3', () => {
@@ -176,8 +181,8 @@ describe('resolveArticleSheetSpec', () => {
       spineMm: 25,
       foreEdgeMm: 10,
     });
-    expect(spec.frameLeftPx).toBe(Math.round((10 / 210) * 720));
-    expect(spec.frameRightPx).toBe(Math.round((25 / 210) * 720));
+    expect(spec.frameLeftPx).toBe(Math.round(10 * EDITOR_CSS_PX_PER_MM));
+    expect(spec.frameRightPx).toBe(Math.round(25 * EDITOR_CSS_PX_PER_MM));
   });
 
   it('keeps getArticleSheetSpecKey stable across purely visual toggles and changes on geometry edits', () => {

@@ -7,7 +7,14 @@ import {
 } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
-import { computeVerticalStackedPageCount } from '../domain/articleVerticalLayout';
+import {
+  PAGINATED_SHEET_SPEC,
+  type PaginatedSheetDimensions,
+} from '../extensions/createArticleExtensions';
+import {
+  computeVerticalLayoutMetrics,
+  computeVerticalStackedPageCount,
+} from '../domain/articleVerticalLayout';
 
 interface UseWordPaginationSyncOptions {
   editor: Editor | null;
@@ -16,6 +23,7 @@ interface UseWordPaginationSyncOptions {
   isEditorComposingRef: MutableRefObject<boolean>;
   setPaginatedPageCount: Dispatch<SetStateAction<number>>;
   setCurrentPage: Dispatch<SetStateAction<number>>;
+  sheetSpec?: PaginatedSheetDimensions;
 }
 
 export function useWordPaginationSync({
@@ -25,13 +33,18 @@ export function useWordPaginationSync({
   isEditorComposingRef,
   setPaginatedPageCount,
   setCurrentPage,
+  sheetSpec = PAGINATED_SHEET_SPEC,
 }: UseWordPaginationSyncOptions): void {
+  const verticalMetrics = computeVerticalLayoutMetrics(sheetSpec);
+  const verticalContentHeight = verticalMetrics.contentHeight;
+  const verticalColumnGap = verticalMetrics.columnGap;
+
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const isVert = writingMode === 'vertical';
     editor.view.dom.classList.toggle('is-vertical', isVert);
     // In vertical mode, CSS Multi-column along the vertical-rl inline axis handles
-    // native top-to-bottom A4 pagination; disable PaginationPlus float spacers so
+    // native top-to-bottom pagination; disable PaginationPlus float spacers so
     // they do not conflict with vertical-rl columns (ADR-0067 rev3).
     const cmds = editor.commands as unknown as {
       enablePagination?: () => boolean;
@@ -55,7 +68,11 @@ export function useWordPaginationSync({
         cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
           if (editor.isDestroyed) return;
-          const count = computeVerticalStackedPageCount(root.scrollHeight);
+          const count = computeVerticalStackedPageCount(
+            root.scrollHeight,
+            verticalContentHeight,
+            verticalColumnGap,
+          );
           setPaginatedPageCount(count);
           setCurrentPage((prev) => Math.min(prev, count));
         });
@@ -140,5 +157,14 @@ export function useWordPaginationSync({
       resizeObserver?.disconnect();
       root.removeEventListener('load', onMediaLoad, true);
     };
-  }, [editor, articleId, writingMode, isEditorComposingRef, setPaginatedPageCount, setCurrentPage]);
+  }, [
+    editor,
+    articleId,
+    writingMode,
+    isEditorComposingRef,
+    setPaginatedPageCount,
+    setCurrentPage,
+    verticalContentHeight,
+    verticalColumnGap,
+  ]);
 }

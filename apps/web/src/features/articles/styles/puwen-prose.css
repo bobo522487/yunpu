@@ -288,19 +288,19 @@
   writing-mode: vertical-rl;
   text-orientation: upright;
   line-height: 1.95;
-  width: 582px !important;
-  min-width: 582px !important;
-  max-width: 582px !important;
-  height: 940px !important;
-  min-height: 940px !important;
+  width: var(--puwen-vertical-width, 582px) !important;
+  min-width: var(--puwen-vertical-width, 582px) !important;
+  max-width: var(--puwen-vertical-width, 582px) !important;
+  height: var(--puwen-vertical-height, 940px) !important;
+  min-height: var(--puwen-vertical-height, 940px) !important;
   padding: 0 !important;
   margin: 0 !important;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
-  column-width: 940px;
+  column-width: var(--puwen-vertical-height, 940px);
   column-count: 1;
-  column-gap: 108px;
+  column-gap: var(--puwen-vertical-gap, 108px);
   column-fill: auto;
   overflow: visible;
 }

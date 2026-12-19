@@ -29,11 +29,24 @@ import { SlashCommand, PersonMentionSuggestion } from './SlashCommand';
 import { PersonMentionLiveRefresh } from './PersonMentionLiveRefresh';
 import type { MentionCandidate } from '../domain/personMention';
 
+export interface PaginatedSheetDimensions {
+  pageWidth: number;
+  pageHeight: number;
+  pageGap: number;
+  marginLeft: number;
+  marginRight: number;
+  marginTop: number;
+  marginBottom: number;
+  contentMarginTop: number;
+  contentMarginBottom: number;
+}
+
 /**
- * Shared physical dimensions for tiptap-pagination-plus and the matching
- * traditional Chinese Banxin (版心) overlay frames (ADR-0063).
+ * Default fallback physical dimensions for tiptap-pagination-plus and the
+ * matching Banxin (版心) overlay frames (ADR-0063; superseded at runtime by
+ * resolveArticleSheetSpec when a book layout is provided per ADR-0128).
  */
-export const PAGINATED_SHEET_SPEC = {
+export const PAGINATED_SHEET_SPEC: PaginatedSheetDimensions = {
   pageWidth: 720,
   pageHeight: 1020,
   pageGap: 28,
@@ -44,7 +57,7 @@ export const PAGINATED_SHEET_SPEC = {
   marginBottom: 28,
   contentMarginTop: 12,
   contentMarginBottom: 12,
-} as const;
+};
 
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
@@ -52,6 +65,7 @@ export function createArticleExtensions(options?: {
   getProjectId?: () => string;
   withFigureView?: boolean;
   withPagination?: boolean;
+  sheetSpec?: PaginatedSheetDimensions;
 }): AnyExtension[] {
   const personMention = options?.mentionView
     ? PersonMention.extend({
@@ -71,6 +85,7 @@ export function createArticleExtensions(options?: {
 
   const getPeople = options?.getPeople ?? (() => [] as MentionCandidate[]);
   const getProjectId = options?.getProjectId ?? (() => '');
+  const spec = options?.sheetSpec ?? PAGINATED_SHEET_SPEC;
 
   const extensions: AnyExtension[] = [
     ArticleDocument,
@@ -112,18 +127,18 @@ export function createArticleExtensions(options?: {
     extensions.push(
       PaginationPlus.configure({
         enabled: true,
-        pageWidth: PAGINATED_SHEET_SPEC.pageWidth,
-        pageHeight: PAGINATED_SHEET_SPEC.pageHeight,
-        pageGap: PAGINATED_SHEET_SPEC.pageGap,
+        pageWidth: spec.pageWidth,
+        pageHeight: spec.pageHeight,
+        pageGap: spec.pageGap,
         pageGapBorderSize: 1,
         pageGapBorderColor: 'var(--border)',
         pageBreakBackground: 'var(--surface-subtle)',
-        marginLeft: PAGINATED_SHEET_SPEC.marginLeft,
-        marginRight: PAGINATED_SHEET_SPEC.marginRight,
-        marginTop: PAGINATED_SHEET_SPEC.marginTop,
-        marginBottom: PAGINATED_SHEET_SPEC.marginBottom,
-        contentMarginTop: PAGINATED_SHEET_SPEC.contentMarginTop,
-        contentMarginBottom: PAGINATED_SHEET_SPEC.contentMarginBottom,
+        marginLeft: spec.marginLeft,
+        marginRight: spec.marginRight,
+        marginTop: spec.marginTop,
+        marginBottom: spec.marginBottom,
+        contentMarginTop: spec.contentMarginTop,
+        contentMarginBottom: spec.contentMarginBottom,
         headerLeft: '',
         headerRight: '',
         footerLeft: '',

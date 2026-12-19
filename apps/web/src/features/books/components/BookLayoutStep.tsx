@@ -9,6 +9,7 @@ import {
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
+import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import type {
   BookLayoutConfig,
   BookLineageStyle,
@@ -28,8 +29,6 @@ export interface BookLayoutStepProps {
 }
 
 const BASE_PAGE_WIDTH = 560;
-const BASE_PAGE_HEIGHT_A4 = 792;
-const BASE_PAGE_HEIGHT_K16 = 786;
 
 const PresetWireframe: React.FC<{
   styleId: BookLineageStyle;
@@ -420,8 +419,10 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   );
   const activeSpread = spreads[safeSpreadIndex] ?? spreads[0]!;
 
-  const isA4 = layout.paperSize === 'a4_210x297';
-  const basePageH = isA4 ? BASE_PAGE_HEIGHT_A4 : BASE_PAGE_HEIGHT_K16;
+  const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+  const basePageH = Math.round(
+    BASE_PAGE_WIDTH * (paperMm.heightMm / paperMm.widthMm),
+  );
   const openDirection = resolved.openDirection;
   const isTongziCenter = resolved.headerStyle === 'tongzi_center';
 

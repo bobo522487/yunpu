@@ -7,6 +7,7 @@ import {
   ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
+import { resolvePageEdgeMarginsMm } from './bookTypesettingSpec';
 import {
   drawFishtail,
   drawSingleVerticalColumnFit,
@@ -43,11 +44,17 @@ export function drawPageChrome(
   ctx.fillRect(0, 0, w, h);
 
   const banxinSongFont = getCanvasFontFamily('song');
+  const edgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
+  const marginLeft = Math.round(edgeMm.leftMm * pxPerMm);
+  const marginRight = Math.round(edgeMm.rightMm * pxPerMm);
+  const marginTop = Math.round(edgeMm.topMm * pxPerMm);
+  const marginBottom = Math.round(edgeMm.bottomMm * pxPerMm);
 
   if (chrome.variant === 'borderless_header') {
-    const padX = Math.round(w * 0.085);
-    const topY = Math.round(h * 0.06);
-    const botY = Math.round(h * 0.945);
+    const leftX = marginLeft;
+    const rightX = w - marginRight;
+    const topY = marginTop;
+    const botY = h - marginBottom;
     const headerFontPx = ptToPx(9.5, pxPerMm);
     const metaFontPx = ptToPx(8.8, pxPerMm);
     const navText = chrome.middleCombinedText;
@@ -61,30 +68,30 @@ export function drawPageChrome(
     }
     if (layout.showHallName !== false && hallName) leftParts.push(hallName);
     if (leftParts.length > 0) {
-      ctx.fillText(leftParts.join(' · '), padX, topY);
+      ctx.fillText(leftParts.join(' · '), leftX, topY);
     }
 
     if (navText) {
       ctx.fillStyle = muted;
       ctx.font = `400 ${metaFontPx}px ${banxinSongFont}`;
       ctx.textAlign = 'right';
-      ctx.fillText(navText, w - padX, topY);
+      ctx.fillText(navText, rightX, topY);
     }
 
     const ruleY = topY + Math.round(headerFontPx * 0.65);
     ctx.strokeStyle = '#8b1e1e';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(padX, ruleY);
-    ctx.lineTo(w - padX, ruleY);
+    ctx.moveTo(leftX, ruleY);
+    ctx.lineTo(rightX, ruleY);
     ctx.stroke();
 
     const footerRuleY = botY - Math.round(metaFontPx * 1.15);
     ctx.strokeStyle = '#d6cfc7';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(padX, footerRuleY);
-    ctx.lineTo(w - padX, footerRuleY);
+    ctx.moveTo(leftX, footerRuleY);
+    ctx.lineTo(rightX, footerRuleY);
     ctx.stroke();
 
     ctx.fillStyle = muted;
@@ -92,23 +99,23 @@ export function drawPageChrome(
     ctx.textAlign = 'center';
     ctx.fillText(
       layout.pageNumberStyle === 'chinese' ? pageNoLabel : `第 ${pageNoLabel} 页`,
-      w / 2,
+      (leftX + rightX) / 2,
       botY + 4,
     );
 
     const contentTop = ruleY + Math.round(pxPerMm * 5);
     return {
-      x: padX,
+      x: leftX,
       y: contentTop,
-      w: w - padX * 2,
-      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
+      w: Math.max(40, rightX - leftX),
+      h: Math.max(40, footerRuleY - Math.round(pxPerMm * 4) - contentTop),
     };
   }
 
-  const marginX = Math.round(w * 0.068);
-  const marginY = Math.round(h * 0.052);
-  const frameW = w - marginX * 2;
-  const frameH = h - marginY * 2;
+  const marginX = marginLeft;
+  const marginY = marginTop;
+  const frameW = Math.max(40, w - marginLeft - marginRight);
+  const frameH = Math.max(40, h - marginTop - marginBottom);
 
   ctx.strokeStyle = ink;
   if (layout.borderStyle === 'double') {
@@ -301,7 +308,7 @@ export function drawPageChrome(
 
     ctx.restore();
 
-    const contentPad = Math.round(w * 0.024);
+    const contentPad = Math.round(w * 0.022);
     const contentX = railOnLeft
       ? railX + railW + contentPad
       : innerX + contentPad;
@@ -551,7 +558,7 @@ export function drawPageChrome(
     }
   }
 
-  const contentPad = Math.round(w * 0.024);
+  const contentPad = Math.round(w * 0.022);
   const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
   const contentW = innerW - railW - contentPad * 2;
   return {

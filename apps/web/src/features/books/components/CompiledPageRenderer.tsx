@@ -11,6 +11,10 @@ import {
   getBookFontStack,
   resolveDensityToken,
 } from '../domain/bookTypesettingEngine';
+import {
+  resolvePageEdgeMarginsMm,
+  resolvePaperDimensionsMm,
+} from '../domain/bookTypesettingSpec';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -133,6 +137,23 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   const useBanxinHeader = chrome.variant !== 'borderless_header';
 
   const densityClass = resolveDensityToken(layout.density).previewClassName;
+  const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+  const edgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
+  const pageMarginStyle: React.CSSProperties = {
+    paddingTop: `${((edgeMm.topMm / paperMm.heightMm) * 100).toFixed(2)}%`,
+    paddingBottom: `${((edgeMm.bottomMm / paperMm.heightMm) * 100).toFixed(2)}%`,
+    paddingLeft: `${((edgeMm.leftMm / paperMm.widthMm) * 100).toFixed(2)}%`,
+    paddingRight: `${((edgeMm.rightMm / paperMm.widthMm) * 100).toFixed(2)}%`,
+  };
+  const wrapWithPaperMargins = (content: React.ReactNode) => (
+    <div
+      data-page-margins={`${edgeMm.topMm}/${edgeMm.rightMm}/${edgeMm.bottomMm}/${edgeMm.leftMm}`}
+      className="h-full min-h-0 flex-1 flex flex-col bg-white overflow-hidden"
+      style={pageMarginStyle}
+    >
+      {content}
+    </div>
+  );
 
   const body = (
     <CompiledPageBody
@@ -209,7 +230,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         ? { width: '200%', marginLeft: '-100%' }
         : { width: '200%', marginLeft: '0%' };
 
-      return (
+      return wrapWithPaperMargins(
         <div
           data-banxin-side={effectiveBanxinSide}
           data-header-style={headerStyle}
@@ -348,7 +369,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
 
     // 古典二：上下对向双黑鱼尾完整外版心（ADR-0126）
     if (banxinLayout === 'double_black_fishtail') {
-      return (
+      return wrapWithPaperMargins(
         <div
           data-banxin-side={effectiveBanxinSide}
           data-header-style={headerStyle}
@@ -474,7 +495,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     }
 
     if (isModernBook) {
-      return (
+      return wrapWithPaperMargins(
         <div
           data-banxin-side={effectiveBanxinSide}
           data-header-style={headerStyle}
@@ -591,7 +612,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       );
     }
 
-    return (
+    return wrapWithPaperMargins(
       <div
         data-banxin-side={effectiveBanxinSide}
         data-header-style={headerStyle}
@@ -710,7 +731,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     );
   }
 
-  return (
+  return wrapWithPaperMargins(
     <div
       data-header-style={headerStyle}
       className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-white text-[#1c1917] ${resolveOuterBorderClass(layout.borderStyle, 'modern_header')}`}

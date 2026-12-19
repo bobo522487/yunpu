@@ -276,7 +276,7 @@ export const bookEdition = pgTable(
     ),
     check(
       "ck_book_edition_paper_size",
-      sql`${table.paperSize} IN ('thread_185x290', 'a4_210x297', 'k16_185x260')`,
+      sql`${table.paperSize} IN ('thread_185x290', 'd16_210x285', 'a4_210x297', 'k16_185x260')`,
     ),
     check(
       "ck_book_edition_print_status",

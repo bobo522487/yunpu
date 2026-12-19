@@ -53,8 +53,8 @@ export function formatCompactPageNo(
 }
 
 /**
- * Exact physical paper dimensions in millimeters.
- * Covers k16_185x260 (正度16开), a4_210x297, and thread_185x290 (传统线装).
+ * Exact physical paper dimensions in millimeters (ADR-0127).
+ * Covers thread_185x290 (标准线装), d16_210x285 (大度16开), a4_210x297 (标准A4), and k16_185x260 (正度16开).
  */
 export function resolvePaperDimensionsMm(
   paperSize: BookPaperSize | string | undefined,
@@ -62,6 +62,9 @@ export function resolvePaperDimensionsMm(
   widthMm: number;
   heightMm: number;
 } {
+  if (paperSize === 'd16_210x285') {
+    return { widthMm: 210, heightMm: 285 };
+  }
   if (paperSize === 'a4_210x297') {
     return { widthMm: 210, heightMm: 297 };
   }
@@ -69,6 +72,89 @@ export function resolvePaperDimensionsMm(
     return { widthMm: 185, heightMm: 290 };
   }
   return { widthMm: 185, heightMm: 260 };
+}
+
+export interface PageMarginsMm {
+  topMm: number;
+  bottomMm: number;
+  spineMm: number;
+  foreEdgeMm: number;
+}
+
+export interface PageEdgeMarginsMm {
+  topMm: number;
+  bottomMm: number;
+  leftMm: number;
+  rightMm: number;
+}
+
+/** 仿古线装默认物理页边距（ADR-0127）：185×290mm 下正文区 155×222mm */
+export const DEFAULT_THREAD_PAGE_MARGINS_MM: PageMarginsMm = {
+  topMm: 30,
+  bottomMm: 38,
+  spineMm: 30,
+  foreEdgeMm: 0,
+};
+
+/** 硬壳精装默认物理页边距（ADR-0127）：210×285mm 下采用 25mm 安全地脚，正文区 180×230mm */
+export const DEFAULT_HARDCOVER_PAGE_MARGINS_MM: PageMarginsMm = {
+  topMm: 30,
+  bottomMm: 25,
+  spineMm: 30,
+  foreEdgeMm: 0,
+};
+
+/** 现代单线无框页眉（style_3）专用安全边距：避免无框正文紧贴 0mm 外书口 */
+export const DEFAULT_BORDERLESS_PAGE_MARGINS_MM: PageMarginsMm = {
+  topMm: 22,
+  bottomMm: 22,
+  spineMm: 26,
+  foreEdgeMm: 18,
+};
+
+export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
+  if (layout.pageMarginsMm) {
+    return {
+      topMm: Math.max(0, Math.min(80, layout.pageMarginsMm.topMm)),
+      bottomMm: Math.max(0, Math.min(80, layout.pageMarginsMm.bottomMm)),
+      spineMm: Math.max(0, Math.min(80, layout.pageMarginsMm.spineMm)),
+      foreEdgeMm: Math.max(0, Math.min(80, layout.pageMarginsMm.foreEdgeMm)),
+    };
+  }
+  const opts = resolveBookLayoutOptions(layout);
+  if (opts.headerStyle === 'style_3') {
+    return DEFAULT_BORDERLESS_PAGE_MARGINS_MM;
+  }
+  return layout.bindingStyle === 'thread'
+    ? DEFAULT_THREAD_PAGE_MARGINS_MM
+    : DEFAULT_HARDCOVER_PAGE_MARGINS_MM;
+}
+
+/**
+ * 将装订语义页边距（天头/地脚/书脊/页眉侧）按左右页镜像解析为具体四边毫米值（ADR-0127）。
+ * 筒子页-居中（tongzi_center）将 0mm 贴边放在中缝内侧，确保双页摊开时半版心无缝拼合。
+ */
+export function resolvePageEdgeMarginsMm(
+  layout: BookLayoutConfig,
+  banxinSide?: BanxinSide,
+): PageEdgeMarginsMm {
+  const opts = resolveBookLayoutOptions(layout);
+  const margins = resolvePageMarginsMm(layout);
+  const outerSide: BanxinSide =
+    banxinSide ?? (opts.openDirection === 'left' ? 'right' : 'left');
+  const railSide: BanxinSide =
+    opts.headerStyle === 'tongzi_center'
+      ? outerSide === 'left'
+        ? 'right'
+        : 'left'
+      : outerSide;
+  const railOnLeft = railSide === 'left';
+  return {
+    topMm: margins.topMm,
+    bottomMm: margins.bottomMm,
+    leftMm: railOnLeft ? margins.foreEdgeMm : margins.spineMm,
+    rightMm: railOnLeft ? margins.spineMm : margins.foreEdgeMm,
+  };
 }
 
 export function ptToPx(pt: number, pxPerMm: number): number {
@@ -174,43 +260,56 @@ export function computePageContentBox(
   banxinSide?: BanxinSide,
 ): ContentBox {
   const opts = resolveBookLayoutOptions(layout);
+  const edges = resolvePageEdgeMarginsMm(layout, banxinSide);
+  const marginLeft = Math.round(edges.leftMm * pxPerMm);
+  const marginRight = Math.round(edges.rightMm * pxPerMm);
+  const marginTop = Math.round(edges.topMm * pxPerMm);
+  const marginBottom = Math.round(edges.bottomMm * pxPerMm);
+
   if (opts.headerStyle === 'style_3') {
-    const padX = Math.round(w * 0.085);
-    const topY = Math.round(h * 0.06);
-    const botY = Math.round(h * 0.945);
+    const topY = marginTop;
+    const botY = h - marginBottom;
     const headerFontPx = ptToPx(9, pxPerMm);
     const metaFontPx = ptToPx(8.5, pxPerMm);
     const ruleY = topY + Math.round(headerFontPx * 0.65);
     const footerRuleY = botY - Math.round(metaFontPx * 1.15);
     const contentTop = ruleY + Math.round(pxPerMm * 5);
     return {
-      x: padX,
+      x: marginLeft,
       y: contentTop,
-      w: w - padX * 2,
-      h: footerRuleY - Math.round(pxPerMm * 4) - contentTop,
+      w: Math.max(40, w - marginLeft - marginRight),
+      h: Math.max(40, footerRuleY - Math.round(pxPerMm * 4) - contentTop),
     };
   }
-  const marginX = Math.round(w * 0.068);
-  const marginY = Math.round(h * 0.052);
-  const frameW = w - marginX * 2;
-  const frameH = h - marginY * 2;
-  const innerX = marginX + 10;
-  const innerY = marginY + 10;
-  const innerW = frameW - 20;
-  const innerH = frameH - 20;
-  const railW = Math.round(w * 0.064);
-  const railOnLeft = banxinSide
-    ? banxinSide === 'left'
-    : opts.openDirection === 'right';
+  const frameX = marginLeft;
+  const frameY = marginTop;
+  const frameW = Math.max(40, w - marginLeft - marginRight);
+  const frameH = Math.max(40, h - marginTop - marginBottom);
+  const innerX = frameX + 10;
+  const innerY = frameY + 10;
+  const innerW = Math.max(20, frameW - 20);
+  const innerH = Math.max(20, frameH - 20);
+  const isSplitTongzi =
+    opts.headerStyle === 'tongzi' || opts.headerStyle === 'tongzi_center';
+  const railW = isSplitTongzi ? Math.round(w * 0.044) : Math.round(w * 0.064);
+  const outerSide: BanxinSide =
+    banxinSide ?? (opts.openDirection === 'left' ? 'right' : 'left');
+  const railSide: BanxinSide =
+    opts.headerStyle === 'tongzi_center'
+      ? outerSide === 'left'
+        ? 'right'
+        : 'left'
+      : outerSide;
+  const railOnLeft = railSide === 'left';
   const railX = railOnLeft ? innerX : innerX + innerW - railW;
-  const contentPad = Math.round(w * 0.024);
+  const contentPad = Math.round(w * 0.022);
   const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
-  const contentW = innerW - railW - contentPad * 2;
+  const contentW = Math.max(20, innerW - railW - contentPad * 2);
   return {
     x: contentX,
     y: innerY + contentPad,
     w: contentW,
-    h: innerH - contentPad * 2,
+    h: Math.max(20, innerH - contentPad * 2),
   };
 }
 

@@ -51,15 +51,16 @@ export function buildInitialFrontMatterDraft(
   const rawPaperSize =
     initialValue?.paperSize ??
     layoutConfig?.paperSize ??
-    (baseBinding === 'thread' ? 'thread_185x290' : 'a4_210x297');
+    (baseBinding === 'thread' ? 'thread_185x290' : 'd16_210x285');
   const basePaperSize: BookLayoutConfig['paperSize'] =
     rawPaperSize === 'thread_185x290' ||
+    rawPaperSize === 'd16_210x285' ||
     rawPaperSize === 'a4_210x297' ||
     rawPaperSize === 'k16_185x260'
       ? rawPaperSize
       : baseBinding === 'thread'
         ? 'thread_185x290'
-        : 'a4_210x297';
+        : 'd16_210x285';
 
   return {
     bookName: initialValue?.bookName ?? '',

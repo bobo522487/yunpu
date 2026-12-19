@@ -1,14 +1,14 @@
-import { toChineseNumeral } from '@yunpu/genealogy-core';
 import React from 'react';
+import type { PageBodyRenderScene } from '../domain/bookPageScene';
 import {
-  resolveDiaoxianSpouseItems,
-  type PageBodyRenderScene,
-} from '../domain/bookPageScene';
-import { formatCompactPageNo } from '../domain/bookTypesettingEngine';
-import {
+  alignSpouseGroupDotX,
+  computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
+  computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
-  type VerticalDiaoxianMode,
+  resolveDiaoxianNodeCaptions,
+  resolveDiaoxianVariantSpec,
+  type DiaoxianNodeAnchor,
 } from '../domain/diaoxianLayout';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
@@ -21,13 +21,13 @@ export const CompiledLineageTreeBody: React.FC<{
 }> = ({ body, pageNumberStyle, onJumpToPage }) => {
   const rawPersons = body.persons;
   const variant = body.variant ?? 'style_1';
+  const variantSpec = resolveDiaoxianVariantSpec(body.direction, variant);
 
   if (body.direction === 'horizontal') {
-    const hAlign = variant === 'style_2' ? 'center' : 'top';
     const hLayout = computeHorizontalDiaoxianLayout(
       rawPersons,
       body.generationsPerPage,
-      hAlign,
+      variantSpec.horizontalAlign,
     );
     const {
       minGen,
@@ -36,15 +36,13 @@ export const CompiledLineageTreeBody: React.FC<{
       nodes,
       edges,
       spouseEdges,
-      nodeById,
       topContinuationNodes,
       topSpouseContinuationNodes,
     } = hLayout;
     const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
     const COL_UNIT = 56;
-    const isDetailed = variant === 'style_3';
-    const ROW_PX = isDetailed
+    const ROW_PX = variantSpec.isDetailed
       ? body.showSpouse
         ? 68
         : 54
@@ -74,62 +72,47 @@ export const CompiledLineageTreeBody: React.FC<{
       );
     };
 
-    const dotCenterXById = new Map<string, number>();
+    const anchors = new Map<string, DiaoxianNodeAnchor>();
     for (const n of nodes) {
-      dotCenterXById.set(
-        n.person.id,
-        computeRawDotCenterX(n.colIdx, n.person.name),
-      );
+      anchors.set(n.person.id, {
+        dotX: computeRawDotCenterX(n.colIdx, n.person.name),
+        y: n.rowIdx * ROW_PX + DOT_CY_IN_ROW,
+        rightX: n.colIdx * COL_UNIT + PARENT_LINE_START_IN_COL,
+        colIdx: n.colIdx,
+      });
     }
-    for (const sEdge of spouseEdges) {
-      const ids = [sEdge.partnerId, ...sEdge.spouseIds];
-      const xs = ids
-        .map((id) => dotCenterXById.get(id))
-        .filter((x): x is number => x !== undefined);
-      if (xs.length > 1) {
-        const alignedX = Math.min(...xs);
-        for (const id of ids) {
-          if (dotCenterXById.has(id)) dotCenterXById.set(id, alignedX);
-        }
-      }
-    }
-    const getDotCenterX = (colIdx: number, name: string, personId?: string) =>
-      (personId ? dotCenterXById.get(personId) : undefined) ??
-      computeRawDotCenterX(colIdx, name);
+    alignSpouseGroupDotX(spouseEdges, (id) => anchors.get(id));
 
-    const topContByCol = new Map<
-      number,
-      Array<{ cy: number; dotCenterX: number }>
-    >();
-    for (const tn of topContinuationNodes) {
-      const list = topContByCol.get(tn.colIdx) ?? [];
-      list.push({
-        cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
-        dotCenterX: getDotCenterX(tn.colIdx, tn.person.name, tn.person.id),
-      });
-      topContByCol.set(tn.colIdx, list);
-    }
-    const topSpouseContByCol = new Map<
-      number,
-      Array<{ cy: number; dotCenterX: number }>
-    >();
-    for (const tn of topSpouseContinuationNodes) {
-      const list = topSpouseContByCol.get(tn.colIdx) ?? [];
-      list.push({
-        cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
-        dotCenterX: getDotCenterX(tn.colIdx, tn.person.name, tn.person.id),
-      });
-      topSpouseContByCol.set(tn.colIdx, list);
-    }
+    const connectorSegments = computeHorizontalDiaoxianConnectors({
+      edges,
+      spouseEdges,
+      topContinuationNodes,
+      topSpouseContinuationNodes,
+      anchorStubNodes: nodes,
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: (colIdx, fallbackParentRightX, childColIdx) => {
+        if (colIdx >= 0) {
+          return colIdx * COL_UNIT + SPINE_X_IN_COL;
+        }
+        const parentStartX = fallbackParentRightX ?? 0;
+        const targetCol = childColIdx ?? 0;
+        return Math.max(
+          parentStartX + 2,
+          targetCol * COL_UNIT + SPINE_X_IN_COL,
+        );
+      },
+      getAnchorStubStartX: (node) =>
+        Math.max(0.5, node.colIdx * COL_UNIT + SPINE_X_IN_COL),
+      contTopY: 0,
+    });
 
     const renderHorizontalPlaque = (gen: number) => {
-      const cnGen = toChineseNumeral(gen);
+      const label = variantSpec.formatGenerationLabel(gen);
       if (body.generationTitleBorderStyle) {
-        const text = variant === 'style_3' ? `第${cnGen}世` : `${cnGen}世`;
         return (
           <GenerationTitlePlaque
             styleId={body.generationTitleBorderStyle}
-            label={text}
+            label={label}
             orientation="horizontal"
             size="xs"
             className="w-full"
@@ -142,7 +125,7 @@ export const CompiledLineageTreeBody: React.FC<{
             className="bg-[#fdfaf7] text-[#3a2520] text-center text-[10px] font-bold py-0.5 border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] rounded-[1px] whitespace-nowrap"
             style={{ fontFamily: SERIF_FONT }}
           >
-            {cnGen}世
+            {label}
           </div>
         );
       }
@@ -152,7 +135,7 @@ export const CompiledLineageTreeBody: React.FC<{
             className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-0.5 rounded-[5px] whitespace-nowrap"
             style={{ fontFamily: SERIF_FONT }}
           >
-            {cnGen}世
+            {label}
           </div>
         );
       }
@@ -161,7 +144,7 @@ export const CompiledLineageTreeBody: React.FC<{
           className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-0.5 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[1px] whitespace-nowrap"
           style={{ fontFamily: SERIF_FONT }}
         >
-          第{cnGen}世
+          {label}
         </div>
       );
     };
@@ -202,209 +185,40 @@ export const CompiledLineageTreeBody: React.FC<{
                 aria-hidden="true"
                 data-testid="diaoxian-connectors-horizontal"
               >
-                {edges.map((edge) => {
-                  const parentNode = nodeById.get(edge.parentId);
-                  if (!parentNode) return null;
-                  const childNodes = edge.childIds
-                    .map((id) => nodeById.get(id))
-                    .filter((n): n is NonNullable<typeof n> => Boolean(n));
-                  if (childNodes.length === 0) return null;
-
-                  const parentStartX =
-                    parentNode.colIdx * COL_UNIT + PARENT_LINE_START_IN_COL;
-                  const parentY = parentNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                  const minChildCol = Math.min(
-                    ...childNodes.map((c) => c.colIdx),
-                  );
-                  const spineX = Math.max(
-                    parentStartX + 2,
-                    minChildCol * COL_UNIT + SPINE_X_IN_COL,
-                  );
-                  const minY = Math.min(
-                    parentY,
-                    ...childNodes.map((c) => c.rowIdx * ROW_PX + DOT_CY_IN_ROW),
-                  );
-                  const maxY = Math.max(
-                    parentY,
-                    ...childNodes.map((c) => c.rowIdx * ROW_PX + DOT_CY_IN_ROW),
-                  );
-
-                  return (
-                    <g
-                      key={edge.parentId}
-                      stroke="#c81e1e"
-                      strokeWidth="1.2"
-                      fill="none"
-                    >
-                      <line
-                        x1={parentStartX}
-                        y1={parentY}
-                        x2={spineX}
-                        y2={parentY}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                      {maxY > minY && (
-                        <line
-                          x1={spineX}
-                          y1={minY}
-                          x2={spineX}
-                          y2={maxY}
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      )}
-                      {childNodes.map((cn) => {
-                        const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                        const dotCenterX = getDotCenterX(
-                          cn.colIdx,
-                          cn.person.name,
-                          cn.person.id,
-                        );
-                        return (
-                          <line
-                            key={cn.person.id}
-                            x1={spineX}
-                            y1={cy}
-                            x2={dotCenterX}
-                            y2={cy}
-                            vectorEffect="non-scaling-stroke"
-                          />
-                        );
-                      })}
-                    </g>
-                  );
-                })}
-                {Array.from(topContByCol.entries()).map(([colIdx, items]) => {
-                  const spineX = colIdx * COL_UNIT + SPINE_X_IN_COL;
-                  const maxY = Math.max(...items.map((it) => it.cy));
-                  return (
-                    <g
-                      key={`top-cont-${colIdx}`}
-                      stroke="#c81e1e"
-                      strokeWidth="1.2"
-                      fill="none"
-                    >
-                      <line
-                        x1={spineX}
-                        y1={0}
-                        x2={spineX}
-                        y2={maxY}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                      {items.map((it, idx) => (
-                        <line
-                          key={idx}
-                          x1={spineX}
-                          y1={it.cy}
-                          x2={it.dotCenterX}
-                          y2={it.cy}
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      ))}
-                    </g>
-                  );
-                })}
-                {spouseEdges.map((sEdge) => {
-                  const partnerNode = nodeById.get(sEdge.partnerId);
-                  if (!partnerNode) return null;
-                  const spNodes = sEdge.spouseIds
-                    .map((id) => nodeById.get(id))
-                    .filter((n): n is NonNullable<typeof n> => Boolean(n));
-                  if (spNodes.length === 0) return null;
-
-                  const partnerY = partnerNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                  const lineX = getDotCenterX(
-                    partnerNode.colIdx,
-                    partnerNode.person.name,
-                    partnerNode.person.id,
-                  );
-                  const minY = Math.min(
-                    partnerY,
-                    ...spNodes.map((sp) => sp.rowIdx * ROW_PX + DOT_CY_IN_ROW),
-                  );
-                  const maxY = Math.max(
-                    partnerY,
-                    ...spNodes.map((sp) => sp.rowIdx * ROW_PX + DOT_CY_IN_ROW),
-                  );
-                  return (
-                    <g
-                      key={`spouse-bus-${sEdge.partnerId}`}
-                      stroke="#c81e1e"
-                      strokeWidth="1.2"
-                      fill="none"
-                      data-testid="diaoxian-spouse-bus"
-                    >
-                      {maxY > minY && (
-                        <line
-                          x1={lineX}
-                          y1={minY}
-                          x2={lineX}
-                          y2={maxY}
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      )}
-                    </g>
-                  );
-                })}
-                {Array.from(topSpouseContByCol.entries()).map(
-                  ([colIdx, items]) => (
-                    <g
-                      key={`top-spouse-cont-${colIdx}`}
-                      stroke="#c81e1e"
-                      strokeWidth="1.2"
-                      fill="none"
-                    >
-                      {items.map((it, idx) => (
-                        <line
-                          key={idx}
-                          x1={it.dotCenterX}
-                          y1={0}
-                          x2={it.dotCenterX}
-                          y2={it.cy}
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      ))}
-                    </g>
-                  ),
-                )}
-                {nodes
-                  .filter((n) => Boolean(n.person.continuationFromPageRef))
-                  .map((n) => {
-                    const cy = n.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                    const dotCenterX = getDotCenterX(
-                      n.colIdx,
-                      n.person.name,
-                      n.person.id,
-                    );
-                    const stubStartX = Math.max(
-                      0.5,
-                      n.colIdx * COL_UNIT + SPINE_X_IN_COL,
-                    );
-                    return (
-                      <line
-                        key={`anchor-stub-${n.person.id}`}
-                        x1={stubStartX}
-                        y1={cy}
-                        x2={dotCenterX}
-                        y2={cy}
-                        stroke="#c81e1e"
-                        strokeWidth="1.2"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    );
-                  })}
+                {connectorSegments.map((seg, idx) => (
+                  <line
+                    key={`${seg.kind}-${idx}`}
+                    x1={seg.x1}
+                    y1={seg.y1}
+                    x2={seg.x2}
+                    y2={seg.y2}
+                    stroke="#c81e1e"
+                    strokeWidth="1.2"
+                    vectorEffect="non-scaling-stroke"
+                    data-testid={
+                      seg.kind === 'spouse_bus'
+                        ? 'diaoxian-spouse-bus'
+                        : undefined
+                    }
+                  />
+                ))}
               </svg>
               {nodes.map(({ person: p, colIdx, rowIdx }) => {
                 const isFemale = p.sex === 'female';
-                const dotCenterX = getDotCenterX(colIdx, p.name, p.id);
-                const dotCenterY = rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                const anchor = anchors.get(p.id);
+                const dotCenterX =
+                  anchor?.dotX ?? computeRawDotCenterX(colIdx, p.name);
+                const dotCenterY =
+                  anchor?.y ?? rowIdx * ROW_PX + DOT_CY_IN_ROW;
                 const textLeftX = colIdx * COL_UNIT + NAME_BOX_LEFT_IN_COL;
                 const textTop = rowIdx * ROW_PX + (variant === 'style_1' ? 1 : 3);
-                const spouseItems = !p.isSpouse
-                  ? resolveDiaoxianSpouseItems(p, body.showSpouse)
-                  : [];
-                const pageRefLabel = p.shixiPageRef
-                  ? formatCompactPageNo(p.shixiPageRef, pageNumberStyle)
-                  : null;
+                const captions = resolveDiaoxianNodeCaptions({
+                  person: p,
+                  direction: 'horizontal',
+                  variant,
+                  pageNumberStyle,
+                  showSpouse: body.showSpouse,
+                });
 
                 return (
                   <React.Fragment key={p.id}>
@@ -429,14 +243,9 @@ export const CompiledLineageTreeBody: React.FC<{
                         width: toPct(NAME_BOX_W),
                       }}
                     >
-                      {variant === 'style_1' && pageRefLabel && (
+                      {captions.topCaption && (
                         <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
-                          {pageRefLabel}页
-                        </div>
-                      )}
-                      {variant === 'style_3' && p.rank && (
-                        <div className="text-[8.5px] leading-[10px] text-[#6b635b]">
-                          {p.rank}
+                          {captions.topCaption}
                         </div>
                       )}
                       <div
@@ -450,29 +259,31 @@ export const CompiledLineageTreeBody: React.FC<{
                       >
                         {p.name}
                       </div>
-                      {variant === 'style_2' && pageRefLabel && (
+                      {captions.bottomCaption && (
                         <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
-                          {pageRefLabel}页
+                          {captions.bottomCaption}
                         </div>
                       )}
-                      {variant === 'style_3' && p.briefBio && (
+                      {captions.lifespanCaption && (
                         <div
                           className={`flex justify-center whitespace-nowrap tabular-nums leading-[11px] text-[#6b635b] ${
-                            p.briefBio.length >= 13 ? 'text-[7.5px]' : 'text-[8.5px]'
+                            captions.lifespanCaption.length >= 13
+                              ? 'text-[7.5px]'
+                              : 'text-[8.5px]'
                           }`}
                           style={{ fontFamily: SERIF_FONT }}
                           data-testid="diaoxian-lifespan-caption"
                         >
-                          {p.briefBio}
+                          {captions.lifespanCaption}
                         </div>
                       )}
-                      {spouseItems.length > 0 && (
+                      {captions.spouseItems.length > 0 && (
                         <div
                           className="text-[10px] leading-[12.5px] mt-[1px] break-words"
                           style={{ fontFamily: SERIF_FONT }}
                           data-testid="diaoxian-spouse-caption"
                         >
-                          {spouseItems.map((sp, spIdx) => (
+                          {captions.spouseItems.map((sp, spIdx) => (
                             <span
                               key={`${sp.prefix}-${sp.name}-${spIdx}`}
                               className={
@@ -493,57 +304,37 @@ export const CompiledLineageTreeBody: React.FC<{
                           ))}
                         </div>
                       )}
-                      {p.continuationPageRef && (
+                      {captions.continuationForward && (
                         <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                           {onJumpToPage ? (
                             <button
                               type="button"
                               onClick={() =>
-                                onJumpToPage(p.continuationPageRef!)
+                                onJumpToPage(captions.continuationForward!.pageNo)
                               }
                               className="hover:text-primary cursor-pointer"
                             >
-                              ↘
-                              {formatCompactPageNo(
-                                p.continuationPageRef,
-                                pageNumberStyle,
-                              )}
+                              {captions.continuationForward.label}
                             </button>
                           ) : (
-                            <>
-                              ↘
-                              {formatCompactPageNo(
-                                p.continuationPageRef,
-                                pageNumberStyle,
-                              )}
-                            </>
+                            captions.continuationForward.label
                           )}
                         </div>
                       )}
-                      {p.continuationFromPageRef && (
+                      {captions.continuationBack && (
                         <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                           {onJumpToPage ? (
                             <button
                               type="button"
                               onClick={() =>
-                                onJumpToPage(p.continuationFromPageRef!)
+                                onJumpToPage(captions.continuationBack!.pageNo)
                               }
                               className="hover:text-primary cursor-pointer"
                             >
-                              ↖
-                              {formatCompactPageNo(
-                                p.continuationFromPageRef,
-                                pageNumberStyle,
-                              )}
+                              {captions.continuationBack.label}
                             </button>
                           ) : (
-                            <>
-                              ↖
-                              {formatCompactPageNo(
-                                p.continuationFromPageRef,
-                                pageNumberStyle,
-                              )}
-                            </>
+                            captions.continuationBack.label
                           )}
                         </div>
                       )}
@@ -559,27 +350,37 @@ export const CompiledLineageTreeBody: React.FC<{
   }
 
   // Vertical diaoxian (styles 1, 2, 3)
-  const vMode: VerticalDiaoxianMode =
-    variant === 'style_2'
-      ? 'rtl_right'
-      : variant === 'style_3'
-        ? 'ltr_left'
-        : 'rtl_center';
-  const isLeftBadge = variant === 'style_3';
-  const vLayout = computeVerticalDiaoxianLayout(rawPersons, vMode);
-  const TIER_H = variant === 'style_3' ? 92 : 84;
+  const isLeftBadge = variantSpec.isLeftBadge;
+  const vLayout = computeVerticalDiaoxianLayout(
+    rawPersons,
+    variantSpec.verticalMode,
+  );
+  const TIER_H = variantSpec.isDetailed ? 92 : 84;
   const SVG_W = 1000;
   const BADGE_PCT = 10;
   const TREE_PCT = 100 - BADGE_PCT;
   const TREE_OFFSET_PCT = isLeftBadge ? BADGE_PCT : 0;
-  const DOT_TOP = variant === 'style_3' ? 18 : 10;
+  const DOT_TOP = variantSpec.isDetailed ? 18 : 10;
   const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
   const toSvgX = (ratio: number) =>
     ((TREE_OFFSET_PCT + ratio * TREE_PCT) / 100) * SVG_W;
 
+  const verticalConnectors = computeVerticalDiaoxianConnectors({
+    edges: vLayout.edges,
+    getAnchor: (id) => {
+      const node = vLayout.nodeById.get(id);
+      if (!node) return undefined;
+      return {
+        x: toSvgX(node.centerRatio),
+        topY: node.tierIdx * TIER_H + DOT_TOP,
+        bottomY: node.tierIdx * TIER_H + TIER_H - 12,
+      };
+    },
+  });
+
   const renderVerticalBadge = (gen: number) => {
-    const label = `${variant === 'style_3' ? '第' : ''}${toChineseNumeral(gen)}世`;
+    const label = variantSpec.formatGenerationLabel(gen);
     if (body.generationTitleBorderStyle) {
       return (
         <GenerationTitlePlaque
@@ -590,7 +391,7 @@ export const CompiledLineageTreeBody: React.FC<{
         />
       );
     }
-    if (variant === 'style_3') {
+    if (variantSpec.isDetailed) {
       return (
         <div
           className="px-1 py-1.5 border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] bg-[#fdfaf7] text-[#3a2520] text-[10px] font-bold leading-[1.15] tracking-widest rounded-[1px]"
@@ -635,26 +436,16 @@ export const CompiledLineageTreeBody: React.FC<{
             aria-hidden="true"
             data-testid="diaoxian-connectors-vertical"
           >
-            {vLayout.edges.map((edge) => {
-              const pNode = vLayout.nodeById.get(edge.parentId);
-              const cNode = vLayout.nodeById.get(edge.childId);
-              if (!pNode || !cNode) return null;
-              const px = toSvgX(pNode.centerRatio);
-              const cx = toSvgX(cNode.centerRatio);
-              const py = pNode.tierIdx * TIER_H + TIER_H - 12;
-              const cy = cNode.tierIdx * TIER_H + DOT_TOP;
-              const midY = py + (cy - py) * 0.45;
-              return (
-                <path
-                  key={`${edge.parentId}-${edge.childId}`}
-                  d={`M ${px} ${py} L ${px} ${midY} L ${cx} ${midY} L ${cx} ${cy}`}
-                  stroke="#c81e1e"
-                  strokeWidth="1.25"
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              );
-            })}
+            {verticalConnectors.map((conn) => (
+              <path
+                key={`${conn.parentId}-${conn.childId}`}
+                d={`M ${conn.x1} ${conn.y1} L ${conn.x1} ${conn.midY} L ${conn.x2} ${conn.midY} L ${conn.x2} ${conn.y2}`}
+                stroke="#c81e1e"
+                strokeWidth="1.25"
+                fill="none"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
           </svg>
           {vLayout.generations.map((gen, tierIdx) => (
             <div
@@ -676,16 +467,13 @@ export const CompiledLineageTreeBody: React.FC<{
                   .map((n) => {
                     const isFemale = n.person.sex === 'female';
                     const isFirstTier = tierIdx === 0 && variant === 'style_1';
-                    const spouseItems = resolveDiaoxianSpouseItems(
-                      n.person,
-                      body.showSpouse,
-                    );
-                    const pageRef = n.person.shixiPageRef
-                      ? formatCompactPageNo(
-                          n.person.shixiPageRef,
-                          pageNumberStyle,
-                        )
-                      : null;
+                    const captions = resolveDiaoxianNodeCaptions({
+                      person: n.person,
+                      direction: 'vertical',
+                      variant,
+                      pageNumberStyle,
+                      showSpouse: body.showSpouse,
+                    });
 
                     return (
                       <div
@@ -696,9 +484,9 @@ export const CompiledLineageTreeBody: React.FC<{
                           top: '2px',
                         }}
                       >
-                        {variant === 'style_3' && n.person.rank && (
+                        {captions.topCaption && (
                           <div className="text-[8.5px] leading-[10px] text-[#6b635b] mb-0.5 whitespace-nowrap">
-                            {n.person.rank}
+                            {captions.topCaption}
                           </div>
                         )}
                         <span
@@ -721,13 +509,13 @@ export const CompiledLineageTreeBody: React.FC<{
                           >
                             {n.person.name}
                           </div>
-                          {spouseItems.length > 0 && (
+                          {captions.spouseItems.length > 0 && (
                             <div
                               className="text-[9.5px] leading-[1.15] flex gap-[1px]"
                               style={{ fontFamily: SERIF_FONT }}
                               data-testid="diaoxian-spouse-caption"
                             >
-                              {spouseItems.slice(0, 2).map((sp, spIdx) => (
+                              {captions.spouseItems.slice(0, 2).map((sp, spIdx) => (
                                 <span
                                   key={`${sp.prefix}-${sp.name}-${spIdx}`}
                                   style={{ writingMode: 'vertical-rl' }}
@@ -745,11 +533,9 @@ export const CompiledLineageTreeBody: React.FC<{
                             </div>
                           )}
                         </div>
-                        {pageRef && (
+                        {captions.bottomCaption && (
                           <div className="text-[8px] leading-[10px] text-[#6b635b] mt-0.5 tabular-nums whitespace-nowrap">
-                            {variant === 'style_3'
-                              ? `（转${pageRef}页）`
-                              : `${pageRef}页`}
+                            {captions.bottomCaption}
                           </div>
                         )}
                       </div>

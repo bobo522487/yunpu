@@ -1,4 +1,7 @@
-import type { CompiledPage } from '../types';
+import { toChineseNumeral } from '@yunpu/genealogy-core';
+import type { BookLineageTreeVariant, CompiledPage } from '../types';
+import { resolveDiaoxianSpouseItems } from './bookPageScene';
+import { formatCompactPageNo } from './bookTypesettingSpec';
 
 export type DiaoxianPerson = NonNullable<CompiledPage['treePersons']>[number];
 
@@ -496,7 +499,8 @@ export interface DiaoxianLineSegment {
     | 'parent_child'
     | 'top_continuation'
     | 'spouse_bus'
-    | 'top_spouse_continuation';
+    | 'top_spouse_continuation'
+    | 'anchor_stub';
 }
 
 export interface DiaoxianNodeAnchor {
@@ -516,9 +520,19 @@ export function computeHorizontalDiaoxianConnectors(params: {
   spouseEdges?: HorizontalDiaoxianSpouseEdge[];
   topContinuationNodes: HorizontalDiaoxianNode[];
   topSpouseContinuationNodes?: HorizontalDiaoxianNode[];
+  anchorStubNodes?: HorizontalDiaoxianNode[];
   getAnchor: (personId: string) => DiaoxianNodeAnchor | undefined;
-  getSpineXForColumn: (colIdx: number, fallbackParentRightX?: number) => number;
+  getSpineXForColumn: (
+    colIdx: number,
+    fallbackParentRightX?: number,
+    childColIdx?: number,
+  ) => number;
   getSpouseBusXForColumn?: (colIdx: number, fallbackDotX?: number) => number;
+  getAnchorStubStartX?: (
+    node: HorizontalDiaoxianNode,
+    anchor: DiaoxianNodeAnchor,
+  ) => number;
+  minAnchorStubLength?: number;
   contTopY: number;
   defaultRightOffset?: number;
 }): DiaoxianLineSegment[] {
@@ -527,9 +541,12 @@ export function computeHorizontalDiaoxianConnectors(params: {
     spouseEdges = [],
     topContinuationNodes,
     topSpouseContinuationNodes = [],
+    anchorStubNodes = [],
     getAnchor,
     getSpineXForColumn,
     getSpouseBusXForColumn,
+    getAnchorStubStartX,
+    minAnchorStubLength = 0,
     contTopY,
     defaultRightOffset = 0,
   } = params;
@@ -545,7 +562,15 @@ export function computeHorizontalDiaoxianConnectors(params: {
 
     const firstChildX = childAnchors[0].dotX;
     const parentRightX = parentPos.rightX ?? parentPos.dotX + defaultRightOffset;
-    const spineX = getSpineXForColumn(-1, Math.min(parentRightX, firstChildX));
+    const childCols = childAnchors
+      .map((c) => c.colIdx)
+      .filter((col): col is number => col !== undefined);
+    const minChildCol = childCols.length > 0 ? Math.min(...childCols) : undefined;
+    const spineX = getSpineXForColumn(
+      -1,
+      Math.min(parentRightX, firstChildX),
+      minChildCol,
+    );
 
     const ys = [parentPos.y, ...childAnchors.map((c) => c.y)];
     const minY = Math.min(...ys);
@@ -691,5 +716,226 @@ export function computeHorizontalDiaoxianConnectors(params: {
     }
   }
 
+  if (anchorStubNodes.length > 0 && getAnchorStubStartX) {
+    for (const node of anchorStubNodes) {
+      if (!node.person.continuationFromPageRef) continue;
+      const anchor = getAnchor(node.person.id);
+      if (!anchor) continue;
+      const stubStartX = getAnchorStubStartX(node, anchor);
+      if (anchor.dotX - stubStartX >= minAnchorStubLength) {
+        segments.push({
+          x1: stubStartX,
+          y1: anchor.y,
+          x2: anchor.dotX,
+          y2: anchor.y,
+          kind: 'anchor_stub',
+        });
+      }
+    }
+  }
+
   return segments;
+}
+
+export interface DiaoxianVariantSpec {
+  direction: 'horizontal' | 'vertical';
+  variant: BookLineageTreeVariant;
+  horizontalAlign: HorizontalDiaoxianAlign;
+  verticalMode: VerticalDiaoxianMode;
+  isLeftBadge: boolean;
+  isDetailed: boolean;
+  formatGenerationLabel: (gen: number) => string;
+}
+
+/**
+ * Single source of truth for diaoxian layout variants (style_1 / style_2 / style_3)
+ * shared by both DOM (`CompiledLineageTreeBody`) and PDF (`pdfLineageTreeRenderer`).
+ */
+export function resolveDiaoxianVariantSpec(
+  direction: 'horizontal' | 'vertical',
+  variant: BookLineageTreeVariant = 'style_1',
+): DiaoxianVariantSpec {
+  return {
+    direction,
+    variant,
+    horizontalAlign: variant === 'style_2' ? 'center' : 'top',
+    verticalMode:
+      variant === 'style_2'
+        ? 'rtl_right'
+        : variant === 'style_3'
+          ? 'ltr_left'
+          : 'rtl_center',
+    isLeftBadge: variant === 'style_3',
+    isDetailed: variant === 'style_3',
+    formatGenerationLabel: (gen: number) => {
+      const cnGen = toChineseNumeral(gen);
+      return variant === 'style_3' ? `第${cnGen}世` : `${cnGen}世`;
+    },
+  };
+}
+
+/**
+ * Align dots vertically within each couple group so the same-column marriage bus
+ * runs straight dot-to-dot without horizontal elbows (ADR-0123).
+ */
+export function alignSpouseGroupDotX<T extends { dotX: number }>(
+  spouseEdges: HorizontalDiaoxianSpouseEdge[],
+  getAnchor: (personId: string) => T | undefined,
+): void {
+  for (const sEdge of spouseEdges) {
+    const groupAnchors = [sEdge.partnerId, ...sEdge.spouseIds]
+      .map((id) => getAnchor(id))
+      .filter((a): a is T => Boolean(a));
+    if (groupAnchors.length > 1) {
+      const alignedDotX = Math.min(...groupAnchors.map((a) => a.dotX));
+      for (const anchor of groupAnchors) {
+        anchor.dotX = alignedDotX;
+      }
+    }
+  }
+}
+
+export interface VerticalDiaoxianNodeAnchor {
+  x: number;
+  topY: number;
+  bottomY: number;
+}
+
+export interface VerticalDiaoxianConnectorPath {
+  parentId: string;
+  childId: string;
+  x1: number;
+  y1: number;
+  midY: number;
+  x2: number;
+  y2: number;
+  segments: [
+    { x1: number; y1: number; x2: number; y2: number },
+    { x1: number; y1: number; x2: number; y2: number },
+    { x1: number; y1: number; x2: number; y2: number },
+  ];
+}
+
+/**
+ * Shared 2D orthogonal connector routing for vertical diaoxian trees (default midRatio = 0.5).
+ */
+export function computeVerticalDiaoxianConnectors(params: {
+  edges: Array<{ parentId: string; childId: string }>;
+  getAnchor: (personId: string) => VerticalDiaoxianNodeAnchor | undefined;
+  midRatio?: number;
+}): VerticalDiaoxianConnectorPath[] {
+  const { edges, getAnchor, midRatio = 0.5 } = params;
+  const paths: VerticalDiaoxianConnectorPath[] = [];
+  for (const edge of edges) {
+    const parentPos = getAnchor(edge.parentId);
+    const childPos = getAnchor(edge.childId);
+    if (!parentPos || !childPos) continue;
+    const x1 = parentPos.x;
+    const y1 = parentPos.bottomY;
+    const x2 = childPos.x;
+    const y2 = childPos.topY;
+    const midY = y1 + (y2 - y1) * midRatio;
+    paths.push({
+      parentId: edge.parentId,
+      childId: edge.childId,
+      x1,
+      y1,
+      midY,
+      x2,
+      y2,
+      segments: [
+        { x1, y1, x2: x1, y2: midY },
+        { x1, y1: midY, x2, y2: midY },
+        { x1: x2, y1: midY, x2, y2 },
+      ],
+    });
+  }
+  return paths;
+}
+
+export interface DiaoxianNodeCaptions {
+  topCaption: string | null;
+  bottomCaption: string | null;
+  lifespanCaption: string | null;
+  spouseItems: Array<{ prefix: string; name: string }>;
+  continuationForward: { pageNo: number; label: string } | null;
+  continuationBack: { pageNo: number; label: string } | null;
+}
+
+/**
+ * Resolve all variant-specific node captions and continuation refs in one place
+ * so DOM and PDF adapters render identical metadata without duplicating style branches.
+ */
+export function resolveDiaoxianNodeCaptions(params: {
+  person: DiaoxianPerson;
+  direction: 'horizontal' | 'vertical';
+  variant?: BookLineageTreeVariant;
+  pageNumberStyle: 'chinese' | 'arabic';
+  showSpouse: boolean;
+}): DiaoxianNodeCaptions {
+  const {
+    person,
+    direction,
+    variant = 'style_1',
+    pageNumberStyle,
+    showSpouse,
+  } = params;
+  const isSpouse = Boolean(person.isSpouse);
+  const pageRefStr = person.shixiPageRef
+    ? formatCompactPageNo(person.shixiPageRef, pageNumberStyle)
+    : null;
+
+  if (direction === 'horizontal') {
+    const topCaption =
+      !isSpouse && variant === 'style_1' && pageRefStr
+        ? `${pageRefStr}页`
+        : !isSpouse && variant === 'style_3' && person.rank
+          ? person.rank
+          : null;
+    const bottomCaption =
+      !isSpouse && variant === 'style_2' && pageRefStr
+        ? `${pageRefStr}页`
+        : null;
+    const lifespanCaption =
+      !isSpouse && variant === 'style_3' && person.briefBio
+        ? person.briefBio
+        : null;
+    const spouseItems = !isSpouse
+      ? resolveDiaoxianSpouseItems(person, showSpouse)
+      : [];
+    const continuationForward = person.continuationPageRef
+      ? {
+          pageNo: person.continuationPageRef,
+          label: `↘${formatCompactPageNo(person.continuationPageRef, pageNumberStyle)}`,
+        }
+      : null;
+    const continuationBack = person.continuationFromPageRef
+      ? {
+          pageNo: person.continuationFromPageRef,
+          label: `↖${formatCompactPageNo(person.continuationFromPageRef, pageNumberStyle)}`,
+        }
+      : null;
+
+    return {
+      topCaption,
+      bottomCaption,
+      lifespanCaption,
+      spouseItems,
+      continuationForward,
+      continuationBack,
+    };
+  }
+
+  return {
+    topCaption: variant === 'style_3' && person.rank ? person.rank : null,
+    bottomCaption: pageRefStr
+      ? variant === 'style_3'
+        ? `（转${pageRefStr}页）`
+        : `${pageRefStr}页`
+      : null,
+    lifespanCaption: null,
+    spouseItems: resolveDiaoxianSpouseItems(person, showSpouse),
+    continuationForward: null,
+    continuationBack: null,
+  };
 }

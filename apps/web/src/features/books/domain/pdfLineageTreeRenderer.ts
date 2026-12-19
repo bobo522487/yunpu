@@ -1,26 +1,24 @@
 import type { BookLayoutConfig } from '../types';
+import type { LineageTreePageScene } from './bookPageScene';
 import {
-  resolveDiaoxianSpouseItems,
-  type LineageTreePageScene,
-} from './bookPageScene';
-import {
-  formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
   ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
+  alignSpouseGroupDotX,
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
+  computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
-  type VerticalDiaoxianMode,
+  resolveDiaoxianNodeCaptions,
+  resolveDiaoxianVariantSpec,
 } from './diaoxianLayout';
 import {
   drawChamferedPlaque,
   drawVerticalColumn,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
-  toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
 import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
@@ -34,6 +32,7 @@ export function drawLineageTreePage(
   const font = getCanvasFontFamily(layout.fontFamily);
   const { persons, title, direction, generationsPerPage, showSpouse } = scene;
   const variant = scene.variant ?? 'style_1';
+  const variantSpec = resolveDiaoxianVariantSpec(direction, variant);
   const ink = '#1c1815';
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
@@ -52,7 +51,7 @@ export function drawLineageTreePage(
     const hLayout = computeHorizontalDiaoxianLayout(
       persons,
       generationsPerPage,
-      variant === 'style_2' ? 'center' : 'top',
+      variantSpec.horizontalAlign,
     );
     const {
       minGen,
@@ -84,10 +83,7 @@ export function drawLineageTreePage(
     for (let c = 0; c < colCount; c++) {
       const gx = box.x + c * (colW + colGap);
       const genNum = minGen + c;
-      const genLabel =
-        variant === 'style_3'
-          ? `第${toChineseGenerationLabel(genNum)}`
-          : toChineseGenerationLabel(genNum);
+      const genLabel = variantSpec.formatGenerationLabel(genNum);
       if (scene.generationTitleBorderStyle) {
         drawPdfGenerationTitlePlaque(ctx, {
           styleId: scene.generationTitleBorderStyle,
@@ -209,18 +205,7 @@ export function drawLineageTreePage(
       });
     }
 
-    // Align dots vertically within each couple group so the vertical red line runs straight dot-to-dot (ADR-0123)
-    for (const sEdge of spouseEdges) {
-      const groupAnchors = [sEdge.partnerId, ...sEdge.spouseIds]
-        .map((id) => nodeAnchor.get(id))
-        .filter((a): a is NonNullable<typeof a> => Boolean(a));
-      if (groupAnchors.length > 1) {
-        const alignedDotX = Math.min(...groupAnchors.map((a) => a.dotX));
-        for (const a of groupAnchors) {
-          a.dotX = alignedDotX;
-        }
-      }
-    }
+    alignSpouseGroupDotX(spouseEdges, (id) => nodeAnchor.get(id));
 
     ctx.strokeStyle = red;
     ctx.lineWidth = 1.25;
@@ -231,6 +216,7 @@ export function drawLineageTreePage(
       spouseEdges,
       topContinuationNodes,
       topSpouseContinuationNodes,
+      anchorStubNodes: nodes,
       getAnchor: (id) => nodeAnchor.get(id),
       getSpineXForColumn: (colIdx, fallbackX) => {
         if (colIdx >= 0) {
@@ -245,6 +231,9 @@ export function drawLineageTreePage(
         const colLeft = box.x + approxCol * (colW + colGap);
         return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
       },
+      getAnchorStubStartX: (_node, anchor) =>
+        Math.max(box.x + 1, anchor.dotX - Math.round(pxPerMm * 3.0)),
+      minAnchorStubLength: 3,
       contTopY,
     });
     ctx.beginPath();
@@ -253,19 +242,6 @@ export function drawLineageTreePage(
       ctx.lineTo(seg.x2, seg.y2);
     }
     ctx.stroke();
-
-    for (const node of nodes) {
-      if (!node.person.continuationFromPageRef) continue;
-      const pos = nodeAnchor.get(node.person.id);
-      if (!pos) continue;
-      const stubStart = Math.max(box.x + 1, pos.dotX - Math.round(pxPerMm * 3.0));
-      if (pos.dotX - stubStart >= 3) {
-        ctx.beginPath();
-        ctx.moveTo(stubStart, pos.y);
-        ctx.lineTo(pos.dotX, pos.y);
-        ctx.stroke();
-      }
-    }
 
     for (const node of nodes) {
       const p = node.person;
@@ -288,27 +264,21 @@ export function drawLineageTreePage(
       }
 
       const isSpouseNode = Boolean(p.isSpouse);
-      const pageRefLabel = p.shixiPageRef
-        ? formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)
-        : null;
-      if (!isSpouseNode && variant === 'style_1' && pageRefLabel) {
+      const captions = resolveDiaoxianNodeCaptions({
+        person: p,
+        direction: 'horizontal',
+        variant,
+        pageNumberStyle: layout.pageNumberStyle,
+        showSpouse,
+      });
+
+      if (captions.topCaption) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText(
-          `${pageRefLabel}页`,
-          pos.colCenterX,
-          pos.y - Math.round(pos.fittedFont * 0.58),
-        );
-      }
-      if (!isSpouseNode && variant === 'style_3' && p.rank) {
-        ctx.fillStyle = '#6b635b';
-        ctx.font = `400 ${refFont}px ${font}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        ctx.fillText(
-          p.rank,
+          captions.topCaption,
           pos.colCenterX,
           pos.y - Math.round(pos.fittedFont * 0.58),
         );
@@ -321,16 +291,16 @@ export function drawLineageTreePage(
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
-      if (!isSpouseNode && variant === 'style_2' && pageRefLabel) {
+      if (captions.bottomCaption) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(`${pageRefLabel}页`, pos.colCenterX, subY);
+        ctx.fillText(captions.bottomCaption, pos.colCenterX, subY);
         subY += Math.round(refFont * 1.25);
       }
-      if (!isSpouseNode && variant === 'style_3' && p.briefBio) {
-        const bioText = p.briefBio;
+      if (captions.lifespanCaption) {
+        const bioText = captions.lifespanCaption;
         const minBioFont = ptToPx(5.5, pxPerMm);
         const maxBioW = Math.max(Math.round(refFont * 5), colW - 4);
         let bioFont = refFont;
@@ -349,10 +319,7 @@ export function drawLineageTreePage(
         ctx.fillText(bioText, pos.colCenterX, subY);
         subY += Math.round(bioFont * 1.28);
       }
-      const spouseItems = !isSpouseNode
-        ? resolveDiaoxianSpouseItems(p, showSpouse)
-        : [];
-      if (spouseItems.length > 0) {
+      if (captions.spouseItems.length > 0) {
         const spouseFont = Math.max(
           ptToPx(6.5, pxPerMm),
           Math.round(pos.fittedFont * 0.82),
@@ -361,7 +328,7 @@ export function drawLineageTreePage(
         const maxLineW = Math.max(Math.round(spouseFont * 3), colW - 4);
         const spaceW = Math.round(spouseFont * 0.35);
 
-        const measured = spouseItems.map((sp) => {
+        const measured = captions.spouseItems.map((sp) => {
           ctx.font = `400 ${spouseFont}px ${font}`;
           const prefixW = sp.prefix ? ctx.measureText(sp.prefix).width : 0;
           ctx.font = `700 ${spouseFont}px ${font}`;
@@ -409,42 +376,28 @@ export function drawLineageTreePage(
           subY += lineH;
         }
       }
-      if (p.continuationPageRef) {
+      if (captions.continuationForward) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(
-          `↘${formatCompactPageNo(p.continuationPageRef, layout.pageNumberStyle)}`,
-          pos.colCenterX,
-          subY,
-        );
+        ctx.fillText(captions.continuationForward.label, pos.colCenterX, subY);
         subY += Math.round(refFont * 1.2);
       }
-      if (p.continuationFromPageRef) {
+      if (captions.continuationBack) {
         ctx.fillStyle = '#6b635b';
         ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(
-          `↖${formatCompactPageNo(p.continuationFromPageRef, layout.pageNumberStyle)}`,
-          pos.colCenterX,
-          subY,
-        );
+        ctx.fillText(captions.continuationBack.label, pos.colCenterX, subY);
       }
     }
     ctx.textBaseline = 'alphabetic';
     return;
   }
 
-  const vMode: VerticalDiaoxianMode =
-    variant === 'style_2'
-      ? 'rtl_right'
-      : variant === 'style_3'
-        ? 'ltr_left'
-        : 'rtl_center';
-  const isLeftBadge = variant === 'style_3';
-  const vLayout = computeVerticalDiaoxianLayout(persons, vMode);
+  const isLeftBadge = variantSpec.isLeftBadge;
+  const vLayout = computeVerticalDiaoxianLayout(persons, variantSpec.verticalMode);
   const treeH = box.h - (startY - box.y);
   const tierCount = Math.max(1, vLayout.generations.length);
   const tierH = treeH / tierCount;
@@ -467,10 +420,7 @@ export function drawLineageTreePage(
     const badgeX = isLeftBadge ? box.x : box.x + box.w - badgeW;
     const badgeH = Math.min(tierH * 0.72, Math.max(badgeFont * 3.6, 46));
     const badgeY = tierY + (tierH - badgeH) / 2;
-    const genText =
-      variant === 'style_3'
-        ? `第${toChineseGenerationLabel(gen)}`
-        : toChineseGenerationLabel(gen);
+    const genText = variantSpec.formatGenerationLabel(gen);
 
     if (scene.generationTitleBorderStyle) {
       const chars = Array.from(genText);
@@ -492,7 +442,7 @@ export function drawLineageTreePage(
       return;
     }
     ctx.save();
-    if (variant === 'style_3') {
+    if (variantSpec.isDetailed) {
       ctx.fillStyle = '#fdfaf7';
       ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
       ctx.strokeStyle = '#c88c7e';
@@ -511,7 +461,10 @@ export function drawLineageTreePage(
       ctx.fillStyle = '#ffffff';
     }
     const chars = Array.from(genText);
-    const bFont = Math.min(badgeFont, Math.floor((badgeH - 8) / Math.max(1, chars.length) * 0.88));
+    const bFont = Math.min(
+      badgeFont,
+      Math.floor(((badgeH - 8) / Math.max(1, chars.length)) * 0.88),
+    );
     ctx.font = `700 ${bFont}px ${font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -526,7 +479,9 @@ export function drawLineageTreePage(
   for (const n of vLayout.nodes) {
     const tierY = startY + n.tierIdx * tierH;
     const cx = treeAreaX + n.centerRatio * treeAreaW;
-    const topPad = variant === 'style_3' ? Math.round(refFont * 1.4) : Math.round(pxPerMm * 1.6);
+    const topPad = variantSpec.isDetailed
+      ? Math.round(refFont * 1.4)
+      : Math.round(pxPerMm * 1.6);
     const dotY = tierY + topPad + dotR;
     const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
     const nameFont = isFirstTier ? Math.round(baseNameFont * 1.15) : baseNameFont;
@@ -538,16 +493,24 @@ export function drawLineageTreePage(
 
   ctx.strokeStyle = red;
   ctx.lineWidth = 1.4;
-  for (const edge of vLayout.edges) {
-    const parentPos = nodePositions.get(edge.parentId);
-    const childPos = nodePositions.get(edge.childId);
-    if (!parentPos || !childPos) continue;
-    const midY = (parentPos.bottomY + childPos.dotY) / 2;
+  const verticalConnectors = computeVerticalDiaoxianConnectors({
+    edges: vLayout.edges,
+    getAnchor: (id) => {
+      const pos = nodePositions.get(id);
+      if (!pos) return undefined;
+      return {
+        x: pos.x,
+        topY: pos.dotY - dotR,
+        bottomY: pos.bottomY,
+      };
+    },
+  });
+  for (const conn of verticalConnectors) {
     ctx.beginPath();
-    ctx.moveTo(parentPos.x, parentPos.bottomY);
-    ctx.lineTo(parentPos.x, midY);
-    ctx.lineTo(childPos.x, midY);
-    ctx.lineTo(childPos.x, childPos.dotY - dotR);
+    ctx.moveTo(conn.x1, conn.y1);
+    ctx.lineTo(conn.x1, conn.midY);
+    ctx.lineTo(conn.x2, conn.midY);
+    ctx.lineTo(conn.x2, conn.y2);
     ctx.stroke();
   }
 
@@ -556,13 +519,20 @@ export function drawLineageTreePage(
     const pos = nodePositions.get(p.id);
     if (!pos) continue;
     const tierY = startY + n.tierIdx * tierH;
+    const captions = resolveDiaoxianNodeCaptions({
+      person: p,
+      direction: 'vertical',
+      variant,
+      pageNumberStyle: layout.pageNumberStyle,
+      showSpouse,
+    });
 
-    if (variant === 'style_3' && p.rank) {
+    if (captions.topCaption) {
       ctx.fillStyle = '#6b635b';
       ctx.font = `400 ${refFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(p.rank, pos.x, pos.dotY - dotR - 2);
+      ctx.fillText(captions.topCaption, pos.x, pos.dotY - dotR - 2);
     }
 
     if (p.sex === 'female') {
@@ -580,8 +550,6 @@ export function drawLineageTreePage(
       ctx.fill();
     }
 
-    const spouseItems = resolveDiaoxianSpouseItems(p, showSpouse);
-    const hasSpouseCaption = spouseItems.length > 0;
     const nameTopY = pos.dotY + dotR + pos.nameFont + 3;
     ctx.fillStyle = ink;
     ctx.font = `700 ${pos.nameFont}px ${font}`;
@@ -596,7 +564,7 @@ export function drawLineageTreePage(
       tierY + tierH - 12,
     );
 
-    if (hasSpouseCaption) {
+    if (captions.spouseItems.length > 0) {
       const spouseFont = Math.max(
         ptToPx(6.5, pxPerMm),
         Math.round(pos.nameFont * 0.78),
@@ -606,7 +574,7 @@ export function drawLineageTreePage(
       const stepY = spouseFont * 1.12;
       let cy = pos.dotY + dotR + spouseFont + 4;
       ctx.textAlign = 'center';
-      for (const sp of spouseItems.slice(0, 2)) {
+      for (const sp of captions.spouseItems.slice(0, 2)) {
         for (const ch of Array.from(sp.prefix)) {
           if (cy > maxY) break;
           ctx.fillStyle = '#6b635b';
@@ -626,14 +594,13 @@ export function drawLineageTreePage(
       }
     }
 
-    if (p.shixiPageRef) {
-      const refStr = formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle);
+    if (captions.bottomCaption) {
       ctx.fillStyle = '#6b635b';
       ctx.font = `400 ${refFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(
-        variant === 'style_3' ? `（转${refStr}页）` : `${refStr}页`,
+        captions.bottomCaption,
         pos.x,
         pos.bottomY - Math.round(refFont * 1.2),
       );

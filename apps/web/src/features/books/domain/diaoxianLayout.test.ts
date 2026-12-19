@@ -2,10 +2,14 @@ import { LINEAGE_TREE_VARIANT_MATRIX } from './bookLayoutPresets';
 import { formatCompactDiaoxianLifespan } from './bookLineagePages';
 import { describe, expect, it } from 'vitest';
 import {
+  alignSpouseGroupDotX,
   buildHorizontalDiaoxianWindows,
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
+  computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
+  resolveDiaoxianNodeCaptions,
+  resolveDiaoxianVariantSpec,
 } from './diaoxianLayout';
 
 describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
@@ -309,5 +313,137 @@ describe('LINEAGE_TREE_VARIANT_MATRIX & formatCompactDiaoxianLifespan (ADR-0124 
         2026,
       ),
     ).toBeUndefined();
+  });
+});
+
+
+describe('deepened diaoxian geometry IR helpers', () => {
+  it('resolves variant spec consistently across horizontal and vertical styles', () => {
+    const h1 = resolveDiaoxianVariantSpec('horizontal', 'style_1');
+    expect(h1.horizontalAlign).toBe('top');
+    expect(h1.formatGenerationLabel(3)).toBe('三世');
+
+    const h2 = resolveDiaoxianVariantSpec('horizontal', 'style_2');
+    expect(h2.horizontalAlign).toBe('center');
+    expect(h2.verticalMode).toBe('rtl_right');
+
+    const v3 = resolveDiaoxianVariantSpec('vertical', 'style_3');
+    expect(v3.verticalMode).toBe('ltr_left');
+    expect(v3.isLeftBadge).toBe(true);
+    expect(v3.isDetailed).toBe(true);
+    expect(v3.formatGenerationLabel(5)).toBe('第五世');
+  });
+
+  it('aligns spouse group dots to minimum X and emits anchor_stub segments', () => {
+    const anchors = new Map([
+      ['p1', { dotX: 24, y: 20, rightX: 50, colIdx: 0 }],
+      ['sp1', { dotX: 18, y: 60, rightX: 50, colIdx: 0 }],
+    ]);
+    alignSpouseGroupDotX([{ partnerId: 'p1', spouseIds: ['sp1'] }], (id) =>
+      anchors.get(id),
+    );
+    expect(anchors.get('p1')?.dotX).toBe(18);
+    expect(anchors.get('sp1')?.dotX).toBe(18);
+
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: [],
+      topContinuationNodes: [],
+      anchorStubNodes: [
+        {
+          person: {
+            id: 'p1',
+            name: '文远',
+            generation: 9,
+            fatherId: null,
+            continuationFromPageRef: 4,
+          },
+          colIdx: 0,
+          rowIdx: 0,
+          isRoot: false,
+        },
+      ],
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: () => 2,
+      getAnchorStubStartX: () => 6,
+      minAnchorStubLength: 3,
+      contTopY: 0,
+    });
+    expect(segs).toEqual([
+      { x1: 6, y1: 20, x2: 18, y2: 20, kind: 'anchor_stub' },
+    ]);
+  });
+
+  it('computes vertical orthogonal connectors with symmetric 0.5 midpoint by default', () => {
+    const anchors = new Map([
+      ['p1', { x: 100, topY: 10, bottomY: 60 }],
+      ['c1', { x: 220, topY: 100, bottomY: 150 }],
+    ]);
+    const conns = computeVerticalDiaoxianConnectors({
+      edges: [{ parentId: 'p1', childId: 'c1' }],
+      getAnchor: (id) => anchors.get(id),
+    });
+    expect(conns).toHaveLength(1);
+    expect(conns[0].midY).toBe(80);
+    expect(conns[0].segments).toEqual([
+      { x1: 100, y1: 60, x2: 100, y2: 80 },
+      { x1: 100, y1: 80, x2: 220, y2: 80 },
+      { x1: 220, y1: 80, x2: 220, y2: 100 },
+    ]);
+  });
+
+  it('resolves variant-specific node captions identically for horizontal and vertical trees', () => {
+    const person = {
+      id: 'p1',
+      name: '陈文祥',
+      generation: 1,
+      fatherId: null,
+      rank: '长子',
+      briefBio: '1943-2015 | 73',
+      shixiPageRef: 12,
+      continuationPageRef: 15,
+      continuationFromPageRef: 8,
+    };
+
+    const h1 = resolveDiaoxianNodeCaptions({
+      person,
+      direction: 'horizontal',
+      variant: 'style_1',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(h1.topCaption).toBe('12页');
+    expect(h1.bottomCaption).toBeNull();
+    expect(h1.continuationForward).toEqual({ pageNo: 15, label: '↘15' });
+    expect(h1.continuationBack).toEqual({ pageNo: 8, label: '↖8' });
+
+    const h2 = resolveDiaoxianNodeCaptions({
+      person,
+      direction: 'horizontal',
+      variant: 'style_2',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(h2.topCaption).toBeNull();
+    expect(h2.bottomCaption).toBe('12页');
+
+    const h3 = resolveDiaoxianNodeCaptions({
+      person,
+      direction: 'horizontal',
+      variant: 'style_3',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(h3.topCaption).toBe('长子');
+    expect(h3.lifespanCaption).toBe('1943-2015 | 73');
+
+    const v3 = resolveDiaoxianNodeCaptions({
+      person,
+      direction: 'vertical',
+      variant: 'style_3',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(v3.topCaption).toBe('长子');
+    expect(v3.bottomCaption).toBe('（转12页）');
   });
 });

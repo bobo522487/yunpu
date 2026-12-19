@@ -16,12 +16,27 @@ export interface ArticleTableRow {
   cells: ArticleTableCell[];
 }
 
+export interface ArticleTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+  fontSizePx?: number;
+  fontFamily?: string;
+}
+
 export type ArticleBlock =
   | {
       kind: 'h1' | 'h2' | 'h3' | 'p';
       text: string;
+      runs?: ArticleTextRun[];
       noIndent?: boolean;
       align?: 'left' | 'center' | 'right';
+      lineHeight?: number;
+      fontSizePx?: number;
+      fontFamily?: string;
+      isQuote?: boolean;
     }
   | {
       kind: 'table';
@@ -37,6 +52,9 @@ export type ArticleBlock =
     }
   | {
       kind: 'hr';
+    }
+  | {
+      kind: 'pageBreak';
     };
 
 function decodeHtmlEntities(input: string): string {
@@ -67,6 +85,223 @@ function readHtmlAttr(attrs: string, name: string): string {
   const m = attrs.match(re);
   if (!m) return '';
   return decodeHtmlEntities(m[1] ?? m[2] ?? m[3] ?? '').trim();
+}
+
+function readStyleProp(attrs: string, propName: string): string {
+  const styleAttr = readHtmlAttr(attrs, 'style');
+  if (!styleAttr) return '';
+  const target = propName.toLowerCase();
+  for (const decl of styleAttr.split(';')) {
+    const colonIdx = decl.indexOf(':');
+    if (colonIdx <= 0) continue;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    if (prop === target) {
+      return decl.slice(colonIdx + 1).trim();
+    }
+  }
+  return '';
+}
+
+function parseFontSizePxValue(raw: string): number | undefined {
+  const clean = raw.trim();
+  const pxMatch = clean.match(/^(\d+(?:\.\d+)?)px$/i);
+  if (pxMatch) {
+    const n = Number(pxMatch[1]);
+    if (Number.isFinite(n) && n >= 8 && n <= 96) return Math.round(n * 10) / 10;
+  }
+  const ptMatch = clean.match(/^(\d+(?:\.\d+)?)pt$/i);
+  if (ptMatch) {
+    const n = Number(ptMatch[1]) * (4 / 3);
+    if (Number.isFinite(n) && n >= 8 && n <= 96) return Math.round(n * 10) / 10;
+  }
+  return undefined;
+}
+
+function parseLineHeightValue(raw: string): number | undefined {
+  const clean = raw.trim();
+  if (/^\d+(?:\.\d+)?$/.test(clean)) {
+    const n = Number(clean);
+    if (Number.isFinite(n) && n >= 1 && n <= 4) return Math.round(n * 100) / 100;
+  }
+  return undefined;
+}
+
+function parseFontFamilyValue(raw: string): string | undefined {
+  const clean = raw.trim();
+  return clean ? clean : undefined;
+}
+
+function parseColorValue(raw: string): string | undefined {
+  const clean = raw.trim();
+  if (!clean) return undefined;
+  if (/^#[0-9a-f]{3,8}$/i.test(clean) || /^rgba?\([^)]+\)$/i.test(clean)) {
+    return clean;
+  }
+  return undefined;
+}
+
+type RunStyle = Omit<ArticleTextRun, 'text'>;
+
+function sameRunStyle(a: RunStyle, b: RunStyle): boolean {
+  return (
+    Boolean(a.bold) === Boolean(b.bold) &&
+    Boolean(a.italic) === Boolean(b.italic) &&
+    Boolean(a.underline) === Boolean(b.underline) &&
+    (a.color ?? '') === (b.color ?? '') &&
+    (a.fontSizePx ?? 0) === (b.fontSizePx ?? 0) &&
+    (a.fontFamily ?? '') === (b.fontFamily ?? '')
+  );
+}
+
+function hasAnyRunStyle(runs: ArticleTextRun[]): boolean {
+  return runs.some(
+    (r) =>
+      r.bold ||
+      r.italic ||
+      r.underline ||
+      r.color ||
+      r.fontSizePx ||
+      r.fontFamily,
+  );
+}
+
+function parseInlineRunsByLine(innerHtml: string): ArticleTextRun[][] {
+  const lines: ArticleTextRun[][] = [[]];
+  const stack: RunStyle[] = [{}];
+  const tagStack: string[] = [];
+
+  const pushText = (rawText: string) => {
+    const decoded = decodeHtmlEntities(rawText);
+    if (!decoded) return;
+    const style = stack[stack.length - 1] ?? {};
+    const curLine = lines[lines.length - 1];
+    const prev = curLine[curLine.length - 1];
+    if (prev && sameRunStyle(prev, style)) {
+      prev.text += decoded;
+    } else {
+      const run: ArticleTextRun = { text: decoded };
+      if (style.bold) run.bold = true;
+      if (style.italic) run.italic = true;
+      if (style.underline) run.underline = true;
+      if (style.color) run.color = style.color;
+      if (style.fontSizePx) run.fontSizePx = style.fontSizePx;
+      if (style.fontFamily) run.fontFamily = style.fontFamily;
+      curLine.push(run);
+    }
+  };
+
+  const tokenRe = /<(\/?)([a-z][a-z0-9]*)(\s[^>]*)?(\/?)>/gi;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(innerHtml)) !== null) {
+    if (match.index > cursor) {
+      pushText(innerHtml.slice(cursor, match.index));
+    }
+    cursor = tokenRe.lastIndex;
+    const isClose = match[1] === '/';
+    const tag = match[2].toLowerCase();
+    const attrs = match[3] ?? '';
+    const isSelfClose = match[4] === '/' || tag === 'br';
+
+    if (tag === 'br') {
+      lines.push([]);
+      continue;
+    }
+
+    if (isClose) {
+      for (let i = tagStack.length - 1; i >= 0; i -= 1) {
+        if (tagStack[i] === tag) {
+          tagStack.splice(i, 1);
+          stack.splice(i + 1, 1);
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (isSelfClose) continue;
+
+    const parentStyle = stack[stack.length - 1] ?? {};
+    const nextStyle: RunStyle = { ...parentStyle };
+    if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
+    if (tag === 'em' || tag === 'i') nextStyle.italic = true;
+    if (tag === 'u') nextStyle.underline = true;
+
+    const fw = readStyleProp(attrs, 'font-weight').toLowerCase();
+    if (fw === 'bold' || Number(fw) >= 600) nextStyle.bold = true;
+    const fs = readStyleProp(attrs, 'font-style').toLowerCase();
+    if (fs === 'italic') nextStyle.italic = true;
+    const td = readStyleProp(attrs, 'text-decoration').toLowerCase();
+    if (td.includes('underline')) nextStyle.underline = true;
+
+    const color = parseColorValue(readStyleProp(attrs, 'color'));
+    if (color) nextStyle.color = color;
+    const fontSizePx = parseFontSizePxValue(readStyleProp(attrs, 'font-size'));
+    if (fontSizePx) nextStyle.fontSizePx = fontSizePx;
+    const fontFamily = parseFontFamilyValue(readStyleProp(attrs, 'font-family'));
+    if (fontFamily) nextStyle.fontFamily = fontFamily;
+
+    tagStack.push(tag);
+    stack.push(nextStyle);
+  }
+
+  if (cursor < innerHtml.length) {
+    pushText(innerHtml.slice(cursor));
+  }
+
+  // Normalize whitespace within each line while preserving run boundaries
+  return lines.map((line) => {
+    const normalized: ArticleTextRun[] = [];
+    for (const run of line) {
+      const collapsed = run.text.replace(/\s+/g, ' ');
+      if (!collapsed) continue;
+      normalized.push({ ...run, text: collapsed });
+    }
+    while (normalized.length > 0 && normalized[0].text.trim() === '') {
+      normalized.shift();
+    }
+    if (normalized.length > 0) {
+      normalized[0] = { ...normalized[0], text: normalized[0].text.replace(/^\s+/, '') };
+    }
+    while (
+      normalized.length > 0 &&
+      normalized[normalized.length - 1].text.trim() === ''
+    ) {
+      normalized.pop();
+    }
+    if (normalized.length > 0) {
+      const lastIdx = normalized.length - 1;
+      normalized[lastIdx] = {
+        ...normalized[lastIdx],
+        text: normalized[lastIdx].text.replace(/\s+$/, ''),
+      };
+    }
+    return normalized.filter((r) => r.text.length > 0);
+  });
+}
+
+/** Slices a list of inline runs by Unicode code-point range `[startChar, endChar)`. */
+export function sliceArticleTextRuns(
+  runs: ArticleTextRun[],
+  startChar: number,
+  endChar: number,
+): ArticleTextRun[] {
+  if (endChar <= startChar) return [];
+  const out: ArticleTextRun[] = [];
+  let offset = 0;
+  for (const run of runs) {
+    const chars = Array.from(run.text);
+    const runStart = offset;
+    const runEnd = offset + chars.length;
+    offset = runEnd;
+    if (runEnd <= startChar || runStart >= endChar) continue;
+    const localStart = Math.max(0, startChar - runStart);
+    const localEnd = Math.min(chars.length, endChar - runStart);
+    const sliced = chars.slice(localStart, localEnd).join('');
+    if (!sliced) continue;
+    out.push({ ...run, text: sliced });
+  }
+  return out;
 }
 
 function parseAlignFromAttrs(
@@ -294,7 +529,11 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       const selfClose = match[3] === '/' || tag === 'img' || tag === 'hr';
 
       if (tag === 'hr') {
-        blocks.push({ kind: 'hr' });
+        if (/data-type=["']page-break["']/i.test(attrs)) {
+          blocks.push({ kind: 'pageBreak' });
+        } else {
+          blocks.push({ kind: 'hr' });
+        }
         cursor = openRe.lastIndex;
         continue;
       }
@@ -373,7 +612,10 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       }
 
       if (tag === 'div') {
-        if (/data-type=["']page-break["']/i.test(attrs)) continue;
+        if (/data-type=["']page-break["']/i.test(attrs)) {
+          blocks.push({ kind: 'pageBreak' });
+          continue;
+        }
         if (
           /<(?:table|figure|img|p|h[1-3]|ul|ol|blockquote|hr|div)[\s>/]/i.test(
             innerHtml,
@@ -384,12 +626,43 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
         }
       }
 
+      if (tag === 'blockquote') {
+        const beforeLen = blocks.length;
+        scan(innerHtml);
+        for (let bi = beforeLen; bi < blocks.length; bi += 1) {
+          const blk = blocks[bi];
+          if (blk.kind === 'p') {
+            blk.isQuote = true;
+            blk.noIndent = true;
+          }
+        }
+        continue;
+      }
+
       const noIndent = /data-cont=["']1["']/i.test(attrs);
       const align = parseAlignFromAttrs(attrs);
+      const lineHeight = parseLineHeightValue(readStyleProp(attrs, 'line-height'));
+      const blockFontSizePx = parseFontSizePxValue(readStyleProp(attrs, 'font-size'));
+      const blockFontFamily = parseFontFamilyValue(readStyleProp(attrs, 'font-family'));
+      const blockStyleExtras = {
+        ...(lineHeight ? { lineHeight } : {}),
+        ...(blockFontSizePx ? { fontSizePx: blockFontSizePx } : {}),
+        ...(blockFontFamily ? { fontFamily: blockFontFamily } : {}),
+      };
 
       if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
-        const text = stripInlineTags(innerHtml).replace(/\s+/g, ' ').trim();
-        if (text) blocks.push({ kind: tag, text, ...(align ? { align } : {}) });
+        const parsedLines = parseInlineRunsByLine(innerHtml);
+        const flatRuns = parsedLines.flat();
+        const text = flatRuns.map((r) => r.text).join(' ').replace(/\s+/g, ' ').trim();
+        if (text) {
+          blocks.push({
+            kind: tag,
+            text,
+            ...(hasAnyRunStyle(flatRuns) ? { runs: flatRuns } : {}),
+            ...(align ? { align } : {}),
+            ...blockStyleExtras,
+          });
+        }
         continue;
       }
 
@@ -402,16 +675,17 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
         continue;
       }
 
-      const innerText = stripInlineTags(innerHtml);
-      const lines = innerText.split('\n');
-      lines.forEach((line, lineIdx) => {
-        const text = line.replace(/\s+/g, ' ').trim();
+      const parsedLines = parseInlineRunsByLine(innerHtml);
+      parsedLines.forEach((lineRuns, lineIdx) => {
+        const text = lineRuns.map((r) => r.text).join('').trim();
         if (text) {
           blocks.push({
             kind: 'p',
             text,
+            ...(hasAnyRunStyle(lineRuns) ? { runs: lineRuns } : {}),
             ...(noIndent && lineIdx === 0 ? { noIndent: true } : {}),
             ...(align ? { align } : {}),
+            ...blockStyleExtras,
           });
         }
       });
@@ -426,9 +700,31 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
   return blocks;
 }
 
+function serializeRunsHtml(runs: ArticleTextRun[]): string {
+  return runs
+    .map((run) => {
+      let html = escapeBookHtmlText(run.text);
+      const spanStyles: string[] = [];
+      if (run.fontSizePx) spanStyles.push(`font-size: ${run.fontSizePx}px`);
+      if (run.fontFamily) spanStyles.push(`font-family: ${run.fontFamily}`);
+      if (run.color) spanStyles.push(`color: ${run.color}`);
+      if (spanStyles.length > 0) {
+        html = `<span style="${spanStyles.join('; ').replace(/"/g, '&quot;')}">${html}</span>`;
+      }
+      if (run.underline) html = `<u>${html}</u>`;
+      if (run.italic) html = `<em>${html}</em>`;
+      if (run.bold) html = `<strong>${html}</strong>`;
+      return html;
+    })
+    .join('');
+}
+
 export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
   return blocks
     .map((b) => {
+      if (b.kind === 'pageBreak') {
+        return '<div data-type="page-break" class="puwen-page-break"></div>';
+      }
       if (b.kind === 'hr') {
         return '<hr />';
       }
@@ -472,14 +768,25 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
           .join('');
         return `<table style="width:100%;border-collapse:collapse;margin:8px 0"><tbody>${trs}</tbody></table>`;
       }
-      const safe = escapeBookHtmlText(b.text);
+      const innerContent =
+        b.runs && b.runs.length > 0
+          ? serializeRunsHtml(b.runs)
+          : escapeBookHtmlText(b.text);
+      const styles: string[] = [];
+      if (b.align && b.align !== 'left') styles.push(`text-align: ${b.align}`);
+      if (b.lineHeight) styles.push(`line-height: ${b.lineHeight}`);
+      if (b.fontSizePx) styles.push(`font-size: ${b.fontSizePx}px`);
+      if (b.fontFamily) styles.push(`font-family: ${b.fontFamily}`);
       const styleAttr =
-        b.align && b.align !== 'left' ? ` style="text-align: ${b.align}"` : '';
+        styles.length > 0
+          ? ` style="${styles.join('; ').replace(/"/g, '&quot;')}"`
+          : '';
       if (b.kind === 'p') {
-        const contAttr = b.noIndent ? ' data-cont="1"' : '';
-        return `<p${contAttr}${styleAttr}>${safe}</p>`;
+        const contAttr = b.noIndent && !b.isQuote ? ' data-cont="1"' : '';
+        const pHtml = `<p${contAttr}${styleAttr}>${innerContent}</p>`;
+        return b.isQuote ? `<blockquote>${pHtml}</blockquote>` : pHtml;
       }
-      return `<${b.kind}${styleAttr}>${safe}</${b.kind}>`;
+      return `<${b.kind}${styleAttr}>${innerContent}</${b.kind}>`;
     })
     .join('\n');
 }

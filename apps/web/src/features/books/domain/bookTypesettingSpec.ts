@@ -1,5 +1,4 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
-import { stripInlineTypographyStyles } from '../../articles/domain/articleFormatting';
 import type { BookLayoutConfig, BookPaperSize } from '../types';
 import type { BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
@@ -277,6 +276,12 @@ export function shouldSuppressArticlePageTitle(
   return false;
 }
 
+/**
+ * Preserves author-configured typography (font-size, line-height, font-family,
+ * color, alignment) from the Puwen editor for WYSIWYG parity between editor,
+ * book preview, and book PDF (ADR-0124). Paste sanitization still strips noisy
+ * external inline styles inside `WordArticleEditor`.
+ */
 export function normalizeBookArticleHtml(html?: string): string {
-  return stripInlineTypographyStyles(html);
+  return html ?? '';
 }

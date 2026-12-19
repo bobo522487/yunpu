@@ -5,6 +5,7 @@ import {
   articleBlocksToHtml,
   htmlToArticleBlocks,
   MIN_IMAGE_WIDTH_PCT,
+  sliceArticleTextRuns,
 } from './bookArticleBlocks';
 import {
   type ArticleMetrics,
@@ -16,8 +17,51 @@ import {
 import {
   type ContentBox,
   computePageContentBox,
+  ptToPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
+
+type TextArticleBlock = Extract<ArticleBlock, { kind: 'h1' | 'h2' | 'h3' | 'p' }>;
+
+function resolveBlockFontSizePx(
+  block: TextArticleBlock,
+  defaultFontPx: number,
+  pxPerMm: number,
+): number {
+  let cssPx = block.fontSizePx;
+  if (block.runs) {
+    for (const run of block.runs) {
+      if (run.fontSizePx && (!cssPx || run.fontSizePx > cssPx)) {
+        cssPx = run.fontSizePx;
+      }
+    }
+  }
+  if (!cssPx) return defaultFontPx;
+  return ptToPx(cssPx * 0.75, pxPerMm);
+}
+
+function buildSplitParagraphBlock(
+  source: TextArticleBlock,
+  text: string,
+  startChar: number,
+  endChar: number,
+  forceNoIndent: boolean,
+): TextArticleBlock {
+  const slicedRuns = source.runs
+    ? sliceArticleTextRuns(source.runs, startChar, endChar)
+    : undefined;
+  return {
+    kind: 'p',
+    text,
+    ...(slicedRuns && slicedRuns.length > 0 ? { runs: slicedRuns } : {}),
+    ...(forceNoIndent || source.noIndent ? { noIndent: true } : {}),
+    ...(source.align ? { align: source.align } : {}),
+    ...(source.lineHeight ? { lineHeight: source.lineHeight } : {}),
+    ...(source.fontSizePx ? { fontSizePx: source.fontSizePx } : {}),
+    ...(source.fontFamily ? { fontFamily: source.fontFamily } : {}),
+    ...(source.isQuote ? { isQuote: true } : {}),
+  };
+}
 
 /**
  * 谱文横竖双排分块切割器（基于 TextMeasurer 物理测算，P3-2A）。
@@ -60,6 +104,13 @@ function splitVerticalArticleBlocks(
   while (queue.length > 0) {
     const block = queue.shift()!;
     const availW = rightEdge - box.x;
+
+    if (block.kind === 'pageBreak') {
+      if (currentBlocks.length > 0) {
+        flushPage();
+      }
+      continue;
+    }
 
     if (block.kind === 'hr') {
       const widthNeeded = Math.round(m.bodyFont * 1.2);
@@ -250,6 +301,13 @@ function splitHorizontalArticleBlocks(
   while (queue.length > 0) {
     const block = queue.shift()!;
 
+    if (block.kind === 'pageBreak') {
+      if (currentBlocks.length > 0) {
+        flushPage();
+      }
+      continue;
+    }
+
     if (block.kind === 'hr') {
       const hrH = Math.round(m.bodyLineH * 0.9);
       if (y + hrH > maxY && currentBlocks.length > 0) {
@@ -351,12 +409,16 @@ function splitHorizontalArticleBlocks(
       suppressPageTitle;
 
     if (block.kind !== 'p') {
-      const hFont = isLeadingCenteredHeading
+      const defaultHFont = isLeadingCenteredHeading
         ? m.titleFont
         : m.headingSizePx[block.kind];
+      const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
+      const hFamily = block.fontFamily || m.headingFont;
       const topGap = currentBlocks.length > 0 ? Math.round(hFont * 0.5) : 0;
-      measurer.setFont(`700 ${hFont}px ${m.headingFont}`);
-      const hLineH = Math.round(hFont * 1.4);
+      measurer.setFont(`700 ${hFont}px ${hFamily}`);
+      const hLineH = block.lineHeight
+        ? Math.round(hFont * block.lineHeight)
+        : Math.round(hFont * 1.4);
       const lines = wrapHorizontalText(measurer, block.text, box.w);
       const lastBaselineY =
         y + topGap + hFont + Math.max(0, lines.length - 1) * hLineH;
@@ -383,12 +445,24 @@ function splitHorizontalArticleBlocks(
       continue;
     }
 
-    measurer.setFont(`400 ${m.bodyFont}px ${m.font}`);
+    const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
+    const pFamily = block.fontFamily || m.font;
+    const pLineH = block.lineHeight
+      ? Math.round(pFont * block.lineHeight)
+      : Math.round(pFont * (m.bodyLineH / Math.max(1, m.bodyFont)));
+    const pParaGap = Math.round(pFont * 0.4);
+    const quotePadX = block.isQuote ? Math.round(pFont * 0.9) : 0;
+    const quotePadY = block.isQuote ? Math.round(pFont * 0.45) : 0;
+    const effectiveW = Math.max(pFont * 4, box.w - quotePadX * 2);
+
+    measurer.setFont(`400 ${pFont}px ${pFamily}`);
     const blockAlign = block.align ?? 'left';
     const prefix =
-      block.noIndent || blockAlign !== 'left' ? '' : '\u3000\u3000';
-    const lines = wrapHorizontalText(measurer, `${prefix}${block.text}`, box.w);
-    const linesFitting = Math.floor((maxY - (y + m.bodyFont)) / m.bodyLineH) + 1;
+      block.noIndent || block.isQuote || blockAlign !== 'left' ? '' : '\u3000\u3000';
+    const lines = wrapHorizontalText(measurer, `${prefix}${block.text}`, effectiveW);
+    const linesFitting =
+      Math.floor((maxY - (y + quotePadY + pFont)) / pLineH) + 1;
+    const totalChars = Array.from(block.text).length;
 
     if (linesFitting <= 0) {
       if (currentBlocks.length > 0) {
@@ -398,56 +472,46 @@ function splitHorizontalArticleBlocks(
       }
       const headLine = lines[0] ?? block.text;
       const headText =
-        !block.noIndent && headLine.startsWith('\u3000\u3000')
+        !block.noIndent && !block.isQuote && headLine.startsWith('\u3000\u3000')
           ? headLine.slice(2)
           : headLine;
-      currentBlocks.push({
-        kind: 'p',
-        text: headText,
-        ...(block.noIndent ? { noIndent: true } : {}),
-        ...(block.align ? { align: block.align } : {}),
-      });
+      const headCharLen = Array.from(headText).length;
+      currentBlocks.push(
+        buildSplitParagraphBlock(block, headText, 0, headCharLen, Boolean(block.noIndent)),
+      );
       flushPage();
       const rest = lines.slice(1).join('');
       if (rest) {
-        queue.unshift({
-          kind: 'p',
-          text: rest,
-          noIndent: true,
-          ...(block.align ? { align: block.align } : {}),
-        });
+        queue.unshift(
+          buildSplitParagraphBlock(block, rest, headCharLen, totalChars, true),
+        );
       }
       continue;
     }
 
     if (lines.length <= linesFitting) {
       currentBlocks.push(block);
-      y += lines.length * m.bodyLineH + m.bodyParaGap;
+      y += lines.length * pLineH + quotePadY * 2 + pParaGap;
     } else {
       const headLines = lines.slice(0, linesFitting);
       const tailLines = lines.slice(linesFitting);
       const headJoined = headLines.join('');
       const headText =
-        !block.noIndent && headJoined.startsWith('\u3000\u3000')
+        !block.noIndent && !block.isQuote && headJoined.startsWith('\u3000\u3000')
           ? headJoined.slice(2)
           : headJoined;
+      const headCharLen = Array.from(headText).length;
       if (headText) {
-        currentBlocks.push({
-          kind: 'p',
-          text: headText,
-          ...(block.noIndent ? { noIndent: true } : {}),
-          ...(block.align ? { align: block.align } : {}),
-        });
+        currentBlocks.push(
+          buildSplitParagraphBlock(block, headText, 0, headCharLen, Boolean(block.noIndent)),
+        );
       }
       flushPage();
       const tailText = tailLines.join('');
       if (tailText) {
-        queue.unshift({
-          kind: 'p',
-          text: tailText,
-          noIndent: true,
-          ...(block.align ? { align: block.align } : {}),
-        });
+        queue.unshift(
+          buildSplitParagraphBlock(block, tailText, headCharLen, totalChars, true),
+        );
       }
     }
   }

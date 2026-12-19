@@ -82,8 +82,8 @@ describe('articleFormatting helpers', () => {
     expect(stepFontSize('32px', 1)).toBe('36px');
     expect(stepFontSize('36px', 1)).toBe('36px');
     expect(stepFontSize('12px', -1)).toBe('12px');
-    expect(DEFAULT_ARTICLE_FONT_SIZE).toBe('22px');
-    expect(DEFAULT_ARTICLE_HEADING_SIZES).toEqual({ h1: '36px', h2: '30px', h3: '26px' });
+    expect(DEFAULT_ARTICLE_FONT_SIZE).toBe('16px');
+    expect(DEFAULT_ARTICLE_HEADING_SIZES).toEqual({ h1: '21px', h2: '19px', h3: '17px' });
   });
 
   test('clampContextMenuPosition keeps menu inside viewport edges', () => {

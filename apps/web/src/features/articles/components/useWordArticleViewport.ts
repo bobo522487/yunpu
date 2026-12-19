@@ -26,7 +26,7 @@ export function useWordArticleViewport({
   paginatedPageCount,
   setCurrentPage,
 }: UseWordArticleViewportOptions) {
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [zoomPercent, setZoomPercent] = useState<number>(125);
   const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);

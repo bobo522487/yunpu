@@ -1,8 +1,8 @@
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
   font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', Georgia, serif;
-  font-size: 22px;
-  line-height: 1.85;
+  font-size: 16px;
+  line-height: 1.5;
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
   color: #111827;
@@ -18,7 +18,7 @@
 }
 
 .article-word-prose p {
-  margin: 0 0 0.75em;
+  margin: 0 0 0.4em;
   text-indent: 2em;
 }
 
@@ -86,28 +86,28 @@
 
 .article-word-prose h1 {
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 36px;
+  font-size: 21px;
   font-weight: 700;
-  line-height: 1.35;
-  margin: 0.85em 0 0.5em;
+  line-height: 1.4;
+  margin: 0.5em 0 0.35em;
   text-wrap: balance;
 }
 
 .article-word-prose h2 {
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 30px;
+  font-size: 19px;
   font-weight: 700;
   line-height: 1.4;
-  margin: 0.85em 0 0.45em;
+  margin: 0.5em 0 0.35em;
   text-wrap: balance;
 }
 
 .article-word-prose h3 {
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 26px;
+  font-size: 17px;
   font-weight: 700;
-  line-height: 1.45;
-  margin: 0.8em 0 0.4em;
+  line-height: 1.4;
+  margin: 0.5em 0 0.35em;
 }
 
 .article-word-prose ul {

@@ -94,11 +94,11 @@ export function ensureArticleWebfontsLoaded(): void {
   }
 }
 
-export const DEFAULT_ARTICLE_FONT_SIZE = '22px';
+export const DEFAULT_ARTICLE_FONT_SIZE = '16px';
 export const DEFAULT_ARTICLE_HEADING_SIZES = {
-  h1: '36px',
-  h2: '30px',
-  h3: '26px',
+  h1: '21px',
+  h2: '19px',
+  h3: '17px',
 } as const;
 export const ARTICLE_HEADING_FONT_STACK =
   "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif";
@@ -107,16 +107,16 @@ export const FONT_SIZES = [
   { label: '12px (小五)', shortLabel: '小五', value: '12px' },
   { label: '14px (五号)', shortLabel: '五号', value: '14px' },
   { label: '15px (小四)', shortLabel: '小四', value: '15px' },
-  { label: '16px (四号)', shortLabel: '四号', value: '16px' },
+  { label: '16px (四号·默认)', shortLabel: '四号', value: '16px' },
   { label: '18px (小三)', shortLabel: '小三', value: '18px' },
   { label: '20px (三号)', shortLabel: '三号', value: '20px' },
-  { label: '22px (默认正文)', shortLabel: '22px', value: '22px' },
+  { label: '22px (22px)', shortLabel: '22px', value: '22px' },
   { label: '24px (二号)', shortLabel: '二号', value: '24px' },
-  { label: '26px (标题3)', shortLabel: '26px', value: '26px' },
+  { label: '26px (26px)', shortLabel: '26px', value: '26px' },
   { label: '28px (一号)', shortLabel: '一号', value: '28px' },
-  { label: '30px (标题2)', shortLabel: '30px', value: '30px' },
+  { label: '30px (30px)', shortLabel: '30px', value: '30px' },
   { label: '32px (小初)', shortLabel: '小初', value: '32px' },
-  { label: '36px (标题1)', shortLabel: '36px', value: '36px' },
+  { label: '36px (36px)', shortLabel: '36px', value: '36px' },
 ] as const;
 
 export const TEXT_COLORS = [

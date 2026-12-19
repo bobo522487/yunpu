@@ -134,23 +134,75 @@ describe('articleHeadingDedup & non-truncating pagination (ADR-0113 / ADR-0114)'
     }
   });
 
-  it('normalizeBookArticleHtml strips inline line-height/font-size/font-family while preserving alignment and system tables', () => {
-    const dirtyHtml = [
-      '<p style="line-height: 1.15; text-align: center"><span style="font-size: 18px; font-family: SimHei; color: #333">重修谱序</span></p>',
-      '<p style="line-height: 18px">正文第一段<span style="font-size: 16px">带字号</span>。</p>',
-      '<p style="text-align: right; line-height: 1.2">公元二〇二六年</p>',
+  it('normalizeBookArticleHtml preserves author typography (font-size, line-height, font-family, alignment, color) for WYSIWYG parity (ADR-0124)', () => {
+    const authoredHtml = [
+      '<p style="line-height: 1.8; text-align: center"><span style="font-size: 20px; font-family: SimHei; color: #991B1B">重修谱序</span></p>',
+      '<p style="line-height: 2.0">正文第一段<strong>加粗</strong><em>斜体</em><u>下划线</u><span style="font-size: 18px">大字号</span>。</p>',
+      '<blockquote><p>祖训摘录</p></blockquote>',
       '<table><tbody><tr><td><div style="font-size:18px;font-weight:700">寿</div></td></tr></tbody></table>',
     ].join('');
 
-    const normalized = normalizeBookArticleHtml(dirtyHtml);
-    expect(normalized).not.toContain('line-height');
-    expect(normalized).not.toContain('font-family');
-    expect(normalized).not.toContain('font-size: 18px');
-    expect(normalized).not.toContain('font-size: 16px');
-    // Preserves alignment, color, and system zibei table div styling
+    const normalized = normalizeBookArticleHtml(authoredHtml);
+    expect(normalized).toContain('line-height: 1.8');
+    expect(normalized).toContain('font-size: 20px');
+    expect(normalized).toContain('font-family: SimHei');
     expect(normalized).toContain('text-align: center');
-    expect(normalized).toContain('text-align: right');
-    expect(normalized).toContain('color: #333');
-    expect(normalized).toContain('<div style="font-size:18px;font-weight:700">寿</div>');
+    expect(normalized).toContain('color: #991B1B');
+
+    const blocks = htmlToArticleBlocks(normalized);
+    expect(blocks[0]).toMatchObject({
+      kind: 'p',
+      align: 'center',
+      lineHeight: 1.8,
+      runs: [{ text: '重修谱序', fontSizePx: 20, fontFamily: 'SimHei', color: '#991B1B' }],
+    });
+    expect(blocks[1]).toMatchObject({
+      kind: 'p',
+      lineHeight: 2,
+      runs: [
+        { text: '正文第一段' },
+        { text: '加粗', bold: true },
+        { text: '斜体', italic: true },
+        { text: '下划线', underline: true },
+        { text: '大字号', fontSizePx: 18 },
+        { text: '。' },
+      ],
+    });
+    expect(blocks[2]).toMatchObject({
+      kind: 'p',
+      text: '祖训摘录',
+      noIndent: true,
+      isQuote: true,
+    });
+
+    const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(blocks));
+    expect(roundTripped).toEqual(blocks);
+  });
+
+  it('honors manual pageBreak nodes and custom font sizes when paginating book articles (ADR-0124)', () => {
+    const html = [
+      '<p>第一页正文。</p>',
+      '<div data-type="page-break" class="puwen-page-break"><span class="puwen-page-break-label">分页符</span></div>',
+      '<p>第二页正文。</p>',
+    ].join('');
+
+    const pages = splitHtmlIntoPages(html, {
+      charsPerLine: 26,
+      maxLinesPerPage: 20,
+      firstPageReservedLines: 2,
+    });
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toContain('第一页正文');
+    expect(pages[1]).toContain('第二页正文');
+    expect(pages[0]).not.toContain('分页符');
+    expect(pages[1]).not.toContain('分页符');
+
+    const repeated = '清河张氏世系源流考略，世代耕读传家。'.repeat(24);
+    const defaultPages = splitHtmlIntoPages(`<p>${repeated}</p>`, 500);
+    const largeFontPages = splitHtmlIntoPages(
+      `<p style="line-height: 2.0"><span style="font-size: 28px">${repeated}</span></p>`,
+      500,
+    );
+    expect(largeFontPages.length).toBeGreaterThan(defaultPages.length);
   });
 });

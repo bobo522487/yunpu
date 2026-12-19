@@ -11,6 +11,7 @@ import {
   splitArticleBlocksToFit,
   type ArticleBlock as PdfArticleBlock,
   type ArticleTableRow,
+  type ArticleTextRun,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
@@ -347,6 +348,151 @@ async function drawArticleImageBlock(
   return endY;
 }
 
+function buildCanvasRunFont(
+  run: ArticleTextRun,
+  defaultFontPx: number,
+  defaultFontFamily: string,
+  defaultBold: boolean,
+  pxPerMm: number,
+): { fontCss: string; fontPx: number } {
+  const fontPx = run.fontSizePx
+    ? ptToPx(run.fontSizePx * 0.75, pxPerMm)
+    : defaultFontPx;
+  const family = run.fontFamily || defaultFontFamily;
+  const weight = defaultBold || run.bold ? '700' : '400';
+  const style = run.italic ? 'italic ' : '';
+  return { fontCss: `${style}${weight} ${fontPx}px ${family}`, fontPx };
+}
+
+function drawRichHorizontalTextBlock(
+  ctx: CanvasRenderingContext2D,
+  params: {
+    runs: ArticleTextRun[];
+    x: number;
+    y: number;
+    w: number;
+    maxY: number;
+    defaultFontPx: number;
+    defaultFontFamily: string;
+    defaultColor: string;
+    defaultBold: boolean;
+    lineH: number;
+    firstLineIndentPx: number;
+    align: 'left' | 'center' | 'right';
+    pxPerMm: number;
+  },
+): number {
+  const {
+    runs,
+    x,
+    w,
+    maxY,
+    defaultFontPx,
+    defaultFontFamily,
+    defaultColor,
+    defaultBold,
+    lineH,
+    firstLineIndentPx,
+    align,
+    pxPerMm,
+  } = params;
+
+  interface MeasuredSegment {
+    text: string;
+    fontCss: string;
+    fontPx: number;
+    color: string;
+    underline: boolean;
+    width: number;
+  }
+
+  const wrappedLines: Array<{ segments: MeasuredSegment[]; totalW: number; indentPx: number }> = [];
+  let curSegments: MeasuredSegment[] = [];
+  let curW = 0;
+  let curIndent = align === 'left' ? firstLineIndentPx : 0;
+
+  const commitLine = () => {
+    wrappedLines.push({ segments: curSegments, totalW: curW, indentPx: curIndent });
+    curSegments = [];
+    curW = 0;
+    curIndent = 0;
+  };
+
+  for (const run of runs) {
+    const { fontCss, fontPx } = buildCanvasRunFont(
+      run,
+      defaultFontPx,
+      defaultFontFamily,
+      defaultBold,
+      pxPerMm,
+    );
+    const color = run.color || defaultColor;
+    const underline = Boolean(run.underline);
+    ctx.font = fontCss;
+    for (const ch of Array.from(run.text)) {
+      if (ch === '\n') {
+        commitLine();
+        continue;
+      }
+      const cw = ctx.measureText(ch).width;
+      const lineLimit = Math.max(fontPx, w - curIndent);
+      if (curSegments.length > 0 && curW + cw > lineLimit) {
+        commitLine();
+        ctx.font = fontCss;
+      }
+      const prev = curSegments[curSegments.length - 1];
+      if (
+        prev &&
+        prev.fontCss === fontCss &&
+        prev.color === color &&
+        prev.underline === underline
+      ) {
+        prev.text += ch;
+        prev.width += cw;
+      } else {
+        curSegments.push({ text: ch, fontCss, fontPx, color, underline, width: cw });
+      }
+      curW += cw;
+    }
+  }
+  if (curSegments.length > 0 || wrappedLines.length === 0) {
+    commitLine();
+  }
+
+  let baselineY = params.y + defaultFontPx;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  for (const line of wrappedLines) {
+    if (baselineY > maxY) break;
+    let cx =
+      align === 'center'
+        ? x + Math.max(0, (w - line.totalW) / 2)
+        : align === 'right'
+          ? x + Math.max(0, w - line.totalW)
+          : x + line.indentPx;
+    for (const seg of line.segments) {
+      ctx.font = seg.fontCss;
+      ctx.fillStyle = seg.color;
+      ctx.fillText(seg.text, cx, baselineY);
+      if (seg.underline) {
+        ctx.save();
+        ctx.strokeStyle = seg.color;
+        ctx.lineWidth = Math.max(1, Math.round(seg.fontPx * 0.06));
+        const uy = baselineY + Math.max(1.5, seg.fontPx * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(cx, uy);
+        ctx.lineTo(cx + seg.width, uy);
+        ctx.stroke();
+        ctx.restore();
+      }
+      cx += seg.width;
+    }
+    baselineY += lineH;
+  }
+
+  return baselineY - defaultFontPx;
+}
+
 export async function drawArticlePage(
   ctx: CanvasRenderingContext2D,
   box: ContentBox,
@@ -396,6 +542,9 @@ export async function drawArticlePage(
       const availW = rightEdge - box.x;
       if (availW < m.bodyFont) break;
       ctx.fillStyle = ink;
+      if (block.kind === 'pageBreak') {
+        continue;
+      }
       if (block.kind === 'hr') {
         const lineX = rightEdge - Math.round(m.bodyFont * 0.6);
         ctx.strokeStyle = '#9b948c';
@@ -515,6 +664,10 @@ export async function drawArticlePage(
     ctx.fillStyle = ink;
     ctx.textBaseline = 'alphabetic';
 
+    if (block.kind === 'pageBreak') {
+      continue;
+    }
+
     if (block.kind === 'hr') {
       const midY = y + Math.round(m.bodyLineH * 0.45);
       ctx.strokeStyle = '#b8b0a4';
@@ -557,28 +710,37 @@ export async function drawArticlePage(
 
     if (block.kind !== 'p') {
       const isLeadingCenteredHeading = idx === 0 && suppressTitle;
-      const hFont = isLeadingCenteredHeading
+      const defaultHFont = isLeadingCenteredHeading
         ? m.titleFont
         : m.headingSizePx[block.kind];
+      const hFont = block.fontSizePx
+        ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
+        : defaultHFont;
+      const hFamily = block.fontFamily || m.headingFont;
       if (idx > 0) y += Math.round(hFont * 0.5);
-      ctx.font = `700 ${hFont}px ${m.headingFont}`;
       const hAlign = isLeadingCenteredHeading ? 'center' : (block.align ?? 'left');
-      ctx.textAlign = hAlign;
-      const hAnchorX =
-        hAlign === 'center'
-          ? box.x + box.w / 2
-          : hAlign === 'right'
-            ? box.x + box.w
-            : box.x;
-      const hLineH = Math.round(hFont * 1.4);
-      const lines = wrapHorizontalLines(ctx, block.text, box.w);
-      y += hFont;
-      for (const line of lines) {
-        if (y > maxY) break;
-        ctx.fillText(line, hAnchorX, y);
-        y += hLineH;
-      }
-      y -= hFont;
+      const hLineH = block.lineHeight
+        ? Math.round(hFont * block.lineHeight)
+        : Math.round(hFont * 1.4);
+      const hRuns: ArticleTextRun[] =
+        block.runs && block.runs.length > 0
+          ? block.runs
+          : [{ text: block.text }];
+      y = drawRichHorizontalTextBlock(ctx, {
+        runs: hRuns,
+        x: box.x,
+        y,
+        w: box.w,
+        maxY,
+        defaultFontPx: hFont,
+        defaultFontFamily: hFamily,
+        defaultColor: ink,
+        defaultBold: true,
+        lineH: hLineH,
+        firstLineIndentPx: 0,
+        align: hAlign,
+        pxPerMm,
+      });
       y += isLeadingCenteredHeading
         ? Math.round(hFont * (rawAuthor ? 0.35 : 0.75))
         : Math.round(hFont * 0.35);
@@ -592,18 +754,69 @@ export async function drawArticlePage(
       }
     } else {
       const pAlign = block.align ?? 'left';
-      ctx.font = `400 ${m.bodyFont}px ${m.font}`;
-      y =
-        drawHorizontalParagraphs(
-          ctx,
-          [block.text],
-          { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
-          m.bodyFont,
-          m.bodyLineH,
-          block.noIndent || pAlign !== 'left' ? 0 : m.bodyFont * 2,
-          m.bodyParaGap,
-          pAlign,
-        ) - m.bodyFont;
+      const defaultPFont = block.fontSizePx
+        ? ptToPx(block.fontSizePx * 0.75, pxPerMm)
+        : m.bodyFont;
+      const pFamily = block.fontFamily || m.font;
+      const pLineH = block.lineHeight
+        ? Math.round(defaultPFont * block.lineHeight)
+        : Math.round(defaultPFont * (m.bodyLineH / Math.max(1, m.bodyFont)));
+      const pParaGap = Math.round(defaultPFont * 0.4);
+      const hasRich =
+        Boolean(block.runs && block.runs.length > 0) ||
+        Boolean(block.fontSizePx) ||
+        Boolean(block.fontFamily) ||
+        Boolean(block.lineHeight) ||
+        Boolean(block.isQuote);
+
+      if (hasRich) {
+        const quotePadX = block.isQuote ? Math.round(defaultPFont * 0.9) : 0;
+        const quotePadY = block.isQuote ? Math.round(defaultPFont * 0.45) : 0;
+        const startY = y;
+        const pRuns: ArticleTextRun[] =
+          block.runs && block.runs.length > 0
+            ? block.runs
+            : [{ text: block.text }];
+        const nextY = drawRichHorizontalTextBlock(ctx, {
+          runs: pRuns,
+          x: box.x + quotePadX,
+          y: startY + quotePadY,
+          w: Math.max(defaultPFont * 4, box.w - quotePadX * 2),
+          maxY,
+          defaultFontPx: defaultPFont,
+          defaultFontFamily: pFamily,
+          defaultColor: block.isQuote ? muted : ink,
+          defaultBold: false,
+          lineH: pLineH,
+          firstLineIndentPx:
+            block.noIndent || block.isQuote || pAlign !== 'left'
+              ? 0
+              : defaultPFont * 2,
+          align: pAlign,
+          pxPerMm,
+        });
+        if (block.isQuote && nextY > startY + quotePadY) {
+          const barH = Math.min(maxY, nextY + quotePadY) - startY;
+          ctx.save();
+          ctx.fillStyle = '#b8b0a4';
+          ctx.fillRect(box.x, startY, Math.max(2, Math.round(defaultPFont * 0.16)), barH);
+          ctx.restore();
+        }
+        y = nextY + quotePadY + pParaGap;
+      } else {
+        ctx.font = `400 ${m.bodyFont}px ${m.font}`;
+        y =
+          drawHorizontalParagraphs(
+            ctx,
+            [block.text],
+            { x: box.x, y, w: box.w, h: Math.max(0, maxY - y) },
+            m.bodyFont,
+            m.bodyLineH,
+            block.noIndent || pAlign !== 'left' ? 0 : m.bodyFont * 2,
+            m.bodyParaGap,
+            pAlign,
+          ) - m.bodyFont;
+      }
     }
   }
 }

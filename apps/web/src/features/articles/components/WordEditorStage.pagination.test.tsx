@@ -67,7 +67,7 @@ async function waitForPagination() {
 
 describe('WordEditorStage horizontal pagination trailing chrome', () => {
   it('hides the trailing pagination gap and white header strip on the last page of a multi-page article', async () => {
-    const paragraphs = Array.from({ length: 12 }, (_, i) => ({
+    const paragraphs = Array.from({ length: 28 }, (_, i) => ({
       type: 'paragraph',
       content: [
         {

@@ -1,4 +1,5 @@
 const {
+  EDUCATION_LEVEL_OPTIONS,
   INLINE_BASIC_INFO_CATEGORIES,
   INLINE_EVENT_TYPE_OPTIONS,
   buildDetailVitals,
@@ -110,6 +111,10 @@ function createPersonInlineEditFlow(ctx) {
           0,
           INLINE_BASIC_INFO_CATEGORIES.findIndex((c) => c.key === catKey),
         );
+        const eduIdx =
+          existing.rawKind === "education_level"
+            ? EDUCATION_LEVEL_OPTIONS.indexOf(existing.value || "")
+            : -1;
         form = {
           rawId: existing.rawId,
           group: existing.kind,
@@ -117,6 +122,7 @@ function createPersonInlineEditFlow(ctx) {
           categoryIndex: catIdx,
           customLabel: existing.rawKind === "custom" ? existing.rawLabel : "",
           value: existing.value || "",
+          educationIndex: eduIdx >= 0 ? eduIdx : 0,
         };
       } else {
         title = "添加基本资料";
@@ -128,6 +134,7 @@ function createPersonInlineEditFlow(ctx) {
           categoryIndex: 0,
           customLabel: "",
           value: "",
+          educationIndex: 0,
         };
       }
     } else if (mode === "event") {
@@ -196,11 +203,25 @@ function createPersonInlineEditFlow(ctx) {
     if (!field) return;
     const next = { ...state.inlineEditorForm, [field]: value };
     if (field === "categoryIndex") {
+      const prevCode = state.inlineEditorForm && state.inlineEditorForm.code;
       const cat =
         INLINE_BASIC_INFO_CATEGORIES[Number(value)] ||
         INLINE_BASIC_INFO_CATEGORIES[0];
       next.group = cat.group;
       next.code = cat.code;
+      if (cat.code === "education_level" && prevCode !== "education_level") {
+        const matchedIdx = EDUCATION_LEVEL_OPTIONS.indexOf(next.value || "");
+        if (matchedIdx >= 0) {
+          next.educationIndex = matchedIdx;
+        } else {
+          next.value = "";
+          next.educationIndex = 0;
+        }
+      }
+    } else if (field === "educationIndex") {
+      const idx = Number(value);
+      next.educationIndex = idx;
+      next.value = EDUCATION_LEVEL_OPTIONS[idx] || "";
     } else if (field === "eventTypeIndex") {
       const opt =
         INLINE_EVENT_TYPE_OPTIONS[Number(value)] ||

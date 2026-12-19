@@ -419,6 +419,7 @@
     inline-editor-submitting="{{inlineEditorSubmitting}}"
     inline-basic-info-categories="{{inlineBasicInfoCategories}}"
     inline-event-type-options="{{inlineEventTypeOptions}}"
+    education-level-options="{{educationLevelOptions}}"
     is-editing-self-only="{{isEditingSelfOnly}}"
     sex-options="{{sexOptions}}"
     bind:action="onSheetAction"

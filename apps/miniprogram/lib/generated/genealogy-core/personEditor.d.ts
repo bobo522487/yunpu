@@ -4,6 +4,7 @@ import { type BuildPersonTimelineContext, COUPLE_TIMELINE_TYPES, type CorePerson
  * 零 DOM / React / wx 运行时依赖，供 @yunpu/genealogy-core 与小程序 CJS 产物共用。
  */
 export declare const SEX_LABELS: Record<string, string>;
+export declare const EDUCATION_LEVEL_OPTIONS: ReadonlyArray<string>;
 export declare const SECONDARY_NAME_LABELS: Record<string, string>;
 export interface InlineBasicInfoCategory {
     key: string;

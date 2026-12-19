@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SEX_OPTIONS = exports.RELATIVE_ROLES = exports.COUPLE_EVENT_TYPE_SET = exports.INLINE_EVENT_TYPE_OPTIONS = exports.INLINE_BASIC_INFO_CATEGORIES = exports.SECONDARY_NAME_LABELS = exports.SEX_LABELS = void 0;
+exports.SEX_OPTIONS = exports.RELATIVE_ROLES = exports.COUPLE_EVENT_TYPE_SET = exports.INLINE_EVENT_TYPE_OPTIONS = exports.INLINE_BASIC_INFO_CATEGORIES = exports.SECONDARY_NAME_LABELS = exports.EDUCATION_LEVEL_OPTIONS = exports.SEX_LABELS = void 0;
 exports.extractEditorDateText = extractEditorDateText;
 exports.extractEditorPlaceText = extractEditorPlaceText;
 exports.emptyDetailVitals = emptyDetailVitals;
@@ -26,6 +26,17 @@ exports.SEX_LABELS = {
     female: "女",
     unknown: "未知",
 };
+exports.EDUCATION_LEVEL_OPTIONS = [
+    "小学",
+    "初中",
+    "高中",
+    "中专",
+    "大专",
+    "本科",
+    "硕士",
+    "博士",
+    "其他",
+];
 exports.SECONDARY_NAME_LABELS = {
     common: "常用名",
     aka: "别名",

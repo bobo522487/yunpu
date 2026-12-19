@@ -32,16 +32,6 @@ export const FOUR_ROLE_TABS: ReadonlyArray<{
   { role: 'femaleSpouse', label: '女性配偶' },
 ];
 
-export const SEPARATOR_OPTIONS: ReadonlyArray<{
-  value: BookBiographySeparator;
-  label: string;
-}> = [
-  { value: 'auto', label: '标点' },
-  { value: 'space', label: '空格' },
-  { value: 'newline', label: '换行' },
-  { value: 'none', label: '无' },
-];
-
 export const DATE_STYLE_OPTIONS: ReadonlyArray<{
   value: BookBiographyDateStyle;
   label: string;
@@ -85,11 +75,6 @@ export const CHILDREN_PUNCTUATION_OPTIONS: ReadonlyArray<{
   { value: 'punctuation_no_period', label: '顿号无句号' },
   { value: 'none', label: '无标点' },
 ];
-
-export const QUICK_AFFIX_PRESETS: Record<'prefix' | 'suffix', readonly string[]> = {
-  prefix: ['字', '号', '又名', '出生地', '生于', '殁于', '卒', '享年', '谥', '葬', '安葬于', '配', '适', '娶'],
-  suffix: ['生', '殁', '卒', '岁', '，', '。', '；', '：'],
-};
 
 export function hasTypeFormat(key: BookBiographyItemKey): boolean {
   return (

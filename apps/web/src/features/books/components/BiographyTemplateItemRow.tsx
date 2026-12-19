@@ -21,9 +21,7 @@ import {
   isFormatCustomized,
   MISSING_POLICY_OPTIONS,
   PLACE_GRANULARITY_OPTIONS,
-  QUICK_AFFIX_PRESETS,
   resolveItemSeparator,
-  SEPARATOR_OPTIONS,
 } from './biographyTemplateConfig';
 
 const CompactToggle: React.FC<{
@@ -143,7 +141,9 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
   const meta = BIOGRAPHY_ITEM_META[item.key];
   const isHidden = !item.enabled;
   const hasPrefix = Boolean(item.prefix?.trim());
-  const hasSuffix = Boolean(item.suffix?.trim());
+  const hasSuffix = Boolean(item.suffix && item.suffix.length > 0);
+  const suffixPreviewLabel =
+    item.suffix && /^[ \u3000]+$/.test(item.suffix) ? '空格' : item.suffix;
   const itemHasFormat = hasTypeFormat(item.key);
   const formatBadge = getFormatSummaryBadge(item);
   const formatCustomized = isFormatCustomized(item);
@@ -215,7 +215,7 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
             </span>
             {hasSuffix && (
               <span className="text-muted-foreground/80 font-normal shrink-0">
-                + {item.suffix}
+                + {suffixPreviewLabel}
               </span>
             )}
           </div>
@@ -232,26 +232,19 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
           )}
         </div>
 
-        {/* 高频行内控制：后接分隔 + 加粗 + 隐藏 */}
+        {/* 高频行内控制：换行 + 加粗 + 隐藏 */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <div className="inline-flex items-center gap-1.5 shrink-0">
-            <span className="text-[11.5px] text-muted-foreground select-none">
-              后接：
-            </span>
-            <SegmentedPills
-              options={SEPARATOR_OPTIONS}
-              value={separator}
-              ariaLabel={`${meta.label}后接分隔`}
-              size="xs"
-              onChange={(nextSep) =>
-                onPatchItem(idx, {
-                  separator: nextSep,
-                  newline: false,
-                  space: false,
-                })
-              }
-            />
-          </div>
+          <CompactToggle
+            label="换行"
+            checked={separator === 'newline'}
+            onChange={(nextNewline) =>
+              onPatchItem(idx, {
+                separator: nextNewline ? 'newline' : 'auto',
+                newline: false,
+                space: false,
+              })
+            }
+          />
           <CompactToggle
             label="加粗"
             checked={Boolean(item.bold)}
@@ -391,10 +384,10 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
           )}
 
           {/* 语义前/后拼接词 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {(['prefix', 'suffix'] as const).map((side) => (
-              <div key={side} className="space-y-1.5">
-                <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {(['prefix', 'suffix'] as const).map((side) => (
+                <div key={side} className="flex items-center gap-2">
                   <span className="text-[11.5px] font-medium text-foreground shrink-0">
                     {side === 'prefix' ? '前拼接词：' : '后拼接词：'}
                   </span>
@@ -407,11 +400,6 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
                         [side]: e.target.value.slice(0, 12),
                       })
                     }
-                    placeholder={
-                      side === 'prefix'
-                        ? '如：字、出生地、生于、享年'
-                        : '如：生、殁、岁、，、。'
-                    }
                     className="h-7 flex-1 min-w-0 px-2 rounded-md border border-border bg-card text-[12px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   <button
@@ -422,20 +410,15 @@ export const BiographyTemplateItemRow: React.FC<BiographyTemplateItemRowProps> =
                     清空
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {QUICK_AFFIX_PRESETS[side].map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => onPatchItem(idx, { [side]: chip })}
-                      className="h-5 px-1.5 rounded border border-border/80 bg-card hover:bg-primary/10 hover:border-primary/40 text-[10.5px] text-foreground cursor-pointer"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              className="h-7 px-3 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-[11.5px] font-medium transition-colors cursor-pointer shrink-0"
+            >
+              确定
+            </button>
           </div>
         </div>
       )}

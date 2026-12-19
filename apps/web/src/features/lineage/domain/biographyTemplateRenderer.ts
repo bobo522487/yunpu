@@ -107,6 +107,7 @@ function renderSpouseDetailRuns(
     item: BookBiographyItemConfig,
     isFirstOfItem: boolean,
   ) => {
+    const hasTrailingSpace = /[ \u3000]+$/.test(text);
     const clean = text.trim();
     if (!clean) return;
     if (hasPrev) {
@@ -124,7 +125,9 @@ function renderSpouseDetailRuns(
     runs.push({ text: clean, bold: Boolean(item.bold) });
     hasPrev = true;
     prevEndedWithPunct = TRAILING_PUNCT_RE.test(clean);
-    prevSeparator = item.separator ?? 'auto';
+    const baseSep = item.separator ?? 'auto';
+    prevSeparator =
+      baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep;
   };
 
   for (const item of items) {
@@ -537,15 +540,18 @@ export function generateTemplateBiographyRuns(
     isFirstOfItem: boolean,
     isSubstantive = true,
   ) => {
+    const hasTrailingSpace = /[ \u3000]+$/.test(text);
     const clean = text.trim();
     if (!clean) return;
+    const baseSep = item.separator ?? 'auto';
     pushRuns(
       group,
       [{ text: clean, bold: Boolean(item.bold) }],
       {
         newline: isFirstOfItem ? Boolean(item.newline) : false,
         space: isFirstOfItem ? Boolean(item.space) : false,
-        nextSeparator: item.separator ?? 'auto',
+        nextSeparator:
+          baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep,
       },
       isSubstantive,
     );

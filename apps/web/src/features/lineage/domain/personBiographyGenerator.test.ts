@@ -9,6 +9,7 @@ import {
   isBiographyManuallyEdited,
   withBiographyManualFlag,
 } from './personBiographyGenerator';
+import { getPresetBiographyTemplate } from './biographyTemplate';
 
 function makePerson(overrides: Partial<PersonDto> & { id: string; displayName: string }): PersonDto {
   return {
@@ -402,7 +403,7 @@ describe('personBiographyGenerator', () => {
     assert.ok(!bio.includes('失考'));
   });
 
-  test('packs life facts within 80-char whole-fact budget and restores chronological order', () => {
+  test('keeps all life facts in chronological order without 80-char truncation', () => {
     const person = makePerson({
       id: 'p-budget',
       displayName: '陈建国',
@@ -489,7 +490,13 @@ describe('personBiographyGenerator', () => {
     });
     assert.ok(bio.includes('1982年毕业于贵州大学机械工程系并获工学学士学位'), bio);
     assert.ok(bio.includes('1995年任贵州省机械设计研究院总工程师并主持多项省部级重点项目'), bio);
-    assert.ok(!bio.includes('迁居贵阳市'), 'low-priority event exceeding 80-char budget must be omitted whole');
+    assert.ok(bio.includes('迁居贵阳市'), 'all life facts must be retained without 80-char truncation');
+    assert.ok(
+      bio.indexOf('迁居贵阳市') < bio.indexOf('1982年毕业于贵州大学机械工程系并获工学学士学位') &&
+        bio.indexOf('1982年毕业于贵州大学机械工程系并获工学学士学位') <
+          bio.indexOf('1995年任贵州省机械设计研究院总工程师并主持多项省部级重点项目'),
+      bio,
+    );
     assert.ok(!bio.includes('失考'), 'living adult must never emit 失考');
   });
 
@@ -600,5 +607,184 @@ describe('personBiographyGenerator', () => {
       ),
       true,
     );
+  });
+
+  test('renders living adult birth time, place, attributes, full >80-char life events, and omits header identity in book table mode', () => {
+    const father = makePerson({
+      id: 'p-dz',
+      surname: '陈',
+      displayName: '陈德钟',
+      isLiving: false,
+    });
+    const longServiceDesc =
+      '参军，服役于中共陆军49师通信营通信连，历任电话员、班长、文书、代理通信营书记等职务，服役期间1963年12月至1970年并荣立集体三等功及多次通令嘉奖记录';
+    const xingshu = makePerson({
+      id: 'p-xs',
+      surname: '陈',
+      displayName: '陈兴恕',
+      isLiving: true,
+      birthYear: 1943,
+      names: [
+        {
+          id: 'n-xs-common',
+          projectId: 'proj-1',
+          personId: 'p-xs',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          kind: 'common',
+          value: '新树',
+          label: '常用名',
+          surname: null,
+          isPrimary: false,
+          sortOrder: 0,
+        },
+      ],
+      attributes: [
+        {
+          id: 'a-edu',
+          projectId: 'proj-1',
+          personId: 'p-xs',
+          kind: 'education_level',
+          label: null,
+          valuePlain: '高中',
+          visibility: 'clan',
+          origin: 'asserted',
+          validPeriod: null,
+          metadata: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'a-occ',
+          projectId: 'proj-1',
+          personId: 'p-xs',
+          kind: 'occupation',
+          label: null,
+          valuePlain: '贵州移动公司 退休',
+          visibility: 'clan',
+          origin: 'asserted',
+          validPeriod: null,
+          metadata: null,
+          sortOrder: 1,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      events: [
+        {
+          id: 'ev-xs-birth',
+          projectId: 'proj-1',
+          personId: 'p-xs',
+          relationId: null,
+          type: 'birth',
+          subType: null,
+          structuredDate: finalizeGenealogyDate({
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'chinese_lunisolar',
+            qualifier: 'exact',
+            precision: 'day',
+            parts: { year: 1943, month: 2, day: 10, isLeapMonth: false },
+            time: { type: 'traditional_hour', branch: 'chen' },
+          }),
+          structuredPlace: {
+            schemaVersion: 1,
+            kind: 'structured',
+            country: '中国',
+            province: '贵州省',
+            city: '遵义市',
+            district: '桐梓县',
+          },
+          description: '东里七甲大岩村九坝沟祖传老宅',
+          metadata: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'ev-xs-mil',
+          projectId: 'proj-1',
+          personId: 'p-xs',
+          relationId: null,
+          type: 'military_service',
+          subType: null,
+          structuredDate: finalizeGenealogyDate({
+            schemaVersion: 1,
+            kind: 'date',
+            calendar: 'gregorian',
+            qualifier: 'exact',
+            precision: 'month',
+            parts: { year: 1963, month: 12 },
+          }),
+          structuredPlace: null,
+          description: longServiceDesc,
+          metadata: null,
+          sortOrder: 1,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const all = [father, xingshu];
+    const graphIndex = buildLineageGraphIndex({
+      persons: all,
+      startGeneration: 14,
+      projections: [
+        { personId: father.id, primaryPath: '0', generation: 0 },
+        { personId: xingshu.id, primaryPath: '0.1', generation: 1 },
+      ],
+      relations: [
+        {
+          id: 'rel-xs',
+          fromPersonId: father.id,
+          toPersonId: xingshu.id,
+          kind: 'biological_parent',
+          isPrimary: true,
+          fromRoleLabel: '父',
+          toRoleLabel: '长子',
+          sortOrder: 0,
+        },
+      ],
+    });
+
+    const tpl = getPresetBiographyTemplate('classical');
+    const bookBio = generatePersonBiography(xingshu, all, graphIndex, {
+      clanSurname: '陈',
+      referenceYear: 2026,
+      format: {
+        template: tpl,
+        lineageStyle: 'modern_double',
+        omitHeaderIdentity: true,
+      },
+    });
+    assert.ok(bookBio.startsWith('德钟之子，又名新树'), bookBio);
+    assert.ok(!bookBio.includes('第十五世'), bookBio);
+    assert.ok(!bookBio.includes('兴恕'), bookBio);
+    assert.ok(bookBio.includes('民国三十二年（1943）癸未二月初十辰时生'), bookBio);
+    assert.ok(bookBio.includes('生于贵州省遵义市桐梓县东里七甲大岩村九坝沟祖传老宅'), bookBio);
+    assert.ok(bookBio.includes('高中'), bookBio);
+    assert.ok(bookBio.includes('贵州移动公司 退休'), bookBio);
+    assert.ok(bookBio.includes(longServiceDesc), bookBio);
+    assert.ok(!bookBio.includes('失考'), bookBio);
+
+    // 在世成年人取消「含时辰」时剥离辰时但保留二月初十
+    const noTimeTpl = getPresetBiographyTemplate('classical');
+    noTimeTpl.member = noTimeTpl.member.map((item) =>
+      item.key === 'birth_date'
+        ? { ...item, format: { ...item.format, includeTime: false } }
+        : item,
+    );
+    const noTimeBio = generatePersonBiography(xingshu, all, graphIndex, {
+      clanSurname: '陈',
+      referenceYear: 2026,
+      format: {
+        template: noTimeTpl,
+        lineageStyle: 'modern_double',
+        omitHeaderIdentity: true,
+      },
+    });
+    assert.ok(noTimeBio.includes('民国三十二年（1943）癸未二月初十生'), noTimeBio);
+    assert.ok(!noTimeBio.includes('辰时'), noTimeBio);
   });
 });

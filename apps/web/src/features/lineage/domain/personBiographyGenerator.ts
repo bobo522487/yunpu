@@ -16,7 +16,6 @@ import {
   BIOGRAPHY_MANUAL_KEY,
   type BiographyFormatOptions,
   type BiographyTextRun,
-  DEFAULT_LIFE_FACTS_BUDGET,
   formatBirthPhrase,
   formatDeathPhrase,
   formatSpouseFullName,
@@ -41,7 +40,6 @@ import {
 
 export {
   BIOGRAPHY_MANUAL_KEY,
-  DEFAULT_LIFE_FACTS_BUDGET,
   type BiographyFormatOptions,
   type BiographyTextRun,
   type GenerateBiographyOptions,
@@ -184,9 +182,11 @@ export function generatePersonBiography(
         topology,
       )
     : '';
-  const headBase = [identity.genLabel, rankText, identity.nameLabel]
-    .filter(Boolean)
-    .join(' ');
+  const headBase = fmt?.omitHeaderIdentity
+    ? rankText
+    : [identity.genLabel, rankText, identity.nameLabel]
+        .filter(Boolean)
+        .join(' ');
 
   const { headerAliases, posthumousAliases } = hasField('aliases')
     ? formatHeaderAliases(person)
@@ -226,9 +226,8 @@ export function generatePersonBiography(
   const deathFormatted = hasField('death_date') ? vitals.deathFormatted : null;
   const deathPlace = hasField('death_date') ? vitals.deathPlace : '';
 
-  const lifeBudget = options?.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
   const lifeSentence = hasField('life_facts')
-    ? buildLifeFactsSentence(person, lifeBudget)
+    ? buildLifeFactsSentence(person)
     : '';
 
   if (person.isLiving) {

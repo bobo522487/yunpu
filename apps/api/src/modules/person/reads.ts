@@ -123,7 +123,7 @@ export async function listPersons(
 export async function queryLineageGraphData(
   tx: ProjectTx,
   lineageId: string,
-  options: { includeEvents?: boolean } = {},
+  options: { includeEvents?: boolean; includeAttributes?: boolean } = {},
 ): Promise<{
   persons: PersonView[];
   relations: RelationView[];
@@ -131,6 +131,7 @@ export async function queryLineageGraphData(
   coupleEvents: PersonEventView[];
 }> {
   const includeEvents = options.includeEvents ?? false;
+  const includeAttributes = options.includeAttributes ?? false;
   // Query person rows without joining person_name in SQL to avoid O(N^2) RLS nested-loop
   // plans on un-analyzed tables; hydratePersonsDetails resolves primary displayName & names.
   const personRows = await tx.db
@@ -144,7 +145,7 @@ export async function queryLineageGraphData(
   const persons = await hydratePersonsDetails(
     tx,
     personRows.map(mapPersonRow),
-    { includeNames: true, includeEvents },
+    { includeNames: true, includeEvents, includeAttributes },
   );
   if (persons.length === 0) {
     return { persons: [], relations: [], projections: [], coupleEvents: [] };

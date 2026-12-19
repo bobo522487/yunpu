@@ -27,7 +27,6 @@ import {
 } from './biographyTemplate';
 import {
   type BiographyTextRun,
-  DEFAULT_LIFE_FACTS_BUDGET,
   type GenerateBiographyOptions,
   mergeAdjacentRuns,
   resolveMissingVitalClauses,
@@ -68,23 +67,25 @@ export function generateTemplateBiographyRuns(
     topology,
   );
 
+  const fmt = options.format;
+  const omitHeaderIdentity = Boolean(fmt?.omitHeaderIdentity);
   // 未成年人（在世且 < 18 岁）隐私脱敏不变量：不受模板配置覆盖，不输出「失考」
-  const minorHead = [identity.genLabel, rankText, identity.nameLabel]
-    .filter(Boolean)
-    .join(' ');
+  const minorHead = omitHeaderIdentity
+    ? rankText
+    : [identity.genLabel, rankText, identity.nameLabel]
+        .filter(Boolean)
+        .join(' ');
   const minorText = tryFormatMinorBiographyText(
     person,
     minorHead,
     identity.birthYear,
     referenceYear,
-    options.format?.birthDateFormat,
+    fmt?.birthDateFormat,
   );
   if (minorText !== null) {
     return [{ text: minorText, bold: false }];
   }
 
-  const fmt = options.format;
-  const lifeBudget = options.lifeFactsBudget ?? DEFAULT_LIFE_FACTS_BUDGET;
   const profileItems = selectBiographyProfile(
     resolvedTemplate,
     identity.isSpouse,
@@ -96,7 +97,7 @@ export function generateTemplateBiographyRuns(
     Boolean(rankText) && firstItem?.key === 'rank' && firstItem?.enabled;
 
   const aliases = extractAliasBuckets(person);
-  const lifeFacts = buildCategorizedLifeFacts(person, lifeBudget);
+  const lifeFacts = buildCategorizedLifeFacts(person);
   const vitals = extractPersonVitalSnapshot(
     person,
     fmt?.ageConvention ?? 'virtual',
@@ -211,16 +212,20 @@ export function generateTemplateBiographyRuns(
       firstItem.suffix,
     );
     const headRuns: BiographyTextRun[] = [];
-    if (identity.genLabel) headRuns.push({ text: `${identity.genLabel} `, bold: false });
+    if (!omitHeaderIdentity && identity.genLabel) {
+      headRuns.push({ text: `${identity.genLabel} `, bold: false });
+    }
     headRuns.push({ text: rankAffixed, bold: Boolean(firstItem.bold) });
-    if (identity.nameLabel) headRuns.push({ text: ` ${identity.nameLabel}`, bold: false });
+    if (!omitHeaderIdentity && identity.nameLabel) {
+      headRuns.push({ text: ` ${identity.nameLabel}`, bold: false });
+    }
     pushRuns(
       'header',
       headRuns,
       { nextSeparator: firstItem.separator ?? 'auto' },
       false,
     );
-  } else {
+  } else if (!omitHeaderIdentity) {
     const headBase = [identity.genLabel, identity.nameLabel]
       .filter(Boolean)
       .join(' ');
@@ -464,7 +469,6 @@ export function generateTemplateBiographyRuns(
             vitals.burialPlace,
             resolvedTemplate,
             fmt,
-            lifeBudget,
             item,
           );
           spouseRunEntries.forEach((spRuns, spIdx) => {

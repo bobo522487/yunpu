@@ -1,12 +1,15 @@
 import {
   mediaAsset,
   person,
+  personAttribute,
   personEvent,
   personName,
   personRelation,
 } from "@yunpu/db";
 import type {
   MemberRole,
+  PersonAttributeDto,
+  PersonAttributeKind,
   PersonDto,
   PersonEventDto,
   PersonNameDto,
@@ -14,10 +17,11 @@ import type {
   RelationDto,
   SubgraphPayload,
 } from "@yunpu/shared";
+import { PERSON_ATTRIBUTE_KINDS } from "@yunpu/shared";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
-import { filterVisibleItems } from "./pii";
+import { filterVisibleItems, isViewerSensitiveAttributeKind } from "./pii";
 
 export type ProjectTx = {
   db: TxDatabase;
@@ -90,6 +94,28 @@ export const personEventColumns = {
   createdAt: timestamp(personEvent.createdAt),
   updatedAt: timestamp(personEvent.updatedAt),
 };
+
+export const personAttributeColumns = {
+  id: personAttribute.id,
+  projectId: personAttribute.projectId,
+  personId: personAttribute.personId,
+  kind: personAttribute.kind,
+  label: personAttribute.label,
+  valuePlain: personAttribute.valuePlain,
+  visibility: personAttribute.visibility,
+  origin: personAttribute.origin,
+  validPeriod: personAttribute.validPeriod,
+  metadata: personAttribute.metadata,
+  sortOrder: personAttribute.sortOrder,
+  createdAt: timestamp(personAttribute.createdAt),
+  updatedAt: timestamp(personAttribute.updatedAt),
+};
+
+/** 批量图谱水合仅允许的非敏感属性类型（与 pii.ts 敏感判定单一真相源对齐，数据库层硬性排除 phone/wechat/email/address）。 */
+export const NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS: readonly PersonAttributeKind[] =
+  PERSON_ATTRIBUTE_KINDS.filter(
+    (kind) => !isViewerSensitiveAttributeKind(kind),
+  );
 
 export const relationColumns = {
   id: personRelation.id,
@@ -278,13 +304,17 @@ export async function hydratePersonsDetails(
   options: {
     includeNames?: boolean;
     includeEvents?: boolean;
+    includeAttributes?: boolean;
   } = {},
 ): Promise<PersonView[]> {
   if (persons.length === 0) return [];
   const personsWithAvatars = await hydratePersonsAvatars(tx, persons);
   const includeNames = options.includeNames ?? true;
   const includeEvents = options.includeEvents ?? true;
-  if (!includeNames && !includeEvents) return personsWithAvatars;
+  const includeAttributes = options.includeAttributes ?? false;
+  if (!includeNames && !includeEvents && !includeAttributes) {
+    return personsWithAvatars;
+  }
 
   const { db, projectId } = tx;
   const personIds = personsWithAvatars.map((item) => item.id);
@@ -316,6 +346,22 @@ export async function hydratePersonsDetails(
           ),
         )
         .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
+    : [];
+
+  const attributeRows = includeAttributes
+    ? await db
+        .select(personAttributeColumns)
+        .from(personAttribute)
+        .where(
+          and(
+            eq(personAttribute.projectId, projectId),
+            inArray(personAttribute.personId, personIds),
+            inArray(personAttribute.kind, [
+              ...NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS,
+            ]),
+          ),
+        )
+        .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt))
     : [];
 
   const coupleRelations = includeEvents
@@ -385,10 +431,20 @@ export async function hydratePersonsDetails(
     }
   }
 
+  const attributesByPerson = new Map<string, PersonAttributeDto[]>();
+  for (const row of attributeRows) {
+    const list = attributesByPerson.get(row.personId) ?? [];
+    list.push(row);
+    attributesByPerson.set(row.personId, list);
+  }
+
   return personsWithAvatars.map((item) => {
     const names = namesByPerson.get(item.id) ?? [];
     const rawEvents = eventsByPerson.get(item.id) ?? [];
     const events = tx.role ? filterVisibleItems(rawEvents, tx.role) : rawEvents;
+    const rawAttributes = attributesByPerson.get(item.id) ?? [];
+    // Fail-closed：缺少 tx.role 时按 viewer 过滤，避免漏传角色时放行 editors_only 属性。
+    const attributes = filterVisibleItems(rawAttributes, tx.role ?? "viewer");
     const primary = names.find((name) => name.isPrimary);
     return {
       ...item,
@@ -399,6 +455,7 @@ export async function hydratePersonsDetails(
       ),
       ...(includeNames ? { names } : {}),
       ...(includeEvents ? { events } : {}),
+      ...(includeAttributes ? { attributes } : {}),
     };
   });
 }

@@ -69,12 +69,11 @@ function renderSpouseDetailRuns(
   spouse: PersonDto,
   items: readonly BookBiographyItemConfig[],
   fmt: BiographyFormatOptions | undefined,
-  lifeBudget: number,
   _partnerSex: string | null | undefined,
   _partnerBurialPlace: string,
 ): BiographyTextRun[] {
   const aliases = extractAliasBuckets(spouse);
-  const lifeFacts = buildCategorizedLifeFacts(spouse, lifeBudget);
+  const lifeFacts = buildCategorizedLifeFacts(spouse);
   const vitals = extractPersonVitalSnapshot(
     spouse,
     fmt?.ageConvention ?? 'virtual',
@@ -274,7 +273,6 @@ export function buildSpouseRunEntriesWithTemplate(
   personBurialPlace: string,
   resolvedTemplate: ResolvedBiographyTemplate,
   fmt: BiographyFormatOptions | undefined,
-  lifeBudget: number,
   spouseItem: BookBiographyItemConfig,
 ): BiographyTextRun[][] {
   if (spouses.length === 0) return [];
@@ -330,7 +328,6 @@ export function buildSpouseRunEntriesWithTemplate(
       sp,
       spProfile,
       fmt,
-      lifeBudget,
       person.sex,
       personBurialPlace,
     );

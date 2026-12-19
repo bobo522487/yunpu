@@ -469,6 +469,7 @@ export function buildLiveLayoutPreviewPages(
             template: resolved.biographyTemplate,
             lineageStyle: layout.lineageStyle,
             childrenPunctuation: resolved.childrenPunctuation,
+            omitHeaderIdentity: true,
           },
         },
       )
@@ -484,6 +485,7 @@ export function buildLiveLayoutPreviewPages(
             template: resolved.biographyTemplate,
             lineageStyle: layout.lineageStyle,
             childrenPunctuation: resolved.childrenPunctuation,
+            omitHeaderIdentity: true,
           },
         },
       )

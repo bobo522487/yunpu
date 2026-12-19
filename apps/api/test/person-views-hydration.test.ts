@@ -1,6 +1,9 @@
-import { mediaAsset, personName } from "@yunpu/db";
+import { mediaAsset, personAttribute, personName } from "@yunpu/db";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, test, vi } from "vitest";
 import {
+  NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS,
   type PersonView,
   hydratePersonsDetails,
 } from "../src/modules/person/person-views";
@@ -147,5 +150,105 @@ describe("hydratePersonsDetails", () => {
     expect(result[0]?.avatarAssetId).toBe(visibleAssetId);
     expect(result[1]).toMatchObject({ avatarAssetId: null, avatarKey: null });
     expect(result[2]).toMatchObject({ avatarAssetId: null, avatarKey: null });
+  });
+
+  test("hydrates only non-sensitive attributes and filters editors_only items for viewer when includeAttributes=true", async () => {
+    const base = makeBasePerson();
+    const attrStub = [
+      {
+        id: "attr-edu",
+        projectId: base.projectId,
+        personId: base.id,
+        kind: "education_level",
+        label: null,
+        valuePlain: "高中",
+        visibility: "clan",
+        origin: "asserted",
+        validPeriod: null,
+        metadata: null,
+        sortOrder: 0,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: "attr-private",
+        projectId: base.projectId,
+        personId: base.id,
+        kind: "custom",
+        label: "内部备注",
+        valuePlain: "仅编委可见",
+        visibility: "editors_only",
+        origin: "asserted",
+        validPeriod: null,
+        metadata: null,
+        sortOrder: 1,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ];
+
+    expect(NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS).toEqual([
+      "education_level",
+      "occupation",
+      "custom",
+    ]);
+
+    const whereCalls: Array<{ table: unknown; cond: unknown }> = [];
+    const select = vi.fn(() => ({
+      from: (table: unknown) => ({
+        where: (cond: unknown) => {
+          whereCalls.push({ table, cond });
+          return {
+            orderBy: async () => (table === personAttribute ? attrStub : []),
+          };
+        },
+      }),
+    }));
+
+    const viewerResult = await hydratePersonsDetails(
+      {
+        db: { select } as never,
+        projectId: base.projectId,
+        role: "viewer",
+      },
+      [base],
+      { includeNames: false, includeEvents: false, includeAttributes: true },
+    );
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(viewerResult[0]?.attributes).toEqual([attrStub[0]]);
+
+    const attrWhere = whereCalls.find((c) => c.table === personAttribute);
+    expect(attrWhere).toBeDefined();
+    const compiled = new PgDialect().sqlToQuery(attrWhere?.cond as SQL);
+    expect(compiled.sql).toContain('"person_attribute"."kind" in');
+    expect(compiled.params).toContain("education_level");
+    expect(compiled.params).toContain("occupation");
+    expect(compiled.params).toContain("custom");
+    expect(compiled.params).not.toContain("phone");
+    expect(compiled.params).not.toContain("wechat");
+    expect(compiled.params).not.toContain("email");
+    expect(compiled.params).not.toContain("address");
+
+    // Fail-closed：未传 role 时也按 viewer 过滤 editors_only 属性
+    const noRoleResult = await hydratePersonsDetails(
+      {
+        db: { select } as never,
+        projectId: base.projectId,
+      },
+      [base],
+      { includeNames: false, includeEvents: false, includeAttributes: true },
+    );
+    expect(noRoleResult[0]?.attributes).toEqual([attrStub[0]]);
+
+    const editorResult = await hydratePersonsDetails(
+      {
+        db: { select } as never,
+        projectId: base.projectId,
+        role: "editor",
+      },
+      [base],
+      { includeNames: false, includeEvents: false, includeAttributes: true },
+    );
+    expect(editorResult[0]?.attributes).toEqual(attrStub);
   });
 });

@@ -67,11 +67,12 @@ route(
 route(
   "get",
   "/projects/:projectId/lineages/:lineageId/graph",
-  async (c, { user, params }) => {
+  async (c, { user, params, query }) => {
     const graph = await getLineageGraphForProject(
       user.id,
       params.projectId,
       params.lineageId,
+      { includeDetails: query.includeDetails === "true" },
     );
     return c.json({ ok: true, data: graph });
   },

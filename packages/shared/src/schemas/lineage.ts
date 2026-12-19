@@ -537,6 +537,11 @@ export const LineageIdParamsSchema = z.object({
   lineageId: z.uuid(),
 });
 
+export const LineageGraphQuerySchema = z.object({
+  includeDetails: z.enum(["true", "false"]).optional(),
+});
+export type LineageGraphQueryInput = z.infer<typeof LineageGraphQuerySchema>;
+
 export const ProjectMediaParamsSchema = z.object({
   projectId: z.uuid(),
   fileName: z

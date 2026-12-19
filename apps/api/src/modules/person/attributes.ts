@@ -7,30 +7,13 @@ import type {
 } from "@yunpu/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { notFound } from "../../lib/errors";
-import { isoTimestamp as timestamp } from "../../lib/sql";
 import { isUserBoundToPerson } from "../person-binding/service";
-import type { ProjectTx } from "./person-views";
+import { type ProjectTx, personAttributeColumns } from "./person-views";
 import {
   defaultVisibilityForAttributeKind,
   filterAttributesForRole,
 } from "./pii";
 import { personExistsInProject } from "./reads";
-
-const personAttributeColumns = {
-  id: personAttribute.id,
-  projectId: personAttribute.projectId,
-  personId: personAttribute.personId,
-  kind: personAttribute.kind,
-  label: personAttribute.label,
-  valuePlain: personAttribute.valuePlain,
-  visibility: personAttribute.visibility,
-  origin: personAttribute.origin,
-  validPeriod: personAttribute.validPeriod,
-  metadata: personAttribute.metadata,
-  sortOrder: personAttribute.sortOrder,
-  createdAt: timestamp(personAttribute.createdAt),
-  updatedAt: timestamp(personAttribute.updatedAt),
-};
 
 export async function listPersonAttributes(
   tx: ProjectTx,

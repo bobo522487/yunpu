@@ -21,8 +21,10 @@ export const lineageKeys = {
   all: ['lineage'] as const,
   directory: (projectId: string) =>
     ['lineage', 'directory', projectId] as const,
-  graph: (projectId: string, lineageId: string) =>
-    ['lineage', 'graph', projectId, lineageId] as const,
+  graph: (projectId: string, lineageId: string, includeDetails = false) =>
+    includeDetails
+      ? (['lineage', 'graph', projectId, lineageId, 'details'] as const)
+      : (['lineage', 'graph', projectId, lineageId] as const),
 };
 
 export function useLineageDirectoryQuery(projectId: string) {
@@ -58,7 +60,11 @@ const EMPTY_COLLAPSED: Record<string, boolean> = {};
  * Provides full project lineage tree + canonical PersonDto map for cross-module
  * consumers (stats modal, article mentions, book workspace, catalog modals).
  */
-export function useProjectLineageSnapshot(projectId: string) {
+export function useProjectLineageSnapshot(
+  projectId: string,
+  options: { includeDetails?: boolean } = {},
+) {
+  const includeDetails = Boolean(options.includeDetails);
   const collapsedByProject = useLineageStore(
     (s) => s.collapsedFoldersByProject[projectId] ?? EMPTY_COLLAPSED,
   );
@@ -81,8 +87,8 @@ export function useProjectLineageSnapshot(projectId: string) {
 
   const graphQueries = useQueries({
     queries: lineages.map((lin) => ({
-      queryKey: lineageKeys.graph(projectId, lin.id),
-      queryFn: () => fetchLineageGraph(projectId, lin.id),
+      queryKey: lineageKeys.graph(projectId, lin.id, includeDetails),
+      queryFn: () => fetchLineageGraph(projectId, lin.id, { includeDetails }),
       enabled: Boolean(projectId && lin.id),
     })),
   });

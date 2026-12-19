@@ -194,6 +194,7 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
 
     for (const p of graphData.persons) {
       expect("events" in p).toBe(false);
+      expect("attributes" in p).toBe(false);
     }
 
     // 2. Compare slim /graph bytes vs full-events baseline (>= 50% reduction)
@@ -251,6 +252,25 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
     expect(
       (missingDetailRes.data?.person as { events: unknown[] }).events,
     ).toHaveLength(eventsPerPerson);
+
+    const detailsRes = await call(
+      `/api/v1/projects/${projectId}/lineages/${lineageId}/graph?includeDetails=true`,
+      cookie,
+    );
+    expect(detailsRes.status).toBe(200);
+    expect(graphOp?.success.safeParse(detailsRes.json).success).toBe(true);
+    const detailSample = (
+      detailsRes.data?.persons as Array<{
+        id: string;
+        events?: unknown[];
+        attributes?: Array<{ kind: string }>;
+      }>
+    ).find((p) => p.id === seeded.sampleId);
+    expect(detailSample?.events).toHaveLength(eventsPerPerson);
+    expect(Array.isArray(detailSample?.attributes)).toBe(true);
+    for (const attr of detailSample?.attributes ?? []) {
+      expect(["phone", "wechat", "email", "address"]).not.toContain(attr.kind);
+    }
 
     // 4. Probe + windowed /subgraph returns bounded subset when exceeding threshold (200)
     const probeRes = await call(

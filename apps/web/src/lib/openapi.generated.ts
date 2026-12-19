@@ -1068,6 +1068,9 @@ export interface OpenApiComponents {
     projections: Array<OpenApiComponents["ProjectionSchema"]>;
     parentCounts?: Record<string, number>;
   };
+  LineageGraphQuerySchema: {
+    includeDetails?: "true" | "false";
+  };
   LineageIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     lineageId: OpenApiComponents["Uuid"];
@@ -2538,7 +2541,9 @@ export interface OpenApiOperations {
         projectId: OpenApiComponents["Uuid"];
         lineageId: OpenApiComponents["Uuid"];
       };
-      query: undefined;
+      query: {
+        includeDetails?: "true" | "false";
+      };
       body: undefined;
       response: Shared.SchemaOutput<typeof Shared.LineageGraphPayloadSchema>;
     };

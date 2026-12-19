@@ -54,20 +54,6 @@ const LIFE_EVENT_EXCLUDE = new Set<PersonEventType>([
   'annulment',
 ]);
 
-const LIFE_EVENT_PRIORITY: Partial<Record<PersonEventType, number>> = {
-  career: 3,
-  education: 3,
-  graduation: 3,
-  degree: 3,
-  military_service: 3,
-  residence: 2,
-  emigration: 2,
-  immigration: 2,
-  retirement: 2,
-  adoption: 1,
-  other: 1,
-};
-
 const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
   education: '求学',
   graduation: '毕业',
@@ -99,7 +85,6 @@ const EVENT_TYPE_TO_BUCKET: Partial<Record<PersonEventType, LifeFactBucket>> = {
 
 export interface PackedLifeFact {
   text: string;
-  priority: number;
   year: number;
   index: number;
   bucket: LifeFactBucket;
@@ -242,7 +227,6 @@ function collectLifeFactCandidates(
     const year = extractGregorianYear(ev.structuredDate) ?? -999999;
     candidates.push({
       text: clause,
-      priority: LIFE_EVENT_PRIORITY[evType] ?? 1,
       year,
       index,
       bucket,
@@ -251,50 +235,26 @@ function collectLifeFactCandidates(
   return candidates;
 }
 
-function selectFactsWithinBudget(
+function sortFactsChronologically(
   candidates: readonly PackedLifeFact[],
-  budget: number,
-  initialUsedChars = 0,
 ): PackedLifeFact[] {
-  if (candidates.length === 0) return [];
-  // 按优先级降序 -> 年份倒序（近期优先）-> 原顺序倒序选取整条履历，严格控制在预算字数内不截断半句
-  const ranked = [...candidates].sort((a, b) => {
-    if (b.priority !== a.priority) return b.priority - a.priority;
-    if (b.year !== a.year) return b.year - a.year;
-    return b.index - a.index;
-  });
-
-  const picked: PackedLifeFact[] = [];
-  let usedChars = initialUsedChars;
-  for (const item of ranked) {
-    const sepLen = usedChars > 0 ? 1 : 0;
-    if (usedChars + sepLen + item.text.length <= budget) {
-      picked.push(item);
-      usedChars += sepLen + item.text.length;
-    }
-  }
-  picked.sort((a, b) => {
+  return [...candidates].sort((a, b) => {
     if (a.year !== b.year) return a.year - b.year;
     return a.index - b.index;
   });
-  return picked;
 }
 
-export function buildLifeFactsSentence(
-  person: PersonDto,
-  budget: number,
-): string {
+export function buildLifeFactsSentence(person: PersonDto): string {
   const candidates = collectLifeFactCandidates(person.events ?? [], {
     excludeOtherFactsBucket: true,
     seen: new Set<string>(),
   });
-  const picked = selectFactsWithinBudget(candidates, budget, 0);
-  return picked.length > 0 ? picked.map((item) => item.text).join('；') : '';
+  const ordered = sortFactsChronologically(candidates);
+  return ordered.length > 0 ? ordered.map((item) => item.text).join('；') : '';
 }
 
 export function buildCategorizedLifeFacts(
   person: PersonDto,
-  budget: number,
 ): Record<LifeFactBucket, string> {
   const buckets: Record<LifeFactBucket, string[]> = {
     education: [],
@@ -324,17 +284,14 @@ export function buildCategorizedLifeFacts(
     }
   }
 
-  // 2) 非生卒婚葬事件，按优先级与时间线打包
+  // 2) 非生卒婚葬事件，按时间线完整收录（无固定字数截断）
   const candidates = collectLifeFactCandidates(person.events ?? [], {
     excludeOtherFactsBucket: false,
     seen,
   });
-  const initialUsedChars = Object.values(buckets)
-    .flat()
-    .reduce((acc, text) => acc + text.length, 0);
-  const picked = selectFactsWithinBudget(candidates, budget, initialUsedChars);
+  const ordered = sortFactsChronologically(candidates);
 
-  for (const item of picked) {
+  for (const item of ordered) {
     buckets[item.bucket].push(item.text);
   }
 
@@ -565,7 +522,7 @@ export function tryFormatMinorBiographyText(
   const birthPhrase = minorBirth
     ? formatBirthPhrase(minorBirth, birthDateFormat)
     : `${birthYear}年生`;
-  return `${headerText}，${birthPhrase}。`;
+  return headerText ? `${headerText}，${birthPhrase}。` : `${birthPhrase}。`;
 }
 
 /**

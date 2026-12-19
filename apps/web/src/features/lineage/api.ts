@@ -146,12 +146,19 @@ export const deleteLineageRequest = (projectId: string, lineageId: string) =>
     },
   );
 
-export const fetchLineageGraph = (projectId: string, lineageId: string) =>
+export const fetchLineageGraph = (
+  projectId: string,
+  lineageId: string,
+  options: { includeDetails?: boolean } = {},
+) =>
   contractRequest(
     'GET',
     '/api/v1/projects/{projectId}/lineages/{lineageId}/graph',
     {
       params: { projectId, lineageId },
+      ...(options.includeDetails
+        ? { query: { includeDetails: 'true' as const } }
+        : {}),
     },
   );
 

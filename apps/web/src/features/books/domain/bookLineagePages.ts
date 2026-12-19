@@ -149,6 +149,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
                 lineageStyle: layout.lineageStyle,
                 childrenPunctuation: resolvedLayout.childrenPunctuation,
                 emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
+                omitHeaderIdentity: true,
               },
             });
       const summary = !resolvedLayout.showBiography

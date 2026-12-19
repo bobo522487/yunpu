@@ -1994,7 +1994,13 @@
         "summary": "读取指定谱系图全量节点与关系",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
-          {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+          {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {
+            "name": "includeDetails",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"string","enum":["true","false"]}
+          }
         ],
         "responses": {
           "200": {
@@ -6151,6 +6157,7 @@
         },
         "required": ["lineage","persons","relations","projections"]
       },
+      "LineageGraphQuerySchema": {"type":"object","properties":{"includeDetails":{"type":"string","enum":["true","false"]}}},
       "LineageIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"lineageId":{"$ref":"#/components/schemas/Uuid"}},

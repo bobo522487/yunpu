@@ -339,11 +339,9 @@ export function formatBiographyVitalDate(
           gMonth,
           gDay,
         );
-        // 在世族人脱敏剥离时辰；已故族人精确到日且录有时辰时保留传统时辰（如「巳时」）
+        // 在世未成年人已在 tryFormatMinorBiographyText 提前脱敏；成年人统一尊重 includeTime 开关
         const timeText =
-          !options.isLiving && precision === 'day' && time
-            ? formatDateTimeValue(time)
-            : '';
+          precision === 'day' && time ? formatDateTimeValue(time) : '';
         const dateText = `${yearTag}${mdText}${timeText}`;
         const missingSuffix =
           markMissing && precision === 'year'

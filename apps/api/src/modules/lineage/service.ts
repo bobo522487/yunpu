@@ -141,6 +141,7 @@ export async function getLineageGraphForProject(
   userId: string,
   projectId: string,
   lineageId: string,
+  options: { includeDetails?: boolean } = {},
 ): Promise<{
   lineage: LineageRecord;
   persons: PersonView[];
@@ -151,7 +152,11 @@ export async function getLineageGraphForProject(
     const found = await getLineage(tx.db, projectId, lineageId);
     if (!found) throw notFound();
 
-    const graph = await queryLineageGraphData(tx, lineageId);
+    const includeDetails = Boolean(options.includeDetails);
+    const graph = await queryLineageGraphData(tx, lineageId, {
+      includeEvents: includeDetails,
+      includeAttributes: includeDetails,
+    });
     return {
       lineage: found,
       persons: graph.persons,

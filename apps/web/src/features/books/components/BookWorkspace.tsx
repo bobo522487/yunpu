@@ -61,7 +61,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const { articleTree, articlesByKey } =
     useProjectArticlesSnapshot(activeProjectId);
   const { lineageTree, personsByChart, graphIndexByChart } =
-    useProjectLineageSnapshot(activeProjectId);
+    useProjectLineageSnapshot(activeProjectId, { includeDetails: true });
 
   const { data: books = [], isPending: booksLoading } =
     useBooksQuery(activeProjectId);

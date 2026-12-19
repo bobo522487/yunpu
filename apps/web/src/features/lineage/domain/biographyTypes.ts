@@ -22,9 +22,6 @@ import { formatGenealogyDate } from '../../date-input';
 /** Person.extras 中用于标记传记是否已由人工编辑的布尔键。 */
 export const BIOGRAPHY_MANUAL_KEY = 'biographyManual';
 
-/** 特殊情形/生平履历通用字数预算（全场景统一，不区分详情页与谱书编译）。 */
-export const DEFAULT_LIFE_FACTS_BUDGET = 80;
-
 export const TRAILING_PUNCT_RE = /[，。；：、,.!?;:]$/;
 
 export type BiographyProfileRole =
@@ -51,6 +48,8 @@ export interface BiographyFormatOptions {
   deathDateFormat?: BookDeathDateFormat;
   /** 享年统一口径（ADR-0120）：默认 virtual（虚岁 = 卒年 - 生年 + 1），可选 actual（周岁）。 */
   ageConvention?: BiographyAgeConvention;
+  /** 成书谱系表已由世标与标题行展示世次和谱名时，省略正文首句重复的「第X世」与「谱名」（ADR-0120）。 */
+  omitHeaderIdentity?: boolean;
 }
 
 export interface GenerateBiographyOptions {
@@ -58,8 +57,6 @@ export interface GenerateBiographyOptions {
   lookups?: ReadModelTopologyLookups;
   /** 用于未成年人（<18岁）判断的基准公历年，默认当前年份。 */
   referenceYear?: number;
-  /** 特殊情形/履历字数预算（默认 80 字，全场景通用）。 */
-  lifeFactsBudget?: number;
   /** 谱书版式行传格式规则（ADR-0109 / ADR-0120）。 */
   format?: BiographyFormatOptions;
 }

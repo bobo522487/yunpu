@@ -466,7 +466,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       if (!activeProjectId || !editor || isPreview || selectedAssets.length === 0) {
         return;
       }
-      const nodes = selectedAssets.map((asset) => {
+      const imageNodes = selectedAssets.map((asset) => {
         const fileName = extractAssetFileName(asset.objectKey);
         const label = asset.title || fileName;
         return {
@@ -475,13 +475,19 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
             assetId: fileName,
             src: articleAssetUrl(activeProjectId, fileName),
             alt: label,
-            caption: label,
-            width: '80%',
+            caption: '',
+            width: '60%',
             alignment: 'center',
           },
         };
       });
-      editor.chain().focus().insertContent(nodes).run();
+      // Append a trailing paragraph when inserting near the end of the doc so
+      // `.image-plus-wrapper` is never a bare lastElementOfEditor node (ADR-0133).
+      const atDocEnd = editor.state.selection.to >= editor.state.doc.content.size - 2;
+      const nodesToInsert = atDocEnd
+        ? [...imageNodes, { type: 'paragraph' }]
+        : imageNodes;
+      editor.chain().focus().insertContent(nodesToInsert).run();
     },
     [activeProjectId, editor, isPreview],
   );

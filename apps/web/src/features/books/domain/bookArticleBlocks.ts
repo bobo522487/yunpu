@@ -130,6 +130,11 @@ function parseLineHeightValue(raw: string): number | undefined {
     const n = Number(clean);
     if (Number.isFinite(n) && n >= 1 && n <= 4) return Math.round(n * 100) / 100;
   }
+  const pctMatch = clean.match(/^(\d+(?:\.\d+)?)%$/);
+  if (pctMatch) {
+    const n = Number(pctMatch[1]) / 100;
+    if (Number.isFinite(n) && n >= 1 && n <= 4) return Math.round(n * 100) / 100;
+  }
   return undefined;
 }
 
@@ -417,11 +422,16 @@ function parseImageBlockFromImgTag(
   const resolvedSrc = src || (assetId ? `asset://${assetId}` : '');
   if (!resolvedSrc) return null;
   const alt = readHtmlAttr(imgAttrs, 'alt');
-  const caption =
-    figcaptionText.trim() ||
+  const rawAttrCaption =
     readHtmlAttr(imgAttrs, 'data-caption') ||
     readHtmlAttr(outerAttrs, 'data-caption') ||
     '';
+  const isRawFilenameCaption =
+    Boolean(rawAttrCaption) &&
+    (rawAttrCaption === assetId ||
+      /\.(?:png|jpe?g|webp|gif|bmp|svg|tiff?|heic)$/i.test(rawAttrCaption));
+  const caption =
+    figcaptionText.trim() || (isRawFilenameCaption ? '' : rawAttrCaption);
   const widthPct =
     parseWidthPctFromAttrs(imgAttrs) ?? parseWidthPctFromAttrs(outerAttrs);
   const align =
@@ -518,7 +528,14 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
 
   const pushTextWithImages = (
     fragment: string,
-    options?: { outerAttrs?: string; noIndentFirstLine?: boolean; align?: 'left' | 'center' | 'right' },
+    options?: {
+      outerAttrs?: string;
+      noIndentFirstLine?: boolean;
+      align?: 'left' | 'center' | 'right';
+      lineHeight?: number;
+      fontSizePx?: number;
+      fontFamily?: string;
+    },
   ) => {
     const pushStyledSegment = (segmentHtml: string, applyNoIndent: boolean) => {
       const parsedLines = parseInlineRunsByLine(segmentHtml);
@@ -531,6 +548,9 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
             ...(hasAnyRunStyle(lineRuns) ? { runs: lineRuns } : {}),
             ...(applyNoIndent && idx === 0 ? { noIndent: true } : {}),
             ...(options?.align ? { align: options.align } : {}),
+            ...(options?.lineHeight ? { lineHeight: options.lineHeight } : {}),
+            ...(options?.fontSizePx ? { fontSizePx: options.fontSizePx } : {}),
+            ...(options?.fontFamily ? { fontFamily: options.fontFamily } : {}),
           });
         }
       });
@@ -723,6 +743,7 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
           outerAttrs: attrs,
           noIndentFirstLine: noIndent,
           align,
+          ...blockStyleExtras,
         });
         continue;
       }

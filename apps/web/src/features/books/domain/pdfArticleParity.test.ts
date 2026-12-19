@@ -243,4 +243,35 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     expect(serialized).toContain('data-align="left"');
     expect(serialized).toContain('data-align="right"');
   });
+
+  it('suppresses raw image filename data-caption while keeping explicit figcaption and block styles around images (ADR-0133)', () => {
+    const html = [
+      '<img src="/api/v1/projects/p1/article-assets/IMG_20260101.jpg" data-asset-id="IMG_20260101.jpg" alt="IMG_20260101.jpg" data-caption="IMG_20260101.jpg" width="60%" />',
+      '<figure class="puwen-figure" data-width-pct="70"><img src="/api/v1/projects/p1/article-assets/hall.png" alt="hall.png" /><figcaption>祖祠全景</figcaption></figure>',
+      '<p style="line-height: 180%; font-size: 24px">前文<img src="/api/v1/projects/p1/article-assets/x.png" width="50%" />后文</p>',
+    ].join('');
+
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks[0]).toMatchObject({ kind: 'image', widthPct: 60 });
+    expect((blocks[0] as { caption?: string }).caption).toBeUndefined();
+
+    expect(blocks[1]).toMatchObject({
+      kind: 'image',
+      widthPct: 70,
+      caption: '祖祠全景',
+    });
+
+    expect(blocks[2]).toMatchObject({
+      kind: 'p',
+      text: '前文',
+      lineHeight: 1.8,
+      fontSizePx: 24,
+    });
+    expect(blocks[4]).toMatchObject({
+      kind: 'p',
+      text: '后文',
+      lineHeight: 1.8,
+      fontSizePx: 24,
+    });
+  });
 });

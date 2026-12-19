@@ -37,10 +37,7 @@ export const ArticleImagePlus = ImagePlus.extend<ArticleImagePlusOptions>({
       },
       caption: {
         default: '',
-        parseHTML: (element) =>
-          element.getAttribute('data-caption') ||
-          element.getAttribute('alt') ||
-          '',
+        parseHTML: (element) => element.getAttribute('data-caption') || '',
         renderHTML: (attributes) =>
           attributes.caption ? { 'data-caption': attributes.caption } : {},
       },

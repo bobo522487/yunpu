@@ -8,7 +8,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
-import { PaginationPlus } from 'tiptap-pagination-plus';
+import { StablePaginationPlus } from './StablePaginationPlus';
 import {
   TableCellPlus,
   TableHeaderPlus,
@@ -125,7 +125,7 @@ export function createArticleExtensions(options?: {
 
   if (options?.withPagination) {
     extensions.push(
-      PaginationPlus.configure({
+      StablePaginationPlus.configure({
         enabled: true,
         pageWidth: spec.pageWidth,
         pageHeight: spec.pageHeight,

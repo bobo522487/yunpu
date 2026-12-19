@@ -24,10 +24,20 @@ const {
 
 /**
  * 创建谱系加载与刷新流程控制器。
- * @param {any} ctx
+ * @param {Record<string, any>} ctx
  */
 function createLineageLoaderFlow(ctx) {
   let subtreeLoadSeq = 0;
+
+  function resetToGuest() {
+    subtreeLoadSeq += 1;
+    ctx.resetGraphCache();
+    ctx.patchState({
+      authState: "guest",
+      loadingTree: false,
+      errorMsg: "",
+    });
+  }
 
   async function fetchLineagesAndBinding(projectId) {
     const [dirPayload, bindingPayload] = await Promise.all([
@@ -145,8 +155,9 @@ function createLineageLoaderFlow(ctx) {
 
       ctx.applyLayout(resolvedRootId, false, false);
     } catch (err) {
+      if (reqSeq !== subtreeLoadSeq) return;
       if (isUnauthorizedApiError(err)) {
-        ctx.patchState({ authState: "guest", loadingTree: false });
+        resetToGuest();
         return;
       }
       ctx.patchState({
@@ -157,6 +168,8 @@ function createLineageLoaderFlow(ctx) {
   }
 
   async function loadProjectContext(projectId) {
+    subtreeLoadSeq += 1;
+    const reqSeq = subtreeLoadSeq;
     ctx.resetEditorCache();
     ctx.patchState({
       loadingTree: true,
@@ -170,6 +183,7 @@ function createLineageLoaderFlow(ctx) {
     try {
       const { lineages, boundPerson } =
         await fetchLineagesAndBinding(projectId);
+      if (reqSeq !== subtreeLoadSeq) return;
       if (lineages.length === 0) {
         ctx.resetGraphCache();
         ctx.patchState({
@@ -207,8 +221,9 @@ function createLineageLoaderFlow(ctx) {
         canLocate ? "wufu" : "window",
       );
     } catch (err) {
+      if (reqSeq !== subtreeLoadSeq) return;
       if (isUnauthorizedApiError(err)) {
-        ctx.patchState({ authState: "guest", loadingTree: false });
+        resetToGuest();
         return;
       }
       ctx.patchState({
@@ -244,6 +259,7 @@ function createLineageLoaderFlow(ctx) {
       return;
     }
 
+    subtreeLoadSeq += 1;
     const refreshSeq = subtreeLoadSeq;
     try {
       const { lineages, boundPerson } =
@@ -331,9 +347,9 @@ function createLineageLoaderFlow(ctx) {
         graph,
       );
     } catch (err) {
+      if (refreshSeq !== subtreeLoadSeq) return;
       if (isUnauthorizedApiError(err)) {
-        ctx.resetGraphCache();
-        ctx.patchState({ authState: "guest", loadingTree: false });
+        resetToGuest();
         return;
       }
       ctx.patchState({ loadingTree: false });
@@ -358,12 +374,7 @@ function createLineageLoaderFlow(ctx) {
               setActiveProjectId: storage.setActiveProjectId,
             });
       if (!familyCtx || !familyCtx.authenticated) {
-        ctx.resetGraphCache();
-        ctx.patchState({
-          authState: "guest",
-          loadingTree: false,
-          errorMsg: "",
-        });
+        resetToGuest();
         return;
       }
 
@@ -418,7 +429,7 @@ function createLineageLoaderFlow(ctx) {
       await loadProjectContext(activeProject.id);
     } catch (err) {
       if (isUnauthorizedApiError(err)) {
-        ctx.patchState({ authState: "guest", loadingTree: false });
+        resetToGuest();
         return;
       }
       ctx.patchState({

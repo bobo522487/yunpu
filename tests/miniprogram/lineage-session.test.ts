@@ -966,4 +966,139 @@ describe("miniprogram lineage-session", () => {
     h.session.inputSearch("张三");
     expect(h.session.getState().searchError).toBe("");
   });
+
+  it("clears cached graph and switches to guest on 401 in loadSubtreeForLineage", async () => {
+    let throw401 = false;
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (throw401 && path.endsWith("/graph")) {
+          throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+    expect(h.session.hasGraph()).toBe(true);
+
+    throw401 = true;
+    await h.session.loadSubtreeForLineage(
+      "proj-1",
+      { id: "lin-1", startGeneration: 1 },
+      "p1",
+      "window",
+    );
+
+    expect(h.session.hasGraph()).toBe(false);
+    expect(h.session.getState().authState).toBe("guest");
+    expect(h.session.getState().loadingTree).toBe(false);
+    expect(h.session.getState().errorMsg).toBe("");
+  });
+
+  it("clears cached graph and switches to guest on 401 in loadProjectContext", async () => {
+    let throw401 = false;
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (throw401 && path === "/api/v1/projects/proj-1/lineages") {
+          throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+    expect(h.session.hasGraph()).toBe(true);
+
+    throw401 = true;
+    await h.session.loadProjectContext("proj-1");
+
+    expect(h.session.hasGraph()).toBe(false);
+    expect(h.session.getState().authState).toBe("guest");
+    expect(h.session.getState().loadingTree).toBe(false);
+    expect(h.session.getState().errorMsg).toBe("");
+  });
+
+  it("ignores stale error from superseded loadSubtreeForLineage request", async () => {
+    let rejectFirst: ((err: Error) => void) | null = null;
+    let firstPending = false;
+    const h = createHarness({
+      getHandler: async (path) => {
+        if (firstPending && path.endsWith("/graph")) {
+          firstPending = false;
+          return new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+
+    firstPending = true;
+    const firstReq = h.session.loadSubtreeForLineage(
+      "proj-1",
+      { id: "lin-1", startGeneration: 1 },
+      "p1",
+      "window",
+    );
+    const secondReq = h.session.loadSubtreeForLineage(
+      "proj-1",
+      { id: "lin-1", startGeneration: 1 },
+      "p1",
+      "window",
+    );
+    await secondReq;
+    expect(rejectFirst).toBeTypeOf("function");
+    rejectFirst?.(new Error("stale network failure"));
+    await firstReq;
+
+    expect(h.session.hasPerson("p2")).toBe(true);
+    expect(h.session.getState().errorMsg).toBe("");
+    expect(h.session.getState().loadingTree).toBe(false);
+  });
+
+  it("cancels in-flight refresh when concurrent request hits 401", async () => {
+    let refreshCall = 0;
+    let rejectStaleRefresh: ((err: Error) => void) | null = null;
+    let rejectWith401: ((err: Error) => void) | null = null;
+    const h = createHarness({
+      isFresh: () => false,
+      getHandler: async (path) => {
+        if (path === "/api/v1/projects/proj-1/lineages") {
+          refreshCall += 1;
+          if (refreshCall === 1) return undefined;
+          if (refreshCall === 2) {
+            return new Promise((_resolve, reject) => {
+              rejectStaleRefresh = reject;
+            });
+          }
+          if (refreshCall === 3) {
+            return new Promise((_resolve, reject) => {
+              rejectWith401 = reject;
+            });
+          }
+        }
+        return undefined;
+      },
+    });
+    await h.session.bootstrap();
+    expect(h.session.hasGraph()).toBe(true);
+
+    const staleReq = h.session.bootstrap();
+    const unauthorizedReq = h.session.bootstrap();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(rejectWith401).toBeTypeOf("function");
+    expect(rejectStaleRefresh).toBeTypeOf("function");
+    rejectWith401?.(
+      Object.assign(new Error("Unauthorized"), { statusCode: 401 }),
+    );
+    await unauthorizedReq;
+
+    const toastsAfter401 = h.toasts.length;
+    rejectStaleRefresh?.(new Error("late network error"));
+    await staleReq;
+
+    expect(h.session.getState().authState).toBe("guest");
+    expect(h.session.hasGraph()).toBe(false);
+    expect(h.toasts.length).toBe(toastsAfter401);
+  });
 });

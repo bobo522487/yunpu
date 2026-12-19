@@ -291,24 +291,20 @@ export function drawLineageTreePage(
 
       const isSpouse = Boolean(p.isSpouse);
       const label = isSpouse ? p.name.slice(0, 4) : p.name.slice(0, 3);
-      const fontWeight = isSpouse ? 400 : 700;
+      const fontPrefix = isSpouse ? 'italic 400' : '700';
       let fittedFont = isSpouse
         ? Math.max(minNameFont, Math.round(baseNameFont * 0.92))
         : baseNameFont;
-      ctx.font = `${fontWeight} ${fittedFont}px ${font}`;
+      ctx.font = `${fontPrefix} ${fittedFont}px ${font}`;
       let nameW = ctx.measureText(label).width;
       while (nameW > maxNameBoxW && fittedFont > minNameFont) {
         fittedFont -= 1;
-        ctx.font = `${fontWeight} ${fittedFont}px ${font}`;
+        ctx.font = `${fontPrefix} ${fittedFont}px ${font}`;
         nameW = ctx.measureText(label).width;
       }
 
-      const spouseBusOffset = Math.max(1.5, Math.round(pxPerMm * 0.45));
-      const minDotX = Math.round(
-        gx + spouseBusOffset + dotR + Math.max(2.5, Math.round(pxPerMm * 0.75)),
-      );
       const dotX = Math.max(
-        minDotX,
+        Math.round(gx + dotR + 2),
         Math.round(colCenterX - nameW / 2 - dotTextGap - dotR),
       );
       const rightX = Math.min(
@@ -327,11 +323,23 @@ export function drawLineageTreePage(
       });
     }
 
+    // Align dots vertically within each couple group so the vertical red line runs straight dot-to-dot (ADR-0123)
+    for (const sEdge of spouseEdges) {
+      const groupAnchors = [sEdge.partnerId, ...sEdge.spouseIds]
+        .map((id) => nodeAnchor.get(id))
+        .filter((a): a is NonNullable<typeof a> => Boolean(a));
+      if (groupAnchors.length > 1) {
+        const alignedDotX = Math.min(...groupAnchors.map((a) => a.dotX));
+        for (const a of groupAnchors) {
+          a.dotX = alignedDotX;
+        }
+      }
+    }
+
     ctx.strokeStyle = red;
     ctx.lineWidth = 1.25;
 
     const contTopY = plaqueTopY + plaqueH + Math.round(pxPerMm * 1.2);
-    const spouseBusOffset = Math.max(1.5, Math.round(pxPerMm * 0.45));
     const segments = computeHorizontalDiaoxianConnectors({
       edges,
       spouseEdges,
@@ -351,38 +359,14 @@ export function drawLineageTreePage(
         const colLeft = box.x + approxCol * (colW + colGap);
         return Math.max(box.x + 2, Math.round(colLeft - colGap / 2));
       },
-      getSpouseBusXForColumn: (colIdx) => {
-        const colLeft = box.x + colIdx * (colW + colGap);
-        return Math.round(colLeft + spouseBusOffset);
-      },
       contTopY,
     });
-    const bloodlineSegs = segments.filter(
-      (s) => s.kind === 'parent_child' || s.kind === 'top_continuation',
-    );
-    const spouseSegs = segments.filter(
-      (s) => s.kind === 'spouse_bus' || s.kind === 'top_spouse_continuation',
-    );
     ctx.beginPath();
-    for (const seg of bloodlineSegs) {
+    for (const seg of segments) {
       ctx.moveTo(seg.x1, seg.y1);
       ctx.lineTo(seg.x2, seg.y2);
     }
     ctx.stroke();
-
-    if (spouseSegs.length > 0) {
-      ctx.save();
-      ctx.strokeStyle = '#a87676';
-      ctx.lineWidth = 1.0;
-      ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      for (const seg of spouseSegs) {
-        ctx.moveTo(seg.x1, seg.y1);
-        ctx.lineTo(seg.x2, seg.y2);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
 
     for (const node of nodes) {
       if (!node.person.continuationFromPageRef) continue;
@@ -418,8 +402,8 @@ export function drawLineageTreePage(
       }
 
       const isSpouseNode = Boolean(p.isSpouse);
-      ctx.fillStyle = isSpouseNode ? '#3f3833' : ink;
-      ctx.font = `${isSpouseNode ? 400 : 700} ${pos.fittedFont}px ${font}`;
+      ctx.fillStyle = isSpouseNode ? '#4a423b' : ink;
+      ctx.font = `${isSpouseNode ? 'italic 400' : '700'} ${pos.fittedFont}px ${font}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(pos.label, pos.colCenterX, pos.y);

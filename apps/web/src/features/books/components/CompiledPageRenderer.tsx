@@ -661,22 +661,44 @@ const CompiledPageBody: React.FC<{
       const NAME_BOX_W = 32; // centered at colIdx * 52 + 26 === exact column/plaque center
       const PARENT_LINE_START_IN_COL = 43.5;
       const SPINE_X_IN_COL = 1.5;
-      const SPOUSE_BUS_X_IN_COL = 4.2;
       const svgW = colCount * COL_UNIT;
       const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
       const toPct = (x: number) => `${(x / svgW) * 100}%`;
       const treeTitleText = body.title;
-      const getDotCenterX = (colIdx: number, name: string) => {
+      const computeRawDotCenterX = (colIdx: number, name: string) => {
         const colCenterX = colIdx * COL_UNIT + COL_UNIT / 2;
         const approxNameUnits = Math.min(
           NAME_BOX_W,
           Math.max(10, Array.from(name).length * 8.2),
         );
         return Math.max(
-          colIdx * COL_UNIT + 7.5,
+          colIdx * COL_UNIT + 5.5,
           colCenterX - approxNameUnits / 2 - 5.4,
         );
       };
+      // Align dots vertically within each couple group so the vertical red line runs straight dot-to-dot (ADR-0123)
+      const dotCenterXById = new Map<string, number>();
+      for (const n of nodes) {
+        dotCenterXById.set(
+          n.person.id,
+          computeRawDotCenterX(n.colIdx, n.person.name),
+        );
+      }
+      for (const sEdge of spouseEdges) {
+        const ids = [sEdge.partnerId, ...sEdge.spouseIds];
+        const xs = ids
+          .map((id) => dotCenterXById.get(id))
+          .filter((x): x is number => x !== undefined);
+        if (xs.length > 1) {
+          const alignedX = Math.min(...xs);
+          for (const id of ids) {
+            if (dotCenterXById.has(id)) dotCenterXById.set(id, alignedX);
+          }
+        }
+      }
+      const getDotCenterX = (colIdx: number, name: string, personId?: string) =>
+        (personId ? dotCenterXById.get(personId) : undefined) ??
+        computeRawDotCenterX(colIdx, name);
 
       // Group vertical top-continuation nodes by column so each column gets one clean vertical red spine
       const topContByCol = new Map<
@@ -687,7 +709,7 @@ const CompiledPageBody: React.FC<{
         const list = topContByCol.get(tn.colIdx) ?? [];
         list.push({
           cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
-          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name),
+          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name, tn.person.id),
         });
         topContByCol.set(tn.colIdx, list);
       }
@@ -699,7 +721,7 @@ const CompiledPageBody: React.FC<{
         const list = topSpouseContByCol.get(tn.colIdx) ?? [];
         list.push({
           cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
-          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name),
+          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name, tn.person.id),
         });
         topSpouseContByCol.set(tn.colIdx, list);
       }
@@ -786,7 +808,7 @@ const CompiledPageBody: React.FC<{
                         )}
                         {childNodes.map((cn) => {
                           const cy = cn.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                          const dotCenterX = getDotCenterX(cn.colIdx, cn.person.name);
+                          const dotCenterX = getDotCenterX(cn.colIdx, cn.person.name, cn.person.id);
                           return (
                             <line
                               key={cn.person.id}
@@ -839,11 +861,11 @@ const CompiledPageBody: React.FC<{
                       .filter((n): n is NonNullable<typeof n> => Boolean(n));
                     if (spNodes.length === 0) return null;
 
-                    const busX = partnerNode.colIdx * COL_UNIT + SPOUSE_BUS_X_IN_COL;
                     const partnerY = partnerNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                    const partnerDotX = getDotCenterX(
+                    const lineX = getDotCenterX(
                       partnerNode.colIdx,
                       partnerNode.person.name,
+                      partnerNode.person.id,
                     );
                     const minY = Math.min(
                       partnerY,
@@ -856,81 +878,47 @@ const CompiledPageBody: React.FC<{
                     return (
                       <g
                         key={`spouse-bus-${sEdge.partnerId}`}
-                        stroke="#a87676"
-                        strokeWidth="1.1"
-                        strokeDasharray="2.5 2"
+                        stroke="#c81e1e"
+                        strokeWidth="1.2"
                         fill="none"
                         data-testid="diaoxian-spouse-bus"
                       >
-                        <line
-                          x1={busX}
-                          y1={partnerY}
-                          x2={partnerDotX}
-                          y2={partnerY}
-                          vectorEffect="non-scaling-stroke"
-                        />
                         {maxY > minY && (
                           <line
-                            x1={busX}
+                            x1={lineX}
                             y1={minY}
-                            x2={busX}
+                            x2={lineX}
                             y2={maxY}
                             vectorEffect="non-scaling-stroke"
                           />
                         )}
-                        {spNodes.map((sp) => {
-                          const sy = sp.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                          const spDotX = getDotCenterX(sp.colIdx, sp.person.name);
-                          return (
-                            <line
-                              key={sp.person.id}
-                              x1={busX}
-                              y1={sy}
-                              x2={spDotX}
-                              y2={sy}
-                              vectorEffect="non-scaling-stroke"
-                            />
-                          );
-                        })}
                       </g>
                     );
                   })}
-                  {Array.from(topSpouseContByCol.entries()).map(([colIdx, items]) => {
-                    const busX = colIdx * COL_UNIT + SPOUSE_BUS_X_IN_COL;
-                    const maxY = Math.max(...items.map((it) => it.cy));
-                    return (
-                      <g
-                        key={`top-spouse-cont-${colIdx}`}
-                        stroke="#a87676"
-                        strokeWidth="1.1"
-                        strokeDasharray="2.5 2"
-                        fill="none"
-                      >
+                  {Array.from(topSpouseContByCol.entries()).map(([colIdx, items]) => (
+                    <g
+                      key={`top-spouse-cont-${colIdx}`}
+                      stroke="#c81e1e"
+                      strokeWidth="1.2"
+                      fill="none"
+                    >
+                      {items.map((it, idx) => (
                         <line
-                          x1={busX}
+                          key={idx}
+                          x1={it.dotCenterX}
                           y1={0}
-                          x2={busX}
-                          y2={maxY}
+                          x2={it.dotCenterX}
+                          y2={it.cy}
                           vectorEffect="non-scaling-stroke"
                         />
-                        {items.map((it, idx) => (
-                          <line
-                            key={idx}
-                            x1={busX}
-                            y1={it.cy}
-                            x2={it.dotCenterX}
-                            y2={it.cy}
-                            vectorEffect="non-scaling-stroke"
-                          />
-                        ))}
-                      </g>
-                    );
-                  })}
+                      ))}
+                    </g>
+                  ))}
                   {nodes
                     .filter((n) => Boolean(n.person.continuationFromPageRef))
                     .map((n) => {
                       const cy = n.rowIdx * ROW_PX + DOT_CY_IN_ROW;
-                      const dotCenterX = getDotCenterX(n.colIdx, n.person.name);
+                      const dotCenterX = getDotCenterX(n.colIdx, n.person.name, n.person.id);
                       const stubStartX = Math.max(0.5, n.colIdx * COL_UNIT + SPINE_X_IN_COL);
                       return (
                         <line
@@ -948,7 +936,7 @@ const CompiledPageBody: React.FC<{
                 </svg>
                 {nodes.map(({ person: p, colIdx, rowIdx }) => {
                   const isFemale = p.sex === 'female';
-                  const dotCenterX = getDotCenterX(colIdx, p.name);
+                  const dotCenterX = getDotCenterX(colIdx, p.name, p.id);
                   const dotCenterY = rowIdx * ROW_PX + DOT_CY_IN_ROW;
                   const textLeftX = colIdx * COL_UNIT + NAME_BOX_LEFT_IN_COL;
                   const textTop = rowIdx * ROW_PX + 1;
@@ -978,7 +966,7 @@ const CompiledPageBody: React.FC<{
                         <div
                           className={
                             p.isSpouse
-                              ? 'font-normal text-[11px] leading-[16px] text-[#3f3833] truncate'
+                              ? 'italic font-normal text-[11px] leading-[16px] text-[#4a423b] truncate'
                               : 'font-bold text-[12px] leading-[16px] text-[#1c1815] truncate'
                           }
                           style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}

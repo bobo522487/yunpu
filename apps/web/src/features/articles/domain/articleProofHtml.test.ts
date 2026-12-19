@@ -45,5 +45,8 @@ describe('articleProofHtml', () => {
     expect(html).toMatch(
       /\.article-proof-body h1,\s*\.article-proof-body h2,\s*\.article-proof-body h3\s*\{[^}]*font-family:\s*'SimHei',\s*'Heiti SC',\s*'PingFang SC',\s*'Microsoft YaHei',\s*'Noto Sans SC',\s*sans-serif/,
     );
+    expect(html).toMatch(/\.article-proof-body h1\s*\{[^}]*font-size:\s*29px/);
+    expect(html).toMatch(/\.article-proof-body h2\s*\{[^}]*font-size:\s*21px/);
+    expect(html).toMatch(/\.article-proof-body h3\s*\{[^}]*font-size:\s*20px/);
   });
 });

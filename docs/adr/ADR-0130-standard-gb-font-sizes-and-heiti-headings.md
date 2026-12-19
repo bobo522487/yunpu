@@ -14,11 +14,11 @@
 
 1. **标准国标中文字号表（11 档，`96dpi` 取整）**：
    - `小五 (9pt / 12px)`、`五号 (10.5pt / 14px)`、`小四 (12pt / 16px)`、`四号 (14pt / 19px)`、`小三 (15pt / 20px)`、`三号 (16pt / 21px)`、`小二 (18pt / 24px)`、`二号 (22pt / 29px)`、`小一 (24pt / 32px)`、`一号 (26pt / 35px)`、`小初 (36pt / 48px)`。
-2. **谱书编辑器与单篇校样默认字阶整体提升一号**：
+2. **谱书编辑器与单篇校样默认字阶（标题 1–3 再提升一号，与正文拉开层级）**：
    - 正文（`p`）：`四号 (14pt / 19px)`，常规 **宋体**（`DEFAULT_ARTICLE_FONT_STACK`）
-   - 标题 3（`h3`）：`四号 (14pt / 19px)`，加粗 **黑体**（`DEFAULT_ARTICLE_HEADING_FONT_STACK`）
-   - 标题 2（`h2`）：`小三 (15pt / 20px)`，加粗 **黑体**
-   - 标题 1（`h1`）：`小二 (18pt / 24px)`，加粗 **黑体**
+   - 标题 3（`h3`）：`小三 (15pt / 20px)`，加粗 **黑体**（`DEFAULT_ARTICLE_HEADING_FONT_STACK`）
+   - 标题 2（`h2`）：`三号 (16pt / 21px)`，加粗 **黑体**
+   - 标题 1（`h1`）：`二号 (22pt / 29px)`，加粗 **黑体**
    - 所有默认字号均精确命中 `FONT_SIZES` 预设项，不再出现下拉空缺。
 3. **标题字体回调标准黑体（修订 ADR-0129）**：
    - 谱文编辑器（`puwen-prose.css`）、单篇校样/打印 HTML（`banxinTypography.ts`）以及谱书 PDF 内联 `h1–h3`（`pdfArticleTocRenderer.ts`、`bookArticleSplitter.ts`）统一为 **黑体加粗标题 + 宋体常规正文**。

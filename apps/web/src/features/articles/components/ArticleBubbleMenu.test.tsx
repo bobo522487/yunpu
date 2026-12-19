@@ -223,7 +223,7 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     // 9. Heading selection preserves explicit 16px (小四) instead of unsetting back to heading default
     editor.chain().focus().setHeading({ level: 1 }).setTextSelection({ from: 1, to: 5 }).run();
     const headingSizeBtn = await waitForSelector<HTMLButtonElement>('[data-tippy-root] button[aria-label="字号"]');
-    expect(headingSizeBtn.textContent).toContain('小二');
+    expect(headingSizeBtn.textContent).toContain('二号');
     await userEvent.click(headingSizeBtn);
     const headingSizeDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
     await clickButtonByText(headingSizeDropdown, '小四');
@@ -399,9 +399,9 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('32px').setFontFamily(FONT_FAMILIES.find((f) => f.shortLabel === '仿宋')!.value).run();
 
     const expectedHeadings = [
-      { label: '标题 1', tag: 'h1', sizeLabel: '小二', sizePx: '24px' },
-      { label: '标题 2', tag: 'h2', sizeLabel: '小三', sizePx: '20px' },
-      { label: '标题 3', tag: 'h3', sizeLabel: '四号', sizePx: '19px' },
+      { label: '标题 1', tag: 'h1', sizeLabel: '二号', sizePx: '29px' },
+      { label: '标题 2', tag: 'h2', sizeLabel: '三号', sizePx: '21px' },
+      { label: '标题 3', tag: 'h3', sizeLabel: '小三', sizePx: '20px' },
     ] as const;
 
     for (const h of expectedHeadings) {

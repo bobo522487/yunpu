@@ -119,13 +119,13 @@ export function ensureArticleWebfontsLoaded(): void {
 
 export const DEFAULT_ARTICLE_FONT_SIZE = '19px';
 export const DEFAULT_ARTICLE_HEADING_SIZES = {
-  h1: '24px',
-  h2: '20px',
-  h3: '19px',
+  h1: '29px',
+  h2: '21px',
+  h3: '20px',
 } as const;
 export const ARTICLE_HEADING_FONT_STACK = DEFAULT_ARTICLE_HEADING_FONT_STACK;
 
-// 标准国标 / Word / WPS 中文字号阶梯（96dpi 下 1pt = 4/3px 取整）；谱书各档默认提升一号：正文/H3 四号(19px)、H2 小三(20px)、H1 小二(24px)
+// 标准国标 / Word / WPS 中文字号阶梯（96dpi 下 1pt = 4/3px 取整）；谱书默认：正文 四号(19px)、H3 小三(20px)、H2 三号(21px)、H1 二号(29px)
 export const FONT_SIZES = [
   { label: '小五 (9pt)', shortLabel: '小五', value: '12px' },
   { label: '五号 (10.5pt)', shortLabel: '五号', value: '14px' },

@@ -283,15 +283,15 @@ export function getTraditionalBanxinCss(
       margin: 0.85em 0 0.45em;
     }
     .article-proof-body h1 {
-      font-size: 24px;
+      font-size: 29px;
       line-height: 1.35;
     }
     .article-proof-body h2 {
-      font-size: 20px;
+      font-size: 21px;
       line-height: 1.4;
     }
     .article-proof-body h3 {
-      font-size: 19px;
+      font-size: 20px;
       line-height: 1.45;
     }
     .article-proof-body table {

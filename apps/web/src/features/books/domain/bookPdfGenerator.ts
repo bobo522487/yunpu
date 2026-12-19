@@ -26,12 +26,12 @@ import {
 } from './bookTypesettingEngine';
 import {
   drawArticlePage,
-  drawTocPage,
   paginateArticlePagesForPdf,
   preloadArticleImageAspectRatios,
   splitArticleBlocksToFitCanvas,
   warmArticleFonts,
-} from './pdfArticleTocRenderer';
+} from './pdfArticleRenderer';
+import { drawTocPage } from './pdfTocRenderer';
 import {
   buildPdfDocument,
   dataUrlToBytes,

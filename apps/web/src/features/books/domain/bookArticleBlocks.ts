@@ -392,7 +392,7 @@ function parseTextIndentEm(raw: string): number | undefined {
 }
 
 export const MIN_IMAGE_WIDTH_PCT = 10;
-/** Matches editor prose column width (PAGINATED_SHEET_SPEC: 720 - 96 - 42). */
+/** Fallback reference prose column width when explicit widthPct is absent (ADR-0134 Rev 2). */
 const EDITOR_PROSE_WIDTH_PX = 582;
 
 function clampImageWidthPct(n: number): number {

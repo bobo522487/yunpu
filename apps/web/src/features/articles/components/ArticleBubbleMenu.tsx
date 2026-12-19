@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { BubbleMenu, type Editor } from '@tiptap/react';
 import {
   AlignCenter,
@@ -21,6 +22,8 @@ import {
   pasteIntoEditor,
 } from '../domain/articleClipboard';
 import {
+  DEFAULT_ARTICLE_FONT_SIZE,
+  DEFAULT_ARTICLE_HEADING_SIZES,
   FONT_FAMILIES,
   FONT_SIZES,
   getFontFamilyShortLabel,
@@ -102,16 +105,31 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   isPreview,
 }) => {
   const [openMenu, setOpenMenu] = useState<BubbleMenuDropdown>(null);
+  // Tippy moves BubbleMenu's wrapper element directly under document.body (outside React's root container),
+  // so render menu content via createPortal into an inner host to keep React 19 event delegation intact.
+  const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
+  const isPreviewRef = useRef(isPreview);
+  useEffect(() => {
+    isPreviewRef.current = isPreview;
+  }, [isPreview]);
 
   if (!editor) return null;
+
+  const activeBlockType = editor.isActive('heading') ? 'heading' : 'paragraph';
+  const fallbackFontSize = editor.isActive('heading', { level: 1 })
+    ? DEFAULT_ARTICLE_HEADING_SIZES.h1
+    : editor.isActive('heading', { level: 2 })
+      ? DEFAULT_ARTICLE_HEADING_SIZES.h2
+      : editor.isActive('heading', { level: 3 })
+        ? DEFAULT_ARTICLE_HEADING_SIZES.h3
+        : DEFAULT_ARTICLE_FONT_SIZE;
 
   const currentFontFamily =
     (editor.getAttributes('textStyle')?.fontFamily as string) || '';
   const currentFontSize =
-    (editor.getAttributes('textStyle')?.fontSize as string) || '16px';
+    (editor.getAttributes('textStyle')?.fontSize as string) || fallbackFontSize;
   const currentColor =
     (editor.getAttributes('textStyle')?.color as string) || '';
-  const activeBlockType = editor.isActive('heading') ? 'heading' : 'paragraph';
   const currentLineHeight =
     (editor.getAttributes(activeBlockType)?.lineHeight as string) || 'default';
   const currentAlign =
@@ -139,43 +157,19 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   };
 
   const applyFontSize = (size: string) => {
-    if (size === '16px') {
+    if (size === DEFAULT_ARTICLE_FONT_SIZE && activeBlockType === 'paragraph') {
       editor.chain().focus().unsetFontSize().run();
     } else {
       editor.chain().focus().setFontSize(size).run();
     }
   };
 
-  return (
-    <BubbleMenu
-      editor={editor}
-      tippyOptions={{
-        duration: 120,
-        placement: 'top',
-        maxWidth: 'none',
-        interactive: true,
-        appendTo: () => document.body,
-        zIndex: 60,
-        onHide: () => setOpenMenu(null),
-      }}
-      shouldShow={({ editor: ed, state }) => {
-        const { from, to, empty } = state.selection;
-        const selectedText = empty ? '' : state.doc.textBetween(from, to, ' ');
-        return shouldShowSelectionBubbleMenu({
-          isPreview,
-          isComposing: Boolean(ed.view?.composing),
-          selectionEmpty: empty,
-          isImageSelected:
-            ed.isActive('imagePlus') || ed.isActive('figureImage'),
-          selectedText,
-        });
-      }}
+  const menuContent = (
+    <div
+      data-no-print="true"
+      onMouseDown={(e) => e.preventDefault()}
+      className="rounded-xl border border-border bg-card text-foreground shadow-xl px-2 py-1.5 space-y-1 select-none"
     >
-      <div
-        data-no-print="true"
-        onMouseDown={(e) => e.preventDefault()}
-        className="rounded-xl border border-border bg-card text-foreground shadow-xl px-2 py-1.5 space-y-1 select-none"
-      >
         {/* Row 1: Copy | Paste▾ | [Font▾ | Size▾] | A+ | A- */}
         <div className="flex items-center gap-1">
           <MiniBtn title="复制 (Ctrl+C)" onClick={() => void handleCopy()}>
@@ -528,6 +522,35 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
           </div>
         </div>
       </div>
+  );
+
+  return (
+    <BubbleMenu
+      editor={editor}
+      tippyOptions={{
+        duration: 120,
+        placement: 'top',
+        maxWidth: 'none',
+        interactive: true,
+        appendTo: () => document.body,
+        zIndex: 60,
+        onHide: () => setOpenMenu(null),
+      }}
+      shouldShow={({ editor: ed, state }) => {
+        const { from, to, empty } = state.selection;
+        const selectedText = empty ? '' : state.doc.textBetween(from, to, ' ');
+        return shouldShowSelectionBubbleMenu({
+          isPreview: isPreviewRef.current || !ed.isEditable,
+          isComposing: Boolean(ed.view?.composing),
+          selectionEmpty: empty,
+          isImageSelected:
+            ed.isActive('imagePlus') || ed.isActive('figureImage'),
+          selectedText,
+        });
+      }}
+    >
+      <div ref={setPortalHost} />
+      {portalHost ? createPortal(menuContent, portalHost) : null}
     </BubbleMenu>
   );
 };

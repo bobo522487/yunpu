@@ -278,9 +278,9 @@ export function resolveClassicInnerInsetPx(pxPerMm: number): number {
   return Math.max(4, Math.round(pxPerMm * 1.8));
 }
 
-/** Proportional inner padding (2.8mm) when headerStyle is 'none' with a border. */
+/** Proportional inner padding (4mm) when headerStyle is 'none' with a border. */
 export function resolveNoneBorderPadPx(pxPerMm: number): number {
-  return Math.max(6, Math.round(pxPerMm * 2.8));
+  return Math.max(8, Math.round(pxPerMm * 4));
 }
 
 export function computePageContentBox(

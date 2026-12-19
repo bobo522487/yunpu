@@ -138,7 +138,7 @@ export async function warmArticleFonts(
     }
   }
 
-  const sample = '家族谱书序言凡例世系0123456789';
+  const sample = '家族谱书序言凡例谱系0123456789';
   const tasks: Promise<unknown>[] = [];
   for (const fam of families) {
     tasks.push(fontSet.load(`400 24px ${fam}`, sample));

@@ -331,7 +331,7 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     const measurer = createDeterministicTextMeasurer();
     const imgUrl = '/api/v1/projects/p1/article-assets/tall.png';
     const blocks = htmlToArticleBlocks(
-      `<p>前导段落</p><img src="${imgUrl}" width="80%" /><p>紧随图片后的正文段落</p>`,
+      `<p>前导段落第一段。</p><p>前导段落第二段。</p><img src="${imgUrl}" width="80%" /><p>紧随图片后的正文段落第一段。</p><p>紧随图片后的正文段落第二段。</p><p>紧随图片后的正文段落第三段。</p>`,
     );
 
     // Tall portrait photo (aspect ratio 0.45) forces following text onto page 2

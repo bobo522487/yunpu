@@ -47,7 +47,7 @@ describe('articlePdfExport', () => {
     expect(html).toContain('size: 185mm 290mm;');
     expect(html).toContain('width: 185mm;');
     expect(html).toContain('height: 290mm;');
-    expect(html).toContain('zoom: 0.9712;');
+    expect(html).toContain('zoom: 0.9708;');
     expect(html).toContain('top:-1157px;');
   });
 });

@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, MapPin, X } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
 import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../../lineage/api';
@@ -22,11 +22,9 @@ import {
   isLosslessPlaceCarry,
   matchRegionFromText,
 } from '../place-core';
-import type {
-  GenealogyPlace,
-  PlaceAdminLevel,
-  PlaceSuggestionItem,
-} from '../place.types';
+import type { GenealogyPlace, PlaceSuggestionItem } from '../place.types';
+import { PlaceBrowsePanel, type PlaceBrowseLevel } from './PlaceBrowsePanel';
+import { PlaceSearchPanel } from './PlaceSearchPanel';
 
 export interface PlaceInputProps {
   id?: string;
@@ -43,8 +41,6 @@ export interface PlaceInputProps {
   className?: string;
 }
 
-type BrowseLevel = 'province' | 'city' | 'district';
-
 interface DropdownLayout {
   left: number;
   width: number;
@@ -53,45 +49,9 @@ interface DropdownLayout {
   maxHeight: number;
 }
 
-const LEVEL_BADGE_LABELS: Record<PlaceAdminLevel, string> = {
-  country: '国家',
-  province: '省',
-  city: '市',
-  district: '地区',
-};
-
-const LEVEL_BADGE_CLASS: Record<PlaceAdminLevel, string> = {
-  country: 'bg-primary/10 text-primary',
-  province: 'bg-primary/10 text-primary',
-  city: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-  district: 'bg-muted text-muted-foreground',
-};
-
-const BROWSE_LEVEL_LABELS: Record<BrowseLevel, string> = {
-  province: '省',
-  city: '市',
-  district: '地区',
-};
-
-function renderHighlightedText(text: string, query: string): React.ReactNode {
-  const q = query.trim();
-  if (!q) return text;
-  const idx = text.toLowerCase().indexOf(q.toLowerCase());
-  if (idx < 0) return text;
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="bg-transparent text-primary font-semibold">
-        {text.slice(idx, idx + q.length)}
-      </mark>
-      {text.slice(idx + q.length)}
-    </>
-  );
-}
-
 function deriveInitialBrowseLevel(
   value: GenealogyPlace | null | undefined
-): BrowseLevel {
+): PlaceBrowseLevel {
   if (!value || value.kind !== 'structured' || !value.province) {
     return 'province';
   }
@@ -124,7 +84,7 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-  const [browseLevel, setBrowseLevel] = useState<BrowseLevel>('province');
+  const [browseLevel, setBrowseLevel] = useState<PlaceBrowseLevel>('province');
   const [draftText, setDraftText] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [userMovedHighlight, setUserMovedHighlight] = useState(false);
@@ -401,257 +361,37 @@ export const PlaceInput: React.FC<PlaceInputProps> = ({
           >
             {/* 统一浮层视图 A：逐级平铺浏览（省 / 市 / 地区，支持点击回退） */}
             {!isSearchView && (
-              <div className="p-2.5 space-y-2">
-                {/* 可点击回退的层级条 */}
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
-                  <div className="flex items-center flex-wrap gap-1 text-[12.5px] min-w-0">
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => setBrowseLevel('province')}
-                      className={cn(
-                        'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
-                        browseLevel === 'province'
-                          ? 'bg-primary text-primary-foreground font-medium'
-                          : 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
-                      )}
-                    >
-                      {selectedProvince || '省'}
-                    </button>
-
-                    {selectedProvince && hasCityLevel && (
-                      <>
-                        <ChevronRight
-                          size={12}
-                          className="text-muted-foreground shrink-0"
-                          aria-hidden="true"
-                        />
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setBrowseLevel('city')}
-                          className={cn(
-                            'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
-                            browseLevel === 'city'
-                              ? 'bg-primary text-primary-foreground font-medium'
-                              : selectedCity
-                                ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
-                                : 'text-muted-foreground hover:bg-[var(--surface-hover)]'
-                          )}
-                        >
-                          {selectedCity || '市'}
-                        </button>
-                      </>
-                    )}
-
-                    {selectedProvince &&
-                      (!hasCityLevel || Boolean(selectedCity)) &&
-                      districtOptions.length > 0 && (
-                        <>
-                          <ChevronRight
-                            size={12}
-                            className="text-muted-foreground shrink-0"
-                            aria-hidden="true"
-                          />
-                          <button
-                            type="button"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => setBrowseLevel('district')}
-                            className={cn(
-                              'px-2 py-0.5 rounded-md transition-colors cursor-pointer',
-                              browseLevel === 'district'
-                                ? 'bg-primary text-primary-foreground font-medium'
-                                : selectedDistrict
-                                  ? 'text-foreground hover:bg-[var(--surface-hover)] font-medium'
-                                  : 'text-muted-foreground hover:bg-[var(--surface-hover)]'
-                            )}
-                          >
-                            {selectedDistrict || '地区'}
-                          </button>
-                        </>
-                      )}
-                  </div>
-
-                  <span className="text-[11.5px] text-muted-foreground shrink-0">
-                    {BROWSE_LEVEL_LABELS[browseLevel]}
-                  </span>
-                </div>
-
-                {/* 本族常用快捷项（仅省级首屏且存在记录时轻量展示） */}
-                {browseLevel === 'province' && clanPlaces.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pb-1.5 border-b border-border/50">
-                    {clanPlaces.slice(0, 4).map((cp, idx) => {
-                      const cpVal: GenealogyPlace = cp.structuredPlace
-                        ? { ...cp.structuredPlace }
-                        : matchRegionFromText(cp.label) ?? {
-                            schemaVersion: 1,
-                            kind: 'phrase',
-                            originalText: cp.label,
-                          };
-                      return (
-                        <button
-                          key={`clan-${idx}`}
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => applyPlaceAndAdvance(cpVal, cp.label)}
-                          className="px-2 py-0.5 rounded-md bg-primary/8 text-primary hover:bg-primary/15 text-[12px] font-medium transition-colors cursor-pointer truncate max-w-[170px]"
-                          title={cp.label}
-                        >
-                          {cp.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* 当前级平铺候选网格 */}
-                <div
-                  style={{ maxHeight: Math.max(140, dropdownLayout.maxHeight - 64) }}
-                  className="grid grid-cols-3 sm:grid-cols-4 gap-1 overflow-y-auto pr-0.5"
-                >
-                  {activeBrowseOptions.map((opt) => {
-                    const name = opt.displayName ?? opt.primaryLabel;
-                    const isSelected =
-                      (browseLevel === 'province' && name === selectedProvince) ||
-                      (browseLevel === 'city' && name === selectedCity) ||
-                      (browseLevel === 'district' && name === selectedDistrict);
-
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => handleSelectBrowseItem(opt)}
-                        className={cn(
-                          'flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[12.5px] transition-colors cursor-pointer truncate',
-                          isSelected
-                            ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                            : opt.abolished
-                              ? 'bg-amber-500/8 text-foreground hover:bg-amber-500/15'
-                              : 'text-foreground hover:bg-[var(--surface-hover)]'
-                        )}
-                        title={opt.abolished ? `${name}（已撤销）` : name}
-                      >
-                        <span className="truncate">{name}</span>
-                        {opt.abolished && (
-                          <span
-                            className={cn(
-                              'text-[10px] shrink-0',
-                              isSelected
-                                ? 'text-primary-foreground/85'
-                                : 'text-amber-600 dark:text-amber-400'
-                            )}
-                          >
-                            旧
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <PlaceBrowsePanel
+                browseLevel={browseLevel}
+                selectedProvince={selectedProvince}
+                selectedCity={selectedCity}
+                selectedDistrict={selectedDistrict}
+                hasCityLevel={hasCityLevel}
+                districtCount={districtOptions.length}
+                clanPlaces={clanPlaces}
+                activeBrowseOptions={activeBrowseOptions}
+                maxHeight={dropdownLayout.maxHeight}
+                onChangeBrowseLevel={setBrowseLevel}
+                onApplyPlace={applyPlaceAndAdvance}
+                onSelectBrowseItem={handleSelectBrowseItem}
+              />
             )}
 
             {/* 统一浮层视图 B：打字即时搜索（高亮 + 消歧路径 + 自由文本兜底） */}
             {isSearchView && (
-              <div
-                style={{ maxHeight: dropdownLayout.maxHeight }}
-                className="overflow-y-auto p-1.5 space-y-0.5"
-              >
-                {searchSuggestions.map((item, idx) => {
-                  const selected = idx === activeIndex;
-                  const isPhrase = item.kind === 'phrase';
-
-                  if (isPhrase) {
-                    return (
-                      <div
-                        key={item.id}
-                        ref={(el) => {
-                          optionRefs.current[idx] = el;
-                        }}
-                        id={`${reactId}-${item.id}`}
-                        role="option"
-                        aria-selected={selected}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => {
-                          setActiveIndex(idx);
-                          setUserMovedHighlight(true);
-                        }}
-                        onClick={() => handleSelectSearchItem(item)}
-                        className={cn(
-                          'mt-1 pt-2 px-2.5 py-2 border-t border-border/60 rounded-md flex items-center justify-between gap-2 cursor-pointer transition-colors text-[13px]',
-                          selected
-                            ? 'bg-primary/10 text-primary font-medium'
-                            : 'text-primary hover:bg-[var(--surface-hover)] font-medium'
-                        )}
-                      >
-                        <span className="truncate">
-                          使用原文「{item.primaryLabel}」
-                        </span>
-                        <span className="text-[11.5px] text-muted-foreground shrink-0">
-                          自由文本
-                        </span>
-                      </div>
-                    );
-                  }
-
-                  const mainText = item.displayName ?? item.primaryLabel;
-                  const pathSub = item.parentPath ?? '';
-
-                  return (
-                    <div
-                      key={item.id}
-                      ref={(el) => {
-                        optionRefs.current[idx] = el;
-                      }}
-                      id={`${reactId}-${item.id}`}
-                      role="option"
-                      aria-selected={selected}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => {
-                        setActiveIndex(idx);
-                        setUserMovedHighlight(true);
-                      }}
-                      onClick={() => handleSelectSearchItem(item)}
-                      className={cn(
-                        'px-2.5 py-2 rounded-md flex items-center gap-2 cursor-pointer transition-colors text-[13px]',
-                        selected
-                          ? 'bg-[var(--surface-active)] text-foreground'
-                          : 'hover:bg-[var(--surface-hover)] text-foreground'
-                      )}
-                    >
-                      <span className="font-medium whitespace-nowrap shrink-0">
-                        {renderHighlightedText(mainText, draftText)}
-                      </span>
-                      <span className="text-[12px] text-muted-foreground flex-1 min-w-0 truncate">
-                        {pathSub || (item.kind === 'clan' ? item.metaLabel : '—')}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {item.kind === 'clan' && (
-                          <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-primary/10 text-primary">
-                            本族常用
-                          </span>
-                        )}
-                        {item.abolished && (
-                          <span className="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-amber-500/12 text-amber-700 dark:text-amber-400">
-                            已撤销
-                          </span>
-                        )}
-                        {item.level && (
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.5 rounded text-[10.5px] font-medium',
-                              LEVEL_BADGE_CLASS[item.level]
-                            )}
-                          >
-                            {LEVEL_BADGE_LABELS[item.level]}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <PlaceSearchPanel
+                reactId={reactId}
+                draftText={draftText}
+                searchSuggestions={searchSuggestions}
+                activeIndex={activeIndex}
+                maxHeight={dropdownLayout.maxHeight}
+                optionRefs={optionRefs}
+                onHighlightIndex={(idx) => {
+                  setActiveIndex(idx);
+                  setUserMovedHighlight(true);
+                }}
+                onSelectSearchItem={handleSelectSearchItem}
+              />
             )}
           </div>,
           document.body

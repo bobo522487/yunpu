@@ -29,9 +29,9 @@ import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 export type LayoutSettingsTab =
   | 'general'
   | 'header'
+  | 'index'
   | 'lineage'
-  | 'biography'
-  | 'index';
+  | 'biography';
 
 export interface BookLayoutSettingsPanelProps {
   book: BookRecord;
@@ -224,7 +224,17 @@ const HEADER_STYLE_CARDS = [
   {
     value: 'style_2',
     label: '古典二',
-    desc: '白鱼尾竖排版心',
+    desc: '上下双黑鱼尾版心',
+  },
+  {
+    value: 'tongzi',
+    label: '筒子页',
+    desc: '外书口对折半版心',
+  },
+  {
+    value: 'tongzi_center',
+    label: '筒子页-居中',
+    desc: '双页中缝合页版心',
   },
   {
     value: 'style_3',
@@ -238,15 +248,15 @@ const DETAIL_TABS: ReadonlyArray<{
   label: string;
 }> = [
   { id: 'general', label: '通用' },
-  { id: 'header', label: '谱眉' },
+  { id: 'header', label: '页眉' },
+  { id: 'index', label: '检索表' },
   { id: 'lineage', label: '谱系' },
   { id: 'biography', label: '行传' },
-  { id: 'index', label: '检索表' },
 ];
 
 /**
- * 第二步「版式设置」中栏详细设置面板（ADR-0124 / ADR-0125）：
- * 按「通用 / 谱眉 / 谱系 / 行传 / 检索表」5 段 Tab 组织，
+ * 第二步「版式设置」中栏详细设置面板（ADR-0124 / ADR-0125 / ADR-0126）：
+ * 按「通用 / 页眉 / 检索表 / 谱系 / 行传」5 段 Tab 组织，
  * 控件变更 0ms 驱动右侧双页谱书实时预览。
  */
 export const BookLayoutSettingsPanel: React.FC<
@@ -256,12 +266,13 @@ export const BookLayoutSettingsPanel: React.FC<
   const resolved = resolveBookLayoutOptions(layout);
   const [bioModalOpen, setBioModalOpen] = useState(false);
 
-  const currentHeaderChoice =
-    resolved.headerStyle === 'style_2'
-      ? 'style_2'
-      : resolved.headerStyle === 'style_3'
-        ? 'style_3'
-        : 'style_1';
+  const currentHeaderChoice: (typeof HEADER_STYLE_CARDS)[number]['value'] =
+    resolved.headerStyle === 'style_2' ||
+    resolved.headerStyle === 'tongzi' ||
+    resolved.headerStyle === 'tongzi_center' ||
+    resolved.headerStyle === 'style_3'
+      ? resolved.headerStyle
+      : 'style_1';
 
   const currentDirection: BookWritingDirection = resolved.lineageTreeStyle;
   const currentVariant: BookLineageTreeVariant = resolved.lineageTreeVariant;
@@ -321,19 +332,14 @@ export const BookLayoutSettingsPanel: React.FC<
   const handleHeaderChoice = (
     v: (typeof HEADER_STYLE_CARDS)[number]['value'],
   ) => {
-    if (v === 'style_2') {
-      onLayoutPatch({
-        headerStyle: 'style_2',
-        fishtailStyle: 'white',
-      });
-    } else if (v === 'style_3') {
+    if (v === 'style_3') {
       onLayoutPatch({
         headerStyle: 'style_3',
         fishtailStyle: 'none',
       });
     } else {
       onLayoutPatch({
-        headerStyle: 'style_1',
+        headerStyle: v,
         fishtailStyle: 'black',
       });
     }
@@ -354,7 +360,7 @@ export const BookLayoutSettingsPanel: React.FC<
           </span>
         </div>
 
-        {/* 顶部 5 段 Tab：通用 | 谱眉 | 谱系 | 行传 | 检索表 */}
+        {/* 顶部 5 段 Tab：通用 | 页眉 | 检索表 | 谱系 | 行传 */}
         <div
           role="tablist"
           aria-label="版式详细设置分类"
@@ -494,18 +500,19 @@ export const BookLayoutSettingsPanel: React.FC<
           </section>
         )}
 
-        {/* 2. 谱眉 */}
+        {/* 2. 页眉 */}
         {activeTab === 'header' && (
           <section
             role="tabpanel"
-            aria-label="谱眉设置"
+            aria-label="页眉设置"
             data-testid="layout-panel-header"
             className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
           >
-            <SettingRow label="谱眉样式" stacked>
+            <SettingRow label="页眉样式" stacked>
               <div
                 role="radiogroup"
-                aria-label="谱眉样式"
+                aria-label="页眉样式"
+                data-testid="header-style-group"
                 className="grid grid-cols-1 gap-2 pt-0.5"
               >
                 {HEADER_STYLE_CARDS.map((card) => {
@@ -516,6 +523,7 @@ export const BookLayoutSettingsPanel: React.FC<
                       type="button"
                       role="radio"
                       aria-checked={active}
+                      data-testid={`header-style-opt-${card.value}`}
                       onClick={() => handleHeaderChoice(card.value)}
                       className={`yp-touch-target text-left px-3 py-2.5 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         active

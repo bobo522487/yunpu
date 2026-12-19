@@ -299,7 +299,13 @@ export const BOOK_LINEAGE_TREE_VARIANTS = [
 export type BookLineageTreeVariant =
   (typeof BOOK_LINEAGE_TREE_VARIANTS)[number];
 
-export const BOOK_HEADER_STYLES = ["style_1", "style_2", "style_3"] as const;
+export const BOOK_HEADER_STYLES = [
+  "style_1",
+  "style_2",
+  "style_3",
+  "tongzi",
+  "tongzi_center",
+] as const;
 export type BookHeaderStyle = (typeof BOOK_HEADER_STYLES)[number];
 
 export const BOOK_INDEX_COLUMNS = [3, 4, 5, 6] as const;

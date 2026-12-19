@@ -1,7 +1,6 @@
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { resolvePageChromeSpec } from './banxinChromeModel';
 import type { BanxinSide } from './bookFlipReaderModel';
-import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
@@ -26,7 +25,6 @@ export function drawPageChrome(
   pxPerMm: number,
   banxinSide?: BanxinSide,
 ): ContentBox {
-  const opts = resolveBookLayoutOptions(layout);
   const font = getCanvasFontFamily(layout.fontFamily);
   const ink = '#1c1815';
   const muted = '#5c544d';
@@ -153,10 +151,10 @@ export function drawPageChrome(
   const innerW = frameW - 20;
   const innerH = frameH - 20;
 
-  const railW = Math.round(w * 0.064);
-  const railOnLeft = banxinSide
-    ? banxinSide === 'left'
-    : opts.openDirection === 'right';
+  const railW = chrome.isSplitTongzi
+    ? Math.round(w * 0.044)
+    : Math.round(w * 0.064);
+  const railOnLeft = chrome.railOnLeft;
   const railX = railOnLeft ? innerX : innerX + innerW - railW;
   const railCenterX = railX + railW / 2;
 
@@ -168,8 +166,155 @@ export function drawPageChrome(
   ctx.lineTo(dividerX, innerY + innerH);
   ctx.stroke();
 
-  const filledFishtail =
-    opts.headerStyle !== 'style_2' && layout.fishtailStyle !== 'white';
+  // 筒子页 / 筒子页-居中：以折边为轴半裁超大书名、双黑鱼尾与堂号（ADR-0126）
+  if (chrome.isSplitTongzi) {
+    const foldX = railOnLeft ? railX : railX + railW;
+    const upperFishY = innerY + Math.round(innerH * 0.28);
+    const lowerFishY = innerY + Math.round(innerH * 0.74);
+    const fishH = Math.round(innerH * 0.032);
+    const fullFishW = Math.round(railW * 1.85);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(railX, innerY, railW, innerH);
+    ctx.clip();
+
+    if (layout.showHeaderName !== false && headerName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        headerName,
+        foldX,
+        innerY + 12,
+        upperFishY - 14,
+        Math.round(railW * 1.12),
+        '700',
+        banxinSongFont,
+        1.18,
+        'center',
+      );
+    }
+
+    // 上黑口横杠 + 下向实心黑鱼尾
+    ctx.fillStyle = ink;
+    ctx.fillRect(foldX - fullFishW / 2, upperFishY - 6, fullFishW, 3);
+    drawFishtail(
+      ctx,
+      foldX - fullFishW / 2,
+      upperFishY,
+      fullFishW,
+      fishH,
+      'down',
+      true,
+      ink,
+      paperBg,
+    );
+
+    // 上向实心黑鱼尾 + 下黑口横杠
+    drawFishtail(
+      ctx,
+      foldX - fullFishW / 2,
+      lowerFishY,
+      fullFishW,
+      fishH,
+      'up',
+      true,
+      ink,
+      paperBg,
+    );
+    ctx.fillStyle = ink;
+    ctx.fillRect(foldX - fullFishW / 2, lowerFishY + fishH + 3, fullFishW, 3);
+
+    // 中段可读篇名与页码（落在可见半栏中央）
+    const midMaxFont = Math.round(railW * 0.44);
+    const midTop = upperFishY + fishH + 14;
+    const midBot = lowerFishY - 10;
+    const pageCodeBoxH = Math.min(
+      Math.round(midMaxFont * 4.8),
+      Math.round((midBot - midTop) * 0.3),
+    );
+    const textBot = midBot - pageCodeBoxH - 8;
+    let bodyTop = midTop;
+    ctx.fillStyle = ink;
+    if (chrome.middleVolumeNo) {
+      const volChars = Array.from(chrome.middleVolumeNo).length;
+      const volBoxH = Math.min(
+        Math.round((textBot - midTop) * 0.34),
+        Math.round(volChars * midMaxFont * 1.2) + 4,
+      );
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleVolumeNo,
+        railCenterX,
+        midTop,
+        midTop + volBoxH,
+        midMaxFont,
+        '700',
+        banxinSongFont,
+        1.2,
+        'top',
+      );
+      bodyTop = midTop + volBoxH + Math.round(midMaxFont * 0.35);
+    }
+    if (chrome.middleBodyText && bodyTop < textBot - midMaxFont) {
+      drawSingleVerticalColumnFit(
+        ctx,
+        chrome.middleBodyText,
+        railCenterX,
+        bodyTop,
+        textBot,
+        midMaxFont,
+        '400',
+        banxinSongFont,
+        1.2,
+        'top',
+      );
+    }
+    drawSingleVerticalColumnFit(
+      ctx,
+      chrome.pageCode,
+      railCenterX,
+      midBot - pageCodeBoxH,
+      midBot,
+      midMaxFont,
+      '400',
+      banxinSongFont,
+      1.16,
+      'bottom',
+    );
+
+    if (layout.showHallName !== false && hallName) {
+      ctx.fillStyle = ink;
+      drawSingleVerticalColumnFit(
+        ctx,
+        hallName,
+        foldX,
+        lowerFishY + fishH + 14,
+        innerY + innerH - 12,
+        Math.round(railW * 0.96),
+        '700',
+        banxinSongFont,
+        1.2,
+        'center',
+      );
+    }
+
+    ctx.restore();
+
+    const contentPad = Math.round(w * 0.024);
+    const contentX = railOnLeft
+      ? railX + railW + contentPad
+      : innerX + contentPad;
+    const contentW = innerW - railW - contentPad * 2;
+    return {
+      x: contentX,
+      y: innerY + contentPad,
+      w: contentW,
+      h: innerH - contentPad * 2,
+    };
+  }
+
+  const filledFishtail = !chrome.isWhiteFishtail;
   const headerTargetFont = Math.round(railW * 0.48);
   const headerCharCount =
     layout.showHeaderName !== false && headerName
@@ -206,6 +351,13 @@ export function drawPageChrome(
   }
 
   const isModernBook = chrome.isModernBook;
+  const isDoubleBlackFishtail =
+    chrome.banxinLayout === 'double_black_fishtail';
+
+  if (isDoubleBlackFishtail) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(railX + fishPad, upperFishY - 6, railW - fishPad * 2, 3);
+  }
 
   drawFishtail(
     ctx,
@@ -219,7 +371,7 @@ export function drawPageChrome(
     paperBg,
   );
 
-  if (isModernBook) {
+  if (isModernBook && !isDoubleBlackFishtail) {
     const barH = Math.round(innerH * 0.024);
     const barY = innerY + Math.round(innerH * 0.77);
     ctx.strokeStyle = ink;
@@ -315,6 +467,15 @@ export function drawPageChrome(
       ink,
       paperBg,
     );
+    if (isDoubleBlackFishtail) {
+      ctx.fillStyle = ink;
+      ctx.fillRect(
+        railX + fishPad,
+        lowerFishY + fishH + 3,
+        railW - fishPad * 2,
+        3,
+      );
+    }
 
     const midMaxFont = Math.round(railW * 0.34);
     const midTop = upperFishY + fishH + 12;

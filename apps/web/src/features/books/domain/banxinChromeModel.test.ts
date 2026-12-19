@@ -45,6 +45,8 @@ describe('banxinChromeModel', () => {
       banxinSide: 'left',
     });
     expect(left.variant).toBe('modern_banxin');
+    expect(left.banxinLayout).toBe('standard');
+    expect(left.isSplitTongzi).toBe(false);
     expect(left.railOnLeft).toBe(true);
     expect(left.middleVolumeNo).toBe('卷一');
     expect(left.middleBodyText).toBe('卷首');
@@ -63,7 +65,7 @@ describe('banxinChromeModel', () => {
     expect(right.middleBodyText).toBe('源流考');
   });
 
-  it('resolves classical single-rail and borderless style_3 specs cleanly', () => {
+  it('resolves classical style_2 double black fishtail and borderless style_3 specs cleanly (ADR-0126)', () => {
     const classical = resolvePageChromeSpec({
       page: ARTICLE_PAGE,
       book: BOOK,
@@ -78,7 +80,8 @@ describe('banxinChromeModel', () => {
       banxinSide: 'left',
     });
     expect(classical.variant).toBe('classical_banxin');
-    expect(classical.isWhiteFishtail).toBe(true);
+    expect(classical.banxinLayout).toBe('double_black_fishtail');
+    expect(classical.isWhiteFishtail).toBe(false);
     expect(classical.hallNameText).toBe('');
     expect(classical.pageCode).toBe('〇〇七');
     expect(classical.middleCombinedText).toBe('卷一 · 卷首 · 源流考');
@@ -91,5 +94,41 @@ describe('banxinChromeModel', () => {
     });
     expect(borderless.variant).toBe('borderless_header');
     expect(borderless.pageNumberLabel).toBe('第 7 页');
+  });
+
+  it('resolves tongzi outer split and tongzi_center inner-spine split specs (ADR-0126)', () => {
+    const tongziLeft = resolvePageChromeSpec({
+      page: ARTICLE_PAGE,
+      book: BOOK,
+      layout: { ...MODERN_LAYOUT, headerStyle: 'tongzi' },
+      banxinSide: 'left',
+    });
+    expect(tongziLeft.banxinLayout).toBe('tongzi_outer');
+    expect(tongziLeft.isSplitTongzi).toBe(true);
+    expect(tongziLeft.effectiveBanxinSide).toBe('left');
+    expect(tongziLeft.railOnLeft).toBe(true);
+
+    const centerLeft = resolvePageChromeSpec({
+      page: ARTICLE_PAGE,
+      book: BOOK,
+      layout: { ...MODERN_LAYOUT, headerStyle: 'tongzi_center' },
+      banxinSide: 'left',
+    });
+    expect(centerLeft.banxinLayout).toBe('tongzi_center');
+    expect(centerLeft.isSplitTongzi).toBe(true);
+    // 左页中缝在内侧右缘，右页中缝在内侧左缘，拼合为完整版心
+    expect(centerLeft.effectiveBanxinSide).toBe('right');
+    expect(centerLeft.railOnLeft).toBe(false);
+    expect(centerLeft.middleVolumeNo).toBe('卷一');
+
+    const centerRight = resolvePageChromeSpec({
+      page: ARTICLE_PAGE,
+      book: BOOK,
+      layout: { ...MODERN_LAYOUT, headerStyle: 'tongzi_center' },
+      banxinSide: 'right',
+    });
+    expect(centerRight.effectiveBanxinSide).toBe('left');
+    expect(centerRight.railOnLeft).toBe(true);
+    expect(centerRight.middleBodyText).toBe('源流考');
   });
 });

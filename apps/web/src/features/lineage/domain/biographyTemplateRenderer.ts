@@ -187,15 +187,18 @@ export function generateTemplateBiographyRuns(
     isFirstOfItem: boolean,
     isSubstantive = true,
   ) => {
+    const hasTrailingSpace = /[ \u3000]+$/.test(text);
     const clean = text.trim();
     if (!clean) return;
+    const baseSep = item.separator ?? 'auto';
     pushRuns(
       group,
       [{ text: clean, bold: Boolean(item.bold) }],
       {
         newline: isFirstOfItem ? Boolean(item.newline) : false,
         space: isFirstOfItem ? Boolean(item.space) : false,
-        nextSeparator: item.separator ?? 'auto',
+        nextSeparator:
+          baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep,
       },
       isSubstantive,
     );

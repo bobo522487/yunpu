@@ -90,6 +90,7 @@ function renderSpouseDetailRuns(
     item: BookBiographyItemConfig,
     isFirstOfItem: boolean,
   ) => {
+    const hasTrailingSpace = /[ \u3000]+$/.test(text);
     const clean = text.trim();
     if (!clean) return;
     if (hasPrev) {
@@ -107,7 +108,8 @@ function renderSpouseDetailRuns(
     runs.push({ text: clean, bold: Boolean(item.bold) });
     hasPrev = true;
     prevEndedWithPunct = TRAILING_PUNCT_RE.test(clean);
-    prevSeparator = item.separator ?? 'auto';
+    const baseSep = item.separator ?? 'auto';
+    prevSeparator = baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep;
   };
 
   for (const item of items) {

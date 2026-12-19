@@ -58,26 +58,13 @@ const {
   getPrimaryParentId,
   layoutTree,
   resolveCardName,
+  resolveEditorMediaUrl,
   resolvePersonTone,
   resolveSealChar,
   resolveSubgraphProjections,
 } = require("./generated/genealogy-core/index.js");
 
-function resolveMediaUrl(keyOrUrl, mediaBaseUrl) {
-  const raw = typeof keyOrUrl === "string" ? keyOrUrl.trim() : "";
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  const base =
-    typeof mediaBaseUrl === "string" ? mediaBaseUrl.replace(/\/+$/, "") : "";
-  if (raw.startsWith("/")) {
-    const originMatch = base.match(/^(https?:\/\/[^/]+)/i);
-    return originMatch ? `${originMatch[1]}${raw}` : "";
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return "";
-  if (!base) return "";
-  const fileName = raw.split("/").pop() || raw;
-  return `${base}/${encodeURIComponent(fileName)}`;
-}
+const resolveMediaUrl = resolveEditorMediaUrl;
 
 function resolvePersonAvatarUrl(person, mediaBaseUrl) {
   if (!person) return "";

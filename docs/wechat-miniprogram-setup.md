@@ -54,3 +54,12 @@ WECHAT_MP_PAGE=pages/auth/confirm
 
 - 微信审核通常会拒审「首页纯空白或仅做网页登录壳子」的小程序；`apps/miniprogram/pages/index/index` 已提供云谱简介、使用指引与扫码入口，建议在提交审核时填写真实的「家谱助手 / 宗亲协作」服务类目与功能说明。
 - 个人小程序未绑定微信开放平台时，`code2Session` 仅返回小程序 `openid`；后端已通过 `mp:<openid>` 前缀隔离存储，未来升级企业开放平台拿到 `unionid` 后可平滑迁移。
+
+## 六、发版前本地与开发者工具校验（ADR-0097）
+
+1. **自动静态与契约门禁**（本地发版前预检；其各子检查亦已拆步纳入 CI）：
+   ```bash
+   pnpm run miniprogram:verify
+   ```
+   统一校验 `@yunpu/genealogy-core` CJS 产物一致、OpenAPI 派生路由、设计令牌、图标资产、`checkJs` 类型检查，以及全量 `tests/miniprogram/`（含 `wxml-static-guard.test.ts` 全量 WXML 语法与控制流守卫）。
+2. **上传体验版/正式版前真编译预检**：在安装有微信开发者工具的机器上额外运行 `wechatide compile_wxml`，确认全部页面与自定义组件 WXML 编译零错误后再点击「上传」。

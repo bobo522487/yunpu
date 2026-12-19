@@ -29,12 +29,12 @@ function makeBookWithArticle(
   overrides?: Partial<BookRecord>,
 ): BookRecord {
   const sections = createEmptyBookSections();
-  sections[0].children.push({
+  sections.preface.items.push({
     id: `node-${articleId}`,
     nodeType: 'article',
     sourceArticleId: articleId,
+    sourceTitle: '序言',
     displayTitle: '序言',
-    enabled: true,
   });
   return makeBook({ id, sections, ...overrides });
 }

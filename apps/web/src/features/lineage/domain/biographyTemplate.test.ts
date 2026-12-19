@@ -177,7 +177,7 @@ describe('biographyTemplate', () => {
     assert.ok(fullText.includes('字子敬 号松涛'), fullText);
     assert.ok(fullText.includes('号松涛又名陈安、小远'), fullText);
     assert.ok(fullText.includes('生于'), fullText);
-    assert.ok(fullText.includes('曾任县中学高级教师；\n'), fullText);
+    assert.ok(fullText.includes('曾任县中学高级教师；1961年贵州省遵义市桐梓县任桐梓中学教务主任；\n'), fullText);
     assert.ok(!fullText.includes('；，') && !fullText.includes('；。'), fullText);
     assert.ok(!fullText.endsWith('\n'), 'final item separator should not emit trailing newline');
     assert.ok(runs.some((r) => r.bold && r.text.includes('生于')), 'birth_date run should be bold');
@@ -305,7 +305,7 @@ describe('biographyTemplate', () => {
       clanSurname: sample.clanSurname,
       format: { template: vernacularTpl, lineageStyle: 'modern_double' },
     });
-    assert.ok(vernacularBio.includes('1938年5月12日出生'), vernacularBio);
+    assert.ok(vernacularBio.includes('1938年5月12日（戊寅年四月十三）出生'), vernacularBio);
     assert.ok(vernacularBio.includes('出生地：贵州省遵义市桐梓县毛台村祖宅'), vernacularBio);
     assert.ok(vernacularBio.includes('2016年10月8日去世'), vernacularBio);
     assert.ok(vernacularBio.includes('安葬于毛台青山祖茔'), vernacularBio);

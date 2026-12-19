@@ -61,7 +61,7 @@ describe('biographyChronology (ADR-0120)', () => {
       isLiving: false,
     });
     assert.ok(formatted);
-    assert.equal(formatted.phrase, '明隆庆二年（1568）戊辰三月廿二日巳时生');
+    assert.equal(formatted.phrase, '明隆庆二年（1568）戊辰三月廿二巳时生');
     assert.equal(formatted.missingSuffix, '');
   });
 
@@ -82,7 +82,7 @@ describe('biographyChronology (ADR-0120)', () => {
       isLiving: false,
     });
     assert.ok(formatted);
-    assert.equal(formatted.phrase, '民国九年（1920）庚申3月12日生');
+    assert.equal(formatted.phrase, '民国九年（1920）庚申正月廿二生');
     assert.equal(formatted.missingSuffix, '');
   });
 
@@ -102,12 +102,12 @@ describe('biographyChronology (ADR-0120)', () => {
     const deceasedYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: false,
     });
-    assert.equal(deceasedYearOnly?.phrase, '公元1950年（庚寅）生，月日时失考');
+    assert.equal(deceasedYearOnly?.phrase, '1950年生，月日时失考');
 
     const livingYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: true,
     });
-    assert.equal(livingYearOnly?.phrase, '公元1950年（庚寅）生');
+    assert.equal(livingYearOnly?.phrase, '1950年生');
 
     const monthOnlyEv = makeEvent({
       type: 'death',
@@ -123,7 +123,7 @@ describe('biographyChronology (ADR-0120)', () => {
     const deceasedMonthOnly = formatBiographyVitalDate(monthOnlyEv, null, 'death', {
       isLiving: false,
     });
-    assert.equal(deceasedMonthOnly?.phrase, '公元2010年（庚寅）8月殁，日时失考');
+    assert.equal(deceasedMonthOnly?.phrase, '2010年8月殁，日时失考');
 
     const fullDayNoTimeEv = makeEvent({
       type: 'birth',
@@ -139,7 +139,7 @@ describe('biographyChronology (ADR-0120)', () => {
     const deceasedFullDay = formatBiographyVitalDate(fullDayNoTimeEv, null, 'birth', {
       isLiving: false,
     });
-    assert.equal(deceasedFullDay?.phrase, '公元1950年（庚寅）5月12日生');
+    assert.equal(deceasedFullDay?.phrase, '1950年5月12日生');
     assert.equal(deceasedFullDay?.missingSuffix, '');
   });
 
@@ -161,35 +161,8 @@ describe('biographyChronology (ADR-0120)', () => {
     );
   });
 
-  test('formats burial location prioritizing structuredPlace.detail (位置) without misreading description (说明)', () => {
-    const withPosition = makeEvent({
-      type: 'burial',
-      structuredPlace: {
-        schemaVersion: 1,
-        kind: 'structured',
-        country: '中国',
-        province: '贵州省',
-        city: '遵义市',
-        district: '桐梓县',
-        detail: '毛台村后山癸山丁向',
-      },
-      description: '后人重修墓碑',
-    });
-    assert.equal(formatBurialLocation(withPosition), '毛台村后山癸山丁向');
-
-    const phrasePlusOrientation = makeEvent({
-      type: 'burial',
-      structuredPlace: {
-        schemaVersion: 1,
-        kind: 'phrase',
-        originalText: '毛台老坟山',
-        detail: '癸山丁向',
-      },
-      description: '迁葬说明',
-    });
-    assert.equal(formatBurialLocation(phrasePlusOrientation), '毛台老坟山癸山丁向');
-
-    const regionOnlyWithNote = makeEvent({
+  test('formats burial location from description (说明) and falls back to structuredPlace region (区域)', () => {
+    const withDesc = makeEvent({
       type: 'burial',
       structuredPlace: {
         schemaVersion: 1,
@@ -199,9 +172,23 @@ describe('biographyChronology (ADR-0120)', () => {
         city: '遵义市',
         district: '桐梓县',
       },
-      description: '与妻合葬',
+      description: '毛台村后山癸山丁向',
     });
-    assert.equal(formatBurialLocation(regionOnlyWithNote), '贵州省遵义市桐梓县');
+    assert.equal(formatBurialLocation(withDesc), '毛台村后山癸山丁向');
+
+    const regionOnly = makeEvent({
+      type: 'burial',
+      structuredPlace: {
+        schemaVersion: 1,
+        kind: 'structured',
+        country: '中国',
+        province: '贵州省',
+        city: '遵义市',
+        district: '桐梓县',
+      },
+      description: null,
+    });
+    assert.equal(formatBurialLocation(regionOnly), '贵州省遵义市桐梓县');
   });
 
   test('computes unified age by virtual (虚岁, default) and actual (周岁) conventions', () => {

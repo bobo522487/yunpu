@@ -167,11 +167,13 @@ describe('personBiographyGenerator', () => {
           structuredDate: null,
           structuredPlace: {
             schemaVersion: 1,
-            kind: 'phrase',
-            originalText: '毛台老坟山',
-            detail: '癸山丁向',
+            kind: 'structured',
+            country: '中国',
+            province: '贵州省',
+            city: '遵义市',
+            district: '桐梓县',
           },
-          description: '后人重修墓碑',
+          description: '毛台老坟山癸山丁向',
           metadata: null,
           sortOrder: 4,
         },
@@ -196,11 +198,13 @@ describe('personBiographyGenerator', () => {
           structuredDate: null,
           structuredPlace: {
             schemaVersion: 1,
-            kind: 'phrase',
-            originalText: '毛台老坟山',
-            detail: '癸山丁向',
+            kind: 'structured',
+            country: '中国',
+            province: '贵州省',
+            city: '遵义市',
+            district: '桐梓县',
           },
-          description: '后人重修墓碑',
+          description: '毛台老坟山癸山丁向',
           metadata: null,
           sortOrder: 0,
         },
@@ -298,16 +302,17 @@ describe('personBiographyGenerator', () => {
       referenceYear: 2026,
     });
 
-    assert.ok(bio.includes('第十五世 德明男 贵文，字子敬。'), bio);
+    assert.ok(bio.includes('第十五世 德明男 贵文，字子敬，'), bio);
     assert.ok(
-      bio.includes('民国三十二年（1943）癸未3月15日辰时生，出生地贵州省遵义市桐梓县。'),
+      bio.includes('民国三十二年（1943）癸未二月初十辰时生，出生地贵州省遵义市桐梓县，'),
       bio,
     );
-    assert.ok(bio.includes('公元2018年（戊戌）6月1日殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
-    assert.ok(bio.includes('配王氏，与夫合葬。继配李秀英，公元1952年（壬辰）生。'), bio);
-    assert.ok(bio.includes('二子：明礼、明义；一女：明兰。'), bio);
+    assert.ok(bio.includes('2018年6月1日殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
+    assert.ok(bio.includes('配王氏，葬毛台老坟山癸山丁向。继配李秀英，1952年生。'), bio);
+    assert.ok(bio.includes('二子明礼、明义，一女明兰。'), bio);
     assert.ok(!bio.includes('生二子'), bio);
-    assert.ok(bio.includes('1965年毕业于贵阳师院；1980年任教于桐梓中学。'), bio);
+    assert.ok(bio.includes('1965年毕业于贵阳师院'), bio);
+    assert.ok(bio.includes('1980年任教于桐梓中学'), bio);
     assert.ok(!bio.includes('（）'), 'must never emit empty parens');
 
     // 验证固定要素主序：父 → 名 → 字 → 生 → 学历/职业/居地 → 卒 → 葬 → 配 → 子女
@@ -316,10 +321,10 @@ describe('personBiographyGenerator', () => {
       bio.indexOf('字子敬'),
       bio.indexOf('民国三十二年'),
       bio.indexOf('1965年毕业于贵阳师院'),
-      bio.indexOf('公元2018年'),
+      bio.indexOf('2018年6月1日殁'),
       bio.indexOf('葬毛台老坟山癸山丁向'),
       bio.indexOf('配王氏'),
-      bio.indexOf('二子：明礼、明义'),
+      bio.indexOf('二子明礼、明义'),
     ];
     for (let i = 1; i < positions.length; i += 1) {
       assert.ok(
@@ -391,7 +396,7 @@ describe('personBiographyGenerator', () => {
       clanSurname: '陈',
       referenceYear: 2026,
     });
-    assert.equal(bio, '第一世 开基始祖 小安，公元2015年（乙未）生。');
+    assert.equal(bio, '第一世 开基始祖 小安，2015年生。');
     assert.ok(!bio.includes('6月18日'));
     assert.ok(!bio.includes('实验小学'));
     assert.ok(!bio.includes('失考'));
@@ -482,7 +487,8 @@ describe('personBiographyGenerator', () => {
       clanSurname: '陈',
       referenceYear: 2026,
     });
-    assert.ok(bio.includes('1982年毕业于贵州大学机械工程系并获工学学士学位；1995年任贵州省机械设计研究院总工程师并主持多项省部级重点项目。'), bio);
+    assert.ok(bio.includes('1982年毕业于贵州大学机械工程系并获工学学士学位'), bio);
+    assert.ok(bio.includes('1995年任贵州省机械设计研究院总工程师并主持多项省部级重点项目'), bio);
     assert.ok(!bio.includes('迁居贵阳市'), 'low-priority event exceeding 80-char budget must be omitted whole');
     assert.ok(!bio.includes('失考'), 'living adult must never emit 失考');
   });
@@ -535,7 +541,7 @@ describe('personBiographyGenerator', () => {
     });
 
     const bio = generatePersonBiography(ancestor, all, graphIndex, { clanSurname: '陈' });
-    assert.equal(bio, '第一世 开基始祖 兴隆。生卒失考，葬所失考。配张氏、继配刘氏、三配周氏。');
+    assert.equal(bio, '第一世 开基始祖 兴隆，生卒失考，葬所失考。配张氏、继配刘氏、三配周氏。');
     assert.ok(!bio.includes('无嗣'));
 
     // 女方成员配三婿：适 / 再适 / 三适；且有生无卒无葬 -> 卒葬失考
@@ -560,7 +566,7 @@ describe('personBiographyGenerator', () => {
       ],
     });
     const fBio = generatePersonBiography(femaleMember, fAll, fGraph, { clanSurname: '陈' });
-    assert.ok(fBio.includes('民国九年（1920）庚申生，月日时失考。卒葬失考。'), fBio);
+    assert.ok(fBio.includes('民国九年（1920）庚申生，月日时失考，卒葬失考。'), fBio);
     assert.ok(fBio.includes('适赵明、再适钱华、三适孙强。'), fBio);
   });
 

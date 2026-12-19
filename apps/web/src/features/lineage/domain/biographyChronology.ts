@@ -15,7 +15,7 @@ import {
 } from '../../date-input/calendar-adapter';
 import {
   formatDateTimeValue,
-  formatLunarDayLabel,
+  formatLunarDayNoSuffix,
   formatLunarMonthLabel,
   lookupImperialEraByGregorianYear,
   toTraditionalEraYearLabel,
@@ -93,13 +93,11 @@ function formatYearTag(
       ? getGanzhiForLunarYear(gregorianYear)?.cycleYear ?? ''
       : '';
 
-  // 段三：1949-10-01 及之后一律用公元 + 干支
+  // 段三：1949-10-01 及之后采用现代标准公历样式（YYYY年M月D日，不加公元与干支）
   if (isModernPost1949(gregorianYear, month, day)) {
-    const yearPart =
-      gregorianYear < 0
-        ? `公元前${Math.abs(gregorianYear)}年`
-        : `公元${gregorianYear}年`;
-    return ganzhi ? `${yearPart}（${ganzhi}）` : yearPart;
+    return gregorianYear < 0
+      ? `公元前${Math.abs(gregorianYear)}年`
+      : `${gregorianYear}年`;
   }
 
   // 段二：1912-01-01 至 1949-09-30 用民国纪年 + 括注公元 + 干支
@@ -178,21 +176,27 @@ function formatMonthDayPart(
   gDay?: number | null,
 ): { text: string; precision: DatePrecision } {
   const modern = isModernPost1949(gregorianYear, gMonth, gDay);
-  const imperial = gregorianYear <= 1911;
 
   if (point.calendar === 'gregorian') {
     const { parts, precision } = point;
     if (precision === 'year' || !parts.month) {
       return { text: '', precision: 'year' };
     }
-    if (imperial && precision === 'day' && parts.day && parts.year >= 1) {
-      const lunar = gregorianToLunarParts(parts);
-      if (lunar) {
+    if (!modern) {
+      if (precision === 'day' && parts.day && parts.year >= 1) {
+        const lunar = gregorianToLunarParts(parts);
+        if (lunar) {
+          return {
+            text: `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayNoSuffix(lunar.day)}`,
+            precision: 'day',
+          };
+        }
         return {
-          text: `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayLabel(lunar.day)}`,
+          text: `${formatLunarMonthLabel(parts.month)}${formatLunarDayNoSuffix(parts.day)}`,
           precision: 'day',
         };
       }
+      return { text: formatLunarMonthLabel(parts.month), precision: 'month' };
     }
     if (precision === 'month' || !parts.day) {
       return { text: `${parts.month}月`, precision: 'month' };
@@ -216,7 +220,7 @@ function formatMonthDayPart(
       return { text: mLabel, precision: 'month' };
     }
     return {
-      text: `${mLabel}${formatLunarDayLabel(parts.day)}`,
+      text: `${mLabel}${formatLunarDayNoSuffix(parts.day)}`,
       precision: 'day',
     };
   }
@@ -226,18 +230,12 @@ function formatMonthDayPart(
     if (precision === 'year' || !parts.month) {
       return { text: '', precision: 'year' };
     }
-    if (parts.eraId === 'minguo' && !parts.isLeapMonth) {
-      if (precision === 'month' || !parts.day) {
-        return { text: `${parts.month}月`, precision: 'month' };
-      }
-      return { text: `${parts.month}月${parts.day}日`, precision: 'day' };
-    }
     const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
     if (precision === 'month' || !parts.day) {
       return { text: mLabel, precision: 'month' };
     }
     return {
-      text: `${mLabel}${formatLunarDayLabel(parts.day)}`,
+      text: `${mLabel}${formatLunarDayNoSuffix(parts.day)}`,
       precision: 'day',
     };
   }
@@ -415,36 +413,22 @@ export function formatOrderedSpouseTitle(params: {
 }
 
 /**
- * 提取葬所「小地名＋方位」（ADR-0120）：
- * - 优先取埋葬事件 `structuredPlace.detail`（「位置」，承载 `<小地名><方位>`，如「毛台村后山癸山丁向」）；
- * - 若为短语型旧数据（`kind === 'phrase'`），与 `detail` 互补拼接且避免重复；
- * - 若未填「位置」，回退展示「区域」（`formatGenealogyPlace`）；绝不误读事件「说明」（`description`）。
+ * 提取葬所地点（事件收敛为「日期 + 区域 + 说明」三字段模型）：
+ * - 优先取埋葬事件「说明」（`description`，如「毛台青山祖茔」）；
+ * - 若未填「说明」，回退展示「区域」（`formatGenealogyPlace`）。
  */
 export function formatBurialLocation(
   burialEv: PersonEventDto | undefined,
   fallbackPlaceText = '',
 ): string {
+  const desc = burialEv?.description?.trim().replace(/[。；;，,、]+$/g, '') || '';
+  if (desc) {
+    return desc;
+  }
   const sp = burialEv?.structuredPlace;
-  const detail = sp?.detail?.trim() || '';
-
-  if (sp?.kind === 'phrase') {
-    const phrasePlace = sp.originalText?.trim() || '';
-    if (detail && phrasePlace) {
-      if (detail.includes(phrasePlace)) return detail;
-      if (phrasePlace.includes(detail)) return phrasePlace;
-      return `${phrasePlace}${detail}`;
-    }
-    return detail || phrasePlace || fallbackPlaceText.trim();
-  }
-
-  if (detail) {
-    return detail;
-  }
-
   if (sp) {
     return formatGenealogyPlace(sp).trim() || fallbackPlaceText.trim();
   }
-
   return fallbackPlaceText.trim();
 }
 

@@ -13,7 +13,13 @@ import {
   type BookPunctuationStyle,
 } from '@yunpu/shared';
 
-export type { BiographyProfileRole } from './biographyTypes';
+export type BiographyProfileRole =
+  | 'member'
+  | 'spouse'
+  | 'maleMember'
+  | 'femaleMember'
+  | 'maleSpouse'
+  | 'femaleSpouse';
 export {
   type BiographyPreviewSampleSet,
   getBiographyPreviewSampleSet,

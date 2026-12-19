@@ -1,31 +1,29 @@
 import type { BookBiographyField } from '@yunpu/shared';
 import type { PersonDto } from '../api';
 import { formatOrderedSpouseTitle } from './biographyChronology';
-import {
-  buildChildrenSentence,
-  buildLifeFactsSentence,
-  buildRankText,
-  extractPersonVitalSnapshot,
-  formatHeaderAliases,
-  resolvePersonIdentityContext,
-  tryFormatMinorBiographyText,
-} from './biographyFactsExtractor';
 import { resolveBiographyTemplate } from './biographyTemplate';
-import { generateTemplateBiographyRuns } from './biographyTemplateRenderer';
 import {
   BIOGRAPHY_MANUAL_KEY,
   type BiographyFormatOptions,
   type BiographyTextRun,
+  buildChildrenSentence,
+  buildLifeFactsSentence,
+  buildRankText,
+  extractPersonVitalSnapshot,
   formatBirthPhrase,
   formatDeathPhrase,
+  formatHeaderAliases,
   formatSpouseFullName,
   type GenerateBiographyOptions,
   isBiographyManuallyEdited,
   joinWithPunctuationStyle,
   resolveMissingVitalClauses,
+  resolvePersonIdentityContext,
   shouldOmitEmptyBiography,
+  tryFormatMinorBiographyText,
   withBiographyManualFlag,
-} from './biographyTypes';
+} from './biography/facts';
+import { generateTemplateBiographyRuns } from './biography/templateRenderer';
 import {
   createTopologyLookups,
   type LineageGraphIndex,
@@ -34,8 +32,8 @@ import {
 
 /**
  * 人物行传自动生成门面协调器（ADR-0120 / ADR-0121 / P3-2B）：
- * 整合 `biographyTypes`（规则与手动标记）、`biographyFactsExtractor`（事实与称谓提取）
- * 与 `biographyTemplateRenderer`（富文本模板段生成），保留原有全部公开导出契约。
+ * 整合内部 `biography/facts`（契约、标点矩阵与事实提取）与 `biography/templateRenderer`
+ * （模板与配偶富文本渲染），保留原有全部公开导出契约。
  */
 
 export {

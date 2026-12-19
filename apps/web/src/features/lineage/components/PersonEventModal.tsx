@@ -79,7 +79,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const subTypeInputId = useId();
   const dateInputId = useId();
   const placeInputId = useId();
-  const placeDetailId = useId();
   const descInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
 
@@ -92,7 +91,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   );
   const [structuredPlace, setStructuredPlace] =
     useState<GenealogyPlace | null>(null);
-  const [placeDetail, setPlaceDetail] = useState('');
   const [description, setDescription] = useState('');
   const [isLivingStatus, setIsLivingStatus] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -136,7 +134,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setSubType(init.subType ?? '');
     setStructuredDate(init.structuredDate ?? null);
     setStructuredPlace(init.structuredPlace ?? null);
-    setPlaceDetail(init.structuredPlace?.detail ?? '');
     setDescription(init.description || '');
     setIsLivingStatus(context.initialIsLiving ?? false);
     setConfirmDelete(false);
@@ -211,22 +208,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
-    const trimmedDetail = placeDetail.trim();
     const mergedPlace: GenealogyPlace | null =
-      isDeathStatusModal && isLivingStatus
-        ? null
-        : structuredPlace
-          ? {
-              ...structuredPlace,
-              detail: trimmedDetail || undefined,
-            }
-          : trimmedDetail
-            ? {
-                schemaVersion: 1,
-                kind: 'structured',
-                detail: trimmedDetail,
-              }
-            : null;
+      isDeathStatusModal && isLivingStatus ? null : structuredPlace;
 
     setSaving(true);
     try {
@@ -494,25 +477,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
               </div>
 
               <div>
-                <label htmlFor={placeDetailId} className={labelClass}>
-                  位置
-                </label>
-                <input
-                  id={placeDetailId}
-                  type="text"
-                  maxLength={200}
-                  value={placeDetail}
-                  placeholder={
-                    eventType === 'burial'
-                      ? '填写小地名与方位，如：毛台村后山癸山丁向'
-                      : '填写具体小地名、学校、单位或方位（可选）'
-                  }
-                  onChange={(e) => setPlaceDetail(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
                 <label htmlFor={descInputId} className={labelClass}>
                   说明
                 </label>
@@ -522,10 +486,12 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   value={description}
                   placeholder={
                     eventType === 'burial'
-                      ? '补充安葬或迁葬说明（可选）'
-                      : eventType === 'death'
-                        ? '补充去世原因或经过（可选）'
-                        : '填写事件说明或经过（可选）'
+                      ? '填写墓地小地名、方位或合葬说明，如：毛台青山祖茔（可选）'
+                      : eventType === 'birth'
+                        ? '填写具体村落、宅院或出生说明，如：毛台村祖宅（可选）'
+                        : eventType === 'death'
+                          ? '补充去世地点、原因或经过（可选）'
+                          : '填写具体地点、单位或事件说明（可选）'
                   }
                   onChange={(e) => setDescription(e.target.value)}
                 />

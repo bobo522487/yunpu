@@ -96,7 +96,7 @@ export function formatLunarDayLabel(day?: number | null): string {
 }
 
 /** 括号内农历日名（不带尾“日”字，如 初四、十三、十六、廿三、三十）。 */
-function formatLunarDayNoSuffix(day?: number | null): string {
+export function formatLunarDayNoSuffix(day?: number | null): string {
   if (!day) return '';
   return LUNAR_DAY_LABELS[day - 1] ?? String(day);
 }
@@ -376,11 +376,9 @@ function formatThreeEraYearTag(
   const band = resolveThreeEraBand(gregorianYear, month, day);
 
   if (band === 'modern') {
-    const yearPart =
-      gregorianYear < 0
-        ? `公元前${Math.abs(gregorianYear)}年`
-        : `公元${gregorianYear}年`;
-    return ganzhi ? `${yearPart}（${ganzhi}）` : yearPart;
+    return gregorianYear < 0
+      ? `公元前${Math.abs(gregorianYear)}年`
+      : `${gregorianYear}年`;
   }
 
   if (band === 'republic') {
@@ -478,11 +476,15 @@ function formatThreeEraPoint(point: CalendarDatePoint): string {
   if (point.calendar === 'gregorian') {
     const { parts, precision } = point;
     if (precision !== 'year' && parts.month) {
-      if (band === 'imperial' && precision === 'day' && parts.day && parts.year >= 1) {
-        const lunar = gregorianToLunarParts(parts);
-        mdText = lunar
-          ? `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayLabel(lunar.day)}`
-          : `${parts.month}月${parts.day}日`;
+      if (band !== 'modern') {
+        if (precision === 'day' && parts.day && parts.year >= 1) {
+          const lunar = gregorianToLunarParts(parts);
+          mdText = lunar
+            ? `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayNoSuffix(lunar.day)}`
+            : `${formatLunarMonthLabel(parts.month)}${formatLunarDayNoSuffix(parts.day)}`;
+        } else {
+          mdText = formatLunarMonthLabel(parts.month);
+        }
       } else if (precision === 'month' || !parts.day) {
         mdText = `${parts.month}月`;
       } else {
@@ -503,24 +505,17 @@ function formatThreeEraPoint(point: CalendarDatePoint): string {
         mdText =
           precision === 'month' || !parts.day
             ? mLabel
-            : `${mLabel}${formatLunarDayLabel(parts.day)}`;
+            : `${mLabel}${formatLunarDayNoSuffix(parts.day)}`;
       }
     }
   } else if (point.calendar === 'regnal') {
     const { parts, precision } = point;
     if (precision !== 'year' && parts.month) {
-      if (parts.eraId === 'minguo' && !parts.isLeapMonth) {
-        mdText =
-          precision === 'month' || !parts.day
-            ? `${parts.month}月`
-            : `${parts.month}月${parts.day}日`;
-      } else {
-        const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
-        mdText =
-          precision === 'month' || !parts.day
-            ? mLabel
-            : `${mLabel}${formatLunarDayLabel(parts.day)}`;
-      }
+      const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
+      mdText =
+        precision === 'month' || !parts.day
+          ? mLabel
+          : `${mLabel}${formatLunarDayNoSuffix(parts.day)}`;
     }
   }
 

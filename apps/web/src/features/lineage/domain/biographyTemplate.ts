@@ -33,7 +33,11 @@ export interface BiographyItemMeta {
   fixedFormatHint?: string;
 }
 
-const SPOUSE_ALLOWED_SET = new Set<string>(BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS);
+const ACTIVE_MEMBER_ITEM_KEYS: readonly BookBiographyItemKey[] =
+  BOOK_BIOGRAPHY_ITEM_KEYS.filter((k) => k !== 'common_name');
+const ACTIVE_SPOUSE_ITEM_KEYS: readonly BookBiographyItemKey[] =
+  BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS.filter((k) => k !== 'common_name');
+const SPOUSE_ALLOWED_SET = new Set<string>(ACTIVE_SPOUSE_ITEM_KEYS);
 
 export const BIOGRAPHY_ITEM_META: Readonly<
   Record<BookBiographyItemKey, BiographyItemMeta>
@@ -61,8 +65,8 @@ export const BIOGRAPHY_ITEM_META: Readonly<
   },
   other_names: {
     key: 'other_names',
-    label: '别名',
-    description: '别名（乳名、学名等）及其他称谓',
+    label: '又名',
+    description: '常用名、别名、曾用名、乳名等（默认前缀「又名」，多项以顿号连接）',
     prefixable: true,
     memberOnly: false,
   },
@@ -254,41 +258,25 @@ export function applyBiographyAffixes(
 function buildPresetProfile(
   allowedKeys: readonly BookBiographyItemKey[],
   style: BookLineageStyle | undefined,
+  spouseDefaultPrefix: string = '配',
 ): BookBiographyItemConfig[] {
   const isModern = style === 'modern_double';
-  const prefixes: Partial<Record<BookBiographyItemKey, string>> = isModern
-    ? {
-        zi: '字',
-        hao: '号',
-        common_name: '常用名：',
-        other_names: '',
-        birth_date: '',
-        birth_place: '出生地：',
-        education: '学历：',
-        career: '任职：',
-        residence: '居地：',
-        death_date: '',
-        age: '享年',
-        posthumous: '谥号：',
-        burial_place: '安葬于',
-        other_facts: '',
-      }
-    : {
-        zi: '字',
-        hao: '号',
-        common_name: '常用名',
-        other_names: '',
-        birth_date: '',
-        birth_place: '出生地',
-        education: '',
-        career: '',
-        residence: '',
-        death_date: '',
-        age: '享年',
-        posthumous: '谥',
-        burial_place: '葬',
-        other_facts: '',
-      };
+  const prefixes: Partial<Record<BookBiographyItemKey, string>> = {
+    zi: '字',
+    hao: '号',
+    other_names: '又名',
+    birth_date: '',
+    birth_place: '出生地',
+    education: '',
+    career: '',
+    residence: '',
+    death_date: '',
+    age: '享年',
+    posthumous: '谥',
+    burial_place: isModern ? '安葬于' : '葬',
+    spouses: spouseDefaultPrefix,
+    other_facts: '',
+  };
 
   const suffixes: Partial<Record<BookBiographyItemKey, string>> = {
     birth_date: '生',
@@ -300,7 +288,7 @@ function buildPresetProfile(
     const defaultFormat = getDefaultItemFormat(key);
     return {
       key,
-      enabled: key !== 'other_facts',
+      enabled: key !== 'other_facts' && key !== 'posthumous',
       prefix: prefixes[key] ?? '',
       suffix: suffixes[key] ?? '',
       separator: 'auto' as BookBiographySeparator,
@@ -313,18 +301,19 @@ function buildPresetProfile(
 export function getDefaultBiographyTemplate(
   style?: BookLineageStyle,
 ): ResolvedBiographyTemplate {
-  const member = buildPresetProfile(BOOK_BIOGRAPHY_ITEM_KEYS, style);
-  const spouse = buildPresetProfile(BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS, style);
+  const member = buildPresetProfile(ACTIVE_MEMBER_ITEM_KEYS, style, '配');
+  const femaleMember = buildPresetProfile(ACTIVE_MEMBER_ITEM_KEYS, style, '适');
+  const spouse = buildPresetProfile(ACTIVE_SPOUSE_ITEM_KEYS, style, '配');
   return {
     splitByGender: false,
     overrideManualBiography: false,
     customized: false,
     member,
     spouse,
-    maleMember: member.map((i) => ({ ...i })),
-    femaleMember: member.map((i) => ({ ...i })),
-    maleSpouse: spouse.map((i) => ({ ...i })),
-    femaleSpouse: spouse.map((i) => ({ ...i })),
+    maleMember: member.map((i) => ({ ...i, format: i.format ? { ...i.format } : undefined })),
+    femaleMember,
+    maleSpouse: spouse.map((i) => ({ ...i, format: i.format ? { ...i.format } : undefined })),
+    femaleSpouse: spouse.map((i) => ({ ...i, format: i.format ? { ...i.format } : undefined })),
   };
 }
 
@@ -632,12 +621,25 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         personId: 'sample-male-member',
         createdAt: '2026-01-01T00:00:00.000Z',
         updatedAt: '2026-01-01T00:00:00.000Z',
-        kind: 'former',
+        kind: 'common',
         value: '陈安',
-        label: '曾用名',
+        label: '常用名',
         surname: null,
         isPrimary: false,
         sortOrder: 2,
+      },
+      {
+        id: 'sn-3b',
+        projectId: 'sample-proj',
+        personId: 'sample-male-member',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        kind: 'aka',
+        value: '小远',
+        label: '别名',
+        surname: null,
+        isPrimary: false,
+        sortOrder: 3,
       },
       {
         id: 'sn-4',
@@ -711,7 +713,7 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
           city: '遵义市',
           district: '桐梓县',
         },
-        description: null,
+        description: '毛台村祖宅',
         metadata: null,
         sortOrder: 0,
       },
@@ -732,7 +734,7 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
           province: '贵州省',
           city: '贵阳市',
         },
-        description: '晚年移居贵阳',
+        description: '南明区',
         metadata: null,
         sortOrder: 1,
       },
@@ -770,10 +772,13 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         structuredDate: null,
         structuredPlace: {
           schemaVersion: 1,
-          kind: 'phrase',
-          originalText: '桐梓毛台青山祖茔',
+          kind: 'structured',
+          country: '中国',
+          province: '贵州省',
+          city: '遵义市',
+          district: '桐梓县',
         },
-        description: null,
+        description: '毛台青山祖茔',
         metadata: null,
         sortOrder: 3,
       },
@@ -830,7 +835,7 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
           province: '贵州省',
           city: '遵义市',
         },
-        description: null,
+        description: '老城李家巷',
         metadata: null,
         sortOrder: 0,
       },
@@ -868,10 +873,13 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         structuredDate: null,
         structuredPlace: {
           schemaVersion: 1,
-          kind: 'phrase',
-          originalText: '桐梓毛台青山祖茔',
+          kind: 'structured',
+          country: '中国',
+          province: '贵州省',
+          city: '遵义市',
+          district: '桐梓县',
         },
-        description: null,
+        description: '毛台青山祖茔（与夫合葬）',
         metadata: null,
         sortOrder: 2,
       },
@@ -1027,11 +1035,20 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
     birthYear: 1964,
   });
 
+  const son2 = createSamplePerson({
+    id: 'sample-son-2',
+    displayName: '陈志明',
+    sex: 'male',
+    isLiving: true,
+    birthYear: 1968,
+  });
+
   const persons: PersonDto[] = [
     father,
     maleMember,
     femaleSpouse,
     son,
+    son2,
     femaleMember,
     maleSpouse,
   ];
@@ -1071,12 +1088,22 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         toRoleLabel: '长子',
       },
       {
+        id: 'sr-3b',
+        fromPersonId: maleMember.id,
+        toPersonId: son2.id,
+        kind: 'biological_parent',
+        isPrimary: true,
+        sortOrder: 1,
+        fromRoleLabel: '父',
+        toRoleLabel: '次子',
+      },
+      {
         id: 'sr-4',
         fromPersonId: maleMember.id,
         toPersonId: femaleMember.id,
         kind: 'biological_parent',
         isPrimary: true,
-        sortOrder: 1,
+        sortOrder: 2,
         fromRoleLabel: '父',
         toRoleLabel: '长女',
       },

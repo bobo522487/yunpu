@@ -456,6 +456,19 @@ describe("miniprogram lineage-session", () => {
     expect(h.session.getState().detailVisible).toBe(true);
   });
 
+  it("身份卡排行徽标：独生子「之子」、依附配偶「配」（ADR-0123）", async () => {
+    const h = createHarness();
+    await h.session.bootstrap();
+
+    // p2 是 p1 的唯一儿子 → 之子
+    h.session.openPersonDetail("p2");
+    expect(h.session.getState().detailRankBadge).toBe("之子");
+
+    // p3 是 p2 的配偶，依附配偶徽标「配」
+    h.session.openPersonDetail("p3");
+    expect(h.session.getState().detailRankBadge).toBe("配");
+  });
+
   it("handles guest session without issuing project requests", async () => {
     const onToast = vi.fn();
     const h = createHarness({ authenticated: false });

@@ -13,8 +13,9 @@ export declare function resolveSiblingLabel(sibling: Pick<CorePerson, "birthYear
  */
 export declare function resolveSiblingRankMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "relationTitle">>): Map<string, string>;
 /**
- * 派生某人在主脉父辈下的排行标签（之子/之女/长子/次子…），Web 与小程序共用（ADR-0123）。
+ * 以主脉父辈的全部子女为一组，派生某人的排行标签（之子/之女/长子/次子…），规则见 ADR-0123。
  * 依附配偶、无主父、未知/其他性别返回空串；显式 relationTitle 优先，由 resolveSiblingRankMap 处理。
+ * 小程序身份卡调用本函数；Web 自行按出生区间排序后调用 resolveSiblingRankMap，二者共用同一套命名规则。
  */
 export declare function resolvePersonRankLabel(topology: Topology, personId: string): string;
 export interface SpouseRowInfo {

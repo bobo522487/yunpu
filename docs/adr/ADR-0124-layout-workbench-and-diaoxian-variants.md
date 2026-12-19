@@ -38,3 +38,10 @@
 
 - `@yunpu/shared` 新增 `BOOK_LINEAGE_TREE_VARIANTS` 与 `BookLayoutConfigSchema.lineageTreeVariant`（可选字段，零破坏迁移）。
 - `diaoxianLayout.ts` 新增横排居中对齐（`align: 'center'`）与竖排三向树列算法（`rtl_center | rtl_right | ltr_left`），彻底消除竖排跨线交叉。
+
+## 2026-12-19 修订（Rev 2）：谱系图样式命名标准化与样式三生卒年龄对齐
+
+- `ADR-0125` 将世标纹样抽离为独立的「世数标题边框（`GenerationTitlePlaque`）」设置项后，六套吊线图样式不再绑定“回纹 / 黑标 / 黑牌 / 双线黑框”等边框描述；`LINEAGE_TREE_VARIANT_MATRIX` 统一按布局几何与信息排布标准化命名：
+  - 竖排：`样式一 · 右标居中垂丝`、`样式二 · 右标长子直下`、`样式三 · 左标侧注排行`。
+  - 横排：`样式一 · 顶对齐简注`、`样式二 · 居中树形`、`样式三 · 生卒内嵌吊线`。
+- 横排样式三节点下方信息由原先易被窄列截断的「字号 + 生卒详传」收敛为与谱系卡片同源的紧凑生卒年龄（`formatCompactDiaoxianLifespan`，复用 `@yunpu/genealogy-core` 的 `formatLifespan` 并收紧连字符旁空格，如 `1943-2015 | 73`、`1968 | 58`、`1943-歿`）；Web 端移除 `truncate` 并自适应字号（最低 `7.5px`），PDF 端移除 `.slice(0, 12)` 硬截断并按列宽等比缩放字号，确保 5–6 世完整显示。

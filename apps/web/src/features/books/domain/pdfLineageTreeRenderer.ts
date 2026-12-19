@@ -330,12 +330,24 @@ export function drawLineageTreePage(
         subY += Math.round(refFont * 1.25);
       }
       if (!isSpouseNode && variant === 'style_3' && p.briefBio) {
+        const bioText = p.briefBio;
+        const minBioFont = ptToPx(5.5, pxPerMm);
+        const maxBioW = Math.max(Math.round(refFont * 5), colW - 4);
+        let bioFont = refFont;
+        ctx.font = `400 ${bioFont}px ${font}`;
+        const measuredW = ctx.measureText(bioText).width;
+        if (measuredW > maxBioW && measuredW > 0) {
+          bioFont = Math.max(
+            minBioFont,
+            Math.floor((bioFont * maxBioW) / measuredW),
+          );
+          ctx.font = `400 ${bioFont}px ${font}`;
+        }
         ctx.fillStyle = '#6b635b';
-        ctx.font = `400 ${refFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(p.briefBio.slice(0, 12), pos.colCenterX, subY);
-        subY += Math.round(refFont * 1.25);
+        ctx.fillText(bioText, pos.colCenterX, subY);
+        subY += Math.round(bioFont * 1.28);
       }
       const spouseItems = !isSpouseNode
         ? resolveDiaoxianSpouseItems(p, showSpouse)

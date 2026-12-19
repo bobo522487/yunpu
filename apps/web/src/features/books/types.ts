@@ -129,7 +129,7 @@ export type CompiledPage = SharedCompiledPage & {
     generation: number;
     fatherId: string | null;
     rank?: string;
-    /** 简要生平（横排样式三名下内嵌使用，ADR-0124） */
+    /** 紧凑生卒年龄（横排样式三名下内嵌使用，与谱系卡片 formatLifespan 同源，ADR-0124 Rev 2） */
     briefBio?: string;
     spousesText?: string;
     /** Structured spouse annotations driven by biography spouses.prefix (ADR-0123 v2) */

@@ -1,3 +1,5 @@
+import { LINEAGE_TREE_VARIANT_MATRIX } from './bookLayoutPresets';
+import { formatCompactDiaoxianLifespan } from './bookLineagePages';
 import { describe, expect, it } from 'vitest';
 import {
   buildHorizontalDiaoxianWindows,
@@ -250,5 +252,62 @@ describe('diaoxianLayout horizontal spouse nodes & pagination (ADR-0123)', () =>
     expect(windows).toHaveLength(2);
     expect(windows[1].persons.map((p) => p.id)).toEqual(['g9', 'sp9_active', 'g10']);
     expect(windows[1].persons.map((p) => p.id)).not.toContain('sp9_leaf');
+  });
+});
+
+describe('LINEAGE_TREE_VARIANT_MATRIX & formatCompactDiaoxianLifespan (ADR-0124 Rev 2)', () => {
+  it('uses standardized layout-only labels and descriptions without stale plaque border terms', () => {
+    const allSpecs = [
+      ...LINEAGE_TREE_VARIANT_MATRIX.vertical,
+      ...LINEAGE_TREE_VARIANT_MATRIX.horizontal,
+    ];
+    expect(allSpecs).toHaveLength(6);
+    for (const spec of allSpecs) {
+      expect(spec.label).not.toMatch(/回纹|黑标|黑牌|双线黑框/);
+      expect(spec.desc).not.toMatch(/回纹|黑标|黑牌|双线黑框/);
+    }
+    expect(LINEAGE_TREE_VARIANT_MATRIX.vertical.map((s) => s.label)).toEqual([
+      '样式一 · 右标居中垂丝',
+      '样式二 · 右标长子直下',
+      '样式三 · 左标侧注排行',
+    ]);
+    expect(LINEAGE_TREE_VARIANT_MATRIX.horizontal.map((s) => s.label)).toEqual([
+      '样式一 · 顶对齐简注',
+      '样式二 · 居中树形',
+      '样式三 · 生卒内嵌吊线',
+    ]);
+  });
+
+  it('formats compact lifespan matching lineage cards for style_3 nodes', () => {
+    expect(
+      formatCompactDiaoxianLifespan(
+        { birthYear: 1943, deathYear: 2015, isLiving: false },
+        2026,
+      ),
+    ).toBe('1943-2015 | 73');
+    expect(
+      formatCompactDiaoxianLifespan(
+        { birthYear: 1968, deathYear: null, isLiving: true },
+        2026,
+      ),
+    ).toBe('1968 | 58');
+    expect(
+      formatCompactDiaoxianLifespan(
+        { birthYear: 1943, deathYear: null, isLiving: false },
+        2026,
+      ),
+    ).toBe('1943-歿');
+    expect(
+      formatCompactDiaoxianLifespan(
+        { birthYear: null, deathYear: 2015, isLiving: false },
+        2026,
+      ),
+    ).toBe('卒2015');
+    expect(
+      formatCompactDiaoxianLifespan(
+        { birthYear: null, deathYear: null, isLiving: true },
+        2026,
+      ),
+    ).toBeUndefined();
   });
 });

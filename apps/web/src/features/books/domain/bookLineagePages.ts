@@ -1,3 +1,4 @@
+import { formatLifespan } from '@yunpu/genealogy-core';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import { selectBiographyProfile } from '../../lineage/domain/biographyTemplate';
 import type { PersonDto } from '../../lineage/api';
@@ -232,7 +233,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         generation: getPersonGeneration(p.id, chartGraphIndex),
         fatherId: resolveParentId(p),
         rank: readModel.getRankLabel(p.id) || undefined,
-        briefBio: buildCompactBriefBio(p),
+        briefBio: formatCompactDiaoxianLifespan(p),
         spousesText: formatBookSpousesText(spouses),
         spouses: spouseEntries.length > 0 ? spouseEntries : undefined,
       });
@@ -445,7 +446,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             generation: getPersonGeneration(p.id, chartGraphIndex),
             fatherId: resolveParentId(p),
             rank: readModel.getRankLabel(p.id) || undefined,
-            briefBio: buildCompactBriefBio(p),
+            briefBio: formatCompactDiaoxianLifespan(p),
             spousesText: formatBookSpousesText(spouses),
             spouses: spouseItems.length > 0 ? spouseItems : undefined,
             shixiPageRef: shixiPageByPersonId.get(p.id),
@@ -488,17 +489,21 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
 }
 
 
-function buildCompactBriefBio(p: {
-  birthYear?: number | null;
-  deathYear?: number | null;
-  extras?: Record<string, unknown> | null;
-}): string | undefined {
-  const parts: string[] = [];
-  const zi = typeof p.extras?.zi === 'string' ? p.extras.zi.trim() : '';
-  const hao = typeof p.extras?.hao === 'string' ? p.extras.hao.trim() : '';
-  if (zi) parts.push(`字${zi}`);
-  else if (hao) parts.push(`号${hao}`);
-  if (typeof p.birthYear === 'number') parts.push(`生${p.birthYear}`);
-  if (typeof p.deathYear === 'number') parts.push(`卒${p.deathYear}`);
-  return parts.length > 0 ? `（${parts.join(' ')}）` : undefined;
+/**
+ * 横排吊线图样式三名下生卒年龄（ADR-0124 Rev 2）：
+ * 与谱系卡片同源调用 formatLifespan（已故按虚岁、在世按周岁），
+ * 仅收紧连字符与「卒」字旁空格以适配 5–6 世窄列完整显示。
+ */
+export function formatCompactDiaoxianLifespan(
+  p: {
+    birthYear?: number | null;
+    deathYear?: number | null;
+    isLiving?: boolean | null;
+  },
+  referenceYear?: number,
+): string | undefined {
+  const raw = formatLifespan({ birthYear: p.birthYear, deathYear: p.deathYear, isLiving: p.isLiving ?? undefined }, referenceYear);
+  if (!raw) return undefined;
+  const compact = raw.replace(/\s*-\s*/g, '-').replace(/^卒\s+/, '卒');
+  return compact || undefined;
 }

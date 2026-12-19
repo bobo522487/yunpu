@@ -1,0 +1,524 @@
+import { resolveCardName, resolvePersonTone, resolveSealChar } from "./display";
+import {
+  formatDetailDateYear,
+  getDetailDateSortKey,
+} from "./personDetailFormat";
+import {
+  type CoreParentChildRelationKind,
+  type CorePersonEvent,
+  type DetailDateFormatter,
+  isParentChildRelationKind,
+  resolveParentChildRelationLabel,
+} from "./personDetailTypes";
+import { isAttachedSpouseNode, type Topology } from "./topology";
+import type { CorePerson, CoreRelation, CoreRelationKind } from "./types";
+
+/** 家庭行紧凑生卒文案：`1950–2020` / `1985–存` / `1985–歿` / `–2010` / 空串。 */
+export function formatCompactFamilyLifespan(
+  person:
+    | Pick<CorePerson, "birthYear" | "deathYear" | "isLiving">
+    | null
+    | undefined,
+): string {
+  if (!person) return "";
+  const birth =
+    typeof person.birthYear === "number" && Number.isFinite(person.birthYear)
+      ? String(person.birthYear)
+      : "";
+  const death =
+    typeof person.deathYear === "number" && Number.isFinite(person.deathYear)
+      ? String(person.deathYear)
+      : "";
+  if (birth && death) return `${birth}–${death}`;
+  if (birth) return `${birth}–${person.isLiving === false ? "歿" : "存"}`;
+  if (death) return `–${death}`;
+  return "";
+}
+
+/** 计算兄妹 2 字称谓（`兄长` / `弟弟` / `姐姐` / `妹妹` / `同胞`）。 */
+export function resolveSiblingLabel(
+  sibling: Pick<CorePerson, "birthYear" | "sex">,
+  focus: Pick<CorePerson, "birthYear">,
+  siblingSortOrder: number | null,
+  focusSortOrder: number | null,
+): string {
+  const sibBirth =
+    typeof sibling.birthYear === "number" ? sibling.birthYear : null;
+  const focusBirth =
+    typeof focus.birthYear === "number" ? focus.birthYear : null;
+  let relationToFocus: "elder" | "younger" | null = null;
+  if (sibBirth !== null && focusBirth !== null && sibBirth !== focusBirth) {
+    relationToFocus = sibBirth < focusBirth ? "elder" : "younger";
+  } else if (
+    siblingSortOrder !== null &&
+    focusSortOrder !== null &&
+    siblingSortOrder !== focusSortOrder
+  ) {
+    relationToFocus = siblingSortOrder < focusSortOrder ? "elder" : "younger";
+  }
+  if (!relationToFocus) return "同胞";
+  if (sibling.sex === "male") {
+    return relationToFocus === "elder" ? "兄长" : "弟弟";
+  }
+  if (sibling.sex === "female") {
+    return relationToFocus === "elder" ? "姐姐" : "妹妹";
+  }
+  return "同胞";
+}
+
+const CN_RANK_DIGITS = [
+  "",
+  "一",
+  "二",
+  "三",
+  "四",
+  "五",
+  "六",
+  "七",
+  "八",
+  "九",
+];
+
+function formatGenderedSiblingRank(order: number, suffix: "子" | "女"): string {
+  if (order <= 1) return `长${suffix}`;
+  if (order === 2) return `次${suffix}`;
+  if (order <= 9) return `${CN_RANK_DIGITS[order]}${suffix}`;
+  if (order === 10) return `十${suffix}`;
+  if (order < 20) return `十${CN_RANK_DIGITS[order - 10]}${suffix}`;
+  if (order < 100) {
+    const tens = Math.floor(order / 10);
+    const ones = order % 10;
+    return `${CN_RANK_DIGITS[tens]}十${CN_RANK_DIGITS[ones]}${suffix}`;
+  }
+  return `第${order}${suffix}`;
+}
+
+/**
+ * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
+ * - 优先使用显式 `relationTitle`；
+ * - 否则按已排好序的子女列表分别按男/女计数生成「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ */
+export function resolveSiblingRankMap(
+  orderedAllChildren: ReadonlyArray<
+    Pick<CorePerson, "id" | "sex" | "relationTitle">
+  >,
+): Map<string, string> {
+  const result = new Map<string, string>();
+  let maleCount = 0;
+  let femaleCount = 0;
+  let unknownCount = 0;
+  for (const child of orderedAllChildren) {
+    let derived: string;
+    if (child.sex === "male") {
+      maleCount += 1;
+      derived = formatGenderedSiblingRank(maleCount, "子");
+    } else if (child.sex === "female") {
+      femaleCount += 1;
+      derived = formatGenderedSiblingRank(femaleCount, "女");
+    } else {
+      unknownCount += 1;
+      derived = `第${unknownCount}`;
+    }
+    const explicit =
+      typeof child.relationTitle === "string" ? child.relationTitle.trim() : "";
+    result.set(child.id, explicit || derived);
+  }
+  return result;
+}
+
+export interface SpouseRowInfo {
+  marriageDate: string;
+  relationLabel: string;
+}
+
+/**
+ * 解析配偶行的婚离年份与状态：
+ * - 末次事件为离婚：返回 `离婚`，日期为 `婚年 - 离年`（缺婚年则仅 `离年`，均缺为空）；
+ * - 其余（在婚 / 复婚 / 无婚离事件）：返回 `结婚`，日期为最近一次结婚年份（无则为空）。
+ */
+export function resolveSpouseRowInfo(
+  relationId: string | null | undefined,
+  personEvents?: readonly CorePersonEvent[] | null,
+  formatDate: DetailDateFormatter = formatDetailDateYear,
+): SpouseRowInfo {
+  if (
+    !relationId ||
+    !Array.isArray(personEvents) ||
+    personEvents.length === 0
+  ) {
+    return { marriageDate: "", relationLabel: "结婚" };
+  }
+  const relEvents = personEvents
+    .filter(
+      (ev) =>
+        ev &&
+        ev.relationId === relationId &&
+        (ev.type === "marriage" || ev.type === "divorce"),
+    )
+    .map((ev, idx) => ({
+      ev,
+      sortKey: getDetailDateSortKey(ev.structuredDate),
+      idx,
+    }))
+    .sort((a, b) => {
+      if (a.sortKey !== null && b.sortKey !== null && a.sortKey !== b.sortKey) {
+        return a.sortKey - b.sortKey;
+      }
+      if (a.sortKey !== null && b.sortKey === null) return -1;
+      if (a.sortKey === null && b.sortKey !== null) return 1;
+      return (a.ev.sortOrder ?? a.idx) - (b.ev.sortOrder ?? b.idx);
+    });
+
+  let lastMarriageDate = "";
+  let lastDivorceDate = "";
+  let lastMarriageIdx = -1;
+  let lastDivorceIdx = -1;
+  relEvents.forEach(({ ev }, idx) => {
+    if (ev.type === "marriage") {
+      lastMarriageIdx = idx;
+      const formatted = ev.structuredDate
+        ? formatDate(ev.structuredDate).trim()
+        : "";
+      if (formatted) lastMarriageDate = formatted;
+    } else if (ev.type === "divorce") {
+      lastDivorceIdx = idx;
+      const formatted = ev.structuredDate
+        ? formatDate(ev.structuredDate).trim()
+        : "";
+      if (formatted) lastDivorceDate = formatted;
+    }
+  });
+  const isDivorced =
+    lastDivorceIdx !== -1 &&
+    (lastMarriageIdx === -1 || lastDivorceIdx > lastMarriageIdx);
+  if (isDivorced) {
+    const rangeDate =
+      lastMarriageDate && lastDivorceDate
+        ? `${lastMarriageDate} - ${lastDivorceDate}`
+        : lastDivorceDate || lastMarriageDate;
+    return {
+      marriageDate: rangeDate,
+      relationLabel: "离婚",
+    };
+  }
+  return {
+    marriageDate: lastMarriageDate,
+    relationLabel: "结婚",
+  };
+}
+
+export interface CoreFamilyRow {
+  id: string;
+  displayName: string;
+  sealChar: string;
+  tone: "male" | "female" | "unknown";
+  lifespan: string;
+  relationLabel: string;
+  relationId?: string;
+  kind?: CoreParentChildRelationKind;
+}
+
+export interface CorePersonFamilyGroups {
+  parents: CoreFamilyRow[];
+  siblings: CoreFamilyRow[];
+  spouses: CoreFamilyRow[];
+  children: CoreFamilyRow[];
+}
+
+export interface BuildPersonFamilyGroupsOptions {
+  formatDate?: DetailDateFormatter;
+}
+
+function findSpouseRelationId(
+  personId: string,
+  spouseId: string,
+  edge: { relationId?: string },
+  relations?: readonly CoreRelation[] | null,
+): string {
+  if (edge.relationId) return edge.relationId;
+  if (!Array.isArray(relations)) return "";
+  const hit = relations.find(
+    (r) =>
+      r &&
+      (r.kind === "spouse" || r.kind === "partner") &&
+      ((r.fromPersonId === personId && r.toPersonId === spouseId) ||
+        (r.toPersonId === personId && r.fromPersonId === spouseId)),
+  );
+  return hit?.id || "";
+}
+
+function findParentChildRoleLabel(
+  parentId: string,
+  childId: string,
+  edge: { kind: CoreRelationKind; toRoleLabel?: string | null },
+  relations?: readonly CoreRelation[] | null,
+): string {
+  if (edge.toRoleLabel && edge.toRoleLabel.trim()) {
+    return edge.toRoleLabel.trim();
+  }
+  if (Array.isArray(relations)) {
+    const hit = relations.find(
+      (r) =>
+        r &&
+        r.fromPersonId === parentId &&
+        r.toPersonId === childId &&
+        r.kind !== "spouse" &&
+        r.kind !== "partner",
+    );
+    if (hit?.toRoleLabel && hit.toRoleLabel.trim()) {
+      return hit.toRoleLabel.trim();
+    }
+  }
+  return resolveParentChildRelationLabel(edge.kind);
+}
+
+/**
+ * 提取人物详情抽屉的四组家庭行数据（父母 / 兄妹 / 配偶 / 儿女），Web 与小程序同序同口径。
+ */
+export function buildPersonFamilyGroups(
+  personId: string,
+  topology: Topology | null | undefined,
+  clanSurname = "",
+  personEvents?: readonly CorePersonEvent[] | null,
+  relations?: readonly CoreRelation[] | null,
+  options?: BuildPersonFamilyGroupsOptions,
+): CorePersonFamilyGroups {
+  const empty: CorePersonFamilyGroups = {
+    parents: [],
+    siblings: [],
+    spouses: [],
+    children: [],
+  };
+  if (!personId || !topology || !topology.personById) return empty;
+  const focus = topology.personById.get(personId);
+  if (!focus) return empty;
+  const formatDate = options?.formatDate ?? formatDetailDateYear;
+
+  const parentEntries: Array<{
+    id: string;
+    label: string;
+    relationId?: string;
+    kind: CoreParentChildRelationKind;
+  }> = [];
+  const seenParentIds = new Set<string>();
+  const sortedParentEdges = [...(topology.parentsByChild.get(personId) || [])]
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    .sort((a, b) => {
+      const aScore =
+        (a.isPrimary ? 0 : 2) + (a.kind === "biological_parent" ? 0 : 1);
+      const bScore =
+        (b.isPrimary ? 0 : 2) + (b.kind === "biological_parent" ? 0 : 1);
+      return aScore - bScore;
+    });
+  for (const edge of sortedParentEdges) {
+    if (
+      edge.parentId &&
+      edge.parentId !== personId &&
+      !seenParentIds.has(edge.parentId)
+    ) {
+      seenParentIds.add(edge.parentId);
+      const kind: CoreParentChildRelationKind = isParentChildRelationKind(
+        edge.kind,
+      )
+        ? edge.kind
+        : "biological_parent";
+      parentEntries.push({
+        id: edge.parentId,
+        label: findParentChildRoleLabel(
+          edge.parentId,
+          personId,
+          edge,
+          relations,
+        ),
+        relationId: edge.relationId,
+        kind,
+      });
+    }
+  }
+
+  const siblingIds = new Set<string>();
+  const siblingSortMap = new Map<string, number>();
+  let focusSortOrder: number | null = null;
+  for (const entry of parentEntries) {
+    for (const ce of topology.childrenByParent.get(entry.id) || []) {
+      if (!ce.childId) continue;
+      if (ce.childId === personId) {
+        if (focusSortOrder === null && typeof ce.sortOrder === "number") {
+          focusSortOrder = ce.sortOrder;
+        }
+        continue;
+      }
+      siblingIds.add(ce.childId);
+      if (!siblingSortMap.has(ce.childId) && typeof ce.sortOrder === "number") {
+        siblingSortMap.set(ce.childId, ce.sortOrder);
+      }
+    }
+  }
+
+  const spouseEntries: Array<{
+    id: string;
+    label: string;
+    marriageDate: string;
+    relationId?: string;
+  }> = [];
+  const seenSpouseIds = new Set<string>();
+  for (const edge of topology.spousesByPerson.get(personId) || []) {
+    if (
+      edge.spouseId &&
+      edge.spouseId !== personId &&
+      !seenSpouseIds.has(edge.spouseId)
+    ) {
+      seenSpouseIds.add(edge.spouseId);
+      const spRelId = findSpouseRelationId(
+        personId,
+        edge.spouseId,
+        edge,
+        relations,
+      );
+      const spInfo = resolveSpouseRowInfo(spRelId, personEvents, formatDate);
+      spouseEntries.push({
+        id: edge.spouseId,
+        label: spInfo.relationLabel,
+        marriageDate: spInfo.marriageDate,
+        relationId: spRelId || undefined,
+      });
+    }
+  }
+
+  const childEntries: Array<{
+    id: string;
+    relationId?: string;
+    sortOrder?: number;
+  }> = [];
+  const seenChildIds = new Set<string>();
+  for (const edge of topology.childrenByParent.get(personId) || []) {
+    if (
+      edge.childId &&
+      edge.childId !== personId &&
+      !seenChildIds.has(edge.childId)
+    ) {
+      seenChildIds.add(edge.childId);
+      childEntries.push({
+        id: edge.childId,
+        relationId: edge.relationId,
+        sortOrder:
+          typeof edge.sortOrder === "number" ? edge.sortOrder : undefined,
+      });
+    }
+  }
+
+  function toRow(
+    id: string,
+    relationLabel: string,
+    extras?: {
+      lifespanOverride?: string;
+      relationId?: string;
+      kind?: CoreParentChildRelationKind;
+    },
+  ): CoreFamilyRow | null {
+    const p = topology!.personById.get(id);
+    if (!p) return null;
+    const isAttachedSpouse = isAttachedSpouseNode(topology!, id);
+    const { displayName } = resolveCardName(
+      p,
+      isAttachedSpouse,
+      clanSurname || "",
+    );
+    const row: CoreFamilyRow = {
+      id: p.id,
+      displayName,
+      sealChar: resolveSealChar(displayName),
+      tone: resolvePersonTone(p.sex),
+      lifespan:
+        extras?.lifespanOverride !== undefined
+          ? extras.lifespanOverride
+          : formatCompactFamilyLifespan(p),
+      relationLabel,
+    };
+    if (extras?.relationId) row.relationId = extras.relationId;
+    if (extras?.kind) row.kind = extras.kind;
+    return row;
+  }
+
+  const parents = parentEntries
+    .map((e) =>
+      toRow(e.id, e.label, { relationId: e.relationId, kind: e.kind }),
+    )
+    .filter((r): r is CoreFamilyRow => r !== null);
+
+  const allSiblingGroupIds = new Set<string>(siblingIds);
+  if (siblingIds.size > 0) {
+    allSiblingGroupIds.add(personId);
+  }
+  function compareChildRankOrder(
+    a: CorePerson,
+    b: CorePerson,
+    aOrder: number | undefined,
+    bOrder: number | undefined,
+  ): number {
+    if (aOrder !== undefined && bOrder !== undefined && aOrder !== bOrder) {
+      return aOrder - bOrder;
+    }
+    if (aOrder !== undefined && bOrder === undefined) return -1;
+    if (aOrder === undefined && bOrder !== undefined) return 1;
+    const aBirth = typeof a.birthYear === "number" ? a.birthYear : null;
+    const bBirth = typeof b.birthYear === "number" ? b.birthYear : null;
+    if (aBirth !== null && bBirth !== null && aBirth !== bBirth) {
+      return aBirth - bBirth;
+    }
+    return 0;
+  }
+
+  const orderedSiblingGroup = [...allSiblingGroupIds]
+    .map((id) => topology.personById.get(id))
+    .filter((p): p is CorePerson => Boolean(p))
+    .sort((a, b) =>
+      compareChildRankOrder(
+        a,
+        b,
+        a.id === personId
+          ? (focusSortOrder ?? undefined)
+          : siblingSortMap.get(a.id),
+        b.id === personId
+          ? (focusSortOrder ?? undefined)
+          : siblingSortMap.get(b.id),
+      ),
+    );
+  const siblingRankMap = resolveSiblingRankMap(orderedSiblingGroup);
+  const siblings = orderedSiblingGroup
+    .filter((p) => p.id !== personId)
+    .map((p) => toRow(p.id, siblingRankMap.get(p.id) || ""))
+    .filter((r): r is CoreFamilyRow => r !== null);
+
+  const spouses = spouseEntries
+    .map((e) =>
+      toRow(e.id, e.label, {
+        lifespanOverride: e.marriageDate,
+        relationId: e.relationId,
+      }),
+    )
+    .filter((r): r is CoreFamilyRow => r !== null);
+
+  const childEntryById = new Map(childEntries.map((e) => [e.id, e]));
+  const orderedChildrenPersons = childEntries
+    .map((e) => topology.personById.get(e.id))
+    .filter((p): p is CorePerson => Boolean(p))
+    .sort((a, b) =>
+      compareChildRankOrder(
+        a,
+        b,
+        childEntryById.get(a.id)?.sortOrder,
+        childEntryById.get(b.id)?.sortOrder,
+      ),
+    );
+  const childRankMap = resolveSiblingRankMap(orderedChildrenPersons);
+  const children = orderedChildrenPersons
+    .map((p) =>
+      toRow(p.id, childRankMap.get(p.id) || "", {
+        relationId: childEntryById.get(p.id)?.relationId,
+      }),
+    )
+    .filter((r): r is CoreFamilyRow => r !== null);
+
+  return { parents, siblings, spouses, children };
+}

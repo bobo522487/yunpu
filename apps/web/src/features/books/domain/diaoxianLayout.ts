@@ -539,18 +539,20 @@ export function computeHorizontalDiaoxianConnectors(params: {
 
     const busX =
       getSpouseBusXForColumn?.(partnerPos.colIdx ?? 0, partnerPos.dotX) ??
-      Math.max(1, partnerPos.dotX - 4);
+      partnerPos.dotX;
     const ys = [partnerPos.y, ...spAnchors.map((a) => a.y)];
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
 
-    segments.push({
-      x1: busX,
-      y1: partnerPos.y,
-      x2: partnerPos.dotX,
-      y2: partnerPos.y,
-      kind: 'spouse_bus',
-    });
+    if (busX !== partnerPos.dotX) {
+      segments.push({
+        x1: busX,
+        y1: partnerPos.y,
+        x2: partnerPos.dotX,
+        y2: partnerPos.y,
+        kind: 'spouse_bus',
+      });
+    }
     if (maxY > minY) {
       segments.push({
         x1: busX,
@@ -561,13 +563,15 @@ export function computeHorizontalDiaoxianConnectors(params: {
       });
     }
     for (const sp of spAnchors) {
-      segments.push({
-        x1: busX,
-        y1: sp.y,
-        x2: sp.dotX,
-        y2: sp.y,
-        kind: 'spouse_bus',
-      });
+      if (busX !== sp.dotX) {
+        segments.push({
+          x1: busX,
+          y1: sp.y,
+          x2: sp.dotX,
+          y2: sp.y,
+          kind: 'spouse_bus',
+        });
+      }
     }
   }
 
@@ -614,7 +618,8 @@ export function computeHorizontalDiaoxianConnectors(params: {
     for (const [colIdx, anchors] of byCol.entries()) {
       const busX =
         getSpouseBusXForColumn?.(colIdx, anchors[0]?.dotX) ??
-        Math.max(1, (anchors[0]?.dotX ?? 5) - 4);
+        anchors[0]?.dotX ??
+        0;
       const maxY = Math.max(...anchors.map((a) => a.y));
       segments.push({
         x1: busX,
@@ -624,13 +629,15 @@ export function computeHorizontalDiaoxianConnectors(params: {
         kind: 'top_spouse_continuation',
       });
       for (const a of anchors) {
-        segments.push({
-          x1: busX,
-          y1: a.y,
-          x2: a.dotX,
-          y2: a.y,
-          kind: 'top_spouse_continuation',
-        });
+        if (busX !== a.dotX) {
+          segments.push({
+            x1: busX,
+            y1: a.y,
+            x2: a.dotX,
+            y2: a.y,
+            kind: 'top_spouse_continuation',
+          });
+        }
       }
     }
   }

@@ -377,7 +377,9 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     );
     expect(horizontalHtml).toContain('王氏');
     expect(horizontalHtml).toContain('data-diaoxian-spouse="true"');
+    expect(horizontalHtml).toContain('italic font-normal');
     expect(horizontalHtml).toContain('data-testid="diaoxian-spouse-bus"');
+    expect(horizontalHtml).not.toContain('stroke-dasharray');
     expect(horizontalHtml).not.toContain('配王氏');
 
     const verticalTreePage = {

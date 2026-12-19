@@ -1,0 +1,148 @@
+import { useRef, useState } from 'react';
+import { useEditor } from '@tiptap/react';
+import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { WordEditorStage } from './WordEditorStage';
+import {
+  createArticleExtensions,
+  PAGINATED_SHEET_SPEC,
+} from '../extensions/createArticleExtensions';
+import { useWordPaginationSync } from './useWordPaginationSync';
+import '../styles/puwen-prose.css';
+import '@/styles/index.css';
+
+function EditorStageHarness({ content }: { content: Record<string, unknown> }) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const composingRef = useRef(false);
+  const [pageCount, setPageCount] = useState(1);
+  const [, setCurrentPage] = useState(1);
+
+  const editor = useEditor({
+    extensions: createArticleExtensions({ withPagination: true }),
+    content,
+    editorProps: {
+      attributes: {
+        class: 'article-word-prose min-h-[820px]',
+      },
+    },
+  });
+
+  useWordPaginationSync({
+    editor,
+    articleId: 'pagination-test',
+    writingMode: 'horizontal',
+    isEditorComposingRef: composingRef,
+    setPaginatedPageCount: setPageCount,
+    setCurrentPage,
+  });
+
+  return (
+    <div style={{ width: 960, height: 1400, display: 'flex', flexDirection: 'column' }}>
+      <WordEditorStage
+        editor={editor}
+        scrollContainerRef={scrollRef}
+        stageRef={stageRef}
+        zoom={1}
+        writingMode="horizontal"
+        paginatedPageCount={pageCount}
+        isPreview={false}
+        readOnly={false}
+        bookName="清河张氏族谱"
+        hallName="百忍堂"
+        articleTitle="序言"
+        contextMenu={null}
+        onDismissContextMenu={() => {}}
+        onOpenContextMenu={() => {}}
+        onCanvasScroll={() => {}}
+      />
+    </div>
+  );
+}
+
+async function waitForPagination() {
+  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}
+
+describe('WordEditorStage horizontal pagination trailing chrome', () => {
+  it('hides the trailing pagination gap and white header strip on the last page of a multi-page article', async () => {
+    const paragraphs = Array.from({ length: 12 }, (_, i) => ({
+      type: 'paragraph',
+      content: [
+        {
+          type: 'text',
+          text: `第 ${i + 1} 段：清河张氏，源自黄帝第五子挥公，观弧制矢，赐姓张氏。世居河北清河，枝叶繁茂，播迁四海。`,
+        },
+      ],
+    }));
+
+    const { container, unmount } = await render(
+      <EditorStageHarness content={{ type: 'doc', content: paragraphs }} />,
+    );
+    await waitForPagination();
+
+    const stage = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+    const stageRect = stage.getBoundingClientRect();
+    const prose = container.querySelector('.article-word-prose') as HTMLElement;
+    const breaks = Array.from(container.querySelectorAll('.rm-page-break')) as HTMLElement[];
+    const banxin = Array.from(container.querySelectorAll('[data-banxin-page]')) as HTMLElement[];
+
+    expect(breaks.length).toBeGreaterThanOrEqual(2);
+    expect(banxin.length).toBe(breaks.length);
+
+    // Non-last breaks keep gap + header visible to maintain exact 1048px stride.
+    for (const br of breaks.slice(0, -1)) {
+      const gap = br.querySelector('.rm-pagination-gap') as HTMLElement;
+      const header = br.querySelector('.rm-page-header') as HTMLElement;
+      expect(getComputedStyle(gap).display).toBe('block');
+      expect(getComputedStyle(header).display).toBe('flex');
+      expect(Math.round(gap.getBoundingClientRect().height)).toBe(PAGINATED_SHEET_SPEC.pageGap);
+      expect(Math.round(header.getBoundingClientRect().height)).toBe(
+        PAGINATED_SHEET_SPEC.marginTop + PAGINATED_SHEET_SPEC.contentMarginTop,
+      );
+    }
+
+    // Last break must hide its trailing gap and header so no bare white strip appears under the final sheet.
+    const lastBreak = breaks[breaks.length - 1];
+    const lastGap = lastBreak.querySelector('.rm-pagination-gap') as HTMLElement;
+    const lastHeader = lastBreak.querySelector('.rm-page-header') as HTMLElement;
+    expect(getComputedStyle(lastGap).display).toBe('none');
+    expect(getComputedStyle(lastHeader).display).toBe('none');
+
+    const lastBanxinBottom = Math.round(
+      banxin[banxin.length - 1].getBoundingClientRect().bottom - stageRect.top,
+    );
+    const proseHeight = Math.round(prose.getBoundingClientRect().height);
+    expect(proseHeight).toBeLessThanOrEqual(lastBanxinBottom + 2);
+
+    unmount();
+  });
+
+  it('does not render a trailing gap or white header strip below a single-page article', async () => {
+    const { container, unmount } = await render(
+      <EditorStageHarness
+        content={{
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: '短文测试' }] }],
+        }}
+      />,
+    );
+    await waitForPagination();
+
+    const prose = container.querySelector('.article-word-prose') as HTMLElement;
+    const lastBreak = container.querySelector('.rm-page-break:last-child') as HTMLElement;
+    expect(lastBreak).not.toBeNull();
+    expect(getComputedStyle(lastBreak.querySelector('.rm-pagination-gap') as HTMLElement).display).toBe(
+      'none',
+    );
+    expect(getComputedStyle(lastBreak.querySelector('.rm-page-header') as HTMLElement).display).toBe(
+      'none',
+    );
+    expect(Math.round(prose.getBoundingClientRect().height)).toBeLessThanOrEqual(
+      PAGINATED_SHEET_SPEC.pageHeight + 2,
+    );
+
+    unmount();
+  });
+});

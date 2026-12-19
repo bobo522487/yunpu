@@ -270,6 +270,13 @@
     inset 0 -6px 10px -8px rgba(0, 0, 0, 0.08);
 }
 
+/* Preserve tiptap-pagination-plus's last-page suppression so no trailing gap
+   or bare white header strip renders beneath the final sheet. */
+.puwen-paginated-stage .rm-page-break:last-child .rm-pagination-gap,
+.puwen-paginated-stage .rm-page-break:last-child .rm-page-header {
+  display: none !important;
+}
+
 /* Vertical ancient writing mode (ADR-0067 rev3):
    First-principles CSS Multi-column along the vertical-rl inline axis.
    In vertical-rl, inline = vertical (top->bottom) and block = horizontal (right->left).

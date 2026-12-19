@@ -1,4 +1,4 @@
-import { EDUCATION_LEVEL_OPTIONS } from "@yunpu/shared";
+import { EDUCATION_LEVEL_OPTIONS } from "../../packages/shared/src/enums";
 import { describe, expect, it, vi } from "vitest";
 
 const editorMod = require("../../apps/miniprogram/lib/person-editor-controller.js");

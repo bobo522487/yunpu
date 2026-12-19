@@ -168,7 +168,7 @@ export interface OpenApiComponents {
     bookId: OpenApiComponents["Uuid"];
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
-    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    paperSize: "thread_185x290" | "d16_210x285" | "a4_210x297" | "k16_185x260";
     pageCount: number;
     memberCount: number;
     wordCount: number;
@@ -184,7 +184,7 @@ export interface OpenApiComponents {
     bookId: OpenApiComponents["Uuid"];
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
-    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    paperSize: "thread_185x290" | "d16_210x285" | "a4_210x297" | "k16_185x260";
     pageCount: number;
     memberCount: number;
     wordCount: number;
@@ -201,7 +201,7 @@ export interface OpenApiComponents {
   BookLayoutConfigSchema: {
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
-    paperSize: "thread_185x290" | "a4_210x297" | "k16_185x260";
+    paperSize: "thread_185x290" | "d16_210x285" | "a4_210x297" | "k16_185x260";
     borderStyle: "double" | "single" | "ornate" | "none";
     fontFamily: "song" | "kai" | "fangsong" | "hei";
     density: "loose" | "standard" | "compact";
@@ -236,6 +236,13 @@ export interface OpenApiComponents {
     birthDateFormat?: "born_in" | "date_born" | "born_date";
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
+    pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+  };
+  BookPageMarginsSchema: {
+    topMm: number;
+    bottomMm: number;
+    spineMm: number;
+    foreEdgeMm: number;
   };
   BookPageTemplatesSchema: {
     cover?: OpenApiComponents["BookFrontMatterStyleSchema"];

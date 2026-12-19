@@ -19,6 +19,13 @@ import {
   shouldSuppressArticlePageTitle,
   splitArticleHtmlToPages,
 } from './bookTypesettingEngine';
+import {
+  DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
+  DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
+  DEFAULT_THREAD_PAGE_MARGINS_MM,
+  resolvePageEdgeMarginsMm,
+  resolvePageMarginsMm,
+} from './bookTypesettingSpec';
 
 const BASE_LAYOUT: BookLayoutConfig = {
   paperSize: 'k16_185x260',
@@ -34,11 +41,78 @@ const BASE_LAYOUT: BookLayoutConfig = {
 };
 
 describe('bookTypesettingEngine', () => {
-  it('resolves exact physical paper dimensions including thread_185x290', () => {
+  it('resolves exact physical paper dimensions including thread_185x290 and d16_210x285 (ADR-0127)', () => {
     expect(resolvePaperDimensionsMm('k16_185x260')).toEqual({ widthMm: 185, heightMm: 260 });
+    expect(resolvePaperDimensionsMm('d16_210x285')).toEqual({ widthMm: 210, heightMm: 285 });
     expect(resolvePaperDimensionsMm('a4_210x297')).toEqual({ widthMm: 210, heightMm: 297 });
     expect(resolvePaperDimensionsMm('thread_185x290')).toEqual({ widthMm: 185, heightMm: 290 });
     expect(resolvePaperDimensionsMm('unknown_size')).toEqual({ widthMm: 185, heightMm: 260 });
+  });
+
+  it('resolves binding-aware physical page margins and spread mirroring (ADR-0127)', () => {
+    const threadLayout: BookLayoutConfig = {
+      ...BASE_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'thread_185x290',
+      headerStyle: 'style_1',
+    };
+    expect(resolvePageMarginsMm(threadLayout)).toEqual(DEFAULT_THREAD_PAGE_MARGINS_MM);
+    expect(resolvePageEdgeMarginsMm(threadLayout, 'left')).toEqual({
+      topMm: 30,
+      bottomMm: 38,
+      leftMm: 0,
+      rightMm: 30,
+    });
+    expect(resolvePageEdgeMarginsMm(threadLayout, 'right')).toEqual({
+      topMm: 30,
+      bottomMm: 38,
+      leftMm: 30,
+      rightMm: 0,
+    });
+
+    const hardcoverLayout: BookLayoutConfig = {
+      ...BASE_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_1',
+    };
+    expect(resolvePageMarginsMm(hardcoverLayout)).toEqual(DEFAULT_HARDCOVER_PAGE_MARGINS_MM);
+
+    const borderlessLayout: BookLayoutConfig = {
+      ...hardcoverLayout,
+      headerStyle: 'style_3',
+    };
+    expect(resolvePageMarginsMm(borderlessLayout)).toEqual(DEFAULT_BORDERLESS_PAGE_MARGINS_MM);
+
+    // 筒子页-居中将 0mm 贴边放在中缝内侧，确保双页半版心无缝拼合
+    const tongziCenterLayout: BookLayoutConfig = {
+      ...threadLayout,
+      headerStyle: 'tongzi_center',
+    };
+    expect(resolvePageEdgeMarginsMm(tongziCenterLayout, 'left')).toEqual({
+      topMm: 30,
+      bottomMm: 38,
+      leftMm: 30,
+      rightMm: 0,
+    });
+    expect(resolvePageEdgeMarginsMm(tongziCenterLayout, 'right')).toEqual({
+      topMm: 30,
+      bottomMm: 38,
+      leftMm: 0,
+      rightMm: 30,
+    });
+
+    // 自定义 pageMarginsMm 覆盖生效
+    const customLayout: BookLayoutConfig = {
+      ...threadLayout,
+      pageMarginsMm: { topMm: 20, bottomMm: 24, spineMm: 28, foreEdgeMm: 4 },
+    };
+    expect(resolvePageMarginsMm(customLayout)).toEqual({
+      topMm: 20,
+      bottomMm: 24,
+      spineMm: 28,
+      foreEdgeMm: 4,
+    });
   });
 
   it('exposes dual-track density tokens and shared font stacks/escaping', () => {

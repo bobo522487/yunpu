@@ -9,8 +9,9 @@ export {
 } from '@/lib/banxinTypography';
 
 export const PAPER_SIZE_LABELS: Record<BookPaperSize, string> = {
-  thread_185x290: '标准线装 (18.5cm x 29.0cm)',
-  a4_210x297: '大十六开 A4 (21.0cm x 29.7cm)',
+  thread_185x290: '标准线装 (185×290mm)',
+  d16_210x285: '大度16开 (210×285mm)',
+  a4_210x297: '标准 A4 (210×297mm)',
   k16_185x260: '正度16开 (185×260mm)',
 };
 

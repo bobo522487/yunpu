@@ -328,6 +328,14 @@ export const BookBiographyTemplateSchema = z.object({
 });
 export type BookBiographyTemplate = z.infer<typeof BookBiographyTemplateSchema>;
 
+export const BookPageMarginsSchema = z.object({
+  topMm: z.coerce.number().int().min(0).max(80),
+  bottomMm: z.coerce.number().int().min(0).max(80),
+  spineMm: z.coerce.number().int().min(0).max(80),
+  foreEdgeMm: z.coerce.number().int().min(0).max(80),
+});
+export type BookPageMarginsMm = z.infer<typeof BookPageMarginsSchema>;
+
 export const BookLayoutConfigSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES),
   lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
@@ -374,6 +382,8 @@ export const BookLayoutConfigSchema = z.object({
   birthDateFormat: z.enum(BOOK_BIRTH_DATE_FORMATS).optional(),
   deathDateFormat: z.enum(BOOK_DEATH_DATE_FORMATS).optional(),
   biographyTemplate: BookBiographyTemplateSchema.optional(),
+  /** 可选物理页边距覆盖（单位 mm，ADR-0127）；缺省按装订方式自动取默认物理页边距 */
+  pageMarginsMm: BookPageMarginsSchema.optional(),
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 

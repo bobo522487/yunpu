@@ -51,11 +51,11 @@ describe('bookTemplates', () => {
   it('模板说明中的开本关键词与 layoutPatch.paperSize 一致（ADR-0100）', () => {
     const byId = new Map(BUILTIN_BOOK_TEMPLATES.map((t) => [t.id, t]));
 
-    // A4 模板不得宣称十六开，十六开模板不得宣称 A4。
-    const a4 = byId.get('builtin-prose-kai-clean')!;
-    expect(a4.layoutPatch.paperSize).toBe('a4_210x297');
-    expect(a4.description).toContain('A4');
-    expect(a4.description).not.toContain('十六开');
+    // 大度16开模板与正度十六开模板说明需与 paperSize 一致。
+    const d16 = byId.get('builtin-prose-kai-clean')!;
+    expect(d16.layoutPatch.paperSize).toBe('d16_210x285');
+    expect(d16.description).toContain('大度16开');
+    expect(d16.description).not.toContain('A4');
 
     const k16 = byId.get('builtin-prose-fangsong')!;
     expect(k16.layoutPatch.paperSize).toBe('k16_185x260');

@@ -3,7 +3,7 @@ import { BookMarked, BookOpen, RotateCcw, X } from 'lucide-react';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { ModalShell } from '@/components/ui/modal';
-import { sanitizeVolumeNo } from '../bookFormat';
+import { PAPER_SIZE_SHORT_LABELS, sanitizeVolumeNo } from '../bookFormat';
 import { resolveCoverSubtitle } from '../domain/bookCover';
 import { normalizeStartPageNo } from '../domain/bookLayoutPresets';
 import {
@@ -29,11 +29,10 @@ import {
 } from './frontMatterFields';
 import {
   CoverTemplateSelector,
+  resolveFrontMatterPreviewGeometry,
   ScaledPageCard,
   SPREAD_GAP_PX,
   TitleTemplateSelector,
-  VIRTUAL_PAGE_H,
-  VIRTUAL_PAGE_W,
 } from './FrontMatterTemplateSelectors';
 
 export interface BookMetaModalProps {
@@ -150,16 +149,10 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
 
   const fontFamilyCss = getBookFontStack(baseLayout.fontFamily);
 
-  const spreadScale = useMemo(() => {
-    const padX = 36;
-    const padY = 56;
-    const availW = Math.max(240, stageSize.width - padX);
-    const availH = Math.max(240, stageSize.height - padY);
-    const twoPageW = VIRTUAL_PAGE_W * 2 + SPREAD_GAP_PX;
-    const byWidth = availW / twoPageW;
-    const byHeight = availH / VIRTUAL_PAGE_H;
-    return Math.max(0.3, Math.min(0.72, byWidth, byHeight));
-  }, [stageSize]);
+  const previewGeometry = useMemo(
+    () => resolveFrontMatterPreviewGeometry(draft.paperSize, stageSize),
+    [draft.paperSize, stageSize],
+  );
 
   const patchPublishingMeta = useCallback(
     (patch: Partial<BookPublishingMeta>) => {
@@ -445,12 +438,24 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           </div>
         </aside>
 
-        {/* 中栏：双页并排实时舞台 */}
+        {/* 中栏：双页并排实时舞台（按统一物理比例尺实时呈现真实开本大小） */}
         <section
           ref={stageRef}
           aria-label="双页实时预览舞台"
-          className="flex-1 min-w-0 min-h-[380px] bg-[var(--surface-canvas)] flex flex-col items-center justify-center p-5 overflow-auto relative"
+          className="flex-1 min-w-0 min-h-[380px] bg-[var(--surface-canvas)] flex flex-col items-center justify-center gap-3 p-5 overflow-auto relative"
         >
+          <div
+            data-testid="front-matter-paper-size-badge"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-background/90 px-3 py-0.5 text-[11px] font-medium text-muted-foreground shadow-2xs tabular-nums"
+          >
+            <span className="text-foreground">
+              {PAPER_SIZE_SHORT_LABELS[draft.paperSize]}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {previewGeometry.widthMm} × {previewGeometry.heightMm} mm
+            </span>
+          </div>
           <div
             className="flex items-center justify-center"
             style={{ gap: SPREAD_GAP_PX }}
@@ -473,7 +478,9 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                 resolvedHall={resolvedHall}
                 highlightedField={focusedField}
                 qrImageDataUrl={effectiveQrImageDataUrl}
-                scale={spreadScale}
+                scale={previewGeometry.scale}
+                pageWidth={previewGeometry.virtualWidth}
+                pageHeight={previewGeometry.virtualHeight}
                 fontFamilyCss={fontFamilyCss}
               />
             ))}

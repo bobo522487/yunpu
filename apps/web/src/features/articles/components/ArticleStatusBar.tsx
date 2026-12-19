@@ -1,6 +1,8 @@
 import { isImeComposingEvent } from '../../../lib/ime';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
   Maximize,
@@ -16,6 +18,27 @@ import {
   type ZoomFitMode,
 } from '../domain/articleZoom';
 
+export interface ArticleLayoutBadgeInfo {
+  bookName: string;
+  paperSizeLabel: string;
+  paperWidthMm: number;
+  paperHeightMm: number;
+  bindingLabel: string;
+  marginsMm: {
+    topMm: number;
+    bottomMm: number;
+    spineMm: number;
+    foreEdgeMm: number;
+  };
+  activeBookId?: string;
+  switchableBooks?: ReadonlyArray<{
+    id: string;
+    bookName: string;
+    paperSizeLabel: string;
+  }>;
+  onSelectBook?: (bookId: string) => void;
+}
+
 export interface ArticleStatusBarProps {
   currentPage: number;
   pageCount: number;
@@ -23,6 +46,7 @@ export interface ArticleStatusBarProps {
   zoomPercent: number;
   fitMode: ZoomFitMode;
   isFullscreen: boolean;
+  layoutBadge?: ArticleLayoutBadgeInfo;
   errorMessage?: string | null;
   onChangeZoomPercent: (nextPercent: number) => void;
   onSelectFitMode: (mode: Exclude<ZoomFitMode, 'custom'>) => void;
@@ -67,32 +91,44 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
   zoomPercent,
   fitMode,
   isFullscreen,
+  layoutBadge,
   errorMessage,
   onChangeZoomPercent,
   onSelectFitMode,
   onToggleFullscreen,
 }) => {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [bookMenuOpen, setBookMenuOpen] = useState(false);
   const [percentDraft, setPercentDraft] = useState(String(zoomPercent));
   const popoverWrapperRef = useRef<HTMLDivElement>(null);
+  const bookMenuWrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setPercentDraft(String(zoomPercent));
   }, [zoomPercent]);
 
   useEffect(() => {
-    if (!popoverOpen) return;
+    if (!popoverOpen && !bookMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (
+        popoverOpen &&
         popoverWrapperRef.current &&
         !popoverWrapperRef.current.contains(e.target as Node)
       ) {
         setPopoverOpen(false);
       }
+      if (
+        bookMenuOpen &&
+        bookMenuWrapperRef.current &&
+        !bookMenuWrapperRef.current.contains(e.target as Node)
+      ) {
+        setBookMenuOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPopoverOpen(false);
+        setBookMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -101,7 +137,7 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [popoverOpen]);
+  }, [popoverOpen, bookMenuOpen]);
 
   const commitDraft = () => {
     const parsed = Number.parseInt(percentDraft.replace(/[^\d]/g, ''), 10);
@@ -123,14 +159,100 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
       data-no-print="true"
       className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
     >
-      {/* Left: Page Counter & Word Count */}
-      <div className="flex items-center gap-4 min-w-0 tabular-nums">
+      {/* Left: Page Counter, Word Count & Active Book Paper Size */}
+      <div className="flex items-center gap-3.5 min-w-0 tabular-nums">
         <span className="whitespace-nowrap">
           页面: {currentPage}/{Math.max(1, pageCount)}
         </span>
         <span className="whitespace-nowrap">
           字数: {wordCount.toLocaleString()}
         </span>
+        {layoutBadge && (() => {
+          const canSwitch =
+            Boolean(layoutBadge.onSelectBook) &&
+            (layoutBadge.switchableBooks?.length ?? 0) >= 2;
+          const badgeTitle = `当前跟随《${layoutBadge.bookName}》· ${layoutBadge.bindingLabel} · ${layoutBadge.paperSizeLabel} (${layoutBadge.paperWidthMm}×${layoutBadge.paperHeightMm}mm)，页边距 天${layoutBadge.marginsMm.topMm}/地${layoutBadge.marginsMm.bottomMm}/订口${layoutBadge.marginsMm.spineMm}/切口${layoutBadge.marginsMm.foreEdgeMm}mm${canSwitch ? '（点击切换参考谱书）' : ''}`;
+          const badgeText = `《${layoutBadge.bookName}》· ${layoutBadge.paperSizeLabel} ${layoutBadge.paperWidthMm}×${layoutBadge.paperHeightMm}mm`;
+
+          if (!canSwitch) {
+            return (
+              <span
+                data-testid="article-layout-badge"
+                title={badgeTitle}
+                className="hidden sm:inline-flex items-center gap-1 min-w-0 max-w-[320px] truncate text-muted-foreground/90"
+              >
+                <BookOpen size={12} className="shrink-0 opacity-75" />
+                <span className="truncate">{badgeText}</span>
+              </span>
+            );
+          }
+
+          return (
+            <div ref={bookMenuWrapperRef} className="relative hidden sm:block min-w-0">
+              <button
+                type="button"
+                data-testid="article-layout-badge"
+                title={badgeTitle}
+                aria-expanded={bookMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setBookMenuOpen((open) => !open)}
+                className={`h-6 px-1.5 rounded inline-flex items-center gap-1 min-w-0 max-w-[340px] transition-colors cursor-pointer ${
+                  bookMenuOpen
+                    ? 'bg-muted text-foreground'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                <BookOpen size={12} className="shrink-0 opacity-80" />
+                <span className="truncate">{badgeText}</span>
+                <ChevronUp
+                  size={11}
+                  className={`shrink-0 transition-transform duration-150 ${
+                    bookMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {bookMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="切换参考谱书版式"
+                  className="absolute bottom-full left-0 mb-2 w-[260px] rounded-xl border border-border bg-card text-foreground shadow-lg p-2 z-50"
+                >
+                  <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    切换参考谱书版式（本谱文被多本谱书收录）
+                  </div>
+                  <div className="space-y-0.5 mt-0.5">
+                    {layoutBadge.switchableBooks!.map((b) => {
+                      const active = b.id === layoutBadge.activeBookId;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            layoutBadge.onSelectBook?.(b.id);
+                            setBookMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-primary/10 text-primary font-medium'
+                              : 'text-foreground hover:bg-muted'
+                          }`}
+                        >
+                          <span className="truncate">《{b.bookName}》</span>
+                          <span className="inline-flex items-center gap-1 shrink-0 text-[11px] text-muted-foreground">
+                            <span>{b.paperSizeLabel}</span>
+                            {active && <Check size={12} className="text-primary" />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         {errorMessage && (
           <span className="text-destructive truncate">{errorMessage}</span>
         )}

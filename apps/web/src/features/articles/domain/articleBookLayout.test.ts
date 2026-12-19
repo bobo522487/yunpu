@@ -10,6 +10,7 @@ import {
   resolveActiveBookForArticle,
   resolveArticleHeaderMeta,
   resolveArticleSheetSpec,
+  resolveReferencingBooksForArticle,
 } from './articleBookLayout';
 
 function makeBook(overrides: Partial<BookRecord> & { id: string }): BookRecord {
@@ -109,7 +110,7 @@ describe('resolveArticleSheetSpec', () => {
     const spec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'thread',
-      paperSize: 'a4_210x297',
+      paperSize: 'd16_210x285',
       headerStyle: 'none',
       borderStyle: 'none',
     });
@@ -131,7 +132,7 @@ describe('resolveArticleSheetSpec', () => {
     const bordered = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'thread',
-      paperSize: 'a4_210x297',
+      paperSize: 'd16_210x285',
       headerStyle: 'none',
       borderStyle: 'single',
     });
@@ -146,7 +147,7 @@ describe('resolveArticleSheetSpec', () => {
     const spec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'hardcover',
-      paperSize: 'a4_210x297',
+      paperSize: 'd16_210x285',
       headerStyle: 'style_3',
       borderStyle: 'none',
     });
@@ -167,7 +168,7 @@ describe('resolveArticleSheetSpec', () => {
   it('respects explicit custom pageMarginsMm overrides', () => {
     const spec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
-      paperSize: 'a4_210x297',
+      paperSize: 'd16_210x285',
       pageMarginsMm: {
         topMm: 20,
         bottomMm: 20,
@@ -268,5 +269,18 @@ describe('resolveArticleHeaderMeta', () => {
       volumeNo: '卷一',
       hallName: '颍川堂',
     });
+  });
+});
+
+describe('resolveReferencingBooksForArticle', () => {
+  it('returns only books whose catalog references the target article', () => {
+    const b1 = makeBook({ id: 'b1', bookName: '线装本' });
+    const b2 = makeBook({ id: 'b2', bookName: '精装本', sections: makeBookWithArticle('b2', 'art-1').sections });
+    const b3 = makeBook({ id: 'b3', bookName: '珍藏本', sections: makeBookWithArticle('b3', 'art-1').sections });
+
+    expect(
+      resolveReferencingBooksForArticle([b1, b2, b3], 'art-1').map((b) => b.id),
+    ).toEqual(['b2', 'b3']);
+    expect(resolveReferencingBooksForArticle([b1, b2, b3], 'art-none')).toEqual([]);
   });
 });

@@ -13,7 +13,7 @@ import type { BookLayoutConfig } from '../types';
 
 const MODERN_LAYOUT: BookLayoutConfig = {
   lineageStyle: 'modern_double',
-  paperSize: 'a4_210x297',
+  paperSize: 'd16_210x285',
   bindingStyle: 'hardcover',
   openDirection: 'left',
   headerStyle: 'style_1',

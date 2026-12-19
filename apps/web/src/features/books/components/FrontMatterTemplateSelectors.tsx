@@ -10,8 +10,10 @@ import {
   resolveFieldTypography,
   snapToChineseFontSize,
 } from '../domain/bookCover';
+import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import type {
   BookFrontMatterStyle,
+  BookPaperSize,
   BookRecord,
   CompiledPage,
   FrontMatterFieldTypography,
@@ -27,6 +29,56 @@ import {
 export const VIRTUAL_PAGE_W = 518;
 export const VIRTUAL_PAGE_H = 728;
 export const SPREAD_GAP_PX = 20;
+
+/**
+ * Shared physical reference envelope across the 3 canonical genealogy book sizes:
+ * max width = 210mm (大度16开), max height = 290mm (标准线装).
+ * Anchoring the preview scale to this fixed envelope keeps px-per-mm constant when
+ * switching paper sizes so users see both real aspect ratio and real relative size.
+ */
+const MAX_PAPER_WIDTH_MM = 210;
+const MAX_PAPER_HEIGHT_MM = 290;
+export const VIRTUAL_PX_PER_MM = VIRTUAL_PAGE_H / MAX_PAPER_HEIGHT_MM;
+const MAX_VIRTUAL_PAGE_W = Math.round(MAX_PAPER_WIDTH_MM * VIRTUAL_PX_PER_MM);
+const MAX_VIRTUAL_PAGE_H = Math.round(MAX_PAPER_HEIGHT_MM * VIRTUAL_PX_PER_MM);
+
+export interface FrontMatterPreviewGeometry {
+  widthMm: number;
+  heightMm: number;
+  virtualWidth: number;
+  virtualHeight: number;
+  scale: number;
+  scaledWidth: number;
+  scaledHeight: number;
+}
+
+export function resolveFrontMatterPreviewGeometry(
+  paperSize: BookPaperSize | string | undefined,
+  stageSize: { width: number; height: number },
+): FrontMatterPreviewGeometry {
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(paperSize);
+  const virtualWidth = Math.round(widthMm * VIRTUAL_PX_PER_MM);
+  const virtualHeight = Math.round(heightMm * VIRTUAL_PX_PER_MM);
+
+  const padX = 36;
+  const padY = 80;
+  const availW = Math.max(240, stageSize.width - padX);
+  const availH = Math.max(240, stageSize.height - padY);
+  const maxTwoPageW = MAX_VIRTUAL_PAGE_W * 2 + SPREAD_GAP_PX;
+  const byWidth = availW / maxTwoPageW;
+  const byHeight = availH / MAX_VIRTUAL_PAGE_H;
+  const scale = Math.max(0.3, Math.min(0.72, byWidth, byHeight));
+
+  return {
+    widthMm,
+    heightMm,
+    virtualWidth,
+    virtualHeight,
+    scale,
+    scaledWidth: Math.round(virtualWidth * scale),
+    scaledHeight: Math.round(virtualHeight * scale),
+  };
+}
 
 export interface TypographyFieldRowProps {
   label: string;
@@ -176,6 +228,8 @@ export interface ScaledPageCardProps {
   highlightedField: string | null;
   qrImageDataUrl?: string;
   scale: number;
+  pageWidth?: number;
+  pageHeight?: number;
   fontFamilyCss: string;
 }
 
@@ -187,22 +241,25 @@ export const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
   highlightedField,
   qrImageDataUrl,
   scale,
+  pageWidth = VIRTUAL_PAGE_W,
+  pageHeight = VIRTUAL_PAGE_H,
   fontFamilyCss,
 }) => {
-  const scaledW = Math.round(VIRTUAL_PAGE_W * scale);
-  const scaledH = Math.round(VIRTUAL_PAGE_H * scale);
+  const scaledW = Math.round(pageWidth * scale);
+  const scaledH = Math.round(pageHeight * scale);
 
   return (
     <div className="flex flex-col items-center gap-2 shrink-0">
       <div
-        className="relative overflow-hidden rounded-[4px] border border-border/90 shadow-[0_6px_22px_rgba(15,23,42,0.12)] bg-[#fffdf8]"
+        data-preview-page-size={`${scaledW}x${scaledH}`}
+        className="relative overflow-hidden rounded-[4px] border border-border/90 shadow-[0_6px_22px_rgba(15,23,42,0.12)] bg-[#fffdf8] transition-[width,height] duration-200 ease-out"
         style={{ width: scaledW, height: scaledH }}
       >
         <div
           className="origin-top-left flex flex-col"
           style={{
-            width: VIRTUAL_PAGE_W,
-            height: VIRTUAL_PAGE_H,
+            width: pageWidth,
+            height: pageHeight,
             transform: `scale(${scale})`,
             fontFamily: fontFamilyCss,
           }}

@@ -321,7 +321,7 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
   it('uses preloaded real image aspect ratios and preserves vertical split styles (ADR-0134)', () => {
     const layout: BookLayoutConfig = {
       ...BASE_LAYOUT,
-      paperSize: 'a4_210x297',
+      paperSize: 'd16_210x285',
       headerStyle: 'style_3',
     };
     const pxPerMm = 5.5;
@@ -418,7 +418,6 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     const pxPerMm = 5.5;
     const toPt = (px: number) => ((px / pxPerMm) * 72) / 25.4;
     const paperSizes: Array<BookLayoutConfig['paperSize']> = [
-      'a4_210x297',
       'd16_210x285',
       'thread_185x290',
       'k16_185x260',

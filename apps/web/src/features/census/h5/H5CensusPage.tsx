@@ -1,14 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ClipboardList,
-  Edit3,
-  KeyRound,
   Plus,
-  RotateCcw,
-  ShieldCheck,
-  Smartphone,
   UserPlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -26,7 +20,6 @@ import { Label } from '@/components/ui/label';
 import { errorMessage } from '@/lib/api';
 import {
   ANCHOR_RELATION_OPTIONS,
-  SUBMISSION_STATUS_META,
   buildHouseholdPayloadFromDraft,
   createEmptyHouseholdDraft,
   createEmptyMemberDraft,
@@ -34,6 +27,11 @@ import {
   type HouseholdDraft,
 } from './h5CensusForm';
 import { H5CensusMemberCard } from './H5CensusMemberCard';
+import {
+  H5CensusPasscodeGate,
+  H5CensusReceiptCard,
+} from './H5CensusStatusCards';
+import { H5CensusSubmissionsPanel } from './H5CensusSubmissionsPanel';
 import {
   ensureH5CensusToken,
   inspectH5CensusTask,
@@ -50,13 +48,6 @@ const UNAVAILABLE_LABELS: Record<string, string> = {
   paused: '该采丁任务已暂停收集，请联系家族修谱人',
   closed: '该采丁任务已关闭，不再接受新的信息登记',
   expired: '该采丁任务已过截止日期，请联系修谱人延期或获取最新海报',
-};
-
-const STATUS_BADGE_STYLES: Record<'amber' | 'emerald' | 'rose' | 'slate', string> = {
-  amber: 'bg-amber-100 text-amber-900 border-amber-200',
-  emerald: 'bg-emerald-100 text-emerald-900 border-emerald-200',
-  rose: 'bg-rose-100 text-rose-900 border-rose-200',
-  slate: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
 interface H5CensusPageProps {
@@ -416,72 +407,25 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
                     </AlertDescription>
                   </Alert>
                 ) : needsPasscodeGate ? (
-                  <form
+                  <H5CensusPasscodeGate
+                    passcodeInput={passcodeInput}
+                    verifying={verifyingPasscode}
+                    onPasscodeChange={setPasscodeInput}
                     onSubmit={(e) => void handleVerifyPasscode(e)}
-                    className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-5 shadow-xs space-y-4'
-                  >
-                    <div className='flex items-center gap-2 text-[#7c3f1c]'>
-                      <KeyRound className='h-5 w-5' />
-                      <h2 className='text-base font-semibold'>本任务已启用口令保护</h2>
-                    </div>
-                    <p className='text-xs text-[#6b4e3d]'>
-                      请输入家族修谱人提供的填报口令后继续登记。
-                    </p>
-                    <Input
-                      value={passcodeInput}
-                      onChange={(e) => setPasscodeInput(e.target.value)}
-                      placeholder='请输入填报口令'
-                      className='h-11 text-base bg-[#fcfaf7]'
-                    />
-                    <Button
-                      type='submit'
-                      disabled={verifyingPasscode}
-                      className='h-11 w-full rounded-xl bg-[#7c3f1c] text-[#faf6ee] hover:bg-[#663315]'
-                    >
-                      {verifyingPasscode ? '核验中...' : '验证口令并进入填报'}
-                    </Button>
-                  </form>
+                  />
                 ) : receipt ? (
-                  <section className='rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-xs space-y-4'>
-                    <div className='mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700'>
-                      <CheckCircle2 className='h-7 w-7' />
-                    </div>
-                    <div className='space-y-1'>
-                      <h2 className='text-lg font-bold text-[#2b2118]'>登记提交成功</h2>
-                      <p className='text-sm text-[#6b4e3d]'>
-                        已登记 <strong>{receipt.memberCount}</strong> 位家庭成员，等待家族编委审核入谱。
-                      </p>
-                      {receipt.submitterPhoneMasked && (
-                        <p className='text-xs text-[#7c6652]'>
-                          已绑定联系手机号 {receipt.submitterPhoneMasked}，换手机也可凭短信找回进度。
-                        </p>
-                      )}
-                    </div>
-                    <div className='flex flex-col gap-2 pt-2 sm:flex-row'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        className='h-11 flex-1 rounded-xl border-[#8b5e3c]/25'
-                        onClick={() => {
-                          setReceipt(null);
-                          setActiveTab('submissions');
-                          if (mpToken) void fetchMySubmissions(mpToken);
-                        }}
-                      >
-                        查看我的申报进度
-                      </Button>
-                      <Button
-                        type='button'
-                        className='h-11 flex-1 rounded-xl bg-[#7c3f1c] text-[#faf6ee] hover:bg-[#663315]'
-                        onClick={() => {
-                          setReceipt(null);
-                          setDraft(createEmptyHouseholdDraft());
-                        }}
-                      >
-                        继续登记另一户
-                      </Button>
-                    </div>
-                  </section>
+                  <H5CensusReceiptCard
+                    receipt={receipt}
+                    onViewSubmissions={() => {
+                      setReceipt(null);
+                      setActiveTab('submissions');
+                      if (mpToken) void fetchMySubmissions(mpToken);
+                    }}
+                    onRegisterAnother={() => {
+                      setReceipt(null);
+                      setDraft(createEmptyHouseholdDraft());
+                    }}
+                  />
                 ) : (
                   <form
                     onSubmit={(e) => void handleSubmitHousehold(e)}
@@ -678,156 +622,23 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
             )}
 
             {activeTab === 'submissions' && (
-              <section className='space-y-3'>
-                {/* 跨设备手机号短信找回入口 */}
-                <div className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-4 shadow-xs space-y-3'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <div className='flex items-center gap-2 text-xs text-[#6b4e3d]'>
-                      <Smartphone className='h-4 w-4 text-[#7c3f1c]' />
-                      <span>换手机或清缓存看不到记录？可用预留手机号找回</span>
-                    </div>
-                    <Button
-                      type='button'
-                      size='sm'
-                      variant='outline'
-                      className='h-8 shrink-0 border-[#8b5e3c]/25 text-xs'
-                      onClick={() => setShowRecover((prev) => !prev)}
-                    >
-                      {showRecover ? '收起' : '短信找回'}
-                    </Button>
-                  </div>
-
-                  {showRecover && (
-                    <form
-                      onSubmit={(e) => void handleVerifyRecover(e)}
-                      className='space-y-2.5 border-t border-[#8b5e3c]/10 pt-3'
-                    >
-                      <div className='flex gap-2'>
-                        <Input
-                          type='tel'
-                          maxLength={11}
-                          value={recoverPhone}
-                          onChange={(e) => setRecoverPhone(e.target.value)}
-                          placeholder='填报时预留的 11 位手机号'
-                          className='h-10 bg-[#fcfaf7]'
-                        />
-                        <Button
-                          type='button'
-                          variant='outline'
-                          disabled={sendingSms || smsCooldown > 0}
-                          onClick={() => void handleSendRecoverSms()}
-                          className='h-10 shrink-0 border-[#8b5e3c]/25 text-xs'
-                        >
-                          {smsCooldown > 0 ? `${smsCooldown}s` : '获取验证码'}
-                        </Button>
-                      </div>
-                      <div className='flex gap-2'>
-                        <Input
-                          type='text'
-                          inputMode='numeric'
-                          maxLength={6}
-                          value={recoverCode}
-                          onChange={(e) => setRecoverCode(e.target.value)}
-                          placeholder='6 位短信验证码'
-                          className='h-10 bg-[#fcfaf7]'
-                        />
-                        <Button
-                          type='submit'
-                          disabled={verifyingRecover}
-                          className='h-10 shrink-0 bg-[#7c3f1c] text-xs text-[#faf6ee] hover:bg-[#663315]'
-                        >
-                          {verifyingRecover ? '核验中...' : '确认找回'}
-                        </Button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-
-                {loadingSubmissions ? (
-                  <div className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-8 text-center text-sm text-[#7c6652]'>
-                    正在加载我的申报记录...
-                  </div>
-                ) : submissions.length === 0 ? (
-                  <div className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-8 text-center text-sm text-[#7c6652] space-y-2'>
-                    <p>当前设备暂无采丁申报记录</p>
-                    <p className='text-xs'>
-                      点击上方「填报信息」即可登记，或使用「短信找回」同步其他手机提交的记录。
-                    </p>
-                  </div>
-                ) : (
-                  submissions.map((sub) => {
-                    const meta = SUBMISSION_STATUS_META[sub.status];
-                    return (
-                      <div
-                        key={sub.id}
-                        className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-4 shadow-xs space-y-2.5'
-                      >
-                        <div className='flex items-start justify-between gap-2'>
-                          <div>
-                            <div className='text-base font-semibold text-[#2b2118]'>
-                              {sub.household.mainPerson.displayName}
-                              <span className='ml-1.5 text-xs font-normal text-[#7c6652]'>
-                                等 {sub.memberCount} 人
-                              </span>
-                            </div>
-                            <div className='text-xs text-[#7c6652]'>
-                              {sub.familyName} · {sub.lineageName}
-                            </div>
-                          </div>
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE_STYLES[meta.tone]}`}
-                          >
-                            {meta.label}
-                          </span>
-                        </div>
-
-                        {sub.status === 'rejected' && sub.rejectReason && (
-                          <div className='rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800'>
-                            驳回说明：{sub.rejectReason}
-                          </div>
-                        )}
-
-                        {sub.status === 'approved' && (
-                          <div className='flex items-center gap-1.5 text-xs text-emerald-700'>
-                            <ShieldCheck className='h-3.5 w-3.5' />
-                            已由家族编委审核入谱并锁定
-                          </div>
-                        )}
-
-                        <div className='flex items-center justify-between pt-1 text-xs text-[#8c7865]'>
-                          <span>提交于 {sub.createdAt.slice(0, 10)}</span>
-                          <div className='flex items-center gap-2'>
-                            {sub.canEdit && (
-                              <Button
-                                type='button'
-                                size='sm'
-                                variant='outline'
-                                className='h-8 border-[#8b5e3c]/25 text-xs'
-                                onClick={() => handleStartEdit(sub)}
-                              >
-                                <Edit3 className='mr-1 h-3.5 w-3.5' />
-                                {sub.status === 'rejected' ? '修改重提' : '修改'}
-                              </Button>
-                            )}
-                            {sub.canWithdraw && (
-                              <Button
-                                type='button'
-                                size='sm'
-                                variant='ghost'
-                                className='h-8 text-xs text-rose-700 hover:bg-rose-50'
-                                onClick={() => void handleWithdraw(sub.id)}
-                              >
-                                <RotateCcw className='mr-1 h-3.5 w-3.5' />
-                                撤回
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </section>
+              <H5CensusSubmissionsPanel
+                submissions={submissions}
+                loading={loadingSubmissions}
+                showRecover={showRecover}
+                recoverPhone={recoverPhone}
+                recoverCode={recoverCode}
+                sendingSms={sendingSms}
+                smsCooldown={smsCooldown}
+                verifyingRecover={verifyingRecover}
+                onToggleRecover={() => setShowRecover((prev) => !prev)}
+                onRecoverPhoneChange={setRecoverPhone}
+                onRecoverCodeChange={setRecoverCode}
+                onSendRecoverSms={() => void handleSendRecoverSms()}
+                onVerifyRecover={(e) => void handleVerifyRecover(e)}
+                onStartEdit={handleStartEdit}
+                onWithdraw={(id) => void handleWithdraw(id)}
+              />
             )}
           </>
         )}

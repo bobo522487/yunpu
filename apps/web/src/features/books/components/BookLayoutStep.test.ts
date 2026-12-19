@@ -330,7 +330,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(bioHtml).toContain('P6');
   });
 
-  it('renders spouse nodes with marriage bus in horizontal diaoxian, keeps captions in vertical diaoxian, and renders dynamic spouse fallback in lineage tables (ADR-0118 / ADR-0123)', () => {
+  it('renders inline below-name spouse captions without extra lines in horizontal and vertical diaoxian, and renders dynamic spouse fallback in lineage tables (ADR-0118 / ADR-0123 v2)', () => {
     const horizontalTreePage = {
       pageNo: 4,
       type: 'lineage_tree' as const,
@@ -346,23 +346,18 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           sex: 'male' as const,
           generation: 1,
           fatherId: null,
-          spousesText: '王氏',
-        },
-        {
-          id: 'sp1',
-          name: '王氏',
-          sex: 'female' as const,
-          generation: 1,
-          fatherId: null,
-          isSpouse: true,
-          spouseOfId: 'p1',
+          spousesText: '李氏、王氏',
+          spouses: [
+            { prefix: '配', name: '李氏' },
+            { prefix: '继配', name: '王氏' },
+          ],
         },
         {
           id: 'c1',
           name: '法清',
           sex: 'male' as const,
           generation: 2,
-          fatherId: 'sp1',
+          fatherId: 'p1',
         },
       ],
     };
@@ -375,12 +370,13 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         page: horizontalTreePage,
       }),
     );
-    expect(horizontalHtml).toContain('王氏');
-    expect(horizontalHtml).toContain('data-diaoxian-spouse="true"');
-    expect(horizontalHtml).toContain('italic font-normal');
-    expect(horizontalHtml).toContain('data-testid="diaoxian-spouse-bus"');
-    expect(horizontalHtml).not.toContain('stroke-dasharray');
-    expect(horizontalHtml).not.toContain('配王氏');
+    expect(horizontalHtml).toContain('data-testid="diaoxian-spouse-caption"');
+    expect(horizontalHtml).toContain('font-normal text-[#6b635b]">配</span>');
+    expect(horizontalHtml).toContain('font-bold text-[#3a332d]">李氏</span>');
+    expect(horizontalHtml).toContain('font-normal text-[#6b635b]">继配</span>');
+    expect(horizontalHtml).toContain('font-bold text-[#3a332d]">王氏</span>');
+    expect(horizontalHtml).not.toContain('data-testid="diaoxian-spouse-bus"');
+    expect(horizontalHtml).not.toContain('data-diaoxian-spouse="true"');
 
     const verticalTreePage = {
       ...horizontalTreePage,
@@ -407,7 +403,8 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         page: verticalTreePage,
       }),
     );
-    expect(verticalHiddenHtml).not.toContain('配王氏');
+    expect(verticalHiddenHtml).not.toContain('data-testid="diaoxian-spouse-caption"');
+    expect(verticalHiddenHtml).not.toContain('王氏');
 
     const verticalShownHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -422,7 +419,9 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         page: verticalTreePage,
       }),
     );
-    expect(verticalShownHtml).toContain('配王氏');
+    expect(verticalShownHtml).toContain('data-testid="diaoxian-spouse-caption"');
+    expect(verticalShownHtml).toContain('>配<');
+    expect(verticalShownHtml).toContain('>王氏<');
 
     const classicalTableHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {

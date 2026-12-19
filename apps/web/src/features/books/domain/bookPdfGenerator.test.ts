@@ -108,14 +108,14 @@ describe('pdfBinaryWriter & bookPdfGenerator helpers (ADR-0110)', () => {
       { kind: 'p', text: '世代耕读传家。' },
     ]);
     expect(PDF_TYPOGRAPHY_PT.article).toMatchObject({
-      pageTitle: 18,
-      h1: 16,
-      h2: 14,
-      h3: 13,
-      bodyCompact: 10.5,
-      bodyStandard: 12,
-      bodyLoose: 13.5,
-      author: 11,
+      pageTitle: 22,
+      h1: 21.75,
+      h2: 15.75,
+      h3: 15,
+      bodyCompact: 12,
+      bodyStandard: 14.25,
+      bodyLoose: 16,
+      author: 12,
     });
     expect(PDF_TYPOGRAPHY_PT.toc).toEqual({ title: 18, volume: 12.5, item: 11 });
     expect(PDF_TYPOGRAPHY_PT.index).toEqual({ title: 18, cell: 10.5, cellMin: 9 });

@@ -112,6 +112,17 @@ function splitVerticalArticleBlocks(
       continue;
     }
 
+    if (block.kind === 'spacer') {
+      const widthNeeded = m.bodyFont + bodyColGap;
+      if (widthNeeded > availW && currentBlocks.length > 0) {
+        flushPage();
+        continue;
+      }
+      currentBlocks.push(block);
+      rightEdge -= widthNeeded;
+      continue;
+    }
+
     if (block.kind === 'hr') {
       const widthNeeded = Math.round(m.bodyFont * 1.2);
       if (widthNeeded > availW && currentBlocks.length > 0) {
@@ -126,8 +137,8 @@ function splitVerticalArticleBlocks(
 
     if (block.kind === 'image') {
       const widthNeeded = Math.min(
-        box.w * 0.65,
-        Math.max(m.bodyFont * 6, box.w * ((block.widthPct ?? 60) / 100) * 0.6),
+        box.w * 0.85,
+        Math.max(m.bodyFont * 5, box.w * ((block.widthPct ?? 70) / 100)),
       );
       if (widthNeeded > availW && currentBlocks.length > 0) {
         flushPage();
@@ -308,6 +319,17 @@ function splitHorizontalArticleBlocks(
       continue;
     }
 
+    if (block.kind === 'spacer') {
+      const spacerH = m.bodyLineH;
+      if (y + spacerH > maxY && currentBlocks.length > 0) {
+        flushPage();
+        continue;
+      }
+      currentBlocks.push(block);
+      y += spacerH;
+      continue;
+    }
+
     if (block.kind === 'hr') {
       const hrH = Math.round(m.bodyLineH * 0.9);
       if (y + hrH > maxY && currentBlocks.length > 0) {
@@ -324,8 +346,8 @@ function splitHorizontalArticleBlocks(
       const pct = Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, block.widthPct ?? 80)) / 100;
       const drawW = Math.round(box.w * pct);
       const estImgH = Math.min(
-        Math.round(box.h * 0.52),
-        Math.round(drawW * 0.68),
+        Math.round(box.h * 0.78),
+        Math.round(drawW * 0.75),
       );
       const capH = block.caption ? Math.round(m.bodyFont * 1.6) : 0;
       const totalH = estImgH + capH + m.bodyParaGap * 2;

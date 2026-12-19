@@ -6,6 +6,7 @@ import { escapeBookHtmlText } from './bookTypesettingSpec';
 
 export interface ArticleTableCell {
   text: string;
+  runs?: ArticleTextRun[];
   isHeader?: boolean;
   colSpan?: number;
   rowSpan?: number;
@@ -21,9 +22,12 @@ export interface ArticleTextRun {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
   color?: string;
+  backgroundColor?: string;
   fontSizePx?: number;
   fontFamily?: string;
+  isAnnotation?: boolean;
 }
 
 export type ArticleBlock =
@@ -52,6 +56,9 @@ export type ArticleBlock =
     }
   | {
       kind: 'hr';
+    }
+  | {
+      kind: 'spacer';
     }
   | {
       kind: 'pageBreak';
@@ -147,9 +154,12 @@ function sameRunStyle(a: RunStyle, b: RunStyle): boolean {
     Boolean(a.bold) === Boolean(b.bold) &&
     Boolean(a.italic) === Boolean(b.italic) &&
     Boolean(a.underline) === Boolean(b.underline) &&
+    Boolean(a.strike) === Boolean(b.strike) &&
     (a.color ?? '') === (b.color ?? '') &&
+    (a.backgroundColor ?? '') === (b.backgroundColor ?? '') &&
     (a.fontSizePx ?? 0) === (b.fontSizePx ?? 0) &&
-    (a.fontFamily ?? '') === (b.fontFamily ?? '')
+    (a.fontFamily ?? '') === (b.fontFamily ?? '') &&
+    Boolean(a.isAnnotation) === Boolean(b.isAnnotation)
   );
 }
 
@@ -159,9 +169,12 @@ function hasAnyRunStyle(runs: ArticleTextRun[]): boolean {
       r.bold ||
       r.italic ||
       r.underline ||
+      r.strike ||
       r.color ||
+      r.backgroundColor ||
       r.fontSizePx ||
-      r.fontFamily,
+      r.fontFamily ||
+      r.isAnnotation,
   );
 }
 
@@ -183,9 +196,12 @@ function parseInlineRunsByLine(innerHtml: string): ArticleTextRun[][] {
       if (style.bold) run.bold = true;
       if (style.italic) run.italic = true;
       if (style.underline) run.underline = true;
+      if (style.strike) run.strike = true;
       if (style.color) run.color = style.color;
+      if (style.backgroundColor) run.backgroundColor = style.backgroundColor;
       if (style.fontSizePx) run.fontSizePx = style.fontSizePx;
       if (style.fontFamily) run.fontFamily = style.fontFamily;
+      if (style.isAnnotation) run.isAnnotation = true;
       curLine.push(run);
     }
   };
@@ -226,6 +242,11 @@ function parseInlineRunsByLine(innerHtml: string): ArticleTextRun[][] {
     if (tag === 'strong' || tag === 'b') nextStyle.bold = true;
     if (tag === 'em' || tag === 'i') nextStyle.italic = true;
     if (tag === 'u') nextStyle.underline = true;
+    if (tag === 's' || tag === 'del' || tag === 'strike') nextStyle.strike = true;
+    if (tag === 'mark') {
+      nextStyle.backgroundColor =
+        parseColorValue(readStyleProp(attrs, 'background-color')) ?? '#fef08a';
+    }
 
     const fw = readStyleProp(attrs, 'font-weight').toLowerCase();
     if (fw === 'bold' || Number(fw) >= 600) nextStyle.bold = true;
@@ -233,13 +254,19 @@ function parseInlineRunsByLine(innerHtml: string): ArticleTextRun[][] {
     if (fs === 'italic') nextStyle.italic = true;
     const td = readStyleProp(attrs, 'text-decoration').toLowerCase();
     if (td.includes('underline')) nextStyle.underline = true;
+    if (td.includes('line-through')) nextStyle.strike = true;
 
     const color = parseColorValue(readStyleProp(attrs, 'color'));
     if (color) nextStyle.color = color;
+    const bgColor = parseColorValue(readStyleProp(attrs, 'background-color'));
+    if (bgColor) nextStyle.backgroundColor = bgColor;
     const fontSizePx = parseFontSizePxValue(readStyleProp(attrs, 'font-size'));
     if (fontSizePx) nextStyle.fontSizePx = fontSizePx;
     const fontFamily = parseFontFamilyValue(readStyleProp(attrs, 'font-family'));
     if (fontFamily) nextStyle.fontFamily = fontFamily;
+    if (readHtmlAttr(attrs, 'data-annotation-mode')) {
+      nextStyle.isAnnotation = true;
+    }
 
     tagStack.push(tag);
     stack.push(nextStyle);
@@ -304,15 +331,26 @@ export function sliceArticleTextRuns(
   return out;
 }
 
+function normalizeAlignToken(
+  raw: string,
+): 'left' | 'center' | 'right' | undefined {
+  const v = raw.trim().toLowerCase();
+  if (v === 'left' || v === 'flex-start' || v === 'start') return 'left';
+  if (v === 'right' || v === 'flex-end' || v === 'end') return 'right';
+  if (v === 'center') return 'center';
+  return undefined;
+}
+
 function parseAlignFromAttrs(
   attrs: string,
 ): 'left' | 'center' | 'right' | undefined {
   const m =
-    attrs.match(/text-align\s*:\s*(center|right|left)/i) ??
-    attrs.match(/\bdata-align=["'](center|right|left)["']/i) ??
-    attrs.match(/\balignment=["'](center|right|left)["']/i) ??
-    attrs.match(/\balign=["'](center|right|left)["']/i);
-  return m ? (m[1].toLowerCase() as 'left' | 'center' | 'right') : undefined;
+    attrs.match(/text-align\s*:\s*(center|right|left|start|end)/i) ??
+    attrs.match(/justify-content\s*:\s*(flex-start|flex-end|center|start|end|left|right)/i) ??
+    attrs.match(/\bdata-align=["'](center|right|left|flex-start|flex-end|start|end)["']/i) ??
+    attrs.match(/\balignment=["'](center|right|left|flex-start|flex-end|start|end)["']/i) ??
+    attrs.match(/\balign=["'](center|right|left|flex-start|flex-end|start|end)["']/i);
+  return m ? normalizeAlignToken(m[1]) : undefined;
 }
 
 export const MIN_IMAGE_WIDTH_PCT = 10;
@@ -412,11 +450,16 @@ function parseTableHtml(
       const isHeader = cellMatch[1].toLowerCase() === 'th';
       const cellAttrs = cellMatch[2] ?? '';
       const rawInner = cellMatch[3] ?? '';
-      const cellText = stripInlineTags(
-        rawInner.replace(/<\/p>\s*<p[^>]*>/gi, '\n'),
-      )
-        .split('\n')
-        .map((l) => l.replace(/\s+/g, ' ').trim())
+      const parsedCellLines = parseInlineRunsByLine(
+        rawInner.replace(/<\/p>\s*<p[^>]*>/gi, '<br />'),
+      ).filter((line) => line.some((r) => r.text.trim().length > 0));
+      const cellRuns: ArticleTextRun[] = [];
+      parsedCellLines.forEach((line, lineIdx) => {
+        if (lineIdx > 0) cellRuns.push({ text: '\n' });
+        cellRuns.push(...line);
+      });
+      const cellText = parsedCellLines
+        .map((line) => line.map((r) => r.text).join('').trim())
         .filter(Boolean)
         .join('\n');
       const colSpanVal = Number(readHtmlAttr(cellAttrs, 'colspan') || '1');
@@ -426,6 +469,7 @@ function parseTableHtml(
         parseAlignFromAttrs(rawInner.match(/<p(\s[^>]*)?>/i)?.[1] ?? '');
       cells.push({
         text: cellText,
+        ...(hasAnyRunStyle(cellRuns) ? { runs: cellRuns } : {}),
         ...(isHeader ? { isHeader: true } : {}),
         ...(Number.isFinite(colSpanVal) && colSpanVal > 1
           ? { colSpan: Math.round(colSpanVal) }
@@ -476,22 +520,30 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
     fragment: string,
     options?: { outerAttrs?: string; noIndentFirstLine?: boolean; align?: 'left' | 'center' | 'right' },
   ) => {
-    const imgRe = /<img(\s[^>]*?)\/?>/gi;
-    let cursor = 0;
-    let imgMatch: RegExpExecArray | null;
-    while ((imgMatch = imgRe.exec(fragment)) !== null) {
-      const before = stripInlineTags(fragment.slice(cursor, imgMatch.index));
-      for (const line of before.split('\n')) {
-        const text = line.replace(/\s+/g, ' ').trim();
+    const pushStyledSegment = (segmentHtml: string, applyNoIndent: boolean) => {
+      const parsedLines = parseInlineRunsByLine(segmentHtml);
+      parsedLines.forEach((lineRuns, idx) => {
+        const text = lineRuns.map((r) => r.text).join('').trim();
         if (text) {
           blocks.push({
             kind: 'p',
             text,
-            ...(options?.noIndentFirstLine ? { noIndent: true } : {}),
+            ...(hasAnyRunStyle(lineRuns) ? { runs: lineRuns } : {}),
+            ...(applyNoIndent && idx === 0 ? { noIndent: true } : {}),
             ...(options?.align ? { align: options.align } : {}),
           });
         }
-      }
+      });
+    };
+
+    const imgRe = /<img(\s[^>]*?)\/?>/gi;
+    let cursor = 0;
+    let imgMatch: RegExpExecArray | null;
+    while ((imgMatch = imgRe.exec(fragment)) !== null) {
+      pushStyledSegment(
+        fragment.slice(cursor, imgMatch.index),
+        Boolean(options?.noIndentFirstLine),
+      );
       const imgBlock = parseImageBlockFromImgTag(
         imgMatch[1] ?? '',
         options?.outerAttrs ?? '',
@@ -499,17 +551,7 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       if (imgBlock) blocks.push(imgBlock);
       cursor = imgRe.lastIndex;
     }
-    const tail = stripInlineTags(fragment.slice(cursor));
-    for (const line of tail.split('\n')) {
-      const text = line.replace(/\s+/g, ' ').trim();
-      if (text) {
-        blocks.push({
-          kind: 'p',
-          text,
-          ...(options?.align ? { align: options.align } : {}),
-        });
-      }
-    }
+    pushStyledSegment(fragment.slice(cursor), false);
   };
 
   const scan = (input: string) => {
@@ -592,18 +634,25 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
         let idx = 0;
         while ((liMatch = liRe.exec(innerHtml)) !== null) {
           idx += 1;
-          const liText = stripInlineTags(
-            liMatch[1].replace(/<\/p>\s*<p[^>]*>/gi, '\n'),
-          )
-            .split('\n')
-            .map((l) => l.replace(/\s+/g, ' ').trim())
-            .filter(Boolean)
-            .join(' ');
+          const parsedLiLines = parseInlineRunsByLine(
+            liMatch[1].replace(/<\/p>\s*<p[^>]*>/gi, ' '),
+          );
+          const flatRuns: ArticleTextRun[] = [];
+          parsedLiLines.forEach((line, lIdx) => {
+            const lineText = line.map((r) => r.text).join('').trim();
+            if (!lineText) return;
+            if (flatRuns.length > 0 && lIdx > 0) flatRuns.push({ text: ' ' });
+            flatRuns.push(...line);
+          });
+          const liText = flatRuns.map((r) => r.text).join('').trim();
           if (liText) {
             const prefix = tag === 'ol' ? `${idx}. ` : '• ';
             blocks.push({
               kind: 'p',
               text: `${prefix}${liText}`,
+              ...(hasAnyRunStyle(flatRuns)
+                ? { runs: [{ text: prefix }, ...flatRuns] }
+                : {}),
               noIndent: true,
             });
           }
@@ -679,9 +728,11 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       }
 
       const parsedLines = parseInlineRunsByLine(innerHtml);
+      let pushedTextLine = false;
       parsedLines.forEach((lineRuns, lineIdx) => {
         const text = lineRuns.map((r) => r.text).join('').trim();
         if (text) {
+          pushedTextLine = true;
           blocks.push({
             kind: 'p',
             text,
@@ -692,6 +743,9 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
           });
         }
       });
+      if (!pushedTextLine && tag === 'p') {
+        blocks.push({ kind: 'spacer' });
+      }
     }
 
     if (cursor < input.length) {
@@ -706,14 +760,21 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
 function serializeRunsHtml(runs: ArticleTextRun[]): string {
   return runs
     .map((run) => {
-      let html = escapeBookHtmlText(run.text);
+      let html = escapeBookHtmlText(run.text).replace(/\n/g, '<br />');
       const spanStyles: string[] = [];
       if (run.fontSizePx) spanStyles.push(`font-size: ${run.fontSizePx}px`);
       if (run.fontFamily) spanStyles.push(`font-family: ${run.fontFamily}`);
       if (run.color) spanStyles.push(`color: ${run.color}`);
+      if (run.backgroundColor) {
+        spanStyles.push(`background-color: ${run.backgroundColor}`);
+      }
       if (spanStyles.length > 0) {
         html = `<span style="${spanStyles.join('; ').replace(/"/g, '&quot;')}">${html}</span>`;
       }
+      if (run.isAnnotation) {
+        html = `<span data-annotation-mode="footnote" class="puwen-footnote">${html}</span>`;
+      }
+      if (run.strike) html = `<s>${html}</s>`;
       if (run.underline) html = `<u>${html}</u>`;
       if (run.italic) html = `<em>${html}</em>`;
       if (run.bold) html = `<strong>${html}</strong>`;
@@ -730,6 +791,9 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
       }
       if (b.kind === 'hr') {
         return '<hr />';
+      }
+      if (b.kind === 'spacer') {
+        return '<p data-spacer="1"><br /></p>';
       }
       if (b.kind === 'image') {
         const safeSrc = escapeBookHtmlText(b.src);
@@ -759,10 +823,10 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
                   cell.align && cell.align !== 'left'
                     ? ` style="text-align: ${cell.align}"`
                     : '';
-                const content = escapeBookHtmlText(cell.text).replace(
-                  /\n/g,
-                  '<br />',
-                );
+                const content =
+                  cell.runs && cell.runs.length > 0
+                    ? serializeRunsHtml(cell.runs)
+                    : escapeBookHtmlText(cell.text).replace(/\n/g, '<br />');
                 return `<${tag}${cs}${rs}${align}>${content}</${tag}>`;
               })
               .join('');

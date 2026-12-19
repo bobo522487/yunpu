@@ -12,12 +12,17 @@ import {
   computeFitZoomPercent,
   type ZoomFitMode,
 } from '../domain/articleZoom';
+import {
+  PAGINATED_SHEET_SPEC,
+  type PaginatedSheetDimensions,
+} from '../extensions/createArticleExtensions';
 
 interface UseWordArticleViewportOptions {
   editorRootRef: RefObject<HTMLDivElement | null>;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   paginatedPageCount: number;
   setCurrentPage: Dispatch<SetStateAction<number>>;
+  sheetSpec?: PaginatedSheetDimensions;
 }
 
 export function useWordArticleViewport({
@@ -25,6 +30,7 @@ export function useWordArticleViewport({
   scrollContainerRef,
   paginatedPageCount,
   setCurrentPage,
+  sheetSpec = PAGINATED_SHEET_SPEC,
 }: UseWordArticleViewportOptions) {
   const [zoomPercent, setZoomPercent] = useState<number>(125);
   const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
@@ -35,16 +41,20 @@ export function useWordArticleViewport({
     (mode: Exclude<ZoomFitMode, 'custom'>) => {
       const el = scrollContainerRef.current;
       if (!el) return;
-      const next = computeFitZoomPercent(mode, {
-        width: el.clientWidth,
-        height: el.clientHeight,
-      });
+      const next = computeFitZoomPercent(
+        mode,
+        {
+          width: el.clientWidth,
+          height: el.clientHeight,
+        },
+        sheetSpec,
+      );
       setZoomPercent(next);
     },
-    [scrollContainerRef],
+    [scrollContainerRef, sheetSpec],
   );
 
-  // Keep fitMode synced when viewport resizes
+  // Keep fitMode synced when viewport resizes or sheet dimensions change
   useEffect(() => {
     if (fitMode === 'custom') return;
     const el = scrollContainerRef.current;
@@ -127,9 +137,20 @@ export function useWordArticleViewport({
     const el = scrollContainerRef.current;
     if (!el) return;
     setCurrentPage(
-      computeCurrentPageFromScroll(el.scrollTop, zoomPercent, paginatedPageCount),
+      computeCurrentPageFromScroll(
+        el.scrollTop,
+        zoomPercent,
+        paginatedPageCount,
+        sheetSpec,
+      ),
     );
-  }, [scrollContainerRef, setCurrentPage, zoomPercent, paginatedPageCount]);
+  }, [
+    scrollContainerRef,
+    setCurrentPage,
+    zoomPercent,
+    paginatedPageCount,
+    sheetSpec,
+  ]);
 
   return {
     zoomPercent,

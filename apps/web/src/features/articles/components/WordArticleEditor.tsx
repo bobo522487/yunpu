@@ -42,6 +42,11 @@ import {
   stripInlineTypographyStyles,
 } from '../domain/articleFormatting';
 import { printPaginatedStageVector } from '../domain/articlePdfExport';
+import type { BookLayoutConfig } from '../../books/types';
+import {
+  getArticleSheetSpecKey,
+  resolveArticleSheetSpec,
+} from '../domain/articleBookLayout';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
@@ -50,7 +55,10 @@ import {
 interface WordArticleEditorProps {
   article: ArticleDocument;
   familyName?: string;
+  bookName?: string;
+  volumeNo?: string;
   hallName?: string;
+  bookLayout?: BookLayoutConfig | null;
   readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
@@ -90,7 +98,10 @@ function flattenMentionCandidates(
 export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   article,
   familyName,
+  bookName,
+  volumeNo,
   hallName,
+  bookLayout,
   readOnly = false,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -151,30 +162,45 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     graphIndexByChart,
   );
 
-  const extensions = useMemo(
-    () =>
-      createArticleExtensions({
-        withFigureView: true,
-        withPagination: true,
-        getProjectId: () => activeProjectIdRef.current,
-        getPeople: () => mentionPeopleRef.current,
-        mentionView: createPersonMentionView(() =>
-          mentionPeopleRef.current.map((p) => ({
-            id: p.personId,
-            name: p.name,
-          })),
-        ),
-      }),
-    [],
+  const sheetSpec = useMemo(
+    () => resolveArticleSheetSpec(bookLayout),
+    [bookLayout],
   );
+  const sheetSpecKey = getArticleSheetSpecKey(sheetSpec);
+  const sheetSpecRef = useRef(sheetSpec);
+  sheetSpecRef.current = sheetSpec;
+
+  const extensions = useMemo(() => {
+    void sheetSpecKey;
+    return createArticleExtensions({
+      withFigureView: true,
+      withPagination: true,
+      sheetSpec: sheetSpecRef.current,
+      getProjectId: () => activeProjectIdRef.current,
+      getPeople: () => mentionPeopleRef.current,
+      mentionView: createPersonMentionView(() =>
+        mentionPeopleRef.current.map((p) => ({
+          id: p.personId,
+          name: p.name,
+        })),
+      ),
+    });
+  }, [sheetSpecKey]);
+
+  const initialEditorContent =
+    editorInstanceRef.current &&
+    !editorInstanceRef.current.isDestroyed &&
+    activeScopeKeyRef.current === activeScopeKey
+      ? editorInstanceRef.current.getJSON()
+      : (article.contentJson ?? {
+          type: 'doc',
+          content: [{ type: 'paragraph' }],
+        });
 
   const editor = useEditor(
     {
       extensions,
-      content: article.contentJson ?? {
-        type: 'doc',
-        content: [{ type: 'paragraph' }],
-      },
+      content: initialEditorContent,
       editable: !isPreview,
       editorProps: {
         attributes: {
@@ -316,11 +342,14 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
   }, []);
 
-  const resolvedBookName = familyName
-    ? familyName.endsWith('谱')
-      ? familyName
-      : `${familyName}族谱`
-    : '家族族谱';
+  const resolvedBookName =
+    bookName?.trim() ||
+    (familyName
+      ? familyName.endsWith('谱')
+        ? familyName
+        : `${familyName}族谱`
+      : '家族族谱');
+  const resolvedVolumeNo = volumeNo?.trim() || '卷一';
   const resolvedHallName = hallName || '家族堂号';
 
   const handlePrint = useCallback(() => {
@@ -330,11 +359,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         stageEl: stageRef.current,
         pageCount: paginatedPageCount,
         title: article.title,
+        writingMode,
+        spec: sheetSpec,
       });
       return;
     }
     window.print();
-  }, [article.title, paginatedPageCount]);
+  }, [article.title, paginatedPageCount, writingMode, sheetSpec]);
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
@@ -367,6 +398,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     isEditorComposingRef,
     setPaginatedPageCount,
     setCurrentPage,
+    sheetSpec,
   });
 
   const {
@@ -384,6 +416,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     scrollContainerRef,
     paginatedPageCount,
     setCurrentPage,
+    sheetSpec,
   });
 
   const liveWordCount = useMemo(() => {
@@ -496,8 +529,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           isPreview={isPreview}
           readOnly={readOnly}
           bookName={resolvedBookName}
+          volumeNo={resolvedVolumeNo}
           hallName={resolvedHallName}
           articleTitle={article.title}
+          sheetSpec={sheetSpec}
           contextMenu={contextMenu}
           onDismissContextMenu={() => setContextMenu(null)}
           onOpenContextMenu={setContextMenu}

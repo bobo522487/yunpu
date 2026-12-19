@@ -8,10 +8,21 @@ import {
   PAGINATED_SHEET_SPEC,
 } from '../extensions/createArticleExtensions';
 import { useWordPaginationSync } from './useWordPaginationSync';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  resolveArticleSheetSpec,
+  type ArticleSheetSpec,
+} from '../domain/articleBookLayout';
 import '../styles/puwen-prose.css';
 import '@/styles/index.css';
 
-function EditorStageHarness({ content }: { content: Record<string, unknown> }) {
+function EditorStageHarness({
+  content,
+  sheetSpec,
+}: {
+  content: Record<string, unknown>;
+  sheetSpec?: ArticleSheetSpec;
+}) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const composingRef = useRef(false);
@@ -19,7 +30,7 @@ function EditorStageHarness({ content }: { content: Record<string, unknown> }) {
   const [, setCurrentPage] = useState(1);
 
   const editor = useEditor({
-    extensions: createArticleExtensions({ withPagination: true }),
+    extensions: createArticleExtensions({ withPagination: true, sheetSpec }),
     content,
     editorProps: {
       attributes: {
@@ -35,6 +46,7 @@ function EditorStageHarness({ content }: { content: Record<string, unknown> }) {
     isEditorComposingRef: composingRef,
     setPaginatedPageCount: setPageCount,
     setCurrentPage,
+    sheetSpec,
   });
 
   return (
@@ -51,6 +63,7 @@ function EditorStageHarness({ content }: { content: Record<string, unknown> }) {
         bookName="清河张氏族谱"
         hallName="百忍堂"
         articleTitle="序言"
+        sheetSpec={sheetSpec}
         contextMenu={null}
         onDismissContextMenu={() => {}}
         onOpenContextMenu={() => {}}
@@ -141,6 +154,36 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
     );
     expect(Math.round(prose.getBoundingClientRect().height)).toBeLessThanOrEqual(
       PAGINATED_SHEET_SPEC.pageHeight + 2,
+    );
+
+    unmount();
+  });
+
+  it('applies book physical page margins and header style from sheetSpec to pagination and overlay', async () => {
+    const hardcoverSpec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_2',
+    });
+
+    const { container, unmount } = await render(
+      <EditorStageHarness
+        sheetSpec={hardcoverSpec}
+        content={{
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: '精装版式测试' }] }],
+        }}
+      />,
+    );
+    await waitForPagination();
+
+    const banxinPage = container.querySelector('[data-banxin-page="1"]') as HTMLElement;
+    expect(banxinPage).not.toBeNull();
+    expect(banxinPage.getAttribute('data-header-style')).toBe('style_2');
+    expect(banxinPage.getAttribute('data-page-margins')).toBe('30/30/25/0');
+    expect(Math.round(banxinPage.getBoundingClientRect().height)).toBe(
+      hardcoverSpec.pageHeight,
     );
 
     unmount();

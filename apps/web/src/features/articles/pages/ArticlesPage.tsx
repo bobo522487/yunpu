@@ -14,6 +14,12 @@ import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useArticleStore } from '../../../store/useArticleStore';
+import { useBookStore } from '../../../store/useBookStore';
+import { useBooksQuery } from '../../books/queries';
+import {
+  resolveActiveBookForArticle,
+  resolveArticleHeaderMeta,
+} from '../domain/articleBookLayout';
 
 import {
   extractPlainTextFromHtml,
@@ -50,6 +56,10 @@ const ArticlesPage: React.FC = () => {
 
   const { articleTree, articlesById } =
     useProjectArticlesSnapshot(activeProjectId);
+  const { data: projectBooks } = useBooksQuery(activeProjectId);
+  const selectedBookIdByProject = useBookStore(
+    (s) => s.selectedBookIdByProject,
+  );
   const {
     addFolder: addArticleFolder,
     addArticle,
@@ -101,13 +111,36 @@ const ArticlesPage: React.FC = () => {
     return articlesById.get(id) ?? null;
   }, [selectedArticleNode, articlesById]);
 
+  const activeBook = useMemo(
+    () =>
+      resolveActiveBookForArticle(
+        projectBooks,
+        activeArticleDoc?.id,
+        selectedBookIdByProject[activeProjectId],
+      ),
+    [projectBooks, activeArticleDoc?.id, selectedBookIdByProject, activeProjectId],
+  );
+
+  const activeHeaderMeta = useMemo(
+    () =>
+      resolveArticleHeaderMeta({
+        book: activeBook,
+        familyName: activeProject?.name,
+        hallName: activeProject?.hallName ?? undefined,
+      }),
+    [activeBook, activeProject?.name, activeProject?.hallName],
+  );
+
   if (activeArticleDoc) {
     return (
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background">
         <WordArticleEditor
           article={activeArticleDoc}
           familyName={activeProject?.name}
-          hallName={activeProject?.hallName ?? undefined}
+          bookName={activeHeaderMeta.bookName}
+          volumeNo={activeHeaderMeta.volumeNo}
+          hallName={activeHeaderMeta.hallName}
+          bookLayout={activeBook?.layoutConfig}
           readOnly={!canWrite}
           onUpdateArticle={
             canWrite

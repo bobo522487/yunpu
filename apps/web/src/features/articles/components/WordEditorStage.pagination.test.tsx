@@ -105,6 +105,9 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
 
     expect(breaks.length).toBeGreaterThanOrEqual(2);
     expect(banxin.length).toBe(breaks.length);
+    expect(Math.round(prose.getBoundingClientRect().width)).toBe(PAGINATED_SHEET_SPEC.pageWidth);
+    expect(parseFloat(getComputedStyle(prose).paddingLeft)).toBe(PAGINATED_SHEET_SPEC.marginLeft);
+    expect((breaks[0].querySelector('.rm-page-footer-right') as HTMLElement)?.textContent?.trim()).toBe('');
 
     // Non-last breaks keep gap + header visible to maintain exact 1048px stride.
     for (const br of breaks.slice(0, -1)) {

@@ -343,7 +343,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
       <aside
         aria-label="版式选择"
         data-testid="book-layout-preset-column"
-        className="w-full lg:w-[210px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
+        className="w-full lg:w-[216px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
       >
         <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 shrink-0">
           <h3 className="text-[13px] font-semibold text-foreground">

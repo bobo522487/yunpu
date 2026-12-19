@@ -241,7 +241,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(rightHtml).toContain('聚兴堂');
   });
 
-  it('renders 4-column stroke+pinyin index, horizontal 9-gen tree, and full-width biography with PN cross-refs', () => {
+  it('renders 4-column stroke+pinyin index, horizontal 6-gen tree, and full-width biography with PN cross-refs', () => {
     const indexHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
         book: modernBook,
@@ -286,8 +286,10 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         },
       }),
     );
-    expect(treeHtml).toContain('1世');
-    expect(treeHtml).toContain('9世');
+    expect(treeHtml).toContain('一世');
+    expect(treeHtml).toContain('六世');
+    expect(treeHtml).toContain('data-diaoxian-direction="horizontal"');
+    expect(treeHtml).toContain('data-diaoxian-variant="style_1"');
     expect(treeHtml).not.toContain('图6');
 
     const bioHtml = renderToStaticMarkup(

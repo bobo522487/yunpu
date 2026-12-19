@@ -9,6 +9,7 @@ import {
   resolveAttributeLabel,
   resolveEventTitle,
   resolveParentChildRelationLabel,
+  resolvePersonRankLabel,
   resolveRelationKindFromChineseLabel,
   resolveSiblingLabel,
   resolveSiblingRankMap,
@@ -69,7 +70,7 @@ describe("genealogy-core personDetail", () => {
       relationLabel: "离婚",
       relationId: "r3",
     });
-    expect(groups.children[0]?.relationLabel).toBe("长子");
+    expect(groups.children[0]?.relationLabel).toBe("之子");
 
     // Verify custom formatDate adapter seam
     const customGroups = buildPersonFamilyGroups(
@@ -109,9 +110,50 @@ describe("genealogy-core personDetail", () => {
     ]);
     expect(rankMap.get("c1")).toBe("长子");
     expect(rankMap.get("c2")).toBe("次子");
-    expect(rankMap.get("c3")).toBe("长女");
+    expect(rankMap.get("c3")).toBe("之女");
     expect(rankMap.get("c4")).toBe("三房嗣子");
     expect(rankMap.get("c5")).toBe("第1");
+
+    // Single child of either sex, and a lone son with a lone daughter, are 之子/之女 (ADR-0123)
+    const onlyChildRank = resolveSiblingRankMap([
+      { id: "s1", sex: "male", relationTitle: null },
+    ]);
+    expect(onlyChildRank.get("s1")).toBe("之子");
+
+    const onlyDaughterRank = resolveSiblingRankMap([
+      { id: "d1", sex: "female", relationTitle: null },
+    ]);
+    expect(onlyDaughterRank.get("d1")).toBe("之女");
+
+    const oneOfEachRank = resolveSiblingRankMap([
+      { id: "s2", sex: "male", relationTitle: null },
+      { id: "d2", sex: "female", relationTitle: null },
+    ]);
+    expect(oneOfEachRank.get("s2")).toBe("之子");
+    expect(oneOfEachRank.get("d2")).toBe("之女");
+
+    // resolvePersonRankLabel derives the same rule from a topology (single source for both ends)
+    const rankTopology = buildTopology({
+      persons: [
+        { id: "dad", displayName: "父", sex: "male", isLiving: false },
+        { id: "son", displayName: "子", sex: "male", isLiving: true },
+        { id: "daughter", displayName: "女", sex: "female", isLiving: true },
+        { id: "dad2", displayName: "父二", sex: "male", isLiving: false },
+        { id: "eldest", displayName: "长", sex: "male", isLiving: true },
+        { id: "second", displayName: "次", sex: "male", isLiving: true },
+      ],
+      relations: [
+        { id: "rs", fromPersonId: "dad", toPersonId: "son", kind: "biological_parent", sortOrder: 0 },
+        { id: "rd", fromPersonId: "dad", toPersonId: "daughter", kind: "biological_parent", sortOrder: 1 },
+        { id: "re", fromPersonId: "dad2", toPersonId: "eldest", kind: "biological_parent", sortOrder: 0 },
+        { id: "r2", fromPersonId: "dad2", toPersonId: "second", kind: "biological_parent", sortOrder: 1 },
+      ],
+    });
+    expect(resolvePersonRankLabel(rankTopology, "son")).toBe("之子");
+    expect(resolvePersonRankLabel(rankTopology, "daughter")).toBe("之女");
+    expect(resolvePersonRankLabel(rankTopology, "eldest")).toBe("长子");
+    expect(resolvePersonRankLabel(rankTopology, "second")).toBe("次子");
+    expect(resolvePersonRankLabel(rankTopology, "dad")).toBe("");
 
     expect(
       resolveSiblingLabel({ birthYear: 1965, sex: "female" }, { birthYear: 1962 }, null, null),
@@ -196,13 +238,13 @@ describe("genealogy-core personDetail", () => {
     expect(dadGroups.children.map((c) => [c.id, c.relationLabel])).toEqual([
       ["p-c2", "长子"],
       ["p-c1", "次子"],
-      ["p-c3", "长女"],
+      ["p-c3", "之女"],
     ]);
 
     const c1Groups = buildPersonFamilyGroups("p-c1", topology, "陈", [], relations);
     expect(c1Groups.siblings.map((c) => [c.id, c.relationLabel])).toEqual([
       ["p-c2", "长子"],
-      ["p-c3", "长女"],
+      ["p-c3", "之女"],
     ]);
   });
 });

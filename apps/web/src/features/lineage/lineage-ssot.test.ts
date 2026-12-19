@@ -375,7 +375,7 @@ function runLineageSsotTests() {
     resolvePersonRelationshipHeader(promotedSpouse, graphPersons, index),
     '1世 · 妻子'
   );
-  assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child.id), '之男');
+  assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child.id), '之子');
   assert.equal(createLineageReadModel(graphPersons, index).getRankLabel(child2.id), '之女');
 
   // 3b. Chronological child rank computation (长子 / 次子 derived from birth dates)

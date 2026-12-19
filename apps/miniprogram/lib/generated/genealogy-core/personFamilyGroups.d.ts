@@ -8,9 +8,15 @@ export declare function resolveSiblingLabel(sibling: Pick<CorePerson, "birthYear
 /**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
  * - 优先使用显式 `relationTitle`；
- * - 否则按已排好序的子女列表分别按男/女计数生成「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
+ *   （一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
  */
 export declare function resolveSiblingRankMap(orderedAllChildren: ReadonlyArray<Pick<CorePerson, "id" | "sex" | "relationTitle">>): Map<string, string>;
+/**
+ * 派生某人在主脉父辈下的排行标签（之子/之女/长子/次子…），Web 与小程序共用（ADR-0123）。
+ * 依附配偶、无主父、未知/其他性别返回空串；显式 relationTitle 优先，由 resolveSiblingRankMap 处理。
+ */
+export declare function resolvePersonRankLabel(topology: Topology, personId: string): string;
 export interface SpouseRowInfo {
     marriageDate: string;
     relationLabel: string;

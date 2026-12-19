@@ -112,6 +112,7 @@ export function createHttpBookTransport(): BookTransport {
       contractRequest('PATCH', '/api/v1/projects/{projectId}/books/{bookId}', {
         params: { projectId, bookId },
         body: payload,
+        timeoutMs: 30_000,
       }),
     duplicateBook: (projectId, bookId) =>
       contractRequest(
@@ -119,6 +120,7 @@ export function createHttpBookTransport(): BookTransport {
         '/api/v1/projects/{projectId}/books/{bookId}/duplicate',
         {
           params: { projectId, bookId },
+          timeoutMs: 30_000,
         },
       ),
     reorderBooks: (projectId, bookIds) =>
@@ -147,6 +149,7 @@ export function createHttpBookTransport(): BookTransport {
         '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}',
         {
           params: { projectId, bookId, editionId },
+          timeoutMs: 60_000,
         },
       ),
     fetchBookQrCode: (projectId, bookId) =>
@@ -164,6 +167,7 @@ export function createHttpBookTransport(): BookTransport {
         {
           params: { projectId, bookId },
           body: payload,
+          timeoutMs: 60_000,
         },
       ),
     updateBookEdition: (projectId, bookId, editionId, payload) =>

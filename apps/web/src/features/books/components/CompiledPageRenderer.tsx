@@ -645,20 +645,23 @@ const CompiledPageBody: React.FC<{
         totalRows,
         nodes,
         edges,
+        spouseEdges,
         nodeById,
         topContinuationNodes,
+        topSpouseContinuationNodes,
       } = hLayout;
       const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
       // Full-width responsive coordinate system: all 9 generations fit 100% of page width without horizontal clipping (ADR-0114)
       const COL_UNIT = 52;
-      const ROW_PX = body.showSpouse ? 50 : 38;
+      const ROW_PX = 38;
       const DOT_R = 2.6;
       const DOT_CY_IN_ROW = 9;
       const NAME_BOX_LEFT_IN_COL = 10;
       const NAME_BOX_W = 32; // centered at colIdx * 52 + 26 === exact column/plaque center
       const PARENT_LINE_START_IN_COL = 43.5;
       const SPINE_X_IN_COL = 1.5;
+      const SPOUSE_BUS_X_IN_COL = 4.2;
       const svgW = colCount * COL_UNIT;
       const svgH = Math.max(ROW_PX, totalRows * ROW_PX + 8);
       const toPct = (x: number) => `${(x / svgW) * 100}%`;
@@ -670,7 +673,7 @@ const CompiledPageBody: React.FC<{
           Math.max(10, Array.from(name).length * 8.2),
         );
         return Math.max(
-          colIdx * COL_UNIT + 5.5,
+          colIdx * COL_UNIT + 7.5,
           colCenterX - approxNameUnits / 2 - 5.4,
         );
       };
@@ -687,6 +690,18 @@ const CompiledPageBody: React.FC<{
           dotCenterX: getDotCenterX(tn.colIdx, tn.person.name),
         });
         topContByCol.set(tn.colIdx, list);
+      }
+      const topSpouseContByCol = new Map<
+        number,
+        Array<{ cy: number; dotCenterX: number }>
+      >();
+      for (const tn of topSpouseContinuationNodes) {
+        const list = topSpouseContByCol.get(tn.colIdx) ?? [];
+        list.push({
+          cy: tn.rowIdx * ROW_PX + DOT_CY_IN_ROW,
+          dotCenterX: getDotCenterX(tn.colIdx, tn.person.name),
+        });
+        topSpouseContByCol.set(tn.colIdx, list);
       }
 
       return (
@@ -816,6 +831,101 @@ const CompiledPageBody: React.FC<{
                       </g>
                     );
                   })}
+                  {spouseEdges.map((sEdge) => {
+                    const partnerNode = nodeById.get(sEdge.partnerId);
+                    if (!partnerNode) return null;
+                    const spNodes = sEdge.spouseIds
+                      .map((id) => nodeById.get(id))
+                      .filter((n): n is NonNullable<typeof n> => Boolean(n));
+                    if (spNodes.length === 0) return null;
+
+                    const busX = partnerNode.colIdx * COL_UNIT + SPOUSE_BUS_X_IN_COL;
+                    const partnerY = partnerNode.rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                    const partnerDotX = getDotCenterX(
+                      partnerNode.colIdx,
+                      partnerNode.person.name,
+                    );
+                    const minY = Math.min(
+                      partnerY,
+                      ...spNodes.map((sp) => sp.rowIdx * ROW_PX + DOT_CY_IN_ROW),
+                    );
+                    const maxY = Math.max(
+                      partnerY,
+                      ...spNodes.map((sp) => sp.rowIdx * ROW_PX + DOT_CY_IN_ROW),
+                    );
+                    return (
+                      <g
+                        key={`spouse-bus-${sEdge.partnerId}`}
+                        stroke="#a87676"
+                        strokeWidth="1.1"
+                        strokeDasharray="2.5 2"
+                        fill="none"
+                        data-testid="diaoxian-spouse-bus"
+                      >
+                        <line
+                          x1={busX}
+                          y1={partnerY}
+                          x2={partnerDotX}
+                          y2={partnerY}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        {maxY > minY && (
+                          <line
+                            x1={busX}
+                            y1={minY}
+                            x2={busX}
+                            y2={maxY}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        )}
+                        {spNodes.map((sp) => {
+                          const sy = sp.rowIdx * ROW_PX + DOT_CY_IN_ROW;
+                          const spDotX = getDotCenterX(sp.colIdx, sp.person.name);
+                          return (
+                            <line
+                              key={sp.person.id}
+                              x1={busX}
+                              y1={sy}
+                              x2={spDotX}
+                              y2={sy}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          );
+                        })}
+                      </g>
+                    );
+                  })}
+                  {Array.from(topSpouseContByCol.entries()).map(([colIdx, items]) => {
+                    const busX = colIdx * COL_UNIT + SPOUSE_BUS_X_IN_COL;
+                    const maxY = Math.max(...items.map((it) => it.cy));
+                    return (
+                      <g
+                        key={`top-spouse-cont-${colIdx}`}
+                        stroke="#a87676"
+                        strokeWidth="1.1"
+                        strokeDasharray="2.5 2"
+                        fill="none"
+                      >
+                        <line
+                          x1={busX}
+                          y1={0}
+                          x2={busX}
+                          y2={maxY}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        {items.map((it, idx) => (
+                          <line
+                            key={idx}
+                            x1={busX}
+                            y1={it.cy}
+                            x2={it.dotCenterX}
+                            y2={it.cy}
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        ))}
+                      </g>
+                    );
+                  })}
                   {nodes
                     .filter((n) => Boolean(n.person.continuationFromPageRef))
                     .map((n) => {
@@ -866,23 +976,16 @@ const CompiledPageBody: React.FC<{
                         }}
                       >
                         <div
-                          className="font-bold text-[12px] leading-[16px] text-[#1c1815] truncate"
+                          className={
+                            p.isSpouse
+                              ? 'font-normal text-[11px] leading-[16px] text-[#3f3833] truncate'
+                              : 'font-bold text-[12px] leading-[16px] text-[#1c1815] truncate'
+                          }
                           style={{ fontFamily: "'Noto Serif SC', 'Songti SC', 'SimSun', serif" }}
+                          data-diaoxian-spouse={p.isSpouse ? 'true' : undefined}
                         >
                           {p.name}
                         </div>
-                        {(() => {
-                          const spouseCaption = buildDiaoxianSpouseCaptionForNode(
-                            p.spousesText,
-                            body.showSpouse,
-                            6,
-                          );
-                          return spouseCaption ? (
-                            <div className="text-[9px] leading-[11px] text-[#5c544d] truncate">
-                              {spouseCaption}
-                            </div>
-                          ) : null;
-                        })()}
                         {p.continuationPageRef && (
                           <div className="text-[9px] leading-[11px] text-[#6b635b] tabular-nums">
                             {onJumpToPage ? (

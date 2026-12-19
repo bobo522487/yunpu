@@ -10,6 +10,7 @@ import {
   computeVerticalDiaoxianLayout,
   type VerticalDiaoxianMode,
 } from '../domain/diaoxianLayout';
+import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
 const SERIF_FONT = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
 
@@ -123,6 +124,18 @@ export const CompiledLineageTreeBody: React.FC<{
 
     const renderHorizontalPlaque = (gen: number) => {
       const cnGen = toChineseNumeral(gen);
+      if (body.generationTitleBorderStyle) {
+        const text = variant === 'style_3' ? `第${cnGen}世` : `${cnGen}世`;
+        return (
+          <GenerationTitlePlaque
+            styleId={body.generationTitleBorderStyle}
+            label={text}
+            orientation="horizontal"
+            size="xs"
+            className="w-full"
+          />
+        );
+      }
       if (variant === 'style_1') {
         return (
           <div
@@ -564,6 +577,16 @@ export const CompiledLineageTreeBody: React.FC<{
 
   const renderVerticalBadge = (gen: number) => {
     const label = `${variant === 'style_3' ? '第' : ''}${toChineseNumeral(gen)}世`;
+    if (body.generationTitleBorderStyle) {
+      return (
+        <GenerationTitlePlaque
+          styleId={body.generationTitleBorderStyle}
+          label={label}
+          orientation="vertical"
+          size="xs"
+        />
+      );
+    }
     if (variant === 'style_3') {
       return (
         <div

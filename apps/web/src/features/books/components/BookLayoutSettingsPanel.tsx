@@ -1,29 +1,37 @@
-import React, { useState } from 'react';
-import {
-  BookText,
-  GitFork,
-  PanelTop,
-  SlidersHorizontal,
-} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import type {
+  BookBorderStyle,
+  BookGenerationTitleBorderStyle,
   BookLineageTreeVariant,
   BookPhotoDisplayMode,
+  BookScriptConversion,
   BookWritingDirection,
 } from '@yunpu/shared';
 import { FormSelect } from '@/components/ui/form-select';
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
+  GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
+  INDEX_COLUMN_OPTIONS,
   LINEAGE_TREE_VARIANT_MATRIX,
+  PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
   resolveBookLayoutOptions,
   resolveGenerationsForTreeStyle,
+  SCRIPT_CONVERSION_OPTIONS,
 } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
 import { BiographyTemplateModal } from './BiographyTemplateModal';
+import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
-export type LayoutSettingsTab = 'header' | 'lineage' | 'biography';
+export type LayoutSettingsTab =
+  | 'general'
+  | 'header'
+  | 'lineage'
+  | 'biography'
+  | 'index';
 
 export interface BookLayoutSettingsPanelProps {
   book: BookRecord;
@@ -38,12 +46,15 @@ const SegmentedChoice: React.FC<{
   onChange: (next: string) => void;
   ariaLabel: string;
   testId?: string;
-}> = ({ value, options, onChange, ariaLabel, testId }) => (
+  disabled?: boolean;
+}> = ({ value, options, onChange, ariaLabel, testId, disabled = false }) => (
   <div
     role="radiogroup"
     aria-label={ariaLabel}
     data-testid={testId}
-    className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg border border-border bg-[var(--surface-subtle)]"
+    className={`inline-flex flex-wrap items-center gap-1 p-0.5 rounded-lg border border-border bg-[var(--surface-subtle)] ${
+      disabled ? 'opacity-50 pointer-events-none' : ''
+    }`}
   >
     {options.map((opt) => {
       const active = opt.value === value;
@@ -53,6 +64,7 @@ const SegmentedChoice: React.FC<{
           type="button"
           role="radio"
           aria-checked={active}
+          disabled={disabled}
           onClick={() => onChange(opt.value)}
           className={`yp-touch-target h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
             active
@@ -93,6 +105,109 @@ const SettingRow: React.FC<{
   </div>
 );
 
+/**
+ * 世数标题边框样式可视化下拉选择器（ADR-0125）：
+ * 下拉面板直接渲染「样式一 ~ 样式八 + 无边框」9 套真实纹样边框预览条。
+ */
+const GenerationBorderStylePicker: React.FC<{
+  value: BookGenerationTitleBorderStyle;
+  onChange: (next: BookGenerationTitleBorderStyle) => void;
+}> = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const currentOpt =
+    GENERATION_TITLE_BORDER_STYLE_OPTIONS.find((o) => o.value === value) ??
+    GENERATION_TITLE_BORDER_STYLE_OPTIONS[0]!;
+
+  return (
+    <div
+      ref={rootRef}
+      className="relative w-full"
+      data-testid="generation-title-border-picker"
+    >
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="世数标题边框样式"
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-card hover:border-primary/45 transition-colors flex items-center justify-between gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="flex-1 min-w-0 max-w-[200px]">
+          <GenerationTitlePlaque
+            styleId={currentOpt.value}
+            label={currentOpt.label}
+            orientation="horizontal"
+            size="picker"
+          />
+        </div>
+        <ChevronDown
+          size={15}
+          className={`shrink-0 text-muted-foreground transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="选择世数标题边框样式"
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-[320px] overflow-y-auto rounded-xl border border-border bg-card shadow-lg p-1.5 space-y-1"
+        >
+          {GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => {
+            const active = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                data-testid={`gen-border-opt-${opt.value}`}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
+                  active
+                    ? 'bg-primary/[0.08] ring-1 ring-primary/35'
+                    : 'hover:bg-accent/60'
+                }`}
+              >
+                <GenerationTitlePlaque
+                  styleId={opt.value}
+                  label={opt.label}
+                  orientation="horizontal"
+                  size="picker"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const GEN_NUM_LABELS: Record<number, string> = {
   5: '五世',
   6: '六世',
@@ -104,38 +219,35 @@ const HEADER_STYLE_CARDS = [
   {
     value: 'style_1',
     label: '古典一',
-    desc: '双边黑鱼尾版心',
+    desc: '黑鱼尾竖排版心',
   },
   {
     value: 'style_2',
     label: '古典二',
-    desc: '双边白鱼尾版心',
+    desc: '白鱼尾竖排版心',
   },
   {
     value: 'style_3',
     label: '现代单线',
     desc: '顶栏单线页眉',
   },
-  {
-    value: 'none',
-    label: '无边框',
-    desc: '极简无框留白',
-  },
 ] as const;
 
 const DETAIL_TABS: ReadonlyArray<{
   id: LayoutSettingsTab;
   label: string;
-  icon: React.FC<{ size?: number; className?: string }>;
 }> = [
-  { id: 'header', label: '谱眉', icon: PanelTop },
-  { id: 'lineage', label: '谱系', icon: GitFork },
-  { id: 'biography', label: '行传', icon: BookText },
+  { id: 'general', label: '通用' },
+  { id: 'header', label: '谱眉' },
+  { id: 'lineage', label: '谱系' },
+  { id: 'biography', label: '行传' },
+  { id: 'index', label: '检索表' },
 ];
 
 /**
- * 第二步「版式设置」中栏详细设置面板（ADR-0124）：
- * 按「谱眉 / 谱系 / 行传」三段 Tab 组织，控件变更 0ms 驱动右侧实时效果预览。
+ * 第二步「版式设置」中栏详细设置面板（ADR-0124 / ADR-0125）：
+ * 按「通用 / 谱眉 / 谱系 / 行传 / 检索表」5 段 Tab 组织，
+ * 控件变更 0ms 驱动右侧双页谱书实时预览。
  */
 export const BookLayoutSettingsPanel: React.FC<
   BookLayoutSettingsPanelProps
@@ -145,13 +257,11 @@ export const BookLayoutSettingsPanel: React.FC<
   const [bioModalOpen, setBioModalOpen] = useState(false);
 
   const currentHeaderChoice =
-    layout.borderStyle === 'none'
-      ? 'none'
-      : resolved.headerStyle === 'style_2'
-        ? 'style_2'
-        : resolved.headerStyle === 'style_3'
-          ? 'style_3'
-          : 'style_1';
+    resolved.headerStyle === 'style_2'
+      ? 'style_2'
+      : resolved.headerStyle === 'style_3'
+        ? 'style_3'
+        : 'style_1';
 
   const currentDirection: BookWritingDirection = resolved.lineageTreeStyle;
   const currentVariant: BookLineageTreeVariant = resolved.lineageTreeVariant;
@@ -165,6 +275,18 @@ export const BookLayoutSettingsPanel: React.FC<
     currentVariant,
     resolved.lineageTreeGenerations,
   );
+  const currentGenBorderStyle: BookGenerationTitleBorderStyle =
+    resolved.generationTitleBorderStyle ??
+    (currentDirection === 'horizontal' && currentVariant === 'style_1'
+      ? 'style_7'
+      : 'style_1');
+
+  const currentIndexCols =
+    resolved.indexTableColumns === 3 ||
+    resolved.indexTableColumns === 4 ||
+    resolved.indexTableColumns === 5
+      ? resolved.indexTableColumns
+      : 4;
 
   const enabledMemberCount = countEnabledTemplateItems(
     resolved.biographyTemplate.member,
@@ -199,28 +321,19 @@ export const BookLayoutSettingsPanel: React.FC<
   const handleHeaderChoice = (
     v: (typeof HEADER_STYLE_CARDS)[number]['value'],
   ) => {
-    if (v === 'none') {
-      onLayoutPatch({
-        headerStyle: 'style_3',
-        borderStyle: 'none',
-        fishtailStyle: 'none',
-      });
-    } else if (v === 'style_2') {
+    if (v === 'style_2') {
       onLayoutPatch({
         headerStyle: 'style_2',
-        borderStyle: 'double',
         fishtailStyle: 'white',
       });
     } else if (v === 'style_3') {
       onLayoutPatch({
         headerStyle: 'style_3',
-        borderStyle: 'single',
         fishtailStyle: 'none',
       });
     } else {
       onLayoutPatch({
         headerStyle: 'style_1',
-        borderStyle: 'double',
         fishtailStyle: 'black',
       });
     }
@@ -237,18 +350,17 @@ export const BookLayoutSettingsPanel: React.FC<
             版式详细设置
           </h3>
           <span className="text-[12px] text-muted-foreground">
-            修改即刻同步右侧预览
+            实时同步右侧双页
           </span>
         </div>
 
-        {/* 顶部三段 Tab：谱眉 | 谱系 | 行传 */}
+        {/* 顶部 5 段 Tab：通用 | 谱眉 | 谱系 | 行传 | 检索表 */}
         <div
           role="tablist"
           aria-label="版式详细设置分类"
-          className="mt-2.5 grid grid-cols-3 gap-1 p-1 rounded-xl border border-border/80 bg-[var(--surface-subtle)]"
+          className="mt-2.5 grid grid-cols-5 gap-1 p-1 rounded-xl border border-border/80 bg-[var(--surface-subtle)]"
         >
           {DETAIL_TABS.map((tab) => {
-            const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
@@ -258,14 +370,13 @@ export const BookLayoutSettingsPanel: React.FC<
                 aria-selected={active}
                 data-testid={`layout-detail-tab-${tab.id}`}
                 onClick={() => onTabChange(tab.id)}
-                className={`yp-touch-target h-8 px-2 rounded-lg text-[12.5px] font-medium transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`yp-touch-target h-8 px-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   active
                     ? 'bg-card text-primary shadow-xs border border-primary/25'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <Icon size={13} className="shrink-0" />
-                <span>{tab.label}</span>
+                {tab.label}
               </button>
             );
           })}
@@ -273,29 +384,64 @@ export const BookLayoutSettingsPanel: React.FC<
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
-        {/* 1. 谱眉 */}
-        {activeTab === 'header' && (
+        {/* 1. 通用 */}
+        {activeTab === 'general' && (
           <section
             role="tabpanel"
-            aria-label="谱眉设置"
-            data-testid="layout-panel-header"
+            aria-label="通用设置"
+            data-testid="layout-panel-general"
             className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
           >
-            <SettingRow label="谱眉样式" stacked>
+            <SettingRow
+              label="简繁转换"
+              hint="仅作用于成书预览、电子谱阅读与 PDF 导出，不修改原始族人数据"
+            >
+              <SegmentedChoice
+                ariaLabel="简繁转换"
+                testId="script-conversion-group"
+                value={resolved.scriptConversion}
+                options={SCRIPT_CONVERSION_OPTIONS}
+                onChange={(v) =>
+                  onLayoutPatch({
+                    scriptConversion: v as BookScriptConversion,
+                  })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow
+              label="世数标题样式 · 边框样式"
+              stacked
+              hint="统一控制吊线图世标与谱系行传世次标题的边框纹样"
+            >
+              <GenerationBorderStylePicker
+                value={currentGenBorderStyle}
+                onChange={(nextStyle) =>
+                  onLayoutPatch({ generationTitleBorderStyle: nextStyle })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow label="页面边框样式" stacked>
               <div
                 role="radiogroup"
-                aria-label="谱眉样式"
+                aria-label="页面边框样式"
+                data-testid="page-border-style-group"
                 className="grid grid-cols-2 gap-2 pt-0.5"
               >
-                {HEADER_STYLE_CARDS.map((card) => {
-                  const active = currentHeaderChoice === card.value;
+                {PAGE_BORDER_STYLE_OPTIONS.map((opt) => {
+                  const active = layout.borderStyle === opt.value;
                   return (
                     <button
-                      key={card.value}
+                      key={opt.value}
                       type="button"
                       role="radio"
                       aria-checked={active}
-                      onClick={() => handleHeaderChoice(card.value)}
+                      onClick={() =>
+                        onLayoutPatch({
+                          borderStyle: opt.value as BookBorderStyle,
+                        })
+                      }
                       className={`yp-touch-target text-left px-2.5 py-2 rounded-lg border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         active
                           ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/15'
@@ -303,19 +449,36 @@ export const BookLayoutSettingsPanel: React.FC<
                       }`}
                     >
                       <div className="text-[12.5px] font-semibold text-foreground">
-                        {card.label}
+                        {opt.label}
                       </div>
                       <div className="text-[12px] text-muted-foreground mt-0.5">
-                        {card.desc}
+                        {opt.desc}
                       </div>
                     </button>
                   );
                 })}
               </div>
             </SettingRow>
+
+            <SettingRow label="目录样式">
+              <SegmentedChoice
+                ariaLabel="目录样式"
+                testId="toc-style-group"
+                value={resolved.tocStyle}
+                options={[
+                  { value: 'horizontal', label: '横排' },
+                  { value: 'vertical', label: '竖排' },
+                ]}
+                onChange={(v) =>
+                  onLayoutPatch({ tocStyle: v as BookWritingDirection })
+                }
+              />
+            </SettingRow>
+
             <SettingRow label="页码样式">
               <SegmentedChoice
                 ariaLabel="页码样式"
+                testId="page-number-style-group"
                 value={layout.pageNumberStyle}
                 options={PAGE_NUMBER_OPTIONS.map((o) => ({
                   value: o.value,
@@ -327,6 +490,49 @@ export const BookLayoutSettingsPanel: React.FC<
                   })
                 }
               />
+            </SettingRow>
+          </section>
+        )}
+
+        {/* 2. 谱眉 */}
+        {activeTab === 'header' && (
+          <section
+            role="tabpanel"
+            aria-label="谱眉设置"
+            data-testid="layout-panel-header"
+            className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
+          >
+            <SettingRow label="谱眉样式" stacked>
+              <div
+                role="radiogroup"
+                aria-label="谱眉样式"
+                className="grid grid-cols-1 gap-2 pt-0.5"
+              >
+                {HEADER_STYLE_CARDS.map((card) => {
+                  const active = currentHeaderChoice === card.value;
+                  return (
+                    <button
+                      key={card.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleHeaderChoice(card.value)}
+                      className={`yp-touch-target text-left px-3 py-2.5 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        active
+                          ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/15'
+                          : 'border-border/80 bg-card hover:border-primary/40'
+                      }`}
+                    >
+                      <span className="text-[13px] font-semibold text-foreground">
+                        {card.label}
+                      </span>
+                      <span className="text-[12px] text-muted-foreground">
+                        {card.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </SettingRow>
             <SettingRow label="显示堂号">
               <SegmentedChoice
@@ -342,7 +548,7 @@ export const BookLayoutSettingsPanel: React.FC<
           </section>
         )}
 
-        {/* 2. 谱系 */}
+        {/* 3. 谱系 */}
         {activeTab === 'lineage' && (
           <section
             role="tabpanel"
@@ -420,18 +626,6 @@ export const BookLayoutSettingsPanel: React.FC<
               />
             </SettingRow>
 
-            <SettingRow label="显示检索表">
-              <SegmentedChoice
-                ariaLabel="显示检索表"
-                value={resolved.showIndexTable ? 'show' : 'hide'}
-                options={[
-                  { value: 'show', label: '显示' },
-                  { value: 'hide', label: '不显示' },
-                ]}
-                onChange={(v) => onLayoutPatch({ showIndexTable: v === 'show' })}
-              />
-            </SettingRow>
-
             <SettingRow label="显示照片">
               <FormSelect
                 size="sm"
@@ -448,7 +642,7 @@ export const BookLayoutSettingsPanel: React.FC<
           </section>
         )}
 
-        {/* 3. 行传 */}
+        {/* 4. 行传 */}
         {activeTab === 'biography' && (
           <section
             role="tabpanel"
@@ -513,6 +707,70 @@ export const BookLayoutSettingsPanel: React.FC<
                 </div>
               </>
             )}
+          </section>
+        )}
+
+        {/* 5. 检索表 */}
+        {activeTab === 'index' && (
+          <section
+            role="tabpanel"
+            aria-label="检索表设置"
+            data-testid="layout-panel-index"
+            className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
+          >
+            <SettingRow
+              label="显示检索表"
+              hint="在谱系前生成按笔画/拼音或世次排列的族丁快速检索页"
+            >
+              <SegmentedChoice
+                ariaLabel="显示检索表"
+                testId="show-index-table-group"
+                value={resolved.showIndexTable ? 'show' : 'hide'}
+                options={[
+                  { value: 'show', label: '显示' },
+                  { value: 'hide', label: '不显示' },
+                ]}
+                onChange={(v) =>
+                  onLayoutPatch({ showIndexTable: v === 'show' })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow label="检索表样式">
+              <SegmentedChoice
+                ariaLabel="检索表样式"
+                testId="index-table-style-group"
+                disabled={!resolved.showIndexTable}
+                value={resolved.indexTableStyle}
+                options={[
+                  { value: 'vertical', label: '竖排' },
+                  { value: 'horizontal', label: '横排' },
+                ]}
+                onChange={(v) =>
+                  onLayoutPatch({
+                    indexTableStyle: v as BookWritingDirection,
+                  })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow label="显示列数">
+              <SegmentedChoice
+                ariaLabel="检索表显示列数"
+                testId="index-table-columns-group"
+                disabled={!resolved.showIndexTable}
+                value={String(currentIndexCols)}
+                options={INDEX_COLUMN_OPTIONS.map((o) => ({
+                  value: String(o.value),
+                  label: o.label,
+                }))}
+                onChange={(v) =>
+                  onLayoutPatch({
+                    indexTableColumns: Number(v) as 3 | 4 | 5,
+                  })
+                }
+              />
+            </SettingRow>
           </section>
         )}
       </div>

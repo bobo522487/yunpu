@@ -10,7 +10,13 @@ import {
   formatBookSpousesText,
 } from './bookSpouseFormat';
 
-export type LivePreviewPageKind = 'lineage_tree' | 'lineage_table';
+export type LivePreviewPageKind = 'toc_index' | 'lineage_tree' | 'lineage_table';
+
+export interface LivePreviewSpread {
+  id: LivePreviewPageKind;
+  label: string;
+  pages: [CompiledPage, CompiledPage];
+}
 
 interface SampleTreeSeed {
   id: string;
@@ -309,8 +315,14 @@ const SAMPLE_TREE_SEEDS: readonly SampleTreeSeed[] = [
 ];
 
 export interface LiveLayoutPreviewBundle {
+  tocPage: CompiledPage;
+  indexPage: CompiledPage;
   treePage: CompiledPage;
+  treePage2: CompiledPage;
   tablePage: CompiledPage;
+  tablePage2: CompiledPage;
+  allPages: CompiledPage[];
+  spreads: LivePreviewSpread[];
 }
 
 export function buildLiveLayoutPreviewPages(
@@ -353,18 +365,89 @@ export function buildLiveLayoutPreviewPages(
     };
   });
 
-  const treePage: CompiledPage = {
+  const tocPage: CompiledPage = {
     pageNo: 1,
+    type: 'toc',
+    sectionCode: 'toc',
+    headerTitle,
+    eyebrowTitle: '总目',
+    hallName,
+    volumeTitle: '卷首',
+    chapterTitle: '总目',
+    banxinTitle: '总目',
+    title: '谱书总目',
+    tocEntries: [
+      { title: '凡例与修谱纪要', sectionLabel: '卷首', level: 1, pageNo: 1 },
+      { title: '族丁笔画检索表', sectionLabel: '谱系', level: 1, pageNo: 2 },
+      { title: '谱系吊线图（一至六世）', sectionLabel: '谱系', level: 1, pageNo: 3 },
+      { title: '谱系吊线图（续页）', sectionLabel: '谱系', level: 2, pageNo: 4 },
+      { title: '谱系行传（十八世）', sectionLabel: '谱系', level: 1, pageNo: 5 },
+      { title: '谱系行传（十九世）', sectionLabel: '谱系', level: 2, pageNo: 6 },
+      { title: '家训族规与字辈派语', sectionLabel: '附录', level: 1, pageNo: 12 },
+    ],
+  };
+
+  const seedById = new Map(SAMPLE_TREE_SEEDS.map((s) => [s.id, s]));
+  const indexRows = SAMPLE_TREE_SEEDS.map((seed, idx) => ({
+    name: `${book.bookName.slice(0, 1) || '陈'}${seed.name}`,
+    generation: seed.generation,
+    fatherName: seed.fatherId ? (seedById.get(seed.fatherId)?.name ?? '—') : '始祖',
+    pageRef: seed.shixiPageRef || 5 + (idx % 4),
+  }));
+
+  const indexPage: CompiledPage = {
+    pageNo: 2,
+    type: 'lineage_index',
+    sectionCode: 'lineage',
+    headerTitle,
+    eyebrowTitle: '族丁检索表',
+    hallName,
+    volumeTitle: '卷一',
+    chapterTitle: '族丁检索表',
+    banxinTitle: '族丁检索表',
+    title: layout.lineageStyle === 'modern_double' ? '族丁索引' : '族丁检索表',
+    lineageStyle: layout.lineageStyle,
+    indexRows,
+  };
+
+  const treePage: CompiledPage = {
+    pageNo: 3,
     type: 'lineage_tree',
     sectionCode: 'lineage',
     headerTitle,
     eyebrowTitle: '谱系吊线图',
     hallName,
+    volumeTitle: '卷一',
     chapterTitle: '谱系吊线图',
     banxinTitle: '谱系吊线图',
     title: '谱系吊线图',
     lineageStyle: layout.lineageStyle,
     treePersons,
+  };
+
+  const shiftGen = Math.max(2, maxGen - 2);
+  const treePersonsPage2 = treePersons.map((p, idx) => ({
+    ...p,
+    id: `p2-${p.id}`,
+    fatherId: p.fatherId ? `p2-${p.fatherId}` : null,
+    generation: p.generation + shiftGen,
+    continuationFromPageRef: idx === 0 ? 3 : undefined,
+    continuationPageRef: undefined,
+  }));
+
+  const treePage2: CompiledPage = {
+    pageNo: 4,
+    type: 'lineage_tree',
+    sectionCode: 'lineage',
+    headerTitle,
+    eyebrowTitle: '谱系吊线图',
+    hallName,
+    volumeTitle: '卷一',
+    chapterTitle: '谱系吊线图（续）',
+    banxinTitle: '谱系吊线图',
+    title: '谱系吊线图（续）',
+    lineageStyle: layout.lineageStyle,
+    treePersons: treePersonsPage2,
   };
 
   // 使用与「行传设置」弹窗同源的富示例数据，确保任何行传模板改动立即同步呈现
@@ -410,7 +493,7 @@ export function buildLiveLayoutPreviewPages(
   const femaleSummary = femaleRuns.map((r) => r.text).join('');
 
   const tablePage: CompiledPage = {
-    pageNo: 2,
+    pageNo: 5,
     type: 'lineage_table',
     sectionCode: 'lineage',
     headerTitle,
@@ -459,5 +542,77 @@ export function buildLiveLayoutPreviewPages(
     ],
   };
 
-  return { treePage, tablePage };
+  const tablePage2: CompiledPage = {
+    pageNo: 6,
+    type: 'lineage_table',
+    sectionCode: 'lineage',
+    headerTitle,
+    eyebrowTitle: '谱系行传',
+    hallName,
+    volumeTitle: '卷一',
+    chapterTitle: '谱系行传',
+    banxinTitle: '谱系行传',
+    title: '谱系行传',
+    lineageStyle: layout.lineageStyle,
+    lineageEntries: [
+      {
+        id: 'sample-m-2',
+        name: '建国',
+        surname: '陈',
+        aliasesText: '字振邦',
+        generation: 19,
+        rank: '长子',
+        fatherName: '明远',
+        fatherPageRef: 5,
+        spousesText: '周敏',
+        spouseFallbackPrefix: '配',
+        summaryText: '明远长子，生于一九六四年甲辰岁仲春，大学本科，任职省城建筑设计院高级工程师。配周敏，生一子文博、一女思涵。',
+        childrenNames: ['文博', '思涵'],
+        childrenRefs: [
+          { name: '文博', sex: 'male', pageRef: 9 },
+          { name: '思涵', sex: 'female', pageRef: 9 },
+        ],
+      },
+      {
+        id: 'sample-m-3',
+        name: '建华',
+        surname: '陈',
+        aliasesText: '字景行',
+        generation: 19,
+        rank: '次子',
+        fatherName: '明远',
+        fatherPageRef: 5,
+        spousesText: '林芳',
+        spouseFallbackPrefix: '配',
+        summaryText: '明远次子，生于一九六七年丁未岁季秋，师范毕业，执教乡里三十余载，热心宗族修谱事务。配林芳，生一子文杰。',
+        childrenNames: ['文杰'],
+        childrenRefs: [{ name: '文杰', sex: 'male', pageRef: 10 }],
+      },
+    ],
+  };
+
+  const allPages: CompiledPage[] = [
+    tocPage,
+    indexPage,
+    treePage,
+    treePage2,
+    tablePage,
+    tablePage2,
+  ];
+  const spreads: LivePreviewSpread[] = [
+    { id: 'toc_index', label: '目录 · 检索表', pages: [tocPage, indexPage] },
+    { id: 'lineage_tree', label: '吊线图双页', pages: [treePage, treePage2] },
+    { id: 'lineage_table', label: '谱系行传双页', pages: [tablePage, tablePage2] },
+  ];
+
+  return {
+    tocPage,
+    indexPage,
+    treePage,
+    treePage2,
+    tablePage,
+    tablePage2,
+    allPages,
+    spreads,
+  };
 }

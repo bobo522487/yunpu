@@ -19,6 +19,7 @@ import {
   PDF_TYPOGRAPHY_PT,
   toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
+import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
 export { drawLineageTreePage } from './pdfLineageTreeRenderer';
 
@@ -213,15 +214,29 @@ export function drawLineageTablePage(
         Math.round(headFont * 9),
       );
       const plaqueH = Math.round(headFont * 1.95);
-      drawChamferedPlaque(
-        ctx,
-        box.x + (box.w - plaqueW) / 2,
-        y,
-        plaqueW,
-        plaqueH,
-        `第${group.chineseGenerationLabel}`,
-        headFont,
-      );
+      if (scene.generationTitleBorderStyle) {
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: scene.generationTitleBorderStyle,
+          label: `第${group.chineseGenerationLabel}`,
+          x: box.x + (box.w - plaqueW) / 2,
+          y,
+          w: plaqueW,
+          h: plaqueH,
+          orientation: 'horizontal',
+          fontFamily: PDF_HEADING_FONT_STACK,
+          fontSize: headFont,
+        });
+      } else {
+        drawChamferedPlaque(
+          ctx,
+          box.x + (box.w - plaqueW) / 2,
+          y,
+          plaqueW,
+          plaqueH,
+          `第${group.chineseGenerationLabel}`,
+          headFont,
+        );
+      }
       y += plaqueH + Math.round(bodyFont * 1.45);
 
       for (const entry of group.entries) {

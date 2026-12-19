@@ -1,3 +1,7 @@
+import type {
+  BookGenerationTitleBorderStyle,
+  BookIndexColumnCount,
+} from '@yunpu/shared';
 import {
   normalizeCompiledPage,
   toChineseNumeral,
@@ -114,7 +118,7 @@ export interface LineageIndexPageScene {
   kind: 'lineage_index';
   title: string;
   isModernStrokeLayout: boolean;
-  columns: 3 | 4 | 6;
+  columns: BookIndexColumnCount;
   tableDirection: 'horizontal' | 'vertical';
   strokeGroups: StrokeIndexGroup[];
   classicalRows: LineageIndexClassicRow[];
@@ -125,6 +129,7 @@ export interface LineageTreePageScene {
   title: string;
   direction: 'horizontal' | 'vertical';
   variant: BookLineageTreeVariant;
+  generationTitleBorderStyle?: BookGenerationTitleBorderStyle;
   generationsPerPage: number;
   showSpouse: boolean;
   persons: CompiledTreePerson[];
@@ -166,6 +171,7 @@ export interface LineageTableGenerationGroup {
 
 export interface LineageTablePageScene {
   kind: 'lineage_table';
+  generationTitleBorderStyle?: BookGenerationTitleBorderStyle;
   variant: 'modern_biography' | 'classical_grid';
   title: string;
   genRangeLabel: string;
@@ -341,6 +347,7 @@ export function buildPageRenderScene(options: {
       title: (page.title ?? '吊线图').trim(),
       direction,
       variant: resolved.lineageTreeVariant,
+      generationTitleBorderStyle: resolved.generationTitleBorderStyle,
       generationsPerPage:
         resolved.lineageTreeGenerations || (direction === 'horizontal' ? 6 : 5),
       showSpouse: resolved.showTreeSpouse,
@@ -430,6 +437,7 @@ export function buildPageRenderScene(options: {
 
     body = {
       kind: 'lineage_table',
+      generationTitleBorderStyle: resolved.generationTitleBorderStyle,
       variant: isModernBiography ? 'modern_biography' : 'classical_grid',
       title: page.title || (isModernBiography ? '' : '谱系表'),
       genRangeLabel,

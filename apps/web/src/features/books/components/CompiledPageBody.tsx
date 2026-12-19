@@ -2,6 +2,7 @@ import React from 'react';
 import type { PageBodyRenderScene } from '../domain/bookPageScene';
 import { formatCompactPageNo } from '../domain/bookTypesettingEngine';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
+import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
 export const CompiledPageBody: React.FC<{
   body: PageBodyRenderScene;
@@ -125,109 +126,167 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'lineage_index') {
+    const colCount =
+      body.columns === 3 || body.columns === 4 || body.columns === 5 || body.columns === 6
+        ? body.columns
+        : 4;
+    const isVerticalIndex = body.tableDirection === 'vertical';
+
     if (body.isModernStrokeLayout) {
       return (
-        <div className="h-full flex flex-col">
+        <div
+          className="h-full flex flex-col"
+          data-index-direction={body.tableDirection}
+          data-index-columns={colCount}
+        >
           <h2 className="text-[17px] font-bold text-center mb-3">
             {body.title}
           </h2>
-          <div className="columns-2 sm:columns-4 gap-3 text-[11px] [column-rule:1px_solid_#c8c2ba] flex-1 overflow-hidden">
-            {body.strokeGroups.map((g) => (
-              <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
-                <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] py-0.5 rounded-[3px] mb-1">
-                  {g.strokeLabel}
-                </div>
-                {g.initialGroups.map((ig) => (
-                  <div key={ig.initial} className="mb-1">
-                    <div className="text-center font-bold text-[10px] text-[#1c1815] mb-0.5">
-                      【 {ig.initial} 】
-                    </div>
-                    {ig.rows.map((r, rIdx) => (
-                      <div
-                        key={`${r.name}-${r.pageRef}-${rIdx}`}
-                        className="flex items-center justify-between py-0.5 px-0.5"
-                      >
-                        <span className="truncate">{r.name}</span>
-                        {onJumpToPage && r.pageRef > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => onJumpToPage(r.pageRef)}
-                            className="tabular-nums text-[#1c1815] hover:text-primary cursor-pointer shrink-0 ml-1"
-                          >
-                            {formatCompactPageNo(r.pageRef, pageNumberStyle)}
-                          </button>
-                        ) : (
-                          <span className="tabular-nums shrink-0 ml-1">
+          {isVerticalIndex ? (
+            <div
+              className="flex-1 overflow-x-auto flex gap-2.5 text-[11px] py-1"
+              style={{ writingMode: 'vertical-rl' }}
+            >
+              {body.strokeGroups.map((g) => (
+                <div
+                  key={g.strokeCount}
+                  className="flex gap-1.5 border-l border-[#c8c2ba] pl-2"
+                >
+                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] px-0.5 py-1.5 rounded-[3px] shrink-0">
+                    {g.strokeLabel}
+                  </div>
+                  {g.initialGroups.map((ig) => (
+                    <div key={ig.initial} className="flex gap-1">
+                      <div className="font-bold text-[10px] text-[#1c1815] shrink-0">
+                        【{ig.initial}】
+                      </div>
+                      {ig.rows.map((r, rIdx) => (
+                        <div
+                          key={`${r.name}-${r.pageRef}-${rIdx}`}
+                          className="flex items-center justify-between gap-1.5 py-0.5"
+                        >
+                          <span>{r.name}</span>
+                          <span className="tabular-nums text-[#6b635b] text-[10px]">
                             {formatCompactPageNo(r.pageRef, pageNumberStyle)}
                           </span>
-                        )}
-                      </div>
-                    ))}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              className="gap-3 text-[11px] [column-rule:1px_solid_#c8c2ba] flex-1 overflow-hidden"
+              style={{ columnCount: colCount }}
+            >
+              {body.strokeGroups.map((g) => (
+                <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
+                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] py-0.5 rounded-[3px] mb-1">
+                    {g.strokeLabel}
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
+                  {g.initialGroups.map((ig) => (
+                    <div key={ig.initial} className="mb-1">
+                      <div className="text-center font-bold text-[10px] text-[#1c1815] mb-0.5">
+                        【 {ig.initial} 】
+                      </div>
+                      {ig.rows.map((r, rIdx) => (
+                        <div
+                          key={`${r.name}-${r.pageRef}-${rIdx}`}
+                          className="flex items-center justify-between py-0.5 px-0.5"
+                        >
+                          <span className="truncate">{r.name}</span>
+                          {onJumpToPage && r.pageRef > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => onJumpToPage(r.pageRef)}
+                              className="tabular-nums text-[#1c1815] hover:text-primary cursor-pointer shrink-0 ml-1"
+                            >
+                              {formatCompactPageNo(r.pageRef, pageNumberStyle)}
+                            </button>
+                          ) : (
+                            <span className="tabular-nums shrink-0 ml-1">
+                              {formatCompactPageNo(r.pageRef, pageNumberStyle)}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       );
     }
 
-    const colsClass =
-      body.columns === 6
-        ? 'grid-cols-3 sm:grid-cols-6'
-        : body.columns === 4
-          ? 'grid-cols-2 sm:grid-cols-4'
-          : 'grid-cols-3';
     return (
-      <div>
-        <h2 className="text-[16px] font-bold mb-3">{body.title}</h2>
-        {body.tableDirection === 'vertical' ? (
-          <div className={`grid ${colsClass} gap-2 text-[12px]`}>
+      <div
+        className="h-full flex flex-col"
+        data-index-direction={body.tableDirection}
+        data-index-columns={colCount}
+      >
+        <h2 className="text-[16px] font-bold mb-3 text-center">{body.title}</h2>
+        {isVerticalIndex ? (
+          <div
+            className="flex-1 overflow-hidden grid gap-1.5 text-[11.5px]"
+            style={{
+              gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+            }}
+          >
             {body.classicalRows.map((r) => (
               <div
                 key={r.key}
-                className="border border-current/20 rounded px-2 py-1.5 flex items-center justify-between gap-1"
+                className="border border-current/25 rounded-[2px] px-1.5 py-2 flex flex-col items-center justify-between gap-1 bg-white"
               >
-                <span className="truncate font-semibold">{r.name}</span>
-                <span className="tabular-nums opacity-75 shrink-0">
+                <span
+                  className="font-semibold text-[#1c1815] leading-none"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                  }}
+                >
+                  {r.name}
+                </span>
+                <span className="text-[10px] text-[#6b635b] tabular-nums shrink-0">
                   {r.pageNumberLabel}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <table className="w-full border-collapse text-[12px]">
-            <thead>
-              <tr className="border-b border-current/50">
-                <th className="text-left py-1.5">世次</th>
-                <th className="text-left py-1.5">谱名</th>
-                <th className="text-left py-1.5">父讳</th>
-                <th className="text-right py-1.5">页码</th>
-              </tr>
-            </thead>
-            <tbody>
-              {body.classicalRows.map((r) => (
-                <tr key={r.key} className="border-b border-current/15">
-                  <td className="py-1">{r.generationLabel}</td>
-                  <td className="py-1 font-semibold">{r.name}</td>
-                  <td className="py-1">{r.fatherName}</td>
-                  <td className="py-1 text-right tabular-nums">
-                    {onJumpToPage && r.targetPageNo > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToPage(r.targetPageNo)}
-                        className="text-primary hover:underline cursor-pointer"
-                      >
-                        {r.pageNumberLabel}
-                      </button>
-                    ) : (
-                      r.refLabel
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div
+            className="grid gap-x-2.5 gap-y-1 text-[11.5px]"
+            style={{
+              gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+            }}
+          >
+            {body.classicalRows.map((r) => (
+              <div
+                key={r.key}
+                className="flex items-center justify-between gap-1 py-1 px-1.5 border-b border-dotted border-current/25"
+              >
+                <span className="truncate font-semibold text-[#1c1815]">
+                  {r.name}
+                </span>
+                {onJumpToPage && r.targetPageNo > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToPage(r.targetPageNo)}
+                    className="tabular-nums text-primary hover:underline cursor-pointer shrink-0 text-[10.5px]"
+                  >
+                    {r.pageNumberLabel}
+                  </button>
+                ) : (
+                  <span className="tabular-nums opacity-75 shrink-0 text-[10.5px]">
+                    {r.pageNumberLabel}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </div>
     );
@@ -257,9 +316,12 @@ export const CompiledPageBody: React.FC<{
           {body.groups.map((group) => (
             <div key={group.generation} className="space-y-2">
               <div className="flex justify-center">
-                <span className="inline-block bg-[#1c1815] text-white text-[11px] font-bold px-5 py-0.5 rounded-[3px] outline outline-1 outline-offset-[-2px] outline-white/80">
-                  第{group.chineseGenerationLabel}
-                </span>
+                <GenerationTitlePlaque
+                  styleId={body.generationTitleBorderStyle ?? 'style_1'}
+                  label={`第${group.chineseGenerationLabel}`}
+                  orientation="horizontal"
+                  size="sm"
+                />
               </div>
               {group.entries.map((entry) => (
                 <div key={entry.id} className="space-y-0.5">
@@ -348,6 +410,19 @@ export const CompiledPageBody: React.FC<{
     return (
       <div>
         <h2 className="text-[16px] font-bold mb-3">{body.title || '谱系表'}</h2>
+        {body.generationTitleBorderStyle && body.groups.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mb-2.5">
+            {body.groups.map((g) => (
+              <GenerationTitlePlaque
+                key={g.generation}
+                styleId={body.generationTitleBorderStyle!}
+                label={`第${g.chineseGenerationLabel}`}
+                orientation="horizontal"
+                size="xs"
+              />
+            ))}
+          </div>
+        )}
         <div className="space-y-2.5">
           {body.classicalEntries.map((e) => (
             <div

@@ -7,6 +7,11 @@ import type {
 import { resolvePageBanxinSide, type BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
+  convertBookRecordScript,
+  convertCompiledPageScript,
+  loadBookScriptConverter,
+} from './bookScriptConverter';
+import {
   buildPageRenderScene,
   deriveFallbackTocEntries,
 } from './bookPageScene';
@@ -169,18 +174,24 @@ export async function generateBookPdfBlob(
   const pixelWidth = Math.round(widthMm * pxPerMm);
   const pixelHeight = Math.round(heightMm * pxPerMm);
 
-  const rawPages = edition.pages ?? [];
+  const convertScript = await loadBookScriptConverter(layout.scriptConversion);
+  const effectiveBook = convertBookRecordScript(book, convertScript);
+  const rawPages = (edition.pages ?? []).map((p) =>
+    convertCompiledPageScript(p, convertScript),
+  );
   const pdfPages: PdfJpegPageInput[] = [];
 
   const canvas = document.createElement('canvas');
   canvas.width = pixelWidth;
   canvas.height = pixelHeight;
 
-  const resolvedHall = options.resolvedHall ?? book.hallName ?? '';
+  const resolvedHall = convertScript(
+    options.resolvedHall ?? effectiveBook.hallName ?? '',
+  );
   const openDirection = resolveBookLayoutOptions(layout).openDirection;
   const jpegQuality = mode === 'print' ? 0.94 : 0.88;
 
-  await warmFrontMatterFonts(book, rawPages);
+  await warmFrontMatterFonts(effectiveBook, rawPages);
 
   const measureCtx = canvas.getContext('2d');
   const pages = measureCtx
@@ -202,7 +213,7 @@ export async function generateBookPdfBlob(
     await renderCompiledPageToCanvas(
       canvas,
       pages[i],
-      book,
+      effectiveBook,
       layout,
       resolvedHall,
       mode,

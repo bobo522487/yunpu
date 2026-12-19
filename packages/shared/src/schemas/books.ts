@@ -19,6 +19,7 @@ import {
   BOOK_EMPTY_BIO_POLICIES,
   BOOK_FISHTAIL_STYLES,
   BOOK_FONT_FAMILIES,
+  BOOK_GENERATION_TITLE_BORDER_STYLES,
   BOOK_HEADER_STYLES,
   BOOK_LINEAGE_STYLES,
   BOOK_LINEAGE_TREE_VARIANTS,
@@ -27,6 +28,7 @@ import {
   BOOK_PAPER_SIZES,
   BOOK_PHOTO_DISPLAY_MODES,
   BOOK_PUNCTUATION_STYLES,
+  BOOK_SCRIPT_CONVERSIONS,
   BOOK_WRITING_DIRECTIONS,
 } from "../enums.ts";
 
@@ -353,7 +355,11 @@ export const BookLayoutConfigSchema = z.object({
   showIndexTable: z.boolean().optional(),
   indexTableStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   indexTableColumns: z
-    .union([z.literal(3), z.literal(4), z.literal(6)])
+    .union([z.literal(3), z.literal(4), z.literal(5), z.literal(6)])
+    .optional(),
+  scriptConversion: z.enum(BOOK_SCRIPT_CONVERSIONS).optional(),
+  generationTitleBorderStyle: z
+    .enum(BOOK_GENERATION_TITLE_BORDER_STYLES)
     .optional(),
   lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),

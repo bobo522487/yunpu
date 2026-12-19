@@ -1,10 +1,16 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Check, Maximize2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+} from 'lucide-react';
 import { ModalHeader, ModalShell } from '@/components/ui/modal';
 import { PAPER_SIZE_LABELS } from '../bookFormat';
 import {
   buildLiveLayoutPreviewPages,
-  type LivePreviewPageKind,
+  type LivePreviewSpread,
 } from '../domain/bookLayoutPreviewData';
 import {
   BOOK_STYLE_PRESETS,
@@ -12,7 +18,12 @@ import {
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
-import type { BookLayoutConfig, BookLineageStyle, BookRecord } from '../types';
+import type {
+  BookLayoutConfig,
+  BookLineageStyle,
+  BookRecord,
+  CompiledPage,
+} from '../types';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsTab,
@@ -33,6 +44,10 @@ const GEN_NUM_LABELS: Record<number, string> = {
   9: '九世',
   10: '十世',
 };
+
+const BASE_PAGE_WIDTH = 560;
+const BASE_PAGE_HEIGHT_A4 = 792;
+const BASE_PAGE_HEIGHT_K16 = 786;
 
 const PresetWireframe: React.FC<{ styleId: BookLineageStyle; active: boolean }> = ({
   styleId,
@@ -100,11 +115,117 @@ const PresetWireframe: React.FC<{ styleId: BookLineageStyle; active: boolean }> 
   );
 };
 
+interface DualPageBookSpreadProps {
+  spread: LivePreviewSpread;
+  allPages: CompiledPage[];
+  book: BookRecord;
+  layout: BookLayoutConfig;
+  openDirection: 'right' | 'left';
+  showIndexTable: boolean;
+  scale: number;
+  baseWidth: number;
+  baseHeight: number;
+}
+
+const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
+  spread,
+  allPages,
+  book,
+  layout,
+  openDirection,
+  showIndexTable,
+  scale,
+  baseWidth,
+  baseHeight,
+}) => {
+  // 线装右开本（right）：右侧为先（低页码），左侧为后（高页码）；现代左开本（left）相反
+  const [firstPage, secondPage] = spread.pages;
+  const leftPage = openDirection === 'right' ? secondPage : firstPage;
+  const rightPage = openDirection === 'right' ? firstPage : secondPage;
+
+  const pageW = Math.round(baseWidth * scale);
+  const pageH = Math.round(baseHeight * scale);
+
+  const renderHalfPage = (page: CompiledPage, side: 'left' | 'right') => {
+    const isHiddenIndex = page.type === 'lineage_index' && !showIndexTable;
+    return (
+      <div
+        data-spread-slot={side}
+        data-page-type={page.type}
+        className="relative shrink-0 overflow-hidden bg-white text-[#1c1917]"
+        style={{ width: `${pageW}px`, height: `${pageH}px` }}
+      >
+        {isHiddenIndex ? (
+          <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center bg-[#faf8f4] text-[#7a7168]">
+            <BookOpen size={22} className="opacity-45 mb-2" />
+            <div className="text-[13px] font-medium text-[#4a433c]">
+              检索表已设为不显示
+            </div>
+            <div className="text-[12px] mt-1 opacity-75">
+              在左侧「检索表」标签页开启后即可实时预览
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              width: `${baseWidth}px`,
+              height: `${baseHeight}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+            }}
+            className="h-full min-h-0 flex flex-col overflow-hidden"
+          >
+            <CompiledPageRenderer
+              page={page}
+              book={book}
+              layout={layout}
+              allPages={allPages}
+              banxinSide={side}
+            />
+          </div>
+        )}
+        {/* 中缝书脊阴影，模拟浅色纸面摊开双页装订效果 */}
+        {side === 'left' ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-7"
+            style={{
+              background:
+                'linear-gradient(to left, rgba(28,24,20,0.14), rgba(28,24,20,0.035) 55%, transparent)',
+            }}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-7"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(28,24,20,0.14), rgba(28,24,20,0.035) 55%, transparent)',
+            }}
+          />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      data-testid="book-layout-dual-spread"
+      data-open-direction={openDirection}
+      className="inline-flex items-stretch rounded-[4px] overflow-hidden border border-[#d6cfc4] bg-white shadow-[0_14px_34px_-12px_rgba(38,30,22,0.22),0_3px_10px_-4px_rgba(38,30,22,0.1)]"
+    >
+      {renderHalfPage(leftPage, 'left')}
+      <div aria-hidden="true" className="w-[1px] bg-[#cfc6b8] shrink-0" />
+      {renderHalfPage(rightPage, 'right')}
+    </div>
+  );
+};
+
 /**
- * 第二步「版式设置」三栏工作台（ADR-0124）：
+ * 第二步「版式设置」三栏工作台（ADR-0124 / ADR-0125）：
  * 左栏：版式选择（欧式 / 苏式 / 现代书籍）
- * 中栏：版式详细设置（谱眉 / 谱系 / 行传 三段 Tab）
- * 右栏：当前版式的实时效果预览图（由 CompiledPageRenderer 0ms 实时驱动）
+ * 中栏：版式详细设置（通用 / 谱眉 / 谱系 / 行传 / 检索表 五段 Tab）
+ * 右栏：浅底谱书双页摊开实时预览，支持左右翻页与放大查看
  */
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   book,
@@ -113,9 +234,28 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const [activeTab, setActiveTab] = useState<LayoutSettingsTab>('lineage');
-  const [previewKind, setPreviewKind] =
-    useState<LivePreviewPageKind>('lineage_tree');
+  const [spreadIndex, setSpreadIndex] = useState<number>(1);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({
+    w: 760,
+    h: 560,
+  });
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize({ w: rect.width, h: rect.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const previewBundle = useMemo(
     () => buildLiveLayoutPreviewPages(book, layout),
@@ -129,13 +269,46 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
     resolved.lineageTreeStyle,
     resolved.lineageTreeVariant,
   );
-  const activePage =
-    previewKind === 'lineage_tree'
-      ? previewBundle.treePage
-      : previewBundle.tablePage;
+  const spreads = previewBundle.spreads;
+  const safeSpreadIndex = Math.max(
+    0,
+    Math.min(spreads.length - 1, spreadIndex),
+  );
+  const activeSpread = spreads[safeSpreadIndex] ?? spreads[0]!;
 
   const isA4 = layout.paperSize === 'a4_210x297';
-  const paperAspectClass = isA4 ? 'aspect-[210/297]' : 'aspect-[185/260]';
+  const basePageH = isA4 ? BASE_PAGE_HEIGHT_A4 : BASE_PAGE_HEIGHT_K16;
+  const openDirection = resolved.openDirection;
+
+  // 右开本：左箭头向后翻（下一页 +1），右箭头向前翻（上一页 -1）；左开本相反
+  const leftDelta: -1 | 1 = openDirection === 'right' ? 1 : -1;
+  const rightDelta: -1 | 1 = openDirection === 'right' ? -1 : 1;
+  const canGoLeft =
+    safeSpreadIndex + leftDelta >= 0 &&
+    safeSpreadIndex + leftDelta < spreads.length;
+  const canGoRight =
+    safeSpreadIndex + rightDelta >= 0 &&
+    safeSpreadIndex + rightDelta < spreads.length;
+
+  const handleGoSide = (side: 'left' | 'right') => {
+    const delta = side === 'left' ? leftDelta : rightDelta;
+    const next = safeSpreadIndex + delta;
+    if (next >= 0 && next < spreads.length) {
+      setSpreadIndex(next);
+    }
+  };
+
+  // 计算双页自适应缩放比，预留左右翻页按钮与留白
+  const availW = Math.max(280, stageSize.w - 96);
+  const availH = Math.max(240, stageSize.h - 28);
+  const fitScale = Math.max(
+    0.26,
+    Math.min(
+      0.78,
+      availW / (BASE_PAGE_WIDTH * 2 + 2),
+      availH / basePageH,
+    ),
+  );
 
   const handleSelectPreset = (preset: BookStylePreset) => {
     // 切换预设时，若用户已手动定制过传记模板则保留，避免静默覆盖（ADR-0115）
@@ -148,10 +321,12 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 
   const handleTabChange = (nextTab: LayoutSettingsTab) => {
     setActiveTab(nextTab);
-    if (nextTab === 'lineage') {
-      setPreviewKind('lineage_tree');
+    if (nextTab === 'general' || nextTab === 'index') {
+      setSpreadIndex(0);
+    } else if (nextTab === 'header' || nextTab === 'lineage') {
+      setSpreadIndex(1);
     } else if (nextTab === 'biography') {
-      setPreviewKind('lineage_table');
+      setSpreadIndex(2);
     }
   };
 
@@ -218,17 +393,13 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             );
           })}
         </div>
-
-        <div className="hidden lg:block px-3.5 py-2 border-t border-border/70 text-[12px] text-muted-foreground shrink-0">
-          规格：{PAPER_SIZE_LABELS[layout.paperSize]}
-        </div>
       </aside>
 
-      {/* 中栏：版式详细设置（谱眉 / 谱系 / 行传） */}
+      {/* 中栏：版式详细设置（通用 / 谱眉 / 谱系 / 行传 / 检索表） */}
       <section
         aria-label="版式详细设置"
-        data-testid="book-layout-settings-column"
-        className="w-full lg:w-[396px] shrink-0 border-b lg:border-b-0 lg:border-r border-border flex flex-col min-h-0 overflow-hidden"
+        data-testid="book-layout-detail-column"
+        className="w-full lg:w-[396px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
       >
         <BookLayoutSettingsPanel
           book={book}
@@ -238,121 +409,179 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         />
       </section>
 
-      {/* 右栏：当前版式的实时效果预览图 */}
+      {/* 右栏：浅底双页谱书实时预览 */}
       <main
-        data-testid="book-layout-live-preview"
         aria-label="当前版式实时效果预览"
-        className="flex-1 min-w-0 min-h-[400px] lg:min-h-0 flex flex-col overflow-hidden bg-[#26221e] text-stone-100"
+        data-testid="book-layout-preview-column"
+        className="flex-1 min-w-0 min-h-[400px] lg:min-h-0 flex flex-col overflow-hidden bg-[#f5f2ec] dark:bg-[var(--surface-subtle)]"
       >
-        <div className="px-4 py-2 border-b border-stone-800 bg-[#1e1b18] flex items-center justify-between gap-3 shrink-0">
+        {/* 顶栏：对页快捷切换与放大按钮 */}
+        <div className="px-4 py-2.5 border-b border-border/70 bg-card/85 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <BookOpen size={14} className="text-amber-300/90 shrink-0" />
-            <span className="text-[13px] font-medium text-stone-100 truncate">
-              实时效果预览
+            <BookOpen size={14} className="text-primary shrink-0" />
+            <span className="text-[13px] font-semibold text-foreground truncate">
+              当前版式实时效果
+            </span>
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--surface-subtle)] border border-border/70 text-[12px] text-muted-foreground">
+              {openDirection === 'right' ? '右开本' : '左开本'} ·{' '}
+              {PAPER_SIZE_LABELS[layout.paperSize]}
             </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <div
               role="tablist"
-              aria-label="预览页类型"
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-stone-900 border border-stone-700/80"
+              aria-label="预览对页切换"
+              className="inline-flex items-center gap-1 p-0.5 rounded-lg border border-border bg-[var(--surface-subtle)]"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={previewKind === 'lineage_tree'}
-                data-testid="preview-switch-tree"
-                onClick={() => setPreviewKind('lineage_tree')}
-                className={`h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
-                  previewKind === 'lineage_tree'
-                    ? 'bg-amber-300/20 text-amber-200 border border-amber-300/30'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                吊线图页
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={previewKind === 'lineage_table'}
-                data-testid="preview-switch-table"
-                onClick={() => setPreviewKind('lineage_table')}
-                className={`h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
-                  previewKind === 'lineage_table'
-                    ? 'bg-amber-300/20 text-amber-200 border border-amber-300/30'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                谱系行传页
-              </button>
+              {spreads.map((sp, idx) => {
+                const active = idx === safeSpreadIndex;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`preview-spread-tab-${sp.id}`}
+                    onClick={() => setSpreadIndex(idx)}
+                    className={`yp-touch-target h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-card text-primary shadow-2xs border border-primary/25'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
+                );
+              })}
             </div>
 
             <button
               type="button"
               onClick={() => setZoomOpen(true)}
-              aria-label="放大查看实时预览"
-              className="yp-touch-target h-7 px-2.5 rounded-md border border-stone-700 bg-stone-900/90 hover:bg-stone-800 text-stone-200 text-[12px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              title="放大双页预览"
+              aria-label="放大双页预览"
+              className="yp-touch-target h-8 px-2.5 rounded-lg border border-border bg-card hover:bg-accent text-[12px] font-medium text-foreground inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Maximize2 size={12} />
-              <span>放大</span>
+              <Maximize2 size={13} />
+              <span className="hidden xl:inline">放大</span>
             </button>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 flex items-center justify-center p-4 md:p-6 overflow-auto">
-          <div
-            data-testid="book-layout-live-sheet"
-            className={`relative w-full max-w-[520px] max-h-full ${paperAspectClass} bg-white text-[#1c1815] shadow-[0_22px_54px_rgba(0,0,0,0.55)] ring-1 ring-stone-700/60 overflow-hidden`}
+        {/* 浅底双页摊开画布 + 左右翻页按钮 */}
+        <div
+          ref={stageRef}
+          className="relative flex-1 min-h-0 flex items-center justify-center px-12 py-4 overflow-hidden"
+        >
+          <button
+            type="button"
+            disabled={!canGoLeft}
+            onClick={() => handleGoSide('left')}
+            aria-label={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+            data-testid="preview-spread-prev-left"
+            className={`absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-border bg-card/95 shadow-sm inline-flex items-center justify-center transition-all ${
+              canGoLeft
+                ? 'text-foreground hover:border-primary/50 hover:text-primary cursor-pointer'
+                : 'text-muted-foreground/35 cursor-not-allowed'
+            }`}
           >
-            <CompiledPageRenderer
-              book={book}
-              layout={layout}
-              banxinSide={resolved.openDirection === 'right' ? 'right' : 'left'}
-              page={activePage}
-            />
-          </div>
+            <ChevronLeft size={18} />
+          </button>
+
+          <DualPageBookSpread
+            spread={activeSpread}
+            allPages={previewBundle.allPages}
+            book={book}
+            layout={layout}
+            openDirection={openDirection}
+            showIndexTable={resolved.showIndexTable}
+            scale={fitScale}
+            baseWidth={BASE_PAGE_WIDTH}
+            baseHeight={basePageH}
+          />
+
+          <button
+            type="button"
+            disabled={!canGoRight}
+            onClick={() => handleGoSide('right')}
+            aria-label={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+            data-testid="preview-spread-next-right"
+            className={`absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-border bg-card/95 shadow-sm inline-flex items-center justify-center transition-all ${
+              canGoRight
+                ? 'text-foreground hover:border-primary/50 hover:text-primary cursor-pointer'
+                : 'text-muted-foreground/35 cursor-not-allowed'
+            }`}
+          >
+            <ChevronRight size={18} />
+          </button>
         </div>
 
-        <div className="px-4 py-2 border-t border-stone-800 bg-[#1e1b18] flex items-center justify-between gap-2 text-[12px] text-stone-400 shrink-0">
-          <span
-            data-testid="book-layout-status-summary"
-            className="text-stone-200 font-medium truncate"
-          >
+        {/* 底部状态摘要与对页页码指示 */}
+        <div className="px-4 py-2 border-t border-border/70 bg-card/85 flex items-center justify-between gap-2 text-[12px] text-muted-foreground shrink-0">
+          <span className="truncate font-medium text-foreground/85">
             {statusSummary}
           </span>
-          <span className="truncate hidden sm:inline">
-            内置示例实时渲染，实际全书编排请在下一步「生成谱书」中查看与导出
+          <span className="shrink-0 tabular-nums">
+            第 {safeSpreadIndex + 1} / {spreads.length} 对页 ·{' '}
+            {activeSpread.label}
           </span>
         </div>
       </main>
 
-      {/* 全尺寸实时预览放大弹窗 */}
-      <ModalShell
-        open={zoomOpen}
-        onClose={() => setZoomOpen(false)}
-        size="lg"
-        zIndexClass="z-[100]"
-        ariaLabel="当前版式实时效果放大预览"
-        className="max-h-[92vh]"
-      >
-        <ModalHeader
-          title={`实时效果预览 · ${statusSummary}`}
+      {/* 放大双页预览弹窗（浅色纸面，无深色背景） */}
+      {zoomOpen && (
+        <ModalShell
+          open={zoomOpen}
           onClose={() => setZoomOpen(false)}
-        />
-        <div className="flex-1 min-h-0 overflow-auto p-5 bg-[#26221e] flex items-center justify-center">
-          <div
-            className={`w-full max-w-[680px] ${paperAspectClass} bg-white text-[#1c1815] shadow-2xl overflow-hidden`}
-          >
-            <CompiledPageRenderer
+          size="xl"
+          className="max-w-[1160px] h-[90vh] flex flex-col overflow-hidden"
+        >
+          <ModalHeader
+            title={`双页实时效果 · ${activeSpread.label}（${statusSummary}）`}
+            onClose={() => setZoomOpen(false)}
+          />
+          <div className="relative flex-1 min-h-0 overflow-auto p-6 bg-[#f5f2ec] dark:bg-[var(--surface-subtle)] flex items-center justify-center">
+            <button
+              type="button"
+              disabled={!canGoLeft}
+              onClick={() => handleGoSide('left')}
+              aria-label={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+              className={`mr-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm inline-flex items-center justify-center shrink-0 ${
+                canGoLeft
+                  ? 'text-foreground hover:border-primary/50 hover:text-primary cursor-pointer'
+                  : 'text-muted-foreground/35 cursor-not-allowed'
+              }`}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <DualPageBookSpread
+              spread={activeSpread}
+              allPages={previewBundle.allPages}
               book={book}
               layout={layout}
-              banxinSide={resolved.openDirection === 'right' ? 'right' : 'left'}
-              page={activePage}
+              openDirection={openDirection}
+              showIndexTable={resolved.showIndexTable}
+              scale={0.82}
+              baseWidth={BASE_PAGE_WIDTH}
+              baseHeight={basePageH}
             />
+            <button
+              type="button"
+              disabled={!canGoRight}
+              onClick={() => handleGoSide('right')}
+              aria-label={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+              className={`ml-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm inline-flex items-center justify-center shrink-0 ${
+                canGoRight
+                  ? 'text-foreground hover:border-primary/50 hover:text-primary cursor-pointer'
+                  : 'text-muted-foreground/35 cursor-not-allowed'
+              }`}
+            >
+              <ChevronRight size={20} />
+            </button>
           </div>
-        </div>
-      </ModalShell>
+        </ModalShell>
+      )}
     </div>
   );
 };

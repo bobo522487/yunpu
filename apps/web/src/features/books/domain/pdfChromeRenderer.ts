@@ -118,7 +118,32 @@ export function drawPageChrome(
     ctx.strokeRect(marginX, marginY, frameW, frameH);
     ctx.lineWidth = 1.6;
     ctx.strokeRect(marginX + 9, marginY + 9, frameW - 18, frameH - 18);
-  } else {
+  } else if (layout.borderStyle === 'ornate') {
+    ctx.strokeStyle = '#7c2d23';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(marginX, marginY, frameW, frameH);
+    ctx.strokeStyle = '#b97a6b';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(marginX + 8, marginY + 8, frameW - 16, frameH - 16);
+    const corner = Math.round(Math.min(frameW, frameH) * 0.035);
+    ctx.strokeStyle = '#7c2d23';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(marginX, marginY + corner);
+    ctx.lineTo(marginX + corner, marginY + corner);
+    ctx.lineTo(marginX + corner, marginY);
+    ctx.moveTo(marginX + frameW, marginY + corner);
+    ctx.lineTo(marginX + frameW - corner, marginY + corner);
+    ctx.lineTo(marginX + frameW - corner, marginY);
+    ctx.moveTo(marginX, marginY + frameH - corner);
+    ctx.lineTo(marginX + corner, marginY + frameH - corner);
+    ctx.lineTo(marginX + corner, marginY + frameH);
+    ctx.moveTo(marginX + frameW, marginY + frameH - corner);
+    ctx.lineTo(marginX + frameW - corner, marginY + frameH - corner);
+    ctx.lineTo(marginX + frameW - corner, marginY + frameH);
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+  } else if (layout.borderStyle !== 'none') {
     ctx.lineWidth = 2.5;
     ctx.strokeRect(marginX + 4, marginY + 4, frameW - 8, frameH - 8);
   }

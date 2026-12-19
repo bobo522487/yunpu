@@ -1,0 +1,511 @@
+import { z } from "zod";
+import {
+  ARTICLE_CITATION_SOURCE_TYPES,
+  ARTICLE_DOC_TYPES,
+  ARTICLE_PRIVACIES,
+  ARTICLE_STATUSES,
+  BOOK_BINDING_STYLES,
+  BOOK_BIOGRAPHY_AGE_CONVENTIONS,
+  BOOK_BIOGRAPHY_DATE_STYLES,
+  BOOK_BIOGRAPHY_FIELDS,
+  BOOK_BIOGRAPHY_ITEM_KEYS,
+  BOOK_BIOGRAPHY_PLACE_GRANULARITIES,
+  BOOK_BIOGRAPHY_SEPARATORS,
+  BOOK_BIRTH_DATE_FORMATS,
+  BOOK_BORDER_STYLES,
+  BOOK_DEATH_DATE_FORMATS,
+  BOOK_DENSITIES,
+  BOOK_EDITION_PRINT_STATUSES,
+  BOOK_EMPTY_BIO_POLICIES,
+  BOOK_FISHTAIL_STYLES,
+  BOOK_FONT_FAMILIES,
+  BOOK_HEADER_STYLES,
+  BOOK_LINEAGE_STYLES,
+  BOOK_OPEN_DIRECTIONS,
+  BOOK_PAGE_NUMBER_STYLES,
+  BOOK_PAPER_SIZES,
+  BOOK_PHOTO_DISPLAY_MODES,
+  BOOK_PUNCTUATION_STYLES,
+  BOOK_WRITING_DIRECTIONS,
+} from "../enums.ts";
+
+// ---- Article & ArticleRevision ----
+
+export const ArticleCitationSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  label: z.string().max(240),
+  sourceType: z.enum(ARTICLE_CITATION_SOURCE_TYPES),
+  detail: z.string().max(2000).optional(),
+  mediaAssetId: z.string().max(255).optional(),
+});
+export type ArticleCitationInput = z.infer<typeof ArticleCitationSchema>;
+
+export const ArticleContentJsonSchema = z
+  .object({
+    type: z.string().min(1),
+  })
+  .passthrough();
+export type ArticleContentJson = z.infer<typeof ArticleContentJsonSchema>;
+
+export const CreateArticleSchema = z.object({
+  folderId: z.uuid().nullable().optional(),
+  seq: z.coerce.number().int().min(0).optional(),
+  title: z.string().trim().min(1, "谱文标题不能为空").max(200),
+  subtitle: z.string().trim().max(300).optional(),
+  author: z.string().trim().max(120).optional(),
+  docType: z.enum(ARTICLE_DOC_TYPES).optional(),
+  status: z.enum(ARTICLE_STATUSES).optional(),
+  privacy: z.enum(ARTICLE_PRIVACIES).optional(),
+  contentJson: ArticleContentJsonSchema.optional(),
+  citations: z.array(ArticleCitationSchema).optional(),
+  wordCount: z.coerce.number().int().min(0).optional(),
+});
+export type CreateArticleInput = z.infer<typeof CreateArticleSchema>;
+
+export const UpdateArticleSchema = z
+  .object({
+    version: z.coerce.number().int().positive(),
+    folderId: z.uuid().nullable().optional(),
+    seq: z.coerce.number().int().min(0).optional(),
+    title: z.string().trim().min(1, "谱文标题不能为空").max(200).optional(),
+    subtitle: z.string().trim().max(300).optional(),
+    author: z.string().trim().max(120).optional(),
+    docType: z.enum(ARTICLE_DOC_TYPES).optional(),
+    status: z.enum(ARTICLE_STATUSES).optional(),
+    privacy: z.enum(ARTICLE_PRIVACIES).optional(),
+    contentJson: ArticleContentJsonSchema.optional(),
+    citations: z.array(ArticleCitationSchema).optional(),
+    wordCount: z.coerce.number().int().min(0).optional(),
+  })
+  .refine((value) => Object.keys(value).some((key) => key !== "version"), {
+    message: "至少提供一个要修改的字段",
+  });
+export type UpdateArticleInput = z.infer<typeof UpdateArticleSchema>;
+
+export const CreateArticleRevisionSchema = z.object({
+  summary: z.string().trim().max(300).optional(),
+  authorName: z.string().trim().max(120).optional(),
+});
+export type CreateArticleRevisionInput = z.infer<
+  typeof CreateArticleRevisionSchema
+>;
+
+export const RestoreArticleRevisionSchema = z.object({
+  version: z.coerce.number().int().positive(),
+  authorName: z.string().trim().max(120).optional(),
+});
+export type RestoreArticleRevisionInput = z.infer<
+  typeof RestoreArticleRevisionSchema
+>;
+
+export const ListArticlesQuerySchema = z.object({
+  personId: z.uuid().optional(),
+  lineageId: z.uuid().optional(),
+});
+export type ListArticlesQuery = z.infer<typeof ListArticlesQuerySchema>;
+
+export const ArticleIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  articleId: z.uuid(),
+});
+
+export const ArticleRevisionIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  articleId: z.uuid(),
+  revisionId: z.uuid(),
+});
+
+// ---- Book & BookEdition ----
+
+export const LineageSubTableConfigSchema = z.object({
+  enabled: z.boolean(),
+  inToc: z.boolean(),
+  tocTitle: z.string().max(120),
+});
+export type LineageSubTableConfig = z.infer<typeof LineageSubTableConfigSchema>;
+
+export const CatalogArticleNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("article"),
+  sourceArticleId: z.string().max(120),
+  sourceTitle: z.string().max(300),
+  displayTitle: z.string().max(300),
+  templateId: z.string().max(120).optional(),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
+});
+export type CatalogArticleNode = z.infer<typeof CatalogArticleNodeSchema>;
+
+export const SYSTEM_BOOK_NODE_KINDS = ["zibei", "title_page"] as const;
+export type SystemBookNodeKind = (typeof SYSTEM_BOOK_NODE_KINDS)[number];
+
+export const CatalogSystemNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("system"),
+  kind: z.enum(SYSTEM_BOOK_NODE_KINDS),
+  displayTitle: z.string().min(1).max(300),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
+});
+export type CatalogSystemNode = z.infer<typeof CatalogSystemNodeSchema>;
+
+export const CatalogLineageNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("lineage"),
+  totalTitle: z.string().max(300),
+  eyebrowTitle: z.string().max(300),
+  chartId: z.string().min(1).max(120),
+  chartName: z.string().max(200),
+  startMemberId: z.string().min(1).max(120),
+  startMemberName: z.string().max(200),
+  descendantScope: z.enum(["all", "member", "member_inclusive", "generations"]),
+  endMemberId: z.string().max(120).optional(),
+  endMemberName: z.string().max(200).optional(),
+  maxGenerations: z.coerce.number().int().min(1).max(100).optional(),
+  indexConfig: LineageSubTableConfigSchema,
+  diaoxianConfig: LineageSubTableConfigSchema,
+  shixiConfig: LineageSubTableConfigSchema,
+});
+export type CatalogLineageNode = z.infer<typeof CatalogLineageNodeSchema>;
+export type DescendantScope = CatalogLineageNode["descendantScope"];
+
+export const CatalogLeafNodeSchema = z.discriminatedUnion("nodeType", [
+  CatalogArticleNodeSchema,
+  CatalogLineageNodeSchema,
+  CatalogSystemNodeSchema,
+]);
+export type CatalogLeafNode = z.infer<typeof CatalogLeafNodeSchema>;
+
+export const CatalogChapterNodeSchema = z.object({
+  id: z.string().min(1).max(120),
+  nodeType: z.literal("chapter"),
+  title: z.string().min(1).max(200),
+  collapsed: z.boolean().optional(),
+  inToc: z.boolean().optional(),
+  pageBreakBefore: z.boolean().optional(),
+  children: z.array(CatalogLeafNodeSchema),
+});
+export type CatalogChapterNode = z.infer<typeof CatalogChapterNodeSchema>;
+
+export const CatalogNodeSchema = z.discriminatedUnion("nodeType", [
+  CatalogChapterNodeSchema,
+  CatalogArticleNodeSchema,
+  CatalogLineageNodeSchema,
+  CatalogSystemNodeSchema,
+]);
+export type CatalogNode = z.infer<typeof CatalogNodeSchema>;
+
+export const CatalogSectionStateSchema = z.object({
+  code: z.enum(["preface", "body", "lineage", "appendix"]),
+  label: z.string().max(60),
+  hint: z.string().max(200),
+  collapsed: z.boolean(),
+  items: z.array(CatalogNodeSchema),
+});
+export type CatalogSectionState = z.infer<typeof CatalogSectionStateSchema>;
+export type CatalogSectionCode = CatalogSectionState["code"];
+
+export const CatalogVolumeSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().trim().min(1).max(80),
+  collapsed: z.boolean(),
+  items: z.array(CatalogNodeSchema),
+});
+export type CatalogVolume = z.infer<typeof CatalogVolumeSchema>;
+
+export const BookSectionsSchema = z.object({
+  preface: CatalogSectionStateSchema,
+  body: CatalogSectionStateSchema,
+  lineage: CatalogSectionStateSchema,
+  appendix: CatalogSectionStateSchema,
+  /** 自定义有序分卷列表（ADR-0106）；存在时作为目录唯一真相源，缺省时由读路径从四段旧结构无损迁移。 */
+  volumes: z.array(CatalogVolumeSchema).max(60).optional(),
+});
+export type BookSectionsInput = z.infer<typeof BookSectionsSchema>;
+
+export const BOOK_FRONT_MATTER_STYLES = [
+  "pine_gold",
+  "indigo_gold",
+  "ochre_ivory",
+  "cinnabar_gold",
+  "traditional",
+  "song_landscape",
+  "palace_dragon",
+  "modern",
+] as const;
+export const BookFrontMatterStyleSchema = z.enum(BOOK_FRONT_MATTER_STYLES);
+export type BookFrontMatterStyle = z.infer<typeof BookFrontMatterStyleSchema>;
+
+export const FRONT_MATTER_FONT_FAMILIES = [
+  "qijic",
+  "song",
+  "kai",
+  "fangsong",
+  "mashanzheng",
+  "hei",
+] as const;
+export const FrontMatterFontFamilySchema = z.enum(FRONT_MATTER_FONT_FAMILIES);
+export type FrontMatterFontFamily = z.infer<typeof FrontMatterFontFamilySchema>;
+
+export const FrontMatterFieldTypographySchema = z.object({
+  fontFamily: FrontMatterFontFamilySchema.optional(),
+  fontSize: z.coerce.number().min(8).max(72).optional(),
+  letterSpacing: z.coerce.number().min(-4).max(40).optional(),
+});
+export type FrontMatterFieldTypography = z.infer<
+  typeof FrontMatterFieldTypographySchema
+>;
+
+export const BookPageTemplatesSchema = z.object({
+  cover: BookFrontMatterStyleSchema.optional(),
+  title: BookFrontMatterStyleSchema.optional(),
+});
+export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
+
+export const BookPublishingMetaSchema = z.object({
+  showCoverPage: z.boolean().optional(),
+  showTitlePage: z.boolean().optional(),
+  junwang: z.string().max(120).optional(),
+  coverSubtitle: z.string().max(80).optional(),
+  ancestorLine: z.string().max(60).optional(),
+  editionNo: z.coerce.number().int().min(1).max(99).optional(),
+  subtitleOverride: z.string().max(80).optional(),
+  editionRound: z.string().max(60).optional(),
+  summary: z.string().max(400).optional(),
+  responsibleEditor: z.string().max(60).optional(),
+  editorialBoard: z.string().max(1200).optional(),
+  publisher: z.string().max(200).optional(),
+  archiveCode: z.string().max(120).optional(),
+  issueDate: z.string().max(60).optional(),
+  hiddenFields: z.array(z.string().max(40)).max(60).optional(),
+  pageTemplates: BookPageTemplatesSchema.optional(),
+  fieldStyles: z
+    .record(z.string().max(40), FrontMatterFieldTypographySchema)
+    .optional(),
+});
+export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
+
+export const BookBiographyItemFormatSchema = z.object({
+  dateStyle: z.enum(BOOK_BIOGRAPHY_DATE_STYLES).optional(),
+  includeTime: z.boolean().optional(),
+  missingPolicy: z.enum(["mark", "omit"]).optional(),
+  ageConvention: z.enum(BOOK_BIOGRAPHY_AGE_CONVENTIONS).optional(),
+  placeGranularity: z.enum(BOOK_BIOGRAPHY_PLACE_GRANULARITIES).optional(),
+  childrenPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+});
+export type BookBiographyItemFormat = z.infer<
+  typeof BookBiographyItemFormatSchema
+>;
+
+export const BookBiographyItemConfigSchema = z.object({
+  key: z.enum(BOOK_BIOGRAPHY_ITEM_KEYS),
+  enabled: z.boolean(),
+  prefix: z.string().max(12).optional(),
+  suffix: z.string().max(12).optional(),
+  separator: z.enum(BOOK_BIOGRAPHY_SEPARATORS).optional(),
+  newline: z.boolean().optional(),
+  space: z.boolean().optional(),
+  bold: z.boolean().optional(),
+  format: BookBiographyItemFormatSchema.optional(),
+});
+export type BookBiographyItemConfig = z.infer<
+  typeof BookBiographyItemConfigSchema
+>;
+
+export const BookBiographyTemplateSchema = z.object({
+  splitByGender: z.boolean().optional(),
+  overrideManualBiography: z.boolean().optional(),
+  customized: z.boolean().optional(),
+  member: z.array(BookBiographyItemConfigSchema).optional(),
+  spouse: z.array(BookBiographyItemConfigSchema).optional(),
+  maleMember: z.array(BookBiographyItemConfigSchema).optional(),
+  femaleMember: z.array(BookBiographyItemConfigSchema).optional(),
+  maleSpouse: z.array(BookBiographyItemConfigSchema).optional(),
+  femaleSpouse: z.array(BookBiographyItemConfigSchema).optional(),
+});
+export type BookBiographyTemplate = z.infer<typeof BookBiographyTemplateSchema>;
+
+export const BookLayoutConfigSchema = z.object({
+  bindingStyle: z.enum(BOOK_BINDING_STYLES),
+  lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
+  paperSize: z.enum(BOOK_PAPER_SIZES),
+  borderStyle: z.enum(BOOK_BORDER_STYLES),
+  fontFamily: z.enum(BOOK_FONT_FAMILIES),
+  density: z.enum(BOOK_DENSITIES),
+  fishtailStyle: z.enum(BOOK_FISHTAIL_STYLES),
+  showHallName: z.boolean(),
+  showHeaderName: z.boolean(),
+  pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES),
+  /** 内页逻辑起始页码（正整数 >= 1，缺省为 1）；仅偏移编号内页及目录/跨页引用，不影响封面/扉页/版权/封底与物理对页 */
+  startPageNo: z.coerce.number().int().min(1).max(99999).optional(),
+  // 封面字段级显示开关（ADR-0100）：缺省视为 true，兼容历史快照与已有草稿。
+  // 仅影响封面页渲染，不改变 book 数据本身，保证预览与输出同源。
+  showCoverHallName: z.boolean().optional(),
+  showCoverVolume: z.boolean().optional(),
+  showCoverEditor: z.boolean().optional(),
+  showCoverCompilationDate: z.boolean().optional(),
+  publishingMeta: BookPublishingMetaSchema.optional(),
+  // 精细版式配置（ADR-0109）：全部可选，兼容历史草稿与已发布快照
+  openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
+  tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
+  showIndexTable: z.boolean().optional(),
+  indexTableStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  indexTableColumns: z
+    .union([z.literal(3), z.literal(4), z.literal(6)])
+    .optional(),
+  lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
+  showTreeSpouse: z.boolean().optional(),
+  showBiography: z.boolean().optional(),
+  biographyFields: z.array(z.enum(BOOK_BIOGRAPHY_FIELDS)).optional(),
+  biographyPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+  childrenPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+  photoDisplayMode: z.enum(BOOK_PHOTO_DISPLAY_MODES).optional(),
+  emptyBiographyPolicy: z.enum(BOOK_EMPTY_BIO_POLICIES).optional(),
+  birthDateFormat: z.enum(BOOK_BIRTH_DATE_FORMATS).optional(),
+  deathDateFormat: z.enum(BOOK_DEATH_DATE_FORMATS).optional(),
+  biographyTemplate: BookBiographyTemplateSchema.optional(),
+});
+export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
+
+export const CreateBookSchema = z.object({
+  folderId: z.uuid().nullable().optional(),
+  seq: z.coerce.number().int().min(0).optional(),
+  bookName: z.string().trim().min(1, "谱书名称不能为空").max(200),
+  headerName: z.string().trim().max(200).optional(),
+  hallName: z.string().trim().max(120).optional(),
+  volumeNo: z.string().trim().max(60).optional(),
+  editor: z.string().trim().max(120).optional(),
+  compilationDate: z.string().trim().max(40).optional(),
+  sections: BookSectionsSchema.optional(),
+  layoutConfig: BookLayoutConfigSchema.optional(),
+});
+export type CreateBookInput = z.infer<typeof CreateBookSchema>;
+
+export const UpdateBookSchema = z
+  .object({
+    version: z.coerce.number().int().positive(),
+    folderId: z.uuid().nullable().optional(),
+    seq: z.coerce.number().int().min(0).optional(),
+    bookName: z.string().trim().min(1, "谱书名称不能为空").max(200).optional(),
+    headerName: z.string().trim().max(200).optional(),
+    hallName: z.string().trim().max(120).optional(),
+    volumeNo: z.string().trim().max(60).optional(),
+    editor: z.string().trim().max(120).optional(),
+    compilationDate: z.string().trim().max(40).optional(),
+    sections: BookSectionsSchema.optional(),
+    layoutConfig: BookLayoutConfigSchema.optional(),
+  })
+  .refine((value) => Object.keys(value).some((key) => key !== "version"), {
+    message: "至少提供一个要修改的字段",
+  });
+export type UpdateBookInput = z.infer<typeof UpdateBookSchema>;
+
+export const ReorderBooksSchema = z.object({
+  bookIds: z.array(z.uuid()).min(1),
+});
+export type ReorderBooksInput = z.infer<typeof ReorderBooksSchema>;
+
+export const CompiledPageSchema = z
+  .object({
+    pageNo: z.coerce.number().int().positive(),
+    sourceNodeId: z.string().optional(),
+    type: z.enum([
+      "cover",
+      "title_page",
+      "copyright",
+      "back_cover",
+      "toc",
+      "article",
+      "lineage_index",
+      "lineage_tree",
+      "lineage_table",
+    ]),
+    sectionCode: z.enum([
+      "preface",
+      "body",
+      "lineage",
+      "appendix",
+      "cover",
+      "title_page",
+      "copyright",
+      "back_cover",
+      "toc",
+    ]),
+    headerTitle: z.string(),
+    eyebrowTitle: z.string(),
+    hallName: z.string(),
+  })
+  .passthrough();
+export type CompiledPage = z.infer<typeof CompiledPageSchema>;
+
+export const CreateBookEditionSchema = z.object({
+  pageCount: z.coerce.number().int().min(0),
+  memberCount: z.coerce.number().int().min(0),
+  wordCount: z.coerce.number().int().min(0),
+  layoutSnapshot: BookLayoutConfigSchema,
+  pages: z.array(CompiledPageSchema),
+  publishToMobile: z.boolean().optional(),
+});
+export type CreateBookEditionInput = z.infer<typeof CreateBookEditionSchema>;
+
+export const UpdateBookEditionSchema = z
+  .object({
+    printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES).optional(),
+    publishToMobile: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.printStatus !== undefined || value.publishToMobile !== undefined,
+    { message: "至少提供一个要修改的字段" },
+  );
+export type UpdateBookEditionInput = z.infer<typeof UpdateBookEditionSchema>;
+
+export const PublishedOnlyQuerySchema = z.object({
+  publishedOnly: z.enum(["true", "false", "1", "0"]).optional(),
+});
+export type PublishedOnlyQuery = z.infer<typeof PublishedOnlyQuerySchema>;
+
+export const BookIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  bookId: z.uuid(),
+});
+
+export const BookEditionIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  bookId: z.uuid(),
+  editionId: z.uuid(),
+});
+
+export const BookQrCodeResponseSchema = z.object({
+  code: z.string(),
+  qrUrl: z.string(),
+  qrImageDataUrl: z.string().optional(),
+  mode: z.enum(["miniprogram", "dev", "fallback"]),
+  fallbackReason: z.string().nullable().optional(),
+});
+export type BookQrCodeResponse = z.infer<typeof BookQrCodeResponseSchema>;
+
+export const ImportGedcomSchema = z.object({
+  name: z.string().trim().min(1, "谱系名称不能为空").max(120).optional(),
+  folderId: z.uuid().nullable().optional(),
+  gedcomText: z
+    .string()
+    .min(1, "GEDCOM 文件内容不能为空")
+    .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+});
+export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
+
+// ---- Person Binding (ADR-0077 / ADR-0104) ----
+
+export const AdminBindMemberPersonSchema = z.object({
+  personId: z.uuid(),
+});
+export type AdminBindMemberPersonInput = z.infer<
+  typeof AdminBindMemberPersonSchema
+>;
+
+// ---- OpenAPI Codegen Type Helpers (ADR-0120) ----
+
+export type SchemaOutput<S extends z.ZodType> = z.output<S>;

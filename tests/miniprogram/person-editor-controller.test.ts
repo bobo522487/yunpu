@@ -1,5 +1,5 @@
-import { EDUCATION_LEVEL_OPTIONS } from "../../packages/shared/src/enums";
 import { describe, expect, it, vi } from "vitest";
+import { EDUCATION_LEVEL_OPTIONS } from "../../packages/shared/src/enums";
 
 const editorMod = require("../../apps/miniprogram/lib/person-editor-controller.js");
 

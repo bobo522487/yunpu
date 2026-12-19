@@ -128,6 +128,10 @@ export type CompiledPage = SharedCompiledPage & {
     fatherId: string | null;
     rank?: string;
     spousesText?: string;
+    /** True when rendered as an attached spouse row in horizontal diaoxian (ADR-0123) */
+    isSpouse?: boolean;
+    /** Main-line partner personId for an attached spouse row (ADR-0123) */
+    spouseOfId?: string;
     shixiPageRef?: number;
     continuationPageRef?: number;
     continuationFromPageRef?: number;

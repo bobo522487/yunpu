@@ -172,3 +172,86 @@ describe('computeHorizontalDiaoxianConnectors', () => {
     ]);
   });
 });
+
+describe('diaoxianLayout horizontal spouse nodes & pagination (ADR-0123)', () => {
+  it('stacks attached spouses below partner in same column and aligns branch-grouped children to each spouse', () => {
+    const persons = [
+      { id: 'p1', name: '文远', sex: 'male' as const, generation: 18, fatherId: null },
+      { id: 'sp1', name: '王氏', sex: 'female' as const, generation: 18, fatherId: null, isSpouse: true, spouseOfId: 'p1' },
+      { id: 'sp2', name: '李秀兰', sex: 'female' as const, generation: 18, fatherId: null, isSpouse: true, spouseOfId: 'p1' },
+      { id: 'c1', name: '志强', sex: 'male' as const, generation: 19, fatherId: 'sp1' },
+      { id: 'c2', name: '志明', sex: 'male' as const, generation: 19, fatherId: 'sp2' },
+      { id: 'c3', name: '静雅', sex: 'female' as const, generation: 19, fatherId: 'sp2' },
+      { id: 'c4', name: '志国', sex: 'male' as const, generation: 19, fatherId: 'p1' },
+    ];
+    const layout = computeHorizontalDiaoxianLayout(persons, 9);
+    expect(layout.totalRows).toBe(5);
+    expect(layout.nodeById.get('p1')?.rowIdx).toBe(0);
+    expect(layout.nodeById.get('sp1')?.rowIdx).toBe(1);
+    expect(layout.nodeById.get('c1')?.rowIdx).toBe(1);
+    expect(layout.nodeById.get('sp2')?.rowIdx).toBe(2);
+    expect(layout.nodeById.get('c2')?.rowIdx).toBe(2);
+    expect(layout.nodeById.get('c3')?.rowIdx).toBe(3);
+    expect(layout.nodeById.get('c4')?.rowIdx).toBe(4);
+    expect(layout.spouseEdges).toEqual([{ partnerId: 'p1', spouseIds: ['sp1', 'sp2'] }]);
+
+    const anchors = new Map([
+      ['p1', { dotX: 20, y: 10, rightX: 50, colIdx: 0 }],
+      ['sp1', { dotX: 20, y: 40, rightX: 50, colIdx: 0 }],
+      ['sp2', { dotX: 20, y: 70, rightX: 50, colIdx: 0 }],
+    ]);
+    const segs = computeHorizontalDiaoxianConnectors({
+      edges: [],
+      spouseEdges: layout.spouseEdges,
+      topContinuationNodes: [],
+      getAnchor: (id) => anchors.get(id),
+      getSpineXForColumn: () => 55,
+      getSpouseBusXForColumn: () => 8,
+      contTopY: 0,
+    });
+    expect(segs.filter((s) => s.kind === 'spouse_bus')).toEqual([
+      { x1: 8, y1: 10, x2: 20, y2: 10, kind: 'spouse_bus' },
+      { x1: 8, y1: 10, x2: 8, y2: 70, kind: 'spouse_bus' },
+      { x1: 8, y1: 40, x2: 20, y2: 40, kind: 'spouse_bus' },
+      { x1: 8, y1: 70, x2: 20, y2: 70, kind: 'spouse_bus' },
+    ]);
+  });
+
+  it('keeps partner and first spouse on the same vertical page and marks overflow second spouse for continuation', () => {
+    const persons = [
+      { id: 'r1', name: '始祖', generation: 1, fatherId: null },
+      { id: 'a1', name: '长房', generation: 2, fatherId: 'r1' },
+      { id: 'a2', name: '二房', generation: 2, fatherId: 'r1' },
+      { id: 'a3', name: '三房', generation: 2, fatherId: 'r1' },
+      // a4 lands on row 3 (0-indexed); with maxRowsPerPage=4 it would be last row of page 1,
+      // so a4 + sp4 must shift together onto page 2!
+      { id: 'a4', name: '四房', generation: 2, fatherId: 'r1' },
+      { id: 'sp4', name: '赵氏', generation: 2, fatherId: null, isSpouse: true, spouseOfId: 'a4' },
+    ];
+    const slices = buildHorizontalDiaoxianWindows(persons, 9, 4);
+    expect(slices).toHaveLength(2);
+    expect(slices[0].persons.map((p) => p.id)).toEqual(['r1', 'a1', 'a2', 'a3']);
+    expect(slices[1].persons.map((p) => p.id)).toEqual(['a4', 'sp4']);
+    expect(slices[1].persons.find((p) => p.id === 'a4')?.parentOnPrevPage).toBe(true);
+    expect(slices[1].persons.find((p) => p.id === 'sp4')?.parentOnPrevPage).toBeUndefined();
+  });
+
+  it('carries only spouses with descendants beyond startGen on horizontal continuation windows', () => {
+    const lineage = Array.from({ length: 9 }, (_, idx) => ({
+      id: `g${idx + 1}`,
+      name: `第${idx + 1}世`,
+      generation: idx + 1,
+      fatherId: idx === 0 ? null : `g${idx}`,
+    }));
+    lineage.push(
+      { id: 'sp9_active', name: '张氏', generation: 9, fatherId: null, isSpouse: true, spouseOfId: 'g9' } as typeof lineage[number],
+      { id: 'sp9_leaf', name: '刘氏', generation: 9, fatherId: null, isSpouse: true, spouseOfId: 'g9' } as typeof lineage[number],
+      { id: 'g10', name: '第十世', generation: 10, fatherId: 'sp9_active' },
+    );
+
+    const windows = buildHorizontalDiaoxianWindows(lineage, 9, 16);
+    expect(windows).toHaveLength(2);
+    expect(windows[1].persons.map((p) => p.id)).toEqual(['g9', 'sp9_active', 'g10']);
+    expect(windows[1].persons.map((p) => p.id)).not.toContain('sp9_leaf');
+  });
+});

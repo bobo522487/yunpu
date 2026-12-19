@@ -17,7 +17,6 @@ import {
   type PageMarginsMm,
 } from '../../books/domain/bookTypesettingSpec';
 
-export const ARTICLE_REFERENCE_PAGE_WIDTH = 720;
 export const ARTICLE_PAGE_GAP = 28;
 
 export interface ArticleSheetSpec {
@@ -124,6 +123,13 @@ export function resolveArticleSheetSpec(
  * re-configuring TipTap PaginationPlus. Purely visual chrome toggles (e.g.
  * showHallName, fishtailStyle) do not change this key.
  */
+/**
+ * Canonical 96dpi default sheet spec derived from `DEFAULT_BOOK_LAYOUT`.
+ * Shared by TipTap PaginationPlus defaults, vertical layout, and PDF print export.
+ */
+export const DEFAULT_ARTICLE_SHEET_SPEC: ArticleSheetSpec =
+  resolveArticleSheetSpec();
+
 export function getArticleSheetSpecKey(spec: ArticleSheetSpec): string {
   return [
     spec.pageWidth,

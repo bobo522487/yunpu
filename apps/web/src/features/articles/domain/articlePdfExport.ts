@@ -1,22 +1,24 @@
+import { EDITOR_CSS_PX_PER_MM } from '../../books/domain/bookTypesettingSpec';
 import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   computeVerticalPrintSliceRightOffset,
   computeVerticalStageWidth,
-  VERTICAL_PROSE_PAGE_WIDTH,
 } from './articleVerticalLayout';
 
 export interface PaginatedPdfSpec {
   pageWidth: number;
   pageHeight: number;
   pageGap: number;
+  marginLeft?: number;
+  marginRight?: number;
   paperWidthMm?: number;
   paperHeightMm?: number;
 }
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
-const CSS_PX_PER_MM = 96 / 25.4;
+const UNITY_ZOOM_TOLERANCE = 0.002;
 
 function resolvePrintGeometry(spec: PaginatedPdfSpec): {
   widthMm: number;
@@ -31,9 +33,13 @@ function resolvePrintGeometry(spec: PaginatedPdfSpec): {
       ? spec.paperHeightMm
       : A4_HEIGHT_MM;
   const isA4 = widthMm === A4_WIDTH_MM && heightMm === A4_HEIGHT_MM;
-  const scaleX = (widthMm * CSS_PX_PER_MM) / Math.max(1, spec.pageWidth);
-  const scaleY = (heightMm * CSS_PX_PER_MM) / Math.max(1, spec.pageHeight);
-  const printZoom = Math.round(Math.min(scaleX, scaleY) * 10000) / 10000;
+  const scaleX = (widthMm * EDITOR_CSS_PX_PER_MM) / Math.max(1, spec.pageWidth);
+  const scaleY = (heightMm * EDITOR_CSS_PX_PER_MM) / Math.max(1, spec.pageHeight);
+  const rawZoom = Math.min(scaleX, scaleY);
+  const printZoom =
+    Math.abs(rawZoom - 1) <= UNITY_ZOOM_TOLERANCE
+      ? 1
+      : Math.round(rawZoom * 10000) / 10000;
   return {
     widthMm,
     heightMm,
@@ -77,13 +83,23 @@ export function buildVectorPrintDocumentHtml(params: {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+  const marginLeft = spec.marginLeft ?? PAGINATED_SHEET_SPEC.marginLeft;
+  const marginRight = spec.marginRight ?? PAGINATED_SHEET_SPEC.marginRight;
+  const verticalProseWidth = Math.max(
+    180,
+    spec.pageWidth - marginLeft - marginRight,
+  );
   const sheetsHtml =
     writingMode === 'vertical'
       ? Array.from({ length: safeCount }, (_, idx) => {
-          const totalWidth = computeVerticalStageWidth(safeCount);
+          const totalWidth = computeVerticalStageWidth(
+            safeCount,
+            verticalProseWidth,
+            { marginLeft, marginRight },
+          );
           const rightOffset = computeVerticalPrintSliceRightOffset(
             idx,
-            VERTICAL_PROSE_PAGE_WIDTH,
+            verticalProseWidth,
           );
           return `<div class="puwen-print-sheet" data-print-page="${idx + 1}">
   <div class="puwen-print-viewport" style="width:${spec.pageWidth}px;height:${spec.pageHeight}px;">

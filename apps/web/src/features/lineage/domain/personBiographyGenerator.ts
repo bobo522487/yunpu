@@ -62,7 +62,7 @@ function buildSpouseSentences(
   person: PersonDto,
   spouses: PersonDto[],
   topology: ReadModelTopologyLookups,
-  personBurialPlace: string,
+  _personBurialPlace: string,
   fmt?: BiographyFormatOptions,
 ): string[] {
   if (spouses.length === 0) return [];
@@ -94,15 +94,7 @@ function buildSpouseSentences(
       );
     }
     if (vitals.burialPlace) {
-      if (
-        person.sex === 'male' &&
-        personBurialPlace &&
-        vitals.burialPlace === personBurialPlace
-      ) {
-        detailParts.push('与夫合葬');
-      } else {
-        detailParts.push(`葬${vitals.burialPlace}`);
-      }
+      detailParts.push(`葬${vitals.burialPlace}`);
     }
 
     return { rel, fullName, detailParts };
@@ -216,8 +208,8 @@ export function generatePersonBiography(
     return minorText;
   }
 
-  const sentences: string[] = [];
-  if (headerSentence) sentences.push(headerSentence);
+  const mainClauses: string[] = [];
+  if (headerSentence) mainClauses.push(headerSentence);
 
   const vitals = extractPersonVitalSnapshot(
     person,
@@ -241,10 +233,10 @@ export function generatePersonBiography(
 
   if (person.isLiving) {
     if (birthParts.length > 0) {
-      sentences.push(birthParts.join('，'));
+      mainClauses.push(birthParts.join('，'));
     }
     if (lifeSentence) {
-      sentences.push(lifeSentence);
+      mainClauses.push(lifeSentence);
     }
   } else {
     const hasBirthInfo = birthParts.length > 0;
@@ -259,12 +251,12 @@ export function generatePersonBiography(
     );
 
     if (hasBirthInfo) {
-      sentences.push(birthParts.join('，'));
+      mainClauses.push(birthParts.join('，'));
     } else if (missing.birthMissing) {
-      sentences.push(missing.birthMissing);
+      mainClauses.push(missing.birthMissing);
     }
     if (lifeSentence) {
-      sentences.push(lifeSentence);
+      mainClauses.push(lifeSentence);
     }
 
     const deathParts: string[] = [];
@@ -299,11 +291,18 @@ export function generatePersonBiography(
     }
 
     if (deathParts.length > 0) {
-      sentences.push(deathParts.join('，'));
+      mainClauses.push(deathParts.join('，'));
     }
   }
 
+  const sentences: string[] = [];
+  if (mainClauses.length > 0) {
+    const clauseSep = fmt?.biographyPunctuation === 'space' ? ' ' : '，';
+    sentences.push(mainClauses.join(clauseSep));
+  }
+
   // ④ 配偶（成套称谓：配/继配/三配…；适/再适/三适…）
+  let extraSentenceCount = 0;
   if (!identity.isSpouse && hasField('spouses')) {
     const spouses = topology.getSpouses(person.id);
     const spouseSentences = buildSpouseSentences(
@@ -314,6 +313,7 @@ export function generatePersonBiography(
       fmt,
     );
     sentences.push(...spouseSentences);
+    extraSentenceCount += spouseSentences.length;
   }
 
   // ⑤ 子女（永不自动推断「无嗣」）
@@ -326,10 +326,12 @@ export function generatePersonBiography(
     );
     if (childSentence) {
       sentences.push(childSentence);
+      extraSentenceCount += 1;
     }
   }
 
-  const hasSubstantiveContent = sentences.length > (headerSentence ? 1 : 0);
+  const hasSubstantiveContent =
+    mainClauses.length > (headerSentence ? 1 : 0) || extraSentenceCount > 0;
   if (
     shouldOmitEmptyBiography(
       hasSubstantiveContent,

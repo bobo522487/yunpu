@@ -102,9 +102,9 @@ const PLACE_GRANULARITY_OPTIONS: ReadonlyArray<{
   value: BookBiographyPlaceGranularity;
   label: string;
 }> = [
-  { value: 'full', label: '完整地名' },
-  { value: 'detail_only', label: '仅具体位置' },
-  { value: 'region_only', label: '仅行政区划' },
+  { value: 'full', label: '区域+说明' },
+  { value: 'detail_only', label: '仅说明' },
+  { value: 'region_only', label: '仅区域' },
 ];
 
 const CHILDREN_PUNCTUATION_OPTIONS: ReadonlyArray<{
@@ -118,7 +118,7 @@ const CHILDREN_PUNCTUATION_OPTIONS: ReadonlyArray<{
 ];
 
 const QUICK_AFFIX_PRESETS: Record<'prefix' | 'suffix', readonly string[]> = {
-  prefix: ['字', '号', '常用名', '出生地', '生于', '殁于', '卒', '享年', '谥', '葬', '安葬于'],
+  prefix: ['字', '号', '又名', '出生地', '生于', '殁于', '卒', '享年', '谥', '葬', '安葬于', '配', '适', '娶'],
   suffix: ['生', '殁', '卒', '岁', '，', '。', '；', '：'],
 };
 
@@ -168,7 +168,7 @@ function getFormatSummaryBadge(item: BookBiographyItemConfig): string | null {
     return (
       PLACE_GRANULARITY_OPTIONS.find(
         (o) => o.value === (fmt.placeGranularity ?? fallback),
-      )?.label ?? '完整地名'
+      )?.label ?? '区域+说明'
     );
   }
   if (item.key === 'children') {
@@ -440,33 +440,39 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   const sampleSet = useMemo(() => getBiographyPreviewSampleSet(), []);
 
   const previewTarget = useMemo(() => {
+    const nameOf = (id: string) =>
+      sampleSet.persons.find((p) => p.id === id)?.displayName ?? '';
+    const maleName = nameOf(sampleSet.rolePersonIds.maleMember);
+    const femaleName = nameOf(sampleSet.rolePersonIds.femaleMember);
+    const femaleSpouseName = nameOf(sampleSet.rolePersonIds.femaleSpouse);
+    const maleSpouseName = nameOf(sampleSet.rolePersonIds.maleSpouse);
     const idMap: Record<
       BiographyProfileRole,
       { personId: string; title: string }
     > = {
       member: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: '人物行传实时预览（示范：陈贵文）',
+        title: `人物行传实时预览（示范：${maleName}）`,
       },
       spouse: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: '含配偶行传实时预览（示范：陈贵文及配偶李秀兰）',
+        title: `含配偶行传实时预览（示范：${maleName}及配偶${femaleSpouseName}）`,
       },
       maleMember: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: '男性族人实时预览（示范：陈贵文）',
+        title: `男性族人实时预览（示范：${maleName}）`,
       },
       femaleMember: {
         personId: sampleSet.rolePersonIds.femaleMember,
-        title: '女性族人实时预览（示范：陈明兰）',
+        title: `女性族人实时预览（示范：${femaleName}）`,
       },
       maleSpouse: {
         personId: sampleSet.rolePersonIds.femaleMember,
-        title: '含男性配偶实时预览（示范：陈明兰及配偶张建国）',
+        title: `含男性配偶实时预览（示范：${femaleName}及配偶${maleSpouseName}）`,
       },
       femaleSpouse: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: '含女性配偶实时预览（示范：陈贵文及配偶李秀兰）',
+        title: `含女性配偶实时预览（示范：${maleName}及配偶${femaleSpouseName}）`,
       },
     };
     return idMap[effectiveRole];

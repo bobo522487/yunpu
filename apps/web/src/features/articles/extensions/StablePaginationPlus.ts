@@ -1,6 +1,7 @@
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { PaginationPlus } from 'tiptap-pagination-plus';
+import { DEFAULT_ARTICLE_SHEET_SPEC } from '../domain/articleBookLayout';
 
 export const PAGINATION_COUNT_META_KEY = 'PAGE_COUNT_META_KEY';
 export const PAGINATION_SYNC_META_KEY = 'paginationSync';
@@ -200,18 +201,24 @@ function readEffectiveConfig(
 
   return {
     enabled: bool('enabled', true),
-    pageHeight: num('pageHeight', 1020),
-    pageWidth: num('pageWidth', 720),
-    marginTop: num('marginTop', 28),
-    marginBottom: num('marginBottom', 28),
-    marginLeft: num('marginLeft', 96),
-    marginRight: num('marginRight', 42),
-    pageGap: num('pageGap', 28),
+    pageHeight: num('pageHeight', DEFAULT_ARTICLE_SHEET_SPEC.pageHeight),
+    pageWidth: num('pageWidth', DEFAULT_ARTICLE_SHEET_SPEC.pageWidth),
+    marginTop: num('marginTop', DEFAULT_ARTICLE_SHEET_SPEC.marginTop),
+    marginBottom: num('marginBottom', DEFAULT_ARTICLE_SHEET_SPEC.marginBottom),
+    marginLeft: num('marginLeft', DEFAULT_ARTICLE_SHEET_SPEC.marginLeft),
+    marginRight: num('marginRight', DEFAULT_ARTICLE_SHEET_SPEC.marginRight),
+    pageGap: num('pageGap', DEFAULT_ARTICLE_SHEET_SPEC.pageGap),
     pageGapBorderSize: num('pageGapBorderSize', 1),
     pageGapBorderColor: str('pageGapBorderColor', '#e5e5e5'),
     pageBreakBackground: str('pageBreakBackground', '#ffffff'),
-    contentMarginTop: num('contentMarginTop', 12),
-    contentMarginBottom: num('contentMarginBottom', 12),
+    contentMarginTop: num(
+      'contentMarginTop',
+      DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop,
+    ),
+    contentMarginBottom: num(
+      'contentMarginBottom',
+      DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom,
+    ),
     headerLeft: str('headerLeft', ''),
     headerRight: str('headerRight', ''),
     footerLeft: str('footerLeft', ''),

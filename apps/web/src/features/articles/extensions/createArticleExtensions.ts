@@ -8,6 +8,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
+import { DEFAULT_ARTICLE_SHEET_SPEC } from '../domain/articleBookLayout';
 import { StablePaginationPlus } from './StablePaginationPlus';
 import {
   TableCellPlus,
@@ -43,20 +44,19 @@ export interface PaginatedSheetDimensions {
 
 /**
  * Default fallback physical dimensions for tiptap-pagination-plus and the
- * matching Banxin (版心) overlay frames (ADR-0063; superseded at runtime by
- * resolveArticleSheetSpec when a book layout is provided per ADR-0128).
+ * matching Banxin (版心) overlay frames, derived from the canonical 96dpi
+ * `DEFAULT_ARTICLE_SHEET_SPEC` (ADR-0128 / ADR-0134 Rev 2).
  */
 export const PAGINATED_SHEET_SPEC: PaginatedSheetDimensions = {
-  pageWidth: 720,
-  pageHeight: 1020,
-  pageGap: 28,
-  /** 52px left Banxin rail + 44px inner prose margin */
-  marginLeft: 96,
-  marginRight: 42,
-  marginTop: 28,
-  marginBottom: 28,
-  contentMarginTop: 12,
-  contentMarginBottom: 12,
+  pageWidth: DEFAULT_ARTICLE_SHEET_SPEC.pageWidth,
+  pageHeight: DEFAULT_ARTICLE_SHEET_SPEC.pageHeight,
+  pageGap: DEFAULT_ARTICLE_SHEET_SPEC.pageGap,
+  marginLeft: DEFAULT_ARTICLE_SHEET_SPEC.marginLeft,
+  marginRight: DEFAULT_ARTICLE_SHEET_SPEC.marginRight,
+  marginTop: DEFAULT_ARTICLE_SHEET_SPEC.marginTop,
+  marginBottom: DEFAULT_ARTICLE_SHEET_SPEC.marginBottom,
+  contentMarginTop: DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop,
+  contentMarginBottom: DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom,
 };
 
 export function createArticleExtensions(options?: {

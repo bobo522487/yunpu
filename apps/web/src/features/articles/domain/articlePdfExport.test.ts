@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { resolveArticleSheetSpec } from './articleBookLayout';
 import {
   buildVectorPrintDocumentHtml,
   sanitizePdfFileName,
@@ -49,5 +50,43 @@ describe('articlePdfExport', () => {
     expect(html).toContain('height: 290mm;');
     expect(html).toContain('zoom: 0.9708;');
     expect(html).toContain('top:-1157px;');
+  });
+
+  test('snaps true 96dpi sheet specs to exact zoom: 1 without subpixel rounding blur', () => {
+    const sheetSpec = resolveArticleSheetSpec();
+    const html = buildVectorPrintDocumentHtml({
+      stageHtml: '<div data-article-paper="true">九十六DPI正文</div>',
+      headStylesHtml: '',
+      pageCount: 2,
+      title: '九十六DPI谱文',
+      spec: sheetSpec,
+    });
+
+    expect(html).toContain('zoom: 1;');
+    expect(html).toContain(`width:${sheetSpec.pageWidth}px;height:${sheetSpec.pageHeight}px;`);
+  });
+
+  test('slices vertical writing mode using active 96dpi spec width and margins', () => {
+    const sheetSpec = resolveArticleSheetSpec();
+    const expectedProseW =
+      sheetSpec.pageWidth - sheetSpec.marginLeft - sheetSpec.marginRight;
+    const expectedTotalW =
+      expectedProseW * 2 + sheetSpec.marginLeft + sheetSpec.marginRight;
+
+    const html = buildVectorPrintDocumentHtml({
+      stageHtml: '<div data-article-paper="true">竖排正文</div>',
+      headStylesHtml: '',
+      pageCount: 2,
+      title: '竖排谱序',
+      writingMode: 'vertical',
+      spec: sheetSpec,
+    });
+
+    expect(html).toContain(
+      `width:${expectedTotalW}px;height:${sheetSpec.pageHeight}px;right:-0px;`,
+    );
+    expect(html).toContain(
+      `width:${expectedTotalW}px;height:${sheetSpec.pageHeight}px;right:-${expectedProseW}px;`,
+    );
   });
 });

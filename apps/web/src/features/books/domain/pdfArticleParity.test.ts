@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { drawPageChrome } from './pdfChromeRenderer';
+import { editorCssPxToCanvasPx } from './bookTypesettingSpec';
 import {
-  editorCssPxToCanvasPx,
-} from './bookTypesettingSpec';
-import { splitArticleBlocksToFit } from './bookArticleSplitter';
+  resolveBlockFontSizePx,
+  resolveRunFontSpec,
+  splitArticleBlocksToFit,
+} from './bookArticleSplitter';
 import { createDeterministicTextMeasurer } from './bookTextMeasurer';
-import { drawArticlePage } from './pdfArticleTocRenderer';
+import { drawArticlePage } from './pdfArticleRenderer';
 
 interface RecordedCanvasOp {
   op: string;
@@ -363,10 +365,10 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     expect(panoramicPages.length).toBe(1);
 
     // GB/T CSS px maps to exact physical pt (四号=14pt, 二号=22pt) independent of paper width (ADR-0134 Rev 2)
-    const bodyA4Px = editorCssPxToCanvasPx(19, 210, 5.5);
-    const body185Px = editorCssPxToCanvasPx(19, 185, 5.5);
-    const h1A4Px = editorCssPxToCanvasPx(29, 210, 5.5);
-    const h1185Px = editorCssPxToCanvasPx(29, 185, 5.5);
+    const bodyA4Px = editorCssPxToCanvasPx(19, 5.5);
+    const body185Px = editorCssPxToCanvasPx(19, 5.5);
+    const h1A4Px = editorCssPxToCanvasPx(29, 5.5);
+    const h1185Px = editorCssPxToCanvasPx(29, 5.5);
     expect(bodyA4Px).toBe(body185Px);
     expect(h1A4Px).toBe(h1185Px);
     // 14pt @ 5.5px/mm = 27.16px -> 27px; 22pt @ 5.5px/mm = 42.69px -> 43px
@@ -470,5 +472,41 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
         expect(Math.abs(toPt(fontPxFor('显式四号')) - 14)).toBeLessThan(0.5);
       }
     }
+  });
+
+  it('resolves shared block font size and run font spec identically across splitter and PDF painter', () => {
+    const pxPerMm = 5.5;
+    const defaultFontPx = 20;
+    const blockPx = resolveBlockFontSizePx(
+      {
+        runs: [
+          { text: '正文', fontSizePx: 19 },
+          { text: '强调', fontSizePx: 29, bold: true },
+        ],
+      },
+      defaultFontPx,
+      pxPerMm,
+    );
+    expect(blockPx).toBe(editorCssPxToCanvasPx(29, pxPerMm));
+
+    const annotationRun = resolveRunFontSpec(
+      { text: '注', isAnnotation: true, italic: true },
+      defaultFontPx,
+      'Songti SC, serif',
+      false,
+      pxPerMm,
+    );
+    expect(annotationRun.fontPx).toBe(16);
+    expect(annotationRun.fontCss).toBe('italic 400 16px Songti SC, serif');
+
+    const explicitRun = resolveRunFontSpec(
+      { text: '大字', fontSizePx: 29, bold: true, fontFamily: 'SimHei' },
+      defaultFontPx,
+      'Songti SC, serif',
+      false,
+      pxPerMm,
+    );
+    expect(explicitRun.fontPx).toBe(editorCssPxToCanvasPx(29, pxPerMm));
+    expect(explicitRun.fontCss).toBe(`700 ${explicitRun.fontPx}px SimHei`);
   });
 });

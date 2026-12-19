@@ -30,7 +30,6 @@ type TextArticleBlock = Extract<ArticleBlock, { kind: 'h1' | 'h2' | 'h3' | 'p' }
 export function resolveBlockFontSizePx(
   block: { fontSizePx?: number; runs?: ArticleTextRun[] },
   defaultFontPx: number,
-  paperWidthMm: number,
   pxPerMm: number,
 ): number {
   let cssPx = block.fontSizePx;
@@ -42,7 +41,30 @@ export function resolveBlockFontSizePx(
     }
   }
   if (!cssPx) return defaultFontPx;
-  return editorCssPxToCanvasPx(cssPx, paperWidthMm, pxPerMm);
+  return editorCssPxToCanvasPx(cssPx, pxPerMm);
+}
+
+/**
+ * Shared run-level Canvas font resolver consumed by both pagination measurement
+ * (`bookArticleSplitter`) and Canvas PDF painting (`pdfArticleRenderer`) so
+ * split & draw metrics stay identical by construction.
+ */
+export function resolveRunFontSpec(
+  run: ArticleTextRun,
+  defaultFontPx: number,
+  defaultFontFamily: string,
+  defaultBold: boolean,
+  pxPerMm: number,
+): { fontCss: string; fontPx: number } {
+  const fontPx = run.fontSizePx
+    ? editorCssPxToCanvasPx(run.fontSizePx, pxPerMm)
+    : run.isAnnotation
+      ? Math.max(8, Math.round(defaultFontPx * 0.8))
+      : defaultFontPx;
+  const family = run.fontFamily || defaultFontFamily;
+  const weight = defaultBold || run.bold ? '700' : '400';
+  const style = run.italic ? 'italic ' : '';
+  return { fontCss: `${style}${weight} ${fontPx}px ${family}`, fontPx };
 }
 
 function buildSplitParagraphBlock(
@@ -90,7 +112,6 @@ function measureRichHorizontalLines(
   defaultFontFamily: string,
   defaultBold: boolean,
   lineH: number,
-  paperWidthMm: number,
   pxPerMm: number,
 ): MeasuredRichLine[] {
   const lineRatio = lineH / Math.max(1, defaultFontPx);
@@ -112,15 +133,14 @@ function measureRichHorizontalLines(
   };
 
   for (const run of runs) {
-    const fontPx = run.fontSizePx
-      ? editorCssPxToCanvasPx(run.fontSizePx, paperWidthMm, pxPerMm)
-      : run.isAnnotation
-        ? Math.max(8, Math.round(defaultFontPx * 0.8))
-        : defaultFontPx;
-    const family = run.fontFamily || defaultFontFamily;
-    const weight = defaultBold || run.bold ? '700' : '400';
-    const style = run.italic ? 'italic ' : '';
-    measurer.setFont(`${style}${weight} ${fontPx}px ${family}`);
+    const { fontCss, fontPx } = resolveRunFontSpec(
+      run,
+      defaultFontPx,
+      defaultFontFamily,
+      defaultBold,
+      pxPerMm,
+    );
+    measurer.setFont(fontCss);
 
     for (const ch of Array.from(run.text)) {
       if (ch === '\n') {
@@ -132,7 +152,7 @@ function measureRichHorizontalLines(
       const lineLimit = Math.max(fontPx, maxWidth - curIndent);
       if (curCharCount > 0 && curW + cw > lineLimit) {
         commitLine();
-        measurer.setFont(`${style}${weight} ${fontPx}px ${family}`);
+        measurer.setFont(fontCss);
       }
       curCharCount += 1;
       curW += cw;
@@ -342,7 +362,6 @@ function splitHorizontalArticleBlocks(
   blocks: ArticleBlock[],
   suppressPageTitle: boolean,
   m: ArticleMetrics,
-  paperWidthMm: number,
   pxPerMm: number,
   imageAspectRatios?: ImageAspectRatioMap,
 ): ArticleBlock[][] {
@@ -529,7 +548,7 @@ function splitHorizontalArticleBlocks(
       const defaultHFont = isLeadingCenteredHeading
         ? m.titleFont
         : m.headingSizePx[block.kind];
-      const hFont = resolveBlockFontSizePx(block, defaultHFont, paperWidthMm, pxPerMm);
+      const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
       const hFamily = block.fontFamily || m.headingFont;
       const topGap = currentBlocks.length > 0 ? Math.round(hFont * 0.5) : 0;
       measurer.setFont(`700 ${hFont}px ${hFamily}`);
@@ -562,7 +581,7 @@ function splitHorizontalArticleBlocks(
       continue;
     }
 
-    const pFont = resolveBlockFontSizePx(block, m.bodyFont, paperWidthMm, pxPerMm);
+    const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
     const pFamily = block.fontFamily || m.font;
     const pLineH = block.lineHeight
       ? Math.round(pFont * block.lineHeight)
@@ -612,7 +631,6 @@ function splitHorizontalArticleBlocks(
       pFamily,
       false,
       pLineH,
-      paperWidthMm,
       pxPerMm,
     );
 
@@ -703,7 +721,6 @@ export function splitArticleBlocksToFit(
       m,
     );
   }
-  const { widthMm } = resolvePaperDimensionsMm(layout.paperSize);
   return splitHorizontalArticleBlocks(
     measurer,
     box,
@@ -712,7 +729,6 @@ export function splitArticleBlocksToFit(
     blocks,
     suppressPageTitle,
     m,
-    widthMm,
     pxPerMm,
     imageAspectRatios,
   );

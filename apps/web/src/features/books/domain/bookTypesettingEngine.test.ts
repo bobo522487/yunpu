@@ -27,7 +27,7 @@ import {
   resolvePageEdgeMarginsMm,
   resolvePageMarginsMm,
 } from './bookTypesettingSpec';
-import { drawArticlePage } from './pdfArticleTocRenderer';
+import { drawArticlePage } from './pdfArticleRenderer';
 
 const BASE_LAYOUT: BookLayoutConfig = {
   paperSize: 'k16_185x260',

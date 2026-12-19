@@ -285,7 +285,6 @@ export function editorCssPxToPt(cssPx: number): number {
  */
 export function editorCssPxToCanvasPx(
   cssPx: number,
-  _paperWidthMm: number,
   pxPerMm: number,
 ): number {
   return Math.max(8, ptToPx(editorCssPxToPt(cssPx), pxPerMm));

@@ -7,6 +7,7 @@
  */
 
 const {
+  EDUCATION_LEVEL_OPTIONS,
   INLINE_BASIC_INFO_CATEGORIES,
   INLINE_EVENT_TYPE_OPTIONS,
   RELATIVE_ROLES,
@@ -72,6 +73,7 @@ function createInitialPersonEditorState() {
     inlineEditorForm: {},
     inlineBasicInfoCategories: INLINE_BASIC_INFO_CATEGORIES,
     inlineEventTypeOptions: INLINE_EVENT_TYPE_OPTIONS,
+    educationLevelOptions: EDUCATION_LEVEL_OPTIONS,
 
     editModalVisible: false,
     editLoading: false,

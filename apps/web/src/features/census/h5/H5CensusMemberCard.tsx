@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Camera, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { EDUCATION_LEVEL_OPTIONS } from '@yunpu/shared';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -265,12 +266,19 @@ export const H5CensusMemberCard: React.FC<H5CensusMemberCardProps> = ({
           <div className='grid grid-cols-2 gap-3'>
             <div className='space-y-1'>
               <Label className='text-xs text-[#5d4736]'>学历</Label>
-              <Input
+              <select
+                aria-label='学历'
                 value={value.education}
                 onChange={(e) => patch({ education: e.target.value })}
-                placeholder='选填'
-                className='h-10 bg-[#fcfaf7]'
-              />
+                className='flex h-10 w-full rounded-md border border-input bg-[#fcfaf7] px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+              >
+                <option value=''>请选择（选填）</option>
+                {EDUCATION_LEVEL_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className='space-y-1'>
               <Label className='text-xs text-[#5d4736]'>职业</Label>

@@ -226,19 +226,27 @@ export function applyBiographyPrefix(value: string, prefix?: string): string {
 export function applyBiographySuffix(value: string, suffix?: string): string {
   const cleanVal = value.trim();
   if (!cleanVal) return '';
-  const cleanSuffix = (suffix ?? '').trim().slice(0, 12);
-  if (!cleanSuffix) return cleanVal;
-  if (cleanVal.endsWith(cleanSuffix)) return cleanVal;
+  const rawSuffix = (suffix ?? '').slice(0, 12);
+  if (!rawSuffix) return cleanVal;
+  // 纯空格后缀保留原样，供渲染器转为项间空格分隔
+  if (/^[ \u3000]+$/.test(rawSuffix)) {
+    return `${cleanVal}${rawSuffix}`;
+  }
+  const trailingSpaceMatch = rawSuffix.match(/[ \u3000]+$/);
+  const trailingSpace = trailingSpaceMatch ? trailingSpaceMatch[0] : '';
+  const coreSuffix = rawSuffix.trim();
+  if (!coreSuffix) return cleanVal;
+  if (cleanVal.endsWith(coreSuffix)) return `${cleanVal}${trailingSpace}`;
   // 若后缀仅由标点组成，直接拼接
-  if (/^[，。；：、,.!?;:]+$/.test(cleanSuffix)) {
-    return `${cleanVal}${cleanSuffix}`;
+  if (/^[，。；：、,.!?;:]+$/.test(coreSuffix)) {
+    return `${cleanVal}${coreSuffix}${trailingSpace}`;
   }
-  const bareSuffix = cleanSuffix.replace(/^[：:、\s]+|[，。；：、,.!?;:\s]+$/g, '');
+  const bareSuffix = coreSuffix.replace(/^[：:、\s]+|[，。；：、,.!?;:\s]+$/g, '');
   if (bareSuffix && cleanVal.endsWith(bareSuffix)) {
-    const trailingPunct = cleanSuffix.slice(cleanSuffix.indexOf(bareSuffix) + bareSuffix.length);
-    return `${cleanVal}${trailingPunct}`;
+    const trailingPunct = coreSuffix.slice(coreSuffix.indexOf(bareSuffix) + bareSuffix.length);
+    return `${cleanVal}${trailingPunct}${trailingSpace}`;
   }
-  return `${cleanVal}${cleanSuffix}`;
+  return `${cleanVal}${coreSuffix}${trailingSpace}`;
 }
 
 export function applyBiographyAffixes(
@@ -250,37 +258,56 @@ export function applyBiographyAffixes(
   return applyBiographySuffix(withPrefix, suffix);
 }
 
+export type BiographyTemplatePreset = 'classical' | 'vernacular';
+
+function buildPresetItemFormat(
+  key: BookBiographyItemKey,
+  preset: BiographyTemplatePreset,
+): BookBiographyItemFormat | undefined {
+  const base = getDefaultItemFormat(key);
+  if (!base) return undefined;
+  if (preset === 'vernacular') {
+    if (key === 'birth_date' || key === 'death_date') {
+      return { ...base, dateStyle: 'gregorian' };
+    }
+    if (key === 'age') {
+      return { ...base, ageConvention: 'actual' };
+    }
+  }
+  return { ...base };
+}
+
 function buildPresetProfile(
   allowedKeys: readonly BookBiographyItemKey[],
-  style: BookLineageStyle | undefined,
-  spouseDefaultPrefix: string = '配',
+  preset: BiographyTemplatePreset,
+  spouseDefaultPrefix: string,
 ): BookBiographyItemConfig[] {
-  const isModern = style === 'modern_double';
+  const isVernacular = preset === 'vernacular';
   const prefixes: Partial<Record<BookBiographyItemKey, string>> = {
     zi: '字',
     hao: '号',
     other_names: '又名',
     birth_date: '',
-    birth_place: '出生地',
+    birth_place: isVernacular ? '出生地：' : '生于',
     education: '',
     career: '',
     residence: '',
     death_date: '',
     age: '享年',
-    posthumous: '谥',
-    burial_place: isModern ? '安葬于' : '葬',
+    posthumous: isVernacular ? '谥号：' : '谥',
+    burial_place: isVernacular ? '安葬于' : '葬于',
     spouses: spouseDefaultPrefix,
     other_facts: '',
   };
 
   const suffixes: Partial<Record<BookBiographyItemKey, string>> = {
-    birth_date: '生',
-    death_date: '殁',
+    birth_date: isVernacular ? '出生' : '生',
+    death_date: isVernacular ? '去世' : '殁',
     age: '岁',
   };
 
   return allowedKeys.map((key) => {
-    const defaultFormat = getDefaultItemFormat(key);
+    const presetFormat = buildPresetItemFormat(key, preset);
     return {
       key,
       enabled: key !== 'other_facts' && key !== 'posthumous',
@@ -288,17 +315,30 @@ function buildPresetProfile(
       suffix: suffixes[key] ?? '',
       separator: 'auto' as BookBiographySeparator,
       bold: false,
-      ...(defaultFormat ? { format: { ...defaultFormat } } : {}),
+      ...(presetFormat ? { format: presetFormat } : {}),
     };
   });
 }
 
-export function getDefaultBiographyTemplate(
-  style?: BookLineageStyle,
+export function getPresetBiographyTemplate(
+  preset: BiographyTemplatePreset,
 ): ResolvedBiographyTemplate {
-  const member = buildPresetProfile(ACTIVE_MEMBER_ITEM_KEYS, style, '配');
-  const femaleMember = buildPresetProfile(ACTIVE_MEMBER_ITEM_KEYS, style, '适');
-  const spouse = buildPresetProfile(ACTIVE_SPOUSE_ITEM_KEYS, style, '配');
+  const isVernacular = preset === 'vernacular';
+  const member = buildPresetProfile(
+    ACTIVE_MEMBER_ITEM_KEYS,
+    preset,
+    isVernacular ? '配偶：' : '配',
+  );
+  const femaleMember = buildPresetProfile(
+    ACTIVE_MEMBER_ITEM_KEYS,
+    preset,
+    isVernacular ? '配偶：' : '适',
+  );
+  const spouse = buildPresetProfile(
+    ACTIVE_SPOUSE_ITEM_KEYS,
+    preset,
+    isVernacular ? '配偶：' : '配',
+  );
   return {
     splitByGender: false,
     overrideManualBiography: false,
@@ -310,6 +350,14 @@ export function getDefaultBiographyTemplate(
     maleSpouse: spouse.map((i) => ({ ...i, format: i.format ? { ...i.format } : undefined })),
     femaleSpouse: spouse.map((i) => ({ ...i, format: i.format ? { ...i.format } : undefined })),
   };
+}
+
+export function getDefaultBiographyTemplate(
+  style?: BookLineageStyle,
+): ResolvedBiographyTemplate {
+  return getPresetBiographyTemplate(
+    style === 'modern_double' ? 'vernacular' : 'classical',
+  );
 }
 
 function normalizeProfileItems(

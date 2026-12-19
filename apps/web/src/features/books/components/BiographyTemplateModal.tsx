@@ -19,9 +19,10 @@ import {
 import {
   countEnabledTemplateItems,
   getBiographyPreviewSampleSet,
-  getDefaultBiographyTemplate,
   getDefaultItemFormat,
+  getPresetBiographyTemplate,
   type BiographyProfileRole,
+  type BiographyTemplatePreset,
   type ResolvedBiographyTemplate,
 } from '../../lineage/domain/biographyTemplate';
 import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
@@ -181,8 +182,8 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     );
   };
 
-  const handleReset = () => {
-    const fresh = getDefaultBiographyTemplate(lineageStyle);
+  const handleResetPreset = (preset: BiographyTemplatePreset) => {
+    const fresh = getPresetBiographyTemplate(preset);
     fresh.overrideManualBiography = draft.overrideManualBiography;
     setDraft(fresh);
     setActiveRole('member');
@@ -283,7 +284,7 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     >
       <ModalHeader
         title="行传设置"
-        subtitle="按项调整顺序、后接分隔、加粗与隐藏，展开可配置专属格式与前/后拼接词（仅作用于当前谱书）"
+        subtitle="按项调整顺序、换行、加粗与隐藏，展开可配置专属格式与前/后拼接词（仅作用于当前谱书）"
         icon={<SlidersHorizontal size={18} className="text-primary" />}
         onClose={onClose}
       />
@@ -406,14 +407,24 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
       </div>
 
       <ModalFooter>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer mr-auto"
-        >
-          <RotateCcw size={13} />
-          <span>恢复默认规范序</span>
-        </button>
+        <div className="flex items-center gap-2 mr-auto">
+          <button
+            type="button"
+            onClick={() => handleResetPreset('classical')}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>恢复文言默认</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleResetPreset('vernacular')}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>恢复白话默认</span>
+          </button>
+        </div>
         <button
           type="button"
           onClick={onClose}

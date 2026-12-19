@@ -1,8 +1,8 @@
+import { computePageContentBox } from './banxinChromeModel';
 import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import {
   articleBlocksToHtml,
-  computePageContentBox,
   createDeterministicTextMeasurer,
   escapeBookHtml,
   formatCompactPageNo,

@@ -4,11 +4,14 @@ import {
 } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import { iterCatalogLeaves } from '../../books/domain/bookCatalog';
-import { resolveBookLayoutOptions } from '../../books/domain/bookLayoutPresets';
+import {
+  resolvePageChromeGeometry,
+  resolvePageChromeSpec,
+  type PageChromeGeometry,
+  type PageChromeSpec,
+} from '../../books/domain/banxinChromeModel';
 import {
   EDITOR_CSS_PX_PER_MM,
-  resolveClassicInnerInsetPx,
-  resolveNoneBorderPadPx,
   resolvePageMarginsMm,
   resolvePaperDimensionsMm,
   type PageMarginsMm,
@@ -45,20 +48,25 @@ export interface ArticleSheetSpec {
   paperHeightMm: number;
   bindingStyle: BookLayoutConfig['bindingStyle'];
   marginsMm: PageMarginsMm;
+  /** Effective BookLayoutConfig driving this sheet (for shared chrome adapter). */
+  layoutConfig: BookLayoutConfig;
+  /** Shared chrome & content-box geometry from banxinChromeModel (96dpi). */
+  chromeGeometry: PageChromeGeometry;
 }
 
 /**
  * Derives single-source-of-truth pagination & chrome geometry for the Word-like
- * article editor from a book's BookLayoutConfig (ADR-0128).
+ * article editor from a book's BookLayoutConfig (ADR-0128 / ADR-0134 Rev 2).
  *
- * Uses a consistent single-column alignment (header/banxin rail on left = foreEdgeMm,
- * binding spine on right = spineMm) so pages never jitter left/right while typing.
+ * Uses a consistent single-column alignment (header/banxin rail pinned on left =
+ * foreEdgeMm, binding spine on right = spineMm) so pages never jitter left/right
+ * while typing, while delegating all 7 header styles and box-inset math to
+ * `banxinChromeModel.resolvePageChromeGeometry`.
  */
 export function resolveArticleSheetSpec(
   layout?: BookLayoutConfig | null,
 ): ArticleSheetSpec {
   const effectiveLayout = layout ?? DEFAULT_BOOK_LAYOUT;
-  const opts = resolveBookLayoutOptions(effectiveLayout);
   const paperMm = resolvePaperDimensionsMm(effectiveLayout.paperSize);
   const marginsMm = resolvePageMarginsMm(effectiveLayout);
   // True 96dpi physical canvas (1pt = 4/3px) so GB/T CSS sizes (e.g. 29px=22pt, 19px=14pt)
@@ -69,106 +77,33 @@ export function resolveArticleSheetSpec(
   const pageHeight = Math.round(paperMm.heightMm * pxPerMm);
   const pageGap = ARTICLE_PAGE_GAP;
 
-  const frameTopPx = Math.round(marginsMm.topMm * pxPerMm);
-  const frameBottomPx = Math.round(marginsMm.bottomMm * pxPerMm);
-  const frameLeftPx = Math.round(marginsMm.foreEdgeMm * pxPerMm);
-  const frameRightPx = Math.round(marginsMm.spineMm * pxPerMm);
+  const chromeGeometry = resolvePageChromeGeometry({
+    layout: effectiveLayout,
+    widthPx: pageWidth,
+    heightPx: pageHeight,
+    pxPerMm,
+    banxinSide: 'left',
+    mirrorCenterTongzi: false,
+  });
 
-  if (opts.headerStyle === 'none') {
-    const nonePad =
-      effectiveLayout.borderStyle === 'none'
-        ? 0
-        : resolveNoneBorderPadPx(pxPerMm);
-    const innerPadX = nonePad;
-    const innerPadY = nonePad;
-    return {
-      pageWidth,
-      pageHeight,
-      pageGap,
-      marginLeft: frameLeftPx + innerPadX,
-      marginRight: frameRightPx + innerPadX,
-      marginTop: frameTopPx + innerPadY,
-      marginBottom: frameBottomPx + innerPadY,
-      contentMarginTop: 0,
-      contentMarginBottom: 0,
-      frameTopPx,
-      frameBottomPx,
-      frameLeftPx,
-      frameRightPx,
-      railWidthPx: 0,
-      headerStyle: opts.headerStyle,
-      borderStyle: effectiveLayout.borderStyle,
-      fishtailStyle: effectiveLayout.fishtailStyle,
-      pageNumberStyle: effectiveLayout.pageNumberStyle,
-      showHeaderName: effectiveLayout.showHeaderName,
-      showHallName: effectiveLayout.showHallName,
-      paperSize: effectiveLayout.paperSize,
-      paperWidthMm: paperMm.widthMm,
-      paperHeightMm: paperMm.heightMm,
-      bindingStyle: effectiveLayout.bindingStyle,
-      marginsMm,
-    };
-  }
-
-  if (opts.headerStyle === 'style_3') {
-    const headerStripPx = 30;
-    const footerStripPx = 26;
-    const innerPadX = effectiveLayout.borderStyle === 'none' ? 4 : 18;
-    return {
-      pageWidth,
-      pageHeight,
-      pageGap,
-      marginLeft: frameLeftPx + innerPadX,
-      marginRight: frameRightPx + innerPadX,
-      marginTop: frameTopPx + headerStripPx,
-      marginBottom: frameBottomPx + footerStripPx,
-      contentMarginTop: 10,
-      contentMarginBottom: 10,
-      frameTopPx,
-      frameBottomPx,
-      frameLeftPx,
-      frameRightPx,
-      railWidthPx: 0,
-      headerStyle: opts.headerStyle,
-      borderStyle: effectiveLayout.borderStyle,
-      fishtailStyle: effectiveLayout.fishtailStyle,
-      pageNumberStyle: effectiveLayout.pageNumberStyle,
-      showHeaderName: effectiveLayout.showHeaderName,
-      showHallName: effectiveLayout.showHallName,
-      paperSize: effectiveLayout.paperSize,
-      paperWidthMm: paperMm.widthMm,
-      paperHeightMm: paperMm.heightMm,
-      bindingStyle: effectiveLayout.bindingStyle,
-      marginsMm,
-    };
-  }
-
-  const isSplitTongzi =
-    opts.headerStyle === 'tongzi' || opts.headerStyle === 'tongzi_center';
-  const innerInset = resolveClassicInnerInsetPx(pxPerMm);
-  const railWidthPx = isSplitTongzi
-    ? Math.round(pageWidth * 0.044)
-    : Math.round(pageWidth * 0.064);
-  const contentPad = Math.round(pageWidth * 0.022);
-  const innerPadX = innerInset + contentPad;
-  const innerPadY = innerInset + contentPad;
+  const { contentBox } = chromeGeometry;
 
   return {
     pageWidth,
     pageHeight,
     pageGap,
-    marginLeft: frameLeftPx + innerInset + railWidthPx + contentPad,
-    marginRight: frameRightPx + innerPadX,
-    marginTop: frameTopPx + innerPadY,
-    marginBottom: frameBottomPx + innerPadY,
+    marginLeft: contentBox.x,
+    marginRight: Math.max(0, pageWidth - (contentBox.x + contentBox.w)),
+    marginTop: contentBox.y,
+    marginBottom: Math.max(0, pageHeight - (contentBox.y + contentBox.h)),
     contentMarginTop: 0,
     contentMarginBottom: 0,
-    frameTopPx,
-    frameBottomPx,
-    frameLeftPx,
-    frameRightPx,
-    railWidthPx,
-    headerStyle: opts.headerStyle,
+    frameTopPx: chromeGeometry.marginTopPx,
+    frameBottomPx: chromeGeometry.marginBottomPx,
+    frameLeftPx: chromeGeometry.marginLeftPx,
+    frameRightPx: chromeGeometry.marginRightPx,
+    railWidthPx: chromeGeometry.railWidthPx,
+    headerStyle: chromeGeometry.headerStyle,
     borderStyle: effectiveLayout.borderStyle,
     fishtailStyle: effectiveLayout.fishtailStyle,
     pageNumberStyle: effectiveLayout.pageNumberStyle,
@@ -179,6 +114,8 @@ export function resolveArticleSheetSpec(
     paperHeightMm: paperMm.heightMm,
     bindingStyle: effectiveLayout.bindingStyle,
     marginsMm,
+    layoutConfig: effectiveLayout,
+    chromeGeometry,
   };
 }
 
@@ -283,4 +220,28 @@ export function resolveArticleHeaderMeta(params: {
     volumeNo: book?.volumeNo?.trim() || '卷一',
     hallName: book?.hallName?.trim() || hallName?.trim() || '家族堂号',
   };
+}
+
+/**
+ * Resolves unified `PageChromeSpec` for the single-column Puwen editor overlay
+ * (pinned on the left so pages never jitter while typing).
+ */
+export function resolveArticleOverlayChromeSpec(params: {
+  pageNo: number;
+  bookName: string;
+  volumeNo: string;
+  articleTitle: string;
+  hallName: string;
+  spec: ArticleSheetSpec;
+}): PageChromeSpec {
+  return resolvePageChromeSpec({
+    pageNo: params.pageNo,
+    bookName: params.bookName,
+    volumeNo: params.volumeNo,
+    articleTitle: params.articleTitle,
+    hallName: params.hallName,
+    layout: params.spec.layoutConfig,
+    banxinSide: 'left',
+    mirrorCenterTongzi: false,
+  });
 }

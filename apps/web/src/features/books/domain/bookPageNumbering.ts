@@ -1,3 +1,4 @@
+import { computePageContentBox } from './banxinChromeModel';
 import type {
   BookLayoutConfig,
   CompiledLineageEntry,
@@ -8,7 +9,6 @@ import {
   resolveBookLayoutOptions,
 } from './bookLayoutPresets';
 import {
-  computePageContentBox,
   PDF_TYPOGRAPHY_PT,
   ptToPx,
   resolvePaperDimensionsMm,

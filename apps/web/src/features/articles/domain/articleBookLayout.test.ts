@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord } from '../../books/types';
+import { computePageContentBox } from '../../books/domain/banxinChromeModel';
 import {
   EDITOR_CSS_PX_PER_MM,
   resolveNoneBorderPadPx,
@@ -161,8 +162,56 @@ describe('resolveArticleSheetSpec', () => {
     });
     expect(spec.frameLeftPx).toBeGreaterThan(50);
     expect(spec.frameRightPx).toBeGreaterThan(80);
-    expect(spec.marginTop).toBe(spec.frameTopPx + 30);
-    expect(spec.marginBottom).toBe(spec.frameBottomPx + 26);
+    expect(spec.chromeGeometry.style3).not.toBeNull();
+    expect(spec.marginTop).toBe(
+      spec.frameTopPx + spec.chromeGeometry.style3!.headerStripPx,
+    );
+    expect(spec.marginBottom).toBe(
+      spec.frameBottomPx + spec.chromeGeometry.style3!.footerStripPx,
+    );
+    // Exact 1:1 parity with PDF computePageContentBox at 96dpi
+    const pdfBox = computePageContentBox(
+      spec.pageWidth,
+      spec.pageHeight,
+      spec.layoutConfig,
+      EDITOR_CSS_PX_PER_MM,
+      'left',
+    );
+    expect(spec.marginLeft).toBe(pdfBox.x);
+    expect(spec.marginTop).toBe(pdfBox.y);
+    expect(spec.pageWidth - spec.marginLeft - spec.marginRight).toBe(pdfBox.w);
+    expect(spec.pageHeight - spec.marginTop - spec.marginBottom).toBe(pdfBox.h);
+  });
+
+  it('matches computePageContentBox 1:1 across all 7 header styles at 96dpi', () => {
+    const styles = [
+      'style_1',
+      'style_2',
+      'classical_3',
+      'tongzi',
+      'style_3',
+      'none',
+    ] as const;
+    for (const headerStyle of styles) {
+      const layout = {
+        ...DEFAULT_BOOK_LAYOUT,
+        paperSize: 'd16_210x285' as const,
+        headerStyle,
+        borderStyle: headerStyle === 'none' ? ('none' as const) : ('double' as const),
+      };
+      const spec = resolveArticleSheetSpec(layout);
+      const pdfBox = computePageContentBox(
+        spec.pageWidth,
+        spec.pageHeight,
+        layout,
+        EDITOR_CSS_PX_PER_MM,
+        'left',
+      );
+      expect(spec.marginLeft).toBe(pdfBox.x);
+      expect(spec.marginTop).toBe(pdfBox.y);
+      expect(spec.pageWidth - spec.marginLeft - spec.marginRight).toBe(pdfBox.w);
+      expect(spec.pageHeight - spec.marginTop - spec.marginBottom).toBe(pdfBox.h);
+    }
   });
 
   it('respects explicit custom pageMarginsMm overrides', () => {

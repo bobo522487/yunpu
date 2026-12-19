@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
-import { resolvePageChromeSpec } from './banxinChromeModel';
+import {
+  calcVerticalFontSize,
+  computePageContentBox,
+  resolvePageChromeGeometry,
+  resolvePageChromeSpec,
+} from './banxinChromeModel';
 
 const BOOK: BookRecord = {
   id: 'b1',
@@ -167,5 +172,79 @@ describe('banxinChromeModel', () => {
     });
     expect(noneThread.variant).toBe('none');
     expect(noneThread.headerStyle).toBe('none');
+  });
+
+  it('resolves lightweight article-overlay chrome specs pinned on left without jitter', () => {
+    const editorTongziCenter = resolvePageChromeSpec({
+      pageNo: 3,
+      bookName: '毛台陈氏宗谱',
+      volumeNo: '卷一',
+      articleTitle: '重修谱序',
+      hallName: '颍川堂',
+      layout: {
+        ...MODERN_LAYOUT,
+        headerStyle: 'tongzi_center',
+        pageNumberStyle: 'chinese',
+      },
+      banxinSide: 'left',
+      mirrorCenterTongzi: false,
+    });
+    expect(editorTongziCenter.banxinLayout).toBe('tongzi_center');
+    expect(editorTongziCenter.isSplitTongzi).toBe(true);
+    expect(editorTongziCenter.railOnLeft).toBe(true);
+    expect(editorTongziCenter.pageCode).toBe('〇〇三');
+    expect(editorTongziCenter.middleCombinedText).toBe('卷一 · 重修谱序');
+  });
+
+  it('computes unified physical geometry for banxin, style_3, and none matching computePageContentBox', () => {
+    const pxPerMm = 96 / 25.4;
+    const widthPx = Math.round(210 * pxPerMm);
+    const heightPx = Math.round(285 * pxPerMm);
+
+    const style3Geom = resolvePageChromeGeometry({
+      layout: { ...MODERN_LAYOUT, headerStyle: 'style_3', borderStyle: 'double' },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'left',
+    });
+    expect(style3Geom.railWidthPx).toBe(0);
+    expect(style3Geom.style3).not.toBeNull();
+    expect(style3Geom.style3!.frameInsetPx).toBe(Math.round(pxPerMm * 4.5));
+    expect(style3Geom.contentBox).toEqual(
+      computePageContentBox(
+        widthPx,
+        heightPx,
+        { ...MODERN_LAYOUT, headerStyle: 'style_3', borderStyle: 'double' },
+        pxPerMm,
+        'left',
+      ),
+    );
+
+    const tongziCenterSpread = resolvePageChromeGeometry({
+      layout: { ...MODERN_LAYOUT, headerStyle: 'tongzi_center' },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'left',
+    });
+    expect(tongziCenterSpread.railOnLeft).toBe(false);
+    expect(tongziCenterSpread.railRect?.x).toBeGreaterThan(widthPx / 2);
+
+    const tongziCenterEditor = resolvePageChromeGeometry({
+      layout: { ...MODERN_LAYOUT, headerStyle: 'tongzi_center' },
+      widthPx,
+      heightPx,
+      pxPerMm,
+      banxinSide: 'left',
+      mirrorCenterTongzi: false,
+    });
+    expect(tongziCenterEditor.railOnLeft).toBe(true);
+    expect(tongziCenterEditor.railRect?.x).toBeLessThan(widthPx / 2);
+  });
+
+  it('shrinks vertical font size smoothly within min/max bounds', () => {
+    expect(calcVerticalFontSize('陈氏宗谱', 18, 18, 175)).toBe(18);
+    expect(calcVerticalFontSize('桐梓毛台陈氏大宗族谱重修总谱', 18, 18, 120, 9)).toBe(9);
   });
 });

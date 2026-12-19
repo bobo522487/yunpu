@@ -1,9 +1,9 @@
+import { computePageContentBox } from './banxinChromeModel';
 import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { drawPageChrome } from './pdfChromeRenderer';
 import {
-  computePageContentBox,
   editorCssPxToCanvasPx,
 } from './bookTypesettingSpec';
 import { splitArticleBlocksToFit } from './bookArticleSplitter';

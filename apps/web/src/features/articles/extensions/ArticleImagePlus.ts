@@ -44,6 +44,38 @@ export const ArticleImagePlus = ImagePlus.extend<ArticleImagePlusOptions>({
         renderHTML: (attributes) =>
           attributes.caption ? { 'data-caption': attributes.caption } : {},
       },
+      width: {
+        default: '',
+        parseHTML: (element) => {
+          const styleWidth = element.style?.width?.trim() || '';
+          if (styleWidth) return styleWidth;
+          const dataWidthPct = element.getAttribute('data-width-pct')?.trim() || '';
+          if (dataWidthPct && /^\d+(?:\.\d+)?$/.test(dataWidthPct)) {
+            return `${dataWidthPct}%`;
+          }
+          const attrWidth = element.getAttribute('width')?.trim() || '';
+          if (attrWidth) {
+            return /^\d+(?:\.\d+)?$/.test(attrWidth) ? `${attrWidth}px` : attrWidth;
+          }
+          return '';
+        },
+        renderHTML: (attributes) => {
+          const raw = String(attributes.width ?? '').trim();
+          if (!raw) return {};
+          const cssWidth = /^\d+(?:\.\d+)?$/.test(raw) ? `${raw}px` : raw;
+          const attrs: Record<string, string> = {
+            width: raw,
+            style: `width: ${cssWidth};`,
+          };
+          if (raw.endsWith('%')) {
+            const n = Number(raw.slice(0, -1));
+            if (Number.isFinite(n) && n > 0) {
+              attrs['data-width-pct'] = String(Math.round(n));
+            }
+          }
+          return attrs;
+        },
+      },
     };
   },
 

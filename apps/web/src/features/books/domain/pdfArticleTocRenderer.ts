@@ -4,6 +4,7 @@ import {
   createCanvasTextMeasurer,
   getBookFontStack as getCanvasFontFamily,
   htmlToArticleBlocks,
+  MIN_IMAGE_WIDTH_PCT,
   paginateArticlePages,
   ptToPx,
   resolveArticleMetrics,
@@ -276,7 +277,7 @@ async function drawArticleImageBlock(
   muted: string,
 ): Promise<number> {
   const availH = Math.max(24, rect.maxY - rect.y);
-  const pct = Math.max(20, Math.min(100, block.widthPct ?? 80)) / 100;
+  const pct = Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, block.widthPct ?? 80)) / 100;
   const maxDrawW = Math.round(rect.w * pct);
   const capFont = Math.max(9, Math.round(bodyFont * 0.8));
   const capH = block.caption ? Math.round(capFont * 1.7) : 0;

@@ -304,4 +304,29 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
     expect(chunks[1]).toContain('<th>世次</th>');
     expect(chunks.some((c) => c.includes('/api/v1/projects/p1/article-assets/photo.png'))).toBe(true);
   });
+
+  it('preserves percentage, pixel, and small image widths without confusing max-width or caption text', () => {
+    const html = [
+      '<img src="/api/v1/projects/p1/article-assets/a.png" width="46.0481%" alt="图A" />',
+      '<img src="/api/v1/projects/p1/article-assets/b.png" style="max-width: 100%; width: 291px;" alt="图B" />',
+      '<img src="/api/v1/projects/p1/article-assets/c.png" width="12%" data-caption="width: 90%" alt="图C" />',
+      '<img src="/api/v1/projects/p1/article-assets/d.png" width="175" alt="图D" />',
+    ].join('');
+
+    const blocks = htmlToArticleBlocks(html);
+    expect(blocks.map((b) => (b.kind === 'image' ? b.widthPct : undefined))).toEqual([
+      46,
+      50,
+      12,
+      30,
+    ]);
+
+    const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(blocks));
+    expect(roundTripped.map((b) => (b.kind === 'image' ? b.widthPct : undefined))).toEqual([
+      46,
+      50,
+      12,
+      30,
+    ]);
+  });
 });

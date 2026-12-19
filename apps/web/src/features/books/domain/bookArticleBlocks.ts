@@ -80,20 +80,53 @@ function parseAlignFromAttrs(
   return m ? (m[1].toLowerCase() as 'left' | 'center' | 'right') : undefined;
 }
 
+export const MIN_IMAGE_WIDTH_PCT = 10;
+/** Matches editor prose column width (PAGINATED_SHEET_SPEC: 720 - 96 - 42). */
+const EDITOR_PROSE_WIDTH_PX = 582;
+
+function clampImageWidthPct(n: number): number {
+  return Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, Math.round(n)));
+}
+
 function parseWidthPctFromAttrs(attrs: string): number | undefined {
   const dataPct = readHtmlAttr(attrs, 'data-width-pct');
   if (dataPct && /^\d+(?:\.\d+)?$/.test(dataPct)) {
-    return Math.max(15, Math.min(100, Math.round(Number(dataPct))));
+    return clampImageWidthPct(Number(dataPct));
   }
-  const styleWidthPct = attrs.match(/width\s*:\s*(\d+(?:\.\d+)?)%/i);
-  if (styleWidthPct) {
-    return Math.max(15, Math.min(100, Math.round(Number(styleWidthPct[1]))));
+  const styleAttr = readHtmlAttr(attrs, 'style');
+  if (styleAttr) {
+    for (const decl of styleAttr.split(';')) {
+      const colonIdx = decl.indexOf(':');
+      if (colonIdx <= 0) continue;
+      const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+      if (prop !== 'width') continue;
+      const val = decl.slice(colonIdx + 1).trim();
+      const pctMatch = val.match(/^(\d+(?:\.\d+)?)%$/);
+      if (pctMatch) {
+        const n = Number(pctMatch[1]);
+        if (Number.isFinite(n) && n > 0) return clampImageWidthPct(n);
+      }
+      const pxMatch = val.match(/^(\d+(?:\.\d+)?)px$/i);
+      if (pxMatch) {
+        const px = Number(pxMatch[1]);
+        if (Number.isFinite(px) && px > 0) {
+          return clampImageWidthPct((px / EDITOR_PROSE_WIDTH_PX) * 100);
+        }
+      }
+    }
   }
   const attrWidth = readHtmlAttr(attrs, 'width');
   if (attrWidth.endsWith('%')) {
     const n = Number(attrWidth.slice(0, -1));
     if (Number.isFinite(n) && n > 0) {
-      return Math.max(15, Math.min(100, Math.round(n)));
+      return clampImageWidthPct(n);
+    }
+  }
+  const attrPxMatch = attrWidth.match(/^(\d+(?:\.\d+)?)(?:px)?$/i);
+  if (attrPxMatch) {
+    const px = Number(attrPxMatch[1]);
+    if (Number.isFinite(px) && px > 0) {
+      return clampImageWidthPct((px / EDITOR_PROSE_WIDTH_PX) * 100);
     }
   }
   return undefined;

@@ -4,6 +4,7 @@ import {
   type ArticleTableRow,
   articleBlocksToHtml,
   htmlToArticleBlocks,
+  MIN_IMAGE_WIDTH_PCT,
 } from './bookArticleBlocks';
 import {
   type ArticleMetrics,
@@ -262,7 +263,7 @@ function splitHorizontalArticleBlocks(
     }
 
     if (block.kind === 'image') {
-      const pct = Math.max(20, Math.min(100, block.widthPct ?? 80)) / 100;
+      const pct = Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, block.widthPct ?? 80)) / 100;
       const drawW = Math.round(box.w * pct);
       const estImgH = Math.min(
         Math.round(box.h * 0.52),

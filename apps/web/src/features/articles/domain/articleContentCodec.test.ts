@@ -183,3 +183,28 @@ test('mapContentJsonPersonMentionsForOutput 与 contentJsonToOutputHtml 用最�
   });
   assert.match(outputHtml, /陈伯温公/);
 });
+
+test('imagePlus 经 HTML 往返后保留百分比、像素与 data-width-pct 宽度属性', () => {
+  const fromWidthAttr = htmlToContentJson(
+    '<img src="/api/v1/projects/p1/article-assets/a.png" width="46.0481%" alignment="center" data-asset-id="a.png" data-caption="图一">',
+  );
+  assert.equal(fromWidthAttr.content?.[0]?.attrs?.width, '46.0481%');
+
+  const outHtml = contentJsonToOutputHtml(fromWidthAttr, {
+    projectId: 'p1',
+    personsByChart: {},
+  });
+  assert.match(outHtml, /width="46\.0481%"/);
+  assert.match(outHtml, /style="width: 46\.0481%;"/);
+  assert.match(outHtml, /data-width-pct="46"/);
+
+  const fromDataPct = htmlToContentJson(
+    '<img src="/api/v1/projects/p1/article-assets/b.png" data-width-pct="38" data-asset-id="b.png">',
+  );
+  assert.equal(fromDataPct.content?.[0]?.attrs?.width, '38%');
+
+  const fromPx = htmlToContentJson(
+    '<img src="/api/v1/projects/p1/article-assets/c.png" width="291" data-asset-id="c.png">',
+  );
+  assert.equal(fromPx.content?.[0]?.attrs?.width, '291px');
+});

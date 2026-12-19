@@ -217,7 +217,7 @@ export interface OpenApiComponents {
     publishingMeta?: OpenApiComponents["BookPublishingMetaSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
-    headerStyle?: "style_1" | "style_2" | "style_3";
+    headerStyle?: "style_1" | "style_2" | "style_3" | "tongzi" | "tongzi_center";
     showIndexTable?: boolean;
     indexTableStyle?: "vertical" | "horizontal";
     indexTableColumns?: 3 | 4 | 5 | 6;

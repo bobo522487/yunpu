@@ -28,7 +28,7 @@ export interface CompiledPageRendererProps {
   /** 整本已编译页列表（用于在 tocEntries 为空时推导 DOM/PDF 一致的回退目录）。 */
   allPages?: CompiledPage[];
   resolvedHall?: string;
-  /** 版心（谱眉）所在书口侧：left=最左，right=最右；未传时按开本方向默认。 */
+  /** 版心（页眉）所在书口侧：left=最左，right=最右；未传时按开本方向默认。 */
   banxinSide?: BanxinSide;
   highlightedField?: string | null;
   qrImageDataUrl?: string;
@@ -53,7 +53,12 @@ function resolveOuterBorderClass(
     : 'border-[3px] border-double border-[#2b2118] dark:border-foreground/60';
 }
 
-function calcVerticalFontSize(text: string, basePx: number, maxPx: number, maxSpanPx: number): number {
+function calcVerticalFontSize(
+  text: string,
+  basePx: number,
+  maxPx: number,
+  maxSpanPx: number,
+): number {
   const len = Array.from(text.trim()).length;
   if (len <= 0) return basePx;
   // 按字数与字距(约 1.18 倍字号)估算单竖行所需高度，自动微缩避免折行或裁切
@@ -113,6 +118,9 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   });
   const { chrome, pageNumberStyle } = scene;
   const {
+    headerStyle,
+    banxinLayout,
+    isSplitTongzi,
     isModernBook,
     isWhiteFishtail,
     effectiveBanxinSide,
@@ -174,10 +182,302 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     const banxinTitleFontFamily = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
     const banxinBodyFontFamily = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
 
+    // 筒子页 / 筒子页-居中：大字书名、双黑鱼尾与堂号以对折边为中心半裁（ADR-0126）
+    if (isSplitTongzi) {
+      const tongziTitleFontPx = calcVerticalFontSize(
+        resolvedBookTitle,
+        24,
+        24,
+        236,
+      );
+      const tongziTitleBoxMinH = Math.max(
+        112,
+        Math.min(
+          252,
+          Math.ceil(bookTitleCharCount * tongziTitleFontPx * 1.18) + 18,
+        ),
+      );
+      const tongziHallFontPx = calcVerticalFontSize(hallName, 20, 20, 108);
+      const tongziMidFontPx = calcVerticalFontSize(
+        activeMidParts.bodyText || activeMidParts.volumeNo,
+        11.5,
+        11.5,
+        210,
+      );
+      // railOnLeft=true 时折边在左缘（展示右半）；railOnLeft=false 时折边在右缘（展示左半）
+      const splitOffsetStyle: React.CSSProperties = railOnLeft
+        ? { width: '200%', marginLeft: '-100%' }
+        : { width: '200%', marginLeft: '0%' };
+
+      return (
+        <div
+          data-banxin-side={effectiveBanxinSide}
+          data-header-style={headerStyle}
+          className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
+            railOnLeft ? 'flex-row' : 'flex-row-reverse'
+          } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
+        >
+          <aside
+            aria-label={
+              banxinLayout === 'tongzi_center' ? '筒子页-居中版心' : '筒子页版心'
+            }
+            title={banxinText}
+            className={`w-8 shrink-0 overflow-hidden ${
+              railOnLeft ? 'border-r' : 'border-l'
+            } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
+          >
+            {/* 顶部：对折半裁大字书名 + 上向黑口与下向黑鱼尾 */}
+            <div className="shrink-0 flex flex-col items-stretch pt-2.5 overflow-hidden">
+              <div
+                className="flex items-center justify-center overflow-hidden py-1"
+                style={{
+                  ...splitOffsetStyle,
+                  minHeight: `${tongziTitleBoxMinH}px`,
+                }}
+              >
+                <span
+                  className="font-bold tracking-[0.1em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${tongziTitleFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
+                  }}
+                >
+                  {layout.showHeaderName ? resolvedBookTitle : ''}
+                </span>
+              </div>
+              <div style={splitOffsetStyle} className="shrink-0">
+                <div className="w-full h-1 bg-[#111827] mb-0.5" />
+                <div
+                  className="w-full h-5 bg-[#111827]"
+                  style={{
+                    clipPath:
+                      'polygon(0% 0%, 100% 0%, 100% 100%, 50% 42%, 0% 100%)',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 中段：可读单竖行篇名/支系名 + 紧凑页码 */}
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-between py-3 px-0.5 overflow-hidden">
+              <div className="flex flex-col items-center gap-1.5 min-h-0 overflow-hidden">
+                {activeMidParts.volumeNo && (
+                  <span
+                    className="font-bold tracking-[0.1em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'upright',
+                      fontSize: `${Math.min(11.5, volumeFontPx)}px`,
+                      fontFamily: banxinTitleFontFamily,
+                    }}
+                  >
+                    {activeMidParts.volumeNo}
+                  </span>
+                )}
+                {activeMidParts.bodyText && (
+                  <span
+                    className="font-normal tracking-[0.1em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[210px] overflow-hidden text-ellipsis"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'upright',
+                      fontSize: `${tongziMidFontPx}px`,
+                      fontFamily: banxinBodyFontFamily,
+                    }}
+                  >
+                    {activeMidParts.bodyText}
+                  </span>
+                )}
+              </div>
+              <span
+                className="tracking-[0.1em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0 pt-2"
+                style={{
+                  writingMode: 'vertical-rl',
+                  textOrientation: 'upright',
+                  fontSize: `${pageCodeFontPx}px`,
+                  fontFamily: banxinBodyFontFamily,
+                }}
+              >
+                {pageCode}
+              </span>
+            </div>
+
+            {/* 底部：上向黑鱼尾 + 对折半裁大字堂号 */}
+            <div className="shrink-0 flex flex-col items-stretch pb-2.5 overflow-hidden">
+              <div style={splitOffsetStyle} className="shrink-0">
+                <div
+                  className="w-full h-5 bg-[#111827]"
+                  style={{
+                    clipPath:
+                      'polygon(0% 0%, 50% 58%, 100% 0%, 100% 100%, 0% 100%)',
+                  }}
+                />
+                <div className="w-full h-1 bg-[#111827] mt-0.5" />
+              </div>
+              <div
+                className="h-[108px] flex items-center justify-center overflow-hidden mt-1"
+                style={splitOffsetStyle}
+              >
+                <span
+                  className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${tongziHallFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
+                  }}
+                >
+                  {layout.showHallName ? hallName : ''}
+                </span>
+              </div>
+            </div>
+          </aside>
+
+          <div
+            className={`flex-1 min-h-0 p-5 min-w-0 ${
+              page.type === 'lineage_table'
+                ? 'overflow-y-auto'
+                : 'overflow-hidden'
+            }`}
+          >
+            {body}
+          </div>
+        </div>
+      );
+    }
+
+    // 古典二：上下对向双黑鱼尾完整外版心（ADR-0126）
+    if (banxinLayout === 'double_black_fishtail') {
+      return (
+        <div
+          data-banxin-side={effectiveBanxinSide}
+          data-header-style={headerStyle}
+          className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
+            railOnLeft ? 'flex-row' : 'flex-row-reverse'
+          } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
+        >
+          <aside
+            aria-label="古典二版心"
+            title={banxinText}
+            className={`w-12 shrink-0 overflow-hidden ${
+              railOnLeft ? 'border-r' : 'border-l'
+            } border-[#111827] dark:border-foreground/60 flex flex-col items-stretch justify-between bg-white dark:bg-card`}
+          >
+            {/* 顶部书名 + 横杠 + 下向实心黑鱼尾 */}
+            <div className="shrink-0 flex flex-col items-center pt-3">
+              <div
+                className="flex items-center justify-center overflow-hidden px-1 py-1"
+                style={{ minHeight: `${bookTitleBoxMinH}px` }}
+              >
+                <span
+                  className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${bookTitleFontPx}px`,
+                    fontFamily: banxinTitleFontFamily,
+                  }}
+                >
+                  {layout.showHeaderName ? resolvedBookTitle : ''}
+                </span>
+              </div>
+              <div className="w-full h-1 bg-[#111827] mb-0.5" />
+              <div
+                className="w-full h-5 bg-[#111827]"
+                style={{
+                  clipPath:
+                    'polygon(0% 0%, 100% 0%, 100% 100%, 50% 42%, 0% 100%)',
+                }}
+              />
+            </div>
+
+            {/* 中段：双鱼尾夹排卷次/支系篇名 + 页码 */}
+            <div className="flex-1 min-h-0 flex flex-col items-center justify-between py-3 px-1 overflow-hidden">
+              <div className="flex flex-col items-center gap-2 min-h-0 overflow-hidden">
+                {activeMidParts.volumeNo && (
+                  <span
+                    className="font-bold tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'upright',
+                      fontSize: `${volumeFontPx}px`,
+                      fontFamily: banxinTitleFontFamily,
+                    }}
+                  >
+                    {activeMidParts.volumeNo}
+                  </span>
+                )}
+                {activeMidParts.bodyText && (
+                  <span
+                    className="font-normal tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap max-h-[220px] overflow-hidden text-ellipsis"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'upright',
+                      fontSize: `${railTitleFontPx}px`,
+                      fontFamily: banxinBodyFontFamily,
+                    }}
+                  >
+                    {activeMidParts.bodyText}
+                  </span>
+                )}
+              </div>
+              <span
+                className="tracking-[0.12em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap shrink-0 pt-2"
+                style={{
+                  writingMode: 'vertical-rl',
+                  textOrientation: 'upright',
+                  fontSize: `${pageCodeFontPx}px`,
+                  fontFamily: banxinBodyFontFamily,
+                }}
+              >
+                {pageCode}
+              </span>
+            </div>
+
+            {/* 底部：上向实心黑鱼尾 + 横杠 + 堂号 */}
+            <div className="shrink-0 flex flex-col items-center pb-2.5">
+              <div
+                className="w-full h-5 bg-[#111827]"
+                style={{
+                  clipPath:
+                    'polygon(0% 0%, 50% 58%, 100% 0%, 100% 100%, 0% 100%)',
+                }}
+              />
+              <div className="w-full h-1 bg-[#111827] mt-0.5" />
+              <div className="h-[78px] flex items-center justify-center overflow-hidden px-1 mt-1">
+                <span
+                  className="font-normal tracking-[0.14em] text-[#111827] dark:text-foreground leading-none whitespace-nowrap"
+                  style={{
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'upright',
+                    fontSize: `${hallFontPx}px`,
+                    fontFamily: banxinBodyFontFamily,
+                  }}
+                >
+                  {layout.showHallName ? hallName : ''}
+                </span>
+              </div>
+            </div>
+          </aside>
+
+          <div
+            className={`flex-1 min-h-0 p-5 min-w-0 ${
+              page.type === 'lineage_table'
+                ? 'overflow-y-auto'
+                : 'overflow-hidden'
+            }`}
+          >
+            {body}
+          </div>
+        </div>
+      );
+    }
+
     if (isModernBook) {
       return (
         <div
           data-banxin-side={effectiveBanxinSide}
+          data-header-style={headerStyle}
           className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
             railOnLeft ? 'flex-row' : 'flex-row-reverse'
           } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
@@ -219,7 +519,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
               />
             </div>
 
-            {/* Middle: left = [bold Heiti volumeNo] + 章节 · 谱文标题; right = subtitle (or fallback) */}
+            {/* Middle: left = [bold volumeNo] + 章节 · 谱文标题; right = subtitle (or fallback) */}
             <div className="flex-1 min-h-0 flex flex-col items-center justify-start gap-2 pt-4 px-1 overflow-hidden">
               {activeMidParts.volumeNo && (
                 <span
@@ -278,7 +578,15 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </div>
           </aside>
 
-          <div className={`flex-1 min-h-0 p-5 min-w-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
+          <div
+            className={`flex-1 min-h-0 p-5 min-w-0 ${
+              page.type === 'lineage_table'
+                ? 'overflow-y-auto'
+                : 'overflow-hidden'
+            }`}
+          >
+            {body}
+          </div>
         </div>
       );
     }
@@ -286,6 +594,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     return (
       <div
         data-banxin-side={effectiveBanxinSide}
+        data-header-style={headerStyle}
         className={`h-full min-h-0 flex-1 flex overflow-hidden bg-white text-[#1c1917] ${
           railOnLeft ? 'flex-row' : 'flex-row-reverse'
         } ${resolveOuterBorderClass(layout.borderStyle, 'banxin')}`}
@@ -363,7 +672,9 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
             </span>
           </div>
 
-          <div className={`${fishtailWrapClass} h-[112px] shrink-0 flex items-center justify-center`}>
+          <div
+            className={`${fishtailWrapClass} h-[112px] shrink-0 flex items-center justify-center`}
+          >
             <div
               className="w-full h-full bg-white dark:bg-card flex items-center justify-center py-2 overflow-hidden"
               style={{
@@ -386,13 +697,22 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           </div>
         </aside>
 
-        <div className={`flex-1 min-h-0 p-5 min-w-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
+        <div
+          className={`flex-1 min-h-0 p-5 min-w-0 ${
+            page.type === 'lineage_table'
+              ? 'overflow-y-auto'
+              : 'overflow-hidden'
+          }`}
+        >
+          {body}
+        </div>
       </div>
     );
   }
 
   return (
     <div
+      data-header-style={headerStyle}
       className={`h-full min-h-0 flex-1 flex flex-col p-5 overflow-hidden bg-white text-[#1c1917] ${resolveOuterBorderClass(layout.borderStyle, 'modern_header')}`}
     >
       <div
@@ -401,13 +721,21 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       >
         <span className="font-bold text-[#111827] dark:text-foreground">
           {layout.showHeaderName ? resolvedBookTitle : ''}
-          {layout.showHeaderName && layout.showHallName && hallName ? ` · ${hallName}` : ''}
+          {layout.showHeaderName && layout.showHallName && hallName
+            ? ` · ${hallName}`
+            : ''}
         </span>
-        <span>
-{chrome.middleCombinedText}
-        </span>
+        <span>{chrome.middleCombinedText}</span>
       </div>
-      <div className={`flex-1 min-h-0 ${page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden'}`}>{body}</div>
+      <div
+        className={`flex-1 min-h-0 ${
+          page.type === 'lineage_table'
+            ? 'overflow-y-auto'
+            : 'overflow-hidden'
+        }`}
+      >
+        {body}
+      </div>
       <div className="text-center text-[11px] text-[#6b5c4d] dark:text-muted-foreground pt-2.5 mt-2.5 border-t border-current/15">
         {pageNumberLabel}
       </div>

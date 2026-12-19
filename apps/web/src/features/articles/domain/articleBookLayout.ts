@@ -6,6 +6,9 @@ import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import { iterCatalogLeaves } from '../../books/domain/bookCatalog';
 import { resolveBookLayoutOptions } from '../../books/domain/bookLayoutPresets';
 import {
+  EDITOR_CSS_PX_PER_MM,
+  resolveClassicInnerInsetPx,
+  resolveNoneBorderPadPx,
   resolvePageMarginsMm,
   resolvePaperDimensionsMm,
   type PageMarginsMm,
@@ -58,9 +61,11 @@ export function resolveArticleSheetSpec(
   const opts = resolveBookLayoutOptions(effectiveLayout);
   const paperMm = resolvePaperDimensionsMm(effectiveLayout.paperSize);
   const marginsMm = resolvePageMarginsMm(effectiveLayout);
-  const pxPerMm = ARTICLE_REFERENCE_PAGE_WIDTH / paperMm.widthMm;
+  // True 96dpi physical canvas (1pt = 4/3px) so GB/T CSS sizes (e.g. 29px=22pt, 19px=14pt)
+  // match physical PDF output 1:1 across every paper size (ADR-0134 Rev 2).
+  const pxPerMm = EDITOR_CSS_PX_PER_MM;
 
-  const pageWidth = ARTICLE_REFERENCE_PAGE_WIDTH;
+  const pageWidth = Math.round(paperMm.widthMm * pxPerMm);
   const pageHeight = Math.round(paperMm.heightMm * pxPerMm);
   const pageGap = ARTICLE_PAGE_GAP;
 
@@ -70,8 +75,12 @@ export function resolveArticleSheetSpec(
   const frameRightPx = Math.round(marginsMm.spineMm * pxPerMm);
 
   if (opts.headerStyle === 'none') {
-    const innerPadX = effectiveLayout.borderStyle === 'none' ? 0 : 18;
-    const innerPadY = effectiveLayout.borderStyle === 'none' ? 0 : 14;
+    const nonePad =
+      effectiveLayout.borderStyle === 'none'
+        ? 0
+        : resolveNoneBorderPadPx(pxPerMm);
+    const innerPadX = nonePad;
+    const innerPadY = nonePad;
     return {
       pageWidth,
       pageHeight,
@@ -136,20 +145,24 @@ export function resolveArticleSheetSpec(
 
   const isSplitTongzi =
     opts.headerStyle === 'tongzi' || opts.headerStyle === 'tongzi_center';
-  const railWidthPx = isSplitTongzi ? 34 : 52;
-  const innerPadX = 20;
-  const innerPadY = 14;
+  const innerInset = resolveClassicInnerInsetPx(pxPerMm);
+  const railWidthPx = isSplitTongzi
+    ? Math.round(pageWidth * 0.044)
+    : Math.round(pageWidth * 0.064);
+  const contentPad = Math.round(pageWidth * 0.022);
+  const innerPadX = innerInset + contentPad;
+  const innerPadY = innerInset + contentPad;
 
   return {
     pageWidth,
     pageHeight,
     pageGap,
-    marginLeft: frameLeftPx + railWidthPx + innerPadX,
+    marginLeft: frameLeftPx + innerInset + railWidthPx + contentPad,
     marginRight: frameRightPx + innerPadX,
     marginTop: frameTopPx + innerPadY,
     marginBottom: frameBottomPx + innerPadY,
-    contentMarginTop: 8,
-    contentMarginBottom: 8,
+    contentMarginTop: 0,
+    contentMarginBottom: 0,
     frameTopPx,
     frameBottomPx,
     frameLeftPx,

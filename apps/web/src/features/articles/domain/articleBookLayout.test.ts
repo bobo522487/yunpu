@@ -45,17 +45,17 @@ describe('resolveArticleSheetSpec', () => {
     expect(spec.paperSize).toBe('thread_185x290');
     expect(spec.bindingStyle).toBe('thread');
     expect(spec.headerStyle).toBe('style_1');
-    expect(spec.pageWidth).toBe(720);
-    // 290 / 185 * 720 ≈ 1129
-    expect(spec.pageHeight).toBe(1129);
-    // 30 / 185 * 720 ≈ 117; 38 / 185 * 720 ≈ 148; 0mm foreEdge = 0
-    expect(spec.frameTopPx).toBe(117);
-    expect(spec.frameBottomPx).toBe(148);
+    // 96dpi physical canvas: 185mm ≈ 699px, 290mm ≈ 1096px
+    expect(spec.pageWidth).toBe(699);
+    expect(spec.pageHeight).toBe(1096);
+    // 30mm ≈ 113px; 38mm ≈ 144px; 0mm foreEdge = 0
+    expect(spec.frameTopPx).toBe(113);
+    expect(spec.frameBottomPx).toBe(144);
     expect(spec.frameLeftPx).toBe(0);
-    expect(spec.frameRightPx).toBe(117);
-    expect(spec.railWidthPx).toBe(52);
-    expect(spec.marginLeft).toBe(72); // 0 + 52 + 20
-    expect(spec.marginRight).toBe(137); // 117 + 20
+    expect(spec.frameRightPx).toBe(113);
+    expect(spec.railWidthPx).toBe(45); // round(699 * 0.064)
+    expect(spec.marginLeft).toBe(67); // 0 + 7(inset) + 45(rail) + 15(pad)
+    expect(spec.marginRight).toBe(135); // 113 + 7(inset) + 15(pad)
   });
 
   it('derives hardcover d16_210x285 margins (30/25/30/0mm) accurately', () => {
@@ -65,15 +65,15 @@ describe('resolveArticleSheetSpec', () => {
       paperSize: 'd16_210x285',
       headerStyle: 'style_2',
     });
-    expect(spec.pageWidth).toBe(720);
-    // 285 / 210 * 720 ≈ 977
-    expect(spec.pageHeight).toBe(977);
-    expect(spec.frameTopPx).toBe(103);
-    expect(spec.frameBottomPx).toBe(86);
+    // 96dpi physical canvas: 210mm ≈ 794px, 285mm ≈ 1077px
+    expect(spec.pageWidth).toBe(794);
+    expect(spec.pageHeight).toBe(1077);
+    expect(spec.frameTopPx).toBe(113);
+    expect(spec.frameBottomPx).toBe(94);
     expect(spec.frameLeftPx).toBe(0);
-    expect(spec.frameRightPx).toBe(103);
+    expect(spec.frameRightPx).toBe(113);
     expect(spec.headerStyle).toBe('style_2');
-    expect(spec.railWidthPx).toBe(52);
+    expect(spec.railWidthPx).toBe(51); // round(794 * 0.064)
   });
 
   it('uses narrower 34px split rail for tongzi and tongzi_center header styles', () => {
@@ -85,9 +85,9 @@ describe('resolveArticleSheetSpec', () => {
       ...DEFAULT_BOOK_LAYOUT,
       headerStyle: 'tongzi_center',
     });
-    expect(tongzi.railWidthPx).toBe(34);
-    expect(tongzi.marginLeft).toBe(54); // 0 + 34 + 20
-    expect(tongziCenter.railWidthPx).toBe(34);
+    expect(tongzi.railWidthPx).toBe(31); // round(699 * 0.044)
+    expect(tongzi.marginLeft).toBe(53); // 0 + 7 + 31 + 15
+    expect(tongziCenter.railWidthPx).toBe(31);
     expect(tongziCenter.headerStyle).toBe('tongzi_center');
   });
 
@@ -97,8 +97,8 @@ describe('resolveArticleSheetSpec', () => {
       headerStyle: 'classical_3',
     });
     expect(spec.headerStyle).toBe('classical_3');
-    expect(spec.railWidthPx).toBe(52);
-    expect(spec.marginLeft).toBe(spec.frameLeftPx + 52 + 20);
+    expect(spec.railWidthPx).toBe(45);
+    expect(spec.marginLeft).toBe(spec.frameLeftPx + 7 + 45 + 15);
   });
 
   it('uses borderless safe margins without header/footer strips or side rail for none', () => {

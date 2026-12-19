@@ -1,3 +1,4 @@
+import { computePageContentBox } from './banxinChromeModel';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { type ImageAspectRatioMap, splitArticleBlocksToFit } from './bookArticleSplitter';
@@ -10,7 +11,6 @@ import {
 } from './bookPageNumbering';
 import type { TextMeasurer } from './bookTextMeasurer';
 import {
-  computePageContentBox,
   shouldSuppressArticlePageTitle,
 } from './bookTypesettingSpec';
 
@@ -26,6 +26,7 @@ export * from './bookArticleSplitter';
 export * from './bookPageNumbering';
 export * from './bookTextMeasurer';
 export * from './bookTypesettingSpec';
+export { computePageContentBox } from './banxinChromeModel';
 
 export function paginateArticlePages(
   measurer: TextMeasurer,

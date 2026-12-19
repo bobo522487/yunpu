@@ -1,16 +1,13 @@
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
-import { resolvePageChromeSpec } from './banxinChromeModel';
+import {
+  resolvePageChromeGeometry,
+  resolvePageChromeSpec,
+} from './banxinChromeModel';
 import type { BanxinSide } from './bookFlipReaderModel';
 import {
   getBookFontStack as getCanvasFontFamily,
-  ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
-import {
-  resolveClassicInnerInsetPx,
-  resolveNoneBorderPadPx,
-  resolvePageEdgeMarginsMm,
-} from './bookTypesettingSpec';
 import {
   drawFishtail,
   drawSingleVerticalColumnFit,
@@ -157,59 +154,50 @@ export function drawPageChrome(
   ctx.fillRect(0, 0, w, h);
 
   const banxinSongFont = getCanvasFontFamily('song');
-  const edgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
-  const marginLeft = Math.round(edgeMm.leftMm * pxPerMm);
-  const marginRight = Math.round(edgeMm.rightMm * pxPerMm);
-  const marginTop = Math.round(edgeMm.topMm * pxPerMm);
-  const marginBottom = Math.round(edgeMm.bottomMm * pxPerMm);
-  const frameW = Math.max(40, w - marginLeft - marginRight);
-  const frameH = Math.max(40, h - marginTop - marginBottom);
+  const geom = resolvePageChromeGeometry({
+    layout,
+    widthPx: w,
+    heightPx: h,
+    pxPerMm,
+    banxinSide,
+  });
+  const { frameRect, innerRect } = geom;
 
   if (chrome.variant === 'none') {
     if (layout.borderStyle !== 'none') {
       drawOuterFrame(
         ctx,
-        marginLeft,
-        marginTop,
-        frameW,
-        frameH,
+        frameRect.x,
+        frameRect.y,
+        frameRect.w,
+        frameRect.h,
         layout.borderStyle,
         ink,
       );
-      const pad = resolveNoneBorderPadPx(pxPerMm);
-      return {
-        x: marginLeft + pad,
-        y: marginTop + pad,
-        w: Math.max(40, frameW - pad * 2),
-        h: Math.max(40, frameH - pad * 2),
-      };
     }
-    return {
-      x: marginLeft,
-      y: marginTop,
-      w: frameW,
-      h: frameH,
-    };
+    return geom.contentBox;
   }
 
-  if (chrome.variant === 'borderless_header') {
+  if (chrome.variant === 'borderless_header' && geom.style3) {
     drawOuterFrame(
       ctx,
-      marginLeft,
-      marginTop,
-      frameW,
-      frameH,
+      frameRect.x,
+      frameRect.y,
+      frameRect.w,
+      frameRect.h,
       layout.borderStyle,
       '#2b2118',
     );
-    const frameInset =
-      layout.borderStyle !== 'none' ? Math.round(pxPerMm * 4.5) : 0;
-    const headerFontPx = ptToPx(9.5, pxPerMm);
-    const metaFontPx = ptToPx(8.8, pxPerMm);
-    const leftX = marginLeft + frameInset;
-    const rightX = w - marginRight - frameInset;
-    const topY = marginTop + frameInset + Math.round(headerFontPx * 0.85);
-    const botY = h - marginBottom - frameInset - Math.round(metaFontPx * 0.2);
+    const {
+      headerFontPx,
+      metaFontPx,
+      leftX,
+      rightX,
+      topY,
+      botY,
+      ruleY,
+      footerRuleY,
+    } = geom.style3;
     const navText = chrome.middleCombinedText;
 
     ctx.fillStyle = ink;
@@ -231,7 +219,6 @@ export function drawPageChrome(
       ctx.fillText(navText, rightX, topY);
     }
 
-    const ruleY = topY + Math.round(headerFontPx * 0.65);
     ctx.strokeStyle = '#b8b0a4';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -239,7 +226,6 @@ export function drawPageChrome(
     ctx.lineTo(rightX, ruleY);
     ctx.stroke();
 
-    const footerRuleY = botY - Math.round(metaFontPx * 1.15);
     ctx.strokeStyle = '#d6cfc7';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -252,30 +238,27 @@ export function drawPageChrome(
     ctx.textAlign = 'center';
     ctx.fillText(pageNoLabel, (leftX + rightX) / 2, botY);
 
-    const contentTop = ruleY + Math.round(pxPerMm * 4.5);
-    return {
-      x: leftX,
-      y: contentTop,
-      w: Math.max(40, rightX - leftX),
-      h: Math.max(40, footerRuleY - Math.round(pxPerMm * 3.5) - contentTop),
-    };
+    return geom.contentBox;
   }
 
-  const marginX = marginLeft;
-  const marginY = marginTop;
-  drawOuterFrame(ctx, marginX, marginY, frameW, frameH, layout.borderStyle, ink);
+  drawOuterFrame(
+    ctx,
+    frameRect.x,
+    frameRect.y,
+    frameRect.w,
+    frameRect.h,
+    layout.borderStyle,
+    ink,
+  );
 
-  const innerInset = resolveClassicInnerInsetPx(pxPerMm);
-  const innerX = marginX + innerInset;
-  const innerY = marginY + innerInset;
-  const innerW = Math.max(20, frameW - innerInset * 2);
-  const innerH = Math.max(20, frameH - innerInset * 2);
+  const innerX = innerRect.x;
+  const innerY = innerRect.y;
+  const innerW = innerRect.w;
+  const innerH = innerRect.h;
 
-  const railW = chrome.isSplitTongzi
-    ? Math.round(w * 0.044)
-    : Math.round(w * 0.064);
-  const railOnLeft = chrome.railOnLeft;
-  const railX = railOnLeft ? innerX : innerX + innerW - railW;
+  const railW = geom.railWidthPx;
+  const railOnLeft = geom.railOnLeft;
+  const railX = geom.railRect ? geom.railRect.x : innerX;
   const railCenterX = railX + railW / 2;
 
   ctx.strokeStyle = ink;
@@ -421,17 +404,7 @@ export function drawPageChrome(
 
     ctx.restore();
 
-    const contentPad = Math.round(w * 0.022);
-    const contentX = railOnLeft
-      ? railX + railW + contentPad
-      : innerX + contentPad;
-    const contentW = innerW - railW - contentPad * 2;
-    return {
-      x: contentX,
-      y: innerY + contentPad,
-      w: contentW,
-      h: innerH - contentPad * 2,
-    };
+    return geom.contentBox;
   }
 
   // 古典三：上下方框书名/堂号 + 对向斜切实心黑栏版心（ADR-0132）
@@ -595,17 +568,7 @@ export function drawPageChrome(
       'bottom',
     );
 
-    const contentPad = Math.round(w * 0.022);
-    const contentX = railOnLeft
-      ? railX + railW + contentPad
-      : innerX + contentPad;
-    const contentW = innerW - railW - contentPad * 2;
-    return {
-      x: contentX,
-      y: innerY + contentPad,
-      w: contentW,
-      h: innerH - contentPad * 2,
-    };
+    return geom.contentBox;
   }
 
   const isDoubleBlackFishtail =
@@ -879,13 +842,5 @@ export function drawPageChrome(
     }
   }
 
-  const contentPad = Math.round(w * 0.022);
-  const contentX = railOnLeft ? railX + railW + contentPad : innerX + contentPad;
-  const contentW = innerW - railW - contentPad * 2;
-  return {
-    x: contentX,
-    y: innerY + contentPad,
-    w: contentW,
-    h: innerH - contentPad * 2,
-  };
+  return geom.contentBox;
 }

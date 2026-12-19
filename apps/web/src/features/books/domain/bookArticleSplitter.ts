@@ -1,3 +1,4 @@
+import { computePageContentBox } from './banxinChromeModel';
 import type { BookLayoutConfig } from '../types';
 import {
   type ArticleBlock,
@@ -17,7 +18,6 @@ import {
 } from './bookTextMeasurer';
 import {
   type ContentBox,
-  computePageContentBox,
   editorCssPxToCanvasPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';

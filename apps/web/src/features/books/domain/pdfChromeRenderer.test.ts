@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord, CompiledPage } from '../types';
 import { drawPageChrome } from './pdfChromeRenderer';
-import { computePageContentBox } from './bookTypesettingSpec';
+import { computePageContentBox } from './banxinChromeModel';
 
 function createMockCtx() {
   const fillTexts: Array<{ text: string; x: number; y: number }> = [];

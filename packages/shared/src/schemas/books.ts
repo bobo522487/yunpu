@@ -21,6 +21,7 @@ import {
   BOOK_FONT_FAMILIES,
   BOOK_HEADER_STYLES,
   BOOK_LINEAGE_STYLES,
+  BOOK_LINEAGE_TREE_VARIANTS,
   BOOK_OPEN_DIRECTIONS,
   BOOK_PAGE_NUMBER_STYLES,
   BOOK_PAPER_SIZES,
@@ -355,6 +356,7 @@ export const BookLayoutConfigSchema = z.object({
     .union([z.literal(3), z.literal(4), z.literal(6)])
     .optional(),
   lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showTreeSpouse: z.boolean().optional(),
   showBiography: z.boolean().optional(),

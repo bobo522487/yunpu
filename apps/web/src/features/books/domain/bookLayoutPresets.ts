@@ -7,6 +7,7 @@ import {
   type BookHeaderStyle,
   type BookIndexColumnCount,
   type BookLineageStyle,
+  type BookLineageTreeVariant,
   type BookOpenDirection,
   type BookPhotoDisplayMode,
   type BookPunctuationStyle,
@@ -56,6 +57,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableStyle: 'vertical',
       indexTableColumns: 4,
       lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'style_1',
       lineageTreeGenerations: 5,
       showTreeSpouse: false,
       showBiography: true,
@@ -92,6 +94,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableStyle: 'vertical',
       indexTableColumns: 4,
       lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'style_2',
       lineageTreeGenerations: 5,
       showTreeSpouse: false,
       showBiography: true,
@@ -107,7 +110,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
   {
     id: 'modern_double',
     name: '现代书籍',
-    subtitle: '横九世 · 行传不分栏 · 古典一页眉',
+    subtitle: '横排吊线 · 行传不分栏 · 古典一页眉',
     badge: '现代书籍',
     description:
       '以现代书籍阅读习惯及设计风格，对谱系、传记进行排版设计；符合现代人从左至右的阅读习惯。',
@@ -129,7 +132,8 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       indexTableStyle: 'horizontal',
       indexTableColumns: 4,
       lineageTreeStyle: 'horizontal',
-      lineageTreeGenerations: 9,
+      lineageTreeVariant: 'style_1',
+      lineageTreeGenerations: 6,
       showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
@@ -151,6 +155,7 @@ export interface ResolvedBookLayoutOptions {
   indexTableStyle: BookWritingDirection;
   indexTableColumns: BookIndexColumnCount;
   lineageTreeStyle: BookWritingDirection;
+  lineageTreeVariant: BookLineageTreeVariant;
   lineageTreeGenerations: number;
   showTreeSpouse: boolean;
   showBiography: boolean;
@@ -201,7 +206,10 @@ export function resolveBookLayoutOptions(
     indexTableColumns: layout.indexTableColumns ?? 4,
     lineageTreeStyle:
       layout.lineageTreeStyle ?? (isModern ? 'horizontal' : 'vertical'),
-    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 9 : 5),
+    lineageTreeVariant:
+      layout.lineageTreeVariant ??
+      (layout.lineageStyle === 'su' ? 'style_2' : 'style_1'),
+    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 6 : 5),
     showTreeSpouse: layout.showTreeSpouse ?? false,
     showBiography: layout.showBiography ?? true,
     biographyFields:
@@ -356,3 +364,94 @@ export const PAGE_NUMBER_OPTIONS: ReadonlyArray<{
   { value: 'chinese', label: '中文数字' },
   { value: 'arabic', label: '阿拉伯数字' },
 ];
+
+
+export interface LineageTreeVariantSpec {
+  value: BookLineageTreeVariant;
+  label: string;
+  shortLabel: string;
+  desc: string;
+  allowedGenerations: readonly number[];
+  defaultGenerations: number;
+}
+
+export const LINEAGE_TREE_VARIANT_MATRIX: Record<
+  BookWritingDirection,
+  readonly LineageTreeVariantSpec[]
+> = {
+  vertical: [
+    {
+      value: 'style_1',
+      label: '样式一 · 右标居中垂丝',
+      shortLabel: '样式一',
+      desc: '右侧黑牌世标，从右向左父居中垂丝，首世大字',
+      allowedGenerations: [5, 6],
+      defaultGenerations: 5,
+    },
+    {
+      value: 'style_2',
+      label: '样式二 · 右标长子直下',
+      shortLabel: '样式二',
+      desc: '右侧黑牌世标，从右向左父与长子同列直下',
+      allowedGenerations: [5, 6],
+      defaultGenerations: 5,
+    },
+    {
+      value: 'style_3',
+      label: '样式三 · 左标回纹侧注',
+      shortLabel: '样式三',
+      desc: '左侧回纹世标，从左向右排布，名上排行、名右侧注配偶',
+      allowedGenerations: [5, 6],
+      defaultGenerations: 5,
+    },
+  ],
+  horizontal: [
+    {
+      value: 'style_1',
+      label: '样式一 · 回纹框顶对齐',
+      shortLabel: '样式一',
+      desc: '顶部回纹框世标，顶部对齐垂线，名上页码、名下配偶',
+      allowedGenerations: [5, 6, 7, 8],
+      defaultGenerations: 6,
+    },
+    {
+      value: 'style_2',
+      label: '样式二 · 黑标居中树形',
+      shortLabel: '样式二',
+      desc: '顶部黑底圆角世标，父节点垂直居中于子群，名下页码与续页',
+      allowedGenerations: [5, 6, 7, 8],
+      defaultGenerations: 6,
+    },
+    {
+      value: 'style_3',
+      label: '样式三 · 详传内嵌吊线',
+      shortLabel: '样式三',
+      desc: '顶部双线黑框世标，名旁排行、名下内嵌简要生平与配偶',
+      allowedGenerations: [5, 6],
+      defaultGenerations: 5,
+    },
+  ],
+};
+
+export function getLineageTreeVariantSpec(
+  direction: BookWritingDirection,
+  variant: BookLineageTreeVariant,
+): LineageTreeVariantSpec {
+  const list = LINEAGE_TREE_VARIANT_MATRIX[direction];
+  return list.find((item) => item.value === variant) ?? list[0]!;
+}
+
+export function resolveGenerationsForTreeStyle(
+  direction: BookWritingDirection,
+  variant: BookLineageTreeVariant,
+  currentGenerations?: number,
+): number {
+  const spec = getLineageTreeVariantSpec(direction, variant);
+  if (
+    typeof currentGenerations === 'number' &&
+    spec.allowedGenerations.includes(currentGenerations)
+  ) {
+    return currentGenerations;
+  }
+  return spec.defaultGenerations;
+}

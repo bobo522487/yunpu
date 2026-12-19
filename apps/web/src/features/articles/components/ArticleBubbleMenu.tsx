@@ -22,13 +22,13 @@ import {
   pasteIntoEditor,
 } from '../domain/articleClipboard';
 import {
-  DEFAULT_ARTICLE_FONT_SIZE,
-  DEFAULT_ARTICLE_HEADING_SIZES,
+  clearEditorFormatting,
   FONT_FAMILIES,
   FONT_SIZES,
   getFontFamilyShortLabel,
   getFontSizeShortLabel,
   LINE_HEIGHT_OPTIONS,
+  resolveActiveBlockTypography,
   shouldShowSelectionBubbleMenu,
   stepFontSize,
   TEXT_COLORS,
@@ -116,18 +116,12 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   if (!editor) return null;
 
   const activeBlockType = editor.isActive('heading') ? 'heading' : 'paragraph';
-  const fallbackFontSize = editor.isActive('heading', { level: 1 })
-    ? DEFAULT_ARTICLE_HEADING_SIZES.h1
-    : editor.isActive('heading', { level: 2 })
-      ? DEFAULT_ARTICLE_HEADING_SIZES.h2
-      : editor.isActive('heading', { level: 3 })
-        ? DEFAULT_ARTICLE_HEADING_SIZES.h3
-        : DEFAULT_ARTICLE_FONT_SIZE;
-
-  const currentFontFamily =
-    (editor.getAttributes('textStyle')?.fontFamily as string) || '';
-  const currentFontSize =
-    (editor.getAttributes('textStyle')?.fontSize as string) || fallbackFontSize;
+  const {
+    defaultFontFamily,
+    defaultFontSize,
+    fontFamily: currentFontFamily,
+    fontSize: currentFontSize,
+  } = resolveActiveBlockTypography(editor);
   const currentColor =
     (editor.getAttributes('textStyle')?.color as string) || '';
   const currentLineHeight =
@@ -157,7 +151,7 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   };
 
   const applyFontSize = (size: string) => {
-    if (size === DEFAULT_ARTICLE_FONT_SIZE && activeBlockType === 'paragraph') {
+    if (size === defaultFontSize) {
       editor.chain().focus().unsetFontSize().run();
     } else {
       editor.chain().focus().setFontSize(size).run();
@@ -237,16 +231,18 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
               {openMenu === 'font' && (
                 <div className="absolute top-full left-0 mt-1 w-44 max-h-64 overflow-y-auto rounded-lg border border-border bg-card shadow-lg py-1 z-50">
                   {FONT_FAMILIES.map((f) => {
-                    const active =
-                      currentFontFamily === f.value ||
-                      (!currentFontFamily && f.value === FONT_FAMILIES[0].value);
+                    const active = currentFontFamily === f.value;
                     return (
                       <button
                         key={f.shortLabel}
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          editor.chain().focus().setFontFamily(f.value).run();
+                          if (f.value === defaultFontFamily) {
+                            editor.chain().focus().unsetFontFamily().run();
+                          } else {
+                            editor.chain().focus().setFontFamily(f.value).run();
+                          }
                           setOpenMenu(null);
                         }}
                         style={{ fontFamily: f.value }}
@@ -341,7 +337,7 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
           <MiniBtn
             title="清除格式"
             onClick={() => {
-              editor.chain().focus().unsetAllMarks().clearNodes().run();
+              clearEditorFormatting(editor);
               setOpenMenu(null);
             }}
           >

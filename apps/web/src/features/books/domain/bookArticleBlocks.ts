@@ -639,7 +639,10 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
         continue;
       }
 
-      const noIndent = /data-cont=["']1["']/i.test(attrs);
+      const rawTextIndent = readStyleProp(attrs, 'text-indent').trim();
+      const noIndent =
+        /data-cont=["']1["']/i.test(attrs) ||
+        /^0(?:[a-z%]+)?$/i.test(rawTextIndent);
       const align = parseAlignFromAttrs(attrs);
       const lineHeight = parseLineHeightValue(readStyleProp(attrs, 'line-height'));
       const blockFontSizePx = parseFontSizePxValue(readStyleProp(attrs, 'font-size'));

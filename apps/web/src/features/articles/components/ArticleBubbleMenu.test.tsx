@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { WordEditorStage } from './WordEditorStage';
+import { WordToolbar } from './WordToolbar';
+import {
+  ArticleContextMenu,
+  type ArticleContextMenuState,
+} from './ArticleContextMenu';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { FONT_FAMILIES } from '../domain/articleFormatting';
 import '../styles/puwen-prose.css';
@@ -11,13 +16,18 @@ import '@/styles/index.css';
 
 function BubbleMenuHarness({
   isPreview = false,
+  withToolbar = false,
   onReady,
 }: {
   isPreview?: boolean;
+  withToolbar?: boolean;
   onReady: (editor: Editor) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(
+    null,
+  );
   const [, setTick] = useState(0);
 
   const editor = useEditor({
@@ -54,6 +64,7 @@ function BubbleMenuHarness({
 
   return (
     <div style={{ width: 960, height: 700, display: 'flex', flexDirection: 'column' }}>
+      {withToolbar && <WordToolbar editor={editor} isPreview={isPreview} />}
       <WordEditorStage
         editor={editor}
         scrollContainerRef={scrollRef}
@@ -66,10 +77,16 @@ function BubbleMenuHarness({
         bookName="清河张氏族谱"
         hallName="百忍堂"
         articleTitle="序言"
-        contextMenu={null}
-        onDismissContextMenu={() => {}}
-        onOpenContextMenu={() => {}}
+        contextMenu={contextMenu}
+        onDismissContextMenu={() => setContextMenu(null)}
+        onOpenContextMenu={setContextMenu}
         onCanvasScroll={() => {}}
+      />
+      <ArticleContextMenu
+        editor={editor}
+        isPreview={isPreview}
+        position={contextMenu}
+        onClose={() => setContextMenu(null)}
       />
     </div>
   );
@@ -153,16 +170,16 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await userEvent.click(sizeBtn);
     const sizeDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
     await clickButtonByText(sizeDropdown, '二号');
-    expect(editor.getAttributes('textStyle').fontSize).toBe('24px');
+    expect(editor.getAttributes('textStyle').fontSize).toBe('29px');
 
     // 3. A+ / A- steppers
     const incBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="增大字号"]');
     await userEvent.click(incBtn);
-    expect(editor.getAttributes('textStyle').fontSize).toBe('26px');
+    expect(editor.getAttributes('textStyle').fontSize).toBe('32px');
 
     const decBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="减小字号"]');
     await userEvent.click(decBtn);
-    expect(editor.getAttributes('textStyle').fontSize).toBe('24px');
+    expect(editor.getAttributes('textStyle').fontSize).toBe('29px');
 
     // 4. Bold / Italic / Underline
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="粗体 (Ctrl+B)"]'));
@@ -193,19 +210,23 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await clickButtonByText(tippyRoot, '居中对齐');
     expect(editor.isActive({ textAlign: 'center' })).toBe(true);
 
-    // 8. Clear formatting
+    // 8. Clear formatting (also removes first-line 2-char indent)
+    editor.chain().focus().setTextIndent('2em').setTextSelection({ from: 1, to: 5 }).run();
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="清除格式"]'));
     expect(editor.isActive('bold')).toBe(false);
     expect(editor.getAttributes('textStyle').fontFamily).toBeUndefined();
     expect(editor.getAttributes('textStyle').fontSize).toBeUndefined();
+    expect(editor.getAttributes('paragraph').textIndent).toBe('0');
+    const firstParagraph = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(getComputedStyle(firstParagraph).textIndent).toBe('0px');
 
-    // 9. Heading selection preserves explicit 16px instead of unsetting back to heading default
+    // 9. Heading selection preserves explicit 16px (小四) instead of unsetting back to heading default
     editor.chain().focus().setHeading({ level: 1 }).setTextSelection({ from: 1, to: 5 }).run();
-    const headingSizeBtn = await waitForSelector<HTMLButtonElement>('button[aria-label="字号"]');
-    expect(headingSizeBtn.textContent).toContain('21px');
+    const headingSizeBtn = await waitForSelector<HTMLButtonElement>('[data-tippy-root] button[aria-label="字号"]');
+    expect(headingSizeBtn.textContent).toContain('小二');
     await userEvent.click(headingSizeBtn);
     const headingSizeDropdown = await waitForSelector<HTMLElement>('[data-tippy-root] .overflow-y-auto');
-    await clickButtonByText(headingSizeDropdown, '四号');
+    await clickButtonByText(headingSizeDropdown, '小四');
     expect(editor.getAttributes('textStyle').fontSize).toBe('16px');
 
     unmount();
@@ -262,5 +283,156 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     expect(editor.isActive('bold')).toBe(true);
 
     screen.unmount();
+  });
+
+  it('clears first-line 2-char indent from WordToolbar clear formatting and syncs indent selector', async () => {
+    let editorRef: Editor | null = null;
+    const { unmount } = await render(
+      <StrictMode>
+        <BubbleMenuHarness
+          withToolbar
+          onReady={(ed) => {
+            editorRef = ed;
+          }}
+        />
+      </StrictMode>,
+    );
+
+    await waitForSelector('.article-word-prose');
+    const editor = editorRef!;
+
+    // Default paragraph has 2em CSS indent; explicitly setting 2em also keeps 2em indent
+    editor.chain().focus().setTextIndent('2em').setTextSelection({ from: 1, to: 5 }).run();
+    const indentedP = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(parseFloat(getComputedStyle(indentedP).textIndent)).toBeGreaterThan(0);
+
+    const indentSelect = await waitForSelector<HTMLButtonElement>('button[aria-label="首行缩进"]');
+    expect(indentSelect.textContent).toContain('首行 2 字');
+
+    const toolbarClearBtn = await waitForSelector<HTMLButtonElement>(
+      '[data-testid="word-editor-toolbar"] button[aria-label="清除格式"]',
+    );
+    await userEvent.click(toolbarClearBtn);
+
+    expect(editor.getAttributes('paragraph').textIndent).toBe('0');
+    const clearedP = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(getComputedStyle(clearedP).textIndent).toBe('0px');
+    expect(indentSelect.textContent).toContain('无缩进');
+
+    unmount();
+  });
+
+  it('clears default CSS 2em paragraph indent via ArticleContextMenu clear formatting', async () => {
+    let editorRef: Editor | null = null;
+    const { unmount } = await render(
+      <StrictMode>
+        <BubbleMenuHarness
+          withToolbar
+          onReady={(ed) => {
+            editorRef = ed;
+          }}
+        />
+      </StrictMode>,
+    );
+
+    await waitForSelector('.article-word-prose');
+    const editor = editorRef!;
+
+    // Verify paragraph with textIndent=null still inherits 2em CSS indent and toolbar shows 首行 2 字
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).run();
+    expect(editor.getAttributes('paragraph').textIndent).toBeNull();
+    const defaultP = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(parseFloat(getComputedStyle(defaultP).textIndent)).toBeGreaterThan(0);
+
+    const indentSelect = await waitForSelector<HTMLButtonElement>('button[aria-label="首行缩进"]');
+    expect(indentSelect.textContent).toContain('首行 2 字');
+
+    // Open canvas context menu and click 清除格式
+    const paper = document.querySelector('[data-article-paper="true"]') as HTMLElement;
+    paper.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }),
+    );
+    const ctxClearBtn = await waitForSelector<HTMLButtonElement>(
+      '[role="menu"][aria-label="画布右键菜单"] button',
+    );
+    expect(ctxClearBtn).toBeDefined();
+    const menuEl = document.querySelector('[role="menu"][aria-label="画布右键菜单"]')!;
+    await clickButtonByText(menuEl, '清除格式');
+
+    expect(editor.getAttributes('paragraph').textIndent).toBe('0');
+    const clearedP = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(getComputedStyle(clearedP).textIndent).toBe('0px');
+    expect(indentSelect.textContent).toContain('无缩进');
+
+    unmount();
+  });
+
+  it('applies standard GB/T lifted scale with Heiti headings, Songti body, and synced non-blank toolbar selectors', async () => {
+    let editorRef: Editor | null = null;
+    const { unmount } = await render(
+      <StrictMode>
+        <BubbleMenuHarness
+          withToolbar
+          onReady={(ed) => {
+            editorRef = ed;
+          }}
+        />
+      </StrictMode>,
+    );
+
+    await waitForSelector('.article-word-prose');
+    const editor = editorRef!;
+
+    const toolbarBlock = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="段落样式"]');
+    const toolbarFont = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字体"]');
+    const toolbarSize = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字号"]');
+
+    // Default paragraph: Songti, 四号 (19px)
+    const pEl = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(getComputedStyle(pEl).fontFamily).toMatch(/SimSun|Songti SC/i);
+    expect(getComputedStyle(pEl).fontSize).toBe('19px');
+    expect(toolbarBlock.textContent).toContain('正文');
+    expect(toolbarFont.textContent).toContain('宋体');
+    expect(toolbarSize.textContent).toContain('四号');
+
+    // Apply an explicit inline override first, then verify applying 标题 1-3 clears it and updates toolbar accurately
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('32px').setFontFamily(FONT_FAMILIES.find((f) => f.shortLabel === '仿宋')!.value).run();
+
+    const expectedHeadings = [
+      { label: '标题 1', tag: 'h1', sizeLabel: '小二', sizePx: '24px' },
+      { label: '标题 2', tag: 'h2', sizeLabel: '小三', sizePx: '20px' },
+      { label: '标题 3', tag: 'h3', sizeLabel: '四号', sizePx: '19px' },
+    ] as const;
+
+    for (const h of expectedHeadings) {
+      await userEvent.click(toolbarBlock);
+      const blockMenu = await waitForSelector<HTMLElement>('[role="listbox"]');
+      await clickButtonByText(blockMenu, h.label);
+      const hEl = document.querySelector(`.article-word-prose ${h.tag}`) as HTMLElement;
+      expect(getComputedStyle(hEl).fontFamily).toMatch(/SimHei|Heiti SC/i);
+      expect(getComputedStyle(hEl).fontSize).toBe(h.sizePx);
+      expect(toolbarBlock.textContent).toContain(h.label);
+      expect(toolbarFont.textContent).toContain('黑体');
+      expect(toolbarSize.textContent).toContain(h.sizeLabel);
+    }
+
+    // Switch back to 正文 -> clears heading style and restores Songti 四号
+    await userEvent.click(toolbarBlock);
+    const backMenu = await waitForSelector<HTMLElement>('[role="listbox"]');
+    await clickButtonByText(backMenu, '正文');
+    const backP = document.querySelector('.article-word-prose p') as HTMLElement;
+    expect(getComputedStyle(backP).fontFamily).toMatch(/SimSun|Songti SC/i);
+    expect(getComputedStyle(backP).fontSize).toBe('19px');
+    expect(toolbarBlock.textContent).toContain('正文');
+    expect(toolbarFont.textContent).toContain('宋体');
+    expect(toolbarSize.textContent).toContain('四号');
+
+    // Legacy non-preset inline fontSize/fontFamily never render blank in WordToolbar
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('22px').setFontFamily("'FangSong', 'STFangsong', serif").run();
+    await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字号"]');
+    await expect.poll(() => toolbarSize.textContent).toContain('22px');
+    await expect.poll(() => toolbarFont.textContent).toContain('仿宋');
+
+    unmount();
   });
 });

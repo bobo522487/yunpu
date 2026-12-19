@@ -1,7 +1,7 @@
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
-  font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', 'STSong', Georgia, serif;
-  font-size: 16px;
+  font-family: 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 19px;
   line-height: 1.5;
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
@@ -85,8 +85,8 @@
 }
 
 .article-word-prose h1 {
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 21px;
+  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;
@@ -94,8 +94,8 @@
 }
 
 .article-word-prose h2 {
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 19px;
+  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;
@@ -103,8 +103,8 @@
 }
 
 .article-word-prose h3 {
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif;
-  font-size: 17px;
+  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  font-size: 19px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;

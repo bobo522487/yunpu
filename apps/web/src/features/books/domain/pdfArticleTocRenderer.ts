@@ -595,7 +595,8 @@ export async function drawArticlePage(
             ? m.titleFont
             : m.headingSizePx[block.kind];
         const hColGap = Math.round(hFont * 0.65);
-        ctx.font = `700 ${hFont}px ${m.headingFont}`;
+        const hFamily = block.fontFamily || m.headingFont;
+        ctx.font = `700 ${hFont}px ${hFamily}`;
         const cols = drawVerticalTextBlock(
           ctx,
           block.text,

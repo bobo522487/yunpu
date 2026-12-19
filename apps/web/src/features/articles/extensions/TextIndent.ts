@@ -3,7 +3,7 @@ import { Extension } from '@tiptap/core';
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     textIndent: {
-      setTextIndent: (textIndent: '0' | '2em') => ReturnType;
+      setTextIndent: (textIndent: '0' | '2em' | null) => ReturnType;
     };
   }
 }
@@ -18,7 +18,12 @@ export const TextIndent = Extension.create({
         attributes: {
           textIndent: {
             default: null,
-            parseHTML: (element) => element.style.textIndent || null,
+            parseHTML: (element) => {
+              const raw = element.style.textIndent?.trim();
+              if (!raw) return null;
+              if (/^0(?:px|em|rem|%)?$/i.test(raw)) return '0';
+              return raw;
+            },
             renderHTML: (attributes) => {
               if (!attributes.textIndent) return {};
               return { style: `text-indent: ${attributes.textIndent}` };
@@ -33,9 +38,14 @@ export const TextIndent = Extension.create({
     return {
       setTextIndent:
         (textIndent) =>
-        ({ editor, commands }) => {
-          const type = editor.isActive('heading') ? 'heading' : 'paragraph';
-          return commands.updateAttributes(type, { textIndent });
+        ({ commands }) => {
+          const updatedParagraph = commands.updateAttributes('paragraph', {
+            textIndent,
+          });
+          const updatedHeading = commands.updateAttributes('heading', {
+            textIndent,
+          });
+          return updatedParagraph || updatedHeading;
         },
     };
   },

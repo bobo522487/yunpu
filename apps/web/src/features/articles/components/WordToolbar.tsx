@@ -2,10 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FormSelect } from '@/components/ui/form-select';
 import type { Editor } from '@tiptap/react';
 import {
-  DEFAULT_ARTICLE_FONT_SIZE,
-  DEFAULT_ARTICLE_HEADING_SIZES,
+  applyBlockStyle,
+  type ArticleBlockStyle,
+  clearEditorFormatting,
   FONT_FAMILIES,
   FONT_SIZES,
+  getFontFamilyShortLabel,
+  getFontSizeShortLabel,
+  resolveActiveBlockTypography,
+  resolveBlockTextIndent,
   TEXT_COLORS,
 } from '../domain/articleFormatting';
 import {
@@ -124,46 +129,50 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     return null;
   }
 
-  const currentHeadingValue = editor?.isActive('heading', { level: 1 })
-    ? 'h1'
-    : editor?.isActive('heading', { level: 2 })
-      ? 'h2'
-      : editor?.isActive('heading', { level: 3 })
-        ? 'h3'
-        : 'p';
-
-  const currentFontFamily =
-    (editor?.getAttributes('textStyle')?.fontFamily as string) || '';
-  const fallbackFontSize =
-    currentHeadingValue === 'h1'
-      ? DEFAULT_ARTICLE_HEADING_SIZES.h1
-      : currentHeadingValue === 'h2'
-        ? DEFAULT_ARTICLE_HEADING_SIZES.h2
-        : currentHeadingValue === 'h3'
-          ? DEFAULT_ARTICLE_HEADING_SIZES.h3
-          : DEFAULT_ARTICLE_FONT_SIZE;
-  const currentFontSize =
-    (editor?.getAttributes('textStyle')?.fontSize as string) || fallbackFontSize;
+  const {
+    blockStyle: currentHeadingValue,
+    defaultFontFamily,
+    defaultFontSize,
+    fontFamily: currentFontFamily,
+    fontSize: currentFontSize,
+  } = resolveActiveBlockTypography(editor);
   const currentColor =
     (editor?.getAttributes('textStyle')?.color as string) || '';
   const isInTable = Boolean(editor?.isActive('table'));
 
+  const fontFamilyOptions = FONT_FAMILIES.some(
+    (f) => f.value === currentFontFamily,
+  )
+    ? FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label }))
+    : [
+        ...FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })),
+        {
+          value: currentFontFamily,
+          label: getFontFamilyShortLabel(currentFontFamily),
+        },
+      ];
+
+  const fontSizeOptions = FONT_SIZES.some((s) => s.value === currentFontSize)
+    ? FONT_SIZES
+    : [
+        ...FONT_SIZES,
+        {
+          value: currentFontSize,
+          label: getFontSizeShortLabel(currentFontSize),
+          shortLabel: getFontSizeShortLabel(currentFontSize),
+        },
+      ];
+
   const handleHeadingChange = (val: string) => {
     if (!editor) return;
-    if (val === 'p') {
-      editor.chain().focus().setParagraph().run();
-    } else if (val === 'h1') {
-      editor.chain().focus().setHeading({ level: 1 }).run();
-    } else if (val === 'h2') {
-      editor.chain().focus().setHeading({ level: 2 }).run();
-    } else if (val === 'h3') {
-      editor.chain().focus().setHeading({ level: 3 }).run();
+    if (val === 'p' || val === 'h1' || val === 'h2' || val === 'h3') {
+      applyBlockStyle(editor, val as ArticleBlockStyle);
     }
   };
 
   const handleFontFamilyChange = (val: string) => {
     if (!editor) return;
-    if (!val) {
+    if (!val || val === defaultFontFamily) {
       editor.chain().focus().unsetFontFamily().run();
     } else {
       editor.chain().focus().setFontFamily(val).run();
@@ -172,7 +181,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
   const handleFontSizeChange = (val: string) => {
     if (!editor) return;
-    if (!val) {
+    if (!val || val === defaultFontSize) {
       editor.chain().focus().unsetFontSize().run();
     } else {
       editor.chain().focus().setFontSize(val).run();
@@ -225,13 +234,10 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           aria-label="字体"
           title="字体"
           size="xs"
-          value={currentFontFamily === FONT_FAMILIES[0].value ? '' : currentFontFamily}
+          value={currentFontFamily}
           onValueChange={handleFontFamilyChange}
           className="ml-1 w-[134px] bg-background font-medium"
-          options={[
-            { value: '', label: FONT_FAMILIES[0].label },
-            ...FONT_FAMILIES.slice(1),
-          ]}
+          options={fontFamilyOptions}
         />
 
         {/* Font Size */}
@@ -241,8 +247,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           size="xs"
           value={currentFontSize}
           onValueChange={handleFontSizeChange}
-          className="ml-1 w-[78px] bg-background font-medium tabular-nums"
-          options={FONT_SIZES}
+          className="ml-1 w-[108px] bg-background font-medium tabular-nums"
+          options={fontSizeOptions}
         />
 
         <Divider />
@@ -338,15 +344,9 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
         <ToolbarButton
           title="清除格式"
-          onClick={() =>
-            editor
-              ?.chain()
-              .focus()
-              .unsetAllMarks()
-              .clearNodes()
-              .setLineHeight(null)
-              .run()
-          }
+          onClick={() => {
+            if (editor) clearEditorFormatting(editor);
+          }}
         >
           <RemoveFormatting size={14} />
         </ToolbarButton>
@@ -358,7 +358,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           aria-label="首行缩进"
           title="首行缩进"
           size="xs"
-          defaultValue="0"
+          value={resolveBlockTextIndent(editor)}
           onValueChange={(val) => {
             if (!editor) return;
             editor

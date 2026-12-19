@@ -1,6 +1,29 @@
+import type { Editor } from '@tiptap/core';
+
+export const DEFAULT_ARTICLE_FONT_STACK =
+  "'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif";
+
+export const DEFAULT_ARTICLE_HEADING_FONT_STACK =
+  "'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
+
 export const FONT_FAMILIES = [
   {
-    label: '思源宋体（默认）',
+    label: '宋体（默认）',
+    shortLabel: '宋体',
+    value: DEFAULT_ARTICLE_FONT_STACK,
+  },
+  {
+    label: '仿宋',
+    shortLabel: '仿宋',
+    value: "'FangSong', 'STFangsong', 'Zhuque Fangsong', 'Noto Serif SC', serif",
+  },
+  {
+    label: '黑体',
+    shortLabel: '黑体',
+    value: DEFAULT_ARTICLE_HEADING_FONT_STACK,
+  },
+  {
+    label: '思源宋体',
     shortLabel: '思源宋体',
     value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
   },
@@ -94,29 +117,27 @@ export function ensureArticleWebfontsLoaded(): void {
   }
 }
 
-export const DEFAULT_ARTICLE_FONT_SIZE = '16px';
+export const DEFAULT_ARTICLE_FONT_SIZE = '19px';
 export const DEFAULT_ARTICLE_HEADING_SIZES = {
-  h1: '21px',
-  h2: '19px',
-  h3: '17px',
+  h1: '24px',
+  h2: '20px',
+  h3: '19px',
 } as const;
-export const ARTICLE_HEADING_FONT_STACK =
-  "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Heiti SC', 'SimHei', sans-serif";
+export const ARTICLE_HEADING_FONT_STACK = DEFAULT_ARTICLE_HEADING_FONT_STACK;
 
+// 标准国标 / Word / WPS 中文字号阶梯（96dpi 下 1pt = 4/3px 取整）；谱书各档默认提升一号：正文/H3 四号(19px)、H2 小三(20px)、H1 小二(24px)
 export const FONT_SIZES = [
-  { label: '12px (小五)', shortLabel: '小五', value: '12px' },
-  { label: '14px (五号)', shortLabel: '五号', value: '14px' },
-  { label: '15px (小四)', shortLabel: '小四', value: '15px' },
-  { label: '16px (四号·默认)', shortLabel: '四号', value: '16px' },
-  { label: '18px (小三)', shortLabel: '小三', value: '18px' },
-  { label: '20px (三号)', shortLabel: '三号', value: '20px' },
-  { label: '22px (22px)', shortLabel: '22px', value: '22px' },
-  { label: '24px (二号)', shortLabel: '二号', value: '24px' },
-  { label: '26px (26px)', shortLabel: '26px', value: '26px' },
-  { label: '28px (一号)', shortLabel: '一号', value: '28px' },
-  { label: '30px (30px)', shortLabel: '30px', value: '30px' },
-  { label: '32px (小初)', shortLabel: '小初', value: '32px' },
-  { label: '36px (36px)', shortLabel: '36px', value: '36px' },
+  { label: '小五 (9pt)', shortLabel: '小五', value: '12px' },
+  { label: '五号 (10.5pt)', shortLabel: '五号', value: '14px' },
+  { label: '小四 (12pt)', shortLabel: '小四', value: '16px' },
+  { label: '四号 (14pt)', shortLabel: '四号', value: '19px' },
+  { label: '小三 (15pt)', shortLabel: '小三', value: '20px' },
+  { label: '三号 (16pt)', shortLabel: '三号', value: '21px' },
+  { label: '小二 (18pt)', shortLabel: '小二', value: '24px' },
+  { label: '二号 (22pt)', shortLabel: '二号', value: '29px' },
+  { label: '小一 (24pt)', shortLabel: '小一', value: '32px' },
+  { label: '一号 (26pt)', shortLabel: '一号', value: '35px' },
+  { label: '小初 (36pt)', shortLabel: '小初', value: '48px' },
 ] as const;
 
 export const TEXT_COLORS = [
@@ -140,21 +161,35 @@ export const LINE_HEIGHT_OPTIONS: ReadonlyArray<{
   { label: '2.0 倍', value: '2.0' },
 ];
 
+const FONT_FAMILY_FALLBACK_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/QIJIC|QIJIFALLBACK/i, '齐伋复刻体'],
+  [/LXGW|Kaiti|KaiTi/i, '霞鹜文楷'],
+  [/Zhuque/i, '朱雀仿宋'],
+  [/FangSong|STFangsong/i, '仿宋'],
+  [/Huiwen/i, '汇文明朝'],
+  [/KingHwa/i, '京华老宋'],
+  [/Ma Shan Zheng/i, '马善政楷'],
+  [/Zhi Mang Xing/i, '志莽行书'],
+  [/Noto Serif/i, '思源宋体'],
+  [/SimSun|Songti SC|STSong/i, '宋体'],
+  [/SimHei|Heiti SC/i, '黑体'],
+  [/Noto Sans|PingFang|Microsoft YaHei/i, '思源黑体'],
+  [/JetBrains Mono|monospace/i, '等宽体'],
+];
+
 export function getFontFamilyShortLabel(fontFamily: string): string {
   const clean = fontFamily.trim();
   if (!clean) return FONT_FAMILIES[0].shortLabel;
   const matched = FONT_FAMILIES.find((f) => f.value === clean);
   if (matched) return matched.shortLabel;
-  // Backward compatibility for legacy saved articles using OS font stacks
-  if (/QIJIC|QIJIFALLBACK/i.test(clean)) return '齐伋复刻体';
-  if (/LXGW|Kaiti|KaiTi/i.test(clean)) return '霞鹜文楷';
-  if (/Zhuque|FangSong/i.test(clean)) return '朱雀仿宋';
-  if (/Huiwen/i.test(clean)) return '汇文明朝';
-  if (/KingHwa/i.test(clean)) return '京华老宋';
-  if (/Ma Shan Zheng/i.test(clean)) return '马善政楷';
-  if (/Zhi Mang Xing/i.test(clean)) return '志莽行书';
-  if (/Noto Sans|PingFang|Microsoft YaHei/i.test(clean)) return '思源黑体';
-  if (/JetBrains Mono|monospace/i.test(clean)) return '等宽体';
+  // 按首字体优先兼容标准系统字体栈与历史保存字体栈
+  const firstFont = clean.split(',')[0] ?? clean;
+  for (const [pattern, label] of FONT_FAMILY_FALLBACK_MATCHERS) {
+    if (pattern.test(firstFont)) return label;
+  }
+  for (const [pattern, label] of FONT_FAMILY_FALLBACK_MATCHERS) {
+    if (pattern.test(clean)) return label;
+  }
   return FONT_FAMILIES[0].shortLabel;
 }
 
@@ -165,9 +200,80 @@ export function getFontSizeShortLabel(fontSize: string): string {
 
 export function stepFontSize(currentSize: string, direction: 1 | -1): string {
   const idx = FONT_SIZES.findIndex((s) => s.value === currentSize);
-  const baseIdx = idx >= 0 ? idx : FONT_SIZES.findIndex((s) => s.value === '16px');
+  const baseIdx =
+    idx >= 0
+      ? idx
+      : FONT_SIZES.findIndex((s) => s.value === DEFAULT_ARTICLE_FONT_SIZE);
   const nextIdx = Math.min(FONT_SIZES.length - 1, Math.max(0, baseIdx + direction));
   return FONT_SIZES[nextIdx].value;
+}
+
+export type ArticleBlockStyle = 'p' | 'h1' | 'h2' | 'h3';
+
+export function resolveActiveBlockStyle(
+  editor: Editor | null | undefined,
+): ArticleBlockStyle {
+  if (!editor) return 'p';
+  if (editor.isActive('heading', { level: 1 })) return 'h1';
+  if (editor.isActive('heading', { level: 2 })) return 'h2';
+  if (editor.isActive('heading', { level: 3 })) return 'h3';
+  return 'p';
+}
+
+export function getDefaultBlockFontFamily(style: ArticleBlockStyle): string {
+  return style === 'p'
+    ? DEFAULT_ARTICLE_FONT_STACK
+    : DEFAULT_ARTICLE_HEADING_FONT_STACK;
+}
+
+export function getDefaultBlockFontSize(style: ArticleBlockStyle): string {
+  return style === 'p'
+    ? DEFAULT_ARTICLE_FONT_SIZE
+    : DEFAULT_ARTICLE_HEADING_SIZES[style];
+}
+
+/**
+ * 解析当前活动块的有效样式、字体与字号，未显式设置行内样式时回退到当前块的默认字体（正文宋体、标题黑体）与默认字号。
+ */
+export function resolveActiveBlockTypography(
+  editor: Editor | null | undefined,
+): {
+  blockStyle: ArticleBlockStyle;
+  defaultFontFamily: string;
+  defaultFontSize: string;
+  fontFamily: string;
+  fontSize: string;
+} {
+  const blockStyle = resolveActiveBlockStyle(editor);
+  const defaultFontFamily = getDefaultBlockFontFamily(blockStyle);
+  const defaultFontSize = getDefaultBlockFontSize(blockStyle);
+  const textStyleAttrs = editor?.getAttributes('textStyle');
+  const explicitFontFamily = (textStyleAttrs?.fontFamily as string) || '';
+  const explicitFontSize = (textStyleAttrs?.fontSize as string) || '';
+  return {
+    blockStyle,
+    defaultFontFamily,
+    defaultFontSize,
+    fontFamily: explicitFontFamily || defaultFontFamily,
+    fontSize: explicitFontSize || defaultFontSize,
+  };
+}
+
+/**
+ * 应用正文或标题 1–3 段落样式，并清除选区内冲突的行内字号与字体（保留加粗、颜色、下划线等强调标记）。
+ */
+export function applyBlockStyle(
+  editor: Editor,
+  style: ArticleBlockStyle,
+): void {
+  const chain = editor.chain().focus();
+  if (style === 'p') {
+    chain.setParagraph();
+  } else {
+    const level = style === 'h1' ? 1 : style === 'h2' ? 2 : 3;
+    chain.setHeading({ level });
+  }
+  chain.unsetFontSize().unsetFontFamily().run();
 }
 
 export function shouldShowSelectionBubbleMenu(params: {
@@ -236,4 +342,36 @@ export function stripInlineTypographyStyles(html?: string): string {
     );
     return `<${tag}${nextAttrs}>`;
   });
+}
+
+/**
+ * 解析当前活动块的有效首行缩进（`'0'` 或 `'2em'`）。
+ * 正文段落通过 `.article-word-prose p` 默认缩进 `2em`，标题默认无缩进 `0`。
+ */
+export function resolveBlockTextIndent(
+  editor: Editor | null | undefined,
+): '0' | '2em' {
+  if (!editor) return '2em';
+  const activeBlockType = editor.isActive('heading') ? 'heading' : 'paragraph';
+  const raw = editor.getAttributes(activeBlockType)?.textIndent as
+    | string
+    | null
+    | undefined;
+  if (raw === '0') return '0';
+  if (raw === '2em') return '2em';
+  return activeBlockType === 'paragraph' ? '2em' : '0';
+}
+
+/**
+ * 清除行内格式标记、将块级节点重置为正文段落、清空行距，并显式去除首行 2 字缩进。
+ */
+export function clearEditorFormatting(editor: Editor): void {
+  editor
+    .chain()
+    .focus()
+    .unsetAllMarks()
+    .clearNodes()
+    .setLineHeight(null)
+    .setTextIndent('0')
+    .run();
 }

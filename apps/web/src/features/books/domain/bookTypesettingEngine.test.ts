@@ -20,12 +20,14 @@ import {
   splitArticleHtmlToPages,
 } from './bookTypesettingEngine';
 import {
+  BOOK_SERIF_FONT_STACK,
   DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
   DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
   DEFAULT_THREAD_PAGE_MARGINS_MM,
   resolvePageEdgeMarginsMm,
   resolvePageMarginsMm,
 } from './bookTypesettingSpec';
+import { drawArticlePage } from './pdfArticleTocRenderer';
 
 const BASE_LAYOUT: BookLayoutConfig = {
   paperSize: 'k16_185x260',
@@ -134,15 +136,18 @@ describe('bookTypesettingEngine', () => {
 
   it('round-trips article blocks preserving data-cont and text-align', () => {
     const html =
-      '<h1>源流考</h1><p style="text-align: center">陈氏序</p><p data-cont="1">续行正文。</p>';
+      '<h1>源流考</h1><p style="text-align: center">陈氏序</p><p data-cont="1">续行正文。</p><p style="text-indent: 0">无缩进段落。</p><p style="text-indent: 0px">零像素段落。</p>';
     const blocks = htmlToArticleBlocks(html);
     expect(blocks).toEqual([
       { kind: 'h1', text: '源流考' },
       { kind: 'p', text: '陈氏序', align: 'center' },
       { kind: 'p', text: '续行正文。', noIndent: true },
+      { kind: 'p', text: '无缩进段落。', noIndent: true },
+      { kind: 'p', text: '零像素段落。', noIndent: true },
     ]);
     expect(articleBlocksToHtml(blocks)).toContain('style="text-align: center"');
     expect(articleBlocksToHtml(blocks)).toContain('data-cont="1"');
+    expect(htmlToArticleBlocks(articleBlocksToHtml(blocks))).toEqual(blocks);
     expect(shouldSuppressArticlePageTitle('源流考', html)).toBe(true);
   });
 
@@ -402,5 +407,107 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
       12,
       30,
     ]);
+  });
+
+  it('uses Heiti heading font for inline H1-H3 and structural page titles while keeping body on Songti (ADR-0130)', async () => {
+    const fontsUsedByMeasurer: string[] = [];
+    const baseMeasurer = createDeterministicTextMeasurer();
+    const spyMeasurer = {
+      setFont: (font: string) => {
+        fontsUsedByMeasurer.push(font);
+        baseMeasurer.setFont(font);
+      },
+      measureWidth: (text: string) => baseMeasurer.measureWidth(text),
+    };
+
+    const html = '<h1>一、序言</h1><h2>二、源流</h2><h3 style="font-family: FangSong">三、凡例</h3><p>正文内容。</p>';
+    splitArticleHtmlToPages(html, {
+      layout: BASE_LAYOUT,
+      pageTitle: '重修谱序',
+      suppressPageTitle: false,
+      measurer: spyMeasurer,
+    });
+
+    const headingFonts = fontsUsedByMeasurer.filter((f) => f.startsWith('700 '));
+    expect(headingFonts.some((f) => f.includes(PDF_HEADING_FONT_STACK))).toBe(true);
+    expect(headingFonts.some((f) => f.includes('FangSong'))).toBe(true);
+
+    const makeMockCtx = () => {
+      const draws: Array<{ text: string; font: string }> = [];
+      let currentFont = '';
+      const ctx = {
+        get font() {
+          return currentFont;
+        },
+        set font(val: string) {
+          currentFont = val;
+        },
+        fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 1,
+        textAlign: 'left',
+        textBaseline: 'alphabetic',
+        save() {},
+        restore() {},
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        stroke() {},
+        fillText(text: string) {
+          draws.push({ text, font: currentFont });
+        },
+        measureText: (text: string) => ({ width: text.length * 14 }),
+      } as unknown as CanvasRenderingContext2D;
+      return { ctx, draws };
+    };
+
+    const sampleScene = {
+      kind: 'article' as const,
+      normalizedHtml: '<h1>一、序言</h1><p>正文。</p>',
+      rawTitle: '重修谱序',
+      visibleTitle: '重修谱序',
+      visibleAuthor: '',
+      rawAuthor: '',
+      suppressTitle: false,
+      isModernCenter: false,
+    };
+
+    // Horizontal mode: page title and inline H1 use PDF_HEADING_FONT_STACK, body uses BOOK_SERIF_FONT_STACK
+    const horiz = makeMockCtx();
+    await drawArticlePage(
+      horiz.ctx,
+      { x: 0, y: 0, w: 500, h: 700 },
+      sampleScene,
+      BASE_LAYOUT,
+      4,
+    );
+    expect(
+      horiz.draws.find((d) => d.text.includes('重修谱序'))?.font,
+    ).toContain(PDF_HEADING_FONT_STACK);
+    expect(
+      horiz.draws.find((d) => d.text.includes('序言') || d.text.includes('一'))?.font,
+    ).toContain(PDF_HEADING_FONT_STACK);
+    expect(
+      horiz.draws.find((d) => d.text.includes('正文'))?.font,
+    ).toContain(BOOK_SERIF_FONT_STACK);
+
+    // Vertical mode: page title and inline H1 use PDF_HEADING_FONT_STACK, body uses BOOK_SERIF_FONT_STACK
+    const vert = makeMockCtx();
+    await drawArticlePage(
+      vert.ctx,
+      { x: 0, y: 0, w: 500, h: 700 },
+      sampleScene,
+      { ...BASE_LAYOUT, bindingStyle: 'thread', headerStyle: 'style_1' },
+      4,
+    );
+    expect(vert.draws.find((d) => d.text === '重')?.font).toContain(
+      PDF_HEADING_FONT_STACK,
+    );
+    expect(vert.draws.find((d) => d.text === '言')?.font).toContain(
+      PDF_HEADING_FONT_STACK,
+    );
+    expect(vert.draws.find((d) => d.text === '正')?.font).toContain(
+      BOOK_SERIF_FONT_STACK,
+    );
   });
 });

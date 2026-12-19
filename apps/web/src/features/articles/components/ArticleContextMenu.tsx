@@ -12,7 +12,10 @@ import {
   Scissors,
   Trash2,
 } from 'lucide-react';
-import { clampContextMenuPosition } from '../domain/articleFormatting';
+import {
+  clampContextMenuPosition,
+  clearEditorFormatting,
+} from '../domain/articleFormatting';
 import {
   copySelectionFromEditor,
   cutSelectionFromEditor,
@@ -187,7 +190,7 @@ export const ArticleContextMenu: React.FC<ArticleContextMenuProps> = ({
           label="清除格式"
           disabled={empty}
           onClick={() => {
-            editor.chain().focus().unsetAllMarks().clearNodes().run();
+            clearEditorFormatting(editor);
             onClose();
           }}
         />

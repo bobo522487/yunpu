@@ -39,5 +39,11 @@ describe('articleProofHtml', () => {
     expect(html).toContain('〇〇一');
     expect(html).toContain('〇〇二');
     expect(html).toContain('is-vertical');
+    expect(html).toMatch(
+      /\.article-proof-body\s*\{[^}]*font-family:\s*'SimSun',\s*'Songti SC',\s*'STSong',\s*'Noto Serif SC',\s*serif/,
+    );
+    expect(html).toMatch(
+      /\.article-proof-body h1,\s*\.article-proof-body h2,\s*\.article-proof-body h3\s*\{[^}]*font-family:\s*'SimHei',\s*'Heiti SC',\s*'PingFang SC',\s*'Microsoft YaHei',\s*'Noto Sans SC',\s*sans-serif/,
+    );
   });
 });

@@ -30,17 +30,23 @@ export interface ArticleTextRun {
   isAnnotation?: boolean;
 }
 
+export type ArticleTextAlign = 'left' | 'center' | 'right' | 'justify';
+
 export type ArticleBlock =
   | {
       kind: 'h1' | 'h2' | 'h3' | 'p';
       text: string;
       runs?: ArticleTextRun[];
       noIndent?: boolean;
-      align?: 'left' | 'center' | 'right';
+      indentEm?: number;
+      align?: ArticleTextAlign;
       lineHeight?: number;
       fontSizePx?: number;
       fontFamily?: string;
+      color?: string;
       isQuote?: boolean;
+      listMarker?: string;
+      listDepth?: number;
     }
   | {
       kind: 'table';
@@ -338,24 +344,51 @@ export function sliceArticleTextRuns(
 
 function normalizeAlignToken(
   raw: string,
-): 'left' | 'center' | 'right' | undefined {
+): ArticleTextAlign | undefined {
   const v = raw.trim().toLowerCase();
   if (v === 'left' || v === 'flex-start' || v === 'start') return 'left';
   if (v === 'right' || v === 'flex-end' || v === 'end') return 'right';
   if (v === 'center') return 'center';
+  if (v === 'justify') return 'justify';
+  return undefined;
+}
+
+function normalizeImageAlignToken(
+  raw: ArticleTextAlign | undefined,
+): 'left' | 'center' | 'right' | undefined {
+  if (raw === 'left' || raw === 'center' || raw === 'right') return raw;
   return undefined;
 }
 
 function parseAlignFromAttrs(
   attrs: string,
-): 'left' | 'center' | 'right' | undefined {
+): ArticleTextAlign | undefined {
   const m =
-    attrs.match(/text-align\s*:\s*(center|right|left|start|end)/i) ??
+    attrs.match(/text-align\s*:\s*(justify|center|right|left|start|end)/i) ??
     attrs.match(/justify-content\s*:\s*(flex-start|flex-end|center|start|end|left|right)/i) ??
-    attrs.match(/\bdata-align=["'](center|right|left|flex-start|flex-end|start|end)["']/i) ??
+    attrs.match(/\bdata-align=["'](justify|center|right|left|flex-start|flex-end|start|end)["']/i) ??
     attrs.match(/\balignment=["'](center|right|left|flex-start|flex-end|start|end)["']/i) ??
     attrs.match(/\balign=["'](center|right|left|flex-start|flex-end|start|end)["']/i);
   return m ? normalizeAlignToken(m[1]) : undefined;
+}
+
+function parseTextIndentEm(raw: string): number | undefined {
+  const clean = raw.trim().toLowerCase();
+  if (!clean) return undefined;
+  const emMatch = clean.match(/^(\d+(?:\.\d+)?)em$/);
+  if (emMatch) {
+    const n = Number(emMatch[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 8) return Math.round(n * 100) / 100;
+  }
+  const pxMatch = clean.match(/^(\d+(?:\.\d+)?)px$/);
+  if (pxMatch) {
+    const px = Number(pxMatch[1]);
+    if (Number.isFinite(px) && px > 0) {
+      const em = px / 19;
+      if (em <= 8) return Math.round(em * 100) / 100;
+    }
+  }
+  return undefined;
 }
 
 export const MIN_IMAGE_WIDTH_PCT = 10;
@@ -434,8 +467,9 @@ function parseImageBlockFromImgTag(
     figcaptionText.trim() || (isRawFilenameCaption ? '' : rawAttrCaption);
   const widthPct =
     parseWidthPctFromAttrs(imgAttrs) ?? parseWidthPctFromAttrs(outerAttrs);
-  const align =
-    parseAlignFromAttrs(imgAttrs) ?? parseAlignFromAttrs(outerAttrs);
+  const align = normalizeImageAlignToken(
+    parseAlignFromAttrs(imgAttrs) ?? parseAlignFromAttrs(outerAttrs),
+  );
   return {
     kind: 'image',
     src: resolvedSrc,
@@ -474,9 +508,10 @@ function parseTableHtml(
         .join('\n');
       const colSpanVal = Number(readHtmlAttr(cellAttrs, 'colspan') || '1');
       const rowSpanVal = Number(readHtmlAttr(cellAttrs, 'rowspan') || '1');
-      const align =
+      const align = normalizeImageAlignToken(
         parseAlignFromAttrs(cellAttrs) ??
-        parseAlignFromAttrs(rawInner.match(/<p(\s[^>]*)?>/i)?.[1] ?? '');
+          parseAlignFromAttrs(rawInner.match(/<p(\s[^>]*)?>/i)?.[1] ?? ''),
+      );
       cells.push({
         text: cellText,
         ...(hasAnyRunStyle(cellRuns) ? { runs: cellRuns } : {}),
@@ -531,10 +566,14 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
     options?: {
       outerAttrs?: string;
       noIndentFirstLine?: boolean;
-      align?: 'left' | 'center' | 'right';
+      indentEm?: number;
+      align?: ArticleTextAlign;
       lineHeight?: number;
       fontSizePx?: number;
       fontFamily?: string;
+      color?: string;
+      listMarker?: string;
+      listDepth?: number;
     },
   ) => {
     const pushStyledSegment = (segmentHtml: string, applyNoIndent: boolean) => {
@@ -547,10 +586,14 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
             text,
             ...(hasAnyRunStyle(lineRuns) ? { runs: lineRuns } : {}),
             ...(applyNoIndent && idx === 0 ? { noIndent: true } : {}),
+            ...(options?.indentEm !== undefined && idx === 0 ? { indentEm: options.indentEm } : {}),
             ...(options?.align ? { align: options.align } : {}),
             ...(options?.lineHeight ? { lineHeight: options.lineHeight } : {}),
             ...(options?.fontSizePx ? { fontSizePx: options.fontSizePx } : {}),
             ...(options?.fontFamily ? { fontFamily: options.fontFamily } : {}),
+            ...(options?.color ? { color: options.color } : {}),
+            ...(options?.listMarker ? { listMarker: options.listMarker } : {}),
+            ...(options?.listDepth !== undefined ? { listDepth: options.listDepth } : {}),
           });
         }
       });
@@ -649,13 +692,29 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       }
 
       if (tag === 'ul' || tag === 'ol') {
-        const liRe = /<li(?:\s[^>]*)?>([\s\S]*?)<\/li>/gi;
+        const liRe = /<li(\s[^>]*)?>([\s\S]*?)<\/li>/gi;
         let liMatch: RegExpExecArray | null;
         let idx = 0;
         while ((liMatch = liRe.exec(innerHtml)) !== null) {
           idx += 1;
+          const liAttrs = liMatch[1] ?? '';
+          const rawLiInner = liMatch[2] ?? '';
+          const firstPAttrs = rawLiInner.match(/<p(\s[^>]*)?>/i)?.[1] ?? '';
+          const liAlign = parseAlignFromAttrs(liAttrs) ?? parseAlignFromAttrs(firstPAttrs);
+          const liLineHeight =
+            parseLineHeightValue(readStyleProp(liAttrs, 'line-height')) ??
+            parseLineHeightValue(readStyleProp(firstPAttrs, 'line-height'));
+          const liFontSizePx =
+            parseFontSizePxValue(readStyleProp(liAttrs, 'font-size')) ??
+            parseFontSizePxValue(readStyleProp(firstPAttrs, 'font-size'));
+          const liFontFamily =
+            parseFontFamilyValue(readStyleProp(liAttrs, 'font-family')) ??
+            parseFontFamilyValue(readStyleProp(firstPAttrs, 'font-family'));
+          const liColor =
+            parseColorValue(readStyleProp(liAttrs, 'color')) ??
+            parseColorValue(readStyleProp(firstPAttrs, 'color'));
           const parsedLiLines = parseInlineRunsByLine(
-            liMatch[1].replace(/<\/p>\s*<p[^>]*>/gi, ' '),
+            rawLiInner.replace(/<\/p>\s*<p[^>]*>/gi, ' '),
           );
           const flatRuns: ArticleTextRun[] = [];
           parsedLiLines.forEach((line, lIdx) => {
@@ -666,7 +725,8 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
           });
           const liText = flatRuns.map((r) => r.text).join('').trim();
           if (liText) {
-            const prefix = tag === 'ol' ? `${idx}. ` : '• ';
+            const marker = tag === 'ol' ? `${idx}.` : '•';
+            const prefix = `${marker} `;
             blocks.push({
               kind: 'p',
               text: `${prefix}${liText}`,
@@ -674,6 +734,13 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
                 ? { runs: [{ text: prefix }, ...flatRuns] }
                 : {}),
               noIndent: true,
+              listMarker: marker,
+              listDepth: 0,
+              ...(liAlign ? { align: liAlign } : {}),
+              ...(liLineHeight ? { lineHeight: liLineHeight } : {}),
+              ...(liFontSizePx ? { fontSizePx: liFontSizePx } : {}),
+              ...(liFontFamily ? { fontFamily: liFontFamily } : {}),
+              ...(liColor ? { color: liColor } : {}),
             });
           }
         }
@@ -712,14 +779,26 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       const noIndent =
         /data-cont=["']1["']/i.test(attrs) ||
         /^0(?:[a-z%]+)?$/i.test(rawTextIndent);
+      const indentEm = noIndent ? undefined : parseTextIndentEm(rawTextIndent);
       const align = parseAlignFromAttrs(attrs);
       const lineHeight = parseLineHeightValue(readStyleProp(attrs, 'line-height'));
       const blockFontSizePx = parseFontSizePxValue(readStyleProp(attrs, 'font-size'));
       const blockFontFamily = parseFontFamilyValue(readStyleProp(attrs, 'font-family'));
+      const blockColor = parseColorValue(readStyleProp(attrs, 'color'));
+      const dataListMarker = readHtmlAttr(attrs, 'data-list-marker');
+      const dataListDepthRaw = readHtmlAttr(attrs, 'data-list-depth');
+      const dataListDepth =
+        dataListDepthRaw && /^\d+$/.test(dataListDepthRaw)
+          ? Number(dataListDepthRaw)
+          : undefined;
       const blockStyleExtras = {
+        ...(indentEm !== undefined ? { indentEm } : {}),
         ...(lineHeight ? { lineHeight } : {}),
         ...(blockFontSizePx ? { fontSizePx: blockFontSizePx } : {}),
         ...(blockFontFamily ? { fontFamily: blockFontFamily } : {}),
+        ...(blockColor ? { color: blockColor } : {}),
+        ...(dataListMarker ? { listMarker: dataListMarker } : {}),
+        ...(dataListDepth !== undefined ? { listDepth: dataListDepth } : {}),
       };
 
       if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
@@ -862,16 +941,25 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
           : escapeBookHtmlText(b.text);
       const styles: string[] = [];
       if (b.align && b.align !== 'left') styles.push(`text-align: ${b.align}`);
+      if (b.indentEm !== undefined && !b.noIndent) {
+        styles.push(`text-indent: ${b.indentEm}em`);
+      }
       if (b.lineHeight) styles.push(`line-height: ${b.lineHeight}`);
       if (b.fontSizePx) styles.push(`font-size: ${b.fontSizePx}px`);
       if (b.fontFamily) styles.push(`font-family: ${b.fontFamily}`);
+      if (b.color) styles.push(`color: ${b.color}`);
       const styleAttr =
         styles.length > 0
           ? ` style="${styles.join('; ').replace(/"/g, '&quot;')}"`
           : '';
       if (b.kind === 'p') {
         const contAttr = b.noIndent && !b.isQuote ? ' data-cont="1"' : '';
-        const pHtml = `<p${contAttr}${styleAttr}>${innerContent}</p>`;
+        const markerAttr = b.listMarker
+          ? ` data-list-marker="${escapeBookHtmlText(b.listMarker)}"`
+          : '';
+        const depthAttr =
+          b.listDepth !== undefined ? ` data-list-depth="${b.listDepth}"` : '';
+        const pHtml = `<p${contAttr}${markerAttr}${depthAttr}${styleAttr}>${innerContent}</p>`;
         return b.isQuote ? `<blockquote>${pHtml}</blockquote>` : pHtml;
       }
       return `<${b.kind}${styleAttr}>${innerContent}</${b.kind}>`;

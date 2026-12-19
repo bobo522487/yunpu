@@ -206,14 +206,11 @@ describe('diaoxianLayout horizontal spouse nodes & pagination (ADR-0123)', () =>
       topContinuationNodes: [],
       getAnchor: (id) => anchors.get(id),
       getSpineXForColumn: () => 55,
-      getSpouseBusXForColumn: () => 8,
       contTopY: 0,
     });
+    // Direct dot-to-dot vertical solid line with zero elbows when couple dots align
     expect(segs.filter((s) => s.kind === 'spouse_bus')).toEqual([
-      { x1: 8, y1: 10, x2: 20, y2: 10, kind: 'spouse_bus' },
-      { x1: 8, y1: 10, x2: 8, y2: 70, kind: 'spouse_bus' },
-      { x1: 8, y1: 40, x2: 20, y2: 40, kind: 'spouse_bus' },
-      { x1: 8, y1: 70, x2: 20, y2: 70, kind: 'spouse_bus' },
+      { x1: 20, y1: 10, x2: 20, y2: 70, kind: 'spouse_bus' },
     ]);
   });
 

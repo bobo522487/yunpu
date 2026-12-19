@@ -1,6 +1,12 @@
 import type { ErrorCode } from '@yunpu/shared';
 
-export type ClientErrorCode = ErrorCode | 'UNREACHABLE' | 'INVALID_RESPONSE';
+export type ClientErrorCode =
+  | ErrorCode
+  | 'UNREACHABLE'
+  | 'TIMEOUT'
+  | 'INVALID_RESPONSE';
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
   code: ClientErrorCode | (string & {});
@@ -68,6 +74,24 @@ function toApiError(payload: ApiEnvelope<unknown>, status: number): ApiError {
   return new ApiError(`请求失败（HTTP ${status}）`, 'INTERNAL', status);
 }
 
+function toNonEnvelopeError(status: number): ApiError {
+  if (status === 413) {
+    return new ApiError('请求内容过大（HTTP 413）', 'UNREACHABLE', status);
+  }
+  if (status >= 500) {
+    return new ApiError(
+      `服务暂时不可用（HTTP ${status}）`,
+      'UNREACHABLE',
+      status,
+    );
+  }
+  return new ApiError('API 不可达', 'UNREACHABLE', status);
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError';
+}
+
 async function performEnvelopeFetch<T>(
   path: string,
   init: RequestInit,
@@ -94,10 +118,11 @@ async function performEnvelopeFetch<T>(
       return payload.data as T;
     }
 
-    throw new ApiError('API 不可达', 'UNREACHABLE', 0);
+    throw toNonEnvelopeError(response.status);
   } catch (error) {
-    if (error instanceof ApiError && error.code !== 'UNREACHABLE') {
+    if (error instanceof ApiError) {
       if (
+        error.code !== 'UNREACHABLE' &&
         error.status === 401 &&
         !path.startsWith('/api/v1/auth/sign-in') &&
         requestEpoch === authEpoch
@@ -105,6 +130,9 @@ async function performEnvelopeFetch<T>(
         notifyUnauthorized();
       }
       throw error;
+    }
+    if (isTimeoutError(error)) {
+      throw new ApiError('请求超时，请稍后重试', 'TIMEOUT', 0);
     }
     throw new ApiError('API 不可达', 'UNREACHABLE', 0);
   }
@@ -127,7 +155,7 @@ export async function apiRequest<T>(
     headers,
     body,
     credentials: 'include',
-    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS),
   });
 }
 

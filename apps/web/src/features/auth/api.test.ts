@@ -166,7 +166,7 @@ test('non-JSON proxy response throws ApiError with UNREACHABLE', async () => {
     (error: unknown) => {
       assert.ok(error instanceof ApiError);
       assert.equal(error.code, 'UNREACHABLE');
-      assert.equal(error.status, 0);
+      assert.equal(error.status, 502);
       return true;
     },
   );

@@ -128,3 +128,47 @@ test('contractRequest 强类型契约客户端发送正确方法、URL、请求�
   });
   assert.deepEqual(data, { changed: true });
 });
+
+test('apiRequest 区分请求超时与网关非 JSON 错误（413 / 502）', async () => {
+  globalThis.fetch = (async () => {
+    throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  }) as typeof fetch;
+
+  await assert.rejects(
+    () => apiRequest('/api/v1/projects/p1/books/b1/editions', { method: 'POST', body: {} }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, 'TIMEOUT');
+      assert.equal(error.message, '请求超时，请稍后重试');
+      return true;
+    },
+  );
+
+  globalThis.fetch = (async () =>
+    new Response('Bad Gateway', { status: 502 })) as typeof fetch;
+
+  await assert.rejects(
+    () => apiRequest('/api/v1/projects/p1/books/b1/editions', { method: 'POST', body: {} }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, 'UNREACHABLE');
+      assert.equal(error.status, 502);
+      assert.equal(error.message, '服务暂时不可用（HTTP 502）');
+      return true;
+    },
+  );
+
+  globalThis.fetch = (async () =>
+    new Response('Payload Too Large', { status: 413 })) as typeof fetch;
+
+  await assert.rejects(
+    () => apiRequest('/api/v1/projects/p1/books/b1/editions', { method: 'POST', body: {} }),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, 'UNREACHABLE');
+      assert.equal(error.status, 413);
+      assert.equal(error.message, '请求内容过大（HTTP 413）');
+      return true;
+    },
+  );
+});

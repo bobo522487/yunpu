@@ -206,7 +206,7 @@ describe('LineageReadModel — unified read interface over Person & LineageGraph
     assert.equal(model.getRankLabel(father.id), '始祖');
     assert.equal(model.getRankLabel(sonOlder.id), '长子');
     assert.equal(model.getRankLabel(sonYounger.id), '次子');
-    assert.equal(model.getRankLabel(grandson.id), '之男');
+    assert.equal(model.getRankLabel(grandson.id), '之子');
     assert.equal(model.getRankLabel(spouse1.id), '');
 
     // Spouse ordering & attached spouse detection

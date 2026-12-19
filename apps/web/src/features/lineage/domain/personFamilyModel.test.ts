@@ -250,7 +250,7 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
 
     const ritualModel = derivePersonFamilyModel(ritualFather, all, '陈', graphIndex);
     expect(ritualModel.children[0]?.personId).toBe('p-heir');
-    expect(ritualModel.children[0]?.relationLabel).toBe('长子');
+    expect(ritualModel.children[0]?.relationLabel).toBe('之子');
   });
 
   it('displays native parents and husband naturally for a spouse person', () => {
@@ -379,6 +379,6 @@ describe('derivePersonFamilyModel with LineageGraphIndex', () => {
     expect(model.spouses[0]?.relationId).toBe('rel-sp');
     expect(model.spouses[0]?.editableRelation).toBeUndefined();
     expect(model.children[0]?.editableRelation).toBeUndefined();
-    expect(model.children[0]?.relationLabel).toBe('长子');
+    expect(model.children[0]?.relationLabel).toBe('之子');
   });
 });

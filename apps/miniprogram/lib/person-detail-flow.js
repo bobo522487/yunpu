@@ -20,6 +20,7 @@ const {
   isAttachedSpouseNode,
   isUnauthorizedApiError,
   resolveCardName,
+  resolvePersonRankLabel,
   resolvePersonTone,
   resolveSealChar,
 } = require("./generated/genealogy-core/index.js");
@@ -92,7 +93,14 @@ function createPersonDetailFlow(ctx) {
         : null;
     const kinship = kinshipResult ? kinshipResult.title : "";
     const lifeSummary = buildDetailLifeSummary(person);
-    const rankBadge = person.relationTitle || (isAttachedSpouse ? "配" : "");
+    // 排行徽标与 Web 共用派生规则（ADR-0123）：显式 relationTitle 优先，否则之子/之女、长子/次子…，依附配偶显示「配」。
+    const rankBadge =
+      person.relationTitle ||
+      (isAttachedSpouse
+        ? "配"
+        : graph.topology
+          ? resolvePersonRankLabel(graph.topology, personId)
+          : "");
     const family = buildPersonFamilyGroups(
       personId,
       graph.topology,

@@ -3,6 +3,7 @@ import {
   getPrimaryParentId as coreGetPrimaryParentId,
   isAttachedSpouseNode as coreIsAttachedSpouseNode,
   resolveAttachedSpouseAnchorId as coreResolveAttachedSpouseAnchorId,
+  resolveSiblingRankMap as coreResolveSiblingRankMap,
   toChineseNumber as coreToChineseNumber,
   type CorePerson,
   type CoreRelation,
@@ -318,12 +319,6 @@ export function toChineseNumber(num: number): string {
   return coreToChineseNumber(num)
 }
 
-function toChineseOrderPrefix(orderNum: number): string {
-  if (orderNum === 1) return '长'
-  if (orderNum === 2) return '次'
-  return toChineseNumber(orderNum)
-}
-
 function getFallbackOrderScore(
   person: Pick<PersonDto, 'id'>,
   graphIndex?: LineageGraphIndex
@@ -461,16 +456,8 @@ export function resolveRankLabel(
   }
   if (person.sex === 'unknown' || person.sex === 'other') return ''
   const allChildren = getChildrenFn(primaryParentId)
-  const isFemale = person.sex === 'female'
-  const sameGenderGroup = allChildren.filter(
-    (child) => child.sex === person.sex
-  )
-  if (sameGenderGroup.length <= 1) {
-    return isFemale ? '之女' : '之男'
-  }
-  const idx = sameGenderGroup.findIndex((child) => child.id === personId)
-  const orderNum = idx >= 0 ? idx + 1 : 1
-  return `${toChineseOrderPrefix(orderNum)}${isFemale ? '女' : '子'}`
+  const rankMap = coreResolveSiblingRankMap(allChildren)
+  return rankMap.get(personId) || ''
 }
 
 export function createTopologyLookups(

@@ -181,6 +181,8 @@ describe('BookCatalogWorkbench', () => {
       'AddLineageModal.tsx',
       'useBookCatalogInteractions.ts',
       'BookAssetPickerPanel.tsx',
+      'BookLineagePickerTab.tsx',
+      'BookArticlePickerTab.tsx',
       'BookLayoutStep.tsx',
       'BookEditionsStep.tsx',
       'BookReaderModal.tsx',

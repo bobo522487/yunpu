@@ -282,7 +282,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).toContain('>生子<');
     expect(html).toContain('>出嗣<');
     expect(html).toContain('>长子<');
-    expect(html).toContain('>长女<');
+    expect(html).toContain('>之女<');
     expect(html).toContain('>结婚<');
     expect(html).toContain('>离婚<');
     const spousesListHtml = html.slice(html.indexOf('<ul>', idxSpouses), idxChildren);
@@ -368,7 +368,7 @@ describe('PersonFamilySection single-line avatar rows & hover inline relation ed
     expect(html).not.toContain('>离婚<');
     expect(html).toContain('>结婚<');
     expect(html).toContain('>2002<');
-    expect(html).toContain('>长子<');
+    expect(html).toContain('>之子<');
     expect(html).not.toContain('family-relation-edit-');
     expect(html).toContain('data-testid="family-relation-readonly-p-c"');
   });

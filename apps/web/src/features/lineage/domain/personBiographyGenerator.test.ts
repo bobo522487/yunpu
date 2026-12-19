@@ -302,7 +302,7 @@ describe('personBiographyGenerator', () => {
       referenceYear: 2026,
     });
 
-    assert.ok(bio.includes('第十五世 德明男 贵文，字子敬，'), bio);
+    assert.ok(bio.includes('第十五世 德明之子 贵文，字子敬，'), bio);
     assert.ok(
       bio.includes('民国三十二年（1943）癸未二月初十辰时生，出生地贵州省遵义市桐梓县，'),
       bio,
@@ -317,7 +317,7 @@ describe('personBiographyGenerator', () => {
 
     // 验证固定要素主序：父 → 名 → 字 → 生 → 学历/职业/居地 → 卒 → 葬 → 配 → 子女
     const positions = [
-      bio.indexOf('德明男 贵文'),
+      bio.indexOf('德明之子 贵文'),
       bio.indexOf('字子敬'),
       bio.indexOf('民国三十二年'),
       bio.indexOf('1965年毕业于贵阳师院'),

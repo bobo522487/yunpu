@@ -380,8 +380,9 @@ export function buildRankText(
     }
     const displayRank =
       resolvedRank || (person.sex === 'female' ? '女' : '子');
-    const cleanRank = displayRank.replace(/^之/, '');
-    return `${fatherName}${cleanRank}`;
+    // Keep the leading 之 on derived 之子/之女 (ADR-0123): 行传体例为「父之子」，
+    // 单子女不再被削成「德明男 / 德明子」。长子/次子等与回退「子/女」无前导之，不受影响。
+    return `${fatherName}${displayRank}`;
   }
   if (
     !isSpouse &&

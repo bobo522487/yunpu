@@ -10,7 +10,12 @@ import {
   isParentChildRelationKind,
   resolveParentChildRelationLabel,
 } from "./personDetailTypes";
-import { isAttachedSpouseNode, type Topology } from "./topology";
+import {
+  getChildren,
+  getPrimaryParentId,
+  isAttachedSpouseNode,
+  type Topology,
+} from "./topology";
 import type { CorePerson, CoreRelation, CoreRelationKind } from "./types";
 
 /** 家庭行紧凑生卒文案：`1950–2020` / `1985–存` / `1985–歿` / `–2010` / 空串。 */
@@ -79,7 +84,13 @@ const CN_RANK_DIGITS = [
   "九",
 ];
 
-function formatGenderedSiblingRank(order: number, suffix: "子" | "女"): string {
+function formatGenderedSiblingRank(
+  order: number,
+  suffix: "子" | "女",
+  sameGenderCount: number,
+): string {
+  // A lone son/daughter (including one son alongside one daughter) is 之子/之女, not 长子/长女.
+  if (sameGenderCount <= 1) return `之${suffix}`;
   if (order <= 1) return `长${suffix}`;
   if (order === 2) return `次${suffix}`;
   if (order <= 9) return `${CN_RANK_DIGITS[order]}${suffix}`;
@@ -96,7 +107,8 @@ function formatGenderedSiblingRank(order: number, suffix: "子" | "女"): string
 /**
  * 为同父母全部子女（需包含当前焦点人物自身）计算排行标签：
  * - 优先使用显式 `relationTitle`；
- * - 否则按已排好序的子女列表分别按男/女计数生成「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
+ * - 否则按已排好序的子女列表分别按男/女计数生成排行：同性别仅 1 人时为「之子/之女」
+ *   （一儿一女时各自仍为之子、之女），≥2 人时为「长子/次子/三子…」「长女/次女/三女…」，未知性别回退「第N」。
  */
 export function resolveSiblingRankMap(
   orderedAllChildren: ReadonlyArray<
@@ -107,14 +119,20 @@ export function resolveSiblingRankMap(
   let maleCount = 0;
   let femaleCount = 0;
   let unknownCount = 0;
+  const maleTotal = orderedAllChildren.filter(
+    (child) => child.sex === "male",
+  ).length;
+  const femaleTotal = orderedAllChildren.filter(
+    (child) => child.sex === "female",
+  ).length;
   for (const child of orderedAllChildren) {
     let derived: string;
     if (child.sex === "male") {
       maleCount += 1;
-      derived = formatGenderedSiblingRank(maleCount, "子");
+      derived = formatGenderedSiblingRank(maleCount, "子", maleTotal);
     } else if (child.sex === "female") {
       femaleCount += 1;
-      derived = formatGenderedSiblingRank(femaleCount, "女");
+      derived = formatGenderedSiblingRank(femaleCount, "女", femaleTotal);
     } else {
       unknownCount += 1;
       derived = `第${unknownCount}`;
@@ -124,6 +142,41 @@ export function resolveSiblingRankMap(
     result.set(child.id, explicit || derived);
   }
   return result;
+}
+
+/**
+ * 以主脉父辈的全部子女为一组，派生某人的排行标签（之子/之女/长子/次子…），规则见 ADR-0123。
+ * 依附配偶、无主父、未知/其他性别返回空串；显式 relationTitle 优先，由 resolveSiblingRankMap 处理。
+ * 小程序身份卡调用本函数；Web 自行按出生区间排序后调用 resolveSiblingRankMap，二者共用同一套命名规则。
+ */
+export function resolvePersonRankLabel(
+  topology: Topology,
+  personId: string,
+): string {
+  const person = topology.personById.get(personId);
+  if (!person || isAttachedSpouseNode(topology, personId)) return "";
+  if (person.sex === "unknown" || person.sex === "other") return "";
+  const primaryParentId = getPrimaryParentId(topology, personId);
+  if (!primaryParentId) return "";
+  const orderByChildId = new Map<string, number>();
+  const children: CorePerson[] = [];
+  for (const edge of getChildren(topology, primaryParentId)) {
+    if (orderByChildId.has(edge.childId)) continue;
+    const child = topology.personById.get(edge.childId);
+    if (!child) continue;
+    children.push(child);
+    orderByChildId.set(edge.childId, edge.sortOrder ?? Number.MAX_SAFE_INTEGER);
+  }
+  children.sort((a, b) => {
+    const ao = orderByChildId.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    const bo = orderByChildId.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    const ab = typeof a.birthYear === "number" ? a.birthYear : Number.MAX_SAFE_INTEGER;
+    const bb = typeof b.birthYear === "number" ? b.birthYear : Number.MAX_SAFE_INTEGER;
+    if (ab !== bb) return ab - bb;
+    return a.id.localeCompare(b.id);
+  });
+  return resolveSiblingRankMap(children).get(personId) || "";
 }
 
 export interface SpouseRowInfo {

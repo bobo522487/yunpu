@@ -53,6 +53,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'CatalogToolbar.tsx',
       'LineageMemberPickerModal.tsx',
       'BookAssetPickerPanel.tsx',
+      'BookLineagePickerTab.tsx',
+      'BookArticlePickerTab.tsx',
       'BookLayoutStep.tsx',
       'BookLayoutSettingsPanel.tsx',
       'BookEditionsStep.tsx',

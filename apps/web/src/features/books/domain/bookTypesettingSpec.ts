@@ -169,12 +169,12 @@ export function ptToPx(pt: number, pxPerMm: number): number {
 export const PDF_TYPOGRAPHY_PT = {
   article: {
     pageTitle: 22,
-    h1: 21.75,
-    h2: 15.75,
+    h1: 22,
+    h2: 16,
     h3: 15,
-    bodyCompact: 12,
-    bodyStandard: 14.25,
-    bodyLoose: 16,
+    bodyCompact: 14,
+    bodyStandard: 14,
+    bodyLoose: 14,
     author: 12,
   },
   toc: {
@@ -253,24 +253,44 @@ export interface ContentBox {
 }
 
 
-/** Reference page width (px) used by WordArticleEditor (PAGINATED_SHEET_SPEC). */
-export const EDITOR_REFERENCE_PAGE_WIDTH_PX = 720;
+/** Standard CSS 96dpi pixel density (96px / 25.4mm ≈ 3.7795 px/mm). */
+export const EDITOR_CSS_PX_PER_MM = 96 / 25.4;
 
 /**
- * Maps an explicit CSS pixel font size authored in the 720px Puwen editor onto
- * the physical paper width at `pxPerMm` so typography and pagination stay 1:1
- * across paper sizes (ADR-0134).
+ * Exact GB/T / Word / WPS Chinese font-size ladder mapping 96dpi CSS px
+ * (as stored by WordToolbar / FONT_SIZES) back to exact physical typographic pt
+ * (ADR-0130 / ADR-0134 Rev 2).
+ */
+export const GB_CSS_PX_TO_PT: Readonly<Record<number, number>> = {
+  12: 9,    // 小五
+  14: 10.5, // 五号
+  16: 12,   // 小四
+  19: 14,   // 四号
+  20: 15,   // 小三
+  21: 16,   // 三号
+  24: 18,   // 小二
+  29: 22,   // 二号
+  32: 24,   // 小一
+  35: 26,   // 一号
+  48: 36,   // 小初
+};
+
+export function editorCssPxToPt(cssPx: number): number {
+  const rounded = Math.round(cssPx);
+  return GB_CSS_PX_TO_PT[rounded] ?? cssPx * 0.75;
+}
+
+/**
+ * Maps an explicit CSS pixel font size authored in the 96dpi Puwen editor onto
+ * exact physical typographic points at `pxPerMm` so GB/T sizes (e.g. 二号=22pt,
+ * 四号=14pt) stay true across every paper size (ADR-0134 Rev 2).
  */
 export function editorCssPxToCanvasPx(
   cssPx: number,
-  paperWidthMm: number,
+  _paperWidthMm: number,
   pxPerMm: number,
 ): number {
-  const safeWidthMm = paperWidthMm > 0 ? paperWidthMm : 185;
-  return Math.max(
-    8,
-    Math.round(cssPx * (safeWidthMm / EDITOR_REFERENCE_PAGE_WIDTH_PX) * pxPerMm),
-  );
+  return Math.max(8, ptToPx(editorCssPxToPt(cssPx), pxPerMm));
 }
 
 /** Proportional inner inset (1.8mm) between outer frame and classic banxin rail. */

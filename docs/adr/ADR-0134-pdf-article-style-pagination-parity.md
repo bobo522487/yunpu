@@ -40,3 +40,12 @@
 
 - **正面**：成书 PDF 与单篇打印 PDF 均按物理纸张比例与真实图文尺寸分页，且富文本样式（两端对齐、字号、字体、颜色、首行缩进、引用块、列表、竖排样式）完整保真。
 - **权衡**：成书 PDF 导出前增加了图片宽高比与正文字体的并发预加载阶段（字体预热设 1200ms 上限、图片并行加载并容错回退 4:3），在弱网下不会阻塞导出。
+
+## Rev 2（2026-12-19）：96dpi 物理画布与国标字号精确收敛
+
+- **根因定位**：
+  1. 谱文编辑器固定 `720px` 纸宽，却沿用 96dpi（`1pt = 4/3px`，A4 应为 `794px`）定义中文字号（二号 `29px`、四号 `19px`），导致 210mm 纸上编辑器视觉字号偏大为 `23.98pt / 15.71pt`，且按 `paperWidthMm / 720` 换算后将 PDF 显式字号也放大为 `24.22pt / 15.46pt`；
+  2. 工具栏选中默认字号时调用 `unsetFontSize()`，存盘为裸 `<h1>` / `<p>`，在成书 PDF 中被 `density`（`compact 12pt / standard 14.25pt / loose 16pt`）覆盖，偏离国标 `22pt / 14pt`。
+- **修订决策**：
+  1. `articleBookLayout.ts` 将编辑器纸张画布改为真实 96dpi 物理像素宽（`widthMm * 96 / 25.4`：A4/大16开=`794px`、185mm=`699px`），古典版心轨宽与内边距与 `computePageContentBox` 保持同一毫米比例；
+  2. `bookTypesettingSpec.ts` 新增 `GB_CSS_PX_TO_PT` 精确国标映射表（`29px→22pt`、`21px→16pt`、`20px→15pt`、`19px→14pt`），并将 `PDF_TYPOGRAPHY_PT.article` 收口为精确国标 `h1: 22`、`h2: 16`、`h3: 15`、`bodyCompact/bodyStandard/bodyLoose: 14`（`density` 在谱文页仅调节行距 `1.4 / 1.5 / 1.75`，不篡改四号正文字号）。

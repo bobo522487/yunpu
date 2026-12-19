@@ -362,12 +362,16 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     expect(portraitPages.length).toBeGreaterThan(panoramicPages.length);
     expect(panoramicPages.length).toBe(1);
 
-    // Editor CSS px maps proportionally to physical paper width
-    const a4Px = editorCssPxToCanvasPx(19, 210, 5.5);
-    const d16Px = editorCssPxToCanvasPx(19, 185, 5.5);
-    expect(a4Px).toBeGreaterThan(d16Px);
-    expect(a4Px).toBe(30);
-    expect(d16Px).toBe(27);
+    // GB/T CSS px maps to exact physical pt (四号=14pt, 二号=22pt) independent of paper width (ADR-0134 Rev 2)
+    const bodyA4Px = editorCssPxToCanvasPx(19, 210, 5.5);
+    const body185Px = editorCssPxToCanvasPx(19, 185, 5.5);
+    const h1A4Px = editorCssPxToCanvasPx(29, 210, 5.5);
+    const h1185Px = editorCssPxToCanvasPx(29, 185, 5.5);
+    expect(bodyA4Px).toBe(body185Px);
+    expect(h1A4Px).toBe(h1185Px);
+    // 14pt @ 5.5px/mm = 27.16px -> 27px; 22pt @ 5.5px/mm = 42.69px -> 43px
+    expect(bodyA4Px).toBe(27);
+    expect(h1A4Px).toBe(43);
   });
 
   it('renders justified lines, blockquote archival tint, and list markers cleanly on Canvas (ADR-0134)', async () => {
@@ -408,5 +412,64 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     expect(
       ops.some((o) => o.op === 'fillText' && o.args[0] === '•'),
     ).toBe(true);
+  });
+
+  it('renders H1 (二号 22pt) and body (四号 14pt) identically across all paper sizes and densities (ADR-0134 Rev 2)', async () => {
+    const pxPerMm = 5.5;
+    const toPt = (px: number) => ((px / pxPerMm) * 72) / 25.4;
+    const paperSizes: Array<BookLayoutConfig['paperSize']> = [
+      'a4_210x297',
+      'd16_210x285',
+      'thread_185x290',
+      'k16_185x260',
+    ];
+    const densities: Array<BookLayoutConfig['density']> = [
+      'compact',
+      'standard',
+      'loose',
+    ];
+
+    for (const paperSize of paperSizes) {
+      for (const density of densities) {
+        const layout: BookLayoutConfig = {
+          ...BASE_LAYOUT,
+          paperSize,
+          density,
+          headerStyle: 'style_1',
+        };
+        const { ctx, ops } = createMockCanvasContext();
+        const box = computePageContentBox(1155, 1634, layout, pxPerMm);
+        await drawArticlePage(
+          ctx,
+          box,
+          {
+            kind: 'article',
+            normalizedHtml:
+              '<h1>重修族谱序</h1><p>正文四号内容</p><h1><span style="font-size: 29px">显式二号标题</span></h1><p><span style="font-size: 19px">显式四号正文</span></p>',
+            suppressTitle: true,
+            rawTitle: '重修族谱序',
+            rawAuthor: '',
+            visibleTitle: '',
+            visibleAuthor: '',
+            isModernCenter: false,
+          },
+          layout,
+          pxPerMm,
+        );
+
+        const fontPxFor = (needle: string) => {
+          const hit = ops.find(
+            (o) => o.op === 'fillText' && String(o.args[0]).includes(needle),
+          );
+          const m = hit?.font?.match(/(\d+(?:\.\d+)?)px/);
+          return m ? Number(m[1]) : 0;
+        };
+
+        expect(Math.abs(toPt(fontPxFor('重修')) - 22)).toBeLessThan(0.5);
+        expect(Math.abs(toPt(fontPxFor('正文四号')) - 14)).toBeLessThan(0.5);
+        expect(Math.abs(toPt(fontPxFor('显式二号')) - 22)).toBeLessThan(0.5);
+        expect(Math.abs(toPt(fontPxFor('显式四号')) - 14)).toBeLessThan(0.5);
+      }
+    }
   });
 });

@@ -221,10 +221,8 @@ export interface OpenApiComponents {
     showIndexTable?: boolean;
     indexTableStyle?: "vertical" | "horizontal";
     indexTableColumns?: 3 | 4 | 5 | 6;
-            /** @enum {string} */
-            scriptConversion?: "none" | "simplified" | "traditional";
-            /** @enum {string} */
-            generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
+    scriptConversion?: "none" | "simplified" | "traditional";
+    generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
     lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;

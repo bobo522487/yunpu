@@ -144,7 +144,10 @@ describe("miniprogram page assembly contract", () => {
 
     const treeSource = [
       readFileSync(resolve(ROOT, "pages/lineage/tree.js"), "utf8"),
-      readFileSync(resolve(ROOT, "pages/lineage/tree-form-handlers.js"), "utf8"),
+      readFileSync(
+        resolve(ROOT, "pages/lineage/tree-form-handlers.js"),
+        "utf8",
+      ),
     ].join("\n");
     const called = new Set<string>();
     for (const match of treeSource.matchAll(

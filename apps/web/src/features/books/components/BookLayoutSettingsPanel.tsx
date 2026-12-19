@@ -236,7 +236,7 @@ export const BookLayoutSettingsPanel: React.FC<
           <h3 className="text-[13px] font-semibold text-foreground">
             版式详细设置
           </h3>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-[12px] text-muted-foreground">
             修改即刻同步右侧预览
           </span>
         </div>
@@ -305,7 +305,7 @@ export const BookLayoutSettingsPanel: React.FC<
                       <div className="text-[12.5px] font-semibold text-foreground">
                         {card.label}
                       </div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                      <div className="text-[12px] text-muted-foreground mt-0.5">
                         {card.desc}
                       </div>
                     </button>

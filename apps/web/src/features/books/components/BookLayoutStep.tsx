@@ -206,12 +206,12 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11.5px] text-primary/80 font-medium mt-0.5 leading-snug">
+                    <div className="text-[12px] text-primary/80 font-medium mt-0.5 leading-snug">
                       {preset.subtitle}
                     </div>
                   </div>
                 </div>
-                <p className="hidden lg:block text-[11.5px] text-muted-foreground mt-2 leading-relaxed">
+                <p className="hidden lg:block text-[12px] text-muted-foreground mt-2 leading-relaxed">
                   {preset.description}
                 </p>
               </button>
@@ -242,7 +242,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
       <main
         data-testid="book-layout-live-preview"
         aria-label="当前版式实时效果预览"
-        className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 flex flex-col overflow-hidden bg-[#26221e] text-stone-100"
+        className="flex-1 min-w-0 min-h-[400px] lg:min-h-0 flex flex-col overflow-hidden bg-[#26221e] text-stone-100"
       >
         <div className="px-4 py-2 border-b border-stone-800 bg-[#1e1b18] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -284,7 +284,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
                     : 'text-stone-400 hover:text-stone-200'
                 }`}
               >
-                世系行传页
+                谱系行传页
               </button>
             </div>
 

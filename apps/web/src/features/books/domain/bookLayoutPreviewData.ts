@@ -1,0 +1,463 @@
+import {
+  getBiographyPreviewSampleSet,
+  selectBiographyProfile,
+} from '../../lineage/domain/biographyTemplate';
+import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import {
+  buildDiaoxianSpouseItems,
+  formatBookSpousesText,
+} from './bookSpouseFormat';
+
+export type LivePreviewPageKind = 'lineage_tree' | 'lineage_table';
+
+interface SampleTreeSeed {
+  id: string;
+  name: string;
+  sex: 'male' | 'female';
+  generation: number;
+  fatherId: string | null;
+  rank?: string;
+  briefBio?: string;
+  spouses?: Array<{
+    id: string;
+    surname: string;
+    displayName: string;
+    roleLabel?: string;
+  }>;
+  shixiPageRef: number;
+  continuationPageRef?: number;
+}
+
+/**
+ * 内置 8 世富示例家族树，用于「版式设置」右栏实时渲染预览（ADR-0124）。
+ * 覆盖多房、男女节点、排行、简要生平、单/多配偶与页码引用，随世数(5–8)自动裁切。
+ */
+const SAMPLE_TREE_SEEDS: readonly SampleTreeSeed[] = [
+  // 一世
+  {
+    id: 'g1-1',
+    name: '永昭',
+    sex: 'male',
+    generation: 1,
+    fatherId: null,
+    rank: '始迁',
+    briefBio: '（字明远 生1782）',
+    spouses: [{ id: 's1', surname: '李', displayName: '李氏' }],
+    shixiPageRef: 12,
+  },
+  // 二世
+  {
+    id: 'g2-1',
+    name: '得英',
+    sex: 'male',
+    generation: 2,
+    fatherId: 'g1-1',
+    rank: '长子',
+    briefBio: '（字彦亮 生1806）',
+    spouses: [
+      { id: 's2', surname: '周', displayName: '周氏' },
+      { id: 's3', surname: '王', displayName: '王氏' },
+    ],
+    shixiPageRef: 13,
+  },
+  {
+    id: 'g2-2',
+    name: '得禄',
+    sex: 'male',
+    generation: 2,
+    fatherId: 'g1-1',
+    rank: '次子',
+    briefBio: '（字子安 生1810）',
+    spouses: [{ id: 's4', surname: '朱', displayName: '朱氏' }],
+    shixiPageRef: 14,
+  },
+  // 三世
+  {
+    id: 'g3-1',
+    name: '怀济',
+    sex: 'male',
+    generation: 3,
+    fatherId: 'g2-1',
+    rank: '长子',
+    briefBio: '（字文原 生1832）',
+    spouses: [{ id: 's5', surname: '徐', displayName: '徐氏' }],
+    shixiPageRef: 15,
+  },
+  {
+    id: 'g3-2',
+    name: '怀浦',
+    sex: 'male',
+    generation: 3,
+    fatherId: 'g2-1',
+    rank: '次子',
+    briefBio: '（生1836 卒1895）',
+    spouses: [{ id: 's6', surname: '张', displayName: '张氏' }],
+    shixiPageRef: 16,
+  },
+  {
+    id: 'g3-3',
+    name: '怀睿',
+    sex: 'male',
+    generation: 3,
+    fatherId: 'g2-2',
+    rank: '长子',
+    briefBio: '（字景明 生1838）',
+    spouses: [{ id: 's7', surname: '石', displayName: '石氏' }],
+    shixiPageRef: 17,
+  },
+  // 四世
+  {
+    id: 'g4-1',
+    name: '希衡',
+    sex: 'male',
+    generation: 4,
+    fatherId: 'g3-1',
+    rank: '长子',
+    briefBio: '（字定夫 生1858）',
+    spouses: [{ id: 's8', surname: '彭', displayName: '彭氏' }],
+    shixiPageRef: 18,
+  },
+  {
+    id: 'g4-2',
+    name: '希兰',
+    sex: 'female',
+    generation: 4,
+    fatherId: 'g3-1',
+    rank: '长女',
+    briefBio: '（生1861）',
+    spouses: [{ id: 's9', surname: '赵', displayName: '赵明德' }],
+    shixiPageRef: 18,
+  },
+  {
+    id: 'g4-3',
+    name: '希伟',
+    sex: 'male',
+    generation: 4,
+    fatherId: 'g3-2',
+    rank: '长子',
+    briefBio: '（生1864）',
+    spouses: [{ id: 's10', surname: '高', displayName: '高氏' }],
+    shixiPageRef: 19,
+  },
+  {
+    id: 'g4-4',
+    name: '希律',
+    sex: 'male',
+    generation: 4,
+    fatherId: 'g3-3',
+    rank: '长子',
+    briefBio: '（生1867）',
+    spouses: [
+      { id: 's11', surname: '阮', displayName: '阮氏' },
+      { id: 's12', surname: '明', displayName: '明氏' },
+    ],
+    shixiPageRef: 20,
+  },
+  // 五世
+  {
+    id: 'g5-1',
+    name: '子卿',
+    sex: 'male',
+    generation: 5,
+    fatherId: 'g4-1',
+    rank: '长子',
+    briefBio: '（字楚相 生1885）',
+    spouses: [{ id: 's13', surname: '刘', displayName: '刘氏' }],
+    shixiPageRef: 21,
+  },
+  {
+    id: 'g5-2',
+    name: '子陵',
+    sex: 'male',
+    generation: 5,
+    fatherId: 'g4-1',
+    rank: '次子',
+    briefBio: '（生1889）',
+    spouses: [{ id: 's14', surname: '胡', displayName: '胡氏' }],
+    shixiPageRef: 22,
+  },
+  {
+    id: 'g5-3',
+    name: '子颜',
+    sex: 'male',
+    generation: 5,
+    fatherId: 'g4-3',
+    rank: '长子',
+    briefBio: '（生1892）',
+    spouses: [{ id: 's15', surname: '艾', displayName: '艾氏' }],
+    shixiPageRef: 23,
+  },
+  {
+    id: 'g5-4',
+    name: '子阡',
+    sex: 'male',
+    generation: 5,
+    fatherId: 'g4-4',
+    rank: '长子',
+    briefBio: '（生1894）',
+    spouses: [{ id: 's16', surname: '倪', displayName: '倪氏' }],
+    shixiPageRef: 24,
+  },
+  // 六世
+  {
+    id: 'g6-1',
+    name: '鲁球',
+    sex: 'male',
+    generation: 6,
+    fatherId: 'g5-1',
+    rank: '长子',
+    briefBio: '（生1912）',
+    spouses: [{ id: 's17', surname: '陈', displayName: '陈秀英' }],
+    shixiPageRef: 25,
+  },
+  {
+    id: 'g6-2',
+    name: '鲁庆',
+    sex: 'male',
+    generation: 6,
+    fatherId: 'g5-2',
+    rank: '长子',
+    briefBio: '（生1916）',
+    shixiPageRef: 26,
+  },
+  {
+    id: 'g6-3',
+    name: '鲁常',
+    sex: 'male',
+    generation: 6,
+    fatherId: 'g5-3',
+    rank: '长子',
+    briefBio: '（生1918）',
+    shixiPageRef: 27,
+  },
+  {
+    id: 'g6-4',
+    name: '鲁川',
+    sex: 'male',
+    generation: 6,
+    fatherId: 'g5-4',
+    rank: '长子',
+    briefBio: '（生1920）',
+    shixiPageRef: 28,
+  },
+  // 七世
+  {
+    id: 'g7-1',
+    name: '国安',
+    sex: 'male',
+    generation: 7,
+    fatherId: 'g6-1',
+    rank: '长子',
+    briefBio: '（生1938）',
+    spouses: [{ id: 's18', surname: '李', displayName: '李秀兰' }],
+    shixiPageRef: 29,
+  },
+  {
+    id: 'g7-2',
+    name: '国宁',
+    sex: 'male',
+    generation: 7,
+    fatherId: 'g6-2',
+    rank: '长子',
+    briefBio: '（生1942）',
+    shixiPageRef: 30,
+  },
+  {
+    id: 'g7-3',
+    name: '国富',
+    sex: 'male',
+    generation: 7,
+    fatherId: 'g6-4',
+    rank: '长子',
+    briefBio: '（生1946）',
+    shixiPageRef: 31,
+  },
+  // 八世
+  {
+    id: 'g8-1',
+    name: '耀赞',
+    sex: 'male',
+    generation: 8,
+    fatherId: 'g7-1',
+    rank: '长子',
+    briefBio: '（生1965）',
+    shixiPageRef: 32,
+    continuationPageRef: 3,
+  },
+  {
+    id: 'g8-2',
+    name: '耀明',
+    sex: 'male',
+    generation: 8,
+    fatherId: 'g7-1',
+    rank: '次子',
+    briefBio: '（生1968）',
+    shixiPageRef: 33,
+  },
+  {
+    id: 'g8-3',
+    name: '耀进',
+    sex: 'male',
+    generation: 8,
+    fatherId: 'g7-2',
+    rank: '长子',
+    briefBio: '（生1970）',
+    shixiPageRef: 34,
+  },
+];
+
+export interface LiveLayoutPreviewBundle {
+  treePage: CompiledPage;
+  tablePage: CompiledPage;
+}
+
+export function buildLiveLayoutPreviewPages(
+  book: BookRecord,
+  layout: BookLayoutConfig,
+): LiveLayoutPreviewBundle {
+  const resolved = resolveBookLayoutOptions(layout);
+  const headerTitle = book.headerName || book.bookName || '陈氏宗谱';
+  const hallName = book.hallName || '聚兴堂';
+  const maxGen = Math.min(8, Math.max(5, resolved.lineageTreeGenerations || 5));
+
+  const treePersons = SAMPLE_TREE_SEEDS.filter(
+    (seed) => seed.generation <= maxGen,
+  ).map((seed) => {
+    const profile = selectBiographyProfile(
+      resolved.biographyTemplate,
+      false,
+      seed.sex,
+    );
+    const spousePrefixCfg = profile.find((it) => it.key === 'spouses')?.prefix;
+    const spouseList = seed.spouses ?? [];
+    const spouseItems = buildDiaoxianSpouseItems(spouseList, {
+      configuredPrefix: spousePrefixCfg,
+      subjectSex: seed.sex,
+      getRoleLabel: (id) => spouseList.find((s) => s.id === id)?.roleLabel,
+    });
+    return {
+      id: seed.id,
+      name: seed.name,
+      sex: seed.sex,
+      generation: seed.generation,
+      fatherId: seed.fatherId,
+      rank: seed.rank,
+      briefBio: seed.briefBio,
+      spousesText: formatBookSpousesText(spouseList),
+      spouses: spouseItems.length > 0 ? spouseItems : undefined,
+      shixiPageRef: seed.shixiPageRef,
+      continuationPageRef:
+        seed.generation === maxGen ? seed.continuationPageRef : undefined,
+    };
+  });
+
+  const treePage: CompiledPage = {
+    pageNo: 1,
+    type: 'lineage_tree',
+    sectionCode: 'lineage',
+    headerTitle,
+    eyebrowTitle: '世系吊线图',
+    hallName,
+    chapterTitle: '世系吊线图',
+    banxinTitle: '世系吊线图',
+    title: '世系吊线图',
+    lineageStyle: layout.lineageStyle,
+    treePersons,
+  };
+
+  // 使用与「行传设置」弹窗同源的富示例数据，确保任何行传模板改动立即同步呈现
+  const sampleSet = getBiographyPreviewSampleSet();
+  const maleTarget = sampleSet.persons.find(
+    (p) => p.id === sampleSet.rolePersonIds.maleMember,
+  );
+  const femaleTarget = sampleSet.persons.find(
+    (p) => p.id === sampleSet.rolePersonIds.femaleMember,
+  );
+  const memberRuns = maleTarget
+    ? generatePersonBiographyRuns(
+        maleTarget,
+        sampleSet.persons,
+        sampleSet.graphIndex,
+        {
+          clanSurname: sampleSet.clanSurname,
+          format: {
+            template: resolved.biographyTemplate,
+            lineageStyle: layout.lineageStyle,
+            childrenPunctuation: resolved.childrenPunctuation,
+          },
+        },
+      )
+    : [];
+  const femaleRuns = femaleTarget
+    ? generatePersonBiographyRuns(
+        femaleTarget,
+        sampleSet.persons,
+        sampleSet.graphIndex,
+        {
+          clanSurname: sampleSet.clanSurname,
+          format: {
+            template: resolved.biographyTemplate,
+            lineageStyle: layout.lineageStyle,
+            childrenPunctuation: resolved.childrenPunctuation,
+          },
+        },
+      )
+    : [];
+
+  const memberSummary = memberRuns.map((r) => r.text).join('');
+  const femaleSummary = femaleRuns.map((r) => r.text).join('');
+
+  const tablePage: CompiledPage = {
+    pageNo: 2,
+    type: 'lineage_table',
+    sectionCode: 'lineage',
+    headerTitle,
+    eyebrowTitle: '世系行传',
+    hallName,
+    chapterTitle: '世系行传',
+    banxinTitle: '世系行传',
+    title: '世系行传',
+    lineageStyle: layout.lineageStyle,
+    lineageEntries: [
+      {
+        id: 'sample-m-1',
+        name: '明远',
+        surname: '陈',
+        aliasesText: '字敬之，号松溪',
+        generation: 18,
+        rank: '长子',
+        fatherName: '世松',
+        fatherPageRef: 1,
+        spousesText: '李秀兰、王桂芬',
+        spouseFallbackPrefix: '配',
+        summaryText: memberSummary,
+        summaryRuns: memberRuns,
+        childrenNames: ['建国', '建华', '秀梅'],
+        childrenRefs: [
+          { name: '建国', sex: 'male', pageRef: 5 },
+          { name: '建华', sex: 'male', pageRef: 6 },
+          { name: '秀梅', sex: 'female', pageRef: 7 },
+        ],
+      },
+      {
+        id: 'sample-f-1',
+        name: '秀英',
+        surname: '陈',
+        generation: 18,
+        rank: '长女',
+        fatherName: '世松',
+        fatherPageRef: 1,
+        spousesText: '张志强',
+        spouseFallbackPrefix: '适',
+        summaryText: femaleSummary,
+        summaryRuns: femaleRuns,
+        childrenNames: ['志远'],
+        childrenRefs: [{ name: '志远', sex: 'male', pageRef: 8 }],
+      },
+    ],
+  };
+
+  return { treePage, tablePage };
+}

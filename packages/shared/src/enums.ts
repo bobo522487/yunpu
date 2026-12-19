@@ -286,6 +286,14 @@ export type BookOpenDirection = (typeof BOOK_OPEN_DIRECTIONS)[number];
 export const BOOK_WRITING_DIRECTIONS = ["vertical", "horizontal"] as const;
 export type BookWritingDirection = (typeof BOOK_WRITING_DIRECTIONS)[number];
 
+export const BOOK_LINEAGE_TREE_VARIANTS = [
+  "style_1",
+  "style_2",
+  "style_3",
+] as const;
+export type BookLineageTreeVariant =
+  (typeof BOOK_LINEAGE_TREE_VARIANTS)[number];
+
 export const BOOK_HEADER_STYLES = ["style_1", "style_2", "style_3"] as const;
 export type BookHeaderStyle = (typeof BOOK_HEADER_STYLES)[number];
 

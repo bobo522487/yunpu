@@ -15,6 +15,8 @@ import {
 import {
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
+  computeVerticalDiaoxianLayout,
+  type VerticalDiaoxianMode,
 } from './diaoxianLayout';
 import {
   drawChamferedPlaque,
@@ -187,6 +189,7 @@ export function drawLineageTreePage(
 ): void {
   const font = getCanvasFontFamily(layout.fontFamily);
   const { persons, title, direction, generationsPerPage, showSpouse } = scene;
+  const variant = scene.variant ?? 'style_1';
   const ink = '#1c1815';
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
@@ -202,7 +205,11 @@ export function drawLineageTreePage(
   const startY = box.y + titleFont + Math.round(titleFont * 0.95);
 
   if (direction === 'horizontal') {
-    const hLayout = computeHorizontalDiaoxianLayout(persons, generationsPerPage);
+    const hLayout = computeHorizontalDiaoxianLayout(
+      persons,
+      generationsPerPage,
+      variant === 'style_2' ? 'center' : 'top',
+    );
     const {
       minGen,
       colCount,
@@ -232,15 +239,38 @@ export function drawLineageTreePage(
     );
     for (let c = 0; c < colCount; c++) {
       const gx = box.x + c * (colW + colGap);
-      drawChamferedPlaque(
-        ctx,
-        gx,
-        plaqueTopY,
-        colW,
-        plaqueH,
-        `${minGen + c}世`,
-        plaqueFont,
-      );
+      const genNum = minGen + c;
+      const genLabel =
+        variant === 'style_3'
+          ? `第${toChineseGenerationLabel(genNum)}`
+          : toChineseGenerationLabel(genNum);
+      if (variant === 'style_1') {
+        ctx.save();
+        ctx.fillStyle = '#fdfaf7';
+        ctx.fillRect(gx, plaqueTopY, colW, plaqueH);
+        ctx.strokeStyle = '#c88c7e';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(gx, plaqueTopY, colW, plaqueH);
+        ctx.strokeStyle = '#d9aba0';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(gx + 3, plaqueTopY + 3, colW - 6, plaqueH - 6);
+        ctx.fillStyle = '#3a2520';
+        ctx.font = `700 ${plaqueFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(genLabel, gx + colW / 2, plaqueTopY + plaqueH / 2);
+        ctx.restore();
+      } else {
+        drawChamferedPlaque(
+          ctx,
+          gx,
+          plaqueTopY,
+          colW,
+          plaqueH,
+          genLabel,
+          plaqueFont,
+        );
+      }
     }
 
     const treeTop = plaqueTopY + plaqueH + Math.round(pxPerMm * 5);
@@ -402,6 +432,32 @@ export function drawLineageTreePage(
       }
 
       const isSpouseNode = Boolean(p.isSpouse);
+      const pageRefLabel = p.shixiPageRef
+        ? formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle)
+        : null;
+      if (!isSpouseNode && variant === 'style_1' && pageRefLabel) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(
+          `${pageRefLabel}页`,
+          pos.colCenterX,
+          pos.y - Math.round(pos.fittedFont * 0.58),
+        );
+      }
+      if (!isSpouseNode && variant === 'style_3' && p.rank) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(
+          p.rank,
+          pos.colCenterX,
+          pos.y - Math.round(pos.fittedFont * 0.58),
+        );
+      }
+
       ctx.fillStyle = isSpouseNode ? '#4a423b' : ink;
       ctx.font = `${isSpouseNode ? 'italic 400' : '700'} ${pos.fittedFont}px ${font}`;
       ctx.textAlign = 'center';
@@ -409,6 +465,22 @@ export function drawLineageTreePage(
       ctx.fillText(pos.label, pos.colCenterX, pos.y);
 
       let subY = pos.y + Math.round(pos.fittedFont * 0.62);
+      if (!isSpouseNode && variant === 'style_2' && pageRefLabel) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${pageRefLabel}页`, pos.colCenterX, subY);
+        subY += Math.round(refFont * 1.25);
+      }
+      if (!isSpouseNode && variant === 'style_3' && p.briefBio) {
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `400 ${refFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(p.briefBio.slice(0, 12), pos.colCenterX, subY);
+        subY += Math.round(refFont * 1.25);
+      }
       const spouseItems = !isSpouseNode
         ? resolveDiaoxianSpouseItems(p, showSpouse)
         : [];
@@ -497,124 +569,157 @@ export function drawLineageTreePage(
     return;
   }
 
+  const vMode: VerticalDiaoxianMode =
+    variant === 'style_2'
+      ? 'rtl_right'
+      : variant === 'style_3'
+        ? 'ltr_left'
+        : 'rtl_center';
+  const isLeftBadge = variant === 'style_3';
+  const vLayout = computeVerticalDiaoxianLayout(persons, vMode);
   const treeH = box.h - (startY - box.y);
-  const gens = Array.from(new Set(persons.map((p) => p.generation))).sort(
-    (a, b) => a - b,
-  );
-  const tierCount = Math.max(1, gens.length);
+  const tierCount = Math.max(1, vLayout.generations.length);
   const tierH = treeH / tierCount;
+  const badgeFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm);
+  const badgeW = Math.max(26, Math.round(badgeFont * 2.1));
+  const badgeGap = Math.round(pxPerMm * 2.2);
+  const treeAreaX = isLeftBadge ? box.x + badgeW + badgeGap : box.x;
+  const treeAreaW = Math.max(60, box.w - badgeW - badgeGap);
+  const red = '#c81e1e';
+  const dotR = Math.max(2.6, Math.round(pxPerMm * 0.9));
+  const refFont = ptToPx(6.8, pxPerMm);
+
   const nodePositions = new Map<
     string,
-    { x: number; y: number; w: number; h: number }
+    { x: number; dotY: number; bottomY: number; nameFont: number }
   >();
 
-  gens.forEach((gen, gIdx) => {
-    const tierPersons = persons.filter((p) => p.generation === gen);
-    const tierY = startY + gIdx * tierH;
+  vLayout.generations.forEach((gen, tierIdx) => {
+    const tierY = startY + tierIdx * tierH;
+    const badgeX = isLeftBadge ? box.x : box.x + box.w - badgeW;
+    const badgeH = Math.min(tierH * 0.72, Math.max(badgeFont * 3.6, 46));
+    const badgeY = tierY + (tierH - badgeH) / 2;
+    const genText =
+      variant === 'style_3'
+        ? `第${toChineseGenerationLabel(gen)}`
+        : toChineseGenerationLabel(gen);
 
-    if (gIdx > 0) {
-      ctx.save();
-      ctx.strokeStyle = '#d6cfc7';
+    ctx.save();
+    if (variant === 'style_3') {
+      ctx.fillStyle = '#fdfaf7';
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = '#c88c7e';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = '#d9aba0';
+      ctx.lineWidth = 0.9;
+      ctx.strokeRect(badgeX + 3, badgeY + 3, badgeW - 6, badgeH - 6);
+      ctx.fillStyle = '#3a2520';
+    } else {
+      ctx.fillStyle = ink;
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(box.x, tierY);
-      ctx.lineTo(box.x + box.w, tierY);
-      ctx.stroke();
-      ctx.restore();
+      ctx.strokeRect(badgeX + 2.5, badgeY + 2.5, badgeW - 5, badgeH - 5);
+      ctx.fillStyle = '#ffffff';
     }
-
-    const badgeFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm);
-    ctx.fillStyle = '#6b635b';
-    ctx.font = `600 ${badgeFont}px ${PDF_HEADING_FONT_STACK}`;
-    ctx.textAlign = 'right';
-    ctx.fillText(
-      toChineseGenerationLabel(gen),
-      box.x + box.w - 4,
-      tierY + badgeFont + 8,
-    );
-
-    const usableW = box.w - Math.max(64, Math.round(badgeFont * 3.4));
-    const maxNodeW = Math.round(pxPerMm * 15);
-    const minNodeW = Math.round(pxPerMm * 8.5);
-    const maxNodeH = Math.round(pxPerMm * 19);
-    const minNodeH = Math.round(pxPerMm * 11);
-    const nodeW = Math.min(
-      maxNodeW,
-      Math.max(
-        minNodeW,
-        Math.floor(usableW / Math.max(1, tierPersons.length) - pxPerMm * 1.6),
-      ),
-    );
-    const nodeH = Math.min(
-      maxNodeH,
-      Math.max(minNodeH, Math.floor(tierH * 0.64)),
-    );
-    const step = usableW / Math.max(1, tierPersons.length);
-
-    tierPersons.forEach((p, pIdx) => {
-      const cx = box.x + step * (pIdx + 0.5);
-      const ny = tierY + (tierH - nodeH) / 2;
-      nodePositions.set(p.id, { x: cx, y: ny, w: nodeW, h: nodeH });
+    const chars = Array.from(genText);
+    const bFont = Math.min(badgeFont, Math.floor((badgeH - 8) / Math.max(1, chars.length) * 0.88));
+    ctx.font = `700 ${bFont}px ${font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const stepC = (badgeH - 8) / Math.max(1, chars.length);
+    chars.forEach((ch, ci) => {
+      ctx.fillText(ch, badgeX + badgeW / 2, badgeY + 4 + stepC * (ci + 0.5));
     });
+    ctx.restore();
   });
 
-  ctx.strokeStyle = '#c81e1e';
-  ctx.lineWidth = 1.6;
-  for (const p of persons) {
-    if (!p.fatherId) continue;
-    const parentPos = nodePositions.get(p.fatherId);
-    const childPos = nodePositions.get(p.id);
+  const baseNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm);
+  for (const n of vLayout.nodes) {
+    const tierY = startY + n.tierIdx * tierH;
+    const cx = treeAreaX + n.centerRatio * treeAreaW;
+    const topPad = variant === 'style_3' ? Math.round(refFont * 1.4) : Math.round(pxPerMm * 1.6);
+    const dotY = tierY + topPad + dotR;
+    const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
+    const nameFont = isFirstTier ? Math.round(baseNameFont * 1.15) : baseNameFont;
+    const chars = Array.from(n.person.name.slice(0, 3));
+    const nameEndY = dotY + dotR + 4 + chars.length * nameFont * 1.15;
+    const bottomY = Math.min(tierY + tierH - 6, nameEndY + Math.round(refFont * 1.5));
+    nodePositions.set(n.person.id, { x: cx, dotY, bottomY, nameFont });
+  }
+
+  ctx.strokeStyle = red;
+  ctx.lineWidth = 1.4;
+  for (const edge of vLayout.edges) {
+    const parentPos = nodePositions.get(edge.parentId);
+    const childPos = nodePositions.get(edge.childId);
     if (!parentPos || !childPos) continue;
-    const midY = (parentPos.y + parentPos.h + childPos.y) / 2;
+    const midY = (parentPos.bottomY + childPos.dotY) / 2;
     ctx.beginPath();
-    ctx.moveTo(parentPos.x, parentPos.y + parentPos.h);
+    ctx.moveTo(parentPos.x, parentPos.bottomY);
     ctx.lineTo(parentPos.x, midY);
     ctx.lineTo(childPos.x, midY);
-    ctx.lineTo(childPos.x, childPos.y);
+    ctx.lineTo(childPos.x, childPos.dotY - dotR);
     ctx.stroke();
   }
 
-  for (const p of persons) {
+  for (const n of vLayout.nodes) {
+    const p = n.person;
     const pos = nodePositions.get(p.id);
     if (!pos) continue;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(pos.x - pos.w / 2, pos.y, pos.w, pos.h);
+    const tierY = startY + n.tierIdx * tierH;
 
-    const nameFont = Math.max(
-      ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeNameMin, pxPerMm),
-      Math.min(
-        ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm),
-        Math.round(pos.w * 0.42),
-      ),
-    );
+    if (variant === 'style_3' && p.rank) {
+      ctx.fillStyle = '#6b635b';
+      ctx.font = `400 ${refFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(p.rank, pos.x, pos.dotY - dotR - 2);
+    }
+
+    if (p.sex === 'female') {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = red;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.dotY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = red;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.dotY, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     const spouseItems = resolveDiaoxianSpouseItems(p, showSpouse);
     const hasSpouseCaption = spouseItems.length > 0;
+    const nameTopY = pos.dotY + dotR + pos.nameFont + 3;
     ctx.fillStyle = ink;
-    ctx.font = `700 ${nameFont}px ${font}`;
+    ctx.font = `700 ${pos.nameFont}px ${font}`;
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     drawVerticalColumn(
       ctx,
       p.name.slice(0, 3),
-      hasSpouseCaption ? pos.x + Math.round(nameFont * 0.42) : pos.x,
-      pos.y + nameFont + 6,
-      nameFont * 1.15,
-      pos.y + pos.h - 4,
+      pos.x,
+      nameTopY,
+      pos.nameFont * 1.15,
+      tierY + tierH - 12,
     );
+
     if (hasSpouseCaption) {
       const spouseFont = Math.max(
         ptToPx(6.5, pxPerMm),
-        Math.round(nameFont * 0.72),
+        Math.round(pos.nameFont * 0.78),
       );
-      const colX = pos.x - Math.round(nameFont * 0.48);
-      const maxY = pos.y + pos.h - 4;
+      const colX = pos.x + Math.round(pos.nameFont * 0.85);
+      const maxY = tierY + tierH - 10;
       const stepY = spouseFont * 1.12;
-      let cy = pos.y + spouseFont + 6;
+      let cy = pos.dotY + dotR + spouseFont + 4;
       ctx.textAlign = 'center';
-      for (const sp of spouseItems) {
+      for (const sp of spouseItems.slice(0, 2)) {
         for (const ch of Array.from(sp.prefix)) {
           if (cy > maxY) break;
           ctx.fillStyle = '#6b635b';
@@ -633,7 +738,21 @@ export function drawLineageTreePage(
         if (cy > maxY) break;
       }
     }
+
+    if (p.shixiPageRef) {
+      const refStr = formatCompactPageNo(p.shixiPageRef, layout.pageNumberStyle);
+      ctx.fillStyle = '#6b635b';
+      ctx.font = `400 ${refFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(
+        variant === 'style_3' ? `（转${refStr}页）` : `${refStr}页`,
+        pos.x,
+        pos.bottomY - Math.round(refFont * 1.2),
+      );
+    }
   }
+  ctx.textBaseline = 'alphabetic';
 }
 
 export function drawLineageTablePage(

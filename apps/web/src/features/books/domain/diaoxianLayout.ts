@@ -239,9 +239,13 @@ export function buildHorizontalDiaoxianWindows(
  *   in the same generation column by each spouse (whose children align with that spouse's row),
  *   and then any unassigned children.
  */
+export type HorizontalDiaoxianAlign = 'top' | 'center';
+export type VerticalDiaoxianMode = 'rtl_center' | 'rtl_right' | 'ltr_left';
+
 export function computeHorizontalDiaoxianLayout(
   persons: DiaoxianPerson[],
   requestedColCount = 9,
+  align: HorizontalDiaoxianAlign = 'top',
 ): HorizontalDiaoxianLayout {
   if (persons.length === 0) {
     return {
@@ -305,12 +309,13 @@ export function computeHorizontalDiaoxianLayout(
         rowById.set(p.id, row);
         return row;
       }
-      const firstRow = assignRows(kids[0]);
-      rowById.set(p.id, firstRow);
-      for (let i = 1; i < kids.length; i++) {
-        assignRows(kids[i]);
-      }
-      return firstRow;
+      const kidRows = kids.map((k) => assignRows(k));
+      const targetRow =
+        align === 'center'
+          ? (kidRows[0]! + kidRows[kidRows.length - 1]!) / 2
+          : kidRows[0]!;
+      rowById.set(p.id, targetRow);
+      return targetRow;
     }
 
     const selfRow = nextRow++;
@@ -406,6 +411,7 @@ export interface VerticalDiaoxianLayout {
  */
 export function computeVerticalDiaoxianLayout(
   persons: DiaoxianPerson[],
+  mode: VerticalDiaoxianMode = 'rtl_center',
 ): VerticalDiaoxianLayout {
   if (persons.length === 0) {
     return { generations: [], nodes: [], edges: [], nodeById: new Map() };
@@ -413,18 +419,61 @@ export function computeVerticalDiaoxianLayout(
   const generations = Array.from(new Set(persons.map((p) => p.generation))).sort(
     (a, b) => a - b,
   );
-  const nodes: VerticalDiaoxianNode[] = [];
+  const tierIdxByGen = new Map(generations.map((g, i) => [g, i]));
+  const byId = new Map(persons.map((p) => [p.id, p]));
+  const kidsOf = new Map<string, DiaoxianPerson[]>();
+  const roots: DiaoxianPerson[] = [];
 
-  generations.forEach((gen, tierIdx) => {
-    const tierPersons = persons.filter((p) => p.generation === gen);
-    const count = Math.max(1, tierPersons.length);
-    tierPersons.forEach((person, idx) => {
-      nodes.push({
-        person,
-        tierIdx,
-        centerRatio: (idx + 0.5) / count,
-      });
-    });
+  for (const p of persons) {
+    if (p.fatherId && byId.has(p.fatherId)) {
+      const list = kidsOf.get(p.fatherId) ?? [];
+      list.push(p);
+      kidsOf.set(p.fatherId, list);
+    } else {
+      roots.push(p);
+    }
+  }
+
+  const colById = new Map<string, number>();
+  let nextCol = 0;
+
+  const assignCols = (p: DiaoxianPerson): number => {
+    const existing = colById.get(p.id);
+    if (existing !== undefined) return existing;
+    const kids = kidsOf.get(p.id) ?? [];
+    if (kids.length === 0) {
+      const col = nextCol++;
+      colById.set(p.id, col);
+      return col;
+    }
+    const kidCols = kids.map((k) => assignCols(k));
+    const col =
+      mode === 'rtl_center'
+        ? (kidCols[0]! + kidCols[kidCols.length - 1]!) / 2
+        : kidCols[0]!;
+    colById.set(p.id, col);
+    return col;
+  };
+
+  for (const root of roots) {
+    assignCols(root);
+  }
+  for (const p of persons) {
+    if (!colById.has(p.id)) {
+      assignCols(p);
+    }
+  }
+
+  const totalCols = Math.max(1, nextCol);
+  const isRtl = mode !== 'ltr_left';
+  const nodes: VerticalDiaoxianNode[] = persons.map((person) => {
+    const col = colById.get(person.id) ?? 0;
+    const rawRatio = (col + 0.5) / totalCols;
+    return {
+      person,
+      tierIdx: tierIdxByGen.get(person.generation) ?? 0,
+      centerRatio: isRtl ? 1 - rawRatio : rawRatio,
+    };
   });
 
   const nodeById = new Map(nodes.map((n) => [n.person.id, n]));

@@ -5,6 +5,7 @@ import {
 import { formatPageNumberLabel } from '@/lib/banxinTypography';
 import type {
   BookLayoutConfig,
+  BookLineageTreeVariant,
   BookRecord,
   CompiledLineageEntry,
   CompiledPage,
@@ -123,6 +124,7 @@ export interface LineageTreePageScene {
   kind: 'lineage_tree';
   title: string;
   direction: 'horizontal' | 'vertical';
+  variant: BookLineageTreeVariant;
   generationsPerPage: number;
   showSpouse: boolean;
   persons: CompiledTreePerson[];
@@ -333,17 +335,14 @@ export function buildPageRenderScene(options: {
       }),
     };
   } else if (vm.type === 'lineage_tree') {
-    const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
-    const direction =
-      effectiveStyle === 'modern_double' ||
-      resolved.lineageTreeStyle === 'horizontal'
-        ? 'horizontal'
-        : 'vertical';
+    const direction = resolved.lineageTreeStyle;
     body = {
       kind: 'lineage_tree',
       title: (page.title ?? '吊线图').trim(),
       direction,
-      generationsPerPage: resolved.lineageTreeGenerations || 9,
+      variant: resolved.lineageTreeVariant,
+      generationsPerPage:
+        resolved.lineageTreeGenerations || (direction === 'horizontal' ? 6 : 5),
       showSpouse: resolved.showTreeSpouse,
       persons: page.treePersons ?? [],
     };

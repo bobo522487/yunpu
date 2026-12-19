@@ -231,6 +231,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         generation: getPersonGeneration(p.id, chartGraphIndex),
         fatherId: resolveParentId(p),
         rank: readModel.getRankLabel(p.id) || undefined,
+        briefBio: buildCompactBriefBio(p),
         spousesText: formatBookSpousesText(spouses),
         spouses: spouseEntries.length > 0 ? spouseEntries : undefined,
       });
@@ -423,16 +424,32 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           return sliced
             .filter((p) => getPersonGeneration(p.id, chartGraphIndex) <= maxGen)
             .slice(0, 48);
-        })().map((p) => ({
-          id: p.id,
-          name: getPersonGivenName(p),
-          sex: p.sex,
-          generation: getPersonGeneration(p.id, chartGraphIndex),
-          fatherId: resolveParentId(p),
-          rank: readModel.getRankLabel(p.id) || undefined,
-          spousesText: formatBookSpousesText(readModel.getSpouses(p.id)),
-          shixiPageRef: shixiPageByPersonId.get(p.id),
-        })),
+        })().map((p) => {
+          const spouses = readModel.getSpouses(p.id);
+          const profile = selectBiographyProfile(
+            resolvedLayout.biographyTemplate,
+            false,
+            p.sex,
+          );
+          const spousePrefixCfg = profile.find((it) => it.key === 'spouses')?.prefix;
+          const spouseItems = buildDiaoxianSpouseItems(spouses, {
+            configuredPrefix: spousePrefixCfg,
+            subjectSex: p.sex,
+            getRoleLabel: (spouseId) => readModel.getRankLabel(spouseId),
+          });
+          return {
+            id: p.id,
+            name: getPersonGivenName(p),
+            sex: p.sex,
+            generation: getPersonGeneration(p.id, chartGraphIndex),
+            fatherId: resolveParentId(p),
+            rank: readModel.getRankLabel(p.id) || undefined,
+            briefBio: buildCompactBriefBio(p),
+            spousesText: formatBookSpousesText(spouses),
+            spouses: spouseItems.length > 0 ? spouseItems : undefined,
+            shixiPageRef: shixiPageByPersonId.get(p.id),
+          };
+        }),
       });
     }
   }
@@ -467,4 +484,20 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   }
 
   return addedWords;
+}
+
+
+function buildCompactBriefBio(p: {
+  birthYear?: number | null;
+  deathYear?: number | null;
+  extras?: Record<string, unknown> | null;
+}): string | undefined {
+  const parts: string[] = [];
+  const zi = typeof p.extras?.zi === 'string' ? p.extras.zi.trim() : '';
+  const hao = typeof p.extras?.hao === 'string' ? p.extras.hao.trim() : '';
+  if (zi) parts.push(`字${zi}`);
+  else if (hao) parts.push(`号${hao}`);
+  if (typeof p.birthYear === 'number') parts.push(`生${p.birthYear}`);
+  if (typeof p.deathYear === 'number') parts.push(`卒${p.deathYear}`);
+  return parts.length > 0 ? `（${parts.join(' ')}）` : undefined;
 }

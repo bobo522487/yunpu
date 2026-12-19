@@ -283,7 +283,7 @@ function createMiniProgramLineageSession(deps) {
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
           .catch((err) => {
-            if (!(isUnauthorizedApiError(err))) {
+            if (!isUnauthorizedApiError(err)) {
               reportAppError("lineage_binding", err);
             }
             return { boundPerson: null };
@@ -496,7 +496,7 @@ function createMiniProgramLineageSession(deps) {
         transport
           .get(`/api/v1/projects/${projectId}/person-binding`)
           .catch((err) => {
-            if (!(isUnauthorizedApiError(err))) {
+            if (!isUnauthorizedApiError(err)) {
               reportAppError("lineage_binding", err);
             }
             return { boundPerson: null };

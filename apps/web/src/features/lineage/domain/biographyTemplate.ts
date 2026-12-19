@@ -1043,9 +1043,18 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
     birthYear: 1968,
   });
 
+  const brother = createSamplePerson({
+    id: 'sample-brother',
+    displayName: '陈文博',
+    sex: 'male',
+    isLiving: false,
+    birthYear: 1941,
+  });
+
   const persons: PersonDto[] = [
     father,
     maleMember,
+    brother,
     femaleSpouse,
     son,
     son2,
@@ -1066,6 +1075,16 @@ export function getBiographyPreviewSampleSet(): BiographyPreviewSampleSet {
         sortOrder: 0,
         fromRoleLabel: '父',
         toRoleLabel: '长子',
+      },
+      {
+        id: 'sr-1b',
+        fromPersonId: father.id,
+        toPersonId: brother.id,
+        kind: 'biological_parent',
+        isPrimary: true,
+        sortOrder: 1,
+        fromRoleLabel: '父',
+        toRoleLabel: '次子',
       },
       {
         id: 'sr-2',

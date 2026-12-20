@@ -197,32 +197,19 @@ describe('BookPageViewer & thin shells', () => {
       }),
     );
     expect(html).toContain('data-testid="book-viewer-reader"');
-    expect(html).toContain('data-testid="book-page-viewer"');
-    expect(html).toContain('页码导航');
-    expect(html).toContain('在线阅览');
+    expect(html).toContain('data-testid="unified-reader-topbar"');
+    expect(html).toContain('data-testid="unified-reader-sidebar"');
+    expect(html).not.toContain('data-testid="unified-reader-download-btn"');
+    expect(html).not.toContain('data-testid="unified-reader-print-btn"');
   });
 
-  it('ensures all three reader shells delegate rendering to BookPageViewer without legacy transform scale or forbidden terms', () => {
-    const shells = [
-      'BookViewerReader.tsx',
-      'BookReaderModal.tsx',
-    ];
-    for (const file of shells) {
-      const content = readFileSync(resolve(__dirname, file), 'utf-8');
-      expect(content, `${file} should delegate to BookPageViewer`).toContain(
-        'BookPageViewer',
-      );
-      expect(
-        content,
-        `${file} should not directly import CompiledPageRenderer`,
-      ).not.toContain('CompiledPageRenderer');
-      expect(
-        content,
-        `${file} should not use legacy transform scale`,
-      ).not.toContain('scale(');
-      expect(content, `${file} should not contain 世系`).not.toContain('世系');
-      expect(content, `${file} should not contain 族员`).not.toContain('族员');
-    }
+  it('ensures BookViewerReader delegates to BookUnifiedReaderStage in readOnlyViewer mode without forbidden terms', () => {
+    const content = readFileSync(resolve(__dirname, 'BookViewerReader.tsx'), 'utf-8');
+    expect(content).toContain('BookUnifiedReaderStage');
+    expect(content).toContain('readOnlyViewer');
+    expect(content).not.toContain('CompiledPageRenderer');
+    expect(content).not.toContain('世系');
+    expect(content).not.toContain('族员');
 
     const viewerContent = readFileSync(
       resolve(__dirname, 'BookPageViewer.tsx'),

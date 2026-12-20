@@ -24,7 +24,7 @@ function BookFlipReaderRoute() {
 
   if (status === 'loading') {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#1e1b18] text-sm text-stone-300">
+      <div className="flex h-screen items-center justify-center bg-[#525659] text-sm text-[#E8EAED]">
         正在检查登录状态...
       </div>
     );

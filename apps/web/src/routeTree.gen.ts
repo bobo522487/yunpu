@@ -21,6 +21,7 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAccountRouteRouteImport } from './routes/_authenticated/account/route'
+import { Route as BookReaderSliceRouteImport } from './routes/book-reader/slice'
 import { Route as CCodeRouteImport } from './routes/c/$code'
 import { Route as CensusMpRouteImport } from './routes/census/mp'
 import { Route as InviteTokenRouteImport } from './routes/invite/$token'
@@ -98,6 +99,11 @@ const AuthenticatedAccountRouteRoute =
     path: '/account',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const BookReaderSliceRoute = BookReaderSliceRouteImport.update({
+  id: '/book-reader/slice',
+  path: '/book-reader/slice',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CCodeRoute = CCodeRouteImport.update({
   id: '/c/$code',
   path: '/c/$code',
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/book-reader/slice': typeof BookReaderSliceRoute
   '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -231,6 +238,7 @@ export interface FileRoutesByTo {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/book-reader/slice': typeof BookReaderSliceRoute
   '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -261,6 +269,7 @@ export interface FileRoutesById {
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
+  '/book-reader/slice': typeof BookReaderSliceRoute
   '/c/$code': typeof CCodeRoute
   '/census/mp': typeof CensusMpRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -293,6 +302,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/book-reader/slice'
     | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
@@ -320,6 +330,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/book-reader/slice'
     | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
@@ -349,6 +360,7 @@ export interface FileRouteTypes {
     | '/(errors)/404'
     | '/(errors)/500'
     | '/(errors)/503'
+    | '/book-reader/slice'
     | '/c/$code'
     | '/census/mp'
     | '/invite/$token'
@@ -379,6 +391,7 @@ export interface RootRouteChildren {
   errors404Route: typeof errors404Route
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
+  BookReaderSliceRoute: typeof BookReaderSliceRoute
   CCodeRoute: typeof CCodeRoute
   CensusMpRoute: typeof CensusMpRoute
   InviteTokenRoute: typeof InviteTokenRoute
@@ -470,6 +483,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/account'
       preLoaderRoute: typeof AuthenticatedAccountRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/book-reader/slice': {
+      id: '/book-reader/slice'
+      path: '/book-reader/slice'
+      fullPath: '/book-reader/slice'
+      preLoaderRoute: typeof BookReaderSliceRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/c/$code': {
       id: '/c/$code'
@@ -665,6 +685,7 @@ const rootRouteChildren: RootRouteChildren = {
   errors404Route: errors404Route,
   errors500Route: errors500Route,
   errors503Route: errors503Route,
+  BookReaderSliceRoute: BookReaderSliceRoute,
   CCodeRoute: CCodeRoute,
   CensusMpRoute: CensusMpRoute,
   InviteTokenRoute: InviteTokenRoute,

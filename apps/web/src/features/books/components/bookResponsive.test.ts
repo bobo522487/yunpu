@@ -62,8 +62,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'BookMetaModal.tsx',
       'AddArticleModal.tsx',
       'AddLineageModal.tsx',
-      'BookReaderModal.tsx',
-      'BookViewerReader.tsx',
+      'BookUnifiedReaderTopBar.tsx',
+      'BookUnifiedReaderSidebar.tsx',
     ];
     for (const file of files) {
       const content = read(`./${file}`);

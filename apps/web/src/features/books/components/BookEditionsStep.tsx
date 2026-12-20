@@ -1,5 +1,6 @@
 import { MAX_EDITIONS_PER_BOOK } from '@yunpu/shared';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -64,6 +65,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   onGenerateNewEdition,
   onPrevStep,
 }) => {
+  const navigate = useNavigate();
   const activeProjectId = useProjectId();
   const { deleteEdition, setEditionPublished, loadEditionDetail } =
     useBookActions(activeProjectId);
@@ -115,11 +117,14 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   };
 
   const handleOpenFlipReader = (edition: BookEditionSummary) => {
-    const readerUrl = `/book-reader/${encodeURIComponent(activeProjectId)}/${encodeURIComponent(book.id)}/${encodeURIComponent(edition.id)}`;
-    const win = window.open(readerUrl, '_blank', 'noopener');
-    if (!win) {
-      notify('浏览器拦截了新窗口，请允许弹窗后重试');
-    }
+    void navigate({
+      to: '/book-reader/$projectId/$bookId/$editionId',
+      params: {
+        projectId: activeProjectId,
+        bookId: book.id,
+        editionId: edition.id,
+      },
+    });
   };
 
   const handleDownloadPdf = async (edition: BookEditionSummary) => {

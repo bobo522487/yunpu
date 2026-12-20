@@ -52,7 +52,8 @@ import {
   compileTypesetSlice,
   downloadTypesetSlicePdf,
 } from '../../books/domain/typesetSliceCompiler';
-import { TypesetSlicePreviewModal } from '../../books/components/TypesetSlicePreviewModal';
+import { useNavigate } from '@tanstack/react-router';
+import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
 import type { BookLayoutConfig } from '../../books/types';
 import {
   getArticleSheetSpecKey,
@@ -377,7 +378,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const resolvedVolumeNo = volumeNo?.trim() || '卷一';
   const resolvedHallName = hallName || '家族堂号';
 
-  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
+  const navigate = useNavigate();
   const [pdfExporting, setPdfExporting] = useState(false);
 
   const effectiveSliceBook = useMemo<BookRecord>(() => {
@@ -390,27 +391,46 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     });
   }, [activeBook, activeProjectId, familyName, hallName, bookLayout]);
 
-  const buildArticleSlice = useCallback(() => {
-    const liveHtml = editor ? editor.getHTML() : undefined;
-    return compileTypesetSlice({
-      kind: 'article',
-      projectId: activeProjectId || '',
-      article,
-      liveHtml,
-      book: effectiveSliceBook,
-      resolvedHall: resolvedHallName,
-    });
-  }, [activeProjectId, article, editor, effectiveSliceBook, resolvedHallName]);
-
-  const previewArticleSlice = useMemo(
-    () => (slicePreviewOpen ? buildArticleSlice() : null),
-    [slicePreviewOpen, buildArticleSlice],
+  const buildArticleSlice = useCallback(
+    (bookOverride?: BookRecord) => {
+      const liveHtml = editor ? editor.getHTML() : undefined;
+      return compileTypesetSlice({
+        kind: 'article',
+        projectId: activeProjectId || '',
+        article,
+        liveHtml,
+        book: bookOverride ?? effectiveSliceBook,
+        resolvedHall: resolvedHallName,
+      });
+    },
+    [activeProjectId, article, editor, effectiveSliceBook, resolvedHallName],
   );
 
   const handleOpenSlicePreview = useCallback(() => {
     flushArticleEditRef.current();
-    setSlicePreviewOpen(true);
-  }, []);
+    const slice = buildArticleSlice();
+    useTypesetSlicePreviewStore.getState().openSlice({
+      slice,
+      returnTo: '/articles',
+      availableBooks: projectBooks,
+      selectedBookId: activeBookId ?? effectiveSliceBook.id,
+      onSelectBook: projectBooks && projectBooks.length > 0
+        ? (bookId: string) => {
+            onSelectReferenceBook?.(bookId);
+            const nextBook = projectBooks.find((b) => b.id === bookId);
+            return nextBook ? buildArticleSlice(nextBook) : null;
+          }
+        : undefined,
+    });
+    void navigate({ to: '/book-reader/slice' });
+  }, [
+    buildArticleSlice,
+    projectBooks,
+    activeBookId,
+    effectiveSliceBook.id,
+    onSelectReferenceBook,
+    navigate,
+  ]);
 
   const handlePrint = useCallback(async () => {
     if (pdfExporting) return;
@@ -589,14 +609,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       />
       )}
 
-      <TypesetSlicePreviewModal
-        open={slicePreviewOpen}
-        slice={previewArticleSlice}
-        availableBooks={projectBooks}
-        selectedBookId={activeBookId ?? effectiveSliceBook.id}
-        onSelectBook={onSelectReferenceBook}
-        onClose={() => setSlicePreviewOpen(false)}
-      />
+
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">

@@ -53,7 +53,7 @@ import {
   downloadTypesetSlicePdf,
   resolveActiveBookForSlice,
 } from '../../books/domain/typesetSliceCompiler';
-import { TypesetSlicePreviewModal } from '../../books/components/TypesetSlicePreviewModal';
+import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
 import { computeKinshipTitle } from '../domain/kinship';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -86,7 +86,6 @@ const LineagePage: React.FC = () => {
   );
   const selectBook = useBookStore((s) => s.selectBook);
 
-  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
   const [isCreateLineageOpen, setIsCreateLineageOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
@@ -194,41 +193,65 @@ const LineagePage: React.FC = () => {
     ],
   );
 
-  const buildLineageSlice = useCallback(() => {
-    const chartName =
-      activeLineage?.name || selectedLineageNode?.label || '谱系';
-    return compileTypesetSlice({
-      kind: 'lineage',
-      projectId: activeProjectId || '',
+  const buildLineageSlice = useCallback(
+    (bookOverride?: typeof activeSliceBook) => {
+      const chartName =
+        activeLineage?.name || selectedLineageNode?.label || '谱系';
+      return compileTypesetSlice({
+        kind: 'lineage',
+        projectId: activeProjectId || '',
+        chartId,
+        chartName,
+        lineageTree,
+        members: chartPersons,
+        graphIndex: session.graphIndex,
+        projectSurname: effectiveSurname,
+        book: bookOverride ?? activeSliceBook,
+        resolvedHall: activeProject?.hallName ?? '',
+      });
+    },
+    [
+      activeLineage?.name,
+      selectedLineageNode?.label,
+      activeProjectId,
       chartId,
-      chartName,
       lineageTree,
-      members: chartPersons,
-      graphIndex: session.graphIndex,
-      projectSurname: effectiveSurname,
-      book: activeSliceBook,
-      resolvedHall: activeProject?.hallName ?? '',
-    });
-  }, [
-    activeLineage?.name,
-    selectedLineageNode?.label,
-    activeProjectId,
-    chartId,
-    lineageTree,
-    chartPersons,
-    session.graphIndex,
-    effectiveSurname,
-    activeSliceBook,
-    activeProject?.hallName,
-  ]);
-
-  const previewLineageSlice = useMemo(
-    () =>
-      slicePreviewOpen && chartId && !isFolderSelected
-        ? buildLineageSlice()
-        : null,
-    [slicePreviewOpen, chartId, isFolderSelected, buildLineageSlice],
+      chartPersons,
+      session.graphIndex,
+      effectiveSurname,
+      activeSliceBook,
+      activeProject?.hallName,
+    ],
   );
+
+  const handleOpenLineageSlicePreview = useCallback(() => {
+    if (!chartId || isFolderSelected) return;
+    const slice = buildLineageSlice();
+    useTypesetSlicePreviewStore.getState().openSlice({
+      slice,
+      returnTo: '/lineage',
+      availableBooks: projectBooks,
+      selectedBookId: activeSliceBook.id,
+      onSelectBook:
+        activeProjectId && projectBooks && projectBooks.length > 0
+          ? (bookId: string) => {
+              selectBook(activeProjectId, bookId);
+              const nextBook = projectBooks.find((b) => b.id === bookId);
+              return nextBook ? buildLineageSlice(nextBook) : null;
+            }
+          : undefined,
+    });
+    void navigate({ to: '/book-reader/slice' });
+  }, [
+    chartId,
+    isFolderSelected,
+    buildLineageSlice,
+    projectBooks,
+    activeSliceBook.id,
+    activeProjectId,
+    selectBook,
+    navigate,
+  ]);
 
   const handleDownloadLineagePdf = useCallback(async () => {
     if (pdfExporting || !chartId || chartPersons.length === 0) return;
@@ -606,7 +629,7 @@ const LineagePage: React.FC = () => {
                   onLocateMe={onLocateMe}
                   onPreviewTypeset={
                     chartPersons.length > 0
-                      ? () => setSlicePreviewOpen(true)
+                      ? handleOpenLineageSlicePreview
                       : undefined
                   }
                   onDownloadPdf={
@@ -636,18 +659,7 @@ const LineagePage: React.FC = () => {
                       : undefined
                   }
                 />
-                <TypesetSlicePreviewModal
-                  open={slicePreviewOpen}
-                  slice={previewLineageSlice}
-                  availableBooks={projectBooks}
-                  selectedBookId={activeSliceBook.id}
-                  onSelectBook={
-                    activeProjectId
-                      ? (bookId) => selectBook(activeProjectId, bookId)
-                      : undefined
-                  }
-                  onClose={() => setSlicePreviewOpen(false)}
-                />
+
               </div>
             )}
           </div>

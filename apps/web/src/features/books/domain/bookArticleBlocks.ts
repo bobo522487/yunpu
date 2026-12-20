@@ -455,16 +455,11 @@ function parseImageBlockFromImgTag(
   const resolvedSrc = src || (assetId ? `asset://${assetId}` : '');
   if (!resolvedSrc) return null;
   const alt = readHtmlAttr(imgAttrs, 'alt');
-  const rawAttrCaption =
-    readHtmlAttr(imgAttrs, 'data-caption') ||
-    readHtmlAttr(outerAttrs, 'data-caption') ||
-    '';
-  const isRawFilenameCaption =
-    Boolean(rawAttrCaption) &&
-    (rawAttrCaption === assetId ||
-      /\.(?:png|jpe?g|webp|gif|bmp|svg|tiff?|heic)$/i.test(rawAttrCaption));
-  const caption =
-    figcaptionText.trim() || (isRawFilenameCaption ? '' : rawAttrCaption);
+  // Only render a visible caption when an explicit <figcaption> is present.
+  // Bare <img> nodes (`imagePlus`) never display `data-caption` in the Puwen
+  // editor, so promoting hidden `data-caption` values (e.g. legacy asset titles
+  // like "图片2" or Word `.docx` auto-alt text) into preview/PDF causes ghost captions.
+  const caption = figcaptionText.trim();
   const widthPct =
     parseWidthPctFromAttrs(imgAttrs) ?? parseWidthPctFromAttrs(outerAttrs);
   const align = normalizeImageAlignToken(

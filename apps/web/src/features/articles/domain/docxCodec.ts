@@ -164,14 +164,14 @@ function rewriteAssetImages(json: JSONContent): JSONContent {
   const next: JSONContent = { ...json, attrs: json.attrs ? { ...json.attrs } : undefined };
   const src = String(next.attrs?.src ?? '');
   if (src.startsWith('asset://')) {
-    const caption = String(next.attrs?.caption ?? next.attrs?.alt ?? '');
+    const alt = String(next.attrs?.alt ?? next.attrs?.caption ?? '');
     next.type = 'imagePlus';
     next.attrs = {
       ...next.attrs,
       assetId: src.slice('asset://'.length),
       src: null,
-      alt: caption,
-      caption,
+      alt,
+      caption: '',
       width: next.attrs?.width || '80%',
       alignment: next.attrs?.alignment || 'center',
     };

@@ -1,7 +1,10 @@
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { PaginationPlus } from 'tiptap-pagination-plus';
-import { DEFAULT_ARTICLE_SHEET_SPEC } from '../domain/articleBookLayout';
+import {
+  DEFAULT_ARTICLE_SHEET_SPEC,
+  getArticleSheetSpecKey,
+} from '../domain/articleBookLayout';
 import {
   computeNextPageCount,
   PaginationOscillationGuard,
@@ -112,15 +115,7 @@ function readEffectiveConfig(
 function serializeConfig(config: StablePageConfig): string {
   return [
     config.enabled ? 1 : 0,
-    config.pageWidth,
-    config.pageHeight,
-    config.pageGap,
-    config.marginTop,
-    config.marginBottom,
-    config.marginLeft,
-    config.marginRight,
-    config.contentMarginTop,
-    config.contentMarginBottom,
+    getArticleSheetSpecKey(config),
     config.pageGapBorderColor,
     config.pageBreakBackground,
     config.headerLeft,

@@ -7,9 +7,9 @@ import {
 import type { Editor } from '@tiptap/react';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
-  PAGINATED_SHEET_SPEC,
+  DEFAULT_ARTICLE_SHEET_SPEC,
   type PaginatedSheetDimensions,
-} from '../extensions/createArticleExtensions';
+} from '../domain/articleBookLayout';
 import { getStablePaginationPageCount } from '../extensions/StablePaginationPlus';
 import {
   computeVerticalLayoutMetrics,
@@ -31,7 +31,7 @@ export function useWordPaginationSync({
   writingMode,
   setPaginatedPageCount,
   setCurrentPage,
-  sheetSpec = PAGINATED_SHEET_SPEC,
+  sheetSpec = DEFAULT_ARTICLE_SHEET_SPEC,
 }: UseWordPaginationSyncOptions): void {
   const verticalMetrics = computeVerticalLayoutMetrics(sheetSpec);
   const verticalContentHeight = verticalMetrics.contentHeight;

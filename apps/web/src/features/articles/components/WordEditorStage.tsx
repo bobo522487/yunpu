@@ -4,8 +4,10 @@ import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
-import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
-import type { ArticleSheetSpec } from '../domain/articleBookLayout';
+import {
+  DEFAULT_ARTICLE_SHEET_SPEC,
+  type ArticleSheetSpec,
+} from '../domain/articleBookLayout';
 import {
   getBookFontStack,
   resolveDensityToken,
@@ -54,7 +56,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
   onOpenContextMenu,
   onCanvasScroll,
 }) => {
-  const effectiveDims = sheetSpec ?? PAGINATED_SHEET_SPEC;
+  const effectiveDims = sheetSpec ?? DEFAULT_ARTICLE_SHEET_SPEC;
   const verticalMetrics = computeVerticalLayoutMetrics(effectiveDims);
   const bodyFontFamily = getBookFontStack(
     sheetSpec?.layoutConfig.fontFamily ?? 'song',

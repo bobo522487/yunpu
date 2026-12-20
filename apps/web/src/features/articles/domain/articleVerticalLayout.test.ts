@@ -12,28 +12,27 @@ import {
   VERTICAL_PAGE_STRIDE,
   VERTICAL_PROSE_PAGE_WIDTH,
 } from './articleVerticalLayout';
-import {
-  createArticleExtensions,
-  PAGINATED_SHEET_SPEC,
-} from '../extensions/createArticleExtensions';
+import { createArticleExtensions } from '../extensions/createArticleExtensions';
 
 describe('articleVerticalLayout', () => {
   const expectedProseW =
-    PAGINATED_SHEET_SPEC.pageWidth -
-    PAGINATED_SHEET_SPEC.marginLeft -
-    PAGINATED_SHEET_SPEC.marginRight;
+    DEFAULT_ARTICLE_SHEET_SPEC.pageWidth -
+    DEFAULT_ARTICLE_SHEET_SPEC.marginLeft -
+    DEFAULT_ARTICLE_SHEET_SPEC.marginRight;
   const expectedContentH =
-    PAGINATED_SHEET_SPEC.pageHeight -
-    (PAGINATED_SHEET_SPEC.marginTop + PAGINATED_SHEET_SPEC.contentMarginTop) -
-    (PAGINATED_SHEET_SPEC.marginBottom +
-      PAGINATED_SHEET_SPEC.contentMarginBottom);
+    DEFAULT_ARTICLE_SHEET_SPEC.pageHeight -
+    (DEFAULT_ARTICLE_SHEET_SPEC.marginTop + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop) -
+    (DEFAULT_ARTICLE_SHEET_SPEC.marginBottom +
+      DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom);
   const expectedStride =
-    PAGINATED_SHEET_SPEC.pageHeight + PAGINATED_SHEET_SPEC.pageGap;
+    DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + DEFAULT_ARTICLE_SHEET_SPEC.pageGap;
   const expectedGap = expectedStride - expectedContentH;
 
   test('maintains exact 96dpi sheet stride invariant for multi-column vertical pagination', () => {
-    expect(PAGINATED_SHEET_SPEC.pageWidth).toBe(DEFAULT_ARTICLE_SHEET_SPEC.pageWidth);
+    expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(497);
     expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(expectedProseW);
+    expect(VERTICAL_PAGE_CONTENT_HEIGHT).toBe(795);
+    expect(VERTICAL_PAGE_COLUMN_GAP).toBe(329);
     expect(VERTICAL_PAGE_CONTENT_HEIGHT).toBe(expectedContentH);
     expect(VERTICAL_PAGE_COLUMN_GAP).toBe(expectedGap);
     expect(VERTICAL_PAGE_CONTENT_HEIGHT + VERTICAL_PAGE_COLUMN_GAP).toBe(
@@ -58,12 +57,12 @@ describe('articleVerticalLayout', () => {
   });
 
   test('computes stacked stage height for N vertical sheets', () => {
-    expect(computeVerticalStageHeight(1)).toBe(PAGINATED_SHEET_SPEC.pageHeight);
+    expect(computeVerticalStageHeight(1)).toBe(DEFAULT_ARTICLE_SHEET_SPEC.pageHeight);
     expect(computeVerticalStageHeight(2)).toBe(
-      PAGINATED_SHEET_SPEC.pageHeight + expectedStride,
+      DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + expectedStride,
     );
     expect(computeVerticalStageHeight(3)).toBe(
-      PAGINATED_SHEET_SPEC.pageHeight + expectedStride * 2,
+      DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + expectedStride * 2,
     );
   });
 
@@ -71,13 +70,13 @@ describe('articleVerticalLayout', () => {
     expect(computeVerticalPageCount(0)).toBe(1);
     expect(computeVerticalPageCount(expectedProseW)).toBe(1);
     expect(computeVerticalPageCount(expectedProseW + 68)).toBe(2);
-    expect(computeVerticalStageWidth(1)).toBe(PAGINATED_SHEET_SPEC.pageWidth);
+    expect(computeVerticalStageWidth(1)).toBe(DEFAULT_ARTICLE_SHEET_SPEC.pageWidth);
     expect(computeVerticalPrintSliceRightOffset(1)).toBe(expectedProseW);
     expect(
       computeCurrentVerticalPageFromScroll({
         scrollLeft: expectedProseW * 2,
-        scrollWidth: expectedProseW * 2 + PAGINATED_SHEET_SPEC.pageWidth,
-        clientWidth: PAGINATED_SHEET_SPEC.pageWidth,
+        scrollWidth: expectedProseW * 2 + DEFAULT_ARTICLE_SHEET_SPEC.pageWidth,
+        clientWidth: DEFAULT_ARTICLE_SHEET_SPEC.pageWidth,
         zoomPercent: 100,
         pageCount: 3,
       }),

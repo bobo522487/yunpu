@@ -326,36 +326,35 @@
   object-fit: contain !important;
 }
 
-/* Vertical ancient writing mode (ADR-0067 rev3):
+/* Vertical ancient writing mode (ADR-0067 rev3 / ADR-0134 Rev 2):
    First-principles CSS Multi-column along the vertical-rl inline axis.
    In vertical-rl, inline = vertical (top->bottom) and block = horizontal (right->left).
-   Fixing block-size = 582px (one A4 content width) and column-width = 940px (one A4 content height)
-   with column-gap = 108px (40px bottom + 28px pageGap + 40px top) makes the browser's native layout
-   engine fill every A4 page right-to-left seamlessly across paragraphs, then flow overflow directly
-   onto the next A4 sheet below at exact stride 1048px (940 + 108 === 1020 + 28). */
+   WordEditorStage injects --puwen-vertical-{width,height,gap} from DEFAULT_ARTICLE_SHEET_SPEC /
+   active book spec; the fallbacks below match the 96dpi DEFAULT_BOOK_LAYOUT (thread_185x290:
+   497px prose width, 795px content height, 329px column gap, stride 1124px === 1096 + 28). */
 .article-word-prose.is-vertical {
   writing-mode: vertical-rl;
   text-orientation: upright;
   line-height: 1.95;
-  width: var(--puwen-vertical-width, 582px) !important;
-  min-width: var(--puwen-vertical-width, 582px) !important;
-  max-width: var(--puwen-vertical-width, 582px) !important;
-  height: var(--puwen-vertical-height, 940px) !important;
-  min-height: var(--puwen-vertical-height, 940px) !important;
+  width: var(--puwen-vertical-width, 497px) !important;
+  min-width: var(--puwen-vertical-width, 497px) !important;
+  max-width: var(--puwen-vertical-width, 497px) !important;
+  height: var(--puwen-vertical-height, 795px) !important;
+  min-height: var(--puwen-vertical-height, 795px) !important;
   padding: 0 !important;
   margin: 0 !important;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
-  column-width: var(--puwen-vertical-height, 940px);
+  column-width: var(--puwen-vertical-height, 795px);
   column-count: 1;
-  column-gap: var(--puwen-vertical-gap, 108px);
+  column-gap: var(--puwen-vertical-gap, 329px);
   column-fill: auto;
   overflow: visible;
 }
 
 /* Override tiptap-pagination-plus empty-line width:100% hack which would consume an entire
-   582px horizontal block-axis width for a single blank paragraph in vertical-rl mode */
+   horizontal block-axis page width for a single blank paragraph in vertical-rl mode */
 .article-word-prose.is-vertical *:has(> br.ProseMirror-trailingBreak:only-child),
 .article-word-prose.is-vertical .rm-br-decoration {
   display: block !important;

@@ -25,7 +25,7 @@ import {
 
 export const ARTICLE_PAGE_GAP = 28;
 
-export interface ArticleSheetSpec {
+export interface PaginatedSheetDimensions {
   pageWidth: number;
   pageHeight: number;
   pageGap: number;
@@ -35,6 +35,9 @@ export interface ArticleSheetSpec {
   marginBottom: number;
   contentMarginTop: number;
   contentMarginBottom: number;
+}
+
+export interface ArticleSheetSpec extends PaginatedSheetDimensions {
   /** Physical outer paper margins converted to editor reference px */
   frameTopPx: number;
   frameBottomPx: number;
@@ -187,7 +190,7 @@ export const DEFAULT_ARTICLE_SHEET_SPEC: ArticleSheetSpec =
  * re-configuring TipTap PaginationPlus. Purely visual chrome toggles (e.g.
  * showHallName, fishtailStyle) do not change this key.
  */
-export function getArticleSheetSpecKey(spec: ArticleSheetSpec): string {
+export function getArticleSheetSpecKey(spec: PaginatedSheetDimensions): string {
   return [
     spec.pageWidth,
     spec.pageHeight,

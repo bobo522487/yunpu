@@ -1,7 +1,7 @@
 import {
-  PAGINATED_SHEET_SPEC,
+  DEFAULT_ARTICLE_SHEET_SPEC,
   type PaginatedSheetDimensions,
-} from '../extensions/createArticleExtensions';
+} from './articleBookLayout';
 
 export interface VerticalLayoutMetrics {
   prosePageWidth: number;
@@ -17,7 +17,7 @@ export interface VerticalLayoutMetrics {
  * so vertical mode stays 1:1 aligned with the active book's margins & paper height.
  */
 export function computeVerticalLayoutMetrics(
-  spec: PaginatedSheetDimensions = PAGINATED_SHEET_SPEC,
+  spec: PaginatedSheetDimensions = DEFAULT_ARTICLE_SHEET_SPEC,
 ): VerticalLayoutMetrics {
   const prosePageWidth = Math.max(
     180,
@@ -44,34 +44,34 @@ export function computeVerticalLayoutMetrics(
  * pagination via CSS Multi-column along the vertical inline axis (ADR-0067 rev3).
  */
 export const VERTICAL_PROSE_PAGE_WIDTH =
-  PAGINATED_SHEET_SPEC.pageWidth -
-  PAGINATED_SHEET_SPEC.marginLeft -
-  PAGINATED_SHEET_SPEC.marginRight; // 582px
+  DEFAULT_ARTICLE_SHEET_SPEC.pageWidth -
+  DEFAULT_ARTICLE_SHEET_SPEC.marginLeft -
+  DEFAULT_ARTICLE_SHEET_SPEC.marginRight;
 
 export const VERTICAL_PAGE_TOP_INSET =
-  PAGINATED_SHEET_SPEC.marginTop + PAGINATED_SHEET_SPEC.contentMarginTop; // 40px
+  DEFAULT_ARTICLE_SHEET_SPEC.marginTop + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop;
 
 export const VERTICAL_PAGE_BOTTOM_INSET =
-  PAGINATED_SHEET_SPEC.marginBottom + PAGINATED_SHEET_SPEC.contentMarginBottom; // 40px
+  DEFAULT_ARTICLE_SHEET_SPEC.marginBottom + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom;
 
 export const VERTICAL_PAGE_CONTENT_HEIGHT =
-  PAGINATED_SHEET_SPEC.pageHeight -
+  DEFAULT_ARTICLE_SHEET_SPEC.pageHeight -
   VERTICAL_PAGE_TOP_INSET -
-  VERTICAL_PAGE_BOTTOM_INSET; // 940px
+  VERTICAL_PAGE_BOTTOM_INSET;
 
 export const VERTICAL_PAGE_COLUMN_GAP =
   VERTICAL_PAGE_BOTTOM_INSET +
-  PAGINATED_SHEET_SPEC.pageGap +
-  VERTICAL_PAGE_TOP_INSET; // 108px
+  DEFAULT_ARTICLE_SHEET_SPEC.pageGap +
+  VERTICAL_PAGE_TOP_INSET;
 
 export const VERTICAL_PAGE_STRIDE =
-  PAGINATED_SHEET_SPEC.pageHeight + PAGINATED_SHEET_SPEC.pageGap; // 1048px
+  DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + DEFAULT_ARTICLE_SHEET_SPEC.pageGap;
 
 /** Legacy alias preserved for compatibility */
 export const VERTICAL_PROSE_PAGE_HEIGHT =
-  PAGINATED_SHEET_SPEC.pageHeight -
-  PAGINATED_SHEET_SPEC.marginTop -
-  PAGINATED_SHEET_SPEC.marginBottom; // 964px
+  DEFAULT_ARTICLE_SHEET_SPEC.pageHeight -
+  DEFAULT_ARTICLE_SHEET_SPEC.marginTop -
+  DEFAULT_ARTICLE_SHEET_SPEC.marginBottom;
 
 /**
  * Computes the number of stacked top-to-bottom pages occupied by a
@@ -97,7 +97,7 @@ export function computeVerticalStackedPageCount(
  */
 export function computeVerticalStageHeight(
   pageCount: number,
-  spec: Pick<PaginatedSheetDimensions, 'pageHeight' | 'pageGap'> = PAGINATED_SHEET_SPEC,
+  spec: Pick<PaginatedSheetDimensions, 'pageHeight' | 'pageGap'> = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
   const safeCount = Math.max(1, Math.floor(pageCount));
   return safeCount * spec.pageHeight + (safeCount - 1) * spec.pageGap;
@@ -114,7 +114,7 @@ export function computeVerticalPageCount(
 export function computeVerticalStageWidth(
   pageCount: number,
   pageContentWidth = VERTICAL_PROSE_PAGE_WIDTH,
-  spec: Pick<PaginatedSheetDimensions, 'marginLeft' | 'marginRight'> = PAGINATED_SHEET_SPEC,
+  spec: Pick<PaginatedSheetDimensions, 'marginLeft' | 'marginRight'> = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
   const safeCount = Math.max(1, Math.floor(pageCount));
   return spec.marginLeft + safeCount * pageContentWidth + spec.marginRight;
@@ -136,7 +136,7 @@ export function measureVerticalContentSpan(
   if (rootRect.width <= 0) return 0;
 
   const rightContentEdge =
-    rootRect.right - PAGINATED_SHEET_SPEC.marginRight * safeZoom;
+    rootRect.right - DEFAULT_ARTICLE_SHEET_SPEC.marginRight * safeZoom;
   let minChildLeft = rightContentEdge;
 
   for (const child of Array.from(root.children)) {

@@ -3,13 +3,11 @@ import { useEditor } from '@tiptap/react';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WordEditorStage } from './WordEditorStage';
-import {
-  createArticleExtensions,
-  PAGINATED_SHEET_SPEC,
-} from '../extensions/createArticleExtensions';
+import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { useWordPaginationSync } from './useWordPaginationSync';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
+  DEFAULT_ARTICLE_SHEET_SPEC,
   resolveArticleSheetSpec,
   type ArticleSheetSpec,
 } from '../domain/articleBookLayout';
@@ -103,8 +101,8 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
 
     expect(breaks.length).toBeGreaterThanOrEqual(2);
     expect(banxin.length).toBe(breaks.length);
-    expect(Math.round(prose.getBoundingClientRect().width)).toBe(PAGINATED_SHEET_SPEC.pageWidth);
-    expect(parseFloat(getComputedStyle(prose).paddingLeft)).toBe(PAGINATED_SHEET_SPEC.marginLeft);
+    expect(Math.round(prose.getBoundingClientRect().width)).toBe(DEFAULT_ARTICLE_SHEET_SPEC.pageWidth);
+    expect(parseFloat(getComputedStyle(prose).paddingLeft)).toBe(DEFAULT_ARTICLE_SHEET_SPEC.marginLeft);
     expect((breaks[0].querySelector('.rm-page-footer-right') as HTMLElement)?.textContent?.trim()).toBe('');
 
     // Non-last breaks keep gap + header visible to maintain exact 1048px stride.
@@ -113,9 +111,9 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
       const header = br.querySelector('.rm-page-header') as HTMLElement;
       expect(getComputedStyle(gap).display).toBe('block');
       expect(getComputedStyle(header).display).toBe('flex');
-      expect(Math.round(gap.getBoundingClientRect().height)).toBe(PAGINATED_SHEET_SPEC.pageGap);
+      expect(Math.round(gap.getBoundingClientRect().height)).toBe(DEFAULT_ARTICLE_SHEET_SPEC.pageGap);
       expect(Math.round(header.getBoundingClientRect().height)).toBe(
-        PAGINATED_SHEET_SPEC.marginTop + PAGINATED_SHEET_SPEC.contentMarginTop,
+        DEFAULT_ARTICLE_SHEET_SPEC.marginTop + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop,
       );
     }
 
@@ -156,7 +154,7 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
       'none',
     );
     expect(Math.round(prose.getBoundingClientRect().height)).toBeLessThanOrEqual(
-      PAGINATED_SHEET_SPEC.pageHeight + 2,
+      DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + 2,
     );
 
     unmount();

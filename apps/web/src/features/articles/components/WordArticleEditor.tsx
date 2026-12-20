@@ -45,7 +45,14 @@ import {
   ensureArticleWebfontsLoaded,
   stripInlineTypographyStyles,
 } from '../domain/articleFormatting';
-import { printPaginatedStageVector } from '../domain/articlePdfExport';
+import { toast } from 'sonner';
+import type { BookRecord } from '../../books/types';
+import {
+  buildSyntheticDefaultBook,
+  compileTypesetSlice,
+  downloadTypesetSlicePdf,
+} from '../../books/domain/typesetSliceCompiler';
+import { TypesetSlicePreviewModal } from '../../books/components/TypesetSlicePreviewModal';
 import type { BookLayoutConfig } from '../../books/types';
 import {
   getArticleSheetSpecKey,
@@ -63,6 +70,8 @@ interface WordArticleEditorProps {
   volumeNo?: string;
   hallName?: string;
   bookLayout?: BookLayoutConfig | null;
+  activeBook?: BookRecord | null;
+  projectBooks?: readonly BookRecord[];
   activeBookId?: string;
   switchableBooks?: ReadonlyArray<{
     id: string;
@@ -113,6 +122,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   volumeNo,
   hallName,
   bookLayout,
+  activeBook,
+  projectBooks,
   activeBookId,
   switchableBooks,
   onSelectReferenceBook,
@@ -366,20 +377,59 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const resolvedVolumeNo = volumeNo?.trim() || '卷一';
   const resolvedHallName = hallName || '家族堂号';
 
-  const handlePrint = useCallback(() => {
+  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
+  const [pdfExporting, setPdfExporting] = useState(false);
+
+  const effectiveSliceBook = useMemo<BookRecord>(() => {
+    if (activeBook) return activeBook;
+    return buildSyntheticDefaultBook({
+      projectId: activeProjectId || '',
+      familyName,
+      hallName,
+      layoutOverride: bookLayout ?? undefined,
+    });
+  }, [activeBook, activeProjectId, familyName, hallName, bookLayout]);
+
+  const buildArticleSlice = useCallback(() => {
+    const liveHtml = editor ? editor.getHTML() : undefined;
+    return compileTypesetSlice({
+      kind: 'article',
+      projectId: activeProjectId || '',
+      article,
+      liveHtml,
+      book: effectiveSliceBook,
+      resolvedHall: resolvedHallName,
+    });
+  }, [activeProjectId, article, editor, effectiveSliceBook, resolvedHallName]);
+
+  const previewArticleSlice = useMemo(
+    () => (slicePreviewOpen ? buildArticleSlice() : null),
+    [slicePreviewOpen, buildArticleSlice],
+  );
+
+  const handleOpenSlicePreview = useCallback(() => {
     flushArticleEditRef.current();
-    if (stageRef.current) {
-      printPaginatedStageVector({
-        stageEl: stageRef.current,
-        pageCount: paginatedPageCount,
-        title: article.title,
-        writingMode,
-        spec: sheetSpec,
-      });
-      return;
+    setSlicePreviewOpen(true);
+  }, []);
+
+  const handlePrint = useCallback(async () => {
+    if (pdfExporting) return;
+    flushArticleEditRef.current();
+    setPdfExporting(true);
+    try {
+      const slice = buildArticleSlice();
+      const result = await downloadTypesetSlicePdf(slice, { mode: 'proof' });
+      toast.success(`已导出谱文 PDF（共 ${result.pageCount} 页）`);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        toast.error(
+          `PDF 导出失败：${err instanceof Error ? err.message : '未知错误'}`,
+        );
+      }
+    } finally {
+      setPdfExporting(false);
     }
-    window.print();
-  }, [article.title, paginatedPageCount, writingMode, sheetSpec]);
+  }, [pdfExporting, buildArticleSlice]);
 
   // Register print action in AppHeader (same row as 编辑 / 预览)
   useEffect(() => {
@@ -533,9 +583,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
+        onPreviewTypeset={handleOpenSlicePreview}
         onPrint={handlePrint}
+        pdfExporting={pdfExporting}
       />
       )}
+
+      <TypesetSlicePreviewModal
+        open={slicePreviewOpen}
+        slice={previewArticleSlice}
+        availableBooks={projectBooks}
+        selectedBookId={activeBookId ?? effectiveSliceBook.id}
+        onSelectBook={onSelectReferenceBook}
+        onClose={() => setSlicePreviewOpen(false)}
+      />
 
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="flex-1 min-h-0 flex overflow-hidden">

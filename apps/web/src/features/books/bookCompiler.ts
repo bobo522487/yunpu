@@ -269,7 +269,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     maxEntriesPerTocPage,
   );
 
-  // Back cover (封底：随封面组开关追加至全书末页，不入总目录)
+  // 双面打印奇偶补白（ADR-0135）：若正文总页数为奇数，在封底内页前补 1 页纯素净空白衬页
+  if (frontMatter.backPages.length > 0 && pages.length % 2 === 1) {
+    pages.push({
+      pageNo: pages.length + 1,
+      type: 'blank_spacer',
+      sectionCode: 'blank_spacer',
+      headerTitle: (book.headerName || book.bookName || '').trim(),
+      eyebrowTitle: '',
+      hallName: (book.hallName || '').trim(),
+      title: '空白衬页',
+    });
+  }
+
+  // Back cover (封底内页 + 封底：随封面组开关追加至全书末页，不入总目录)
   for (const bp of frontMatter.backPages) {
     pages.push({
       ...bp,

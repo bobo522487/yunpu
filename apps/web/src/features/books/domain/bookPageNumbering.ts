@@ -20,9 +20,12 @@ import {
 
 const UNNUMBERED_FRONT_BACK_PAGE_TYPES = new Set<CompiledPage['type']>([
   'cover',
+  'cover_inside',
   'title_page',
   'copyright',
+  'back_cover_inside',
   'back_cover',
+  'blank_spacer',
 ]);
 
 /** 封面、扉页、版权页、封底不计入内页印刷页码，也不随 startPageNo 偏移。 */

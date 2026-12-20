@@ -42,44 +42,77 @@ export interface FlipTocItem {
 export function buildFlipSpreads(
   totalPages: number,
   spreadMode: boolean,
+  pages?: CompiledPage[],
 ): FlipSpread[] {
   if (totalPages <= 0) return [];
+  const hasExplicitPages = Array.isArray(pages) && pages.length === totalPages;
+  const startsWithCover = hasExplicitPages ? pages[0]?.type === 'cover' : true;
+  const endsWithBackCover = hasExplicitPages
+    ? pages[totalPages - 1]?.type === 'back_cover'
+    : totalPages > 1;
+
   if (!spreadMode) {
     return Array.from({ length: totalPages }, (_, i) => ({
       indices: [i],
-      isCover: i === 0,
-      isBackCover: i === totalPages - 1 && totalPages > 1,
+      isCover: i === 0 && startsWithCover,
+      isBackCover: i === totalPages - 1 && endsWithBackCover,
     }));
   }
 
+  // 无封面独立切片（如谱文、谱系预览）：直接从索引 0 开始两两对开
+  if (hasExplicitPages && !startsWithCover) {
+    const spreads: FlipSpread[] = [];
+    for (let i = 0; i < totalPages; i += 2) {
+      if (i + 1 < totalPages) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
+    }
+    return spreads;
+  }
+
   if (totalPages === 1) {
-    return [{ indices: [0], isCover: true }];
+    return [{ indices: [0], isCover: startsWithCover }];
   }
 
   if (totalPages === 2) {
     return [
-      { indices: [0], isCover: true },
-      { indices: [1], isBackCover: true },
+      { indices: [0], isCover: startsWithCover },
+      { indices: [1], isBackCover: endsWithBackCover },
     ];
   }
 
-  const spreads: FlipSpread[] = [
-    { indices: [0], isCover: true },
-    // 翻开封面：封二衬页 + 扉页正面（整本书第 2 页，索引 1）
-    { indices: [null, 1] },
-  ];
+  // 新版编译结果已包含真实封面内页（cover_inside，索引 1）：封面单页居中，[1,2]、[3,4]... 直接物理对开
+  const hasRealInsideCover =
+    hasExplicitPages && pages[1]?.type === 'cover_inside';
 
-  // 内页（索引 2 .. totalPages - 2）两两对开，末页（索引 totalPages - 1）留给封底单页
-  const innerEnd = totalPages - 1;
-  for (let i = 2; i < innerEnd; i += 2) {
-    if (i + 1 < innerEnd) {
-      spreads.push({ indices: [i, i + 1] });
-    } else {
-      spreads.push({ indices: [i, null] });
+  const spreads: FlipSpread[] = [{ indices: [0], isCover: true }];
+  const innerEnd = endsWithBackCover ? totalPages - 1 : totalPages;
+
+  if (hasRealInsideCover) {
+    for (let i = 1; i < innerEnd; i += 2) {
+      if (i + 1 < innerEnd) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
+    }
+  } else {
+    // 兼容历史已保存版本（不含 cover_inside）：翻开封面补虚拟封二衬页 (null)
+    spreads.push({ indices: [null, 1] });
+    for (let i = 2; i < innerEnd; i += 2) {
+      if (i + 1 < innerEnd) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
     }
   }
 
-  spreads.push({ indices: [totalPages - 1], isBackCover: true });
+  if (endsWithBackCover) {
+    spreads.push({ indices: [totalPages - 1], isBackCover: true });
+  }
   return spreads;
 }
 

@@ -71,7 +71,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const spreads = useMemo(
-    () => buildFlipSpreads(pages.length, spreadMode),
+    () => buildFlipSpreads(pages.length, spreadMode, pages),
     [pages.length, spreadMode],
   );
   const safeSpreadIdx = Math.min(
@@ -165,7 +165,7 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
       currentSpread.indices.find((i): i is number => typeof i === 'number') ??
       0;
     const nextSpreadMode = !spreadMode;
-    const nextSpreads = buildFlipSpreads(pages.length, nextSpreadMode);
+    const nextSpreads = buildFlipSpreads(pages.length, nextSpreadMode, pages);
     setSpreadMode(nextSpreadMode);
     setSpreadIdx(findSpreadIndexForPage(nextSpreads, anchorPage));
   };
@@ -250,9 +250,12 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
     if (idx === null) return '衬页';
     if (typeof idx !== 'number') return '';
     const pg = pages[idx];
+    if (pg?.type === 'cover_inside') return `第 ${idx + 1} 页（封面内页）`;
     if (pg?.type === 'title_page') return `第 ${idx + 1} 页（扉页）`;
     if (pg?.type === 'copyright') return `第 ${idx + 1} 页（版权）`;
     if (pg?.type === 'cover') return `第 ${idx + 1} 页（封面）`;
+    if (pg?.type === 'blank_spacer') return `第 ${idx + 1} 页（空白衬页）`;
+    if (pg?.type === 'back_cover_inside') return `第 ${idx + 1} 页（封底内页）`;
     if (pg?.type === 'back_cover') return `第 ${idx + 1} 页（封底）`;
     return `第 ${idx + 1} 页`;
   };

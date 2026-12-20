@@ -583,6 +583,42 @@ export const BookLayoutSettingsPanel: React.FC<
             className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
           >
             <SettingRow
+              label="显示吊线图"
+              hint="控制谱系预览与成书输出是否包含谱系吊线图"
+            >
+              <SegmentedChoice
+                ariaLabel="显示吊线图"
+                testId="show-diaoxian-group"
+                value={resolved.showDiaoxian ? 'show' : 'hide'}
+                options={[
+                  { value: 'show', label: '显示' },
+                  { value: 'hide', label: '不显示' },
+                ]}
+                onChange={(v) =>
+                  onLayoutPatch({ showDiaoxian: v === 'show' })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow
+              label="显示谱系表"
+              hint="控制谱系预览与成书输出是否包含世次行传谱系表"
+            >
+              <SegmentedChoice
+                ariaLabel="显示谱系表"
+                testId="show-shixi-group"
+                value={resolved.showShixi ? 'show' : 'hide'}
+                options={[
+                  { value: 'show', label: '显示' },
+                  { value: 'hide', label: '不显示' },
+                ]}
+                onChange={(v) =>
+                  onLayoutPatch({ showShixi: v === 'show' })
+                }
+              />
+            </SettingRow>
+
+            <SettingRow
               label="谱系图样式"
               stacked
               hint={currentVariantSpec.desc}

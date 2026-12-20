@@ -98,6 +98,9 @@ interface GenealogyCanvasProps {
   clanSurname?: string;
   selfBoundPersonId?: string | null;
   onLocateMe?: () => void;
+  onPreviewTypeset?: () => void;
+  onDownloadPdf?: () => void;
+  pdfExporting?: boolean;
   onInitialLocateSelf?: (personId: string) => void;
   onSearchPersons?: (query: string) => PersonDto[];
   onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
@@ -127,6 +130,9 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   clanSurname = '',
   selfBoundPersonId = null,
   onLocateMe,
+  onPreviewTypeset,
+  onDownloadPdf,
+  pdfExporting = false,
   onInitialLocateSelf,
   onSearchPersons,
   onAsyncSearchPersons,
@@ -543,7 +549,10 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             }}
             onResetView={handleResetView}
             onLocateMe={onLocateMe}
-            onPrint={readOnly ? undefined : () => window.print()}
+            onPreviewTypeset={onPreviewTypeset}
+            onDownloadPdf={onDownloadPdf}
+            pdfExporting={pdfExporting}
+            onPrint={readOnly || onDownloadPdf ? undefined : () => window.print()}
             onSearchPersons={onSearchPersons}
             onAsyncSearchPersons={onAsyncSearchPersons}
             onSelectSearchResult={onSelectSearchResult}

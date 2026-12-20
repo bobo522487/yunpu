@@ -26,7 +26,9 @@ import {
   ListOrdered,
   Minus,
   Palette,
-  Printer,
+  BookOpen,
+  Download,
+  Loader2,
   Quote,
   Redo2,
   RemoveFormatting,
@@ -45,7 +47,9 @@ interface WordToolbarProps {
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenImageLibrary?: () => void;
+  onPreviewTypeset?: () => void;
   onPrint?: () => void;
+  pdfExporting?: boolean;
 }
 
 interface ToolbarButtonProps {
@@ -94,7 +98,9 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onChangeWritingMode,
   onConvertScript,
   onOpenImageLibrary,
+  onPreviewTypeset,
   onPrint,
+  pdfExporting = false,
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
@@ -614,20 +620,44 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           </>
         )}
 
-        {onPrint && (
+        {(onPreviewTypeset || onPrint) && (
           <>
             <div className="flex-1" />
-            <button
-              type="button"
-              title="打印或另存为矢量 PDF"
-              aria-label="打印"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={onPrint}
-              className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Printer size={13} />
-              <span>打印</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onPreviewTypeset && (
+                <button
+                  type="button"
+                  title="套用谱书版式在线预览"
+                  aria-label="预览"
+                  data-testid="article-slice-preview-btn"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onPreviewTypeset}
+                  className="h-7 px-2.5 rounded-md border border-border bg-background text-foreground hover:bg-muted text-[12px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <BookOpen size={13} />
+                  <span>预览</span>
+                </button>
+              )}
+              {onPrint && (
+                <button
+                  type="button"
+                  title="套用当前谱书版式导出 PDF"
+                  aria-label="下载 PDF"
+                  data-testid="article-slice-pdf-btn"
+                  disabled={pdfExporting}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onPrint}
+                  className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 text-[12px] font-medium flex items-center gap-1.5 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {pdfExporting ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Download size={13} />
+                  )}
+                  <span>{pdfExporting ? '导出中…' : '下载 PDF'}</span>
+                </button>
+              )}
+            </div>
           </>
         )}
       </div>

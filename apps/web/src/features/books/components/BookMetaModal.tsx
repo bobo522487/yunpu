@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BookMarked, BookOpen, RotateCcw, X } from 'lucide-react';
+import { BookMarked, BookOpen, Download, Eye, Loader2, RotateCcw, X } from 'lucide-react';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { ModalShell } from '@/components/ui/modal';
@@ -10,7 +10,13 @@ import {
   buildInitialFrontMatterDraft as buildInitialDraft,
   type FrontMatterDraftState as DraftState,
 } from '../domain/frontMatterDraft';
+import { toast } from 'sonner';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
+import {
+  compileTypesetSlice,
+  downloadTypesetSlicePdf,
+} from '../domain/typesetSliceCompiler';
+import { TypesetSlicePreviewModal } from './TypesetSlicePreviewModal';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import type {
   BookFrontMatterStyle,
@@ -81,6 +87,8 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   );
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
+  const [pdfExporting, setPdfExporting] = useState(false);
   const [expandedTypographyField, setExpandedTypographyField] = useState<
     string | null
   >(null);
@@ -146,6 +154,37 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       }),
     [previewBook, resolvedHall, effectiveQrImageDataUrl, qrUrl],
   );
+
+  const coverSlice = useMemo(
+    () =>
+      compileTypesetSlice({
+        kind: 'cover',
+        book: previewBook,
+        resolvedHall,
+        qrImageDataUrl: effectiveQrImageDataUrl,
+        qrUrl,
+      }),
+    [previewBook, resolvedHall, effectiveQrImageDataUrl, qrUrl],
+  );
+
+  const handleDownloadCoverPdf = async () => {
+    if (pdfExporting) return;
+    setPdfExporting(true);
+    try {
+      const result = await downloadTypesetSlicePdf(coverSlice, {
+        mode: 'proof',
+      });
+      toast.success(`已导出封面扉页 PDF（共 ${result.pageCount} 页）`);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        toast.error(
+          `PDF 导出失败：${err instanceof Error ? err.message : '未知错误'}`,
+        );
+      }
+    } finally {
+      setPdfExporting(false);
+    }
+  };
 
   const fontFamilyCss = getBookFontStack(baseLayout.fontFamily);
 
@@ -370,17 +409,47 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           })}
         </div>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          disabled={submitting}
-          className="yp-touch-target h-8 w-8 rounded-md shrink-0 text-muted-foreground hover:text-foreground"
-          onClick={onClose}
-          aria-label="关闭弹窗"
-        >
-          <X size={16} />
-        </Button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={submitting}
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => setSlicePreviewOpen(true)}
+            data-testid="cover-slice-preview-btn"
+          >
+            <Eye size={14} />
+            <span>预览</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={submitting || pdfExporting}
+            className="h-8 gap-1.5 text-xs"
+            onClick={handleDownloadCoverPdf}
+            data-testid="cover-slice-pdf-btn"
+          >
+            {pdfExporting ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Download size={14} />
+            )}
+            <span>{pdfExporting ? '导出中…' : '下载 PDF'}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            disabled={submitting}
+            className="yp-touch-target h-8 w-8 rounded-md shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={onClose}
+            aria-label="关闭弹窗"
+          >
+            <X size={16} />
+          </Button>
+        </div>
       </div>
 
       {/* 主体三栏：左 300px 表单 | 中 flex-1 双页实时舞台 | 右 196px 模板选择器 */}
@@ -545,6 +614,12 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           </Button>
         </div>
       </div>
+
+      <TypesetSlicePreviewModal
+        open={slicePreviewOpen}
+        slice={coverSlice}
+        onClose={() => setSlicePreviewOpen(false)}
+      />
     </form>
   );
 };

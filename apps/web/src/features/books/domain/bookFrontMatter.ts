@@ -22,6 +22,11 @@ export type FrontMatterPageType =
   | 'title_page'
   | 'copyright';
 
+export type BlankLinerPageType =
+  | 'cover_inside'
+  | 'back_cover_inside'
+  | 'blank_spacer';
+
 export const FRONT_MATTER_CUSTODY_NOTE = '珍贵族谱 · 妥为珍藏';
 export const FRONT_MATTER_COPYRIGHT_FOOTER = '内部资料 · 免费赠阅';
 
@@ -41,10 +46,12 @@ export interface FrontMatterBuildResult {
   coverSpread: [CompiledPage, CompiledPage];
   /** 始终返回 2 页（扉页正面 + 扉页背面版权页），供配置器并排预览 */
   titleSpread: [CompiledPage, CompiledPage];
-  /** 按开关过滤后的书首前置页（封面、扉页正面、扉页背面） */
+  /** 按开关过滤后的书首前置页（封面、封面内页、扉页正面、扉页背面） */
   frontPages: CompiledPage[];
-  /** 按开关过滤后的书末页（封底） */
+  /** 按开关过滤后的书末页（封底内页、封底） */
   backPages: CompiledPage[];
+  /** 封面视图独立切片固定 6 页（封面、封面内页、扉页正面、扉页版权、封底内页、封底） */
+  fullFrontBackPages: CompiledPage[];
 }
 
 export function resolveFrontMatterStyle(
@@ -235,10 +242,41 @@ export function buildFrontMatterPages(
     frontMatter: copyrightPayload,
   };
 
+  // 封面内页（封二）与封底内页（封三）：纯素净空白内衬页（ADR-0135）
+  const coverInsidePage: CompiledPage = {
+    pageNo: 2,
+    type: 'cover_inside',
+    sectionCode: 'cover_inside',
+    headerTitle,
+    eyebrowTitle: '',
+    hallName,
+    title: '封面内页',
+  };
+
+  const backCoverInsidePage: CompiledPage = {
+    pageNo: 5,
+    type: 'back_cover_inside',
+    sectionCode: 'back_cover_inside',
+    headerTitle,
+    eyebrowTitle: '',
+    hallName,
+    title: '封底内页',
+  };
+
   const frontPages: CompiledPage[] = [];
-  if (showCoverPage) frontPages.push(coverPage);
+  if (showCoverPage) frontPages.push(coverPage, coverInsidePage);
   if (showTitlePage) frontPages.push(titlePage, copyrightPage);
-  const backPages: CompiledPage[] = showCoverPage ? [backCoverPage] : [];
+  const backPages: CompiledPage[] = showCoverPage
+    ? [backCoverInsidePage, backCoverPage]
+    : [];
+  const fullFrontBackPages: CompiledPage[] = [
+    { ...coverPage, pageNo: 1 },
+    { ...coverInsidePage, pageNo: 2 },
+    { ...titlePage, pageNo: 3 },
+    { ...copyrightPage, pageNo: 4 },
+    { ...backCoverInsidePage, pageNo: 5 },
+    { ...backCoverPage, pageNo: 6 },
+  ];
 
   return {
     coverStyle,
@@ -249,6 +287,7 @@ export function buildFrontMatterPages(
     titleSpread: [titlePage, copyrightPage],
     frontPages,
     backPages,
+    fullFrontBackPages,
   };
 }
 
@@ -260,5 +299,15 @@ export function isFrontMatterPageType(
     type === 'back_cover' ||
     type === 'title_page' ||
     type === 'copyright'
+  );
+}
+
+export function isBlankLinerPageType(
+  type: string | undefined,
+): type is BlankLinerPageType {
+  return (
+    type === 'cover_inside' ||
+    type === 'back_cover_inside' ||
+    type === 'blank_spacer'
   );
 }

@@ -202,6 +202,10 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
 
   const effectiveIndexEnabled =
     resolvedLayout.showIndexTable && leaf.indexConfig.enabled;
+  const effectiveDiaoxianEnabled =
+    resolvedLayout.showDiaoxian && leaf.diaoxianConfig.enabled;
+  const effectiveShixiEnabled =
+    resolvedLayout.showShixi && leaf.shixiConfig.enabled;
   const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
   const indexPagesCount =
     effectiveIndexEnabled && sliced.length > 0
@@ -211,7 +215,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     layout.lineageStyle === 'modern_double' ||
     resolvedLayout.lineageTreeStyle === 'horizontal';
   const rawTreePersons: NonNullable<CompiledPage['treePersons']> = [];
-  if (leaf.diaoxianConfig.enabled) {
+  if (effectiveDiaoxianEnabled) {
     // ADR-0123 v2: 吊线图不增加配偶连线与独立节点，在主脉族人名下以结构化文字展示配偶（称谓词取自行传设置「配偶信息」前拼接词）
     for (const p of sliced) {
       const spouses = readModel.getSpouses(p.id);
@@ -241,7 +245,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   }
   const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;
   const horizontalDiaoxianWindows =
-    leaf.diaoxianConfig.enabled && isHorizontalDiaoxian
+    effectiveDiaoxianEnabled && isHorizontalDiaoxian
       ? buildHorizontalDiaoxianWindows(
           rawTreePersons,
           resolvedLayout.lineageTreeGenerations || 9,
@@ -249,7 +253,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         )
       : [];
   const diaoxianPagesCount =
-    leaf.diaoxianConfig.enabled && sliced.length > 0
+    effectiveDiaoxianEnabled && sliced.length > 0
       ? isHorizontalDiaoxian
         ? Math.max(1, horizontalDiaoxianWindows.length)
         : 1
@@ -330,7 +334,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   }
 
   // 2. 吊线图
-  if (leaf.diaoxianConfig.enabled) {
+  if (effectiveDiaoxianEnabled) {
     if (isHorizontalDiaoxian && horizontalDiaoxianWindows.length > 0) {
       const firstDiaoxianPageNo = pages.length + 1;
       const pageByWindowAndPerson = new Map<string, number>();
@@ -457,7 +461,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   }
 
   // 3. 谱系表（按物理高度分页，杜绝预览与 PDF 底部截断）
-  if (leaf.shixiConfig.enabled) {
+  if (effectiveShixiEnabled) {
     for (let i = 0; i < shixiPageChunks.length; i++) {
       const pageNo = pages.length + 1;
       if (i === 0 && sectionCode !== 'preface') {

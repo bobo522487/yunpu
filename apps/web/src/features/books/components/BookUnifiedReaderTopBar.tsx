@@ -3,7 +3,7 @@ import {
   ArrowLeft,
   Check,
   Download,
-  FileInfo,
+  Info,
   Loader2,
   Maximize,
   Menu,
@@ -441,7 +441,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                 }}
                 className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 transition-colors cursor-pointer text-left"
               >
-                <FileInfo size={14} className="text-[#9AA0A6]" />
+                <Info size={14} className="text-[#9AA0A6]" />
                 <span>文档属性</span>
               </button>
             </div>

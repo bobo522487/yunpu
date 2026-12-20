@@ -175,7 +175,7 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
   return (
     <div
       data-no-print="true"
-      className="h-8 px-4 border-t border-border bg-card flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
+      className="h-8 px-4 border-t border-border bg-[var(--article-chrome-bg)] flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
     >
       {/* Left: Page Counter, Word Count & Active Book Paper Size */}
       <div className="flex items-center gap-3.5 min-w-0 tabular-nums">

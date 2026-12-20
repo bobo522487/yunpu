@@ -1,0 +1,62 @@
+<view
+  wx:if="{{model.isThreadBound}}"
+  class="fc-root fc-thread fc-spine-{{model.spineSide}}"
+  style="background-color: {{model.palette.clothBg}}; border-color: {{model.palette.clothBorder}};"
+>
+  <!-- 装订线（四眼线装或精装暗压槽） -->
+  <view wx:if="{{model.isThreadBinding}}" class="fc-binding-spine fc-binding-{{model.spineSide}}">
+    <view class="fc-spine-line" style="background-color: {{model.palette.threadColor}};"></view>
+    <view class="fc-stitch fc-stitch-1" style="background-color: {{model.palette.threadColor}};"></view>
+    <view class="fc-stitch fc-stitch-2" style="background-color: {{model.palette.threadColor}};"></view>
+    <view class="fc-stitch fc-stitch-3" style="background-color: {{model.palette.threadColor}};"></view>
+    <view class="fc-stitch fc-stitch-4" style="background-color: {{model.palette.threadColor}};"></view>
+  </view>
+  <view wx:else class="fc-hardcover-crease fc-hardcover-{{model.spineSide}}"></view>
+
+  <!-- 题签（置于远离装订线的翻口侧） -->
+  <view
+    class="fc-slip fc-slip-{{model.spineSide}}"
+    style="background-color: {{model.palette.slipBg}}; color: {{model.palette.slipText}};"
+  >
+    <view class="fc-slip-outer" style="border-color: {{model.palette.slipBorder}};">
+      <view class="fc-slip-inner" style="border-color: {{model.palette.slipBorder}};">
+        <!-- 右列：郡望 · 堂号 -->
+        <view class="fc-col fc-col-right">
+          <text wx:if="{{model.eyebrow}}" class="fc-vertical fc-eyebrow">{{model.eyebrow}}</text>
+        </view>
+
+        <!-- 中列：主标题 -->
+        <view class="fc-col fc-col-center">
+          <text
+            class="fc-vertical fc-title"
+            style="font-size: {{model.titleFontSizeRpx}}rpx;"
+          >{{model.title}}</text>
+        </view>
+
+        <!-- 左列：副标题 + 左下朱文方印 -->
+        <view class="fc-col fc-col-left">
+          <text wx:if="{{model.subtitle}}" class="fc-vertical fc-subtitle">{{model.subtitle}}</text>
+          <view class="fc-seal" style="background-color: {{model.palette.sealBg}};">
+            <text class="fc-seal-char">{{model.sealChars[2]}}</text>
+            <text class="fc-seal-char">{{model.sealChars[0]}}</text>
+            <text class="fc-seal-char">{{model.sealChars[3]}}</text>
+            <text class="fc-seal-char">{{model.sealChars[1]}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 历史「现代素雅」封面兼容 -->
+<view
+  wx:else
+  class="fc-root fc-modern"
+  style="background-color: {{model.palette.clothBg}}; border-color: {{model.palette.clothBorder}}; color: {{model.palette.slipText}};"
+>
+  <view class="fc-modern-frame" style="border-color: {{model.palette.slipBorder}};">
+    <text wx:if="{{model.eyebrow}}" class="fc-modern-eyebrow">{{model.eyebrow}}</text>
+    <text class="fc-modern-title">{{model.title}}</text>
+    <text wx:if="{{model.subtitle}}" class="fc-modern-sub">{{model.subtitle}}</text>
+  </view>
+</view>

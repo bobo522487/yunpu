@@ -5,24 +5,12 @@ const {
   setActiveLineageId,
   authedGet,
 } = require("../../lib/session");
-const {
-  formatGenerationLabel,
-} = require("../../lib/generated/genealogy-core/index.js");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
 const { reportAppError } = require("../../lib/diagnostics");
 const {
   canMemberInvite,
   buildInviteShareTitle,
 } = require("../../lib/invite-helper");
-
-function getFamilySealChar(project) {
-  if (!project) return "族";
-  const surname = String(project.surname || "").trim();
-  if (surname) return surname.slice(0, 1);
-  const name = String(project.name || "").trim();
-  return name ? name.slice(0, 1) : "族";
-}
 
 Page({
   data: {
@@ -37,24 +25,22 @@ Page({
     projects: [],
     projectIndex: 0,
     activeProject: null,
-    familySealChar: "族",
-    myRoleLabel: "查看者",
+
     isOwner: false,
     canInvite: false,
     canApprove: false,
     pendingApprovalCount: 0,
     unboundRelatives: [],
-    inviteTargetName: "",
     inviteSheetVisible: false,
 
-    lineages: [],
     activeLineageId: "",
     boundPerson: null,
-    bookCount: 0,
   },
 
   _unsubTheme: null,
   _inviteSharePath: "",
+  _inviteTargetName: "",
+  _overviewReqSeq: 0,
 
   onLoad() {
     this._unsubTheme = subscribeThemeChange(() => {
@@ -87,10 +73,14 @@ Page({
         this.setData({
           authState: "ready",
           projects: [],
+          projectIndex: 0,
           activeProject: null,
-          lineages: [],
           boundPerson: null,
-          bookCount: 0,
+          activeLineageId: "",
+          canInvite: false,
+          canApprove: false,
+          pendingApprovalCount: 0,
+          unboundRelatives: [],
           loading: false,
         });
         return;
@@ -101,10 +91,12 @@ Page({
         projects: ctx.projects,
         projectIndex: ctx.projectIndex,
         activeProject: ctx.activeProject,
-        familySealChar: getFamilySealChar(ctx.activeProject),
-        myRoleLabel: formatRoleLabel(ctx.activeProject.myRole),
         isOwner: ctx.activeProject.myRole === "owner",
-        canInvite: canMemberInvite(ctx.activeProject, ctx.activeProject.myBoundPerson),
+        canInvite: canMemberInvite(
+          ctx.activeProject,
+          ctx.activeProject.myBoundPerson,
+        ),
+        loading: false,
       });
 
       await this.loadFamilyOverview(ctx.activeProject.id);
@@ -122,46 +114,43 @@ Page({
   },
 
   async loadFamilyOverview(projectId) {
-    this.setData({ loading: true, errorMsg: "" });
+    const seq = (this._overviewReqSeq || 0) + 1;
+    this._overviewReqSeq = seq;
     try {
-      const [dirResult, bindingResult, booksResult, delegatedResult] =
+      const [dirResult, bindingResult, delegatedResult] =
         await Promise.allSettled([
           authedGet(`/api/v1/projects/${projectId}/lineages`),
           authedGet(`/api/v1/projects/${projectId}/person-binding`),
-          authedGet(`/api/v1/projects/${projectId}/books`),
           authedGet(`/api/v1/projects/${projectId}/delegated-approvals`),
         ]);
+      if (seq !== this._overviewReqSeq) return;
+
+      const rawLineages =
+        dirResult.status === "fulfilled" &&
+        dirResult.value &&
+        Array.isArray(dirResult.value.lineages)
+          ? dirResult.value.lineages
+          : [];
       if (dirResult.status === "rejected") {
-        throw dirResult.reason;
+        reportAppError("family_lineages", dirResult.reason);
       }
-      const dirPayload = dirResult.value;
-      let optionalFailed = false;
+
       /** @type {any} */
       let bindingPayload = { boundPerson: null };
       if (bindingResult.status === "fulfilled") {
         bindingPayload = bindingResult.value;
       } else {
-        optionalFailed = true;
         reportAppError("family_binding", bindingResult.reason);
       }
-      /** @type {any} */
-      let booksPayload = { items: [] };
-      if (booksResult.status === "fulfilled") {
-        booksPayload = booksResult.value;
-      } else {
-        optionalFailed = true;
-        reportAppError("family_books", booksResult.reason);
-      }
-
-      const rawLineages = (dirPayload && dirPayload.lineages) || [];
       const boundPerson =
         (bindingPayload && bindingPayload.boundPerson) || null;
-      const books =
-        (booksPayload && (booksPayload.items || booksPayload.books)) || [];
+
       /** @type {any} */
       const delegatedPayload =
         delegatedResult.status === "fulfilled" ? delegatedResult.value : null;
-      const canApprove = Boolean(delegatedPayload && delegatedPayload.canApprove);
+      const canApprove = Boolean(
+        delegatedPayload && delegatedPayload.canApprove,
+      );
       const pendingApprovalCount = Array.isArray(
         delegatedPayload && delegatedPayload.pendingRequests,
       )
@@ -172,6 +161,7 @@ Page({
       )
         ? delegatedPayload.unboundRelatives.slice(0, 5)
         : [];
+
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
       if (!rawLineages.some((l) => l.id === activeLineageId)) {
@@ -188,83 +178,77 @@ Page({
         }
       }
 
-      const lineages = rawLineages.map((l) => ({
-        ...l,
-        startGenLabel: formatGenerationLabel(l.startGeneration || 1),
-        isBoundLineage: Boolean(boundPerson && boundPerson.lineageId === l.id),
-      }));
-
       this.setData({
-        lineages,
         activeLineageId,
         boundPerson,
         canInvite: canMemberInvite(this.data.activeProject, boundPerson),
         canApprove,
         pendingApprovalCount,
         unboundRelatives,
-        bookCount: Array.isArray(books) ? books.length : 0,
-        loading: false,
       });
-      if (optionalFailed) {
-        wx.showToast({ title: "部分数据加载失败", icon: "none" });
-      }
     } catch (err) {
+      if (seq !== this._overviewReqSeq) return;
       if (err && err.code === "UNAUTHORIZED") {
         this.setData({ authState: "guest", loading: false });
         return;
       }
-      this.setData({
-        loading: false,
-        errorMsg: (err && err.message) || "加载家族谱系失败",
-      });
+      reportAppError("family_overview", err);
     }
   },
 
-  onProjectChange(e) {
-    const idx = Number(e.detail && e.detail.value);
+  _switchToProjectIndex(idx) {
     const project = this.data.projects[idx];
-    if (!project) return;
+    if (!project || idx === this.data.projectIndex) return;
     setActiveProjectId(project.id);
     setActiveLineageId("");
+    this._inviteSharePath = "";
+    this._inviteTargetName = "";
     this.setData({
       projectIndex: idx,
       activeProject: project,
-      familySealChar: getFamilySealChar(project),
-      myRoleLabel: formatRoleLabel(project.myRole),
       isOwner: project.myRole === "owner",
       canInvite: canMemberInvite(project, project.myBoundPerson),
       canApprove: false,
       pendingApprovalCount: 0,
       unboundRelatives: [],
-      inviteTargetName: "",
       inviteSheetVisible: false,
-      lineages: [],
       activeLineageId: "",
       boundPerson: null,
-      bookCount: 0,
     });
-    this._inviteSharePath = "";
     this.loadFamilyOverview(project.id);
   },
 
-  onOpenLineage(e) {
-    const lineageId = e.currentTarget && e.currentTarget.dataset.id;
-    if (!lineageId) return;
-    setActiveLineageId(lineageId);
-    this.setData({ activeLineageId: lineageId });
-    wx.switchTab({ url: "/pages/lineage/tree" });
+  onSwiperChange(e) {
+    const idx = Number(e && e.detail && e.detail.current);
+    if (!Number.isInteger(idx)) return;
+    this._switchToProjectIndex(idx);
   },
 
-  onOpenMyWufu() {
+  onCoverTap(e) {
+    const idx = Number(
+      e && e.currentTarget && e.currentTarget.dataset
+        ? e.currentTarget.dataset.index
+        : this.data.projectIndex,
+    );
+    if (
+      this.data.projects.length > 1 &&
+      Number.isInteger(idx) &&
+      idx !== this.data.projectIndex
+    ) {
+      this._switchToProjectIndex(idx);
+      return;
+    }
+    this.onOpenActiveFamily();
+  },
+
+  onOpenActiveFamily() {
     const bound = this.data.boundPerson;
     if (bound && bound.lineageId) {
       setActiveLineageId(bound.lineageId);
+    } else if (this.data.activeLineageId) {
+      setActiveLineageId(this.data.activeLineageId);
     }
     wx.switchTab({ url: "/pages/lineage/tree" });
-  },
-
-  onGoToBooks() {
-    wx.switchTab({ url: "/pages/book/index" });
   },
 
   onGoToMe() {
@@ -274,16 +258,8 @@ Page({
   onOpenInviteSheet() {
     const project = this.data.activeProject;
     if (!project || !project.id || !this.data.canInvite) return;
-    this.setData({ inviteTargetName: "", inviteSheetVisible: true });
-  },
-
-  onInviteRelative(e) {
-    const project = this.data.activeProject;
-    if (!project || !project.id || !this.data.canInvite) return;
-    const targetName =
-      (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.name) ||
-      "";
-    this.setData({ inviteTargetName: targetName, inviteSheetVisible: true });
+    this._inviteTargetName = "";
+    this.setData({ inviteSheetVisible: true });
   },
 
   onGoToApprovals() {
@@ -304,14 +280,27 @@ Page({
     this._inviteSharePath = (e && e.detail && e.detail.sharePath) || "";
   },
 
-  onShareAppMessage() {
+  onInviteTargetChange(e) {
+    this._inviteTargetName = (e && e.detail && e.detail.targetName) || "";
+  },
+
+  onShareAppMessage(res) {
     const project = this.data.activeProject;
     const name = (project && project.name) || "我的家族";
     if (this._inviteSharePath) {
       this.setData({ inviteSheetVisible: false });
-      const inviterName = (this.data.boundPerson && this.data.boundPerson.displayName) || "";
+      const inviterName =
+        (this.data.boundPerson && this.data.boundPerson.displayName) || "";
+      const btnTargetName =
+        (res &&
+          res.target &&
+          res.target.dataset &&
+          res.target.dataset.name) ||
+        "";
+      const targetName = btnTargetName || this._inviteTargetName || "";
+      this._inviteTargetName = "";
       return {
-        title: buildInviteShareTitle(name, inviterName, this.data.inviteTargetName || ""),
+        title: buildInviteShareTitle(name, inviterName, targetName),
         path: this._inviteSharePath,
       };
     }

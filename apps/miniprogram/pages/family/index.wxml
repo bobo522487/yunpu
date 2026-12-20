@@ -6,7 +6,7 @@
   </view>
 
   <!-- 加载中 -->
-  <view wx:elif="{{authState === 'loading'}}" class="empty-state">
+  <view wx:elif="{{authState === 'loading' || (loading && !activeProject)}}" class="empty-state">
     <view class="empty-desc">加载中…</view>
   </view>
 
@@ -18,190 +18,106 @@
   </view>
 
   <!-- 无家族 -->
-  <view wx:elif="{{!loading && projects.length === 0}}" class="empty-state">
+  <view wx:elif="{{projects.length === 0}}" class="empty-state">
     <view class="empty-title">暂无家族</view>
   </view>
 
-  <!-- 家族门户主视图 -->
-  <scroll-view wx:else scroll-y class="family-scroll">
-    <view class="family-container">
-      <!-- 家族身份头卡 -->
-      <view class="family-hero card">
-        <view class="hero-top">
-          <view class="hero-seal">
-            <text>{{familySealChar}}</text>
-          </view>
-          <view class="hero-info">
-            <view class="hero-title-row">
-              <text class="hero-name">{{activeProject.name || '我的家族'}}</text>
-              <text class="role-badge">{{myRoleLabel}}</text>
-            </view>
-            <text wx:if="{{activeProject.hallName || activeProject.surname}}" class="hero-sub">
-              {{activeProject.surname ? activeProject.surname + '氏' : ''}}{{activeProject.surname && activeProject.hallName ? ' · ' : ''}}{{activeProject.hallName || ''}}
-            </text>
-          </view>
-
-          <picker
-            wx:if="{{projects.length > 1}}"
-            mode="selector"
-            range="{{projects}}"
-            range-key="name"
-            value="{{projectIndex}}"
-            bindchange="onProjectChange"
-          >
-            <view class="switch-pill">
-              <text>切换</text>
-              <yp-icon name="chevron-down" size="13" unit="px" />
-            </view>
-          </picker>
-        </view>
-
-        <!-- 本人绑定状态条 -->
-        <view
-          wx:if="{{boundPerson}}"
-          class="bound-banner"
-          bindtap="onOpenMyWufu"
-        >
-          <view class="bound-left">
-            <text class="bound-dot"></text>
-            <text class="bound-text">已绑定本人：{{boundPerson.displayName}}</text>
-          </view>
-          <view class="bound-action-row"><text class="bound-action">我的谱系</text><yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" /></view>
-        </view>
-
-        <!-- 概览统计（族人 / 谱系 / 谱书） -->
-        <view class="stats-row">
-          <view class="stat-item">
-            <text class="stat-value">{{activeProject.personCount || 0}}</text>
-            <text class="stat-label">族人</text>
-          </view>
-          <view class="stat-divider"></view>
-          <view class="stat-item">
-            <text class="stat-value">{{lineages.length}}</text>
-            <text class="stat-label">谱系</text>
-          </view>
-          <view class="stat-divider"></view>
-          <view class="stat-item" bindtap="onGoToBooks">
-            <text class="stat-value">{{bookCount}}</text>
-            <text class="stat-label">谱书</text>
-          </view>
-        </view>
-
-        <!-- 家族邀请入口（所有者或已绑定族人可见，ADR-0136） -->
-        <view wx:if="{{canInvite}}" class="hero-invite-bar" bindtap="onOpenInviteSheet">
-          <view class="hero-invite-left">
-            <yp-icon name="user-plus" size="15" unit="px" color="var(--primary)" />
-            <text class="hero-invite-title">{{isOwner ? '邀请族人' : '邀请亲友'}}</text>
-          </view>
-          <view class="hero-invite-right">
-            <text class="hero-invite-action">{{isOwner ? '群发邀请' : '分享邀请卡'}}</text>
-            <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
-          </view>
-        </view>
-      </view>
-
-      <!-- 待我审批提醒横幅（ADR-0136 Phase 2） -->
+  <!-- 一屏一卷：家族封面画廊门户 -->
+  <view wx:else class="family-stage">
+    <!-- 顶部条件提醒：仅当存在待审亲友申请时浮现 -->
+    <view class="stage-top">
       <view
         wx:if="{{canApprove && pendingApprovalCount > 0}}"
-        class="approval-banner card"
+        class="approval-pill"
+        hover-class="approval-pill-hover"
         bindtap="onGoToApprovals"
       >
-        <view class="approval-banner-left">
-          <view class="approval-badge">{{pendingApprovalCount}}</view>
-          <view class="approval-banner-text">
-            <text class="approval-banner-title">有 {{pendingApprovalCount}} 条亲友入谱申请待您审批</text>
-            <text class="approval-banner-sub">可在直系近亲范围内核对并完成绑定</text>
-          </view>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--primary)" />
-      </view>
-
-      <!-- 我这一支未认领近亲快捷邀请清单（ADR-0136 Phase 2） -->
-      <block wx:if="{{canInvite && unboundRelatives.length > 0}}">
-        <view class="section-header">
-          <view class="section-title-row">
-            <yp-icon name="user-plus" size="15" unit="px" color="var(--primary)" />
-            <text class="section-title">我这一支未认领</text>
-          </view>
-        </view>
-        <view class="relative-list card">
-          <view
-            wx:for="{{unboundRelatives}}"
-            wx:key="personId"
-            class="relative-row"
-          >
-            <view class="relative-info">
-              <text class="relative-name">{{item.displayName}}</text>
-              <text class="relative-tag">{{item.relationLabel}}</text>
-            </view>
-            <view
-              class="relative-invite-btn"
-              data-name="{{item.displayName}}"
-              bindtap="onInviteRelative"
-            >
-              <text>邀请认领</text>
-            </view>
-          </view>
-        </view>
-      </block>
-
-      <!-- 家族谱系列表 -->
-      <view class="section-header">
-        <view class="section-title-row"><yp-icon name="git-branch" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族谱系</text></view>
-      </view>
-
-      <view wx:if="{{loading}}" class="loading-box">
-        <text class="loading-text">加载中…</text>
-      </view>
-
-      <view wx:elif="{{lineages.length === 0}}" class="card empty-card">
-        <text class="empty-card-title">暂无谱系</text>
-      </view>
-
-      <view wx:else class="lineage-list">
-        <view
-          wx:for="{{lineages}}"
-          wx:key="id"
-          class="lineage-card card {{item.id === activeLineageId ? 'lineage-card-active' : ''}}"
-          data-id="{{item.id}}"
-          bindtap="onOpenLineage"
-        >
-          <view class="lineage-card-main">
-            <view class="lineage-title-row">
-              <text class="lineage-name">{{item.name}}</text>
-              <text wx:if="{{item.isBoundLineage}}" class="tag-me">我在此支</text>
-            </view>
-            <view class="lineage-meta-row">
-              <text class="lineage-meta">始于{{item.startGenLabel || '1世'}}</text>
-              <text wx:if="{{item.progenitor}}" class="lineage-meta"> · 始祖 {{item.progenitor}}</text>
-              <text wx:if="{{item.hallName}}" class="lineage-meta"> · {{item.hallName}}</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-        </view>
-      </view>
-
-      <!-- 电子谱书快捷入口 -->
-      <view class="section-header">
-        <view class="section-title-row"><yp-icon name="library-big" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族典籍</text></view>
-      </view>
-      <view class="shortcut-card card" bindtap="onGoToBooks">
-        <view class="shortcut-main">
-          <text class="shortcut-title">电子谱书</text>
-          <text class="shortcut-desc">{{bookCount > 0 ? '共 ' + bookCount + ' 部谱书' : '暂无谱书'}}</text>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        <view class="approval-dot"></view>
+        <text class="approval-text">有 {{pendingApprovalCount}} 条亲友入谱待审批</text>
+        <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
       </view>
     </view>
-  </scroll-view>
 
-  <!-- 邀请族人分享面板（state 与分享链接由 invite-sheet 组件持有） -->
+    <!-- 居中家族谱书封面（单家族静止居中 / 多家族横向滑屏书架） -->
+    <view class="stage-center">
+      <view wx:if="{{projects.length === 1}}" class="single-book-wrap">
+        <view
+          class="book-frame book-frame-single"
+          hover-class="book-frame-press"
+          bindtap="onOpenActiveFamily"
+        >
+          <family-cover project="{{activeProject}}" />
+        </view>
+      </view>
+
+      <block wx:else>
+        <swiper
+          class="book-swiper"
+          current="{{projectIndex}}"
+          previous-margin="126rpx"
+          next-margin="126rpx"
+          duration="260"
+          bindchange="onSwiperChange"
+        >
+          <swiper-item
+            wx:for="{{projects}}"
+            wx:key="id"
+            class="book-swiper-item"
+          >
+            <view
+              class="book-slide {{index === projectIndex ? 'book-slide-active' : 'book-slide-side'}}"
+              data-index="{{index}}"
+              bindtap="onCoverTap"
+            >
+              <view class="book-frame book-frame-shelf" hover-class="book-frame-press">
+                <family-cover project="{{item}}" />
+              </view>
+            </view>
+          </swiper-item>
+        </swiper>
+
+        <view class="shelf-dots">
+          <view
+            wx:for="{{projects}}"
+            wx:key="id"
+            class="shelf-dot {{index === projectIndex ? 'shelf-dot-active' : ''}}"
+          ></view>
+        </view>
+      </block>
+    </view>
+
+    <!-- 底部紧凑操作栏：进入谱系 + 邀请亲友 -->
+    <view class="stage-dock">
+      <button
+        class="btn-primary dock-btn dock-btn-primary"
+        hover-class="dock-btn-hover"
+        bindtap="onOpenActiveFamily"
+      >
+        <yp-icon name="git-branch" size="16" unit="px" color="var(--primary-fg)" />
+        <text>进入谱系</text>
+      </button>
+
+      <button
+        wx:if="{{canInvite}}"
+        class="dock-btn dock-btn-secondary"
+        hover-class="dock-btn-hover"
+        bindtap="onOpenInviteSheet"
+      >
+        <yp-icon name="user-plus" size="16" unit="px" color="var(--fg)" />
+        <text>{{isOwner ? '邀请族人' : '邀请亲友'}}</text>
+      </button>
+    </view>
+  </view>
+
+  <!-- 邀请族人分享面板（含我这一支未认领近亲快捷清单） -->
   <invite-sheet
     visible="{{inviteSheetVisible}}"
     project-id="{{activeProject.id}}"
     project-name="{{activeProject.name}}"
+    unbound-relatives="{{unboundRelatives}}"
     bind:close="onCloseInviteSheet"
     bind:sharechange="onInviteShareChange"
+    bind:targetchange="onInviteTargetChange"
   />
 
   <privacy-popup />

@@ -212,6 +212,45 @@ export const JoinRequestSchema = z.object({
 });
 export type JoinRequestRecord = z.infer<typeof JoinRequestSchema>;
 
+export const DelegatedUnboundRelativeSchema = z.object({
+  personId: id,
+  displayName: z.string(),
+  sex: z.enum(PERSON_SEXES),
+  generation: z.number().int().nullable(),
+  lineageId: id,
+  lineageName: z.string().nullable(),
+  relationLabel: z.string(),
+});
+export type DelegatedUnboundRelative = z.infer<
+  typeof DelegatedUnboundRelativeSchema
+>;
+
+export const DelegatedPendingJoinRequestSchema = z.object({
+  id,
+  projectId: id,
+  inviteId: id,
+  userId: id,
+  userName: z.string(),
+  role: z.enum(MEMBER_ROLES),
+  status: z.enum(JOIN_REQUEST_STATUSES),
+  note: z.string().nullable(),
+  applicantProfile: JoinRequestApplicantProfileSchema.nullable(),
+  createdAt: timestamp,
+});
+export type DelegatedPendingJoinRequest = z.infer<
+  typeof DelegatedPendingJoinRequestSchema
+>;
+
+export const DelegatedApprovalsOverviewSchema = z.object({
+  policy: z.enum(MEMBER_INVITE_POLICIES),
+  canApprove: z.boolean(),
+  unboundRelatives: z.array(DelegatedUnboundRelativeSchema),
+  pendingRequests: z.array(DelegatedPendingJoinRequestSchema),
+});
+export type DelegatedApprovalsOverview = z.infer<
+  typeof DelegatedApprovalsOverviewSchema
+>;
+
 export const AcceptInvitePayloadSchema = z.object({
   status: z.enum(["accepted", "already_member", "pending_approval"]),
   projectId: id,

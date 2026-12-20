@@ -375,3 +375,101 @@
   color: var(--primary);
 }
 
+
+/* ADR-0136 Phase 2: 待我审批提醒横幅与近亲未认领清单 */
+.approval-banner {
+  margin-top: 20rpx;
+  padding: 22rpx 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  border: 1rpx solid var(--primary);
+  background: var(--primary-soft, rgba(168, 56, 43, 0.08));
+}
+
+.approval-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.approval-badge {
+  min-width: 44rpx;
+  height: 44rpx;
+  padding: 0 12rpx;
+  border-radius: 22rpx;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.approval-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.approval-banner-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.approval-banner-sub {
+  font-size: 22rpx;
+  color: var(--muted-fg);
+}
+
+.relative-list {
+  padding: 8rpx 24rpx;
+}
+
+.relative-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid var(--border);
+}
+
+.relative-row:last-child {
+  border-bottom: none;
+}
+
+.relative-info {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.relative-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.relative-tag {
+  font-size: 21rpx;
+  color: var(--muted-fg);
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: var(--muted, rgba(0, 0, 0, 0.05));
+}
+
+.relative-invite-btn {
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--primary-soft, rgba(168, 56, 43, 0.1));
+  color: var(--primary);
+  font-size: 23rpx;
+  font-weight: 600;
+}

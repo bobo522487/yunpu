@@ -100,6 +100,51 @@
         </view>
       </view>
 
+      <!-- 待我审批提醒横幅（ADR-0136 Phase 2） -->
+      <view
+        wx:if="{{canApprove && pendingApprovalCount > 0}}"
+        class="approval-banner card"
+        bindtap="onGoToApprovals"
+      >
+        <view class="approval-banner-left">
+          <view class="approval-badge">{{pendingApprovalCount}}</view>
+          <view class="approval-banner-text">
+            <text class="approval-banner-title">有 {{pendingApprovalCount}} 条亲友入谱申请待您审批</text>
+            <text class="approval-banner-sub">可在直系近亲范围内核对并完成绑定</text>
+          </view>
+        </view>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--primary)" />
+      </view>
+
+      <!-- 我这一支未认领近亲快捷邀请清单（ADR-0136 Phase 2） -->
+      <block wx:if="{{canInvite && unboundRelatives.length > 0}}">
+        <view class="section-header">
+          <view class="section-title-row">
+            <yp-icon name="user-plus" size="15" unit="px" color="var(--primary)" />
+            <text class="section-title">我这一支未认领</text>
+          </view>
+        </view>
+        <view class="relative-list card">
+          <view
+            wx:for="{{unboundRelatives}}"
+            wx:key="personId"
+            class="relative-row"
+          >
+            <view class="relative-info">
+              <text class="relative-name">{{item.displayName}}</text>
+              <text class="relative-tag">{{item.relationLabel}}</text>
+            </view>
+            <view
+              class="relative-invite-btn"
+              data-name="{{item.displayName}}"
+              bindtap="onInviteRelative"
+            >
+              <text>邀请认领</text>
+            </view>
+          </view>
+        </view>
+      </block>
+
       <!-- 家族谱系列表 -->
       <view class="section-header">
         <view class="section-title-row"><yp-icon name="git-branch" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族谱系</text></view>

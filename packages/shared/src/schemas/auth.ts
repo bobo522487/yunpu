@@ -394,3 +394,11 @@ export const TransferOwnerSchema = z.object({
   newOwnerUserId: z.uuid(),
 });
 export type TransferOwnerInput = z.infer<typeof TransferOwnerSchema>;
+
+
+export const DelegatedApproveJoinRequestSchema = z.object({
+  personId: z.string().uuid(),
+});
+export type DelegatedApproveJoinRequestInput = z.infer<
+  typeof DelegatedApproveJoinRequestSchema
+>;

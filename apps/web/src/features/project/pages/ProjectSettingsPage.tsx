@@ -462,14 +462,12 @@ const ProjectSettingsPage: React.FC = () => {
                     <option value="invite_only">
                       允许已绑定族人邀请亲友（统一由管理员审批）
                     </option>
+                    <option value="delegated_approval">
+                      允许已绑定族人邀请并开放直系委托审批（仅限配偶/父母/兄妹/直系后代）
+                    </option>
                     <option value="disabled">
                       禁止普通成员邀请（仅家族所有者可发邀请，立即拦截已有成员链接）
                     </option>
-                    {values.memberInvitePolicy === 'delegated_approval' && (
-                      <option value="delegated_approval">
-                        允许邀请并开放直系委托审批（即将上线）
-                      </option>
-                    )}
                   </select>
                   <p className="text-xs text-muted-foreground">
                     开启后，已完成本人绑定的族人可在小程序转发受限邀请卡；受邀人仍须经手机号自助认证或管理员人工审核后方可入族。

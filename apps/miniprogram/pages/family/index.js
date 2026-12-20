@@ -41,6 +41,10 @@ Page({
     myRoleLabel: "查看者",
     isOwner: false,
     canInvite: false,
+    canApprove: false,
+    pendingApprovalCount: 0,
+    unboundRelatives: [],
+    inviteTargetName: "",
     inviteSheetVisible: false,
 
     lineages: [],
@@ -120,11 +124,13 @@ Page({
   async loadFamilyOverview(projectId) {
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const [dirResult, bindingResult, booksResult] = await Promise.allSettled([
-        authedGet(`/api/v1/projects/${projectId}/lineages`),
-        authedGet(`/api/v1/projects/${projectId}/person-binding`),
-        authedGet(`/api/v1/projects/${projectId}/books`),
-      ]);
+      const [dirResult, bindingResult, booksResult, delegatedResult] =
+        await Promise.allSettled([
+          authedGet(`/api/v1/projects/${projectId}/lineages`),
+          authedGet(`/api/v1/projects/${projectId}/person-binding`),
+          authedGet(`/api/v1/projects/${projectId}/books`),
+          authedGet(`/api/v1/projects/${projectId}/delegated-approvals`),
+        ]);
       if (dirResult.status === "rejected") {
         throw dirResult.reason;
       }
@@ -152,6 +158,20 @@ Page({
         (bindingPayload && bindingPayload.boundPerson) || null;
       const books =
         (booksPayload && (booksPayload.items || booksPayload.books)) || [];
+      /** @type {any} */
+      const delegatedPayload =
+        delegatedResult.status === "fulfilled" ? delegatedResult.value : null;
+      const canApprove = Boolean(delegatedPayload && delegatedPayload.canApprove);
+      const pendingApprovalCount = Array.isArray(
+        delegatedPayload && delegatedPayload.pendingRequests,
+      )
+        ? delegatedPayload.pendingRequests.length
+        : 0;
+      const unboundRelatives = Array.isArray(
+        delegatedPayload && delegatedPayload.unboundRelatives,
+      )
+        ? delegatedPayload.unboundRelatives.slice(0, 5)
+        : [];
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
       if (!rawLineages.some((l) => l.id === activeLineageId)) {
@@ -179,6 +199,9 @@ Page({
         activeLineageId,
         boundPerson,
         canInvite: canMemberInvite(this.data.activeProject, boundPerson),
+        canApprove,
+        pendingApprovalCount,
+        unboundRelatives,
         bookCount: Array.isArray(books) ? books.length : 0,
         loading: false,
       });
@@ -210,6 +233,10 @@ Page({
       myRoleLabel: formatRoleLabel(project.myRole),
       isOwner: project.myRole === "owner",
       canInvite: canMemberInvite(project, project.myBoundPerson),
+      canApprove: false,
+      pendingApprovalCount: 0,
+      unboundRelatives: [],
+      inviteTargetName: "",
       inviteSheetVisible: false,
       lineages: [],
       activeLineageId: "",
@@ -247,7 +274,24 @@ Page({
   onOpenInviteSheet() {
     const project = this.data.activeProject;
     if (!project || !project.id || !this.data.canInvite) return;
-    this.setData({ inviteSheetVisible: true });
+    this.setData({ inviteTargetName: "", inviteSheetVisible: true });
+  },
+
+  onInviteRelative(e) {
+    const project = this.data.activeProject;
+    if (!project || !project.id || !this.data.canInvite) return;
+    const targetName =
+      (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.name) ||
+      "";
+    this.setData({ inviteTargetName: targetName, inviteSheetVisible: true });
+  },
+
+  onGoToApprovals() {
+    const project = this.data.activeProject;
+    if (!project || !project.id) return;
+    wx.navigateTo({
+      url: `/pages/invite/approvals?projectId=${encodeURIComponent(project.id)}`,
+    });
   },
 
   onCloseInviteSheet() {
@@ -267,7 +311,7 @@ Page({
       this.setData({ inviteSheetVisible: false });
       const inviterName = (this.data.boundPerson && this.data.boundPerson.displayName) || "";
       return {
-        title: buildInviteShareTitle(name, inviterName),
+        title: buildInviteShareTitle(name, inviterName, this.data.inviteTargetName || ""),
         path: this._inviteSharePath,
       };
     }

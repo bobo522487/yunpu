@@ -13,7 +13,10 @@ import type {
 } from '../types';
 import { appendHtmlDocumentPages } from './bookCompilerHelpers';
 import { normalizeBookArticleHtml } from './bookTypesettingEngine';
-import { iterCatalogLeaves } from './bookCatalog';
+import {
+  resolveActiveBook,
+  resolveDefaultBookName,
+} from './bookResolution';
 import { buildFrontMatterPages } from './bookFrontMatter';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { appendLineagePages } from './bookLineagePages';
@@ -48,10 +51,7 @@ export interface SliceBookFallbackMeta {
 export function buildSyntheticDefaultBook(
   meta: SliceBookFallbackMeta,
 ): BookRecord {
-  const familyName = meta.familyName?.trim() || '家族';
-  const bookName = familyName.endsWith('谱')
-    ? familyName
-    : `${familyName}族谱`;
+  const bookName = resolveDefaultBookName(meta.familyName);
   const hallName = meta.hallName?.trim() || '';
   const now = new Date().toISOString();
   return {
@@ -70,26 +70,6 @@ export function buildSyntheticDefaultBook(
   };
 }
 
-function bookContainsLineageChart(book: BookRecord, chartId: string): boolean {
-  let found = false;
-  iterCatalogLeaves(book.sections, (leaf) => {
-    if (leaf.nodeType === 'lineage' && leaf.chartId === chartId) {
-      found = true;
-    }
-  });
-  return found;
-}
-
-function bookContainsArticleId(book: BookRecord, articleId: string): boolean {
-  let found = false;
-  iterCatalogLeaves(book.sections, (leaf) => {
-    if (leaf.nodeType === 'article' && leaf.sourceArticleId === articleId) {
-      found = true;
-    }
-  });
-  return found;
-}
-
 /**
  * 共享四级谱书/版式解析器（ADR-0135）：
  * 1. 引用该谱文/谱系的谱书（若多本则优先 selectedBookId）；
@@ -105,36 +85,10 @@ export function resolveActiveBookForSlice(params: {
   fallback: SliceBookFallbackMeta;
 }): BookRecord {
   const { books, articleId, chartId, selectedBookId, fallback } = params;
-  if (!books || books.length === 0) {
-    return buildSyntheticDefaultBook(fallback);
-  }
-
-  if (articleId) {
-    const referencing = books.filter((b) => bookContainsArticleId(b, articleId));
-    if (referencing.length > 0) {
-      const preferred = selectedBookId
-        ? referencing.find((b) => b.id === selectedBookId)
-        : undefined;
-      return preferred ?? referencing[0];
-    }
-  }
-
-  if (chartId) {
-    const referencing = books.filter((b) => bookContainsLineageChart(b, chartId));
-    if (referencing.length > 0) {
-      const preferred = selectedBookId
-        ? referencing.find((b) => b.id === selectedBookId)
-        : undefined;
-      return preferred ?? referencing[0];
-    }
-  }
-
-  if (selectedBookId) {
-    const selected = books.find((b) => b.id === selectedBookId);
-    if (selected) return selected;
-  }
-
-  return books[0];
+  return (
+    resolveActiveBook({ books, articleId, chartId, selectedBookId }) ??
+    buildSyntheticDefaultBook(fallback)
+  );
 }
 
 function sanitizePdfFilename(raw: string): string {

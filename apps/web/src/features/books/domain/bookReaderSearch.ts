@@ -1,5 +1,10 @@
-import { BINDING_LABELS, LINEAGE_STYLE_LABELS } from '../bookFormat';
-import type { BookLayoutConfig, BookPaperSize, CompiledPage } from '../types';
+import {
+  BINDING_LABELS,
+  LINEAGE_STYLE_LABELS,
+  PAPER_SIZE_SHORT_LABELS,
+} from '../bookFormat';
+import type { BookLayoutConfig, CompiledPage } from '../types';
+import { resolvePaperDimensionsMm } from './bookTypesettingSpec';
 
 export interface ReaderSearchHit {
   pageIndex: number;
@@ -20,23 +25,9 @@ export interface BookLayoutSpecSummary {
   paperLabel: string;
 }
 
-const PAPER_DIMENSIONS_CM: Record<BookPaperSize, string> = {
-  thread_185x290: '18.5×29',
-  d16_210x285: '21×28.5',
-  k16_185x260: '18.5×26',
-};
-
-const PAPER_DIMENSIONS_MM: Record<BookPaperSize, string> = {
-  thread_185x290: '185 × 290 mm',
-  d16_210x285: '210 × 285 mm',
-  k16_185x260: '185 × 260 mm',
-};
-
-const PAPER_NAME_LABELS: Record<BookPaperSize, string> = {
-  thread_185x290: '标准线装',
-  d16_210x285: '大度16开',
-  k16_185x260: '正度16开',
-};
+function formatMmToCm(mm: number): string {
+  return String(Number((mm / 10).toFixed(1)));
+}
 
 const GEN_NUM_LABELS: Record<number, string> = {
   3: '三世',
@@ -67,9 +58,10 @@ export function formatBookLayoutSpecSummary(
   const genLabel = GEN_NUM_LABELS[genCount] ?? `${genCount}世`;
   const styleLabel = `${stylePrefix} ${genLabel}`;
 
-  const dimensionsCm = PAPER_DIMENSIONS_CM[layout.paperSize] ?? '21×28.5';
-  const dimensionsMm = PAPER_DIMENSIONS_MM[layout.paperSize] ?? '210 × 285 mm';
-  const paperLabel = PAPER_NAME_LABELS[layout.paperSize] ?? layout.paperSize;
+  const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+  const dimensionsCm = `${formatMmToCm(paperMm.widthMm)}×${formatMmToCm(paperMm.heightMm)}`;
+  const dimensionsMm = `${paperMm.widthMm} × ${paperMm.heightMm} mm`;
+  const paperLabel = PAPER_SIZE_SHORT_LABELS[layout.paperSize] ?? layout.paperSize;
   const compactSummary = `${bindingLabel} ${styleLabel}   ${dimensionsMm}`;
 
   return {

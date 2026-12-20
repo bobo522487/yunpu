@@ -397,6 +397,7 @@
     detail-photos="{{detailPhotos}}"
     has-detail-photos="{{hasDetailPhotos}}"
     my-role="{{myRole}}"
+    can-invite="{{myRole === 'owner' || (activeProject.memberInvitePolicy !== 'disabled' && !!(boundPerson && boundPerson.personId))}}"
     bind:action="onSheetAction"
   />
 

@@ -6,7 +6,7 @@ import {
   withTenantTransaction,
 } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
-import { notFound, versionConflict } from "../../lib/errors";
+import { forbidden, notFound, versionConflict } from "../../lib/errors";
 import { getMyPersonBindingMapForProjects } from "../person-binding/service";
 import {
   type CreateProjectValues,
@@ -82,6 +82,9 @@ export async function updateProject(
   values: UpdateProjectValues,
 ): Promise<ProjectRecord> {
   return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
+    if (values.memberInvitePolicy !== undefined && role !== "owner") {
+      throw forbidden("仅家族所有者可修改成员邀请策略");
+    }
     const updated = await casUpdateProject(
       db,
       projectId,

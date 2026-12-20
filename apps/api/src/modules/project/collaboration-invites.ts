@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { invite, project } from "@yunpu/db";
+import { invite, project, projectPersonBinding } from "@yunpu/db";
 import type {
   AcceptInvitePayload,
   CreateInviteResult,
@@ -14,7 +14,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { withTenantTransaction } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
-import { conflict, notFound } from "../../lib/errors";
+import { AppError, conflict, forbidden, notFound } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import { sliceCursorPage } from "../../lib/pagination";
 import { isoTimestamp as timestamp } from "../../lib/sql";
@@ -80,6 +80,9 @@ async function dispatchInviteNotification(params: {
   return { channel: "link", sent: false };
 }
 
+const MEMBER_INVITE_MAX_PER_24H = 10;
+const MEMBER_INVITE_MAX_ACTIVE = 20;
+
 export async function createProjectInvite(
   userId: string,
   projectId: string,
@@ -89,17 +92,68 @@ export async function createProjectInvite(
   return withProjectAction(
     userId,
     projectId,
-    "manage_members",
-    async ({ db }) => {
+    "read",
+    async ({ db, role: actorRole }) => {
       const [projRow] = await db
-        .select({ name: project.name })
+        .select({
+          name: project.name,
+          memberInvitePolicy: project.memberInvitePolicy,
+        })
         .from(project)
         .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
         .limit(1);
       if (!projRow) throw notFound();
 
-      const kind = input.kind ?? "targeted";
-      const role: MemberRole = input.role;
+      const isOwner = actorRole === "owner";
+
+      if (!isOwner) {
+        if (projRow.memberInvitePolicy === "disabled") {
+          throw forbidden("当前家族已关闭普通成员邀请");
+        }
+        const [bindingRow] = await db
+          .select({ personId: projectPersonBinding.personId })
+          .from(projectPersonBinding)
+          .where(
+            and(
+              eq(projectPersonBinding.projectId, projectId),
+              eq(projectPersonBinding.userId, userId),
+            ),
+          )
+          .limit(1);
+        if (!bindingRow) {
+          throw forbidden("请先完成本人身份绑定后再邀请亲友");
+        }
+
+        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const nowDate = new Date();
+        const [rateRow] = await db
+          .select({
+            recentCount: sql<number>`count(*) FILTER (WHERE ${invite.createdAt} >= ${since24h})::int`,
+            activeCount: sql<number>`count(*) FILTER (WHERE ${invite.status} = 'pending' AND ${invite.expiresAt} > ${nowDate})::int`,
+          })
+          .from(invite)
+          .where(
+            and(
+              eq(invite.projectId, projectId),
+              eq(invite.invitedBy, userId),
+            ),
+          );
+
+        if ((rateRow?.recentCount ?? 0) >= MEMBER_INVITE_MAX_PER_24H) {
+          throw new AppError(
+            "RATE_LIMITED",
+            `24 小时内最多创建 ${MEMBER_INVITE_MAX_PER_24H} 条邀请链接，请稍后再试`,
+          );
+        }
+        if ((rateRow?.activeCount ?? 0) >= MEMBER_INVITE_MAX_ACTIVE) {
+          throw conflict(
+            `当前有效邀请链接已达上限（${MEMBER_INVITE_MAX_ACTIVE} 条），请等待旧链接过期后再试`,
+          );
+        }
+      }
+
+      const kind = isOwner ? (input.kind ?? "targeted") : "link";
+      const role: MemberRole = isOwner ? input.role : "viewer";
 
       if (kind === "targeted") {
         const { email, phone } = parseInviteTarget(input);
@@ -183,10 +237,10 @@ export async function createProjectInvite(
         };
       }
 
-      // 链接邀请（微信群 / 二维码）
+      // 链接邀请（微信群 / 二维码；非 owner 强制锁定 viewer + 需审批 + 7 天有效）
       const token = generateInviteToken();
       const tokenHash = hashInviteToken(token);
-      const ttlHours = input.expiresInHours ?? 168;
+      const ttlHours = isOwner ? (input.expiresInHours ?? 168) : 168;
       const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
 
       const inserted = await db
@@ -199,9 +253,9 @@ export async function createProjectInvite(
           role,
           tokenHash,
           status: "pending",
-          maxUses: input.maxUses ?? null,
+          maxUses: isOwner ? (input.maxUses ?? null) : null,
           usedCount: 0,
-          requireApproval: input.requireApproval ?? false,
+          requireApproval: isOwner ? (input.requireApproval ?? false) : true,
           lastSentAt: new Date(),
           expiresAt,
           invitedBy: userId,

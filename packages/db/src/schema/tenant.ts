@@ -2,6 +2,7 @@ import {
   INVITE_KINDS,
   INVITE_STATUSES,
   JOIN_REQUEST_STATUSES,
+  MEMBER_INVITE_POLICIES,
   MEMBER_ROLES,
   PROJECT_STATUSES,
 } from "@yunpu/shared";
@@ -57,6 +58,11 @@ export const project = pgTable(
     description: text("description"),
     projectLevel: smallint("project_level").notNull().default(1),
     iconKey: text("icon_key"),
+    memberInvitePolicy: text("member_invite_policy", {
+      enum: MEMBER_INVITE_POLICIES,
+    })
+      .notNull()
+      .default("invite_only"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     version: integer("version").notNull().default(1),
     createdAt,

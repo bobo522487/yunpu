@@ -366,16 +366,16 @@
           <view wx:else class="detail-card-empty">暂无照片</view>
         </view>
 
-        <!-- ⑦ 底部「邀请」（仅家族所有者查看在世人物时展示，ADR-0104 统一邀请加入） -->
+        <!-- ⑦ 底部「邀请」（所有者或已绑定族人查看其他在世族人时展示，ADR-0136） -->
         <view
-          wx:if="{{myRole === 'owner' && detailVitals.isLiving}}"
+          wx:if="{{canInvite && detailVitals.isLiving && !detailIsSelf}}"
           class="detail-invite-footer"
         >
           <button
             class="btn-primary detail-invite-btn"
             bindtap="onOpenPersonInviteSheet"
           >
-            邀请
+            {{myRole === 'owner' ? '邀请' : '邀请 Ta 认领'}}
           </button>
         </view>
       </scroll-view>

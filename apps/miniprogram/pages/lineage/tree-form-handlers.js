@@ -1,3 +1,5 @@
+const { canMemberInvite, buildInviteShareTitle } = require("../../lib/invite-helper");
+
 /**
  * 谱系树页人物详情 / 内联编辑 / 新增亲属 / 编辑人物 / 邀请弹窗事件处理集合。
  * 通过对象展开混入 `Page({...})`，方法内 `this` 指向 Page 实例。
@@ -179,7 +181,7 @@ const treeFormHandlers = {
 
   onOpenPersonInviteSheet() {
     const project = this.data.activeProject;
-    if (!project || !project.id || this.data.myRole !== "owner") return;
+    if (!canMemberInvite(project, this.data.boundPerson)) return;
     this.setData({ inviteSheetVisible: true });
   },
 
@@ -198,8 +200,10 @@ const treeFormHandlers = {
     const name = (project && project.name) || "我的家族";
     if (this._inviteSharePath) {
       this.setData({ inviteSheetVisible: false });
+      const inviterName = (this.data.boundPerson && this.data.boundPerson.displayName) || "";
+      const targetName = this.data.detailDisplayName || "";
       return {
-        title: `邀请您加入「${name}」`,
+        title: buildInviteShareTitle(name, inviterName, targetName),
         path: this._inviteSharePath,
       };
     }

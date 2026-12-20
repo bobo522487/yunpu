@@ -79,6 +79,14 @@ export const PROJECT_STATUSES = [
 ] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
+/** 家族成员邀请下放策略（ADR-0136）。 */
+export const MEMBER_INVITE_POLICIES = [
+  "disabled",
+  "invite_only",
+  "delegated_approval",
+] as const;
+export type MemberInvitePolicy = (typeof MEMBER_INVITE_POLICIES)[number];
+
 export const PERSON_SEXES = ["male", "female", "unknown", "other"] as const;
 export type PersonSex = (typeof PERSON_SEXES)[number];
 

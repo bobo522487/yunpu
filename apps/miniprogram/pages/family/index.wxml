@@ -87,14 +87,14 @@
           </view>
         </view>
 
-        <!-- 家族群发邀请入口（仅家族所有者可见，ADR-0104 统一邀请加入） -->
-        <view wx:if="{{isOwner}}" class="hero-invite-bar" bindtap="onOpenInviteSheet">
+        <!-- 家族邀请入口（所有者或已绑定族人可见，ADR-0136） -->
+        <view wx:if="{{canInvite}}" class="hero-invite-bar" bindtap="onOpenInviteSheet">
           <view class="hero-invite-left">
             <yp-icon name="user-plus" size="15" unit="px" color="var(--primary)" />
-            <text class="hero-invite-title">邀请族人</text>
+            <text class="hero-invite-title">{{isOwner ? '邀请族人' : '邀请亲友'}}</text>
           </view>
           <view class="hero-invite-right">
-            <text class="hero-invite-action">群发邀请</text>
+            <text class="hero-invite-action">{{isOwner ? '群发邀请' : '分享邀请卡'}}</text>
             <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
           </view>
         </view>

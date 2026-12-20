@@ -975,6 +975,7 @@ export interface OpenApiComponents {
     joinRequestId: OpenApiComponents["Uuid"] | null;
     joinRequestStatus: "pending" | "approved" | "rejected" | null;
     applicantProfile: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
+    inviterDisplayName?: string | null;
   };
   InvitePreviewQuerySchema: {
     token: string;
@@ -1054,6 +1055,15 @@ export interface OpenApiComponents {
     status: "pending" | "approved" | "rejected";
     note: string | null;
     applicantProfile?: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
+    inviter?: {
+      userId: string;
+      userName: string;
+      role: "owner" | "editor" | "viewer" | null;
+      personId: string | null;
+      personName: string | null;
+      generation: number | null;
+      lineageName: string | null;
+    } | null;
     reviewedAt: OpenApiComponents["IsoDateTime"] | null;
     createdAt: OpenApiComponents["IsoDateTime"];
   };
@@ -1526,6 +1536,7 @@ export interface OpenApiComponents {
     description: string | null;
     projectLevel: number;
     iconKey: string | null;
+    memberInvitePolicy?: "disabled" | "invite_only" | "delegated_approval";
     version: number;
     myRole: "owner" | "editor" | "viewer";
     myBoundPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
@@ -1809,6 +1820,7 @@ export interface OpenApiComponents {
     description?: string | null;
     projectLevel?: number;
     iconKey?: string | null;
+    memberInvitePolicy?: "disabled" | "invite_only" | "delegated_approval";
     version: number;
   };
   UpdateRelationSchema: {

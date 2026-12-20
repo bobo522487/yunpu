@@ -11,6 +11,10 @@ const {
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 const { reportAppError } = require("../../lib/diagnostics");
+const {
+  canMemberInvite,
+  buildInviteShareTitle,
+} = require("../../lib/invite-helper");
 
 function getFamilySealChar(project) {
   if (!project) return "族";
@@ -36,6 +40,7 @@ Page({
     familySealChar: "族",
     myRoleLabel: "查看者",
     isOwner: false,
+    canInvite: false,
     inviteSheetVisible: false,
 
     lineages: [],
@@ -95,6 +100,7 @@ Page({
         familySealChar: getFamilySealChar(ctx.activeProject),
         myRoleLabel: formatRoleLabel(ctx.activeProject.myRole),
         isOwner: ctx.activeProject.myRole === "owner",
+        canInvite: canMemberInvite(ctx.activeProject, ctx.activeProject.myBoundPerson),
       });
 
       await this.loadFamilyOverview(ctx.activeProject.id);
@@ -172,6 +178,7 @@ Page({
         lineages,
         activeLineageId,
         boundPerson,
+        canInvite: canMemberInvite(this.data.activeProject, boundPerson),
         bookCount: Array.isArray(books) ? books.length : 0,
         loading: false,
       });
@@ -202,6 +209,7 @@ Page({
       familySealChar: getFamilySealChar(project),
       myRoleLabel: formatRoleLabel(project.myRole),
       isOwner: project.myRole === "owner",
+      canInvite: canMemberInvite(project, project.myBoundPerson),
       inviteSheetVisible: false,
       lineages: [],
       activeLineageId: "",
@@ -238,7 +246,7 @@ Page({
 
   onOpenInviteSheet() {
     const project = this.data.activeProject;
-    if (!project || !project.id || !this.data.isOwner) return;
+    if (!project || !project.id || !this.data.canInvite) return;
     this.setData({ inviteSheetVisible: true });
   },
 
@@ -257,8 +265,9 @@ Page({
     const name = (project && project.name) || "我的家族";
     if (this._inviteSharePath) {
       this.setData({ inviteSheetVisible: false });
+      const inviterName = (this.data.boundPerson && this.data.boundPerson.displayName) || "";
       return {
-        title: `邀请您加入「${name}」`,
+        title: buildInviteShareTitle(name, inviterName),
         path: this._inviteSharePath,
       };
     }

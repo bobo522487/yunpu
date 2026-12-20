@@ -66,41 +66,39 @@ const FIT_MODE_OPTIONS: ReadonlyArray<{
 
 const FitPageWidthIcon: React.FC = () => (
   <svg
-    width="13"
-    height="13"
-    viewBox="0 0 16 16"
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.4"
+    strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path d="M2 3v10" />
-    <path d="M14 3v10" />
-    <path d="M4.5 8h7" />
-    <path d="M6.5 6L4.5 8l2 2" />
-    <path d="M9.5 6l2 2-2 2" />
+    <rect x="3" y="5" width="18" height="14" rx="1.5" />
+    <path d="M8 12h8" />
+    <path d="M10 9.5L7.5 12 10 14.5" />
+    <path d="M14 9.5l2.5 2.5-2.5 2.5" />
   </svg>
 );
 
 const FitWholePageIcon: React.FC = () => (
   <svg
-    width="13"
-    height="13"
-    viewBox="0 0 16 16"
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.4"
+    strokeWidth="1.8"
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
   >
-    <path d="M2.5 5.5V3.5a1 1 0 0 1 1-1h2" />
-    <path d="M10.5 2.5h2a1 1 0 0 1 1 1v2" />
-    <path d="M13.5 10.5v2a1 1 0 0 1-1 1h-2" />
-    <path d="M5.5 13.5h-2a1 1 0 0 1-1-1v-2" />
-    <rect x="5.5" y="5.5" width="5" height="5" rx="0.6" />
+    <rect x="5" y="3" width="14" height="18" rx="1.5" />
+    <path d="M12 8v8" />
+    <path d="M9.5 10L12 7.5 14.5 10" />
+    <path d="M9.5 14L12 16.5 14.5 14" />
   </svg>
 );
 
@@ -280,45 +278,29 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
 
       {/* Right: Best Fit | Zoom Popover | Zoom Slider | Fullscreen */}
       <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-        {/* 1. Fit Mode Segmented Control: 适合页宽 / 适合整页 */}
-        <div
-          role="group"
-          aria-label="页面适配模式"
-          className="inline-flex items-center rounded-md border border-border/70 bg-[var(--surface-subtle)] p-0.5 gap-0.5"
+        {/* 1. Fit to page / Fit to width toggle (same pattern as BookUnifiedReaderTopBar) */}
+        <button
+          type="button"
+          onClick={() =>
+            onSelectFitMode(
+              fitMode === 'whole-page' ? 'page-width' : 'whole-page',
+            )
+          }
+          title={fitMode === 'whole-page' ? '适合页宽' : '适合整页'}
+          aria-label={fitMode === 'whole-page' ? '适合页宽' : '适合整页'}
+          data-testid="article-fit-mode-toggle"
+          className={`w-7 h-6 rounded flex items-center justify-center transition-colors cursor-pointer ${
+            fitMode === 'page-width' || fitMode === 'whole-page'
+              ? 'bg-primary/10 text-primary'
+              : 'text-foreground/80 hover:bg-muted hover:text-foreground'
+          }`}
         >
-          <button
-            type="button"
-            onClick={() => onSelectFitMode('page-width')}
-            title="适合页宽"
-            aria-label="适合页宽"
-            aria-pressed={fitMode === 'page-width'}
-            data-testid="article-fit-page-width"
-            className={`h-5 px-1.5 rounded-[4px] inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              fitMode === 'page-width'
-                ? 'bg-card text-primary shadow-2xs ring-1 ring-primary/20'
-                : 'text-muted-foreground hover:text-foreground hover:bg-card/60'
-            }`}
-          >
+          {fitMode === 'whole-page' ? (
             <FitPageWidthIcon />
-            <span className="hidden md:inline">适合页宽</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectFitMode('whole-page')}
-            title="适合整页"
-            aria-label="适合整页"
-            aria-pressed={fitMode === 'whole-page'}
-            data-testid="article-fit-whole-page"
-            className={`h-5 px-1.5 rounded-[4px] inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              fitMode === 'whole-page'
-                ? 'bg-card text-primary shadow-2xs ring-1 ring-primary/20'
-                : 'text-muted-foreground hover:text-foreground hover:bg-card/60'
-            }`}
-          >
+          ) : (
             <FitWholePageIcon />
-            <span className="hidden md:inline">适合整页</span>
-          </button>
-        </div>
+          )}
+        </button>
 
         {/* 2. Zoom Percentage Popover Trigger + Upward Menu */}
         <div ref={popoverWrapperRef} className="relative">

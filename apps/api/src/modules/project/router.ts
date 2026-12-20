@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { dispatchDailyCalendarReminders, getReminderSubscriptionStatus, recordReminderSubscriptionGrants } from "./reminder-dispatch";
 import { getFamilyRemindersOverview } from "./family-reminders";
 import {
   approveDelegatedJoinRequest,
@@ -286,6 +288,47 @@ route(
     return c.json({ ok: true, data });
   },
 );
+
+route(
+  "get",
+  "/projects/:projectId/reminder-subscriptions",
+  async (c, { user, params }) => {
+    const data = await getReminderSubscriptionStatus(user.id, params.projectId);
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/reminder-subscriptions",
+  async (c, { user, params, body }) => {
+    const data = await recordReminderSubscriptionGrants(
+      user.id,
+      params.projectId,
+      body,
+    );
+    return c.json({ ok: true, data });
+  },
+);
+
+route.public("post", "/internal/reminders/dispatch", async (c) => {
+  const expectedSecret = config().INTERNAL_CRON_SECRET?.trim();
+  const provided = c.req.header("x-cron-secret")?.trim() ?? "";
+  if (
+    !expectedSecret ||
+    !provided ||
+    expectedSecret.length !== provided.length ||
+    !timingSafeEqual(Buffer.from(expectedSecret), Buffer.from(provided))
+  ) {
+    return c.json(
+      { ok: false, error: { code: "UNAUTHORIZED", message: "未授权的调度请求" } },
+      401,
+    );
+  }
+  const referenceDate = c.req.query("referenceDate") || undefined;
+  const summary = await dispatchDailyCalendarReminders({ referenceDate });
+  return c.json({ ok: true, data: summary });
+});
 
 // ---- 直系委托审批与近亲未认领清单（ADR-0136 Phase 2） ----
 

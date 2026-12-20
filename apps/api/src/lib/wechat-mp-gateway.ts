@@ -94,6 +94,22 @@ export interface MiniProgramCode2SessionResult {
   unionid?: string;
 }
 
+export interface SendSubscribeMessageInput {
+  touser: string;
+  templateId: string;
+  page?: string;
+  data: Record<string, { value: string }>;
+  requestId?: string;
+}
+
+export interface SendSubscribeMessageResult {
+  ok: boolean;
+  errcode: number;
+  errmsg: string;
+  /** 43101 表示用户拒绝接收或一次性订阅配额已耗尽 */
+  quotaExhausted?: boolean;
+}
+
 export interface WechatMpGateway {
   getMode(): WechatQrMode;
   fetchUnlimitedQr(input: FetchUnlimitedQrInput): Promise<string>;
@@ -107,6 +123,9 @@ export interface WechatMpGateway {
     jsCode: string,
     options?: ExchangeCode2SessionOptions,
   ): Promise<MiniProgramCode2SessionResult>;
+  sendSubscribeMessage(
+    input: SendSubscribeMessageInput,
+  ): Promise<SendSubscribeMessageResult>;
   clearTokenCache(): void;
 }
 
@@ -528,6 +547,71 @@ export function createWechatMpGateway(
     };
   }
 
+
+  async function sendSubscribeMessage(
+    input: SendSubscribeMessageInput,
+  ): Promise<SendSubscribeMessageResult> {
+    const env = deps.getConfig();
+    if (resolveWechatMode(env) !== "miniprogram") {
+      deps.logEvent({
+        event: "wechat.subscribe_message.dev_skip",
+        request_id: input.requestId,
+        template_id: input.templateId,
+      });
+      return { ok: true, errcode: 0, errmsg: "dev-simulated" };
+    }
+    const accessToken = await getAccessToken(input.requestId);
+    const miniprogramState =
+      env.WECHAT_MP_ENV_VERSION === "develop"
+        ? "developer"
+        : env.WECHAT_MP_ENV_VERSION === "trial"
+          ? "trial"
+          : "formal";
+
+    const res = await deps.fetchImpl(
+      `https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(accessToken)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          touser: input.touser,
+          template_id: input.templateId,
+          page: input.page ?? "pages/family/index",
+          miniprogram_state: miniprogramState,
+          lang: "zh_CN",
+          data: input.data,
+        }),
+        signal: AbortSignal.timeout(WECHAT_HTTP_TIMEOUT_MS),
+      },
+    );
+    const body = (await res.json().catch(() => null)) as {
+      errcode?: number;
+      errmsg?: string;
+    } | null;
+    const errcode = body?.errcode ?? (res.ok ? 0 : res.status);
+    const errmsg = body?.errmsg ?? (res.ok ? "ok" : `http_${res.status}`);
+
+    if (errcode === 40001 || errcode === 42001) {
+      accessTokenCache = null;
+    }
+    if (errcode !== 0) {
+      deps.logEvent({
+        level: "warn",
+        event: "wechat.subscribe_message.failed",
+        request_id: input.requestId,
+        template_id: input.templateId,
+        errcode,
+        errmsg,
+      });
+    }
+    return {
+      ok: errcode === 0,
+      errcode,
+      errmsg,
+      quotaExhausted: errcode === 43101,
+    };
+  }
+
   return {
     getMode() {
       return resolveWechatMode(deps.getConfig());
@@ -536,6 +620,7 @@ export function createWechatMpGateway(
     generateLoginQr,
     generateSceneQr,
     exchangeCode2Session,
+    sendSubscribeMessage,
     clearTokenCache() {
       accessTokenCache = null;
       wxacodeCircuit = null;

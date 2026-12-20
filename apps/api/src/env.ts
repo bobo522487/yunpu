@@ -46,6 +46,9 @@ const envFields = [
   "WECHAT_MP_ENV_VERSION",
   "WECHAT_MP_PAGE",
   "WECHAT_MP_QR_MODE",
+  "WECHAT_SUBSCRIBE_TPL_CALENDAR",
+  "WECHAT_SUBSCRIBE_TPL_ACTIVITY",
+  "INTERNAL_CRON_SECRET",
 ] as const;
 
 function databaseTarget(
@@ -142,6 +145,9 @@ const envSchema = z
       .default("release"),
     WECHAT_MP_PAGE: z.string().trim().min(1).default("pages/auth/confirm"),
     WECHAT_MP_QR_MODE: z.enum(["auto", "wxacode", "fallback"]).default("auto"),
+    WECHAT_SUBSCRIBE_TPL_CALENDAR: z.string().trim().min(1).optional(),
+    WECHAT_SUBSCRIBE_TPL_ACTIVITY: z.string().trim().min(1).optional(),
+    INTERNAL_CRON_SECRET: z.string().trim().min(16).optional(),
   })
   .superRefine((data, ctx) => {
     if (

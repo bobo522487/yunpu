@@ -257,3 +257,71 @@ export const familyActivity = pgTable(
     ),
   ],
 );
+
+export const reminderSubscription = pgTable(
+  "reminder_subscription",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    channel: text("channel", {
+      enum: ["calendar", "activity"] as const,
+    }).notNull(),
+    templateId: text("template_id").notNull(),
+    wechatOpenid: text("wechat_openid").notNull(),
+    remainingQuota: integer("remaining_quota").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_reminder_subscription_project_user_channel").on(
+      table.projectId,
+      table.userId,
+      table.channel,
+    ),
+  ],
+);
+
+export const reminderDispatchLog = pgTable(
+  "reminder_dispatch_log",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    channel: text("channel", {
+      enum: ["calendar", "activity"] as const,
+    }).notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: text("status", {
+      enum: ["pending", "sent", "skipped", "failed"] as const,
+    }).notNull(),
+    wechatErrcode: integer("wechat_errcode"),
+    errorMessage: text("error_message"),
+    payload: jsonb("payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_reminder_dispatch_dedupe").on(
+      table.projectId,
+      table.userId,
+      table.channel,
+      table.dedupeKey,
+    ),
+  ],
+);

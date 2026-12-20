@@ -845,3 +845,37 @@ export const FamilyRemindersOverviewSchema = z.object({
 export type FamilyRemindersOverview = z.infer<
   typeof FamilyRemindersOverviewSchema
 >;
+
+export const REMINDER_SUBSCRIPTION_CHANNELS = ["calendar", "activity"] as const;
+
+export const ReminderSubscriptionStatusSchema = z.object({
+  configured: z.boolean(),
+  templates: z.object({
+    calendar: z.string().nullable(),
+    activity: z.string().nullable(),
+  }),
+  quotas: z.object({
+    calendar: z.number().int().min(0),
+    activity: z.number().int().min(0),
+  }),
+});
+export type ReminderSubscriptionStatus = z.infer<
+  typeof ReminderSubscriptionStatusSchema
+>;
+
+export const GrantReminderSubscriptionSchema = z.object({
+  jsCode: z.string().trim().min(1).max(256).optional(),
+  grants: z
+    .array(
+      z.object({
+        channel: z.enum(REMINDER_SUBSCRIPTION_CHANNELS),
+        templateId: z.string().trim().min(1).max(128),
+        accepted: z.boolean(),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+export type GrantReminderSubscriptionInput = z.infer<
+  typeof GrantReminderSubscriptionSchema
+>;

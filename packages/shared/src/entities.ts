@@ -18,6 +18,7 @@ import {
   MEDIA_LINK_ROLES,
   MEDIA_LINK_TARGET_TYPES,
   MEDIA_NAMESPACES,
+  MEMBER_INVITE_POLICIES,
   MEMBER_ROLES,
   PERSON_ATTRIBUTE_KINDS,
   PERSON_BINDING_VERIFICATION_METHODS,
@@ -181,6 +182,17 @@ export type JoinRequestApplicantProfile = z.infer<
   typeof JoinRequestApplicantProfileSchema
 >;
 
+export const JoinRequestInviterSchema = z.object({
+  userId: id,
+  userName: z.string(),
+  role: z.enum(MEMBER_ROLES).nullable(),
+  personId: id.nullable(),
+  personName: z.string().nullable(),
+  generation: z.number().int().nullable(),
+  lineageName: z.string().nullable(),
+});
+export type JoinRequestInviter = z.infer<typeof JoinRequestInviterSchema>;
+
 export const JoinRequestSchema = z.object({
   id,
   projectId: id,
@@ -194,6 +206,7 @@ export const JoinRequestSchema = z.object({
   status: z.enum(JOIN_REQUEST_STATUSES),
   note: z.string().nullable(),
   applicantProfile: JoinRequestApplicantProfileSchema.nullable().optional(),
+  inviter: JoinRequestInviterSchema.nullable().optional(),
   reviewedAt: timestamp.nullable(),
   createdAt: timestamp,
 });
@@ -222,6 +235,7 @@ export const InvitePreviewPayloadSchema = z.object({
   joinRequestId: id.nullable(),
   joinRequestStatus: z.enum(JOIN_REQUEST_STATUSES).nullable(),
   applicantProfile: JoinRequestApplicantProfileSchema.nullable(),
+  inviterDisplayName: z.string().nullable().optional(),
 });
 export type InvitePreviewPayload = z.infer<typeof InvitePreviewPayloadSchema>;
 
@@ -349,6 +363,7 @@ export const ProjectSchema = z.object({
   description: nullableText,
   projectLevel: z.number().int(),
   iconKey: nullableText,
+  memberInvitePolicy: z.enum(MEMBER_INVITE_POLICIES).optional(),
   version: z.number().int().positive(),
   myRole: z.enum(MEMBER_ROLES),
   myBoundPerson: BoundPersonSummarySchema.nullable().optional(),

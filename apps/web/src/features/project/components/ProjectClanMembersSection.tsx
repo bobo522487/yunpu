@@ -131,6 +131,27 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
                     <span className="text-muted-foreground">
                       申请 {ROLE_LABELS[req.role]}
                     </span>
+                    {req.inviter && (
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">
+                        推荐人：
+                        {req.inviter.personName || req.inviter.userName}
+                        {(req.inviter.generation != null ||
+                          req.inviter.lineageName) && (
+                          <>
+                            （
+                            {[
+                              req.inviter.generation != null
+                                ? `${req.inviter.generation}世`
+                                : null,
+                              req.inviter.lineageName,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                            ）
+                          </>
+                        )}
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
                     {p?.alias && <span>别名：{p.alias}</span>}

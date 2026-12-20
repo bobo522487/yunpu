@@ -2,14 +2,18 @@ import {
   article,
   authUser,
   book,
+  invite,
   lineage,
+  lineageProjection,
   person,
   project,
   projectJoinRequest,
   projectMember,
+  projectPersonBinding,
 } from "@yunpu/db";
 import type {
   ApproveJoinRequestInput,
+  JoinRequestInviter,
   JoinRequestRecord,
   MemberRole,
   ProjectMemberRecord,
@@ -311,6 +315,7 @@ export async function listProjectJoinRequests(
           projectId: projectJoinRequest.projectId,
           projectName: project.name,
           inviteId: projectJoinRequest.inviteId,
+          invitedBy: invite.invitedBy,
           userId: projectJoinRequest.userId,
           userName: authUser.name,
           userEmail: authUser.email,
@@ -325,6 +330,7 @@ export async function listProjectJoinRequests(
         .from(projectJoinRequest)
         .innerJoin(authUser, eq(authUser.id, projectJoinRequest.userId))
         .innerJoin(project, eq(project.id, projectJoinRequest.projectId))
+        .leftJoin(invite, eq(invite.id, projectJoinRequest.inviteId))
         .where(
           and(
             eq(projectJoinRequest.projectId, projectId),
@@ -333,10 +339,83 @@ export async function listProjectJoinRequests(
         )
         .orderBy(desc(projectJoinRequest.createdAt));
 
+      const inviterIds = Array.from(
+        new Set(
+          rows
+            .map((r) => r.invitedBy)
+            .filter((uid): uid is string => typeof uid === "string" && uid.length > 0),
+        ),
+      );
+      const inviterMap = new Map<string, JoinRequestInviter>();
+      if (inviterIds.length > 0) {
+        const [inviterUsers, inviterMembers, inviterBindings] = await Promise.all([
+          db
+            .select({ id: authUser.id, name: authUser.name })
+            .from(authUser)
+            .where(inArray(authUser.id, inviterIds)),
+          db
+            .select({ userId: projectMember.userId, role: projectMember.role })
+            .from(projectMember)
+            .where(
+              and(
+                eq(projectMember.projectId, projectId),
+                inArray(projectMember.userId, inviterIds),
+              ),
+            ),
+          db
+            .select({
+              userId: projectPersonBinding.userId,
+              personId: person.id,
+              personName: person.displayName,
+              generation: lineageProjection.generation,
+              lineageName: lineage.name,
+            })
+            .from(projectPersonBinding)
+            .innerJoin(
+              person,
+              and(
+                eq(person.id, projectPersonBinding.personId),
+                eq(person.projectId, projectPersonBinding.projectId),
+                isNull(person.mergedIntoId),
+              ),
+            )
+            .leftJoin(lineage, eq(lineage.id, person.lineageId))
+            .leftJoin(
+              lineageProjection,
+              and(
+                eq(lineageProjection.personId, person.id),
+                eq(lineageProjection.projectId, person.projectId),
+              ),
+            )
+            .where(
+              and(
+                eq(projectPersonBinding.projectId, projectId),
+                inArray(projectPersonBinding.userId, inviterIds),
+              ),
+            ),
+        ]);
+
+        const roleByUid = new Map(inviterMembers.map((m) => [m.userId, m.role]));
+        const bindingByUid = new Map(inviterBindings.map((b) => [b.userId, b]));
+        for (const u of inviterUsers) {
+          const b = bindingByUid.get(u.id);
+          inviterMap.set(u.id, {
+            userId: u.id,
+            userName: u.name,
+            role: roleByUid.get(u.id) ?? null,
+            personId: b?.personId ?? null,
+            personName: b?.personName ?? null,
+            generation: b?.generation ?? null,
+            lineageName: b?.lineageName ?? null,
+          });
+        }
+      }
+
       return {
-        items: rows.map((row) => ({
+        items: rows.map(({ invitedBy, ...row }) => ({
           ...row,
           applicantProfile: parseApplicantProfile(row.applicantProfile),
+          inviter: invitedBy ? (inviterMap.get(invitedBy) ?? null) : null,
         })),
       };
     },

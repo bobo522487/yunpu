@@ -22,7 +22,7 @@ import {
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
 import { ApiError, errorMessage } from '../../../lib/api';
-import { resolveProjectCapabilities } from '@yunpu/shared';
+import { resolveProjectCapabilities, type MemberInvitePolicy } from '@yunpu/shared';
 import {
   FamilyProfileFields,
   validateFamilyProfile,
@@ -58,6 +58,7 @@ const SECTION_TITLES: Record<FamilyManagementSection, string> = {
 
 type SettingsDraft = FamilyProfileFormValues & {
   iconKey: string | null;
+  memberInvitePolicy: MemberInvitePolicy;
 };
 
 type SaveError = {
@@ -130,6 +131,7 @@ const ProjectSettingsPage: React.FC = () => {
       regionPlace: parsePlaceText(activeProject?.originText ?? undefined),
       description: activeProject?.description || '',
       iconKey: activeProject?.iconKey ?? null,
+      memberInvitePolicy: activeProject?.memberInvitePolicy ?? 'invite_only',
     }),
     [activeProject],
   );
@@ -233,6 +235,9 @@ const ProjectSettingsPage: React.FC = () => {
         originText: formattedRegion || null,
         description: trimmedDesc || null,
         iconKey: values.iconKey,
+        ...(canManageMembers
+          ? { memberInvitePolicy: values.memberInvitePolicy }
+          : {}),
         version: expectedVersion ?? 1,
       });
 
@@ -427,6 +432,49 @@ const ProjectSettingsPage: React.FC = () => {
                   disabled={!canEdit || saving}
                   idPrefix="settings-family"
                 />
+
+                <div className="mt-6 space-y-2 border-t border-border/60 pt-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="settings-member-invite-policy"
+                      className="text-sm font-medium text-foreground"
+                    >
+                      成员邀请策略
+                    </label>
+                    {!canManageMembers && (
+                      <span className="text-[11px] text-muted-foreground">
+                        仅家族所有者可调整
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    id="settings-member-invite-policy"
+                    value={values.memberInvitePolicy}
+                    disabled={!canManageMembers || saving}
+                    onChange={(e) =>
+                      handleFieldsChange({
+                        memberInvitePolicy: e.target
+                          .value as MemberInvitePolicy,
+                      })
+                    }
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="invite_only">
+                      允许已绑定族人邀请亲友（统一由管理员审批）
+                    </option>
+                    <option value="disabled">
+                      禁止普通成员邀请（仅家族所有者可发邀请，立即拦截已有成员链接）
+                    </option>
+                    {values.memberInvitePolicy === 'delegated_approval' && (
+                      <option value="delegated_approval">
+                        允许邀请并开放直系委托审批（即将上线）
+                      </option>
+                    )}
+                  </select>
+                  <p className="text-xs text-muted-foreground">
+                    开启后，已完成本人绑定的族人可在小程序转发受限邀请卡；受邀人仍须经手机号自助认证或管理员人工审核后方可入族。
+                  </p>
+                </div>
               </fieldset>
 
               {saveError && (

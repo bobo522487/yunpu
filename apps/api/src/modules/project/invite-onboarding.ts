@@ -176,6 +176,7 @@ type PreviewRow = {
   join_request_id: string | null;
   join_request_status: "pending" | "approved" | "rejected" | null;
   applicant_profile: unknown;
+  inviter_display_name: string | null;
 };
 
 function mapPreviewRow(row: PreviewRow): InvitePreviewPayload {
@@ -196,6 +197,7 @@ function mapPreviewRow(row: PreviewRow): InvitePreviewPayload {
     joinRequestId: row.join_request_id ?? null,
     joinRequestStatus: row.join_request_status ?? null,
     applicantProfile: parseApplicantProfile(row.applicant_profile),
+    inviterDisplayName: row.inviter_display_name ?? null,
   };
 }
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { project } from "@yunpu/db";
-import type { ProjectRecord, ProjectStatus } from "@yunpu/shared";
+import type { MemberInvitePolicy, ProjectRecord, ProjectStatus } from "@yunpu/shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
@@ -20,6 +20,7 @@ export const projectColumns = {
   description: project.description,
   projectLevel: project.projectLevel,
   iconKey: project.iconKey,
+  memberInvitePolicy: project.memberInvitePolicy,
   version: project.version,
   createdAt: timestamp(project.createdAt),
   updatedAt: timestamp(project.updatedAt),
@@ -101,6 +102,7 @@ export type UpdateProjectValues = Omit<
   originText?: string | null;
   description?: string | null;
   iconKey?: string | null;
+  memberInvitePolicy?: MemberInvitePolicy;
 };
 
 /** CAS：`version` 令牌不匹配返回 null（路由映射 VERSION_CONFLICT），不静默覆盖。 */
@@ -127,6 +129,9 @@ export async function casUpdateProject(
   if (values.description !== undefined) set.description = values.description;
   if (values.projectLevel !== undefined) set.projectLevel = values.projectLevel;
   if (values.iconKey !== undefined) set.iconKey = values.iconKey;
+  if (values.memberInvitePolicy !== undefined) {
+    set.memberInvitePolicy = values.memberInvitePolicy;
+  }
 
   const rows = await db
     .update(project)

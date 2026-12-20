@@ -40,7 +40,35 @@ async function createUnifiedFamilyInvite(projectId) {
   };
 }
 
+/**
+ * 判断当前成员是否具备发起受限家族邀请的资格（ADR-0136）：
+ * - owner 始终具备邀请权限；
+ * - 非 owner 需家族策略不为 disabled 且本人已完成人物绑定。
+ */
+function canMemberInvite(project, boundPerson) {
+  if (!project || !project.id) return false;
+  if (project.myRole === "owner") return true;
+  if (project.memberInvitePolicy === "disabled") return false;
+  return Boolean(
+    (boundPerson && (boundPerson.personId || boundPerson.id)) ||
+      (project.myBoundPerson && project.myBoundPerson.personId),
+  );
+}
+
+function buildInviteShareTitle(projectName, inviterName, targetPersonName) {
+  const safeProject = projectName || "我的家族";
+  if (inviterName && targetPersonName) {
+    return `${inviterName}邀请你认领「${safeProject}」中的个人档案`;
+  }
+  if (inviterName) {
+    return `${inviterName}邀请您加入「${safeProject}」`;
+  }
+  return `邀请您加入「${safeProject}」`;
+}
+
 module.exports = {
   extractInviteTokenFromUrl,
   createUnifiedFamilyInvite,
+  canMemberInvite,
+  buildInviteShareTitle,
 };

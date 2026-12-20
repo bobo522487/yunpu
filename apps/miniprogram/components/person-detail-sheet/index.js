@@ -156,6 +156,10 @@ Component({
       type: String,
       value: "",
     },
+    canInvite: {
+      type: Boolean,
+      value: false,
+    },
   },
 
   methods: {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROJECT_STATUSES } from "../enums.ts";
+import { MEMBER_INVITE_POLICIES, PROJECT_STATUSES } from "../enums.ts";
 
 export const optionalNonBlank = (max: number) =>
   z
@@ -43,6 +43,7 @@ export const UpdateProjectSchema = z
     description: z.string().trim().max(2000).nullable().optional(),
     projectLevel: z.coerce.number().int().min(1).max(5).optional(),
     iconKey: optionalNonBlank(255).nullable().optional(),
+    memberInvitePolicy: z.enum(MEMBER_INVITE_POLICIES).optional(),
     version: z.coerce.number().int().positive(),
   })
   .refine((value) => Object.keys(value).some((key) => key !== "version"), {

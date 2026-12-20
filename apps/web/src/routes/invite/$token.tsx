@@ -284,7 +284,9 @@ function InviteAcceptRoute() {
               云谱 · 家族邀请
             </div>
             <h1 className="text-xl font-semibold">
-              受邀加入「{preview.projectName || '家族'}」
+              {preview.inviterDisplayName
+                ? `${preview.inviterDisplayName}邀请你加入「${preview.projectName || '家族'}」`
+                : `受邀加入「${preview.projectName || '家族'}」`}
             </h1>
             <div className="pt-2">
               <Button
@@ -328,6 +330,9 @@ function InviteAcceptRoute() {
             <div className="space-y-1 border-b border-border pb-4">
               <div className="text-xs text-muted-foreground">
                 步骤 1 / 2 · 个人资料
+                {preview.inviterDisplayName
+                  ? ` · 由 ${preview.inviterDisplayName} 邀请`
+                  : ''}
               </div>
               <h1 className="text-xl font-semibold">
                 加入「{preview.projectName || '家族'}」

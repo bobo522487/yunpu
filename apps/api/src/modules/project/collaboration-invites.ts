@@ -270,6 +270,10 @@ export async function createProjectInvite(
         delivery: { channel: "link", sent: false },
       };
     },
+    // ADR-0136：邀请需向 viewer 放开，鉴权 action 只能是 "read"，但 withProjectAction
+    // 会把 "read" 默认推断为只读事务，而本回调含 INSERT。显式覆盖为可写事务，
+    // 否则只读事务内 INSERT 抛 25006 → 500「服务器内部错误」。
+    { readOnly: false },
   );
 }
 

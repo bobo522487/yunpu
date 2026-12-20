@@ -58,7 +58,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
       ? 'right-[9.5%] top-[10%]'
       : 'right-[7.5%] top-[6%]';
     const metaPosClass = visual.insetFrame
-      ? 'bottom-[9.5%] left-[9.5%] rounded bg-[#F6F0E0]/75 px-1.5 py-1'
+      ? 'bottom-[9.5%] left-[9.5%] rounded bg-white/80 px-1.5 py-1'
       : 'bottom-[7%] left-[7.5%]';
 
     return (
@@ -176,7 +176,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     <div
       data-front-matter-type="title_page"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-[#FAFAF8] p-10 text-[#1F2933]"
+      className="flex flex-1 flex-col bg-white p-10 text-[#1F2933]"
     >
       <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
         <div className="flex min-h-[20px] items-center justify-center gap-1.5 text-[#52606D]">

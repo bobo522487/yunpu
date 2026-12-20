@@ -136,28 +136,28 @@ export const TITLE_TEMPLATE_VISUALS: Record<
 > = {
   traditional: {
     style: 'traditional',
-    titlePaperBg: '#FFFDF9',
-    copyrightPaperBg: '#FFFDF9',
+    titlePaperBg: '#FFFFFF',
+    copyrightPaperBg: '#FFFFFF',
     insetFrame: false,
   },
   song_landscape: {
     style: 'song_landscape',
     bgImageUrl: '/images/front-matter/title-song-landscape.jpg',
-    titlePaperBg: '#F5F6F2',
-    copyrightPaperBg: '#F5F6F2',
+    titlePaperBg: '#FFFFFF',
+    copyrightPaperBg: '#FFFFFF',
     insetFrame: false,
   },
   palace_dragon: {
     style: 'palace_dragon',
     bgImageUrl: '/images/front-matter/title-palace-dragon.jpg',
-    titlePaperBg: '#F6F0E0',
-    copyrightPaperBg: '#F6F0E0',
+    titlePaperBg: '#FFFFFF',
+    copyrightPaperBg: '#FFFFFF',
     insetFrame: true,
   },
   modern: {
     style: 'modern',
-    titlePaperBg: '#FAFAF8',
-    copyrightPaperBg: '#FAFAF8',
+    titlePaperBg: '#FFFFFF',
+    copyrightPaperBg: '#FFFFFF',
     insetFrame: false,
   },
 };

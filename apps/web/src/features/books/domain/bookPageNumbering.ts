@@ -177,6 +177,12 @@ export function paginateLineageTableEntries(
 ): CompiledLineageEntry[][] {
   if (entries.length === 0) return [[]];
 
+  // 世次优先（稳定排序）：保留上游 DFS 遍历带来的「长房→次房、长幼有序」相对顺序，
+  // 同时确保同世兄弟（如 16 世老大/老二/老三）集中排在一起，不会因先递归子孙而被拆散到后续页。
+  const orderedEntries = [...entries].sort(
+    (a, b) => a.generation - b.generation,
+  );
+
   const isModern = layout.lineageStyle === 'modern_double';
   const pxPerMm = 4;
   const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
@@ -207,7 +213,7 @@ export function paginateLineageTableEntries(
     let minGen = Infinity;
     let maxGen = -Infinity;
 
-    for (const entry of entries) {
+    for (const entry of orderedEntries) {
       const bioLines =
         showBiography && entry.summaryText
           ? countWrappedBioLines(entry.summaryText, charsPerLine)
@@ -283,7 +289,7 @@ export function paginateLineageTableEntries(
   let currentY = titleReserveH;
   const seenGens = new Set<number>();
 
-  for (const entry of entries) {
+  for (const entry of orderedEntries) {
     const needsPlaque = !seenGens.has(entry.generation);
     const addH = (needsPlaque ? plaqueTotalH : 0) + estimateEntryHeight(entry);
 

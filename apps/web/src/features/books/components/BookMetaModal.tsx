@@ -16,8 +16,7 @@ import {
   compileTypesetSlice,
   downloadTypesetSlicePdf,
 } from '../domain/typesetSliceCompiler';
-import { useNavigate } from '@tanstack/react-router';
-import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
+import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import type {
   BookFrontMatterStyle,
@@ -88,7 +87,6 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   );
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const navigate = useNavigate();
   const [pdfExporting, setPdfExporting] = useState(false);
   const [expandedTypographyField, setExpandedTypographyField] = useState<
     string | null
@@ -418,11 +416,9 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             disabled={submitting}
             className="h-8 gap-1.5 text-xs"
             onClick={() => {
-              useTypesetSlicePreviewStore.getState().openSlice({
+              openTypesetSliceInNewTab({
                 slice: coverSlice,
-                returnTo: '/books',
               });
-              void navigate({ to: '/book-reader/slice' });
             }}
             data-testid="cover-slice-preview-btn"
           >

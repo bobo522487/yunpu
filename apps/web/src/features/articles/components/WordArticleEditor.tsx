@@ -52,8 +52,7 @@ import {
   compileTypesetSlice,
   downloadTypesetSlicePdf,
 } from '../../books/domain/typesetSliceCompiler';
-import { useNavigate } from '@tanstack/react-router';
-import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
+import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
 import type { BookLayoutConfig } from '../../books/types';
 import {
   getArticleSheetSpecKey,
@@ -378,7 +377,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const resolvedVolumeNo = volumeNo?.trim() || '卷一';
   const resolvedHallName = hallName || '家族堂号';
 
-  const navigate = useNavigate();
   const [pdfExporting, setPdfExporting] = useState(false);
 
   const effectiveSliceBook = useMemo<BookRecord>(() => {
@@ -408,28 +406,29 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
 
   const handleOpenSlicePreview = useCallback(() => {
     flushArticleEditRef.current();
+    const liveHtml = editor ? editor.getHTML() : undefined;
     const slice = buildArticleSlice();
-    useTypesetSlicePreviewStore.getState().openSlice({
+    openTypesetSliceInNewTab({
       slice,
-      returnTo: '/articles',
       availableBooks: projectBooks,
       selectedBookId: activeBookId ?? effectiveSliceBook.id,
-      onSelectBook: projectBooks && projectBooks.length > 0
-        ? (bookId: string) => {
-            onSelectReferenceBook?.(bookId);
-            const nextBook = projectBooks.find((b) => b.id === bookId);
-            return nextBook ? buildArticleSlice(nextBook) : null;
-          }
-        : undefined,
+      recompileInput: {
+        kind: 'article',
+        projectId: activeProjectId || '',
+        article,
+        liveHtml,
+        resolvedHall: resolvedHallName,
+      },
     });
-    void navigate({ to: '/book-reader/slice' });
   }, [
+    editor,
     buildArticleSlice,
     projectBooks,
     activeBookId,
     effectiveSliceBook.id,
-    onSelectReferenceBook,
-    navigate,
+    activeProjectId,
+    article,
+    resolvedHallName,
   ]);
 
   const handlePrint = useCallback(async () => {

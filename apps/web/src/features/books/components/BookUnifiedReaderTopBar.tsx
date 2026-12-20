@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
   Download,
   Info,
@@ -17,11 +16,9 @@ import {
 
 export interface BookUnifiedReaderTopBarProps {
   title: string;
-  embedded?: boolean;
   readOnlyViewer?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
-  onBack?: () => void;
 
   /** Page jump (1-based current page number & total pages) */
   currentPageNumber: number;
@@ -60,11 +57,9 @@ export interface BookUnifiedReaderTopBarProps {
 
 export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = ({
   title,
-  embedded = false,
   readOnlyViewer = false,
   sidebarOpen,
   onToggleSidebar,
-  onBack,
   currentPageNumber,
   totalPages,
   onJumpToPageNumber,
@@ -144,22 +139,10 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   return (
     <header
       data-testid="unified-reader-topbar"
-      className="relative z-30 h-12 px-2.5 sm:px-3 bg-[#323639] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none"
+      className="relative z-30 h-14 px-2.5 sm:px-3 bg-[#3c3c3c] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none"
     >
-      {/* Left: Back + Sidebar Menu Toggle + Document Title */}
+      {/* Left: Sidebar Menu Toggle + Document Title */}
       <div className="flex items-center gap-1 min-w-0 flex-1 max-w-[34%]">
-        {!embedded && onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            data-testid="unified-reader-back"
-            title="返回上一页"
-            aria-label="返回上一页"
-            className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
-          >
-            <ArrowLeft size={18} />
-          </button>
-        )}
 
         <button
           type="button"

@@ -53,7 +53,7 @@ import {
   downloadTypesetSlicePdf,
   resolveActiveBookForSlice,
 } from '../../books/domain/typesetSliceCompiler';
-import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
+import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
 import { computeKinshipTitle } from '../domain/kinship';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -84,7 +84,6 @@ const LineagePage: React.FC = () => {
   const selectedBookIdByProject = useBookStore(
     (s) => s.selectedBookIdByProject,
   );
-  const selectBook = useBookStore((s) => s.selectBook);
 
   const [pdfExporting, setPdfExporting] = useState(false);
   const [isCreateLineageOpen, setIsCreateLineageOpen] = useState(false);
@@ -227,30 +226,37 @@ const LineagePage: React.FC = () => {
   const handleOpenLineageSlicePreview = useCallback(() => {
     if (!chartId || isFolderSelected) return;
     const slice = buildLineageSlice();
-    useTypesetSlicePreviewStore.getState().openSlice({
+    openTypesetSliceInNewTab({
       slice,
-      returnTo: '/lineage',
       availableBooks: projectBooks,
       selectedBookId: activeSliceBook.id,
-      onSelectBook:
-        activeProjectId && projectBooks && projectBooks.length > 0
-          ? (bookId: string) => {
-              selectBook(activeProjectId, bookId);
-              const nextBook = projectBooks.find((b) => b.id === bookId);
-              return nextBook ? buildLineageSlice(nextBook) : null;
-            }
-          : undefined,
+      recompileInput: {
+        kind: 'lineage',
+        projectId: activeProjectId || '',
+        chartId,
+        chartName: selectedLineageNode?.label || '谱系',
+        lineageTree,
+        members: chartPersons,
+        projectSurname: effectiveSurname,
+        resolvedHall:
+          (activeSliceBook.hallName || '').trim() ||
+          (activeProject?.hallName || '').trim() ||
+          '',
+      },
     });
-    void navigate({ to: '/book-reader/slice' });
   }, [
     chartId,
     isFolderSelected,
     buildLineageSlice,
     projectBooks,
     activeSliceBook.id,
+    activeSliceBook.hallName,
     activeProjectId,
-    selectBook,
-    navigate,
+    selectedLineageNode?.label,
+    lineageTree,
+    chartPersons,
+    effectiveSurname,
+    activeProject?.hallName,
   ]);
 
   const handleDownloadLineagePdf = useCallback(async () => {

@@ -3,10 +3,38 @@
     <view class="invite-sheet-title">邀请加入「{{projectName || '我的家族'}}」</view>
     <view wx:if="{{loading}}" class="invite-sheet-status">正在生成邀请链接…</view>
     <view wx:elif="{{error}}" class="invite-sheet-error">{{error}}</view>
-    <view wx:else class="invite-sheet-actions">
-      <button class="btn-primary invite-sheet-btn" open-type="share">转发</button>
-      <button class="btn-secondary invite-sheet-btn" bindtap="onCopy">复制链接</button>
-    </view>
+    <block wx:else>
+      <view wx:if="{{unboundRelatives.length > 0}}" class="invite-relatives">
+        <view class="invite-relatives-label">我这一支未认领</view>
+        <scroll-view scroll-y class="invite-relatives-scroll">
+          <view
+            wx:for="{{unboundRelatives}}"
+            wx:key="personId"
+            class="invite-relative-row"
+          >
+            <view class="invite-relative-info">
+              <text class="invite-relative-name">{{item.displayName}}</text>
+              <text class="invite-relative-tag">{{item.relationLabel}}</text>
+            </view>
+            <button
+              class="invite-relative-btn"
+              open-type="share"
+              data-name="{{item.displayName}}"
+              bindtap="onSelectRelative"
+            >邀请认领</button>
+          </view>
+        </scroll-view>
+      </view>
+
+      <view class="invite-sheet-actions">
+        <button
+          class="btn-primary invite-sheet-btn"
+          open-type="share"
+          bindtap="onSelectGeneralShare"
+        >转发给微信好友</button>
+        <button class="btn-secondary invite-sheet-btn" bindtap="onCopy">复制邀请链接</button>
+      </view>
+    </block>
     <button class="invite-sheet-cancel" bindtap="onClose">取消</button>
   </view>
 </view>

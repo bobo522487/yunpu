@@ -1,0 +1,252 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fc-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 8rpx;
+  overflow: hidden;
+  border: 1rpx solid transparent;
+  box-sizing: border-box;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+}
+
+.fc-thread.fc-spine-left {
+  background-image: radial-gradient(
+    circle at 68% 36%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(0, 0, 0, 0.16) 100%
+  );
+}
+
+.fc-thread.fc-spine-right {
+  background-image: radial-gradient(
+    circle at 32% 36%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(0, 0, 0, 0.16) 100%
+  );
+}
+
+/* 四眼线装书脊 */
+.fc-binding-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7.4%;
+  pointer-events: none;
+}
+
+.fc-binding-left {
+  left: 0;
+}
+
+.fc-binding-right {
+  right: 0;
+}
+
+.fc-spine-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2rpx;
+  opacity: 0.88;
+}
+
+.fc-binding-left .fc-spine-line {
+  right: 0;
+}
+
+.fc-binding-right .fc-spine-line {
+  left: 0;
+}
+
+.fc-stitch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2rpx;
+  opacity: 0.9;
+}
+
+.fc-stitch-1 { top: 16%; }
+.fc-stitch-2 { top: 39%; }
+.fc-stitch-3 { top: 61%; }
+.fc-stitch-4 { top: 84%; }
+
+/* 精装压槽 */
+.fc-hardcover-crease {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2rpx;
+  background: rgba(0, 0, 0, 0.24);
+  box-shadow: 1rpx 0 0 rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.fc-hardcover-left {
+  left: 4.5%;
+}
+
+.fc-hardcover-right {
+  right: 4.5%;
+}
+
+/* 题签（与 Web COVER_TITLE_SLIP_RATIOS 对齐） */
+.fc-slip {
+  position: absolute;
+  top: 7.5%;
+  width: 32%;
+  height: 59%;
+  padding: 10rpx;
+  box-sizing: border-box;
+  box-shadow: 0 10rpx 28rpx rgba(0, 0, 0, 0.3);
+}
+
+.fc-slip-left {
+  right: 9.5%;
+}
+
+.fc-slip-right {
+  left: 9.5%;
+}
+
+.fc-slip-outer {
+  width: 100%;
+  height: 100%;
+  border: 3rpx solid #161412;
+  padding: 4rpx;
+  box-sizing: border-box;
+}
+
+.fc-slip-inner {
+  width: 100%;
+  height: 100%;
+  border: 1rpx solid #161412;
+  padding: 18rpx 8rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: stretch;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.fc-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+}
+
+.fc-col-right {
+  width: 30rpx;
+  flex-shrink: 0;
+  justify-content: flex-start;
+}
+
+.fc-col-center {
+  flex: 1;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.fc-col-left {
+  width: 34rpx;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 12rpx;
+}
+
+.fc-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+
+.fc-eyebrow {
+  font-size: 18rpx;
+  letter-spacing: 3rpx;
+  opacity: 0.88;
+}
+
+.fc-title {
+  font-weight: 700;
+  letter-spacing: 5rpx;
+  line-height: 1.08;
+}
+
+.fc-subtitle {
+  font-size: 18rpx;
+  letter-spacing: 2rpx;
+  opacity: 0.85;
+}
+
+/* 2×2 朱文方印（传统竖排自右向左） */
+.fc-seal {
+  width: 32rpx;
+  height: 32rpx;
+  border-radius: 3rpx;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  padding: 2rpx;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.fc-seal-char {
+  font-size: 12rpx;
+  line-height: 1;
+  color: #fff9f2;
+  font-weight: 700;
+}
+
+/* 现代素雅封面 */
+.fc-modern {
+  padding: 36rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fc-modern-frame {
+  width: 100%;
+  height: 100%;
+  border: 2rpx double rgba(31, 41, 51, 0.35);
+  border-radius: 6rpx;
+  padding: 40rpx 28rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 20rpx;
+}
+
+.fc-modern-eyebrow {
+  font-size: 22rpx;
+  letter-spacing: 5rpx;
+  opacity: 0.72;
+}
+
+.fc-modern-title {
+  font-size: 46rpx;
+  font-weight: 700;
+  letter-spacing: 6rpx;
+}
+
+.fc-modern-sub {
+  font-size: 22rpx;
+  letter-spacing: 3rpx;
+  opacity: 0.65;
+}

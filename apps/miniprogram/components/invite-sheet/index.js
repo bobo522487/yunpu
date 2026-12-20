@@ -18,6 +18,10 @@ Component({
       type: String,
       value: "",
     },
+    unboundRelatives: {
+      type: Array,
+      value: [],
+    },
   },
 
   data: {
@@ -82,6 +86,20 @@ Component({
             error: (err && err.message) || "生成邀请链接失败，请稍后重试",
           });
         });
+    },
+
+    onSelectRelative(e) {
+      const targetName =
+        (e &&
+          e.currentTarget &&
+          e.currentTarget.dataset &&
+          e.currentTarget.dataset.name) ||
+        "";
+      this.triggerEvent("targetchange", { targetName });
+    },
+
+    onSelectGeneralShare() {
+      this.triggerEvent("targetchange", { targetName: "" });
     },
 
     onClose() {

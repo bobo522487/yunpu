@@ -7,6 +7,10 @@ import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
 import type { ArticleSheetSpec } from '../domain/articleBookLayout';
 import {
+  getBookFontStack,
+  resolveDensityToken,
+} from '../../books/domain/bookTypesettingSpec';
+import {
   computeVerticalLayoutMetrics,
   computeVerticalStageHeight,
 } from '../domain/articleVerticalLayout';
@@ -52,6 +56,12 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
 }) => {
   const effectiveDims = sheetSpec ?? PAGINATED_SHEET_SPEC;
   const verticalMetrics = computeVerticalLayoutMetrics(effectiveDims);
+  const bodyFontFamily = getBookFontStack(
+    sheetSpec?.layoutConfig.fontFamily ?? 'song',
+  );
+  const bodyLineHeight = resolveDensityToken(
+    sheetSpec?.layoutConfig.density ?? 'standard',
+  ).lineHeightRatio;
   const stageStyle = {
     ...(zoom !== 1 ? { zoom } : {}),
     width: `${effectiveDims.pageWidth}px`,
@@ -66,6 +76,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
     '--puwen-vertical-width': `${verticalMetrics.prosePageWidth}px`,
     '--puwen-vertical-height': `${verticalMetrics.contentHeight}px`,
     '--puwen-vertical-gap': `${verticalMetrics.columnGap}px`,
+    '--puwen-body-font-family': bodyFontFamily,
+    '--puwen-body-line-height': String(bodyLineHeight),
   } as CSSProperties;
 
   return (

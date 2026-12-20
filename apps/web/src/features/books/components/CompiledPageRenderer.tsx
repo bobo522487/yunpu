@@ -15,7 +15,9 @@ import {
   getBookFontStack,
   resolveDensityToken,
 } from '../domain/bookTypesettingEngine';
+import { resolvePageChromeGeometry } from '../domain/banxinChromeModel';
 import {
+  EDITOR_CSS_PX_PER_MM,
   resolvePageEdgeMarginsMm,
   resolvePaperDimensionsMm,
 } from '../domain/bookTypesettingSpec';
@@ -40,6 +42,8 @@ export interface CompiledPageRendererProps {
   banxinSide?: BanxinSide;
   highlightedField?: string | null;
   qrImageDataUrl?: string;
+  /** Preview reference page width in px (defaults to 560). */
+  basePageWidth?: number;
   onJumpToPage?: (pageNo: number) => void;
 }
 
@@ -52,6 +56,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   banxinSide,
   highlightedField,
   qrImageDataUrl,
+  basePageWidth = 560,
   onJumpToPage,
 }) => {
   const convertScript = useBookScriptConverter(layout.scriptConversion);
@@ -107,19 +112,58 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   const densityClass = resolveDensityToken(layout.density).previewClassName;
   const paperMm = resolvePaperDimensionsMm(layout.paperSize);
   const edgeMm = resolvePageEdgeMarginsMm(layout, banxinSide);
+  const basePageHeight = Math.round(
+    (basePageWidth * paperMm.heightMm) / paperMm.widthMm,
+  );
+  const previewPxPerMm = basePageWidth / paperMm.widthMm;
+  const previewGeometry = resolvePageChromeGeometry({
+    layout,
+    widthPx: basePageWidth,
+    heightPx: basePageHeight,
+    pxPerMm: previewPxPerMm,
+    banxinSide,
+  });
+  const isArticlePage = scene.body.kind === 'article';
+  const articleRenderContext = isArticlePage
+    ? (() => {
+        const editorWidthPx = Math.round(paperMm.widthMm * EDITOR_CSS_PX_PER_MM);
+        const editorHeightPx = Math.round(paperMm.heightMm * EDITOR_CSS_PX_PER_MM);
+        const editorGeometry = resolvePageChromeGeometry({
+          layout,
+          widthPx: editorWidthPx,
+          heightPx: editorHeightPx,
+          pxPerMm: EDITOR_CSS_PX_PER_MM,
+          banxinSide,
+        });
+        return {
+          layout,
+          editorContentWidth: editorGeometry.contentBox.w,
+          editorContentHeight: editorGeometry.contentBox.h,
+          scale: previewPxPerMm / EDITOR_CSS_PX_PER_MM,
+        };
+      })()
+    : undefined;
+
   const pageMarginStyle: React.CSSProperties = {
-    paddingTop: `${((edgeMm.topMm / paperMm.heightMm) * 100).toFixed(2)}%`,
-    paddingBottom: `${((edgeMm.bottomMm / paperMm.heightMm) * 100).toFixed(2)}%`,
-    paddingLeft: `${((edgeMm.leftMm / paperMm.widthMm) * 100).toFixed(2)}%`,
-    paddingRight: `${((edgeMm.rightMm / paperMm.widthMm) * 100).toFixed(2)}%`,
+    paddingTop: `${previewGeometry.marginTopPx}px`,
+    paddingBottom: `${previewGeometry.marginBottomPx}px`,
+    paddingLeft: `${previewGeometry.marginLeftPx}px`,
+    paddingRight: `${previewGeometry.marginRightPx}px`,
   };
 
   const overflowClass =
     page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden';
-  const bodyClassName =
-    chrome.variant === 'modern_banxin' || chrome.variant === 'classical_banxin'
-      ? `flex-1 min-h-0 p-5 min-w-0 ${overflowClass}`
-      : `flex-1 min-h-0 ${overflowClass}`;
+  const isBanxinChrome =
+    chrome.variant === 'modern_banxin' || chrome.variant === 'classical_banxin';
+  const bodyClassName = isBanxinChrome
+    ? isArticlePage
+      ? `flex-1 min-h-0 min-w-0 ${overflowClass}`
+      : `flex-1 min-h-0 p-5 min-w-0 ${overflowClass}`
+    : `flex-1 min-h-0 ${overflowClass}`;
+  const bodyStyle: React.CSSProperties | undefined =
+    isBanxinChrome && isArticlePage
+      ? { padding: `${previewGeometry.contentPadPx}px` }
+      : undefined;
 
   return (
     <div
@@ -130,12 +174,19 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
       <PageChromeFrame
         chrome={chrome}
         surface="book"
+        railWidthPx={
+          isArticlePage && previewGeometry.railWidthPx > 0
+            ? previewGeometry.railWidthPx
+            : undefined
+        }
         bodyClassName={bodyClassName}
+        bodyStyle={bodyStyle}
       >
         <CompiledPageBody
           body={scene.body}
           pageNumberStyle={pageNumberStyle}
           densityClass={densityClass}
+          articleRenderContext={articleRenderContext}
           onJumpToPage={onJumpToPage}
         />
       </PageChromeFrame>

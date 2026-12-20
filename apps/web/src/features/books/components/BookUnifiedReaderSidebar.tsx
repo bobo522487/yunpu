@@ -6,6 +6,7 @@ import {
   type FlipTocItem,
 } from '../domain/bookFlipReaderModel';
 import type { ReaderSearchHit } from '../domain/bookReaderSearch';
+import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 
@@ -34,10 +35,8 @@ export interface BookUnifiedReaderSidebarProps {
 }
 
 const THUMB_BASE_WIDTH = 560;
-const THUMB_BASE_HEIGHT = 792;
 const THUMB_DISPLAY_WIDTH = 148;
 const THUMB_SCALE = THUMB_DISPLAY_WIDTH / THUMB_BASE_WIDTH;
-const THUMB_DISPLAY_HEIGHT = Math.round(THUMB_BASE_HEIGHT * THUMB_SCALE);
 
 interface LazyThumbnailItemProps {
   page: CompiledPage;
@@ -67,6 +66,11 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
   }) => {
     const holderRef = useRef<HTMLButtonElement | null>(null);
     const [visible, setVisible] = useState(pageIndex < 6);
+    const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+    const thumbBaseHeight = Math.round(
+      (THUMB_BASE_WIDTH * paperMm.heightMm) / paperMm.widthMm,
+    );
+    const thumbDisplayHeight = Math.round(thumbBaseHeight * THUMB_SCALE);
 
     useEffect(() => {
       if (visible) return;
@@ -98,7 +102,7 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
         <div
           style={{
             width: `${THUMB_DISPLAY_WIDTH}px`,
-            height: `${THUMB_DISPLAY_HEIGHT}px`,
+            height: `${thumbDisplayHeight}px`,
           }}
           className={`relative overflow-hidden bg-white shadow-md transition-all ${
             active
@@ -110,7 +114,7 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
             <div
               style={{
                 width: `${THUMB_BASE_WIDTH}px`,
-                height: `${THUMB_BASE_HEIGHT}px`,
+                height: `${thumbBaseHeight}px`,
                 transform: `scale(${THUMB_SCALE})`,
                 transformOrigin: 'top left',
               }}

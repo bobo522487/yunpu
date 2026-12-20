@@ -132,7 +132,7 @@ export function createArticleExtensions(options?: {
         pageGap: spec.pageGap,
         pageGapBorderSize: 1,
         pageGapBorderColor: 'var(--border)',
-        pageBreakBackground: 'var(--surface-subtle)',
+        pageBreakBackground: 'var(--lineage-canvas-bg)',
         marginLeft: spec.marginLeft,
         marginRight: spec.marginRight,
         marginTop: spec.marginTop,

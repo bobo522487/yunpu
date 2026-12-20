@@ -4,6 +4,8 @@ import { formatBanxinPageNumber } from '@/lib/banxinTypography';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   resolveArticleOverlayChromeSpec,
+  resolveArticlePageBanxinSide,
+  resolveArticlePageFramePadding,
   resolveArticleSheetSpec,
   type ArticleSheetSpec,
 } from '../domain/articleBookLayout';
@@ -30,9 +32,9 @@ function formatDividerPageCode(
 }
 
 /**
- * Renders 1:1 per-page book chrome (7 header styles + outer border + exact physical
- * page margins) aligned directly over horizontal pagination sheets OR vertical-rl
- * ancient book pages (ADR-0063 / ADR-0067 / ADR-0128 / ADR-0134).
+ * Renders 1:1 per-page book chrome (7 header styles + outer border + alternating
+ * odd/even Banxin sides) aligned directly over horizontal pagination sheets OR
+ * vertical-rl ancient book pages (ADR-0063 / ADR-0067 / ADR-0128 / ADR-0134).
  *
  * Delegates all 7 chrome styles & specs to shared `PageChromeFrame` +
  * `banxinChromeModel.ts` instead of maintaining a parallel implementation.
@@ -80,6 +82,7 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
       articleTitle,
       hallName,
       spec,
+      banxinSide: 'left',
     });
     const verticalDividers =
       safeCount > 1 && chrome.variant !== 'borderless_header'
@@ -119,6 +122,7 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
       >
         <div
           data-banxin-page={1}
+          data-banxin-side="left"
           data-header-style={headerStyle}
           data-page-margins={marginDataAttr}
           style={{
@@ -154,6 +158,11 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
     >
       {Array.from({ length: safeCount }, (_, idx) => {
         const pageNo = idx + 1;
+        const pageBanxinSide = resolveArticlePageBanxinSide(
+          pageNo,
+          spec.bindingStyle,
+        );
+        const framePad = resolveArticlePageFramePadding(spec, pageBanxinSide);
         const chrome = resolveArticleOverlayChromeSpec({
           pageNo,
           bookName,
@@ -161,11 +170,13 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
           articleTitle,
           hallName,
           spec,
+          banxinSide: pageBanxinSide,
         });
         return (
           <div
             key={pageNo}
             data-banxin-page={pageNo}
+            data-banxin-side={pageBanxinSide}
             data-header-style={headerStyle}
             data-page-margins={marginDataAttr}
             style={{
@@ -175,7 +186,7 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
               width: `${pageWidth}px`,
               height: `${pageHeight}px`,
               boxSizing: 'border-box',
-              padding: pagePadding,
+              padding: `${framePad.top}px ${framePad.right}px ${framePad.bottom}px ${framePad.left}px`,
             }}
           >
             <PageChromeFrame

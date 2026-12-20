@@ -383,7 +383,7 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await waitForSelector('.article-word-prose');
     const editor = editorRef!;
 
-    const toolbarBlock = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="段落样式"]');
+    const styleCardP = await waitForSelector<HTMLButtonElement>('[data-testid="word-style-card-p"]');
     const toolbarFont = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字体"]');
     const toolbarSize = await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字号"]');
 
@@ -391,7 +391,7 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     const pEl = document.querySelector('.article-word-prose p') as HTMLElement;
     expect(getComputedStyle(pEl).fontFamily).toMatch(/SimSun|Songti SC/i);
     expect(getComputedStyle(pEl).fontSize).toBe('19px');
-    expect(toolbarBlock.textContent).toContain('正文');
+    expect(styleCardP.getAttribute('aria-checked')).toBe('true');
     expect(toolbarFont.textContent).toContain('宋体');
     expect(toolbarSize.textContent).toContain('四号');
 
@@ -405,25 +405,22 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     ] as const;
 
     for (const h of expectedHeadings) {
-      await userEvent.click(toolbarBlock);
-      const blockMenu = await waitForSelector<HTMLElement>('[role="listbox"]');
-      await clickButtonByText(blockMenu, h.label);
+      const cardBtn = await waitForSelector<HTMLButtonElement>(`[data-testid="word-style-card-${h.tag}"]`);
+      await userEvent.click(cardBtn);
       const hEl = document.querySelector(`.article-word-prose ${h.tag}`) as HTMLElement;
       expect(getComputedStyle(hEl).fontFamily).toMatch(/SimHei|Heiti SC/i);
       expect(getComputedStyle(hEl).fontSize).toBe(h.sizePx);
-      expect(toolbarBlock.textContent).toContain(h.label);
+      expect(cardBtn.getAttribute('aria-checked')).toBe('true');
       expect(toolbarFont.textContent).toContain('黑体');
       expect(toolbarSize.textContent).toContain(h.sizeLabel);
     }
 
     // Switch back to 正文 -> clears heading style and restores Songti 四号
-    await userEvent.click(toolbarBlock);
-    const backMenu = await waitForSelector<HTMLElement>('[role="listbox"]');
-    await clickButtonByText(backMenu, '正文');
+    await userEvent.click(styleCardP);
     const backP = document.querySelector('.article-word-prose p') as HTMLElement;
     expect(getComputedStyle(backP).fontFamily).toMatch(/SimSun|Songti SC/i);
     expect(getComputedStyle(backP).fontSize).toBe('19px');
-    expect(toolbarBlock.textContent).toContain('正文');
+    expect(styleCardP.getAttribute('aria-checked')).toBe('true');
     expect(toolbarFont.textContent).toContain('宋体');
     expect(toolbarSize.textContent).toContain('四号');
 

@@ -7,9 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { useEditor } from '@tiptap/react';
-import { ConfirmDialog } from '@/components/confirm-dialog';
 import '../styles/puwen-prose.css';
-import { ArticleUtilityRail } from './ArticleUtilityRail';
 import {
   BINDING_LABELS,
   PAPER_SIZE_SHORT_LABELS,
@@ -146,13 +144,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const editorRootRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const [wordIoError, setWordIoError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
-  const [pendingTemplateApply, setPendingTemplateApply] = useState<{
-    name: string;
-    html: string;
-  } | null>(null);
   const hasPendingSaveRef = useRef(false);
 
   const activeProjectId = useProjectId();
@@ -529,20 +522,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     [editor, isPreview],
   );
 
-  const handleApplyTemplateHtml = useCallback(
-    (templateName: string, html: string) => {
-      if (!editor || isPreview) return;
-      const plainText = editor.getText().trim();
-      if (plainText.length > 0) {
-        setPendingTemplateApply({ name: templateName, html });
-        return;
-      }
-      editor.commands.setContent(html, true);
-      setWordIoError(null);
-    },
-    [editor, isPreview],
-  );
-
   const handleInsertLibraryAssets = useCallback(
     (selectedAssets: MediaAssetDto[]) => {
       if (!activeProjectId || !editor || isPreview || selectedAssets.length === 0) {
@@ -572,14 +551,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       editor.chain().focus().insertContent(nodesToInsert).run();
     },
     [activeProjectId, editor, isPreview],
-  );
-
-  const seedContext = useMemo(
-    () => ({
-      familyName,
-      hallName,
-    }),
-    [familyName, hallName],
   );
 
   return (
@@ -630,15 +601,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           onOpenContextMenu={setContextMenu}
           onCanvasScroll={handleCanvasScroll}
         />
-{!readOnly && (
-        <ArticleUtilityRail
-          isPreview={isPreview}
-          seedContext={seedContext}
-          onApplyTemplateHtml={handleApplyTemplateHtml}
-          getCurrentHtml={() => editor?.getHTML() ?? ''}
-          currentArticleTitle={article.title}
-        />
-        )}
       </div>
 
       {/* Word / WPS-Style Bottom Status & Zoom Bar */}
@@ -662,7 +624,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           switchableBooks,
           onSelectBook: onSelectReferenceBook,
         }}
-        errorMessage={wordIoError}
         onChangeZoomPercent={handleChangeZoomPercent}
         onSelectFitMode={handleSelectFitMode}
         onToggleFullscreen={() => void handleToggleFullscreen()}
@@ -684,23 +645,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       />
       </>)}
 
-      <ConfirmDialog
-        open={Boolean(pendingTemplateApply)}
-        onOpenChange={(open) => {
-          if (!open) setPendingTemplateApply(null);
-        }}
-        title="套用谱文模板"
-        desc={`当前谱文已有内容，确定套用「${pendingTemplateApply?.name ?? ''}」模板并替换现有正文吗？`}
-        cancelBtnText="取消"
-        confirmText="确定套用"
-        handleConfirm={() => {
-          if (pendingTemplateApply && editor && !isPreview) {
-            editor.commands.setContent(pendingTemplateApply.html, true);
-            setWordIoError(null);
-          }
-          setPendingTemplateApply(null);
-        }}
-      />
     </div>
   );
 };

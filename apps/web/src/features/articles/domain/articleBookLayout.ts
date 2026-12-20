@@ -4,6 +4,7 @@ import {
 } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import { iterCatalogLeaves } from '../../books/domain/bookCatalog';
+import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
 import {
   resolvePageChromeGeometry,
   resolvePageChromeSpec,
@@ -54,13 +55,64 @@ export interface ArticleSheetSpec {
 }
 
 /**
+ * Resolves the alternating Banxin (版心) side for a 1-indexed page inside the
+ * continuous vertical Puwen editor, matching physical book spread alternation:
+ * - Modern left-open (hardcover/paperback): odd pages -> left, even pages -> right
+ * - Traditional right-open (thread): odd pages -> right, even pages -> left
+ */
+export function resolveArticlePageBanxinSide(
+  pageNo: number,
+  bindingStyle: BookLayoutConfig['bindingStyle'],
+): BanxinSide {
+  const isOdd = Math.max(1, pageNo) % 2 === 1;
+  if (bindingStyle === 'thread') {
+    return isOdd ? 'right' : 'left';
+  }
+  return isOdd ? 'left' : 'right';
+}
+
+export interface ArticlePageFramePadding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * Computes outer frame padding for an individual page overlay so alternating
+ * left/right Banxin rails keep the exact same frame width and wrap the fixed
+ * ProseMirror text column `[marginLeft, pageWidth - marginRight]` with zero
+ * text-to-rail or text-to-border collision.
+ */
+export function resolveArticlePageFramePadding(
+  spec: ArticleSheetSpec,
+  banxinSide: BanxinSide,
+): ArticlePageFramePadding {
+  if (banxinSide === 'left' || spec.railWidthPx <= 0) {
+    return {
+      top: spec.frameTopPx,
+      right: spec.frameRightPx,
+      bottom: spec.frameBottomPx,
+      left: spec.frameLeftPx,
+    };
+  }
+  const innerOffset =
+    spec.chromeGeometry.innerInsetPx + spec.chromeGeometry.contentPadPx;
+  return {
+    top: spec.frameTopPx,
+    left: Math.max(0, spec.marginLeft - innerOffset),
+    right: Math.max(0, spec.marginRight - innerOffset - spec.railWidthPx),
+    bottom: spec.frameBottomPx,
+  };
+}
+
+/**
  * Derives single-source-of-truth pagination & chrome geometry for the Word-like
  * article editor from a book's BookLayoutConfig (ADR-0128 / ADR-0134 Rev 2).
  *
- * Uses a consistent single-column alignment (header/banxin rail pinned on left =
- * foreEdgeMm, binding spine on right = spineMm) so pages never jitter left/right
- * while typing, while delegating all 7 header styles and box-inset math to
- * `banxinChromeModel.resolvePageChromeGeometry`.
+ * Keeps a single uniform ProseMirror column width matching PDF `computePageContentBox`
+ * 1:1 while delegating per-page left/right Banxin alternation to
+ * `resolveArticlePageBanxinSide` and `resolveArticlePageFramePadding`.
  */
 export function resolveArticleSheetSpec(
   layout?: BookLayoutConfig | null,
@@ -119,17 +171,17 @@ export function resolveArticleSheetSpec(
 }
 
 /**
- * Primitive cache key capturing only the pagination box dimensions that require
- * re-configuring TipTap PaginationPlus. Purely visual chrome toggles (e.g.
- * showHallName, fishtailStyle) do not change this key.
- */
-/**
  * Canonical 96dpi default sheet spec derived from `DEFAULT_BOOK_LAYOUT`.
  * Shared by TipTap PaginationPlus defaults, vertical layout, and PDF print export.
  */
 export const DEFAULT_ARTICLE_SHEET_SPEC: ArticleSheetSpec =
   resolveArticleSheetSpec();
 
+/**
+ * Primitive cache key capturing only the pagination box dimensions that require
+ * re-configuring TipTap PaginationPlus. Purely visual chrome toggles (e.g.
+ * showHallName, fishtailStyle) do not change this key.
+ */
 export function getArticleSheetSpecKey(spec: ArticleSheetSpec): string {
   return [
     spec.pageWidth,
@@ -229,8 +281,8 @@ export function resolveArticleHeaderMeta(params: {
 }
 
 /**
- * Resolves unified `PageChromeSpec` for the single-column Puwen editor overlay
- * (pinned on the left so pages never jitter while typing).
+ * Resolves unified `PageChromeSpec` for the Puwen editor overlay with
+ * physical odd/even alternating Banxin side.
  */
 export function resolveArticleOverlayChromeSpec(params: {
   pageNo: number;
@@ -239,7 +291,11 @@ export function resolveArticleOverlayChromeSpec(params: {
   articleTitle: string;
   hallName: string;
   spec: ArticleSheetSpec;
+  banxinSide?: BanxinSide;
 }): PageChromeSpec {
+  const effectiveBanxinSide =
+    params.banxinSide ??
+    resolveArticlePageBanxinSide(params.pageNo, params.spec.bindingStyle);
   return resolvePageChromeSpec({
     pageNo: params.pageNo,
     bookName: params.bookName,
@@ -247,7 +303,7 @@ export function resolveArticleOverlayChromeSpec(params: {
     articleTitle: params.articleTitle,
     hallName: params.hallName,
     layout: params.spec.layoutConfig,
-    banxinSide: 'left',
+    banxinSide: effectiveBanxinSide,
     mirrorCenterTongzi: false,
   });
 }

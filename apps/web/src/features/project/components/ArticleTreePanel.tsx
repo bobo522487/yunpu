@@ -178,6 +178,8 @@ export const ArticleTreePanel: React.FC = () => {
     return <FileText size={14} className="text-primary/80" />;
   };
 
+  const articleCount = articlesById.size;
+
   const folderLabel = useMemo(
     () => (isLoading && treeItems.length === 0 ? '正在加载谱文目录...' : '暂无谱文目录'),
     [isLoading, treeItems.length],
@@ -186,38 +188,38 @@ export const ArticleTreePanel: React.FC = () => {
   return (
     <>
       <div
-        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none"
+        className="flex-1 min-h-0 flex flex-col overflow-hidden select-none bg-[var(--surface-rail)]"
         data-testid="article-tree-panel"
       >
-        {/* Tree Section Header */}
-        <div className="px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[12px] font-semibold text-muted-foreground">
-            谱文目录
+        {/* Compact Action Strip (avoids duplicating the top '谱文目录' header) */}
+        <div className="px-3 pt-2 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+            共 {articleCount} 篇谱文
           </span>
-{canWrite && (
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActionError(null);
-                void addFolder().catch((err) => setActionError(errorMessage(err)));
-              }}
-              title="新建卷目"
-              aria-label="新建卷目"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <FolderPlus size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => openCreateModal()}
-              title="新建谱文"
-              aria-label="新建谱文"
-              className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
-            >
-              <Plus size={14} />
-            </button>
-          </div>
+          {canWrite && (
+            <div className="flex items-center gap-0.5 rounded-md border border-border/70 bg-background/60 p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActionError(null);
+                  void addFolder().catch((err) => setActionError(errorMessage(err)));
+                }}
+                title="新建卷目"
+                aria-label="新建卷目"
+                className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                <FolderPlus size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateModal()}
+                title="新建谱文"
+                aria-label="新建谱文"
+                className="w-6 h-6 rounded flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                <Plus size={14} />
+              </button>
+            </div>
           )}
         </div>
 
@@ -283,16 +285,16 @@ export const ArticleTreePanel: React.FC = () => {
         </div>
       </div>
 
-{canWrite && (
-      <ArticleMetaModal
-        open={modalState.open}
-        mode={modalState.mode}
-        initialValue={modalState.initialValue}
-        onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
-        onSubmit={(values) => {
-          void handleModalSubmit(values);
-        }}
-      />
+      {canWrite && (
+        <ArticleMetaModal
+          open={modalState.open}
+          mode={modalState.mode}
+          initialValue={modalState.initialValue}
+          onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
+          onSubmit={(values) => {
+            void handleModalSubmit(values);
+          }}
+        />
       )}
     </>
   );

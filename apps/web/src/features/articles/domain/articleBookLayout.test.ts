@@ -10,6 +10,9 @@ import {
   getArticleSheetSpecKey,
   resolveActiveBookForArticle,
   resolveArticleHeaderMeta,
+  resolveArticleOverlayChromeSpec,
+  resolveArticlePageBanxinSide,
+  resolveArticlePageFramePadding,
   resolveArticleSheetSpec,
   resolveReferencingBooksForArticle,
 } from './articleBookLayout';
@@ -331,5 +334,65 @@ describe('resolveReferencingBooksForArticle', () => {
       resolveReferencingBooksForArticle([b1, b2, b3], 'art-1').map((b) => b.id),
     ).toEqual(['b2', 'b3']);
     expect(resolveReferencingBooksForArticle([b1, b2, b3], 'art-none')).toEqual([]);
+  });
+});
+
+describe('alternating odd/even Banxin direction in Puwen editor', () => {
+  it('alternates left/right for modern hardcover and right/left for ancient thread binding', () => {
+    expect(resolveArticlePageBanxinSide(1, 'hardcover')).toBe('left');
+    expect(resolveArticlePageBanxinSide(2, 'hardcover')).toBe('right');
+    expect(resolveArticlePageBanxinSide(3, 'hardcover')).toBe('left');
+    expect(resolveArticlePageBanxinSide(4, 'hardcover')).toBe('right');
+
+    expect(resolveArticlePageBanxinSide(1, 'thread')).toBe('right');
+    expect(resolveArticlePageBanxinSide(2, 'thread')).toBe('left');
+    expect(resolveArticlePageBanxinSide(3, 'thread')).toBe('right');
+  });
+
+  it('preserves exact frame width and collision-free text column across alternating left/right pages', () => {
+    const spec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_1',
+    });
+    const leftPad = resolveArticlePageFramePadding(spec, 'left');
+    const rightPad = resolveArticlePageFramePadding(spec, 'right');
+
+    const leftFrameWidth = spec.pageWidth - leftPad.left - leftPad.right;
+    const rightFrameWidth = spec.pageWidth - rightPad.left - rightPad.right;
+    expect(rightFrameWidth).toBe(leftFrameWidth);
+
+    const innerOffset =
+      spec.chromeGeometry.innerInsetPx + spec.chromeGeometry.contentPadPx;
+    expect(rightPad.left + innerOffset).toBe(spec.marginLeft);
+    expect(rightPad.right + innerOffset + spec.railWidthPx).toBe(spec.marginRight);
+  });
+
+  it('produces alternating railOnLeft in resolveArticleOverlayChromeSpec for consecutive pages', () => {
+    const spec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_1',
+    });
+    const page1 = resolveArticleOverlayChromeSpec({
+      pageNo: 1,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      spec,
+    });
+    const page2 = resolveArticleOverlayChromeSpec({
+      pageNo: 2,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      spec,
+    });
+    expect(page1.railOnLeft).toBe(true);
+    expect(page2.railOnLeft).toBe(false);
   });
 });

@@ -13,12 +13,82 @@ import {
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
 const SERIF_FONT = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
+const HORIZONTAL_PLAQUE_HEADER_PX = 32;
+
+export interface DiaoxianFitMetrics {
+  stepPx: number;
+  contentHeightPx: number;
+  scale: number;
+}
+
+export function computeDiaoxianFitMetrics(params: {
+  count: number;
+  baseStepPx: number;
+  minStepPx: number;
+  extraPaddingPx?: number;
+  availableHeightPx: number | null;
+}): DiaoxianFitMetrics {
+  const safeCount = Math.max(1, params.count);
+  const extra = params.extraPaddingPx ?? 0;
+
+  if (params.availableHeightPx === null || params.availableHeightPx <= 0) {
+    const contentHeightPx = Math.max(
+      params.baseStepPx,
+      safeCount * params.baseStepPx + extra,
+    );
+    return {
+      stepPx: params.baseStepPx,
+      contentHeightPx,
+      scale: 1,
+    };
+  }
+
+  const usableH = Math.max(1, params.availableHeightPx - extra);
+  const fittedStep = Math.floor(usableH / safeCount);
+  const stepPx = Math.max(
+    params.minStepPx,
+    Math.min(params.baseStepPx, fittedStep),
+  );
+  const contentHeightPx = Math.max(stepPx, safeCount * stepPx + extra);
+  const scale =
+    contentHeightPx > params.availableHeightPx
+      ? Math.max(0.25, params.availableHeightPx / contentHeightPx)
+      : 1;
+
+  return {
+    stepPx,
+    contentHeightPx,
+    scale,
+  };
+}
 
 export const CompiledLineageTreeBody: React.FC<{
   body: Extract<PageBodyRenderScene, { kind: 'lineage_tree' }>;
   pageNumberStyle: 'chinese' | 'arabic';
   onJumpToPage?: (pageNo: number) => void;
 }> = ({ body, pageNumberStyle, onJumpToPage }) => {
+  const viewportRef = React.useRef<HTMLDivElement | null>(null);
+  const [viewportHeight, setViewportHeight] = React.useState<number | null>(
+    null,
+  );
+
+  React.useLayoutEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const h = Math.floor(el.clientHeight);
+      setViewportHeight((prev) => {
+        const next = h > 0 ? h : null;
+        return prev === next ? prev : next;
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [body.direction]);
+
   const rawPersons = body.persons;
   const variant = body.variant ?? 'style_1';
   const variantSpec = resolveDiaoxianVariantSpec(body.direction, variant);
@@ -42,13 +112,28 @@ export const CompiledLineageTreeBody: React.FC<{
     const genCols = Array.from({ length: colCount }, (_, idx) => minGen + idx);
 
     const COL_UNIT = 56;
-    const ROW_PX = variantSpec.isDetailed
+    const baseRowPx = variantSpec.isDetailed
       ? body.showSpouse
         ? 68
         : 54
       : body.showSpouse
         ? 54
         : 42;
+    const minRowPx = variantSpec.isDetailed
+      ? body.showSpouse
+        ? 48
+        : 36
+      : body.showSpouse
+        ? 38
+        : 28;
+    const hFit = computeDiaoxianFitMetrics({
+      count: totalRows,
+      baseStepPx: baseRowPx,
+      minStepPx: minRowPx,
+      extraPaddingPx: HORIZONTAL_PLAQUE_HEADER_PX + 10,
+      availableHeightPx: viewportHeight,
+    });
+    const ROW_PX = hFit.stepPx;
     const DOT_R = 2.6;
     const DOT_CY_IN_ROW = variant === 'style_1' ? 19 : 11;
     const NAME_BOX_LEFT_IN_COL = 9;
@@ -160,8 +245,22 @@ export const CompiledLineageTreeBody: React.FC<{
             {treeTitleText}
           </h2>
         )}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="w-full">
+        <div
+          ref={viewportRef}
+          className="flex-1 min-h-0 overflow-hidden"
+          data-testid="diaoxian-viewport-horizontal"
+        >
+          <div
+            className="w-full"
+            style={
+              hFit.scale < 1
+                ? {
+                    transform: `scale(${hFit.scale})`,
+                    transformOrigin: 'top center',
+                  }
+                : undefined
+            }
+          >
             <div
               className="grid mb-2"
               style={{
@@ -355,7 +454,16 @@ export const CompiledLineageTreeBody: React.FC<{
     rawPersons,
     variantSpec.verticalMode,
   );
-  const TIER_H = variantSpec.isDetailed ? 92 : 84;
+  const baseTierH = variantSpec.isDetailed ? 92 : 84;
+  const minTierH = variantSpec.isDetailed ? 72 : 66;
+  const vFit = computeDiaoxianFitMetrics({
+    count: vLayout.generations.length,
+    baseStepPx: baseTierH,
+    minStepPx: minTierH,
+    extraPaddingPx: 0,
+    availableHeightPx: viewportHeight,
+  });
+  const TIER_H = vFit.stepPx;
   const SVG_W = 1000;
   const BADGE_PCT = 10;
   const TREE_PCT = 100 - BADGE_PCT;
@@ -426,8 +534,23 @@ export const CompiledLineageTreeBody: React.FC<{
       <h2 className="text-[16px] font-bold text-center mb-2">
         {body.title || '吊线图'}
       </h2>
-      <div className="flex-1 overflow-auto">
-        <div className="relative w-full" style={{ height: `${svgH}px` }}>
+      <div
+        ref={viewportRef}
+        className="flex-1 min-h-0 overflow-hidden"
+        data-testid="diaoxian-viewport-vertical"
+      >
+        <div
+          className="relative w-full"
+          style={{
+            height: `${svgH}px`,
+            ...(vFit.scale < 1
+              ? {
+                  transform: `scale(${vFit.scale})`,
+                  transformOrigin: 'top center',
+                }
+              : {}),
+          }}
+        >
           <svg
             className="absolute inset-0 w-full pointer-events-none"
             height={svgH}

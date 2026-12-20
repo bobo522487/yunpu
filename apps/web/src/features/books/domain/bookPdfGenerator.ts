@@ -68,6 +68,12 @@ export {
 export interface BookPdfGenerationOptions {
   mode?: 'proof' | 'print';
   resolvedHall?: string;
+  /** 可选覆盖 PDF 元数据标题（独立排印切片场景） */
+  documentTitle?: string;
+  /** 可选覆盖版式快照（默认取 book.layoutConfig） */
+  layoutSnapshot?: BookLayoutConfig;
+  /** 可选覆盖纸张尺寸（默认取 layout.paperSize） */
+  paperSize?: BookLayoutConfig['paperSize'];
   onProgress?: (current: number, total: number) => void;
   signal?: AbortSignal;
 }
@@ -98,6 +104,15 @@ async function renderCompiledPageToCanvas(
   const h = canvas.height;
   const paperBg = '#ffffff';
 
+  if (
+    page.type === 'cover_inside' ||
+    page.type === 'back_cover_inside' ||
+    page.type === 'blank_spacer'
+  ) {
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
   if (page.type === 'cover') {
     drawCoverPage(ctx, w, h, page, book, resolvedHall);
     return;
@@ -158,17 +173,18 @@ async function renderCompiledPageToCanvas(
 }
 
 /**
- * 根据前两步（目录编排 + 版式设置）编译出的谱书版本，生成标准多页 PDF 文档（ADR-0110 / ADR-0122）。
+ * 统一排印切片 PDF 出口（ADR-0135）：
+ * 封面、谱文、谱系与整本谱书均将 `CompiledPage[]` 传入此函数生成标准多页 `.pdf`。
  */
-export async function generateBookPdfBlob(
+export async function generateCompiledPagesPdfBlob(
   book: BookRecord,
-  edition: BookEdition,
+  inputPages: CompiledPage[],
   options: BookPdfGenerationOptions = {},
 ): Promise<BookPdfGenerationResult> {
   const mode = options.mode ?? 'proof';
-  const layout = edition.layoutSnapshot ?? book.layoutConfig;
+  const layout = options.layoutSnapshot ?? book.layoutConfig;
   const { widthMm, heightMm } = resolvePaperDimensionsMm(
-    edition.paperSize ?? layout.paperSize,
+    options.paperSize ?? layout.paperSize,
   );
   const widthPt = mmToPt(widthMm);
   const heightPt = mmToPt(heightMm);
@@ -178,7 +194,7 @@ export async function generateBookPdfBlob(
 
   const convertScript = await loadBookScriptConverter(layout.scriptConversion);
   const effectiveBook = convertBookRecordScript(book, convertScript);
-  const rawPages = (edition.pages ?? []).map((p) =>
+  const rawPages = (inputPages ?? []).map((p) =>
     convertCompiledPageScript(p, convertScript),
   );
   const pdfPages: PdfJpegPageInput[] = [];
@@ -272,7 +288,9 @@ export async function generateBookPdfBlob(
   }
 
   const bytes = buildPdfDocument(pdfPages, {
-    title: `${book.bookName}${book.volumeNo ? ` ${book.volumeNo}` : ''}`,
+    title:
+      options.documentTitle ??
+      `${book.bookName}${book.volumeNo ? ` ${book.volumeNo}` : ''}`,
     creator: '云谱修谱排版引擎',
     outlines,
   });
@@ -287,4 +305,19 @@ export async function generateBookPdfBlob(
     widthMm,
     heightMm,
   };
+}
+
+/**
+ * 根据前两步（目录编排 + 版式设置）编译出的谱书版本，生成标准多页 PDF 文档（ADR-0110 / ADR-0122 / ADR-0135）。
+ */
+export async function generateBookPdfBlob(
+  book: BookRecord,
+  edition: BookEdition,
+  options: BookPdfGenerationOptions = {},
+): Promise<BookPdfGenerationResult> {
+  return generateCompiledPagesPdfBlob(book, edition.pages ?? [], {
+    ...options,
+    layoutSnapshot: options.layoutSnapshot ?? edition.layoutSnapshot,
+    paperSize: options.paperSize ?? edition.paperSize,
+  });
 }

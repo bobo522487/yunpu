@@ -45,6 +45,15 @@ import {
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
+import { toast } from 'sonner';
+import { useBookStore } from '../../../store/useBookStore';
+import { useBooksQuery } from '../../books/queries';
+import {
+  compileTypesetSlice,
+  downloadTypesetSlicePdf,
+  resolveActiveBookForSlice,
+} from '../../books/domain/typesetSliceCompiler';
+import { TypesetSlicePreviewModal } from '../../books/components/TypesetSlicePreviewModal';
 import { computeKinshipTitle } from '../domain/kinship';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -71,6 +80,14 @@ const LineagePage: React.FC = () => {
   const selectNode = useLineageStore((s) => s.selectNode);
   const selectPersonStore = useLineageStore((s) => s.selectPerson);
 
+  const { data: projectBooks } = useBooksQuery(activeProjectId);
+  const selectedBookIdByProject = useBookStore(
+    (s) => s.selectedBookIdByProject,
+  );
+  const selectBook = useBookStore((s) => s.selectBook);
+
+  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
+  const [pdfExporting, setPdfExporting] = useState(false);
   const [isCreateLineageOpen, setIsCreateLineageOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -154,6 +171,82 @@ const LineagePage: React.FC = () => {
     () => (!chartId || isFolderSelected ? [] : session.persons),
     [chartId, isFolderSelected, session.persons],
   );
+
+  const activeSliceBook = useMemo(
+    () =>
+      resolveActiveBookForSlice({
+        books: projectBooks,
+        chartId: chartId || undefined,
+        selectedBookId: selectedBookIdByProject[activeProjectId],
+        fallback: {
+          projectId: activeProjectId || '',
+          familyName: activeProject?.name,
+          hallName: activeProject?.hallName,
+        },
+      }),
+    [
+      projectBooks,
+      chartId,
+      selectedBookIdByProject,
+      activeProjectId,
+      activeProject?.name,
+      activeProject?.hallName,
+    ],
+  );
+
+  const buildLineageSlice = useCallback(() => {
+    const chartName =
+      activeLineage?.name || selectedLineageNode?.label || '谱系';
+    return compileTypesetSlice({
+      kind: 'lineage',
+      projectId: activeProjectId || '',
+      chartId,
+      chartName,
+      lineageTree,
+      members: chartPersons,
+      graphIndex: session.graphIndex,
+      projectSurname: effectiveSurname,
+      book: activeSliceBook,
+      resolvedHall: activeProject?.hallName ?? '',
+    });
+  }, [
+    activeLineage?.name,
+    selectedLineageNode?.label,
+    activeProjectId,
+    chartId,
+    lineageTree,
+    chartPersons,
+    session.graphIndex,
+    effectiveSurname,
+    activeSliceBook,
+    activeProject?.hallName,
+  ]);
+
+  const previewLineageSlice = useMemo(
+    () =>
+      slicePreviewOpen && chartId && !isFolderSelected
+        ? buildLineageSlice()
+        : null,
+    [slicePreviewOpen, chartId, isFolderSelected, buildLineageSlice],
+  );
+
+  const handleDownloadLineagePdf = useCallback(async () => {
+    if (pdfExporting || !chartId || chartPersons.length === 0) return;
+    setPdfExporting(true);
+    try {
+      const slice = buildLineageSlice();
+      const result = await downloadTypesetSlicePdf(slice, { mode: 'proof' });
+      toast.success(`已导出谱系 PDF（共 ${result.pageCount} 页）`);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        toast.error(
+          `PDF 导出失败：${err instanceof Error ? err.message : '未知错误'}`,
+        );
+      }
+    } finally {
+      setPdfExporting(false);
+    }
+  }, [pdfExporting, chartId, chartPersons.length, buildLineageSlice]);
 
   const selectedPerson =
     !chartId || isFolderSelected ? null : session.selectedPerson;
@@ -511,6 +604,17 @@ const LineagePage: React.FC = () => {
                   selfBoundPersonId={isBoundInCurrentChart ? selfBoundPersonId : null}
                   onInitialLocateSelf={setCanvasHighlightPersonId}
                   onLocateMe={onLocateMe}
+                  onPreviewTypeset={
+                    chartPersons.length > 0
+                      ? () => setSlicePreviewOpen(true)
+                      : undefined
+                  }
+                  onDownloadPdf={
+                    chartPersons.length > 0
+                      ? handleDownloadLineagePdf
+                      : undefined
+                  }
+                  pdfExporting={pdfExporting}
                   onSearchPersons={chartPersons.length > 0 ? session.searchLineagePersons : undefined}
                   onSelectSearchResult={(person: PersonDto) => {
                     if (!activeProjectId || !chartId) return;
@@ -531,6 +635,18 @@ const LineagePage: React.FC = () => {
                           void session.reparentPerson(childId, fatherId)
                       : undefined
                   }
+                />
+                <TypesetSlicePreviewModal
+                  open={slicePreviewOpen}
+                  slice={previewLineageSlice}
+                  availableBooks={projectBooks}
+                  selectedBookId={activeSliceBook.id}
+                  onSelectBook={
+                    activeProjectId
+                      ? (bookId) => selectBook(activeProjectId, bookId)
+                      : undefined
+                  }
+                  onClose={() => setSlicePreviewOpen(false)}
                 />
               </div>
             )}

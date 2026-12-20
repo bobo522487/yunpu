@@ -268,7 +268,13 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
         },
       }),
     );
-    expect(noTitle.frontPages.map((p) => p.type)).toEqual(['cover']);
-    expect(noTitle.backPages.map((p) => p.type)).toEqual(['back_cover']);
+    expect(noTitle.frontPages.map((p) => p.type)).toEqual([
+      'cover',
+      'cover_inside',
+    ]);
+    expect(noTitle.backPages.map((p) => p.type)).toEqual([
+      'back_cover_inside',
+      'back_cover',
+    ]);
   });
 });

@@ -154,6 +154,8 @@ export interface ResolvedBookLayoutOptions {
   openDirection: BookOpenDirection;
   tocStyle: BookWritingDirection;
   headerStyle: BookHeaderStyle;
+  showDiaoxian: boolean;
+  showShixi: boolean;
   showIndexTable: boolean;
   indexTableStyle: BookWritingDirection;
   indexTableColumns: BookIndexColumnCount;
@@ -204,6 +206,8 @@ export function resolveBookLayoutOptions(
       layout.tocStyle ??
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
     headerStyle: layout.headerStyle ?? defaultHeader,
+    showDiaoxian: layout.showDiaoxian ?? true,
+    showShixi: layout.showShixi ?? true,
     showIndexTable: layout.showIndexTable ?? true,
     indexTableStyle:
       layout.indexTableStyle ??

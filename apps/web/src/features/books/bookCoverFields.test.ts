@@ -77,8 +77,10 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
     expect(edition.pages.map((p) => p.type)).toEqual([
       'cover',
+      'cover_inside',
       'title_page',
       'copyright',
+      'back_cover_inside',
       'back_cover',
     ]);
 
@@ -98,7 +100,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     });
 
     const titleScene = resolveFrontMatterScene({
-      page: edition.pages[1]!,
+      page: edition.pages[2]!,
       book,
       resolvedHall: book.hallName,
     });
@@ -110,7 +112,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     });
 
     const copyrightScene = resolveFrontMatterScene({
-      page: edition.pages[2]!,
+      page: edition.pages[3]!,
       book,
       resolvedHall: book.hallName,
       qrImageDataUrl: qrDataUrl,
@@ -141,7 +143,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
     const titleHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
-        page: edition.pages[1]!,
+        page: edition.pages[2]!,
         book,
         layout,
         resolvedHall: book.hallName,
@@ -153,7 +155,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
     const copyrightHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
-        page: edition.pages[2]!,
+        page: edition.pages[3]!,
         book,
         layout,
         resolvedHall: book.hallName,
@@ -168,7 +170,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
     const backHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
-        page: edition.pages[3]!,
+        page: edition.pages[5]!,
         book,
         layout,
         resolvedHall: book.hallName,
@@ -228,7 +230,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       resolvedHall: book.hallName,
     });
     const titleScene = resolveFrontMatterScene({
-      page: edition.pages[1]!,
+      page: edition.pages[2]!,
       book,
       resolvedHall: book.hallName,
     });
@@ -326,7 +328,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
       const titleHtml = renderToStaticMarkup(
         React.createElement(CompiledPageRenderer, {
-          page: edition.pages[1]!,
+          page: edition.pages[2]!,
           book,
           layout,
           resolvedHall: book.hallName,
@@ -337,7 +339,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
       const copyrightHtml = renderToStaticMarkup(
         React.createElement(CompiledPageRenderer, {
-          page: edition.pages[2]!,
+          page: edition.pages[3]!,
           book,
           layout,
           resolvedHall: book.hallName,
@@ -348,7 +350,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       expect(copyrightHtml).toContain(expectedBg);
 
       const copyrightScene = resolveFrontMatterScene({
-        page: edition.pages[2]!,
+        page: edition.pages[3]!,
         book,
         resolvedHall: book.hallName,
       });

@@ -189,24 +189,26 @@ describe('bookCatalog deep module', () => {
       graphIndexByChart: {},
     });
     expect(withTitlePage.pages[0].type).toBe('cover');
-    expect(withTitlePage.pages[1].type).toBe('title_page');
-    expect(withTitlePage.pages[2].type).toBe('copyright');
+    expect(withTitlePage.pages[1].type).toBe('cover_inside');
+    expect(withTitlePage.pages[2].type).toBe('title_page');
+    expect(withTitlePage.pages[3].type).toBe('copyright');
     // 卷首在谱书总目之前
-    expect(withTitlePage.pages[3].type).toBe('article');
-    expect(withTitlePage.pages[3].sectionCode).toBe('preface');
-    expect(withTitlePage.pages[3].title).toBe('修谱凡例');
+    expect(withTitlePage.pages[4].type).toBe('article');
+    expect(withTitlePage.pages[4].sectionCode).toBe('preface');
+    expect(withTitlePage.pages[4].title).toBe('修谱凡例');
     // 谱书总目紧接卷首之后
-    expect(withTitlePage.pages[4].type).toBe('toc');
+    expect(withTitlePage.pages[5].type).toBe('toc');
     // 卷首默认不入总目；总目收录正文与附录
-    const tocEntries = withTitlePage.pages[4].tocEntries ?? [];
+    const tocEntries = withTitlePage.pages[5].tocEntries ?? [];
     expect(tocEntries.map((e) => e.title)).toEqual([
       '正文',
       '源流考',
       '附录',
       '编后记',
     ]);
-    expect(withTitlePage.pages[5].sectionCode).toBe('body');
-    expect(withTitlePage.pages[6].sectionCode).toBe('appendix');
+    expect(withTitlePage.pages[6].sectionCode).toBe('body');
+    expect(withTitlePage.pages[7].sectionCode).toBe('appendix');
+    expect(withTitlePage.pages.at(-2)?.type).toBe('back_cover_inside');
     expect(withTitlePage.pages.at(-1)?.type).toBe('back_cover');
 
     const withoutTitlePage = compileBookEdition({
@@ -227,8 +229,10 @@ describe('bookCatalog deep module', () => {
       graphIndexByChart: {},
     });
     expect(withoutTitlePage.pages[0].type).toBe('cover');
-    expect(withoutTitlePage.pages[1].sectionCode).toBe('preface');
-    expect(withoutTitlePage.pages[2].type).toBe('toc');
+    expect(withoutTitlePage.pages[1].type).toBe('cover_inside');
+    expect(withoutTitlePage.pages[2].sectionCode).toBe('preface');
+    expect(withoutTitlePage.pages[3].type).toBe('toc');
+    expect(withoutTitlePage.pages.at(-2)?.type).toBe('back_cover_inside');
     expect(withoutTitlePage.pages.at(-1)?.type).toBe('back_cover');
   });
 

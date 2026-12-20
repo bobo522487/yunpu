@@ -1,8 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
   ChevronDown,
+  Download,
   Home,
+  Loader2,
   LocateFixed,
   Maximize2,
   Minus,
@@ -38,6 +41,9 @@ export interface CanvasToolbarProps {
   onZoomReset?: () => void;
   onResetView: () => void;
   onLocateMe?: () => void;
+  onPreviewTypeset?: () => void;
+  onDownloadPdf?: () => void;
+  pdfExporting?: boolean;
   onPrint?: () => void;
   onSearchPersons?: (query: string) => PersonDto[];
   onAsyncSearchPersons?: (query: string) => Promise<PersonDto[]>;
@@ -62,6 +68,9 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   onZoomReset,
   onResetView,
   onLocateMe,
+  onPreviewTypeset,
+  onDownloadPdf,
+  pdfExporting = false,
   onPrint,
   onSearchPersons,
   onAsyncSearchPersons,
@@ -185,8 +194,49 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         </button>
       )}
 
-      {/* 4. 打印 */}
-      {onPrint && (
+      {/* 4. 统一排印预览与 PDF 下载（ADR-0135） */}
+      {onPreviewTypeset && (
+        <button
+          type="button"
+          data-testid="lineage-slice-preview-btn"
+          onClick={onPreviewTypeset}
+          title="套用谱书版式在线预览"
+          aria-label="预览"
+          className={cn(
+            SURFACE_CLASS,
+            ICON_BUTTON_BASE,
+            'h-10 px-3 gap-1.5 text-[13px] font-medium whitespace-nowrap',
+          )}
+        >
+          <BookOpen size={15} strokeWidth={2} aria-hidden="true" />
+          <span>预览</span>
+        </button>
+      )}
+
+      {onDownloadPdf && (
+        <button
+          type="button"
+          data-testid="lineage-slice-pdf-btn"
+          disabled={pdfExporting}
+          onClick={onDownloadPdf}
+          title="套用当前谱书版式下载 PDF"
+          aria-label="下载 PDF"
+          className={cn(
+            SURFACE_CLASS,
+            ICON_BUTTON_BASE,
+            'h-10 px-3 gap-1.5 text-[13px] font-medium whitespace-nowrap',
+          )}
+        >
+          {pdfExporting ? (
+            <Loader2 size={15} strokeWidth={2} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Download size={15} strokeWidth={2} aria-hidden="true" />
+          )}
+          <span>{pdfExporting ? '导出中…' : '下载 PDF'}</span>
+        </button>
+      )}
+
+      {!onDownloadPdf && onPrint && (
         <button
           type="button"
           data-testid="print-lineage-button"

@@ -18,9 +18,12 @@ export interface BookRightPanelProps {
 
 const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
   cover: '封面',
+  cover_inside: '封二',
   title_page: '扉页',
   copyright: '版权',
+  back_cover_inside: '封三',
   back_cover: '封底',
+  blank_spacer: '衬页',
   toc: '总目',
   article: '谱文',
   lineage_index: '检索',
@@ -66,9 +69,12 @@ export const BookRightPanel: React.FC<BookRightPanelProps> = ({
           const isActive = index === activePageIndex;
           const isFrontMatter =
             page.type === 'cover' ||
+            page.type === 'cover_inside' ||
             page.type === 'title_page' ||
             page.type === 'copyright' ||
-            page.type === 'back_cover';
+            page.type === 'back_cover_inside' ||
+            page.type === 'back_cover' ||
+            page.type === 'blank_spacer';
           const pageCode =
             layoutConfig.pageNumberStyle === 'arabic'
               ? String(page.pageNo).padStart(3, '0')

@@ -6,7 +6,10 @@ import {
   useBookScriptConverter,
 } from '../domain/bookScriptConverter';
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
-import { isFrontMatterPageType } from '../domain/bookFrontMatter';
+import {
+  isBlankLinerPageType,
+  isFrontMatterPageType,
+} from '../domain/bookFrontMatter';
 import { buildPageRenderScene } from '../domain/bookPageScene';
 import {
   getBookFontStack,
@@ -69,6 +72,16 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   );
   const effectiveResolvedHall =
     resolvedHall !== undefined ? convertScript(resolvedHall) : undefined;
+
+  if (isBlankLinerPageType(effectivePage.type)) {
+    return (
+      <div
+        data-blank-liner-type={effectivePage.type}
+        aria-label={effectivePage.title || '空白内衬页'}
+        className="h-full min-h-0 flex-1 bg-white"
+      />
+    );
+  }
 
   if (isFrontMatterPageType(effectivePage.type)) {
     return (

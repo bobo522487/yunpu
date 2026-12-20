@@ -159,6 +159,8 @@ const ArticlesPage: React.FC = () => {
           volumeNo={activeHeaderMeta.volumeNo}
           hallName={activeHeaderMeta.hallName}
           bookLayout={activeBook?.layoutConfig}
+          activeBook={activeBook}
+          projectBooks={projectBooks}
           activeBookId={activeBook?.id}
           switchableBooks={switchableBooks}
           onSelectReferenceBook={

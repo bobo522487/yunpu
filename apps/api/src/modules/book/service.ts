@@ -1,3 +1,4 @@
+import { recordBookPublishedActivity } from "../project/family-reminders";
 import {
   type CreateBookEditionInput,
   type CreateBookInput,
@@ -285,6 +286,16 @@ export async function createBookEditionForProject(
       pages: input.pages,
       publishedAt: input.publishToMobile ? new Date() : null,
     });
+    if (input.publishToMobile) {
+      const bookRec = await getBook(db, projectId, bookId);
+      await recordBookPublishedActivity(db, {
+        projectId,
+        bookId,
+        bookName: bookRec?.bookName ?? "家族谱书",
+        editionId: edition.id,
+        actorUserId: userId,
+      });
+    }
     return edition;
   });
 }
@@ -310,6 +321,10 @@ export async function updateBookEditionForProject(
     if (Object.keys(values).length === 0) {
       throw new AppError("VALIDATION", "至少提供一个要修改的字段", 400);
     }
+    const existing =
+      input.publishToMobile === true
+        ? await getBookEdition(db, projectId, bookId, editionId)
+        : null;
     const updated = await updateBookEdition(
       db,
       projectId,
@@ -318,6 +333,16 @@ export async function updateBookEditionForProject(
       values,
     );
     if (!updated) throw notFound();
+    if (input.publishToMobile === true && existing && !existing.publishedAt) {
+      const bookRec = await getBook(db, projectId, bookId);
+      await recordBookPublishedActivity(db, {
+        projectId,
+        bookId,
+        bookName: bookRec?.bookName ?? "家族谱书",
+        editionId: updated.id,
+        actorUserId: userId,
+      });
+    }
     return updated;
   });
 }

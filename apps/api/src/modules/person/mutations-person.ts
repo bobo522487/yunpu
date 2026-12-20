@@ -1,3 +1,4 @@
+import { recordNewbornAddedActivity } from "../project/family-reminders";
 import { mediaLink, person, personName } from "@yunpu/db";
 import type {
   CreatePersonInput,
@@ -136,6 +137,14 @@ export async function createPersonMutation(
   const rows = (executed as unknown as { rows: PersonView[] }).rows;
   const view = rows[0];
   if (!view) throw new Error("person insert failed");
+  await recordNewbornAddedActivity(db, {
+    projectId,
+    lineageId: view.lineageId,
+    personId: view.id,
+    displayName: view.displayName,
+    birthYear: view.birthYear ?? null,
+    isLiving: view.isLiving,
+  });
   const hydrated = await hydratePersonsDetails(tx, [view]);
   return hydrated[0] ?? view;
 }

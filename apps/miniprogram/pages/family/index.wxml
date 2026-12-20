@@ -86,6 +86,24 @@
       </block>
     </view>
 
+    <!-- 单行轻量提醒胶囊（仅在未来 15 天有日历节点或近期动态时浮现，ADR-0137） -->
+    <view wx:if="{{reminderHighlight}}" class="stage-reminder">
+      <view
+        class="reminder-pill"
+        hover-class="reminder-pill-hover"
+        bindtap="onGoToCalendar"
+      >
+        <yp-icon
+          name="{{reminderHighlight.kind === 'calendar' ? 'calendar' : 'sparkles'}}"
+          size="14"
+          unit="px"
+          color="var(--primary)"
+        />
+        <text class="reminder-pill-text">{{reminderHighlight.label}}</text>
+        <yp-icon name="chevron-right" size="13" unit="px" color="var(--muted-fg)" />
+      </view>
+    </view>
+
     <!-- 底部紧凑操作栏：进入谱系 + 邀请亲友 -->
     <view class="stage-dock">
       <button

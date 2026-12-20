@@ -780,3 +780,68 @@ export const ArticleMediaLibraryPayloadSchema = z.object({
 export type ArticleMediaLibraryPayload = z.infer<
   typeof ArticleMediaLibraryPayloadSchema
 >;
+
+export const FAMILY_CALENDAR_EVENT_KINDS = [
+  "birthday",
+  "milestone_birthday",
+  "death_anniversary",
+  "traditional_festival",
+] as const;
+
+export const FAMILY_ACTIVITY_TYPES = [
+  "book_published",
+  "newborn_added",
+] as const;
+
+export const FamilyCalendarEventSchema = z.object({
+  id: z.string(),
+  kind: z.enum(FAMILY_CALENDAR_EVENT_KINDS),
+  title: z.string(),
+  subtitle: z.string(),
+  solarDate: z.string(),
+  lunarLabel: z.string(),
+  daysUntil: z.number().int().min(0),
+  personId: z.string().uuid().nullable(),
+  personName: z.string().nullable(),
+  lineageId: z.string().uuid().nullable(),
+  isMilestone: z.boolean(),
+  age: z.number().int().nullable(),
+  xuSui: z.number().int().nullable(),
+  calendarOrigin: z.enum(["gregorian", "chinese_lunisolar", "festival"]),
+});
+export type FamilyCalendarEvent = z.infer<typeof FamilyCalendarEventSchema>;
+
+export const FamilyActivitySchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  type: z.enum(FAMILY_ACTIVITY_TYPES),
+  lineageId: z.string().uuid().nullable(),
+  targetPersonId: z.string().uuid().nullable(),
+  targetBookId: z.string().uuid().nullable(),
+  targetEditionId: z.string().uuid().nullable(),
+  title: z.string(),
+  summary: z.string(),
+  createdAt: z.string(),
+});
+export type FamilyActivity = z.infer<typeof FamilyActivitySchema>;
+
+export const FamilyReminderHighlightSchema = z.object({
+  kind: z.enum(["calendar", "activity"]),
+  label: z.string(),
+  count: z.number().int().min(1),
+});
+export type FamilyReminderHighlight = z.infer<
+  typeof FamilyReminderHighlightSchema
+>;
+
+export const FamilyRemindersOverviewSchema = z.object({
+  windowDays: z.number().int().min(1),
+  referenceDate: z.string(),
+  scope: z.enum(["wufu", "festival_only"]),
+  calendarEvents: z.array(FamilyCalendarEventSchema),
+  activities: z.array(FamilyActivitySchema),
+  highlight: FamilyReminderHighlightSchema.nullable(),
+});
+export type FamilyRemindersOverview = z.infer<
+  typeof FamilyRemindersOverviewSchema
+>;

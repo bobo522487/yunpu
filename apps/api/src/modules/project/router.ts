@@ -1,3 +1,4 @@
+import { getFamilyRemindersOverview } from "./family-reminders";
 import {
   approveDelegatedJoinRequest,
   getDelegatedApprovalsOverview,
@@ -269,6 +270,20 @@ route(
       false,
     );
     return c.json({ ok: true, data: { rejected: true as const } });
+  },
+);
+
+// ---- 家族日历与近期动态播报（ADR-0137 Phase 1） ----
+
+route(
+  "get",
+  "/projects/:projectId/reminders",
+  async (c, { user, params, query }) => {
+    const windowDays = query?.windowDays ? Number(query.windowDays) : undefined;
+    const data = await getFamilyRemindersOverview(user.id, params.projectId, {
+      windowDays: Number.isFinite(windowDays) ? windowDays : undefined,
+    });
+    return c.json({ ok: true, data });
   },
 );
 

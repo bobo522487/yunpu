@@ -4,6 +4,7 @@ import {
   AdminBindMemberPersonSchema,
   ApproveJoinRequestSchema,
   DelegatedApprovalsOverviewSchema,
+  FamilyRemindersOverviewSchema,
   DelegatedApproveJoinRequestSchema,
   BoundPersonSummarySchema,
   CreateInviteResultSchema,
@@ -337,6 +338,20 @@ export const PROJECT_OPERATIONS = [
     success: okDataSchema(
       z.object({ reviewed: z.literal(true), approved: z.boolean() }),
     ),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "get",
+    route: "/projects/:projectId/reminders",
+    path: "/api/v1/projects/{projectId}/reminders",
+    source: project,
+    summary: "获取未来 15 天家族日历提醒与近期家族动态播报",
+    params: ProjectIdParamsSchema,
+    query: z.object({
+      windowDays: z.coerce.number().int().min(1).max(60).optional(),
+    }),
+    successStatus: 200,
+    success: okDataSchema(FamilyRemindersOverviewSchema),
     errors: ErrorResponseSchema,
   },
   {

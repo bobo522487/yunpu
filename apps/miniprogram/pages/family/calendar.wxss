@@ -1,0 +1,181 @@
+.cal-page {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.cal-scroll {
+  height: 100vh;
+}
+
+.cal-container {
+  padding: 24rpx 28rpx calc(48rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 32rpx;
+}
+
+.empty-btn {
+  width: 380rpx;
+  height: 84rpx;
+  line-height: 84rpx;
+  font-size: 28rpx;
+}
+
+.cal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.cal-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6rpx;
+}
+
+.cal-section-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.cal-scope-tag {
+  font-size: 22rpx;
+  color: var(--muted-fg);
+}
+
+.cal-empty {
+  padding: 40rpx 28rpx;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.cal-empty-text {
+  font-size: 26rpx;
+  color: var(--muted-fg);
+}
+
+.cal-empty-sub {
+  font-size: 23rpx;
+  color: var(--muted-fg);
+  opacity: 0.8;
+}
+
+.cal-list {
+  padding: 6rpx 24rpx;
+}
+
+.cal-item {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid var(--border);
+}
+
+.cal-item:last-child {
+  border-bottom: none;
+}
+
+.cal-countdown {
+  min-width: 96rpx;
+  height: 56rpx;
+  padding: 0 14rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.cal-countdown-text {
+  font-size: 23rpx;
+  font-weight: 700;
+}
+
+.cal-kind-milestone_birthday {
+  background: var(--progenitor-bg);
+  color: var(--progenitor-fg);
+}
+
+.cal-kind-birthday {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.cal-kind-death_anniversary {
+  background: var(--muted);
+  color: var(--fg);
+}
+
+.cal-kind-traditional_festival {
+  background: var(--living-soft);
+  color: var(--living-text);
+}
+
+.act-icon {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 16rpx;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cal-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.cal-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.cal-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-milestone-tag {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--progenitor-bg);
+  color: var(--progenitor-fg);
+  flex-shrink: 0;
+}
+
+.cal-sub {
+  font-size: 23rpx;
+  color: var(--muted-fg);
+}
+
+.cal-date {
+  font-size: 22rpx;
+  color: var(--muted-fg);
+  opacity: 0.85;
+}
+
+.act-time {
+  font-size: 21rpx;
+  color: var(--muted-fg);
+  flex-shrink: 0;
+}

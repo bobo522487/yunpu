@@ -64,10 +64,30 @@ const FIT_MODE_OPTIONS: ReadonlyArray<{
   { mode: 'whole-page', label: '整页(W)' },
 ];
 
-const BestFitIcon: React.FC = () => (
+const FitPageWidthIcon: React.FC = () => (
   <svg
-    width="14"
-    height="14"
+    width="13"
+    height="13"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2 3v10" />
+    <path d="M14 3v10" />
+    <path d="M4.5 8h7" />
+    <path d="M6.5 6L4.5 8l2 2" />
+    <path d="M9.5 6l2 2-2 2" />
+  </svg>
+);
+
+const FitWholePageIcon: React.FC = () => (
+  <svg
+    width="13"
+    height="13"
     viewBox="0 0 16 16"
     fill="none"
     stroke="currentColor"
@@ -157,7 +177,7 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
   return (
     <div
       data-no-print="true"
-      className="h-8 px-4 border-t border-border bg-background flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
+      className="h-8 px-4 border-t border-border bg-card flex items-center justify-between gap-4 text-[12px] text-muted-foreground shrink-0 select-none"
     >
       {/* Left: Page Counter, Word Count & Active Book Paper Size */}
       <div className="flex items-center gap-3.5 min-w-0 tabular-nums">
@@ -260,21 +280,45 @@ export const ArticleStatusBar: React.FC<ArticleStatusBarProps> = ({
 
       {/* Right: Best Fit | Zoom Popover | Zoom Slider | Fullscreen */}
       <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-        {/* 1. Best Fit (Whole Page) */}
-        <button
-          type="button"
-          onClick={() => onSelectFitMode('whole-page')}
-          title="最佳比例（整页）"
-          aria-label="最佳比例"
-          aria-pressed={fitMode === 'whole-page'}
-          className={`w-7 h-6 rounded flex items-center justify-center transition-colors cursor-pointer ${
-            fitMode === 'whole-page'
-              ? 'bg-primary/10 text-primary'
-              : 'text-foreground/80 hover:bg-muted hover:text-foreground'
-          }`}
+        {/* 1. Fit Mode Segmented Control: 适合页宽 / 适合整页 */}
+        <div
+          role="group"
+          aria-label="页面适配模式"
+          className="inline-flex items-center rounded-md border border-border/70 bg-[var(--surface-subtle)] p-0.5 gap-0.5"
         >
-          <BestFitIcon />
-        </button>
+          <button
+            type="button"
+            onClick={() => onSelectFitMode('page-width')}
+            title="适合页宽"
+            aria-label="适合页宽"
+            aria-pressed={fitMode === 'page-width'}
+            data-testid="article-fit-page-width"
+            className={`h-5 px-1.5 rounded-[4px] inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              fitMode === 'page-width'
+                ? 'bg-card text-primary shadow-2xs ring-1 ring-primary/20'
+                : 'text-muted-foreground hover:text-foreground hover:bg-card/60'
+            }`}
+          >
+            <FitPageWidthIcon />
+            <span className="hidden md:inline">适合页宽</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectFitMode('whole-page')}
+            title="适合整页"
+            aria-label="适合整页"
+            aria-pressed={fitMode === 'whole-page'}
+            data-testid="article-fit-whole-page"
+            className={`h-5 px-1.5 rounded-[4px] inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              fitMode === 'whole-page'
+                ? 'bg-card text-primary shadow-2xs ring-1 ring-primary/20'
+                : 'text-muted-foreground hover:text-foreground hover:bg-card/60'
+            }`}
+          >
+            <FitWholePageIcon />
+            <span className="hidden md:inline">适合整页</span>
+          </button>
+        </div>
 
         {/* 2. Zoom Percentage Popover Trigger + Upward Menu */}
         <div ref={popoverWrapperRef} className="relative">

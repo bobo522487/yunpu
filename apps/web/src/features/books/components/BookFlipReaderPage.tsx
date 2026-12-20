@@ -72,7 +72,7 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
     if (window.history.length > 1) {
       router.history.back();
     } else {
-      void navigate({ to: '/books' });
+      void navigate({ to: '/' });
     }
   };
 

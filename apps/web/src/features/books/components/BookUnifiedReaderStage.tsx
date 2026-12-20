@@ -328,12 +328,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     setDownloadingPdf(true);
     setDownloadProgress({ current: 0, total: pages.length });
     try {
-      const result = await generateCompiledPagesPdfBlob({
-        book,
-        pages,
-        layout,
-        resolvedHall,
+      const result = await generateCompiledPagesPdfBlob(book, pages, {
         mode: pdfMode,
+        layoutSnapshot: layout,
+        resolvedHall,
         onProgress: (current, total) => setDownloadProgress({ current, total }),
       });
       triggerPdfDownload(pdfFileName, result.blob);
@@ -352,12 +350,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     if (printingPdf || pages.length === 0) return;
     setPrintingPdf(true);
     try {
-      const result = await generateCompiledPagesPdfBlob({
-        book,
-        pages,
-        layout,
-        resolvedHall,
+      const result = await generateCompiledPagesPdfBlob(book, pages, {
         mode: pdfMode,
+        layoutSnapshot: layout,
+        resolvedHall,
       });
       triggerPdfPrint(result.blob);
     } catch (err) {

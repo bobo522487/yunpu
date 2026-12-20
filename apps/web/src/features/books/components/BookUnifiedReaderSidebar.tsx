@@ -276,7 +276,7 @@ export const BookUnifiedReaderSidebar: React.FC<
               >
                 {availableBooks.map((b) => {
                   const paperLabel =
-                    PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize] ??
+                    PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize as keyof typeof PAPER_SIZE_SHORT_LABELS] ??
                     b.layoutConfig.paperSize;
                   return (
                     <option key={b.id} value={b.id}>

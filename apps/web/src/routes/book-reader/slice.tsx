@@ -37,7 +37,7 @@ function BookSliceReaderRoute() {
     if (window.history.length > 1) {
       router.history.back();
     } else {
-      void navigate({ to: (session?.returnTo || '/books') as '/books' });
+      void navigate({ to: '/' });
     }
   };
 

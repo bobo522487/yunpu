@@ -41,13 +41,13 @@ describe('bookReaderSearch', () => {
           bookName: '桐梓毛台陈氏宗谱',
           subtitle: '全卷',
         },
-      } as CompiledPage,
+      } as unknown as CompiledPage,
       {
         pageNo: 2,
         type: 'article',
         title: '重修谱序',
         contentHtml: '<p>先祖自江西迁居<strong>桐梓毛台</strong>，传世二十余代。</p>',
-      } as CompiledPage,
+      } as unknown as CompiledPage,
       {
         pageNo: 3,
         type: 'lineage_table',
@@ -61,7 +61,7 @@ describe('bookReaderSearch', () => {
             childrenNames: ['陈肖云', '陈务云'],
           },
         ],
-      } as CompiledPage,
+      } as unknown as CompiledPage,
     ];
 
     const hits1 = searchCompiledPages(pages, '桐梓毛台');

@@ -260,13 +260,13 @@ const DETAIL_TABS: ReadonlyArray<{
   { id: 'general', label: '通用' },
   { id: 'header', label: '页眉' },
   { id: 'index', label: '检索表' },
-  { id: 'lineage', label: '谱系' },
-  { id: 'biography', label: '行传' },
+  { id: 'lineage', label: '吊线图' },
+  { id: 'biography', label: '谱系表' },
 ];
 
 /**
  * 第二步「版式设置」中栏详细设置面板（ADR-0124 / ADR-0125 / ADR-0126）：
- * 按「通用 / 页眉 / 检索表 / 谱系 / 行传」5 段 Tab 组织，
+ * 按「通用 / 页眉 / 检索表 / 吊线图 / 谱系表」5 段 Tab 组织，
  * 控件变更 0ms 驱动右侧双页谱书实时预览。
  */
 export const BookLayoutSettingsPanel: React.FC<
@@ -574,11 +574,11 @@ export const BookLayoutSettingsPanel: React.FC<
           </section>
         )}
 
-        {/* 3. 谱系 */}
+        {/* 3. 吊线图 */}
         {activeTab === 'lineage' && (
           <section
             role="tabpanel"
-            aria-label="谱系设置"
+            aria-label="吊线图设置"
             data-testid="layout-panel-lineage"
             className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
           >
@@ -601,32 +601,15 @@ export const BookLayoutSettingsPanel: React.FC<
             </SettingRow>
 
             <SettingRow
-              label="显示谱系表"
-              hint="控制谱系预览与成书输出是否包含世次行传谱系表"
-            >
-              <SegmentedChoice
-                ariaLabel="显示谱系表"
-                testId="show-shixi-group"
-                value={resolved.showShixi ? 'show' : 'hide'}
-                options={[
-                  { value: 'show', label: '显示' },
-                  { value: 'hide', label: '不显示' },
-                ]}
-                onChange={(v) =>
-                  onLayoutPatch({ showShixi: v === 'show' })
-                }
-              />
-            </SettingRow>
-
-            <SettingRow
-              label="谱系图样式"
+              label="吊线图样式"
               stacked
               hint={currentVariantSpec.desc}
             >
               <div className="flex items-center gap-2 pt-0.5">
                 <SegmentedChoice
-                  ariaLabel="谱系图方向"
+                  ariaLabel="吊线图方向"
                   testId="lineage-tree-direction-group"
+                  disabled={!resolved.showDiaoxian}
                   value={currentDirection}
                   options={[
                     { value: 'vertical', label: '竖排' },
@@ -642,6 +625,7 @@ export const BookLayoutSettingsPanel: React.FC<
                 >
                   <FormSelect
                     size="sm"
+                    disabled={!resolved.showDiaoxian}
                     value={currentVariant}
                     onValueChange={(v) =>
                       handleVariantChange(v as BookLineageTreeVariant)
@@ -657,12 +641,13 @@ export const BookLayoutSettingsPanel: React.FC<
             </SettingRow>
 
             <SettingRow
-              label="谱系图世数"
+              label="吊线图世数"
               hint={`当前「${currentDirection === 'vertical' ? '竖排' : '横排'} · ${currentVariantSpec.shortLabel}」支持 ${currentVariantSpec.allowedGenerations.map((g) => GEN_NUM_LABELS[g] ?? `${g}世`).join(' / ')}`}
             >
               <SegmentedChoice
-                ariaLabel="谱系图世数"
+                ariaLabel="吊线图世数"
                 testId="lineage-tree-generations-group"
+                disabled={!resolved.showDiaoxian}
                 value={String(effectiveGenerations)}
                 options={currentVariantSpec.allowedGenerations.map((g) => ({
                   value: String(g),
@@ -679,6 +664,7 @@ export const BookLayoutSettingsPanel: React.FC<
             <SettingRow label="吊线图显示配偶">
               <SegmentedChoice
                 ariaLabel="吊线图显示配偶"
+                disabled={!resolved.showDiaoxian}
                 value={resolved.showTreeSpouse ? 'show' : 'hide'}
                 options={[
                   { value: 'show', label: '显示' },
@@ -687,44 +673,49 @@ export const BookLayoutSettingsPanel: React.FC<
                 onChange={(v) => onLayoutPatch({ showTreeSpouse: v === 'show' })}
               />
             </SettingRow>
-
-            <SettingRow label="显示照片">
-              <FormSelect
-                size="sm"
-                value={resolved.photoDisplayMode}
-                onValueChange={(v) =>
-                  onLayoutPatch({
-                    photoDisplayMode: v as BookPhotoDisplayMode,
-                  })
-                }
-                className="w-[176px] bg-card"
-                options={[...PHOTO_DISPLAY_OPTIONS]}
-              />
-            </SettingRow>
           </section>
         )}
 
-        {/* 4. 行传 */}
+        {/* 4. 谱系表 */}
         {activeTab === 'biography' && (
           <section
             role="tabpanel"
-            aria-label="行传设置"
+            aria-label="谱系表设置"
             data-testid="layout-panel-biography"
             className="rounded-xl border border-border/80 bg-background px-3.5 py-1"
           >
-            <SettingRow label="显示传记">
+            <SettingRow
+              label="显示谱系表"
+              hint="控制谱系预览与成书输出是否包含世次行传谱系表"
+            >
               <SegmentedChoice
-                ariaLabel="显示传记"
-                value={resolved.showBiography ? 'show' : 'hide'}
+                ariaLabel="显示谱系表"
+                testId="show-shixi-group"
+                value={resolved.showShixi ? 'show' : 'hide'}
                 options={[
                   { value: 'show', label: '显示' },
                   { value: 'hide', label: '不显示' },
                 ]}
-                onChange={(v) => onLayoutPatch({ showBiography: v === 'show' })}
+                onChange={(v) =>
+                  onLayoutPatch({ showShixi: v === 'show' })
+                }
               />
             </SettingRow>
-            {resolved.showBiography && (
+            {resolved.showShixi && (
               <>
+                <SettingRow label="显示照片">
+                  <FormSelect
+                    size="sm"
+                    value={resolved.photoDisplayMode}
+                    onValueChange={(v) =>
+                      onLayoutPatch({
+                        photoDisplayMode: v as BookPhotoDisplayMode,
+                      })
+                    }
+                    className="w-[176px] bg-card"
+                    options={[...PHOTO_DISPLAY_OPTIONS]}
+                  />
+                </SettingRow>
                 <SettingRow
                   label="手工传记策略"
                   hint="默认保留族人档案里人工编辑过的传记；选「统一模板」时全书均按本模板生成"

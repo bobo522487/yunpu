@@ -76,14 +76,21 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).not.toContain('aria-label="开本方向"');
     expect(html).not.toContain('aria-label="装订尺寸"');
 
-    // Default active tab is「谱系」with direction + variant dropdown + 5-8 gen options
-    expect(html).toContain('谱系图样式');
+    // Tab labels renamed: 谱系 -> 吊线图, 行传 -> 谱系表
+    expect(html).toContain('>吊线图<');
+    expect(html).toContain('>谱系表<');
+    expect(html).not.toContain('>行传<');
+
+    // Default active tab is「吊线图」with direction + variant dropdown + 5-8 gen options (no 谱系表/照片)
+    expect(html).toContain('显示吊线图');
+    expect(html).toContain('吊线图样式');
     expect(html).toContain('data-testid="lineage-tree-direction-group"');
     expect(html).toContain('data-testid="lineage-tree-variant-select"');
-    expect(html).toContain('谱系图世数');
+    expect(html).toContain('吊线图世数');
     expect(html).toContain('五世');
     expect(html).toContain('六世');
-    expect(html).toContain('显示照片');
+    expect(html).not.toContain('显示谱系表');
+    expect(html).not.toContain('显示照片');
 
     // Right: minimal「版式范例」dual-page spread with floating flip arrows & single-line preset description (ADR-0126)
     expect(html).toContain('data-testid="book-layout-preview-column"');
@@ -710,5 +717,43 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     );
     expect(index5Html).toContain('data-index-columns="5"');
     expect(index5Html).toContain('data-index-direction="horizontal"');
+  });
+
+  it('places 显示谱系表 and 显示照片 in 谱系表 tab, removes 显示传记, and collapses sub-controls when showShixi is false', () => {
+    const shixiOnHtml = renderToStaticMarkup(
+      React.createElement(BookLayoutSettingsPanel, {
+        book: makeBook(),
+        activeTab: 'biography',
+        onTabChange: vi.fn(),
+        onLayoutPatch: vi.fn(),
+      }),
+    );
+    expect(shixiOnHtml).toContain('aria-label="谱系表设置"');
+    expect(shixiOnHtml).toContain('显示谱系表');
+    expect(shixiOnHtml).toContain('显示照片');
+    expect(shixiOnHtml).toContain('手工传记策略');
+    expect(shixiOnHtml).toContain('open-biography-template-modal');
+    expect(shixiOnHtml).not.toContain('显示传记');
+
+    const shixiOffHtml = renderToStaticMarkup(
+      React.createElement(BookLayoutSettingsPanel, {
+        book: makeBook({ layoutConfig: { ...DEFAULT_BOOK_LAYOUT, showShixi: false } }),
+        activeTab: 'biography',
+        onTabChange: vi.fn(),
+        onLayoutPatch: vi.fn(),
+      }),
+    );
+    expect(shixiOffHtml).toContain('显示谱系表');
+    expect(shixiOffHtml).not.toContain('显示照片');
+    expect(shixiOffHtml).not.toContain('手工传记策略');
+    expect(shixiOffHtml).not.toContain('open-biography-template-modal');
+
+    // Backward compatibility: legacy showBiography=false is ignored and always resolves to true
+    expect(
+      resolveBookLayoutOptions({
+        ...DEFAULT_BOOK_LAYOUT,
+        showBiography: false,
+      }).showBiography,
+    ).toBe(true);
   });
 });

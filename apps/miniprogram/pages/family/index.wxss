@@ -213,3 +213,39 @@
   border: 1rpx solid var(--border);
   box-shadow: var(--shadow-sm);
 }
+
+/* ADR-0137: 单行轻量提醒胶囊（不破坏一屏一卷画廊质感） */
+.stage-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16rpx 44rpx 4rpx;
+  flex-shrink: 0;
+}
+
+.reminder-pill {
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: var(--card);
+  border: 1rpx solid var(--border);
+  box-shadow: var(--shadow-sm);
+  box-sizing: border-box;
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.reminder-pill-hover {
+  transform: scale(0.97);
+}
+
+.reminder-pill-text {
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/family/index",
+    "pages/family/calendar",
     "pages/lineage/tree",
     "pages/book/index",
     "pages/book/reader",

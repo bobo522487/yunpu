@@ -224,3 +224,36 @@ export const auditLog = pgTable(
     index("idx_audit_log_entity").on(table.entityType, table.entityId),
   ],
 );
+
+export const familyActivity = pgTable(
+  "family_activity",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    type: text("type", {
+      enum: ["book_published", "newborn_added"] as const,
+    }).notNull(),
+    lineageId: uuid("lineage_id"),
+    targetPersonId: uuid("target_person_id"),
+    targetBookId: uuid("target_book_id"),
+    targetEditionId: uuid("target_edition_id"),
+    actorUserId: uuid("actor_user_id"),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("idx_family_activity_project_created").on(
+      table.projectId,
+      table.createdAt,
+    ),
+  ],
+);

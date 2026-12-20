@@ -31,6 +31,7 @@ Page({
     canApprove: false,
     pendingApprovalCount: 0,
     unboundRelatives: [],
+    reminderHighlight: null,
     inviteSheetVisible: false,
 
     activeLineageId: "",
@@ -81,6 +82,7 @@ Page({
           canApprove: false,
           pendingApprovalCount: 0,
           unboundRelatives: [],
+          reminderHighlight: null,
           loading: false,
         });
         return;
@@ -117,11 +119,12 @@ Page({
     const seq = (this._overviewReqSeq || 0) + 1;
     this._overviewReqSeq = seq;
     try {
-      const [dirResult, bindingResult, delegatedResult] =
+      const [dirResult, bindingResult, delegatedResult, remindersResult] =
         await Promise.allSettled([
           authedGet(`/api/v1/projects/${projectId}/lineages`),
           authedGet(`/api/v1/projects/${projectId}/person-binding`),
           authedGet(`/api/v1/projects/${projectId}/delegated-approvals`),
+          authedGet(`/api/v1/projects/${projectId}/reminders?windowDays=15`),
         ]);
       if (seq !== this._overviewReqSeq) return;
 
@@ -161,6 +164,11 @@ Page({
       )
         ? delegatedPayload.unboundRelatives.slice(0, 5)
         : [];
+      /** @type {any} */
+      const remindersPayload =
+        remindersResult.status === "fulfilled" ? remindersResult.value : null;
+      const reminderHighlight =
+        (remindersPayload && remindersPayload.highlight) || null;
 
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
@@ -185,6 +193,7 @@ Page({
         canApprove,
         pendingApprovalCount,
         unboundRelatives,
+        reminderHighlight,
       });
     } catch (err) {
       if (seq !== this._overviewReqSeq) return;
@@ -211,6 +220,7 @@ Page({
       canApprove: false,
       pendingApprovalCount: 0,
       unboundRelatives: [],
+      reminderHighlight: null,
       inviteSheetVisible: false,
       activeLineageId: "",
       boundPerson: null,
@@ -267,6 +277,14 @@ Page({
     if (!project || !project.id) return;
     wx.navigateTo({
       url: `/pages/invite/approvals?projectId=${encodeURIComponent(project.id)}`,
+    });
+  },
+
+  onGoToCalendar() {
+    const project = this.data.activeProject;
+    if (!project || !project.id) return;
+    wx.navigateTo({
+      url: `/pages/family/calendar?projectId=${encodeURIComponent(project.id)}`,
     });
   },
 

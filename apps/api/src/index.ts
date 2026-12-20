@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import app from "./app";
 import { config } from "./config";
 import { businessPool } from "./db/with-tenant-transaction";
+import { startReminderScheduler } from "./modules/project/reminder-dispatch";
 import { initStorage } from "./storage";
 
 async function closePools(): Promise<void> {
@@ -37,12 +38,15 @@ const server = serve({
   hostname: host,
 });
 
+const stopReminderScheduler = startReminderScheduler();
+
 let shuttingDown = false;
 
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`received ${signal}, shutting down`);
+  stopReminderScheduler();
   await new Promise<void>((resolve) => {
     server.close(() => resolve());
   });

@@ -11,6 +11,36 @@
 
   <scroll-view wx:else scroll-y class="cal-scroll">
     <view class="cal-container">
+      <!-- 微信一次性订阅消息提醒卡片（ADR-0137 Phase 2） -->
+      <view class="sub-card card-paper">
+        <view class="sub-card-head">
+          <view class="sub-title-row">
+            <yp-icon name="calendar" size="16" unit="px" color="var(--primary)" />
+            <text class="sub-title">微信家族大事提醒</text>
+          </view>
+          <text wx:if="{{subConfigured}}" class="sub-quota">
+            日历 {{subQuotas.calendar}} 次 · 动态 {{subQuotas.activity}} 次
+          </text>
+        </view>
+
+        <text wx:if="{{subConfigured}}" class="sub-desc">
+          提前 1 天早 08:30 推送五服生辰、长辈整寿、先祖忌日与传统节点；新版谱书发布或同支新丁入谱时实时提醒。每次授权可累加 1 次额度。
+        </text>
+        <text wx:else class="sub-desc">
+          微信服务通知模板尚未配置，当前可在站内随时查看未来 15 天家族日历与动态。
+        </text>
+
+        <button
+          wx:if="{{subConfigured}}"
+          class="btn-primary sub-btn"
+          loading="{{subscribing}}"
+          disabled="{{subscribing}}"
+          bindtap="onRequestSubscribe"
+        >
+          {{(subQuotas.calendar > 0 || subQuotas.activity > 0) ? '再续订一次提醒额度' : '开启家族大事提醒'}}
+        </button>
+      </view>
+
       <!-- 未来 15 天家族日历 -->
       <view class="cal-section">
         <view class="cal-section-head">

@@ -179,3 +179,54 @@
   color: var(--muted-fg);
   flex-shrink: 0;
 }
+
+/* ADR-0137 Phase 2: 微信一次性订阅消息提醒卡片 */
+.sub-card {
+  padding: 26rpx 26rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
+.sub-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.sub-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.sub-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.sub-quota {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--accent-fg);
+  background: var(--accent);
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.sub-desc {
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: var(--muted-fg);
+}
+
+.sub-btn {
+  width: 100%;
+  height: 84rpx;
+  line-height: 84rpx;
+  font-size: 28rpx;
+  margin-top: 4rpx;
+}

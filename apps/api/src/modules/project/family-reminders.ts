@@ -1,3 +1,4 @@
+import { dispatchActivityNotification } from "./reminder-dispatch";
 import {
   familyActivity,
   lineageProjection,
@@ -41,18 +42,33 @@ export async function recordBookPublishedActivity(
 ): Promise<void> {
   try {
     const cleanName = input.bookName.trim() || "家族谱书";
-    await db.insert(familyActivity).values({
-      projectId: input.projectId,
-      type: "book_published",
-      lineageId: null,
-      targetPersonId: null,
-      targetBookId: input.bookId,
-      targetEditionId: input.editionId,
-      actorUserId: input.actorUserId,
-      title: `新版《${cleanName}》已发布`,
-      summary: "编委已完成新版谱书编纂并发布至移动端，可随时在线翻阅。",
-      metadata: { bookName: cleanName },
-    });
+    const title = `新版《${cleanName}》已发布`;
+    const summary = "编委已完成新版谱书编纂并发布至移动端，可随时在线翻阅。";
+    const [inserted] = await db
+      .insert(familyActivity)
+      .values({
+        projectId: input.projectId,
+        type: "book_published",
+        lineageId: null,
+        targetPersonId: null,
+        targetBookId: input.bookId,
+        targetEditionId: input.editionId,
+        actorUserId: input.actorUserId,
+        title,
+        summary,
+        metadata: { bookName: cleanName },
+      })
+      .returning({ id: familyActivity.id });
+    if (inserted?.id) {
+      void dispatchActivityNotification({
+        activityId: inserted.id,
+        projectId: input.projectId,
+        type: "book_published",
+        title,
+        summary,
+        actorUserId: input.actorUserId,
+      }).catch(() => {});
+    }
   } catch (err) {
     logEvent({
       level: "warn",
@@ -86,18 +102,33 @@ export async function recordNewbornAddedActivity(
   }
   try {
     const cleanName = input.displayName.trim() || "新成员";
-    await db.insert(familyActivity).values({
-      projectId: input.projectId,
-      type: "newborn_added",
-      lineageId: input.lineageId,
-      targetPersonId: input.personId,
-      targetBookId: null,
-      targetEditionId: null,
-      actorUserId: input.actorUserId ?? null,
-      title: `喜添新丁：${cleanName} 入谱`,
-      summary: `${input.birthYear} 年生，已录入本支谱系档案。`,
-      metadata: { displayName: cleanName, birthYear: input.birthYear },
-    });
+    const title = `喜添新丁：${cleanName} 入谱`;
+    const summary = `${input.birthYear} 年生，已录入本支谱系档案。`;
+    const [inserted] = await db
+      .insert(familyActivity)
+      .values({
+        projectId: input.projectId,
+        type: "newborn_added",
+        lineageId: input.lineageId,
+        targetPersonId: input.personId,
+        targetBookId: null,
+        targetEditionId: null,
+        actorUserId: input.actorUserId ?? null,
+        title,
+        summary,
+        metadata: { displayName: cleanName, birthYear: input.birthYear },
+      })
+      .returning({ id: familyActivity.id });
+    if (inserted?.id) {
+      void dispatchActivityNotification({
+        activityId: inserted.id,
+        projectId: input.projectId,
+        type: "newborn_added",
+        title,
+        summary,
+        actorUserId: input.actorUserId ?? null,
+      }).catch(() => {});
+    }
   } catch (err) {
     logEvent({
       level: "warn",

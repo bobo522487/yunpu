@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, List, Search, X } from 'lucide-react';
-import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
 import {
   resolvePageBanxinSide,
   type BookOpenDirection,
   type FlipTocItem,
 } from '../domain/bookFlipReaderModel';
-import type {
-  BookLayoutSpecSummary,
-  ReaderSearchHit,
-} from '../domain/bookReaderSearch';
+import type { ReaderSearchHit } from '../domain/bookReaderSearch';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 
@@ -19,13 +15,6 @@ export interface BookUnifiedReaderSidebarProps {
   open: boolean;
   activeTab: UnifiedReaderSidebarTab;
   onChangeTab: (tab: UnifiedReaderSidebarTab) => void;
-
-  /** Layout spec info (binding, style, dimensions) */
-  specSummary: BookLayoutSpecSummary;
-  availableBooks?: readonly BookRecord[];
-  selectedBookId?: string | null;
-  onSelectBook?: (bookId: string) => void;
-  readOnlyViewer?: boolean;
 
   /** Outline & pages */
   tocItems: FlipTocItem[];
@@ -166,11 +155,6 @@ export const BookUnifiedReaderSidebar: React.FC<
   open,
   activeTab,
   onChangeTab,
-  specSummary,
-  availableBooks,
-  selectedBookId,
-  onSelectBook,
-  readOnlyViewer = false,
   tocItems,
   pages,
   book,
@@ -185,12 +169,6 @@ export const BookUnifiedReaderSidebar: React.FC<
   searchInputRef,
 }) => {
   if (!open) return null;
-
-  const canSwitchBook =
-    !readOnlyViewer &&
-    Boolean(onSelectBook) &&
-    Array.isArray(availableBooks) &&
-    availableBooks.length > 0;
 
   const activeSet = new Set(activePageIndices);
 
@@ -246,49 +224,6 @@ export const BookUnifiedReaderSidebar: React.FC<
 
       {/* Right Content Pane */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        {/* Compact Layout Spec Info Bar (版式信息) */}
-        <div
-          data-testid="unified-reader-spec-bar"
-          className="px-3.5 py-2.5 border-b border-white/[0.08] shrink-0 space-y-1.5"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="px-1.5 py-0.5 rounded-[3px] bg-[#8AB4F8]/15 border border-[#8AB4F8]/30 text-[#8AB4F8] text-[12px] font-medium shrink-0">
-              {specSummary.bindingLabel}
-            </span>
-            <span className="text-[12px] text-[#E8EAED] truncate">
-              {specSummary.styleLabel}
-            </span>
-          </div>
-          <div className="text-[12px] text-[#9AA0A6] tabular-nums">
-            谱书尺寸[宽×高]: {specSummary.dimensionsCm} (厘米)
-          </div>
-
-          {canSwitchBook && (
-            <div className="pt-1">
-              <label className="block text-[12px] text-[#9AA0A6] mb-1">
-                套用谱书版式
-              </label>
-              <select
-                aria-label="套用谱书版式"
-                value={selectedBookId || book.id}
-                onChange={(e) => onSelectBook?.(e.target.value)}
-                className="w-full h-7 rounded bg-[#1F2124] border border-white/12 px-2 text-[12px] text-[#F1F3F4] focus:border-[#8AB4F8] focus:outline-none"
-              >
-                {availableBooks.map((b) => {
-                  const paperLabel =
-                    PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize as keyof typeof PAPER_SIZE_SHORT_LABELS] ??
-                    b.layoutConfig.paperSize;
-                  return (
-                    <option key={b.id} value={b.id}>
-                      {b.bookName} ({paperLabel})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          )}
-        </div>
-
         {/* Tab Panel Body */}
         {activeTab === 'outline' && (
           <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2.5 space-y-0.5">

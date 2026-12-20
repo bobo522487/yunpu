@@ -81,10 +81,6 @@ export interface BookUnifiedReaderStageProps {
   embedded?: boolean;
   /** True for read-only viewer role: hides download, print, and layout switcher */
   readOnlyViewer?: boolean;
-  /** Optional slice-mode layout switcher */
-  availableBooks?: readonly BookRecord[];
-  selectedBookId?: string | null;
-  onSelectBook?: (bookId: string) => void;
 }
 
 export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
@@ -98,9 +94,6 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   defaultProofWatermark = false,
   embedded = false,
   readOnlyViewer = false,
-  availableBooks,
-  selectedBookId,
-  onSelectBook,
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
@@ -389,6 +382,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       {/* Top Toolbar (Chrome Native PDF Viewer) */}
       <BookUnifiedReaderTopBar
         title={title}
+        specSummary={specSummary}
         readOnlyViewer={readOnlyViewer}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -428,11 +422,6 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           open={sidebarOpen}
           activeTab={sidebarTab}
           onChangeTab={setSidebarTab}
-          specSummary={specSummary}
-          availableBooks={availableBooks}
-          selectedBookId={selectedBookId}
-          onSelectBook={onSelectBook}
-          readOnlyViewer={readOnlyViewer}
           tocItems={tocItems}
           pages={pages}
           book={book}
@@ -531,7 +520,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               <div className="flex justify-between gap-4">
                 <dt className="text-[#9AA0A6] shrink-0">纸张规格</dt>
                 <dd className="tabular-nums">
-                  {specSummary.paperLabel} ({specSummary.dimensionsCm} cm)
+                  {specSummary.paperLabel} ({specSummary.dimensionsMm})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">

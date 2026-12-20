@@ -15,6 +15,8 @@ export interface BookLayoutSpecSummary {
   bindingLabel: string;
   styleLabel: string;
   dimensionsCm: string;
+  dimensionsMm: string;
+  compactSummary: string;
   paperLabel: string;
 }
 
@@ -22,6 +24,12 @@ const PAPER_DIMENSIONS_CM: Record<BookPaperSize, string> = {
   thread_185x290: '18.5×29',
   d16_210x285: '21×28.5',
   k16_185x260: '18.5×26',
+};
+
+const PAPER_DIMENSIONS_MM: Record<BookPaperSize, string> = {
+  thread_185x290: '185 × 290 mm',
+  d16_210x285: '210 × 285 mm',
+  k16_185x260: '185 × 260 mm',
 };
 
 const PAPER_NAME_LABELS: Record<BookPaperSize, string> = {
@@ -57,15 +65,19 @@ export function formatBookLayoutSpecSummary(
     layout.lineageStyle === 'modern_double' ? '现代版' : baseStyle;
   const genCount = layout.lineageTreeGenerations ?? 5;
   const genLabel = GEN_NUM_LABELS[genCount] ?? `${genCount}世`;
-  const styleLabel = `${stylePrefix}+${genLabel}`;
+  const styleLabel = `${stylePrefix} ${genLabel}`;
 
   const dimensionsCm = PAPER_DIMENSIONS_CM[layout.paperSize] ?? '21×28.5';
+  const dimensionsMm = PAPER_DIMENSIONS_MM[layout.paperSize] ?? '210 × 285 mm';
   const paperLabel = PAPER_NAME_LABELS[layout.paperSize] ?? layout.paperSize;
+  const compactSummary = `${bindingLabel} ${styleLabel}   ${dimensionsMm}`;
 
   return {
     bindingLabel,
     styleLabel,
     dimensionsCm,
+    dimensionsMm,
+    compactSummary,
     paperLabel,
   };
 }

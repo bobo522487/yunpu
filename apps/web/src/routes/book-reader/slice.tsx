@@ -1,12 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/features/auth/useAuthStore';
 import { BookUnifiedReaderStage } from '@/features/books/components/BookUnifiedReaderStage';
-import {
-  compileTypesetSlice,
-  type TypesetSliceResult,
-} from '@/features/books/domain/typesetSliceCompiler';
 import {
   loadTypesetSliceSession,
   useTypesetSlicePreviewStore,
@@ -33,15 +29,8 @@ function BookSliceReaderRoute() {
   const status = useAuthStore((s) => s.status);
   const { key } = Route.useSearch();
   const memorySession = useTypesetSlicePreviewStore((s) => s.session);
-  const updateSlice = useTypesetSlicePreviewStore((s) => s.updateSlice);
-
   const persistedSession = useMemo(() => loadTypesetSliceSession(key), [key]);
   const baseSession = persistedSession ?? memorySession;
-
-  const [overrideSlice, setOverrideSlice] = useState<TypesetSliceResult | null>(
-    null,
-  );
-  const [overrideBookId, setOverrideBookId] = useState<string | null>(null);
 
   if (status === 'loading') {
     return (
@@ -70,38 +59,7 @@ function BookSliceReaderRoute() {
     );
   }
 
-  const slice = overrideSlice ?? baseSession.slice;
-  const availableBooks = baseSession.availableBooks;
-  const selectedBookId = overrideBookId ?? baseSession.selectedBookId;
-  const canRecompile =
-    Boolean(baseSession.onSelectBook) ||
-    (Boolean(baseSession.recompileInput) &&
-      Array.isArray(availableBooks) &&
-      availableBooks.length > 0);
-
-  const handleSelectBook = canRecompile
-    ? (bookId: string) => {
-        if (baseSession.onSelectBook) {
-          const nextSlice = baseSession.onSelectBook(bookId);
-          if (nextSlice) {
-            updateSlice(nextSlice, bookId);
-            setOverrideSlice(nextSlice);
-            setOverrideBookId(bookId);
-          }
-          return;
-        }
-        if (baseSession.recompileInput && availableBooks) {
-          const nextBook = availableBooks.find((b) => b.id === bookId);
-          if (!nextBook) return;
-          const nextSlice = compileTypesetSlice({
-            ...baseSession.recompileInput,
-            book: nextBook,
-          });
-          setOverrideSlice(nextSlice);
-          setOverrideBookId(bookId);
-        }
-      }
-    : undefined;
+  const { slice } = baseSession;
 
   return (
     <BookUnifiedReaderStage
@@ -113,9 +71,6 @@ function BookSliceReaderRoute() {
       pdfFileName={slice.fileName}
       pdfMode="proof"
       defaultProofWatermark
-      availableBooks={availableBooks}
-      selectedBookId={selectedBookId}
-      onSelectBook={handleSelectBook}
     />
   );
 }

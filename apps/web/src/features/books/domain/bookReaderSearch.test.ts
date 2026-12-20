@@ -16,8 +16,9 @@ describe('bookReaderSearch', () => {
       paperSize: 'd16_210x285',
     });
     expect(hardcover.bindingLabel).toBe('硬壳精装');
-    expect(hardcover.styleLabel).toBe('现代版+五世');
-    expect(hardcover.dimensionsCm).toBe('21×28.5');
+    expect(hardcover.styleLabel).toBe('现代版 五世');
+    expect(hardcover.dimensionsMm).toBe('210 × 285 mm');
+    expect(hardcover.compactSummary).toBe('硬壳精装 现代版 五世   210 × 285 mm');
 
     const thread = formatBookLayoutSpecSummary({
       ...DEFAULT_BOOK_LAYOUT,
@@ -27,8 +28,9 @@ describe('bookReaderSearch', () => {
       paperSize: 'thread_185x290',
     });
     expect(thread.bindingLabel).toBe('古籍线装');
-    expect(thread.styleLabel).toBe('欧式+五世');
-    expect(thread.dimensionsCm).toBe('18.5×29');
+    expect(thread.styleLabel).toBe('欧式 五世');
+    expect(thread.dimensionsMm).toBe('185 × 290 mm');
+    expect(thread.compactSummary).toBe('古籍线装 欧式 五世   185 × 290 mm');
   });
 
   it('searches across article html, tree persons, and lineage biographies', () => {

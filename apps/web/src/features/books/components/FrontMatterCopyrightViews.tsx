@@ -111,7 +111,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
     <div
       data-front-matter-type="copyright"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-[#FAFAF8] p-10 text-[#1F2933]"
+      className="flex flex-1 flex-col bg-white p-10 text-[#1F2933]"
     >
       <div className="flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
         <div className="border-b border-[#1F2933]/25 pb-3 text-center text-[13px] font-semibold tracking-[0.35em] text-[#52606D]">

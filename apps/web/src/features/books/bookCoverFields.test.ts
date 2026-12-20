@@ -309,8 +309,8 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
 
   it('支持宋韵远山与宫廷双龙扉页模板，且版权页书名继承 title.title 字体设置', () => {
     for (const [style, expectedImg, expectedBg] of [
-      ['song_landscape', '/images/front-matter/title-song-landscape.jpg', '#F5F6F2'],
-      ['palace_dragon', '/images/front-matter/title-palace-dragon.jpg', '#F6F0E0'],
+      ['song_landscape', '/images/front-matter/title-song-landscape.jpg', '#FFFFFF'],
+      ['palace_dragon', '/images/front-matter/title-palace-dragon.jpg', '#FFFFFF'],
     ] as const) {
       const layout: BookLayoutConfig = {
         ...DEFAULT_BOOK_LAYOUT,

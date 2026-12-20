@@ -255,7 +255,7 @@ export async function drawTitlePage(
           (metaStr && dateStr ? colGap : 0) +
           Math.max(metaTypo.fontSize, dateTypo.fontSize) +
           bgPad * 2;
-        ctx.fillStyle = 'rgba(246, 240, 224, 0.78)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
         ctx.fillRect(
           baseLeftX - Math.max(metaTypo.fontSize, dateTypo.fontSize) / 2 - bgPad,
           baseBotY - maxColH - bgPad,

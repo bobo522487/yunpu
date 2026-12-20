@@ -1,5 +1,4 @@
 import React from 'react';
-import { useNavigate, useRouter } from '@tanstack/react-router';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
@@ -12,14 +11,12 @@ interface BookFlipReaderStageProps {
   book: BookRecord;
   edition: BookEdition;
   resolvedHall: string;
-  onBack?: () => void;
 }
 
 export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
   book,
   edition,
   resolvedHall,
-  onBack,
 }) => {
   const title = book.volumeNo
     ? `${book.bookName} ${book.volumeNo}`
@@ -36,7 +33,6 @@ export const BookFlipReaderStage: React.FC<BookFlipReaderStageProps> = ({
       pdfFileName={pdfFileName}
       pdfMode="print"
       defaultProofWatermark={!edition.publishedAt}
-      onBack={onBack}
     />
   );
 };
@@ -52,8 +48,6 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
   bookId,
   editionId,
 }) => {
-  const router = useRouter();
-  const navigate = useNavigate();
   const { data: project } = useProjectQuery(projectId);
   const { data: books = [], isLoading: booksLoading } =
     useBooksQuery(projectId);
@@ -68,17 +62,9 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
   const resolvedHall =
     (book?.hallName || '').trim() || (project?.hallName || '').trim() || '';
 
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      router.history.back();
-    } else {
-      void navigate({ to: '/' });
-    }
-  };
-
   if (booksLoading || editionLoading) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#525659] text-[#E8EAED]">
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#282828] text-[#E8EAED]">
         <Loader2 size={24} className="animate-spin text-[#8AB4F8]" />
         <p className="text-sm">正在加载谱书页面…</p>
       </div>
@@ -87,7 +73,7 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
 
   if (error || !edition || !book) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#525659] px-6 text-center text-[#F1F3F4]">
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#282828] px-6 text-center text-[#F1F3F4]">
         <p className="text-base font-semibold">无法打开谱书预览</p>
         <p className="max-w-md text-xs text-[#DADCE0]">
           {error
@@ -107,10 +93,10 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
             type="button"
             variant="ghost"
             size="sm"
-            onClick={handleBack}
+            onClick={() => window.close()}
             className="text-[#F1F3F4] hover:bg-white/10"
           >
-            返回谱书
+            关闭页面
           </Button>
         </div>
       </div>
@@ -122,7 +108,6 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
       book={book}
       edition={edition}
       resolvedHall={resolvedHall}
-      onBack={handleBack}
     />
   );
 };

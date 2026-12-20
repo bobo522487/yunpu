@@ -81,7 +81,6 @@ export interface BookUnifiedReaderStageProps {
   embedded?: boolean;
   /** True for read-only viewer role: hides download, print, and layout switcher */
   readOnlyViewer?: boolean;
-  onBack?: () => void;
   /** Optional slice-mode layout switcher */
   availableBooks?: readonly BookRecord[];
   selectedBookId?: string | null;
@@ -99,7 +98,6 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   defaultProofWatermark = false,
   embedded = false,
   readOnlyViewer = false,
-  onBack,
   availableBooks,
   selectedBookId,
   onSelectBook,
@@ -386,16 +384,14 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     <div
       ref={rootRef}
       data-testid={embedded ? 'book-viewer-reader' : 'unified-pdf-reader'}
-      className={`${embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[#525659] text-[#F1F3F4] overflow-hidden select-none`}
+      className={`${embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[#282828] text-[#F1F3F4] overflow-hidden select-none`}
     >
       {/* Top Toolbar (Chrome Native PDF Viewer) */}
       <BookUnifiedReaderTopBar
         title={title}
-        embedded={embedded}
         readOnlyViewer={readOnlyViewer}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onBack={onBack}
         currentPageNumber={currentPageNumber}
         totalPages={pages.length}
         onJumpToPageNumber={(pageNo) => jumpToPageIndex(pageNo - 1)}
@@ -454,7 +450,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         {/* Main Canvas Stage */}
         <main
           ref={stageRef}
-          className="relative flex-1 min-w-0 h-full overflow-auto bg-[#525659] flex items-center justify-center p-5 sm:p-7"
+          className="relative flex-1 min-w-0 h-full overflow-auto bg-[#282828] flex items-center justify-center p-5 sm:p-7"
         >
           {pages.length === 0 ? (
             <div className="text-sm text-[#DADCE0]">当前文档暂无可预览页面</div>

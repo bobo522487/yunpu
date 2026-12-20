@@ -113,7 +113,7 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
           }}
           className={`relative overflow-hidden bg-white shadow-md transition-all ${
             active
-              ? 'ring-2 ring-[#8AB4F8] ring-offset-2 ring-offset-[#2A2D30]'
+              ? 'ring-2 ring-[#8AB4F8] ring-offset-2 ring-offset-[#28292a]'
               : 'ring-1 ring-black/40 group-hover:ring-white/40'
           }`}
         >
@@ -208,12 +208,12 @@ export const BookUnifiedReaderSidebar: React.FC<
     <aside
       aria-label="文档导航侧边栏"
       data-testid="unified-reader-sidebar"
-      className="flex h-full w-[300px] shrink-0 bg-[#2A2D30] text-[#E8EAED] border-r border-black/35 select-none z-20"
+      className="flex h-full w-[300px] shrink-0 bg-[#28292a] text-[#E8EAED] border-r border-black/35 select-none z-20"
     >
       {/* Chrome Native Left Icon Rail */}
       <nav
         aria-label="侧栏视图切换"
-        className="w-12 shrink-0 bg-[#282A2D] border-r border-white/[0.06] flex flex-col items-center py-2.5 gap-1.5"
+        className="w-12 shrink-0 flex flex-col items-center py-2.5 gap-1.5"
       >
         {railItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -249,7 +249,7 @@ export const BookUnifiedReaderSidebar: React.FC<
         {/* Compact Layout Spec Info Bar (版式信息) */}
         <div
           data-testid="unified-reader-spec-bar"
-          className="px-3.5 py-2.5 border-b border-white/[0.08] bg-[#242629] shrink-0 space-y-1.5"
+          className="px-3.5 py-2.5 border-b border-white/[0.08] shrink-0 space-y-1.5"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-1.5 py-0.5 rounded-[3px] bg-[#8AB4F8]/15 border border-[#8AB4F8]/30 text-[#8AB4F8] text-[12px] font-medium shrink-0">

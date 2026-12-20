@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
+import { useElementFullscreen } from '../../../hooks/useElementFullscreen';
 import { downloadBlob, printPdfBlob } from '../../../lib/browserFileActions';
+import {
+  clampViewportZoomPercent,
+  computeViewportFitZoomPercent,
+  DEFAULT_MAX_ZOOM_PERCENT,
+  DEFAULT_MIN_ZOOM_PERCENT,
+  stepViewportZoomPercent,
+} from '../../../lib/viewportZoom';
 import {
   buildFlipSpreads,
   extractFlipReaderToc,
@@ -26,8 +34,6 @@ import {
 import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 
 const BASE_PAGE_WIDTH = 560;
-const MIN_ZOOM = 25;
-const MAX_ZOOM = 200;
 
 export interface BookUnifiedReaderStageProps {
   title: string;
@@ -72,6 +78,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     useState<UnifiedReaderSidebarTab>('outline');
   const [spreadMode, setSpreadMode] = useState(true);
   const [fitMode, setFitMode] = useState<'page' | 'width'>('page');
+  const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoomPct, setZoomPct] = useState(80);
   const [rotationDeg, setRotationDeg] = useState(0);
   const [showProofWatermark, setShowProofWatermark] = useState(
@@ -143,8 +150,6 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     (mode: 'page' | 'width') => {
       const el = stageRef.current;
       if (!el) return;
-      const availW = Math.max(320, el.clientWidth - 136);
-      const availH = Math.max(320, el.clientHeight - 40);
       const isRotatedQuarter = rotationDeg % 180 !== 0;
       const neededW = isRotatedQuarter
         ? basePageHeight
@@ -157,22 +162,39 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           : BASE_PAGE_WIDTH
         : basePageHeight;
 
-      const ratio =
-        mode === 'width'
-          ? availW / neededW
-          : Math.min(availW / neededW, availH / neededH);
-      const nextPct = Math.max(
-        MIN_ZOOM,
-        Math.min(MAX_ZOOM, Math.floor((ratio * 100) / 2) * 2),
+      setZoomPct(
+        computeViewportFitZoomPercent({
+          mode,
+          viewportWidth: el.clientWidth,
+          viewportHeight: el.clientHeight,
+          contentWidth: neededW,
+          contentHeight: neededH,
+          paddingX: 136,
+          paddingY: 40,
+          minUsableWidth: 320,
+          minUsableHeight: 320,
+          rounding: 'floor-even',
+        }),
       );
-      setZoomPct(nextPct);
     },
     [spreadMode, rotationDeg, basePageHeight],
   );
 
   useEffect(() => {
+    if (!autoFit) return;
     computeFitZoom(fitMode);
-  }, [computeFitZoom, fitMode, sidebarOpen]);
+  }, [autoFit, computeFitZoom, fitMode, sidebarOpen]);
+
+  useEffect(() => {
+    if (!autoFit) return;
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      computeFitZoom(fitMode);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [autoFit, computeFitZoom, fitMode]);
 
   const notify = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -233,13 +255,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     }, 40);
   }, []);
 
-  const handleToggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen?.();
-    } else {
-      void rootRef.current?.requestFullscreen?.();
-    }
-  }, []);
+  const {
+    fallbackFullscreen,
+    toggleFullscreen: handleToggleFullscreen,
+  } = useElementFullscreen(rootRef);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -342,7 +361,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     <div
       ref={rootRef}
       data-testid={embedded ? 'book-viewer-reader' : 'unified-pdf-reader'}
-      className={`${embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[#282828] text-[#F1F3F4] overflow-hidden select-none`}
+      className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[#282828] text-[#F1F3F4] overflow-hidden select-none`}
     >
       {/* Top Toolbar (Chrome Native PDF Viewer) */}
       <BookUnifiedReaderTopBar
@@ -355,14 +374,24 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         totalPages={pages.length}
         onJumpToPageNumber={(pageNo) => jumpToPageIndex(pageNo - 1)}
         zoomPct={zoomPct}
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
-        onZoomIn={() => setZoomPct((z) => Math.min(MAX_ZOOM, z + 10))}
-        onZoomOut={() => setZoomPct((z) => Math.max(MIN_ZOOM, z - 10))}
-        onSetZoomPct={setZoomPct}
+        minZoom={DEFAULT_MIN_ZOOM_PERCENT}
+        maxZoom={DEFAULT_MAX_ZOOM_PERCENT}
+        onZoomIn={() => {
+          setAutoFit(false);
+          setZoomPct((z) => stepViewportZoomPercent(z, 1));
+        }}
+        onZoomOut={() => {
+          setAutoFit(false);
+          setZoomPct((z) => stepViewportZoomPercent(z, -1));
+        }}
+        onSetZoomPct={(next) => {
+          setAutoFit(false);
+          setZoomPct(clampViewportZoomPercent(next));
+        }}
         fitMode={fitMode}
         onToggleFitMode={() => {
           const next = fitMode === 'page' ? 'width' : 'page';
+          setAutoFit(true);
           setFitMode(next);
           computeFitZoom(next);
         }}
@@ -377,7 +406,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         onToggleSpreadMode={handleToggleSpreadMode}
         showProofWatermark={showProofWatermark}
         onToggleProofWatermark={() => setShowProofWatermark((v) => !v)}
-        onToggleFullscreen={handleToggleFullscreen}
+        onToggleFullscreen={() => void handleToggleFullscreen()}
         onOpenProperties={() => setPropertiesOpen(true)}
       />
 

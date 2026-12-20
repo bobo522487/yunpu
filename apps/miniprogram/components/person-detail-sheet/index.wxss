@@ -327,8 +327,9 @@
   flex-shrink: 0;
 }
 
+/* 详情内容滚动区：上探到接近面板上限，让一屏可见更多分区；面板 max-height 82vh 仍兜底 */
 .detail-cards-scroll {
-  max-height: 54vh;
+  max-height: 70vh;
   margin: 16rpx 0;
 }
 
@@ -419,7 +420,7 @@
   gap: 16rpx;
 }
 
-/* 重要资料字段单列平铺，与其他详情区块一致：无常驻底色、无点按高亮 */
+/* 重要资料字段单列平铺，与其他详情区块一致：无常驻底色，点按高亮沿用 is-editable:active */
 .vitals-grid {
   display: flex;
   flex-direction: column;
@@ -433,6 +434,10 @@
   border-radius: 12rpx;
   box-sizing: border-box;
   min-height: 44px;
+}
+
+.vital-cell.is-editable:active {
+  background: var(--accent);
 }
 
 .vital-label-row {

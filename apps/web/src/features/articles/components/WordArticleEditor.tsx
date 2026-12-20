@@ -45,6 +45,7 @@ import {
 } from '../domain/articleFormatting';
 import { toast } from 'sonner';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
+import { resolveBookHeaderMeta } from '../../books/domain/bookResolution';
 import {
   buildSyntheticDefaultBook,
   compileTypesetSlice,
@@ -359,15 +360,11 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     };
   }, []);
 
-  const resolvedBookName =
-    bookName?.trim() ||
-    (familyName
-      ? familyName.endsWith('谱')
-        ? familyName
-        : `${familyName}族谱`
-      : '家族族谱');
-  const resolvedVolumeNo = volumeNo?.trim() || '卷一';
-  const resolvedHallName = hallName || '家族堂号';
+  const {
+    bookName: resolvedBookName,
+    volumeNo: resolvedVolumeNo,
+    hallName: resolvedHallName,
+  } = resolveBookHeaderMeta({ bookName, volumeNo, familyName, hallName });
 
   const [pdfExporting, setPdfExporting] = useState(false);
 

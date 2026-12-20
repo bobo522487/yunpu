@@ -3,7 +3,12 @@ import {
   type BookHeaderStyle,
 } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
-import { iterCatalogLeaves } from '../../books/domain/bookCatalog';
+import {
+  resolveActiveBook,
+  resolveBookHeaderMeta,
+  resolveReferencingBooks,
+  type BookHeaderMeta,
+} from '../../books/domain/bookResolution';
 import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
 import {
   resolvePageChromeGeometry,
@@ -196,16 +201,6 @@ export function getArticleSheetSpecKey(spec: ArticleSheetSpec): string {
   ].join(':');
 }
 
-function bookContainsArticle(book: BookRecord, articleId: string): boolean {
-  let found = false;
-  iterCatalogLeaves(book.sections, (leaf) => {
-    if (leaf.nodeType === 'article' && leaf.sourceArticleId === articleId) {
-      found = true;
-    }
-  });
-  return found;
-}
-
 /**
  * Returns all books whose catalog sections explicitly include `articleId`.
  * When 2+ books include the same article, the editor status bar allows switching
@@ -215,69 +210,28 @@ export function resolveReferencingBooksForArticle(
   books: readonly BookRecord[] | undefined,
   articleId: string | undefined,
 ): BookRecord[] {
-  if (!books || books.length === 0 || !articleId) return [];
-  return books.filter((book) => bookContainsArticle(book, articleId));
+  return resolveReferencingBooks(books, { articleId });
 }
 
 /**
- * 4-tier active book resolution for an article in the editor (ADR-0128):
- * 1. Books whose catalog sections reference `articleId` (if multiple, prefer `selectedBookId`, else first match)
- * 2. Else the currently selected book (`selectedBookId`) if present in `books`
- * 3. Else the first book in the project
- * 4. Else `null` (caller falls back to DEFAULT_BOOK_LAYOUT)
+ * 4-tier active book resolution for an article in the editor (ADR-0128 / ADR-0135).
  */
 export function resolveActiveBookForArticle(
   books: readonly BookRecord[] | undefined,
   articleId: string | undefined,
   selectedBookId?: string | null,
 ): BookRecord | null {
-  if (!books || books.length === 0) return null;
-
-  if (articleId) {
-    const referencing = books.filter((book) =>
-      bookContainsArticle(book, articleId),
-    );
-    if (referencing.length > 0) {
-      if (selectedBookId) {
-        const preferred = referencing.find((b) => b.id === selectedBookId);
-        if (preferred) return preferred;
-      }
-      return referencing[0];
-    }
-  }
-
-  if (selectedBookId) {
-    const selected = books.find((b) => b.id === selectedBookId);
-    if (selected) return selected;
-  }
-
-  return books[0];
+  return resolveActiveBook({ books, articleId, selectedBookId });
 }
 
-export interface ArticleHeaderMeta {
-  bookName: string;
-  volumeNo: string;
-  hallName: string;
-}
+export type ArticleHeaderMeta = BookHeaderMeta;
 
 export function resolveArticleHeaderMeta(params: {
   book?: BookRecord | null;
   familyName?: string;
   hallName?: string;
 }): ArticleHeaderMeta {
-  const { book, familyName, hallName } = params;
-  const fallbackBookName = familyName
-    ? familyName.endsWith('谱')
-      ? familyName
-      : `${familyName}族谱`
-    : '家族族谱';
-
-  return {
-    bookName:
-      book?.headerName?.trim() || book?.bookName?.trim() || fallbackBookName,
-    volumeNo: book?.volumeNo?.trim() || '卷一',
-    hallName: book?.hallName?.trim() || hallName?.trim() || '家族堂号',
-  };
+  return resolveBookHeaderMeta(params);
 }
 
 /**

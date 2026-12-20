@@ -1,10 +1,17 @@
+import {
+  clampViewportZoomPercent,
+  computeViewportFitZoomPercent,
+  DEFAULT_MAX_ZOOM_PERCENT,
+  DEFAULT_MIN_ZOOM_PERCENT,
+  DEFAULT_ZOOM_STEP_PERCENT,
+} from '../../../lib/viewportZoom';
 import { DEFAULT_ARTICLE_SHEET_SPEC } from './articleBookLayout';
 
 export type ZoomFitMode = 'custom' | 'page-width' | 'text-width' | 'whole-page';
 
-export const MIN_ZOOM_PERCENT = 25;
-export const MAX_ZOOM_PERCENT = 200;
-export const ZOOM_STEP_PERCENT = 10;
+export const MIN_ZOOM_PERCENT = DEFAULT_MIN_ZOOM_PERCENT;
+export const MAX_ZOOM_PERCENT = DEFAULT_MAX_ZOOM_PERCENT;
+export const ZOOM_STEP_PERCENT = DEFAULT_ZOOM_STEP_PERCENT;
 
 export interface ZoomViewportSize {
   width: number;
@@ -20,8 +27,7 @@ export interface ZoomSheetSpec {
 }
 
 export function clampZoomPercent(value: number): number {
-  if (!Number.isFinite(value)) return 100;
-  return Math.min(MAX_ZOOM_PERCENT, Math.max(MIN_ZOOM_PERCENT, Math.round(value)));
+  return clampViewportZoomPercent(value);
 }
 
 export function computeFitZoomPercent(
@@ -29,22 +35,22 @@ export function computeFitZoomPercent(
   viewport: ZoomViewportSize,
   spec: ZoomSheetSpec = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
-  const usableWidth = Math.max(240, viewport.width - 64);
-  const usableHeight = Math.max(240, viewport.height - 56);
+  const contentWidth =
+    mode === 'text-width'
+      ? Math.max(200, spec.pageWidth - spec.marginLeft - spec.marginRight)
+      : spec.pageWidth;
 
-  if (mode === 'page-width') {
-    return clampZoomPercent((usableWidth / spec.pageWidth) * 100);
-  }
-
-  if (mode === 'text-width') {
-    const textWidth = Math.max(200, spec.pageWidth - spec.marginLeft - spec.marginRight);
-    return clampZoomPercent((usableWidth / textWidth) * 100);
-  }
-
-  // whole-page
-  const widthRatio = usableWidth / spec.pageWidth;
-  const heightRatio = usableHeight / spec.pageHeight;
-  return clampZoomPercent(Math.min(widthRatio, heightRatio) * 100);
+  return computeViewportFitZoomPercent({
+    mode: mode === 'whole-page' ? 'page' : 'width',
+    viewportWidth: viewport.width,
+    viewportHeight: viewport.height,
+    contentWidth,
+    contentHeight: spec.pageHeight,
+    paddingX: 64,
+    paddingY: 56,
+    minUsableWidth: 240,
+    minUsableHeight: 240,
+  });
 }
 
 export function computeCurrentPageFromScroll(

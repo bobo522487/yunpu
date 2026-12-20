@@ -6,6 +6,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
+import { useElementFullscreen } from '../../../hooks/useElementFullscreen';
 import {
   clampZoomPercent,
   computeCurrentPageFromScroll,
@@ -34,8 +35,11 @@ export function useWordArticleViewport({
 }: UseWordArticleViewportOptions) {
   const [zoomPercent, setZoomPercent] = useState<number>(125);
   const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [fallbackFullscreen, setFallbackFullscreen] = useState<boolean>(false);
+  const {
+    fallbackFullscreen,
+    effectiveFullscreen,
+    toggleFullscreen: handleToggleFullscreen,
+  } = useElementFullscreen(editorRootRef);
 
   const recomputeFitZoom = useCallback(
     (mode: Exclude<ZoomFitMode, 'custom'>) => {
@@ -65,60 +69,6 @@ export function useWordArticleViewport({
     observer.observe(el);
     return () => observer.disconnect();
   }, [fitMode, recomputeFitZoom, scrollContainerRef]);
-
-  // Sync browser native fullscreen state
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      const active = document.fullscreenElement === editorRootRef.current;
-      setIsFullscreen(active);
-      if (active) setFallbackFullscreen(false);
-    };
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
-    };
-  }, [editorRootRef]);
-
-  // ESC exits fallback fullscreen
-  useEffect(() => {
-    if (!fallbackFullscreen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setFallbackFullscreen(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [fallbackFullscreen]);
-
-  const handleToggleFullscreen = useCallback(async () => {
-    const root = editorRootRef.current;
-    if (!root) return;
-
-    if (document.fullscreenElement === root) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        setIsFullscreen(false);
-      }
-      return;
-    }
-
-    if (fallbackFullscreen) {
-      setFallbackFullscreen(false);
-      return;
-    }
-
-    if (typeof root.requestFullscreen === 'function') {
-      try {
-        await root.requestFullscreen();
-        return;
-      } catch {
-        // Fall through to viewport fixed-inset fullscreen
-      }
-    }
-    setFallbackFullscreen(true);
-  }, [editorRootRef, fallbackFullscreen]);
 
   const handleChangeZoomPercent = useCallback((nextPercent: number) => {
     setFitMode('custom');
@@ -157,7 +107,7 @@ export function useWordArticleViewport({
     zoom: zoomPercent / 100,
     fitMode,
     fallbackFullscreen,
-    effectiveFullscreen: isFullscreen || fallbackFullscreen,
+    effectiveFullscreen,
     handleToggleFullscreen,
     handleChangeZoomPercent,
     handleSelectFitMode,

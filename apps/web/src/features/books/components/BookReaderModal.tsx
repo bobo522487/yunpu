@@ -1,16 +1,19 @@
 import { extractBookToc } from '@yunpu/genealogy-core';
 import React, { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import {
   BookOpen,
   Columns2,
+  Download,
   List,
-  Printer,
+  Loader2,
   Square,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalShell } from '@/components/ui/modal';
 import { LINEAGE_STYLE_LABELS } from '../bookFormat';
+import { generateBookPdfBlob } from '../domain/bookPdfGenerator';
 import type { BookEdition, BookRecord } from '../types';
 import { BookPageViewer } from './BookPageViewer';
 import { clampPageIndex, resolveJumpPageIndex } from './bookPageViewerUtils';
@@ -31,6 +34,7 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [spreadMode, setSpreadMode] = useState(false);
   const [showToc, setShowToc] = useState(true);
+  const [pdfExporting, setPdfExporting] = useState(false);
 
   const pages = useMemo(() => edition?.pages ?? [], [edition?.pages]);
 
@@ -119,11 +123,44 @@ export const BookReaderModal: React.FC<BookReaderModalProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => window.print()}
+            disabled={pdfExporting || !edition || pages.length === 0}
+            onClick={async () => {
+              if (pdfExporting || !edition || pages.length === 0) return;
+              setPdfExporting(true);
+              try {
+                const res = await generateBookPdfBlob(book, edition, {
+                  mode: 'print',
+                  resolvedHall: book.hallName,
+                });
+                const url = URL.createObjectURL(res.blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${book.bookName || '谱书'}${book.volumeNo ? `-${book.volumeNo}` : ''}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                toast.success(`已导出谱书 PDF（共 ${res.pageCount} 页）`);
+              } catch (err) {
+                if ((err as Error)?.name !== 'AbortError') {
+                  toast.error(
+                    `PDF 导出失败：${err instanceof Error ? err.message : '未知错误'}`,
+                  );
+                }
+              } finally {
+                setPdfExporting(false);
+              }
+            }}
             className="yp-touch-target h-8 gap-1 text-[12px] ml-1"
           >
-            <Printer size={13} />
-            <span className="hidden sm:inline">打印当前页</span>
+            {pdfExporting ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Download size={13} />
+            )}
+            <span className="hidden sm:inline">
+              {pdfExporting ? '导出中…' : '下载 PDF'}
+            </span>
           </Button>
 
           <Button

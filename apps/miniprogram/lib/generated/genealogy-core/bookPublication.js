@@ -12,9 +12,12 @@ exports.extractBookToc = extractBookToc;
 exports.normalizeCompiledPage = normalizeCompiledPage;
 exports.BOOK_SECTION_LABELS = {
     cover: "封面",
+    cover_inside: "封面内页",
     title_page: "扉页",
     copyright: "版权",
+    back_cover_inside: "封底内页",
     back_cover: "封底",
+    blank_spacer: "空白衬页",
     toc: "目录",
     preface: "卷首",
     body: "正文",

@@ -1,14 +1,22 @@
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { PaginationPlus } from 'tiptap-pagination-plus';
 import { DEFAULT_ARTICLE_SHEET_SPEC } from '../domain/articleBookLayout';
+import {
+  computeNextPageCount,
+  PaginationOscillationGuard,
+  PaginationReflowEngine,
+  type PageCountMeasurement,
+} from '../domain/paginationEngine';
+
+export {
+  computeNextPageCount,
+  PaginationOscillationGuard,
+  PaginationReflowEngine,
+  type PageCountMeasurement,
+};
 
 export const PAGINATION_COUNT_META_KEY = 'PAGE_COUNT_META_KEY';
-export const PAGINATION_SYNC_META_KEY = 'paginationSync';
-export const PAGINATION_RESET_META_KEY = 'paginationReset';
-
-const MAX_REFLOWS_PER_DOC = 8;
-const LAYOUT_TOLERANCE_PX = 2;
 
 export interface StablePageConfig {
   enabled: boolean;
@@ -30,136 +38,6 @@ export interface StablePageConfig {
   footerRight: string;
 }
 
-export interface PageCountMeasurement {
-  currentPageCount: number;
-  pageContentAreaHeight: number;
-  /** Effective visual scale factor (e.g. 1.25 under CSS zoom: 1.25). Defaults to 1. */
-  visualScale?: number;
-  /** Bottom viewport coordinate of the last content element in editorDom. */
-  lastElementBottom: number;
-  /** Bottom viewport coordinate of the last .breaker element. */
-  lastBreakerBottom: number;
-  /** Top viewport coordinates of all .breaker elements in DOM order. */
-  breakerTops: number[];
-}
-
-/**
- * Computes the next stable page count from DOM measurements (ADR-0133 Rev 2).
- * Fixes two upstream `tiptap-pagination-plus` bugs:
- * 1. Divides `getBoundingClientRect()` deltas by the effective CSS `zoom`/scale
- *    so zoomed viewports (e.g. default 125%) never over-allocate pages.
- * 2. Subtracts `(breakersBelowContent - 1)` when shrinking instead of
- *    `breakersBelowContent`, because the last occupied page's own `.breaker`
- *    always sits below `lastElementBottom` (preventing 1 <-> 3 infinite loops).
- */
-export function computeNextPageCount(measurement: PageCountMeasurement): number {
-  const current = Math.max(1, Math.floor(measurement.currentPageCount));
-  const logicalContentArea = Math.max(1, measurement.pageContentAreaHeight);
-  const scale =
-    measurement.visualScale &&
-    Number.isFinite(measurement.visualScale) &&
-    measurement.visualScale > 0
-      ? measurement.visualScale
-      : 1;
-
-  const lastPageGapLogical =
-    (measurement.lastElementBottom - measurement.lastBreakerBottom) / scale;
-
-  if (lastPageGapLogical > LAYOUT_TOLERANCE_PX) {
-    const addPages = Math.ceil(lastPageGapLogical / logicalContentArea);
-    return current + addPages;
-  }
-
-  const breakersBelowContent = measurement.breakerTops.filter(
-    (breakerTop) =>
-      (breakerTop - measurement.lastElementBottom) / scale > LAYOUT_TOLERANCE_PX,
-  ).length;
-
-  // The last occupied page naturally has 1 breaker below its final element;
-  // only surplus breakers beyond that represent truly empty trailing pages.
-  const removableEmptyPages = Math.max(0, breakersBelowContent - 1);
-  return Math.max(1, current - removableEmptyPages);
-}
-
-/**
- * Pure hysteresis & circuit-breaker guard for pagination page-count reflows
- * (ADR-0133). Prevents 60fps N <-> N+1 oscillation loops when tall flex blocks
- * (such as images near page breaks) shift across float `.breaker` spacers.
- */
-export class PaginationOscillationGuard {
-  private recentCounts: number[] = [];
-  private reflowCount = 0;
-  private locked = false;
-  private targetLockCount: number | null = null;
-
-  reset(): void {
-    this.recentCounts = [];
-    this.reflowCount = 0;
-    this.locked = false;
-    this.targetLockCount = null;
-  }
-
-  isLocked(): boolean {
-    return this.locked;
-  }
-
-  /**
-   * Evaluates whether a pagination-only reflow transaction should proceed given
-   * the current rendered DOM page count.
-   * - Monotonic growth (1 -> 2 -> 3) or shrink (3 -> 2) is always allowed.
-   * - Reversal on the same document (e.g. 2 -> 3 -> 2) triggers hysteresis:
-   *   allows stepping up to max(2, 3) once if currently on the lower count,
-   *   then locks until the next real document edit or layout change.
-   */
-  shouldAllowReflow(currentDomPageCount: number): boolean {
-    const count = Math.max(1, Math.floor(currentDomPageCount));
-    if (this.locked) {
-      return false;
-    }
-
-    if (this.targetLockCount !== null) {
-      if (count >= this.targetLockCount) {
-        this.locked = true;
-        return false;
-      }
-      // Allow one step to reach the higher stable page count, then lock.
-      this.locked = true;
-      return true;
-    }
-
-    this.reflowCount += 1;
-    if (this.reflowCount > MAX_REFLOWS_PER_DOC) {
-      this.locked = true;
-      return false;
-    }
-
-    const last = this.recentCounts[this.recentCounts.length - 1];
-    if (last !== count) {
-      this.recentCounts.push(count);
-    }
-
-    // Detect A -> B -> A oscillation (or any revisit of a prior count on same doc)
-    if (this.recentCounts.length >= 3) {
-      const len = this.recentCounts.length;
-      const a = this.recentCounts[len - 3];
-      const b = this.recentCounts[len - 2];
-      const c = this.recentCounts[len - 1];
-      if (a === c && a !== b) {
-        const stableMax = Math.max(a, b);
-        this.targetLockCount = stableMax;
-        if (count >= stableMax) {
-          this.locked = true;
-          return false;
-        }
-        // Currently at the lower count; permit one final reflow toward stableMax.
-        return true;
-      }
-    }
-
-    return true;
-  }
-}
-
 interface StablePaginationState {
   pageCount: number;
   enabled: boolean;
@@ -168,6 +46,11 @@ interface StablePaginationState {
 }
 
 const stablePaginationKey = new PluginKey<StablePaginationState>('stablePagination');
+
+/** Returns the authoritative horizontal pagination page count owned by StablePaginationPlus. */
+export function getStablePaginationPageCount(state: EditorState): number {
+  return Math.max(1, stablePaginationKey.getState(state)?.pageCount ?? 1);
+}
 
 function readEffectiveConfig(
   storage: Record<string, unknown>,
@@ -604,13 +487,13 @@ export const StablePaginationPlus = PaginationPlus.extend({
         storage[key] = options[key];
       }
     }
-    const guard = new PaginationOscillationGuard();
+    const engine = new PaginationReflowEngine();
 
     const stablePlugin = new Plugin<StablePaginationState>({
       key: stablePaginationKey,
       filterTransaction(tr) {
-        if (tr.docChanged || tr.getMeta(PAGINATION_RESET_META_KEY)) {
-          guard.reset();
+        if (tr.docChanged) {
+          engine.reset('docChanged');
         }
         return true;
       },
@@ -688,37 +571,76 @@ export const StablePaginationPlus = PaginationPlus.extend({
       },
       view: (editorView: EditorView) => {
         let rafId = 0;
+        let mediaRafId = 0;
+        let destroyed = false;
         let lastAppliedConfigSig = '';
         let lastAppliedPageCount = 0;
+        const loadedImageSrcs = new WeakMap<HTMLImageElement, string>();
 
         const scheduleMeasure = (view: EditorView) => {
           cancelAnimationFrame(rafId);
           rafId = requestAnimationFrame(() => {
             rafId = 0;
-            if (view.isDestroyed) return;
+            if (destroyed || view.isDestroyed || view.composing) return;
             const pluginState = stablePaginationKey.getState(view.state);
             if (!pluginState || !pluginState.enabled) return;
             const config = readEffectiveConfig(storage, options);
-            const nextCount = measureDomPageCount(
+            const measuredNextCount = measureDomPageCount(
               view.dom,
               config,
               pluginState.pageCount,
             );
-            if (nextCount === pluginState.pageCount) {
-              syncPaginationMinHeight(view.dom, true);
-              return;
-            }
-            if (!guard.shouldAllowReflow(pluginState.pageCount)) {
+            const decision = engine.evaluate(
+              pluginState.pageCount,
+              measuredNextCount,
+            );
+            if (decision.action === 'noop') {
               syncPaginationMinHeight(view.dom, true);
               return;
             }
             const tr = view.state.tr.setMeta(PAGINATION_COUNT_META_KEY, {
-              pageCount: nextCount,
+              pageCount: decision.pageCount,
             });
             tr.setMeta('addToHistory', false);
             view.dispatch(tr);
           });
         };
+
+        // ResizeObserver MUST NOT reset the engine budget; otherwise reflow-induced
+        // height changes re-arm the loop indefinitely (ADR-0133).
+        const resizeObserver =
+          typeof ResizeObserver !== 'undefined'
+            ? new ResizeObserver(() => {
+                if (destroyed || editorView.isDestroyed) return;
+                scheduleMeasure(editorView);
+              })
+            : null;
+        resizeObserver?.observe(editorView.dom);
+
+        // Coalesce concurrent first-time image loads into a single post-load reflow
+        const onMediaLoad = (event: Event) => {
+          const target = event.target as HTMLImageElement | null;
+          if (!target || target.tagName !== 'IMG') return;
+          const src = target.currentSrc || target.src || '';
+          if (loadedImageSrcs.get(target) === src) return;
+          loadedImageSrcs.set(target, src);
+          cancelAnimationFrame(mediaRafId);
+          mediaRafId = requestAnimationFrame(() => {
+            mediaRafId = 0;
+            if (destroyed || editorView.isDestroyed) return;
+            engine.reset('mediaLoaded');
+            scheduleMeasure(editorView);
+          });
+        };
+        editorView.dom.addEventListener('load', onMediaLoad, true);
+
+        if (typeof document !== 'undefined' && 'fonts' in document) {
+          void document.fonts.ready.then(() => {
+            if (destroyed || editorView.isDestroyed) return;
+            engine.reset('fontsReady');
+            scheduleMeasure(editorView);
+          });
+        }
 
         // Initial post-mount sync & measure
         const initialConfig = readEffectiveConfig(storage, options);
@@ -741,7 +663,7 @@ export const StablePaginationPlus = PaginationPlus.extend({
               lastAppliedConfigSig = configSig;
               applyPaginationCssVars(view.dom, config);
               syncPaginationMinHeight(view.dom, config.enabled);
-              guard.reset();
+              engine.reset('configChanged');
               if (config.enabled) {
                 scheduleMeasure(view);
               }
@@ -769,68 +691,16 @@ export const StablePaginationPlus = PaginationPlus.extend({
             }
           },
           destroy: () => {
+            destroyed = true;
             cancelAnimationFrame(rafId);
+            cancelAnimationFrame(mediaRafId);
+            resizeObserver?.disconnect();
+            editorView.dom.removeEventListener('load', onMediaLoad, true);
           },
         };
       },
     });
 
-    // Also allow explicit `paginationSync` / `paginationReset` meta transactions
-    // from `useWordPaginationSync` (e.g. after image `load` or `fonts.ready`)
-    // to trigger a single coalesced measurement without touching selection txns.
-    const syncTriggerPlugin = new Plugin({
-      key: new PluginKey('stablePaginationSyncTrigger'),
-      state: {
-        init: () => 0,
-        apply: (tr, prev) =>
-          tr.getMeta(PAGINATION_SYNC_META_KEY) !== undefined ||
-          tr.getMeta(PAGINATION_RESET_META_KEY) !== undefined
-            ? prev + 1
-            : prev,
-      },
-      view: () => {
-        let rafId = 0;
-        let lastTick = 0;
-        return {
-          update: (view) => {
-            const tick =
-              (syncTriggerPlugin.getState(view.state) as number | undefined) ?? 0;
-            if (tick === lastTick) return;
-            lastTick = tick;
-            cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(() => {
-              rafId = 0;
-              if (view.isDestroyed) return;
-              const pluginState = stablePaginationKey.getState(view.state);
-              if (!pluginState || !pluginState.enabled) return;
-              const config = readEffectiveConfig(storage, options);
-              const nextCount = measureDomPageCount(
-                view.dom,
-                config,
-                pluginState.pageCount,
-              );
-              if (nextCount === pluginState.pageCount) {
-                syncPaginationMinHeight(view.dom, true);
-                return;
-              }
-              if (!guard.shouldAllowReflow(pluginState.pageCount)) {
-                syncPaginationMinHeight(view.dom, true);
-                return;
-              }
-              const tr = view.state.tr.setMeta(PAGINATION_COUNT_META_KEY, {
-                pageCount: nextCount,
-              });
-              tr.setMeta('addToHistory', false);
-              view.dispatch(tr);
-            });
-          },
-          destroy: () => {
-            cancelAnimationFrame(rafId);
-          },
-        };
-      },
-    });
-
-    return [stablePlugin, syncTriggerPlugin, ...keptParentPlugins];
+    return [stablePlugin, ...keptParentPlugins];
   },
 });

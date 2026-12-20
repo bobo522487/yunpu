@@ -16,7 +16,8 @@ import {
   compileTypesetSlice,
   downloadTypesetSlicePdf,
 } from '../domain/typesetSliceCompiler';
-import { TypesetSlicePreviewModal } from './TypesetSlicePreviewModal';
+import { useNavigate } from '@tanstack/react-router';
+import { useTypesetSlicePreviewStore } from '../../../store/useTypesetSlicePreviewStore';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../domain/bookMiniProgramQr';
 import type {
   BookFrontMatterStyle,
@@ -87,7 +88,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   );
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
-  const [slicePreviewOpen, setSlicePreviewOpen] = useState(false);
+  const navigate = useNavigate();
   const [pdfExporting, setPdfExporting] = useState(false);
   const [expandedTypographyField, setExpandedTypographyField] = useState<
     string | null
@@ -416,7 +417,13 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             size="sm"
             disabled={submitting}
             className="h-8 gap-1.5 text-xs"
-            onClick={() => setSlicePreviewOpen(true)}
+            onClick={() => {
+              useTypesetSlicePreviewStore.getState().openSlice({
+                slice: coverSlice,
+                returnTo: '/books',
+              });
+              void navigate({ to: '/book-reader/slice' });
+            }}
             data-testid="cover-slice-preview-btn"
           >
             <Eye size={14} />
@@ -615,11 +622,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
         </div>
       </div>
 
-      <TypesetSlicePreviewModal
-        open={slicePreviewOpen}
-        slice={coverSlice}
-        onClose={() => setSlicePreviewOpen(false)}
-      />
+
     </form>
   );
 };

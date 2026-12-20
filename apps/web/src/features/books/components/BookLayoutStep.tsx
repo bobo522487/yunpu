@@ -372,7 +372,7 @@ const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
 /**
  * 第二步「版式设置」三栏工作台（ADR-0124 / ADR-0125 / ADR-0126）：
  * 左栏：扁平紧凑的版式选择（欧式 / 苏式 / 现代书籍）
- * 中栏：版式详细设置（通用 / 页眉 / 检索表 / 谱系 / 行传 五段 Tab）
+ * 中栏：版式详细设置（通用 / 页眉 / 检索表 / 吊线图 / 谱系表 五段 Tab）
  * 右栏：极简「版式范例」双页实时预览（无上下多余工具条，左右半透明悬浮翻页箭头，底部单行版式说明）
  */
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
@@ -532,7 +532,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         </div>
       </aside>
 
-      {/* 中栏：版式详细设置（通用 / 页眉 / 检索表 / 谱系 / 行传） */}
+      {/* 中栏：版式详细设置（通用 / 页眉 / 检索表 / 吊线图 / 谱系表） */}
       <section
         aria-label="版式详细设置"
         data-testid="book-layout-detail-column"

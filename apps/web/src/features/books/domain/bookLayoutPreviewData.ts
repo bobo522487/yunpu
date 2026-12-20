@@ -604,7 +604,7 @@ export function buildLiveLayoutPreviewPages(
   const spreads: LivePreviewSpread[] = [
     { id: 'toc_index', label: '目录 · 检索表', pages: [tocPage, indexPage] },
     { id: 'lineage_tree', label: '吊线图双页', pages: [treePage, treePage2] },
-    { id: 'lineage_table', label: '谱系行传双页', pages: [tablePage, tablePage2] },
+    { id: 'lineage_table', label: '谱系表双页', pages: [tablePage, tablePage2] },
   ];
 
   return {

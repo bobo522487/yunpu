@@ -220,7 +220,8 @@ export function resolveBookLayoutOptions(
       (layout.lineageStyle === 'su' ? 'style_2' : 'style_1'),
     lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 6 : 5),
     showTreeSpouse: layout.showTreeSpouse ?? false,
-    showBiography: layout.showBiography ?? true,
+    // 谱系表已收敛为由 showShixi 唯一控制，开启谱系表时始终按行传模板输出传记（保留 schema 字段仅兼容历史 JSON）
+    showBiography: true,
     biographyFields:
       layout.biographyFields !== undefined
         ? layout.biographyFields

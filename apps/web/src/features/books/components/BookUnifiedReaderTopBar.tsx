@@ -13,9 +13,11 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import type { BookLayoutSpecSummary } from '../domain/bookReaderSearch';
 
 export interface BookUnifiedReaderTopBarProps {
   title: string;
+  specSummary: BookLayoutSpecSummary;
   readOnlyViewer?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -57,6 +59,7 @@ export interface BookUnifiedReaderTopBarProps {
 
 export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = ({
   title,
+  specSummary,
   readOnlyViewer = false,
   sidebarOpen,
   onToggleSidebar,
@@ -141,8 +144,8 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
       data-testid="unified-reader-topbar"
       className="relative z-30 h-14 px-2.5 sm:px-3 bg-[#3c3c3c] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none"
     >
-      {/* Left: Sidebar Menu Toggle + Document Title */}
-      <div className="flex items-center gap-1 min-w-0 flex-1 max-w-[34%]">
+      {/* Left: Sidebar Menu Toggle + Document Title + Compact Layout Spec */}
+      <div className="flex items-center gap-1 min-w-0 flex-1">
 
         <button
           type="button"
@@ -162,6 +165,17 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
         >
           {title}
         </h1>
+
+        <div
+          data-testid="unified-reader-spec-bar"
+          title={specSummary.compactSummary}
+          className="hidden lg:flex items-center gap-3 ml-3 text-[12px] text-[#BDC1C6] shrink-0 whitespace-nowrap tabular-nums"
+        >
+          <span>
+            {specSummary.bindingLabel} {specSummary.styleLabel}
+          </span>
+          <span>{specSummary.dimensionsMm}</span>
+        </div>
       </div>
 
       {/* Center: Chrome Native Page Jump | Zoom | Fit | Rotate */}
@@ -297,7 +311,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
       </div>
 
       {/* Right: Search + Download + Print + More Menu */}
-      <div className="flex items-center justify-end gap-0.5 flex-1 max-w-[34%]">
+      <div className="flex items-center justify-end gap-0.5 flex-1">
         <button
           type="button"
           onClick={onOpenSearch}

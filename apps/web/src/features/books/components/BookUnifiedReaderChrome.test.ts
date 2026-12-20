@@ -10,17 +10,21 @@ describe('BookUnifiedReader Chrome-native style & new-tab contract', () => {
     );
     expect(topBarSrc).toContain('h-14');
     expect(topBarSrc).toContain('bg-[#3c3c3c]');
+    expect(topBarSrc).toContain('unified-reader-spec-bar');
+    expect(topBarSrc).toContain('specSummary.dimensionsMm');
     expect(topBarSrc).not.toContain('unified-reader-back');
     expect(topBarSrc).not.toContain('返回上一页');
     expect(topBarSrc).not.toContain('ArrowLeft');
   });
 
-  it('uses one unified #28292a background across mini icon rail, spec bar, and outline/thumbnails pane', () => {
+  it('uses one unified #28292a background in sidebar with no spec bar or book switcher', () => {
     const sidebarSrc = fs.readFileSync(
       path.resolve(__dirname, 'BookUnifiedReaderSidebar.tsx'),
       'utf8',
     );
     expect(sidebarSrc).toContain('bg-[#28292a]');
+    expect(sidebarSrc).not.toContain('unified-reader-spec-bar');
+    expect(sidebarSrc).not.toContain('套用谱书版式');
     expect(sidebarSrc).not.toContain('bg-[#2A2D30]');
     expect(sidebarSrc).not.toContain('bg-[#282A2D]');
     expect(sidebarSrc).not.toContain('bg-[#242629]');

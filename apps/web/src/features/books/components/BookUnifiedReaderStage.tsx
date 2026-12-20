@@ -10,6 +10,7 @@ import {
   type BookOpenDirection,
 } from '../domain/bookFlipReaderModel';
 import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
+import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import { generateCompiledPagesPdfBlob } from '../domain/bookPdfGenerator';
 import {
   formatBookLayoutSpecSummary,
@@ -24,7 +25,6 @@ import {
 import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 
 const BASE_PAGE_WIDTH = 560;
-const BASE_PAGE_HEIGHT = 792;
 const MIN_ZOOM = 25;
 const MAX_ZOOM = 200;
 
@@ -97,6 +97,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
+  const basePageHeight = useMemo(() => {
+    const paperMm = resolvePaperDimensionsMm(layout.paperSize);
+    return Math.round((BASE_PAGE_WIDTH * paperMm.heightMm) / paperMm.widthMm);
+  }, [layout.paperSize]);
   const specSummary = useMemo(
     () => formatBookLayoutSpecSummary(layout),
     [layout],
@@ -182,7 +186,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       const availH = Math.max(320, el.clientHeight - 40);
       const isRotatedQuarter = rotationDeg % 180 !== 0;
       const neededW = isRotatedQuarter
-        ? BASE_PAGE_HEIGHT
+        ? basePageHeight
         : spreadMode
           ? BASE_PAGE_WIDTH * 2
           : BASE_PAGE_WIDTH;
@@ -190,7 +194,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         ? spreadMode
           ? BASE_PAGE_WIDTH * 2
           : BASE_PAGE_WIDTH
-        : BASE_PAGE_HEIGHT;
+        : basePageHeight;
 
       const ratio =
         mode === 'width'
@@ -202,7 +206,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       );
       setZoomPct(nextPct);
     },
-    [spreadMode, rotationDeg],
+    [spreadMode, rotationDeg, basePageHeight],
   );
 
   useEffect(() => {
@@ -446,7 +450,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           ) : (
             <BookFlipReaderSpreadView
               basePageWidth={BASE_PAGE_WIDTH}
-              basePageHeight={BASE_PAGE_HEIGHT}
+              basePageHeight={basePageHeight}
               scale={scale}
               rotationDeg={rotationDeg}
               showProofWatermark={showProofWatermark}

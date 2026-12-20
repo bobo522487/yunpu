@@ -18,6 +18,7 @@ import {
 } from './bookTextMeasurer';
 import {
   type ContentBox,
+  EDITOR_CSS_PX_PER_MM,
   editorCssPxToCanvasPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
@@ -556,22 +557,19 @@ function splitHorizontalArticleBlocks(
         ? Math.round(hFont * block.lineHeight)
         : Math.round(hFont * 1.4);
       const lines = wrapHorizontalText(measurer, block.text, box.w);
-      const lastBaselineY =
-        y + topGap + hFont + Math.max(0, lines.length - 1) * hLineH;
+      const headingBottomY = y + topGap + lines.length * hLineH;
       const authorExtra =
         isLeadingCenteredHeading && pageAuthor
           ? Math.round(m.authorFont * 2.2)
           : 0;
       const bottomAfter =
-        y +
-        topGap +
-        lines.length * hLineH +
+        headingBottomY +
         (isLeadingCenteredHeading
           ? Math.round(hFont * (pageAuthor ? 0.35 : 0.75))
           : Math.round(hFont * 0.35)) +
         authorExtra;
 
-      if (lastBaselineY > maxY && currentBlocks.length > 0) {
+      if (headingBottomY > maxY && currentBlocks.length > 0) {
         flushPage();
         queue.unshift(block);
         continue;
@@ -638,7 +636,7 @@ function splitHorizontalArticleBlocks(
     let fitHeight = 0;
     let cursorY = y + quotePadY;
     for (const line of measuredLines) {
-      if (cursorY + pFont > maxY) break;
+      if (cursorY + line.heightPx > maxY) break;
       cursorY += line.heightPx;
       fitHeight += line.heightPx;
       fitLines += 1;
@@ -734,7 +732,7 @@ export function splitArticleBlocksToFit(
   );
 }
 
-const DEFAULT_COMPILE_PX_PER_MM = 4;
+const DEFAULT_COMPILE_PX_PER_MM = EDITOR_CSS_PX_PER_MM;
 
 /**
  * Convenience single-article splitter used by `bookCompiler.ts` so preview and

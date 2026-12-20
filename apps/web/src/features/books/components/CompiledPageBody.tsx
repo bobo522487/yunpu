@@ -1,15 +1,29 @@
 import React from 'react';
 import type { PageBodyRenderScene } from '../domain/bookPageScene';
-import { formatCompactPageNo } from '../domain/bookTypesettingEngine';
+import {
+  EDITOR_CSS_PX_PER_MM,
+  formatCompactPageNo,
+  resolveArticleMetrics,
+  resolveDensityToken,
+} from '../domain/bookTypesettingEngine';
+import type { BookLayoutConfig } from '../types';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
+
+export interface ArticlePreviewRenderContext {
+  layout: BookLayoutConfig;
+  editorContentWidth: number;
+  editorContentHeight: number;
+  scale: number;
+}
 
 export const CompiledPageBody: React.FC<{
   body: PageBodyRenderScene;
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
+  articleRenderContext?: ArticlePreviewRenderContext;
   onJumpToPage?: (pageNo: number) => void;
-}> = ({ body, pageNumberStyle, densityClass, onJumpToPage }) => {
+}> = ({ body, pageNumberStyle, densityClass, articleRenderContext, onJumpToPage }) => {
   if (body.kind === 'toc') {
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';
@@ -93,6 +107,78 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'article') {
+    if (articleRenderContext) {
+      const { layout, editorContentWidth, editorContentHeight, scale } =
+        articleRenderContext;
+      const metrics = resolveArticleMetrics(layout, EDITOR_CSS_PX_PER_MM);
+      const densityToken = resolveDensityToken(layout.density);
+      const topInsetPx = Math.round(EDITOR_CSS_PX_PER_MM * 2);
+      const titleBottomPx = Math.round(
+        metrics.titleFont * (body.visibleAuthor ? 0.55 : 1.15),
+      );
+      const authorBottomPx = Math.round(metrics.authorFont * 1.2);
+      const scaledHeightPx = Math.floor(editorContentHeight * scale);
+      const scaledWidthPx = Math.floor(editorContentWidth * scale);
+
+      return (
+        <div
+          data-article-physical-preview="true"
+          style={{
+            width: `${scaledWidthPx}px`,
+            height: `${scaledHeightPx}px`,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: `${editorContentWidth}px`,
+              paddingTop: `${topInsetPx}px`,
+              fontFamily: metrics.font,
+              fontSize: `${metrics.bodyFont}px`,
+              lineHeight: densityToken.lineHeightRatio,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            {body.visibleTitle && (
+              <h2
+                style={{
+                  fontFamily: metrics.headingFont,
+                  fontSize: `${metrics.titleFont}px`,
+                  lineHeight: 1.4,
+                  marginTop: 0,
+                  marginBottom: `${titleBottomPx}px`,
+                }}
+                className={`font-bold ${body.isModernCenter ? 'text-center' : ''}`}
+              >
+                {body.visibleTitle}
+              </h2>
+            )}
+            {body.visibleAuthor && (
+              <div
+                style={{
+                  fontSize: `${metrics.authorFont}px`,
+                  lineHeight: 1.4,
+                  marginBottom: `${authorBottomPx}px`,
+                }}
+                className={`opacity-70 ${body.isModernCenter ? 'text-center' : ''}`}
+              >
+                {body.visibleAuthor}
+              </div>
+            )}
+            <div
+              className={`break-words [&_p]:mt-0 [&_p]:mb-[0.4em] [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-h-[1.5em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[29px] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-[0.5em] [&_h1]:mb-[0.35em] [&_h1:first-child]:mt-0 [&_h2]:text-[21px] [&_h2]:font-bold [&_h2]:leading-[1.4] [&_h2]:mt-[0.5em] [&_h2]:mb-[0.35em] [&_h2:first-child]:mt-0 [&_h3]:text-[20px] [&_h3]:font-bold [&_h3]:leading-[1.4] [&_h3]:mt-[0.5em] [&_h3]:mb-[0.35em] [&_h3:first-child]:mt-0 [&_ul]:list-disc [&_ul]:pl-[1.6em] [&_ul]:my-[0.4em] [&_ol]:list-decimal [&_ol]:pl-[1.6em] [&_ol]:my-[0.4em] [&_li_p]:indent-0 [&_li_p]:my-[0.15em] [&_table]:w-full [&_table]:border-collapse [&_table]:my-[0.4em] [&_table]:text-[0.84em] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_figure]:my-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure[data-align='left']]:items-start [&_figure[data-align='right']]:items-end [&_img]:max-w-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_blockquote]:my-[0.4em] [&_blockquote]:pl-[0.95em] [&_blockquote]:py-[0.48em] [&_blockquote]:border-l-2 [&_blockquote]:border-[#b8b0a4] [&_blockquote]:text-[#5c544d] [&_blockquote_p]:indent-0 [&_hr]:border-t [&_hr]:border-[#b8b0a4] [&_hr]:my-[0.45em] ${
+                body.suppressTitle
+                  ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:text-[29px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-[0.75em] [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:text-[29px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-[0.75em]'
+                  : ''
+              }`}
+              dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div>
         {body.visibleTitle && (

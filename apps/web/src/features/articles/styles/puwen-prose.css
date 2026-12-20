@@ -10,9 +10,9 @@
 
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
-  font-family: 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-family: var(--puwen-body-font-family, 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif);
   font-size: 19px;
-  line-height: 1.5;
+  line-height: var(--puwen-body-line-height, 1.5);
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
   color: #111827;

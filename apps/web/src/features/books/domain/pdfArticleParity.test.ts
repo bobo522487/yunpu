@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { drawPageChrome } from './pdfChromeRenderer';
-import { editorCssPxToCanvasPx } from './bookTypesettingSpec';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CompiledPageRenderer } from '../components/CompiledPageRenderer';
+import { resolveArticleSheetSpec } from '../../articles/domain/articleBookLayout';
+import {
+  EDITOR_CSS_PX_PER_MM,
+  editorCssPxToCanvasPx,
+} from './bookTypesettingSpec';
 import {
   resolveBlockFontSizePx,
   resolveRunFontSpec,
@@ -508,5 +515,70 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     );
     expect(explicitRun.fontPx).toBe(editorCssPxToCanvasPx(29, pxPerMm));
     expect(explicitRun.fontCss).toBe(`700 ${explicitRun.fontPx}px SimHei`);
+  });
+
+  it('keeps every horizontal line-box strictly inside maxY so bottom lines are never clipped', () => {
+    const pxPerMm = EDITOR_CSS_PX_PER_MM;
+    const bodyFont = 19;
+    const bodyLineH = Math.round(bodyFont * 1.5); // 29px
+    const startOffset = Math.round(pxPerMm * 2); // 8px
+    // Craft a box tall enough for 3 full line-boxes (8 + 3*29 = 95px) plus
+    // 22px leftover (> bodyFont=19px, < bodyLineH=29px). Previously, the
+    // splitter checked `cursorY + pFont <= maxY` and squeezed a 4th line whose
+    // bottom overflowed maxY by 7px.
+    const box = { x: 0, y: 0, w: 220, h: startOffset + bodyLineH * 3 + 22 };
+    const text = '桐梓毛台陈氏宗谱凡例正文条款测试文字'.repeat(5);
+    const chunks = splitArticleBlocksToFit(
+      createDeterministicTextMeasurer(),
+      box,
+      '',
+      '',
+      [{ kind: 'p', text }],
+      true,
+      BASE_LAYOUT,
+      pxPerMm,
+    );
+    expect(chunks.length).toBeGreaterThan(1);
+    const firstChunk = chunks[0][0];
+    expect(firstChunk.kind).toBe('p');
+    // At w=220, bodyFont=19 (~19.38px/CJK char), first line fits ~9 chars
+    // (with 2em indent) and subsequent lines ~11 chars => 3 lines <= 33 chars.
+    if (firstChunk.kind === 'p') {
+      expect(Array.from(firstChunk.text).length).toBeLessThanOrEqual(34);
+    }
+  });
+
+  it('renders article preview in CompiledPageRenderer using exact physical px margins and 96dpi scaled editor canvas', () => {
+    const layout: BookLayoutConfig = {
+      ...BASE_LAYOUT,
+      paperSize: 'd16_210x285',
+      bindingStyle: 'hardcover',
+      lineageStyle: 'modern_double',
+      headerStyle: 'style_1',
+      density: 'standard',
+    };
+    const editorSpec = resolveArticleSheetSpec(layout);
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: {
+          ...SAMPLE_PAGE,
+          contentHtml: '<h1>凡例</h1><p>第一条正文内容。</p>',
+        },
+        book: SAMPLE_BOOK,
+        layout,
+        resolvedHall: '颍川堂',
+        banxinSide: 'left',
+      }),
+    );
+
+    // Physical px margins (30mm top = 80px, 25mm bottom = 67px at 560/210 px/mm)
+    // instead of CSS % padding-top/bottom which CSS resolves against width.
+    expect(html).toContain('padding-top:80px');
+    expect(html).toContain('padding-bottom:67px');
+    // 96dpi article physical preview wrapper matches Puwen editor content width & 1.5 line-height
+    expect(html).toContain('data-article-physical-preview="true"');
+    expect(html).toContain(`width:${editorSpec.chromeGeometry.contentBox.w}px`);
+    expect(html).toContain('font-size:19px');
+    expect(html).toContain('line-height:1.5');
   });
 });

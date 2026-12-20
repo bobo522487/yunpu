@@ -693,6 +693,8 @@ export interface PageChromeFrameProps {
   railWidthPx?: number;
   /** Optional className for the inner body container. */
   bodyClassName?: string;
+  /** Optional inline style for the inner body container (e.g. exact physical padding). */
+  bodyStyle?: React.CSSProperties;
   /** Optional style for style_3 inner frame inset (in px) when driven by 96dpi geometry. */
   style3InsetPx?: number;
   children?: React.ReactNode;
@@ -706,6 +708,7 @@ export const PageChromeFrame: React.FC<PageChromeFrameProps> = ({
   surface = 'book',
   railWidthPx,
   bodyClassName,
+  bodyStyle,
   style3InsetPx,
   children,
 }) => {
@@ -761,7 +764,7 @@ export const PageChromeFrame: React.FC<PageChromeFrameProps> = ({
           <span className="truncate ml-4">{chrome.middleCombinedText}</span>
         </div>
 
-        <div className={bodyClassName ?? 'flex-1 min-h-0'}>{children}</div>
+        <div className={bodyClassName ?? 'flex-1 min-h-0'} style={bodyStyle}>{children}</div>
 
         <div
           className={`text-center ${
@@ -791,7 +794,7 @@ export const PageChromeFrame: React.FC<PageChromeFrameProps> = ({
         railWidthPx={railWidthPx}
         surface={surface}
       />
-      <div className={bodyClassName ?? 'flex-1 min-h-0 min-w-0 relative'}>
+      <div className={bodyClassName ?? 'flex-1 min-h-0 min-w-0 relative'} style={bodyStyle}>
         {children}
       </div>
     </div>

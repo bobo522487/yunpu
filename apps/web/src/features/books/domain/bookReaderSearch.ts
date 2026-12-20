@@ -96,14 +96,21 @@ export function extractPageSearchableText(page: CompiledPage): string {
   if (page.author) parts.push(page.author);
 
   if (page.frontMatter) {
-    const fm = page.frontMatter;
-    if (fm.bookName) parts.push(fm.bookName);
-    if (fm.subtitle) parts.push(fm.subtitle);
-    if (fm.hallName) parts.push(fm.hallName);
-    if (fm.junwang) parts.push(fm.junwang);
-    if (fm.volumeNo) parts.push(fm.volumeNo);
-    if (fm.editor) parts.push(fm.editor);
-    if (fm.backSummary) parts.push(fm.backSummary);
+    const fm = page.frontMatter as unknown as Record<string, unknown>;
+    for (const key of [
+      'bookName',
+      'title',
+      'subtitle',
+      'hallName',
+      'junwang',
+      'volumeNo',
+      'editor',
+      'backSummary',
+      'summary',
+    ]) {
+      const val = fm[key];
+      if (typeof val === 'string' && val.trim()) parts.push(val);
+    }
   }
 
   if (page.contentHtml) {

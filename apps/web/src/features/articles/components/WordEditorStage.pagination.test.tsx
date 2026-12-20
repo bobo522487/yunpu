@@ -27,7 +27,6 @@ function EditorStageHarness({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const composingRef = useRef(false);
   const [pageCount, setPageCount] = useState(1);
   const [, setCurrentPage] = useState(1);
 
@@ -45,7 +44,6 @@ function EditorStageHarness({
     editor,
     articleId: 'pagination-test',
     writingMode: 'horizontal',
-    isEditorComposingRef: composingRef,
     setPaginatedPageCount: setPageCount,
     setCurrentPage,
     sheetSpec,

@@ -470,7 +470,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     editor,
     articleId: article.id,
     writingMode,
-    isEditorComposingRef,
     setPaginatedPageCount,
     setCurrentPage,
     sheetSpec,

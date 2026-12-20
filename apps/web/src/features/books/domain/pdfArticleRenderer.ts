@@ -6,7 +6,6 @@ import {
   htmlToArticleBlocks,
   MIN_IMAGE_WIDTH_PCT,
   paginateArticlePages,
-  ptToPx,
   resolveArticleMetrics,
   sliceArticleTextRuns,
   resolveBlockFontSizePx,
@@ -24,7 +23,6 @@ import {
   drawVerticalColumn,
   loadImage,
   PDF_HEADING_FONT_STACK,
-  PDF_TYPOGRAPHY_PT,
   wrapHorizontalLines,
 } from './pdfCanvasPrimitives';
 

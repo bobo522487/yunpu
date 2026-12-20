@@ -218,6 +218,8 @@ export interface OpenApiComponents {
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
+    showDiaoxian?: boolean;
+    showShixi?: boolean;
     showIndexTable?: boolean;
     indexTableStyle?: "vertical" | "horizontal";
     indexTableColumns?: 3 | 4 | 5 | 6;
@@ -579,8 +581,8 @@ export interface OpenApiComponents {
   CompiledPageSchema: {
     pageNo: number;
     sourceNodeId?: string;
-    type: "cover" | "title_page" | "copyright" | "back_cover" | "toc" | "article" | "lineage_index" | "lineage_tree" | "lineage_table";
-    sectionCode: "preface" | "body" | "lineage" | "appendix" | "cover" | "title_page" | "copyright" | "back_cover" | "toc";
+    type: "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover" | "blank_spacer" | "toc" | "article" | "lineage_index" | "lineage_tree" | "lineage_table";
+    sectionCode: "preface" | "body" | "lineage" | "appendix" | "cover" | "cover_inside" | "title_page" | "copyright" | "back_cover_inside" | "back_cover" | "blank_spacer" | "toc";
     headerTitle: string;
     eyebrowTitle: string;
     hallName: string;
@@ -819,6 +821,36 @@ export interface OpenApiComponents {
     hour: number;
     minute: number;
   };
+  DelegatedApprovalsOverviewSchema: {
+    policy: "disabled" | "invite_only" | "delegated_approval";
+    canApprove: boolean;
+    unboundRelatives: Array<OpenApiComponents["DelegatedUnboundRelativeSchema"]>;
+    pendingRequests: Array<OpenApiComponents["DelegatedPendingJoinRequestSchema"]>;
+  };
+  DelegatedApproveJoinRequestSchema: {
+    personId: OpenApiComponents["Uuid"];
+  };
+  DelegatedPendingJoinRequestSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    inviteId: OpenApiComponents["Uuid"];
+    userId: OpenApiComponents["Uuid"];
+    userName: string;
+    role: "owner" | "editor" | "viewer";
+    status: "pending" | "approved" | "rejected";
+    note: string | null;
+    applicantProfile: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  DelegatedUnboundRelativeSchema: {
+    personId: OpenApiComponents["Uuid"];
+    displayName: string;
+    sex: "male" | "female" | "unknown" | "other";
+    generation: number | null;
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName: string | null;
+    relationLabel: string;
+  };
   DerivedPersonAvatarSchema: {
     avatarKey: string | null;
     avatarAssetId: OpenApiComponents["Uuid"] | null;
@@ -828,6 +860,47 @@ export interface OpenApiComponents {
     code: string;
     message: string;
     details?: unknown;
+  };
+  FamilyActivitySchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    type: "book_published" | "newborn_added";
+    lineageId: OpenApiComponents["Uuid"] | null;
+    targetPersonId: OpenApiComponents["Uuid"] | null;
+    targetBookId: OpenApiComponents["Uuid"] | null;
+    targetEditionId: OpenApiComponents["Uuid"] | null;
+    title: string;
+    summary: string;
+    createdAt: string;
+  };
+  FamilyCalendarEventSchema: {
+    id: string;
+    kind: "birthday" | "milestone_birthday" | "death_anniversary" | "traditional_festival";
+    title: string;
+    subtitle: string;
+    solarDate: string;
+    lunarLabel: string;
+    daysUntil: number;
+    personId: OpenApiComponents["Uuid"] | null;
+    personName: string | null;
+    lineageId: OpenApiComponents["Uuid"] | null;
+    isMilestone: boolean;
+    age: number | null;
+    xuSui: number | null;
+    calendarOrigin: "gregorian" | "chinese_lunisolar" | "festival";
+  };
+  FamilyReminderHighlightSchema: {
+    kind: "calendar" | "activity";
+    label: string;
+    count: number;
+  };
+  FamilyRemindersOverviewSchema: {
+    windowDays: number;
+    referenceDate: string;
+    scope: "wufu" | "festival_only";
+    calendarEvents: Array<OpenApiComponents["FamilyCalendarEventSchema"]>;
+    activities: Array<OpenApiComponents["FamilyActivitySchema"]>;
+    highlight: OpenApiComponents["FamilyReminderHighlightSchema"] | null;
   };
   FolderIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
@@ -917,6 +990,14 @@ export interface OpenApiComponents {
     originalText?: string | null;
   };
   GenerationWordsSchema: Array<string>;
+  GrantReminderSubscriptionSchema: {
+    jsCode?: string;
+    grants: Array<{
+      channel: "calendar" | "activity";
+      templateId: string;
+      accepted: boolean;
+    }>;
+  };
   GregorianPartsSchema: {
     year: number;
     month?: number | null;
@@ -1042,6 +1123,15 @@ export interface OpenApiComponents {
     wechat?: string | null;
     biography?: string | null;
   };
+  JoinRequestInviterSchema: {
+    userId: OpenApiComponents["Uuid"];
+    userName: string;
+    role: "owner" | "editor" | "viewer" | null;
+    personId: OpenApiComponents["Uuid"] | null;
+    personName: string | null;
+    generation: number | null;
+    lineageName: string | null;
+  };
   JoinRequestSchema: {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
@@ -1055,15 +1145,7 @@ export interface OpenApiComponents {
     status: "pending" | "approved" | "rejected";
     note: string | null;
     applicantProfile?: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
-    inviter?: {
-      userId: string;
-      userName: string;
-      role: "owner" | "editor" | "viewer" | null;
-      personId: string | null;
-      personName: string | null;
-      generation: number | null;
-      lineageName: string | null;
-    } | null;
+    inviter?: OpenApiComponents["JoinRequestInviterSchema"] | null;
     reviewedAt: OpenApiComponents["IsoDateTime"] | null;
     createdAt: OpenApiComponents["IsoDateTime"];
   };
@@ -1587,6 +1669,17 @@ export interface OpenApiComponents {
     note: string | null;
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
+  };
+  ReminderSubscriptionStatusSchema: {
+    configured: boolean;
+    templates: {
+      calendar: string | null;
+      activity: string | null;
+    };
+    quotas: {
+      calendar: number;
+      activity: number;
+    };
   };
   ReorderBooksSchema: {
     bookIds: Array<OpenApiComponents["Uuid"]>;
@@ -2411,6 +2504,87 @@ export interface OpenApiOperations {
       response: {
         reviewed: true;
         approved: boolean;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/reminders": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        windowDays?: number;
+      };
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.FamilyRemindersOverviewSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/reminder-subscriptions": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.ReminderSubscriptionStatusSchema>;
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["GrantReminderSubscriptionSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ReminderSubscriptionStatusSchema>;
+    };
+  };
+  "/api/v1/internal/reminders/dispatch": {
+    POST: {
+      params: undefined;
+      query: undefined;
+      body: undefined;
+      response: {
+        targetDate: string;
+        sent: number;
+        skipped: number;
+        failed: number;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/delegated-approvals": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.DelegatedApprovalsOverviewSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/approve": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["DelegatedApproveJoinRequestSchema"];
+      response: {
+        approved: true;
+        boundPersonId: OpenApiComponents["Uuid"];
+        displayName: string;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/reject": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        rejected: true;
       };
     };
   };

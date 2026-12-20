@@ -188,13 +188,13 @@ function pickRootMemberForChart(
 ): PersonDto | null {
   if (members.length === 0) return null;
   const sorted = [...members].sort((a, b) => {
-    const ga = a.generation ?? Number.MAX_SAFE_INTEGER;
-    const gb = b.generation ?? Number.MAX_SAFE_INTEGER;
+    const ga = graphIndex.projectionByPerson.get(a.id)?.generation ?? Number.MAX_SAFE_INTEGER;
+    const gb = graphIndex.projectionByPerson.get(b.id)?.generation ?? Number.MAX_SAFE_INTEGER;
     if (ga !== gb) return ga - gb;
-    const aHasParent = graphIndex.getParents(a.id).length > 0 ? 1 : 0;
-    const bHasParent = graphIndex.getParents(b.id).length > 0 ? 1 : 0;
+    const aHasParent = (graphIndex.parentsByChild.get(a.id)?.length ?? 0) > 0 ? 1 : 0;
+    const bHasParent = (graphIndex.parentsByChild.get(b.id)?.length ?? 0) > 0 ? 1 : 0;
     if (aHasParent !== bHasParent) return aHasParent - bHasParent;
-    return (a.birthOrder ?? 0) - (b.birthOrder ?? 0);
+    return 0;
   });
   return sorted[0] ?? null;
 }
@@ -296,7 +296,7 @@ export function compileTypesetSlice(
       chartId: input.chartId,
       chartName: chartTitle,
       startMemberId: rootMember.id,
-      startMemberName: rootMember.name || '始祖',
+      startMemberName: rootMember.displayName || '始祖',
       descendantScope: 'all',
       indexConfig: { enabled: true, tocTitle: '族丁检索表', inToc: true },
       diaoxianConfig: { enabled: true, tocTitle: '吊线图', inToc: true },

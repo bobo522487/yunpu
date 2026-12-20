@@ -419,28 +419,20 @@
   gap: 16rpx;
 }
 
+/* 重要资料字段单列平铺，与其他详情区块一致：无常驻底色、无点按高亮 */
 .vitals-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 8rpx;
 }
 
 .vital-cell {
   display: flex;
   flex-direction: column;
-  padding: 14rpx 16rpx;
+  padding: var(--space-xs) var(--space-sm);
   border-radius: 12rpx;
-  background: var(--muted);
   box-sizing: border-box;
   min-height: 44px;
-}
-
-.vital-cell-full {
-  grid-column: span 2;
-}
-
-.vital-cell.is-editable:active {
-  background: var(--accent);
 }
 
 .vital-label-row {

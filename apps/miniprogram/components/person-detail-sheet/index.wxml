@@ -45,7 +45,7 @@
           <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
         </view>
 
-        <!-- ① 重要资料（1:1 对齐 Web PersonVitalsSection：姓名/性别 2列 + 出生/状态·死亡/埋葬 通栏） -->
+        <!-- ① 重要资料（单列平铺：姓名/性别/出生/状态·死亡/埋葬，与其他详情区块一致） -->
         <view class="detail-card">
           <view class="detail-card-head">
             <view class="detail-card-title-row">
@@ -81,9 +81,9 @@
               <text class="vital-val">{{detailVitals.sexLabel || detailSexLabel}}</text>
             </view>
 
-            <!-- 3. 出生（通栏跨 2 列） -->
+            <!-- 3. 出生 -->
             <view
-              class="vital-cell vital-cell-full {{canEditDetail ? 'is-editable' : ''}}"
+              class="vital-cell {{canEditDetail ? 'is-editable' : ''}}"
               data-mode="birth"
               bindtap="{{canEditDetail ? 'onOpenInlineEditor' : ''}}"
             >
@@ -103,9 +103,9 @@
               <text wx:else class="vital-empty">—</text>
             </view>
 
-            <!-- 4. 状态（在世）/ 死亡（已故），通栏跨 2 列 -->
+            <!-- 4. 状态（在世）/ 死亡（已故） -->
             <view
-              class="vital-cell vital-cell-full {{canEditFullDetail ? 'is-editable' : ''}}"
+              class="vital-cell {{canEditFullDetail ? 'is-editable' : ''}}"
               data-mode="death"
               bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
             >
@@ -126,10 +126,10 @@
               <text wx:else class="vital-empty">—</text>
             </view>
 
-            <!-- 5. 埋葬（仅已故人物展示，通栏跨 2 列） -->
+            <!-- 5. 埋葬（仅已故人物展示） -->
             <view
               wx:if="{{!detailVitals.isLiving}}"
-              class="vital-cell vital-cell-full {{canEditFullDetail ? 'is-editable' : ''}}"
+              class="vital-cell {{canEditFullDetail ? 'is-editable' : ''}}"
               data-mode="burial"
               bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
             >

@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import type { CensusTaskDto, CensusTaskQrDto } from '@yunpu/shared';
+import { downloadUrl } from '../../lib/browserFileActions';
 
 export type CensusTaskDisplayStatus = 'active' | 'paused' | 'closed' | 'expired';
 
@@ -287,10 +288,5 @@ export async function renderCensusPosterDataUrl(input: {
 }
 
 export function downloadDataUrl(dataUrl: string, filename: string): void {
-  const link = document.createElement('a');
-  link.href = dataUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  downloadUrl(dataUrl, filename);
 }

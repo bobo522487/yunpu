@@ -10,6 +10,7 @@ import { type FlattenedItem, type TreeItem } from '../../../components/common/Tr
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
+import { downloadBlob } from '../../../lib/browserFileActions';
 import {
   findFirstChartId,
   type LineageChartMeta,
@@ -268,14 +269,7 @@ export const LineageTreePanel: React.FC = () => {
         lineageId,
         `${lineageName}-${dateTag}.ged`,
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, fileName);
       setActionNotice(`已导出「${lineageName}」GEDCOM 7.0 文件`);
     } catch (err) {
       setActionError(`导出 GEDCOM 失败：${errorMessage(err)}`);

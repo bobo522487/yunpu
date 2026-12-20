@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
+import { downloadBlob, printPdfBlob } from '../../../lib/browserFileActions';
 import {
   buildFlipSpreads,
   extractFlipReaderToc,
@@ -27,46 +28,6 @@ import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 const BASE_PAGE_WIDTH = 560;
 const MIN_ZOOM = 25;
 const MAX_ZOOM = 200;
-
-function triggerPdfDownload(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-function triggerPdfPrint(blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  iframe.src = url;
-  document.body.appendChild(iframe);
-
-  const cleanup = () => {
-    setTimeout(() => {
-      iframe.remove();
-      URL.revokeObjectURL(url);
-    }, 60_000);
-  };
-
-  iframe.onload = () => {
-    try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-    } finally {
-      cleanup();
-    }
-  };
-}
 
 export interface BookUnifiedReaderStageProps {
   title: string;
@@ -329,7 +290,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         resolvedHall,
         onProgress: (current, total) => setDownloadProgress({ current, total }),
       });
-      triggerPdfDownload(pdfFileName, result.blob);
+      downloadBlob(result.blob, pdfFileName);
       notify(`已开始下载 PDF（共 ${result.pageCount} 页）`);
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
@@ -350,7 +311,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         layoutSnapshot: layout,
         resolvedHall,
       });
-      triggerPdfPrint(result.blob);
+      printPdfBlob(result.blob);
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {
         notify(`准备打印失败：${errorMessage(err)}`);

@@ -1,5 +1,6 @@
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { TreeItem } from '../../../components/common/Tree/types';
+import { downloadBlob } from '../../../lib/browserFileActions';
 import { contentJsonToOutputHtml } from '../../articles/domain/articleContentCodec';
 import type { ArticleDocument } from '../../articles/types';
 import type { PersonDto } from '../../lineage/api';
@@ -304,14 +305,7 @@ export async function downloadTypesetSlicePdf(
     signal: options.signal,
   });
 
-  const url = URL.createObjectURL(result.blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = slice.fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(result.blob, slice.fileName);
 
   return result;
 }

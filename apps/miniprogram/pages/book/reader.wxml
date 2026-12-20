@@ -82,6 +82,9 @@
           </view>
         </view>
 
+        <!-- 封面内页 / 封底内页 / 空白衬页（ADR-0135） -->
+        <view wx:elif="{{currentPage.type === 'cover_inside' || currentPage.type === 'back_cover_inside' || currentPage.type === 'blank_spacer'}}" class="blank-liner-page"></view>
+
         <!-- 封底（封四） -->
         <view wx:elif="{{currentPage.type === 'back_cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'pine_gold'}}">
           <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-spine thread-spine-right">
@@ -173,7 +176,7 @@
           </view>
         </view>
 
-        <view wx:if="{{currentPage.type !== 'cover' && currentPage.type !== 'title_page' && currentPage.type !== 'copyright' && currentPage.type !== 'back_cover'}}" class="paper-footer">
+        <view wx:if="{{currentPage.type !== 'cover' && currentPage.type !== 'cover_inside' && currentPage.type !== 'title_page' && currentPage.type !== 'copyright' && currentPage.type !== 'back_cover_inside' && currentPage.type !== 'back_cover' && currentPage.type !== 'blank_spacer'}}" class="paper-footer">
           <text>— 第 {{currentPage.pageNo}} 页 —</text>
         </view>
       </view>

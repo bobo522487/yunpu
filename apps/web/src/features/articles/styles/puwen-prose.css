@@ -1,3 +1,11 @@
+:root {
+  --article-stage-bg: oklch(0.905 0.022 222);
+}
+
+.dark {
+  --article-stage-bg: oklch(0.142 0.02 228);
+}
+
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
   font-family: 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif;

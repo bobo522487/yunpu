@@ -231,10 +231,14 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     <div
       data-no-print="true"
       data-testid="word-editor-toolbar"
-      className="border-b border-border bg-background shrink-0 z-20 select-none"
+      className="border-b border-border bg-card shrink-0 z-20 select-none"
     >
-      {/* Main 4-Zone Hybrid Ribbon: Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row | Far-Right Preview/PDF */}
+      {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF */}
       <div className="px-3 py-1.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+        <div
+          data-testid="word-toolbar-center-cluster"
+          className="mx-auto flex items-center gap-2.5 shrink-0"
+        >
         {/* Zone 1 (Left, 2 stacked rows): Font Family + Size / Character Formatting */}
         <div className="flex flex-col gap-1 shrink-0">
           <div className="flex items-center gap-1">
@@ -625,9 +629,11 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           </div>
         </div>
 
+        </div>
+
         {/* Zone 4 (Far Right): Preview & PDF */}
         {(onPreviewTypeset || onPrint) && (
-          <div className="ml-auto pl-2.5 border-l border-border/80 flex items-center gap-2 shrink-0">
+          <div className="pl-2.5 border-l border-border/80 flex items-center gap-2 shrink-0">
             {onPreviewTypeset && (
               <button
                 type="button"
@@ -669,7 +675,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       {isInTable && (
         <div
           data-testid="word-table-subbar"
-          className="border-t border-border/70 bg-[var(--surface-subtle)]/80 px-3 py-1 flex items-center gap-1 overflow-x-auto no-scrollbar"
+          className="border-t border-border/70 bg-[var(--surface-subtle)]/80 px-3 py-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar"
         >
           <span className="text-[11px] font-medium text-muted-foreground mr-1 shrink-0">
             表格操作

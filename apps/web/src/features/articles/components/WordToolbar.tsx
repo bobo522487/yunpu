@@ -369,7 +369,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           role="radiogroup"
           aria-label="段落样式"
           data-testid="word-style-gallery"
-          className="h-[56px] rounded-lg border border-border/80 bg-[var(--surface-subtle)] p-1 flex items-stretch gap-1 shrink-0"
+          className="h-[56px] rounded-lg bg-card py-1 flex items-stretch gap-1 shrink-0"
         >
           {BLOCK_STYLE_CARDS.map((card) => {
             const isActive = currentHeadingValue === card.value;
@@ -385,8 +385,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 onClick={() => handleHeadingChange(card.value)}
                 className={`min-w-[66px] px-2.5 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
                   isActive
-                    ? 'bg-background border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
-                    : 'bg-transparent border-transparent text-foreground/80 hover:bg-background/80 hover:text-foreground hover:border-border/70'
+                    ? 'bg-card border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
+                    : 'bg-card border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
                 }`}
               >
                 <span className={card.sampleClassName}>{card.label}</span>

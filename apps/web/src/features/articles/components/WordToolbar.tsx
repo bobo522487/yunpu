@@ -231,7 +231,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
     <div
       data-no-print="true"
       data-testid="word-editor-toolbar"
-      className="border-b border-border bg-card shrink-0 z-20 select-none"
+      className="border-b border-border bg-[var(--article-chrome-bg)] shrink-0 z-20 select-none"
     >
       {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF */}
       <div className="px-3 py-1.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar">
@@ -369,7 +369,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           role="radiogroup"
           aria-label="段落样式"
           data-testid="word-style-gallery"
-          className="h-[56px] rounded-lg bg-card py-1 flex items-stretch gap-1 shrink-0"
+          className="h-[56px] rounded-lg bg-transparent py-1 flex items-stretch gap-1 shrink-0"
         >
           {BLOCK_STYLE_CARDS.map((card) => {
             const isActive = currentHeadingValue === card.value;
@@ -386,7 +386,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 className={`min-w-[66px] px-2.5 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'bg-card border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
-                    : 'bg-card border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
+                    : 'bg-transparent border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
                 }`}
               >
                 <span className={card.sampleClassName}>{card.label}</span>

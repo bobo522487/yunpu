@@ -1,9 +1,11 @@
 :root {
   --article-stage-bg: oklch(0.905 0.022 222);
+  --article-chrome-bg: oklch(0.974 0.008 222);
 }
 
 .dark {
   --article-stage-bg: oklch(0.142 0.02 228);
+  --article-chrome-bg: oklch(0.22 0.022 228);
 }
 
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */

@@ -13,9 +13,9 @@ import {
   type ZoomFitMode,
 } from '../domain/articleZoom';
 import {
-  PAGINATED_SHEET_SPEC,
+  DEFAULT_ARTICLE_SHEET_SPEC,
   type PaginatedSheetDimensions,
-} from '../extensions/createArticleExtensions';
+} from '../domain/articleBookLayout';
 
 interface UseWordArticleViewportOptions {
   editorRootRef: RefObject<HTMLDivElement | null>;
@@ -30,7 +30,7 @@ export function useWordArticleViewport({
   scrollContainerRef,
   paginatedPageCount,
   setCurrentPage,
-  sheetSpec = PAGINATED_SHEET_SPEC,
+  sheetSpec = DEFAULT_ARTICLE_SHEET_SPEC,
 }: UseWordArticleViewportOptions) {
   const [zoomPercent, setZoomPercent] = useState<number>(125);
   const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');

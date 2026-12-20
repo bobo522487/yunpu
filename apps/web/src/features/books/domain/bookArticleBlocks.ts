@@ -1,4 +1,10 @@
-import { escapeBookHtmlText } from './bookTypesettingSpec';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { resolvePageChromeGeometry } from './banxinChromeModel';
+import {
+  EDITOR_CSS_PX_PER_MM,
+  escapeBookHtmlText,
+  resolvePaperDimensionsMm,
+} from './bookTypesettingSpec';
 
 /**
  * 谱文语义块模型与 HTML ↔ ArticleBlock 双向编解码器（P3-2A）。
@@ -392,14 +398,39 @@ function parseTextIndentEm(raw: string): number | undefined {
 }
 
 export const MIN_IMAGE_WIDTH_PCT = 10;
-/** Fallback reference prose column width when explicit widthPct is absent (ADR-0134 Rev 2). */
-const EDITOR_PROSE_WIDTH_PX = 582;
+
+/**
+ * Canonical 96dpi default prose column width derived from `DEFAULT_BOOK_LAYOUT`
+ * via `banxinChromeModel` (ADR-0134 Rev 2). Used when legacy `<img>` tags specify
+ * pixel widths instead of `data-width-pct` or percentage widths.
+ */
+export const DEFAULT_EDITOR_PROSE_WIDTH_PX = (() => {
+  const paperMm = resolvePaperDimensionsMm(DEFAULT_BOOK_LAYOUT.paperSize);
+  const pageWidthPx = Math.round(paperMm.widthMm * EDITOR_CSS_PX_PER_MM);
+  const pageHeightPx = Math.round(paperMm.heightMm * EDITOR_CSS_PX_PER_MM);
+  return resolvePageChromeGeometry({
+    layout: DEFAULT_BOOK_LAYOUT,
+    widthPx: pageWidthPx,
+    heightPx: pageHeightPx,
+    pxPerMm: EDITOR_CSS_PX_PER_MM,
+    banxinSide: 'left',
+    mirrorCenterTongzi: false,
+  }).contentBox.w;
+})();
+
+export interface HtmlToArticleBlocksOptions {
+  /** Optional active editor prose width (px) used to convert legacy px image widths to `%`. */
+  referenceProseWidthPx?: number;
+}
 
 function clampImageWidthPct(n: number): number {
   return Math.max(MIN_IMAGE_WIDTH_PCT, Math.min(100, Math.round(n)));
 }
 
-function parseWidthPctFromAttrs(attrs: string): number | undefined {
+function parseWidthPctFromAttrs(
+  attrs: string,
+  referenceProseWidthPx = DEFAULT_EDITOR_PROSE_WIDTH_PX,
+): number | undefined {
   const dataPct = readHtmlAttr(attrs, 'data-width-pct');
   if (dataPct && /^\d+(?:\.\d+)?$/.test(dataPct)) {
     return clampImageWidthPct(Number(dataPct));
@@ -421,7 +452,7 @@ function parseWidthPctFromAttrs(attrs: string): number | undefined {
       if (pxMatch) {
         const px = Number(pxMatch[1]);
         if (Number.isFinite(px) && px > 0) {
-          return clampImageWidthPct((px / EDITOR_PROSE_WIDTH_PX) * 100);
+          return clampImageWidthPct((px / referenceProseWidthPx) * 100);
         }
       }
     }
@@ -437,7 +468,7 @@ function parseWidthPctFromAttrs(attrs: string): number | undefined {
   if (attrPxMatch) {
     const px = Number(attrPxMatch[1]);
     if (Number.isFinite(px) && px > 0) {
-      return clampImageWidthPct((px / EDITOR_PROSE_WIDTH_PX) * 100);
+      return clampImageWidthPct((px / referenceProseWidthPx) * 100);
     }
   }
   return undefined;
@@ -447,6 +478,7 @@ function parseImageBlockFromImgTag(
   imgAttrs: string,
   outerAttrs = '',
   figcaptionText = '',
+  referenceProseWidthPx = DEFAULT_EDITOR_PROSE_WIDTH_PX,
 ): Extract<ArticleBlock, { kind: 'image' }> | null {
   const src = readHtmlAttr(imgAttrs, 'src');
   const assetId =
@@ -461,7 +493,8 @@ function parseImageBlockFromImgTag(
   // like "图片2" or Word `.docx` auto-alt text) into preview/PDF causes ghost captions.
   const caption = figcaptionText.trim();
   const widthPct =
-    parseWidthPctFromAttrs(imgAttrs) ?? parseWidthPctFromAttrs(outerAttrs);
+    parseWidthPctFromAttrs(imgAttrs, referenceProseWidthPx) ??
+    parseWidthPctFromAttrs(outerAttrs, referenceProseWidthPx);
   const align = normalizeImageAlignToken(
     parseAlignFromAttrs(imgAttrs) ?? parseAlignFromAttrs(outerAttrs),
   );
@@ -552,8 +585,17 @@ function findMatchingCloseTag(
   return null;
 }
 
-export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
+export function htmlToArticleBlocks(
+  html?: string,
+  parseOptions?: HtmlToArticleBlocksOptions,
+): ArticleBlock[] {
   if (!html) return [];
+  const referenceProseWidthPx =
+    parseOptions?.referenceProseWidthPx &&
+    Number.isFinite(parseOptions.referenceProseWidthPx) &&
+    parseOptions.referenceProseWidthPx > 0
+      ? parseOptions.referenceProseWidthPx
+      : DEFAULT_EDITOR_PROSE_WIDTH_PX;
   const blocks: ArticleBlock[] = [];
 
   const pushTextWithImages = (
@@ -605,6 +647,8 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       const imgBlock = parseImageBlockFromImgTag(
         imgMatch[1] ?? '',
         options?.outerAttrs ?? '',
+        '',
+        referenceProseWidthPx,
       );
       if (imgBlock) blocks.push(imgBlock);
       cursor = imgRe.lastIndex;
@@ -639,7 +683,12 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
       }
 
       if (tag === 'img') {
-        const imgBlock = parseImageBlockFromImgTag(attrs);
+        const imgBlock = parseImageBlockFromImgTag(
+          attrs,
+          '',
+          '',
+          referenceProseWidthPx,
+        );
         if (imgBlock) blocks.push(imgBlock);
         cursor = openRe.lastIndex;
         continue;
@@ -680,6 +729,7 @@ export function htmlToArticleBlocks(html?: string): ArticleBlock[] {
             imgMatch[1] ?? '',
             attrs,
             capText,
+            referenceProseWidthPx,
           );
           if (imgBlock) blocks.push(imgBlock);
         }

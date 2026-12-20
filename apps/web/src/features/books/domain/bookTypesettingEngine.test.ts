@@ -7,6 +7,7 @@ import {
   escapeBookHtml,
   formatCompactPageNo,
   getBookFontStack,
+  DEFAULT_EDITOR_PROSE_WIDTH_PX,
   htmlToArticleBlocks,
   paginateArticlePages,
   paginateLineageTableEntries,
@@ -419,16 +420,27 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
       '<img src="/api/v1/projects/p1/article-assets/d.png" width="175" alt="图D" />',
     ].join('');
 
+    // Default reference prose width is derived from 96dpi DEFAULT_BOOK_LAYOUT (497px)
+    expect(DEFAULT_EDITOR_PROSE_WIDTH_PX).toBe(497);
     const blocks = htmlToArticleBlocks(html);
     expect(blocks.map((b) => (b.kind === 'image' ? b.widthPct : undefined))).toEqual([
       46,
-      50,
+      59,
       12,
-      30,
+      35,
     ]);
 
     const roundTripped = htmlToArticleBlocks(articleBlocksToHtml(blocks));
     expect(roundTripped.map((b) => (b.kind === 'image' ? b.widthPct : undefined))).toEqual([
+      46,
+      59,
+      12,
+      35,
+    ]);
+
+    // Callers can also inject a custom active-book prose width for legacy px attributes
+    const customBlocks = htmlToArticleBlocks(html, { referenceProseWidthPx: 582 });
+    expect(customBlocks.map((b) => (b.kind === 'image' ? b.widthPct : undefined))).toEqual([
       46,
       50,
       12,

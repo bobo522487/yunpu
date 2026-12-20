@@ -8,7 +8,10 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
-import { DEFAULT_ARTICLE_SHEET_SPEC } from '../domain/articleBookLayout';
+import {
+  DEFAULT_ARTICLE_SHEET_SPEC,
+  type PaginatedSheetDimensions,
+} from '../domain/articleBookLayout';
 import { StablePaginationPlus } from './StablePaginationPlus';
 import {
   TableCellPlus,
@@ -29,35 +32,6 @@ import { InlineAnnotation } from './InlineAnnotation';
 import { SlashCommand, PersonMentionSuggestion } from './SlashCommand';
 import { PersonMentionLiveRefresh } from './PersonMentionLiveRefresh';
 import type { MentionCandidate } from '../domain/personMention';
-
-export interface PaginatedSheetDimensions {
-  pageWidth: number;
-  pageHeight: number;
-  pageGap: number;
-  marginLeft: number;
-  marginRight: number;
-  marginTop: number;
-  marginBottom: number;
-  contentMarginTop: number;
-  contentMarginBottom: number;
-}
-
-/**
- * Default fallback physical dimensions for tiptap-pagination-plus and the
- * matching Banxin (版心) overlay frames, derived from the canonical 96dpi
- * `DEFAULT_ARTICLE_SHEET_SPEC` (ADR-0128 / ADR-0134 Rev 2).
- */
-export const PAGINATED_SHEET_SPEC: PaginatedSheetDimensions = {
-  pageWidth: DEFAULT_ARTICLE_SHEET_SPEC.pageWidth,
-  pageHeight: DEFAULT_ARTICLE_SHEET_SPEC.pageHeight,
-  pageGap: DEFAULT_ARTICLE_SHEET_SPEC.pageGap,
-  marginLeft: DEFAULT_ARTICLE_SHEET_SPEC.marginLeft,
-  marginRight: DEFAULT_ARTICLE_SHEET_SPEC.marginRight,
-  marginTop: DEFAULT_ARTICLE_SHEET_SPEC.marginTop,
-  marginBottom: DEFAULT_ARTICLE_SHEET_SPEC.marginBottom,
-  contentMarginTop: DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop,
-  contentMarginBottom: DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom,
-};
 
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
@@ -85,7 +59,7 @@ export function createArticleExtensions(options?: {
 
   const getPeople = options?.getPeople ?? (() => [] as MentionCandidate[]);
   const getProjectId = options?.getProjectId ?? (() => '');
-  const spec = options?.sheetSpec ?? PAGINATED_SHEET_SPEC;
+  const spec = options?.sheetSpec ?? DEFAULT_ARTICLE_SHEET_SPEC;
 
   const extensions: AnyExtension[] = [
     ArticleDocument,

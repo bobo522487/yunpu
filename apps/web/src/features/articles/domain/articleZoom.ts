@@ -1,4 +1,4 @@
-import { PAGINATED_SHEET_SPEC } from '../extensions/createArticleExtensions';
+import { DEFAULT_ARTICLE_SHEET_SPEC } from './articleBookLayout';
 
 export type ZoomFitMode = 'custom' | 'page-width' | 'text-width' | 'whole-page';
 
@@ -27,7 +27,7 @@ export function clampZoomPercent(value: number): number {
 export function computeFitZoomPercent(
   mode: Exclude<ZoomFitMode, 'custom'>,
   viewport: ZoomViewportSize,
-  spec: ZoomSheetSpec = PAGINATED_SHEET_SPEC,
+  spec: ZoomSheetSpec = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
   const usableWidth = Math.max(240, viewport.width - 64);
   const usableHeight = Math.max(240, viewport.height - 56);
@@ -51,7 +51,7 @@ export function computeCurrentPageFromScroll(
   scrollTop: number,
   zoomPercent: number,
   pageCount: number,
-  spec: Pick<ZoomSheetSpec, 'pageHeight' | 'pageGap'> = PAGINATED_SHEET_SPEC,
+  spec: Pick<ZoomSheetSpec, 'pageHeight' | 'pageGap'> = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
   const safeTotal = Math.max(1, Math.floor(pageCount));
   const scale = clampZoomPercent(zoomPercent) / 100;

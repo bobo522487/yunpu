@@ -28,21 +28,42 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
   };
 }
 
-function makePerson(id: string, name: string, generation: number, fatherId?: string): PersonDto {
+function makePerson(id: string, displayName: string): PersonDto {
   return {
     id,
     projectId: 'proj-1',
     lineageId: 'chart-1',
-    name,
-    gender: 'male',
-    generation,
-    fatherId: fatherId ?? null,
-    motherId: null,
-    birthOrder: 1,
+    displayName,
+    sex: 'male',
+    surname: null,
+    birthYear: null,
+    deathYear: null,
     isLiving: true,
+    generationWord: null,
+    relationTitle: null,
+    biography: null,
+    notes: null,
+    avatarKey: null,
+    version: 1,
     createdAt: '2026-12-01T00:00:00Z',
     updatedAt: '2026-12-01T00:00:00Z',
-  } as PersonDto;
+  };
+}
+
+function makeArticle(overrides: Partial<ArticleDocument> & { id: string; title: string }): ArticleDocument {
+  return {
+    projectId: 'proj-1',
+    docType: 'custom',
+    status: 'draft',
+    privacy: 'public',
+    linkedPersonIds: [],
+    linkedChartIds: [],
+    citations: [],
+    wordCount: 10,
+    version: 1,
+    updatedAt: '2026-12-20T00:00:00Z',
+    ...overrides,
+  };
 }
 
 describe('typesetSliceCompiler & ADR-0135', () => {
@@ -124,15 +145,12 @@ describe('typesetSliceCompiler & ADR-0135', () => {
     const book = makeBook({
       layoutConfig: { ...DEFAULT_BOOK_LAYOUT, startPageNo: 15 },
     });
-    const article: ArticleDocument = {
+    const article: ArticleDocument = makeArticle({
       id: 'art-1',
-      projectId: 'proj-1',
       title: '修谱序言',
       author: '陈氏编委会',
       wordCount: 20,
-      version: 1,
-      updatedAt: '2026-12-20T00:00:00Z',
-    };
+    });
     const slice = compileTypesetSlice({
       kind: 'article',
       projectId: 'proj-1',
@@ -148,8 +166,8 @@ describe('typesetSliceCompiler & ADR-0135', () => {
 
   it('drives lineage slice strictly from BookLayoutConfig showDiaoxian / showShixi / showIndexTable', () => {
     const members = [
-      makePerson('p1', '陈文祥', 1),
-      makePerson('p2', '陈长子', 2, 'p1'),
+      makePerson('p1', '陈文祥'),
+      makePerson('p2', '陈长子'),
     ];
     const allEnabledBook = makeBook({
       layoutConfig: {
@@ -223,14 +241,7 @@ describe('typesetSliceCompiler & ADR-0135', () => {
       projectId: 'proj-1',
       book,
       articlesByKey: {
-        'proj-1::art-1': {
-          id: 'art-1',
-          projectId: 'proj-1',
-          title: '源流考',
-          wordCount: 10,
-          version: 1,
-          updatedAt: '2026-12-20T00:00:00Z',
-        },
+        'proj-1::art-1': makeArticle({ id: 'art-1', title: '源流考' }),
       },
       lineageTree: [],
       personsByChart: {},
@@ -262,22 +273,8 @@ describe('typesetSliceCompiler & ADR-0135', () => {
       projectId: 'proj-1',
       book: oddBook,
       articlesByKey: {
-        'proj-1::art-1': {
-          id: 'art-1',
-          projectId: 'proj-1',
-          title: '源流考',
-          wordCount: 10,
-          version: 1,
-          updatedAt: '2026-12-20T00:00:00Z',
-        },
-        'proj-1::art-pre': {
-          id: 'art-pre',
-          projectId: 'proj-1',
-          title: '凡例',
-          wordCount: 10,
-          version: 1,
-          updatedAt: '2026-12-20T00:00:00Z',
-        },
+        'proj-1::art-1': makeArticle({ id: 'art-1', title: '源流考' }),
+        'proj-1::art-pre': makeArticle({ id: 'art-pre', title: '凡例' }),
       },
       lineageTree: [],
       personsByChart: {},

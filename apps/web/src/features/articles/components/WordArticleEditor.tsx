@@ -46,14 +46,13 @@ import {
   stripInlineTypographyStyles,
 } from '../domain/articleFormatting';
 import { toast } from 'sonner';
-import type { BookRecord } from '../../books/types';
+import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import {
   buildSyntheticDefaultBook,
   compileTypesetSlice,
   downloadTypesetSlicePdf,
 } from '../../books/domain/typesetSliceCompiler';
 import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
-import type { BookLayoutConfig } from '../../books/types';
 import {
   getArticleSheetSpecKey,
   resolveArticleSheetSpec,

@@ -195,7 +195,7 @@ const LineagePage: React.FC = () => {
   const buildLineageSlice = useCallback(
     (bookOverride?: typeof activeSliceBook) => {
       const chartName =
-        activeLineage?.name || selectedLineageNode?.label || '谱系';
+        activeLineage?.name || selectedLineageNode?.data?.name || '谱系';
       return compileTypesetSlice({
         kind: 'lineage',
         projectId: activeProjectId || '',
@@ -211,7 +211,7 @@ const LineagePage: React.FC = () => {
     },
     [
       activeLineage?.name,
-      selectedLineageNode?.label,
+      selectedLineageNode?.data?.name,
       activeProjectId,
       chartId,
       lineageTree,
@@ -234,7 +234,7 @@ const LineagePage: React.FC = () => {
         kind: 'lineage',
         projectId: activeProjectId || '',
         chartId,
-        chartName: selectedLineageNode?.label || '谱系',
+        chartName: selectedLineageNode?.data?.name || '谱系',
         lineageTree,
         members: chartPersons,
         projectSurname: effectiveSurname,
@@ -252,7 +252,7 @@ const LineagePage: React.FC = () => {
     activeSliceBook.id,
     activeSliceBook.hallName,
     activeProjectId,
-    selectedLineageNode?.label,
+    selectedLineageNode?.data?.name,
     lineageTree,
     chartPersons,
     effectiveSurname,

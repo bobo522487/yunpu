@@ -253,7 +253,6 @@ export function drawPageChrome(
 
   const innerX = innerRect.x;
   const innerY = innerRect.y;
-  const innerW = innerRect.w;
   const innerH = innerRect.h;
 
   const railW = geom.railWidthPx;

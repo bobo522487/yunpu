@@ -1573,6 +1573,246 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/reminders": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_reminders",
+        "summary": "获取未来 15 天家族日历提醒与近期家族动态播报",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {
+            "name": "windowDays",
+            "in": "query",
+            "required": false,
+            "schema": {"type":"integer","minimum":1,"maximum":60}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "获取未来 15 天家族日历提醒与近期家族动态播报",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/FamilyRemindersOverviewSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/reminder-subscriptions": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_reminder_subscriptions",
+        "summary": "查询当前用户在家族内的微信订阅消息模板与剩余推送额度",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "查询当前用户在家族内的微信订阅消息模板与剩余推送额度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ReminderSubscriptionStatusSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_reminder_subscriptions",
+        "summary": "上报小程序一次性订阅消息授权结果并累加推送额度",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "上报小程序一次性订阅消息授权结果并累加推送额度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ReminderSubscriptionStatusSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/GrantReminderSubscriptionSchema"}}}
+        }
+      }
+    },
+    "/api/v1/internal/reminders/dispatch": {
+      "post": {
+        "operationId": "post_api_v1_internal_reminders_dispatch",
+        "summary": "内部定时触发每日家族大事微信订阅消息推送（需 x-cron-secret）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "内部定时触发每日家族大事微信订阅消息推送（需 x-cron-secret）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "targetDate": {"type":"string"},
+                        "sent": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                        "skipped": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                        "failed": {"type":"integer","minimum":0,"maximum":9007199254740991}
+                      },
+                      "required": ["targetDate","sent","skipped","failed"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/delegated-approvals": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_delegated_approvals",
+        "summary": "查看直系近亲未认领清单与本人发出的待审加入申请",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "查看直系近亲未认领清单与本人发出的待审加入申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/DelegatedApprovalsOverviewSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/approve": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_delegated_approvals_requestId_approve",
+        "summary": "直系委托审批通过（仅绑定核心家庭与直系后代范围内已有在世未绑定族人）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "直系委托审批通过（仅绑定核心家庭与直系后代范围内已有在世未绑定族人）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "approved": {"type":"boolean","const":true},
+                        "boundPersonId": {"$ref":"#/components/schemas/Uuid"},
+                        "displayName": {"type":"string"}
+                      },
+                      "required": ["approved","boundPersonId","displayName"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/DelegatedApproveJoinRequestSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/reject": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_delegated_approvals_requestId_reject",
+        "summary": "直系委托审批拒绝（仅可拒绝本人发出的待审邀请申请）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "直系委托审批拒绝（仅可拒绝本人发出的待审邀请申请）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"rejected":{"type":"boolean","const":true}},"required":["rejected"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/media": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_media",
@@ -4887,6 +5127,8 @@
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
+          "showDiaoxian": {"type":"boolean"},
+          "showShixi": {"type":"boolean"},
           "showIndexTable": {"type":"boolean"},
           "indexTableStyle": {"type":"string","enum":["vertical","horizontal"]},
           "indexTableColumns": {
@@ -5424,8 +5666,8 @@
         "properties": {
           "pageNo": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "sourceNodeId": {"type":"string"},
-          "type": {"type":"string","enum":["cover","title_page","copyright","back_cover","toc","article","lineage_index","lineage_tree","lineage_table"]},
-          "sectionCode": {"type":"string","enum":["preface","body","lineage","appendix","cover","title_page","copyright","back_cover","toc"]},
+          "type": {"type":"string","enum":["cover","cover_inside","title_page","copyright","back_cover_inside","back_cover","blank_spacer","toc","article","lineage_index","lineage_tree","lineage_table"]},
+          "sectionCode": {"type":"string","enum":["preface","body","lineage","appendix","cover","cover_inside","title_page","copyright","back_cover_inside","back_cover","blank_spacer","toc"]},
           "headerTitle": {"type":"string"},
           "eyebrowTitle": {"type":"string"},
           "hallName": {"type":"string"}
@@ -5789,6 +6031,52 @@
           }
         ]
       },
+      "DelegatedApprovalsOverviewSchema": {
+        "type": "object",
+        "properties": {
+          "policy": {"type":"string","enum":["disabled","invite_only","delegated_approval"]},
+          "canApprove": {"type":"boolean"},
+          "unboundRelatives": {"type":"array","items":{"$ref":"#/components/schemas/DelegatedUnboundRelativeSchema"}},
+          "pendingRequests": {"type":"array","items":{"$ref":"#/components/schemas/DelegatedPendingJoinRequestSchema"}}
+        },
+        "required": ["policy","canApprove","unboundRelatives","pendingRequests"]
+      },
+      "DelegatedApproveJoinRequestSchema": {
+        "type": "object",
+        "properties": {"personId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["personId"]
+      },
+      "DelegatedPendingJoinRequestSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "inviteId": {"$ref":"#/components/schemas/Uuid"},
+          "userId": {"$ref":"#/components/schemas/Uuid"},
+          "userName": {"type":"string"},
+          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "status": {"type":"string","enum":["pending","approved","rejected"]},
+          "note": {"type":["string","null"]},
+          "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["id","projectId","inviteId","userId","userName","role","status","note","applicantProfile","createdAt"]
+      },
+      "DelegatedUnboundRelativeSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "displayName": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","unknown","other"]},
+          "generation": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
+          "relationLabel": {"type":"string"}
+        },
+        "required": ["personId","displayName","sex","generation","lineageId","lineageName","relationLabel"]
+      },
       "DerivedPersonAvatarSchema": {
         "type": "object",
         "properties": {
@@ -5806,6 +6094,67 @@
           "details": {}
         },
         "required": ["ok","code","message"]
+      },
+      "FamilyActivitySchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "type": {"type":"string","enum":["book_published","newborn_added"]},
+          "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "targetPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "targetBookId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "targetEditionId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "title": {"type":"string"},
+          "summary": {"type":"string"},
+          "createdAt": {"type":"string"}
+        },
+        "required": ["id","projectId","type","lineageId","targetPersonId","targetBookId","targetEditionId","title","summary","createdAt"]
+      },
+      "FamilyCalendarEventSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string"},
+          "kind": {"type":"string","enum":["birthday","milestone_birthday","death_anniversary","traditional_festival"]},
+          "title": {"type":"string"},
+          "subtitle": {"type":"string"},
+          "solarDate": {"type":"string"},
+          "lunarLabel": {"type":"string"},
+          "daysUntil": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "personName": {"type":["string","null"]},
+          "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "isMilestone": {"type":"boolean"},
+          "age": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "xuSui": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "calendarOrigin": {"type":"string","enum":["gregorian","chinese_lunisolar","festival"]}
+        },
+        "required": ["id","kind","title","subtitle","solarDate","lunarLabel","daysUntil","personId","personName","lineageId","isMilestone","age","xuSui","calendarOrigin"]
+      },
+      "FamilyReminderHighlightSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {"type":"string","enum":["calendar","activity"]},
+          "label": {"type":"string"},
+          "count": {"type":"integer","minimum":1,"maximum":9007199254740991}
+        },
+        "required": ["kind","label","count"]
+      },
+      "FamilyRemindersOverviewSchema": {
+        "type": "object",
+        "properties": {
+          "windowDays": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "referenceDate": {"type":"string"},
+          "scope": {"type":"string","enum":["wufu","festival_only"]},
+          "calendarEvents": {"type":"array","items":{"$ref":"#/components/schemas/FamilyCalendarEventSchema"}},
+          "activities": {"type":"array","items":{"$ref":"#/components/schemas/FamilyActivitySchema"}},
+          "highlight": {"anyOf":[{"$ref":"#/components/schemas/FamilyReminderHighlightSchema"},{"type":"null"}]}
+        },
+        "required": ["windowDays","referenceDate","scope","calendarEvents","activities","highlight"]
       },
       "FolderIdParamsSchema": {
         "type": "object",
@@ -5944,6 +6293,27 @@
         "required": ["schemaVersion","kind"]
       },
       "GenerationWordsSchema": {"maxItems":200,"type":"array","items":{"type":"string","minLength":1,"maxLength":10}},
+      "GrantReminderSubscriptionSchema": {
+        "type": "object",
+        "properties": {
+          "jsCode": {"type":"string","minLength":1,"maxLength":256},
+          "grants": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {"type":"string","enum":["calendar","activity"]},
+                "templateId": {"type":"string","minLength":1,"maxLength":128},
+                "accepted": {"type":"boolean"}
+              },
+              "required": ["channel","templateId","accepted"]
+            }
+          }
+        },
+        "required": ["grants"]
+      },
       "GregorianPartsSchema": {
         "type": "object",
         "properties": {
@@ -6026,7 +6396,8 @@
           "alreadyMember": {"type":"boolean"},
           "joinRequestId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "joinRequestStatus": {"anyOf":[{"type":"string","enum":["pending","approved","rejected"]},{"type":"null"}]},
-          "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]}
+          "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]},
+          "inviterDisplayName": {"type":["string","null"]}
         },
         "required": ["projectId","projectName","role","kind","requireApproval","status","expiresAt","isExpired","isExhausted","alreadyMember","joinRequestId","joinRequestStatus","applicantProfile"]
       },
@@ -6114,6 +6485,21 @@
         },
         "required": ["displayName"]
       },
+      "JoinRequestInviterSchema": {
+        "type": "object",
+        "properties": {
+          "userId": {"$ref":"#/components/schemas/Uuid"},
+          "userName": {"type":"string"},
+          "role": {"anyOf":[{"type":"string","enum":["owner","editor","viewer"]},{"type":"null"}]},
+          "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "personName": {"type":["string","null"]},
+          "generation": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "lineageName": {"type":["string","null"]}
+        },
+        "required": ["userId","userName","role","personId","personName","generation","lineageName"]
+      },
       "JoinRequestSchema": {
         "type": "object",
         "properties": {
@@ -6129,6 +6515,7 @@
           "status": {"type":"string","enum":["pending","approved","rejected"]},
           "note": {"type":["string","null"]},
           "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]},
+          "inviter": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestInviterSchema"},{"type":"null"}]},
           "reviewedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -6810,6 +7197,7 @@
           "description": {"type":["string","null"]},
           "projectLevel": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
           "iconKey": {"type":["string","null"]},
+          "memberInvitePolicy": {"type":"string","enum":["disabled","invite_only","delegated_approval"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
           "myRole": {"type":"string","enum":["owner","editor","viewer"]},
           "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
@@ -6876,6 +7264,26 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","projectId","fromPersonId","toPersonId","kind","fromRoleLabel","toRoleLabel","sortOrder","isPrimary","note","createdAt","updatedAt"]
+      },
+      "ReminderSubscriptionStatusSchema": {
+        "type": "object",
+        "properties": {
+          "configured": {"type":"boolean"},
+          "templates": {
+            "type": "object",
+            "properties": {"calendar":{"type":["string","null"]},"activity":{"type":["string","null"]}},
+            "required": ["calendar","activity"]
+          },
+          "quotas": {
+            "type": "object",
+            "properties": {
+              "calendar": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "activity": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            },
+            "required": ["calendar","activity"]
+          }
+        },
+        "required": ["configured","templates","quotas"]
       },
       "ReorderBooksSchema": {
         "type": "object",
@@ -7240,6 +7648,7 @@
           "description": {"anyOf":[{"type":"string","maxLength":2000},{"type":"null"}]},
           "projectLevel": {"type":"integer","minimum":1,"maximum":5},
           "iconKey": {"anyOf":[{"type":"string","maxLength":255},{"type":"null"}]},
+          "memberInvitePolicy": {"type":"string","enum":["disabled","invite_only","delegated_approval"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
         },
         "required": ["version"]

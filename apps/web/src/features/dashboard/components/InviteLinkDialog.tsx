@@ -9,6 +9,7 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
+import { downloadUrl } from '@/lib/browserFileActions';
 import type { InviteDelivery, InviteKind } from '../api';
 
 type Props = {
@@ -61,10 +62,7 @@ const InviteLinkDialog: React.FC<Props> = ({
 
   const downloadQr = () => {
     if (!qrDataUrl) return;
-    const link = document.createElement('a');
-    link.href = qrDataUrl;
-    link.download = 'yunpu-invite-qr.png';
-    link.click();
+    downloadUrl(qrDataUrl, 'yunpu-invite-qr.png');
   };
 
   const description =

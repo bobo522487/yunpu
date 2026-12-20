@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { errorMessage } from '../../../lib/api';
+import { downloadBlob } from '../../../lib/browserFileActions';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { useBookActions, useBookEditionsQuery } from '../queries';
 import {
@@ -44,17 +45,6 @@ interface BookEditionsStepProps {
     options: GenerateEditionOptions,
   ) => Promise<BookEdition | null>;
   onPrevStep: () => void;
-}
-
-function triggerPdfDownload(filename: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
@@ -133,9 +123,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         blob = result.blob;
         pdfBlobCacheRef.current.set(edition.id, blob);
       }
-      triggerPdfDownload(
-        `${book.bookName}-${edition.createdAt.slice(0, 10)}.pdf`,
+      downloadBlob(
         blob,
+        `${book.bookName}-${edition.createdAt.slice(0, 10)}.pdf`,
       );
       notify('已开始下载 PDF');
     } catch (err) {

@@ -13,8 +13,7 @@
   border-top-left-radius: 28rpx;
   border-top-right-radius: 28rpx;
   border-top: 1rpx solid var(--border);
-  padding: var(--space-sm) 28rpx
-    calc(28rpx + env(safe-area-inset-bottom));
+  padding: var(--space-sm) 28rpx 12rpx;
   max-height: 82vh;
   display: flex;
   flex-direction: column;
@@ -516,12 +515,13 @@
   min-height: 44px;
 }
 
+/* 详情抽屉挂在 tabBar 页内，页面视口底部已扣除 tabBar 与安全区，底部只留紧凑间距 */
 .detail-cards-scroll {
-  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+  padding-bottom: 8rpx;
 }
 
 .detail-invite-footer {
-  padding: 20rpx 0 calc(28rpx + env(safe-area-inset-bottom));
+  padding: 20rpx 0 8rpx;
 }
 
 .detail-invite-btn {

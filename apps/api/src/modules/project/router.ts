@@ -1,3 +1,8 @@
+import {
+  approveDelegatedJoinRequest,
+  getDelegatedApprovalsOverview,
+  rejectDelegatedJoinRequest,
+} from "./delegated-approvals";
 import { Hono } from "hono";
 import { config } from "../../config";
 import { createContractBinder } from "../../lib/contract";
@@ -262,6 +267,51 @@ route(
       params.projectId,
       params.requestId,
       false,
+    );
+    return c.json({ ok: true, data: { rejected: true as const } });
+  },
+);
+
+// ---- 直系委托审批与近亲未认领清单（ADR-0136 Phase 2） ----
+
+route(
+  "get",
+  "/projects/:projectId/delegated-approvals",
+  async (c, { user, params }) => {
+    const data = await getDelegatedApprovalsOverview(user.id, params.projectId);
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/delegated-approvals/:requestId/approve",
+  async (c, { user, params, body }) => {
+    const result = await approveDelegatedJoinRequest(
+      user.id,
+      params.projectId,
+      params.requestId,
+      body.personId,
+    );
+    return c.json({
+      ok: true,
+      data: {
+        approved: true as const,
+        boundPersonId: result.boundPersonId,
+        displayName: result.displayName,
+      },
+    });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/delegated-approvals/:requestId/reject",
+  async (c, { user, params }) => {
+    await rejectDelegatedJoinRequest(
+      user.id,
+      params.projectId,
+      params.requestId,
     );
     return c.json({ ok: true, data: { rejected: true as const } });
   },

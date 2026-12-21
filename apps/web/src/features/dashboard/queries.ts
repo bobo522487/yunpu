@@ -7,6 +7,7 @@ import {
   fetchProjectInvites,
   fetchProjectJoinRequests,
   fetchProjectMembers,
+  fetchProjectStats,
   fetchVisibleProjects,
   type VisibleProjectsPayload,
 } from './api';
@@ -15,6 +16,7 @@ export const dashboardKeys = {
   account: () => ['account'] as const,
   visibleProjects: ['projects', 'visible'] as const,
   project: (projectId: string) => ['project', projectId] as const,
+  projectStats: (projectId: string) => ['project-stats', projectId] as const,
   projectMembers: (projectId: string) => ['project-members', projectId] as const,
   projectInvites: (projectId: string, options?: number | { limit?: number }) =>
     ['project-invites', projectId, typeof options === 'number' ? options : (options?.limit ?? 50)] as const,
@@ -41,6 +43,18 @@ export function useProjectQuery(
     queryFn: () => fetchProject(projectId!),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
     staleTime: 15_000,
+  });
+}
+
+export function useProjectStatsQuery(
+  projectId: string | null | undefined,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: dashboardKeys.projectStats(projectId ?? ''),
+    queryFn: () => fetchProjectStats(projectId!),
+    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    staleTime: 30_000,
   });
 }
 

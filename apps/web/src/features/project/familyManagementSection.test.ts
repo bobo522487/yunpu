@@ -1,51 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import {
-  isClanManagementSection,
+  isWideFamilyManagementSection,
   parseFamilyManagementSearch,
   parseFamilyManagementSection,
   resolveVisibleFamilyManagementSection,
 } from './familyManagementSection';
 
-describe('familyManagementSection', () => {
-  it('parses valid sections, maps legacy clan to clan-requests, and falls back to info', () => {
+describe('familyManagementSection (ADR-0143)', () => {
+  it('supports all 7 sections and maps legacy clan sections to requests workbench', () => {
     expect(parseFamilyManagementSection('info')).toBe('info');
+    expect(parseFamilyManagementSection('members')).toBe('members');
+    expect(parseFamilyManagementSection('requests')).toBe('requests');
     expect(parseFamilyManagementSection('collaborators')).toBe('collaborators');
-    expect(parseFamilyManagementSection('clan')).toBe('clan-requests');
-    expect(parseFamilyManagementSection('clan-requests')).toBe('clan-requests');
-    expect(parseFamilyManagementSection('clan-bindings')).toBe('clan-bindings');
     expect(parseFamilyManagementSection('announcements')).toBe('announcements');
+    expect(parseFamilyManagementSection('stats')).toBe('stats');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
-    expect(parseFamilyManagementSection(undefined)).toBe('info');
+
+    // Legacy compatibility
+    expect(parseFamilyManagementSection('clan')).toBe('requests');
+    expect(parseFamilyManagementSection('clan-requests')).toBe('requests');
+    expect(parseFamilyManagementSection('clan-bindings')).toBe('requests');
     expect(parseFamilyManagementSection('unknown')).toBe('info');
   });
 
-  it('normalizes search params by omitting default info section', () => {
+  it('normalizes search params including requests workbench tabs', () => {
     expect(parseFamilyManagementSearch({})).toEqual({});
     expect(parseFamilyManagementSearch({ section: 'info' })).toEqual({});
-    expect(parseFamilyManagementSearch({ section: 'clan' })).toEqual({
-      section: 'clan-requests',
+    expect(parseFamilyManagementSearch({ section: 'stats' })).toEqual({
+      section: 'stats',
+    });
+    expect(parseFamilyManagementSearch({ section: 'clan-requests' })).toEqual({
+      section: 'requests',
     });
     expect(parseFamilyManagementSearch({ section: 'clan-bindings' })).toEqual({
-      section: 'clan-bindings',
+      section: 'requests',
+      tab: 'bindings',
     });
-    expect(parseFamilyManagementSearch({ section: 'danger' })).toEqual({
-      section: 'danger',
+    expect(
+      parseFamilyManagementSearch({ section: 'requests', tab: 'invites' }),
+    ).toEqual({
+      section: 'requests',
+      tab: 'invites',
     });
   });
 
-  it('identifies clan folder children and hides danger section when user cannot delete project', () => {
-    expect(isClanManagementSection('clan-requests')).toBe(true);
-    expect(isClanManagementSection('clan-bindings')).toBe(true);
-    expect(isClanManagementSection('info')).toBe(false);
-    expect(isClanManagementSection('collaborators')).toBe(false);
-    expect(isClanManagementSection('danger')).toBe(false);
-
-    expect(resolveVisibleFamilyManagementSection('danger', true)).toBe('danger');
-    expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe('info');
-    expect(resolveVisibleFamilyManagementSection('announcements', true)).toBe('announcements');
+  it('restricts danger to owner while allowing announcements and stats for editors', () => {
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
-    expect(resolveVisibleFamilyManagementSection('clan-bindings', false)).toBe(
-      'clan-bindings',
+    expect(resolveVisibleFamilyManagementSection('danger', true)).toBe(
+      'danger',
     );
+    expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe(
+      'announcements',
+    );
+    expect(resolveVisibleFamilyManagementSection('stats', false)).toBe('stats');
+  });
+
+  it('uses narrow container for form/danger sections and wide container for tables/dashboards', () => {
+    expect(isWideFamilyManagementSection('info')).toBe(false);
+    expect(isWideFamilyManagementSection('danger')).toBe(false);
+    expect(isWideFamilyManagementSection('members')).toBe(true);
+    expect(isWideFamilyManagementSection('requests')).toBe(true);
+    expect(isWideFamilyManagementSection('collaborators')).toBe(true);
+    expect(isWideFamilyManagementSection('announcements')).toBe(true);
+    expect(isWideFamilyManagementSection('stats')).toBe(true);
   });
 });

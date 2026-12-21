@@ -1,0 +1,48 @@
+<view class="fm-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="empty-state">
+    <text class="empty-desc">加载中…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary" bindtap="loadProject">重试</button>
+  </view>
+
+  <view wx:elif="{{!isOwner}}" class="fm-card">
+    <view class="empty-state">
+      <view class="empty-title">权限受限</view>
+      <text class="empty-desc">仅家族所有者可执行删除家族操作。</text>
+    </view>
+  </view>
+
+  <block wx:else>
+    <view class="fm-notice-danger">
+      删除家族为高风险不可逆操作：该家族下的全部谱系、人物资料、族谱文章、谱书与成员关系将被永久清除，无法恢复。
+    </view>
+
+    <view class="fm-card">
+      <view class="fm-card-title-row">
+        <text class="fm-card-title">确认删除「{{projectName}}」</text>
+      </view>
+      <text class="fm-card-sub">请输入完整家族名称「{{projectName}}」以解锁删除按钮。</text>
+
+      <view class="fm-field">
+        <input
+          class="fm-input"
+          placeholder=""
+          placeholder-class="fm-placeholder"
+          value="{{confirmText}}"
+          bindinput="onConfirmInput"
+        />
+      </view>
+
+      <button
+        class="fm-btn-danger fm-btn-full"
+        loading="{{deleting}}"
+        disabled="{{deleting || confirmText !== projectName}}"
+        bindtap="onDeleteFamily"
+      >永久删除该家族</button>
+    </view>
+  </block>
+</view>

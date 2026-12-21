@@ -6,7 +6,7 @@ import type {
 } from "@yunpu/shared";
 import { and, desc, eq } from "drizzle-orm";
 import { withProjectAction } from "../../access";
-import { forbidden, notFound } from "../../lib/errors";
+import { notFound } from "../../lib/errors";
 import { logEvent } from "../../lib/logger";
 import { isoTimestamp } from "../../lib/sql";
 import { dispatchActivityNotification } from "./reminder-dispatch";
@@ -50,10 +50,7 @@ export async function createFamilyAnnouncement(
     userId,
     projectId,
     "write",
-    async ({ db, role }) => {
-      if (role !== "owner") {
-        throw forbidden("仅家族所有者可发布家族公告");
-      }
+    async ({ db }) => {
 
       const [row] = await db
         .insert(familyAnnouncement)
@@ -114,10 +111,7 @@ export async function updateFamilyAnnouncement(
   announcementId: string,
   input: UpdateFamilyAnnouncementInput,
 ): Promise<FamilyAnnouncement> {
-  return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
-    if (role !== "owner") {
-      throw forbidden("仅家族所有者可编辑家族公告");
-    }
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
 
     const patch: Partial<typeof familyAnnouncement.$inferInsert> = {
       updatedAt: new Date(),
@@ -158,10 +152,7 @@ export async function deleteFamilyAnnouncement(
   projectId: string,
   announcementId: string,
 ): Promise<void> {
-  await withProjectAction(userId, projectId, "write", async ({ db, role }) => {
-    if (role !== "owner") {
-      throw forbidden("仅家族所有者可删除家族公告");
-    }
+  await withProjectAction(userId, projectId, "write", async ({ db }) => {
 
     const [deleted] = await db
       .delete(familyAnnouncement)

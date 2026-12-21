@@ -19,6 +19,16 @@ const { formatRoleLabel } = require("../../lib/role-labels");
 const { createSmsCooldown } = require("../../lib/sms-cooldown");
 const { reportAppError } = require("../../lib/diagnostics");
 
+const FAMILY_MANAGE_SECTIONS = new Set([
+  "info",
+  "members",
+  "requests",
+  "collaborators",
+  "announcements",
+  "stats",
+  "danger",
+]);
+
 Page({
   data: {
     themePreset: "default",
@@ -33,6 +43,9 @@ Page({
     projectIndex: 0,
     activeProject: null,
     roleLabel: "查看者",
+    canManageFamily: false,
+    isOwner: false,
+    pendingRequestCount: 0,
     surnameBadge: "族",
     boundPersonName: "",
 
@@ -92,6 +105,9 @@ Page({
           user: null,
           projects: [],
           activeProject: null,
+          canManageFamily: false,
+          isOwner: false,
+          pendingRequestCount: 0,
           boundPersonName: "",
         });
         return;
@@ -105,11 +121,18 @@ Page({
           projects: [],
           activeProject: null,
           roleLabel: "云谱成员",
+          canManageFamily: false,
+          isOwner: false,
+          pendingRequestCount: 0,
           surnameBadge: String(user.name || "族").slice(0, 1),
           boundPersonName: "",
         });
         return;
       }
+
+      const myRole = ctx.activeProject.myRole;
+      const isOwner = myRole === "owner";
+      const canManageFamily = myRole === "owner" || myRole === "editor";
 
       let bindingPayload = { boundPerson: null };
       try {
@@ -128,13 +151,32 @@ Page({
         ctx.activeProject.myBoundPerson ||
         null;
 
+      let pendingRequestCount = 0;
+      if (canManageFamily) {
+        try {
+          const jr = await authedGet(
+            `/api/v1/projects/${ctx.activeProject.id}/join-requests`,
+          );
+          const list = Array.isArray(jr && jr.items) ? jr.requests : [];
+          pendingRequestCount = list.filter((r) => r && r.status === "pending").length;
+        } catch (err) {
+          if (err && err.code === "UNAUTHORIZED") {
+            throw err;
+          }
+          // 徽标静默降级，不阻塞页面加载
+        }
+      }
+
       this.setData({
         authState: "ready",
         user,
         projects: ctx.projects,
         projectIndex: ctx.projectIndex,
         activeProject: ctx.activeProject,
-        roleLabel: formatRoleLabel(ctx.activeProject.myRole),
+        roleLabel: formatRoleLabel(myRole),
+        canManageFamily,
+        isOwner,
+        pendingRequestCount,
         surnameBadge:
           String(ctx.activeProject.surname || user.name || "族").slice(0, 1) ||
           "族",
@@ -147,6 +189,9 @@ Page({
           user: null,
           projects: [],
           activeProject: null,
+          canManageFamily: false,
+          isOwner: false,
+          pendingRequestCount: 0,
           boundPersonName: "",
         });
       } else {
@@ -265,6 +310,16 @@ Page({
     wx.showToast({ title: `已切换至 ${project.name}`, icon: "none" });
   },
 
+  onGoToFamilyManage(e) {
+    const section = e.currentTarget && e.currentTarget.dataset.section;
+    const project = this.data.activeProject;
+    if (!project || !project.id || !FAMILY_MANAGE_SECTIONS.has(section)) return;
+    if (section === "danger" && !this.data.isOwner) return;
+    wx.navigateTo({
+      url: `/subpackages/family-manage/${section}?projectId=${encodeURIComponent(project.id)}`,
+    });
+  },
+
   async onSignOut() {
     await signOutMiniProgram();
     this.setData({
@@ -272,6 +327,9 @@ Page({
       user: null,
       projects: [],
       activeProject: null,
+      canManageFamily: false,
+      isOwner: false,
+      pendingRequestCount: 0,
       boundPersonName: "",
     });
     wx.showToast({ title: "已退出登录", icon: "none" });

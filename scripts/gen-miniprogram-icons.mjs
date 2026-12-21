@@ -66,6 +66,14 @@ const INLINE_ICONS = [
   "log-out",
   "phone",
   "circle-alert",
+  "building-2",
+  "inbox",
+  "megaphone",
+  "pin",
+  "bar-chart-3",
+  "trash-2",
+  "link-2",
+  "copy",
 ];
 
 function loadPlaywright() {

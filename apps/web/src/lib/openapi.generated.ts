@@ -1704,6 +1704,36 @@ export interface OpenApiComponents {
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
   };
+  ProjectStatsSchema: {
+    totalPersons: number;
+    livingCount: number;
+    deceasedCount: number;
+    lineageCount: number;
+    memberCount: number;
+    boundMemberCount: number;
+    pendingJoinRequestCount: number;
+    articleCount: number;
+    bookCount: number;
+    sexDistribution: {
+      male: number;
+      female: number;
+      unknown: number;
+    };
+    completeness: {
+      withBirthYear: number;
+      withBiography: number;
+      withAvatar: number;
+    };
+    lineageDistribution: Array<{
+      lineageId: string;
+      name: string;
+      count: number;
+    }>;
+    generationDistribution: Array<{
+      generation: number;
+      count: number;
+    }>;
+  };
   ProjectionSchema: {
     personId: OpenApiComponents["Uuid"];
     primaryPath: string;
@@ -2444,6 +2474,16 @@ export interface OpenApiOperations {
       response: {
         deleted: true;
       };
+    };
+  };
+  "/api/v1/projects/{projectId}/stats": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.ProjectStatsSchema>;
     };
   };
   "/api/v1/projects/{projectId}/members": {

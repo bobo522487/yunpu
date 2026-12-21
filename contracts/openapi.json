@@ -1148,6 +1148,32 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/stats": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_stats",
+        "summary": "获取全家族数据统计聚合视图（ADR-0143）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "获取全家族数据统计聚合视图（ADR-0143）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/ProjectStatsSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/members": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_members",
@@ -7569,6 +7595,62 @@
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","name","status","surname","ancestor","junwang","hallName","generationWords","originText","description","projectLevel","iconKey","version","myRole","createdAt","updatedAt"]
+      },
+      "ProjectStatsSchema": {
+        "type": "object",
+        "properties": {
+          "totalPersons": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "livingCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "deceasedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "lineageCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "memberCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "boundMemberCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "pendingJoinRequestCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "articleCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "bookCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "sexDistribution": {
+            "type": "object",
+            "properties": {
+              "male": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "female": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "unknown": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            },
+            "required": ["male","female","unknown"]
+          },
+          "completeness": {
+            "type": "object",
+            "properties": {
+              "withBirthYear": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "withBiography": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "withAvatar": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            },
+            "required": ["withBirthYear","withBiography","withAvatar"]
+          },
+          "lineageDistribution": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lineageId": {"type":"string"},
+                "name": {"type":"string"},
+                "count": {"type":"integer","minimum":0,"maximum":9007199254740991}
+              },
+              "required": ["lineageId","name","count"]
+            }
+          },
+          "generationDistribution": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "generation": {"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},
+                "count": {"type":"integer","minimum":0,"maximum":9007199254740991}
+              },
+              "required": ["generation","count"]
+            }
+          }
+        },
+        "required": ["totalPersons","livingCount","deceasedCount","lineageCount","memberCount","boundMemberCount","pendingJoinRequestCount","articleCount","bookCount","sexDistribution","completeness","lineageDistribution","generationDistribution"]
       },
       "ProjectionSchema": {
         "type": "object",

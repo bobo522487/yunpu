@@ -241,32 +241,23 @@ describe('bookTypesettingEngine', () => {
     expect(chunks.flat().map((e) => e.id)).toEqual(entries.map((e) => e.id));
   });
 
-  it('orders lineage_table entries by generation first while preserving DFS branch & sibling order so same-generation brothers stay together', () => {
+  it('preserves incoming by_branch DFS order without re-sorting by generation (ADR-0141)', () => {
     const bio = '字子敬，生于1938年，配李氏，生子若干。';
-    // Simulate DFS input order: 15世兴恕 -> 16世洪 -> 17世洪之子 -> 16世劲 -> 17世劲之子 -> 16世波 -> 17世波之子
+    // Simulate by_branch DFS order: 15世兴恕 -> 长房 16世洪 -> 17世洪之子 -> 二房 16世劲 -> 17世劲之子 -> 三房 16世波 -> 17世波之子
     const dfsEntries = [
       { id: 'xingshu', name: '兴恕', generation: 15, summaryText: bio, childrenNames: ['洪', '劲', '波'] },
-      { id: 'hong', name: '洪', generation: 16, fatherName: '兴恕', summaryText: bio, childrenNames: ['洪长子', '洪次子'] },
+      { id: 'hong', name: '洪', generation: 16, branchHeader: '长房 · 洪支', fatherName: '兴恕', summaryText: bio, childrenNames: ['洪长子', '洪次子'] },
       { id: 'hong-son-1', name: '洪长子', generation: 17, fatherName: '洪', summaryText: bio, childrenNames: [] },
       { id: 'hong-son-2', name: '洪次子', generation: 17, fatherName: '洪', summaryText: bio, childrenNames: [] },
-      { id: 'jin', name: '劲', generation: 16, fatherName: '兴恕', summaryText: bio, childrenNames: ['劲长子'] },
+      { id: 'jin', name: '劲', generation: 16, branchHeader: '二房 · 劲支', fatherName: '兴恕', summaryText: bio, childrenNames: ['劲长子'] },
       { id: 'jin-son-1', name: '劲长子', generation: 17, fatherName: '劲', summaryText: bio, childrenNames: [] },
-      { id: 'bo', name: '波', generation: 16, fatherName: '兴恕', summaryText: bio, childrenNames: ['波长子'] },
+      { id: 'bo', name: '波', generation: 16, branchHeader: '三房 · 波支', fatherName: '兴恕', summaryText: bio, childrenNames: ['波长子'] },
       { id: 'bo-son-1', name: '波长子', generation: 17, fatherName: '波', summaryText: bio, childrenNames: [] },
     ];
 
     const chunks = paginateLineageTableEntries(dfsEntries, BASE_LAYOUT, true, true);
     const orderedIds = chunks.flat().map((e) => e.id);
-    expect(orderedIds).toEqual([
-      'xingshu',
-      'hong',
-      'jin',
-      'bo',
-      'hong-son-1',
-      'hong-son-2',
-      'jin-son-1',
-      'bo-son-1',
-    ]);
+    expect(orderedIds).toEqual(dfsEntries.map((e) => e.id));
   });
 
   it('offsets numbered interior pages, TOC entries, and cross-references by startPageNo while leaving front/back matter unnumbered', () => {

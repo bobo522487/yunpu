@@ -40,6 +40,8 @@ export interface BookLineagePlan {
   childrenRefsByParentId: Map<string, PlannedChildRef[]>;
   /** First-level branch divider labels (only populated in by_branch mode when root has >= 2 branches). */
   branchHeaderByPersonId: Map<string, string>;
+  /** Resolved generation per included person (consistent even on projectionless graphs). */
+  resolvedGenByPersonId: Map<string, number>;
 }
 
 export interface BuildBookLineagePlanParams {
@@ -101,6 +103,7 @@ export function buildBookLineagePlan(
     orderedPersons: [],
     childrenRefsByParentId: new Map(),
     branchHeaderByPersonId: new Map(),
+    resolvedGenByPersonId: new Map(),
   };
   if (!allPersons.length) return empty;
 
@@ -157,8 +160,7 @@ export function buildBookLineagePlan(
 
         const isDualHeir =
           edge.relation.toRoleLabel === '兼祧' ||
-          edge.kind === 'ritual_heir' ||
-          (edge.kind === 'adoptive_parent' && !edge.isPrimary);
+          edge.kind === 'ritual_heir';
 
         const isAdoptedOut =
           edge.kind === 'biological_parent' &&
@@ -327,6 +329,7 @@ export function buildBookLineagePlan(
     orderedPersons,
     childrenRefsByParentId,
     branchHeaderByPersonId,
+    resolvedGenByPersonId,
   };
 }
 

@@ -177,11 +177,9 @@ export function paginateLineageTableEntries(
 ): CompiledLineageEntry[][] {
   if (entries.length === 0) return [[]];
 
-  // 世次优先（稳定排序）：保留上游 DFS 遍历带来的「长房→次房、长幼有序」相对顺序，
-  // 同时确保同世兄弟（如 16 世老大/老二/老三）集中排在一起，不会因先递归子孙而被拆散到后续页。
-  const orderedEntries = [...entries].sort(
-    (a, b) => a.generation - b.generation,
-  );
+  // ADR-0141: 严格保留上游 buildBookLineagePlan 已排定的行传顺序（by_branch 分房 DFS 或 by_generation 世次优先），
+  // 不得在分页阶段二次按世次重排。
+  const orderedEntries = entries;
 
   const isModern = layout.lineageStyle === 'modern_double';
   const pxPerMm = 4;
@@ -255,6 +253,8 @@ export function paginateLineageTableEntries(
   const plaqueTotalH = Math.round(
     (headFont * 1.95 + bodyFont * 1.55) * densityFactor,
   );
+  const branchFont = Math.max(10, Math.round(bodyFont * 1.05));
+  const branchHeaderH = Math.round(branchFont * 1.65 * densityFactor);
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
     let eh = Math.round(nameFont * 1.5);
@@ -262,6 +262,14 @@ export function paginateLineageTableEntries(
     if (hasBio) {
       const bioLines = countWrappedBioLines(entry.summaryText, charsPerLine);
       eh += Math.round(bioLines * bodyFont * 1.62);
+      const hasSecondaryNote = Boolean(
+        entry.childrenRefs?.some(
+          (c) => c.annotation && !entry.summaryText.includes(c.annotation),
+        ),
+      );
+      if (hasSecondaryNote) {
+        eh += Math.round(bodyFont * 1.55);
+      }
     } else {
       if (entry.fatherName) {
         eh += Math.round(bodyFont * 1.55);
@@ -271,7 +279,10 @@ export function paginateLineageTableEntries(
       }
       if (entry.childrenRefs && entry.childrenRefs.length > 0) {
         const childrenText = `子一 ${entry.childrenRefs
-          .map((c) => `${c.name}${c.pageRef ? ` P${c.pageRef}` : ''}`)
+          .map(
+            (c) =>
+              `${c.name}${c.annotation ? `（${c.annotation}）` : ''}${c.pageRef ? ` P${c.pageRef}` : ''}`,
+          )
           .join(' ')}`;
         const childLines = Math.max(
           1,
@@ -287,21 +298,29 @@ export function paginateLineageTableEntries(
   const pages: CompiledLineageEntry[][] = [];
   let current: CompiledLineageEntry[] = [];
   let currentY = titleReserveH;
-  const seenGens = new Set<number>();
+  let prevGen: number | null = null;
 
   for (const entry of orderedEntries) {
-    const needsPlaque = !seenGens.has(entry.generation);
-    const addH = (needsPlaque ? plaqueTotalH : 0) + estimateEntryHeight(entry);
+    const needsBranch = Boolean(entry.branchHeader);
+    const needsPlaque = needsBranch || prevGen !== entry.generation;
+    const entryH = estimateEntryHeight(entry);
+    const addH =
+      (needsBranch ? branchHeaderH : 0) +
+      (needsPlaque ? plaqueTotalH : 0) +
+      entryH;
 
     if (current.length > 0 && currentY + addH > usableH) {
       pages.push(current);
       current = [entry];
-      seenGens.clear();
-      seenGens.add(entry.generation);
-      currentY = titleReserveH + plaqueTotalH + estimateEntryHeight(entry);
+      prevGen = entry.generation;
+      currentY =
+        titleReserveH +
+        (needsBranch ? branchHeaderH : 0) +
+        plaqueTotalH +
+        entryH;
     } else {
       current.push(entry);
-      seenGens.add(entry.generation);
+      prevGen = entry.generation;
       currentY += addH;
     }
   }

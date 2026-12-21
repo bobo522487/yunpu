@@ -705,7 +705,9 @@ export const BookLayoutSettingsPanel: React.FC<
                 }
               />
             </SettingRow>
-            {resolved.showShixi && (
+            {(resolved.showShixi ||
+              resolved.showIndexTable ||
+              resolved.showDiaoxian) && (
               <>
                 <SettingRow label="行传排序">
                   <SegmentedChoice
@@ -733,6 +735,10 @@ export const BookLayoutSettingsPanel: React.FC<
                     }
                   />
                 </SettingRow>
+              </>
+            )}
+            {resolved.showShixi && (
+              <>
                 <SettingRow label="显示照片">
                   <FormSelect
                     size="sm"

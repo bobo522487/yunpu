@@ -155,6 +155,7 @@ export interface LineageTableMemberScene {
   avatarUrl?: string;
   hasRenderedBio: boolean;
   bioSpans: BiographyTextSpan[];
+  secondaryKinshipNotes: string[];
   spouseFallback: SpouseFallbackLine | null;
   sons: LineageTableChildSceneItem[];
   daughters: LineageTableChildSceneItem[];
@@ -377,6 +378,14 @@ export function buildPageRenderScene(options: {
               rawEntry.highlightNames,
             )
           : [];
+        const secondaryKinshipNotes = hasRenderedBio
+          ? (rawEntry.childrenRefs ?? [])
+              .filter(
+                (c) =>
+                  Boolean(c.annotation) && !summaryText.includes(c.annotation!),
+              )
+              .map((c) => `${c.name}（${c.annotation}）`)
+          : [];
         const spouseFallback = !hasRenderedBio
           ? formatSpouseFallbackLine(rawEntry)
           : null;
@@ -413,6 +422,7 @@ export function buildPageRenderScene(options: {
               : undefined,
           hasRenderedBio,
           bioSpans,
+          secondaryKinshipNotes,
           spouseFallback,
           sons: sons.map(mapChild),
           daughters: daughters.map(mapChild),

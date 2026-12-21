@@ -3,6 +3,7 @@ import type { TreeItem } from '../../../components/common/Tree/types';
 import { selectBiographyProfile } from '../../lineage/domain/biographyTemplate';
 import type { PersonDto } from '../../lineage/api';
 import {
+  getChildren,
   getPrimaryParentId,
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
@@ -113,6 +114,9 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       ? getPrimaryParentId(chartGraphIndex, p.id)
       : null;
   const childrenMap = plan.childrenRefsByParentId;
+  const resolveGen = (id: string): number =>
+    plan.resolvedGenByPersonId.get(id) ??
+    getPersonGeneration(id, chartGraphIndex);
 
   const eyebrow = leaf.eyebrowTitle || volumeTitle || '谱系';
   const totalTitle = leaf.totalTitle || book.bookName;
@@ -154,11 +158,13 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       const rawSummary = !resolvedLayout.showBiography
         ? ''
         : manualBio || (generatedRuns ?? []).map((r) => r.text).join('');
+      const hasAnyChildInGraph =
+        getChildren(chartGraphIndex, p.id).length > 0 || kids.length > 0;
       const addNoHeir =
         resolvedLayout.showBiography &&
         shouldAppendNoHeirNote({
           person: p,
-          hasAnyChild: kids.length > 0,
+          hasAnyChild: hasAnyChildInGraph,
           useManualBio,
           summaryText: rawSummary,
         });
@@ -193,7 +199,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         name: given,
         surname: p.surname ?? undefined,
         aliasesText,
-        generation: getPersonGeneration(p.id, chartGraphIndex),
+        generation: resolveGen(p.id),
         rank: rank || undefined,
         fatherName: father ? getPersonGivenName(father) : undefined,
         spousesText: formatBookSpousesText(spouses),
@@ -212,6 +218,14 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           childrenNames: kids.map((c) => c.name),
         }),
         childrenNames: kids.map((c) => c.name),
+        childrenRefs:
+          kids.length > 0
+            ? kids.map((c) => ({
+                name: c.name,
+                sex: c.sex,
+                ...(c.annotation ? { annotation: c.annotation } : {}),
+              }))
+            : undefined,
         avatarUrl:
           resolvedLayout.photoDisplayMode !== 'none'
             ? (p.avatarKey ?? undefined)
@@ -255,7 +269,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         id: p.id,
         name: getPersonGivenName(p),
         sex: p.sex,
-        generation: getPersonGeneration(p.id, chartGraphIndex),
+        generation: resolveGen(p.id),
         fatherId: resolveParentId(p),
         rank: readModel.getRankLabel(p.id) || undefined,
         briefBio: formatCompactDiaoxianLifespan(p),
@@ -273,7 +287,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           id: refNodeId,
           name: `${heir.name}（兼祧）`,
           sex: heir.sex,
-          generation: getPersonGeneration(p.id, chartGraphIndex) + 1,
+          generation: resolveGen(p.id) + 1,
           fatherId: p.id,
           rank: '兼祧',
         });
@@ -352,7 +366,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
         .map((p) => ({
           name: getPersonGivenName(p),
-          generation: getPersonGeneration(p.id, chartGraphIndex),
+          generation: resolveGen(p.id),
           fatherName:
             (() => {
               const pid = resolveParentId(p);

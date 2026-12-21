@@ -423,17 +423,24 @@ export const CompiledPageBody: React.FC<{
                   </div>
                   <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
                     {entry.hasRenderedBio ? (
-                      <div className="whitespace-pre-line">
-                        {entry.bioSpans.map((seg, sIdx) =>
-                          seg.bold ? (
-                            <strong key={sIdx} className="font-bold text-[#1c1815]">
-                              {seg.text}
-                            </strong>
-                          ) : (
-                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                          ),
+                      <>
+                        <div className="whitespace-pre-line">
+                          {entry.bioSpans.map((seg, sIdx) =>
+                            seg.bold ? (
+                              <strong key={sIdx} className="font-bold text-[#1c1815]">
+                                {seg.text}
+                              </strong>
+                            ) : (
+                              <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                            ),
+                          )}
+                        </div>
+                        {entry.secondaryKinshipNotes.length > 0 && (
+                          <div className="text-[11.5px] text-[#6b635b]">
+                            注：{entry.secondaryKinshipNotes.join('、')}
+                          </div>
                         )}
-                      </div>
+                      </>
                     ) : (
                       <>
                         {entry.fatherName && (
@@ -517,7 +524,7 @@ export const CompiledPageBody: React.FC<{
           <div className="flex flex-wrap items-center gap-2 mb-2.5">
             {body.groups.map((g) => (
               <GenerationTitlePlaque
-                key={g.generation}
+                key={g.key}
                 styleId={body.generationTitleBorderStyle!}
                 label={`第${g.chineseGenerationLabel}`}
                 orientation="horizontal"

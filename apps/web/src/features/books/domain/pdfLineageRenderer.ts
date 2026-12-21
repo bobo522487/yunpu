@@ -282,6 +282,29 @@ export function drawLineageTablePage(
             '#2c2724',
             ink,
           );
+          if (
+            entry.secondaryKinshipNotes.length > 0 &&
+            y <= box.y + box.h - 14
+          ) {
+            y = drawWrappedRichHorizontalLines(
+              ctx,
+              [
+                {
+                  text: `注：${entry.secondaryKinshipNotes.join('、')}`,
+                  bold: false,
+                },
+              ],
+              indentX,
+              y,
+              box.w - (indentX - box.x) - 8,
+              Math.round(bodyFont * 1.42),
+              box.y + box.h - 14,
+              `400 ${refFont}px ${font}`,
+              `700 ${refFont}px ${font}`,
+              muted,
+              ink,
+            );
+          }
         } else {
           if (entry.fatherName && y <= box.y + box.h - 14) {
             const rankText = entry.rank ? entry.rank : '之子';

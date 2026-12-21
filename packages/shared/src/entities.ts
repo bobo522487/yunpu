@@ -26,6 +26,7 @@ import {
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_STATUSES,
+  ACCOUNT_PRIVACY_LEVELS,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
 import {
@@ -93,6 +94,7 @@ export const AccountSchema = z.object({
   wechatBound: z.boolean().optional(),
   hasPassword: z.boolean().optional(),
   profile: AccountProfileSchema.nullable().optional(),
+  profilePrivacy: z.enum(ACCOUNT_PRIVACY_LEVELS).optional(),
 });
 export type AccountRecord = z.infer<typeof AccountSchema>;
 
@@ -683,6 +685,7 @@ export const PersonSchema = z.object({
   avatarKey: nullableText,
   avatarAssetId: id.nullable().optional(),
   privacyLevel: z.enum(VISIBILITY_LEVELS).optional(),
+  privacyRestricted: z.enum(["partial", "private"]).optional(),
   mergedIntoId: id.nullable().optional(),
   extras: z.record(z.string(), z.unknown()).nullable().optional(),
   version: z.number().int().positive(),

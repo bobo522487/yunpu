@@ -1,3 +1,4 @@
+import { ACCOUNT_PRIVACY_LEVELS } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -25,6 +26,9 @@ export const authUser = authSchema.table(
       .default(false),
     image: text("image"),
     profile: jsonb("profile").$type<Record<string, unknown> | null>(),
+    profilePrivacy: text("profile_privacy", { enum: ACCOUNT_PRIVACY_LEVELS })
+      .notNull()
+      .default("public"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

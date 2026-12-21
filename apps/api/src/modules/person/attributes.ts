@@ -13,6 +13,7 @@ import {
   defaultVisibilityForAttributeKind,
   filterAttributesForRole,
 } from "./pii";
+import { fetchBoundAccountPrivacyMap } from "./profile-privacy";
 import { personExistsInProject } from "./reads";
 
 export async function listPersonAttributes(
@@ -35,6 +36,12 @@ export async function listPersonAttributes(
     tx.role === "viewer" && tx.userId
       ? await isUserBoundToPerson(tx.db, tx.projectId, tx.userId, personId)
       : false;
+  if (tx.role === "viewer" && !isSelfBound) {
+    const privacyMap = await fetchBoundAccountPrivacyMap(tx, [personId]);
+    if (privacyMap.has(personId)) {
+      return [];
+    }
+  }
   return filterAttributesForRole(rows, tx.role, { isSelfBound });
 }
 

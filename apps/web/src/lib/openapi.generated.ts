@@ -50,6 +50,7 @@ export interface OpenApiComponents {
     wechatBound?: boolean;
     hasPassword?: boolean;
     profile?: OpenApiComponents["AccountProfileSchema"] | null;
+    profilePrivacy?: "public" | "partial" | "private";
   };
   AdminBindMemberPersonSchema: {
     personId: OpenApiComponents["Uuid"];
@@ -1621,6 +1622,7 @@ export interface OpenApiComponents {
     avatarKey: string | null;
     avatarAssetId?: OpenApiComponents["Uuid"] | null;
     privacyLevel?: "public" | "clan" | "editors_only";
+    privacyRestricted?: "partial" | "private";
     mergedIntoId?: OpenApiComponents["Uuid"] | null;
     extras?: Record<string, unknown> | null;
     version: number;
@@ -1863,6 +1865,9 @@ export interface OpenApiComponents {
   };
   UpdateAccountEmailSchema: {
     email: string;
+  };
+  UpdateAccountPrivacySchema: {
+    profilePrivacy: "public" | "partial" | "private";
   };
   UpdateAccountSchema: {
     name: string;
@@ -2278,6 +2283,14 @@ export interface OpenApiOperations {
       params: undefined;
       query: undefined;
       body: OpenApiComponents["UpdateAccountSchema"];
+      response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
+    };
+  };
+  "/api/v1/account/privacy": {
+    PATCH: {
+      params: undefined;
+      query: undefined;
+      body: OpenApiComponents["UpdateAccountPrivacySchema"];
       response: Shared.SchemaOutput<typeof Shared.AccountSchema>;
     };
   };

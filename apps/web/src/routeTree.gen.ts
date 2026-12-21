@@ -27,6 +27,7 @@ import { Route as CensusMpRouteImport } from './routes/census/mp'
 import { Route as InviteTokenRouteImport } from './routes/invite/$token'
 import { Route as AuthenticatedAccountIndexRouteImport } from './routes/_authenticated/account/index'
 import { Route as AuthenticatedAccountPreferencesRouteImport } from './routes/_authenticated/account/preferences'
+import { Route as AuthenticatedAccountPrivacyRouteImport } from './routes/_authenticated/account/privacy'
 import { Route as AuthenticatedAccountProfileRouteImport } from './routes/_authenticated/account/profile'
 import { Route as AuthenticatedAccountSecurityRouteImport } from './routes/_authenticated/account/security'
 import { Route as AuthenticatedProjectsIndexRouteImport } from './routes/_authenticated/projects/index'
@@ -131,6 +132,12 @@ const AuthenticatedAccountPreferencesRoute =
     path: '/preferences',
     getParentRoute: () => AuthenticatedAccountRouteRoute,
   } as any)
+const AuthenticatedAccountPrivacyRoute =
+  AuthenticatedAccountPrivacyRouteImport.update({
+    id: '/privacy',
+    path: '/privacy',
+    getParentRoute: () => AuthenticatedAccountRouteRoute,
+  } as any)
 const AuthenticatedAccountProfileRoute =
   AuthenticatedAccountProfileRouteImport.update({
     id: '/profile',
@@ -216,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof InviteTokenRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteRouteWithChildren
   '/account/preferences': typeof AuthenticatedAccountPreferencesRoute
+  '/account/privacy': typeof AuthenticatedAccountPrivacyRoute
   '/account/profile': typeof AuthenticatedAccountProfileRoute
   '/account/security': typeof AuthenticatedAccountSecurityRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
@@ -244,6 +252,7 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof AuthenticatedIndexRoute
   '/account/preferences': typeof AuthenticatedAccountPreferencesRoute
+  '/account/privacy': typeof AuthenticatedAccountPrivacyRoute
   '/account/profile': typeof AuthenticatedAccountProfileRoute
   '/account/security': typeof AuthenticatedAccountSecurityRoute
   '/account': typeof AuthenticatedAccountIndexRoute
@@ -276,6 +285,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/projects/$projectId': typeof AuthenticatedProjectsProjectIdRouteRouteWithChildren
   '/_authenticated/account/preferences': typeof AuthenticatedAccountPreferencesRoute
+  '/_authenticated/account/privacy': typeof AuthenticatedAccountPrivacyRoute
   '/_authenticated/account/profile': typeof AuthenticatedAccountProfileRoute
   '/_authenticated/account/security': typeof AuthenticatedAccountSecurityRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
@@ -308,6 +318,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/projects/$projectId'
     | '/account/preferences'
+    | '/account/privacy'
     | '/account/profile'
     | '/account/security'
     | '/account/'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/'
     | '/account/preferences'
+    | '/account/privacy'
     | '/account/profile'
     | '/account/security'
     | '/account'
@@ -367,6 +379,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/projects/$projectId'
     | '/_authenticated/account/preferences'
+    | '/_authenticated/account/privacy'
     | '/_authenticated/account/profile'
     | '/_authenticated/account/security'
     | '/_authenticated/account/'
@@ -526,6 +539,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAccountPreferencesRouteImport
       parentRoute: typeof AuthenticatedAccountRouteRoute
     }
+    '/_authenticated/account/privacy': {
+      id: '/_authenticated/account/privacy'
+      path: '/privacy'
+      fullPath: '/account/privacy'
+      preLoaderRoute: typeof AuthenticatedAccountPrivacyRouteImport
+      parentRoute: typeof AuthenticatedAccountRouteRoute
+    }
     '/_authenticated/account/profile': {
       id: '/_authenticated/account/profile'
       path: '/profile'
@@ -608,6 +628,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAccountRouteRouteChildren {
   AuthenticatedAccountPreferencesRoute: typeof AuthenticatedAccountPreferencesRoute
+  AuthenticatedAccountPrivacyRoute: typeof AuthenticatedAccountPrivacyRoute
   AuthenticatedAccountProfileRoute: typeof AuthenticatedAccountProfileRoute
   AuthenticatedAccountSecurityRoute: typeof AuthenticatedAccountSecurityRoute
   AuthenticatedAccountIndexRoute: typeof AuthenticatedAccountIndexRoute
@@ -616,6 +637,7 @@ interface AuthenticatedAccountRouteRouteChildren {
 const AuthenticatedAccountRouteRouteChildren: AuthenticatedAccountRouteRouteChildren =
   {
     AuthenticatedAccountPreferencesRoute: AuthenticatedAccountPreferencesRoute,
+    AuthenticatedAccountPrivacyRoute: AuthenticatedAccountPrivacyRoute,
     AuthenticatedAccountProfileRoute: AuthenticatedAccountProfileRoute,
     AuthenticatedAccountSecurityRoute: AuthenticatedAccountSecurityRoute,
     AuthenticatedAccountIndexRoute: AuthenticatedAccountIndexRoute,

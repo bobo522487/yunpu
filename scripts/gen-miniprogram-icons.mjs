@@ -60,6 +60,8 @@ const INLINE_ICONS = [
   "sun",
   "moon",
   "palette",
+  "eye",
+  "lock",
   "shield-check",
   "log-out",
   "phone",

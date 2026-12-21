@@ -53,6 +53,20 @@
           <text class="detail-extras-retry" bindtap="onRetryDetailExtras">重试</text>
         </view>
 
+        <view wx:if="{{detailPerson && detailPerson.privacyRestricted === 'private'}}" class="privacy-lock-card">
+          <view class="privacy-lock-icon">
+            <yp-icon name="lock" size="24" unit="px" color="#8e4719" />
+          </view>
+          <text class="privacy-lock-title">该用户已设置隐私，隐藏了个人信息</text>
+          <text class="privacy-lock-sub">仅本人与管理员可查看完整资料</text>
+        </view>
+
+        <block wx:else>
+        <view wx:if="{{detailPerson && detailPerson.privacyRestricted === 'partial'}}" class="privacy-partial-banner">
+          <yp-icon name="shield-check" size="14" unit="px" color="#8e4719" />
+          <text class="privacy-partial-text">已设置部分可见，敏感信息已隐藏</text>
+        </view>
+
         <!-- ① 重要资料（单列平铺：姓名/性别/出生/状态·死亡/埋葬，与其他详情区块一致） -->
         <view class="detail-card">
           <view class="detail-card-head">
@@ -368,6 +382,7 @@
             {{myRole === 'owner' ? '邀请' : '邀请 Ta 认领'}}
           </button>
         </view>
+        </block>
       </scroll-view>
     </view>
   </view>

@@ -22,6 +22,7 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 import { filterVisibleItems, isViewerSensitiveAttributeKind } from "./pii";
+import { applyAccountPrivacyToPersons } from "./profile-privacy";
 
 export type ProjectTx = {
   db: TxDatabase;
@@ -299,7 +300,7 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
 }
 
 export async function hydratePersonsDetails(
-  tx: Pick<ProjectTx, "db" | "projectId" | "role">,
+  tx: Pick<ProjectTx, "db" | "projectId" | "role" | "userId">,
   persons: PersonView[],
   options: {
     includeNames?: boolean;
@@ -313,7 +314,7 @@ export async function hydratePersonsDetails(
   const includeEvents = options.includeEvents ?? true;
   const includeAttributes = options.includeAttributes ?? false;
   if (!includeNames && !includeEvents && !includeAttributes) {
-    return personsWithAvatars;
+    return applyAccountPrivacyToPersons(tx, personsWithAvatars);
   }
 
   const { db, projectId } = tx;
@@ -438,7 +439,7 @@ export async function hydratePersonsDetails(
     attributesByPerson.set(row.personId, list);
   }
 
-  return personsWithAvatars.map((item) => {
+  const hydrated = personsWithAvatars.map((item) => {
     const names = namesByPerson.get(item.id) ?? [];
     const rawEvents = eventsByPerson.get(item.id) ?? [];
     const events = tx.role ? filterVisibleItems(rawEvents, tx.role) : rawEvents;
@@ -458,4 +459,5 @@ export async function hydratePersonsDetails(
       ...(includeAttributes ? { attributes } : {}),
     };
   });
+  return applyAccountPrivacyToPersons(tx, hydrated);
 }

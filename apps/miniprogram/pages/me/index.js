@@ -302,6 +302,12 @@ Page({
     });
   },
 
+  onGoToPrivacy() {
+    wx.navigateTo({
+      url: "/pages/me/privacy",
+    });
+  },
+
   onGoToMyCalendar() {
     const project = this.data.activeProject;
     if (!project || !project.id) return;

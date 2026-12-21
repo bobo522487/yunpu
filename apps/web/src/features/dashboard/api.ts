@@ -1,5 +1,6 @@
 import type {
   AcceptInvitePayload,
+  AccountPrivacyLevel,
   AccountRecord,
   ApproveJoinRequestInput,
   CreateInviteResult,
@@ -258,6 +259,13 @@ export const updateAccountRequest = (
 ) =>
   contractRequest('PATCH', '/api/v1/account', {
     body: typeof input === 'string' ? { name: input } : input,
+  });
+
+export const updateAccountPrivacyRequest = (
+  profilePrivacy: AccountPrivacyLevel,
+) =>
+  contractRequest('PATCH', '/api/v1/account/privacy', {
+    body: { profilePrivacy },
   });
 
 export const changePasswordRequest = (

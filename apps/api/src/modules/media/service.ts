@@ -9,6 +9,7 @@ import { sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { notFound } from "../../lib/errors";
 import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
+import { isPersonMediaHiddenByAccountPrivacy } from "../person/profile-privacy";
 import {
   createMediaLinkInTx,
   deleteMediaLinkInTx,
@@ -195,7 +196,10 @@ export function listPersonMediaLinksForProject(
   projectId: string,
   personId: string,
 ): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
-  return withProjectAction(userId, projectId, "read", (tx) =>
-    listMediaLinksForTargetInTx(tx, "person", personId),
-  );
+  return withProjectAction(userId, projectId, "read", async (tx) => {
+    if (await isPersonMediaHiddenByAccountPrivacy(tx, personId)) {
+      return [];
+    }
+    return listMediaLinksForTargetInTx(tx, "person", personId);
+  });
 }

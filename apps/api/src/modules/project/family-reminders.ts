@@ -22,6 +22,10 @@ import {
   computeUpcomingCalendarEvents,
   getShanghaiTodayIso,
 } from "./family-calendar-engine";
+import {
+  fetchBoundAccountPrivacyMap,
+  shouldHidePersonBirthdayForViewer,
+} from "../person/profile-privacy";
 import { composeLatestUpdates } from "./latest-updates-composer";
 import {
   ensureInitialWufuSubscriptions,
@@ -422,16 +426,30 @@ export async function getFamilyRemindersOverview(
           if (ev.type === "death") deathMap.set(ev.personId, ev.structuredDate);
         }
 
-        calendarPersons = personRows.map((p) => ({
-          personId: p.id,
-          lineageId: p.lineageId,
-          displayName: p.displayName,
-          isLiving: p.isLiving,
-          birthYear: p.birthYear,
-          deathYear: p.deathYear,
-          birthDate: birthMap.get(p.id) ?? null,
-          deathDate: deathMap.get(p.id) ?? null,
-        }));
+        const privacyMap = await fetchBoundAccountPrivacyMap(
+          { db, projectId, role, userId },
+          personRows.map((p) => p.id),
+        );
+        calendarPersons = personRows
+          .filter((p) => {
+            const entry = privacyMap.get(p.id);
+            if (!entry) return true;
+            return !shouldHidePersonBirthdayForViewer({
+              profilePrivacy: entry.profilePrivacy,
+              isSelf: entry.userId === userId,
+              role,
+            });
+          })
+          .map((p) => ({
+            personId: p.id,
+            lineageId: p.lineageId,
+            displayName: p.displayName,
+            isLiving: p.isLiving,
+            birthYear: p.birthYear,
+            deathYear: p.deathYear,
+            birthDate: birthMap.get(p.id) ?? null,
+            deathDate: deathMap.get(p.id) ?? null,
+          }));
       }
 
       const calendarEvents = computeUpcomingCalendarEvents({

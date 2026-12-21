@@ -51,6 +51,13 @@
         </view>
         <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>
+      <view class="menu-row" bindtap="onGoToPrivacy">
+        <view>
+          <text class="menu-label">隐私设置</text>
+          <text class="menu-desc">控制普通族员查看你的详细资料</text>
+        </view>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+      </view>
     </view>
 
     <!-- 我的家族 -->

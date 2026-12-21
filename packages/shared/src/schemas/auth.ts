@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ACCOUNT_PRIVACY_LEVELS,
   INVITE_KINDS,
   INVITE_STATUSES,
   MEMBER_ROLES,
@@ -322,6 +323,13 @@ export const UpdateAccountSchema = z.object({
   profile: AccountProfileUpdateSchema.optional(),
 });
 export type UpdateAccountInput = z.infer<typeof UpdateAccountSchema>;
+
+export const UpdateAccountPrivacySchema = z.object({
+  profilePrivacy: z.enum(ACCOUNT_PRIVACY_LEVELS),
+});
+export type UpdateAccountPrivacyInput = z.infer<
+  typeof UpdateAccountPrivacySchema
+>;
 
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, "请输入当前密码").max(128).optional(),

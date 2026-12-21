@@ -9,6 +9,7 @@ import {
   unbindAccountWechat,
   updateAccount,
   updateAccountEmail,
+  updateAccountPrivacy,
 } from "./service";
 
 export const accountRouter = new Hono<ApiEnv>();
@@ -24,6 +25,11 @@ route("get", "/account", async (c, { user }) => {
 
 route("patch", "/account", async (c, { user, body }) => {
   const account = await updateAccount(user, c.req.raw.headers, body);
+  return c.json({ ok: true, data: account });
+});
+
+route("patch", "/account/privacy", async (c, { user, body }) => {
+  const account = await updateAccountPrivacy(user.id, body.profilePrivacy);
   return c.json({ ok: true, data: account });
 });
 

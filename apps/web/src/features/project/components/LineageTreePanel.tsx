@@ -26,8 +26,7 @@ import {
   type LineageDto,
   updateFolderRequest,
   exportLineageGedcomRequest,
-  importLineageGedcomRequest,
-  replaceLineageGedcomRequest,
+  type ImportGedcomPayload,
   updateLineageRequest,
 } from '../../lineage/api';
 import {
@@ -95,8 +94,6 @@ export const LineageTreePanel: React.FC = () => {
     lineageId?: string;
     lineageName?: string;
   } | null>(null);
-  const [gedcomImporting, setGedcomImporting] = useState(false);
-  const [gedcomError, setGedcomError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!actionNotice) return;
@@ -276,41 +273,25 @@ export const LineageTreePanel: React.FC = () => {
     }
   };
 
-  const handleGedcomImportSubmit = async (payload: {
-    name?: string;
-    gedcomText: string;
-  }) => {
-    if (!activeProjectId || !gedcomModal) return;
-    setGedcomImporting(true);
-    setGedcomError(null);
-    setActionError(null);
-    try {
-      const result =
-        gedcomModal.mode === 'replace' && gedcomModal.lineageId
-          ? await replaceLineageGedcomRequest(
-              activeProjectId,
-              gedcomModal.lineageId,
-              payload,
-            )
-          : await importLineageGedcomRequest(activeProjectId, payload);
+  const handleGedcomImportSuccess = (result: ImportGedcomPayload) => {
+    if (!activeProjectId) return;
+    void Promise.all([
+      invalidateLineageDirectory(queryClient, activeProjectId),
+      invalidateLineageGraph(queryClient, activeProjectId, result.lineage.id),
+    ]);
+    const { stats, warnings } = result;
+    const warnSuffix =
+      warnings.length > 0 ? `，含 ${warnings.length} 条提示` : '';
+    setActionNotice(
+      `${gedcomModal?.mode === 'replace' ? '已覆盖导入' : '已导入谱系'}「${result.lineage.name}」（${stats.personCount} 人、${stats.relationCount} 条关系${warnSuffix}）`,
+    );
+  };
 
-      await Promise.all([
-        invalidateLineageDirectory(queryClient, activeProjectId),
-        invalidateLineageGraph(queryClient, activeProjectId, result.lineage.id),
-      ]);
+  const handleGedcomFinishAndView = (result: ImportGedcomPayload) => {
+    if (activeProjectId) {
       selectNode(activeProjectId, result.lineage.id);
-      setGedcomModal(null);
-      const { stats, warnings } = result;
-      const warnSuffix =
-        warnings.length > 0 ? `，含 ${warnings.length} 条提示` : '';
-      setActionNotice(
-        `${gedcomModal.mode === 'replace' ? '已覆盖导入' : '已导入谱系'}「${result.lineage.name}」（${stats.personCount} 人、${stats.relationCount} 条关系${warnSuffix}）`,
-      );
-    } catch (err) {
-      setGedcomError(errorMessage(err));
-    } finally {
-      setGedcomImporting(false);
     }
+    setGedcomModal(null);
   };
 
   const handleRemoveNode = async (id: string) => {
@@ -403,7 +384,6 @@ export const LineageTreePanel: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setGedcomError(null);
                 setGedcomModal({ mode: 'create' });
               }}
               title="导入 GEDCOM"
@@ -463,8 +443,7 @@ export const LineageTreePanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setGedcomError(null);
-                  setGedcomModal({ mode: 'create' });
+                    setGedcomModal({ mode: 'create' });
                 }}
                 className="w-full h-7 rounded-md border border-border bg-card text-foreground text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
               >
@@ -510,8 +489,7 @@ export const LineageTreePanel: React.FC = () => {
                     label: '导入 GEDCOM',
                     icon: <Upload size={12} className="text-muted-foreground" />,
                     onClick: () => {
-                      setGedcomError(null);
-                      setGedcomModal({
+                            setGedcomModal({
                         mode: 'replace',
                         lineageId,
                         lineageName,
@@ -535,19 +513,21 @@ export const LineageTreePanel: React.FC = () => {
         </div>
       </div>
 
-      {gedcomModal && (
+      {gedcomModal && activeProjectId && (
         <LineageGedcomImportModal
           open
+          projectId={activeProjectId}
           mode={gedcomModal.mode}
+          targetLineageId={gedcomModal.lineageId}
           targetLineageName={gedcomModal.lineageName}
-          importing={gedcomImporting}
-          error={gedcomError}
-          onClose={() => {
-            if (gedcomImporting) return;
-            setGedcomModal(null);
-            setGedcomError(null);
-          }}
-          onSubmit={(payload) => void handleGedcomImportSubmit(payload)}
+          onBackupCurrentLineage={
+            gedcomModal.mode === 'replace' && gedcomModal.lineageId
+              ? () => handleExportGedcom(gedcomModal.lineageId!)
+              : undefined
+          }
+          onImportSuccess={handleGedcomImportSuccess}
+          onFinishAndView={handleGedcomFinishAndView}
+          onClose={() => setGedcomModal(null)}
         />
       )}
 

@@ -741,6 +741,98 @@ export const SubgraphPayloadSchema = z.object({
 });
 export type SubgraphPayload = z.infer<typeof SubgraphPayloadSchema>;
 
+export const GedcomDiagnosticSeveritySchema = z.enum([
+  "error",
+  "warning",
+  "info",
+]);
+export type GedcomDiagnosticSeverity = z.infer<
+  typeof GedcomDiagnosticSeveritySchema
+>;
+
+export const GedcomDiagnosticCodeSchema = z.enum([
+  "EMPTY_FILE",
+  "NO_VALID_PERSONS",
+  "INVALID_SYNTAX",
+  "INVALID_LEVEL",
+  "MISSING_HEADER",
+  "MISSING_TRAILER",
+  "MISSING_INDI_XREF",
+  "DUPLICATE_XREF",
+  "DANGLING_XREF",
+  "SELF_RELATION",
+  "CYCLE_DETECTED",
+  "DUPLICATE_RELATION",
+  "DUPLICATE_SINGLETON_EVENT",
+  "DATE_FALLBACK",
+  "UNKNOWN_SEX",
+  "MISSING_NAME",
+  "UNKNOWN_TAG_SUMMARY",
+  "META_DETECTED",
+  "ENCODING_DETECTED",
+  "WRITE_FAILED",
+]);
+export type GedcomDiagnosticCode = z.infer<typeof GedcomDiagnosticCodeSchema>;
+
+export const GedcomDiagnosticSchema = z.object({
+  severity: GedcomDiagnosticSeveritySchema,
+  code: GedcomDiagnosticCodeSchema,
+  message: z.string(),
+  lineNumber: z.number().int().min(1).optional(),
+  rawLine: z.string().optional(),
+  xref: z.string().optional(),
+  personName: z.string().optional(),
+  suggestion: z.string().optional(),
+});
+export type GedcomDiagnostic = z.infer<typeof GedcomDiagnosticSchema>;
+
+export const GedcomUnknownTagSummarySchema = z.object({
+  tag: z.string(),
+  count: z.number().int().min(1),
+  sampleLineNumber: z.number().int().min(1).optional(),
+});
+export type GedcomUnknownTagSummary = z.infer<
+  typeof GedcomUnknownTagSummarySchema
+>;
+
+export const GedcomPreviewPersonSchema = z.object({
+  xref: z.string(),
+  displayName: z.string(),
+  surname: z.string().optional(),
+  sex: z.enum(["male", "female", "other", "unknown"]),
+  isLiving: z.boolean(),
+  birthYear: z.number().int().nullable().optional(),
+  deathYear: z.number().int().nullable().optional(),
+  eventCount: z.number().int().min(0),
+});
+export type GedcomPreviewPerson = z.infer<typeof GedcomPreviewPersonSchema>;
+
+export const PreviewGedcomPayloadSchema = z.object({
+  canImport: z.boolean(),
+  meta: z.object({
+    sourceVersion: z.string().optional(),
+    declaredCharset: z.string().optional(),
+    lineCount: z.number().int().min(0),
+    surname: z.string().optional(),
+  }),
+  stats: z.object({
+    personCount: z.number().int().min(0),
+    relationCount: z.number().int().min(0),
+    eventCount: z.number().int().min(0),
+    rootCount: z.number().int().min(0),
+    estimatedGenerations: z.number().int().min(0),
+    errorCount: z.number().int().min(0),
+    warningCount: z.number().int().min(0),
+    infoCount: z.number().int().min(0),
+  }),
+  samplePersons: z.array(GedcomPreviewPersonSchema),
+  diagnostics: z.array(GedcomDiagnosticSchema),
+  diagnosticsTruncated: z.boolean(),
+  totalDiagnosticCount: z.number().int().min(0),
+  unknownTagSummary: z.array(GedcomUnknownTagSummarySchema),
+});
+export type PreviewGedcomPayload = z.infer<typeof PreviewGedcomPayloadSchema>;
+
 export const ImportGedcomStatsSchema = z.object({
   personCount: z.number().int().min(0),
   relationCount: z.number().int().min(0),
@@ -752,6 +844,10 @@ export const ImportGedcomPayloadSchema = z.object({
   lineage: LineageSchema,
   stats: ImportGedcomStatsSchema,
   warnings: z.array(z.string()),
+  diagnostics: z.array(GedcomDiagnosticSchema).optional(),
+  diagnosticsTruncated: z.boolean().optional(),
+  totalDiagnosticCount: z.number().int().min(0).optional(),
+  unknownTagSummary: z.array(GedcomUnknownTagSummarySchema).optional(),
 });
 export type ImportGedcomPayload = z.infer<typeof ImportGedcomPayloadSchema>;
 

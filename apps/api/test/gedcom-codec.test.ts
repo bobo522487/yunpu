@@ -391,4 +391,84 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     const privEv = parsed.persons[0]?.events.find((e) => e.subType === "私密记录");
     assert.equal(privEv?.visibility, "editors_only");
   });
+  it("emits structured diagnostics for 12 fault classes, unknown tag summary, and topology", () => {
+    const messyGed = [
+      "1 ORPHAN_BEFORE_ROOT",
+      "BAD SYNTAX LINE",
+      "0 @I1@ INDI",
+      "1 NAME 张三 /张/",
+      "1 SEX Z",
+      "1 BIRT",
+      "2 DATE 光绪十五年腊月",
+      "1 BIRT",
+      "2 DATE 1890",
+      "1 NOTE @S999@",
+      "1 _CUSTOM_A foo",
+      "1 _CUSTOM_A bar",
+      "0 @I1@ INDI",
+      "1 NAME 重复标识 /张/",
+      "0 INDI",
+      "1 NAME 无标识 /张/",
+      "0 @I2@ INDI",
+      "1 SEX F",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I1@",
+      "1 CHIL @I2@",
+      "1 CHIL @I999@",
+      "0 @F2@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I888@",
+      "1 CHIL @I2@",
+      "1 CHIL @I1@",
+      "1 _FAM_EXT val",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(messyGed);
+    const codes = new Set(parsed.diagnostics.map((d) => d.code));
+
+    assert.ok(codes.has("INVALID_LEVEL"));
+    assert.ok(codes.has("INVALID_SYNTAX"));
+    assert.ok(codes.has("MISSING_HEADER"));
+    assert.ok(codes.has("MISSING_TRAILER"));
+    assert.ok(codes.has("DUPLICATE_XREF"));
+    assert.ok(codes.has("MISSING_INDI_XREF"));
+    assert.ok(codes.has("UNKNOWN_SEX"));
+    assert.ok(codes.has("DATE_FALLBACK"));
+    assert.ok(codes.has("DUPLICATE_SINGLETON_EVENT"));
+    assert.ok(codes.has("MISSING_NAME"));
+    assert.ok(codes.has("DANGLING_XREF"));
+    assert.ok(codes.has("SELF_RELATION"));
+    assert.ok(codes.has("DUPLICATE_RELATION"));
+    assert.ok(codes.has("CYCLE_DETECTED"));
+    assert.ok(codes.has("UNKNOWN_TAG_SUMMARY"));
+
+    assert.equal(parsed.persons.length, 2);
+    assert.equal(parsed.rootCount, 1);
+    assert.equal(parsed.estimatedGenerations, 2);
+
+    const customATag = parsed.unknownTagSummary.find(
+      (t) => t.tag === "INDI._CUSTOM_A",
+    );
+    assert.equal(customATag?.count, 2);
+  });
+
+  it("blocks import with error diagnostic when file is empty or contains zero INDI records", () => {
+    const emptyRes = parseGedcomV7("   ");
+    assert.equal(emptyRes.persons.length, 0);
+    assert.ok(
+      emptyRes.diagnostics.some(
+        (d) => d.severity === "error" && d.code === "EMPTY_FILE",
+      ),
+    );
+
+    const noIndiRes = parseGedcomV7("0 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR");
+    assert.equal(noIndiRes.persons.length, 0);
+    assert.ok(
+      noIndiRes.diagnostics.some(
+        (d) => d.severity === "error" && d.code === "NO_VALID_PERSONS",
+      ),
+    );
+  });
+
 });

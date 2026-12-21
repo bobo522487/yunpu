@@ -1,6 +1,8 @@
 import {
   type ApiRelationKind,
   type CoupleEventType,
+  type GedcomDiagnostic,
+  type GedcomUnknownTagSummary,
   type GenealogyDateInput,
   type GenealogyPlaceInput,
   PERSON_NAME_KINDS,
@@ -144,7 +146,30 @@ export interface GedcomImportResult {
   relations: GedcomImportRelation[];
   coupleEvents: GedcomImportCoupleEvent[];
   warnings: string[];
+  diagnostics: GedcomDiagnostic[];
+  unknownTagSummary: GedcomUnknownTagSummary[];
   sourceVersion?: string;
+  declaredCharset?: string;
+  lineCount: number;
+  rootCount: number;
+  estimatedGenerations: number;
+}
+
+export interface GedcomImportStageEvent {
+  phase:
+    | "auth"
+    | "parse"
+    | "clearing"
+    | "persons"
+    | "relations"
+    | "couple_events"
+    | "activity"
+    | "commit";
+  status: "started" | "progress" | "completed" | "failed";
+  message: string;
+  current?: number;
+  total?: number;
+  durationMs?: number;
 }
 
 // ---- 内部 AST 与共享常量 ----
@@ -155,6 +180,7 @@ export interface GedcomNode {
   tag: string;
   value: string;
   lineNumber: number;
+  rawLine: string;
   children: GedcomNode[];
 }
 

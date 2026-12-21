@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
 import type { ApiEnv } from "../../types";
+import { AppError } from "../../lib/errors";
 import {
   exportLineageGedcom,
   importLineageGedcom,
+  previewLineageGedcom,
   replaceLineageGedcom,
+  type GedcomImportSummary,
 } from "../gedcom/service";
+import type { GedcomImportStageEvent } from "../gedcom/gedcomTypes";
 import {
   createLineageForProject,
   deleteLineageForProject,
@@ -101,10 +105,74 @@ route(
   },
 );
 
+function createGedcomImportSseResponse(
+  runner: (
+    onStage: (event: GedcomImportStageEvent) => void,
+  ) => Promise<GedcomImportSummary>,
+): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (eventName: string, payload: unknown) => {
+        controller.enqueue(
+          encoder.encode(
+            `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`,
+          ),
+        );
+      };
+      let lastPhase: GedcomImportStageEvent["phase"] = "parse";
+      try {
+        const result = await runner((stageEvent) => {
+          lastPhase = stageEvent.phase;
+          send("stage", stageEvent);
+        });
+        send("complete", { ok: true, data: result });
+      } catch (err) {
+        const code = err instanceof AppError ? err.code : "INTERNAL";
+        const message =
+          err instanceof Error ? err.message : "导入失败，请稍后重试";
+        send("error", {
+          code,
+          message,
+          phase: lastPhase,
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      "x-accel-buffering": "no",
+    },
+  });
+}
+
+route(
+  "post",
+  "/projects/:projectId/lineages/preview-gedcom",
+  async (c, { user, params, body }) => {
+    const result = await previewLineageGedcom(user.id, params.projectId, body);
+    return c.json({ ok: true, data: result });
+  },
+);
+
 route(
   "post",
   "/projects/:projectId/lineages/import-gedcom",
   async (c, { user, params, body }) => {
+    const wantsSse = (c.req.header("accept") ?? "").includes(
+      "text/event-stream",
+    );
+    if (wantsSse) {
+      return createGedcomImportSseResponse((onStage) =>
+        importLineageGedcom(user.id, params.projectId, body, { onStage }),
+      );
+    }
     const result = await importLineageGedcom(user.id, params.projectId, body);
     return c.json({ ok: true, data: result }, 201);
   },
@@ -114,6 +182,20 @@ route(
   "post",
   "/projects/:projectId/lineages/:lineageId/import-gedcom",
   async (c, { user, params, body }) => {
+    const wantsSse = (c.req.header("accept") ?? "").includes(
+      "text/event-stream",
+    );
+    if (wantsSse) {
+      return createGedcomImportSseResponse((onStage) =>
+        replaceLineageGedcom(
+          user.id,
+          params.projectId,
+          params.lineageId,
+          body,
+          { onStage },
+        ),
+      );
+    }
     const result = await replaceLineageGedcom(
       user.id,
       params.projectId,

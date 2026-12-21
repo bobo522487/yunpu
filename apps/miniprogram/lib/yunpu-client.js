@@ -165,8 +165,7 @@ function createYunpuClient(deps) {
 
   function callAction(action, body) {
     const route =
-      typeof action === "string" &&
-      Object.prototype.hasOwnProperty.call(routes, action)
+      typeof action === "string" && Object.hasOwn(routes, action)
         ? routes[action]
         : null;
     if (!route) {

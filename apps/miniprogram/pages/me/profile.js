@@ -74,7 +74,9 @@ Page({
     try {
       const account = await authedGet("/api/v1/account");
       const form = buildFormFromAccount(account);
-      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
+      const eduIdx = form.education
+        ? EDUCATION_OPTIONS.indexOf(form.education) + 1
+        : 0;
       this.setData({
         loading: false,
         profile: form,
@@ -171,7 +173,9 @@ Page({
       clearGetCache();
 
       const form = buildFormFromAccount(updated);
-      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
+      const eduIdx = form.education
+        ? EDUCATION_OPTIONS.indexOf(form.education) + 1
+        : 0;
       this.setData({
         profile: form,
         educationIndex: eduIdx >= 0 ? eduIdx : 0,

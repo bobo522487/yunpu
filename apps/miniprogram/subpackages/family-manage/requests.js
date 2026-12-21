@@ -45,8 +45,7 @@ Page({
     const projectId =
       (options && options.projectId) || getActiveProjectId() || "";
     const tab =
-      options &&
-      (options.tab === "invites" || options.tab === "bindings")
+      options && (options.tab === "invites" || options.tab === "bindings")
         ? options.tab
         : "pending";
     this.setData({ projectId, activeTab: tab });
@@ -80,9 +79,11 @@ Page({
         authedGet(`/api/v1/projects/${projectId}/join-requests`).catch(() => ({
           items: [],
         })),
-        authedGet(`/api/v1/projects/${projectId}/invites?limit=50`).catch(() => ({
-          items: [],
-        })),
+        authedGet(`/api/v1/projects/${projectId}/invites?limit=50`).catch(
+          () => ({
+            items: [],
+          }),
+        ),
         authedGet(`/api/v1/projects/${projectId}/members`).catch(() => ({
           items: [],
         })),
@@ -104,7 +105,10 @@ Page({
           return {
             id: r.id,
             applicantName:
-              profile.displayName || r.userName || r.userEmail || "未命名申请人",
+              profile.displayName ||
+              r.userName ||
+              r.userEmail ||
+              "未命名申请人",
             applicantMeta: meta.join(" · "),
             note: r.note || "",
             createdLabel: formatShortDate(r.createdAt),

@@ -80,7 +80,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ deleting: true });
         try {
-          await authedMutate("DELETE", `/api/v1/projects/${this.data.projectId}`);
+          await authedMutate(
+            "DELETE",
+            `/api/v1/projects/${this.data.projectId}`,
+          );
           clearGetCache();
           setActiveProjectId("");
           wx.showToast({ title: "家族已删除", icon: "success" });

@@ -71,7 +71,9 @@ Page({
           roleLabel: formatRoleLabel(m.role),
           boundPersonName: boundName || "",
           isBound: Boolean(boundName),
-          boundLabel: boundName ? `已绑定族人：${boundName}` : "尚未绑定谱系人物",
+          boundLabel: boundName
+            ? `已绑定族人：${boundName}`
+            : "尚未绑定谱系人物",
         };
       });
       const boundCount = members.filter((m) => m.isBound).length;

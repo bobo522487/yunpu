@@ -49,7 +49,10 @@ Page({
       const lineages = Array.isArray(stats && stats.lineageDistribution)
         ? stats.lineageDistribution
         : [];
-      const maxLineage = Math.max(1, ...lineages.map((x) => Number(x.count) || 0));
+      const maxLineage = Math.max(
+        1,
+        ...lineages.map((x) => Number(x.count) || 0),
+      );
       const lineageBars = lineages.map((x) => ({
         lineageId: x.lineageId,
         name: x.name || "未命名谱系",

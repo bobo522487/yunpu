@@ -1,7 +1,9 @@
 import type {
   GedcomDiagnostic,
+  GedcomMergePreview,
   GedcomUnknownTagSummary,
   ImportGedcomInput,
+  ImportGedcomStats,
   PreviewGedcomInput,
   PreviewGedcomPayload,
 } from "@yunpu/shared";
@@ -12,23 +14,26 @@ import {
   getLineageInTx,
   type LineageRecord,
 } from "../lineage/service";
-import { replaceLineageGraphMutation } from "../person/mutations";
+import {
+  mergeLineageGraphMutation,
+  replaceLineageGraphMutation,
+} from "../person/mutations";
 import { countLineagePersons, queryLineageGraphData } from "../person/reads";
 import { recordGedcomImportedActivity } from "../project/family-reminders";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
 import { parseGedcomV7, serializeGedcomV7 } from "./codec";
 import type { GedcomImportStageEvent } from "./gedcomTypes";
+import {
+  type ExistingLineageGraphSnapshot,
+  planLineageGedcomMerge,
+} from "./mergePlanner";
 
 export const MAX_DISPLAY_DIAGNOSTICS = 500;
 const MAX_SAMPLE_PERSONS = 10;
 
 export interface GedcomImportSummary {
   lineage: LineageRecord;
-  stats: {
-    personCount: number;
-    relationCount: number;
-    eventCount: number;
-  };
+  stats: ImportGedcomStats;
   warnings: string[];
   diagnostics: GedcomDiagnostic[];
   diagnosticsTruncated: boolean;
@@ -99,28 +104,65 @@ export async function previewLineageGedcom(
   projectId: string,
   input: PreviewGedcomInput,
 ): Promise<PreviewGedcomPayload> {
-  // 校验写权限（仅具备写入权限的成员可预检并导入），覆盖模式同步统计目标谱系现有人数
-  const targetLineagePersonCount = await withProjectAction(
+  // 校验写权限；覆盖模式统计现有人数，合并模式读取只读图谱快照计算合并预检
+  const targetContext = await withProjectAction(
     userId,
     projectId,
     "write",
-    async (tx) => {
-      if (!input.targetLineageId) return undefined;
-      return countLineagePersons(tx, input.targetLineageId);
+    async (tx): Promise<{
+      targetLineagePersonCount?: number;
+      existingGraph?: ExistingLineageGraphSnapshot;
+    }> => {
+      if (!input.targetLineageId) return {};
+      if (input.mode === "merge") {
+        const existingLineage = await getLineageInTx(
+          tx.db,
+          projectId,
+          input.targetLineageId,
+        );
+        if (!existingLineage) throw notFound();
+        const existingGraph = await queryLineageGraphData(
+          tx,
+          input.targetLineageId,
+          { includeEvents: true },
+        );
+        return {
+          targetLineagePersonCount: existingGraph.persons.length,
+          existingGraph,
+        };
+      }
+      return {
+        targetLineagePersonCount: await countLineagePersons(
+          tx,
+          input.targetLineageId,
+        ),
+      };
     },
   );
 
   const parsed = parseGedcomV7(input.gedcomText);
-  const allDiagnostics: GedcomDiagnostic[] = input.encoding
-    ? [
-        {
-          severity: "info",
-          code: "ENCODING_DETECTED",
-          message: `使用编码 ${input.encoding} 解码文件`,
-        },
-        ...parsed.diagnostics,
-      ]
-    : parsed.diagnostics;
+  let mergePreview: GedcomMergePreview | undefined;
+  let mergeDiagnostics: GedcomDiagnostic[] = [];
+
+  if (input.mode === "merge" && targetContext.existingGraph) {
+    const plan = planLineageGedcomMerge(parsed, targetContext.existingGraph);
+    mergePreview = plan.preview;
+    mergeDiagnostics = plan.diagnostics;
+  }
+
+  const allDiagnostics: GedcomDiagnostic[] = [
+    ...(input.encoding
+      ? [
+          {
+            severity: "info" as const,
+            code: "ENCODING_DETECTED" as const,
+            message: `使用编码 ${input.encoding} 解码文件`,
+          },
+        ]
+      : []),
+    ...parsed.diagnostics,
+    ...mergeDiagnostics,
+  ];
 
   const errorCount = allDiagnostics.filter((d) => d.severity === "error").length;
   const warningCount = allDiagnostics.filter(
@@ -169,7 +211,8 @@ export async function previewLineageGedcom(
     diagnosticsTruncated,
     totalDiagnosticCount,
     unknownTagSummary: parsed.unknownTagSummary,
-    targetLineagePersonCount,
+    targetLineagePersonCount: targetContext.targetLineagePersonCount,
+    mergePreview,
   };
 }
 
@@ -290,6 +333,7 @@ export async function replaceLineageGedcom(
   options?: GedcomImportOptions,
 ): Promise<GedcomImportSummary> {
   const emit = options?.onStage;
+  const effectiveMode = input.mode ?? "replace";
   const parseStart = Date.now();
   emit?.({
     phase: "parse",
@@ -317,9 +361,6 @@ export async function replaceLineageGedcom(
     durationMs: Date.now() - parseStart,
   });
 
-  const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
-    capDiagnostics(parsed.diagnostics);
-
   const authStart = Date.now();
   emit?.({
     phase: "auth",
@@ -334,9 +375,76 @@ export async function replaceLineageGedcom(
     emit?.({
       phase: "auth",
       status: "completed",
-      message: `权限校验通过，准备覆盖「${existingLineage.name}」`,
+      message:
+        effectiveMode === "merge"
+          ? `权限校验通过，准备追加合并至「${existingLineage.name}」`
+          : `权限校验通过，准备覆盖「${existingLineage.name}」`,
       durationMs: Date.now() - authStart,
     });
+
+    if (effectiveMode === "merge") {
+      const existingGraph = await queryLineageGraphData(tx, lineageId, {
+        includeEvents: true,
+      });
+      const plan = planLineageGedcomMerge(parsed, existingGraph);
+
+      const mergeStats = await mergeLineageGraphMutation(tx, lineageId, plan, {
+        onStage: emit,
+      });
+
+      const combinedWarnings = [...parsed.warnings, ...plan.warningMessages];
+      const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+        capDiagnostics([...parsed.diagnostics, ...plan.diagnostics]);
+
+      const actStart = Date.now();
+      emit?.({
+        phase: "activity",
+        status: "started",
+        message: "正在写入家族导入动态…",
+      });
+      await recordGedcomImportedActivity(tx.db, {
+        projectId,
+        lineageId,
+        lineageName: existingLineage.name,
+        personCount: mergeStats.newPersonCount || parsed.persons.length,
+        actorUserId: userId,
+      });
+      emit?.({
+        phase: "activity",
+        status: "completed",
+        message: "家族动态记录完成",
+        durationMs: Date.now() - actStart,
+      });
+
+      const stats: ImportGedcomStats = {
+        personCount: mergeStats.personCount,
+        relationCount: mergeStats.relationCount,
+        eventCount: mergeStats.eventCount,
+        newPersonCount: mergeStats.newPersonCount,
+        matchedPersonCount: mergeStats.matchedPersonCount,
+        skippedDuplicateRelationCount: plan.preview.duplicateRelationCount,
+        skippedCycleRelationCount: plan.preview.cycleSkippedCount,
+      };
+
+      emit?.({
+        phase: "commit",
+        status: "completed",
+        message: `事务提交完成：已合并至「${existingLineage.name}」（新增 ${mergeStats.newPersonCount} 人、复用 ${mergeStats.matchedPersonCount} 人、新增 ${mergeStats.relationCount} 条关系、${mergeStats.eventCount} 条生平事件）`,
+      });
+
+      return {
+        lineage: existingLineage,
+        stats,
+        warnings: combinedWarnings,
+        diagnostics,
+        diagnosticsTruncated,
+        totalDiagnosticCount,
+        unknownTagSummary: parsed.unknownTagSummary,
+      };
+    }
+
+    const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+      capDiagnostics(parsed.diagnostics);
 
     const stats = await replaceLineageGraphMutation(
       tx,

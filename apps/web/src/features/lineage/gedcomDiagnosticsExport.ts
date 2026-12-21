@@ -16,7 +16,7 @@ export interface GedcomStageLogEntry {
 
 export interface GedcomReportExportPayload {
   fileName: string;
-  mode: 'create' | 'replace';
+  mode: 'create' | 'replace' | 'merge';
   lineageName?: string;
   encoding: string;
   detectionReason?: string;
@@ -48,7 +48,7 @@ export function formatGedcomReportText(
   lines.push(`导出时间: ${payload.generatedAt}`);
   lines.push(`源文件: ${payload.fileName}`);
   lines.push(
-    `导入模式: ${payload.mode === 'replace' ? '覆盖替换现有谱系' : '新建谱系'}${payload.lineageName ? `（${payload.lineageName}）` : ''}`,
+    `导入模式: ${payload.mode === 'replace' ? '覆盖替换现有谱系' : payload.mode === 'merge' ? '追加合并到已有谱系' : '新建谱系'}${payload.lineageName ? `（${payload.lineageName}）` : ''}`,
   );
   lines.push(
     `字符编码: ${payload.encoding}${payload.detectionReason ? `（${payload.detectionReason}）` : ''}`,

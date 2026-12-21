@@ -81,18 +81,14 @@ export const GedcomMergePlanReview: React.FC<GedcomMergePlanReviewProps> = ({
   }, [summary.duplicateTargetConflicts]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const matchesSearch = (displayName: string, xref: string): boolean => {
-    if (!normalizedQuery) return true;
-    return (
-      displayName.toLowerCase().includes(normalizedQuery) ||
-      xref.toLowerCase().includes(normalizedQuery)
-    );
-  };
 
   const filteredDuplicates = useMemo(
     () =>
-      preview.possibleDuplicates.filter((d) =>
-        matchesSearch(d.displayName, d.xref),
+      preview.possibleDuplicates.filter(
+        (d) =>
+          !normalizedQuery ||
+          d.displayName.toLowerCase().includes(normalizedQuery) ||
+          d.xref.toLowerCase().includes(normalizedQuery),
       ),
     [preview.possibleDuplicates, normalizedQuery],
   );
@@ -101,15 +97,22 @@ export const GedcomMergePlanReview: React.FC<GedcomMergePlanReviewProps> = ({
     () =>
       preview.matchedPersons.filter(
         (m) =>
-          matchesSearch(m.displayName, m.xref) ||
-          matchesSearch(m.existingDisplayName, m.xref),
+          !normalizedQuery ||
+          m.displayName.toLowerCase().includes(normalizedQuery) ||
+          m.existingDisplayName.toLowerCase().includes(normalizedQuery) ||
+          m.xref.toLowerCase().includes(normalizedQuery),
       ),
     [preview.matchedPersons, normalizedQuery],
   );
 
   const filteredNew = useMemo(
     () =>
-      preview.newPersons.filter((n) => matchesSearch(n.displayName, n.xref)),
+      preview.newPersons.filter(
+        (n) =>
+          !normalizedQuery ||
+          n.displayName.toLowerCase().includes(normalizedQuery) ||
+          n.xref.toLowerCase().includes(normalizedQuery),
+      ),
     [preview.newPersons, normalizedQuery],
   );
 

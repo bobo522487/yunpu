@@ -331,12 +331,13 @@ export const LineageGedcomImportModal: React.FC<
     ]);
   };
 
+  const currentMergePreview = preview?.mergePreview;
   const mergePlanSummary = useMemo(
     () =>
-      preview?.mergePreview
-        ? summarizeMergePlan(preview.mergePreview, mergeDecisions)
+      currentMergePreview
+        ? summarizeMergePlan(currentMergePreview, mergeDecisions)
         : null,
-    [preview?.mergePreview, mergeDecisions],
+    [currentMergePreview, mergeDecisions],
   );
 
   const handleMergeDecisionChange = useCallback(

@@ -120,4 +120,10 @@ jobs:
           ACR_REGISTRY: example.com/ns
           PUBLIC_DOMAIN: example.com
           IMAGE_TAG: verify
-        run: docker compose -f compose.prod.yaml config -q
+        run: |
+          # compose.prod.yaml references env_file paths under YUNPU_ENV_DIR.
+          # CI has no real secrets; create empty placeholders so `config -q`
+          # validates structure without requiring deployment secrets.
+          env_dir="$(mktemp -d)"
+          touch "${env_dir}/postgres.env" "${env_dir}/migrate.env" "${env_dir}/api.env"
+          YUNPU_ENV_DIR="${env_dir}" docker compose -f compose.prod.yaml config -q

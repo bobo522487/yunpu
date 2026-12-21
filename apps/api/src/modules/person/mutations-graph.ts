@@ -177,7 +177,7 @@ export async function replaceLineageGraphMutation(
   emit?.({
     phase: "persons",
     status: "started",
-    message: `正在写入人物、名号与个人生平（共 ${totalPersons} 人）…`,
+    message: `正在写入人物、称谓与个人生平（共 ${totalPersons} 人）…`,
     current: 0,
     total: totalPersons,
   });
@@ -226,7 +226,7 @@ export async function replaceLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "started",
-    message: `正在写入亲属关系并重建世系索引（共 ${totalRelations} 条）…`,
+    message: `正在写入亲属关系并重建世系投影（共 ${totalRelations} 条）…`,
     current: 0,
     total: totalRelations,
   });
@@ -261,7 +261,7 @@ export async function replaceLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "completed",
-    message: `亲属关系与世系索引重建完成（${relationCount} 条关系）`,
+    message: `亲属关系与世系投影重建完成（${relationCount} 条关系）`,
     current: relationCount,
     total: totalRelations,
     durationMs: Date.now() - relationsStart,

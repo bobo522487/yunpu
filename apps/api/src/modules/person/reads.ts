@@ -745,3 +745,16 @@ export async function loadPersonDisplayNamesInTx(
   }
   return map;
 }
+
+export async function countLineagePersons(
+  tx: ProjectTx,
+  lineageId: string,
+): Promise<number> {
+  const rows = await tx.db
+    .select({ id: person.id })
+    .from(person)
+    .where(
+      and(eq(person.projectId, tx.projectId), eq(person.lineageId, lineageId)),
+    );
+  return rows.length;
+}

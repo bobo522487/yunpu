@@ -151,7 +151,8 @@ export const LineageGedcomImportModal: React.FC<
         }
         const res = await previewLineageGedcomRequest(projectId, {
           gedcomText: dec.text,
-          encoding: `${dec.encoding.toUpperCase()}（${dec.detectionReason}）`,
+          encoding: dec.encoding.toUpperCase(),
+          targetLineageId: isReplace ? targetLineageId : undefined,
         });
         setPreview(res);
         setStep('preflight');
@@ -162,7 +163,7 @@ export const LineageGedcomImportModal: React.FC<
         setPreflightLoading(false);
       }
     },
-    [projectId],
+    [projectId, isReplace, targetLineageId],
   );
 
   const handleFile = async (file: File | null | undefined) => {
@@ -171,6 +172,8 @@ export const LineageGedcomImportModal: React.FC<
     setImportError(null);
     setImportResult(null);
     setReplaceConfirmed(false);
+    setBackedUp(false);
+    setStageLogs([]);
 
     if (file.size === 0) {
       setPreflightError('所选文件内容为空');
@@ -534,8 +537,8 @@ export const LineageGedcomImportModal: React.FC<
                       <div>
                         <p className="font-medium">
                           覆盖范围：将清空「{targetLineageName ?? '当前谱系'}」全部旧数据
-                          {typeof targetLineagePersonCount === 'number'
-                            ? `（现有 ${targetLineagePersonCount} 人 → 导入后 ${preview.stats.personCount} 人）`
+                          {typeof (preview.targetLineagePersonCount ?? targetLineagePersonCount) === 'number'
+                            ? `（现有 ${preview.targetLineagePersonCount ?? targetLineagePersonCount} 人 → 导入后 ${preview.stats.personCount} 人）`
                             : `（导入后 ${preview.stats.personCount} 人）`}
                         </p>
                         <p className="opacity-85">
@@ -701,7 +704,7 @@ export const LineageGedcomImportModal: React.FC<
               {importing ? (
                 <div className="flex items-center gap-2.5 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-3 text-[13px] text-foreground">
                   <Loader2 size={18} className="animate-spin text-primary shrink-0" />
-                  <span>正在单事务写入数据库并重建世系索引，请勿关闭窗口…</span>
+                  <span>正在单事务写入数据库并重建世系投影，请勿关闭窗口…</span>
                 </div>
               ) : importError ? (
                 <div className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[13px] text-destructive">

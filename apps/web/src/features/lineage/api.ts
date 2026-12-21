@@ -407,7 +407,15 @@ async function streamGedcomImportEndpoint(
           status: 'failed',
           message: msg,
         });
-        streamError = new ApiError(msg, code, 400);
+        const status =
+          code === 'FORBIDDEN'
+            ? 403
+            : code === 'NOT_FOUND'
+              ? 404
+              : code === 'VALIDATION_ERROR'
+                ? 400
+                : 500;
+        streamError = new ApiError(msg, code, status);
       }
     } catch {
       // 忽略无法解析的 SSE 帧
@@ -417,7 +425,7 @@ async function streamGedcomImportEndpoint(
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
     let sepIdx = buffer.indexOf('\n\n');
     while (sepIdx !== -1) {
       const block = buffer.slice(0, sepIdx);

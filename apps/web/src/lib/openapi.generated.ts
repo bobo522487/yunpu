@@ -1696,10 +1696,12 @@ export interface OpenApiComponents {
     diagnosticsTruncated: boolean;
     totalDiagnosticCount: number;
     unknownTagSummary: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
+    targetLineagePersonCount?: number;
   };
   PreviewGedcomSchema: {
     gedcomText: string;
     encoding?: string;
+    targetLineageId?: OpenApiComponents["Uuid"];
   };
   ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
   ProjectIdParamsSchema: {

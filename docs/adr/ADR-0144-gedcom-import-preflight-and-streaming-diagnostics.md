@@ -31,7 +31,7 @@ status: accepted
    - 不新增数据库导入任务表；屏幕日志支持按级别筛选、关键词搜索、一键复制与下载 `.txt` / `.json` 诊断报告，家族动态继续写入 `gedcom_imported` 汇总事件。
 5. **向后兼容的 API 契约与写入期 SSE 实时阶段流**：
    - 新增 `POST /api/v1/projects/:projectId/lineages/preview-gedcom`（Dry-Run 预检，纯内存解析不写库），返回 `meta`、`stats`、`samplePersons`、`diagnostics`、`unknownTagSummary`、`canImport`。
-   - 复用现有 `POST /api/v1/projects/:projectId/lineages/import-gedcom` 与 `POST /api/v1/projects/:projectId/lineages/:lineageId/import-gedcom`：当请求头包含 `Accept: text/event-stream` 时返回 SSE 实时事件流（`stage`、`diagnostic`、`complete`、`error`），实时推送「权限校验 → 解析校验 → 写入人物 → 写入关系 → 写入事件 → 重建世系投影 → 提交完成」各阶段进度与耗时；非流式调用方照常返回兼容 JSON（含 `warnings` 与新增 `diagnostics`）。
+   - 复用现有 `POST /api/v1/projects/:projectId/lineages/import-gedcom` 与 `POST /api/v1/projects/:projectId/lineages/:lineageId/import-gedcom`：当请求头包含 `Accept: text/event-stream` 时返回 SSE 实时事件流（`stage`、`complete`、`error`，完整结构化诊断随 `complete` 返回），实时推送「权限校验 → 解析校验 → 写入人物 → 写入关系 → 写入事件 → 重建世系投影 → 提交完成」各阶段进度与耗时；非流式调用方照常返回兼容 JSON（含 `warnings` 与新增 `diagnostics`）。
 
 ## Considered Options
 

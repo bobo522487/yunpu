@@ -13,7 +13,7 @@ import {
   type LineageRecord,
 } from "../lineage/service";
 import { replaceLineageGraphMutation } from "../person/mutations";
-import { queryLineageGraphData } from "../person/reads";
+import { countLineagePersons, queryLineageGraphData } from "../person/reads";
 import { recordGedcomImportedActivity } from "../project/family-reminders";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
 import { parseGedcomV7, serializeGedcomV7 } from "./codec";
@@ -99,8 +99,16 @@ export async function previewLineageGedcom(
   projectId: string,
   input: PreviewGedcomInput,
 ): Promise<PreviewGedcomPayload> {
-  // 校验写权限（仅具备写入权限的成员可预检并导入）
-  await withProjectAction(userId, projectId, "write", async () => undefined);
+  // 校验写权限（仅具备写入权限的成员可预检并导入），覆盖模式同步统计目标谱系现有人数
+  const targetLineagePersonCount = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async (tx) => {
+      if (!input.targetLineageId) return undefined;
+      return countLineagePersons(tx, input.targetLineageId);
+    },
+  );
 
   const parsed = parseGedcomV7(input.gedcomText);
   const allDiagnostics: GedcomDiagnostic[] = input.encoding
@@ -161,6 +169,7 @@ export async function previewLineageGedcom(
     diagnosticsTruncated,
     totalDiagnosticCount,
     unknownTagSummary: parsed.unknownTagSummary,
+    targetLineagePersonCount,
   };
 }
 

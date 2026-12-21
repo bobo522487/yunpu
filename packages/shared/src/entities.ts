@@ -830,6 +830,7 @@ export const PreviewGedcomPayloadSchema = z.object({
   diagnosticsTruncated: z.boolean(),
   totalDiagnosticCount: z.number().int().min(0),
   unknownTagSummary: z.array(GedcomUnknownTagSummarySchema),
+  targetLineagePersonCount: z.number().int().min(0).optional(),
 });
 export type PreviewGedcomPayload = z.infer<typeof PreviewGedcomPayloadSchema>;
 

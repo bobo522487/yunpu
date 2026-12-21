@@ -522,7 +522,8 @@ export const PreviewGedcomSchema = z.object({
     .string()
     .min(1, "GEDCOM 文件内容不能为空")
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
-  encoding: z.string().trim().max(40).optional(),
+  encoding: z.string().trim().max(120).optional(),
+  targetLineageId: z.uuid().optional(),
 });
 export type PreviewGedcomInput = z.infer<typeof PreviewGedcomSchema>;
 
@@ -533,7 +534,7 @@ export const ImportGedcomSchema = z.object({
     .string()
     .min(1, "GEDCOM 文件内容不能为空")
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
-  encoding: z.string().trim().max(40).optional(),
+  encoding: z.string().trim().max(120).optional(),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
 

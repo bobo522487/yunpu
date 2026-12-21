@@ -1116,7 +1116,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       severity: "info",
       code: "UNKNOWN_TAG_SUMMARY",
       message: `忽略 ${unknownTagSummary.length} 种未映射的扩展或私有标签（共 ${totalUnknown} 处）：${topPreview}${unknownTagSummary.length > 5 ? " 等" : ""}`,
-      suggestion: "第三方家谱软件的私有标签不会影响核心人物与世系导入。",
+      suggestion: "第三方家谱软件的私有标签不会影响核心人物与谱系导入。",
     });
   }
 

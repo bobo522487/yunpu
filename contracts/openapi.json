@@ -6791,7 +6791,7 @@
           "name": {"type":"string","minLength":1,"maxLength":120},
           "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
-          "encoding": {"type":"string","maxLength":40}
+          "encoding": {"type":"string","maxLength":120}
         },
         "required": ["gedcomText"]
       },
@@ -7625,7 +7625,8 @@
           "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/GedcomDiagnosticSchema"}},
           "diagnosticsTruncated": {"type":"boolean"},
           "totalDiagnosticCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}}
+          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}},
+          "targetLineagePersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["canImport","meta","stats","samplePersons","diagnostics","diagnosticsTruncated","totalDiagnosticCount","unknownTagSummary"]
       },
@@ -7633,7 +7634,8 @@
         "type": "object",
         "properties": {
           "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
-          "encoding": {"type":"string","maxLength":40}
+          "encoding": {"type":"string","maxLength":120},
+          "targetLineageId": {"$ref":"#/components/schemas/Uuid"}
         },
         "required": ["gedcomText"]
       },

@@ -161,7 +161,7 @@ export function formatBiographyVitalDate(
 
       if (point.calendar === 'lunar') {
         const effectiveTime = precision === 'day' ? time : null;
-        let dateText = '';
+        let dateText: string;
         if (customPhrase && options.includeTime !== false) {
           dateText = customPhrase;
         } else if (customPhrase && options.includeTime === false && rawTime) {

@@ -5192,7 +5192,7 @@
       "AccountProfileSchema": {
         "type": "object",
         "properties": {
-          "sex": {"anyOf":[{"type":"string","enum":["male","female","other","unknown"]},{"type":"null"}]},
+          "sex": {"anyOf":[{"type":"string","enum":["male","female","unknown"]},{"type":"null"}]},
           "birthDate": {"anyOf":[{"type":"string","maxLength":40},{"type":"null"}]},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "alias": {"anyOf":[{"type":"string","maxLength":60},{"type":"null"}]},
@@ -5207,7 +5207,7 @@
       "AccountProfileUpdateSchema": {
         "type": "object",
         "properties": {
-          "sex": {"type":"string","enum":["male","female","other","unknown"]},
+          "sex": {"type":"string","enum":["male","female","unknown"]},
           "birthDate": {"type":"string","minLength":1,"maxLength":40},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "alias": {"anyOf":[{"type":"string","maxLength":60},{"type":"null"}]},
@@ -6973,7 +6973,7 @@
           "displayName": {"type":"string","minLength":1,"maxLength":60},
           "surname": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
           "generationWord": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
-          "sex": {"default":"unknown","type":"string","enum":["male","female","other","unknown"]},
+          "sex": {"default":"unknown","type":"string","enum":["male","female","unknown"]},
           "birthYear": {"anyOf":[{"type":"integer","minimum":1850,"maximum":2100},{"type":"null"}]},
           "birthDate": {"anyOf":[{"type":"string","maxLength":40},{"type":"null"}]},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
@@ -8188,7 +8188,7 @@
               "displayName": {"type":"string","minLength":1,"maxLength":60},
               "surname": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
               "generationWord": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
-              "sex": {"default":"unknown","type":"string","enum":["male","female","other","unknown"]},
+              "sex": {"default":"unknown","type":"string","enum":["male","female","unknown"]},
               "birthYear": {"anyOf":[{"type":"integer","minimum":1850,"maximum":2100},{"type":"null"}]},
               "birthDate": {"type":"string","minLength":1,"maxLength":40},
               "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},

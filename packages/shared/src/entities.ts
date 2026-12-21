@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ACCOUNT_PRIVACY_LEVELS,
+  ACCOUNT_PROFILE_SEXES,
   API_RELATION_KINDS,
   ARTICLE_DOC_TYPES,
   ARTICLE_PRIVACIES,
@@ -73,7 +74,7 @@ export function createPageSchema<T extends z.ZodType>(item: T, key = "items") {
 // ---- Account ----
 
 export const AccountProfileSchema = z.object({
-  sex: z.enum(["male", "female", "other", "unknown"]).nullable().optional(),
+  sex: z.enum(ACCOUNT_PROFILE_SEXES).nullable().optional(),
   birthDate: z.string().trim().max(40).nullable().optional(),
   birthPlace: z.string().trim().max(200).nullable().optional(),
   alias: z.string().trim().max(60).nullable().optional(),
@@ -180,7 +181,7 @@ export const JoinRequestApplicantProfileSchema = z.object({
   displayName: z.string().trim().min(1, "请输入姓名").max(60),
   surname: z.string().trim().max(30).nullable().optional(),
   generationWord: z.string().trim().max(30).nullable().optional(),
-  sex: z.enum(["male", "female", "other", "unknown"]).default("unknown"),
+  sex: z.enum(ACCOUNT_PROFILE_SEXES).default("unknown"),
   birthYear: z.number().int().min(1850).max(2100).nullable().optional(),
   birthDate: z.string().trim().max(40).nullable().optional(),
   birthPlace: z.string().trim().max(200).nullable().optional(),

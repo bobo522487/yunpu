@@ -10,12 +10,23 @@ const {
   EDUCATION_LEVEL_OPTIONS: EDUCATION_OPTIONS,
 } = require("../../lib/generated/genealogy-core/index.js");
 
+// ADR-0147: account profile sex converges to the person-editor three values.
 const SEX_OPTIONS = [
-  { key: "male", label: "男" },
-  { key: "female", label: "女" },
-  { key: "other", label: "其他" },
+  { key: "male", label: "男性" },
+  { key: "female", label: "女性" },
   { key: "unknown", label: "未知" },
 ];
+const SEX_RANGE = SEX_OPTIONS.map((option) => option.label);
+
+function sexIndexOf(sex) {
+  const idx = SEX_OPTIONS.findIndex((option) => option.key === sex);
+  return idx >= 0 ? idx : 0;
+}
+
+function sexLabelOf(sex) {
+  const found = SEX_OPTIONS.find((option) => option.key === sex);
+  return found ? found.label : "";
+}
 
 function trimOrNull(val) {
   const s = String(val || "").trim();
@@ -39,6 +50,26 @@ function buildFormFromAccount(account) {
   };
 }
 
+function emptyErrors() {
+  return { name: "", sex: "", birthDate: "" };
+}
+
+function validateProfile(profile) {
+  const errors = emptyErrors();
+  if (!String(profile.name || "").trim()) errors.name = "请输入姓名";
+  if (!String(profile.sex || "").trim()) errors.sex = "请选择性别";
+  if (!String(profile.birthDate || "").trim())
+    errors.birthDate = "请选择出生日期";
+  return errors;
+}
+
+function firstErrorField(errors) {
+  if (errors.name) return "#field-name";
+  if (errors.sex) return "#field-sex";
+  if (errors.birthDate) return "#field-birth-date";
+  return "";
+}
+
 Page({
   data: {
     themeClass: "theme-default theme-light",
@@ -46,9 +77,12 @@ Page({
     loadError: "",
     saving: false,
     formError: "",
-    sexOptions: SEX_OPTIONS,
+    sexRange: SEX_RANGE,
+    sexIndex: 0,
+    sexLabel: "",
     educationOptions: ["未填写", ...EDUCATION_OPTIONS],
     educationIndex: 0,
+    errors: emptyErrors(),
     profile: buildFormFromAccount(null),
   },
 
@@ -74,11 +108,16 @@ Page({
     try {
       const account = await authedGet("/api/v1/account");
       const form = buildFormFromAccount(account);
-      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
+      const eduIdx = form.education
+        ? EDUCATION_OPTIONS.indexOf(form.education) + 1
+        : 0;
       this.setData({
         loading: false,
         profile: form,
+        sexIndex: sexIndexOf(form.sex),
+        sexLabel: sexLabelOf(form.sex),
         educationIndex: eduIdx >= 0 ? eduIdx : 0,
+        errors: emptyErrors(),
       });
     } catch (err) {
       this.setData({
@@ -91,17 +130,24 @@ Page({
   onFieldInput(e) {
     const field = e.currentTarget.dataset.field;
     if (!field) return;
-    this.setData({
+    const patch = {
       [`profile.${field}`]: e.detail.value,
       formError: "",
-    });
+    };
+    if (this.data.errors[field]) {
+      patch[`errors.${field}`] = "";
+    }
+    this.setData(patch);
   },
 
-  onSelectSex(e) {
-    const sex = e.currentTarget.dataset.sex;
-    if (!sex) return;
+  onSexChange(e) {
+    const idx = Number(e.detail.value);
+    const option = SEX_OPTIONS[idx] || SEX_OPTIONS[0];
     this.setData({
-      "profile.sex": sex,
+      sexIndex: idx >= 0 && idx < SEX_OPTIONS.length ? idx : 0,
+      sexLabel: option.label,
+      "profile.sex": option.key,
+      "errors.sex": "",
       formError: "",
     });
   },
@@ -109,6 +155,7 @@ Page({
   onBirthDateChange(e) {
     this.setData({
       "profile.birthDate": e.detail.value || "",
+      "errors.birthDate": "",
       formError: "",
     });
   },
@@ -130,20 +177,15 @@ Page({
     const sex = String(p.sex || "").trim();
     const birthDate = String(p.birthDate || "").trim();
 
-    if (!name) {
-      this.setData({ formError: "请输入姓名" });
-      return;
-    }
-    if (!sex) {
-      this.setData({ formError: "请选择性别" });
-      return;
-    }
-    if (!birthDate) {
-      this.setData({ formError: "请选择出生日期" });
+    const errors = validateProfile(p);
+    const errorField = firstErrorField(errors);
+    if (errorField) {
+      this.setData({ errors, formError: "" });
+      wx.pageScrollTo({ selector: errorField, duration: 200 });
       return;
     }
 
-    this.setData({ saving: true, formError: "" });
+    this.setData({ saving: true, formError: "", errors: emptyErrors() });
     try {
       const updated = await authedMutate("PATCH", "/api/v1/account", {
         name,
@@ -171,9 +213,13 @@ Page({
       clearGetCache();
 
       const form = buildFormFromAccount(updated);
-      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
+      const eduIdx = form.education
+        ? EDUCATION_OPTIONS.indexOf(form.education) + 1
+        : 0;
       this.setData({
         profile: form,
+        sexIndex: sexIndexOf(form.sex),
+        sexLabel: sexLabelOf(form.sex),
         educationIndex: eduIdx >= 0 ? eduIdx : 0,
       });
 

@@ -23,12 +23,17 @@ import { BindPhoneModal } from '../components/BindPhoneModal';
 import { BindWechatModal } from '../components/BindWechatModal';
 import {
   ACCOUNT_PROFILE_SEX_OPTIONS,
+  type AccountProfileFieldErrors,
   type AccountProfileFormDraft,
+  type AccountProfileSex,
   buildAccountProfileDraft,
   isAccountProfileDirty,
   toUpdateAccountPayload,
-  validateAccountProfileDraft,
+  validateAccountProfileFields,
 } from '../domain/accountProfileForm';
+
+const SELECT_CLASS =
+  'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 function maskPhone(phone: string): string {
   if (/^1\d{10}$/.test(phone)) {
@@ -48,6 +53,7 @@ export function AccountProfilePage() {
   const [draft, setDraft] = useState<AccountProfileFormDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<AccountProfileFieldErrors>({});
 
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [wechatModalOpen, setWechatModalOpen] = useState(false);
@@ -87,6 +93,9 @@ export function AccountProfilePage() {
     value: AccountProfileFormDraft[K],
   ) => {
     setSaveError(null);
+    if (key === 'name' || key === 'sex' || key === 'birthDate') {
+      setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
     setDraft((prev) => ({ ...(prev ?? baseline), [key]: value }));
   };
 
@@ -105,12 +114,22 @@ export function AccountProfilePage() {
 
   const handleSave = async () => {
     if (saving) return;
-    const validationError = validateAccountProfileDraft(form);
-    if (validationError) {
-      setSaveError(validationError);
+    const errors = validateAccountProfileFields(form);
+    const firstInvalidId = errors.name
+      ? 'account-display-name'
+      : errors.sex
+        ? 'account-sex'
+        : errors.birthDate
+          ? 'account-birth-date'
+          : null;
+    if (firstInvalidId) {
+      setSaveError(null);
+      setFieldErrors(errors);
+      document.getElementById(firstInvalidId)?.focus();
       return;
     }
 
+    setFieldErrors({});
     setSaving(true);
     setSaveError(null);
     try {
@@ -180,7 +199,7 @@ export function AccountProfilePage() {
               重要资料
             </h3>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="account-display-name">
                   姓名 <span className="text-destructive">*</span>
@@ -189,40 +208,59 @@ export function AccountProfilePage() {
                   id="account-display-name"
                   value={form.name}
                   maxLength={60}
+                  aria-invalid={fieldErrors.name ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.name ? 'account-display-name-error' : undefined
+                  }
+                  className={cn(fieldErrors.name && 'border-destructive')}
                   onChange={(e) => patchField('name', e.target.value)}
                 />
+                {fieldErrors.name && (
+                  <p
+                    id="account-display-name-error"
+                    role="alert"
+                    className="text-[12px] text-destructive"
+                  >
+                    {fieldErrors.name}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
-                <Label>
+                <Label htmlFor="account-sex">
                   性别 <span className="text-destructive">*</span>
                 </Label>
-                <div
-                  role="radiogroup"
-                  aria-label="性别"
-                  className="flex flex-wrap gap-2 pt-0.5"
+                <select
+                  id="account-sex"
+                  value={form.sex}
+                  aria-invalid={fieldErrors.sex ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.sex ? 'account-sex-error' : undefined
+                  }
+                  onChange={(e) =>
+                    patchField('sex', e.target.value as AccountProfileSex)
+                  }
+                  className={cn(
+                    SELECT_CLASS,
+                    fieldErrors.sex && 'border-destructive',
+                  )}
                 >
-                  {ACCOUNT_PROFILE_SEX_OPTIONS.map((opt) => {
-                    const active = form.sex === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => patchField('sex', opt.key)}
-                        className={cn(
-                          'h-9 rounded-md border px-3.5 text-[13px] font-medium transition-colors cursor-pointer',
-                          active
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-border bg-background text-foreground hover:bg-accent',
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                  <option value="">未选择</option>
+                  {ACCOUNT_PROFILE_SEX_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.sex && (
+                  <p
+                    id="account-sex-error"
+                    role="alert"
+                    className="text-[12px] text-destructive"
+                  >
+                    {fieldErrors.sex}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -233,8 +271,22 @@ export function AccountProfilePage() {
                   id="account-birth-date"
                   type="date"
                   value={form.birthDate}
+                  aria-invalid={fieldErrors.birthDate ? true : undefined}
+                  aria-describedby={
+                    fieldErrors.birthDate ? 'account-birth-date-error' : undefined
+                  }
+                  className={cn(fieldErrors.birthDate && 'border-destructive')}
                   onChange={(e) => patchField('birthDate', e.target.value)}
                 />
+                {fieldErrors.birthDate && (
+                  <p
+                    id="account-birth-date-error"
+                    role="alert"
+                    className="text-[12px] text-destructive"
+                  >
+                    {fieldErrors.birthDate}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -255,7 +307,7 @@ export function AccountProfilePage() {
               基本资料
             </h3>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="account-alias">别名</Label>
                 <Input
@@ -272,7 +324,7 @@ export function AccountProfilePage() {
                   id="account-education"
                   value={form.education}
                   onChange={(e) => patchField('education', e.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className={SELECT_CLASS}
                 >
                   <option value="">未填写</option>
                   {EDUCATION_LEVEL_OPTIONS.map((opt) => (

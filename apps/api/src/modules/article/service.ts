@@ -1,3 +1,4 @@
+import { recordArticlePublishedActivity } from "../project/family-reminders";
 import type {
   ArticleContentJson,
   CreateArticleInput,
@@ -128,7 +129,14 @@ export async function createArticleForProject(
       if (!exists) throw notFound();
     }
     const refs = extractArticleRefIds(input.contentJson);
-    return insertArticle(db, projectId, userId, input, refs);
+    const created = await insertArticle(db, projectId, userId, input, refs);
+    await recordArticlePublishedActivity(db, {
+      projectId,
+      articleId: created.id,
+      articleTitle: created.title,
+      actorUserId: userId,
+    });
+    return created;
   });
 }
 

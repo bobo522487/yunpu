@@ -13,6 +13,7 @@ describe('familyManagementSection', () => {
     expect(parseFamilyManagementSection('clan')).toBe('clan-requests');
     expect(parseFamilyManagementSection('clan-requests')).toBe('clan-requests');
     expect(parseFamilyManagementSection('clan-bindings')).toBe('clan-bindings');
+    expect(parseFamilyManagementSection('announcements')).toBe('announcements');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
     expect(parseFamilyManagementSection(undefined)).toBe('info');
     expect(parseFamilyManagementSection('unknown')).toBe('info');
@@ -40,6 +41,8 @@ describe('familyManagementSection', () => {
     expect(isClanManagementSection('danger')).toBe(false);
 
     expect(resolveVisibleFamilyManagementSection('danger', true)).toBe('danger');
+    expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe('info');
+    expect(resolveVisibleFamilyManagementSection('announcements', true)).toBe('announcements');
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
     expect(resolveVisibleFamilyManagementSection('clan-bindings', false)).toBe(
       'clan-bindings',

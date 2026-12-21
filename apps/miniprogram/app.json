@@ -6,6 +6,7 @@
     "pages/book/index",
     "pages/book/reader",
     "pages/me/index",
+    "pages/me/subscriptions",
     "pages/auth/confirm",
     "pages/invite/accept",
     "pages/invite/approvals"

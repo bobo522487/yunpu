@@ -33,6 +33,7 @@ import {
   ProjectClanBindingsSection,
   ProjectClanRequestsSection,
 } from '../components/ProjectClanMembersSection';
+import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 import {
   parseFamilyManagementSection,
@@ -546,6 +547,11 @@ const ProjectSettingsPage: React.FC = () => {
             projectName={activeProject.name}
             canManageMembers={canManageMembers}
           />
+        )}
+
+        {/* 分区 3c：家族公告（仅所有者可见，ADR-0139） */}
+        {activeSection === 'announcements' && canDelete && (
+          <ProjectAnnouncementsSection projectId={activeProjectId} />
         )}
 
         {/* 分区 4：删除家族（仅所有者可见） */}

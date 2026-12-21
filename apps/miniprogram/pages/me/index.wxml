@@ -64,6 +64,25 @@
       <view wx:else class="menu-row">
       </view>
     </view>
+
+    <!-- 我的日历与微信消息订阅（ADR-0139） -->
+    <view wx:if="{{activeProject}}" class="section-card card-paper">
+      <view class="section-title-row"><yp-icon name="calendar" size="15" unit="px" color="var(--primary)" /><text class="section-title">日历与订阅</text></view>
+      <view class="menu-row" bindtap="onGoToMyCalendar">
+        <view>
+          <text class="menu-label">我的日历</text>
+          <text class="menu-desc">未来 15 天亲属生辰、先祖忌日与传统节点</text>
+        </view>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+      </view>
+      <view class="menu-row" bindtap="onGoToSubscriptions">
+        <view>
+          <text class="menu-label">微信消息订阅</text>
+          <text class="menu-desc">管理已订阅人物与取消订阅</text>
+        </view>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+      </view>
+    </view>
   </block>
 
   <!-- 未登录：手机号短信 / 账密登录 -->

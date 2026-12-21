@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Inbox,
   Link2,
+  Megaphone,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -217,7 +218,21 @@ export const FamilyManagementSidebar: React.FC<
       </div>
 
       {canDeleteProject && (
-        <div className="mt-4 border-t border-border/70 pt-3">
+        <div className="mt-4 space-y-1 border-t border-border/70 pt-3">
+          <button
+            type="button"
+            aria-current={activeSection === 'announcements' ? 'page' : undefined}
+            onClick={() => goToSection('announcements')}
+            className={cn(
+              'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              activeSection === 'announcements'
+                ? 'bg-[var(--surface-active)] font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground',
+            )}
+          >
+            <Megaphone className="h-4 w-4 shrink-0" />
+            <span className="truncate">家族公告</span>
+          </button>
           <button
             type="button"
             aria-current={activeSection === 'danger' ? 'page' : undefined}

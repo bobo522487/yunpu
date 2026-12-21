@@ -1,6 +1,5 @@
 const {
   authedGet,
-  authedMutate,
   getActiveProjectId,
   setActiveLineageId,
 } = require("../../lib/session");
@@ -35,33 +34,6 @@ function formatActivityTime(iso) {
   return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
 }
 
-function wxLoginCode() {
-  return new Promise((resolve) => {
-    wx.login({
-      success(res) {
-        resolve((res && res.code) || "");
-      },
-      fail() {
-        resolve("");
-      },
-    });
-  });
-}
-
-function wxRequestSubscribe(tmplIds) {
-  return new Promise((resolve, reject) => {
-    wx.requestSubscribeMessage({
-      tmplIds,
-      success(res) {
-        resolve(res || {});
-      },
-      fail(err) {
-        reject(err);
-      },
-    });
-  });
-}
-
 Page({
   data: {
     themePreset: "default",
@@ -73,12 +45,7 @@ Page({
     errorMsg: "",
     scope: "festival_only",
     calendarEvents: [],
-    activities: [],
-
-    subConfigured: false,
-    subTemplates: { calendar: null, activity: null },
-    subQuotas: { calendar: 0, activity: 0 },
-    subscribing: false,
+    feedItems: [],
   },
 
   _unsubTheme: null,
@@ -112,16 +79,11 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const [remRes, subRes] = await Promise.allSettled([
-        authedGet(`/api/v1/projects/${projectId}/reminders?windowDays=15`),
-        authedGet(`/api/v1/projects/${projectId}/reminder-subscriptions`),
-      ]);
-      if (remRes.status === "rejected") {
-        throw remRes.reason;
-      }
-      const data = remRes.value;
+      const data = await authedGet(
+        `/api/v1/projects/${projectId}/reminders?windowDays=15`,
+      );
       const rawEvents = (data && data.calendarEvents) || [];
-      const rawActivities = (data && data.activities) || [];
+      const rawUpdates = (data && data.latestUpdates) || [];
 
       const calendarEvents = rawEvents.map((ev) => ({
         ...ev,
@@ -129,81 +91,31 @@ Page({
         shortSolar: formatShortSolar(ev.solarDate),
       }));
 
-      const activities = rawActivities.map((act) => ({
-        ...act,
-        timeLabel: formatActivityTime(act.createdAt),
-      }));
-
-      const subData = subRes.status === "fulfilled" ? subRes.value : null;
+      // 底部「最新动态」只展示非日历项（公告/新增/更新），避免与上方 15 天日程重复
+      const feedItems = rawUpdates
+        .filter(
+          (item) =>
+            item.tag === "announcement" ||
+            item.tag === "added" ||
+            item.tag === "updated",
+        )
+        .map((item) => ({
+          ...item,
+          timeLabel: formatActivityTime(item.occurredAt),
+        }));
 
       this.setData({
         loading: false,
         scope: (data && data.scope) || "festival_only",
         calendarEvents,
-        activities,
-        subConfigured: Boolean(subData && subData.configured),
-        subTemplates: (subData && subData.templates) || {
-          calendar: null,
-          activity: null,
-        },
-        subQuotas: (subData && subData.quotas) || { calendar: 0, activity: 0 },
+        feedItems,
       });
     } catch (err) {
-      reportAppError("family_calendar", err);
+      reportAppError("my_calendar", err);
       this.setData({
         loading: false,
-        errorMsg: (err && err.message) || "加载家族日历失败",
+        errorMsg: (err && err.message) || "加载我的日历失败",
       });
-    }
-  },
-
-  async onRequestSubscribe() {
-    if (this.data.subscribing || !this.data.subConfigured) return;
-    const templates = this.data.subTemplates || {};
-    /** @type {Array<{ channel: 'calendar' | 'activity', templateId: string }>} */
-    const entries = [];
-    if (templates.calendar) {
-      entries.push({ channel: "calendar", templateId: templates.calendar });
-    }
-    if (templates.activity) {
-      entries.push({ channel: "activity", templateId: templates.activity });
-    }
-    if (entries.length === 0) return;
-
-    this.setData({ subscribing: true });
-    try {
-      const tmplIds = entries.map((e) => e.templateId);
-      const res = await wxRequestSubscribe(tmplIds);
-      const grants = entries.map((e) => ({
-        channel: e.channel,
-        templateId: e.templateId,
-        accepted: res[e.templateId] === "accept",
-      }));
-      const acceptedCount = grants.filter((g) => g.accepted).length;
-      if (acceptedCount === 0) {
-        wx.showToast({ title: "未开启提醒", icon: "none" });
-        this.setData({ subscribing: false });
-        return;
-      }
-
-      const jsCode = await wxLoginCode();
-      const updated = await authedMutate(
-        "POST",
-        `/api/v1/projects/${this.data.projectId}/reminder-subscriptions`,
-        {
-          jsCode: jsCode || undefined,
-          grants,
-        },
-      );
-      this.setData({
-        subscribing: false,
-        subQuotas: (updated && updated.quotas) || this.data.subQuotas,
-      });
-      wx.showToast({ title: "已增加提醒额度", icon: "success" });
-    } catch (err) {
-      reportAppError("family_calendar_subscribe", err);
-      this.setData({ subscribing: false });
-      wx.showToast({ title: "订阅未完成，请稍后重试", icon: "none" });
     }
   },
 
@@ -223,22 +135,33 @@ Page({
     wx.switchTab({ url: "/pages/lineage/tree" });
   },
 
-  onTapActivity(e) {
-    const type =
+  onTapFeedItem(e) {
+    const idx = Number(
       e && e.currentTarget && e.currentTarget.dataset
-        ? e.currentTarget.dataset.type
-        : "";
-    const lineageId =
-      e && e.currentTarget && e.currentTarget.dataset
-        ? e.currentTarget.dataset.lineageId
-        : "";
-    if (type === "book_published") {
+        ? e.currentTarget.dataset.index
+        : -1,
+    );
+    const item = this.data.feedItems[idx];
+    if (!item) return;
+
+    if (item.targetKind === "announcement") {
+      wx.showModal({
+        title: item.title || "家族公告",
+        content: item.announcementContent || item.summary || "",
+        showCancel: false,
+        confirmText: "知道了",
+      });
+      return;
+    }
+
+    if (item.targetKind === "book" || item.targetKind === "article") {
       wx.switchTab({ url: "/pages/book/index" });
       return;
     }
-    if (type === "newborn_added") {
-      if (lineageId) {
-        setActiveLineageId(lineageId);
+
+    if (item.targetKind === "person" || item.lineageId) {
+      if (item.lineageId) {
+        setActiveLineageId(item.lineageId);
       }
       wx.switchTab({ url: "/pages/lineage/tree" });
     }

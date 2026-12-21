@@ -634,6 +634,12 @@ export interface OpenApiComponents {
       collectIdCard?: boolean;
     };
   };
+  CreateFamilyAnnouncementSchema: {
+    title: string;
+    content: string;
+    isPinned?: boolean;
+    notifyWechat?: boolean;
+  };
   CreateFolderSchema: {
     name: string;
     kind: "lineage" | "article" | "book" | "media";
@@ -864,7 +870,7 @@ export interface OpenApiComponents {
   FamilyActivitySchema: {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
-    type: "book_published" | "newborn_added";
+    type: "book_published" | "article_published" | "newborn_added" | "person_added" | "member_joined" | "gedcom_imported";
     lineageId: OpenApiComponents["Uuid"] | null;
     targetPersonId: OpenApiComponents["Uuid"] | null;
     targetBookId: OpenApiComponents["Uuid"] | null;
@@ -872,6 +878,16 @@ export interface OpenApiComponents {
     title: string;
     summary: string;
     createdAt: string;
+  };
+  FamilyAnnouncementSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    title: string;
+    content: string;
+    isPinned: boolean;
+    createdBy: OpenApiComponents["Uuid"];
+    createdAt: string;
+    updatedAt: string;
   };
   FamilyCalendarEventSchema: {
     id: string;
@@ -897,9 +913,12 @@ export interface OpenApiComponents {
   FamilyRemindersOverviewSchema: {
     windowDays: number;
     referenceDate: string;
-    scope: "wufu" | "festival_only";
+    scope: "wufu" | "subscribed" | "festival_only";
     calendarEvents: Array<OpenApiComponents["FamilyCalendarEventSchema"]>;
     activities: Array<OpenApiComponents["FamilyActivitySchema"]>;
+    announcements: Array<OpenApiComponents["FamilyAnnouncementSchema"]>;
+    latestUpdates: Array<OpenApiComponents["LatestUpdateItemSchema"]>;
+    subscribedPersonIds: Array<OpenApiComponents["Uuid"]>;
     highlight: OpenApiComponents["FamilyReminderHighlightSchema"] | null;
   };
   FolderIdParamsSchema: {
@@ -1148,6 +1167,21 @@ export interface OpenApiComponents {
     inviter?: OpenApiComponents["JoinRequestInviterSchema"] | null;
     reviewedAt: OpenApiComponents["IsoDateTime"] | null;
     createdAt: OpenApiComponents["IsoDateTime"];
+  };
+  LatestUpdateItemSchema: {
+    id: string;
+    tag: "announcement" | "added" | "updated" | "birthday" | "memorial" | "festival";
+    tagLabel: string;
+    title: string;
+    summary: string;
+    isPinned: boolean;
+    occurredAt: string;
+    daysUntil: number | null;
+    isMilestone: boolean;
+    targetKind: "announcement" | "person" | "book" | "article" | "calendar";
+    targetId: string | null;
+    lineageId: OpenApiComponents["Uuid"] | null;
+    announcementContent: string | null;
   };
   LineageDirectoryPayloadSchema: {
     folders: Array<OpenApiComponents["FolderSchema"]>;
@@ -1569,6 +1603,15 @@ export interface OpenApiComponents {
     events?: Array<OpenApiComponents["PersonEventSchema"]>;
     attributes?: Array<OpenApiComponents["PersonAttributeSchema"]>;
   };
+  PersonSubscriptionsOverviewSchema: {
+    items: Array<OpenApiComponents["SubscribedPersonItemSchema"]>;
+    wechatConfigured: boolean;
+    wechatNeedsAuth: boolean;
+    templates: {
+      calendar: string | null;
+      activity: string | null;
+    };
+  };
   ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
   ProjectIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
@@ -1777,6 +1820,16 @@ export interface OpenApiComponents {
     };
     note?: string | null;
   };
+  SubscribedPersonItemSchema: {
+    personId: OpenApiComponents["Uuid"];
+    lineageId: OpenApiComponents["Uuid"] | null;
+    displayName: string;
+    generation: number | null;
+    isLiving: boolean;
+    birthYear: number | null;
+    deathYear: number | null;
+    createdAt: string;
+  };
   TimeBranchSchema: "zi" | "chou" | "yin" | "mao" | "chen" | "si" | "wu" | "wei" | "shen" | "you" | "xu" | "hai";
   TransferOwnerSchema: {
     newOwnerUserId: OpenApiComponents["Uuid"];
@@ -1826,6 +1879,11 @@ export interface OpenApiComponents {
     fieldConfig?: {
       collectIdCard?: boolean;
     };
+  };
+  UpdateFamilyAnnouncementSchema: {
+    title?: string;
+    content?: string;
+    isPinned?: boolean;
   };
   UpdateFolderSchema: {
     name?: string;
@@ -2535,6 +2593,84 @@ export interface OpenApiOperations {
       query: undefined;
       body: OpenApiComponents["GrantReminderSubscriptionSchema"];
       response: Shared.SchemaOutput<typeof Shared.ReminderSubscriptionStatusSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/announcements": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.FamilyAnnouncementSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateFamilyAnnouncementSchema"];
+      response: Shared.SchemaOutput<typeof Shared.FamilyAnnouncementSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/announcements/{announcementId}": {
+    PATCH: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        announcementId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["UpdateFamilyAnnouncementSchema"];
+      response: Shared.SchemaOutput<typeof Shared.FamilyAnnouncementSchema>;
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        announcementId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-subscriptions": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: Shared.SchemaOutput<typeof Shared.PersonSubscriptionsOverviewSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/person-subscriptions/{personId}": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        subscribed: true;
+        personId: OpenApiComponents["Uuid"];
+      };
+    };
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        personId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        subscribed: false;
+        personId: OpenApiComponents["Uuid"];
+      };
     };
   };
   "/api/v1/internal/reminders/dispatch": {

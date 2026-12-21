@@ -22,110 +22,139 @@
     <view class="empty-title">暂无家族</view>
   </view>
 
-  <!-- 一屏一卷：家族封面画廊门户 -->
-  <view wx:else class="family-stage">
-    <!-- 顶部条件提醒：仅当存在待审亲友申请时浮现 -->
-    <view class="stage-top">
-      <view
-        wx:if="{{canApprove && pendingApprovalCount > 0}}"
-        class="approval-pill"
-        hover-class="approval-pill-hover"
-        bindtap="onGoToApprovals"
-      >
-        <view class="approval-dot"></view>
-        <text class="approval-text">有 {{pendingApprovalCount}} 条亲友入谱待审批</text>
-        <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
-      </view>
-    </view>
-
-    <!-- 居中家族谱书封面（单家族静止居中 / 多家族横向滑屏书架） -->
-    <view class="stage-center">
-      <view wx:if="{{projects.length === 1}}" class="single-book-wrap">
+  <!-- 首屏一屏一卷 + 向下滚动呈现「最新动态」（ADR-0139） -->
+  <scroll-view wx:else scroll-y class="family-scroll">
+    <view class="family-stage">
+      <!-- 顶部条件提醒：仅当存在待审亲友申请时浮现 -->
+      <view class="stage-top">
         <view
-          class="book-frame book-frame-single"
-          hover-class="book-frame-press"
+          wx:if="{{canApprove && pendingApprovalCount > 0}}"
+          class="approval-pill"
+          hover-class="approval-pill-hover"
+          bindtap="onGoToApprovals"
+        >
+          <view class="approval-dot"></view>
+          <text class="approval-text">有 {{pendingApprovalCount}} 条亲友入谱待审批</text>
+          <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
+        </view>
+      </view>
+
+      <!-- 居中家族谱书封面（单家族静止居中 / 多家族横向滑屏书架） -->
+      <view class="stage-center">
+        <view wx:if="{{projects.length === 1}}" class="single-book-wrap">
+          <view
+            class="book-frame book-frame-single"
+            hover-class="book-frame-press"
+            bindtap="onOpenActiveFamily"
+          >
+            <family-cover project="{{activeProject}}" />
+          </view>
+        </view>
+
+        <block wx:else>
+          <swiper
+            class="book-swiper"
+            current="{{projectIndex}}"
+            previous-margin="126rpx"
+            next-margin="126rpx"
+            duration="260"
+            bindchange="onSwiperChange"
+          >
+            <swiper-item
+              wx:for="{{projects}}"
+              wx:key="id"
+              class="book-swiper-item"
+            >
+              <view
+                class="book-slide {{index === projectIndex ? 'book-slide-active' : 'book-slide-side'}}"
+                data-index="{{index}}"
+                bindtap="onCoverTap"
+              >
+                <view class="book-frame book-frame-shelf" hover-class="book-frame-press">
+                  <family-cover project="{{item}}" />
+                </view>
+              </view>
+            </swiper-item>
+          </swiper>
+
+          <view class="shelf-dots">
+            <view
+              wx:for="{{projects}}"
+              wx:key="id"
+              class="shelf-dot {{index === projectIndex ? 'shelf-dot-active' : ''}}"
+            ></view>
+          </view>
+        </block>
+      </view>
+
+      <!-- 底部紧凑操作栏：进入谱系 + 邀请亲友 -->
+      <view class="stage-dock">
+        <button
+          class="btn-primary dock-btn dock-btn-primary"
+          hover-class="dock-btn-hover"
           bindtap="onOpenActiveFamily"
         >
-          <family-cover project="{{activeProject}}" />
-        </view>
-      </view>
+          <yp-icon name="git-branch" size="16" unit="px" color="var(--primary-fg)" />
+          <text>进入谱系</text>
+        </button>
 
-      <block wx:else>
-        <swiper
-          class="book-swiper"
-          current="{{projectIndex}}"
-          previous-margin="126rpx"
-          next-margin="126rpx"
-          duration="260"
-          bindchange="onSwiperChange"
+        <button
+          wx:if="{{canInvite}}"
+          class="dock-btn dock-btn-secondary"
+          hover-class="dock-btn-hover"
+          bindtap="onOpenInviteSheet"
         >
-          <swiper-item
-            wx:for="{{projects}}"
-            wx:key="id"
-            class="book-swiper-item"
-          >
-            <view
-              class="book-slide {{index === projectIndex ? 'book-slide-active' : 'book-slide-side'}}"
-              data-index="{{index}}"
-              bindtap="onCoverTap"
-            >
-              <view class="book-frame book-frame-shelf" hover-class="book-frame-press">
-                <family-cover project="{{item}}" />
-              </view>
-            </view>
-          </swiper-item>
-        </swiper>
-
-        <view class="shelf-dots">
-          <view
-            wx:for="{{projects}}"
-            wx:key="id"
-            class="shelf-dot {{index === projectIndex ? 'shelf-dot-active' : ''}}"
-          ></view>
-        </view>
-      </block>
-    </view>
-
-    <!-- 单行轻量提醒胶囊（仅在未来 15 天有日历节点或近期动态时浮现，ADR-0137） -->
-    <view wx:if="{{reminderHighlight}}" class="stage-reminder">
-      <view
-        class="reminder-pill"
-        hover-class="reminder-pill-hover"
-        bindtap="onGoToCalendar"
-      >
-        <yp-icon
-          name="{{reminderHighlight.kind === 'calendar' ? 'calendar' : 'sparkles'}}"
-          size="14"
-          unit="px"
-          color="var(--primary)"
-        />
-        <text class="reminder-pill-text">{{reminderHighlight.label}}</text>
-        <yp-icon name="chevron-right" size="13" unit="px" color="var(--muted-fg)" />
+          <yp-icon name="user-plus" size="16" unit="px" color="var(--fg)" />
+          <text>{{isOwner ? '邀请族人' : '邀请亲友'}}</text>
+        </button>
       </view>
     </view>
 
-    <!-- 底部紧凑操作栏：进入谱系 + 邀请亲友 -->
-    <view class="stage-dock">
-      <button
-        class="btn-primary dock-btn dock-btn-primary"
-        hover-class="dock-btn-hover"
-        bindtap="onOpenActiveFamily"
-      >
-        <yp-icon name="git-branch" size="16" unit="px" color="var(--primary-fg)" />
-        <text>进入谱系</text>
-      </button>
+    <!-- 家族首页最下方：最新动态（公告 / 新增 / 更新 / 生日 / 忌日 / 节气，ADR-0139） -->
+    <view class="updates-section">
+      <view class="updates-head">
+        <view class="updates-title-wrap">
+          <text class="updates-title">最新动态</text>
+        </view>
+        <view class="updates-more-btn" bindtap="onGoToCalendar">
+          <text>我的日历</text>
+          <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
+        </view>
+      </view>
 
-      <button
-        wx:if="{{canInvite}}"
-        class="dock-btn dock-btn-secondary"
-        hover-class="dock-btn-hover"
-        bindtap="onOpenInviteSheet"
-      >
-        <yp-icon name="user-plus" size="16" unit="px" color="var(--fg)" />
-        <text>{{isOwner ? '邀请族人' : '邀请亲友'}}</text>
-      </button>
+      <view wx:if="{{latestUpdates.length === 0}}" class="updates-empty card-paper" bindtap="onGoToCalendar">
+        <text class="updates-empty-title">近期暂无新动态</text>
+        <text class="updates-empty-sub">点击进入「我的日历」查看传统节点与亲属日程</text>
+      </view>
+
+      <view wx:else class="updates-list card-paper">
+        <view
+          wx:for="{{latestUpdates}}"
+          wx:key="id"
+          class="update-item"
+          hover-class="update-item-hover"
+          data-index="{{index}}"
+          bindtap="onTapLatestUpdate"
+        >
+          <view class="update-top-row">
+            <view class="update-badges">
+              <text wx:if="{{item.isPinned}}" class="update-pin-badge">置顶</text>
+              <text class="update-tag update-tag-{{item.tag}}">{{item.tagLabel}}</text>
+              <text wx:if="{{item.isMilestone}}" class="update-milestone-badge">整寿</text>
+            </view>
+            <text class="update-time">{{item.timeBadge}}</text>
+          </view>
+          <text class="update-title">{{item.title}}</text>
+          <text wx:if="{{item.summary}}" class="update-summary">{{item.summary}}</text>
+        </view>
+
+        <view class="updates-footer" bindtap="onGoToCalendar">
+          <text>查看全部</text>
+          <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
+        </view>
+      </view>
     </view>
-  </view>
+  </scroll-view>
 
   <!-- 邀请族人分享面板（含我这一支未认领近亲快捷清单） -->
   <invite-sheet

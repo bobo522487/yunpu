@@ -3,6 +3,7 @@ export type FamilyManagementSection =
   | 'collaborators'
   | 'clan-requests'
   | 'clan-bindings'
+  | 'announcements'
   | 'danger';
 
 export interface FamilyManagementSearch {
@@ -28,6 +29,7 @@ export function parseFamilyManagementSection(
     raw === 'collaborators' ||
     raw === 'clan-requests' ||
     raw === 'clan-bindings' ||
+    raw === 'announcements' ||
     raw === 'danger'
   ) {
     return raw;
@@ -46,7 +48,7 @@ export function resolveVisibleFamilyManagementSection(
   section: FamilyManagementSection,
   canDeleteProject: boolean,
 ): FamilyManagementSection {
-  if (section === 'danger' && !canDeleteProject) {
+  if ((section === 'danger' || section === 'announcements') && !canDeleteProject) {
     return DEFAULT_FAMILY_MANAGEMENT_SECTION;
   }
   return section;

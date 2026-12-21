@@ -1,0 +1,60 @@
+<view class="sub-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="empty-state">
+    <text class="empty-desc">加载中…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary empty-btn" bindtap="loadSubscriptions">重试</button>
+  </view>
+
+  <scroll-view wx:else scroll-y class="sub-scroll">
+    <view class="sub-container">
+      <!-- 仅当列表非空且微信侧无可用推送授权时展示极简引导，不暴露底层配额数字（ADR-0139） -->
+      <view wx:if="{{items.length > 0 && wechatNeedsAuth}}" class="auth-banner card-paper">
+        <text class="auth-banner-text">开启微信到点提醒，不错过已订阅亲属的生辰与忌日</text>
+        <button
+          class="btn-primary auth-banner-btn"
+          loading="{{authorizing}}"
+          disabled="{{authorizing}}"
+          bindtap="onEnableWechatNotify"
+        >开启微信到点提醒</button>
+      </view>
+
+      <view class="sub-section-head">
+        <text class="sub-section-title">已订阅人物（{{items.length}}）</text>
+      </view>
+
+      <view wx:if="{{items.length === 0}}" class="sub-empty card-paper">
+        <text class="sub-empty-title">暂无已订阅人物</text>
+        <text class="sub-empty-desc">可在谱系图点击任意亲属打开详情页，点击「订阅」加入提醒名单</text>
+      </view>
+
+      <view wx:else class="sub-list card-paper">
+        <view
+          wx:for="{{items}}"
+          wx:key="personId"
+          class="sub-row"
+        >
+          <view class="sub-person-info">
+            <view class="sub-name-row">
+              <text class="sub-name">{{item.displayName}}</text>
+              <text wx:if="{{item.generation}}" class="sub-gen-tag">第{{item.generation}}世</text>
+              <text wx:if="{{!item.isLiving}}" class="sub-status-tag">已故</text>
+            </view>
+            <text wx:if="{{item.lifeHint}}" class="sub-life-hint">{{item.lifeHint}}</text>
+          </view>
+
+          <button
+            class="unsub-btn"
+            disabled="{{removingId === item.personId}}"
+            data-person-id="{{item.personId}}"
+            data-name="{{item.displayName}}"
+            bindtap="onUnsubscribePerson"
+          >{{removingId === item.personId ? '取消中…' : '取消订阅'}}</button>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+</view>

@@ -1,3 +1,4 @@
+import { recordGedcomImportedActivity } from "../project/family-reminders";
 import type { ImportGedcomInput } from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import { notFound, validationError } from "../../lib/errors";
@@ -79,6 +80,14 @@ export async function importLineageGedcom(
       toReplaceLineageGraphInput(parsed),
     );
 
+    await recordGedcomImportedActivity(tx.db, {
+      projectId,
+      lineageId: createdLineage.id,
+      lineageName: createdLineage.name,
+      personCount: parsed.persons.length,
+      actorUserId: userId,
+    });
+
     return {
       lineage: createdLineage,
       stats,
@@ -109,6 +118,14 @@ export async function replaceLineageGedcom(
       lineageId,
       toReplaceLineageGraphInput(parsed),
     );
+
+    await recordGedcomImportedActivity(tx.db, {
+      projectId,
+      lineageId,
+      lineageName: existingLineage.name,
+      personCount: parsed.persons.length,
+      actorUserId: userId,
+    });
 
     return {
       lineage: existingLineage,

@@ -1670,6 +1670,235 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/announcements": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_announcements",
+        "summary": "获取家族公告列表（置顶优先，按发布时间倒序）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "获取家族公告列表（置顶优先，按发布时间倒序）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/FamilyAnnouncementSchema"}}},
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_announcements",
+        "summary": "发布家族公告（仅家族所有者 Owner 可用）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "201": {
+            "description": "发布家族公告（仅家族所有者 Owner 可用）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/FamilyAnnouncementSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateFamilyAnnouncementSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/announcements/{announcementId}": {
+      "patch": {
+        "operationId": "patch_api_v1_projects_projectId_announcements_announcementId",
+        "summary": "更新或置顶家族公告（仅家族所有者 Owner 可用）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"announcementId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "更新或置顶家族公告（仅家族所有者 Owner 可用）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/FamilyAnnouncementSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateFamilyAnnouncementSchema"}}}
+        }
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_announcements_announcementId",
+        "summary": "删除家族公告（仅家族所有者 Owner 可用）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"announcementId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "删除家族公告（仅家族所有者 Owner 可用）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"deleted":{"type":"boolean","const":true}},"required":["deleted"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/person-subscriptions": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_person_subscriptions",
+        "summary": "获取当前用户在家族内已订阅的人物列表及微信提醒授权提示状态",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "获取当前用户在家族内已订阅的人物列表及微信提醒授权提示状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PersonSubscriptionsOverviewSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/person-subscriptions/{personId}": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_subscriptions_personId",
+        "summary": "订阅指定族人的生辰与忌日提醒",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "订阅指定族人的生辰与忌日提醒",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"subscribed":{"type":"boolean","const":true},"personId":{"$ref":"#/components/schemas/Uuid"}},
+                      "required": ["subscribed","personId"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      },
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_person_subscriptions_personId",
+        "summary": "取消订阅指定族人的生辰与忌日提醒",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"personId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "取消订阅指定族人的生辰与忌日提醒",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"subscribed":{"type":"boolean","const":false},"personId":{"$ref":"#/components/schemas/Uuid"}},
+                      "required": ["subscribed","personId"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      }
+    },
     "/api/v1/internal/reminders/dispatch": {
       "post": {
         "operationId": "post_api_v1_internal_reminders_dispatch",
@@ -5741,6 +5970,16 @@
         },
         "required": ["lineageId","title"]
       },
+      "CreateFamilyAnnouncementSchema": {
+        "type": "object",
+        "properties": {
+          "title": {"type":"string","minLength":1,"maxLength":40},
+          "content": {"type":"string","minLength":1,"maxLength":1000},
+          "isPinned": {"default":false,"type":"boolean"},
+          "notifyWechat": {"default":true,"type":"boolean"}
+        },
+        "required": ["title","content"]
+      },
       "CreateFolderSchema": {
         "type": "object",
         "properties": {
@@ -6100,7 +6339,7 @@
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["book_published","newborn_added"]},
+          "type": {"type":"string","enum":["book_published","article_published","newborn_added","person_added","member_joined","gedcom_imported"]},
           "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "targetPersonId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "targetBookId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
@@ -6110,6 +6349,20 @@
           "createdAt": {"type":"string"}
         },
         "required": ["id","projectId","type","lineageId","targetPersonId","targetBookId","targetEditionId","title","summary","createdAt"]
+      },
+      "FamilyAnnouncementSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "title": {"type":"string"},
+          "content": {"type":"string"},
+          "isPinned": {"type":"boolean"},
+          "createdBy": {"$ref":"#/components/schemas/Uuid"},
+          "createdAt": {"type":"string"},
+          "updatedAt": {"type":"string"}
+        },
+        "required": ["id","projectId","title","content","isPinned","createdBy","createdAt","updatedAt"]
       },
       "FamilyCalendarEventSchema": {
         "type": "object",
@@ -6149,12 +6402,15 @@
         "properties": {
           "windowDays": {"type":"integer","minimum":1,"maximum":9007199254740991},
           "referenceDate": {"type":"string"},
-          "scope": {"type":"string","enum":["wufu","festival_only"]},
+          "scope": {"type":"string","enum":["wufu","subscribed","festival_only"]},
           "calendarEvents": {"type":"array","items":{"$ref":"#/components/schemas/FamilyCalendarEventSchema"}},
           "activities": {"type":"array","items":{"$ref":"#/components/schemas/FamilyActivitySchema"}},
+          "announcements": {"type":"array","items":{"$ref":"#/components/schemas/FamilyAnnouncementSchema"}},
+          "latestUpdates": {"type":"array","items":{"$ref":"#/components/schemas/LatestUpdateItemSchema"}},
+          "subscribedPersonIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}},
           "highlight": {"anyOf":[{"$ref":"#/components/schemas/FamilyReminderHighlightSchema"},{"type":"null"}]}
         },
-        "required": ["windowDays","referenceDate","scope","calendarEvents","activities","highlight"]
+        "required": ["windowDays","referenceDate","scope","calendarEvents","activities","announcements","latestUpdates","subscribedPersonIds","highlight"]
       },
       "FolderIdParamsSchema": {
         "type": "object",
@@ -6520,6 +6776,27 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
         "required": ["id","projectId","inviteId","userId","userName","userEmail","userPhone","role","status","note","reviewedAt","createdAt"]
+      },
+      "LatestUpdateItemSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string"},
+          "tag": {"type":"string","enum":["announcement","added","updated","birthday","memorial","festival"]},
+          "tagLabel": {"type":"string"},
+          "title": {"type":"string"},
+          "summary": {"type":"string"},
+          "isPinned": {"type":"boolean"},
+          "occurredAt": {"type":"string"},
+          "daysUntil": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "isMilestone": {"type":"boolean"},
+          "targetKind": {"type":"string","enum":["announcement","person","book","article","calendar"]},
+          "targetId": {"type":["string","null"]},
+          "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "announcementContent": {"type":["string","null"]}
+        },
+        "required": ["id","tag","tagLabel","title","summary","isPinned","occurredAt","daysUntil","isMilestone","targetKind","targetId","lineageId","announcementContent"]
       },
       "LineageDirectoryPayloadSchema": {
         "type": "object",
@@ -7129,6 +7406,20 @@
         },
         "required": ["id","projectId","lineageId","displayName","sex","surname","birthYear","deathYear","isLiving","generationWord","relationTitle","biography","notes","avatarKey","version","createdAt","updatedAt"]
       },
+      "PersonSubscriptionsOverviewSchema": {
+        "type": "object",
+        "properties": {
+          "items": {"type":"array","items":{"$ref":"#/components/schemas/SubscribedPersonItemSchema"}},
+          "wechatConfigured": {"type":"boolean"},
+          "wechatNeedsAuth": {"type":"boolean"},
+          "templates": {
+            "type": "object",
+            "properties": {"calendar":{"type":["string","null"]},"activity":{"type":["string","null"]}},
+            "required": ["calendar","activity"]
+          }
+        },
+        "required": ["items","wechatConfigured","wechatNeedsAuth","templates"]
+      },
       "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
@@ -7449,6 +7740,26 @@
         },
         "required": ["token","profile"]
       },
+      "SubscribedPersonItemSchema": {
+        "type": "object",
+        "properties": {
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "displayName": {"type":"string"},
+          "generation": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "createdAt": {"type":"string"}
+        },
+        "required": ["personId","lineageId","displayName","generation","isLiving","birthYear","deathYear","createdAt"]
+      },
       "TimeBranchSchema": {"type":"string","enum":["zi","chou","yin","mao","chen","si","wu","wei","shen","you","xu","hai"]},
       "TransferOwnerSchema": {
         "type": "object",
@@ -7513,6 +7824,14 @@
           },
           "passcode": {"anyOf":[{"type":"string","minLength":4,"maxLength":16},{"type":"null"}]},
           "fieldConfig": {"type":"object","properties":{"collectIdCard":{"type":"boolean"}}}
+        }
+      },
+      "UpdateFamilyAnnouncementSchema": {
+        "type": "object",
+        "properties": {
+          "title": {"type":"string","minLength":1,"maxLength":40},
+          "content": {"type":"string","minLength":1,"maxLength":1000},
+          "isPinned": {"type":"boolean"}
         }
       },
       "UpdateFolderSchema": {

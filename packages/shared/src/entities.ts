@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  ACCOUNT_PRIVACY_LEVELS,
+  ACCOUNT_PROFILE_SEXES,
   API_RELATION_KINDS,
   ARTICLE_DOC_TYPES,
   ARTICLE_PRIVACIES,
@@ -26,7 +28,6 @@ import {
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_STATUSES,
-  ACCOUNT_PRIVACY_LEVELS,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
 import {
@@ -73,7 +74,7 @@ export function createPageSchema<T extends z.ZodType>(item: T, key = "items") {
 // ---- Account ----
 
 export const AccountProfileSchema = z.object({
-  sex: z.enum(["male", "female", "other", "unknown"]).nullable().optional(),
+  sex: z.enum(ACCOUNT_PROFILE_SEXES).nullable().optional(),
   birthDate: z.string().trim().max(40).nullable().optional(),
   birthPlace: z.string().trim().max(200).nullable().optional(),
   alias: z.string().trim().max(60).nullable().optional(),
@@ -180,7 +181,7 @@ export const JoinRequestApplicantProfileSchema = z.object({
   displayName: z.string().trim().min(1, "请输入姓名").max(60),
   surname: z.string().trim().max(30).nullable().optional(),
   generationWord: z.string().trim().max(30).nullable().optional(),
-  sex: z.enum(["male", "female", "other", "unknown"]).default("unknown"),
+  sex: z.enum(ACCOUNT_PROFILE_SEXES).default("unknown"),
   birthYear: z.number().int().min(1850).max(2100).nullable().optional(),
   birthDate: z.string().trim().max(40).nullable().optional(),
   birthPlace: z.string().trim().max(200).nullable().optional(),
@@ -741,10 +742,217 @@ export const SubgraphPayloadSchema = z.object({
 });
 export type SubgraphPayload = z.infer<typeof SubgraphPayloadSchema>;
 
+export const GedcomProvenanceSchema = z.object({
+  uid: z.string().trim().min(1).max(128).optional(),
+  exids: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(256),
+        type: z.string().trim().min(1).max(256).optional(),
+      }),
+    )
+    .optional(),
+  sourceSystem: z.string().trim().min(1).max(120).optional(),
+  lastXref: z.string().trim().min(1).max(64).optional(),
+  lastChan: z.string().trim().min(1).max(64).optional(),
+  namePrefix: z.string().trim().min(1).max(64).optional(),
+  nameSuffix: z.string().trim().min(1).max(64).optional(),
+});
+export type GedcomProvenance = z.infer<typeof GedcomProvenanceSchema>;
+
+export const GedcomDiagnosticSeveritySchema = z.enum([
+  "error",
+  "warning",
+  "info",
+]);
+export type GedcomDiagnosticSeverity = z.infer<
+  typeof GedcomDiagnosticSeveritySchema
+>;
+
+export const GedcomDiagnosticCodeSchema = z.enum([
+  "EMPTY_FILE",
+  "NO_VALID_PERSONS",
+  "INVALID_SYNTAX",
+  "INVALID_LEVEL",
+  "MISSING_HEADER",
+  "MISSING_TRAILER",
+  "MISSING_INDI_XREF",
+  "DUPLICATE_XREF",
+  "DANGLING_XREF",
+  "SELF_RELATION",
+  "CYCLE_DETECTED",
+  "DUPLICATE_RELATION",
+  "DUPLICATE_SINGLETON_EVENT",
+  "DATE_FALLBACK",
+  "UNKNOWN_SEX",
+  "MISSING_NAME",
+  "UNKNOWN_TAG_SUMMARY",
+  "UNSUPPORTED_RECORD_SKIPPED",
+  "META_DETECTED",
+  "ENCODING_DETECTED",
+  "POSSIBLE_DUPLICATE",
+  "WRITE_FAILED",
+]);
+export type GedcomDiagnosticCode = z.infer<typeof GedcomDiagnosticCodeSchema>;
+
+export const GedcomDiagnosticSchema = z.object({
+  severity: GedcomDiagnosticSeveritySchema,
+  code: GedcomDiagnosticCodeSchema,
+  message: z.string(),
+  lineNumber: z.number().int().min(1).optional(),
+  rawLine: z.string().optional(),
+  xref: z.string().optional(),
+  personName: z.string().optional(),
+  suggestion: z.string().optional(),
+});
+export type GedcomDiagnostic = z.infer<typeof GedcomDiagnosticSchema>;
+
+export const GedcomUnknownTagSummarySchema = z.object({
+  tag: z.string(),
+  count: z.number().int().min(1),
+  sampleLineNumber: z.number().int().min(1).optional(),
+});
+export type GedcomUnknownTagSummary = z.infer<
+  typeof GedcomUnknownTagSummarySchema
+>;
+
+export const GedcomPreviewPersonSchema = z.object({
+  xref: z.string(),
+  displayName: z.string(),
+  surname: z.string().optional(),
+  sex: z.enum(["male", "female", "other", "unknown"]),
+  isLiving: z.boolean(),
+  birthYear: z.number().int().nullable().optional(),
+  deathYear: z.number().int().nullable().optional(),
+  eventCount: z.number().int().min(0),
+});
+export type GedcomPreviewPerson = z.infer<typeof GedcomPreviewPersonSchema>;
+
+export const PreviewGedcomPayloadSchema = z.object({
+  canImport: z.boolean(),
+  meta: z.object({
+    sourceVersion: z.string().optional(),
+    declaredCharset: z.string().optional(),
+    lineCount: z.number().int().min(0),
+    surname: z.string().optional(),
+  }),
+  stats: z.object({
+    personCount: z.number().int().min(0),
+    relationCount: z.number().int().min(0),
+    eventCount: z.number().int().min(0),
+    rootCount: z.number().int().min(0),
+    estimatedGenerations: z.number().int().min(0),
+    errorCount: z.number().int().min(0),
+    warningCount: z.number().int().min(0),
+    infoCount: z.number().int().min(0),
+  }),
+  samplePersons: z.array(GedcomPreviewPersonSchema),
+  diagnostics: z.array(GedcomDiagnosticSchema),
+  diagnosticsTruncated: z.boolean(),
+  totalDiagnosticCount: z.number().int().min(0),
+  unknownTagSummary: z.array(GedcomUnknownTagSummarySchema),
+  targetLineagePersonCount: z.number().int().min(0).optional(),
+  mergePreview: z
+    .object({
+      existingPersonCount: z.number().int().min(0),
+      newPersonCount: z.number().int().min(0),
+      matchedPersonCount: z.number().int().min(0),
+      newRelationCount: z.number().int().min(0),
+      duplicateRelationCount: z.number().int().min(0),
+      cycleSkippedCount: z.number().int().min(0),
+      possibleDuplicateCount: z.number().int().min(0),
+      matchedPersons: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          existingPersonId: z.string(),
+          existingDisplayName: z.string(),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          matchedAnchors: z.array(
+            z.enum([
+              "birthYear",
+              "deathYear",
+              "parentName",
+              "uid",
+              "sourceXref",
+            ]),
+          ),
+          fillFields: z.array(z.string()),
+          addedNameCount: z.number().int().min(0),
+          addedEventCount: z.number().int().min(0),
+          relationCount: z.number().int().min(0),
+        }),
+      ),
+      matchedPersonsTruncated: z.boolean(),
+      possibleDuplicates: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          sex: z.enum(["male", "female", "other", "unknown"]),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          parentNames: z.array(z.string()),
+          relationCount: z.number().int().min(0),
+          reason: z.string(),
+          candidates: z.array(
+            z.object({
+              existingPersonId: z.string(),
+              displayName: z.string(),
+              sex: z.enum(["male", "female", "other", "unknown"]),
+              birthYear: z.number().int().nullable().optional(),
+              deathYear: z.number().int().nullable().optional(),
+              parentNames: z.array(z.string()),
+              matchedAnchors: z.array(
+                z.enum([
+                  "birthYear",
+                  "deathYear",
+                  "parentName",
+                  "uid",
+                  "sourceXref",
+                ]),
+              ),
+            }),
+          ),
+        }),
+      ),
+      possibleDuplicatesTruncated: z.boolean(),
+      newPersons: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          sex: z.enum(["male", "female", "other", "unknown"]),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          relationCount: z.number().int().min(0),
+          eventCount: z.number().int().min(0),
+        }),
+      ),
+      newPersonsTruncated: z.boolean(),
+    })
+    .optional(),
+});
+export type PreviewGedcomPayload = z.infer<typeof PreviewGedcomPayloadSchema>;
+export type GedcomMergePreview = NonNullable<
+  PreviewGedcomPayload["mergePreview"]
+>;
+export type GedcomMergeMatch = GedcomMergePreview["matchedPersons"][number];
+export type GedcomMergePossibleDuplicate =
+  GedcomMergePreview["possibleDuplicates"][number];
+export type GedcomMergeCandidate =
+  GedcomMergePossibleDuplicate["candidates"][number];
+export type GedcomMergeNewPerson = GedcomMergePreview["newPersons"][number];
+
 export const ImportGedcomStatsSchema = z.object({
   personCount: z.number().int().min(0),
   relationCount: z.number().int().min(0),
   eventCount: z.number().int().min(0),
+  newPersonCount: z.number().int().min(0).optional(),
+  matchedPersonCount: z.number().int().min(0).optional(),
+  skippedPersonCount: z.number().int().min(0).optional(),
+  skippedDuplicateRelationCount: z.number().int().min(0).optional(),
+  skippedCycleRelationCount: z.number().int().min(0).optional(),
+  skippedByUserRelationCount: z.number().int().min(0).optional(),
 });
 export type ImportGedcomStats = z.infer<typeof ImportGedcomStatsSchema>;
 
@@ -752,6 +960,10 @@ export const ImportGedcomPayloadSchema = z.object({
   lineage: LineageSchema,
   stats: ImportGedcomStatsSchema,
   warnings: z.array(z.string()),
+  diagnostics: z.array(GedcomDiagnosticSchema).optional(),
+  diagnosticsTruncated: z.boolean().optional(),
+  totalDiagnosticCount: z.number().int().min(0).optional(),
+  unknownTagSummary: z.array(GedcomUnknownTagSummarySchema).optional(),
 });
 export type ImportGedcomPayload = z.infer<typeof ImportGedcomPayloadSchema>;
 
@@ -880,7 +1092,11 @@ export type FamilyAnnouncement = z.infer<typeof FamilyAnnouncementSchema>;
 
 export const CreateFamilyAnnouncementSchema = z.object({
   title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字"),
-  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "请输入公告正文")
+    .max(1000, "正文最多 1000 字"),
   isPinned: z.boolean().optional().default(false),
   notifyWechat: z.boolean().optional().default(true),
 });
@@ -889,8 +1105,18 @@ export type CreateFamilyAnnouncementInput = z.infer<
 >;
 
 export const UpdateFamilyAnnouncementSchema = z.object({
-  title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字").optional(),
-  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字").optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1, "请输入公告标题")
+    .max(40, "标题最多 40 字")
+    .optional(),
+  content: z
+    .string()
+    .trim()
+    .min(1, "请输入公告正文")
+    .max(1000, "正文最多 1000 字")
+    .optional(),
   isPinned: z.boolean().optional(),
 });
 export type UpdateFamilyAnnouncementInput = z.infer<

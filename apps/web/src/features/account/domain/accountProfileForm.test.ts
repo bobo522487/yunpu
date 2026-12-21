@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCOUNT_PROFILE_SEX_OPTIONS,
   buildAccountProfileDraft,
   isAccountProfileDirty,
   toUpdateAccountPayload,
   validateAccountProfileDraft,
+  validateAccountProfileFields,
 } from './accountProfileForm';
 
 describe('accountProfileForm (ADR-0140)', () => {
@@ -20,6 +22,36 @@ describe('accountProfileForm (ADR-0140)', () => {
     expect(draft.email).toBe('chen@example.com');
     expect(draft.sex).toBe('');
     expect(draft.birthDate).toBe('');
+  });
+
+  it('exposes three sex options (男性/女性/未知) per ADR-0147', () => {
+    expect(ACCOUNT_PROFILE_SEX_OPTIONS).toEqual([
+      { key: 'male', label: '男性' },
+      { key: 'female', label: '女性' },
+      { key: 'unknown', label: '未知' },
+    ]);
+  });
+
+  it('returns per-field errors for required fields', () => {
+    const empty = buildAccountProfileDraft({
+      id: 'u1',
+      name: '',
+      email: '',
+      profile: null,
+    });
+    expect(validateAccountProfileFields(empty)).toEqual({
+      name: '请输入姓名',
+      sex: '请选择性别',
+      birthDate: '请选择出生日期',
+    });
+    expect(
+      validateAccountProfileFields({
+        ...empty,
+        name: '陈大明',
+        sex: 'unknown',
+        birthDate: '1990-05-12',
+      }),
+    ).toEqual({});
   });
 
   it('requires 姓名、性别、出生日期 when validating', () => {

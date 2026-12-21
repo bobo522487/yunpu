@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
     email: string;
     name: string;
     profile?: {
-      sex?: 'male' | 'female' | 'other' | 'unknown' | null;
+      sex?: 'male' | 'female' | 'unknown' | null;
       birthDate?: string | null;
     } | null;
   } | null,

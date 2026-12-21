@@ -11,6 +11,9 @@ import type {
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  MergeGedcomInput,
+  PreviewGedcomInput,
+  PreviewGedcomPayload,
   LineageDirectoryPayload,
   LineageDto,
   LineageGraphPayload,
@@ -46,6 +49,9 @@ export type {
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  MergeGedcomInput,
+  PreviewGedcomInput,
+  PreviewGedcomPayload,
   LineageDirectoryPayload,
   LineageDto,
   LineageGraphPayload,
@@ -276,6 +282,207 @@ export const uploadProjectMediaRequest = (
   );
 
 // ---- 谱系 GEDCOM 7.0 导出与导入 ----
+
+export interface GedcomImportStreamStageEvent {
+  phase:
+    | 'auth'
+    | 'parse'
+    | 'clearing'
+    | 'persons'
+    | 'relations'
+    | 'couple_events'
+    | 'activity'
+    | 'commit';
+  status: 'started' | 'progress' | 'completed' | 'failed';
+  message: string;
+  current?: number;
+  total?: number;
+  durationMs?: number;
+}
+
+export interface GedcomImportStreamCallbacks {
+  onStage?: (event: GedcomImportStreamStageEvent) => void;
+  signal?: AbortSignal;
+}
+
+export const previewLineageGedcomRequest = (
+  projectId: string,
+  payload: PreviewGedcomInput,
+) =>
+  contractRequest(
+    'POST',
+    '/api/v1/projects/{projectId}/lineages/preview-gedcom',
+    {
+      params: { projectId },
+      body: payload,
+      timeoutMs: 30_000,
+    },
+  );
+
+async function streamGedcomImportEndpoint(
+  url: string,
+  payload: ImportGedcomInput | MergeGedcomInput,
+  callbacks?: GedcomImportStreamCallbacks,
+): Promise<ImportGedcomPayload> {
+  const response = await fetch(url, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'text/event-stream, application/json',
+    },
+    body: JSON.stringify(payload),
+    signal: callbacks?.signal ?? AbortSignal.timeout(120_000),
+  });
+
+  const contentType = response.headers.get('content-type') ?? '';
+
+  if (!response.ok) {
+    let message = `导入失败（HTTP ${response.status}）`;
+    let code = 'INTERNAL';
+    try {
+      const errBody = (await response.json()) as {
+        code?: string;
+        message?: string;
+      };
+      if (errBody?.message) message = errBody.message;
+      if (errBody?.code) code = errBody.code;
+    } catch {
+      // 忽略非 JSON 错误体
+    }
+    throw new ApiError(message, code, response.status);
+  }
+
+  // 若服务端或代理返回普通 JSON，平滑降级兼容
+  if (!contentType.includes('text/event-stream') || !response.body) {
+    const json = (await response.json()) as {
+      ok?: boolean;
+      data?: ImportGedcomPayload;
+      code?: string;
+      message?: string;
+    };
+    if (!json.ok || !json.data) {
+      throw new ApiError(
+        json.message ?? '导入失败',
+        json.code ?? 'INTERNAL',
+        response.status,
+      );
+    }
+    return json.data;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let completedPayload: ImportGedcomPayload | null = null;
+  let streamError: ApiError | null = null;
+
+  const processBlock = (block: string) => {
+    const trimmed = block.trim();
+    if (!trimmed) return;
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of trimmed.split(/\r?\n/)) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    try {
+      const parsed = JSON.parse(rawData) as Record<string, unknown>;
+      if (eventName === 'stage') {
+        callbacks?.onStage?.(parsed as unknown as GedcomImportStreamStageEvent);
+      } else if (eventName === 'complete') {
+        completedPayload = (parsed.data ?? null) as ImportGedcomPayload | null;
+      } else if (eventName === 'error') {
+        const msg =
+          typeof parsed.message === 'string' ? parsed.message : '导入失败';
+        const code =
+          typeof parsed.code === 'string' ? parsed.code : 'INTERNAL';
+        const phase =
+          typeof parsed.phase === 'string' ? parsed.phase : undefined;
+        callbacks?.onStage?.({
+          phase: (phase as GedcomImportStreamStageEvent['phase']) ?? 'commit',
+          status: 'failed',
+          message: msg,
+        });
+        const status =
+          code === 'FORBIDDEN'
+            ? 403
+            : code === 'NOT_FOUND'
+              ? 404
+              : code === 'VALIDATION_ERROR'
+                ? 400
+                : 500;
+        streamError = new ApiError(msg, code, status);
+      }
+    } catch {
+      // 忽略无法解析的 SSE 帧
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+    let sepIdx = buffer.indexOf('\n\n');
+    while (sepIdx !== -1) {
+      const block = buffer.slice(0, sepIdx);
+      buffer = buffer.slice(sepIdx + 2);
+      processBlock(block);
+      sepIdx = buffer.indexOf('\n\n');
+    }
+  }
+  if (buffer.trim()) {
+    processBlock(buffer);
+  }
+
+  if (streamError) {
+    throw streamError;
+  }
+  if (!completedPayload) {
+    throw new ApiError('导入流提前中断，未收到完成确认', 'STREAM_INTERRUPTED', 500);
+  }
+  return completedPayload;
+}
+
+export const streamImportLineageGedcomRequest = (
+  projectId: string,
+  payload: ImportGedcomInput,
+  callbacks?: GedcomImportStreamCallbacks,
+) =>
+  streamGedcomImportEndpoint(
+    `/api/v1/projects/${projectId}/lineages/import-gedcom`,
+    payload,
+    callbacks,
+  );
+
+export const streamReplaceLineageGedcomRequest = (
+  projectId: string,
+  lineageId: string,
+  payload: ImportGedcomInput,
+  callbacks?: GedcomImportStreamCallbacks,
+) =>
+  streamGedcomImportEndpoint(
+    `/api/v1/projects/${projectId}/lineages/${lineageId}/import-gedcom`,
+    payload,
+    callbacks,
+  );
+
+export const streamMergeLineageGedcomRequest = (
+  projectId: string,
+  lineageId: string,
+  payload: MergeGedcomInput,
+  callbacks?: GedcomImportStreamCallbacks,
+) =>
+  streamGedcomImportEndpoint(
+    `/api/v1/projects/${projectId}/lineages/${lineageId}/merge-gedcom`,
+    payload,
+    callbacks,
+  );
 
 export const importLineageGedcomRequest = (
   projectId: string,

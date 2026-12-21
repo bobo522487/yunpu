@@ -2572,6 +2572,39 @@
         "x-source": "apps/api/src/modules/lineage/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/lineages/preview-gedcom": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_preview_gedcom",
+        "summary": "预检 GEDCOM 文件并返回结构化诊断日志与抽样预览",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "预检 GEDCOM 文件并返回结构化诊断日志与抽样预览",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PreviewGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/PreviewGedcomSchema"}}}
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/lineages/import-gedcom": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages_import_gedcom",
@@ -2638,6 +2671,42 @@
         "requestBody": {
           "required": true,
           "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ImportGedcomSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/lineages/{lineageId}/merge-gedcom": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_lineageId_merge_gedcom",
+        "summary": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定谱系",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定谱系",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/ImportGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/MergeGedcomSchema"}}}
         }
       }
     },
@@ -5123,7 +5192,7 @@
       "AccountProfileSchema": {
         "type": "object",
         "properties": {
-          "sex": {"anyOf":[{"type":"string","enum":["male","female","other","unknown"]},{"type":"null"}]},
+          "sex": {"anyOf":[{"type":"string","enum":["male","female","unknown"]},{"type":"null"}]},
           "birthDate": {"anyOf":[{"type":"string","maxLength":40},{"type":"null"}]},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "alias": {"anyOf":[{"type":"string","maxLength":60},{"type":"null"}]},
@@ -5138,7 +5207,7 @@
       "AccountProfileUpdateSchema": {
         "type": "object",
         "properties": {
-          "sex": {"type":"string","enum":["male","female","other","unknown"]},
+          "sex": {"type":"string","enum":["male","female","unknown"]},
           "birthDate": {"type":"string","minLength":1,"maxLength":40},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "alias": {"anyOf":[{"type":"string","maxLength":60},{"type":"null"}]},
@@ -6191,7 +6260,10 @@
           "generationWord": {"type":"string","maxLength":20},
           "relationTitle": {"type":"string","maxLength":50},
           "biography": {"type":"string","maxLength":20000},
-          "notes": {"type":"string","maxLength":10000}
+          "notes": {"type":"string","maxLength":10000},
+          "extras": {
+            "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
+          }
         },
         "required": ["displayName"],
         "additionalProperties": false
@@ -6530,6 +6602,80 @@
         }
       },
       "FrontMatterFontFamilySchema": {"type":"string","enum":["qijic","song","kai","fangsong","mashanzheng","hei"]},
+      "GedcomDiagnosticCodeSchema": {"type":"string","enum":["EMPTY_FILE","NO_VALID_PERSONS","INVALID_SYNTAX","INVALID_LEVEL","MISSING_HEADER","MISSING_TRAILER","MISSING_INDI_XREF","DUPLICATE_XREF","DANGLING_XREF","SELF_RELATION","CYCLE_DETECTED","DUPLICATE_RELATION","DUPLICATE_SINGLETON_EVENT","DATE_FALLBACK","UNKNOWN_SEX","MISSING_NAME","UNKNOWN_TAG_SUMMARY","UNSUPPORTED_RECORD_SKIPPED","META_DETECTED","ENCODING_DETECTED","POSSIBLE_DUPLICATE","WRITE_FAILED"]},
+      "GedcomDiagnosticSchema": {
+        "type": "object",
+        "properties": {
+          "severity": {"$ref":"#/components/schemas/GedcomDiagnosticSeveritySchema"},
+          "code": {"$ref":"#/components/schemas/GedcomDiagnosticCodeSchema"},
+          "message": {"type":"string"},
+          "lineNumber": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "rawLine": {"type":"string"},
+          "xref": {"type":"string"},
+          "personName": {"type":"string"},
+          "suggestion": {"type":"string"}
+        },
+        "required": ["severity","code","message"]
+      },
+      "GedcomDiagnosticSeveritySchema": {"type":"string","enum":["error","warning","info"]},
+      "GedcomMergeDecisionSchema": {
+        "type": "object",
+        "properties": {
+          "xref": {"type":"string","minLength":1,"maxLength":64},
+          "action": {"type":"string","enum":["merge","create","skip"]},
+          "targetPersonId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["xref","action"]
+      },
+      "GedcomPreviewPersonSchema": {
+        "type": "object",
+        "properties": {
+          "xref": {"type":"string"},
+          "displayName": {"type":"string"},
+          "surname": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","other","unknown"]},
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+        },
+        "required": ["xref","displayName","sex","isLiving","eventCount"]
+      },
+      "GedcomProvenanceSchema": {
+        "type": "object",
+        "properties": {
+          "uid": {"type":"string","minLength":1,"maxLength":128},
+          "exids": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {"type":"string","minLength":1,"maxLength":256},
+                "type": {"type":"string","minLength":1,"maxLength":256}
+              },
+              "required": ["value"]
+            }
+          },
+          "sourceSystem": {"type":"string","minLength":1,"maxLength":120},
+          "lastXref": {"type":"string","minLength":1,"maxLength":64},
+          "lastChan": {"type":"string","minLength":1,"maxLength":64},
+          "namePrefix": {"type":"string","minLength":1,"maxLength":64},
+          "nameSuffix": {"type":"string","minLength":1,"maxLength":64}
+        }
+      },
+      "GedcomUnknownTagSummarySchema": {
+        "type": "object",
+        "properties": {
+          "tag": {"type":"string"},
+          "count": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "sampleLineNumber": {"type":"integer","minimum":1,"maximum":9007199254740991}
+        },
+        "required": ["tag","count"]
+      },
       "GenealogyDateSchema": {
         "anyOf": [
           {
@@ -6701,7 +6847,11 @@
         "properties": {
           "lineage": {"$ref":"#/components/schemas/LineageSchema"},
           "stats": {"$ref":"#/components/schemas/ImportGedcomStatsSchema"},
-          "warnings": {"type":"array","items":{"type":"string"}}
+          "warnings": {"type":"array","items":{"type":"string"}},
+          "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/GedcomDiagnosticSchema"}},
+          "diagnosticsTruncated": {"type":"boolean"},
+          "totalDiagnosticCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}}
         },
         "required": ["lineage","stats","warnings"]
       },
@@ -6710,7 +6860,9 @@
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
           "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760}
+          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
+          "encoding": {"type":"string","maxLength":120},
+          "mode": {"type":"string","enum":["replace","merge"]}
         },
         "required": ["gedcomText"]
       },
@@ -6719,7 +6871,13 @@
         "properties": {
           "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
-          "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+          "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "newPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "matchedPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "skippedPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "skippedDuplicateRelationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "skippedCycleRelationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "skippedByUserRelationCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
         },
         "required": ["personCount","relationCount","eventCount"]
       },
@@ -6815,7 +6973,7 @@
           "displayName": {"type":"string","minLength":1,"maxLength":60},
           "surname": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
           "generationWord": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
-          "sex": {"default":"unknown","type":"string","enum":["male","female","other","unknown"]},
+          "sex": {"default":"unknown","type":"string","enum":["male","female","unknown"]},
           "birthYear": {"anyOf":[{"type":"integer","minimum":1850,"maximum":2100},{"type":"null"}]},
           "birthDate": {"anyOf":[{"type":"string","maxLength":40},{"type":"null"}]},
           "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
@@ -7050,6 +7208,15 @@
           "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
         },
         "required": ["key","url"]
+      },
+      "MergeGedcomSchema": {
+        "type": "object",
+        "properties": {
+          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
+          "encoding": {"type":"string","maxLength":120},
+          "decisions": {"maxItems":5000,"type":"array","items":{"$ref":"#/components/schemas/GedcomMergeDecisionSchema"}}
+        },
+        "required": ["gedcomText"]
       },
       "MpCensusAnchorSummarySchema": {
         "type": "object",
@@ -7512,6 +7679,160 @@
         },
         "required": ["items","wechatConfigured","wechatNeedsAuth","templates"]
       },
+      "PreviewGedcomPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "canImport": {"type":"boolean"},
+          "meta": {
+            "type": "object",
+            "properties": {
+              "sourceVersion": {"type":"string"},
+              "declaredCharset": {"type":"string"},
+              "lineCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "surname": {"type":"string"}
+            },
+            "required": ["lineCount"]
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "rootCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "estimatedGenerations": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "errorCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "warningCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "infoCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            },
+            "required": ["personCount","relationCount","eventCount","rootCount","estimatedGenerations","errorCount","warningCount","infoCount"]
+          },
+          "samplePersons": {"type":"array","items":{"$ref":"#/components/schemas/GedcomPreviewPersonSchema"}},
+          "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/GedcomDiagnosticSchema"}},
+          "diagnosticsTruncated": {"type":"boolean"},
+          "totalDiagnosticCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}},
+          "targetLineagePersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "mergePreview": {
+            "type": "object",
+            "properties": {
+              "existingPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "newPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "matchedPersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "newRelationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "duplicateRelationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "cycleSkippedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "possibleDuplicateCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "matchedPersons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "xref": {"type":"string"},
+                    "displayName": {"type":"string"},
+                    "existingPersonId": {"type":"string"},
+                    "existingDisplayName": {"type":"string"},
+                    "birthYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "deathYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "matchedAnchors": {
+                      "type": "array",
+                      "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","sourceXref"]}
+                    },
+                    "fillFields": {"type":"array","items":{"type":"string"}},
+                    "addedNameCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                    "addedEventCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                    "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+                  },
+                  "required": ["xref","displayName","existingPersonId","existingDisplayName","matchedAnchors","fillFields","addedNameCount","addedEventCount","relationCount"]
+                }
+              },
+              "matchedPersonsTruncated": {"type":"boolean"},
+              "possibleDuplicates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "xref": {"type":"string"},
+                    "displayName": {"type":"string"},
+                    "sex": {"type":"string","enum":["male","female","other","unknown"]},
+                    "birthYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "deathYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "parentNames": {"type":"array","items":{"type":"string"}},
+                    "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                    "reason": {"type":"string"},
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "existingPersonId": {"type":"string"},
+                          "displayName": {"type":"string"},
+                          "sex": {"type":"string","enum":["male","female","other","unknown"]},
+                          "birthYear": {
+                            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                          },
+                          "deathYear": {
+                            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                          },
+                          "parentNames": {"type":"array","items":{"type":"string"}},
+                          "matchedAnchors": {
+                            "type": "array",
+                            "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","sourceXref"]}
+                          }
+                        },
+                        "required": ["existingPersonId","displayName","sex","parentNames","matchedAnchors"]
+                      }
+                    }
+                  },
+                  "required": ["xref","displayName","sex","parentNames","relationCount","reason","candidates"]
+                }
+              },
+              "possibleDuplicatesTruncated": {"type":"boolean"},
+              "newPersons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "xref": {"type":"string"},
+                    "displayName": {"type":"string"},
+                    "sex": {"type":"string","enum":["male","female","other","unknown"]},
+                    "birthYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "deathYear": {
+                      "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+                    },
+                    "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+                    "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+                  },
+                  "required": ["xref","displayName","sex","relationCount","eventCount"]
+                }
+              },
+              "newPersonsTruncated": {"type":"boolean"}
+            },
+            "required": ["existingPersonCount","newPersonCount","matchedPersonCount","newRelationCount","duplicateRelationCount","cycleSkippedCount","possibleDuplicateCount","matchedPersons","matchedPersonsTruncated","possibleDuplicates","possibleDuplicatesTruncated","newPersons","newPersonsTruncated"]
+          }
+        },
+        "required": ["canImport","meta","stats","samplePersons","diagnostics","diagnosticsTruncated","totalDiagnosticCount","unknownTagSummary"]
+      },
+      "PreviewGedcomSchema": {
+        "type": "object",
+        "properties": {
+          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
+          "encoding": {"type":"string","maxLength":120},
+          "mode": {"type":"string","enum":["create","replace","merge"]},
+          "targetLineageId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["gedcomText"]
+      },
       "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
@@ -7867,7 +8188,7 @@
               "displayName": {"type":"string","minLength":1,"maxLength":60},
               "surname": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
               "generationWord": {"anyOf":[{"type":"string","maxLength":30},{"type":"null"}]},
-              "sex": {"default":"unknown","type":"string","enum":["male","female","other","unknown"]},
+              "sex": {"default":"unknown","type":"string","enum":["male","female","unknown"]},
               "birthYear": {"anyOf":[{"type":"integer","minimum":1850,"maximum":2100},{"type":"null"}]},
               "birthDate": {"type":"string","minLength":1,"maxLength":40},
               "birthPlace": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},

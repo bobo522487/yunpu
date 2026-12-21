@@ -547,7 +547,6 @@ export function createWechatMpGateway(
     };
   }
 
-
   async function sendSubscribeMessage(
     input: SendSubscribeMessageInput,
   ): Promise<SendSubscribeMessageResult> {

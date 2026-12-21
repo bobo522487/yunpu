@@ -19,7 +19,7 @@ export interface OpenApiComponents {
     token: string;
   };
   AccountProfileSchema: {
-    sex?: "male" | "female" | "other" | "unknown" | null;
+    sex?: "male" | "female" | "unknown" | null;
     birthDate?: string | null;
     birthPlace?: string | null;
     alias?: string | null;
@@ -31,7 +31,7 @@ export interface OpenApiComponents {
     biography?: string | null;
   };
   AccountProfileUpdateSchema: {
-    sex: "male" | "female" | "other" | "unknown";
+    sex: "male" | "female" | "unknown";
     birthDate: string;
     birthPlace?: string | null;
     alias?: string | null;
@@ -751,6 +751,7 @@ export interface OpenApiComponents {
     relationTitle?: string;
     biography?: string;
     notes?: string;
+    extras?: Record<string, unknown> | null;
   };
   CreateProjectInviteSchema: {
     kind?: "targeted" | "link";
@@ -968,6 +969,50 @@ export interface OpenApiComponents {
     letterSpacing?: number;
   };
   FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
+  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
+  GedcomDiagnosticSchema: {
+    severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];
+    code: OpenApiComponents["GedcomDiagnosticCodeSchema"];
+    message: string;
+    lineNumber?: number;
+    rawLine?: string;
+    xref?: string;
+    personName?: string;
+    suggestion?: string;
+  };
+  GedcomDiagnosticSeveritySchema: "error" | "warning" | "info";
+  GedcomMergeDecisionSchema: {
+    xref: string;
+    action: "merge" | "create" | "skip";
+    targetPersonId?: OpenApiComponents["Uuid"];
+  };
+  GedcomPreviewPersonSchema: {
+    xref: string;
+    displayName: string;
+    surname?: string;
+    sex: "male" | "female" | "other" | "unknown";
+    isLiving: boolean;
+    birthYear?: number | null;
+    deathYear?: number | null;
+    eventCount: number;
+  };
+  GedcomProvenanceSchema: {
+    uid?: string;
+    exids?: Array<{
+      value: string;
+      type?: string;
+    }>;
+    sourceSystem?: string;
+    lastXref?: string;
+    lastChan?: string;
+    namePrefix?: string;
+    nameSuffix?: string;
+  };
+  GedcomUnknownTagSummarySchema: {
+    tag: string;
+    count: number;
+    sampleLineNumber?: number;
+  };
   GenealogyDateSchema: {
     schemaVersion: 1;
     kind: "date";
@@ -1074,16 +1119,28 @@ export interface OpenApiComponents {
     lineage: OpenApiComponents["LineageSchema"];
     stats: OpenApiComponents["ImportGedcomStatsSchema"];
     warnings: Array<string>;
+    diagnostics?: Array<OpenApiComponents["GedcomDiagnosticSchema"]>;
+    diagnosticsTruncated?: boolean;
+    totalDiagnosticCount?: number;
+    unknownTagSummary?: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
   };
   ImportGedcomSchema: {
     name?: string;
     folderId?: OpenApiComponents["Uuid"] | null;
     gedcomText: string;
+    encoding?: string;
+    mode?: "replace" | "merge";
   };
   ImportGedcomStatsSchema: {
     personCount: number;
     relationCount: number;
     eventCount: number;
+    newPersonCount?: number;
+    matchedPersonCount?: number;
+    skippedPersonCount?: number;
+    skippedDuplicateRelationCount?: number;
+    skippedCycleRelationCount?: number;
+    skippedByUserRelationCount?: number;
   };
   InviteDeliverySchema: {
     channel: "sms" | "email" | "link";
@@ -1155,7 +1212,7 @@ export interface OpenApiComponents {
     displayName: string;
     surname?: string | null;
     generationWord?: string | null;
-    sex?: "male" | "female" | "other" | "unknown";
+    sex?: "male" | "female" | "unknown";
     birthYear?: number | null;
     birthDate?: string | null;
     birthPlace?: string | null;
@@ -1323,6 +1380,11 @@ export interface OpenApiComponents {
     key: string;
     url: string;
     asset?: OpenApiComponents["MediaAssetSchema"];
+  };
+  MergeGedcomSchema: {
+    gedcomText: string;
+    encoding?: string;
+    decisions?: Array<OpenApiComponents["GedcomMergeDecisionSchema"]>;
   };
   MpCensusAnchorSummarySchema: {
     displayName: string;
@@ -1641,6 +1703,90 @@ export interface OpenApiComponents {
       activity: string | null;
     };
   };
+  PreviewGedcomPayloadSchema: {
+    canImport: boolean;
+    meta: {
+      sourceVersion?: string;
+      declaredCharset?: string;
+      lineCount: number;
+      surname?: string;
+    };
+    stats: {
+      personCount: number;
+      relationCount: number;
+      eventCount: number;
+      rootCount: number;
+      estimatedGenerations: number;
+      errorCount: number;
+      warningCount: number;
+      infoCount: number;
+    };
+    samplePersons: Array<OpenApiComponents["GedcomPreviewPersonSchema"]>;
+    diagnostics: Array<OpenApiComponents["GedcomDiagnosticSchema"]>;
+    diagnosticsTruncated: boolean;
+    totalDiagnosticCount: number;
+    unknownTagSummary: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
+    targetLineagePersonCount?: number;
+    mergePreview?: {
+      existingPersonCount: number;
+      newPersonCount: number;
+      matchedPersonCount: number;
+      newRelationCount: number;
+      duplicateRelationCount: number;
+      cycleSkippedCount: number;
+      possibleDuplicateCount: number;
+      matchedPersons: Array<{
+        xref: string;
+        displayName: string;
+        existingPersonId: string;
+        existingDisplayName: string;
+        birthYear?: number | null;
+        deathYear?: number | null;
+        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
+        fillFields: Array<string>;
+        addedNameCount: number;
+        addedEventCount: number;
+        relationCount: number;
+      }>;
+      matchedPersonsTruncated: boolean;
+      possibleDuplicates: Array<{
+        xref: string;
+        displayName: string;
+        sex: "male" | "female" | "other" | "unknown";
+        birthYear?: number | null;
+        deathYear?: number | null;
+        parentNames: Array<string>;
+        relationCount: number;
+        reason: string;
+        candidates: Array<{
+          existingPersonId: string;
+          displayName: string;
+          sex: "male" | "female" | "other" | "unknown";
+          birthYear?: number | null;
+          deathYear?: number | null;
+          parentNames: Array<string>;
+          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
+        }>;
+      }>;
+      possibleDuplicatesTruncated: boolean;
+      newPersons: Array<{
+        xref: string;
+        displayName: string;
+        sex: "male" | "female" | "other" | "unknown";
+        birthYear?: number | null;
+        deathYear?: number | null;
+        relationCount: number;
+        eventCount: number;
+      }>;
+      newPersonsTruncated: boolean;
+    };
+  };
+  PreviewGedcomSchema: {
+    gedcomText: string;
+    encoding?: string;
+    mode?: "create" | "replace" | "merge";
+    targetLineageId?: OpenApiComponents["Uuid"];
+  };
   ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
   ProjectIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
@@ -1862,7 +2008,7 @@ export interface OpenApiComponents {
       displayName: string;
       surname?: string | null;
       generationWord?: string | null;
-      sex?: "male" | "female" | "other" | "unknown";
+      sex?: "male" | "female" | "unknown";
       birthYear?: number | null;
       birthDate: string;
       birthPlace?: string | null;
@@ -2951,6 +3097,16 @@ export interface OpenApiOperations {
       response: Shared.SchemaOutput<typeof Shared.LineageGraphPayloadSchema>;
     };
   };
+  "/api/v1/projects/{projectId}/lineages/preview-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["PreviewGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.PreviewGedcomPayloadSchema>;
+    };
+  };
   "/api/v1/projects/{projectId}/lineages/import-gedcom": {
     POST: {
       params: {
@@ -2969,6 +3125,17 @@ export interface OpenApiOperations {
       };
       query: undefined;
       body: OpenApiComponents["ImportGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/{lineageId}/merge-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["MergeGedcomSchema"];
       response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
     };
   };

@@ -14,11 +14,29 @@ const { createSmsCooldown } = require("../../lib/sms-cooldown");
 const apiClient = createYunpuClient();
 
 const SEX_OPTIONS = [
-  { key: "male", label: "男" },
-  { key: "female", label: "女" },
-  { key: "other", label: "其他" },
+  { key: "male", label: "男性" },
+  { key: "female", label: "女性" },
   { key: "unknown", label: "未知" },
 ];
+const SEX_RANGE = SEX_OPTIONS.map((option) => option.label);
+
+function normalizeSex(sex) {
+  return SEX_OPTIONS.some((option) => option.key === sex) ? sex : "";
+}
+
+function sexIndexOf(sex) {
+  const idx = SEX_OPTIONS.findIndex((option) => option.key === sex);
+  return idx >= 0 ? idx : 0;
+}
+
+function sexLabelOf(sex) {
+  const found = SEX_OPTIONS.find((option) => option.key === sex);
+  return found ? found.label : "";
+}
+
+function emptyErrors() {
+  return { displayName: "", sex: "", birthDate: "" };
+}
 
 const {
   EDUCATION_LEVEL_OPTIONS: EDUCATION_OPTIONS,
@@ -27,7 +45,7 @@ const {
 function createEmptyProfile(user) {
   return {
     displayName: "",
-    sex: "male",
+    sex: "",
     birthDate: "",
     birthPlace: "",
     alias: "",
@@ -58,9 +76,12 @@ Page({
     loginError: "",
 
     // 个人资料表单
-    sexOptions: SEX_OPTIONS,
+    sexRange: SEX_RANGE,
+    sexIndex: 0,
+    sexLabel: "",
     educationOptions: EDUCATION_OPTIONS,
     educationIndex: 0,
+    errors: emptyErrors(),
     profile: createEmptyProfile(null),
     submittingProfile: false,
     profileError: "",
@@ -201,7 +222,7 @@ Page({
         ? {
             ...baseProfile,
             name: saved.displayName || saved.name || baseProfile.name,
-            sex: saved.sex || baseProfile.sex,
+            sex: normalizeSex(saved.sex) || baseProfile.sex,
             birthDate: saved.birthDate || "",
             birthPlace: saved.birthPlace || "",
             alias: saved.alias || "",
@@ -220,7 +241,10 @@ Page({
         loading: false,
         preview,
         profile: mergedProfile,
+        sexIndex: sexIndexOf(mergedProfile.sex),
+        sexLabel: sexLabelOf(mergedProfile.sex),
         educationIndex: eduIdx >= 0 ? eduIdx : 0,
+        errors: emptyErrors(),
         verifyPhone: mergedProfile.phone || "",
         step: hasPendingReq ? "verify" : "profile",
       });
@@ -292,21 +316,32 @@ Page({
   onProfileInput(e) {
     const field = e.currentTarget.dataset.field;
     if (!field) return;
-    this.setData({
+    const patch = {
       [`profile.${field}`]: e.detail.value,
       profileError: "",
-    });
+    };
+    if (this.data.errors[field]) {
+      patch[`errors.${field}`] = "";
+    }
+    this.setData(patch);
   },
 
-  onSelectSex(e) {
-    const sex = e.currentTarget.dataset.sex;
-    if (!sex) return;
-    this.setData({ "profile.sex": sex, profileError: "" });
+  onSexChange(e) {
+    const idx = Number(e.detail.value);
+    const option = SEX_OPTIONS[idx] || SEX_OPTIONS[0];
+    this.setData({
+      sexIndex: idx >= 0 && idx < SEX_OPTIONS.length ? idx : 0,
+      sexLabel: option.label,
+      "profile.sex": option.key,
+      "errors.sex": "",
+      profileError: "",
+    });
   },
 
   onBirthDateChange(e) {
     this.setData({
       "profile.birthDate": e.detail.value || "",
+      "errors.birthDate": "",
       profileError: "",
     });
   },
@@ -324,17 +359,31 @@ Page({
   async onSubmitProfile() {
     const p = this.data.profile;
     const displayName = String(p.displayName || "").trim();
-    if (!displayName) {
-      this.setData({ profileError: "请输入您的姓名" });
-      return;
-    }
+    const sex = String(p.sex || "").trim();
     const birthDate = String(p.birthDate || "").trim();
-    if (!birthDate) {
-      this.setData({ profileError: "请选择出生日期" });
+
+    const errors = emptyErrors();
+    if (!displayName) errors.displayName = "请输入姓名";
+    if (!sex) errors.sex = "请选择性别";
+    if (!birthDate) errors.birthDate = "请选择出生日期";
+    const errorField = errors.displayName
+      ? "#field-displayName"
+      : errors.sex
+        ? "#field-sex"
+        : errors.birthDate
+          ? "#field-birthDate"
+          : "";
+    if (errorField) {
+      this.setData({ errors, profileError: "" });
+      wx.pageScrollTo({ selector: errorField, duration: 200 });
       return;
     }
 
-    this.setData({ submittingProfile: true, profileError: "" });
+    this.setData({
+      submittingProfile: true,
+      profileError: "",
+      errors: emptyErrors(),
+    });
     try {
       const result = await authedMutate(
         "POST",
@@ -343,7 +392,7 @@ Page({
           token: this.data.token,
           profile: {
             displayName,
-            sex: p.sex || "unknown",
+            sex,
             birthDate,
             birthPlace: String(p.birthPlace || "").trim() || null,
             alias: String(p.alias || "").trim() || null,
@@ -483,7 +532,7 @@ Page({
   },
 
   onEditProfile() {
-    this.setData({ step: "profile", profileError: "" });
+    this.setData({ step: "profile", profileError: "", errors: emptyErrors() });
   },
 
   onEnterFamily() {

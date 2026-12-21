@@ -40,10 +40,7 @@ export function buildCalendarDigestPayload(
 ): Record<string, { value: string }> {
   const first = events[0];
   const suffix = events.length > 1 ? `等${events.length}项` : "";
-  const titleSummary = truncateWechatThing(
-    `明天${first.title}${suffix}`,
-    20,
-  );
+  const titleSummary = truncateWechatThing(`明天${first.title}${suffix}`, 20);
   const remark = truncateWechatThing(
     `${projectName || "家族"} · ${first.lunarLabel || targetDateIso}`,
     20,

@@ -101,22 +101,12 @@
 }
 
 .form-field {
-  margin-bottom: 22rpx;
-}
-
-.form-row-2 {
-  display: flex;
-  gap: 18rpx;
-}
-
-.form-col {
-  flex: 1;
-  min-width: 0;
+  margin-bottom: 24rpx;
 }
 
 .form-label {
   display: block;
-  font-size: 24rpx;
+  font-size: 26rpx;
   font-weight: 600;
   color: var(--fg);
   margin-bottom: 10rpx;
@@ -124,18 +114,24 @@
 
 .form-input {
   width: 100%;
-  height: 80rpx;
-  line-height: 80rpx;
-  padding: 0 22rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 24rpx;
   box-sizing: border-box;
   border-radius: 14rpx;
   border: 1rpx solid var(--border);
   background: var(--bg);
   color: var(--fg);
-  font-size: 27rpx;
+  font-size: 28rpx;
+}
+
+.form-input-error {
+  border-color: var(--destructive);
 }
 
 .picker-val {
+  display: flex;
+  align-items: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,6 +139,13 @@
 
 .picker-placeholder {
   color: var(--muted-fg);
+}
+
+.field-error {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--destructive);
 }
 
 .form-textarea {
@@ -171,28 +174,6 @@
   margin: 26rpx 0 22rpx;
 }
 
-.pill-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14rpx;
-}
-
-.choice-pill {
-  padding: 12rpx 26rpx;
-  border-radius: 999rpx;
-  border: 1rpx solid var(--border);
-  background: var(--bg);
-  color: var(--muted-fg);
-  font-size: 26rpx;
-}
-
-.choice-pill-active {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-fg);
-  font-weight: 600;
-}
-
 .code-row {
   display: flex;
   align-items: center;
@@ -206,8 +187,8 @@
 
 .code-btn {
   flex-shrink: 0;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   padding: 0 24rpx;
   font-size: 24rpx;
   border-radius: 14rpx;

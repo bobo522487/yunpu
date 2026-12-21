@@ -7,9 +7,9 @@ const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { reportAppError } = require("../../lib/diagnostics");
 
 function formatSexLabel(sex) {
-  if (sex === "male") return "男";
-  if (sex === "female") return "女";
-  if (sex === "other") return "其他";
+  if (sex === "male") return "男性";
+  if (sex === "female") return "女性";
+  if (sex === "unknown") return "未知";
   return "";
 }
 
@@ -127,7 +127,8 @@ Page({
     const requestId = e.currentTarget.dataset.requestId;
     const personId = this.data.selectedByRequest[requestId];
     const projectId = this.data.projectId;
-    if (!projectId || !requestId || !personId || this.data.busyRequestId) return;
+    if (!projectId || !requestId || !personId || this.data.busyRequestId)
+      return;
 
     this.setData({ busyRequestId: requestId });
     try {

@@ -62,10 +62,7 @@ Page({
           role: m.role || "viewer",
           roleLabel: formatRoleLabel(m.role),
         }))
-        .sort(
-          (a, b) =>
-            (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9),
-        );
+        .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
 
       this.setData({
         loading: false,

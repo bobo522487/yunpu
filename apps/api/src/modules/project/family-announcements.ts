@@ -51,7 +51,6 @@ export async function createFamilyAnnouncement(
     projectId,
     "write",
     async ({ db }) => {
-
       const [row] = await db
         .insert(familyAnnouncement)
         .values({
@@ -112,7 +111,6 @@ export async function updateFamilyAnnouncement(
   input: UpdateFamilyAnnouncementInput,
 ): Promise<FamilyAnnouncement> {
   return withProjectAction(userId, projectId, "write", async ({ db }) => {
-
     const patch: Partial<typeof familyAnnouncement.$inferInsert> = {
       updatedAt: new Date(),
     };
@@ -153,7 +151,6 @@ export async function deleteFamilyAnnouncement(
   announcementId: string,
 ): Promise<void> {
   await withProjectAction(userId, projectId, "write", async ({ db }) => {
-
     const [deleted] = await db
       .delete(familyAnnouncement)
       .where(

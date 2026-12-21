@@ -102,15 +102,13 @@ export function buildInvitePrefillProfile(
       displayName: trimOrNull(snapshot.displayName) ?? accountName.trim(),
       sex: snapshot.sex ?? accountProfile?.sex ?? "unknown",
       birthDate:
-        trimOrNull(snapshot.birthDate) ??
-        trimOrNull(accountProfile?.birthDate),
+        trimOrNull(snapshot.birthDate) ?? trimOrNull(accountProfile?.birthDate),
       birthPlace:
         trimOrNull(snapshot.birthPlace) ??
         trimOrNull(accountProfile?.birthPlace),
       alias: trimOrNull(snapshot.alias) ?? trimOrNull(accountProfile?.alias),
       education:
-        trimOrNull(snapshot.education) ??
-        trimOrNull(accountProfile?.education),
+        trimOrNull(snapshot.education) ?? trimOrNull(accountProfile?.education),
       occupation:
         trimOrNull(snapshot.occupation) ??
         trimOrNull(accountProfile?.occupation),
@@ -120,8 +118,7 @@ export function buildInvitePrefillProfile(
         trimOrNull(snapshot.currentResidence) ??
         trimOrNull(accountProfile?.currentResidence),
       biography:
-        trimOrNull(snapshot.biography) ??
-        trimOrNull(accountProfile?.biography),
+        trimOrNull(snapshot.biography) ?? trimOrNull(accountProfile?.biography),
     };
   }
 

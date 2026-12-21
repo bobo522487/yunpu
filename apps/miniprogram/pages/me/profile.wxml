@@ -12,104 +12,98 @@
     <view class="form-card card-paper">
       <view class="section-heading">重要资料</view>
 
-      <view class="form-field">
+      <view class="form-field" id="field-name">
         <text class="form-label">姓名 <text class="required-mark">*</text></text>
         <input
-          class="form-input"
+          class="form-input {{errors.name ? 'form-input-error' : ''}}"
           maxlength="60"
           placeholder=""
           value="{{profile.name}}"
           data-field="name"
           bindinput="onFieldInput"
         />
+        <view wx:if="{{errors.name}}" class="field-error">{{errors.name}}</view>
+      </view>
+
+      <view class="form-field" id="field-sex">
+        <text class="form-label">性别 <text class="required-mark">*</text></text>
+        <picker mode="selector" range="{{sexRange}}" value="{{sexIndex}}" bindchange="onSexChange">
+          <view class="form-input picker-val {{sexLabel ? '' : 'picker-placeholder'}} {{errors.sex ? 'form-input-error' : ''}}">
+            {{sexLabel || '未选择'}}
+          </view>
+        </picker>
+        <view wx:if="{{errors.sex}}" class="field-error">{{errors.sex}}</view>
+      </view>
+
+      <view class="form-field" id="field-birth-date">
+        <text class="form-label">出生日期 <text class="required-mark">*</text></text>
+        <picker mode="date" value="{{profile.birthDate || '1990-01-01'}}" bindchange="onBirthDateChange">
+          <view class="form-input picker-val {{profile.birthDate ? '' : 'picker-placeholder'}} {{errors.birthDate ? 'form-input-error' : ''}}">
+            {{profile.birthDate || '未选择'}}
+          </view>
+        </picker>
+        <view wx:if="{{errors.birthDate}}" class="field-error">{{errors.birthDate}}</view>
       </view>
 
       <view class="form-field">
-        <text class="form-label">性别 <text class="required-mark">*</text></text>
-        <view class="pill-group">
-          <view
-            wx:for="{{sexOptions}}"
-            wx:key="key"
-            class="choice-pill {{profile.sex === item.key ? 'choice-pill-active' : ''}}"
-            data-sex="{{item.key}}"
-            bindtap="onSelectSex"
-          >
-            {{item.label}}
-          </view>
-        </view>
-      </view>
-
-      <view class="form-row-2">
-        <view class="form-field form-col">
-          <text class="form-label">出生日期 <text class="required-mark">*</text></text>
-          <picker mode="date" value="{{profile.birthDate || '1990-01-01'}}" bindchange="onBirthDateChange">
-            <view class="form-input picker-val {{profile.birthDate ? '' : 'picker-placeholder'}}">
-              {{profile.birthDate}}
-            </view>
-          </picker>
-        </view>
-        <view class="form-field form-col">
-          <text class="form-label">出生地点</text>
-          <input
-            class="form-input"
-            maxlength="200"
-            placeholder=""
-            value="{{profile.birthPlace}}"
-            data-field="birthPlace"
-            bindinput="onFieldInput"
-          />
-        </view>
+        <text class="form-label">出生地点</text>
+        <input
+          class="form-input"
+          maxlength="200"
+          placeholder=""
+          value="{{profile.birthPlace}}"
+          data-field="birthPlace"
+          bindinput="onFieldInput"
+        />
       </view>
 
       <view class="section-divider"></view>
       <view class="section-heading">基本资料</view>
 
-      <view class="form-row-2">
-        <view class="form-field form-col">
-          <text class="form-label">别名</text>
-          <input
-            class="form-input"
-            maxlength="60"
-            placeholder=""
-            value="{{profile.alias}}"
-            data-field="alias"
-            bindinput="onFieldInput"
-          />
-        </view>
-        <view class="form-field form-col">
-          <text class="form-label">学历</text>
-          <picker mode="selector" range="{{educationOptions}}" value="{{educationIndex}}" bindchange="onEducationChange">
-            <view class="form-input picker-val {{profile.education ? '' : 'picker-placeholder'}}">
-              {{profile.education}}
-            </view>
-          </picker>
-        </view>
+      <view class="form-field">
+        <text class="form-label">别名</text>
+        <input
+          class="form-input"
+          maxlength="60"
+          placeholder=""
+          value="{{profile.alias}}"
+          data-field="alias"
+          bindinput="onFieldInput"
+        />
       </view>
 
-      <view class="form-row-2">
-        <view class="form-field form-col">
-          <text class="form-label">职业</text>
-          <input
-            class="form-input"
-            maxlength="120"
-            placeholder=""
-            value="{{profile.occupation}}"
-            data-field="occupation"
-            bindinput="onFieldInput"
-          />
-        </view>
-        <view class="form-field form-col">
-          <text class="form-label">手机</text>
-          <input
-            class="form-input"
-            type="number"
-            maxlength="32"
-            placeholder=""
-            value="{{profile.phone}}"
-            data-field="phone"
-            bindinput="onFieldInput"
-          />
-        </view>
+      <view class="form-field">
+        <text class="form-label">学历</text>
+        <picker mode="selector" range="{{educationOptions}}" value="{{educationIndex}}" bindchange="onEducationChange">
+          <view class="form-input picker-val {{profile.education ? '' : 'picker-placeholder'}}">
+            {{profile.education || '未选择'}}
+          </view>
+        </picker>
+      </view>
+
+      <view class="form-field">
+        <text class="form-label">职业</text>
+        <input
+          class="form-input"
+          maxlength="120"
+          placeholder=""
+          value="{{profile.occupation}}"
+          data-field="occupation"
+          bindinput="onFieldInput"
+        />
+      </view>
+
+      <view class="form-field">
+        <text class="form-label">手机</text>
+        <input
+          class="form-input"
+          type="number"
+          maxlength="32"
+          placeholder=""
+          value="{{profile.phone}}"
+          data-field="phone"
+          bindinput="onFieldInput"
+        />
       </view>
 
       <view class="form-field">

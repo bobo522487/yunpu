@@ -13,16 +13,16 @@ import {
   BOOK_BIOGRAPHY_SEPARATORS,
   BOOK_BIRTH_DATE_FORMATS,
   BOOK_BORDER_STYLES,
+  BOOK_CHILDREN_ORDER_POLICIES,
   BOOK_DEATH_DATE_FORMATS,
   BOOK_DENSITIES,
   BOOK_EDITION_PRINT_STATUSES,
-  BOOK_CHILDREN_ORDER_POLICIES,
   BOOK_EMPTY_BIO_POLICIES,
-  BOOK_LINEAGE_ENTRY_ORDERS,
   BOOK_FISHTAIL_STYLES,
   BOOK_FONT_FAMILIES,
   BOOK_GENERATION_TITLE_BORDER_STYLES,
   BOOK_HEADER_STYLES,
+  BOOK_LINEAGE_ENTRY_ORDERS,
   BOOK_LINEAGE_STYLES,
   BOOK_LINEAGE_TREE_VARIANTS,
   BOOK_OPEN_DIRECTIONS,
@@ -517,6 +517,24 @@ export const BookQrCodeResponseSchema = z.object({
 });
 export type BookQrCodeResponse = z.infer<typeof BookQrCodeResponseSchema>;
 
+export const GEDCOM_PREVIEW_MODES = ["create", "replace", "merge"] as const;
+export type GedcomPreviewMode = (typeof GEDCOM_PREVIEW_MODES)[number];
+
+export const GEDCOM_EXISTING_IMPORT_MODES = ["replace", "merge"] as const;
+export type GedcomExistingImportMode =
+  (typeof GEDCOM_EXISTING_IMPORT_MODES)[number];
+
+export const PreviewGedcomSchema = z.object({
+  gedcomText: z
+    .string()
+    .min(1, "GEDCOM 文件内容不能为空")
+    .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+  encoding: z.string().trim().max(120).optional(),
+  mode: z.enum(GEDCOM_PREVIEW_MODES).optional(),
+  targetLineageId: z.uuid().optional(),
+});
+export type PreviewGedcomInput = z.infer<typeof PreviewGedcomSchema>;
+
 export const ImportGedcomSchema = z.object({
   name: z.string().trim().min(1, "谱系名称不能为空").max(120).optional(),
   folderId: z.uuid().nullable().optional(),
@@ -524,8 +542,45 @@ export const ImportGedcomSchema = z.object({
     .string()
     .min(1, "GEDCOM 文件内容不能为空")
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+  encoding: z.string().trim().max(120).optional(),
+  mode: z.enum(GEDCOM_EXISTING_IMPORT_MODES).optional(),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
+
+export const GEDCOM_MERGE_DECISION_ACTIONS = [
+  "merge",
+  "create",
+  "skip",
+] as const;
+export type GedcomMergeDecisionAction =
+  (typeof GEDCOM_MERGE_DECISION_ACTIONS)[number];
+
+export const GedcomMergeDecisionSchema = z
+  .object({
+    xref: z.string().trim().min(1).max(64),
+    action: z.enum(GEDCOM_MERGE_DECISION_ACTIONS),
+    targetPersonId: z.uuid().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.action === "merge" && !val.targetPersonId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetPersonId"],
+        message: "选择合并到已有族人时必须指定目标族人 ID",
+      });
+    }
+  });
+export type GedcomMergeDecision = z.infer<typeof GedcomMergeDecisionSchema>;
+
+export const MergeGedcomSchema = z.object({
+  gedcomText: z
+    .string()
+    .min(1, "GEDCOM 文件内容不能为空")
+    .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+  encoding: z.string().trim().max(120).optional(),
+  decisions: z.array(GedcomMergeDecisionSchema).max(5000).optional(),
+});
+export type MergeGedcomInput = z.infer<typeof MergeGedcomSchema>;
 
 // ---- Person Binding (ADR-0077 / ADR-0104) ----
 

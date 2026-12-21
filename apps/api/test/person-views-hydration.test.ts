@@ -93,7 +93,8 @@ describe("hydratePersonsDetails", () => {
       {
         db: { select } as never,
         projectId: base.projectId,
-        role: "viewer",
+        // owner/editor 为隐私豁免角色，不触发账号隐私映射查询
+        role: "owner",
       },
       [base],
       { includeNames: false, includeEvents: false },
@@ -110,8 +111,8 @@ describe("hydratePersonsDetails", () => {
     const projectId = "22222222-2222-4222-8222-222222222222";
 
     const select = vi.fn(() => ({
-      from: (table: unknown) => ({
-        where: async () => {
+      from: (table: unknown) => {
+        const where = async () => {
           if (table === mediaAsset) {
             return [
               {
@@ -127,8 +128,9 @@ describe("hydratePersonsDetails", () => {
             ];
           }
           return [];
-        },
-      }),
+        };
+        return { where, innerJoin: () => ({ where }) };
+      },
     }));
 
     const result = await hydratePersonsDetails(
@@ -145,7 +147,8 @@ describe("hydratePersonsDetails", () => {
       { includeNames: false, includeEvents: false },
     );
 
-    expect(select).toHaveBeenCalledTimes(1);
+    // 1 次 media_asset 头像查询 + 1 次 viewer 账号隐私映射查询
+    expect(select).toHaveBeenCalledTimes(2);
     expect(result[0]?.avatarKey).toBe(`${visibleAssetId}.png`);
     expect(result[0]?.avatarAssetId).toBe(visibleAssetId);
     expect(result[1]).toMatchObject({ avatarAssetId: null, avatarKey: null });
@@ -195,14 +198,21 @@ describe("hydratePersonsDetails", () => {
 
     const whereCalls: Array<{ table: unknown; cond: unknown }> = [];
     const select = vi.fn(() => ({
-      from: (table: unknown) => ({
-        where: (cond: unknown) => {
-          whereCalls.push({ table, cond });
-          return {
-            orderBy: async () => (table === personAttribute ? attrStub : []),
-          };
-        },
-      }),
+      from: (table: unknown) => {
+        const chain = {
+          where: (cond: unknown) => {
+            whereCalls.push({ table, cond });
+            if (table === personAttribute) {
+              return {
+                orderBy: async () => attrStub,
+              };
+            }
+            return Promise.resolve([]);
+          },
+          innerJoin: () => chain,
+        };
+        return chain;
+      },
     }));
 
     const viewerResult = await hydratePersonsDetails(
@@ -214,7 +224,8 @@ describe("hydratePersonsDetails", () => {
       [base],
       { includeNames: false, includeEvents: false, includeAttributes: true },
     );
-    expect(select).toHaveBeenCalledTimes(1);
+    // 1 次属性查询 + 1 次 viewer 账号隐私映射查询
+    expect(select).toHaveBeenCalledTimes(2);
     expect(viewerResult[0]?.attributes).toEqual([attrStub[0]]);
 
     const attrWhere = whereCalls.find((c) => c.table === personAttribute);

@@ -341,9 +341,10 @@ export async function dispatchActivityNotification(
 /**
  * 每日定时推送（北京时间 08:30）：提前 1 天推送明天到期的家族大事提醒（同日多条合并 1 条）。
  */
-export async function dispatchDailyCalendarReminders(
-  options?: { referenceDate?: string; gateway?: WechatMpGateway },
-): Promise<{
+export async function dispatchDailyCalendarReminders(options?: {
+  referenceDate?: string;
+  gateway?: WechatMpGateway;
+}): Promise<{
   targetDate: string;
   sent: number;
   skipped: number;

@@ -1,23 +1,4 @@
 import { timingSafeEqual } from "node:crypto";
-import { dispatchDailyCalendarReminders, getReminderSubscriptionStatus, recordReminderSubscriptionGrants } from "./reminder-dispatch";
-import {
-  createFamilyAnnouncement,
-  deleteFamilyAnnouncement,
-  listFamilyAnnouncements,
-  updateFamilyAnnouncement,
-} from "./family-announcements";
-import { getFamilyRemindersOverview } from "./family-reminders";
-import { getProjectStats } from "./stats";
-import {
-  listPersonSubscriptions,
-  subscribePerson,
-  unsubscribePerson,
-} from "./person-subscriptions";
-import {
-  approveDelegatedJoinRequest,
-  getDelegatedApprovalsOverview,
-  rejectDelegatedJoinRequest,
-} from "./delegated-approvals";
 import { Hono } from "hono";
 import { config } from "../../config";
 import { createContractBinder } from "../../lib/contract";
@@ -44,17 +25,40 @@ import {
   updateProjectMemberRole,
 } from "./collaboration";
 import {
+  approveDelegatedJoinRequest,
+  getDelegatedApprovalsOverview,
+  rejectDelegatedJoinRequest,
+} from "./delegated-approvals";
+import {
+  createFamilyAnnouncement,
+  deleteFamilyAnnouncement,
+  listFamilyAnnouncements,
+  updateFamilyAnnouncement,
+} from "./family-announcements";
+import { getFamilyRemindersOverview } from "./family-reminders";
+import {
   confirmInviteSelfVerify,
   previewInvite,
   sendInviteSelfVerifySms,
   submitInviteProfile,
 } from "./invite-onboarding";
 import {
+  listPersonSubscriptions,
+  subscribePerson,
+  unsubscribePerson,
+} from "./person-subscriptions";
+import {
+  dispatchDailyCalendarReminders,
+  getReminderSubscriptionStatus,
+  recordReminderSubscriptionGrants,
+} from "./reminder-dispatch";
+import {
   createProject,
   getProjectById,
   removeProject,
   updateProject,
 } from "./service";
+import { getProjectStats } from "./stats";
 
 export function trustedInviteOrigin(requestOrigin: string | undefined): string {
   const env = config();
@@ -343,7 +347,11 @@ route(
   "post",
   "/projects/:projectId/announcements",
   async (c, { user, params, body }) => {
-    const data = await createFamilyAnnouncement(user.id, params.projectId, body);
+    const data = await createFamilyAnnouncement(
+      user.id,
+      params.projectId,
+      body,
+    );
     return c.json({ ok: true, data }, 201);
   },
 );
@@ -422,7 +430,10 @@ route.public("post", "/internal/reminders/dispatch", async (c) => {
     !timingSafeEqual(Buffer.from(expectedSecret), Buffer.from(provided))
   ) {
     return c.json(
-      { ok: false, error: { code: "UNAUTHORIZED", message: "未授权的调度请求" } },
+      {
+        ok: false,
+        error: { code: "UNAUTHORIZED", message: "未授权的调度请求" },
+      },
       401,
     );
   }

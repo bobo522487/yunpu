@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ACCOUNT_PRIVACY_LEVELS,
+  ACCOUNT_PROFILE_SEXES,
   INVITE_KINDS,
   INVITE_STATUSES,
   MEMBER_ROLES,
@@ -189,7 +190,7 @@ export const SubmitInviteProfileSchema = z.object({
     displayName: z.string().trim().min(1, "请输入姓名").max(60),
     surname: z.string().trim().max(30).nullable().optional(),
     generationWord: z.string().trim().max(30).nullable().optional(),
-    sex: z.enum(["male", "female", "other", "unknown"]).default("unknown"),
+    sex: z.enum(ACCOUNT_PROFILE_SEXES).default("unknown"),
     birthYear: z.number().int().min(1850).max(2100).nullable().optional(),
     birthDate: z.string().trim().min(1, "请选择出生日期").max(40),
     birthPlace: z.string().trim().max(200).nullable().optional(),
@@ -301,7 +302,7 @@ export const ProjectInviteRoleSchema = z.enum(PROJECT_INVITE_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
 export const AccountProfileUpdateSchema = z.object({
-  sex: z.enum(["male", "female", "other", "unknown"], {
+  sex: z.enum(ACCOUNT_PROFILE_SEXES, {
     message: "请选择性别",
   }),
   birthDate: z.string().trim().min(1, "请选择出生日期").max(40),
@@ -421,7 +422,6 @@ export const TransferOwnerSchema = z.object({
   newOwnerUserId: z.uuid(),
 });
 export type TransferOwnerInput = z.infer<typeof TransferOwnerSchema>;
-
 
 export const DelegatedApproveJoinRequestSchema = z.object({
   personId: z.string().uuid(),

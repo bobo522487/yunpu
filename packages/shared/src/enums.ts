@@ -96,6 +96,11 @@ export type VisibilityLevel = (typeof VISIBILITY_LEVELS)[number];
 export const ACCOUNT_PRIVACY_LEVELS = ["public", "partial", "private"] as const;
 export type AccountPrivacyLevel = (typeof ACCOUNT_PRIVACY_LEVELS)[number];
 
+// ADR-0147: account profile / join-request profile sex converges to the same
+// three values as the person editor (male | female | unknown).
+export const ACCOUNT_PROFILE_SEXES = ["male", "female", "unknown"] as const;
+export type AccountProfileSex = (typeof ACCOUNT_PROFILE_SEXES)[number];
+
 export function normalizeAccountPrivacy(
   value: string | null | undefined,
 ): AccountPrivacyLevel {

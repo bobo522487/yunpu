@@ -11,7 +11,7 @@ const ROLE_LABELS = Object.freeze({
 const DEFAULT_ROLE_LABEL = ROLE_LABELS.viewer;
 
 function formatRoleLabel(role) {
-  return Object.prototype.hasOwnProperty.call(ROLE_LABELS, role)
+  return Object.hasOwn(ROLE_LABELS, role)
     ? ROLE_LABELS[role]
     : DEFAULT_ROLE_LABEL;
 }

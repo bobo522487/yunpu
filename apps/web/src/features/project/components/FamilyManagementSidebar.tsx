@@ -73,8 +73,11 @@ export const FamilyManagementSidebar: React.FC<
   });
 
   const activeProjectQuery = useProjectQuery(projectId || null);
+  const activeCanManage = resolveProjectCapabilities(
+    activeProjectQuery.data?.myRole,
+  ).canAccessSettings;
   const visibleProjectsQuery = useVisibleProjectsQuery({
-    enabled: !projectId || !resolveProjectCapabilities(activeProjectQuery.data?.myRole).canAccessSettings,
+    enabled: !projectId || (!activeProjectQuery.isPending && !activeCanManage),
   });
 
   const manageableProject = useMemo(() => {

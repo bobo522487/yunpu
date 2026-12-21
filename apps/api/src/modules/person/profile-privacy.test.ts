@@ -1,8 +1,12 @@
+import { normalizeAccountPrivacy } from "@yunpu/shared";
 import { describe, expect, it } from "vitest";
 import type { PersonView } from "./person-views";
 import {
+  filterCoupleEventsByRestrictedPersons,
+  matchesVisiblePersonKeyword,
   redactPersonForAccountPrivacy,
   shouldHidePersonBirthdayForViewer,
+  shouldHidePersonMediaForViewer,
 } from "./profile-privacy";
 
 function makePerson(): PersonView {
@@ -205,5 +209,79 @@ describe("profile-privacy (ADR-0142)", () => {
         role: "editor",
       }),
     ).toBe(false);
+  });
+
+  it("normalizes unknown or empty privacy values to public", () => {
+    expect(normalizeAccountPrivacy("partial")).toBe("partial");
+    expect(normalizeAccountPrivacy("private")).toBe("private");
+    expect(normalizeAccountPrivacy("public")).toBe("public");
+    expect(normalizeAccountPrivacy(undefined)).toBe("public");
+    expect(normalizeAccountPrivacy("invalid")).toBe("public");
+  });
+
+  it("hides media links for private users when viewed by non-self viewer", () => {
+    expect(
+      shouldHidePersonMediaForViewer({
+        profilePrivacy: "private",
+        isSelf: false,
+        role: "viewer",
+      }),
+    ).toBe(true);
+    expect(
+      shouldHidePersonMediaForViewer({
+        profilePrivacy: "partial",
+        isSelf: false,
+        role: "viewer",
+      }),
+    ).toBe(false);
+    expect(
+      shouldHidePersonMediaForViewer({
+        profilePrivacy: "private",
+        isSelf: true,
+        role: "viewer",
+      }),
+    ).toBe(false);
+    expect(
+      shouldHidePersonMediaForViewer({
+        profilePrivacy: "private",
+        isSelf: false,
+        role: "editor",
+      }),
+    ).toBe(false);
+  });
+
+  it("prevents keyword search probing against hidden fields on private persons", () => {
+    const privatePerson = {
+      displayName: "陈明",
+      surname: "陈",
+      privacyRestricted: "private" as const,
+    };
+    expect(matchesVisiblePersonKeyword(privatePerson, "陈明")).toBe(true);
+    expect(matchesVisiblePersonKeyword(privatePerson, "陈")).toBe(true);
+    expect(matchesVisiblePersonKeyword(privatePerson, "子明")).toBe(false);
+    expect(matchesVisiblePersonKeyword(privatePerson, "长子")).toBe(false);
+    expect(
+      matchesVisiblePersonKeyword(
+        { displayName: "陈明", surname: "陈", privacyRestricted: "partial" },
+        "子明",
+      ),
+    ).toBe(true);
+  });
+
+  it("filters couple events involving partial or private restricted persons", () => {
+    const relations = [
+      { id: "rel-1", fromPersonId: "p-1", toPersonId: "p-2" },
+      { id: "rel-2", fromPersonId: "p-3", toPersonId: "p-4" },
+    ];
+    const events = [
+      { id: "ev-1", relationId: "rel-1" },
+      { id: "ev-2", relationId: "rel-2" },
+    ];
+    const filtered = filterCoupleEventsByRestrictedPersons(
+      events,
+      relations,
+      new Set(["p-1"]),
+    );
+    expect(filtered).toEqual([{ id: "ev-2", relationId: "rel-2" }]);
   });
 });

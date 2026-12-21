@@ -96,6 +96,12 @@ export type VisibilityLevel = (typeof VISIBILITY_LEVELS)[number];
 export const ACCOUNT_PRIVACY_LEVELS = ["public", "partial", "private"] as const;
 export type AccountPrivacyLevel = (typeof ACCOUNT_PRIVACY_LEVELS)[number];
 
+export function normalizeAccountPrivacy(
+  value: string | null | undefined,
+): AccountPrivacyLevel {
+  return value === "partial" || value === "private" ? value : "public";
+}
+
 export const DATA_ORIGINS = ["asserted", "imported", "inferred"] as const;
 export type DataOrigin = (typeof DATA_ORIGINS)[number];
 

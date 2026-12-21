@@ -413,7 +413,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               该用户已设置隐私，隐藏了个人信息
             </p>
             <p className="text-[12px] text-muted-foreground">
-              仅本人与家族管理员可查看完整资料
+              仅本人与管理员可查看完整资料
             </p>
           </div>
         ) : (
@@ -424,9 +424,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300"
               >
                 <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  该用户已设置部分可见，出生日期、地址、职业、联系方式及传记等敏感信息已隐藏。
-                </span>
+                <span>已设置部分可见，敏感信息已隐藏</span>
               </div>
             )}
 

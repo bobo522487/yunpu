@@ -33,7 +33,11 @@ import {
   type SubgraphResult,
 } from "./person-views";
 import { filterVisibleItems } from "./pii";
-import { applyAccountPrivacyToPersons } from "./profile-privacy";
+import {
+  applyAccountPrivacyToPersons,
+  filterCoupleEventsByRestrictedPersons,
+  matchesVisiblePersonKeyword,
+} from "./profile-privacy";
 import { executeSubgraphQuery } from "./subgraph-engine";
 
 export type ListPageOptions = {
@@ -114,7 +118,7 @@ export async function listPersons(
     tx,
     page.items.map((item) => item.avatarAssetId),
   );
-  const persons = await applyAccountPrivacyToPersons(
+  const redactedPersons = await applyAccountPrivacyToPersons(
     tx,
     applyPrimaryDisplayNames(
       page.items.map(mapPersonRow),
@@ -122,6 +126,11 @@ export async function listPersons(
       avatarMap,
     ),
   );
+  const persons = keyword
+    ? redactedPersons.filter((item) =>
+        matchesVisiblePersonKeyword(item, keyword),
+      )
+    : redactedPersons;
   return {
     persons,
     nextCursor: page.nextCursor,
@@ -207,9 +216,23 @@ export async function queryLineageGraphData(
         )
         .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt));
       const mappedCouple = rows.map(mapEventRow);
-      coupleEvents = tx.role
+      const roleFilteredCouple = tx.role
         ? filterVisibleItems(mappedCouple, tx.role)
         : mappedCouple;
+      const restrictedPersonIds = new Set(
+        persons
+          .filter(
+            (p) =>
+              p.privacyRestricted === "partial" ||
+              p.privacyRestricted === "private",
+          )
+          .map((p) => p.id),
+      );
+      coupleEvents = filterCoupleEventsByRestrictedPersons(
+        roleFilteredCouple,
+        relations,
+        restrictedPersonIds,
+      );
     }
   }
 

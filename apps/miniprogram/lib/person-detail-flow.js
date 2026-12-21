@@ -181,11 +181,17 @@ function createPersonDetailFlow(ctx) {
     const seq = ++detailExtrasSeq;
     patchState({ detailExtrasStatus: "loading", detailExtrasError: "" });
     try {
+      const initiallyPrivate =
+        state.detailPerson &&
+        state.detailPerson.id === personId &&
+        state.detailPerson.privacyRestricted === "private";
       const [res, mediaRes] = await Promise.all([
         transport.get(`/api/v1/projects/${project.id}/persons/${personId}`),
-        transport
-          .get(`/api/v1/projects/${project.id}/persons/${personId}/media`)
-          .catch(() => null),
+        initiallyPrivate
+          ? Promise.resolve(null)
+          : transport
+              .get(`/api/v1/projects/${project.id}/persons/${personId}/media`)
+              .catch(() => null),
       ]);
       if (seq !== detailExtrasSeq) return;
       const full = (res && res.person) || null;
@@ -197,6 +203,29 @@ function createPersonDetailFlow(ctx) {
         !state.detailPerson ||
         state.detailPerson.id !== personId
       ) {
+        return;
+      }
+      detailFullPerson = full;
+      const updatedDetailPerson = {
+        ...state.detailPerson,
+        privacyRestricted: full.privacyRestricted || null,
+      };
+      if (full.privacyRestricted === "private") {
+        patchState({
+          detailPerson: updatedDetailPerson,
+          detailExtrasStatus: "ready",
+          detailVitals: [],
+          detailBasicInfo: [],
+          hasDetailBasicInfo: false,
+          detailBasicInfoExpanded: false,
+          detailFacts: [],
+          hasDetailFacts: false,
+          detailEventsExpanded: false,
+          detailAttributes: [],
+          hasDetailAttributes: false,
+          detailPhotos: [],
+          hasDetailPhotos: false,
+        });
         return;
       }
       const graph = getGraph();
@@ -214,7 +243,6 @@ function createPersonDetailFlow(ctx) {
         full.events || [],
         graph.rawRelations,
       );
-      detailFullPerson = full;
       const enrichedFacts = enrichEditorTimelineFacts(facts, full.events);
       const basicInfo = buildUnifiedBasicInfoRows(full, attributes.rows);
       const mediaItems = Array.isArray(mediaRes && mediaRes.items)
@@ -226,8 +254,9 @@ function createPersonDetailFlow(ctx) {
         resolveMediaBaseUrl(),
       );
       patchState({
+        detailPerson: updatedDetailPerson,
         detailExtrasStatus: "ready",
-        detailVitals: buildDetailVitals(state.detailPerson, full),
+        detailVitals: buildDetailVitals(updatedDetailPerson, full),
         detailFamily: updatedFamily,
         detailBasicInfo: basicInfo,
         hasDetailBasicInfo: basicInfo.length > 0,

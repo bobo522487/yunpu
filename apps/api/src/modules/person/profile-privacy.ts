@@ -1,5 +1,9 @@
 import { authUser, projectPersonBinding } from "@yunpu/db";
-import type { AccountPrivacyLevel, MemberRole } from "@yunpu/shared";
+import {
+  type AccountPrivacyLevel,
+  type MemberRole,
+  normalizeAccountPrivacy,
+} from "@yunpu/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import type { PersonView, ProjectTx } from "./person-views";
 
@@ -30,6 +34,55 @@ export function shouldHidePersonBirthdayForViewer(
   return ctx.profilePrivacy === "partial" || ctx.profilePrivacy === "private";
 }
 
+export function shouldHidePersonMediaForViewer(
+  ctx: PersonPrivacyPolicyContext,
+): boolean {
+  if (ctx.isSelf || isPrivacyExemptRole(ctx.role)) return false;
+  return ctx.profilePrivacy === "private";
+}
+
+/**
+ * 防止普通族员通过搜索关键词反推 `private` 用户的隐藏字段（字辈、排行、别名等）。
+ */
+export function matchesVisiblePersonKeyword(
+  person: Pick<PersonView, "displayName" | "surname" | "privacyRestricted">,
+  keyword: string,
+): boolean {
+  if (person.privacyRestricted !== "private") return true;
+  const q = keyword.trim().toLowerCase();
+  if (!q) return true;
+  const displayName = (person.displayName ?? "").toLowerCase();
+  const surname = (person.surname ?? "").toLowerCase();
+  return displayName.includes(q) || surname.includes(q);
+}
+
+/**
+ * 过滤涉及 `partial` / `private` 受限人物的配偶/伴侣事件，防止经由 `coupleEvents` 泄露婚姻日期或地点。
+ */
+export function filterCoupleEventsByRestrictedPersons<
+  T extends { relationId?: string | null },
+>(
+  events: T[],
+  relations: ReadonlyArray<{
+    id: string;
+    fromPersonId: string;
+    toPersonId: string;
+  }>,
+  restrictedPersonIds: ReadonlySet<string>,
+): T[] {
+  if (events.length === 0 || restrictedPersonIds.size === 0) return events;
+  const relationById = new Map(relations.map((r) => [r.id, r]));
+  return events.filter((event) => {
+    if (!event.relationId) return true;
+    const rel = relationById.get(event.relationId);
+    if (!rel) return true;
+    return (
+      !restrictedPersonIds.has(rel.fromPersonId) &&
+      !restrictedPersonIds.has(rel.toPersonId)
+    );
+  });
+}
+
 /**
  * 账号级个人隐私脱敏纯函数（ADR-0142 §2-§3）：
  * - `owner` / `editor` / 本人 / `public`：原样返回，不影响后台编修与谱书整理；
@@ -50,34 +103,29 @@ export function redactPersonForAccountPrivacy(
     return person;
   }
 
-  if (ctx.profilePrivacy === "partial") {
-    return {
-      ...person,
-      birthYear: null,
-      deathYear: null,
-      biography: null,
-      notes: null,
-      extras: null,
-      ...(person.events !== undefined ? { events: [] } : {}),
-      ...(person.attributes !== undefined ? { attributes: [] } : {}),
-      privacyRestricted: "partial",
-    };
-  }
-
-  return {
+  const partialRedacted: PersonView = {
     ...person,
     birthYear: null,
     deathYear: null,
-    generationWord: null,
-    relationTitle: null,
     biography: null,
     notes: null,
-    avatarKey: null,
-    avatarAssetId: null,
     extras: null,
-    ...(person.names !== undefined ? { names: [] } : {}),
     ...(person.events !== undefined ? { events: [] } : {}),
     ...(person.attributes !== undefined ? { attributes: [] } : {}),
+    privacyRestricted: "partial",
+  };
+
+  if (ctx.profilePrivacy === "partial") {
+    return partialRedacted;
+  }
+
+  return {
+    ...partialRedacted,
+    generationWord: null,
+    relationTitle: null,
+    avatarKey: null,
+    avatarAssetId: null,
+    ...(person.names !== undefined ? { names: [] } : {}),
     privacyRestricted: "private",
   };
 }
@@ -112,10 +160,7 @@ export async function fetchBoundAccountPrivacyMap(
     );
 
   for (const row of rows) {
-    const level: AccountPrivacyLevel =
-      row.profilePrivacy === "partial" || row.profilePrivacy === "private"
-        ? row.profilePrivacy
-        : "public";
+    const level = normalizeAccountPrivacy(row.profilePrivacy);
     if (level !== "public") {
       result.set(row.personId, {
         userId: row.userId,
@@ -151,5 +196,23 @@ export async function applyAccountPrivacyToPersons(
       isSelf: Boolean(tx.userId && entry.userId === tx.userId),
       role: tx.role,
     });
+  });
+}
+
+/**
+ * 判断人物关联照片/媒体列表是否应对当前查看者隐藏（`private` 对非本人 `viewer` 返回空）。
+ */
+export async function isPersonMediaHiddenByAccountPrivacy(
+  tx: Pick<ProjectTx, "db" | "projectId" | "role" | "userId">,
+  personId: string,
+): Promise<boolean> {
+  if (isPrivacyExemptRole(tx.role)) return false;
+  const privacyMap = await fetchBoundAccountPrivacyMap(tx, [personId]);
+  const entry = privacyMap.get(personId);
+  if (!entry) return false;
+  return shouldHidePersonMediaForViewer({
+    profilePrivacy: entry.profilePrivacy,
+    isSelf: Boolean(tx.userId && entry.userId === tx.userId),
+    role: tx.role,
   });
 }

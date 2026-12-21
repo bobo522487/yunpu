@@ -1,8 +1,9 @@
 import { authAccount, authUser } from "@yunpu/db";
-import type {
-  AccountPrivacyLevel,
-  AccountProfile,
-  UpdateAccountInput,
+import {
+  type AccountPrivacyLevel,
+  type AccountProfile,
+  normalizeAccountPrivacy,
+  type UpdateAccountInput,
 } from "@yunpu/shared";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
@@ -75,11 +76,7 @@ export async function getAccountRecord(userId: string): Promise<AccountRecord> {
     wechatBound,
     hasPassword,
     profile: parseAccountProfile(userRow.profile),
-    profilePrivacy:
-      userRow.profilePrivacy === "partial" ||
-      userRow.profilePrivacy === "private"
-        ? userRow.profilePrivacy
-        : "public",
+    profilePrivacy: normalizeAccountPrivacy(userRow.profilePrivacy),
   };
 }
 

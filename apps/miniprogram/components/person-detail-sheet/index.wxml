@@ -58,13 +58,13 @@
             <yp-icon name="lock" size="24" unit="px" color="#8e4719" />
           </view>
           <text class="privacy-lock-title">该用户已设置隐私，隐藏了个人信息</text>
-          <text class="privacy-lock-sub">仅本人与家族管理员可查看完整资料</text>
+          <text class="privacy-lock-sub">仅本人与管理员可查看完整资料</text>
         </view>
 
         <block wx:else>
         <view wx:if="{{detailPerson && detailPerson.privacyRestricted === 'partial'}}" class="privacy-partial-banner">
           <yp-icon name="shield-check" size="14" unit="px" color="#8e4719" />
-          <text class="privacy-partial-text">该用户已设置部分可见，出生日期、地址、职业、联系方式及传记等敏感信息已隐藏。</text>
+          <text class="privacy-partial-text">已设置部分可见，敏感信息已隐藏</text>
         </view>
 
         <!-- ① 重要资料（单列平铺：姓名/性别/出生/状态·死亡/埋葬，与其他详情区块一致） -->

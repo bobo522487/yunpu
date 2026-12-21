@@ -1,5 +1,6 @@
 import type {
   AcceptInvitePayload,
+  AccountPrivacyLevel,
   AccountRecord,
   ApproveJoinRequestInput,
   CreateInviteResult,
@@ -261,7 +262,7 @@ export const updateAccountRequest = (
   });
 
 export const updateAccountPrivacyRequest = (
-  profilePrivacy: 'public' | 'partial' | 'private',
+  profilePrivacy: AccountPrivacyLevel,
 ) =>
   contractRequest('PATCH', '/api/v1/account/privacy', {
     body: { profilePrivacy },

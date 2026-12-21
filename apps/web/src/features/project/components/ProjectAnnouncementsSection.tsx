@@ -8,7 +8,8 @@ import {
 } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { apiRequest, errorMessage } from '@/lib/api';
+import { errorMessage } from '@/lib/api';
+import { contractRequest } from '@/lib/contract-client';
 
 interface ProjectAnnouncementsSectionProps {
   projectId: string;
@@ -43,8 +44,10 @@ export const ProjectAnnouncementsSection: React.FC<
   const listQuery = useQuery({
     queryKey,
     queryFn: async () => {
-      const data = await apiRequest<{ items: FamilyAnnouncement[] }>(
-        `/api/v1/projects/${projectId}/announcements`,
+      const data = await contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/announcements',
+        { params: { projectId } },
       );
       return data.items;
     },
@@ -88,10 +91,11 @@ export const ProjectAnnouncementsSection: React.FC<
         if (!parsed.success) {
           throw new Error(parsed.error.issues[0]?.message || '请检查公告内容');
         }
-        return apiRequest<FamilyAnnouncement>(
-          `/api/v1/projects/${projectId}/announcements/${editingId}`,
+        return contractRequest(
+          'PATCH',
+          '/api/v1/projects/{projectId}/announcements/{announcementId}',
           {
-            method: 'PATCH',
+            params: { projectId, announcementId: editingId },
             body: parsed.data,
           },
         );
@@ -106,10 +110,11 @@ export const ProjectAnnouncementsSection: React.FC<
       if (!parsed.success) {
         throw new Error(parsed.error.issues[0]?.message || '请检查公告内容');
       }
-      return apiRequest<FamilyAnnouncement>(
-        `/api/v1/projects/${projectId}/announcements`,
+      return contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/announcements',
         {
-          method: 'POST',
+          params: { projectId },
           body: parsed.data,
         },
       );
@@ -126,10 +131,11 @@ export const ProjectAnnouncementsSection: React.FC<
 
   const togglePinMutation = useMutation({
     mutationFn: async (item: FamilyAnnouncement) =>
-      apiRequest<FamilyAnnouncement>(
-        `/api/v1/projects/${projectId}/announcements/${item.id}`,
+      contractRequest(
+        'PATCH',
+        '/api/v1/projects/{projectId}/announcements/{announcementId}',
         {
-          method: 'PATCH',
+          params: { projectId, announcementId: item.id },
           body: { isPinned: !item.isPinned },
         },
       ),
@@ -144,9 +150,10 @@ export const ProjectAnnouncementsSection: React.FC<
 
   const deleteMutation = useMutation({
     mutationFn: async (announcementId: string) =>
-      apiRequest<{ deleted: true }>(
-        `/api/v1/projects/${projectId}/announcements/${announcementId}`,
-        { method: 'DELETE' },
+      contractRequest(
+        'DELETE',
+        '/api/v1/projects/{projectId}/announcements/{announcementId}',
+        { params: { projectId, announcementId } },
       ),
     onSuccess: () => {
       toast.success('公告已删除');

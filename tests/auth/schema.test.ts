@@ -11,6 +11,8 @@ const PUBLIC_TABLES = [
   "book_edition",
   "census_submission",
   "census_task",
+  "family_activity",
+  "family_announcement",
   "folder",
   "invite",
   "lineage",
@@ -26,6 +28,10 @@ const PUBLIC_TABLES = [
   "project_join_request",
   "project_member",
   "project_person_binding",
+  "reminder_dispatch_log",
+  "reminder_person_subscription",
+  "reminder_person_subscription_state",
+  "reminder_subscription",
   "schema_migrations",
 ];
 

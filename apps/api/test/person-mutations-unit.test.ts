@@ -321,6 +321,7 @@ function createMockDb(config: {
       const chain = {
         from: () => chain,
         leftJoin: () => chain,
+        innerJoin: () => chain,
         where: () => chain,
         orderBy: () => chain,
         limit: () => Promise.resolve(result),
@@ -417,9 +418,9 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
   });
 
   test("hydrate: true (default) runs hydratePersonsDetails once", async () => {
-    // 3 selects inside hydratePersonsDetails (names, personal events, couple relations)
+    // 4 selects inside hydratePersonsDetails (names, personal events, couple relations, account privacy map)
     const mock = createMockDb({
-      selectQueue: [[], [], []],
+      selectQueue: [[], [], [], []],
       updateReturn: [makeBaseRow()],
     });
     const tx: ProjectTx = {
@@ -434,7 +435,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
     expect(result.version).toBe(2);
     expect(result.names).toEqual([]);
     expect(result.events).toEqual([]);
-    expect(mock.getSelectCalls()).toBe(3);
+    expect(mock.getSelectCalls()).toBe(4);
   });
 
   test("throws 409 versionConflict when person exists but version mismatches", async () => {
@@ -554,6 +555,7 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
         [], // hydrate names
         [], // hydrate events
         [], // hydrate couple relations
+        [], // hydrate account privacy map
         [attrRow], // listPersonAttributes
         [], // listRelationsForPerson
         [], // getProjectionForPerson
@@ -616,8 +618,9 @@ describe("casUpdatePersonCore hydration & CAS behavior", () => {
         [],
         // updatePersonAggregateMutation remainingDeaths check -> []
         [],
-        // getPerson -> hydratePersonsDetails (names, events, couple relations) -> listPersonAttributes
+        // getPerson -> hydratePersonsDetails (names, events, couple relations, privacy) -> listPersonAttributes
         [makeBaseRow({ isLiving: true, deathYear: null })],
+        [],
         [],
         [],
         [],

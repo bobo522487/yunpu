@@ -378,38 +378,37 @@ export async function getFamilyRemindersOverview(
 
     let calendarPersons: CalendarPersonVitalInput[] = [];
     if (subscribedPersonIds.length > 0) {
-      const [personRows, eventRows] = await Promise.all([
-        db
-          .select({
-            id: person.id,
-            lineageId: person.lineageId,
-            displayName: person.displayName,
-            isLiving: person.isLiving,
-            birthYear: person.birthYear,
-            deathYear: person.deathYear,
-          })
-          .from(person)
-          .where(
-            and(
-              eq(person.projectId, projectId),
-              inArray(person.id, subscribedPersonIds),
-            ),
+      // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
+      const personRows = await db
+        .select({
+          id: person.id,
+          lineageId: person.lineageId,
+          displayName: person.displayName,
+          isLiving: person.isLiving,
+          birthYear: person.birthYear,
+          deathYear: person.deathYear,
+        })
+        .from(person)
+        .where(
+          and(
+            eq(person.projectId, projectId),
+            inArray(person.id, subscribedPersonIds),
           ),
-        db
-          .select({
-            personId: personEvent.personId,
-            type: personEvent.type,
-            structuredDate: personEvent.structuredDate,
-          })
-          .from(personEvent)
-          .where(
-            and(
-              eq(personEvent.projectId, projectId),
-              inArray(personEvent.personId, subscribedPersonIds),
-              inArray(personEvent.type, ["birth", "death"]),
-            ),
+        );
+      const eventRows = await db
+        .select({
+          personId: personEvent.personId,
+          type: personEvent.type,
+          structuredDate: personEvent.structuredDate,
+        })
+        .from(personEvent)
+        .where(
+          and(
+            eq(personEvent.projectId, projectId),
+            inArray(personEvent.personId, subscribedPersonIds),
+            inArray(personEvent.type, ["birth", "death"]),
           ),
-      ]);
+        );
 
       const birthMap = new Map<string, GenealogyDateInput | null>();
       const deathMap = new Map<string, GenealogyDateInput | null>();
@@ -481,43 +480,42 @@ export async function getFamilyRemindersOverview(
           gte(familyActivity.createdAt, cutoffDate),
         );
 
-    const [activityRows, announcementRows] = await Promise.all([
-      db
-        .select({
-          id: familyActivity.id,
-          projectId: familyActivity.projectId,
-          type: familyActivity.type,
-          lineageId: familyActivity.lineageId,
-          targetPersonId: familyActivity.targetPersonId,
-          targetBookId: familyActivity.targetBookId,
-          targetEditionId: familyActivity.targetEditionId,
-          title: familyActivity.title,
-          summary: familyActivity.summary,
-          createdAt: isoTimestamp(familyActivity.createdAt),
-        })
-        .from(familyActivity)
-        .where(activityWhere)
-        .orderBy(desc(familyActivity.createdAt))
-        .limit(ACTIVITY_LIMIT),
-      db
-        .select({
-          id: familyAnnouncement.id,
-          projectId: familyAnnouncement.projectId,
-          title: familyAnnouncement.title,
-          content: familyAnnouncement.content,
-          isPinned: familyAnnouncement.isPinned,
-          createdBy: familyAnnouncement.createdBy,
-          createdAt: isoTimestamp(familyAnnouncement.createdAt),
-          updatedAt: isoTimestamp(familyAnnouncement.updatedAt),
-        })
-        .from(familyAnnouncement)
-        .where(eq(familyAnnouncement.projectId, projectId))
-        .orderBy(
-          desc(familyAnnouncement.isPinned),
-          desc(familyAnnouncement.createdAt),
-        )
-        .limit(ANNOUNCEMENT_LIMIT),
-    ]);
+    // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
+    const activityRows = await db
+      .select({
+        id: familyActivity.id,
+        projectId: familyActivity.projectId,
+        type: familyActivity.type,
+        lineageId: familyActivity.lineageId,
+        targetPersonId: familyActivity.targetPersonId,
+        targetBookId: familyActivity.targetBookId,
+        targetEditionId: familyActivity.targetEditionId,
+        title: familyActivity.title,
+        summary: familyActivity.summary,
+        createdAt: isoTimestamp(familyActivity.createdAt),
+      })
+      .from(familyActivity)
+      .where(activityWhere)
+      .orderBy(desc(familyActivity.createdAt))
+      .limit(ACTIVITY_LIMIT);
+    const announcementRows = await db
+      .select({
+        id: familyAnnouncement.id,
+        projectId: familyAnnouncement.projectId,
+        title: familyAnnouncement.title,
+        content: familyAnnouncement.content,
+        isPinned: familyAnnouncement.isPinned,
+        createdBy: familyAnnouncement.createdBy,
+        createdAt: isoTimestamp(familyAnnouncement.createdAt),
+        updatedAt: isoTimestamp(familyAnnouncement.updatedAt),
+      })
+      .from(familyAnnouncement)
+      .where(eq(familyAnnouncement.projectId, projectId))
+      .orderBy(
+        desc(familyAnnouncement.isPinned),
+        desc(familyAnnouncement.createdAt),
+      )
+      .limit(ANNOUNCEMENT_LIMIT);
 
     const activities: FamilyActivity[] = activityRows.map((row) => ({
       id: row.id,

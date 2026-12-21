@@ -1132,7 +1132,7 @@ export const LineageGedcomImportModal: React.FC<
                     size={18}
                     className="animate-spin text-primary shrink-0"
                   />
-                  <span>正在单事务写入数据库并重建世系投影，请勿关闭窗口…</span>
+                  <span>正在单事务写入数据库并重建谱系投影，请勿关闭窗口…</span>
                 </div>
               ) : importError ? (
                 <div className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[13px] text-destructive">

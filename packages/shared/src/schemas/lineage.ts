@@ -93,6 +93,7 @@ export const CreatePersonSchema = z
     relationTitle: optionalNonBlank(50),
     biography: z.string().trim().max(20000).optional(),
     notes: z.string().trim().max(10000).optional(),
+    extras: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .strict();
 export type CreatePersonInput = z.infer<typeof CreatePersonSchema>;

@@ -751,6 +751,7 @@ export interface OpenApiComponents {
     relationTitle?: string;
     biography?: string;
     notes?: string;
+    extras?: Record<string, unknown> | null;
   };
   CreateProjectInviteSchema: {
     kind?: "targeted" | "link";
@@ -968,7 +969,7 @@ export interface OpenApiComponents {
     letterSpacing?: number;
   };
   FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
-  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
+  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
   GedcomDiagnosticSchema: {
     severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];
     code: OpenApiComponents["GedcomDiagnosticCodeSchema"];
@@ -994,6 +995,18 @@ export interface OpenApiComponents {
     birthYear?: number | null;
     deathYear?: number | null;
     eventCount: number;
+  };
+  GedcomProvenanceSchema: {
+    uid?: string;
+    exids?: Array<{
+      value: string;
+      type?: string;
+    }>;
+    sourceSystem?: string;
+    lastXref?: string;
+    lastChan?: string;
+    namePrefix?: string;
+    nameSuffix?: string;
   };
   GedcomUnknownTagSummarySchema: {
     tag: string;
@@ -1729,7 +1742,7 @@ export interface OpenApiComponents {
         existingDisplayName: string;
         birthYear?: number | null;
         deathYear?: number | null;
-        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName">;
+        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
         fillFields: Array<string>;
         addedNameCount: number;
         addedEventCount: number;
@@ -1752,7 +1765,7 @@ export interface OpenApiComponents {
           birthYear?: number | null;
           deathYear?: number | null;
           parentNames: Array<string>;
-          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName">;
+          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
         }>;
       }>;
       possibleDuplicatesTruncated: boolean;

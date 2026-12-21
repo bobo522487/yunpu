@@ -499,4 +499,100 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
     assert.equal(plan.relationsToCreate.length, 1);
     assert.equal(plan.coupleEventsToCreate.length, 0);
   });
+
+  it("ADR-0146: matches by UID and same-sourceSystem+xref in O(1) while preventing cross-tool @I@ collisions", () => {
+    const existing: ExistingLineageGraphSnapshot = {
+      persons: [
+        makeExistingPerson({
+          id: "p-uid",
+          displayName: "陈旧名",
+          sex: "male",
+          birthYear: null,
+          extras: {
+            customNote: "keep-me",
+            gedcom: {
+              uid: "uid-global-001",
+              sourceSystem: "Gramps",
+              lastXref: "@I10@",
+            },
+          },
+        }),
+        makeExistingPerson({
+          id: "p-gramps-xref",
+          displayName: "李四",
+          sex: "male",
+          birthYear: null,
+          extras: {
+            gedcom: {
+              sourceSystem: "Gramps",
+              lastXref: "@I2@",
+            },
+          },
+        }),
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+
+    // Case 1: Same sourceSystem (Gramps) + UID match (even with updated name & no birthYear) + sourceXref match
+    const sameSourceGed = [
+      "0 HEAD",
+      "1 SOUR Gramps",
+      "1 GEDC",
+      "2 VERS 5.5",
+      "0 @I99@ INDI",
+      "1 NAME 新谱名 /陈/",
+      "1 SEX M",
+      "1 UID uid-global-001",
+      "1 NOTE 补齐说明",
+      "0 @I2@ INDI",
+      "1 NAME 四 /李/",
+      "1 SEX M",
+      "0 TRLR",
+    ].join("\n");
+
+    const planSame = planLineageGedcomMerge(parseGedcomV7(sameSourceGed), existing);
+    assert.equal(planSame.preview.matchedPersonCount, 2);
+    assert.equal(planSame.preview.newPersonCount, 0);
+
+    const uidMatch = planSame.preview.matchedPersons.find((m) => m.xref === "@I99@");
+    assert.equal(uidMatch?.existingPersonId, "p-uid");
+    assert.ok(uidMatch?.matchedAnchors.includes("uid"));
+
+    const xrefMatch = planSame.preview.matchedPersons.find((m) => m.xref === "@I2@");
+    assert.equal(xrefMatch?.existingPersonId, "p-gramps-xref");
+    assert.ok(xrefMatch?.matchedAnchors.includes("sourceXref"));
+
+    // Verify existing non-gedcom extras key is preserved when provenance updates
+    const uidPlan = planSame.matchedPersons.find((m) => m.existingPersonId === "p-uid");
+    assert.equal(uidPlan?.scalarPatch?.extras?.customNote, "keep-me");
+    assert.equal(
+      (uidPlan?.scalarPatch?.extras?.gedcom as Record<string, unknown>)?.lastXref,
+      "@I99@",
+    );
+
+    // Case 2: Different sourceSystem (Ancestry) reusing @I2@ must NOT collide with Gramps @I2@
+    const differentSourceGed = [
+      "0 HEAD",
+      "1 SOUR Ancestry",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I2@ INDI",
+      "1 NAME 毫不相干 /王/",
+      "1 SEX M",
+      "0 TRLR",
+    ].join("\n");
+
+    const planDiff = planLineageGedcomMerge(
+      parseGedcomV7(differentSourceGed),
+      existing,
+    );
+    assert.equal(planDiff.preview.matchedPersonCount, 0);
+    assert.equal(planDiff.preview.newPersonCount, 1);
+    assert.equal(
+      (planDiff.newPersons[0]?.input.extras?.gedcom as Record<string, unknown>)
+        ?.sourceSystem,
+      "Ancestry",
+    );
+  });
 });

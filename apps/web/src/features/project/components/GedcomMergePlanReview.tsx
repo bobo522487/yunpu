@@ -49,6 +49,8 @@ function formatSexShort(sex: string): string {
 function formatAnchorLabel(
   anchor: GedcomMergeMatch['matchedAnchors'][number],
 ): string {
+  if (anchor === 'uid') return 'UID 精确匹配';
+  if (anchor === 'sourceXref') return '同源标识';
   if (anchor === 'birthYear') return '出生年';
   if (anchor === 'deathYear') return '卒年';
   return '父母谱名';

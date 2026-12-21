@@ -51,6 +51,7 @@ const GEDCOM_TAG_TO_PERSON_EVENT = new Map<
   ["BAPM", "other"],
   ["CHR", "other"],
   ["EDUC", "education"],
+  ["_DEG", "degree"],
   ["GRAD", "graduation"],
   ["OCCU", "career"],
   ["RETI", "retirement"],
@@ -140,11 +141,39 @@ export function parseSexFromGedcom(raw?: string): PersonSex {
 export function formatNameForGedcom(
   displayName: string,
   surname?: string | null,
-): { full: string; surname?: string; given?: string } {
-  const cleanDisplay = displayName.trim();
+  affixes?: { namePrefix?: string | null; nameSuffix?: string | null },
+): {
+  full: string;
+  surname?: string;
+  given?: string;
+  namePrefix?: string;
+  nameSuffix?: string;
+} {
+  let cleanDisplay = displayName.trim();
+  const cleanPrefix = affixes?.namePrefix?.trim() || undefined;
+  const cleanSuffix = affixes?.nameSuffix?.trim() || undefined;
+
+  if (cleanPrefix && cleanDisplay.startsWith(`${cleanPrefix} `)) {
+    cleanDisplay = cleanDisplay.slice(cleanPrefix.length).trim();
+  }
+  if (cleanSuffix) {
+    if (cleanDisplay.endsWith(`, ${cleanSuffix}`)) {
+      cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 2)).trim();
+    } else if (cleanDisplay.endsWith(` ${cleanSuffix}`)) {
+      cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 1)).trim();
+    }
+  }
+
   const cleanSurname = surname?.trim() || "";
   if (!cleanSurname) {
-    return { full: cleanDisplay || "无名氏" };
+    const fullParts = [cleanPrefix, cleanDisplay || "无名氏", cleanSuffix].filter(
+      Boolean,
+    );
+    return {
+      full: fullParts.join(" "),
+      namePrefix: cleanPrefix,
+      nameSuffix: cleanSuffix,
+    };
   }
   let given = cleanDisplay;
   if (cleanDisplay.startsWith(cleanSurname)) {
@@ -152,43 +181,138 @@ export function formatNameForGedcom(
   } else if (cleanDisplay.endsWith(` ${cleanSurname}`)) {
     given = cleanDisplay.slice(0, -cleanSurname.length).trim();
   }
-  const full = given ? `${given} /${cleanSurname}/` : `/${cleanSurname}/`;
-  return { full, surname: cleanSurname, given: given || undefined };
+  const core = given ? `${given} /${cleanSurname}/` : `/${cleanSurname}/`;
+  const full = [cleanPrefix, core, cleanSuffix].filter(Boolean).join(" ");
+  return {
+    full,
+    surname: cleanSurname,
+    given: given || undefined,
+    namePrefix: cleanPrefix,
+    nameSuffix: cleanSuffix,
+  };
 }
 
 export function parseGedcomName(
   rawValue: string,
   surnSub?: string,
   givnSub?: string,
-): { displayName: string; surname?: string } {
+  npfxSub?: string,
+  nsfxSub?: string,
+): {
+  displayName: string;
+  surname?: string;
+  namePrefix?: string;
+  nameSuffix?: string;
+} {
   const match = rawValue.match(/^([^/]*)\/([^/]*)\/(.*)$/);
   let surname = surnSub?.trim() || "";
   let given = givnSub?.trim() || "";
+  const namePrefix = npfxSub?.trim() || undefined;
+  let nameSuffix = nsfxSub?.trim() || undefined;
 
   if (match) {
     const before = (match[1] ?? "").trim();
     const inside = (match[2] ?? "").trim();
     const after = (match[3] ?? "").trim();
     if (!surname && inside) surname = inside;
+    if (!nameSuffix && before && after) {
+      nameSuffix = after;
+    }
     if (!given) {
-      given = [before, after].filter(Boolean).join(" ").trim();
+      if (before) {
+        given = before;
+      } else if (!nameSuffix && after) {
+        given = after;
+      }
     }
   } else if (!given) {
     given = rawValue.trim();
   }
 
+  if (namePrefix && given.startsWith(`${namePrefix} `)) {
+    given = given.slice(namePrefix.length).trim();
+  }
+
+  const isCjk = CJK_RE.test(surname) || CJK_RE.test(given);
   let displayName = "";
   if (surname && given) {
-    const isCjk = CJK_RE.test(surname) || CJK_RE.test(given);
     displayName = isCjk ? `${surname}${given}` : `${given} ${surname}`;
   } else {
     displayName = surname || given || rawValue.replaceAll("/", "").trim();
   }
 
+  if (displayName) {
+    if (namePrefix && !displayName.startsWith(namePrefix)) {
+      displayName = isCjk
+        ? `${namePrefix}${displayName}`
+        : `${namePrefix} ${displayName}`;
+    }
+    if (nameSuffix && !displayName.endsWith(nameSuffix)) {
+      const needsComma = !isCjk && /^(Sr\.?|Jr\.?)$/i.test(nameSuffix);
+      displayName = needsComma
+        ? `${displayName}, ${nameSuffix}`
+        : isCjk
+          ? `${displayName}${nameSuffix}`
+          : `${displayName} ${nameSuffix}`;
+    }
+  }
+
   return {
     displayName: displayName || "未命名",
     surname: surname || undefined,
+    namePrefix,
+    nameSuffix,
   };
+}
+
+const GRAMPS_TEMPLATE_TYPE_RE =
+  /^(Birth|Death|Burial|Cremation|Adoption|Marriage|Engagement|Divorce|Annulment|Baptism|Christening|Census|Will|Education|Occupation|Residence|Graduation|Retirement)\s+of\s+.+$/i;
+
+const OTHER_TAG_DEFAULT_SUBTYPE: Record<string, string> = {
+  BAPM: "洗礼",
+  CHR: "受洗/命名礼",
+  CENS: "人口普查",
+  WILL: "遗嘱",
+};
+
+export function cleanRedundantEventSubType(
+  tag: string,
+  subType?: string,
+): string | undefined {
+  const trimmed = subType?.trim();
+  if (!trimmed) {
+    return OTHER_TAG_DEFAULT_SUBTYPE[tag];
+  }
+  if (GRAMPS_TEMPLATE_TYPE_RE.test(trimmed)) {
+    return OTHER_TAG_DEFAULT_SUBTYPE[tag];
+  }
+  return trimmed;
+}
+
+export function normalizeEventTypeFromSubType(
+  evType: Exclude<PersonEventType, CoupleEventType>,
+  subType?: string,
+): {
+  type: Exclude<PersonEventType, CoupleEventType>;
+  subType?: string;
+} {
+  if (evType !== "other" || !subType) {
+    return { type: evType, subType };
+  }
+  const key = subType.trim().toLowerCase();
+  if (key === "学位" || key === "degree") {
+    return { type: "degree", subType: undefined };
+  }
+  if (key === "兵役" || key === "military" || key === "military service") {
+    return { type: "military_service", subType: undefined };
+  }
+  if (key === "immi" || key === "immigration" || key === "迁入" || key === "移民") {
+    return { type: "immigration", subType: undefined };
+  }
+  if (key === "emig" || key === "emigration" || key === "迁出") {
+    return { type: "emigration", subType: undefined };
+  }
+  return { type: evType, subType };
 }
 
 function formatGregorianParts(parts: {

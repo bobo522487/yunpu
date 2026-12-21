@@ -1,6 +1,7 @@
 import type {
   ApiRelationKind,
   GedcomDiagnostic,
+  GedcomProvenance,
   GedcomUnknownTagSummary,
   GenealogyDateInput,
   GenealogyPlaceInput,
@@ -8,7 +9,9 @@ import type {
   VisibilityLevel,
 } from "@yunpu/shared";
 import {
+  cleanRedundantEventSubType,
   extractYearFromStructuredDate,
+  normalizeEventTypeFromSubType,
   mapGedcomTagToCoupleEventType,
   mapGedcomTagToPersonEventType,
   mapPediToRelationKind,
@@ -60,6 +63,7 @@ const KNOWN_INDI_CHILD_TAGS = new Set([
   "CHAN",
   "CREA",
   "UID",
+  "_UID",
   "EXID",
   "REFN",
   "RESN",
@@ -84,6 +88,15 @@ const KNOWN_FAM_CHILD_TAGS = new Set([
   "SOUR",
   "OBJE",
 ]);
+
+const SKIPPED_STANDARD_TOP_LEVEL_LABELS: ReadonlyArray<
+  readonly [string, string]
+> = [
+  ["SOUR", "来源（SOUR）"],
+  ["REPO", "仓储（REPO）"],
+  ["OBJE", "媒体对象（OBJE）"],
+  ["SUBM", "提交者（SUBM）"],
+];
 
 const VALID_SEX_VALUES = new Set(["M", "F", "X", "U"]);
 
@@ -356,11 +369,15 @@ function parsePersonNames(
 ): {
   displayName: string;
   surname?: string;
+  namePrefix?: string;
+  nameSuffix?: string;
   aliases: GedcomImportPerson["names"];
 } {
   const nameNodes = findChildren(node, "NAME");
   let displayName = "未命名";
   let surname: string | undefined;
+  let namePrefix: string | undefined;
+  let nameSuffix: string | undefined;
   const aliases: GedcomImportPerson["names"] = [];
 
   if (nameNodes.length === 0) {
@@ -374,7 +391,7 @@ function parsePersonNames(
       message: `人物 ${xref}（第 ${node.lineNumber} 行）缺少 NAME 记录，已回退为「未命名」`,
       suggestion: "为该人物补充 1 NAME 姓名 记录，或在导入后于谱系中补充姓名。",
     });
-    return { displayName, surname, aliases };
+    return { displayName, surname, namePrefix, nameSuffix, aliases };
   }
 
   const primaryNode = nameNodes[0];
@@ -383,9 +400,13 @@ function parsePersonNames(
       primaryNode.value,
       findChild(primaryNode, "SURN")?.value,
       findChild(primaryNode, "GIVN")?.value,
+      findChild(primaryNode, "NPFX")?.value,
+      findChild(primaryNode, "NSFX")?.value,
     );
     displayName = parsedPrimary.displayName;
     surname = parsedPrimary.surname;
+    namePrefix = parsedPrimary.namePrefix;
+    nameSuffix = parsedPrimary.nameSuffix;
   }
 
   for (let i = 1; i < nameNodes.length; i += 1) {
@@ -395,6 +416,8 @@ function parsePersonNames(
       aliasNode.value,
       findChild(aliasNode, "SURN")?.value,
       findChild(aliasNode, "GIVN")?.value,
+      findChild(aliasNode, "NPFX")?.value,
+      findChild(aliasNode, "NSFX")?.value,
     );
     const rawKind = findChild(aliasNode, "_YUNPU_NAME_KIND")?.value.trim();
     const typeNode = findChild(aliasNode, "TYPE");
@@ -420,7 +443,7 @@ function parsePersonNames(
     });
   }
 
-  return { displayName, surname, aliases };
+  return { displayName, surname, namePrefix, nameSuffix, aliases };
 }
 
 function parsePersonEvents(
@@ -435,12 +458,14 @@ function parsePersonEvents(
   hasDeathNode: boolean;
   birthYear: number | null;
   deathYear: number | null;
+  adopByFamXref: Map<string, "HUSB" | "WIFE" | "BOTH">;
 } {
   const events: GedcomImportPerson["events"] = [];
   let hasDeathNode = false;
   let birthYear: number | null = null;
   let deathYear: number | null = null;
   const seenSingleton = new Set<string>();
+  const adopByFamXref = new Map<string, "HUSB" | "WIFE" | "BOTH">();
 
   for (const child of node.children) {
     const evType = mapGedcomTagToPersonEventType(child.tag);
@@ -482,33 +507,42 @@ function parsePersonEvents(
     if (evType === "birth" && yr !== null) birthYear = yr;
     if (evType === "death" && yr !== null) deathYear = yr;
 
-    // 纯 `1 DEAT Y`（无日期地点备注）仅用于标记已故，不生成空事件
+    // 提取 GEDCOM 5.5/7.0 收养关联家庭与收养方（1 ADOP / 2 FAMC @Fx@ / 3 ADOP HUSB|WIFE|BOTH）
+    let hasAdopFamc = false;
+    if (child.tag === "ADOP") {
+      for (const adopFamc of findChildren(child, "FAMC")) {
+        const famXref = adopFamc.value.trim();
+        if (!famXref) continue;
+        hasAdopFamc = true;
+        const scopeRaw = findChild(adopFamc, "ADOP")?.value.trim().toUpperCase();
+        const scope: "HUSB" | "WIFE" | "BOTH" =
+          scopeRaw === "HUSB" || scopeRaw === "WIFE" ? scopeRaw : "BOTH";
+        adopByFamXref.set(famXref, scope);
+      }
+    }
+
+    const cleanedSubType = cleanRedundantEventSubType(
+      child.tag,
+      parsed.subType,
+    );
+    const normalized = normalizeEventTypeFromSubType(evType, cleanedSubType);
+    const resolvedEvType = normalized.type;
+    const resolvedSubType = normalized.subType;
+
+    // 纯 `1 DEAT Y`（无日期地点备注）仅用于标记已故，不生成空事件；
+    // 但 `1 ADOP Y` 或带 `2 FAMC` 的收养事件必须保留以记录收养事实（ADR-0146）
+    const isExplicitAdop =
+      child.tag === "ADOP" &&
+      (hasAdopFamc || child.value.trim().toUpperCase() === "Y");
     const hasContent = Boolean(
-      parsed.subType ||
+      isExplicitAdop ||
+        resolvedSubType ||
         parsed.structuredDate ||
         parsed.sortDate ||
         parsed.structuredPlace ||
         parsed.description ||
         parsed.metadata,
     );
-    let resolvedEvType = evType;
-    let resolvedSubType = parsed.subType;
-    if (evType === "other" && parsed.subType === "学位") {
-      resolvedEvType = "degree";
-      resolvedSubType = undefined;
-    } else if (evType === "other" && parsed.subType === "兵役") {
-      resolvedEvType = "military_service";
-      resolvedSubType = undefined;
-    } else if (
-      evType === "other" &&
-      !resolvedSubType &&
-      (child.tag === "BAPM" ||
-        child.tag === "CHR" ||
-        child.tag === "CENS" ||
-        child.tag === "WILL")
-    ) {
-      resolvedSubType = child.tag;
-    }
 
     if (hasContent) {
       events.push({
@@ -525,7 +559,7 @@ function parsePersonEvents(
     }
   }
 
-  return { events, hasDeathNode, birthYear, deathYear };
+  return { events, hasDeathNode, birthYear, deathYear, adopByFamXref };
 }
 
 function parsePersonNotes(
@@ -563,20 +597,23 @@ function parseIndiRecords(
   snoteMap: Map<string, string>,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
+  sourceSystem?: string,
 ): {
   persons: GedcomImportPerson[];
   personByXref: Map<string, GedcomImportPerson>;
   famcMetaByChildAndFam: Map<
     string,
-    { kind: ApiRelationKind; isPrimary: boolean }
+    { kind: ApiRelationKind; isPrimary: boolean; hasExplicitPedi: boolean }
   >;
+  adopByChildAndFam: Map<string, "HUSB" | "WIFE" | "BOTH">;
 } {
   const persons: GedcomImportPerson[] = [];
   const personByXref = new Map<string, GedcomImportPerson>();
   const famcMetaByChildAndFam = new Map<
     string,
-    { kind: ApiRelationKind; isPrimary: boolean }
+    { kind: ApiRelationKind; isPrimary: boolean; hasExplicitPedi: boolean }
   >();
+  const adopByChildAndFam = new Map<string, "HUSB" | "WIFE" | "BOTH">();
 
   for (const node of roots) {
     if (node.tag !== "INDI") continue;
@@ -606,7 +643,7 @@ function parseIndiRecords(
       continue;
     }
 
-    const { displayName, surname, aliases } = parsePersonNames(
+    const { displayName, surname, namePrefix, nameSuffix, aliases } = parsePersonNames(
       node,
       xref,
       diagnostics,
@@ -639,14 +676,18 @@ function parseIndiRecords(
       findChild(node, "_YUNPU_REL_TITLE")?.value.trim() ||
       undefined;
 
-    const { events, hasDeathNode, birthYear, deathYear } = parsePersonEvents(
-      node,
-      displayName,
-      xref,
-      snoteMap,
-      diagnostics,
-      unknownTags,
-    );
+    const { events, hasDeathNode, birthYear, deathYear, adopByFamXref } =
+      parsePersonEvents(
+        node,
+        displayName,
+        xref,
+        snoteMap,
+        diagnostics,
+        unknownTags,
+      );
+    for (const [famXref, scope] of adopByFamXref.entries()) {
+      adopByChildAndFam.set(`${xref}::${famXref}`, scope);
+    }
     const { biography, notes } = parsePersonNotes(node, snoteMap, diagnostics, {
       xref,
       personName: displayName,
@@ -666,8 +707,40 @@ function parseIndiRecords(
       famcMetaByChildAndFam.set(`${xref}::${famXref}`, {
         kind: mapPediToRelationKind(pedi, pediPhrase, yunpuKind),
         isPrimary,
+        hasExplicitPedi: Boolean(pedi?.trim() || yunpuKind),
       });
     }
+
+    // 外部溯源标识（ADR-0146，写入 person.extras.gedcom）
+    const uidRaw =
+      findChild(node, "UID")?.value.trim() ||
+      findChild(node, "_UID")?.value.trim() ||
+      undefined;
+    const exids = findChildren(node, "EXID")
+      .map((exNode) => {
+        const value = exNode.value.trim();
+        const type = findChild(exNode, "TYPE")?.value.trim() || undefined;
+        return value ? (type ? { value, type } : { value }) : null;
+      })
+      .filter((x): x is { value: string; type?: string } => x !== null);
+    const chanNode = findChild(node, "CHAN");
+    const chanDateNode = chanNode ? findChild(chanNode, "DATE") : undefined;
+    const chanTime = chanDateNode
+      ? findChild(chanDateNode, "TIME")?.value.trim()
+      : undefined;
+    const lastChan = chanDateNode?.value.trim()
+      ? [chanDateNode.value.trim(), chanTime].filter(Boolean).join(" ")
+      : undefined;
+
+    const provenance: GedcomProvenance = {
+      ...(uidRaw ? { uid: uidRaw.slice(0, 128) } : {}),
+      ...(exids.length > 0 ? { exids } : {}),
+      ...(sourceSystem ? { sourceSystem: sourceSystem.slice(0, 120) } : {}),
+      lastXref: xref.slice(0, 64),
+      ...(lastChan ? { lastChan: lastChan.slice(0, 64) } : {}),
+      ...(namePrefix ? { namePrefix: namePrefix.slice(0, 64) } : {}),
+      ...(nameSuffix ? { nameSuffix: nameSuffix.slice(0, 64) } : {}),
+    };
 
     const personRecord: GedcomImportPerson = {
       xref,
@@ -683,13 +756,14 @@ function parseIndiRecords(
       deathYear,
       names: aliases,
       events,
+      provenance,
     };
 
     persons.push(personRecord);
     personByXref.set(xref, personRecord);
   }
 
-  return { persons, personByXref, famcMetaByChildAndFam };
+  return { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam };
 }
 
 function parseFamRecords(
@@ -697,8 +771,9 @@ function parseFamRecords(
   personByXref: Map<string, GedcomImportPerson>,
   famcMetaByChildAndFam: Map<
     string,
-    { kind: ApiRelationKind; isPrimary: boolean }
+    { kind: ApiRelationKind; isPrimary: boolean; hasExplicitPedi: boolean }
   >,
+  adopByChildAndFam: Map<string, "HUSB" | "WIFE" | "BOTH">,
   snoteMap: Map<string, string>,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
@@ -842,7 +917,7 @@ function parseFamRecords(
           husbandXref: husb.xref,
           wifeXref: wife.xref,
           type: coupleType,
-          subType: parsed.subType,
+          subType: cleanRedundantEventSubType(child.tag, parsed.subType),
           structuredDate: parsed.structuredDate,
           sortDate: parsed.sortDate,
           structuredPlace: parsed.structuredPlace,
@@ -863,9 +938,14 @@ function parseFamRecords(
       }
     }
 
-    const parents: GedcomImportPerson[] = [];
-    if (husb) parents.push(husb);
-    if (wife && wife.xref !== husb?.xref) parents.push(wife);
+    const parents: Array<{
+      person: GedcomImportPerson;
+      role: "HUSB" | "WIFE";
+    }> = [];
+    if (husb) parents.push({ person: husb, role: "HUSB" });
+    if (wife && wife.xref !== husb?.xref) {
+      parents.push({ person: wife, role: "WIFE" });
+    }
 
     const chilNodes = findChildren(node, "CHIL");
     chilNodes.forEach((chilNode, childIdx) => {
@@ -887,9 +967,14 @@ function parseFamRecords(
       }
 
       const meta = famcMetaByChildAndFam.get(`${childXref}::${famXref}`);
-      const relKind: ApiRelationKind = meta?.kind ?? "biological_parent";
+      const adopScope = adopByChildAndFam.get(`${childXref}::${famXref}`);
 
-      parents.forEach((parent, pIdx) => {
+      parents.forEach(({ person: parent, role }, pIdx) => {
+        const relKind: ApiRelationKind = meta?.hasExplicitPedi
+          ? meta.kind
+          : adopScope && (adopScope === "BOTH" || adopScope === role)
+            ? "adoptive_parent"
+            : (meta?.kind ?? "biological_parent");
         const edgeKey = `${parent.xref}::${child.xref}::${relKind}`;
         if (seenParentEdges.has(edgeKey)) {
           diagnostics.push({
@@ -1021,6 +1106,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       warnings: diagnostics.map((d) => d.message),
       diagnostics,
       unknownTagSummary: [],
+      sourceSystem: undefined,
       sourceVersion: undefined,
       declaredCharset: undefined,
       lineCount: 0,
@@ -1047,6 +1133,9 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
 
   const head = roots.find((r) => r.tag === "HEAD");
   const trailer = roots.find((r) => r.tag === "TRLR");
+  const sourceSystem = head
+    ? findChild(head, "SOUR")?.value.trim() || undefined
+    : undefined;
   const sourceVersion = head
     ? findChild(findChild(head, "GEDC") ?? head, "VERS")?.value.trim()
     : undefined;
@@ -1081,16 +1170,19 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     });
   }
 
-  const { persons, personByXref, famcMetaByChildAndFam } = parseIndiRecords(
-    roots,
-    snoteMap,
-    diagnostics,
-    unknownTags,
-  );
+  const { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam } =
+    parseIndiRecords(
+      roots,
+      snoteMap,
+      diagnostics,
+      unknownTags,
+      sourceSystem,
+    );
   const { relations, coupleEvents } = parseFamRecords(
     roots,
     personByXref,
     famcMetaByChildAndFam,
+    adopByChildAndFam,
     snoteMap,
     diagnostics,
     unknownTags,
@@ -1102,6 +1194,31 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       code: "NO_VALID_PERSONS",
       message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
       suggestion: "请确认所选文件是有效的家谱 .ged 文件，或尝试切换字符编码重新预检。",
+    });
+  }
+
+  // 非静默跳过：汇总暂不入库的标准 GEDCOM 记录（SOUR / REPO / OBJE / SUBM，ADR-0146）
+  const skippedCounts = new Map<string, number>();
+  for (const r of roots) {
+    if (
+      r.tag === "SOUR" ||
+      r.tag === "REPO" ||
+      r.tag === "OBJE" ||
+      r.tag === "SUBM"
+    ) {
+      skippedCounts.set(r.tag, (skippedCounts.get(r.tag) ?? 0) + 1);
+    }
+  }
+  const skippedParts = SKIPPED_STANDARD_TOP_LEVEL_LABELS.filter(([tag]) =>
+    (skippedCounts.get(tag) ?? 0) > 0,
+  ).map(([tag, label]) => `${label} ${skippedCounts.get(tag)} 条`);
+  if (skippedParts.length > 0) {
+    diagnostics.push({
+      severity: "info",
+      code: "UNSUPPORTED_RECORD_SKIPPED",
+      message: `已跳过当前版本暂不入库的标准记录：${skippedParts.join("、")}`,
+      suggestion:
+        "当前版本暂不支持考据来源、仓储与外部媒体对象入库，不影响人物与亲属关系导入。",
     });
   }
 
@@ -1138,6 +1255,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     warnings,
     diagnostics,
     unknownTagSummary,
+    sourceSystem,
     sourceVersion,
     declaredCharset,
     lineCount,

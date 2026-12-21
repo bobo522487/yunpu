@@ -2,6 +2,7 @@ import {
   type ApiRelationKind,
   type CoupleEventType,
   type GedcomDiagnostic,
+  type GedcomProvenance,
   type GedcomUnknownTagSummary,
   type GenealogyDateInput,
   type GenealogyPlaceInput,
@@ -61,6 +62,7 @@ export interface GedcomExportPerson {
   deathYear?: number | null;
   names: GedcomExportPersonName[];
   events: GedcomExportEvent[];
+  extras?: Record<string, unknown> | null;
 }
 
 export interface GedcomExportRelation {
@@ -115,6 +117,7 @@ export interface GedcomImportPerson {
     visibility?: VisibilityLevel;
     sortOrder: number;
   }>;
+  provenance?: GedcomProvenance;
 }
 
 export interface GedcomImportRelation {
@@ -148,6 +151,7 @@ export interface GedcomImportResult {
   warnings: string[];
   diagnostics: GedcomDiagnostic[];
   unknownTagSummary: GedcomUnknownTagSummary[];
+  sourceSystem?: string;
   sourceVersion?: string;
   declaredCharset?: string;
   lineCount: number;
@@ -260,3 +264,47 @@ export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
 ]);
 
 export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+
+export function extractGedcomProvenance(
+  extras: Record<string, unknown> | null | undefined,
+): GedcomProvenance | undefined {
+  if (!extras || typeof extras !== "object") return undefined;
+  const raw = extras.gedcom;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const g = raw as Record<string, unknown>;
+  const out: GedcomProvenance = {};
+  if (typeof g.uid === "string" && g.uid.trim()) out.uid = g.uid.trim();
+  if (Array.isArray(g.exids)) {
+    const valid = g.exids
+      .filter(
+        (item): item is { value: string; type?: string } =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof (item as Record<string, unknown>).value === "string" &&
+          ((item as Record<string, unknown>).value as string).trim().length > 0,
+      )
+      .map((item) => ({
+        value: item.value.trim(),
+        ...(typeof item.type === "string" && item.type.trim()
+          ? { type: item.type.trim() }
+          : {}),
+      }));
+    if (valid.length > 0) out.exids = valid;
+  }
+  if (typeof g.sourceSystem === "string" && g.sourceSystem.trim()) {
+    out.sourceSystem = g.sourceSystem.trim();
+  }
+  if (typeof g.lastXref === "string" && g.lastXref.trim()) {
+    out.lastXref = g.lastXref.trim();
+  }
+  if (typeof g.lastChan === "string" && g.lastChan.trim()) {
+    out.lastChan = g.lastChan.trim();
+  }
+  if (typeof g.namePrefix === "string" && g.namePrefix.trim()) {
+    out.namePrefix = g.namePrefix.trim();
+  }
+  if (typeof g.nameSuffix === "string" && g.nameSuffix.trim()) {
+    out.nameSuffix = g.nameSuffix.trim();
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}

@@ -741,6 +741,24 @@ export const SubgraphPayloadSchema = z.object({
 });
 export type SubgraphPayload = z.infer<typeof SubgraphPayloadSchema>;
 
+export const GedcomProvenanceSchema = z.object({
+  uid: z.string().trim().min(1).max(128).optional(),
+  exids: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(256),
+        type: z.string().trim().min(1).max(256).optional(),
+      }),
+    )
+    .optional(),
+  sourceSystem: z.string().trim().min(1).max(120).optional(),
+  lastXref: z.string().trim().min(1).max(64).optional(),
+  lastChan: z.string().trim().min(1).max(64).optional(),
+  namePrefix: z.string().trim().min(1).max(64).optional(),
+  nameSuffix: z.string().trim().min(1).max(64).optional(),
+});
+export type GedcomProvenance = z.infer<typeof GedcomProvenanceSchema>;
+
 export const GedcomDiagnosticSeveritySchema = z.enum([
   "error",
   "warning",
@@ -768,6 +786,7 @@ export const GedcomDiagnosticCodeSchema = z.enum([
   "UNKNOWN_SEX",
   "MISSING_NAME",
   "UNKNOWN_TAG_SUMMARY",
+  "UNSUPPORTED_RECORD_SKIPPED",
   "META_DETECTED",
   "ENCODING_DETECTED",
   "POSSIBLE_DUPLICATE",
@@ -850,7 +869,7 @@ export const PreviewGedcomPayloadSchema = z.object({
           birthYear: z.number().int().nullable().optional(),
           deathYear: z.number().int().nullable().optional(),
           matchedAnchors: z.array(
-            z.enum(["birthYear", "deathYear", "parentName"]),
+            z.enum(["birthYear", "deathYear", "parentName", "uid", "sourceXref"]),
           ),
           fillFields: z.array(z.string()),
           addedNameCount: z.number().int().min(0),
@@ -878,7 +897,7 @@ export const PreviewGedcomPayloadSchema = z.object({
               deathYear: z.number().int().nullable().optional(),
               parentNames: z.array(z.string()),
               matchedAnchors: z.array(
-                z.enum(["birthYear", "deathYear", "parentName"]),
+                z.enum(["birthYear", "deathYear", "parentName", "uid", "sourceXref"]),
               ),
             }),
           ),

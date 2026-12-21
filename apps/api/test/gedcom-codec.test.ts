@@ -471,4 +471,168 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     );
   });
 
+
+  it("ADR-0146: resolves fine-grained ADOP.FAMC (BOTH/HUSB/WIFE), _DEG, EVEN.TYPE, NPFX/NSFX, template TYPE cleanup, and non-silent SOUR/REPO skip", () => {
+    const grampsLikeGed = [
+      "0 HEAD",
+      "1 SOUR Gramps",
+      "1 GEDC",
+      "2 VERS 5.5",
+      "1 CHAR UTF-8",
+      "0 @S0@ SOUR",
+      "1 TITL Church Registry",
+      "0 @R0@ REPO",
+      "1 NAME National Archive",
+      "0 @SUBM1@ SUBM",
+      "1 NAME Researcher",
+      "0 @I1@ INDI",
+      "1 NAME Dr. Gustaf /Smith/ Sr.",
+      "2 NPFX Dr.",
+      "2 GIVN Gustaf",
+      "2 SURN Smith",
+      "2 NSFX Sr.",
+      "1 SEX M",
+      "1 UID urn:uuid:11111111-2222-3333-4444-555555555555",
+      "1 EXID FS-9988",
+      "2 TYPE https://familysearch.org",
+      "1 BIRT",
+      "2 TYPE Birth of Gustaf Smith, Sr.",
+      "2 DATE 28 NOV 1862",
+      "1 _DEG",
+      "2 TYPE B.S.E.E.",
+      "2 DATE 1884",
+      "1 EVEN",
+      "2 TYPE Immi",
+      "2 DATE 21 MAY 1908",
+      "1 CHR",
+      "2 TYPE Christening of Gustaf Smith, Sr.",
+      "2 DATE 7 DEC 1862",
+      "1 CENS",
+      "2 TYPE Census of Gustaf Smith, Sr.",
+      "2 NOTE Listed in census",
+      "1 CHAN",
+      "2 DATE 21 DEC 2007",
+      "3 TIME 01:35:26",
+      "0 @I2@ INDI",
+      "1 NAME Anna /Hansdotter/",
+      "1 SEX F",
+      "0 @I3@ INDI",
+      "1 NAME Lars /Smith/",
+      "1 SEX M",
+      "1 ADOP Y",
+      "2 FAMC @F1@",
+      "3 ADOP BOTH",
+      "1 FAMC @F1@",
+      "0 @I4@ INDI",
+      "1 NAME Step /Smith/",
+      "1 SEX M",
+      "1 ADOP Y",
+      "2 FAMC @F1@",
+      "3 ADOP HUSB",
+      "1 FAMC @F1@",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I2@",
+      "1 CHIL @I3@",
+      "1 CHIL @I4@",
+      "1 MARR",
+      "2 TYPE Marriage of Gustaf Smith and Anna Hansdotter",
+      "2 DATE 1890",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(grampsLikeGed);
+
+    assert.equal(parsed.sourceSystem, "Gramps");
+    assert.equal(parsed.unknownTagSummary.length, 0);
+
+    // Non-silent skip diagnostic (info)
+    const skipDiag = parsed.diagnostics.find(
+      (d) => d.code === "UNSUPPORTED_RECORD_SKIPPED",
+    );
+    assert.ok(skipDiag);
+    assert.equal(skipDiag.severity, "info");
+    assert.ok(skipDiag.message.includes("来源（SOUR） 1 条"));
+    assert.ok(skipDiag.message.includes("仓储（REPO） 1 条"));
+    assert.ok(skipDiag.message.includes("提交者（SUBM） 1 条"));
+
+    // NPFX/NSFX + provenance + events on @I1@
+    const p1Rec = parsed.persons.find((p) => p.xref === "@I1@");
+    assert.ok(p1Rec);
+    assert.equal(p1Rec.displayName, "Dr. Gustaf Smith, Sr.");
+    assert.equal(p1Rec.provenance?.uid, "urn:uuid:11111111-2222-3333-4444-555555555555");
+    assert.deepEqual(p1Rec.provenance?.exids, [
+      { value: "FS-9988", type: "https://familysearch.org" },
+    ]);
+    assert.equal(p1Rec.provenance?.sourceSystem, "Gramps");
+    assert.equal(p1Rec.provenance?.lastXref, "@I1@");
+    assert.equal(p1Rec.provenance?.lastChan, "21 DEC 2007 01:35:26");
+    assert.equal(p1Rec.provenance?.namePrefix, "Dr.");
+    assert.equal(p1Rec.provenance?.nameSuffix, "Sr.");
+
+    // Gramps template TYPE stripped & tags normalized
+    const birt = p1Rec.events.find((e) => e.type === "birth");
+    assert.equal(birt?.subType, undefined);
+    const deg = p1Rec.events.find((e) => e.type === "degree");
+    assert.equal(deg?.subType, "B.S.E.E.");
+    const immi = p1Rec.events.find((e) => e.type === "immigration");
+    assert.ok(immi);
+    assert.equal(immi.subType, undefined);
+    const chr = p1Rec.events.find((e) => e.subType === "受洗/命名礼");
+    assert.ok(chr);
+    const cens = p1Rec.events.find((e) => e.subType === "人口普查");
+    assert.ok(cens);
+
+    // Couple event template TYPE stripped
+    assert.equal(parsed.coupleEvents[0]?.subType, undefined);
+
+    // ADOP BOTH -> both parents adoptive_parent, adoption event preserved
+    const p3 = parsed.persons.find((p) => p.xref === "@I3@");
+    assert.ok(p3?.events.some((e) => e.type === "adoption"));
+    const p3Parents = parsed.relations.filter((r) => r.toXref === "@I3@");
+    assert.equal(p3Parents.length, 2);
+    assert.ok(p3Parents.every((r) => r.kind === "adoptive_parent"));
+
+    // ADOP HUSB -> father adoptive_parent, mother stays biological_parent
+    const p4Father = parsed.relations.find(
+      (r) => r.fromXref === "@I1@" && r.toXref === "@I4@",
+    );
+    const p4Mother = parsed.relations.find(
+      (r) => r.fromXref === "@I2@" && r.toXref === "@I4@",
+    );
+    assert.equal(p4Father?.kind, "adoptive_parent");
+    assert.equal(p4Mother?.kind, "biological_parent");
+
+    // Round-trip serialization preserves UID, EXID, NPFX, NSFX
+    const exported = serializeGedcomV7({
+      lineage: { name: "Smith Family" },
+      persons: [
+        {
+          id: "id-1",
+          displayName: p1Rec.displayName,
+          surname: p1Rec.surname,
+          sex: p1Rec.sex,
+          isLiving: p1Rec.isLiving,
+          names: [{ kind: "formal", value: p1Rec.displayName, isPrimary: true }],
+          events: [],
+          extras: { gedcom: p1Rec.provenance },
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    });
+    assert.ok(exported.includes("2 NPFX Dr."));
+    assert.ok(exported.includes("2 NSFX Sr."));
+    assert.ok(exported.includes("1 UID urn:uuid:11111111-2222-3333-4444-555555555555"));
+    assert.ok(exported.includes("1 EXID FS-9988"));
+    assert.ok(exported.includes("2 TYPE https://familysearch.org"));
+
+    const reparsed = parseGedcomV7(exported);
+    assert.equal(reparsed.persons[0]?.displayName, "Dr. Gustaf Smith, Sr.");
+    assert.equal(
+      reparsed.persons[0]?.provenance?.uid,
+      "urn:uuid:11111111-2222-3333-4444-555555555555",
+    );
+    assert.equal(reparsed.persons[0]?.provenance?.nameSuffix, "Sr.");
+  });
 });

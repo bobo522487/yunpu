@@ -72,26 +72,34 @@
 
   <!-- Tab 2: 邀请入族 + 成员邀请策略 -->
   <block wx:elif="{{activeTab === 'invites'}}">
-    <!-- 成员邀请策略（Owner 可修改） -->
+    <!-- 成员邀请策略（Owner 可修改，严格对齐 MEMBER_INVITE_POLICIES） -->
     <view class="fm-card">
       <view class="fm-card-title-row">
         <text class="fm-card-title">成员邀请策略</text>
         <text wx:if="{{!isOwner}}" class="fm-chip">仅所有者可改</text>
       </view>
-      <text class="fm-card-sub">控制已绑定族人的普通成员是否可协助邀请并审批直系近亲入族。</text>
 
       <view
-        class="fm-option-card {{memberInvitePolicy === 'owner_only' ? 'fm-option-card-active' : ''}}"
-        data-policy="owner_only"
+        class="fm-option-card {{memberInvitePolicy === 'disabled' ? 'fm-option-card-active' : ''}}"
+        data-policy="disabled"
         bindtap="onSelectPolicy"
       >
         <text class="fm-option-title">仅所有者可邀请与审批</text>
-        <text class="fm-option-desc">普通成员无法发起入族邀请或代为审批，适合集中管理的宗族。</text>
+        <text class="fm-option-desc">普通成员无法发起入族邀请或代为审批。</text>
       </view>
 
       <view
-        class="fm-option-card {{memberInvitePolicy === 'bound_members_direct_relatives' ? 'fm-option-card-active' : ''}}"
-        data-policy="bound_members_direct_relatives"
+        class="fm-option-card {{memberInvitePolicy === 'invite_only' ? 'fm-option-card-active' : ''}}"
+        data-policy="invite_only"
+        bindtap="onSelectPolicy"
+      >
+        <text class="fm-option-title">允许成员邀请，由所有者审批</text>
+        <text class="fm-option-desc">已入族成员可转发邀请链接，所有入族申请仍由所有者统一审核。</text>
+      </view>
+
+      <view
+        class="fm-option-card {{memberInvitePolicy === 'delegated_approval' ? 'fm-option-card-active' : ''}}"
+        data-policy="delegated_approval"
         bindtap="onSelectPolicy"
       >
         <text class="fm-option-title">允许已绑定族人邀请并审批直系近亲</text>
@@ -104,7 +112,6 @@
       <view class="fm-card-title-row">
         <text class="fm-card-title">生成家族邀请链接</text>
       </view>
-      <text class="fm-card-sub">生成的链接默认需审批后入族，可复制分享至家族微信群。</text>
 
       <button
         wx:if="{{isOwner}}"

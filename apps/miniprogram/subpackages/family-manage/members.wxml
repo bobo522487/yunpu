@@ -26,12 +26,12 @@
       </view>
     </view>
 
-    <!-- 搜索与角色筛选 -->
+    <!-- 搜索、角色与绑定状态筛选 -->
     <view class="fm-card">
       <view class="fm-field">
         <input
           class="fm-input"
-          placeholder="搜索账号名、邮箱或绑定族人"
+          placeholder="搜索成员"
           placeholder-class="fm-placeholder"
           value="{{keyword}}"
           bindinput="onKeywordInput"
@@ -44,6 +44,15 @@
           class="fm-pill {{roleFilter === item.value ? 'fm-pill-active' : ''}}"
           data-role="{{item.value}}"
           bindtap="onSelectRole"
+        >{{item.label}}</view>
+      </view>
+      <view class="fm-pills">
+        <view
+          wx:for="{{bindTabs}}"
+          wx:key="value"
+          class="fm-pill {{bindFilter === item.value ? 'fm-pill-active' : ''}}"
+          data-bind="{{item.value}}"
+          bindtap="onSelectBind"
         >{{item.label}}</view>
       </view>
 

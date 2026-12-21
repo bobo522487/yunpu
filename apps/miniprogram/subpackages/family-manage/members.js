@@ -3,10 +3,16 @@ const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 
 const ROLE_TABS = [
-  { value: "all", label: "全部" },
+  { value: "all", label: "全部角色" },
   { value: "owner", label: "所有者" },
   { value: "editor", label: "编辑者" },
   { value: "viewer", label: "查看者" },
+];
+
+const BIND_TABS = [
+  { value: "all", label: "全部状态" },
+  { value: "bound", label: "已绑定" },
+  { value: "unbound", label: "未绑定" },
 ];
 
 Page({
@@ -22,7 +28,9 @@ Page({
     unboundCount: 0,
     keyword: "",
     roleFilter: "all",
+    bindFilter: "all",
     roleTabs: ROLE_TABS,
+    bindTabs: BIND_TABS,
   },
 
   _unsubTheme: null,
@@ -52,7 +60,7 @@ Page({
     this.setData({ loading: true, errorMsg: "" });
     try {
       const data = await authedGet(`/api/v1/projects/${projectId}/members`);
-      const rawList = Array.isArray(data && data.members) ? data.members : [];
+      const rawList = Array.isArray(data && data.items) ? data.items : [];
       const members = rawList.map((m) => {
         const boundName = m.boundPerson && m.boundPerson.displayName;
         return {
@@ -62,10 +70,11 @@ Page({
           role: m.role || "viewer",
           roleLabel: formatRoleLabel(m.role),
           boundPersonName: boundName || "",
+          isBound: Boolean(boundName),
           boundLabel: boundName ? `已绑定族人：${boundName}` : "尚未绑定谱系人物",
         };
       });
-      const boundCount = members.filter((m) => Boolean(m.boundPersonName)).length;
+      const boundCount = members.filter((m) => m.isBound).length;
       this.setData({
         loading: false,
         members,
@@ -94,11 +103,21 @@ Page({
     this._applyFilter();
   },
 
+  onSelectBind(e) {
+    const bind = e.currentTarget && e.currentTarget.dataset.bind;
+    if (!bind) return;
+    this.setData({ bindFilter: bind });
+    this._applyFilter();
+  },
+
   _applyFilter() {
     const q = (this.data.keyword || "").trim().toLowerCase();
     const roleFilter = this.data.roleFilter;
+    const bindFilter = this.data.bindFilter;
     const filteredMembers = this.data.members.filter((m) => {
       if (roleFilter !== "all" && m.role !== roleFilter) return false;
+      if (bindFilter === "bound" && !m.isBound) return false;
+      if (bindFilter === "unbound" && m.isBound) return false;
       if (!q) return true;
       return (
         m.displayName.toLowerCase().includes(q) ||

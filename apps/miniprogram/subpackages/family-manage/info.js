@@ -19,7 +19,7 @@ Page({
     name: "",
     surname: "",
     hallName: "",
-    originPlace: "",
+    originText: "",
     description: "",
   },
 
@@ -58,7 +58,7 @@ Page({
         name: p.name || "",
         surname: p.surname || "",
         hallName: p.hallName || "",
-        originPlace: p.originPlace || "",
+        originText: p.originText || "",
         description: p.description || "",
       });
     } catch (err) {
@@ -89,7 +89,7 @@ Page({
         name: trimmedName,
         surname: (this.data.surname || "").trim() || null,
         hallName: (this.data.hallName || "").trim() || null,
-        originPlace: (this.data.originPlace || "").trim() || null,
+        originText: (this.data.originText || "").trim() || null,
         description: (this.data.description || "").trim() || null,
       });
       clearGetCache();

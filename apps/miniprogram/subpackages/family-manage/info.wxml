@@ -21,7 +21,7 @@
         <text class="fm-label">家族名称 *</text>
         <input
           class="fm-input"
-          placeholder="例如：桐梓毛台陈氏宗谱"
+          placeholder=""
           placeholder-class="fm-placeholder"
           value="{{name}}"
           data-field="name"
@@ -33,7 +33,7 @@
         <text class="fm-label">姓氏</text>
         <input
           class="fm-input"
-          placeholder="例如：陈"
+          placeholder=""
           placeholder-class="fm-placeholder"
           value="{{surname}}"
           data-field="surname"
@@ -45,7 +45,7 @@
         <text class="fm-label">堂号</text>
         <input
           class="fm-input"
-          placeholder="例如：颖川堂"
+          placeholder=""
           placeholder-class="fm-placeholder"
           value="{{hallName}}"
           data-field="hallName"
@@ -57,10 +57,10 @@
         <text class="fm-label">祖籍地</text>
         <input
           class="fm-input"
-          placeholder="例如：贵州遵义桐梓"
+          placeholder=""
           placeholder-class="fm-placeholder"
-          value="{{originPlace}}"
-          data-field="originPlace"
+          value="{{originText}}"
+          data-field="originText"
           bindinput="onFieldInput"
         />
       </view>
@@ -69,7 +69,7 @@
         <text class="fm-label">家族简介</text>
         <textarea
           class="fm-textarea"
-          placeholder="简述家族源流、迁徙脉络或修谱说明"
+          placeholder=""
           placeholder-class="fm-placeholder"
           maxlength="1000"
           value="{{description}}"

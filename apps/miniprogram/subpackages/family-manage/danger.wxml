@@ -30,7 +30,7 @@
       <view class="fm-field">
         <input
           class="fm-input"
-          placeholder="请输入家族名称确认"
+          placeholder=""
           placeholder-class="fm-placeholder"
           value="{{confirmText}}"
           bindinput="onConfirmInput"

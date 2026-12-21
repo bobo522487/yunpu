@@ -341,7 +341,6 @@ export const ProjectRequestsWorkbenchSection: React.FC<
                       type="email"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="name@example.com"
                       className="h-9 text-sm"
                     />
                   </div>

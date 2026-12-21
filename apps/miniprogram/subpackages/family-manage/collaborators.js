@@ -51,7 +51,7 @@ Page({
         authedGet(`/api/v1/projects/${projectId}/members`),
       ]);
       const project = (projRes && projRes.project) || {};
-      const rawMembers = Array.isArray(memRes && memRes.members)
+      const rawMembers = Array.isArray(memRes && memRes.items)
         ? memRes.members
         : [];
       const members = rawMembers

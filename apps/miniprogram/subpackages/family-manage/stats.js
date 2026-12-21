@@ -13,6 +13,7 @@ Page({
     loading: true,
     errorMsg: "",
     stats: null,
+    generationCount: 0,
     lineageBars: [],
     generationBars: [],
     completenessBars: [],
@@ -51,7 +52,7 @@ Page({
       const maxLineage = Math.max(1, ...lineages.map((x) => Number(x.count) || 0));
       const lineageBars = lineages.map((x) => ({
         lineageId: x.lineageId,
-        lineageName: x.lineageName || "未命名谱系",
+        name: x.name || "未命名谱系",
         count: Number(x.count) || 0,
         percent: toPercent(Number(x.count) || 0, maxLineage),
       }));
@@ -67,37 +68,44 @@ Page({
       }));
 
       const totalPersons = Number(stats && stats.totalPersons) || 0;
+      const memberCount = Number(stats && stats.memberCount) || 0;
+      const boundMemberCount = Number(stats && stats.boundMemberCount) || 0;
       const comp = (stats && stats.completeness) || {};
       const completenessBars = [
         {
           key: "avatar",
           label: "已上传头像",
           count: Number(comp.withAvatar) || 0,
+          total: totalPersons,
           percent: toPercent(Number(comp.withAvatar) || 0, totalPersons),
         },
         {
-          key: "birthDate",
-          label: "已填出生日期",
-          count: Number(comp.withBirthDate) || 0,
-          percent: toPercent(Number(comp.withBirthDate) || 0, totalPersons),
+          key: "birthYear",
+          label: "已填出生年份",
+          count: Number(comp.withBirthYear) || 0,
+          total: totalPersons,
+          percent: toPercent(Number(comp.withBirthYear) || 0, totalPersons),
         },
         {
           key: "biography",
           label: "已写人物传记",
           count: Number(comp.withBiography) || 0,
+          total: totalPersons,
           percent: toPercent(Number(comp.withBiography) || 0, totalPersons),
         },
         {
-          key: "linkedAccount",
-          label: "已关联成员账号",
-          count: Number(comp.withLinkedAccount) || 0,
-          percent: toPercent(Number(comp.withLinkedAccount) || 0, totalPersons),
+          key: "boundMembers",
+          label: "已绑定族人账号",
+          count: boundMemberCount,
+          total: memberCount,
+          percent: toPercent(boundMemberCount, memberCount),
         },
       ];
 
       this.setData({
         loading: false,
         stats,
+        generationCount: gens.length,
         lineageBars,
         generationBars,
         completenessBars,

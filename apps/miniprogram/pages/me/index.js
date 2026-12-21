@@ -157,7 +157,7 @@ Page({
           const jr = await authedGet(
             `/api/v1/projects/${ctx.activeProject.id}/join-requests`,
           );
-          const list = Array.isArray(jr && jr.requests) ? jr.requests : [];
+          const list = Array.isArray(jr && jr.items) ? jr.requests : [];
           pendingRequestCount = list.filter((r) => r && r.status === "pending").length;
         } catch (err) {
           if (err && err.code === "UNAUTHORIZED") {

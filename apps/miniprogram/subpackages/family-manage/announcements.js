@@ -19,6 +19,7 @@ Page({
     loading: true,
     errorMsg: "",
     items: [],
+    editingId: "",
     title: "",
     content: "",
     isPinned: false,
@@ -82,7 +83,29 @@ Page({
     this.setData({ isPinned: Boolean(e.detail && e.detail.value) });
   },
 
-  async onPublish() {
+  onStartEdit(e) {
+    const id = e.currentTarget && e.currentTarget.dataset.id;
+    const target = this.data.items.find((item) => item.id === id);
+    if (!target) return;
+    this.setData({
+      editingId: target.id,
+      title: target.title,
+      content: target.content,
+      isPinned: target.isPinned,
+    });
+    wx.pageScrollTo({ scrollTop: 0, duration: 200 });
+  },
+
+  onCancelEdit() {
+    this.setData({
+      editingId: "",
+      title: "",
+      content: "",
+      isPinned: false,
+    });
+  },
+
+  async onSubmit() {
     if (this.data.submitting) return;
     const title = (this.data.title || "").trim();
     const content = (this.data.content || "").trim();
@@ -92,29 +115,46 @@ Page({
     }
     this.setData({ submitting: true });
     try {
-      await authedMutate(
-        "POST",
-        `/api/v1/projects/${this.data.projectId}/announcements`,
-        {
-          title,
-          content,
-          isPinned: this.data.isPinned,
-          notifyWechat: true,
-        },
-      );
+      if (this.data.editingId) {
+        await authedMutate(
+          "PATCH",
+          `/api/v1/projects/${this.data.projectId}/announcements/${this.data.editingId}`,
+          {
+            title,
+            content,
+            isPinned: this.data.isPinned,
+          },
+        );
+      } else {
+        await authedMutate(
+          "POST",
+          `/api/v1/projects/${this.data.projectId}/announcements`,
+          {
+            title,
+            content,
+            isPinned: this.data.isPinned,
+            notifyWechat: true,
+          },
+        );
+      }
       clearGetCache();
+      const wasEditing = Boolean(this.data.editingId);
       this.setData({
         submitting: false,
+        editingId: "",
         title: "",
         content: "",
         isPinned: false,
       });
-      wx.showToast({ title: "公告已发布", icon: "success" });
+      wx.showToast({
+        title: wasEditing ? "公告已更新" : "公告已发布",
+        icon: "success",
+      });
       await this.loadAnnouncements();
     } catch (err) {
       this.setData({ submitting: false });
       wx.showToast({
-        title: (err && err.message) || "发布失败",
+        title: (err && err.message) || "操作失败",
         icon: "none",
       });
     }
@@ -164,6 +204,9 @@ Page({
             `/api/v1/projects/${this.data.projectId}/announcements/${id}`,
           );
           clearGetCache();
+          if (this.data.editingId === id) {
+            this.onCancelEdit();
+          }
           wx.showToast({ title: "已删除", icon: "success" });
           await this.loadAnnouncements();
         } catch (err) {

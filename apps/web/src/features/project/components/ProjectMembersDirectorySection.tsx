@@ -113,7 +113,7 @@ export const ProjectMembersDirectorySection: React.FC<
           <Input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索成员姓名、邮箱或已绑定族人"
+            placeholder="搜索成员"
             className="h-9 pl-9 text-sm"
           />
         </div>

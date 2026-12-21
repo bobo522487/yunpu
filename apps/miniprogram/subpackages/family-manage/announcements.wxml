@@ -1,18 +1,16 @@
 <view class="fm-page {{themeClass}}">
-  <!-- 发布新公告卡片 -->
+  <!-- 发布 / 编辑公告卡片 -->
   <view class="fm-card">
     <view class="fm-card-title-row">
-      <text class="fm-card-title">发布家族公告</text>
+      <text class="fm-card-title">{{editingId ? '编辑家族公告' : '发布家族公告'}}</text>
       <text class="fm-chip fm-chip-primary">{{isPinned ? '将置顶' : '常规公告'}}</text>
     </view>
-    <text class="fm-card-sub">所有者和编辑者均可发布、置顶或删除家族公告，发布后将在家族首页展示。</text>
 
     <view class="fm-field">
       <text class="fm-label">公告标题 *</text>
       <input
         class="fm-input"
-        placeholder="例如：清明祭祖安排通知"
-        placeholder-class="fm-placeholder"
+        placeholder=""
         maxlength="120"
         value="{{title}}"
         bindinput="onTitleInput"
@@ -23,8 +21,7 @@
       <text class="fm-label">公告内容 *</text>
       <textarea
         class="fm-textarea"
-        placeholder="输入公告正文…"
-        placeholder-class="fm-placeholder"
+        placeholder=""
         maxlength="2000"
         value="{{content}}"
         bindinput="onContentInput"
@@ -40,8 +37,14 @@
       class="btn-primary fm-btn-full"
       loading="{{submitting}}"
       disabled="{{submitting}}"
-      bindtap="onPublish"
-    >发布公告</button>
+      bindtap="onSubmit"
+    >{{editingId ? '保存修改' : '发布公告'}}</button>
+    <button
+      wx:if="{{editingId}}"
+      class="btn-secondary fm-btn-full"
+      style="margin-top: 14rpx;"
+      bindtap="onCancelEdit"
+    >取消编辑</button>
   </view>
 
   <!-- 已发布公告列表 -->
@@ -72,6 +75,12 @@
         <text class="fm-item-meta" style="color: var(--fg); margin-top: 10rpx;">{{item.content}}</text>
         <text class="fm-item-meta">{{item.createdLabel}}</text>
         <view class="fm-row-actions">
+          <button
+            class="btn-secondary fm-btn-sm"
+            disabled="{{busyId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="onStartEdit"
+          >编辑</button>
           <button
             class="btn-secondary fm-btn-sm"
             disabled="{{busyId === item.id}}"

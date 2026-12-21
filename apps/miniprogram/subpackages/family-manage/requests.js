@@ -7,6 +7,12 @@ const {
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 
+const VALID_POLICIES = new Set([
+  "disabled",
+  "invite_only",
+  "delegated_approval",
+]);
+
 function formatShortDate(iso) {
   if (!iso) return "长期有效";
   const raw = String(iso);
@@ -22,7 +28,7 @@ Page({
     errorMsg: "",
     isOwner: false,
     projectVersion: 1,
-    memberInvitePolicy: "owner_only",
+    memberInvitePolicy: "disabled",
     pendingRequests: [],
     invites: [],
     boundMembers: [],
@@ -72,21 +78,21 @@ Page({
       const [projRes, jrRes, invRes, memRes] = await Promise.all([
         authedGet(`/api/v1/projects/${projectId}`),
         authedGet(`/api/v1/projects/${projectId}/join-requests`).catch(() => ({
-          requests: [],
+          items: [],
         })),
         authedGet(`/api/v1/projects/${projectId}/invites?limit=50`).catch(() => ({
           items: [],
         })),
         authedGet(`/api/v1/projects/${projectId}/members`).catch(() => ({
-          members: [],
+          items: [],
         })),
       ]);
 
       const project = (projRes && projRes.project) || {};
       const isOwner = project.myRole === "owner";
 
-      const rawRequests = Array.isArray(jrRes && jrRes.requests)
-        ? jrRes.requests
+      const rawRequests = Array.isArray(jrRes && jrRes.items)
+        ? jrRes.items
         : [];
       const pendingRequests = rawRequests
         .filter((r) => r && r.status === "pending")
@@ -125,8 +131,8 @@ Page({
           inviteUrl: inv.inviteUrl || "",
         }));
 
-      const rawMembers = Array.isArray(memRes && memRes.members)
-        ? memRes.members
+      const rawMembers = Array.isArray(memRes && memRes.items)
+        ? memRes.items
         : [];
       const boundMembers = rawMembers
         .filter((m) => m && m.boundPerson && m.boundPerson.displayName)
@@ -138,11 +144,15 @@ Page({
           boundPersonName: m.boundPerson.displayName,
         }));
 
+      const policy = VALID_POLICIES.has(project.memberInvitePolicy)
+        ? project.memberInvitePolicy
+        : "disabled";
+
       this.setData({
         loading: false,
         isOwner,
         projectVersion: Number(project.version) || 1,
-        memberInvitePolicy: project.memberInvitePolicy || "owner_only",
+        memberInvitePolicy: policy,
         pendingRequests,
         invites,
         boundMembers,
@@ -162,8 +172,7 @@ Page({
     }
     const policy = e.currentTarget && e.currentTarget.dataset.policy;
     if (
-      (policy !== "owner_only" &&
-        policy !== "bound_members_direct_relatives") ||
+      !VALID_POLICIES.has(policy) ||
       policy === this.data.memberInvitePolicy
     ) {
       return;

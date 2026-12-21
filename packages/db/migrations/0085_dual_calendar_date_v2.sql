@@ -1,5 +1,5 @@
 -- ADR-0149: 双历法日期存储模型升级（schemaVersion 1 → 2，对齐 GEDCOM 7.0 DATE + PHRASE）
--- 幂等扫描 person_event.structured_date、couple_event.structured_date、person_attribute.valid_period、media_asset.taken_at
+-- 幂等扫描 person_event.structured_date、person_attribute.valid_period、media_asset.taken_at
 
 CREATE OR REPLACE FUNCTION pg_temp.yunpu_format_iso_date(
   p_year int,
@@ -346,12 +346,6 @@ END;
 $$;
 
 UPDATE public.person_event
-   SET structured_date = pg_temp.yunpu_migrate_date_v1_to_v2(structured_date),
-       updated_at = now()
- WHERE structured_date IS NOT NULL
-   AND COALESCE(structured_date->>'schemaVersion', '') <> '2';
-
-UPDATE public.couple_event
    SET structured_date = pg_temp.yunpu_migrate_date_v1_to_v2(structured_date),
        updated_at = now()
  WHERE structured_date IS NOT NULL

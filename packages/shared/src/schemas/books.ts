@@ -547,6 +547,41 @@ export const ImportGedcomSchema = z.object({
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
 
+export const GEDCOM_MERGE_DECISION_ACTIONS = [
+  "merge",
+  "create",
+  "skip",
+] as const;
+export type GedcomMergeDecisionAction =
+  (typeof GEDCOM_MERGE_DECISION_ACTIONS)[number];
+
+export const GedcomMergeDecisionSchema = z
+  .object({
+    xref: z.string().trim().min(1).max(64),
+    action: z.enum(GEDCOM_MERGE_DECISION_ACTIONS),
+    targetPersonId: z.uuid().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.action === "merge" && !val.targetPersonId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetPersonId"],
+        message: "选择合并到已有族人时必须指定目标族人 ID",
+      });
+    }
+  });
+export type GedcomMergeDecision = z.infer<typeof GedcomMergeDecisionSchema>;
+
+export const MergeGedcomSchema = z.object({
+  gedcomText: z
+    .string()
+    .min(1, "GEDCOM 文件内容不能为空")
+    .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
+  encoding: z.string().trim().max(120).optional(),
+  decisions: z.array(GedcomMergeDecisionSchema).max(5000).optional(),
+});
+export type MergeGedcomInput = z.infer<typeof MergeGedcomSchema>;
+
 // ---- Person Binding (ADR-0077 / ADR-0104) ----
 
 export const AdminBindMemberPersonSchema = z.object({

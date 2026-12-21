@@ -4,7 +4,11 @@ import type {
   CreatePersonInput,
   CreatePersonNameInput,
   GedcomDiagnostic,
+  GedcomMergeCandidate,
+  GedcomMergeDecision,
   GedcomMergeMatch,
+  GedcomMergeNewPerson,
+  GedcomMergePossibleDuplicate,
   GedcomMergePreview,
 } from "@yunpu/shared";
 import type {
@@ -31,7 +35,9 @@ const SYMMETRIC_KINDS = new Set<ApiRelationKind>(["spouse", "partner"]);
 
 const SINGLETON_EVENT_TYPES = new Set(["birth", "death", "burial"]);
 
-const MAX_PREVIEW_MATCHED_PERSONS = 50;
+const MAX_PREVIEW_MATCHED_PERSONS = 200;
+const MAX_PREVIEW_POSSIBLE_DUPLICATES = 200;
+const MAX_PREVIEW_NEW_PERSONS = 100;
 
 export interface ExistingLineageGraphSnapshot {
   persons: PersonView[];
@@ -75,6 +81,8 @@ export interface MergeCoupleEventSpec
 export interface GedcomMergePlan {
   newPersons: ReplaceLineageGraphPersonSpec[];
   matchedPersons: MergeMatchedPersonPlan[];
+  skippedPersonCount: number;
+  skippedByUserRelationCount: number;
   relationsToCreate: MergeRelationSpec[];
   coupleEventsToCreate: MergeCoupleEventSpec[];
   diagnostics: GedcomDiagnostic[];
@@ -124,17 +132,21 @@ function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
 function computeFillEmptyScalarPatch(
   existing: PersonView,
   imported: GedcomImportPerson,
-): UpdatePersonValues | null {
+): { patch: UpdatePersonValues | null; fillFields: string[] } {
   const patch: UpdatePersonValues = {};
+  const fillFields: string[] = [];
 
   if (existing.sex === "unknown" && imported.sex !== "unknown") {
     patch.sex = imported.sex;
+    fillFields.push("性别");
   }
   if (!existing.surname?.trim() && imported.surname?.trim()) {
     patch.surname = imported.surname.trim().slice(0, 50);
+    fillFields.push("姓氏");
   }
   if (existing.birthYear == null && imported.birthYear != null) {
     patch.birthYear = imported.birthYear;
+    fillFields.push("出生年");
   }
   // 遵循 ck_person_life_years：仅对既有已故人物补齐缺失卒年，不擅自修改在世状态
   if (
@@ -143,21 +155,29 @@ function computeFillEmptyScalarPatch(
     !existing.isLiving
   ) {
     patch.deathYear = imported.deathYear;
+    fillFields.push("卒年");
   }
   if (!existing.generationWord?.trim() && imported.generationWord?.trim()) {
     patch.generationWord = imported.generationWord.trim().slice(0, 20);
+    fillFields.push("字辈");
   }
   if (!existing.relationTitle?.trim() && imported.relationTitle?.trim()) {
     patch.relationTitle = imported.relationTitle.trim().slice(0, 80);
+    fillFields.push("排行称谓");
   }
   if (!existing.biography?.trim() && imported.biography?.trim()) {
     patch.biography = imported.biography.trim().slice(0, 20000);
+    fillFields.push("传记");
   }
   if (!existing.notes?.trim() && imported.notes?.trim()) {
     patch.notes = imported.notes.trim().slice(0, 10000);
+    fillFields.push("备注");
   }
 
-  return Object.keys(patch).length > 0 ? patch : null;
+  return {
+    patch: Object.keys(patch).length > 0 ? patch : null,
+    fillFields,
+  };
 }
 
 function canonicalJson(value: unknown): string {
@@ -186,6 +206,81 @@ function eventDedupKey(ev: {
   ].join("::");
 }
 
+function buildMatchedPersonPlan(
+  ip: GedcomImportPerson,
+  existing: PersonView,
+): { plan: MergeMatchedPersonPlan; fillFields: string[] } {
+  const { patch: scalarPatch, fillFields } = computeFillEmptyScalarPatch(
+    existing,
+    ip,
+  );
+
+  const existingNameKeys = new Set<string>();
+  existingNameKeys.add(`formal::${normalizeName(existing.displayName)}`);
+  for (const n of existing.names ?? []) {
+    existingNameKeys.add(`${n.kind}::${normalizeName(n.value)}`);
+  }
+  const namesToAdd: CreatePersonNameInput[] = [];
+  for (const alias of ip.names) {
+    const key = `${alias.kind}::${normalizeName(alias.value)}`;
+    if (!normalizeName(alias.value) || existingNameKeys.has(key)) continue;
+    existingNameKeys.add(key);
+    namesToAdd.push({
+      kind: alias.kind,
+      value: alias.value.slice(0, 120),
+      label: alias.label?.slice(0, 40),
+    });
+  }
+
+  const existingSingletonTypes = new Set<string>();
+  const existingEventKeys = new Set<string>();
+  for (const ev of existing.events ?? []) {
+    if (SINGLETON_EVENT_TYPES.has(ev.type)) {
+      existingSingletonTypes.add(ev.type);
+    }
+    existingEventKeys.add(eventDedupKey(ev));
+  }
+  const eventsToAdd: CreatePersonEventInput[] = [];
+  for (const ev of ip.events) {
+    if (
+      SINGLETON_EVENT_TYPES.has(ev.type) &&
+      existingSingletonTypes.has(ev.type)
+    ) {
+      continue;
+    }
+    const key = eventDedupKey(ev);
+    if (existingEventKeys.has(key)) continue;
+    if (SINGLETON_EVENT_TYPES.has(ev.type)) {
+      existingSingletonTypes.add(ev.type);
+    }
+    existingEventKeys.add(key);
+    eventsToAdd.push({
+      type: ev.type,
+      subType: ev.subType?.slice(0, 120),
+      structuredDate: ev.structuredDate ?? undefined,
+      sortDate: ev.sortDate,
+      structuredPlace: ev.structuredPlace ?? undefined,
+      description: ev.description?.slice(0, 2000),
+      metadata: ev.metadata,
+      visibility: ev.visibility,
+      origin: "imported",
+      sortOrder: ev.sortOrder,
+    });
+  }
+
+  return {
+    plan: {
+      refKey: ip.xref,
+      existingPersonId: existing.id,
+      existingVersion: existing.version,
+      scalarPatch,
+      namesToAdd,
+      eventsToAdd,
+    },
+    fillFields,
+  };
+}
+
 function canReach(
   childrenByParent: Map<string, Set<string>>,
   start: string,
@@ -195,7 +290,8 @@ function canReach(
   const visited = new Set<string>([start]);
   const stack = [start];
   while (stack.length > 0) {
-    const cur = stack.pop()!;
+    const cur = stack.pop();
+    if (!cur) continue;
     const children = childrenByParent.get(cur);
     if (!children) continue;
     for (const next of children) {
@@ -213,13 +309,68 @@ function symmetricPairKey(a: string, b: string): string {
   return a < b ? `${a}::${b}` : `${b}::${a}`;
 }
 
+function computeCandidateAnchors(
+  ip: GedcomImportPerson,
+  ep: PersonView,
+  ipParents: ReadonlySet<string>,
+  epParents: ReadonlySet<string> | undefined,
+): {
+  compatible: boolean;
+  anchors: Array<"birthYear" | "deathYear" | "parentName">;
+} {
+  if (ip.sex !== "unknown" && ep.sex !== "unknown" && ip.sex !== ep.sex) {
+    return { compatible: false, anchors: [] };
+  }
+  if (
+    ip.birthYear != null &&
+    ep.birthYear != null &&
+    ip.birthYear !== ep.birthYear
+  ) {
+    return { compatible: false, anchors: [] };
+  }
+  if (
+    ip.deathYear != null &&
+    ep.deathYear != null &&
+    ip.deathYear !== ep.deathYear
+  ) {
+    return { compatible: false, anchors: [] };
+  }
+
+  const anchors: Array<"birthYear" | "deathYear" | "parentName"> = [];
+  if (
+    ip.birthYear != null &&
+    ep.birthYear != null &&
+    ip.birthYear === ep.birthYear
+  ) {
+    anchors.push("birthYear");
+  }
+  if (
+    ip.deathYear != null &&
+    ep.deathYear != null &&
+    ip.deathYear === ep.deathYear
+  ) {
+    anchors.push("deathYear");
+  }
+  if (epParents && ipParents.size > 0) {
+    for (const pName of ipParents) {
+      if (epParents.has(pName)) {
+        anchors.push("parentName");
+        break;
+      }
+    }
+  }
+  return { compatible: true, anchors };
+}
+
 /**
  * 纯函数：为「追加合并到已有谱系」计算人物匹配、字段补齐、关系去重与跨图防环计划（ADR-0145）。
+ * 支持传入用户在「对比与合并方案」中确认或改判的 `decisions`（merge / create / skip）。
  * 不触碰数据库，可供预检（Dry-Run）与单事务合并写入复用。
  */
 export function planLineageGedcomMerge(
   parsed: GedcomImportResult,
   existingGraph: ExistingLineageGraphSnapshot,
+  decisions?: readonly GedcomMergeDecision[],
 ): GedcomMergePlan {
   const diagnostics: GedcomDiagnostic[] = [];
   const warningMessages: string[] = [];
@@ -236,8 +387,9 @@ export function planLineageGedcomMerge(
     existingByNormName.set(key, list);
   }
 
-  // 构建既有与导入的父母谱名索引，用于强锚点匹配
-  const existingParentNamesByPersonId = new Map<string, Set<string>>();
+  // 构建既有与导入的父母谱名索引（保留原展示名与归一化名）
+  const existingParentNormNamesById = new Map<string, Set<string>>();
+  const existingParentDisplayNamesById = new Map<string, string[]>();
   for (const rel of existingGraph.relations) {
     if (!PARENT_KINDS.has(rel.kind as ApiRelationKind)) continue;
     const parent = existingById.get(rel.fromPersonId);
@@ -245,41 +397,147 @@ export function planLineageGedcomMerge(
     const norm = normalizeName(parent.displayName);
     if (!norm) continue;
     const set =
-      existingParentNamesByPersonId.get(rel.toPersonId) ?? new Set<string>();
-    set.add(norm);
-    existingParentNamesByPersonId.set(rel.toPersonId, set);
+      existingParentNormNamesById.get(rel.toPersonId) ?? new Set<string>();
+    if (!set.has(norm)) {
+      set.add(norm);
+      existingParentNormNamesById.set(rel.toPersonId, set);
+      const disp = existingParentDisplayNamesById.get(rel.toPersonId) ?? [];
+      disp.push(parent.displayName);
+      existingParentDisplayNamesById.set(rel.toPersonId, disp);
+    }
   }
 
   const importedByXref = new Map<string, GedcomImportPerson>(
     parsed.persons.map((p) => [p.xref, p]),
   );
-  const importedParentNamesByXref = new Map<string, Set<string>>();
+  const importedParentNormNamesByXref = new Map<string, Set<string>>();
+  const importedParentDisplayNamesByXref = new Map<string, string[]>();
+  const relationCountByXref = new Map<string, number>();
+
   for (const rel of parsed.relations) {
+    if (!importedByXref.has(rel.fromXref) || !importedByXref.has(rel.toXref)) {
+      continue;
+    }
+    relationCountByXref.set(
+      rel.fromXref,
+      (relationCountByXref.get(rel.fromXref) ?? 0) + 1,
+    );
+    if (rel.toXref !== rel.fromXref) {
+      relationCountByXref.set(
+        rel.toXref,
+        (relationCountByXref.get(rel.toXref) ?? 0) + 1,
+      );
+    }
     if (!PARENT_KINDS.has(rel.kind)) continue;
     const parent = importedByXref.get(rel.fromXref);
     if (!parent) continue;
     const norm = normalizeName(parent.displayName);
     if (!norm) continue;
     const set =
-      importedParentNamesByXref.get(rel.toXref) ?? new Set<string>();
-    set.add(norm);
-    importedParentNamesByXref.set(rel.toXref, set);
+      importedParentNormNamesByXref.get(rel.toXref) ?? new Set<string>();
+    if (!set.has(norm)) {
+      set.add(norm);
+      importedParentNormNamesByXref.set(rel.toXref, set);
+      const disp = importedParentDisplayNamesByXref.get(rel.toXref) ?? [];
+      disp.push(parent.displayName);
+      importedParentDisplayNamesByXref.set(rel.toXref, disp);
+    }
+  }
+
+  const decisionByXref = new Map<string, GedcomMergeDecision>();
+  for (const dec of decisions ?? []) {
+    decisionByXref.set(dec.xref, dec);
   }
 
   const claimedExistingIds = new Set<string>();
   const matchedExistingIdByXref = new Map<string, string>();
+  const skippedXrefs = new Set<string>();
+  const resolvedXrefs = new Set<string>();
+
   const newPersons: ReplaceLineageGraphPersonSpec[] = [];
   const matchedPersons: MergeMatchedPersonPlan[] = [];
   const matchedPreviewList: GedcomMergeMatch[] = [];
+  const possibleDuplicateList: GedcomMergePossibleDuplicate[] = [];
+  const newPreviewList: GedcomMergeNewPerson[] = [];
   let possibleDuplicateCount = 0;
+  let pureNewCount = 0;
 
+  // 第一轮：优先落位用户显式改判决策，防止自动匹配抢占用户指定目标
   for (const ip of parsed.persons) {
+    const dec = decisionByXref.get(ip.xref);
+    if (!dec) continue;
+
+    if (dec.action === "skip") {
+      skippedXrefs.add(ip.xref);
+      resolvedXrefs.add(ip.xref);
+      continue;
+    }
+
+    if (dec.action === "create") {
+      newPersons.push(toPersonSpec(ip));
+      pureNewCount += 1;
+      if (newPreviewList.length < MAX_PREVIEW_NEW_PERSONS) {
+        newPreviewList.push({
+          xref: ip.xref,
+          displayName: ip.displayName,
+          sex: ip.sex,
+          birthYear: ip.birthYear ?? null,
+          deathYear: ip.deathYear ?? null,
+          relationCount: relationCountByXref.get(ip.xref) ?? 0,
+          eventCount: ip.events.length,
+        });
+      }
+      resolvedXrefs.add(ip.xref);
+      continue;
+    }
+
+    if (dec.action === "merge" && dec.targetPersonId) {
+      const existing = existingById.get(dec.targetPersonId);
+      if (existing && !claimedExistingIds.has(existing.id)) {
+        claimedExistingIds.add(existing.id);
+        matchedExistingIdByXref.set(ip.xref, existing.id);
+        resolvedXrefs.add(ip.xref);
+
+        const { plan, fillFields } = buildMatchedPersonPlan(ip, existing);
+        matchedPersons.push(plan);
+
+        const ipParents =
+          importedParentNormNamesByXref.get(ip.xref) ?? new Set<string>();
+        const { anchors } = computeCandidateAnchors(
+          ip,
+          existing,
+          ipParents,
+          existingParentNormNamesById.get(existing.id),
+        );
+        if (matchedPreviewList.length < MAX_PREVIEW_MATCHED_PERSONS) {
+          matchedPreviewList.push({
+            xref: ip.xref,
+            displayName: ip.displayName,
+            existingPersonId: existing.id,
+            existingDisplayName: existing.displayName,
+            birthYear: existing.birthYear ?? ip.birthYear ?? null,
+            deathYear: existing.deathYear ?? ip.deathYear ?? null,
+            matchedAnchors: anchors,
+            fillFields,
+            addedNameCount: plan.namesToAdd.length,
+            addedEventCount: plan.eventsToAdd.length,
+            relationCount: relationCountByXref.get(ip.xref) ?? 0,
+          });
+        }
+      }
+    }
+  }
+
+  // 第二轮：对其余未显式决策的人物执行保守高置信度自动匹配
+  for (const ip of parsed.persons) {
+    if (resolvedXrefs.has(ip.xref)) continue;
+
     const normName = normalizeName(ip.displayName);
     const sameNameCandidates = (existingByNormName.get(normName) ?? []).filter(
       (ep) => !claimedExistingIds.has(ep.id),
     );
-
-    const ipParents = importedParentNamesByXref.get(ip.xref) ?? new Set<string>();
+    const ipParents =
+      importedParentNormNamesByXref.get(ip.xref) ?? new Set<string>();
 
     const strongMatches: Array<{
       existing: PersonView;
@@ -287,128 +545,26 @@ export function planLineageGedcomMerge(
     }> = [];
 
     for (const ep of sameNameCandidates) {
-      // 性别冲突则不匹配
-      if (
-        ip.sex !== "unknown" &&
-        ep.sex !== "unknown" &&
-        ip.sex !== ep.sex
-      ) {
-        continue;
-      }
-      // 已知生年或卒年明确冲突则不匹配
-      if (
-        ip.birthYear != null &&
-        ep.birthYear != null &&
-        ip.birthYear !== ep.birthYear
-      ) {
-        continue;
-      }
-      if (
-        ip.deathYear != null &&
-        ep.deathYear != null &&
-        ip.deathYear !== ep.deathYear
-      ) {
-        continue;
-      }
-
-      const anchors: Array<"birthYear" | "deathYear" | "parentName"> = [];
-      if (
-        ip.birthYear != null &&
-        ep.birthYear != null &&
-        ip.birthYear === ep.birthYear
-      ) {
-        anchors.push("birthYear");
-      }
-      if (
-        ip.deathYear != null &&
-        ep.deathYear != null &&
-        ip.deathYear === ep.deathYear
-      ) {
-        anchors.push("deathYear");
-      }
-      const epParents = existingParentNamesByPersonId.get(ep.id);
-      if (epParents && ipParents.size > 0) {
-        for (const pName of ipParents) {
-          if (epParents.has(pName)) {
-            anchors.push("parentName");
-            break;
-          }
-        }
-      }
-
-      if (anchors.length > 0) {
+      const { compatible, anchors } = computeCandidateAnchors(
+        ip,
+        ep,
+        ipParents,
+        existingParentNormNamesById.get(ep.id),
+      );
+      if (compatible && anchors.length > 0) {
         strongMatches.push({ existing: ep, anchors });
       }
     }
 
     if (strongMatches.length === 1) {
-      const { existing, anchors } = strongMatches[0]!;
+      const firstMatch = strongMatches[0];
+      if (!firstMatch) continue;
+      const { existing, anchors } = firstMatch;
       claimedExistingIds.add(existing.id);
       matchedExistingIdByXref.set(ip.xref, existing.id);
 
-      const scalarPatch = computeFillEmptyScalarPatch(existing, ip);
-
-      const existingNameKeys = new Set<string>();
-      existingNameKeys.add(`formal::${normalizeName(existing.displayName)}`);
-      for (const n of existing.names ?? []) {
-        existingNameKeys.add(`${n.kind}::${normalizeName(n.value)}`);
-      }
-      const namesToAdd: CreatePersonNameInput[] = [];
-      for (const alias of ip.names) {
-        const key = `${alias.kind}::${normalizeName(alias.value)}`;
-        if (!normalizeName(alias.value) || existingNameKeys.has(key)) continue;
-        existingNameKeys.add(key);
-        namesToAdd.push({
-          kind: alias.kind,
-          value: alias.value.slice(0, 120),
-          label: alias.label?.slice(0, 40),
-        });
-      }
-
-      const existingSingletonTypes = new Set<string>();
-      const existingEventKeys = new Set<string>();
-      for (const ev of existing.events ?? []) {
-        if (SINGLETON_EVENT_TYPES.has(ev.type)) {
-          existingSingletonTypes.add(ev.type);
-        }
-        existingEventKeys.add(eventDedupKey(ev));
-      }
-      const eventsToAdd: CreatePersonEventInput[] = [];
-      for (const ev of ip.events) {
-        if (
-          SINGLETON_EVENT_TYPES.has(ev.type) &&
-          existingSingletonTypes.has(ev.type)
-        ) {
-          continue;
-        }
-        const key = eventDedupKey(ev);
-        if (existingEventKeys.has(key)) continue;
-        if (SINGLETON_EVENT_TYPES.has(ev.type)) {
-          existingSingletonTypes.add(ev.type);
-        }
-        existingEventKeys.add(key);
-        eventsToAdd.push({
-          type: ev.type,
-          subType: ev.subType?.slice(0, 120),
-          structuredDate: ev.structuredDate ?? undefined,
-          sortDate: ev.sortDate,
-          structuredPlace: ev.structuredPlace ?? undefined,
-          description: ev.description?.slice(0, 2000),
-          metadata: ev.metadata,
-          visibility: ev.visibility,
-          origin: "imported",
-          sortOrder: ev.sortOrder,
-        });
-      }
-
-      matchedPersons.push({
-        refKey: ip.xref,
-        existingPersonId: existing.id,
-        existingVersion: existing.version,
-        scalarPatch,
-        namesToAdd,
-        eventsToAdd,
-      });
+      const { plan, fillFields } = buildMatchedPersonPlan(ip, existing);
+      matchedPersons.push(plan);
 
       if (matchedPreviewList.length < MAX_PREVIEW_MATCHED_PERSONS) {
         matchedPreviewList.push({
@@ -419,6 +575,10 @@ export function planLineageGedcomMerge(
           birthYear: existing.birthYear ?? ip.birthYear ?? null,
           deathYear: existing.deathYear ?? ip.deathYear ?? null,
           matchedAnchors: anchors,
+          fillFields,
+          addedNameCount: plan.namesToAdd.length,
+          addedEventCount: plan.eventsToAdd.length,
+          relationCount: relationCountByXref.get(ip.xref) ?? 0,
         });
       }
     } else {
@@ -437,8 +597,8 @@ export function planLineageGedcomMerge(
           .join("、");
         const reason =
           strongMatches.length > 1
-            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并已按新族人追加`
-            : `目标谱系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，已按新族人追加`;
+            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并默认按新族人追加`
+            : `目标谱系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，默认按新族人追加`;
         const msg = `疑似重名「${ip.displayName}」（${ip.xref}）：${reason}`;
         warningMessages.push(msg);
         diagnostics.push({
@@ -448,8 +608,54 @@ export function planLineageGedcomMerge(
           personName: ip.displayName,
           message: msg,
           suggestion:
-            "合并完成后可在目标谱系中搜索该谱名核对，如需归并请手动整理。",
+            "可在「对比与合并方案」中手动指定合并到对应已有族人、保持作为新人追加或跳过导入。",
         });
+
+        if (possibleDuplicateList.length < MAX_PREVIEW_POSSIBLE_DUPLICATES) {
+          const candidates: GedcomMergeCandidate[] = sameNameCandidates
+            .slice(0, 10)
+            .map((ep) => {
+              const { anchors } = computeCandidateAnchors(
+                ip,
+                ep,
+                ipParents,
+                existingParentNormNamesById.get(ep.id),
+              );
+              return {
+                existingPersonId: ep.id,
+                displayName: ep.displayName,
+                sex: ep.sex,
+                birthYear: ep.birthYear ?? null,
+                deathYear: ep.deathYear ?? null,
+                parentNames: existingParentDisplayNamesById.get(ep.id) ?? [],
+                matchedAnchors: anchors,
+              };
+            });
+          possibleDuplicateList.push({
+            xref: ip.xref,
+            displayName: ip.displayName,
+            sex: ip.sex,
+            birthYear: ip.birthYear ?? null,
+            deathYear: ip.deathYear ?? null,
+            parentNames: importedParentDisplayNamesByXref.get(ip.xref) ?? [],
+            relationCount: relationCountByXref.get(ip.xref) ?? 0,
+            reason,
+            candidates,
+          });
+        }
+      } else {
+        pureNewCount += 1;
+        if (newPreviewList.length < MAX_PREVIEW_NEW_PERSONS) {
+          newPreviewList.push({
+            xref: ip.xref,
+            displayName: ip.displayName,
+            sex: ip.sex,
+            birthYear: ip.birthYear ?? null,
+            deathYear: ip.deathYear ?? null,
+            relationCount: relationCountByXref.get(ip.xref) ?? 0,
+            eventCount: ip.events.length,
+          });
+        }
       }
     }
   }
@@ -491,14 +697,20 @@ export function planLineageGedcomMerge(
   const plannedSpousePairKeys = new Set<string>();
   let duplicateRelationCount = 0;
   let cycleSkippedCount = 0;
+  let skippedByUserRelationCount = 0;
 
   for (const rel of parsed.relations) {
     if (!importedByXref.has(rel.fromXref) || !importedByXref.has(rel.toXref)) {
       continue;
     }
+    if (skippedXrefs.has(rel.fromXref) || skippedXrefs.has(rel.toXref)) {
+      skippedByUserRelationCount += 1;
+      continue;
+    }
     const fromNode = resolveNodeKey(rel.fromXref);
     const toNode = resolveNodeKey(rel.toXref);
-    const fromName = importedByXref.get(rel.fromXref)?.displayName ?? rel.fromXref;
+    const fromName =
+      importedByXref.get(rel.fromXref)?.displayName ?? rel.fromXref;
     const toName = importedByXref.get(rel.toXref)?.displayName ?? rel.toXref;
 
     if (fromNode === toNode) {
@@ -581,7 +793,7 @@ export function planLineageGedcomMerge(
     }
   }
 
-  // 规划婚姻/配偶事件（既有配偶边去重后追加，新建配偶边直接关联）
+  // 规划婚姻/配偶事件（既有配偶边去重后追加，新建配偶边直接关联；跳过人物的配偶事件连带忽略）
   const existingCoupleEventKeysByRelId = new Map<string, Set<string>>();
   for (const ev of existingGraph.coupleEvents) {
     if (!ev.relationId) continue;
@@ -596,6 +808,12 @@ export function planLineageGedcomMerge(
     if (
       !importedByXref.has(cev.husbandXref) ||
       !importedByXref.has(cev.wifeXref)
+    ) {
+      continue;
+    }
+    if (
+      skippedXrefs.has(cev.husbandXref) ||
+      skippedXrefs.has(cev.wifeXref)
     ) {
       continue;
     }
@@ -651,11 +869,20 @@ export function planLineageGedcomMerge(
     cycleSkippedCount,
     possibleDuplicateCount,
     matchedPersons: matchedPreviewList,
+    matchedPersonsTruncated:
+      matchedPersons.length > matchedPreviewList.length,
+    possibleDuplicates: possibleDuplicateList,
+    possibleDuplicatesTruncated:
+      possibleDuplicateCount > possibleDuplicateList.length,
+    newPersons: newPreviewList,
+    newPersonsTruncated: pureNewCount > newPreviewList.length,
   };
 
   return {
     newPersons,
     matchedPersons,
+    skippedPersonCount: skippedXrefs.size,
+    skippedByUserRelationCount,
     relationsToCreate,
     coupleEventsToCreate,
     diagnostics,

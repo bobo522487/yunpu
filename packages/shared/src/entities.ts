@@ -852,8 +852,51 @@ export const PreviewGedcomPayloadSchema = z.object({
           matchedAnchors: z.array(
             z.enum(["birthYear", "deathYear", "parentName"]),
           ),
+          fillFields: z.array(z.string()),
+          addedNameCount: z.number().int().min(0),
+          addedEventCount: z.number().int().min(0),
+          relationCount: z.number().int().min(0),
         }),
       ),
+      matchedPersonsTruncated: z.boolean(),
+      possibleDuplicates: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          sex: z.enum(["male", "female", "other", "unknown"]),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          parentNames: z.array(z.string()),
+          relationCount: z.number().int().min(0),
+          reason: z.string(),
+          candidates: z.array(
+            z.object({
+              existingPersonId: z.string(),
+              displayName: z.string(),
+              sex: z.enum(["male", "female", "other", "unknown"]),
+              birthYear: z.number().int().nullable().optional(),
+              deathYear: z.number().int().nullable().optional(),
+              parentNames: z.array(z.string()),
+              matchedAnchors: z.array(
+                z.enum(["birthYear", "deathYear", "parentName"]),
+              ),
+            }),
+          ),
+        }),
+      ),
+      possibleDuplicatesTruncated: z.boolean(),
+      newPersons: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          sex: z.enum(["male", "female", "other", "unknown"]),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          relationCount: z.number().int().min(0),
+          eventCount: z.number().int().min(0),
+        }),
+      ),
+      newPersonsTruncated: z.boolean(),
     })
     .optional(),
 });
@@ -862,6 +905,11 @@ export type GedcomMergePreview = NonNullable<
   PreviewGedcomPayload["mergePreview"]
 >;
 export type GedcomMergeMatch = GedcomMergePreview["matchedPersons"][number];
+export type GedcomMergePossibleDuplicate =
+  GedcomMergePreview["possibleDuplicates"][number];
+export type GedcomMergeCandidate =
+  GedcomMergePossibleDuplicate["candidates"][number];
+export type GedcomMergeNewPerson = GedcomMergePreview["newPersons"][number];
 
 export const ImportGedcomStatsSchema = z.object({
   personCount: z.number().int().min(0),
@@ -869,8 +917,10 @@ export const ImportGedcomStatsSchema = z.object({
   eventCount: z.number().int().min(0),
   newPersonCount: z.number().int().min(0).optional(),
   matchedPersonCount: z.number().int().min(0).optional(),
+  skippedPersonCount: z.number().int().min(0).optional(),
   skippedDuplicateRelationCount: z.number().int().min(0).optional(),
   skippedCycleRelationCount: z.number().int().min(0).optional(),
+  skippedByUserRelationCount: z.number().int().min(0).optional(),
 });
 export type ImportGedcomStats = z.infer<typeof ImportGedcomStatsSchema>;
 

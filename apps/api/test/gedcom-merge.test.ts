@@ -370,4 +370,133 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
     assert.equal(plan.coupleEventsToCreate.length, 1);
     assert.equal(plan.coupleEventsToCreate[0]?.existingRelationId, "rel-sp");
   });
+
+  it("populates 3-group preview details (matchedPersons with fillFields, possibleDuplicates with candidates, pure newPersons)", () => {
+    const existing: ExistingLineageGraphSnapshot = {
+      persons: [
+        makeExistingPerson({
+          id: "p-auto",
+          displayName: "陈明",
+          sex: "male",
+          birthYear: 1930,
+          biography: null,
+        }),
+        makeExistingPerson({
+          id: "p-dup",
+          displayName: "陈伟",
+          sex: "male",
+          birthYear: 1960,
+        }),
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+
+    const gedcom = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 明 /陈/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1930",
+      "1 NOTE 补齐的传记信息",
+      "0 @I2@ INDI",
+      "1 NAME 伟 /陈/",
+      "1 SEX M",
+      "0 @I3@ INDI",
+      "1 NAME 远 /陈/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1995",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(gedcom);
+    const plan = planLineageGedcomMerge(parsed, existing);
+
+    assert.equal(plan.preview.matchedPersons.length, 1);
+    assert.equal(plan.preview.matchedPersons[0]?.xref, "@I1@");
+    assert.ok(plan.preview.matchedPersons[0]?.fillFields.includes("备注") || plan.preview.matchedPersons[0]?.fillFields.includes("传记"));
+    assert.equal(plan.preview.possibleDuplicates.length, 1);
+    assert.equal(plan.preview.possibleDuplicates[0]?.xref, "@I2@");
+    assert.equal(plan.preview.possibleDuplicates[0]?.candidates.length, 1);
+    assert.equal(plan.preview.possibleDuplicates[0]?.candidates[0]?.existingPersonId, "p-dup");
+    assert.equal(plan.preview.newPersons.length, 1);
+    assert.equal(plan.preview.newPersons[0]?.xref, "@I3@");
+    assert.equal(plan.preview.matchedPersonsTruncated, false);
+    assert.equal(plan.preview.possibleDuplicatesTruncated, false);
+    assert.equal(plan.preview.newPersonsTruncated, false);
+  });
+
+  it("honors explicit user decisions (merge possible duplicate, override auto-match to create, skip person with cascading relations)", () => {
+    const existing: ExistingLineageGraphSnapshot = {
+      persons: [
+        makeExistingPerson({
+          id: "p-auto",
+          displayName: "陈明",
+          sex: "male",
+          birthYear: 1930,
+        }),
+        makeExistingPerson({
+          id: "p-dup",
+          displayName: "陈伟",
+          sex: "male",
+          birthYear: 1960,
+          generationWord: null,
+        }),
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+
+    const gedcom = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 明 /陈/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1930",
+      "0 @I2@ INDI",
+      "1 NAME 伟 /陈/",
+      "1 SEX M",
+      "0 @I3@ INDI",
+      "1 NAME 跳过人 /陈/",
+      "1 SEX M",
+      "0 @I4@ INDI",
+      "1 NAME 新人 /陈/",
+      "1 SEX F",
+      "0 @F1@ FAM",
+      "1 HUSB @I3@",
+      "1 WIFE @I4@",
+      "1 MARR",
+      "2 DATE 1990",
+      "1 CHIL @I2@",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(gedcom);
+    const plan = planLineageGedcomMerge(parsed, existing, [
+      { xref: "@I1@", action: "create" },
+      { xref: "@I2@", action: "merge", targetPersonId: "p-dup" },
+      { xref: "@I3@", action: "skip" },
+    ]);
+
+    assert.equal(plan.matchedPersons.length, 1);
+    assert.equal(plan.matchedPersons[0]?.refKey, "@I2@");
+    assert.equal(plan.matchedPersons[0]?.existingPersonId, "p-dup");
+    assert.equal(plan.newPersons.length, 2);
+    assert.deepEqual(
+      plan.newPersons.map((p) => p.refKey).sort(),
+      ["@I1@", "@I4@"],
+    );
+    assert.equal(plan.skippedPersonCount, 1);
+    // @I3@ ↔ @I4@ (spouse) and @I3@ → @I2@ (parent) skipped; @I4@ → @I2@ (parent) kept
+    assert.equal(plan.skippedByUserRelationCount, 2);
+    assert.equal(plan.relationsToCreate.length, 1);
+    assert.equal(plan.coupleEventsToCreate.length, 0);
+  });
 });

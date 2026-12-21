@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS public.reminder_person_subscription (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   project_id uuid NOT NULL REFERENCES public.project(id) ON DELETE CASCADE,
   user_id uuid NOT NULL,
-  person_id uuid NOT NULL REFERENCES public.person(id) ON DELETE CASCADE,
+  person_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_reminder_person_sub UNIQUE (project_id, user_id, person_id)
 );

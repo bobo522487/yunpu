@@ -1,8 +1,8 @@
 import type {
   GedcomDiagnostic,
+  GedcomMergeDecision,
   GedcomMergePreview,
   GedcomUnknownTagSummary,
-  GedcomMergeDecision,
   ImportGedcomInput,
   ImportGedcomStats,
   MergeGedcomInput,
@@ -111,7 +111,9 @@ export async function previewLineageGedcom(
     userId,
     projectId,
     "write",
-    async (tx): Promise<{
+    async (
+      tx,
+    ): Promise<{
       targetLineagePersonCount?: number;
       existingGraph?: ExistingLineageGraphSnapshot;
     }> => {
@@ -166,7 +168,9 @@ export async function previewLineageGedcom(
     ...mergeDiagnostics,
   ];
 
-  const errorCount = allDiagnostics.filter((d) => d.severity === "error").length;
+  const errorCount = allDiagnostics.filter(
+    (d) => d.severity === "error",
+  ).length;
   const warningCount = allDiagnostics.filter(
     (d) => d.severity === "warning",
   ).length;
@@ -327,7 +331,6 @@ export async function importLineageGedcom(
   });
 }
 
-
 function validateMergeDecisions(
   decisions: readonly GedcomMergeDecision[] | undefined,
   existingGraph: ExistingLineageGraphSnapshot,
@@ -469,9 +472,7 @@ export async function mergeLineageGedcom(
     };
 
     const skipSuffix =
-      plan.skippedPersonCount > 0
-        ? `、跳过 ${plan.skippedPersonCount} 人`
-        : "";
+      plan.skippedPersonCount > 0 ? `、跳过 ${plan.skippedPersonCount} 人` : "";
     emit?.({
       phase: "commit",
       status: "completed",

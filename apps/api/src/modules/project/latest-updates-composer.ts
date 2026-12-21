@@ -142,7 +142,9 @@ export function composeLatestUpdates(input: {
     const tag = mapCalendarTag(ev.kind);
     const summaryParts = [
       ev.subtitle,
-      ev.lunarLabel ? `${ev.solarDate.slice(5)} · ${ev.lunarLabel}` : ev.solarDate.slice(5),
+      ev.lunarLabel
+        ? `${ev.solarDate.slice(5)} · ${ev.lunarLabel}`
+        : ev.solarDate.slice(5),
     ].filter(Boolean);
     const item: LatestUpdateItem = {
       id: `cal:${ev.id}`,

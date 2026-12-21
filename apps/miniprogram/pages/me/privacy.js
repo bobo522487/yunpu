@@ -1,16 +1,11 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-} = require("../../lib/session");
+const { authedGet, authedMutate, clearGetCache } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 const PRIVACY_OPTIONS = [
   {
     value: "public",
     title: "公开（本族可见完整资料）",
-    description:
-      "适合：希望家族成员完整了解自己，用于后续谱书整理与文化传承。",
+    description: "适合：希望家族成员完整了解自己，用于后续谱书整理与文化传承。",
     icon: "eye",
   },
   {
@@ -63,8 +58,7 @@ Page({
     try {
       const account = await authedGet("/api/v1/account");
       const raw = account && account.profilePrivacy;
-      const level =
-        raw === "partial" || raw === "private" ? raw : "public";
+      const level = raw === "partial" || raw === "private" ? raw : "public";
       this.setData({
         loading: false,
         savedLevel: level,

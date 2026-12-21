@@ -1,4 +1,3 @@
-import { recordArticlePublishedActivity } from "../project/family-reminders";
 import type {
   ArticleContentJson,
   CreateArticleInput,
@@ -15,6 +14,7 @@ import {
   folderExistsInTx,
   listFoldersInTx,
 } from "../folder/service";
+import { recordArticlePublishedActivity } from "../project/family-reminders";
 import {
   type ArticleRecord,
   type ArticleRevisionRecord,

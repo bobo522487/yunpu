@@ -44,11 +44,9 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   )
   const censusPendingCount = censusPending?.pendingCount ?? 0
 
-  const primaryItems = railItems
-    .slice(0, -1)
-    .filter((item) => item.key !== 'census' || showWriteEntries)
-  const settingsItem = railItems[railItems.length - 1]
-  const showSettingsItem = showWriteEntries
+  const primaryItems = railItems.filter(
+    (item) => item.key !== 'census' || showWriteEntries
+  )
 
   const renderNavItem = (item: (typeof railItems)[number]) => {
     const Icon = item.icon
@@ -190,12 +188,6 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         <div className='flex w-full flex-col items-center gap-2'>
           {primaryItems.map(renderNavItem)}
         </div>
-
-        {showSettingsItem && (
-          <div className='mt-auto flex w-full flex-col items-center gap-2 pt-3'>
-            {renderNavItem(settingsItem)}
-          </div>
-        )}
       </nav>
 
       <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'>

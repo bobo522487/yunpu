@@ -16,7 +16,7 @@ status: accepted
 ### 1. 三端统一范围与「我的 / 设置」统一入口
 
 - **范围**：Web 端、微信小程序端与后端 API 三端统一重构。
-- **Web 端**：保留 `/account/*`（个人设置）与 `/projects/$projectId/settings`（家族管理）双路由独立，守住 ADR-0030「无家族时个人设置仍独立可用」的边界；同时在 `/account/*` 左侧导航中新增第二组 **「家族管理」**（存在活跃家族且调用者为 `owner` / `editor` 时显示当前家族名与 7 大分区直达项），与项目内左侧 Mini Rail「家族管理」指向同一套 7 分区视图。
+- **Web 端**：保留 `/account/*` 与 `/projects/$projectId/settings` 双路由独立，守住 ADR-0030「无家族时个人设置仍独立可用」的边界；**移除左侧 Mini Rail 独立的「管理」入口**，左下角用户菜单统一命名为「我的设置」，并在 `/account/*` 与 `/projects/$projectId/settings` 启用完全一致的业务侧边栏（`ProjectSidebar` + `FamilyManagementSidebar`，标题统一为「我的设置」），上段固定展示「个人设置」、下段在存在可管理家族时展示「家族管理」7 大分区，切换无布局跳动。
 - **微信小程序端**：在 `pages/me/index`（「我的」）中清晰划分为 **「个人设置」**（个人资料、隐私设置）与 **「家族管理」** 两大板块——家族管理卡片顶部提供家族切换，下方对 `owner` / `editor` 展示 7 大分区入口（`viewer` 仅见家族切换，不暴露管理项）；原有「日历与订阅」保留在下方。7 个家族管理二级页统一归入独立分包 `subpackages/family-manage/`，避免撑大主包体积。
 
 ### 2. 7 大分区职责与三段式信息架构

@@ -2,6 +2,7 @@ import React, { memo, useState } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { formatLifespan } from '@yunpu/genealogy-core';
 import { cn } from '../../../../lib/utils';
+import { CollapseToggleButton } from './CollapseToggleButton';
 import {
   getGenderAvatarToneClass,
   getGenderBarClass,
@@ -196,24 +197,23 @@ export const HorizontalPersonNode: React.FC<
         </span>
       </div>
 
+      {/* 左侧居中向上展开父辈圆形 + 按钮（ADR-0092、ADR-0093 §7） */}
       {hasHiddenAncestors && onExpandUpward && (
         <div
           data-no-print="true"
-          className="nodrag nopan nowheel absolute -left-[74px] top-1/2 -translate-y-1/2 z-30 print:hidden"
+          className="nodrag nopan nowheel absolute -left-[12px] top-1/2 -translate-y-1/2 z-30 print:hidden"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            data-testid={`expand-up-arrow-${person.id}`}
-            aria-label={`向上展开${displayName}的父辈`}
+          <CollapseToggleButton
+            size="sm"
+            isCollapsed={true}
+            actionLabel={`向上展开${displayName}的父辈`}
             title="向上展开父辈（+1 代）"
-            onClick={() => onExpandUpward()}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-full border border-border bg-card/95 text-[10.5px] font-medium text-foreground shadow-sm hover:bg-accent hover:text-accent-foreground transition-colors whitespace-nowrap cursor-pointer"
-          >
-            ← 父辈
-          </button>
+            testId={`expand-up-arrow-${person.id}`}
+            onToggle={() => onExpandUpward()}
+          />
         </div>
       )}
     </div>

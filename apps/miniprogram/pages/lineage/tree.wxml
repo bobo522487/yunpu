@@ -165,16 +165,6 @@
               style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px;"
             >
               <view
-                wx:if="{{item.isVisibleRoot && hasMoreAncestors}}"
-                class="expand-upward-btn"
-                catchtap="onExpandUpward"
-                aria-role="button"
-                aria-label="向上展开上一代父辈"
-              >
-                <yp-icon name="arrow-up" size="12" unit="px" />
-                <text>展开父辈</text>
-              </view>
-              <view
                 wx:for="{{item.members}}"
                 wx:for-item="m"
                 wx:key="id"
@@ -182,6 +172,18 @@
                 data-id="{{m.id}}"
                 bindtap="onTapPerson"
               >
+                <view
+                  wx:if="{{m.isVisibleRoot && hasMoreAncestors}}"
+                  class="expand-upward-btn"
+                  hover-class="expand-upward-btn-hover"
+                  catchtap="onExpandUpward"
+                  aria-role="button"
+                  aria-label="向上展开{{m.displayName}}的父辈"
+                >
+                  <view class="expand-upward-circle">
+                    <yp-icon name="plus" size="13" unit="px" />
+                  </view>
+                </view>
                 <view class="card-stripe-top stripe-{{m.tone}}"></view>
                 <view wx:if="{{m.isFirstAncestor && !m.isBound}}" class="badge-progenitor">始祖</view>
                 <view wx:if="{{m.isBound}}" class="badge-me">我</view>
@@ -224,12 +226,14 @@
               <view
                 wx:if="{{item.isVisibleRoot && hasMoreAncestors}}"
                 class="h-expand-upward-btn"
+                hover-class="expand-upward-btn-hover"
                 catchtap="onExpandUpward"
                 aria-role="button"
-                aria-label="向上展开上一代父辈"
+                aria-label="向上展开{{item.displayName}}的父辈"
               >
-                <yp-icon name="arrow-left" size="11" unit="px" />
-                <text>父辈</text>
+                <view class="expand-upward-circle">
+                  <yp-icon name="plus" size="13" unit="px" />
+                </view>
               </view>
               <view class="card-stripe-left stripe-{{item.tone}}"></view>
               <view class="h-avatar avatar-{{item.tone}}">

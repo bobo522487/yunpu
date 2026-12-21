@@ -41,9 +41,8 @@ const PRIVACY_OPTIONS: readonly PrivacyOptionItem[] = [
 ];
 
 /**
- * 个人设置 · 隐私设置页（ADR-0142）：
- * 控制普通族员在谱系详情、最新动态与我的日历中能否查看本人的敏感信息，
- * 不影响管理员（族长/编修）后台管理与谱书整理。
+ * 个人设置 · 隐私设置页（ADR-0142、ADR-0085）：
+ * 严格使用云谱语义设计令牌，自动适配双主题预设与浅/深色模式。
  */
 export function AccountPrivacyPage() {
   const queryClient = useQueryClient();
@@ -76,16 +75,10 @@ export function AccountPrivacyPage() {
   };
 
   return (
-    <section className="space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-[#7c3e16] via-[#8e4719] to-[#a05222] px-6 py-5 text-white shadow-sm">
-        <div className="flex items-center gap-1.5 text-[13px] text-white/85">
-          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>隐私设置</span>
-        </div>
-        <h2 className="mt-2 text-[22px] font-bold tracking-tight">
-          控制谁可以看到你的详细资料
-        </h2>
-        <p className="mt-2 text-[13.5px] leading-relaxed text-white/90">
+    <section className="space-y-6 border-t border-border pt-6">
+      <div className="space-y-1.5">
+        <h2 className="yp-h3 text-foreground">隐私设置</h2>
+        <p className="text-[12px] text-muted-foreground">
           隐私设置仅影响普通族员查看你的资料，不影响管理员编修与谱书整理。
         </p>
       </div>
@@ -107,19 +100,19 @@ export function AccountPrivacyPage() {
               disabled={isLoading || submitting}
               onClick={() => setSelected(option.value)}
               className={cn(
-                'w-full rounded-xl border bg-card p-4 text-left transition-all cursor-pointer',
+                'w-full rounded-xl border bg-card p-4 text-left transition-colors cursor-pointer',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isSelected
-                  ? 'border-[#8e4719] ring-1 ring-[#8e4719]/25 shadow-xs'
-                  : 'border-border hover:border-[#8e4719]/40',
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary/20 shadow-xs'
+                  : 'border-border hover:border-primary/40 hover:bg-accent/40',
               )}
             >
               <div className="flex items-start gap-3.5">
                 <div
                   className={cn(
-                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
+                    'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors',
                     isSelected
-                      ? 'bg-[#8e4719]/12 text-[#8e4719]'
+                      ? 'bg-primary/12 text-primary'
                       : 'bg-muted text-muted-foreground',
                   )}
                 >
@@ -128,14 +121,14 @@ export function AccountPrivacyPage() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-[15px] font-semibold text-foreground">
+                    <span className="text-[14px] font-semibold text-foreground">
                       {option.title}
                     </span>
                     <span
                       className={cn(
                         'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
                         isSelected
-                          ? 'border-[#8e4719] bg-[#8e4719] text-white'
+                          ? 'border-primary bg-primary text-primary-foreground'
                           : 'border-border bg-background',
                       )}
                       aria-hidden="true"
@@ -153,7 +146,7 @@ export function AccountPrivacyPage() {
         })}
       </div>
 
-      <div className="rounded-lg border border-border/80 bg-muted/40 px-4 py-3 text-[13px] text-muted-foreground">
+      <div className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-[12px] text-muted-foreground">
         提示：隐私设置后期会升级为针对具体分支。
       </div>
 
@@ -163,12 +156,12 @@ export function AccountPrivacyPage() {
         </p>
       )}
 
-      <div className="pt-1">
+      <div className="flex items-center justify-end pt-1">
         <Button
           type="button"
           onClick={() => void handleSave()}
           disabled={isLoading || submitting || !isDirty}
-          className="h-11 w-full bg-[#8e4719] text-[15px] font-medium text-white hover:bg-[#7a3c14] disabled:opacity-50"
+          className="min-w-[120px]"
         >
           {submitting ? '保存中…' : '保存设置'}
         </Button>

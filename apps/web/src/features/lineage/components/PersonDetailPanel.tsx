@@ -406,7 +406,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             data-testid="person-privacy-private-notice"
             className="rounded-xl border border-border bg-muted/30 px-5 py-10 text-center space-y-2.5"
           >
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#8e4719]/10 text-[#8e4719]">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
               <Lock className="h-5 w-5" aria-hidden="true" />
             </div>
             <p className="text-[14px] font-medium text-foreground">

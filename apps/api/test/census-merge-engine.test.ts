@@ -33,18 +33,17 @@ describe("census merge-engine", () => {
     expect(extractYearFromCensusDateText("约清同治年间")).toBeNull();
 
     expect(buildGenealogyDateFromCensusText("1986-05-12")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "day",
-      parts: { year: 1986, month: 5, day: 12 },
-      originalText: "1986-05-12",
+      date: "1986-05-12",
     });
     expect(buildGenealogyDateFromCensusText("约 1920 年代")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "phrase",
-      originalText: "约 1920 年代",
+      phrase: "约 1920 年代",
     });
   });
 

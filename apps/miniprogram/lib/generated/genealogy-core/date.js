@@ -1,25 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MODERN_DATE_CUTOFF = void 0;
-exports.isOnOrAfterModernCutoff = isOnOrAfterModernCutoff;
 exports.formatYear = formatYear;
 exports.formatLifespanText = formatLifespanText;
 exports.formatLifespan = formatLifespan;
-/** 现代/传统展示分界：此日（含）之后仅展示公历。 */
-exports.MODERN_DATE_CUTOFF = "1949-10-01";
-/** 判断公历年月日是否落在 1949-10-01（含）之后。 */
-function isOnOrAfterModernCutoff(year, month = 1, day = 1) {
-    if (year > 1949)
-        return true;
-    if (year < 1949)
-        return false;
-    const m = month !== null && month !== void 0 ? month : 1;
-    if (m > 10)
-        return true;
-    if (m < 10)
-        return false;
-    return (day !== null && day !== void 0 ? day : 1) >= 1;
-}
 /** 年份文案：负数按「公元前」展示。 */
 function formatYear(year) {
     if (typeof year !== "number" || !Number.isFinite(year))

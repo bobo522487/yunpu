@@ -305,7 +305,7 @@ describe('biographyTemplate', () => {
       clanSurname: sample.clanSurname,
       format: { template: vernacularTpl, lineageStyle: 'modern_double' },
     });
-    assert.ok(vernacularBio.includes('1938年5月12日（戊寅年四月十三）出生'), vernacularBio);
+    assert.ok(vernacularBio.includes('1938年5月12日出生'), vernacularBio);
     assert.ok(vernacularBio.includes('出生地：贵州省遵义市桐梓县毛台村祖宅'), vernacularBio);
     assert.ok(vernacularBio.includes('2016年10月8日去世'), vernacularBio);
     assert.ok(vernacularBio.includes('安葬于毛台青山祖茔'), vernacularBio);

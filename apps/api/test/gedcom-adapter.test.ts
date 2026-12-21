@@ -125,12 +125,12 @@ describe("GEDCOM adapter seam (Candidate 01)", () => {
         relationId: "rel-1",
         type: "marriage",
         structuredDate: {
-          schemaVersion: 1,
+          schemaVersion: 2,
           kind: "date",
           calendar: "gregorian",
           qualifier: "exact",
-          parts: { year: 1027 },
           precision: "year",
+          date: "1027",
         },
         structuredPlace: {
           schemaVersion: 1,

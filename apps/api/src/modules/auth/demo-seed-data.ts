@@ -1,13 +1,14 @@
-import type {
-  ArticleContentJson,
-  BookSectionsInput,
-  CreateArticleInput,
-  CreateBookInput,
-  CreatePersonEventInput,
-  CreatePersonInput,
-  GenealogyDateInput,
-  PersonNameKind,
-  RelationKind,
+import {
+  type ArticleContentJson,
+  type BookSectionsInput,
+  type CreateArticleInput,
+  type CreateBookInput,
+  type CreatePersonEventInput,
+  type CreatePersonInput,
+  formatGregorianIsoDate,
+  type GenealogyDateInput,
+  type PersonNameKind,
+  type RelationKind,
 } from "@yunpu/shared";
 
 export const DEMO_PROJECT_NAME = "眉山苏氏族谱（范例）";
@@ -132,17 +133,13 @@ function gDate(
   const precision =
     day !== undefined ? "day" : month !== undefined ? "month" : "year";
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: "date",
     calendar: "gregorian",
     qualifier: options?.qualifier ?? "exact",
     precision,
-    parts: {
-      year,
-      ...(month !== undefined ? { month } : {}),
-      ...(day !== undefined ? { day } : {}),
-    },
-    ...(options?.originalText ? { originalText: options.originalText } : {}),
+    date: formatGregorianIsoDate(year, month, day, precision),
+    ...(options?.originalText ? { phrase: options.originalText } : {}),
   };
 }
 

@@ -1,12 +1,16 @@
-import type {
-  CalendarType,
-  DateQualifier,
-  DateTimeValue,
-  GenealogyDate,
-  GregorianParts,
-  LunarParts,
-  RegnalParts,
+import {
+  formatGregorianIsoDate,
+  type CalendarType,
+  type DateQualifier,
+  type DateTimeValue,
+  type GenealogyDate,
+  type GregorianDateParts,
+  type LunarParts,
 } from '@yunpu/shared';
+import {
+  computeRegnalGregorianYear,
+  resolveLunarGregorianCoordinate,
+} from './calendar-adapter';
 import {
   isValidGregorianDate,
   LUNAR_DAY_LABELS,
@@ -19,7 +23,7 @@ import {
   finalizeGenealogyDate,
   validateGenealogyDate,
 } from './date-core';
-import { findEraByName, REIGN_ERAS } from './era-data';
+import { findEraById, findEraByName, REIGN_ERAS } from './era-data';
 
 export interface QuickParseOptions {
   calendars?: CalendarType[];
@@ -174,7 +178,7 @@ export function tryParseGregorian(
   maxYear: number
 ):
   | { matched: false }
-  | { matched: true; ok: true; parts: GregorianParts }
+  | { matched: true; ok: true; parts: GregorianDateParts }
   | { matched: true; ok: false; error: string } {
   // Compact 8-digit YYYYMMDD
   const compactMatch = core.match(/^(\d{4})(\d{2})(\d{2})$/);
@@ -271,9 +275,13 @@ export function tryParseExplicitLunar(
   | { matched: false }
   | { matched: true; ok: true; parts: LunarParts }
   | { matched: true; ok: false; error: string } {
-  const m = core.match(
-    /^(?:农历|阴历|夏历)\s*(?:公元)?(?:(前)\s*)?([〇零一二三四五六七八九\d]{1,4})\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?\s*年(?:\s*(闰)?\s*([正一二三四五六七八九十冬腊\d]{1,2})\s*月(?:\s*([初廿一二三四五六七八九十\d]{1,3})\s*[日号]?)?)?$/
-  );
+  const m =
+    core.match(
+      /^(?:农历|阴历|夏历)\s*(?:公元)?(?:(前)\s*)?([〇零一二三四五六七八九\d]{1,4})\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])?\s*年(?:\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]))?(?:\s*(闰)?\s*([正一二三四五六七八九十冬腊\d]{1,2})\s*月(?:\s*([初廿一二三四五六七八九十\d]{1,3})\s*[日号]?)?)?$/
+    ) ||
+    core.match(
+      /^(?:公元)?(?:(前)\s*)?([〇零一二三四五六七八九]{4})\s*年(?:\s*(?:[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]))?(?:\s*(闰)?\s*([正一二三四五六七八九十冬腊\d]{1,2})\s*月(?:\s*([初廿一二三四五六七八九十\d]{1,3})\s*[日号]?)?)?$/
+    );
   if (!m) return { matched: false };
 
   let year = parseChineseOrArabicNumber(m[2]);
@@ -304,7 +312,7 @@ export function tryParseRegnal(
   core: string
 ):
   | { matched: false }
-  | { matched: true; ok: true; parts: RegnalParts }
+  | { matched: true; ok: true; parts: { dynastyId?: string; eraId?: string; eraName: string; yearInEra: number; month?: number | null; isLeapMonth?: boolean; day?: number | null } }
   | { matched: true; ok: false; error: string } {
   // Sort eras by descending length so "民国" / "建文" / "后至元" match reliably
   const sorted = [...REIGN_ERAS].sort(
@@ -410,7 +418,7 @@ export function parseQuickDateInput(
   options: QuickParseOptions = {}
 ): QuickParseResult {
   const {
-    calendars = ['gregorian', 'chinese_lunisolar', 'regnal', 'sexagenary'],
+    calendars = ['gregorian', 'lunar'],
     enableOriginal = true,
     minYear = -3000,
     maxYear = 9999,
@@ -434,15 +442,13 @@ export function parseQuickDateInput(
       }
       const precision = derivePrecisionFromParts(greg.parts.month, greg.parts.day);
       const draft: GenealogyDate = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier,
         precision,
-        parts: greg.parts,
+        date: formatGregorianIsoDate(greg.parts.year, greg.parts.month, greg.parts.day, precision),
         time: parsedTime,
-        originalText: null,
-        normalized: null,
       };
       const check = validateGenealogyDate(draft);
       if (!check.valid) return { ok: false, error: check.errors[0] || '公历日期格式无效。' };
@@ -450,8 +456,8 @@ export function parseQuickDateInput(
     }
   }
 
-  // 2. Explicit Lunar fast path (e.g. 农历2014年正月初一)
-  if (calendars.includes('chinese_lunisolar')) {
+  // 2. Explicit Lunar fast path (e.g. 农历2014年正月初一 / 一九八五年乙丑四月三十辰时)
+  if (calendars.includes('lunar')) {
     const lunar = tryParseExplicitLunar(core, minYear, maxYear);
     if (lunar.matched) {
       if (!lunar.ok) {
@@ -459,44 +465,50 @@ export function parseQuickDateInput(
       }
       const precision = derivePrecisionFromParts(lunar.parts.month, lunar.parts.day);
       const draft: GenealogyDate = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
-        calendar: 'chinese_lunisolar',
+        calendar: 'lunar',
         qualifier,
         precision,
-        parts: lunar.parts,
+        date: resolveLunarGregorianCoordinate(lunar.parts, precision),
+        lunar: lunar.parts,
         time: parsedTime,
-        originalText: null,
-        normalized: null,
       };
       const check = validateGenealogyDate(draft);
       if (!check.valid) return { ok: false, error: check.errors[0] || '农历日期格式无效。' };
       return { ok: true, value: finalizeGenealogyDate(draft) };
     }
-  }
 
-  // 3. Built-in Regnal era fast path (e.g. 光绪二十三年 / 民国12年5月)
-  if (calendars.includes('regnal')) {
+    // 3. Built-in Regnal / Republic era smart parse -> converted into v2 lunar record (ADR-0149)
     const regnal = tryParseRegnal(core);
     if (regnal.matched) {
       if (!regnal.ok) {
         return { ok: false, error: 'error' in regnal ? regnal.error : '年号日期格式无效。' };
       }
-      const precision = derivePrecisionFromParts(regnal.parts.month, regnal.parts.day);
-      const draft: GenealogyDate = {
-        schemaVersion: 1,
-        kind: 'date',
-        calendar: 'regnal',
-        qualifier,
-        precision,
-        parts: regnal.parts,
-        time: parsedTime,
-        originalText: null,
-        normalized: null,
-      };
-      const check = validateGenealogyDate(draft);
-      if (!check.valid) return { ok: false, error: check.errors[0] || '年号日期格式无效。' };
-      return { ok: true, value: finalizeGenealogyDate(draft) };
+      const era = findEraById(regnal.parts.eraId) || findEraByName(regnal.parts.eraName);
+      if (era) {
+        const lunarYear = computeRegnalGregorianYear(era, regnal.parts.yearInEra);
+        const precision = derivePrecisionFromParts(regnal.parts.month, regnal.parts.day);
+        const lunarParts: LunarParts = {
+          year: lunarYear,
+          ...(regnal.parts.month != null ? { month: regnal.parts.month } : {}),
+          ...(regnal.parts.isLeapMonth ? { isLeapMonth: true } : {}),
+          ...(regnal.parts.day != null ? { day: regnal.parts.day } : {}),
+        };
+        const draft: GenealogyDate = {
+          schemaVersion: 2,
+          kind: 'date',
+          calendar: 'lunar',
+          qualifier,
+          precision,
+          date: resolveLunarGregorianCoordinate(lunarParts, precision),
+          lunar: lunarParts,
+          time: parsedTime,
+        };
+        const check = validateGenealogyDate(draft);
+        if (!check.valid) return { ok: false, error: check.errors[0] || '年号日期格式无效。' };
+        return { ok: true, value: finalizeGenealogyDate(draft) };
+      }
     }
   }
 
@@ -516,10 +528,9 @@ export function parseQuickDateInput(
     return {
       ok: true,
       value: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'phrase',
-        originalText: normalized,
-        time: null,
+        phrase: normalized,
       }),
     };
   }

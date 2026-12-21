@@ -37,14 +37,14 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
             {
               type: "birth",
               structuredDate: {
-                schemaVersion: 1,
+                schemaVersion: 2,
                 kind: "date",
-                calendar: "regnal",
+                calendar: "lunar",
                 qualifier: "exact",
-                precision: "year",
-                parts: { eraName: "大中祥符", yearInEra: 2 },
-                originalText: "宋真宗大中祥符二年",
-                normalized: { status: "exact", start: "1009-05-22" },
+                precision: "day",
+                date: "1009-05-22",
+                phrase: "宋大中祥符二年（1009）己酉四月廿四",
+                lunar: { year: 1009, month: 4, day: 24, isLeapMonth: false },
               },
               structuredPlace: {
                 schemaVersion: 1,
@@ -59,12 +59,12 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
             {
               type: "death",
               structuredDate: {
-                schemaVersion: 1,
+                schemaVersion: 2,
                 kind: "date",
                 calendar: "gregorian",
                 qualifier: "exact",
                 precision: "day",
-                parts: { year: 1066, month: 5, day: 21 },
+                date: "1066-05-21",
               },
               description: "病逝，享年58岁",
             },
@@ -123,12 +123,12 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
           type: "marriage",
           relationId: "rel-spouse",
           structuredDate: {
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: "date",
             calendar: "gregorian",
             qualifier: "about",
             precision: "year",
-            parts: { year: 1027 },
+            date: "1027",
           },
           description: "眉山成婚",
         },
@@ -149,6 +149,9 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(!ged.includes("_YUNPU_REL_KIND"));
     assert.ok(!ged.includes("_YUNPU_PRIMARY"));
     assert.ok(!ged.includes("_YUNPU_DEATH_AGE"));
+    assert.ok(!ged.includes("_YUNPU_DATE"));
+    assert.ok(ged.includes("2 DATE 22 MAY 1009"));
+    assert.ok(ged.includes("3 PHRASE 宋大中祥符二年（1009）己酉四月廿四"));
     assert.ok(ged.includes("2 NOTE 病逝，享年58岁"));
     assert.ok(ged.includes("1 FACT 洵\n2 TYPE 字辈"));
     assert.ok(ged.includes("1 TITL 老泉公"));
@@ -318,6 +321,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
 
     const ged = serializeGedcomV7(bundle);
     assert.ok(!ged.includes("_YUNPU_DEATH_AGE"));
+    assert.ok(!ged.includes("_YUNPU_DATE"));
     assert.ok(!ged.includes("不应出现在默认导出中"));
     assert.ok(ged.includes("1 GRAD"));
     assert.ok(ged.includes("2 TYPE 中进士"));

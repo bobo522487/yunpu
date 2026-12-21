@@ -32,36 +32,33 @@ describe("personCommands: normalization helpers", () => {
     expect(buildStructuredDateFromText("")).toBeNull();
     expect(buildStructuredDateFromText("   ")).toBeNull();
     expect(buildStructuredDateFromText("1988-05-12")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       qualifier: "exact",
       calendar: "gregorian",
       precision: "day",
-      parts: { year: 1988, month: 5, day: 12 },
-      originalText: "1988-05-12",
+      date: "1988-05-12",
     });
     expect(buildStructuredDateFromText("1952/3")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       qualifier: "exact",
       calendar: "gregorian",
       precision: "month",
-      parts: { year: 1952, month: 3 },
-      originalText: "1952/3",
+      date: "1952-03",
     });
     expect(buildStructuredDateFromText("1952")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       qualifier: "exact",
       calendar: "gregorian",
       precision: "year",
-      parts: { year: 1952 },
-      originalText: "1952",
+      date: "1952",
     });
     expect(buildStructuredDateFromText("清光绪年间")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "phrase",
-      originalText: "清光绪年间",
+      phrase: "清光绪年间",
     });
   });
 
@@ -598,18 +595,17 @@ describe("personCommands: review-hardened edge cases", () => {
     expect(extractYearFromDateText("3000")).toBe(3000);
     expect(extractYearFromDateText("-5001")).toBeNull();
     expect(buildStructuredDateFromText("-4500-01-01")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       qualifier: "exact",
       calendar: "gregorian",
       precision: "day",
-      parts: { year: -4500, month: 1, day: 1 },
-      originalText: "-4500-01-01",
+      date: "-4500-01-01",
     });
     expect(buildStructuredDateFromText("-5001")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "phrase",
-      originalText: "-5001",
+      phrase: "-5001",
     });
   });
 

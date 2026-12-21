@@ -69,12 +69,12 @@ function makeEvent(
     relationId,
     type,
     structuredDate: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: 'date',
       calendar: 'gregorian',
       qualifier: 'exact',
       precision: 'year',
-      parts: { year },
+      date: String(year).padStart(4, '0'),
     },
     description: '',
   };

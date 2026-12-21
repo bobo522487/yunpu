@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar, Check, X } from 'lucide-react';
+import type { CalendarType, GenealogyDate } from '@yunpu/shared';
 import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
 import { MAX_ORIGINAL_TEXT_LENGTH } from '../date-core';
@@ -17,7 +18,6 @@ import {
   parseQuickDateInput,
   type DateSuggestionItem,
 } from '../date-parser';
-import type { CalendarType, GenealogyDate } from '@yunpu/shared';
 import { DatePickerPopover } from './DatePickerPopover';
 
 export interface DateInputProps {
@@ -47,12 +47,7 @@ interface DropdownLayout {
   maxHeight: number;
 }
 
-const DEFAULT_CALENDARS: CalendarType[] = [
-  'gregorian',
-  'chinese_lunisolar',
-  'regnal',
-  'sexagenary',
-];
+const DEFAULT_CALENDARS: CalendarType[] = ['gregorian', 'lunar'];
 
 export const DateInput: React.FC<DateInputProps> = ({
   id,
@@ -64,7 +59,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
-  placeholder = '如：1950-05-12 / 民国九年 / 明隆庆二年',
+  placeholder = '',
   error,
   minYear = -3000,
   maxYear = 9999,
@@ -83,7 +78,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   const [parseError, setParseError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dropdownLayout, setDropdownLayout] = useState<DropdownLayout | null>(
-    null
+    null,
   );
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -92,7 +87,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   const suppressNextFocusOpenRef = useRef(false);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
 
-  const displayText = useMemo(() => formatGenealogyDate(value, { style: 'three_era' }), [value]);
+  const displayText = useMemo(() => formatGenealogyDate(value), [value]);
 
   useEffect(() => {
     setIsEditing(false);
@@ -156,11 +151,11 @@ export const DateInput: React.FC<DateInputProps> = ({
     const viewportHeight = window.innerHeight;
     const desiredWidth = Math.min(
       Math.max(rect.width, 300),
-      Math.max(240, viewportWidth - 24)
+      Math.max(240, viewportWidth - 24),
     );
     const left = Math.max(
       12,
-      Math.min(rect.left, viewportWidth - desiredWidth - 12)
+      Math.min(rect.left, viewportWidth - desiredWidth - 12),
     );
     const spaceBelow = viewportHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
@@ -207,11 +202,9 @@ export const DateInput: React.FC<DateInputProps> = ({
     setDraftText(item.primaryLabel);
     onChange(item.value);
 
-    // 与地点组件一致：只要选中的是非末级日期（缺月、缺日或尚无时辰），自动弹出下一级平铺选择
     const v = item.value;
     const isNonLeafDate =
       v.kind === 'date' &&
-      v.calendar !== 'sexagenary' &&
       (v.precision === 'year' ||
         v.precision === 'month' ||
         (v.precision === 'day' && !v.time));
@@ -271,7 +264,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     setIsDirty(false);
     setForceOpenMenu(false);
     setMenuDismissed(true);
-    setDraftText(formatGenealogyDate(res.value, { style: 'three_era' }));
+    setDraftText(formatGenealogyDate(res.value));
     onChange(res.value);
     return true;
   };
@@ -300,7 +293,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     setIsDirty(false);
     setForceOpenMenu(false);
     setMenuDismissed(true);
-    setDraftText(formatGenealogyDate(next, { style: 'three_era' }));
+    setDraftText(formatGenealogyDate(next));
     onChange(next);
   };
 
@@ -344,14 +337,14 @@ export const DateInput: React.FC<DateInputProps> = ({
                       'px-3 py-2 flex items-center justify-between gap-3 cursor-pointer transition-colors duration-100 text-[13px]',
                       selected
                         ? 'bg-[var(--surface-active)] text-foreground'
-                        : 'hover:bg-[var(--surface-hover)] text-foreground'
+                        : 'hover:bg-[var(--surface-hover)] text-foreground',
                     )}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={cn(
                           'w-3.5 shrink-0 flex items-center justify-center',
-                          selected ? 'text-primary' : 'text-transparent'
+                          selected ? 'text-primary' : 'text-transparent',
                         )}
                         aria-hidden="true"
                       >
@@ -360,7 +353,7 @@ export const DateInput: React.FC<DateInputProps> = ({
                       <span
                         className={cn(
                           'truncate tabular-nums',
-                          selected ? 'font-semibold' : 'font-medium'
+                          selected ? 'font-semibold' : 'font-medium',
                         )}
                       >
                         {item.primaryLabel}
@@ -378,7 +371,7 @@ export const DateInput: React.FC<DateInputProps> = ({
               <span className="whitespace-nowrap">Esc 收起</span>
             </div>
           </div>,
-          document.body
+          document.body,
         )
       : null;
 
@@ -476,7 +469,7 @@ export const DateInput: React.FC<DateInputProps> = ({
               if (showDropdown) {
                 e.preventDefault();
                 setActiveIndex(
-                  (prev) => (prev - 1 + suggestions.length) % suggestions.length
+                  (prev) => (prev - 1 + suggestions.length) % suggestions.length,
                 );
               }
               return;
@@ -527,8 +520,10 @@ export const DateInput: React.FC<DateInputProps> = ({
             size === 'sm' ? 'h-8 text-[13px]' : 'h-9 text-[14px]',
             hasVisibleText && canEdit ? 'pr-15' : 'pr-9',
             open && !activeError ? 'ring-2 ring-ring' : '',
-            activeError ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:ring-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]' : '',
-            className
+            activeError
+              ? 'border-destructive hover:border-destructive focus-visible:border-destructive focus-visible:ring-destructive focus-visible:shadow-[var(--shadow-field-focus-error)]'
+              : '',
+            className,
           )}
         />
 
@@ -558,10 +553,10 @@ export const DateInput: React.FC<DateInputProps> = ({
         <button
           type="button"
           disabled={!canEdit}
-          aria-label={`打开${label}高级选择器`}
+          aria-label={`打开${label}选择器`}
           aria-haspopup="dialog"
           aria-expanded={open}
-          title="选择农历、年号、时辰或起止范围"
+          title="选择公历或农历日期、时辰"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             if (open) {

@@ -1,54 +1,50 @@
 import {
-  computeRegnalGregorianYear,
+  formatGregorianIsoDate,
+  parseGregorianIsoDate,
+  type CalendarDatePoint,
+  type CalendarType,
+  type DatePrecision,
+  type DateQualifier,
+  type DateTimeValue,
+  type GenealogyDate,
+  type TimeBranch,
+} from '@yunpu/shared';
+import {
   getGanzhiForLunarYear,
   getGregorianDayOptions,
   type getLunarYearInfo,
   LUNAR_DAY_LABELS,
   LUNAR_MONTH_LABELS,
-  lunarToGregorianParts,
-  resolveEraForRegnalParts,
+  resolveLunarGregorianCoordinate,
   TRADITIONAL_BRANCHES,
 } from '../calendar-adapter';
 import { finalizeGenealogyDate } from '../date-core';
-import {
-  formatLunarDayLabel,
-  formatLunarMonthLabel,
-  lookupImperialEraByGregorianYear,
-  resolveThreeEraBand,
-  toTraditionalEraYearLabel,
-  type ThreeEraBand,
-} from '../date-format';
-import type {
-  CalendarDatePoint,
-  DatePrecision,
-  DateTimeValue,
-  GenealogyDate,
-  GregorianParts,
-  LunarParts,
-  RegnalParts,
-  TimeBranch,
-} from '@yunpu/shared';
-import { DYNASTIES, findEraById, findEraByName, REIGN_ERAS } from '../era-data';
+import { formatLunarDayLabel, formatLunarMonthLabel } from '../date-format';
 
-export type PickerMode = 'gregorian' | 'chinese_lunisolar' | 'regnal';
+export type PickerMode = CalendarType;
 export type PickerStep = 'y' | 'm' | 'd' | 's';
-export type ReignEraItem = (typeof REIGN_ERAS)[number];
 type LunarYearInfoResult = ReturnType<typeof getLunarYearInfo>;
 
-interface EraBandTab {
-  id: ThreeEraBand;
+export interface CalendarTab {
+  id: CalendarType;
   label: string;
   title: string;
 }
 
-export const ERA_BAND_TABS: ReadonlyArray<EraBandTab> = [
-  { id: 'modern', label: '建国后', title: '1949年10月1日及以后（公元纪年）' },
-  { id: 'republic', label: '民国', title: '1912年–1949年9月（民国纪年）' },
-  { id: 'imperial', label: '清及以前', title: '1911年及以前（朝代帝号纪年）' },
+export const CALENDAR_TABS: ReadonlyArray<CalendarTab> = [
+  { id: 'gregorian', label: '公历', title: '公历（阳历）日期' },
+  { id: 'lunar', label: '农历', title: '农历（传统干支/年号/月日时辰）' },
 ];
 
-export const IMPERIAL_DYNASTIES = DYNASTIES.filter((d) => d.id !== 'republic');
-export const MINGUO_ERA = REIGN_ERAS.find((e) => e.id === 'minguo')!;
+export const QUALIFIER_OPTIONS: ReadonlyArray<{
+  id: DateQualifier;
+  label: string;
+}> = [
+  { id: 'exact', label: '精确' },
+  { id: 'about', label: '约' },
+  { id: 'before', label: '以前' },
+  { id: 'after', label: '以后' },
+];
 
 export interface GridOption {
   key: string;
@@ -58,87 +54,12 @@ export interface GridOption {
   isLeap?: boolean;
 }
 
-function resolveGregorianYmdFromValue(
-  value: GenealogyDate | null,
-): { year: number; month?: number | null; day?: number | null } | null {
-  if (!value || value.kind !== 'date') return null;
-  if (value.calendar === 'gregorian') {
-    const p = value.parts as GregorianParts;
-    return { year: p.year, month: p.month ?? null, day: p.day ?? null };
-  }
-  if (value.calendar === 'chinese_lunisolar') {
-    const p = value.parts as LunarParts;
-    if (value.precision === 'day' && p.month && p.day) {
-      const solar = lunarToGregorianParts(p);
-      if (solar) return solar;
-    }
-    return { year: p.year, month: p.month ?? null, day: p.day ?? null };
-  }
-  if (value.calendar === 'regnal') {
-    const p = value.parts as RegnalParts;
-    const era = resolveEraForRegnalParts(p);
-    if (era) {
-      return {
-        year: computeRegnalGregorianYear(era, p.yearInEra),
-        month: p.month ?? null,
-        day: p.day ?? null,
-      };
-    }
-  }
-  return null;
-}
-
-export function deriveInitialBandAndMode(value: GenealogyDate | null): {
-  band: ThreeEraBand;
-  mode: PickerMode;
-  dynastyId?: string;
-  eraId?: string;
-} {
-  if (!value || value.kind !== 'date') {
-    return { band: 'modern', mode: 'gregorian' };
-  }
-  const ymd = resolveGregorianYmdFromValue(value);
-  const band = ymd ? resolveThreeEraBand(ymd.year, ymd.month, ymd.day) : 'modern';
-
-  if (band === 'modern') {
-    return {
-      band: 'modern',
-      mode: value.calendar === 'chinese_lunisolar' ? 'chinese_lunisolar' : 'gregorian',
-    };
-  }
-
-  if (band === 'republic') {
-    return {
-      band: 'republic',
-      mode: value.calendar === 'chinese_lunisolar' ? 'chinese_lunisolar' : 'regnal',
-    };
-  }
-
-  // imperial (<= 1911)
-  if (value.calendar === 'regnal') {
-    const p = value.parts as RegnalParts;
-    const found = findEraById(p.eraId) ?? findEraByName(p.eraName);
-    if (found && found.dynastyId !== 'republic') {
-      return {
-        band: 'imperial',
-        mode: 'regnal',
-        dynastyId: found.dynastyId,
-        eraId: found.id,
-      };
-    }
-  }
-  if (ymd) {
-    const lookedUp = lookupImperialEraByGregorianYear(ymd.year);
-    if (lookedUp) {
-      return {
-        band: 'imperial',
-        mode: 'regnal',
-        dynastyId: lookedUp.era.dynastyId,
-        eraId: lookedUp.era.id,
-      };
-    }
-  }
-  return { band: 'imperial', mode: 'regnal' };
+export function deriveInitialMode(value: GenealogyDate | null): PickerMode {
+  if (!value) return 'gregorian';
+  if (value.kind === 'date') return value.calendar;
+  if (value.kind === 'range') return value.start.calendar;
+  if (value.kind === 'phrase' && value.calendarHint === 'lunar') return 'lunar';
+  return 'gregorian';
 }
 
 export function deriveInitialStep(value: GenealogyDate | null): PickerStep {
@@ -151,50 +72,40 @@ export function deriveInitialStep(value: GenealogyDate | null): PickerStep {
 
 export function toCalendarDatePoint(value: GenealogyDate): CalendarDatePoint | null {
   if (value.kind !== 'date') return null;
-  if (value.calendar === 'gregorian') {
+  if (value.calendar === 'lunar') {
     return {
-      calendar: 'gregorian',
+      calendar: 'lunar',
       precision: value.precision,
-      parts: value.parts as GregorianParts,
+      ...(value.date ? { date: value.date } : {}),
+      lunar: value.lunar,
     };
   }
-  if (value.calendar === 'chinese_lunisolar') {
-    return {
-      calendar: 'chinese_lunisolar',
-      precision: value.precision,
-      parts: value.parts as LunarParts,
-    };
-  }
-  if (value.calendar === 'regnal') {
-    return {
-      calendar: 'regnal',
-      precision: value.precision,
-      parts: value.parts as RegnalParts,
-    };
-  }
-  return null;
+  return {
+    calendar: 'gregorian',
+    precision: value.precision,
+    date: value.date,
+  };
 }
 
 interface BuildGenealogyDateInput {
   targetMode: PickerMode;
-  targetBand: ThreeEraBand;
+  qualifier?: DateQualifier;
   year: number | null;
   month: number | null;
   isLeapMonth?: boolean;
   day: number | null;
   clockHour?: number | null;
   branch?: TimeBranch | null;
-  era?: ReignEraItem;
 }
 
-/** 返回 null 表示清空日期；返回 undefined 表示缺少年号需跳过 onChange。 */
+/** 返回 null 表示清空日期。 */
 export function buildGenealogyDateFromSelection(
   input: BuildGenealogyDateInput,
-): GenealogyDate | null | undefined {
-  const { targetMode, targetBand } = input;
+): GenealogyDate | null {
   if (input.year === null) {
     return null;
   }
+
   const precision: DatePrecision =
     input.month !== null && input.day !== null
       ? 'day'
@@ -209,7 +120,7 @@ export function buildGenealogyDateFromSelection(
     time = { type: 'clock', hour: input.clockHour, minute: 0 };
   }
 
-  if (targetMode === 'gregorian') {
+  if (input.targetMode === 'gregorian') {
     const safeDay =
       precision === 'day' && input.day !== null
         ? Math.min(
@@ -219,163 +130,86 @@ export function buildGenealogyDateFromSelection(
               : 31,
           )
         : undefined;
+    const iso = formatGregorianIsoDate(
+      input.year,
+      input.month,
+      safeDay,
+      precision,
+    );
     return finalizeGenealogyDate({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: 'date',
       calendar: 'gregorian',
-      qualifier: 'exact',
+      qualifier: input.qualifier ?? 'exact',
       precision,
-      parts: {
-        year: input.year,
-        ...(input.month !== null ? { month: input.month } : {}),
-        ...(safeDay !== undefined ? { day: safeDay } : {}),
-      },
+      date: iso,
       ...(time ? { time } : {}),
     });
   }
 
-  if (targetMode === 'chinese_lunisolar') {
-    return finalizeGenealogyDate({
-      schemaVersion: 1,
-      kind: 'date',
-      calendar: 'chinese_lunisolar',
-      qualifier: 'exact',
-      precision,
-      parts: {
-        year: input.year,
-        ...(input.month !== null
-          ? { month: input.month, isLeapMonth: Boolean(input.isLeapMonth) }
-          : {}),
-        ...(precision === 'day' && input.day !== null
-          ? { day: Math.min(input.day, 30) }
-          : {}),
-      },
-      ...(time ? { time } : {}),
-    });
-  }
-
-  const era = targetBand === 'republic' ? MINGUO_ERA : input.era;
-  if (!era) return undefined;
-  const clampedYear =
-    targetBand === 'republic'
-      ? Math.max(1, Math.min(input.year, 38))
-      : Math.max(1, Math.min(input.year, era.maxYear));
-  const safeDay =
-    precision === 'day' && input.day !== null
-      ? targetBand === 'republic'
-        ? Math.min(
-            input.day,
-            input.month !== null
-              ? getGregorianDayOptions(1911 + clampedYear, input.month).length || 31
-              : 31,
-          )
-        : Math.min(input.day, 30)
-      : undefined;
+  const lunar = {
+    year: input.year,
+    ...(input.month !== null
+      ? { month: input.month, isLeapMonth: Boolean(input.isLeapMonth) }
+      : {}),
+    ...(precision === 'day' && input.day !== null
+      ? { day: Math.min(input.day, 30) }
+      : {}),
+  };
+  const gregIso = resolveLunarGregorianCoordinate(lunar, precision);
 
   return finalizeGenealogyDate({
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'date',
-    calendar: 'regnal',
-    qualifier: 'exact',
+    calendar: 'lunar',
+    qualifier: input.qualifier ?? 'exact',
     precision,
-    parts: {
-      dynastyId: era.dynastyId,
-      eraId: era.id,
-      eraName: era.eraName,
-      yearInEra: clampedYear,
-      ...(input.month !== null
-        ? {
-            month: input.month,
-            isLeapMonth:
-              targetBand === 'republic' ? false : Boolean(input.isLeapMonth),
-          }
-        : {}),
-      ...(safeDay !== undefined ? { day: safeDay } : {}),
-    },
+    ...(gregIso ? { date: gregIso } : {}),
+    lunar,
     ...(time ? { time } : {}),
   });
 }
 
 export function buildYearGridOptions(params: {
-  eraBand: ThreeEraBand;
   mode: PickerMode;
-  selectedEra: ReignEraItem | undefined;
   selectedYear: number | null;
+  minYear?: number;
+  maxYear?: number;
 }): GridOption[] {
-  const { eraBand, mode, selectedEra, selectedYear } = params;
-  if (eraBand === 'modern') {
-    const currentYear = new Date().getFullYear();
-    const count = Math.max(1, currentYear - 1949 + 1);
-    return Array.from({ length: count }, (_, i) => {
-      const y = currentYear - i;
-      const gz = getGanzhiForLunarYear(y)?.cycleYear ?? '';
-      return {
-        key: String(y),
-        label: `${y}`,
-        hint: gz,
-        isSelected: selectedYear === y,
-      };
-    });
-  }
+  const { mode, selectedYear } = params;
+  const currentYear = new Date().getFullYear();
+  const topYear = Math.min(params.maxYear ?? currentYear, currentYear);
+  const floorYear = Math.max(params.minYear ?? 1600, 1600);
+  const bottomYear =
+    selectedYear !== null && selectedYear < floorYear
+      ? Math.max(params.minYear ?? selectedYear, selectedYear)
+      : floorYear;
+  const count = Math.max(1, topYear - bottomYear + 1);
 
-  if (eraBand === 'republic') {
-    // 民国元年（1912）至民国三十八年（1949）
-    return Array.from({ length: 38 }, (_, i) => {
-      const minguoY = 38 - i;
-      const gYear = 1911 + minguoY;
-      const gz = getGanzhiForLunarYear(gYear)?.cycleYear ?? '';
-      const keyVal = mode === 'chinese_lunisolar' ? gYear : minguoY;
-      return {
-        key: String(keyVal),
-        label: `民国${toTraditionalEraYearLabel(minguoY)}年`,
-        hint: `${gYear} ${gz}`,
-        isSelected: selectedYear === keyVal,
-      };
-    });
-  }
-
-  // 清及以前（<= 1911）：按所选朝代与帝号年号列出年次，双行标注公元 + 干支
-  const max = Math.min(selectedEra?.maxYear ?? 60, 120);
-  return Array.from({ length: max }, (_, i) => {
-    const y = i + 1;
-    const gYear = selectedEra
-      ? computeRegnalGregorianYear(selectedEra, y)
-      : null;
+  return Array.from({ length: count }, (_, i) => {
+    const y = topYear - i;
     const gz =
-      gYear && gYear > 0 ? getGanzhiForLunarYear(gYear)?.cycleYear ?? '' : '';
+      mode === 'lunar' && y > 0 ? (getGanzhiForLunarYear(y)?.cycleYear ?? '') : '';
     return {
       key: String(y),
-      label: `${toTraditionalEraYearLabel(y)}年`,
-      hint: gYear !== null ? `${gYear}${gz ? ` ${gz}` : ''}` : undefined,
+      label: `${y}`,
+      ...(gz ? { hint: gz } : {}),
       isSelected: selectedYear === y,
     };
   });
 }
 
 export function buildMonthGridOptions(params: {
-  useGregorianMonthDay: boolean;
-  eraBand: ThreeEraBand;
-  selectedYear: number | null;
   mode: PickerMode;
   lunarInfo: LunarYearInfoResult | null;
   selectedMonth: number | null;
   selectedIsLeap: boolean;
 }): GridOption[] {
-  const {
-    useGregorianMonthDay,
-    eraBand,
-    selectedYear,
-    mode,
-    lunarInfo,
-    selectedMonth,
-    selectedIsLeap,
-  } = params;
+  const { mode, lunarInfo, selectedMonth, selectedIsLeap } = params;
   const list: GridOption[] = [];
-  if (useGregorianMonthDay) {
+
+  if (mode === 'gregorian') {
     for (let m = 1; m <= 12; m += 1) {
-      // 民国三十八年（1949）仅至 9 月；1949 年建国后从 10 月起
-      if (eraBand === 'republic' && selectedYear === 38 && m >= 10) continue;
-      if (eraBand === 'modern' && selectedYear === 1949 && m < 10) continue;
       list.push({
         key: String(m),
         label: `${m}月`,
@@ -384,6 +218,7 @@ export function buildMonthGridOptions(params: {
     }
     return list;
   }
+
   for (let m = 1; m <= 12; m += 1) {
     const fullLabel = LUNAR_MONTH_LABELS[m] ?? `${m}月`;
     list.push({
@@ -391,7 +226,7 @@ export function buildMonthGridOptions(params: {
       label: fullLabel,
       isSelected: selectedMonth === m && !selectedIsLeap,
     });
-    if (mode === 'chinese_lunisolar' && lunarInfo?.leapMonth === m) {
+    if (lunarInfo?.leapMonth === m) {
       list.push({
         key: `l:${m}`,
         label: `闰${fullLabel}`,
@@ -405,15 +240,16 @@ export function buildMonthGridOptions(params: {
 
 export function buildDayGridOptions(params: {
   dayCount: number;
-  useGregorianMonthDay: boolean;
+  mode: PickerMode;
   selectedDay: number | null;
 }): GridOption[] {
-  const { dayCount, useGregorianMonthDay, selectedDay } = params;
+  const { dayCount, mode, selectedDay } = params;
   const list: GridOption[] = [];
   for (let d = 1; d <= dayCount; d += 1) {
-    const label = useGregorianMonthDay
-      ? `${d}日`
-      : (LUNAR_DAY_LABELS[d - 1] ?? String(d));
+    const label =
+      mode === 'gregorian'
+        ? `${d}日`
+        : (LUNAR_DAY_LABELS[d - 1] ?? String(d));
     list.push({
       key: String(d),
       label,
@@ -424,13 +260,13 @@ export function buildDayGridOptions(params: {
 }
 
 export function buildHourGridOptions(params: {
-  useTraditionalHour: boolean;
+  mode: PickerMode;
   selectedClockHour: number | null;
   selectedBranch: TimeBranch | null;
 }): GridOption[] {
-  const { useTraditionalHour, selectedClockHour, selectedBranch } = params;
+  const { mode, selectedClockHour, selectedBranch } = params;
   const list: GridOption[] = [];
-  if (!useTraditionalHour) {
+  if (mode === 'gregorian') {
     for (let h = 0; h < 24; h += 1) {
       list.push({
         key: String(h),
@@ -452,11 +288,7 @@ export function buildHourGridOptions(params: {
 }
 
 export function buildCrumbLabels(params: {
-  eraBand: ThreeEraBand;
   mode: PickerMode;
-  selectedEra: ReignEraItem | undefined;
-  useGregorianMonthDay: boolean;
-  useTraditionalHour: boolean;
   selectedYear: number | null;
   selectedMonth: number | null;
   selectedIsLeap: boolean;
@@ -470,11 +302,7 @@ export function buildCrumbLabels(params: {
   hourCrumbLabel: string;
 } {
   const {
-    eraBand,
     mode,
-    selectedEra,
-    useGregorianMonthDay,
-    useTraditionalHour,
     selectedYear,
     selectedMonth,
     selectedIsLeap,
@@ -486,36 +314,76 @@ export function buildCrumbLabels(params: {
   const yearCrumbLabel =
     selectedYear === null
       ? '年'
-      : eraBand === 'republic'
-        ? mode === 'chinese_lunisolar'
-          ? `民国${toTraditionalEraYearLabel(selectedYear - 1911)}年`
-          : `民国${toTraditionalEraYearLabel(selectedYear)}年`
-        : eraBand === 'imperial'
-          ? `${selectedEra?.eraName ?? ''}${toTraditionalEraYearLabel(selectedYear)}年`
-          : `公元${selectedYear}年`;
+      : selectedYear < 0
+        ? `公元前${Math.abs(selectedYear)}年`
+        : `${selectedYear}年`;
 
   const monthCrumbLabel =
     selectedMonth === null
       ? '月'
-      : useGregorianMonthDay
+      : mode === 'gregorian'
         ? `${selectedMonth}月`
         : formatLunarMonthLabel(selectedMonth, selectedIsLeap);
 
   const dayCrumbLabel =
     selectedDay === null
       ? '日'
-      : useGregorianMonthDay
+      : mode === 'gregorian'
         ? `${selectedDay}日`
         : formatLunarDayLabel(selectedDay);
 
-  const hourCrumbLabel = !useTraditionalHour
-    ? selectedClockHour !== null
-      ? `${selectedClockHour}时`
-      : '时'
-    : selectedBranch
-      ? (TRADITIONAL_BRANCHES.find((b) => b.branch === selectedBranch)?.label ??
-        '时')
-      : '时';
+  const hourCrumbLabel =
+    mode === 'gregorian'
+      ? selectedClockHour !== null
+        ? `${selectedClockHour}时`
+        : '时'
+      : selectedBranch
+        ? (TRADITIONAL_BRANCHES.find((b) => b.branch === selectedBranch)?.label ?? '时')
+        : '时';
 
   return { yearCrumbLabel, monthCrumbLabel, dayCrumbLabel, hourCrumbLabel };
+}
+
+export function extractSelectedFields(
+  activeDate: Extract<GenealogyDate, { kind: 'date' }> | null,
+): {
+  year: number | null;
+  month: number | null;
+  isLeap: boolean;
+  day: number | null;
+} {
+  if (!activeDate) {
+    return { year: null, month: null, isLeap: false, day: null };
+  }
+  if (activeDate.calendar === 'lunar') {
+    const l = activeDate.lunar;
+    return {
+      year: Number.isInteger(l.year) ? l.year : null,
+      month:
+        activeDate.precision !== 'year' &&
+        typeof l.month === 'number' &&
+        l.month >= 1 &&
+        l.month <= 12
+          ? l.month
+          : null,
+      isLeap: Boolean(l.isLeapMonth),
+      day:
+        activeDate.precision === 'day' &&
+        typeof l.day === 'number' &&
+        l.day >= 1 &&
+        l.day <= 30
+          ? l.day
+          : null,
+    };
+  }
+  const parsed = parseGregorianIsoDate(activeDate.date);
+  if (!parsed) {
+    return { year: null, month: null, isLeap: false, day: null };
+  }
+  return {
+    year: parsed.year,
+    month: activeDate.precision !== 'year' && parsed.month ? parsed.month : null,
+    isLeap: false,
+    day: activeDate.precision === 'day' && parsed.day ? parsed.day : null,
+  };
 }

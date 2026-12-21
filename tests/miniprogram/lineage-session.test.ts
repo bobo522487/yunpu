@@ -779,13 +779,12 @@ describe("miniprogram lineage-session", () => {
       "description",
     );
     expect(editorBirthCreate.events.create[0].structuredDate).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       qualifier: "exact",
       calendar: "gregorian",
       precision: "day",
-      parts: { year: 1988, month: 5, day: 12 },
-      originalText: "1988-05-12",
+      date: "1988-05-12",
     });
 
     // 5. 新增字号与自定义属性 & 删除
@@ -842,13 +841,12 @@ describe("miniprogram lineage-session", () => {
           {
             type: "career",
             structuredDate: {
-              schemaVersion: 1,
+              schemaVersion: 2,
               kind: "date",
               qualifier: "exact",
               calendar: "gregorian",
               precision: "year",
-              parts: { year: 1952 },
-              originalText: "1952",
+              date: "1952",
             },
             structuredPlace: {
               schemaVersion: 1,

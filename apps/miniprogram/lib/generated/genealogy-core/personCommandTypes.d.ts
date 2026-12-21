@@ -9,17 +9,13 @@ export type PersonCommandResult<T> = {
     message: string;
 };
 export interface CoreCommandStructuredDate {
-    schemaVersion: 1;
+    schemaVersion: 2;
     kind: "date" | "phrase";
     qualifier?: "exact";
     calendar?: "gregorian";
     precision?: "year" | "month" | "day";
-    parts?: {
-        year: number;
-        month?: number;
-        day?: number;
-    };
-    originalText: string;
+    date?: string;
+    phrase?: string;
 }
 export interface CoreCommandStructuredPlace {
     schemaVersion: 1;

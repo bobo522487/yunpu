@@ -1,26 +1,23 @@
-import type {
-  CalendarDatePoint,
-  DatePrecision,
-  DateTimeValue,
-  GenealogyDate,
-  GregorianParts,
-  PersonEventDto,
+import {
+  coerceGenealogyDateToV2,
+  parseGregorianIsoDate,
+  type CalendarDatePoint,
+  type DatePrecision,
+  type DateTimeValue,
+  type GenealogyDate,
+  type GregorianDateParts,
+  type PersonEventDto,
 } from '@yunpu/shared';
 import {
-  computeRegnalGregorianYear,
-  getGanzhiForLunarYear,
   gregorianToLunarParts,
   lunarToGregorianParts,
-  resolveEraForRegnalParts,
 } from '../../date-input/calendar-adapter';
 import {
+  formatCanonicalLunarPhrase,
   formatDateTimeValue,
-  formatLunarDayNoSuffix,
-  formatLunarMonthLabel,
+  formatGregorianPoint,
   lookupImperialEraByGregorianYear,
-  toTraditionalEraYearLabel,
 } from '../../date-input/date-format';
-import { REIGN_ERAS } from '../../date-input/era-data';
 import { formatGenealogyPlace } from '../../place-input';
 import { extractGregorianYear } from '../utils/dateRange';
 
@@ -45,235 +42,72 @@ function toSmallChineseOrdinal(n: number): string {
   return String(n);
 }
 
-/** 将朝代全称收口为行传简称（如「明朝」->「明」、「清朝」->「清」）。 */
-function shortenDynastyName(dynastyName: string): string {
-  const clean = dynastyName.trim();
-  if (clean.endsWith('朝') && clean.length >= 2) {
-    return clean.slice(0, -1);
-  }
-  return clean;
-}
-
 export { lookupImperialEraByGregorianYear };
-
-function isModernPost1949(
-  year: number,
-  month?: number | null,
-  day?: number | null,
-): boolean {
-  if (year > 1949) return true;
-  if (year < 1949) return false;
-  const m = month ?? 1;
-  if (m > 10) return true;
-  if (m < 10) return false;
-  return (day ?? 1) >= 1;
-}
-
-function isRepublicBand(
-  year: number,
-  month?: number | null,
-): boolean {
-  if (year < 1912) return false;
-  if (year > 1949) return false;
-  if (year === 1949) {
-    const m = month ?? 1;
-    if (m >= 10) return false;
-  }
-  return true;
-}
-
-function formatYearTag(
-  gregorianYear: number,
-  month?: number | null,
-  day?: number | null,
-  explicitRegnal?: { eraName: string; yearInEra: number; eraId?: string },
-): string {
-  const ganzhi =
-    gregorianYear > 0
-      ? getGanzhiForLunarYear(gregorianYear)?.cycleYear ?? ''
-      : '';
-
-  // 段三：1949-10-01 及之后采用现代标准公历样式（YYYY年M月D日，不加公元与干支）
-  if (isModernPost1949(gregorianYear, month, day)) {
-    return gregorianYear < 0
-      ? `公元前${Math.abs(gregorianYear)}年`
-      : `${gregorianYear}年`;
-  }
-
-  // 段二：1912-01-01 至 1949-09-30 用民国纪年 + 括注公元 + 干支
-  if (isRepublicBand(gregorianYear, month)) {
-    const minguoYear = gregorianYear - 1911;
-    return `民国${toTraditionalEraYearLabel(minguoYear)}年（${gregorianYear}）${ganzhi}`;
-  }
-
-  // 段一：1911-12-31 及以前按「朝代＋帝号＋年次（公元）干支」
-  if (explicitRegnal && explicitRegnal.eraId !== 'minguo') {
-    const matched = REIGN_ERAS.find(
-      (e) =>
-        e.id === explicitRegnal.eraId || e.eraName === explicitRegnal.eraName,
-    );
-    const dynastyShort = matched ? shortenDynastyName(matched.dynastyName) : '';
-    const eraName = explicitRegnal.eraName.trim();
-    const prefix =
-      dynastyShort && !eraName.startsWith(dynastyShort)
-        ? `${dynastyShort}${eraName}`
-        : eraName;
-    const yearNum = toTraditionalEraYearLabel(explicitRegnal.yearInEra);
-    return `${prefix}${yearNum}年（${gregorianYear}）${ganzhi}`;
-  }
-
-  const found = lookupImperialEraByGregorianYear(gregorianYear);
-  if (found) {
-    const dynastyShort = shortenDynastyName(found.era.dynastyName);
-    const eraName = found.era.eraName;
-    const prefix =
-      dynastyShort && !eraName.startsWith(dynastyShort)
-        ? `${dynastyShort}${eraName}`
-        : eraName;
-    const yearNum = toTraditionalEraYearLabel(found.yearInEra);
-    return `${prefix}${yearNum}年（${gregorianYear}）${ganzhi}`;
-  }
-
-  const fallbackYear =
-    gregorianYear < 0
-      ? `公元前${Math.abs(gregorianYear)}年`
-      : `公元${gregorianYear}年`;
-  return ganzhi ? `${fallbackYear}（${ganzhi}）` : fallbackYear;
-}
 
 function extractPointAndTime(gd: GenealogyDate): {
   point: CalendarDatePoint | null;
   time: DateTimeValue | null | undefined;
   phraseText: string | null;
+  customPhrase: string | null;
 } {
   if (gd.kind === 'date') {
-    const { calendar, precision, parts, time } = gd;
-    if (calendar === 'gregorian') {
-      return { point: { calendar, precision, parts }, time, phraseText: null };
+    if (gd.calendar === 'lunar') {
+      return {
+        point: {
+          calendar: 'lunar',
+          precision: gd.precision,
+          ...(gd.date ? { date: gd.date } : {}),
+          lunar: gd.lunar,
+        },
+        time: gd.time,
+        phraseText: null,
+        customPhrase: gd.phrase?.trim() || null,
+      };
     }
-    if (calendar === 'chinese_lunisolar') {
-      return { point: { calendar, precision, parts }, time, phraseText: null };
-    }
-    if (calendar === 'regnal') {
-      return { point: { calendar, precision, parts }, time, phraseText: null };
-    }
-    return { point: { calendar, precision, parts }, time, phraseText: null };
+    return {
+      point: {
+        calendar: 'gregorian',
+        precision: gd.precision,
+        date: gd.date,
+      },
+      time: gd.time,
+      phraseText: null,
+      customPhrase: gd.phrase?.trim() || null,
+    };
   }
   if (gd.kind === 'range') {
-    return { point: gd.start, time: gd.time, phraseText: null };
+    return {
+      point: gd.start,
+      time: gd.time,
+      phraseText: null,
+      customPhrase: gd.phrase?.trim() || null,
+    };
   }
   return {
     point: null,
     time: gd.time,
-    phraseText: gd.originalText?.trim() || null,
+    phraseText: gd.phrase.trim() || null,
+    customPhrase: null,
   };
-}
-
-function formatMonthDayPart(
-  point: CalendarDatePoint,
-  gregorianYear: number,
-  gMonth?: number | null,
-  gDay?: number | null,
-): { text: string; precision: DatePrecision } {
-  const modern = isModernPost1949(gregorianYear, gMonth, gDay);
-
-  if (point.calendar === 'gregorian') {
-    const { parts, precision } = point;
-    if (precision === 'year' || !parts.month) {
-      return { text: '', precision: 'year' };
-    }
-    if (!modern) {
-      if (precision === 'day' && parts.day && parts.year >= 1) {
-        const lunar = gregorianToLunarParts(parts);
-        if (lunar) {
-          return {
-            text: `${formatLunarMonthLabel(lunar.month, lunar.isLeapMonth)}${formatLunarDayNoSuffix(lunar.day)}`,
-            precision: 'day',
-          };
-        }
-        return {
-          text: `${formatLunarMonthLabel(parts.month)}${formatLunarDayNoSuffix(parts.day)}`,
-          precision: 'day',
-        };
-      }
-      return { text: formatLunarMonthLabel(parts.month), precision: 'month' };
-    }
-    if (precision === 'month' || !parts.day) {
-      return { text: `${parts.month}月`, precision: 'month' };
-    }
-    return { text: `${parts.month}月${parts.day}日`, precision: 'day' };
-  }
-
-  if (point.calendar === 'chinese_lunisolar') {
-    const { parts, precision } = point;
-    if (precision === 'year' || !parts.month) {
-      return { text: '', precision: 'year' };
-    }
-    if (modern && precision === 'day' && parts.day) {
-      const solar = lunarToGregorianParts(parts);
-      if (solar?.month && solar?.day) {
-        return { text: `${solar.month}月${solar.day}日`, precision: 'day' };
-      }
-    }
-    const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
-    if (precision === 'month' || !parts.day) {
-      return { text: mLabel, precision: 'month' };
-    }
-    return {
-      text: `${mLabel}${formatLunarDayNoSuffix(parts.day)}`,
-      precision: 'day',
-    };
-  }
-
-  if (point.calendar === 'regnal') {
-    const { parts, precision } = point;
-    if (precision === 'year' || !parts.month) {
-      return { text: '', precision: 'year' };
-    }
-    const mLabel = formatLunarMonthLabel(parts.month, parts.isLeapMonth);
-    if (precision === 'month' || !parts.day) {
-      return { text: mLabel, precision: 'month' };
-    }
-    return {
-      text: `${mLabel}${formatLunarDayNoSuffix(parts.day)}`,
-      precision: 'day',
-    };
-  }
-
-  return { text: '', precision: 'year' };
 }
 
 function resolveGregorianPartsFromPoint(
   point: CalendarDatePoint,
-): { year: number; month?: number | null; day?: number | null } | null {
-  if (point.calendar === 'gregorian') {
-    return {
-      year: point.parts.year,
-      month: point.parts.month ?? null,
-      day: point.parts.day ?? null,
-    };
+): GregorianDateParts | null {
+  if (point.date) {
+    const parsed = parseGregorianIsoDate(point.date);
+    if (parsed) return parsed;
   }
-  if (point.calendar === 'chinese_lunisolar') {
-    if (point.precision === 'day' && point.parts.month && point.parts.day) {
-      const solar = lunarToGregorianParts(point.parts);
+  if (point.calendar === 'lunar') {
+    if (point.precision === 'day' && point.lunar.month && point.lunar.day) {
+      const solar = lunarToGregorianParts(point.lunar);
       if (solar) return solar;
     }
     return {
-      year: point.parts.year,
-      month: point.parts.month ?? null,
-      day: point.parts.day ?? null,
+      year: point.lunar.year,
+      ...(point.lunar.month ? { month: point.lunar.month } : {}),
+      ...(point.lunar.day ? { day: point.lunar.day } : {}),
     };
-  }
-  if (point.calendar === 'regnal') {
-    const era = resolveEraForRegnalParts(point.parts);
-    if (era) {
-      const gYear = computeRegnalGregorianYear(era, point.parts.yearInEra);
-      return {
-        year: gYear,
-        month: point.parts.month ?? null,
-        day: point.parts.day ?? null,
-      };
-    }
   }
   return null;
 }
@@ -289,24 +123,23 @@ export interface FormattedBiographyDate {
 }
 
 /**
- * 按 ADR-0120 三段纪年与缺级照直标规则格式化生/卒日期。
- * - 1911-12-31 及以前：朝代＋帝号＋年次（公元）干支＋月日时
- * - 1912-01-01 至 1949-09-30：民国年次（公元）干支＋月日时
- * - 1949-10-01 及以后：公元YYYY年（干支）＋月日
+ * 格式化谱书行传生/卒日期（遵循 ADR-0149 随录入历法展示；古典三段体例由 `threeEraOverride` 显式开启）。
  * - 时间在前、「生 / 殁」在后；已故人物缺月日或日时直标「月日时失考」「日时失考」
  */
 export function formatBiographyVitalDate(
   ev: PersonEventDto | undefined,
   fallbackYear: number | null | undefined,
   kind: 'birth' | 'death',
-  options: { isLiving: boolean; includeTime?: boolean },
+  options: { isLiving: boolean; includeTime?: boolean; threeEraOverride?: boolean },
 ): FormattedBiographyDate | null {
   const verb = kind === 'birth' ? '生' : '殁';
   const markMissing = !options.isLiving;
+  const useThreeEra = options.threeEraOverride ?? false;
 
-  const gd = ev?.structuredDate;
+  const rawGd = ev?.structuredDate;
+  const gd = rawGd ? coerceGenealogyDateToV2(rawGd) : null;
   if (gd) {
-    const { point, time: rawTime, phraseText } = extractPointAndTime(gd);
+    const { point, time: rawTime, phraseText, customPhrase } = extractPointAndTime(gd);
     const time = options.includeTime === false ? null : rawTime;
     if (phraseText) {
       return {
@@ -318,37 +151,28 @@ export function formatBiographyVitalDate(
     }
 
     if (point) {
-      const resolved = resolveGregorianPartsFromPoint(point);
-      const gYear = resolved?.year ?? extractGregorianYear(gd);
-      const gMonth = resolved?.month ?? null;
-      const gDay = resolved?.day ?? null;
+      const precision = point.precision;
+      const missingSuffix =
+        markMissing && precision === 'year'
+          ? '，月日时失考'
+          : markMissing && precision === 'month'
+            ? '，日时失考'
+            : '';
 
-      if (gYear !== null && Number.isFinite(gYear)) {
-        const explicitRegnal =
-          point.calendar === 'regnal'
-            ? {
-                eraName: point.parts.eraName,
-                yearInEra: point.parts.yearInEra,
-                eraId: point.parts.eraId,
-              }
-            : undefined;
-        const yearTag = formatYearTag(gYear, gMonth, gDay, explicitRegnal);
-        const { text: mdText, precision } = formatMonthDayPart(
-          point,
-          gYear,
-          gMonth,
-          gDay,
-        );
-        // 在世未成年人已在 tryFormatMinorBiographyText 提前脱敏；成年人统一尊重 includeTime 开关
-        const timeText =
-          precision === 'day' && time ? formatDateTimeValue(time) : '';
-        const dateText = `${yearTag}${mdText}${timeText}`;
-        const missingSuffix =
-          markMissing && precision === 'year'
-            ? '，月日时失考'
-            : markMissing && precision === 'month'
-              ? '，日时失考'
-              : '';
+      if (point.calendar === 'lunar') {
+        const effectiveTime = precision === 'day' ? time : null;
+        let dateText = '';
+        if (customPhrase && options.includeTime !== false) {
+          dateText = customPhrase;
+        } else if (customPhrase && options.includeTime === false && rawTime) {
+          const fullTime = formatDateTimeValue(rawTime);
+          dateText =
+            fullTime && customPhrase.endsWith(fullTime)
+              ? customPhrase.slice(0, -fullTime.length).trim()
+              : customPhrase;
+        } else {
+          dateText = formatCanonicalLunarPhrase(point.lunar, precision, effectiveTime);
+        }
         return {
           phrase: `${dateText}${verb}${missingSuffix}`,
           dateText,
@@ -357,21 +181,53 @@ export function formatBiographyVitalDate(
         };
       }
 
-      if (point.calendar === 'sexagenary') {
-        const dateText = `${point.parts.cycleYear}年`;
-        const missingSuffix = markMissing ? '，月日时失考' : '';
+      const parsed = parseGregorianIsoDate(point.date);
+      if (parsed) {
+        let dateText = '';
+        if (useThreeEra && parsed.year <= 1948) {
+          if (precision === 'day' && parsed.month && parsed.day && parsed.year >= 1) {
+            const lunar = gregorianToLunarParts(parsed);
+            if (lunar) {
+              dateText = formatCanonicalLunarPhrase(lunar, 'day', time);
+            }
+          }
+          if (!dateText) {
+            dateText = formatCanonicalLunarPhrase(
+              {
+                year: parsed.year,
+                ...(parsed.month ? { month: parsed.month } : {}),
+                ...(parsed.day ? { day: parsed.day } : {}),
+              },
+              precision,
+              precision === 'day' ? time : null,
+            );
+          }
+        } else {
+          const base = formatGregorianPoint(parsed, precision);
+          const timeText = precision === 'day' && time ? formatDateTimeValue(time) : '';
+          dateText = timeText
+            ? time?.type === 'clock'
+              ? `${base} ${timeText}`
+              : `${base}${timeText}`
+            : base;
+        }
         return {
           phrase: `${dateText}${verb}${missingSuffix}`,
           dateText,
           missingSuffix,
-          precision: 'year',
+          precision,
         };
       }
     }
   }
 
   if (typeof fallbackYear === 'number' && Number.isFinite(fallbackYear)) {
-    const yearTag = formatYearTag(fallbackYear);
+    const yearTag =
+      useThreeEra && fallbackYear <= 1948
+        ? formatCanonicalLunarPhrase({ year: fallbackYear }, 'year')
+        : fallbackYear < 0
+          ? `公元前${Math.abs(fallbackYear)}年`
+          : `${fallbackYear}年`;
     const missingSuffix = markMissing ? '，月日时失考' : '';
     return {
       phrase: `${yearTag}${verb}${missingSuffix}`,
@@ -442,12 +298,14 @@ export function computeUnifiedAge(
   deathYearFallback: number | null | undefined,
   convention: BiographyAgeConvention = 'virtual',
 ): number | null {
-  const bExtracted = birthEv?.structuredDate
-    ? extractPointAndTime(birthEv.structuredDate)
+  const bGd = birthEv?.structuredDate
+    ? coerceGenealogyDateToV2(birthEv.structuredDate)
     : null;
-  const dExtracted = deathEv?.structuredDate
-    ? extractPointAndTime(deathEv.structuredDate)
+  const dGd = deathEv?.structuredDate
+    ? coerceGenealogyDateToV2(deathEv.structuredDate)
     : null;
+  const bExtracted = bGd ? extractPointAndTime(bGd) : null;
+  const dExtracted = dGd ? extractPointAndTime(dGd) : null;
   const bPoint = bExtracted?.point
     ? resolveGregorianPartsFromPoint(bExtracted.point)
     : null;
@@ -495,7 +353,7 @@ export function computeUnifiedAge(
 }
 
 /** 从公历部件构造标准日期展示（辅助函数）。 */
-export function formatGregorianDateParts(parts: GregorianParts): string {
+export function formatGregorianDateParts(parts: GregorianDateParts): string {
   const m = parts.month ? `${parts.month}月` : '';
   const d = parts.day ? `${parts.day}日` : '';
   return `${parts.year}年${m}${d}`;

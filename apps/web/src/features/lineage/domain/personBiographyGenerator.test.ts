@@ -70,12 +70,12 @@ describe('personBiographyGenerator', () => {
           type: 'birth',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'day',
-            parts: { year: 1943, month: 3, day: 15 },
+            date: '1943-03-15',
             time: { type: 'traditional_hour', branch: 'chen' },
           }),
           structuredPlace: {
@@ -99,12 +99,12 @@ describe('personBiographyGenerator', () => {
           type: 'graduation',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'year',
-            parts: { year: 1965 },
+            date: '1965',
           }),
           structuredPlace: null,
           description: '毕业于贵阳师院',
@@ -120,12 +120,12 @@ describe('personBiographyGenerator', () => {
           type: 'career',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'year',
-            parts: { year: 1980 },
+            date: '1980',
           }),
           structuredPlace: null,
           description: '任教于桐梓中学',
@@ -141,12 +141,13 @@ describe('personBiographyGenerator', () => {
           type: 'death',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
-            calendar: 'chinese_lunisolar',
+            calendar: 'lunar',
             qualifier: 'exact',
             precision: 'day',
-            parts: { year: 2018, month: 4, isLeapMonth: false, day: 18 },
+            date: '2018-06-01',
+            lunar: { year: 2018, month: 4, isLeapMonth: false, day: 18 },
           }),
           structuredPlace: null,
           description: null,
@@ -299,10 +300,10 @@ describe('personBiographyGenerator', () => {
 
     assert.ok(bio.includes('第十五世 德明之子 贵文，字子敬，'), bio);
     assert.ok(
-      bio.includes('民国三十二年（1943）癸未二月初十辰时生，出生地贵州省遵义市桐梓县，'),
+      bio.includes('1943年3月15日辰时生，出生地贵州省遵义市桐梓县，'),
       bio,
     );
-    assert.ok(bio.includes('2018年6月1日殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
+    assert.ok(bio.includes('二〇一八年戊戌四月十八殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
     assert.ok(bio.includes('配王氏，葬毛台老坟山癸山丁向。继配李秀英，1952年生。'), bio);
     assert.ok(bio.includes('二子明礼、明义，一女明兰。'), bio);
     assert.ok(!bio.includes('生二子'), bio);
@@ -314,9 +315,9 @@ describe('personBiographyGenerator', () => {
     const positions = [
       bio.indexOf('德明之子 贵文'),
       bio.indexOf('字子敬'),
-      bio.indexOf('民国三十二年'),
+      bio.indexOf('1943年3月15日辰时生'),
       bio.indexOf('1965年毕业于贵阳师院'),
-      bio.indexOf('2018年6月1日殁'),
+      bio.indexOf('二〇一八年戊戌四月十八殁'),
       bio.indexOf('葬毛台老坟山癸山丁向'),
       bio.indexOf('配王氏'),
       bio.indexOf('二子明礼、明义'),
@@ -345,12 +346,12 @@ describe('personBiographyGenerator', () => {
           type: 'birth',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'day',
-            parts: { year: 2015, month: 6, day: 18 },
+            date: '2015-06-18',
           }),
           structuredPlace: {
             schemaVersion: 1,
@@ -412,12 +413,12 @@ describe('personBiographyGenerator', () => {
           type: 'residence',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'year',
-            parts: { year: 1978 },
+            date: '1978',
           }),
           structuredPlace: null,
           description: '迁居贵阳市云岩区并在当地长期工作生活二十余载',
@@ -433,12 +434,12 @@ describe('personBiographyGenerator', () => {
           type: 'graduation',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'year',
-            parts: { year: 1982 },
+            date: '1982',
           }),
           structuredPlace: null,
           description: '毕业于贵州大学机械工程系并获工学学士学位',
@@ -454,12 +455,12 @@ describe('personBiographyGenerator', () => {
           type: 'career',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'year',
-            parts: { year: 1995 },
+            date: '1995',
           }),
           structuredPlace: null,
           description: '任贵州省机械设计研究院总工程师并主持多项省部级重点项目',
@@ -562,7 +563,7 @@ describe('personBiographyGenerator', () => {
       ],
     });
     const fBio = generatePersonBiography(femaleMember, fAll, fGraph, { clanSurname: '陈' });
-    assert.ok(fBio.includes('民国九年（1920）庚申生，月日时失考，卒葬失考。'), fBio);
+    assert.ok(fBio.includes('1920年生，月日时失考，卒葬失考。'), fBio);
     assert.ok(fBio.includes('适赵明、再适钱华、三适孙强。'), fBio);
   });
 
@@ -666,12 +667,13 @@ describe('personBiographyGenerator', () => {
           type: 'birth',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
-            calendar: 'chinese_lunisolar',
+            calendar: 'lunar',
             qualifier: 'exact',
             precision: 'day',
-            parts: { year: 1943, month: 2, day: 10, isLeapMonth: false },
+            date: '1943-03-15',
+            lunar: { year: 1943, month: 2, day: 10, isLeapMonth: false },
             time: { type: 'traditional_hour', branch: 'chen' },
           }),
           structuredPlace: {
@@ -695,12 +697,12 @@ describe('personBiographyGenerator', () => {
           type: 'military_service',
           subType: null,
           structuredDate: finalizeGenealogyDate({
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: 'date',
             calendar: 'gregorian',
             qualifier: 'exact',
             precision: 'month',
-            parts: { year: 1963, month: 12 },
+            date: '1963-12',
           }),
           structuredPlace: null,
           description: longServiceDesc,

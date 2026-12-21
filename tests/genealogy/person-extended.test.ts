@@ -59,12 +59,12 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
           {
             type: "birth",
             structuredDate: {
-              schemaVersion: 1,
+              schemaVersion: 2,
               kind: "date",
               calendar: "gregorian",
               qualifier: "exact",
               precision: "day",
-              parts: { year: 1898, month: 4, day: 12 },
+              date: "1898-04-12",
             },
             structuredPlace: {
               schemaVersion: 1,
@@ -78,12 +78,12 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
           {
             type: "death",
             structuredDate: {
-              schemaVersion: 1,
+              schemaVersion: 2,
               kind: "date",
               calendar: "gregorian",
               qualifier: "exact",
               precision: "year",
-              parts: { year: 1966 },
+              date: "1966",
             },
             metadata: { cause: "寿终正寝", manualAge: 68 },
           },
@@ -278,12 +278,12 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
           {
             type: "career",
             structuredDate: {
-              schemaVersion: 1,
+              schemaVersion: 2,
               kind: "date",
               calendar: "gregorian",
               qualifier: "exact",
               precision: "year",
-              parts: { year: 1015 },
+              date: "1015",
             },
             description: "中乙科进士第，任广德军司理参军。",
             sortOrder: 0,
@@ -378,12 +378,12 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
               type: "divorce",
               relationId: spouseRelId,
               structuredDate: {
-                schemaVersion: 1,
+                schemaVersion: 2,
                 kind: "date",
                 calendar: "gregorian",
                 qualifier: "exact",
                 precision: "year",
-                parts: { year: 1020 },
+                date: "1020",
               },
               description: "和离",
               sortOrder: 2,
@@ -509,12 +509,12 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
             {
               type: "death",
               structuredDate: {
-                schemaVersion: 1,
+                schemaVersion: 2,
                 kind: "date",
                 calendar: "gregorian",
                 qualifier: "exact",
                 precision: "year",
-                parts: { year: 1052 },
+                date: "1052",
               },
               metadata: { cause: "病逝", manualAge: 64 },
             },

@@ -51,9 +51,9 @@ export const ROYAL_DEMO_LINEAGE_TREE: TreeItem[] = [
 
 function phraseDate(text: string): GenealogyDate {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'phrase',
-    originalText: text,
+    phrase: text,
   };
 }
 

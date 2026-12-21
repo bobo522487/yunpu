@@ -334,25 +334,17 @@ export interface OpenApiComponents {
     displayName: string;
     verificationMethod?: "direct" | "sms_phone";
   };
-  CalendarBasisSchema: "gregorian" | "julian" | "julian_gregorian_hybrid" | "historical_chinese";
   CalendarDatePointSchema: {
     calendar: "gregorian";
     precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["GregorianPartsSchema"];
+    date: OpenApiComponents["GregorianIsoDateSchema"];
   } | {
-    calendar: "chinese_lunisolar";
+    calendar: "lunar";
     precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["LunarPartsSchema"];
-  } | {
-    calendar: "regnal";
-    precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["RegnalPartsSchema"];
-  } | {
-    calendar: "sexagenary";
-    precision: "year";
-    parts: OpenApiComponents["SexagenaryPartsSchema"];
+    date?: OpenApiComponents["GregorianIsoDateSchema"] | null;
+    lunar: OpenApiComponents["LunarPartsSchema"];
   };
-  CalendarTypeSchema: "gregorian" | "chinese_lunisolar" | "regnal" | "sexagenary";
+  CalendarTypeSchema: "gregorian" | "lunar";
   CatalogArticleNodeSchema: {
     id: string;
     nodeType: "article";
@@ -930,7 +922,7 @@ export interface OpenApiComponents {
     isMilestone: boolean;
     age: number | null;
     xuSui: number | null;
-    calendarOrigin: "gregorian" | "chinese_lunisolar" | "festival";
+    calendarOrigin: "gregorian" | "lunar" | "festival";
   };
   FamilyReminderHighlightSchema: {
     kind: "calendar" | "activity";
@@ -1012,56 +1004,35 @@ export interface OpenApiComponents {
     sampleLineNumber?: number;
   };
   GenealogyDateSchema: {
-    schemaVersion: 1;
+    schemaVersion: 2;
     kind: "date";
     qualifier: OpenApiComponents["DateQualifierSchema"];
+    precision: OpenApiComponents["DatePrecisionSchema"];
+    phrase?: string | null;
     time?: OpenApiComponents["DateTimeValueSchema"] | null;
-    originalText?: string | null;
-    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
     calendar: "gregorian";
-    precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["GregorianPartsSchema"];
+    date: OpenApiComponents["GregorianIsoDateSchema"];
   } | {
-    schemaVersion: 1;
+    schemaVersion: 2;
     kind: "date";
     qualifier: OpenApiComponents["DateQualifierSchema"];
-    time?: OpenApiComponents["DateTimeValueSchema"] | null;
-    originalText?: string | null;
-    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
-    calendar: "chinese_lunisolar";
     precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["LunarPartsSchema"];
-  } | {
-    schemaVersion: 1;
-    kind: "date";
-    qualifier: OpenApiComponents["DateQualifierSchema"];
+    phrase?: string | null;
     time?: OpenApiComponents["DateTimeValueSchema"] | null;
-    originalText?: string | null;
-    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
-    calendar: "regnal";
-    precision: OpenApiComponents["DatePrecisionSchema"];
-    parts: OpenApiComponents["RegnalPartsSchema"];
+    calendar: "lunar";
+    date?: OpenApiComponents["GregorianIsoDateSchema"] | null;
+    lunar: OpenApiComponents["LunarPartsSchema"];
   } | {
-    schemaVersion: 1;
-    kind: "date";
-    qualifier: OpenApiComponents["DateQualifierSchema"];
-    time?: OpenApiComponents["DateTimeValueSchema"] | null;
-    originalText?: string | null;
-    normalized?: OpenApiComponents["NormalizedDateSchema"] | null;
-    calendar: "sexagenary";
-    precision: "year";
-    parts: OpenApiComponents["SexagenaryPartsSchema"];
-  } | {
-    schemaVersion: 1;
+    schemaVersion: 2;
     kind: "range";
     start: OpenApiComponents["CalendarDatePointSchema"];
     end: OpenApiComponents["CalendarDatePointSchema"];
+    phrase?: string | null;
     time?: OpenApiComponents["DateTimeValueSchema"] | null;
-    originalText?: string | null;
   } | {
-    schemaVersion: 1;
+    schemaVersion: 2;
     kind: "phrase";
-    originalText: string;
+    phrase: string;
     calendarHint?: OpenApiComponents["CalendarTypeSchema"] | null;
     time?: OpenApiComponents["DateTimeValueSchema"] | null;
   };
@@ -1088,11 +1059,7 @@ export interface OpenApiComponents {
       accepted: boolean;
     }>;
   };
-  GregorianPartsSchema: {
-    year: number;
-    month?: number | null;
-    day?: number | null;
-  };
+  GregorianIsoDateSchema: string;
   H5CensusRecoverSendCodeInputSchema: {
     phone: string;
   };
@@ -1516,15 +1483,6 @@ export interface OpenApiComponents {
     boundPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
   };
-  NormalizedDateSchema: {
-    status: "exact" | "period" | "ambiguous" | "unsupported";
-    calendarBasis?: OpenApiComponents["CalendarBasisSchema"];
-    start?: string | null;
-    end?: string | null;
-    engine?: string;
-    engineVersion?: string;
-    note?: string;
-  };
   PageQuerySchema: {
     cursor?: string;
     limit?: number;
@@ -1878,15 +1836,6 @@ export interface OpenApiComponents {
   PublishedOnlyQuerySchema: {
     publishedOnly?: "0" | "1" | "true" | "false";
   };
-  RegnalPartsSchema: {
-    dynastyId?: string;
-    eraId?: string;
-    eraName: string;
-    yearInEra: number;
-    month?: number | null;
-    isLeapMonth?: boolean;
-    day?: number | null;
-  };
   RejectCensusSubmissionInputSchema: {
     reason: string;
   };
@@ -1946,12 +1895,6 @@ export interface OpenApiComponents {
   };
   SessionDataSchema: {
     user: OpenApiComponents["AccountSchema"] | null;
-  };
-  SexagenaryBasisSchema: "lunar_new_year" | "lichun";
-  SexagenaryPartsSchema: {
-    cycleYear: string;
-    cycleIndex: number;
-    basis: OpenApiComponents["SexagenaryBasisSchema"];
   };
   SignInSchema: {
     email: string;

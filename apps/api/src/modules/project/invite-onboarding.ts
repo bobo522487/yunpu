@@ -83,13 +83,12 @@ export function parseBirthDateFields(
         const dd = String(d).padStart(2, "0");
         return {
           structuredDate: {
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: "date",
             calendar: "gregorian",
             qualifier: "exact",
             precision: "day",
-            parts: { year: y, month: m, day: d },
-            originalText: `${y}-${mm}-${dd}`,
+            date: `${y}-${mm}-${dd}`,
           },
           sortDate: `${y}-${mm}-${dd}`,
           year: y,
@@ -104,13 +103,12 @@ export function parseBirthDateFields(
         const mm = String(m).padStart(2, "0");
         return {
           structuredDate: {
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: "date",
             calendar: "gregorian",
             qualifier: "exact",
             precision: "month",
-            parts: { year: y, month: m },
-            originalText: `${y}-${mm}`,
+            date: `${y}-${mm}`,
           },
           sortDate: `${y}-${mm}-01`,
           year: y,
@@ -123,13 +121,12 @@ export function parseBirthDateFields(
       if (y >= 1850 && y <= 2100) {
         return {
           structuredDate: {
-            schemaVersion: 1,
+            schemaVersion: 2,
             kind: "date",
             calendar: "gregorian",
             qualifier: "exact",
             precision: "year",
-            parts: { year: y },
-            originalText: String(y),
+            date: String(y).padStart(4, "0"),
           },
           sortDate: `${y}-01-01`,
           year: y,
@@ -141,13 +138,12 @@ export function parseBirthDateFields(
   if (typeof birthYear === "number" && Number.isInteger(birthYear)) {
     return {
       structuredDate: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: "date",
         calendar: "gregorian",
         qualifier: "exact",
         precision: "year",
-        parts: { year: birthYear },
-        originalText: String(birthYear),
+        date: String(birthYear).padStart(4, "0"),
       },
       sortDate: `${birthYear}-01-01`,
       year: birthYear,

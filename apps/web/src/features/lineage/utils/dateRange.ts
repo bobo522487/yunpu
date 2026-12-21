@@ -1,12 +1,14 @@
 import {
+  coerceGenealogyDateToV2,
+  extractGregorianYearFromDate,
+  parseGregorianIsoDate,
   type CalendarDatePoint,
-  formatGenealogyDate,
   type GenealogyDate,
-} from '../../date-input';
+} from '@yunpu/shared';
+import { formatGenealogyDate } from '../../date-input';
 import {
-  computeRegnalGregorianYear,
-  normalizeDatePoint,
-  resolveEraForRegnalParts,
+  getGregorianDayOptions,
+  resolveLunarGregorianCoordinate,
 } from '../../date-input/calendar-adapter';
 import { toCalendarDatePoint } from '../../date-input/date-core';
 import type { PersonDto } from '../api';
@@ -25,34 +27,50 @@ export function toSortableDateNumber(iso?: string | null): number | null {
 
 function parseIsoYear(iso?: string | null): number | null {
   if (!iso) return null;
-  const m = iso.match(/^(-?\d+)-/);
-  if (!m) return null;
-  const yr = parseInt(m[1], 10);
-  return Number.isFinite(yr) ? yr : null;
+  const parsed = parseGregorianIsoDate(iso);
+  return parsed ? parsed.year : null;
+}
+
+function pointToSortableRange(point: CalendarDatePoint): ComparableDateRange | null {
+  const iso =
+    point.date ??
+    (point.calendar === 'lunar'
+      ? resolveLunarGregorianCoordinate(point.lunar, point.precision)
+      : undefined);
+  const parsed = parseGregorianIsoDate(iso);
+  if (!parsed) {
+    if (point.calendar === 'lunar' && Number.isFinite(point.lunar.year)) {
+      const y = point.lunar.year;
+      return { start: y * 10000 + 101, end: y * 10000 + 1231 };
+    }
+    return null;
+  }
+  const y = parsed.year;
+  if (point.precision === 'day' && parsed.month && parsed.day) {
+    const num = y * 10000 + parsed.month * 100 + parsed.day;
+    return { start: num, end: num };
+  }
+  if (point.precision === 'month' && parsed.month) {
+    const lastDay = getGregorianDayOptions(y, parsed.month).length || 31;
+    return {
+      start: y * 10000 + parsed.month * 100 + 1,
+      end: y * 10000 + parsed.month * 100 + lastDay,
+    };
+  }
+  return { start: y * 10000 + 101, end: y * 10000 + 1231 };
 }
 
 function extractPointGregorianYear(point: CalendarDatePoint): number | null {
-  const norm = normalizeDatePoint(point);
-  const normYear = parseIsoYear(norm.start);
-  if (normYear !== null) return normYear;
-
-  if (
-    point.calendar === 'gregorian' ||
-    point.calendar === 'chinese_lunisolar'
-  ) {
-    if (
-      typeof point.parts.year === 'number' &&
-      Number.isFinite(point.parts.year)
-    ) {
-      return point.parts.year;
-    }
-  } else if (point.calendar === 'regnal') {
-    const era = resolveEraForRegnalParts(point.parts);
-    if (era) {
-      return computeRegnalGregorianYear(era, point.parts.yearInEra);
-    }
+  if (point.date) {
+    const parsedYear = parseIsoYear(point.date);
+    if (parsedYear !== null) return parsedYear;
   }
-
+  if (point.calendar === 'lunar') {
+    const iso = resolveLunarGregorianCoordinate(point.lunar, point.precision);
+    const isoYear = parseIsoYear(iso);
+    if (isoYear !== null) return isoYear;
+    if (Number.isFinite(point.lunar.year)) return point.lunar.year;
+  }
   return null;
 }
 
@@ -61,13 +79,16 @@ function extractPointGregorianYear(point: CalendarDatePoint): number | null {
  * age calculation, and timeline display.
  */
 export function extractGregorianYear(
-  structuredDate?: GenealogyDate | null
+  rawDate?: GenealogyDate | null,
 ): number | null {
+  if (!rawDate) return null;
+  const structuredDate = coerceGenealogyDateToV2(rawDate);
   if (!structuredDate) return null;
 
+  const directYear = extractGregorianYearFromDate(structuredDate);
+  if (directYear !== null) return directYear;
+
   if (structuredDate.kind === 'date') {
-    const normalizedYear = parseIsoYear(structuredDate.normalized?.start);
-    if (normalizedYear !== null) return normalizedYear;
     return extractPointGregorianYear(toCalendarDatePoint(structuredDate));
   }
 
@@ -75,55 +96,31 @@ export function extractGregorianYear(
     return extractPointGregorianYear(structuredDate.start);
   }
 
-  if (structuredDate.kind === 'phrase') {
-    const m = structuredDate.originalText.match(/(?<!\d)(-?\d{4})(?!\d)/);
-    if (m) return parseInt(m[1], 10);
-  }
-
   return null;
 }
 
 export function getComparableDateRange(
-  structuredDate?: GenealogyDate | null
+  rawDate?: GenealogyDate | null,
 ): ComparableDateRange | null {
+  if (!rawDate) return null;
+  const structuredDate = coerceGenealogyDateToV2(rawDate);
   if (!structuredDate) return null;
 
   if (structuredDate.kind === 'date') {
-    if (structuredDate.normalized?.start) {
-      const s = toSortableDateNumber(structuredDate.normalized.start);
-      const e = toSortableDateNumber(
-        structuredDate.normalized.end || structuredDate.normalized.start
-      );
-      if (s !== null && e !== null) return { start: s, end: e };
-    }
-    const pt = toCalendarDatePoint(structuredDate);
-    const norm = normalizeDatePoint(pt);
-    if (norm.start) {
-      const s = toSortableDateNumber(norm.start);
-      const e = toSortableDateNumber(norm.end || norm.start);
-      if (s !== null && e !== null) return { start: s, end: e };
-    }
-    if (pt.calendar === 'regnal') {
-      const era = resolveEraForRegnalParts(pt.parts);
-      if (era) {
-        const y = computeRegnalGregorianYear(era, pt.parts.yearInEra);
-        return { start: y * 10000 + 101, end: y * 10000 + 1231 };
-      }
-    }
-    return null;
+    return pointToSortableRange(toCalendarDatePoint(structuredDate));
   }
 
   if (structuredDate.kind === 'range') {
-    const ns = normalizeDatePoint(structuredDate.start);
-    const ne = normalizeDatePoint(structuredDate.end);
-    const s = toSortableDateNumber(ns.start);
-    const e = toSortableDateNumber(ne.end || ne.start);
-    if (s !== null && e !== null) return { start: s, end: e };
-    return null;
+    const startRange = pointToSortableRange(structuredDate.start);
+    const endRange = pointToSortableRange(structuredDate.end);
+    if (startRange && endRange) {
+      return { start: startRange.start, end: endRange.end };
+    }
+    return startRange ?? endRange;
   }
 
   if (structuredDate.kind === 'phrase') {
-    const m = structuredDate.originalText.match(/(?<!\d)(-?\d{4})(?!\d)/);
+    const m = structuredDate.phrase.match(/(?<!\d)(-?\d{4})(?!\d)/);
     if (m) {
       const y = parseInt(m[1], 10);
       return { start: y * 10000 + 101, end: y * 10000 + 1231 };
@@ -134,37 +131,19 @@ export function getComparableDateRange(
 }
 
 export function getBirthComparableRange(
-  person: Pick<PersonDto, 'events'>
+  person: Pick<PersonDto, 'events'>,
 ): ComparableDateRange | null {
   const birthEv = person.events?.find((ev) => ev.type === 'birth');
   return getComparableDateRange(birthEv?.structuredDate);
 }
 
 export function extractYearDisplay(
-  structuredDate?: GenealogyDate | null
+  structuredDate?: GenealogyDate | null,
 ): string {
   const gy = extractGregorianYear(structuredDate);
   if (gy !== null) return String(gy);
 
   if (structuredDate) {
-    if (structuredDate.kind === 'date' && structuredDate.calendar === 'regnal') {
-      const p = structuredDate.parts as {
-        eraName?: string;
-        yearInEra?: number;
-      };
-      if (p.eraName) {
-        return `${p.eraName}${p.yearInEra === 1 ? '元' : p.yearInEra || ''}年`;
-      }
-    }
-    if (
-      structuredDate.kind === 'date' &&
-      structuredDate.calendar === 'sexagenary'
-    ) {
-      const p = structuredDate.parts as { cycleYear?: string };
-      if (p.cycleYear) {
-        return `${p.cycleYear}年`;
-      }
-    }
     const formatted = formatGenealogyDate(structuredDate).trim();
     if (formatted) return formatted;
   }
@@ -173,28 +152,7 @@ export function extractYearDisplay(
 }
 
 export function extractYearLabel(
-  structuredDate?: GenealogyDate | null
+  structuredDate?: GenealogyDate | null,
 ): string {
-  if (!structuredDate) return '';
-  if (structuredDate.kind === 'date') {
-    if (
-      structuredDate.calendar === 'gregorian' ||
-      structuredDate.calendar === 'chinese_lunisolar'
-    ) {
-      const parts = structuredDate.parts as { year?: number };
-      if (typeof parts.year === 'number' && Number.isFinite(parts.year)) {
-        return String(parts.year);
-      }
-    }
-    if (structuredDate.calendar === 'regnal') {
-      const p = structuredDate.parts as {
-        eraName?: string;
-        yearInEra?: number;
-      };
-      if (p.eraName) {
-        return `${p.eraName}${p.yearInEra === 1 ? '元' : p.yearInEra || ''}年`;
-      }
-    }
-  }
   return extractYearDisplay(structuredDate);
 }

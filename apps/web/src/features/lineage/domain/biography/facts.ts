@@ -796,6 +796,7 @@ export function formatVitalDateByItemFormat(
     const base = formatBiographyVitalDate(ev, fallbackYear, kind, {
       isLiving: isLiving || omitMissing,
       includeTime,
+      threeEraOverride: true,
     });
     if (!base) return null;
     return omitMissing ? { ...base, missingSuffix: '' } : base;

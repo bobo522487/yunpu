@@ -28,70 +28,87 @@ import type { ProjectTx, RelationView } from "../src/modules/person/person-views
 import { OPENAPI_OPERATIONS } from "../src/openapi/operations";
 
 describe("extractYearFromDate (unified year-sync rule)", () => {
-  test("extracts integer year from gregorian date", () => {
+  test("extracts integer year from v2 gregorian date", () => {
     const date: GenealogyDateInput = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "day",
-      parts: { year: 1898, month: 4, day: 12 },
+      date: "1898-04-12",
     };
     expect(extractYearFromDate(date)).toBe(1898);
   });
 
-  test("extracts integer year from chinese_lunisolar date", () => {
+  test("extracts integer year from v2 lunar date (preferring Gregorian date coordinate)", () => {
     const date: GenealogyDateInput = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
-      calendar: "chinese_lunisolar",
+      calendar: "lunar",
       qualifier: "exact",
       precision: "year",
-      parts: { year: 1924 },
+      lunar: { year: 1924 },
+    };
+    const crossYear: GenealogyDateInput = {
+      schemaVersion: 2,
+      kind: "date",
+      calendar: "lunar",
+      qualifier: "exact",
+      precision: "day",
+      date: "1991-01-30",
+      lunar: { year: 1990, month: 12, day: 15 },
     };
     expect(extractYearFromDate(date)).toBe(1924);
+    expect(extractYearFromDate(crossYear)).toBe(1991);
   });
 
   test("extracts start year from range date (shared across PUT /aggregate & event sync)", () => {
     const date: GenealogyDateInput = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "range",
       start: {
         calendar: "gregorian",
         precision: "year",
-        parts: { year: 1900 },
+        date: "1900",
       },
       end: {
         calendar: "gregorian",
         precision: "year",
-        parts: { year: 1905 },
+        date: "1905",
       },
     };
     expect(extractYearFromDate(date)).toBe(1900);
   });
 
-  test("returns null for phrase, regnal, sexagenary, nullish, and non-integer years", () => {
+  test("returns null for phrase without year, nullish, and malformed dates, while coercing legacy v1", () => {
     const phrase: GenealogyDateInput = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "phrase",
-      originalText: "清光绪年间",
+      phrase: "清光绪年间",
     };
-    const regnal: GenealogyDateInput = {
+    const phraseWithYear: GenealogyDateInput = {
+      schemaVersion: 2,
+      kind: "phrase",
+      phrase: "约1890年前后",
+    };
+    const legacyRegnal = {
       schemaVersion: 1,
       kind: "date",
       calendar: "regnal",
       qualifier: "exact",
       precision: "year",
       parts: { eraName: "光绪", yearInEra: 24 },
-    };
-    const sexagenary: GenealogyDateInput = {
+      normalized: { start: "1898-01-01", end: "1898-12-31" },
+    } as unknown as GenealogyDateInput;
+    const legacyLunarCrossYear = {
       schemaVersion: 1,
       kind: "date",
-      calendar: "sexagenary",
+      calendar: "chinese_lunisolar",
       qualifier: "exact",
-      precision: "year",
-      parts: { cycleYear: "戊戌", cycleIndex: 34, basis: "lunar_new_year" },
-    };
+      precision: "day",
+      parts: { year: 1990, month: 12, day: 15 },
+      normalized: { start: "1991-01-30", end: "1991-01-30" },
+    } as unknown as GenealogyDateInput;
     const nonInt = {
       schemaVersion: 1,
       kind: "date",
@@ -102,41 +119,12 @@ describe("extractYearFromDate (unified year-sync rule)", () => {
     } as unknown as GenealogyDateInput;
 
     expect(extractYearFromDate(phrase)).toBeNull();
-    expect(extractYearFromDate(regnal)).toBeNull();
-    expect(extractYearFromDate(sexagenary)).toBeNull();
+    expect(extractYearFromDate(phraseWithYear)).toBe(1890);
+    expect(extractYearFromDate(legacyRegnal)).toBe(1898);
+    expect(extractYearFromDate(legacyLunarCrossYear)).toBe(1991);
     expect(extractYearFromDate(nonInt)).toBeNull();
     expect(extractYearFromDate(null)).toBeNull();
     expect(extractYearFromDate(undefined)).toBeNull();
-  });
-
-  test("prefers normalized.start Gregorian year for regnal and lunisolar year-boundary dates, and parses 4-digit phrase years", () => {
-    const regnalNormalized = {
-      schemaVersion: 1,
-      kind: "date",
-      calendar: "regnal",
-      qualifier: "exact",
-      precision: "year",
-      parts: { eraName: "光绪", yearInEra: 24 },
-      normalized: { start: "1898-01-01", end: "1898-12-31" },
-    } as unknown as GenealogyDateInput;
-    const lunarCrossYear = {
-      schemaVersion: 1,
-      kind: "date",
-      calendar: "chinese_lunisolar",
-      qualifier: "exact",
-      precision: "day",
-      parts: { year: 1990, month: 12, day: 15 },
-      normalized: { start: "1991-01-30", end: "1991-01-30" },
-    } as unknown as GenealogyDateInput;
-    const phraseWithYear: GenealogyDateInput = {
-      schemaVersion: 1,
-      kind: "phrase",
-      originalText: "约1890年前后",
-    };
-
-    expect(extractYearFromDate(regnalNormalized)).toBe(1898);
-    expect(extractYearFromDate(lunarCrossYear)).toBe(1991);
-    expect(extractYearFromDate(phraseWithYear)).toBe(1890);
   });
 });
 

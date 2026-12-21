@@ -724,12 +724,12 @@ describe('LineageSession — reparent, addRelative (ADR-0035) & direct CRUD', ()
         gender: 'female',
         status: 'living',
         marriageDate: {
-          schemaVersion: 1,
+          schemaVersion: 2,
           kind: 'date',
           calendar: 'gregorian',
           qualifier: 'exact',
-          parts: { year: 1990 },
           precision: 'year',
+          date: '1990',
         },
       },
     );

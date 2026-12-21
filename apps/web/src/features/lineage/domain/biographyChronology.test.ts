@@ -39,15 +39,13 @@ describe('biographyChronology (ADR-0120)', () => {
     const ev = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
-        calendar: 'regnal',
+        calendar: 'lunar',
         qualifier: 'exact',
         precision: 'day',
-        parts: {
-          eraId: 'ming_longqing',
-          eraName: '隆庆',
-          yearInEra: 2,
+        lunar: {
+          year: 1568,
           month: 3,
           isLeapMonth: false,
           day: 22,
@@ -58,6 +56,7 @@ describe('biographyChronology (ADR-0120)', () => {
 
     const formatted = formatBiographyVitalDate(ev, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.ok(formatted);
     assert.equal(formatted.phrase, '明隆庆二年（1568）戊辰三月廿二巳时生');
@@ -68,17 +67,18 @@ describe('biographyChronology (ADR-0120)', () => {
     const ev = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1920, month: 3, day: 12 },
+        date: '1920-03-12',
       }),
     });
 
     const formatted = formatBiographyVitalDate(ev, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.ok(formatted);
     assert.equal(formatted.phrase, '民国九年（1920）庚申正月廿二生');
@@ -89,54 +89,58 @@ describe('biographyChronology (ADR-0120)', () => {
     const yearOnlyEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'year',
-        parts: { year: 1950 },
+        date: '1950',
       }),
     });
 
     const deceasedYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedYearOnly?.phrase, '1950年生，月日时失考');
 
     const livingYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: true,
+      threeEraOverride: true,
     });
     assert.equal(livingYearOnly?.phrase, '1950年生');
 
     const monthOnlyEv = makeEvent({
       type: 'death',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'month',
-        parts: { year: 2010, month: 8 },
+        date: '2010-08',
       }),
     });
     const deceasedMonthOnly = formatBiographyVitalDate(monthOnlyEv, null, 'death', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedMonthOnly?.phrase, '2010年8月殁，日时失考');
 
     const fullDayNoTimeEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1950, month: 5, day: 12 },
+        date: '1950-05-12',
       }),
     });
     const deceasedFullDay = formatBiographyVitalDate(fullDayNoTimeEv, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedFullDay?.phrase, '1950年5月12日生');
     assert.equal(deceasedFullDay?.missingSuffix, '');
@@ -194,23 +198,23 @@ describe('biographyChronology (ADR-0120)', () => {
     const birthEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1943, month: 10, day: 15 },
+        date: '1943-10-15',
       }),
     });
     const deathEv = makeEvent({
       type: 'death',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 2018, month: 6, day: 1 },
+        date: '2018-06-01',
       }),
     });
 

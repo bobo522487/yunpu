@@ -348,13 +348,12 @@ describe("ADR-0097 §1: Web personVitalMutations adapter parity with genealogy-c
         gender: "female" as const,
         isLiving: true,
         marriageDate: {
-          schemaVersion: 1,
+          schemaVersion: 2,
           kind: "date",
           qualifier: "exact",
           calendar: "gregorian",
           precision: "year",
-          parts: { year: 1945 },
-          originalText: "1945",
+          date: "1945",
         },
       },
     };

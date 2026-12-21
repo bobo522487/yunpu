@@ -578,12 +578,12 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
     expect(progenitor?.id).toBeTruthy();
 
     const birthDate = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "day",
-      parts: { year: 1890, month: 5, day: 12 },
+      date: "1890-05-12",
     };
     const birthPlace = {
       schemaVersion: 1,
@@ -591,12 +591,12 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       originalText: "浙江省绍兴府",
     };
     const deathDate = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "year",
-      parts: { year: 1962 },
+      date: "1962",
     };
     const deathPlace = {
       schemaVersion: 1,
@@ -604,12 +604,12 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
       originalText: "上海市",
     };
     const burialDate = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "year",
-      parts: { year: 1962 },
+      date: "1962",
     };
     const burialPlace = {
       schemaVersion: 1,

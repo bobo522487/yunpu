@@ -32,6 +32,14 @@
             <text class="detail-life-line">{{detailLifespan || (detailVitals.isLiving ? '在世' : '已故')}}</text>
           </view>
         </view>
+        <view
+          wx:if="{{projectId && detailPerson && detailPerson.id}}"
+          class="detail-sub-pill {{personSubscribed ? 'is-subscribed' : ''}}"
+          catchtap="onTogglePersonSubscribe"
+          aria-role="button"
+        >
+          <text>{{personSubscribing ? '处理中' : (personSubscribed ? '已订阅' : '订阅')}}</text>
+        </view>
         <view class="sheet-close-btn" bindtap="onCloseDetail" aria-role="button" aria-label="关闭详情">
           <yp-icon name="x" size="18" unit="px" color="var(--muted-fg)" />
         </view>

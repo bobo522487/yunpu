@@ -11,46 +11,16 @@
 
   <scroll-view wx:else scroll-y class="cal-scroll">
     <view class="cal-container">
-      <!-- 微信一次性订阅消息提醒卡片（ADR-0137 Phase 2） -->
-      <view class="sub-card card-paper">
-        <view class="sub-card-head">
-          <view class="sub-title-row">
-            <yp-icon name="calendar" size="16" unit="px" color="var(--primary)" />
-            <text class="sub-title">微信家族大事提醒</text>
-          </view>
-          <text wx:if="{{subConfigured}}" class="sub-quota">
-            日历 {{subQuotas.calendar}} 次 · 动态 {{subQuotas.activity}} 次
-          </text>
-        </view>
-
-        <text wx:if="{{subConfigured}}" class="sub-desc">
-          提前 1 天早 08:30 推送五服生辰、长辈整寿、先祖忌日与传统节点；新版谱书发布或同支新丁入谱时实时提醒。每次授权可累加 1 次额度。
-        </text>
-        <text wx:else class="sub-desc">
-          微信服务通知模板尚未配置，当前可在站内随时查看未来 15 天家族日历与动态。
-        </text>
-
-        <button
-          wx:if="{{subConfigured}}"
-          class="btn-primary sub-btn"
-          loading="{{subscribing}}"
-          disabled="{{subscribing}}"
-          bindtap="onRequestSubscribe"
-        >
-          {{(subQuotas.calendar > 0 || subQuotas.activity > 0) ? '再续订一次提醒额度' : '开启家族大事提醒'}}
-        </button>
-      </view>
-
-      <!-- 未来 15 天家族日历 -->
+      <!-- 未来 15 天我的日历（已订阅人物 + 四大传统节点，ADR-0139） -->
       <view class="cal-section">
         <view class="cal-section-head">
-          <text class="cal-section-title">近期日历（未来 15 天）</text>
-          <text class="cal-scope-tag">{{scope === 'wufu' ? '五服亲属 · 传统节点' : '传统节点'}}</text>
+          <text class="cal-section-title">近期日程（未来 15 天）</text>
+          <text class="cal-scope-tag">{{scope === 'subscribed' ? '已订阅亲属 · 传统节点' : '传统节点'}}</text>
         </view>
 
         <view wx:if="{{calendarEvents.length === 0}}" class="cal-empty card-paper">
           <text class="cal-empty-text">未来 15 天暂无特别日程</text>
-          <text wx:if="{{scope !== 'wufu'}}" class="cal-empty-sub">绑定本人谱系节点后，将自动聚合五服内亲属生辰与先祖忌日</text>
+          <text wx:if="{{scope !== 'subscribed'}}" class="cal-empty-sub">在谱系人物详情中点击「订阅」，即可在此查看对应亲属的生辰与忌日</text>
         </view>
 
         <view wx:else class="cal-list card-paper">
@@ -86,37 +56,29 @@
         </view>
       </view>
 
-      <!-- 家族动态播报 -->
+      <!-- 全部最新动态（含公告、新增、更新，ADR-0139） -->
       <view class="cal-section">
         <view class="cal-section-head">
-          <text class="cal-section-title">家族动态</text>
-          <text class="cal-scope-tag">近 30 天</text>
+          <text class="cal-section-title">最新动态</text>
+          <text class="cal-scope-tag">公告 · 新增 · 更新</text>
         </view>
 
-        <view wx:if="{{activities.length === 0}}" class="cal-empty card-paper">
-          <text class="cal-empty-text">近 30 天暂无谱书发布或新丁入谱动态</text>
+        <view wx:if="{{feedItems.length === 0}}" class="cal-empty card-paper">
+          <text class="cal-empty-text">近期暂无公告、新增或更新动态</text>
         </view>
 
         <view wx:else class="cal-list card-paper">
           <view
-            wx:for="{{activities}}"
+            wx:for="{{feedItems}}"
             wx:key="id"
             class="cal-item"
-            data-type="{{item.type}}"
-            data-lineage-id="{{item.lineageId || ''}}"
-            bindtap="onTapActivity"
+            data-index="{{index}}"
+            bindtap="onTapFeedItem"
           >
-            <view class="act-icon act-type-{{item.type}}">
-              <yp-icon
-                name="{{item.type === 'book_published' ? 'book-open' : 'user-plus'}}"
-                size="16"
-                unit="px"
-                color="var(--primary)"
-              />
-            </view>
-
             <view class="cal-body">
               <view class="cal-title-row">
+                <text wx:if="{{item.isPinned}}" class="cal-milestone-tag">置顶</text>
+                <text class="cal-feed-tag cal-feed-tag-{{item.tag}}">{{item.tagLabel}}</text>
                 <text class="cal-title">{{item.title}}</text>
                 <text class="act-time">{{item.timeLabel}}</text>
               </view>

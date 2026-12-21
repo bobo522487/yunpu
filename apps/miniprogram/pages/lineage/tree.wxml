@@ -364,6 +364,7 @@
 
   <!-- 族人详情抽屉（模板与事件上抛由 person-detail-sheet 组件承载） -->
   <person-detail-sheet
+    project-id="{{activeProject.id}}"
     detail-visible="{{detailVisible}}"
     detail-tone="{{detailTone}}"
     detail-avatar-url="{{detailAvatarUrl}}"

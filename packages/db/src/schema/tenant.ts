@@ -233,7 +233,14 @@ export const familyActivity = pgTable(
       .notNull()
       .references(() => project.id, { onDelete: "cascade" }),
     type: text("type", {
-      enum: ["book_published", "newborn_added"] as const,
+      enum: [
+        "book_published",
+        "article_published",
+        "newborn_added",
+        "person_added",
+        "member_joined",
+        "gedcom_imported",
+      ] as const,
     }).notNull(),
     lineageId: uuid("lineage_id"),
     targetPersonId: uuid("target_person_id"),
@@ -324,4 +331,71 @@ export const reminderDispatchLog = pgTable(
       table.dedupeKey,
     ),
   ],
+);
+export const familyAnnouncement = pgTable(
+  "family_announcement",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    content: text("content").notNull(),
+    isPinned: boolean("is_pinned").notNull().default(false),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("idx_family_announcement_project_pin_created").on(
+      table.projectId,
+      table.isPinned,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const reminderPersonSubscription = pgTable(
+  "reminder_person_subscription",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    personId: uuid("person_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("uq_reminder_person_sub").on(
+      table.projectId,
+      table.userId,
+      table.personId,
+    ),
+    index("idx_reminder_person_sub_project_user").on(
+      table.projectId,
+      table.userId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const reminderPersonSubscriptionState = pgTable(
+  "reminder_person_subscription_state",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    wufuSeededAt: timestamp("wufu_seeded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.userId] })],
 );

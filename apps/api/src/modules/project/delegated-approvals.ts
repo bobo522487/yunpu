@@ -1,3 +1,4 @@
+import { recordMemberJoinedActivity } from "./family-reminders";
 import {
   authUser,
   invite,
@@ -229,6 +230,13 @@ export async function approveDelegatedJoinRequest(
     if (!row) {
       throw new AppError("INTERNAL", "直系委托审批未返回结果");
     }
+    await recordMemberJoinedActivity(db, {
+      projectId,
+      lineageId: null,
+      personId: row.person_id,
+      displayName: row.display_name,
+      actorUserId: userId,
+    });
     return {
       boundPersonId: row.person_id,
       displayName: row.display_name,

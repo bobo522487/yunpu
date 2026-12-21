@@ -1,6 +1,17 @@
 import { timingSafeEqual } from "node:crypto";
 import { dispatchDailyCalendarReminders, getReminderSubscriptionStatus, recordReminderSubscriptionGrants } from "./reminder-dispatch";
+import {
+  createFamilyAnnouncement,
+  deleteFamilyAnnouncement,
+  listFamilyAnnouncements,
+  updateFamilyAnnouncement,
+} from "./family-announcements";
 import { getFamilyRemindersOverview } from "./family-reminders";
+import {
+  listPersonSubscriptions,
+  subscribePerson,
+  unsubscribePerson,
+} from "./person-subscriptions";
 import {
   approveDelegatedJoinRequest,
   getDelegatedApprovalsOverview,
@@ -306,6 +317,90 @@ route(
       user.id,
       params.projectId,
       body,
+    );
+    return c.json({ ok: true, data });
+  },
+);
+
+// ---- 家族公告（ADR-0139，仅 Owner 可写，全体成员只读） ----
+
+route(
+  "get",
+  "/projects/:projectId/announcements",
+  async (c, { user, params }) => {
+    const items = await listFamilyAnnouncements(user.id, params.projectId);
+    return c.json({ ok: true, data: { items } });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/announcements",
+  async (c, { user, params, body }) => {
+    const data = await createFamilyAnnouncement(user.id, params.projectId, body);
+    return c.json({ ok: true, data }, 201);
+  },
+);
+
+route(
+  "patch",
+  "/projects/:projectId/announcements/:announcementId",
+  async (c, { user, params, body }) => {
+    const data = await updateFamilyAnnouncement(
+      user.id,
+      params.projectId,
+      params.announcementId,
+      body,
+    );
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/announcements/:announcementId",
+  async (c, { user, params }) => {
+    await deleteFamilyAnnouncement(
+      user.id,
+      params.projectId,
+      params.announcementId,
+    );
+    return c.json({ ok: true, data: { deleted: true as const } });
+  },
+);
+
+// ---- 显式人物订阅（ADR-0139） ----
+
+route(
+  "get",
+  "/projects/:projectId/person-subscriptions",
+  async (c, { user, params }) => {
+    const data = await listPersonSubscriptions(user.id, params.projectId);
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/person-subscriptions/:personId",
+  async (c, { user, params }) => {
+    const data = await subscribePerson(
+      user.id,
+      params.projectId,
+      params.personId,
+    );
+    return c.json({ ok: true, data });
+  },
+);
+
+route(
+  "delete",
+  "/projects/:projectId/person-subscriptions/:personId",
+  async (c, { user, params }) => {
+    const data = await unsubscribePerson(
+      user.id,
+      params.projectId,
+      params.personId,
     );
     return c.json({ ok: true, data });
   },

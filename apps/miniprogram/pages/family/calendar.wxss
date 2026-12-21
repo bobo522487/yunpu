@@ -230,3 +230,17 @@
   font-size: 28rpx;
   margin-top: 4rpx;
 }
+
+.cal-feed-tag {
+  font-size: 20rpx;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+.cal-feed-tag-announcement { background: rgba(185, 28, 28, 0.12); color: #b91c1c; }
+.cal-feed-tag-added { background: rgba(21, 128, 61, 0.12); color: #15803d; }
+.cal-feed-tag-updated { background: rgba(29, 78, 216, 0.12); color: #1d4ed8; }
+.cal-feed-tag-birthday { background: rgba(180, 83, 9, 0.14); color: #b45309; }
+.cal-feed-tag-memorial { background: rgba(71, 85, 105, 0.14); color: #475569; }
+.cal-feed-tag-festival { background: rgba(126, 34, 206, 0.12); color: #7e22ce; }

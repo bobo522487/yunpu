@@ -1,34 +1,41 @@
-import { dispatchActivityNotification } from "./reminder-dispatch";
 import {
   familyActivity,
-  lineageProjection,
+  familyAnnouncement,
   person,
   personEvent,
   projectPersonBinding,
 } from "@yunpu/db";
 import type {
   FamilyActivity,
+  FamilyAnnouncement,
   FamilyReminderHighlight,
   FamilyRemindersOverview,
   GenealogyDateInput,
 } from "@yunpu/shared";
-import { and, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or } from "drizzle-orm";
 import { withProjectAction } from "../../access";
+import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { logEvent } from "../../lib/logger";
 import { isoTimestamp } from "../../lib/sql";
-import type { TxDatabase } from "../../db/with-tenant-transaction";
 import {
   type CalendarPersonVitalInput,
   computeUpcomingCalendarEvents,
   getShanghaiTodayIso,
 } from "./family-calendar-engine";
+import { composeLatestUpdates } from "./latest-updates-composer";
+import {
+  ensureInitialWufuSubscriptions,
+  listSubscribedPersonIdsInTx,
+} from "./person-subscriptions";
+import { dispatchActivityNotification } from "./reminder-dispatch";
 
 const DEFAULT_WINDOW_DAYS = 15;
 const ACTIVITY_LOOKBACK_DAYS = 30;
-const ACTIVITY_LIMIT = 20;
+const ACTIVITY_LIMIT = 30;
+const ANNOUNCEMENT_LIMIT = 20;
 
 /**
- * 写入「新版谱书发布」家族动态（在编委将谱书版本设为已发布时调用）。
+ * 写入「新版谱书发布」动态（在编委将谱书版本设为已发布时调用）。
  */
 export async function recordBookPublishedActivity(
   db: TxDatabase,
@@ -81,7 +88,46 @@ export async function recordBookPublishedActivity(
 }
 
 /**
- * 写入「同房头新生儿入谱」家族动态（新增在世且出生年份为当年或上一年时调用）。
+ * 写入「谱文发布」动态（编委新增谱文时调用，ADR-0139）。
+ */
+export async function recordArticlePublishedActivity(
+  db: TxDatabase,
+  input: {
+    projectId: string;
+    articleId: string;
+    articleTitle: string;
+    actorUserId: string;
+  },
+): Promise<void> {
+  try {
+    const cleanTitle = input.articleTitle.trim() || "未命名谱文";
+    const title = `发布新谱文：《${cleanTitle}》`;
+    const summary = "家族谱文库已收录新篇，可前往谱书查阅。";
+    await db.insert(familyActivity).values({
+      projectId: input.projectId,
+      type: "article_published",
+      lineageId: null,
+      targetPersonId: null,
+      targetBookId: null,
+      targetEditionId: null,
+      actorUserId: input.actorUserId,
+      title,
+      summary,
+      metadata: { articleId: input.articleId, articleTitle: cleanTitle },
+    });
+  } catch (err) {
+    logEvent({
+      level: "warn",
+      event: "family_activity.article_published_failed",
+      projectId: input.projectId,
+      articleId: input.articleId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 写入「新增族人入谱」动态（新生儿按 newborn_added，其余按 person_added；ADR-0139）。
  */
 export async function recordNewbornAddedActivity(
   db: TxDatabase,
@@ -95,20 +141,28 @@ export async function recordNewbornAddedActivity(
     actorUserId?: string | null;
   },
 ): Promise<void> {
-  if (!input.isLiving || typeof input.birthYear !== "number") return;
   const currentYear = Number(getShanghaiTodayIso().slice(0, 4));
-  if (input.birthYear < currentYear - 1 || input.birthYear > currentYear) {
-    return;
-  }
+  const isNewborn =
+    input.isLiving &&
+    typeof input.birthYear === "number" &&
+    input.birthYear >= currentYear - 1 &&
+    input.birthYear <= currentYear;
+
   try {
     const cleanName = input.displayName.trim() || "新成员";
-    const title = `喜添新丁：${cleanName} 入谱`;
-    const summary = `${input.birthYear} 年生，已录入本支谱系档案。`;
+    const type = isNewborn ? "newborn_added" : "person_added";
+    const title = isNewborn
+      ? `喜添新丁：${cleanName} 入谱`
+      : `新增族人：${cleanName} 入谱`;
+    const summary = isNewborn
+      ? `${input.birthYear} 年生，已录入本支谱系档案。`
+      : "已录入本支谱系档案。";
+
     const [inserted] = await db
       .insert(familyActivity)
       .values({
         projectId: input.projectId,
-        type: "newborn_added",
+        type,
         lineageId: input.lineageId,
         targetPersonId: input.personId,
         targetBookId: null,
@@ -119,7 +173,8 @@ export async function recordNewbornAddedActivity(
         metadata: { displayName: cleanName, birthYear: input.birthYear },
       })
       .returning({ id: familyActivity.id });
-    if (inserted?.id) {
+
+    if (isNewborn && inserted?.id) {
       void dispatchActivityNotification({
         activityId: inserted.id,
         projectId: input.projectId,
@@ -132,7 +187,7 @@ export async function recordNewbornAddedActivity(
   } catch (err) {
     logEvent({
       level: "warn",
-      event: "family_activity.newborn_added_failed",
+      event: "family_activity.person_added_failed",
       projectId: input.projectId,
       personId: input.personId,
       error: err instanceof Error ? err.message : String(err),
@@ -140,61 +195,107 @@ export async function recordNewbornAddedActivity(
   }
 }
 
-async function resolveWufuPersonIds(
+/**
+ * 写入「亲友入谱审批通过」动态（ADR-0139）。
+ */
+export async function recordMemberJoinedActivity(
   db: TxDatabase,
-  projectId: string,
-  selfPersonId: string,
-): Promise<string[]> {
-  // 利用 lineage_projection.primary_path（ltree）定位五服内血亲（上溯 4 世、下延 4 世）及其配偶
-  const rows = await db.execute<{ person_id: string }>(sql`
-    WITH self_proj AS (
-      SELECT
-        primary_path,
-        nlevel(primary_path) AS self_depth,
-        subpath(primary_path, 0, GREATEST(1, nlevel(primary_path) - 4)) AS wufu_root
-      FROM public.lineage_projection
-      WHERE project_id = ${projectId}::uuid
-        AND person_id = ${selfPersonId}::uuid
-      LIMIT 1
-    ),
-    blood_relatives AS (
-      SELECT lp.person_id
-      FROM public.lineage_projection lp
-      JOIN self_proj sp
-        ON lp.primary_path <@ sp.wufu_root
-       AND nlevel(lp.primary_path) <= sp.self_depth + 4
-      WHERE lp.project_id = ${projectId}::uuid
-      UNION
-      SELECT ${selfPersonId}::uuid AS person_id
-    ),
-    spouses AS (
-      SELECT
-        CASE
-          WHEN pr.from_person_id = br.person_id THEN pr.to_person_id
-          ELSE pr.from_person_id
-        END AS person_id
-      FROM public.person_relation pr
-      JOIN blood_relatives br
-        ON pr.from_person_id = br.person_id OR pr.to_person_id = br.person_id
-      WHERE pr.project_id = ${projectId}::uuid
-        AND pr.kind = 'spouse'
-    )
-    SELECT DISTINCT person_id
-    FROM (
-      SELECT person_id FROM blood_relatives
-      UNION
-      SELECT person_id FROM spouses
-    ) all_ids
-  `);
-  return ((rows as unknown as { rows: { person_id: string }[] }).rows ?? []).map((r) => r.person_id);
+  input: {
+    projectId: string;
+    lineageId: string | null;
+    personId: string | null;
+    displayName: string;
+    actorUserId?: string | null;
+  },
+): Promise<void> {
+  try {
+    const cleanName = input.displayName.trim() || "亲友";
+    const title = `亲友入谱：${cleanName} 已加入家族`;
+    const summary = "已通过入谱审批并完成身份认领。";
+    await db.insert(familyActivity).values({
+      projectId: input.projectId,
+      type: "member_joined",
+      lineageId: input.lineageId,
+      targetPersonId: input.personId,
+      targetBookId: null,
+      targetEditionId: null,
+      actorUserId: input.actorUserId ?? null,
+      title,
+      summary,
+      metadata: { displayName: cleanName },
+    });
+  } catch (err) {
+    logEvent({
+      level: "warn",
+      event: "family_activity.member_joined_failed",
+      projectId: input.projectId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 写入「GEDCOM 批量导入汇总」动态（合并为 1 条，避免刷屏，ADR-0139）。
+ */
+export async function recordGedcomImportedActivity(
+  db: TxDatabase,
+  input: {
+    projectId: string;
+    lineageId: string;
+    lineageName: string;
+    personCount: number;
+    actorUserId?: string | null;
+  },
+): Promise<void> {
+  if (input.personCount <= 0) return;
+  try {
+    const cleanLineage = input.lineageName.trim() || "本支谱系";
+    const title = `批量导入 ${input.personCount} 位族人`;
+    const summary = `已导入「${cleanLineage}」谱系数据。`;
+    await db.insert(familyActivity).values({
+      projectId: input.projectId,
+      type: "gedcom_imported",
+      lineageId: input.lineageId,
+      targetPersonId: null,
+      targetBookId: null,
+      targetEditionId: null,
+      actorUserId: input.actorUserId ?? null,
+      title,
+      summary,
+      metadata: {
+        lineageName: cleanLineage,
+        personCount: input.personCount,
+      },
+    });
+  } catch (err) {
+    logEvent({
+      level: "warn",
+      event: "family_activity.gedcom_imported_failed",
+      projectId: input.projectId,
+      lineageId: input.lineageId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 function buildHighlight(
   calendarEvents: FamilyRemindersOverview["calendarEvents"],
   activities: FamilyActivity[],
+  announcements: FamilyAnnouncement[],
 ): FamilyReminderHighlight | null {
-  const totalCount = calendarEvents.length + activities.length;
+  const totalCount =
+    calendarEvents.length + activities.length + announcements.length;
   if (totalCount === 0) return null;
+
+  const pinned = announcements.find((a) => a.isPinned);
+  if (pinned) {
+    const suffix = totalCount > 1 ? ` · 共${totalCount}条` : "";
+    return {
+      kind: "activity",
+      label: `公告：${pinned.title}${suffix}`,
+      count: totalCount,
+    };
+  }
 
   if (calendarEvents.length > 0) {
     const first = calendarEvents[0];
@@ -212,7 +313,8 @@ function buildHighlight(
     };
   }
 
-  const latest = activities[0];
+  const latest = activities[0] ?? announcements[0];
+  if (!latest) return null;
   const suffix = totalCount > 1 ? ` · 共${totalCount}条` : "";
   return {
     kind: "activity",
@@ -222,7 +324,7 @@ function buildHighlight(
 }
 
 /**
- * 获取家族未来 N 天日历提醒与近期家族动态（ADR-0137 Phase 1）。
+ * 获取「我的日历」未来 N 天节点、家族公告与统一「最新动态」信息流（ADR-0139）。
  */
 export async function getFamilyRemindersOverview(
   userId: string,
@@ -253,7 +355,6 @@ export async function getFamilyRemindersOverview(
 
       const selfPersonId = bindingRow?.personId ?? null;
       let selfLineageId: string | null = null;
-      let calendarPersons: CalendarPersonVitalInput[] = [];
 
       if (selfPersonId) {
         const [selfPersonRow] = await db
@@ -268,60 +369,69 @@ export async function getFamilyRemindersOverview(
           .limit(1);
         selfLineageId = selfPersonRow?.lineageId ?? null;
 
-        const wufuIds = await resolveWufuPersonIds(db, projectId, selfPersonId);
-        if (wufuIds.length > 0) {
-          const [personRows, eventRows] = await Promise.all([
-            db
-              .select({
-                id: person.id,
-                lineageId: person.lineageId,
-                displayName: person.displayName,
-                isLiving: person.isLiving,
-                birthYear: person.birthYear,
-                deathYear: person.deathYear,
-              })
-              .from(person)
-              .where(
-                and(
-                  eq(person.projectId, projectId),
-                  inArray(person.id, wufuIds),
-                    ),
-              ),
-            db
-              .select({
-                personId: personEvent.personId,
-                type: personEvent.type,
-                structuredDate: personEvent.structuredDate,
-              })
-              .from(personEvent)
-              .where(
-                and(
-                  eq(personEvent.projectId, projectId),
-                  inArray(personEvent.personId, wufuIds),
-                  inArray(personEvent.type, ["birth", "death"]),
-                ),
-              ),
-          ]);
+        // 首次绑定/迁移时一次性默认订阅五服内亲属；之后完全遵循用户显式订阅名单
+        await ensureInitialWufuSubscriptions(db, projectId, userId, selfPersonId);
+      }
 
-          const birthMap = new Map<string, GenealogyDateInput | null>();
-          const deathMap = new Map<string, GenealogyDateInput | null>();
-          for (const ev of eventRows) {
-            if (!ev.personId) continue;
-            if (ev.type === "birth") birthMap.set(ev.personId, ev.structuredDate);
-            if (ev.type === "death") deathMap.set(ev.personId, ev.structuredDate);
-          }
+      const subscribedPersonIds = await listSubscribedPersonIdsInTx(
+        db,
+        projectId,
+        userId,
+      );
 
-          calendarPersons = personRows.map((p) => ({
-            personId: p.id,
-            lineageId: p.lineageId,
-            displayName: p.displayName,
-            isLiving: p.isLiving,
-            birthYear: p.birthYear,
-            deathYear: p.deathYear,
-            birthDate: birthMap.get(p.id) ?? null,
-            deathDate: deathMap.get(p.id) ?? null,
-          }));
+      let calendarPersons: CalendarPersonVitalInput[] = [];
+      if (subscribedPersonIds.length > 0) {
+        const [personRows, eventRows] = await Promise.all([
+          db
+            .select({
+              id: person.id,
+              lineageId: person.lineageId,
+              displayName: person.displayName,
+              isLiving: person.isLiving,
+              birthYear: person.birthYear,
+              deathYear: person.deathYear,
+            })
+            .from(person)
+            .where(
+              and(
+                eq(person.projectId, projectId),
+                inArray(person.id, subscribedPersonIds),
+              ),
+            ),
+          db
+            .select({
+              personId: personEvent.personId,
+              type: personEvent.type,
+              structuredDate: personEvent.structuredDate,
+            })
+            .from(personEvent)
+            .where(
+              and(
+                eq(personEvent.projectId, projectId),
+                inArray(personEvent.personId, subscribedPersonIds),
+                inArray(personEvent.type, ["birth", "death"]),
+              ),
+            ),
+        ]);
+
+        const birthMap = new Map<string, GenealogyDateInput | null>();
+        const deathMap = new Map<string, GenealogyDateInput | null>();
+        for (const ev of eventRows) {
+          if (!ev.personId) continue;
+          if (ev.type === "birth") birthMap.set(ev.personId, ev.structuredDate);
+          if (ev.type === "death") deathMap.set(ev.personId, ev.structuredDate);
         }
+
+        calendarPersons = personRows.map((p) => ({
+          personId: p.id,
+          lineageId: p.lineageId,
+          displayName: p.displayName,
+          isLiving: p.isLiving,
+          birthYear: p.birthYear,
+          deathYear: p.deathYear,
+          birthDate: birthMap.get(p.id) ?? null,
+          deathDate: deathMap.get(p.id) ?? null,
+        }));
       }
 
       const calendarEvents = computeUpcomingCalendarEvents({
@@ -338,37 +448,65 @@ export async function getFamilyRemindersOverview(
           ? selfLineageId
           : null;
 
+      const lineageOrSubscribedConditions = [
+        inArray(familyActivity.type, [
+          "book_published",
+          "article_published",
+          "gedcom_imported",
+        ]),
+        ...(lineageFilter ? [eq(familyActivity.lineageId, lineageFilter)] : []),
+        ...(subscribedPersonIds.length > 0
+          ? [inArray(familyActivity.targetPersonId, subscribedPersonIds)]
+          : []),
+      ];
       const activityWhere = lineageFilter
         ? and(
             eq(familyActivity.projectId, projectId),
             gte(familyActivity.createdAt, cutoffDate),
-            or(
-              eq(familyActivity.type, "book_published"),
-              eq(familyActivity.lineageId, lineageFilter),
-            ),
+            or(...lineageOrSubscribedConditions),
           )
         : and(
             eq(familyActivity.projectId, projectId),
             gte(familyActivity.createdAt, cutoffDate),
           );
 
-      const activityRows = await db
-        .select({
-          id: familyActivity.id,
-          projectId: familyActivity.projectId,
-          type: familyActivity.type,
-          lineageId: familyActivity.lineageId,
-          targetPersonId: familyActivity.targetPersonId,
-          targetBookId: familyActivity.targetBookId,
-          targetEditionId: familyActivity.targetEditionId,
-          title: familyActivity.title,
-          summary: familyActivity.summary,
-          createdAt: isoTimestamp(familyActivity.createdAt),
-        })
-        .from(familyActivity)
-        .where(activityWhere)
-        .orderBy(desc(familyActivity.createdAt))
-        .limit(ACTIVITY_LIMIT);
+      const [activityRows, announcementRows] = await Promise.all([
+        db
+          .select({
+            id: familyActivity.id,
+            projectId: familyActivity.projectId,
+            type: familyActivity.type,
+            lineageId: familyActivity.lineageId,
+            targetPersonId: familyActivity.targetPersonId,
+            targetBookId: familyActivity.targetBookId,
+            targetEditionId: familyActivity.targetEditionId,
+            title: familyActivity.title,
+            summary: familyActivity.summary,
+            createdAt: isoTimestamp(familyActivity.createdAt),
+          })
+          .from(familyActivity)
+          .where(activityWhere)
+          .orderBy(desc(familyActivity.createdAt))
+          .limit(ACTIVITY_LIMIT),
+        db
+          .select({
+            id: familyAnnouncement.id,
+            projectId: familyAnnouncement.projectId,
+            title: familyAnnouncement.title,
+            content: familyAnnouncement.content,
+            isPinned: familyAnnouncement.isPinned,
+            createdBy: familyAnnouncement.createdBy,
+            createdAt: isoTimestamp(familyAnnouncement.createdAt),
+            updatedAt: isoTimestamp(familyAnnouncement.updatedAt),
+          })
+          .from(familyAnnouncement)
+          .where(eq(familyAnnouncement.projectId, projectId))
+          .orderBy(
+            desc(familyAnnouncement.isPinned),
+            desc(familyAnnouncement.createdAt),
+          )
+          .limit(ANNOUNCEMENT_LIMIT),
+      ]);
 
       const activities: FamilyActivity[] = activityRows.map((row) => ({
         id: row.id,
@@ -383,16 +521,26 @@ export async function getFamilyRemindersOverview(
         createdAt: row.createdAt,
       }));
 
-      // 保持与 lineageProjection 导入引用（避免未来扩展时漏引）
-      void lineageProjection;
+      const announcements: FamilyAnnouncement[] = announcementRows;
+
+      const latestUpdates = composeLatestUpdates({
+        referenceDate,
+        announcements,
+        calendarEvents,
+        activities,
+      });
 
       return {
         windowDays,
         referenceDate,
-        scope: selfPersonId ? "wufu" : "festival_only",
+        scope:
+          subscribedPersonIds.length > 0 ? "subscribed" : "festival_only",
         calendarEvents,
         activities,
-        highlight: buildHighlight(calendarEvents, activities),
+        announcements,
+        latestUpdates,
+        subscribedPersonIds,
+        highlight: buildHighlight(calendarEvents, activities, announcements),
       };
     },
   );

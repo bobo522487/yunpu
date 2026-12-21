@@ -12,6 +12,30 @@ const {
   buildInviteShareTitle,
 } = require("../../lib/invite-helper");
 
+const HOME_UPDATES_LIMIT = 6;
+
+function formatUpdateTimeBadge(item) {
+  if (!item) return "";
+  if (typeof item.daysUntil === "number") {
+    if (item.daysUntil === 0) return "今天";
+    if (item.daysUntil === 1) return "明天";
+    return `${item.daysUntil}天后`;
+  }
+  const iso = item.occurredAt;
+  if (!iso) return "";
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return "";
+  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 5) return "刚刚";
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 7) return `${diffDay}天前`;
+  const d = new Date(ts + 8 * 3600 * 1000);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
+}
+
 Page({
   data: {
     themePreset: "default",
@@ -31,7 +55,7 @@ Page({
     canApprove: false,
     pendingApprovalCount: 0,
     unboundRelatives: [],
-    reminderHighlight: null,
+    latestUpdates: [],
     inviteSheetVisible: false,
 
     activeLineageId: "",
@@ -82,7 +106,7 @@ Page({
           canApprove: false,
           pendingApprovalCount: 0,
           unboundRelatives: [],
-          reminderHighlight: null,
+          latestUpdates: [],
           loading: false,
         });
         return;
@@ -167,8 +191,17 @@ Page({
       /** @type {any} */
       const remindersPayload =
         remindersResult.status === "fulfilled" ? remindersResult.value : null;
-      const reminderHighlight =
-        (remindersPayload && remindersPayload.highlight) || null;
+      const rawLatest = Array.isArray(
+        remindersPayload && remindersPayload.latestUpdates,
+      )
+        ? remindersPayload.latestUpdates
+        : [];
+      const latestUpdates = rawLatest
+        .slice(0, HOME_UPDATES_LIMIT)
+        .map((item) => ({
+          ...item,
+          timeBadge: formatUpdateTimeBadge(item),
+        }));
 
       const savedLineageId = getActiveLineageId();
       let activeLineageId = savedLineageId;
@@ -193,7 +226,7 @@ Page({
         canApprove,
         pendingApprovalCount,
         unboundRelatives,
-        reminderHighlight,
+        latestUpdates,
       });
     } catch (err) {
       if (seq !== this._overviewReqSeq) return;
@@ -220,7 +253,7 @@ Page({
       canApprove: false,
       pendingApprovalCount: 0,
       unboundRelatives: [],
-      reminderHighlight: null,
+      latestUpdates: [],
       inviteSheetVisible: false,
       activeLineageId: "",
       boundPerson: null,
@@ -286,6 +319,41 @@ Page({
     wx.navigateTo({
       url: `/pages/family/calendar?projectId=${encodeURIComponent(project.id)}`,
     });
+  },
+
+  onTapLatestUpdate(e) {
+    const idx = Number(
+      e && e.currentTarget && e.currentTarget.dataset
+        ? e.currentTarget.dataset.index
+        : -1,
+    );
+    const item = this.data.latestUpdates[idx];
+    if (!item) return;
+
+    if (item.targetKind === "announcement") {
+      wx.showModal({
+        title: item.title || "家族公告",
+        content: item.announcementContent || item.summary || "",
+        showCancel: false,
+        confirmText: "知道了",
+      });
+      return;
+    }
+
+    if (item.targetKind === "book" || item.targetKind === "article") {
+      wx.switchTab({ url: "/pages/book/index" });
+      return;
+    }
+
+    if (item.targetKind === "person") {
+      if (item.lineageId) {
+        setActiveLineageId(item.lineageId);
+      }
+      wx.switchTab({ url: "/pages/lineage/tree" });
+      return;
+    }
+
+    this.onGoToCalendar();
   },
 
   onCloseInviteSheet() {

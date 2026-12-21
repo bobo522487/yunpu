@@ -226,7 +226,14 @@ export async function dispatchActivityNotification(
   input: {
     activityId: string;
     projectId: string;
-    type: "book_published" | "newborn_added";
+    type:
+      | "announcement"
+      | "book_published"
+      | "article_published"
+      | "newborn_added"
+      | "person_added"
+      | "member_joined"
+      | "gedcom_imported";
     title: string;
     summary: string;
     actorUserId?: string | null;
@@ -252,7 +259,9 @@ export async function dispatchActivityNotification(
   const targetPage =
     input.type === "book_published"
       ? "pages/book/index"
-      : `pages/family/calendar?projectId=${encodeURIComponent(input.projectId)}`;
+      : input.type === "announcement"
+        ? "pages/family/index"
+        : `pages/family/calendar?projectId=${encodeURIComponent(input.projectId)}`;
 
   for (const sub of subs) {
     if (input.actorUserId && sub.user_id === input.actorUserId) {

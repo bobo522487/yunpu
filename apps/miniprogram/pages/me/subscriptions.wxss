@@ -1,0 +1,142 @@
+.sub-page {
+  height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  display: flex;
+  flex-direction: column;
+}
+
+.sub-scroll {
+  flex: 1;
+  height: 100%;
+}
+
+.sub-container {
+  padding: 24rpx 28rpx calc(56rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.auth-banner {
+  padding: 24rpx 28rpx;
+  border-radius: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.auth-banner-text {
+  font-size: 25rpx;
+  color: var(--fg);
+  line-height: 1.5;
+}
+
+.auth-banner-btn {
+  height: 76rpx;
+  line-height: 76rpx;
+  font-size: 26rpx;
+  border-radius: 14rpx;
+}
+
+.sub-section-head {
+  padding: 4rpx 6rpx 0;
+}
+
+.sub-section-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.sub-empty {
+  padding: 48rpx 32rpx;
+  border-radius: 20rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  text-align: center;
+}
+
+.sub-empty-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.sub-empty-desc {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+  line-height: 1.5;
+}
+
+.sub-list {
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+.sub-row {
+  padding: 24rpx 28rpx;
+  border-bottom: 1rpx solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.sub-row:last-child {
+  border-bottom: none;
+}
+
+.sub-person-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.sub-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.sub-name {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.sub-gen-tag,
+.sub-status-tag {
+  font-size: 21rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: var(--muted);
+  color: var(--muted-fg);
+}
+
+.sub-life-hint {
+  font-size: 23rpx;
+  color: var(--muted-fg);
+}
+
+.unsub-btn {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 22rpx;
+  height: 60rpx;
+  line-height: 60rpx;
+  font-size: 24rpx;
+  border-radius: 999rpx;
+  background: var(--card);
+  color: var(--muted-fg);
+  border: 1rpx solid var(--border);
+}
+
+.unsub-btn::after {
+  border: none;
+}

@@ -33,6 +33,7 @@ import {
   ProjectClanBindingsSection,
   ProjectClanRequestsSection,
 } from '../components/ProjectClanMembersSection';
+import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 import {
   parseFamilyManagementSection,
@@ -53,6 +54,7 @@ const SECTION_TITLES: Record<FamilyManagementSection, string> = {
   collaborators: '协作管理',
   'clan-requests': '族人申请',
   'clan-bindings': '族人绑定',
+  announcements: '家族公告',
   danger: '删除家族',
 };
 
@@ -546,6 +548,11 @@ const ProjectSettingsPage: React.FC = () => {
             projectName={activeProject.name}
             canManageMembers={canManageMembers}
           />
+        )}
+
+        {/* 分区 3c：家族公告（仅所有者可见，ADR-0139） */}
+        {activeSection === 'announcements' && canDelete && (
+          <ProjectAnnouncementsSection projectId={activeProjectId} />
         )}
 
         {/* 分区 4：删除家族（仅所有者可见） */}

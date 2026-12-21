@@ -525,3 +525,21 @@
   width: 100%;
   margin: 0;
 }
+
+/* ADR-0139: 人物详情页订阅/已订阅轻胶囊 */
+.detail-sub-pill {
+  flex-shrink: 0;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--primary-fg);
+  margin-right: 12rpx;
+}
+
+.detail-sub-pill.is-subscribed {
+  background: var(--muted);
+  color: var(--muted-fg);
+  border: 1rpx solid var(--border);
+}

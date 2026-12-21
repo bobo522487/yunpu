@@ -296,6 +296,22 @@ Page({
     });
   },
 
+  onGoToMyCalendar() {
+    const project = this.data.activeProject;
+    if (!project || !project.id) return;
+    wx.navigateTo({
+      url: `/pages/family/calendar?projectId=${encodeURIComponent(project.id)}`,
+    });
+  },
+
+  onGoToSubscriptions() {
+    const project = this.data.activeProject;
+    if (!project || !project.id) return;
+    wx.navigateTo({
+      url: `/pages/me/subscriptions?projectId=${encodeURIComponent(project.id)}`,
+    });
+  },
+
   onScanPcQr() {
     if (this.data.scanning) return;
     this.setData({ scanning: true });

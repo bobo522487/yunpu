@@ -790,8 +790,22 @@ export const FAMILY_CALENDAR_EVENT_KINDS = [
 
 export const FAMILY_ACTIVITY_TYPES = [
   "book_published",
+  "article_published",
   "newborn_added",
+  "person_added",
+  "member_joined",
+  "gedcom_imported",
 ] as const;
+
+export const LATEST_UPDATE_TAGS = [
+  "announcement",
+  "added",
+  "updated",
+  "birthday",
+  "memorial",
+  "festival",
+] as const;
+export type LatestUpdateTag = (typeof LATEST_UPDATE_TAGS)[number];
 
 export const FamilyCalendarEventSchema = z.object({
   id: z.string(),
@@ -834,12 +848,88 @@ export type FamilyReminderHighlight = z.infer<
   typeof FamilyReminderHighlightSchema
 >;
 
+export const FamilyAnnouncementSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  title: z.string(),
+  content: z.string(),
+  isPinned: z.boolean(),
+  createdBy: z.string().uuid(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type FamilyAnnouncement = z.infer<typeof FamilyAnnouncementSchema>;
+
+export const CreateFamilyAnnouncementSchema = z.object({
+  title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字"),
+  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字"),
+  isPinned: z.boolean().optional().default(false),
+  notifyWechat: z.boolean().optional().default(true),
+});
+export type CreateFamilyAnnouncementInput = z.infer<
+  typeof CreateFamilyAnnouncementSchema
+>;
+
+export const UpdateFamilyAnnouncementSchema = z.object({
+  title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字").optional(),
+  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字").optional(),
+  isPinned: z.boolean().optional(),
+});
+export type UpdateFamilyAnnouncementInput = z.infer<
+  typeof UpdateFamilyAnnouncementSchema
+>;
+
+export const LatestUpdateItemSchema = z.object({
+  id: z.string(),
+  tag: z.enum(LATEST_UPDATE_TAGS),
+  tagLabel: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  isPinned: z.boolean(),
+  occurredAt: z.string(),
+  daysUntil: z.number().int().nullable(),
+  isMilestone: z.boolean(),
+  targetKind: z.enum(["announcement", "person", "book", "article", "calendar"]),
+  targetId: z.string().nullable(),
+  lineageId: z.string().uuid().nullable(),
+  announcementContent: z.string().nullable(),
+});
+export type LatestUpdateItem = z.infer<typeof LatestUpdateItemSchema>;
+
+export const SubscribedPersonItemSchema = z.object({
+  personId: z.string().uuid(),
+  lineageId: z.string().uuid().nullable(),
+  displayName: z.string(),
+  generation: z.number().int().nullable(),
+  isLiving: z.boolean(),
+  birthYear: z.number().int().nullable(),
+  deathYear: z.number().int().nullable(),
+  createdAt: z.string(),
+});
+export type SubscribedPersonItem = z.infer<typeof SubscribedPersonItemSchema>;
+
+export const PersonSubscriptionsOverviewSchema = z.object({
+  items: z.array(SubscribedPersonItemSchema),
+  wechatConfigured: z.boolean(),
+  wechatNeedsAuth: z.boolean(),
+  templates: z.object({
+    calendar: z.string().nullable(),
+    activity: z.string().nullable(),
+  }),
+});
+export type PersonSubscriptionsOverview = z.infer<
+  typeof PersonSubscriptionsOverviewSchema
+>;
+
 export const FamilyRemindersOverviewSchema = z.object({
   windowDays: z.number().int().min(1),
   referenceDate: z.string(),
-  scope: z.enum(["wufu", "festival_only"]),
+  scope: z.enum(["wufu", "subscribed", "festival_only"]),
   calendarEvents: z.array(FamilyCalendarEventSchema),
   activities: z.array(FamilyActivitySchema),
+  announcements: z.array(FamilyAnnouncementSchema),
+  latestUpdates: z.array(LatestUpdateItemSchema),
+  subscribedPersonIds: z.array(z.string().uuid()),
   highlight: FamilyReminderHighlightSchema.nullable(),
 });
 export type FamilyRemindersOverview = z.infer<

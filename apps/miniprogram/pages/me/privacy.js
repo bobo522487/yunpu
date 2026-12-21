@@ -94,7 +94,7 @@ Page({
       const updated = await authedMutate("PATCH", "/api/v1/account/privacy", {
         profilePrivacy: this.data.selectedLevel,
       });
-      clearGetCache("/api/v1/account");
+      clearGetCache();
       const next =
         updated &&
         (updated.profilePrivacy === "partial" ||

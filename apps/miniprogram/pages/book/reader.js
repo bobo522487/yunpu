@@ -1,9 +1,9 @@
 const { authedGet, resolveActiveFamilyContext } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
-  extractBookToc,
-  normalizeCompiledPage,
-} = require("../../lib/book-reader");
+  PDF_NOT_READY_MESSAGE,
+  openPublishedBookPdf,
+} = require("../../lib/book-pdf-preview");
 
 function safeDecode(value) {
   try {
@@ -33,20 +33,17 @@ Page({
     themeClass: "theme-default theme-light",
 
     loading: true,
+    opening: false,
+    downloadProgress: 0,
     errorMsg: "",
     unauthorized: false,
-    scrollTop: 0,
-    bookName: "谱书阅读",
-    edition: null,
-    totalPages: 0,
-    currentIndex: 0,
-    currentPage: null,
-    tocItems: [],
-    tocVisible: false,
-    fontSize: "md", // sm | md | lg
+
+    bookName: "谱书预览",
+    project: null,
+    book: null,
+    editionId: "",
   },
 
-  _pages: [],
   _projectId: "",
   _bookId: "",
   _unsubTheme: null,
@@ -61,71 +58,143 @@ Page({
     const bookId =
       safeDecode(options && options.bookId) ||
       parseBookIdFromScene(options && options.scene);
-    const bookName = safeDecode(options && options.bookName) || "谱书阅读";
+    const bookName = safeDecode(options && options.bookName) || "谱书预览";
     wx.setNavigationBarTitle({ title: bookName });
     this.setData({ bookName });
     this._projectId = projectId;
     this._bookId = bookId;
+
     if (!bookId) {
       this.setData({ loading: false, errorMsg: "缺少谱书参数" });
       return;
     }
-    if (!projectId) {
-      this.resolveAndLoadByBookId(bookId);
-      return;
-    }
-    this.loadLatestEdition(projectId, bookId);
+    this.bootstrapAndOpen(projectId, bookId);
   },
 
-  async resolveAndLoadByBookId(bookId) {
-    this.setData({ loading: true, errorMsg: "", unauthorized: false });
+  onShow() {
+    applyPageTheme(this, { isTabPage: false });
+  },
+
+  onUnload() {
+    if (this._unsubTheme) {
+      this._unsubTheme();
+      this._unsubTheme = null;
+    }
+  },
+
+  async bootstrapAndOpen(explicitProjectId, bookId) {
+    this.setData({
+      loading: true,
+      opening: false,
+      downloadProgress: 0,
+      errorMsg: "",
+      unauthorized: false,
+    });
     try {
       const ctx = await resolveActiveFamilyContext();
       if (!ctx.authenticated) {
         this.setData({
           loading: false,
           unauthorized: true,
-          errorMsg: "请先登录后再扫码阅谱",
+          errorMsg: "请先登录后再预览谱书",
         });
         return;
       }
-      const candidateIds = [];
-      if (ctx.activeProject && ctx.activeProject.id) {
-        candidateIds.push(ctx.activeProject.id);
+
+      /** @type {Array<Record<string, any>>} */
+      const candidateProjects = [];
+      const pushProject = (proj) => {
+        if (!proj || !proj.id) return;
+        if (candidateProjects.some((p) => p.id === proj.id)) return;
+        candidateProjects.push(proj);
+      };
+
+      if (explicitProjectId) {
+        const matched =
+          (Array.isArray(ctx.projects) &&
+            ctx.projects.find((p) => p && p.id === explicitProjectId)) ||
+          (ctx.activeProject && ctx.activeProject.id === explicitProjectId
+            ? ctx.activeProject
+            : null);
+        pushProject(
+          matched || { id: explicitProjectId, name: "", myRole: "viewer" },
+        );
       }
+      if (ctx.activeProject) pushProject(ctx.activeProject);
       if (Array.isArray(ctx.projects)) {
-        for (const proj of ctx.projects) {
-          if (proj && proj.id && !candidateIds.includes(proj.id)) {
-            candidateIds.push(proj.id);
-          }
+        for (let i = 0; i < ctx.projects.length; i += 1) {
+          pushProject(ctx.projects[i]);
         }
       }
-      if (candidateIds.length === 0) {
+
+      if (candidateProjects.length === 0) {
         this.setData({
           loading: false,
           errorMsg: "尚未加入对应家族，无法打开该谱书",
         });
         return;
       }
+
       /** @type {any} */
       let lastErr = null;
-      for (const candidateProjectId of candidateIds) {
+      for (let i = 0; i < candidateProjects.length; i += 1) {
+        const proj = candidateProjects[i];
         try {
-          const found = await this.loadLatestEdition(
-            candidateProjectId,
-            bookId,
-            {
-              silentNotFound: candidateIds.length > 1,
-            },
-          );
-          if (found) {
-            this._projectId = candidateProjectId;
+          const encodedProjectId = encodeURIComponent(proj.id);
+          const encodedBookId = encodeURIComponent(bookId);
+          const [bookPayload, editionsPayload] = await Promise.all([
+            authedGet(
+              `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}`,
+            ),
+            authedGet(
+              `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions`,
+              { publishedOnly: "true" },
+            ),
+          ]);
+          const book = (bookPayload && bookPayload.book) || null;
+          const editions = (editionsPayload && editionsPayload.editions) || [];
+          const latest = editions[0];
+          if (!book) continue;
+          if (!latest || !latest.id) {
+            this.setData({
+              loading: false,
+              project: proj,
+              book,
+              bookName: book.bookName || this.data.bookName,
+              errorMsg: "该谱书暂无已发布版本",
+            });
             return;
           }
+          if (!latest.hasPdf) {
+            this.setData({
+              loading: false,
+              project: proj,
+              book,
+              editionId: latest.id,
+              bookName: book.bookName || this.data.bookName,
+              errorMsg: PDF_NOT_READY_MESSAGE,
+            });
+            return;
+          }
+
+          this._projectId = proj.id;
+          const title = book.bookName || this.data.bookName;
+          wx.setNavigationBarTitle({ title });
+          this.setData({
+            loading: false,
+            project: proj,
+            book,
+            bookName: title,
+            editionId: latest.id,
+          });
+          await this.openCurrentPdf();
+          return;
         } catch (err) {
           lastErr = err;
+          if (err && err.code === "UNAUTHORIZED") break;
         }
       }
+
       this.setData({
         loading: false,
         unauthorized: Boolean(lastErr && lastErr.code === "UNAUTHORIZED"),
@@ -140,134 +209,72 @@ Page({
     }
   },
 
-  reloadEdition() {
-    if (!this._bookId) return;
-    if (!this._projectId) {
-      this.resolveAndLoadByBookId(this._bookId);
+  async openCurrentPdf() {
+    if (this.data.opening) return;
+    const project = this.data.project;
+    const book = this.data.book;
+    const editionId = this.data.editionId;
+    if (!project || !project.id || !book || !book.id || !editionId) {
+      if (this._bookId) {
+        await this.bootstrapAndOpen(this._projectId, this._bookId);
+      }
       return;
     }
-    this.loadLatestEdition(this._projectId, this._bookId);
-  },
 
-  onShow() {
-    applyPageTheme(this, { isTabPage: false });
-  },
-
-  onUnload() {
-    if (this._unsubTheme) {
-      this._unsubTheme();
-      this._unsubTheme = null;
-    }
-  },
-
-  async loadLatestEdition(projectId, bookId, opts) {
-    const silentNotFound = Boolean(opts && opts.silentNotFound);
-    this.setData({ loading: true, errorMsg: "" });
+    this.setData({ opening: true, downloadProgress: 0, errorMsg: "" });
     try {
-      // 仅读取已发布的谱书版本；列表仅返回轻量摘要并按最近发布时间倒序，按需拉取首项详情 pages。
-      const encodedProjectId = encodeURIComponent(projectId);
-      const encodedBookId = encodeURIComponent(bookId);
-      const listPayload = await authedGet(
-        `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions`,
-        { publishedOnly: "true" },
-      );
-      const editions = (listPayload && listPayload.editions) || [];
-      if (editions.length === 0) {
-        if (silentNotFound) return false;
-        this._pages = [];
-        this.setData({
-          loading: false,
-          edition: null,
-          totalPages: 0,
-          currentPage: null,
-          tocItems: [],
-        });
-        return true;
-      }
-
-      const latestSummary = editions[0];
-      const detailPayload = await authedGet(
-        `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions/${encodeURIComponent(latestSummary.id)}`,
-      );
-      const latest = (detailPayload && detailPayload.edition) || latestSummary;
-      const rawPages = Array.isArray(latest.pages) ? latest.pages : [];
-      this._pages = rawPages.map((p, idx) => normalizeCompiledPage(p, idx));
-      const tocItems = extractBookToc(rawPages);
-
-      this.setData({
-        loading: false,
-        edition: latest,
-        totalPages: this._pages.length,
-        currentIndex: 0,
-        currentPage: this._pages[0] || null,
-        tocItems,
+      await openPublishedBookPdf({
+        projectId: project.id,
+        bookId: book.id,
+        editionId,
+        myRole: project.myRole,
+        onProgress: (pct) => {
+          this.setData({ downloadProgress: pct });
+        },
       });
-      return true;
     } catch (err) {
-      if (silentNotFound) throw err;
       this.setData({
-        loading: false,
         unauthorized: Boolean(err && err.code === "UNAUTHORIZED"),
-        errorMsg: (err && err.message) || "加载谱书版本失败",
+        errorMsg:
+          (err && err.code === "PDF_NOT_READY"
+            ? PDF_NOT_READY_MESSAGE
+            : err && err.message) || "打开谱书预览失败",
       });
-      return false;
+    } finally {
+      this.setData({ opening: false, downloadProgress: 0 });
     }
   },
 
-  goToPage(index) {
-    if (this._pages.length === 0) return;
-    const clamped = Math.max(0, Math.min(this._pages.length - 1, index));
-    this.setData({
-      currentIndex: clamped,
-      currentPage: this._pages[clamped],
-      tocVisible: false,
-      scrollTop: 0,
-    });
-  },
-
-  onPrevPage() {
-    if (this.data.currentIndex <= 0) return;
-    this.goToPage(this.data.currentIndex - 1);
-  },
-
-  onNextPage() {
-    if (this.data.currentIndex >= this.data.totalPages - 1) return;
-    this.goToPage(this.data.currentIndex + 1);
-  },
-
-  onToggleToc() {
-    this.setData({ tocVisible: !this.data.tocVisible });
-  },
-
-  onCloseToc() {
-    this.setData({ tocVisible: false });
-  },
-
-  onSelectTocItem(e) {
-    const idx = Number(e.currentTarget && e.currentTarget.dataset.index);
-    if (!Number.isFinite(idx)) return;
-    this.goToPage(idx);
-  },
-
-  onSelectTocEntry(e) {
-    const targetPageNo = Number(
-      e.currentTarget && e.currentTarget.dataset.pageno,
-    );
-    if (!Number.isFinite(targetPageNo) || targetPageNo <= 0) return;
-    const idx = this._pages.findIndex((p) => p.pageNo === targetPageNo);
-    this.goToPage(idx >= 0 ? idx : targetPageNo - 1);
-  },
-
-  onChangeFontSize(e) {
-    const size = e.currentTarget && e.currentTarget.dataset.size;
-    if (size === "sm" || size === "md" || size === "lg") {
-      this.setData({ fontSize: size });
+  onRetry() {
+    if (this.data.editionId && this.data.book && this.data.project) {
+      this.openCurrentPdf();
+      return;
     }
+    if (this._bookId) {
+      this.bootstrapAndOpen(this._projectId, this._bookId);
+    }
+  },
+
+  onBackToShelf() {
+    wx.switchTab({ url: "/pages/book/index" });
   },
 
   onGoToMe() {
     wx.switchTab({ url: "/pages/me/index" });
   },
 
-  noop() {},
+  onShareAppMessage() {
+    const projectId =
+      this._projectId || (this.data.project && this.data.project.id) || "";
+    const bookId = this._bookId || (this.data.book && this.data.book.id) || "";
+    const bookName = this.data.bookName || "家族谱书";
+    return {
+      title: bookName,
+      path: `/pages/book/reader?projectId=${encodeURIComponent(
+        projectId,
+      )}&bookId=${encodeURIComponent(bookId)}&bookName=${encodeURIComponent(
+        bookName,
+      )}`,
+    };
+  },
 });

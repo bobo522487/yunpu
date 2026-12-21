@@ -5,7 +5,7 @@
     <button class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
   </view>
 
-  <view wx:elif="{{authState === 'loading' || loading}}" class="empty-state">
+  <view wx:elif="{{authState === 'loading' || (loading && books.length === 0)}}" class="empty-state">
     <text class="empty-desc">加载中…</text>
   </view>
 
@@ -20,39 +20,89 @@
     <text class="empty-title">暂无家族</text>
   </view>
 
-  <block wx:else>
-    <view class="book-header">
-      <view class="book-family-row"><yp-icon name="library-big" size="18" unit="px" color="var(--primary)" /><text class="book-family">{{activeProject.name}}</text></view>
-    </view>
-
-    <view wx:if="{{books.length === 0}}" class="empty-state">
-      <view class="empty-seal">卷</view>
-      <text class="empty-title">暂无谱书</text>
-    </view>
-
-    <view wx:else class="book-list">
-      <view
-        wx:for="{{books}}"
-        wx:key="id"
-        class="book-card card-paper"
-        data-id="{{item.id}}"
-        data-name="{{item.bookName}}"
-        bindtap="onOpenBook"
-      >
-        <view class="book-spine">
-          <text class="book-spine-text">{{item.volumeNo || '全一册'}}</text>
-        </view>
-        <view class="book-info">
-          <text class="book-name">{{item.bookName}}</text>
-          <text wx:if="{{item.hallName}}" class="book-meta">堂号：{{item.hallName}}</text>
-          <text wx:if="{{item.editor || item.compilationDate}}" class="book-meta">
-            {{item.editor ? '主修：' + item.editor : ''}}{{item.editor && item.compilationDate ? ' · ' : ''}}{{item.compilationDate || ''}}
-          </text>
-          <view class="book-action-row">
-            <view class="book-read-row"><yp-icon name="book-open" size="13" unit="px" color="var(--primary)" /><text class="book-read-tag">阅读</text><yp-icon name="chevron-right" size="13" unit="px" color="var(--primary)" /></view>
-          </view>
-        </view>
+  <view wx:elif="{{books.length === 0}}" class="book-stage">
+    <view class="stage-top">
+      <view class="family-pill">
+        <yp-icon name="library-big" size="14" unit="px" color="var(--primary)" />
+        <text class="family-pill-text">{{activeProject.name}}</text>
       </view>
     </view>
-  </block>
+    <view class="empty-state empty-stage-center">
+      <view class="empty-seal">卷</view>
+      <text class="empty-title">暂无已发布谱书</text>
+    </view>
+    <view class="stage-dock"></view>
+  </view>
+
+  <!-- 复用家族门户「一屏一卷」封面舞台与横向滑屏书架（ADR-0150） -->
+  <view wx:else class="book-stage">
+    <view class="stage-top">
+      <view class="family-pill">
+        <yp-icon name="library-big" size="14" unit="px" color="var(--primary)" />
+        <text class="family-pill-text">{{activeProject.name}}</text>
+      </view>
+    </view>
+
+    <view class="stage-center">
+      <view wx:if="{{books.length === 1}}" class="single-book-wrap">
+        <view
+          class="book-frame book-frame-single"
+          hover-class="book-frame-press"
+          bindtap="onOpenActiveBook"
+        >
+          <family-cover project="{{activeProject}}" book="{{books[0]}}" />
+        </view>
+      </view>
+
+      <block wx:else>
+        <swiper
+          class="book-swiper"
+          current="{{bookIndex}}"
+          previous-margin="126rpx"
+          next-margin="126rpx"
+          duration="260"
+          bindchange="onSwiperChange"
+        >
+          <swiper-item
+            wx:for="{{books}}"
+            wx:key="id"
+            class="book-swiper-item"
+          >
+            <view
+              class="book-slide {{index === bookIndex ? 'book-slide-active' : 'book-slide-side'}}"
+              data-index="{{index}}"
+              bindtap="onCoverTap"
+            >
+              <view class="book-frame book-frame-shelf" hover-class="book-frame-press">
+                <family-cover project="{{activeProject}}" book="{{item}}" />
+              </view>
+            </view>
+          </swiper-item>
+        </swiper>
+
+        <view class="shelf-dots">
+          <view
+            wx:for="{{books}}"
+            wx:key="id"
+            class="shelf-dot {{index === bookIndex ? 'shelf-dot-active' : ''}}"
+          ></view>
+        </view>
+      </block>
+    </view>
+
+    <view class="stage-dock">
+      <button
+        class="btn-primary dock-btn dock-btn-primary"
+        hover-class="dock-btn-hover"
+        disabled="{{openingBookId !== ''}}"
+        bindtap="onOpenActiveBook"
+      >
+        <yp-icon name="eye" size="16" unit="px" color="var(--primary-fg)" />
+        <text wx:if="{{openingBookId}}">
+          {{downloadProgress > 0 ? '正在准备 ' + downloadProgress + '%…' : '正在准备谱书…'}}
+        </text>
+        <text wx:else>在线预览</text>
+      </button>
+    </view>
+  </view>
 </view>

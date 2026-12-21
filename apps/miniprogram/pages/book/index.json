@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "谱书",
-  "enablePullDownRefresh": false
+  "usingComponents": {
+    "family-cover": "/components/family-cover/index"
+  }
 }

@@ -9,6 +9,7 @@ import {
   Loader2,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectId } from '../../../hooks/useProjectId';
@@ -55,8 +56,12 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   onPrevStep,
 }) => {
   const activeProjectId = useProjectId();
-  const { deleteEdition, setEditionPublished, loadEditionDetail } =
-    useBookActions(activeProjectId);
+  const {
+    deleteEdition,
+    setEditionPublished,
+    uploadEditionPdf,
+    loadEditionDetail,
+  } = useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
     activeProjectId,
     book.id,
@@ -68,6 +73,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [deleting, setDeleting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishingStage, setPublishingStage] = useState<string>('');
+  const [syncingPdfId, setSyncingPdfId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string>('');
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -109,20 +116,25 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const ensurePdfBlob = async (edition: BookEditionSummary): Promise<Blob> => {
+    let blob = pdfBlobCacheRef.current.get(edition.id);
+    if (!blob) {
+      const fullEdition = await loadEditionDetail(book.id, edition.id);
+      const result = await generateBookPdfBlob(book, fullEdition, {
+        mode: 'print',
+        resolvedHall,
+      });
+      blob = result.blob;
+      pdfBlobCacheRef.current.set(edition.id, blob);
+    }
+    return blob;
+  };
+
   const handleDownloadPdf = async (edition: BookEditionSummary) => {
     if (downloadingId) return;
     setDownloadingId(edition.id);
     try {
-      let blob = pdfBlobCacheRef.current.get(edition.id);
-      if (!blob) {
-        const fullEdition = await loadEditionDetail(book.id, edition.id);
-        const result = await generateBookPdfBlob(book, fullEdition, {
-          mode: 'print',
-          resolvedHall,
-        });
-        blob = result.blob;
-        pdfBlobCacheRef.current.set(edition.id, blob);
-      }
+      const blob = await ensurePdfBlob(edition);
       downloadBlob(
         blob,
         `${book.bookName}-${edition.createdAt.slice(0, 10)}.pdf`,
@@ -136,16 +148,38 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   };
 
   const handleTogglePublish = async (edition: BookEditionSummary) => {
-    if (publishingId) return;
+    if (publishingId || syncingPdfId) return;
     const nextPublished = !edition.publishedAt;
     setPublishingId(edition.id);
+    setPublishingStage(nextPublished && !edition.hasPdf ? '生成 PDF 中…' : '处理中…');
     try {
+      if (nextPublished && !edition.hasPdf) {
+        const blob = await ensurePdfBlob(edition);
+        setPublishingStage('上传 PDF 中…');
+        await uploadEditionPdf(book.id, edition.id, blob);
+      }
+      setPublishingStage('处理中…');
       await setEditionPublished(book.id, edition.id, nextPublished);
       notify(nextPublished ? '已发布，小程序端可在线预览' : '已取消发布');
     } catch (err) {
       notify(`更新发布状态失败：${errorMessage(err)}`);
     } finally {
       setPublishingId(null);
+      setPublishingStage('');
+    }
+  };
+
+  const handleSyncPdf = async (edition: BookEditionSummary) => {
+    if (publishingId || syncingPdfId) return;
+    setSyncingPdfId(edition.id);
+    try {
+      const blob = await ensurePdfBlob(edition);
+      await uploadEditionPdf(book.id, edition.id, blob);
+      notify('已补传移动端 PDF');
+    } catch (err) {
+      notify(`补传 PDF 失败：${errorMessage(err)}`);
+    } finally {
+      setSyncingPdfId(null);
     }
   };
 
@@ -231,7 +265,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           <div className="space-y-3">
             {editions.map((edition, idx) => {
               const published = Boolean(edition.publishedAt);
+              const missingPublishedPdf = published && !edition.hasPdf;
               const isPublishing = publishingId === edition.id;
+              const isSyncingPdf = syncingPdfId === edition.id;
               const isDownloading = downloadingId === edition.id;
               return (
                 <div
@@ -312,17 +348,36 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       )}
                       <span>{isDownloading ? '导出中…' : '下载 PDF'}</span>
                     </Button>
+                    {missingPublishedPdf && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleSyncPdf(edition)}
+                        disabled={Boolean(syncingPdfId || publishingId)}
+                        title="历史已发布版本尚未生成移动端 PDF，点击补传后小程序可直接预览"
+                        data-testid={`edition-sync-pdf-button-${edition.id}`}
+                        className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
+                      >
+                        {isSyncingPdf ? (
+                          <Loader2 size={13} className="animate-spin" />
+                        ) : (
+                          <Upload size={13} />
+                        )}
+                        <span>{isSyncingPdf ? '补传中…' : '补传 PDF'}</span>
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant={published ? 'secondary' : 'outline'}
                       size="sm"
                       onClick={() => void handleTogglePublish(edition)}
-                      disabled={isPublishing}
+                      disabled={Boolean(publishingId || syncingPdfId)}
                       aria-pressed={published}
                       title={
                         published
                           ? '点击取消发布，小程序端将不再显示此版本'
-                          : '发布后，小程序端可在线预览此版本'
+                          : '发布并生成移动端 PDF，小程序端可在线预览此版本'
                       }
                       data-testid={`edition-publish-toggle-${edition.id}`}
                       className={`yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap ${
@@ -340,7 +395,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       )}
                       <span>
                         {isPublishing
-                          ? '处理中…'
+                          ? publishingStage || '处理中…'
                           : published
                             ? '已发布'
                             : '发布'}

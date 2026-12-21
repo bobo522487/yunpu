@@ -516,6 +516,8 @@ export const BookSchema = z.object({
   layoutConfig: BookLayoutConfigSchema,
   seq: z.number().int().nonnegative(),
   version: z.number().int().positive(),
+  latestPublishedEditionId: id.nullable().optional(),
+  latestPublishedHasPdf: z.boolean().optional(),
   createdAt: timestamp,
   updatedAt: timestamp,
 });
@@ -533,6 +535,7 @@ const bookEditionSummaryShape = {
   wordCount: z.number().int().nonnegative(),
   printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
   publishedAt: timestamp.nullable(),
+  hasPdf: z.boolean().optional(),
   layoutSnapshot: BookLayoutConfigSchema,
   createdAt: timestamp,
 };

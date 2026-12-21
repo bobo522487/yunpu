@@ -1,4 +1,7 @@
-const { buildFamilyCoverModel } = require("../../lib/family-cover");
+const {
+  buildFamilyCoverModel,
+  buildBookCoverModel,
+} = require("../../lib/family-cover");
 
 Component({
   options: {
@@ -10,6 +13,10 @@ Component({
       type: Object,
       value: null,
     },
+    book: {
+      type: Object,
+      value: null,
+    },
   },
 
   data: {
@@ -17,9 +24,11 @@ Component({
   },
 
   observers: {
-    project(project) {
+    "project, book"(project, book) {
       this.setData({
-        model: buildFamilyCoverModel(project),
+        model: book
+          ? buildBookCoverModel(book, project)
+          : buildFamilyCoverModel(project),
       });
     },
   },

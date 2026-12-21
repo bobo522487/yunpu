@@ -6,15 +6,18 @@ import {
   createBookForProject,
   deleteBookEditionForProject,
   deleteBookForProject,
+  downloadBookEditionPdfForProject,
   duplicateBookForProject,
   getBookEditionForProject,
   getBookForProject,
   getBookQrCodeForProject,
   listBookEditionsForProject,
   listBooksForProject,
+  MAX_BOOK_PDF_BYTES,
   reorderBooksForProject,
   updateBookEditionForProject,
   updateBookForProject,
+  uploadBookEditionPdfForProject,
 } from "./service";
 
 export const bookRouter = new Hono<ApiEnv>();
@@ -193,6 +196,62 @@ route(
       params.editionId,
     );
     return c.json({ ok: true, data: { deleted: true } });
+  },
+);
+
+route(
+  "put",
+  "/projects/:projectId/books/:bookId/editions/:editionId/pdf",
+  async (c, { user, params }) => {
+    const contentLengthHeader = c.req.header("content-length");
+    if (contentLengthHeader) {
+      const declared = Number(contentLengthHeader);
+      if (Number.isFinite(declared) && declared > MAX_BOOK_PDF_BYTES) {
+        return c.json(
+          {
+            ok: false,
+            code: "VALIDATION",
+            message: "谱书 PDF 大小不能超过 50MB",
+          },
+          413,
+        );
+      }
+    }
+    const rawBuf = await c.req.raw.arrayBuffer();
+    const edition = await uploadBookEditionPdfForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+      body: new Uint8Array(rawBuf),
+      contentType: c.req.header("content-type"),
+    });
+    return c.json({ ok: true, data: { edition } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/editions/:editionId/pdf",
+  async (_c, { user, params }) => {
+    const { bytes, fileName } = await downloadBookEditionPdfForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+    });
+    const encodedName = encodeURIComponent(fileName);
+    const body = new Uint8Array(bytes.byteLength);
+    body.set(bytes);
+    return new Response(body.buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, max-age=3600",
+        "Content-Disposition": `inline; filename="book.pdf"; filename*=UTF-8''${encodedName}`,
+      },
+    });
   },
 );
 

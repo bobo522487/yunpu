@@ -200,6 +200,7 @@ export interface OpenApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    hasPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     createdAt: OpenApiComponents["IsoDateTime"];
     pages: Array<OpenApiComponents["CompiledPageSchema"]>;
@@ -216,6 +217,7 @@ export interface OpenApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    hasPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     createdAt: OpenApiComponents["IsoDateTime"];
   };
@@ -318,6 +320,8 @@ export interface OpenApiComponents {
     layoutConfig: OpenApiComponents["BookLayoutConfigSchema"];
     seq: number;
     version: number;
+    latestPublishedEditionId?: OpenApiComponents["Uuid"] | null;
+    latestPublishedHasPdf?: boolean;
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
   };
@@ -3642,6 +3646,20 @@ export interface OpenApiOperations {
       body: undefined;
       response: {
         deleted: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/pdf": {
+    PUT: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        edition: Shared.SchemaOutput<typeof Shared.BookEditionSummarySchema>;
       };
     };
   };

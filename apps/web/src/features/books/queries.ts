@@ -724,6 +724,28 @@ export function useBookActions(projectId: string) {
     [projectId, queryClient],
   );
 
+  const uploadEditionPdf = useCallback(
+    async (
+      bookId: string,
+      editionId: string,
+      blob: Blob,
+    ): Promise<BookEditionSummary | null> => {
+      if (!projectId) return null;
+      const uploader = getBookPersistence().transport.uploadBookEditionPdf;
+      if (!uploader) {
+        throw new Error('当前环境不支持上传谱书 PDF');
+      }
+      const { edition } = await uploader(projectId, bookId, editionId, blob);
+      queryClient.setQueryData<BookEdition>(
+        booksKeys.edition(projectId, bookId, editionId),
+        (prev) => (prev ? { ...prev, ...edition } : prev),
+      );
+      await invalidateBookEditions(queryClient, projectId, bookId);
+      return edition;
+    },
+    [projectId, queryClient],
+  );
+
   return {
     createBook,
     updateBookMeta,
@@ -734,6 +756,7 @@ export function useBookActions(projectId: string) {
     updateLayoutConfig,
     generateEdition,
     setEditionPublished,
+    uploadEditionPdf,
     deleteEdition,
     finalizeEditionPrint,
     loadEditionDetail,

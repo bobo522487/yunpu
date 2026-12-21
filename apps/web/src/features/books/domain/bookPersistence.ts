@@ -8,7 +8,7 @@ import {
   type UpdateBookEditionInput,
   type UpdateBookInput,
 } from '@yunpu/shared';
-import { ApiError, errorMessage } from '../../../lib/api';
+import { ApiError, apiUpload, errorMessage } from '../../../lib/api';
 import { contractRequest } from '../../../lib/contract-client';
 import { formatTimestampNow } from '../bookFormat';
 import type {
@@ -89,6 +89,12 @@ export interface BookTransport {
     bookId: string,
     editionId: string,
     payload: UpdateBookEditionInput,
+  ): Promise<{ edition: BookEditionSummary }>;
+  uploadBookEditionPdf?(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+    blob: Blob,
   ): Promise<{ edition: BookEditionSummary }>;
   deleteBookEdition(
     projectId: string,
@@ -178,6 +184,13 @@ export function createHttpBookTransport(): BookTransport {
           params: { projectId, bookId, editionId },
           body: payload,
         },
+      ),
+    uploadBookEditionPdf: (projectId, bookId, editionId, blob) =>
+      apiUpload<{ edition: BookEditionSummary }>(
+        `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions/${encodeURIComponent(editionId)}/pdf`,
+        blob,
+        'application/pdf',
+        { method: 'PUT', timeoutMs: 120_000 },
       ),
     deleteBookEdition: (projectId, bookId, editionId) =>
       contractRequest(

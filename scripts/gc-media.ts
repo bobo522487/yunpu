@@ -150,7 +150,11 @@ export async function queryAllReferencedMediaKeys(
            JOIN public.media_link ml
              ON ml.project_id = ma.project_id
             AND ml.asset_id = ma.id
-          WHERE ma.namespace = 'projects' AND btrim(ma.object_key) <> ''`,
+          WHERE ma.namespace = 'projects' AND btrim(ma.object_key) <> ''
+         UNION ALL
+         SELECT project_id::text AS project_id, pdf_object_key AS media_key
+           FROM public.book_edition
+          WHERE pdf_object_key IS NOT NULL AND btrim(pdf_object_key) <> ''`,
       );
       const pendingCensusRes = await client.query<{
         project_id: string;

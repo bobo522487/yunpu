@@ -55,6 +55,29 @@ test("GX errors carry sqlstate for provisioning", () => {
   expect(mapDatabaseError({ code: "GX005" }).details?.sqlstate).toBe("GX005");
 });
 
+test("GX003 maps to CONFLICT 409 instead of leaking a 500", () => {
+  const e = mapDatabaseError({ code: "GX003" });
+  expect(e.code).toBe("CONFLICT");
+  expect(e.status).toBe(409);
+  expect(e.details?.sqlstate).toBe("GX003");
+});
+
+test("GX003 forwards the RAISE EXCEPTION message as the user-visible reason", () => {
+  const reason = "家族已关闭普通成员邀请，请联系家族所有者";
+  const e = mapDatabaseError({ code: "GX003", message: reason });
+  expect(e.message).toBe(reason);
+  expect(e.status).toBe(409);
+});
+
+test("GX003 is unwrapped from a drizzle cause chain", () => {
+  const e = mapDatabaseError({
+    message: "Query error",
+    cause: { code: "GX003", message: "该邀请已过期" },
+  });
+  expect(e.code).toBe("CONFLICT");
+  expect(e.message).toBe("该邀请已过期");
+});
+
 test("cause chain is unwrapped up to five levels", () => {
   expect(mapDatabaseError({ cause: { cause: { code: "23514" } } }).code).toBe("VALIDATION");
 });

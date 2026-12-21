@@ -3,6 +3,8 @@ import { AppError } from "@yunpu/shared";
 export type DatabaseError = {
   code?: string;
   constraint?: string;
+  /** Original RAISE EXCEPTION message, forwarded for domain (GX*) errors. */
+  message?: string;
 };
 
 export function extractDatabaseError(
@@ -15,7 +17,14 @@ export function extractDatabaseError(
         cause?: unknown;
       };
       if (typeof candidate.code === "string" && candidate.code.length > 0) {
-        return candidate;
+        return {
+          code: candidate.code,
+          constraint: candidate.constraint,
+          message:
+            typeof candidate.message === "string"
+              ? candidate.message
+              : undefined,
+        };
       }
       current = candidate.cause;
       continue;
@@ -114,6 +123,17 @@ export function tryMapDatabaseError(error: unknown): AppError | null {
       return new AppError("CYCLE_DETECTED", "会形成祖先环路", 409, {
         sqlstate: dbError.code,
       });
+    case "GX003":
+      // Generic domain conflict: expired/exhausted/revoked invite, invite policy
+      // disabled, binding conflicts, already-processed join request, etc.
+      // Forward the RAISE EXCEPTION message so the user sees the real reason
+      // (e.g. "家族已关闭普通成员邀请，请联系家族所有者") instead of a 500.
+      return new AppError(
+        "CONFLICT",
+        dbError.message ?? "当前操作与业务状态冲突，请刷新后重试",
+        409,
+        { sqlstate: dbError.code },
+      );
     case "GX005":
       return new AppError("NOT_FOUND", "目标不存在或已失效", 404, {
         sqlstate: dbError.code,

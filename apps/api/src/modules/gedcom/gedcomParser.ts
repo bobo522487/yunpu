@@ -11,10 +11,10 @@ import type {
 import {
   cleanRedundantEventSubType,
   extractYearFromStructuredDate,
-  normalizeEventTypeFromSubType,
   mapGedcomTagToCoupleEventType,
   mapGedcomTagToPersonEventType,
   mapPediToRelationKind,
+  normalizeEventTypeFromSubType,
   parseGedcomDateToStructured,
   parseGedcomName,
   parseGedcomPlaceToStructured,
@@ -155,7 +155,8 @@ function parseGedcomTree(
         lineNumber: i + 1,
         rawLine: clipRawLine(line),
         message: `第 ${i + 1} 行格式无法识别，已跳过`,
-        suggestion: "检查该行是否符合「层级 [标识] 标签 [值]」的标准 GEDCOM 行格式，或是否因换行异常导致断行。",
+        suggestion:
+          "检查该行是否符合「层级 [标识] 标签 [值]」的标准 GEDCOM 行格式，或是否因换行异常导致断行。",
       });
       continue;
     }
@@ -198,7 +199,8 @@ function parseGedcomTree(
         lineNumber: i + 1,
         rawLine: clipRawLine(line),
         message: `第 ${i + 1} 行层级异常（缺少父级），已跳过`,
-        suggestion: "确认文件开头是否缺少 0 级记录头（如 0 HEAD 或 0 @I1@ INDI）。",
+        suggestion:
+          "确认文件开头是否缺少 0 级记录头（如 0 HEAD 或 0 @I1@ INDI）。",
       });
       continue;
     }
@@ -296,7 +298,8 @@ function parseEventNode(
       xref: context.xref,
       personName: context.personName,
       message: `第 ${dateNode.lineNumber} 行日期「${dateNode.value.trim()}」无法解析为标准公历日期，已保留原文文本`,
-      suggestion: "标准 GEDCOM 公历日期格式如 12 MAY 1990 或 ABT 1890；若为农历/年号日期可忽略此提示。",
+      suggestion:
+        "标准 GEDCOM 公历日期格式如 12 MAY 1990 或 ABT 1890；若为农历/年号日期可忽略此提示。",
     });
   }
 
@@ -492,7 +495,8 @@ function parsePersonEvents(
           xref,
           personName: displayName,
           message: `人物 ${displayName} (${xref}) 存在重复 ${child.tag} 事件，已保留首条`,
-          suggestion: "若需保留多条候选日期，建议将次要日期写入备注或自定义事件。",
+          suggestion:
+            "若需保留多条候选日期，建议将次要日期写入备注或自定义事件。",
         });
         continue;
       }
@@ -514,7 +518,9 @@ function parsePersonEvents(
         const famXref = adopFamc.value.trim();
         if (!famXref) continue;
         hasAdopFamc = true;
-        const scopeRaw = findChild(adopFamc, "ADOP")?.value.trim().toUpperCase();
+        const scopeRaw = findChild(adopFamc, "ADOP")
+          ?.value.trim()
+          .toUpperCase();
         const scope: "HUSB" | "WIFE" | "BOTH" =
           scopeRaw === "HUSB" || scopeRaw === "WIFE" ? scopeRaw : "BOTH";
         const prevScope = adopByFamXref.get(famXref);
@@ -642,16 +648,14 @@ function parseIndiRecords(
         rawLine: node.rawLine,
         xref,
         message: `第 ${node.lineNumber} 行存在重复的人物标识 ${xref}，已跳过重复记录`,
-        suggestion: "确认是否存在两条相同 @Ixx@ 标识的人物记录，建议为不同人物分配唯一标识。",
+        suggestion:
+          "确认是否存在两条相同 @Ixx@ 标识的人物记录，建议为不同人物分配唯一标识。",
       });
       continue;
     }
 
-    const { displayName, surname, namePrefix, nameSuffix, aliases } = parsePersonNames(
-      node,
-      xref,
-      diagnostics,
-    );
+    const { displayName, surname, namePrefix, nameSuffix, aliases } =
+      parsePersonNames(node, xref, diagnostics);
     const sexNode = findChild(node, "SEX");
     const rawSex = sexNode?.value.trim().toUpperCase();
     if (rawSex && !VALID_SEX_VALUES.has(rawSex)) {
@@ -663,7 +667,8 @@ function parseIndiRecords(
         xref,
         personName: displayName,
         message: `人物 ${displayName} (${xref}) 的 SEX 值「${sexNode?.value.trim()}」无法识别，已归为未知`,
-        suggestion: "标准 GEDCOM 性别代码为 M（男）、F（女）、X（其他）或 U（未知）。",
+        suggestion:
+          "标准 GEDCOM 性别代码为 M（男）、F（女）、X（其他）或 U（未知）。",
       });
     }
     const sex = parseSexFromGedcom(sexNode?.value);
@@ -860,7 +865,9 @@ function parseFamRecords(
 
     const famNotes =
       findChildren(node, "NOTE")
-        .map((n) => resolveNoteValue(n, snoteMap, diagnostics, { xref: famXref }))
+        .map((n) =>
+          resolveNoteValue(n, snoteMap, diagnostics, { xref: famXref }),
+        )
         .filter(Boolean)
         .join("\n")
         .trim() || undefined;
@@ -1005,7 +1012,8 @@ function parseFamRecords(
             xref: famXref,
             personName: `${parent.displayName} → ${child.displayName}`,
             message: `检测到循环亲子关系（${parent.displayName} → ${child.displayName}），已跳过该连边`,
-            suggestion: "检查该家庭中的父母与子女指向是否写反，避免形成祖先指向后代再指回祖先的环路。",
+            suggestion:
+              "检查该家庭中的父母与子女指向是否写反，避免形成祖先指向后代再指回祖先的环路。",
           });
           return;
         }
@@ -1178,13 +1186,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
   }
 
   const { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam } =
-    parseIndiRecords(
-      roots,
-      snoteMap,
-      diagnostics,
-      unknownTags,
-      sourceSystem,
-    );
+    parseIndiRecords(roots, snoteMap, diagnostics, unknownTags, sourceSystem);
   const { relations, coupleEvents } = parseFamRecords(
     roots,
     personByXref,
@@ -1200,7 +1202,8 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       severity: "error",
       code: "NO_VALID_PERSONS",
       message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
-      suggestion: "请确认所选文件是有效的家谱 .ged 文件，或尝试切换字符编码重新预检。",
+      suggestion:
+        "请确认所选文件是有效的家谱 .ged 文件，或尝试切换字符编码重新预检。",
     });
   }
 
@@ -1229,8 +1232,8 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       countInlineUnsupported(r);
     }
   }
-  const skippedParts = SKIPPED_STANDARD_TOP_LEVEL_LABELS.filter(([tag]) =>
-    (skippedCounts.get(tag) ?? 0) > 0,
+  const skippedParts = SKIPPED_STANDARD_TOP_LEVEL_LABELS.filter(
+    ([tag]) => (skippedCounts.get(tag) ?? 0) > 0,
   ).map(([tag, label]) => `${label} ${skippedCounts.get(tag)} 条`);
   if (skippedParts.length > 0) {
     diagnostics.push({
@@ -1244,7 +1247,10 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
 
   const unknownTagSummary = unknownTags.toSummary();
   if (unknownTagSummary.length > 0) {
-    const totalUnknown = unknownTagSummary.reduce((acc, item) => acc + item.count, 0);
+    const totalUnknown = unknownTagSummary.reduce(
+      (acc, item) => acc + item.count,
+      0,
+    );
     const topPreview = unknownTagSummary
       .slice(0, 5)
       .map((item) => `${item.tag}(${item.count})`)

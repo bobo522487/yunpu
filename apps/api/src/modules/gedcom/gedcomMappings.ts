@@ -156,7 +156,10 @@ export function formatNameForGedcom(
   if (cleanPrefix) {
     if (cleanDisplay.startsWith(`${cleanPrefix} `)) {
       cleanDisplay = cleanDisplay.slice(cleanPrefix.length + 1).trim();
-    } else if (CJK_RE.test(cleanDisplay) && cleanDisplay.startsWith(cleanPrefix)) {
+    } else if (
+      CJK_RE.test(cleanDisplay) &&
+      cleanDisplay.startsWith(cleanPrefix)
+    ) {
       cleanDisplay = cleanDisplay.slice(cleanPrefix.length).trim();
     }
   }
@@ -165,16 +168,21 @@ export function formatNameForGedcom(
       cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 2)).trim();
     } else if (cleanDisplay.endsWith(` ${cleanSuffix}`)) {
       cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 1)).trim();
-    } else if (CJK_RE.test(cleanDisplay) && cleanDisplay.endsWith(cleanSuffix)) {
+    } else if (
+      CJK_RE.test(cleanDisplay) &&
+      cleanDisplay.endsWith(cleanSuffix)
+    ) {
       cleanDisplay = cleanDisplay.slice(0, -cleanSuffix.length).trim();
     }
   }
 
   const cleanSurname = surname?.trim() || "";
   if (!cleanSurname) {
-    const fullParts = [cleanPrefix, cleanDisplay || "无名氏", cleanSuffix].filter(
-      Boolean,
-    );
+    const fullParts = [
+      cleanPrefix,
+      cleanDisplay || "无名氏",
+      cleanSuffix,
+    ].filter(Boolean);
     return {
       full: fullParts.join(" "),
       namePrefix: cleanPrefix,
@@ -251,7 +259,8 @@ export function parseGedcomName(
     if (namePrefix) {
       const hasPrefix = isCjk
         ? displayName.startsWith(namePrefix)
-        : displayName === namePrefix || displayName.startsWith(`${namePrefix} `);
+        : displayName === namePrefix ||
+          displayName.startsWith(`${namePrefix} `);
       if (!hasPrefix) {
         displayName = isCjk
           ? `${namePrefix}${displayName}`

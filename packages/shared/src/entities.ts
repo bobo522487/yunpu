@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ACCOUNT_PRIVACY_LEVELS,
   API_RELATION_KINDS,
   ARTICLE_DOC_TYPES,
   ARTICLE_PRIVACIES,
@@ -26,7 +27,6 @@ import {
   PERSON_NAME_KINDS,
   PERSON_SEXES,
   PROJECT_STATUSES,
-  ACCOUNT_PRIVACY_LEVELS,
   VISIBILITY_LEVELS,
 } from "./enums.ts";
 import {
@@ -869,7 +869,13 @@ export const PreviewGedcomPayloadSchema = z.object({
           birthYear: z.number().int().nullable().optional(),
           deathYear: z.number().int().nullable().optional(),
           matchedAnchors: z.array(
-            z.enum(["birthYear", "deathYear", "parentName", "uid", "sourceXref"]),
+            z.enum([
+              "birthYear",
+              "deathYear",
+              "parentName",
+              "uid",
+              "sourceXref",
+            ]),
           ),
           fillFields: z.array(z.string()),
           addedNameCount: z.number().int().min(0),
@@ -897,7 +903,13 @@ export const PreviewGedcomPayloadSchema = z.object({
               deathYear: z.number().int().nullable().optional(),
               parentNames: z.array(z.string()),
               matchedAnchors: z.array(
-                z.enum(["birthYear", "deathYear", "parentName", "uid", "sourceXref"]),
+                z.enum([
+                  "birthYear",
+                  "deathYear",
+                  "parentName",
+                  "uid",
+                  "sourceXref",
+                ]),
               ),
             }),
           ),
@@ -1079,7 +1091,11 @@ export type FamilyAnnouncement = z.infer<typeof FamilyAnnouncementSchema>;
 
 export const CreateFamilyAnnouncementSchema = z.object({
   title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字"),
-  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字"),
+  content: z
+    .string()
+    .trim()
+    .min(1, "请输入公告正文")
+    .max(1000, "正文最多 1000 字"),
   isPinned: z.boolean().optional().default(false),
   notifyWechat: z.boolean().optional().default(true),
 });
@@ -1088,8 +1104,18 @@ export type CreateFamilyAnnouncementInput = z.infer<
 >;
 
 export const UpdateFamilyAnnouncementSchema = z.object({
-  title: z.string().trim().min(1, "请输入公告标题").max(40, "标题最多 40 字").optional(),
-  content: z.string().trim().min(1, "请输入公告正文").max(1000, "正文最多 1000 字").optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1, "请输入公告标题")
+    .max(40, "标题最多 40 字")
+    .optional(),
+  content: z
+    .string()
+    .trim()
+    .min(1, "请输入公告正文")
+    .max(1000, "正文最多 1000 字")
+    .optional(),
   isPinned: z.boolean().optional(),
 });
 export type UpdateFamilyAnnouncementInput = z.infer<

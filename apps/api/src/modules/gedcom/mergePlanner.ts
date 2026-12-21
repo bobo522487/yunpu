@@ -13,15 +13,15 @@ import type {
   GedcomProvenance,
 } from "@yunpu/shared";
 import type {
+  ReplaceLineageGraphCoupleEventSpec,
+  ReplaceLineageGraphPersonSpec,
+} from "../person/mutations-graph";
+import type { UpdatePersonValues } from "../person/mutations-person";
+import type {
   PersonEventView,
   PersonView,
   RelationView,
 } from "../person/person-views";
-import type { UpdatePersonValues } from "../person/mutations-person";
-import type {
-  ReplaceLineageGraphCoupleEventSpec,
-  ReplaceLineageGraphPersonSpec,
-} from "../person/mutations-graph";
 import {
   extractGedcomProvenance,
   type GedcomImportPerson,
@@ -598,9 +598,7 @@ export function planLineageGedcomMerge(
     };
 
     if (ip.provenance?.uid) {
-      const matched = pickUnclaimedSingle(
-        existingByUid.get(ip.provenance.uid),
-      );
+      const matched = pickUnclaimedSingle(existingByUid.get(ip.provenance.uid));
       if (matched) {
         provenanceMatch = { existing: matched, anchor: "uid" };
       }
@@ -657,7 +655,9 @@ export function planLineageGedcomMerge(
 
     const strongMatches: Array<{
       existing: PersonView;
-      anchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
+      anchors: Array<
+        "birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref"
+      >;
     }> = [];
 
     for (const ep of sameNameCandidates) {
@@ -927,10 +927,7 @@ export function planLineageGedcomMerge(
     ) {
       continue;
     }
-    if (
-      skippedXrefs.has(cev.husbandXref) ||
-      skippedXrefs.has(cev.wifeXref)
-    ) {
+    if (skippedXrefs.has(cev.husbandXref) || skippedXrefs.has(cev.wifeXref)) {
       continue;
     }
     const hNode = resolveNodeKey(cev.husbandXref);
@@ -985,8 +982,7 @@ export function planLineageGedcomMerge(
     cycleSkippedCount,
     possibleDuplicateCount,
     matchedPersons: matchedPreviewList,
-    matchedPersonsTruncated:
-      matchedPersons.length > matchedPreviewList.length,
+    matchedPersonsTruncated: matchedPersons.length > matchedPreviewList.length,
     possibleDuplicates: possibleDuplicateList,
     possibleDuplicatesTruncated:
       possibleDuplicateCount > possibleDuplicateList.length,

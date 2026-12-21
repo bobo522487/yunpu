@@ -1,4 +1,3 @@
-import { recordNewbornAddedActivity } from "../project/family-reminders";
 import { mediaLink, person, personName } from "@yunpu/db";
 import type {
   CreatePersonInput,
@@ -13,6 +12,7 @@ import {
   validationError,
   versionConflict,
 } from "../../lib/errors";
+import { recordNewbornAddedActivity } from "../project/family-reminders";
 import {
   clearPrimaryPersonName,
   resolveOrCreateDefaultLineageId,

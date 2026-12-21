@@ -225,6 +225,96 @@ describe("miniprogram book-pdf-preview", () => {
     });
   });
 
+  it("stops incremental LRU eviction as soon as saving succeeds", async () => {
+    const unlinked: string[] = [];
+    let saveAttempts = 0;
+    const wxApi = {
+      env: { USER_DATA_PATH: "/wx/user" },
+      getFileSystemManager: () => ({
+        accessSync: vi.fn((path: string) => {
+          if (path.endsWith(".pdf")) throw new Error("miss");
+        }),
+        readdirSync: vi.fn(() => ["newer.pdf", "oldest.pdf"]),
+        statSync: vi.fn((path: string) => ({
+          lastModifiedTime: path.includes("oldest") ? 100 : 500,
+        })),
+        unlinkSync: vi.fn((path: string) => unlinked.push(path)),
+        saveFileSync: vi.fn(() => {
+          saveAttempts += 1;
+          if (saveAttempts === 1) throw new Error("storage full");
+        }),
+      }),
+      downloadFile: vi.fn(({ success }) => {
+        success({ statusCode: 200, tempFilePath: "/tmp/e4.pdf" });
+      }),
+      openDocument: vi.fn(({ success }) => success()),
+    };
+
+    const res = await openPublishedBookPdf({
+      projectId: "p1",
+      bookId: "b1",
+      editionId: "e4",
+      myRole: "viewer",
+      deps: {
+        wxApi,
+        apiBaseUrl: "https://yunpu.t-plus.com.cn",
+        getToken: async () => "tok",
+      },
+    });
+
+    expect(unlinked).toEqual(["/wx/user/book-pdfs/oldest.pdf"]);
+    expect(res).toEqual({
+      filePath: "/wx/user/book-pdfs/e4.pdf",
+      fromCache: false,
+    });
+  });
+
+  it("removes corrupted cached PDF and re-downloads automatically", async () => {
+    const unlinked: string[] = [];
+    let openCalls = 0;
+    const openDocument = vi.fn(({ success, fail }) => {
+      openCalls += 1;
+      if (openCalls === 1) {
+        fail({ errMsg: "openDocument:fail corrupted file" });
+      } else {
+        success();
+      }
+    });
+    const downloadFile = vi.fn(({ success }) => {
+      success({ statusCode: 200, tempFilePath: "/tmp/fresh.pdf" });
+    });
+    const wxApi = {
+      env: { USER_DATA_PATH: "/wx/user" },
+      getFileSystemManager: () => ({
+        accessSync: vi.fn(),
+        unlinkSync: vi.fn((path: string) => unlinked.push(path)),
+        saveFileSync: vi.fn(),
+      }),
+      downloadFile,
+      openDocument,
+    };
+
+    const res = await openPublishedBookPdf({
+      projectId: "p1",
+      bookId: "b1",
+      editionId: "e5",
+      myRole: "owner",
+      deps: {
+        wxApi,
+        apiBaseUrl: "https://yunpu.t-plus.com.cn",
+        getToken: async () => "tok",
+      },
+    });
+
+    expect(unlinked).toEqual(["/wx/user/book-pdfs/e5.pdf"]);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    expect(openCalls).toBe(2);
+    expect(res).toEqual({
+      filePath: "/wx/user/book-pdfs/e5.pdf",
+      fromCache: false,
+    });
+  });
+
   it("maps HTTP 404 to PDF_NOT_READY and HTTP 401 to UNAUTHORIZED", async () => {
     const makeWx = (statusCode: number) => ({
       env: { USER_DATA_PATH: "" },

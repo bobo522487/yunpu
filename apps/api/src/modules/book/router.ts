@@ -13,7 +13,7 @@ import {
   getBookQrCodeForProject,
   listBookEditionsForProject,
   listBooksForProject,
-  MAX_BOOK_PDF_BYTES,
+  readBoundedPdfUploadBody,
   reorderBooksForProject,
   updateBookEditionForProject,
   updateBookForProject,
@@ -203,27 +203,13 @@ route(
   "put",
   "/projects/:projectId/books/:bookId/editions/:editionId/pdf",
   async (c, { user, params }) => {
-    const contentLengthHeader = c.req.header("content-length");
-    if (contentLengthHeader) {
-      const declared = Number(contentLengthHeader);
-      if (Number.isFinite(declared) && declared > MAX_BOOK_PDF_BYTES) {
-        return c.json(
-          {
-            ok: false,
-            code: "VALIDATION",
-            message: "谱书 PDF 大小不能超过 50MB",
-          },
-          413,
-        );
-      }
-    }
-    const rawBuf = await c.req.raw.arrayBuffer();
+    const body = await readBoundedPdfUploadBody(c.req.raw);
     const edition = await uploadBookEditionPdfForProject({
       userId: user.id,
       projectId: params.projectId,
       bookId: params.bookId,
       editionId: params.editionId,
-      body: new Uint8Array(rawBuf),
+      body,
       contentType: c.req.header("content-type"),
     });
     return c.json({ ok: true, data: { edition } });
@@ -241,9 +227,13 @@ route(
       editionId: params.editionId,
     });
     const encodedName = encodeURIComponent(fileName);
-    const body = new Uint8Array(bytes.byteLength);
-    body.set(bytes);
-    return new Response(body.buffer, {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    return new Response(stream, {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",

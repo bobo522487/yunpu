@@ -38,6 +38,8 @@ const bookColumns = {
   updatedAt: timestamp(book.updatedAt),
 };
 
+const hasPdfSql = sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`;
+
 const editionSummaryColumns = {
   id: bookEdition.id,
   projectId: bookEdition.projectId,
@@ -50,7 +52,7 @@ const editionSummaryColumns = {
   wordCount: bookEdition.wordCount,
   printStatus: bookEdition.printStatus,
   publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
-  hasPdf: sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`,
+  hasPdf: hasPdfSql,
   layoutSnapshot: bookEdition.layoutSnapshot,
   createdAt: timestamp(bookEdition.createdAt),
 };
@@ -98,7 +100,7 @@ export async function listBooks(
     .select({
       bookId: bookEdition.bookId,
       id: bookEdition.id,
-      hasPdf: sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`,
+      hasPdf: hasPdfSql,
     })
     .from(bookEdition)
     .where(

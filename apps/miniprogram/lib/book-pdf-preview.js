@@ -60,13 +60,14 @@ function ensureCacheDir(fs, cacheDir) {
 }
 
 /**
- * 按最后修改时间升序清理旧缓存 PDF，腾出空间供新版本写入。
+ * 列出缓存目录中除当前目标外的旧 PDF，按最后修改时间升序排列（最旧优先）。
  * @param {any} fs
  * @param {string} cacheDir
  * @param {string} keepFileName
+ * @returns {Array<{ name: string; fullPath: string; mtime: number }>}
  */
-function evictOldCachedPdfs(fs, cacheDir, keepFileName) {
-  if (!fs || !cacheDir || typeof fs.readdirSync !== "function") return;
+function listCachedPdfsOldestFirst(fs, cacheDir, keepFileName) {
+  if (!fs || !cacheDir || typeof fs.readdirSync !== "function") return [];
   try {
     const files = fs.readdirSync(cacheDir) || [];
     /** @type {Array<{ name: string; fullPath: string; mtime: number }>} */
@@ -87,20 +88,15 @@ function evictOldCachedPdfs(fs, cacheDir, keepFileName) {
       entries.push({ name, fullPath, mtime });
     }
     entries.sort((a, b) => a.mtime - b.mtime);
-    for (let i = 0; i < entries.length; i += 1) {
-      try {
-        fs.unlinkSync(entries[i].fullPath);
-      } catch (_) {
-        // 忽略单个文件清理失败
-      }
-    }
+    return entries;
   } catch (_) {
-    // 忽略目录扫描异常
+    return [];
   }
 }
 
 /**
- * 尝试将下载临时文件持久化至本地缓存；若空间受限则清理旧缓存后重试一次，仍失败则回退使用临时路径。
+ * 尝试将下载临时文件持久化至本地缓存；若空间受限则按最旧优先逐个清理旧缓存并重试，
+ * 写入成功即停止清理；全部清理后仍失败则回退使用临时路径。
  * @param {any} fs
  * @param {string} tempFilePath
  * @param {string} cachePath
@@ -125,12 +121,20 @@ function persistPdfToCache(fs, tempFilePath, cachePath, cacheDir) {
     return saveOnce() ? cachePath : tempFilePath;
   } catch (_) {
     const keepName = cachePath.split("/").pop() || "";
-    evictOldCachedPdfs(fs, cacheDir, keepName);
-    try {
-      return saveOnce() ? cachePath : tempFilePath;
-    } catch (_) {
-      return tempFilePath;
+    const candidates = listCachedPdfsOldestFirst(fs, cacheDir, keepName);
+    for (let i = 0; i < candidates.length; i += 1) {
+      try {
+        fs.unlinkSync(candidates[i].fullPath);
+      } catch (_) {
+        // 忽略单个文件清理失败
+      }
+      try {
+        if (saveOnce()) return cachePath;
+      } catch (_) {
+        // 空间仍不足，继续清理下一份最旧缓存
+      }
     }
+    return tempFilePath;
   }
 }
 
@@ -218,8 +222,17 @@ async function openPublishedBookPdf(params) {
       cached = false;
     }
     if (cached) {
-      await openPdfDocument(wxApi, cachePath, showMenu);
-      return { filePath: cachePath, fromCache: true };
+      try {
+        await openPdfDocument(wxApi, cachePath, showMenu);
+        return { filePath: cachePath, fromCache: true };
+      } catch (_) {
+        // 缓存文件损坏时自动移除并回退重新下载
+        try {
+          if (typeof fs.unlinkSync === "function") fs.unlinkSync(cachePath);
+        } catch (_) {
+          // 忽略删除异常
+        }
+      }
     }
   }
 

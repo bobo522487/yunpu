@@ -164,7 +164,7 @@ describe("book edition hosted PDF contract (ADR-0150)", () => {
       sections: {
         preface: { code: "preface", label: "卷首", hint: "", collapsed: false, items: [] },
         body: { code: "body", label: "正文", hint: "", collapsed: false, items: [] },
-        lineage: { code: "lineage", label: "世系", hint: "", collapsed: false, items: [] },
+        lineage: { code: "lineage", label: "谱系", hint: "", collapsed: false, items: [] },
         appendix: { code: "appendix", label: "附录", hint: "", collapsed: false, items: [] },
       },
       layoutConfig: {

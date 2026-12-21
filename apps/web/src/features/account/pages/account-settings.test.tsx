@@ -247,7 +247,7 @@ describe('个人设置 /account/*', () => {
     expect(nav.element().classList.contains('no-scrollbar')).toBe(true)
   })
 
-  it('无组织态仅凭账号查询即可保存个人资料，并同步用户名与缓存', async () => {
+  it('无组织态仅凭账号查询即可保存资料，并同步用户名与缓存', async () => {
     const updatedAccount = {
       id: 'u1',
       email: 'zhangsan@example.com',
@@ -259,12 +259,12 @@ describe('个人设置 /account/*', () => {
 
     const nameInput = screen.getByLabelText(/姓名/)
     await expect
-      .element(screen.getByRole('button', { name: '保存个人资料' }))
+      .element(screen.getByRole('button', { name: '保存资料' }))
       .toBeDisabled()
 
     await userEvent.clear(nameInput)
     await userEvent.type(nameInput, '李四')
-    const saveButton = screen.getByRole('button', { name: '保存个人资料' })
+    const saveButton = screen.getByRole('button', { name: '保存资料' })
     await expect.element(saveButton).toBeEnabled()
     await userEvent.click(saveButton)
 
@@ -279,7 +279,7 @@ describe('个人设置 /account/*', () => {
         })
       )
       expect(mocks.setUserName).toHaveBeenCalledWith('李四')
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存个人资料')
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存资料')
       expect(client.getQueryData(['account'])).toEqual(updatedAccount)
     })
     expect(mocks.currentOrgId).not.toHaveBeenCalled()

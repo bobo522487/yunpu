@@ -1,4 +1,3 @@
-import { logEvent } from "../../lib/logger";
 import { authUser, lineage, person, projectPersonBinding } from "@yunpu/db";
 import type {
   AcceptInvitePayload,
@@ -22,6 +21,7 @@ import {
 } from "../../db/with-tenant-transaction";
 import { recordAuditLog } from "../../lib/audit";
 import { AppError, conflict } from "../../lib/errors";
+import { logEvent } from "../../lib/logger";
 import {
   assertLoginAllowed,
   createLoginRateLimiter,

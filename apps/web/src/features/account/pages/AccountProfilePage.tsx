@@ -363,7 +363,7 @@ export function AccountProfilePage() {
               className="cursor-pointer"
             >
               <Save aria-hidden="true" className="mr-1.5 size-3.5" />
-              {saving ? '保存中…' : '保存个人资料'}
+              {saving ? '保存中…' : '保存资料'}
             </Button>
           </div>
         </form>

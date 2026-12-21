@@ -48,7 +48,6 @@
       <view class="menu-row" bindtap="onGoToProfile">
         <view>
           <text class="menu-label">个人资料</text>
-          <text class="menu-desc">维护姓名、性别、出生日期与联系信息，受邀入谱时自动预填</text>
         </view>
         <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>

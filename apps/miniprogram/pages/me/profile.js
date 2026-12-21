@@ -47,7 +47,7 @@ Page({
     saving: false,
     formError: "",
     sexOptions: SEX_OPTIONS,
-    educationOptions: EDUCATION_OPTIONS,
+    educationOptions: ["未填写", ...EDUCATION_OPTIONS],
     educationIndex: 0,
     profile: buildFormFromAccount(null),
   },
@@ -74,7 +74,7 @@ Page({
     try {
       const account = await authedGet("/api/v1/account");
       const form = buildFormFromAccount(account);
-      const eduIdx = EDUCATION_OPTIONS.indexOf(form.education || "");
+      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
       this.setData({
         loading: false,
         profile: form,
@@ -115,7 +115,7 @@ Page({
 
   onEducationChange(e) {
     const idx = Number(e.detail.value);
-    const val = EDUCATION_OPTIONS[idx] || "";
+    const val = idx > 0 ? EDUCATION_OPTIONS[idx - 1] || "" : "";
     this.setData({
       educationIndex: idx >= 0 ? idx : 0,
       "profile.education": val,
@@ -168,10 +168,10 @@ Page({
           name: (updated && updated.name) || name,
         });
       }
-      clearGetCache("/api/v1/account");
+      clearGetCache();
 
       const form = buildFormFromAccount(updated);
-      const eduIdx = EDUCATION_OPTIONS.indexOf(form.education || "");
+      const eduIdx = form.education ? EDUCATION_OPTIONS.indexOf(form.education) + 1 : 0;
       this.setData({
         profile: form,
         educationIndex: eduIdx >= 0 ? eduIdx : 0,

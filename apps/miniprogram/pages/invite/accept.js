@@ -200,7 +200,7 @@ Page({
       const mergedProfile = saved
         ? {
             ...baseProfile,
-            name: saved.name || baseProfile.name,
+            name: saved.displayName || saved.name || baseProfile.name,
             sex: saved.sex || baseProfile.sex,
             birthDate: saved.birthDate || "",
             birthPlace: saved.birthPlace || "",

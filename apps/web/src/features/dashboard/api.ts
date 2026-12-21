@@ -24,6 +24,7 @@ import type {
   ProjectStatus,
   ResendInviteResult,
   SubmitInviteProfileInput,
+  UpdateAccountInput,
   UpdateProjectInput,
   VisibleProjectsPayload,
 } from '@yunpu/shared';
@@ -253,7 +254,7 @@ export const fetchAccount = () =>
   contractRequest('GET', '/api/v1/account');
 
 export const updateAccountRequest = (
-  input: string | import('@yunpu/shared').UpdateAccountInput,
+  input: string | UpdateAccountInput,
 ) =>
   contractRequest('PATCH', '/api/v1/account', {
     body: typeof input === 'string' ? { name: input } : input,

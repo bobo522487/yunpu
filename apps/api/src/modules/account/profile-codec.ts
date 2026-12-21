@@ -59,10 +59,7 @@ export function mergeInviteProfileBackfill(
 ): AccountProfile {
   const base = existing ?? {};
   const existingSex = base.sex ?? null;
-  const submittedSex =
-    submitted.sex && submitted.sex !== "unknown"
-      ? submitted.sex
-      : submitted.sex ?? null;
+  const submittedSex = submitted.sex ?? null;
 
   return {
     sex: existingSex ?? submittedSex,

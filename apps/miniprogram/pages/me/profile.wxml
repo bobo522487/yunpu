@@ -1,6 +1,6 @@
 <view class="profile-page {{themeClass}}">
   <view wx:if="{{loading}}" class="state-card card-paper">
-    <text class="state-text">正在加载个人资料…</text>
+    <text class="state-text">加载中…</text>
   </view>
 
   <view wx:elif="{{loadError}}" class="state-card card-paper">
@@ -161,7 +161,7 @@
         disabled="{{saving}}"
         bindtap="onSave"
       >
-        保存个人资料
+        保存资料
       </button>
     </view>
   </block>

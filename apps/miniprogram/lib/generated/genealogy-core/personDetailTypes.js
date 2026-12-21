@@ -1,9 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
+exports.ATTRIBUTE_KIND_LABELS = exports.COUPLE_TIMELINE_TYPES = exports.PERSONAL_TIMELINE_TYPES = exports.PERSONAL_TYPE_RANK = exports.COMPAT_EVENT_TYPES = exports.EVENT_TYPE_LABELS = exports.PARENT_CHILD_RELATION_LABELS = exports.PARENT_CHILD_RELATION_OPTIONS = void 0;
 exports.isParentChildRelationKind = isParentChildRelationKind;
 exports.resolveParentChildRelationLabel = resolveParentChildRelationLabel;
 exports.resolveRelationKindFromChineseLabel = resolveRelationKindFromChineseLabel;
+exports.buildCoreEventTypeGroups = buildCoreEventTypeGroups;
 exports.resolveEventTitle = resolveEventTitle;
 exports.resolveAttributeLabel = resolveAttributeLabel;
 /** 父母 / 儿女展示与维护的 13 项传统谱系关系词表（ADR-0087 单一真相源）。 */
@@ -67,16 +68,16 @@ function resolveRelationKindFromChineseLabel(label) {
 exports.EVENT_TYPE_LABELS = {
     birth: "出生",
     death: "去世",
-    burial: "埋葬",
+    burial: "安葬",
     cremation: "火葬",
     adoption: "收养",
-    education: "求学",
+    education: "教育",
     graduation: "毕业",
     degree: "学位",
     career: "职业",
     military_service: "兵役",
     retirement: "退休",
-    residence: "迁居",
+    residence: "居住",
     emigration: "迁出",
     immigration: "迁入",
     engagement: "订婚",
@@ -84,6 +85,80 @@ exports.EVENT_TYPE_LABELS = {
     divorce: "离婚",
     other: "其他",
 };
+/** 历史兼容事件类型（ADR-0148）：新建选择器默认隐藏，仅编辑存量/导入记录时显式回显。 */
+exports.COMPAT_EVENT_TYPES = new Set([
+    "graduation",
+    "degree",
+    "military_service",
+    "emigration",
+    "immigration",
+]);
+const LIFECYCLE_PICKER_TYPES = [
+    "burial",
+    "cremation",
+    "adoption",
+];
+const EXPERIENCE_PICKER_TYPES = [
+    "education",
+    "career",
+    "retirement",
+    "residence",
+    "other",
+    "graduation",
+    "degree",
+    "military_service",
+    "emigration",
+    "immigration",
+];
+const FAMILY_PICKER_TYPES = [
+    "engagement",
+    "marriage",
+    "divorce",
+];
+/**
+ * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
+ * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
+ * - 个人经历：教育、职业、退休、居住、其他（编辑存量兼容类型时原地显式回显）
+ * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
+ */
+function buildCoreEventTypeGroups(params) {
+    const { mode, isEditingCouple = false, hasSpouses = false, includeCouple = true, currentType = "", } = params;
+    const toOption = (value) => ({
+        value,
+        label: exports.EVENT_TYPE_LABELS[value],
+    });
+    if (isEditingCouple) {
+        return [
+            {
+                label: "家庭事件",
+                options: FAMILY_PICKER_TYPES.map(toOption),
+            },
+        ];
+    }
+    const allowExperience = (value) => !exports.COMPAT_EVENT_TYPES.has(value) ||
+        (mode === "edit" && currentType === value);
+    const groups = [
+        {
+            label: "生命周期",
+            options: LIFECYCLE_PICKER_TYPES.map(toOption),
+        },
+        {
+            label: "个人经历",
+            options: EXPERIENCE_PICKER_TYPES.filter(allowExperience).map(toOption),
+        },
+    ];
+    if (mode === "create" && includeCouple) {
+        groups.push({
+            label: "家庭事件",
+            options: FAMILY_PICKER_TYPES.map((value) => ({
+                value,
+                label: exports.EVENT_TYPE_LABELS[value],
+                disabled: !hasSpouses,
+            })),
+        });
+    }
+    return groups;
+}
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 exports.PERSONAL_TYPE_RANK = {
     birth: 0,

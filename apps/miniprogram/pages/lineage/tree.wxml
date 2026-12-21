@@ -425,6 +425,7 @@
     inline-editor-submitting="{{inlineEditorSubmitting}}"
     inline-basic-info-categories="{{inlineBasicInfoCategories}}"
     inline-event-type-options="{{inlineEventTypeOptions}}"
+    inline-event-type-groups="{{inlineEventTypeGroups}}"
     education-level-options="{{educationLevelOptions}}"
     is-editing-self-only="{{isEditingSelfOnly}}"
     sex-options="{{sexOptions}}"

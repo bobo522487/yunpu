@@ -56,6 +56,10 @@ Component({
       type: Array,
       value: [],
     },
+    inlineEventTypeGroups: {
+      type: Array,
+      value: [],
+    },
     educationLevelOptions: {
       type: Array,
       value: [],
@@ -85,6 +89,9 @@ Component({
     },
     onInlineEditorPick(e) {
       forwardAction.call(this, "onInlineEditorPick", e);
+    },
+    onInlineEditorEventType(e) {
+      forwardAction.call(this, "onInlineEditorEventType", e);
     },
     onDeleteInlineEditor(e) {
       forwardAction.call(this, "onDeleteInlineEditor", e);

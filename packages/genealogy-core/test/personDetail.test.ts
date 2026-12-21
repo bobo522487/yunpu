@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPersonDetailAttributes,
+  buildCoreEventTypeGroups,
   buildPersonFamilyGroups,
+  EVENT_TYPE_LABELS,
   buildPersonTimelineFacts,
   buildTopology,
   formatDetailDateText,
@@ -203,7 +205,7 @@ describe("genealogy-core personDetail", () => {
       "burial",
     ]);
     expect(facts[1]).toMatchObject({
-      title: "求学",
+      title: "教育",
       ageLabel: "18岁",
       placeText: "湖北十堰",
     });
@@ -246,5 +248,75 @@ describe("genealogy-core personDetail", () => {
       ["p-c2", "长子"],
       ["p-c3", "之女"],
     ]);
+  });
+
+  it("groups core event types into 3 categories with 2-char labels and excludes birth/death from event picker", () => {
+    expect(EVENT_TYPE_LABELS.burial).toBe("安葬");
+    expect(EVENT_TYPE_LABELS.cremation).toBe("火葬");
+    expect(EVENT_TYPE_LABELS.education).toBe("教育");
+    expect(EVENT_TYPE_LABELS.residence).toBe("居住");
+    for (const label of Object.values(EVENT_TYPE_LABELS)) {
+      expect(label.length).toBe(2);
+    }
+
+    const createGroups = buildCoreEventTypeGroups({
+      mode: "create",
+      isEditingCouple: false,
+      hasSpouses: true,
+    });
+    expect(createGroups.map((g) => g.label)).toEqual([
+      "生命周期",
+      "个人经历",
+      "家庭事件",
+    ]);
+    expect(createGroups[0]?.options.map((o) => [o.value, o.label])).toEqual([
+      ["burial", "安葬"],
+      ["cremation", "火葬"],
+      ["adoption", "收养"],
+    ]);
+    expect(createGroups[1]?.options.map((o) => [o.value, o.label])).toEqual([
+      ["education", "教育"],
+      ["career", "职业"],
+      ["retirement", "退休"],
+      ["residence", "居住"],
+      ["other", "其他"],
+    ]);
+    expect(createGroups[2]?.options.map((o) => [o.value, o.label])).toEqual([
+      ["engagement", "订婚"],
+      ["marriage", "结婚"],
+      ["divorce", "离婚"],
+    ]);
+
+    const noSpouseGroups = buildCoreEventTypeGroups({
+      mode: "create",
+      isEditingCouple: false,
+      hasSpouses: false,
+    });
+    expect(
+      noSpouseGroups[2]?.options.every((o) => o.disabled === true),
+    ).toBe(true);
+
+    const editCoupleGroups = buildCoreEventTypeGroups({
+      mode: "edit",
+      isEditingCouple: true,
+      hasSpouses: true,
+    });
+    expect(editCoupleGroups.map((g) => g.label)).toEqual(["家庭事件"]);
+
+    const editCompatGroups = buildCoreEventTypeGroups({
+      mode: "edit",
+      isEditingCouple: false,
+      hasSpouses: true,
+      currentType: "graduation",
+    });
+    expect(editCompatGroups.map((g) => g.label)).toEqual([
+      "生命周期",
+      "个人经历",
+    ]);
+    expect(
+      editCompatGroups[1]?.options.some(
+        (o) => o.value === "graduation" && o.label === "毕业",
+      ),
+    ).toBe(true);
   });
 });

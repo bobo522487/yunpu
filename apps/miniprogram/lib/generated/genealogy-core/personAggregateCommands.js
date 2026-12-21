@@ -216,7 +216,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 return {
                     ok: false,
                     code: "missing_record_id",
-                    message: "无可删除的埋葬记录",
+                    message: "无可删除的安葬记录",
                 };
             }
             return {
@@ -237,7 +237,7 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
             return {
                 ok: false,
                 code: "missing_event_content",
-                message: "请填写埋葬时间、地点或说明",
+                message: "请填写安葬时间、地点或说明",
             };
         }
         const eventOps = (0, personCommandHelpers_1.buildEventMutationOps)("burial", existingId, dateText, placeText, descText);

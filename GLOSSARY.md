@@ -137,7 +137,7 @@ _Avoid_: 名号、名字（指主名输入项时，统一用「谱名」）、`p
 _Avoid_: 之男、连线、edge、link
 
 **人物事件（PersonEvent）**:
-统一承载带时间线的个人与伴侣生平轨迹，包含结构化标准纪年、地点与纯文本说明（不设独立 `metadata` 列；享年与事件年龄由日期动态推算，算不出则不显示，墓葬坐向、迁出地、死因等均记入 `description` 纯文本）。界面新建选择器精简为核心 13 类——个人生命周期与经历 10 类（出生、死亡、安葬、火化、收养、职业、居住地、教育经历、退休、自定义事件）及伴侣事件 3 类（订婚、结婚、离婚，挂载于配偶关系边且不含子女）；仅 `birth` 与 `death` 约束单人唯一，`burial` 支持多条（如初葬与迁葬/合葬）。数据库已彻底移除 `annulment`，`degree`/`graduation`/`military_service`/`emigration`/`immigration` 仅作存量与外部 GEDCOM 兼容保留、默认不在新建选择器露出；外部 GEDCOM 的非核心个人/伴侣标签（如 `CHR`/`CENS`/`ANUL`/`MARB` 等）统一落入 `other` 并以 `extras.gedcom.sourceTag` 保真往返（详见 ADR-0148）。
+统一承载带时间线的个人与家庭生平轨迹，包含结构化标准纪年、地点与纯文本说明（不设独立 `metadata` 列；享年与事件年龄由日期动态推算，算不出则不显示，墓葬坐向、迁出地、死因等均记入 `description` 纯文本）。核心 13 类统一按三大分类与纯 2 字词表收口——**生命周期**（出生、去世、安葬、火葬、收养）、**个人经历**（教育、职业、退休、居住、其他，选「其他」须填自定义类型名称）与**家庭事件**（订婚、结婚、离婚，挂载于配偶关系边且不含子女）；其中仅 `birth` 与 `death` 约束单人唯一并统一于「重要资料」维护（不再在「事件」新建选择器重复露出），`burial` 支持多条（如初葬与迁葬/合葬），除「重要资料」展示的主安葬外其余安葬记录均在「事件」时间线正常展示与编辑。数据库已彻底移除 `annulment`，`degree`/`graduation`/`military_service`/`emigration`/`immigration` 仅作存量与外部 GEDCOM 兼容保留、默认不在新建选择器露出（编辑存量记录时正常回显）；外部 GEDCOM 的非核心个人/伴侣标签（如 `CHR`/`CENS`/`ANUL`/`MARB` 等）统一落入 `other` 并以 `extras.gedcom.sourceTag` 保真往返（详见 ADR-0148）。
 _Avoid_: 时间线日志、history item
 
 **人物属性（PersonAttribute）**:

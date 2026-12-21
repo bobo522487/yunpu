@@ -82,7 +82,7 @@ function makeEventDto(
 }
 
 describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义类型与增删改（ADR-0035 / ADR-0038 / ADR-0052）', () => {
-  test('6 分组名与全部 22 项类型标签严格为 2 字且无多余括注', () => {
+  test('三大分类（生命周期/个人经历/家庭事件）与纯 2 字事件词表对齐 ADR-0148，且支持兼容类型编辑回显', () => {
     const createGroups = buildEventTypeGroups({
       mode: 'create',
       isEditingCouple: false,
@@ -90,11 +90,36 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     });
     assert.deepEqual(
       createGroups.map((g) => g.label),
-      ['人生', '家庭', '教育', '职业', '户籍', '其他']
+      ['生命周期', '个人经历', '家庭事件']
+    );
+    assert.deepEqual(
+      createGroups[0]!.options.map((o) => [o.value, o.label]),
+      [
+        ['burial', '安葬'],
+        ['cremation', '火葬'],
+        ['adoption', '收养'],
+      ]
+    );
+    assert.deepEqual(
+      createGroups[1]!.options.map((o) => [o.value, o.label]),
+      [
+        ['education', '教育'],
+        ['career', '职业'],
+        ['retirement', '退休'],
+        ['residence', '居住'],
+        ['other', '其他'],
+      ]
+    );
+    assert.deepEqual(
+      createGroups[2]!.options.map((o) => [o.value, o.label]),
+      [
+        ['engagement', '订婚'],
+        ['marriage', '结婚'],
+        ['divorce', '离婚'],
+      ]
     );
 
     for (const group of createGroups) {
-      assert.equal(group.label.length, 2, `分组名「${group.label}」必须为 2 字`);
       for (const opt of group.options) {
         assert.equal(opt.label.length, 2, `类型名「${opt.label}」必须为 2 字`);
       }
@@ -104,20 +129,20 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
       assert.equal(label.length, 2, `EVENT_TYPE_LABELS.${key}「${label}」必须为 2 字`);
     }
 
-    // 无配偶时家庭分组选项禁用，但分组标题仍保持纯 2 字「家庭」
+    // 无配偶时家庭事件分组选项禁用
     const noSpouseGroups = buildEventTypeGroups({
       mode: 'create',
       isEditingCouple: false,
       hasSpouses: false,
     });
-    const familyGroup = noSpouseGroups.find((g) => g.label === '家庭');
+    const familyGroup = noSpouseGroups.find((g) => g.label === '家庭事件');
     assert.ok(familyGroup);
     assert.equal(
       familyGroup.options.every((opt) => opt.disabled === true),
       true
     );
 
-    // 编辑夫妻事件时仅呈现家庭分组
+    // 编辑家庭事件时仅呈现家庭事件分组
     const editCoupleGroups = buildEventTypeGroups({
       mode: 'edit',
       isEditingCouple: true,
@@ -125,27 +150,32 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     });
     assert.deepEqual(
       editCoupleGroups.map((g) => g.label),
-      ['家庭']
+      ['家庭事件']
     );
 
-    // 编辑非生卒个人事件时不呈现出生/去世与家庭分组
+    // 编辑非生卒个人事件时不呈现家庭事件分组，且支持存量兼容类型回显
     const editPersonalGroups = buildEventTypeGroups({
       mode: 'edit',
       isEditingCouple: false,
       hasSpouses: true,
+      currentType: 'graduation',
     });
     assert.deepEqual(
       editPersonalGroups.map((g) => g.label),
-      ['人生', '教育', '职业', '户籍', '其他']
+      ['生命周期', '个人经历']
     );
     const editLifeValues = editPersonalGroups[0]!.options.map((o) => o.value);
     assert.equal(editLifeValues.includes('birth'), false);
     assert.equal(editLifeValues.includes('death'), false);
     assert.equal(editLifeValues.includes('burial'), true);
+    assert.equal(
+      editPersonalGroups[1]!.options.some((o) => o.value === 'graduation' && o.label === '毕业'),
+      true
+    );
 
     assert.deepEqual(
       PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.label),
-      ['求学', '职业', '迁居', '其他']
+      ['教育', '职业', '居住', '其他']
     );
     assert.deepEqual(
       COUPLE_EVENT_TYPE_OPTIONS.map((o) => o.value),
@@ -158,7 +188,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
     assert.equal(resolveEventDisplayTitle('other', '  迁祠  '), '迁祠');
     assert.equal(resolveEventDisplayTitle('other', '   '), '其他');
     assert.equal(resolveEventDisplayTitle('other', null), '其他');
-    assert.equal(resolveEventDisplayTitle('burial', null), '埋葬');
+    assert.equal(resolveEventDisplayTitle('burial', null), '安葬');
     assert.equal(resolveEventDisplayTitle('degree', null), '学位');
     assert.equal(resolveEventDisplayTitle('military_service', null), '兵役');
   });
@@ -199,12 +229,12 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         desc: e.detailText ?? null,
       })),
       [
-        { id: 'e-edu', type: 'education', title: '求学', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
+        { id: 'e-edu', type: 'education', title: '教育', ageLabel: '年龄 18', desc: '毕业于贵州大学' },
         { id: 'e-degree', type: 'degree', title: '学位', ageLabel: '年龄 22', desc: '工学学士' },
         { id: 'e-military', type: 'military_service', title: '兵役', ageLabel: '年龄 23', desc: '入伍服役' },
         { id: 'e-career', type: 'career', title: '职业', ageLabel: '年龄 28', desc: '任工程师' },
-        { id: 'e-burial', type: 'burial', title: '埋葬', ageLabel: '年龄 70', desc: '安葬于南山' },
-        { id: 'e-undated-1', type: 'residence', title: '迁居', ageLabel: null, desc: '迁居贵阳' },
+        { id: 'e-burial', type: 'burial', title: '安葬', ageLabel: '年龄 70', desc: '安葬于南山' },
+        { id: 'e-undated-1', type: 'residence', title: '居住', ageLabel: null, desc: '迁居贵阳' },
         { id: 'e-custom', type: 'other', title: '修谱', ageLabel: null, desc: '主修三修族谱' },
       ]
     );

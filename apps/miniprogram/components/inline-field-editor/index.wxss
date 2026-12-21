@@ -173,3 +173,7 @@
   align-items: center;
   justify-content: center;
 }
+
+.event-type-group + .event-type-group {
+  margin-top: 18rpx;
+}

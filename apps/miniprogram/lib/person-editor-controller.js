@@ -9,6 +9,7 @@
 const {
   EDUCATION_LEVEL_OPTIONS,
   INLINE_BASIC_INFO_CATEGORIES,
+  INLINE_EVENT_TYPE_GROUPS,
   INLINE_EVENT_TYPE_OPTIONS,
   RELATIVE_ROLES,
   SEX_LABELS,
@@ -73,6 +74,7 @@ function createInitialPersonEditorState() {
     inlineEditorForm: {},
     inlineBasicInfoCategories: INLINE_BASIC_INFO_CATEGORIES,
     inlineEventTypeOptions: INLINE_EVENT_TYPE_OPTIONS,
+    inlineEventTypeGroups: INLINE_EVENT_TYPE_GROUPS,
     educationLevelOptions: EDUCATION_LEVEL_OPTIONS,
 
     editModalVisible: false,
@@ -204,6 +206,7 @@ module.exports = {
   RELATIVE_ROLES,
   SEX_OPTIONS,
   INLINE_BASIC_INFO_CATEGORIES,
+  INLINE_EVENT_TYPE_GROUPS,
   INLINE_EVENT_TYPE_OPTIONS,
   emptyDetailVitals,
   buildDetailVitals,

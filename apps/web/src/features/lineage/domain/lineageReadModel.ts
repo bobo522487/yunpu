@@ -75,7 +75,6 @@ export interface LineageReadModel {
 const VITAL_EVENT_TYPES = new Set<PersonEventType>([
   'birth',
   'death',
-  'burial',
 ]);
 
 export interface BasicInfoAliasItem {
@@ -147,6 +146,7 @@ export function buildPersonDetailSections(params: {
   familyModel: PersonFamilyModel | null;
   attributes: readonly PersonAttributeDto[];
   personBirthYear?: number | null;
+  primaryBurialEventId?: string | null;
 }): PersonDetailSections {
   const {
     aliases,
@@ -154,6 +154,7 @@ export function buildPersonDetailSections(params: {
     familyModel,
     attributes,
     personBirthYear = null,
+    primaryBurialEventId,
   } = params;
 
   const aliasItems: BasicInfoAliasItem[] = aliases.map((raw, index) => ({
@@ -212,8 +213,22 @@ export function buildPersonDetailSections(params: {
     }
   }
 
+  let skippedImplicitPrimaryBurial = false;
   for (const ev of personalEvents) {
     if (VITAL_EVENT_TYPES.has(ev.eventType)) continue;
+    if (ev.eventType === 'burial') {
+      if (primaryBurialEventId !== undefined) {
+        if (
+          primaryBurialEventId &&
+          (ev.sourceId === primaryBurialEventId || ev.id === primaryBurialEventId)
+        ) {
+          continue;
+        }
+      } else if (!skippedImplicitPrimaryBurial) {
+        skippedImplicitPrimaryBurial = true;
+        continue;
+      }
+    }
     const evYear = extractGregorianYear(ev.structuredDate);
     const evYearText = evYear !== null ? String(evYear) : '—';
     const evDateKey = getFactComparableDateKey(ev.structuredDate);
@@ -451,12 +466,14 @@ export function createLineageReadModel(
       const personBirthYear =
         extractGregorianYear(birthEv?.structuredDate) ??
         (typeof person.birthYear === 'number' ? person.birthYear : null);
+      const primaryBurialEventId = getPersonVitalEvent(person, 'burial')?.id ?? null;
       return buildPersonDetailSections({
         aliases: getPersonAliasItems(person),
         personalEvents: getPersonalEvents(personId),
         familyModel: getFamilyUnits(personId),
         attributes,
         personBirthYear,
+        primaryBurialEventId,
       });
     },
   };

@@ -225,14 +225,14 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                 testId="vital-cell-burial"
                 readOnly={readOnly}
                 onClick={onEditBurial}
-                ariaLabel="编辑埋葬信息"
+                ariaLabel="编辑安葬信息"
               >
-                <div className="text-[12px] text-muted-foreground">埋葬</div>
+                <div className="text-[12px] text-muted-foreground">安葬</div>
                 {renderEventBody(burialDate, burialPlace, burialDesc)}
               </PersonEditableItem>
             ) : (
               <div data-testid="vital-cell-burial" className="px-2 py-1.5">
-                <div className="text-[12px] text-muted-foreground">埋葬</div>
+                <div className="text-[12px] text-muted-foreground">安葬</div>
                 {readOnly ? (
                   <div className="mt-0.5 text-[14px] text-muted-foreground">
                     —
@@ -241,7 +241,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
                   <div className="mt-0.5">
                     <PersonInlineAddButton
                       testId="vital-add-burial"
-                      ariaLabel="添加埋葬信息"
+                      ariaLabel="添加安葬信息"
                       onClick={onEditBurial}
                     />
                   </div>

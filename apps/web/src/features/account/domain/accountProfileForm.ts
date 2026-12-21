@@ -1,6 +1,6 @@
 import type { AccountRecord, UpdateAccountInput } from '@yunpu/shared';
 
-export type AccountProfileSex = '' | 'male' | 'female' | 'other' | 'unknown';
+export type AccountProfileSex = '' | 'male' | 'female' | 'unknown';
 
 export interface AccountProfileFormDraft {
   name: string;
@@ -16,13 +16,18 @@ export interface AccountProfileFormDraft {
   biography: string;
 }
 
+export interface AccountProfileFieldErrors {
+  name?: string;
+  sex?: string;
+  birthDate?: string;
+}
+
 export const ACCOUNT_PROFILE_SEX_OPTIONS: ReadonlyArray<{
   key: Exclude<AccountProfileSex, ''>;
   label: string;
 }> = [
-  { key: 'male', label: '男' },
-  { key: 'female', label: '女' },
-  { key: 'other', label: '其他' },
+  { key: 'male', label: '男性' },
+  { key: 'female', label: '女性' },
   { key: 'unknown', label: '未知' },
 ];
 
@@ -45,13 +50,21 @@ export function buildAccountProfileDraft(
   };
 }
 
+export function validateAccountProfileFields(
+  draft: AccountProfileFormDraft,
+): AccountProfileFieldErrors {
+  const errors: AccountProfileFieldErrors = {};
+  if (!draft.name.trim()) errors.name = '请输入姓名';
+  if (!draft.sex) errors.sex = '请选择性别';
+  if (!draft.birthDate.trim()) errors.birthDate = '请选择出生日期';
+  return errors;
+}
+
 export function validateAccountProfileDraft(
   draft: AccountProfileFormDraft,
 ): string | null {
-  if (!draft.name.trim()) return '请输入姓名';
-  if (!draft.sex) return '请选择性别';
-  if (!draft.birthDate.trim()) return '请选择出生日期';
-  return null;
+  const errors = validateAccountProfileFields(draft);
+  return errors.name ?? errors.sex ?? errors.birthDate ?? null;
 }
 
 function emptyToNull(val: string): string | null {

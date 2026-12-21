@@ -3,9 +3,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import {
   EDUCATION_LEVEL_OPTIONS,
+  type AccountProfileSex,
   type InvitePreviewPayload,
   type SubmitInviteProfileInput,
-  type PersonSex,
 } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -29,10 +29,9 @@ export const Route = createFileRoute('/invite/$token')({
 
 type Step = 'loading' | 'error' | 'login' | 'member' | 'profile' | 'verify' | 'done';
 
-const SEX_OPTIONS: { value: PersonSex; label: string }[] = [
-  { value: 'male', label: '男' },
-  { value: 'female', label: '女' },
-  { value: 'other', label: '其他' },
+const SEX_OPTIONS: { value: AccountProfileSex; label: string }[] = [
+  { value: 'male', label: '男性' },
+  { value: 'female', label: '女性' },
   { value: 'unknown', label: '未知' },
 ];
 
@@ -50,7 +49,7 @@ function InviteAcceptRoute() {
 
   // Living personal profile form state
   const [displayName, setDisplayName] = useState('');
-  const [sex, setSex] = useState<PersonSex>('male');
+  const [sex, setSex] = useState<AccountProfileSex | ''>('');
   const [birthDate, setBirthDate] = useState('');
   const [birthPlace, setBirthPlace] = useState('');
   const [alias, setAlias] = useState('');
@@ -158,6 +157,10 @@ function InviteAcceptRoute() {
     const trimmedName = displayName.trim();
     if (!trimmedName) {
       toast.error('请填写姓名');
+      return;
+    }
+    if (!sex) {
+      toast.error('请选择性别');
       return;
     }
     const trimmedBirthDate = birthDate.trim();
@@ -344,7 +347,7 @@ function InviteAcceptRoute() {
                 <h2 className="text-xs font-semibold tracking-wide text-primary">
                   重要资料
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="invite-displayName">
                       姓名 <span className="text-destructive">*</span>
@@ -358,25 +361,25 @@ function InviteAcceptRoute() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label>
+                    <Label htmlFor="invite-sex">
                       性别 <span className="text-destructive">*</span>
                     </Label>
-                    <div className="flex gap-2">
+                    <select
+                      id="invite-sex"
+                      required
+                      value={sex}
+                      onChange={(e) =>
+                        setSex(e.target.value as AccountProfileSex | '')
+                      }
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <option value="">未选择</option>
                       {SEX_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setSex(opt.value)}
-                          className={`flex-1 h-9 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
-                            sex === opt.value
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-background text-muted-foreground hover:text-foreground'
-                          }`}
-                        >
+                        <option key={opt.value} value={opt.value}>
                           {opt.label}
-                        </button>
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </div>
 
                   <div className="space-y-1.5">
@@ -407,7 +410,7 @@ function InviteAcceptRoute() {
                 <h2 className="text-xs font-semibold tracking-wide text-primary">
                   基本资料
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="invite-alias">别名</Label>
                     <Input

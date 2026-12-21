@@ -104,11 +104,11 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
             const p = req.applicantProfile;
             const sexLabel =
               p?.sex === 'male'
-                ? '男'
+                ? '男性'
                 : p?.sex === 'female'
-                  ? '女'
-                  : p?.sex === 'other'
-                    ? '其他'
+                  ? '女性'
+                  : p?.sex === 'unknown'
+                    ? '未知'
                     : null;
             return (
               <div

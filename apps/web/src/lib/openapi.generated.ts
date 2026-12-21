@@ -19,7 +19,7 @@ export interface OpenApiComponents {
     token: string;
   };
   AccountProfileSchema: {
-    sex?: "male" | "female" | "other" | "unknown" | null;
+    sex?: "male" | "female" | "unknown" | null;
     birthDate?: string | null;
     birthPlace?: string | null;
     alias?: string | null;
@@ -31,7 +31,7 @@ export interface OpenApiComponents {
     biography?: string | null;
   };
   AccountProfileUpdateSchema: {
-    sex: "male" | "female" | "other" | "unknown";
+    sex: "male" | "female" | "unknown";
     birthDate: string;
     birthPlace?: string | null;
     alias?: string | null;
@@ -1212,7 +1212,7 @@ export interface OpenApiComponents {
     displayName: string;
     surname?: string | null;
     generationWord?: string | null;
-    sex?: "male" | "female" | "other" | "unknown";
+    sex?: "male" | "female" | "unknown";
     birthYear?: number | null;
     birthDate?: string | null;
     birthPlace?: string | null;
@@ -2008,7 +2008,7 @@ export interface OpenApiComponents {
       displayName: string;
       surname?: string | null;
       generationWord?: string | null;
-      sex?: "male" | "female" | "other" | "unknown";
+      sex?: "male" | "female" | "unknown";
       birthYear?: number | null;
       birthDate: string;
       birthPlace?: string | null;

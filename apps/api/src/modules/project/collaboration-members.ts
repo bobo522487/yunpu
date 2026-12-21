@@ -350,56 +350,54 @@ export async function listProjectJoinRequests(
       );
       const inviterMap = new Map<string, JoinRequestInviter>();
       if (inviterIds.length > 0) {
-        const [inviterUsers, inviterMembers, inviterBindings] =
-          await Promise.all([
-            db
-              .select({ id: authUser.id, name: authUser.name })
-              .from(authUser)
-              .where(inArray(authUser.id, inviterIds)),
-            db
-              .select({
-                userId: projectMember.userId,
-                role: projectMember.role,
-              })
-              .from(projectMember)
-              .where(
-                and(
-                  eq(projectMember.projectId, projectId),
-                  inArray(projectMember.userId, inviterIds),
-                ),
-              ),
-            db
-              .select({
-                userId: projectPersonBinding.userId,
-                personId: person.id,
-                personName: person.displayName,
-                generation: lineageProjection.generation,
-                lineageName: lineage.name,
-              })
-              .from(projectPersonBinding)
-              .innerJoin(
-                person,
-                and(
-                  eq(person.id, projectPersonBinding.personId),
-                  eq(person.projectId, projectPersonBinding.projectId),
-                  isNull(person.mergedIntoId),
-                ),
-              )
-              .leftJoin(lineage, eq(lineage.id, person.lineageId))
-              .leftJoin(
-                lineageProjection,
-                and(
-                  eq(lineageProjection.personId, person.id),
-                  eq(lineageProjection.projectId, person.projectId),
-                ),
-              )
-              .where(
-                and(
-                  eq(projectPersonBinding.projectId, projectId),
-                  inArray(projectPersonBinding.userId, inviterIds),
-                ),
-              ),
-          ]);
+        // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
+        const inviterUsers = await db
+          .select({ id: authUser.id, name: authUser.name })
+          .from(authUser)
+          .where(inArray(authUser.id, inviterIds));
+        const inviterMembers = await db
+          .select({
+            userId: projectMember.userId,
+            role: projectMember.role,
+          })
+          .from(projectMember)
+          .where(
+            and(
+              eq(projectMember.projectId, projectId),
+              inArray(projectMember.userId, inviterIds),
+            ),
+          );
+        const inviterBindings = await db
+          .select({
+            userId: projectPersonBinding.userId,
+            personId: person.id,
+            personName: person.displayName,
+            generation: lineageProjection.generation,
+            lineageName: lineage.name,
+          })
+          .from(projectPersonBinding)
+          .innerJoin(
+            person,
+            and(
+              eq(person.id, projectPersonBinding.personId),
+              eq(person.projectId, projectPersonBinding.projectId),
+              isNull(person.mergedIntoId),
+            ),
+          )
+          .leftJoin(lineage, eq(lineage.id, person.lineageId))
+          .leftJoin(
+            lineageProjection,
+            and(
+              eq(lineageProjection.personId, person.id),
+              eq(lineageProjection.projectId, person.projectId),
+            ),
+          )
+          .where(
+            and(
+              eq(projectPersonBinding.projectId, projectId),
+              inArray(projectPersonBinding.userId, inviterIds),
+            ),
+          );
 
         const roleByUid = new Map(
           inviterMembers.map((m) => [m.userId, m.role]),

@@ -104,6 +104,8 @@ describe("console foundation (project table)", () => {
       "generation_words",
       // 0065 迁移以 ADD COLUMN 追加到表尾。
       "junwang",
+      // 0076 迁移以 ADD COLUMN 追加到表尾。
+      "member_invite_policy",
     ]);
   });
 });

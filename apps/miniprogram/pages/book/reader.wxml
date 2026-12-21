@@ -1,225 +1,50 @@
-<view class="reader-page font-{{fontSize}} {{themeClass}}">
+<view class="reader-landing {{themeClass}}">
   <view wx:if="{{loading}}" class="empty-state">
-    <text class="empty-desc">加载中…</text>
+    <text class="empty-desc">正在加载谱书…</text>
   </view>
 
   <view wx:elif="{{errorMsg}}" class="empty-state">
-    <view class="empty-title">加载失败</view>
+    <view class="empty-seal">卷</view>
+    <text class="empty-title">{{unauthorized ? '请先登录' : '暂无法预览'}}</text>
     <text class="empty-desc">{{errorMsg}}</text>
     <button wx:if="{{unauthorized}}" class="btn-primary empty-btn" bindtap="onGoToMe">登录</button>
-    <button wx:else class="btn-secondary empty-btn" bindtap="reloadEdition">重试</button>
+    <view wx:else class="error-actions">
+      <button class="btn-secondary empty-btn" bindtap="onRetry">重试</button>
+      <button class="btn-ghost empty-btn" bindtap="onBackToShelf">返回谱书</button>
+    </view>
   </view>
 
-  <view wx:elif="{{!edition || totalPages === 0}}" class="empty-state">
-    <view class="empty-seal">版</view>
-    <text class="empty-title">暂无可读版本</text>
+  <view wx:else class="landing-stage">
+    <view class="landing-center">
+      <view
+        class="book-frame"
+        hover-class="book-frame-press"
+        bindtap="openCurrentPdf"
+      >
+        <family-cover project="{{project}}" book="{{book}}" />
+      </view>
+      <text wx:if="{{opening}}" class="progress-hint">
+        {{downloadProgress > 0 ? '正在准备谱书 ' + downloadProgress + '%…' : '正在准备谱书…'}}
+      </text>
+    </view>
+
+    <view class="landing-dock">
+      <button
+        class="btn-primary dock-btn dock-btn-primary"
+        hover-class="dock-btn-hover"
+        disabled="{{opening}}"
+        bindtap="openCurrentPdf"
+      >
+        <yp-icon name="eye" size="16" unit="px" color="var(--primary-fg)" />
+        <text>{{opening ? '正在打开…' : '重新打开'}}</text>
+      </button>
+      <button
+        class="dock-btn dock-btn-secondary"
+        hover-class="dock-btn-hover"
+        bindtap="onBackToShelf"
+      >
+        <text>返回谱书</text>
+      </button>
+    </view>
   </view>
-
-  <block wx:else>
-    <!-- 页眉条 -->
-    <view class="page-header-bar">
-      <text class="page-eyebrow">{{currentPage.hallName || currentPage.eyebrowTitle || bookName}}</text>
-      <text class="page-section-pill">{{currentPage.sectionLabel}}</text>
-    </view>
-
-    <!-- 正文卷面 -->
-    <scroll-view scroll-y scroll-top="{{scrollTop}}" class="page-scroll">
-      <view class="paper-sheet card-paper">
-        <!-- 封面页（封一） -->
-        <view wx:if="{{currentPage.type === 'cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'pine_gold'}}">
-          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-spine thread-spine-left">
-            <view class="thread-stitch s1"></view>
-            <view class="thread-stitch s2"></view>
-            <view class="thread-stitch s3"></view>
-            <view class="thread-stitch s4"></view>
-          </view>
-          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-slip">
-            <view class="thread-slip-inner">
-              <text wx:if="{{currentPage.frontMatter.eyebrow || currentPage.hallName}}" class="slip-eyebrow">{{currentPage.frontMatter.eyebrow || currentPage.hallName}}</text>
-              <text class="slip-title">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
-              <text wx:if="{{currentPage.frontMatter.subtitle}}" class="slip-sub">{{currentPage.frontMatter.subtitle}}</text>
-              <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="slip-vol">{{currentPage.frontMatter.volumeNo}}</text>
-              <view class="slip-seal">{{currentPage.frontMatter.sealText || '宗谱珍藏'}}</view>
-            </view>
-          </view>
-          <view wx:else class="cover-border">
-            <text wx:if="{{currentPage.frontMatter.eyebrow || currentPage.hallName}}" class="cover-hall">{{currentPage.frontMatter.eyebrow || currentPage.hallName}}</text>
-            <text class="cover-title">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
-            <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
-            <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="cover-volume">{{currentPage.frontMatter.volumeNo}}</text>
-          </view>
-        </view>
-
-        <!-- 扉页正面 -->
-        <view wx:elif="{{currentPage.type === 'title_page'}}" class="cover-page fm-title-{{currentPage.pageTemplate || 'traditional'}}">
-          <view class="cover-border">
-            <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
-            <text class="cover-title cover-title-inner">{{currentPage.frontMatter.title || currentPage.title || bookName}}</text>
-            <text wx:if="{{currentPage.frontMatter.subtitle}}" class="cover-sub">{{currentPage.frontMatter.subtitle}}</text>
-            <view class="fm-foot-group">
-              <text wx:if="{{currentPage.frontMatter.volumeNo}}" class="cover-meta">{{currentPage.frontMatter.volumeNo}}</text>
-              <text wx:if="{{currentPage.frontMatter.compilationDate}}" class="cover-meta">{{currentPage.frontMatter.compilationDate}}</text>
-            </view>
-          </view>
-        </view>
-
-        <!-- 扉页背面（版权页） -->
-        <view wx:elif="{{currentPage.type === 'copyright'}}" class="cover-page fm-title-{{currentPage.pageTemplate || 'traditional'}}">
-          <view class="cover-border fm-copyright-box">
-            <text class="fm-cr-title">版权信息</text>
-            <view class="fm-qr-wrap">
-              <image src="/assets/miniprogram-qrcode.jpg" mode="aspectFit" class="fm-qr-img" />
-              <text class="fm-qr-caption">扫码阅谱</text>
-            </view>
-            <view class="fm-cr-rows">
-              <view wx:if="{{currentPage.frontMatter.title}}" class="fm-cr-book">{{currentPage.frontMatter.title}}</view>
-              <view wx:for="{{currentPage.frontMatter.copyrightRows}}" wx:key="key" class="fm-cr-row">
-                <text class="fm-cr-label">{{item.label}}</text>
-                <text class="fm-cr-value" user-select="{{true}}">{{item.value}}</text>
-              </view>
-            </view>
-            <text class="fm-cr-footer">{{currentPage.frontMatter.footerNote || '内部资料 · 免费赠阅'}}</text>
-          </view>
-        </view>
-
-        <!-- 封面内页 / 封底内页 / 空白衬页（ADR-0135） -->
-        <view wx:elif="{{currentPage.type === 'cover_inside' || currentPage.type === 'back_cover_inside' || currentPage.type === 'blank_spacer'}}" class="blank-liner-page"></view>
-
-        <!-- 封底（封四） -->
-        <view wx:elif="{{currentPage.type === 'back_cover'}}" class="cover-page fm-{{currentPage.pageTemplate || 'pine_gold'}}">
-          <view wx:if="{{currentPage.pageTemplate !== 'modern'}}" class="thread-spine thread-spine-right">
-            <view class="thread-stitch s1"></view>
-            <view class="thread-stitch s2"></view>
-            <view class="thread-stitch s3"></view>
-            <view class="thread-stitch s4"></view>
-          </view>
-          <view wx:else class="cover-border">
-            <text wx:if="{{currentPage.frontMatter.eyebrow}}" class="cover-hall">{{currentPage.frontMatter.eyebrow}}</text>
-            <view class="fm-foot-group">
-              <text class="cover-meta">{{currentPage.frontMatter.custodyNote || '珍贵族谱 · 妥为珍藏'}}</text>
-            </view>
-          </view>
-        </view>
-
-        <!-- 目录页 -->
-        <view wx:elif="{{currentPage.type === 'toc'}}" class="toc-page">
-          <text class="sheet-heading sheet-heading-lg">{{currentPage.title || '谱书总目'}}</text>
-          <view wx:if="{{currentPage.tocEntries.length === 0}}" class="sheet-empty">暂无目录</view>
-          <view
-            wx:for="{{currentPage.tocEntries}}"
-            wx:key="key"
-            class="toc-row level-{{item.level}}"
-            data-pageno="{{item.pageNo}}"
-            bindtap="onSelectTocEntry"
-          >
-            <text class="toc-row-title">{{item.sectionLabel && item.level === 1 ? '[' + item.sectionLabel + '] ' : ''}}{{item.title}}</text>
-            <view class="toc-dots"></view>
-            <text class="toc-row-page">第 {{item.pageNo}} 页</text>
-          </view>
-        </view>
-
-        <!-- 谱文正文页 -->
-        <view wx:elif="{{currentPage.type === 'article'}}" class="article-page">
-          <text wx:if="{{currentPage.title}}" class="sheet-heading sheet-heading-lg">{{currentPage.title}}</text>
-          <text wx:if="{{currentPage.author}}" class="article-author">{{currentPage.author}}</text>
-          <view wx:for="{{currentPage.paragraphs}}" wx:key="index" class="article-para">
-            <text user-select="{{true}}">{{item}}</text>
-          </view>
-        </view>
-
-        <!-- 谱系索引页（族丁检索表）：世次 / 谱名 / 父讳 / 页码 -->
-        <view wx:elif="{{currentPage.type === 'lineage_index'}}" class="table-page">
-          <text class="sheet-heading">{{currentPage.title || '族丁检索表'}}</text>
-          <view class="index-row index-head">
-            <text class="col-gen">世次</text>
-            <text class="col-name">谱名</text>
-            <text class="col-father">父讳</text>
-            <text class="col-ref">页码</text>
-          </view>
-          <view wx:for="{{currentPage.indexRows}}" wx:key="key" class="index-row">
-            <text class="col-gen">{{item.generationLabel}}</text>
-            <text class="col-name">{{item.name}}</text>
-            <text class="col-father">{{item.fatherName}}</text>
-            <text
-              class="col-ref"
-              data-pageno="{{item.targetPageNo}}"
-              bindtap="onSelectTocEntry"
-            >{{item.refLabel}}</text>
-          </view>
-        </view>
-
-        <!-- 吊线图页：按世次缩进，[X世] 姓名（排行） -->
-        <view wx:elif="{{currentPage.type === 'lineage_tree'}}" class="tree-list-page">
-          <text class="sheet-heading">{{currentPage.title || '吊线图'}}</text>
-          <view
-            wx:for="{{currentPage.treePersons}}"
-            wx:key="key"
-            class="tree-entry"
-            style="padding-left: {{item.indentRpx}}rpx;"
-          >
-            <text class="tree-gen">{{item.generationLabel}}</text>
-            <text class="tree-name">{{item.name}}</text>
-            <text wx:if="{{item.rank}}" class="tree-rank">（{{item.rank}}）</text>
-          </view>
-        </view>
-
-        <!-- 谱系表/传记页：[第X世] 姓名（父之子）+ 传记摘要 -->
-        <view wx:else class="lineage-table-page">
-          <text class="sheet-heading">{{currentPage.title || currentPage.headerTitle || '谱系表'}}</text>
-          <view wx:for="{{currentPage.lineageEntries}}" wx:key="key" class="lineage-entry">
-            <view class="lineage-entry-head">
-              <text class="lineage-gen">{{item.generationLabel}}</text>
-              <text class="lineage-name">{{item.name}}</text>
-              <text wx:if="{{item.fatherText}}" class="lineage-father">{{item.fatherText}}</text>
-            </view>
-            <text class="lineage-summary" user-select="{{true}}">{{item.summaryText}}</text>
-          </view>
-        </view>
-
-        <view wx:if="{{currentPage.type !== 'cover' && currentPage.type !== 'cover_inside' && currentPage.type !== 'title_page' && currentPage.type !== 'copyright' && currentPage.type !== 'back_cover_inside' && currentPage.type !== 'back_cover' && currentPage.type !== 'blank_spacer'}}" class="paper-footer">
-          <text>— 第 {{currentPage.pageNo}} 页 —</text>
-        </view>
-      </view>
-    </scroll-view>
-
-    <!-- 底部只读工具栏：目录 + 字号 + 翻页 -->
-    <view class="reader-toolbar">
-      <view class="tool-top-row">
-        <view class="toc-trigger" bindtap="onToggleToc">目录 ({{tocItems.length}})</view>
-        <view class="font-switcher">
-          <text class="font-label">字号</text>
-          <view class="font-chip {{fontSize === 'sm' ? 'active' : ''}}" data-size="sm" bindtap="onChangeFontSize">小</view>
-          <view class="font-chip {{fontSize === 'md' ? 'active' : ''}}" data-size="md" bindtap="onChangeFontSize">中</view>
-          <view class="font-chip {{fontSize === 'lg' ? 'active' : ''}}" data-size="lg" bindtap="onChangeFontSize">大</view>
-        </view>
-      </view>
-      <view class="pager-row">
-        <button class="pager-btn {{currentIndex <= 0 ? 'disabled' : ''}}" disabled="{{currentIndex <= 0}}" bindtap="onPrevPage">上一页</button>
-        <text class="pager-status">{{currentIndex + 1}} / {{totalPages}}</text>
-        <button class="pager-btn {{currentIndex >= totalPages - 1 ? 'disabled' : ''}}" disabled="{{currentIndex >= totalPages - 1}}" bindtap="onNextPage">下一页</button>
-      </view>
-    </view>
-
-    <!-- 目录抽屉 -->
-    <view wx:if="{{tocVisible}}" class="drawer-mask" bindtap="onCloseToc">
-      <view class="drawer-panel" catchtap="noop">
-        <view class="drawer-header">
-          <text class="drawer-title">谱书目录</text>
-          <text class="drawer-close" bindtap="onCloseToc">×</text>
-        </view>
-        <scroll-view scroll-y class="drawer-list">
-          <view
-            wx:for="{{tocItems}}"
-            wx:key="key"
-            class="drawer-item {{item.pageIndex === currentIndex ? 'drawer-active' : ''}}"
-            data-index="{{item.pageIndex}}"
-            bindtap="onSelectTocItem"
-          >
-            <text class="drawer-item-title">{{item.title}}</text>
-            <text class="drawer-item-page">P.{{item.pageNo}}</text>
-          </view>
-        </scroll-view>
-      </view>
-    </view>
-  </block>
 </view>

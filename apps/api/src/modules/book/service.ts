@@ -13,12 +13,20 @@ import {
   type MiniProgramSceneQrResult,
   type WechatMpGateway,
 } from "../../lib/wechat-mp-gateway";
+import { defaultObjectStorage, type ObjectStorageAdapter } from "../../storage";
 import {
   type FolderRecord,
   folderExistsInTx,
   listFoldersInTx,
 } from "../folder/service";
 import { recordBookPublishedActivity } from "../project/family-reminders";
+import {
+  buildBookEditionPdfFileName,
+  buildBookEditionPdfObjectKey,
+  isValidPdfBytes,
+  MAX_BOOK_PDF_BYTES,
+} from "./pdf-asset";
+
 import {
   type BookEditionRecord,
   type BookEditionSummaryRecord,
@@ -29,12 +37,14 @@ import {
   deleteBookEdition,
   getBook,
   getBookEdition,
+  getBookEditionPdfMeta,
   insertBook,
   insertBookEdition,
   listBookEditions,
   listBookEditionsWithPages,
   listBooks,
   lockBookForUpdate,
+  setBookEditionPdfObjectKey,
   updateBookEdition,
   updateBookSeq,
 } from "./queries";
@@ -223,11 +233,31 @@ export async function deleteBookForProject(
   userId: string,
   projectId: string,
   bookId: string,
+  storage: Pick<ObjectStorageAdapter, "deleteObjects"> = defaultObjectStorage,
 ): Promise<void> {
-  await withProjectAction(userId, projectId, "write", async ({ db }) => {
-    const deleted = await deleteBook(db, projectId, bookId);
-    if (!deleted) throw notFound();
-  });
+  const pdfObjectKeys = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async ({ db }) => {
+      const result = await deleteBook(db, projectId, bookId);
+      if (!result.deleted) throw notFound();
+      return result.pdfObjectKeys;
+    },
+  );
+  if (pdfObjectKeys.length > 0) {
+    await storage.deleteObjects(pdfObjectKeys).catch((err) => {
+      console.warn(
+        "[book] failed to delete edition PDF objects on book delete",
+        {
+          projectId,
+          bookId,
+          keys: pdfObjectKeys,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    });
+  }
 }
 
 /** 谱书版本列表摘要（ADR-0099 / ADR-0116 / ADR-0118）：不含 pages，viewer 仅可见已发布版本。 */
@@ -352,9 +382,187 @@ export async function deleteBookEditionForProject(
   projectId: string,
   bookId: string,
   editionId: string,
+  storage: Pick<ObjectStorageAdapter, "deleteObjects"> = defaultObjectStorage,
 ): Promise<void> {
-  await withProjectAction(userId, projectId, "write", async ({ db }) => {
-    const deleted = await deleteBookEdition(db, projectId, bookId, editionId);
-    if (!deleted) throw notFound();
+  const pdfObjectKey = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async ({ db }) => {
+      const result = await deleteBookEdition(db, projectId, bookId, editionId);
+      if (!result.deleted) throw notFound();
+      return result.pdfObjectKey;
+    },
+  );
+  if (pdfObjectKey) {
+    await storage.deleteObjects([pdfObjectKey]).catch((err) => {
+      console.warn(
+        "[book] failed to delete edition PDF object on edition delete",
+        {
+          projectId,
+          bookId,
+          editionId,
+          key: pdfObjectKey,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
+    });
+  }
+}
+
+export async function readBoundedPdfUploadBody(
+  request: Request,
+): Promise<Uint8Array> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > MAX_BOOK_PDF_BYTES) {
+      throw new AppError("VALIDATION", "谱书 PDF 大小不能超过 50MB");
+    }
+  }
+  const stream = request.body;
+  if (!stream) {
+    const buf = new Uint8Array(await request.arrayBuffer());
+    if (buf.byteLength > MAX_BOOK_PDF_BYTES) {
+      throw new AppError("VALIDATION", "谱书 PDF 大小不能超过 50MB");
+    }
+    return buf;
+  }
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > MAX_BOOK_PDF_BYTES) {
+        await reader.cancel().catch(() => {});
+        throw new AppError("VALIDATION", "谱书 PDF 大小不能超过 50MB");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged;
+}
+
+export async function uploadBookEditionPdfForProject(params: {
+  userId: string;
+  projectId: string;
+  bookId: string;
+  editionId: string;
+  body: Uint8Array;
+  contentType?: string | null;
+  storage?: Pick<ObjectStorageAdapter, "putObject">;
+}): Promise<BookEditionSummaryRecord> {
+  const { userId, projectId, bookId, editionId, body } = params;
+  const contentType = (params.contentType ?? "")
+    .split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (
+    contentType &&
+    contentType !== "application/pdf" &&
+    contentType !== "application/octet-stream"
+  ) {
+    throw new AppError(
+      "VALIDATION",
+      "仅支持上传 PDF 文件（application/pdf）",
+      400,
+    );
+  }
+  if (body.byteLength === 0) {
+    throw new AppError("VALIDATION", "PDF 文件内容不能为空", 400);
+  }
+  if (body.byteLength > MAX_BOOK_PDF_BYTES) {
+    throw new AppError("VALIDATION", "谱书 PDF 大小不能超过 50MB");
+  }
+  if (!isValidPdfBytes(body)) {
+    throw new AppError("VALIDATION", "上传内容不是有效的 PDF 文件", 400);
+  }
+
+  // 先确认写权限与谱书版本存在，再写对象存储，最后落库 pdf_object_key。
+  await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async ({ db }) => {
+      const meta = await getBookEditionPdfMeta(
+        db,
+        projectId,
+        bookId,
+        editionId,
+      );
+      if (!meta) throw notFound();
+    },
+    { readOnly: true },
+  );
+
+  const objectKey = buildBookEditionPdfObjectKey(projectId, bookId, editionId);
+  const storage = params.storage ?? defaultObjectStorage;
+  await storage.putObject(objectKey, body, "application/pdf");
+
+  return withProjectAction(userId, projectId, "write", async ({ db }) => {
+    const updated = await setBookEditionPdfObjectKey(
+      db,
+      projectId,
+      bookId,
+      editionId,
+      objectKey,
+    );
+    if (!updated) throw notFound();
+    return updated;
   });
+}
+
+export async function downloadBookEditionPdfForProject(params: {
+  userId: string;
+  projectId: string;
+  bookId: string;
+  editionId: string;
+  storage?: Pick<ObjectStorageAdapter, "getObject">;
+}): Promise<{ bytes: Uint8Array; fileName: string }> {
+  const { userId, projectId, bookId, editionId } = params;
+  const meta = await withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      const found = await getBookEditionPdfMeta(
+        db,
+        projectId,
+        bookId,
+        editionId,
+      );
+      if (!found) throw notFound();
+      return found;
+    },
+    { readOnly: true },
+  );
+
+  if (!meta.publishedAt) {
+    throw new AppError("NOT_FOUND", "该谱书版本尚未发布", 404);
+  }
+  const objectKey = (meta.pdfObjectKey ?? "").trim();
+  if (!objectKey) {
+    throw new AppError("NOT_FOUND", "该谱书版本尚未生成 PDF", 404);
+  }
+  const storage = params.storage ?? defaultObjectStorage;
+  const bytes = await storage.getObject(objectKey);
+  if (!bytes) {
+    throw new AppError("NOT_FOUND", "谱书 PDF 文件不存在", 404);
+  }
+  return {
+    bytes,
+    fileName: buildBookEditionPdfFileName(meta.bookName, meta.volumeNo),
+  };
 }

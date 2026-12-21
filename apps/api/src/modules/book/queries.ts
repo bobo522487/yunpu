@@ -38,6 +38,8 @@ const bookColumns = {
   updatedAt: timestamp(book.updatedAt),
 };
 
+const hasPdfSql = sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`;
+
 const editionSummaryColumns = {
   id: bookEdition.id,
   projectId: bookEdition.projectId,
@@ -50,6 +52,7 @@ const editionSummaryColumns = {
   wordCount: bookEdition.wordCount,
   printStatus: bookEdition.printStatus,
   publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
+  hasPdf: hasPdfSql,
   layoutSnapshot: bookEdition.layoutSnapshot,
   createdAt: timestamp(bookEdition.createdAt),
 };
@@ -85,11 +88,52 @@ export async function listBooks(
       ),
     );
   }
-  return db
+  const books = await db
     .select(bookColumns)
     .from(book)
     .where(and(...conditions))
     .orderBy(asc(book.seq), asc(book.createdAt), asc(book.id));
+  if (books.length === 0) return books;
+
+  const bookIds = books.map((b) => b.id);
+  const publishedRows = await db
+    .select({
+      bookId: bookEdition.bookId,
+      id: bookEdition.id,
+      hasPdf: hasPdfSql,
+    })
+    .from(bookEdition)
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        inArray(bookEdition.bookId, bookIds),
+        isNotNull(bookEdition.publishedAt),
+      ),
+    )
+    .orderBy(
+      desc(bookEdition.publishedAt),
+      desc(bookEdition.createdAt),
+      desc(bookEdition.id),
+    );
+
+  const latestByBookId = new Map<string, { id: string; hasPdf: boolean }>();
+  for (const row of publishedRows) {
+    if (!latestByBookId.has(row.bookId)) {
+      latestByBookId.set(row.bookId, {
+        id: row.id,
+        hasPdf: Boolean(row.hasPdf),
+      });
+    }
+  }
+
+  return books.map((b) => {
+    const latest = latestByBookId.get(b.id);
+    return {
+      ...b,
+      latestPublishedEditionId: latest ? latest.id : null,
+      latestPublishedHasPdf: latest ? latest.hasPdf : false,
+    };
+  });
 }
 
 export async function getBook(
@@ -184,12 +228,28 @@ export async function deleteBook(
   db: TxDatabase,
   projectId: string,
   bookId: string,
-): Promise<boolean> {
+): Promise<{ deleted: boolean; pdfObjectKeys: string[] }> {
+  const editionPdfRows = await db
+    .select({ pdfObjectKey: bookEdition.pdfObjectKey })
+    .from(bookEdition)
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        eq(bookEdition.bookId, bookId),
+        isNotNull(bookEdition.pdfObjectKey),
+      ),
+    );
   const rows = await db
     .delete(book)
     .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
     .returning({ id: book.id });
-  return rows.length > 0;
+  const pdfObjectKeys =
+    rows.length > 0
+      ? editionPdfRows
+          .map((r) => (r.pdfObjectKey ?? "").trim())
+          .filter((k) => k.length > 0)
+      : [];
+  return { deleted: rows.length > 0, pdfObjectKeys };
 }
 
 export async function listBookEditions(
@@ -337,12 +397,74 @@ export async function updateBookEdition(
   return rows[0] ?? null;
 }
 
+export interface BookEditionPdfMeta {
+  id: string;
+  bookName: string;
+  volumeNo: string;
+  publishedAt: string | null;
+  pdfObjectKey: string | null;
+}
+
+export async function getBookEditionPdfMeta(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  editionId: string,
+): Promise<BookEditionPdfMeta | null> {
+  const rows = await db
+    .select({
+      id: bookEdition.id,
+      bookName: book.bookName,
+      volumeNo: book.volumeNo,
+      publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
+      pdfObjectKey: bookEdition.pdfObjectKey,
+    })
+    .from(bookEdition)
+    .innerJoin(
+      book,
+      and(
+        eq(book.projectId, bookEdition.projectId),
+        eq(book.id, bookEdition.bookId),
+      ),
+    )
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        eq(bookEdition.bookId, bookId),
+        eq(bookEdition.id, editionId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function setBookEditionPdfObjectKey(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  editionId: string,
+  pdfObjectKey: string | null,
+): Promise<BookEditionSummaryRecord | null> {
+  const rows = await db
+    .update(bookEdition)
+    .set({ pdfObjectKey })
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        eq(bookEdition.bookId, bookId),
+        eq(bookEdition.id, editionId),
+      ),
+    )
+    .returning(editionSummaryColumns);
+  return rows[0] ?? null;
+}
+
 export async function deleteBookEdition(
   db: TxDatabase,
   projectId: string,
   bookId: string,
   editionId: string,
-): Promise<boolean> {
+): Promise<{ deleted: boolean; pdfObjectKey: string | null }> {
   const rows = await db
     .delete(bookEdition)
     .where(
@@ -352,6 +474,13 @@ export async function deleteBookEdition(
         eq(bookEdition.id, editionId),
       ),
     )
-    .returning({ id: bookEdition.id });
-  return rows.length > 0;
+    .returning({
+      id: bookEdition.id,
+      pdfObjectKey: bookEdition.pdfObjectKey,
+    });
+  if (rows.length === 0) {
+    return { deleted: false, pdfObjectKey: null };
+  }
+  const key = (rows[0]?.pdfObjectKey ?? "").trim();
+  return { deleted: true, pdfObjectKey: key.length > 0 ? key : null };
 }

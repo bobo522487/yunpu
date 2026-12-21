@@ -6,15 +6,18 @@ import {
   createBookForProject,
   deleteBookEditionForProject,
   deleteBookForProject,
+  downloadBookEditionPdfForProject,
   duplicateBookForProject,
   getBookEditionForProject,
   getBookForProject,
   getBookQrCodeForProject,
   listBookEditionsForProject,
   listBooksForProject,
+  readBoundedPdfUploadBody,
   reorderBooksForProject,
   updateBookEditionForProject,
   updateBookForProject,
+  uploadBookEditionPdfForProject,
 } from "./service";
 
 export const bookRouter = new Hono<ApiEnv>();
@@ -193,6 +196,52 @@ route(
       params.editionId,
     );
     return c.json({ ok: true, data: { deleted: true } });
+  },
+);
+
+route(
+  "put",
+  "/projects/:projectId/books/:bookId/editions/:editionId/pdf",
+  async (c, { user, params }) => {
+    const body = await readBoundedPdfUploadBody(c.req.raw);
+    const edition = await uploadBookEditionPdfForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+      body,
+      contentType: c.req.header("content-type"),
+    });
+    return c.json({ ok: true, data: { edition } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/editions/:editionId/pdf",
+  async (_c, { user, params }) => {
+    const { bytes, fileName } = await downloadBookEditionPdfForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+    });
+    const encodedName = encodeURIComponent(fileName);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, max-age=3600",
+        "Content-Disposition": `inline; filename="book.pdf"; filename*=UTF-8''${encodedName}`,
+      },
+    });
   },
 );
 

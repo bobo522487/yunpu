@@ -163,13 +163,14 @@ export async function apiUpload<T>(
   path: string,
   blob: Blob,
   contentType: string,
+  options?: { method?: 'POST' | 'PUT'; timeoutMs?: number },
 ): Promise<T> {
   return performEnvelopeFetch<T>(path, {
-    method: 'POST',
+    method: options?.method ?? 'POST',
     headers: { 'content-type': contentType },
     body: blob,
     credentials: 'include',
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(options?.timeoutMs ?? 30_000),
   });
 }
 

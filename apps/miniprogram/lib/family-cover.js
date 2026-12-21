@@ -118,6 +118,28 @@ function resolveTitleFontSizeRpx(title) {
 }
 
 /**
+ * 从版式配置提取公共封面视觉参数，供家族门户与谱书书架共享。
+ * @param {Record<string, any> | null | undefined} rawLayout
+ */
+function resolveCoverChrome(rawLayout) {
+  const layout = rawLayout || {};
+  const rawPub = layout.publishingMeta || {};
+  const rawTemplates = rawPub.pageTemplates || {};
+  const style = normalizeCoverStyle(
+    rawTemplates.cover || layout.coverTemplate || "pine_gold",
+  );
+  const palette = COVER_PALETTES[style] || COVER_PALETTES.pine_gold;
+  return {
+    style,
+    palette,
+    isThreadBound: palette.isThreadBound,
+    isThreadBinding: layout.bindingStyle !== "hardcover",
+    spineSide: layout.readingDirection === "rtl" ? "right" : "left",
+    rawPub,
+  };
+}
+
+/**
  * @param {Record<string, any> | null | undefined} project
  */
 function buildFamilyCoverModel(project) {
@@ -135,22 +157,13 @@ function buildFamilyCoverModel(project) {
       title: "我的家族",
       titleFontSizeRpx: 46,
       subtitle: "",
+      volumeNo: "",
       sealChars: ["宗", "谱", "珍", "藏"],
     };
   }
 
   const latest = project.latestBookCover || null;
-  const rawLayout = (latest && latest.layoutConfig) || {};
-  const rawPub = rawLayout.publishingMeta || {};
-  const rawTemplates = rawPub.pageTemplates || {};
-
-  const coverStyle = normalizeCoverStyle(
-    rawTemplates.cover || rawLayout.coverTemplate || "pine_gold",
-  );
-  const palette = COVER_PALETTES[coverStyle] || COVER_PALETTES.pine_gold;
-  const isThreadBinding = rawLayout.bindingStyle !== "hardcover";
-  const spineSide = rawLayout.readingDirection === "rtl" ? "right" : "left";
-
+  const chrome = resolveCoverChrome(latest && latest.layoutConfig);
   const title =
     (latest && String(latest.bookName || "").trim()) ||
     String(project.name || "").trim() ||
@@ -159,32 +172,79 @@ function buildFamilyCoverModel(project) {
     ? String(latest.hallName || "").trim()
     : String(project.hallName || "").trim();
   const junwang = latest
-    ? String(rawPub.junwang || "").trim()
+    ? String(chrome.rawPub.junwang || "").trim()
     : String(project.junwang || "").trim();
   const subtitle = latest
-    ? String(rawPub.coverSubtitle || "").trim()
+    ? String(chrome.rawPub.coverSubtitle || "").trim()
     : String(project.ancestor || "").trim();
-
   const eyebrow =
     junwang && hallName ? `${junwang} · ${hallName}` : junwang || hallName;
 
   return {
-    style: coverStyle,
-    palette,
-    isThreadBound: palette.isThreadBound,
-    isThreadBinding,
-    spineSide,
+    style: chrome.style,
+    palette: chrome.palette,
+    isThreadBound: chrome.isThreadBound,
+    isThreadBinding: chrome.isThreadBinding,
+    spineSide: chrome.spineSide,
     junwang,
     hallName,
     eyebrow,
     title,
     titleFontSizeRpx: resolveTitleFontSizeRpx(title),
     subtitle,
+    volumeNo: "",
     sealChars: buildSealChars(hallName, project.surname || ""),
+  };
+}
+
+/**
+ * 将单部谱书与所属家族映射为与家族门户同源的封面渲染模型（ADR-0150）。
+ * 保留每部谱书各自的封面样式与卷号（volumeNo）。
+ * @param {Record<string, any> | null | undefined} book
+ * @param {Record<string, any> | null | undefined} project
+ */
+function buildBookCoverModel(book, project) {
+  if (!book) {
+    return buildFamilyCoverModel(project);
+  }
+  const chrome = resolveCoverChrome(book.layoutConfig);
+  const title =
+    String(book.bookName || "").trim() ||
+    (project && String(project.name || "").trim()) ||
+    "家族谱书";
+  const hallName =
+    String(book.hallName || "").trim() ||
+    (project && String(project.hallName || "").trim()) ||
+    "";
+  const junwang =
+    String(chrome.rawPub.junwang || "").trim() ||
+    (project && String(project.junwang || "").trim()) ||
+    "";
+  const volumeNo = String(book.volumeNo || "").trim();
+  const coverSubtitle = String(chrome.rawPub.coverSubtitle || "").trim();
+  const subtitle = coverSubtitle || volumeNo;
+  const eyebrow =
+    junwang && hallName ? `${junwang} · ${hallName}` : junwang || hallName;
+
+  return {
+    style: chrome.style,
+    palette: chrome.palette,
+    isThreadBound: chrome.isThreadBound,
+    isThreadBinding: chrome.isThreadBinding,
+    spineSide: chrome.spineSide,
+    junwang,
+    hallName,
+    eyebrow,
+    title,
+    titleFontSizeRpx: resolveTitleFontSizeRpx(title),
+    subtitle,
+    volumeNo: coverSubtitle && volumeNo ? volumeNo : "",
+    sealChars: buildSealChars(hallName, (project && project.surname) || ""),
   };
 }
 
 module.exports = {
   buildFamilyCoverModel,
+  buildBookCoverModel,
   normalizeCoverStyle,
 };

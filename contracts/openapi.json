@@ -4395,6 +4395,63 @@
         "x-source": "apps/api/src/modules/book/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/pdf": {
+      "put": {
+        "operationId": "put_api_v1_projects_projectId_books_bookId_editions_editionId_pdf",
+        "summary": "上传谱书版本托管 PDF（供小程序原生预览）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "上传谱书版本托管 PDF（供小程序原生预览）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"edition":{"$ref":"#/components/schemas/BookEditionSummarySchema"}},
+                      "required": ["edition"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts"
+      },
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_books_bookId_editions_editionId_pdf",
+        "summary": "下载谱书版本托管 PDF（鉴权流式返回 application/pdf）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "下载谱书版本托管 PDF（鉴权流式返回 application/pdf）",
+            "content": {"application/pdf":{"schema":{"type":"string"}}}
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts"
+      }
+    },
     "/api/media": {
       "post": {
         "operationId": "post_api_media",
@@ -5461,6 +5518,7 @@
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "printStatus": {"type":"string","enum":["none","finalized"]},
           "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
+          "hasPdf": {"type":"boolean"},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}}
@@ -5481,6 +5539,7 @@
           "wordCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "printStatus": {"type":"string","enum":["none","finalized"]},
           "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
+          "hasPdf": {"type":"boolean"},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -5620,6 +5679,8 @@
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "latestPublishedEditionId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
+          "latestPublishedHasPdf": {"type":"boolean"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },

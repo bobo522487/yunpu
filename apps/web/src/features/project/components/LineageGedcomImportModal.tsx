@@ -46,6 +46,10 @@ import {
   type GedcomEncodingChoice,
 } from '@/features/lineage/gedcomEncoding';
 import type { GedcomStageLogEntry } from '@/features/lineage/gedcomDiagnosticsExport';
+import {
+  deriveDisplayStageLogs,
+  type GedcomImportOutcome,
+} from '@/features/lineage/gedcomStageLogs';
 import { GedcomDiagnosticConsole } from './GedcomDiagnosticConsole';
 
 const MAX_GEDCOM_BYTES = 10 * 1024 * 1024;
@@ -169,14 +173,27 @@ export const LineageGedcomImportModal: React.FC<
   const isMerge = targetMode === 'merge';
   const isReplace = targetMode === 'replace';
 
+  const stageOutcome: GedcomImportOutcome = importing
+    ? 'running'
+    : importError
+      ? 'failed'
+      : importResult
+        ? 'completed'
+        : 'running';
+
+  const displayStageLogs = useMemo(
+    () => deriveDisplayStageLogs(stageLogs, stageOutcome),
+    [stageLogs, stageOutcome],
+  );
+
   useEffect(() => {
-    if (stageLogs.length > 0) {
+    if (displayStageLogs.length > 0) {
       stageLogEndRef.current?.scrollIntoView({
         behavior: 'smooth',
         block: 'end',
       });
     }
-  }, [stageLogs.length]);
+  }, [displayStageLogs.length]);
 
   const runPreflight = useCallback(
     async (
@@ -1123,7 +1140,7 @@ export const LineageGedcomImportModal: React.FC<
                   实时写入阶段日志
                 </h4>
                 <div className="max-h-[200px] overflow-y-auto rounded-lg border border-border bg-[var(--surface-subtle)] p-3 font-mono text-[12px] space-y-1.5">
-                  {stageLogs.map((log) => (
+                  {displayStageLogs.map((log) => (
                     <div
                       key={log.id}
                       className="flex items-start gap-2 leading-relaxed"

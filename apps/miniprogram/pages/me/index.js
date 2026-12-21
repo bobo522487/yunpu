@@ -296,6 +296,12 @@ Page({
     });
   },
 
+  onGoToProfile() {
+    wx.navigateTo({
+      url: "/pages/me/profile",
+    });
+  },
+
   onGoToMyCalendar() {
     const project = this.data.activeProject;
     if (!project || !project.id) return;

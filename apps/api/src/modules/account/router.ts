@@ -23,7 +23,7 @@ route("get", "/account", async (c, { user }) => {
 });
 
 route("patch", "/account", async (c, { user, body }) => {
-  const account = await updateAccount(user, c.req.raw.headers, body.name);
+  const account = await updateAccount(user, c.req.raw.headers, body);
   return c.json({ ok: true, data: account });
 });
 

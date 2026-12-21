@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AccountRecord } from '@yunpu/shared';
+import { EDUCATION_LEVEL_OPTIONS, type AccountRecord } from '@yunpu/shared';
 import { Mail, QrCode, Save, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -21,6 +21,14 @@ import { cn } from '@/lib/utils';
 import { BindEmailModal } from '../components/BindEmailModal';
 import { BindPhoneModal } from '../components/BindPhoneModal';
 import { BindWechatModal } from '../components/BindWechatModal';
+import {
+  ACCOUNT_PROFILE_SEX_OPTIONS,
+  type AccountProfileFormDraft,
+  buildAccountProfileDraft,
+  isAccountProfileDirty,
+  toUpdateAccountPayload,
+  validateAccountProfileDraft,
+} from '../domain/accountProfileForm';
 
 function maskPhone(phone: string): string {
   if (/^1\d{10}$/.test(phone)) {
@@ -30,13 +38,14 @@ function maskPhone(phone: string): string {
 }
 
 /**
- * 个人资料页：
- * 面向国内使用习惯，顶部展示身份头像与显示名，主体按优先级呈现「手机号 → 微信账号 → 邮箱（可选）」登录与联系方式。
+ * 个人资料页（ADR-0140）：
+ * 顶部展示身份头像与完整个人资料三段表单（重要资料 / 基本资料 / 传记，与加入申请资料 1:1 对齐），
+ * 下方保留「手机号 → 微信账号 → 邮箱（可选）」登录凭据绑定区。
  */
 export function AccountProfilePage() {
   const queryClient = useQueryClient();
   const { data: account, isPending, error, refetch } = useAccountQuery();
-  const [draftName, setDraftName] = useState<string | null>(null);
+  const [draft, setDraft] = useState<AccountProfileFormDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -61,19 +70,25 @@ export function AccountProfilePage() {
     );
   }
 
+  const baseline = buildAccountProfileDraft(account);
+  const form = draft ?? baseline;
   const originalName = account?.name ?? '';
-  const displayName = draftName ?? originalName;
   const initial = (originalName.trim().slice(0, 1) || '云').toUpperCase();
-  const isDirty =
-    draftName !== null &&
-    draftName !== originalName &&
-    draftName.trim().length > 0;
+  const isDirty = draft !== null && isAccountProfileDirty(form, baseline);
 
   const phoneNumber = account?.phoneNumber ?? null;
   const wechatBound = Boolean(account?.wechatBound);
   const email = account?.email ?? '';
   const hasPassword = account?.hasPassword !== false;
   const canUnbindWechat = Boolean(phoneNumber) || (Boolean(email) && hasPassword);
+
+  const patchField = <K extends keyof AccountProfileFormDraft>(
+    key: K,
+    value: AccountProfileFormDraft[K],
+  ) => {
+    setSaveError(null);
+    setDraft((prev) => ({ ...(prev ?? baseline), [key]: value }));
+  };
 
   const syncAccount = (updated: AccountRecord) => {
     queryClient.setQueryData(dashboardKeys.account(), updated);
@@ -89,15 +104,20 @@ export function AccountProfilePage() {
   };
 
   const handleSave = async () => {
-    if (!isDirty || saving) return;
+    if (saving) return;
+    const validationError = validateAccountProfileDraft(form);
+    if (validationError) {
+      setSaveError(validationError);
+      return;
+    }
 
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await updateAccountRequest(displayName.trim());
+      const result = await updateAccountRequest(toUpdateAccountPayload(form));
       syncAccount(result);
-      setDraftName(null);
-      toast.success('已保存更改');
+      setDraft(null);
+      toast.success('已保存个人资料');
     } catch (saveFailure) {
       setSaveError(errorMessage(saveFailure));
     } finally {
@@ -128,8 +148,8 @@ export function AccountProfilePage() {
 
   return (
     <div className="space-y-8 border-t border-border pt-6">
-      {/* 1. 身份与显示名 */}
-      <section className="space-y-4">
+      {/* 1. 身份头与个人资料表单（重要资料 / 基本资料 / 传记） */}
+      <section className="space-y-6">
         <div className="flex items-center gap-3.5">
           <Avatar className="h-12 w-12 border border-border">
             <AvatarFallback className="bg-[var(--surface-subtle)] text-foreground text-[16px] font-semibold">
@@ -146,32 +166,207 @@ export function AccountProfilePage() {
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="account-display-name">显示名</Label>
-          <div className="flex gap-2">
-            <Input
-              id="account-display-name"
-              value={displayName}
-              onChange={(event) => setDraftName(event.target.value)}
-            />
-            <Button
-              size="sm"
-              onClick={() => {
-                void handleSave();
-              }}
-              disabled={!isDirty || saving}
-              className="cursor-pointer shrink-0"
-            >
-              <Save aria-hidden="true" className="mr-1.5 size-3.5" />
-              {saving ? '保存中…' : '保存'}
-            </Button>
+        <form
+          className="space-y-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          noValidate
+        >
+          {/* 重要资料 */}
+          <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+            <h3 className="text-[14px] font-semibold text-foreground">
+              重要资料
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="account-display-name">
+                  姓名 <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="account-display-name"
+                  value={form.name}
+                  maxLength={60}
+                  onChange={(e) => patchField('name', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>
+                  性别 <span className="text-destructive">*</span>
+                </Label>
+                <div
+                  role="radiogroup"
+                  aria-label="性别"
+                  className="flex flex-wrap gap-2 pt-0.5"
+                >
+                  {ACCOUNT_PROFILE_SEX_OPTIONS.map((opt) => {
+                    const active = form.sex === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => patchField('sex', opt.key)}
+                        className={cn(
+                          'h-9 rounded-md border px-3.5 text-[13px] font-medium transition-colors cursor-pointer',
+                          active
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-background text-foreground hover:bg-accent',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-birth-date">
+                  出生日期 <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="account-birth-date"
+                  type="date"
+                  value={form.birthDate}
+                  onChange={(e) => patchField('birthDate', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-birth-place">出生地点</Label>
+                <Input
+                  id="account-birth-place"
+                  value={form.birthPlace}
+                  maxLength={200}
+                  onChange={(e) => patchField('birthPlace', e.target.value)}
+                />
+              </div>
+            </div>
           </div>
+
+          {/* 基本资料 */}
+          <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+            <h3 className="text-[14px] font-semibold text-foreground">
+              基本资料
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="account-alias">别名</Label>
+                <Input
+                  id="account-alias"
+                  value={form.alias}
+                  maxLength={60}
+                  onChange={(e) => patchField('alias', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-education">学历</Label>
+                <select
+                  id="account-education"
+                  value={form.education}
+                  onChange={(e) => patchField('education', e.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  <option value="">未填写</option>
+                  {EDUCATION_LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-occupation">职业</Label>
+                <Input
+                  id="account-occupation"
+                  value={form.occupation}
+                  maxLength={120}
+                  onChange={(e) => patchField('occupation', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-contact-phone">手机</Label>
+                <Input
+                  id="account-contact-phone"
+                  type="tel"
+                  value={form.phone}
+                  maxLength={32}
+                  onChange={(e) => patchField('phone', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-contact-email">邮箱</Label>
+                <Input
+                  id="account-contact-email"
+                  type="email"
+                  value={form.email}
+                  maxLength={120}
+                  onChange={(e) => patchField('email', e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="account-current-residence">地址</Label>
+                <Input
+                  id="account-current-residence"
+                  value={form.currentResidence}
+                  maxLength={200}
+                  onChange={(e) =>
+                    patchField('currentResidence', e.target.value)
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 传记 */}
+          <div className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="account-biography" className="text-[14px] font-semibold">
+                传记
+              </Label>
+              <span className="text-[12px] text-muted-foreground tabular-nums">
+                {form.biography.length} / 2000
+              </span>
+            </div>
+            <textarea
+              id="account-biography"
+              rows={4}
+              maxLength={2000}
+              value={form.biography}
+              onChange={(e) => patchField('biography', e.target.value)}
+              className="flex min-h-[108px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            />
+          </div>
+
           {saveError && (
             <p role="alert" className="text-[12px] text-destructive">
               {saveError}
             </p>
           )}
-        </div>
+
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={saving || (!isDirty && Boolean(account?.profile))}
+              className="cursor-pointer"
+            >
+              <Save aria-hidden="true" className="mr-1.5 size-3.5" />
+              {saving ? '保存中…' : '保存个人资料'}
+            </Button>
+          </div>
+        </form>
       </section>
 
       {/* 2. 登录方式与联系方式（国内优先级：手机号 → 微信 → 邮箱） */}

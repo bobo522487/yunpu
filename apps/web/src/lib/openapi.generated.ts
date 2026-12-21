@@ -18,6 +18,30 @@ export interface OpenApiComponents {
   AcceptInviteSchema: {
     token: string;
   };
+  AccountProfileSchema: {
+    sex?: "male" | "female" | "other" | "unknown" | null;
+    birthDate?: string | null;
+    birthPlace?: string | null;
+    alias?: string | null;
+    education?: string | null;
+    occupation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    currentResidence?: string | null;
+    biography?: string | null;
+  };
+  AccountProfileUpdateSchema: {
+    sex: "male" | "female" | "other" | "unknown";
+    birthDate: string;
+    birthPlace?: string | null;
+    alias?: string | null;
+    education?: string | null;
+    occupation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    currentResidence?: string | null;
+    biography?: string | null;
+  };
   AccountSchema: {
     id: OpenApiComponents["Uuid"];
     email: string;
@@ -25,6 +49,7 @@ export interface OpenApiComponents {
     phoneNumber?: string | null;
     wechatBound?: boolean;
     hasPassword?: boolean;
+    profile?: OpenApiComponents["AccountProfileSchema"] | null;
   };
   AdminBindMemberPersonSchema: {
     personId: OpenApiComponents["Uuid"];
@@ -1839,6 +1864,7 @@ export interface OpenApiComponents {
   };
   UpdateAccountSchema: {
     name: string;
+    profile?: OpenApiComponents["AccountProfileUpdateSchema"];
   };
   UpdateArticleSchema: {
     version: number;

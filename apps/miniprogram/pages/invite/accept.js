@@ -200,8 +200,17 @@ Page({
       const mergedProfile = saved
         ? {
             ...baseProfile,
-            ...saved,
+            name: saved.name || baseProfile.name,
+            sex: saved.sex || baseProfile.sex,
+            birthDate: saved.birthDate || "",
+            birthPlace: saved.birthPlace || "",
+            alias: saved.alias || "",
+            education: saved.education || "",
+            occupation: saved.occupation || "",
             phone: saved.phone || baseProfile.phone,
+            email: saved.email || baseProfile.email,
+            currentResidence: saved.currentResidence || "",
+            biography: saved.biography || "",
           }
         : baseProfile;
       const eduIdx = EDUCATION_OPTIONS.indexOf(mergedProfile.education || "");

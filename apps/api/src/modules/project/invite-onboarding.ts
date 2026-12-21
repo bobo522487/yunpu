@@ -1,3 +1,4 @@
+import { logEvent } from "../../lib/logger";
 import { authUser, lineage, person, projectPersonBinding } from "@yunpu/db";
 import type {
   AcceptInvitePayload,
@@ -25,7 +26,13 @@ import {
   assertLoginAllowed,
   createLoginRateLimiter,
 } from "../../middleware/login-rate-limit";
+import {
+  buildInvitePrefillProfile,
+  mergeInviteProfileBackfill,
+  parseAccountProfile,
+} from "../account/profile-codec";
 import { authDb } from "../auth/better-auth";
+import { toPublicEmail } from "../auth/session-issuer";
 import { sendSmsCode, verifyAndConsumeSmsCode } from "../auth/sms-service";
 import {
   createPersonWithProfileInTx,
@@ -214,9 +221,34 @@ export async function previewInvite(
     if (!row) throw new AppError("NOT_FOUND", "邀请链接无效或不存在");
     return mapPreviewRow(row);
   };
-  return userId
-    ? withTenantTransaction({ userId, readOnly: true }, run)
-    : withAnonymousDefinerTx({ readOnly: true }, run);
+  if (!userId) {
+    return withAnonymousDefinerTx({ readOnly: true }, run);
+  }
+  const preview = await withTenantTransaction({ userId, readOnly: true }, run);
+  const [userRow] = await authDb
+    .select({
+      name: authUser.name,
+      email: authUser.email,
+      phoneNumber: authUser.phoneNumber,
+      profile: authUser.profile,
+    })
+    .from(authUser)
+    .where(eq(authUser.id, userId))
+    .limit(1);
+  if (userRow) {
+    const accountProfile = parseAccountProfile(userRow.profile);
+    const prefilled = buildInvitePrefillProfile(
+      preview.applicantProfile ?? null,
+      accountProfile,
+      userRow.name ?? "",
+      userRow.phoneNumber ?? null,
+      toPublicEmail(userRow.email ?? ""),
+    );
+    if (prefilled) {
+      return { ...preview, applicantProfile: prefilled };
+    }
+  }
+  return preview;
 }
 
 async function loadAuthUserContactFallback(userId: string): Promise<{
@@ -269,7 +301,7 @@ export async function submitInviteProfile(
     biography: trimOrNull(input.profile.biography),
   };
 
-  return withTenantTransaction({ userId }, async (db) => {
+  const result = await withTenantTransaction({ userId }, async (db) => {
     const res = await db.execute<{
       outcome: "already_member" | "pending_approval";
       project_id: string;
@@ -307,8 +339,34 @@ export async function submitInviteProfile(
       projectName: row.project_name,
       role: row.role,
       joinRequestId: row.join_request_id,
-    };
+    } as AcceptInvitePayload;
   });
+
+  // ADR-0140：提交加入申请后，非覆盖回填账号个人资料的空字段
+  try {
+    const [existingRow] = await authDb
+      .select({ profile: authUser.profile })
+      .from(authUser)
+      .where(eq(authUser.id, userId))
+      .limit(1);
+    const existingProfile = parseAccountProfile(existingRow?.profile);
+    const backfilled = mergeInviteProfileBackfill(
+      existingProfile,
+      normalizedProfile,
+    );
+    await authDb
+      .update(authUser)
+      .set({ profile: backfilled, updatedAt: new Date() })
+      .where(eq(authUser.id, userId));
+  } catch (err) {
+    logEvent({
+      event: "account.profile_backfill_failed",
+      user_id: userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return result;
 }
 
 type PhoneMatchRow = {

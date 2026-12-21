@@ -250,7 +250,7 @@ export const AUTH_ACCOUNT_OPERATIONS = [
     route: "/account",
     path: "/api/v1/account",
     source: account,
-    summary: "更新当前账号显示名",
+    summary: "更新当前账号显示名与个人资料",
     body: UpdateAccountSchema,
     successStatus: 200,
     success: okDataSchema(AccountSchema),

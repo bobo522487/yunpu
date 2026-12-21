@@ -1,0 +1,168 @@
+<view class="profile-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="state-card card-paper">
+    <text class="state-text">正在加载个人资料…</text>
+  </view>
+
+  <view wx:elif="{{loadError}}" class="state-card card-paper">
+    <text class="state-text">{{loadError}}</text>
+    <button class="btn-secondary retry-btn" bindtap="loadProfile">重试</button>
+  </view>
+
+  <block wx:else>
+    <view class="form-card card-paper">
+      <view class="section-heading">重要资料</view>
+
+      <view class="form-field">
+        <text class="form-label">姓名 <text class="required-mark">*</text></text>
+        <input
+          class="form-input"
+          maxlength="60"
+          placeholder=""
+          value="{{profile.name}}"
+          data-field="name"
+          bindinput="onFieldInput"
+        />
+      </view>
+
+      <view class="form-field">
+        <text class="form-label">性别 <text class="required-mark">*</text></text>
+        <view class="pill-group">
+          <view
+            wx:for="{{sexOptions}}"
+            wx:key="key"
+            class="choice-pill {{profile.sex === item.key ? 'choice-pill-active' : ''}}"
+            data-sex="{{item.key}}"
+            bindtap="onSelectSex"
+          >
+            {{item.label}}
+          </view>
+        </view>
+      </view>
+
+      <view class="form-row-2">
+        <view class="form-field form-col">
+          <text class="form-label">出生日期 <text class="required-mark">*</text></text>
+          <picker mode="date" value="{{profile.birthDate || '1990-01-01'}}" bindchange="onBirthDateChange">
+            <view class="form-input picker-val {{profile.birthDate ? '' : 'picker-placeholder'}}">
+              {{profile.birthDate}}
+            </view>
+          </picker>
+        </view>
+        <view class="form-field form-col">
+          <text class="form-label">出生地点</text>
+          <input
+            class="form-input"
+            maxlength="200"
+            placeholder=""
+            value="{{profile.birthPlace}}"
+            data-field="birthPlace"
+            bindinput="onFieldInput"
+          />
+        </view>
+      </view>
+
+      <view class="section-divider"></view>
+      <view class="section-heading">基本资料</view>
+
+      <view class="form-row-2">
+        <view class="form-field form-col">
+          <text class="form-label">别名</text>
+          <input
+            class="form-input"
+            maxlength="60"
+            placeholder=""
+            value="{{profile.alias}}"
+            data-field="alias"
+            bindinput="onFieldInput"
+          />
+        </view>
+        <view class="form-field form-col">
+          <text class="form-label">学历</text>
+          <picker mode="selector" range="{{educationOptions}}" value="{{educationIndex}}" bindchange="onEducationChange">
+            <view class="form-input picker-val {{profile.education ? '' : 'picker-placeholder'}}">
+              {{profile.education}}
+            </view>
+          </picker>
+        </view>
+      </view>
+
+      <view class="form-row-2">
+        <view class="form-field form-col">
+          <text class="form-label">职业</text>
+          <input
+            class="form-input"
+            maxlength="120"
+            placeholder=""
+            value="{{profile.occupation}}"
+            data-field="occupation"
+            bindinput="onFieldInput"
+          />
+        </view>
+        <view class="form-field form-col">
+          <text class="form-label">手机</text>
+          <input
+            class="form-input"
+            type="number"
+            maxlength="32"
+            placeholder=""
+            value="{{profile.phone}}"
+            data-field="phone"
+            bindinput="onFieldInput"
+          />
+        </view>
+      </view>
+
+      <view class="form-field">
+        <text class="form-label">邮箱</text>
+        <input
+          class="form-input"
+          maxlength="120"
+          placeholder=""
+          value="{{profile.email}}"
+          data-field="email"
+          bindinput="onFieldInput"
+        />
+      </view>
+
+      <view class="form-field">
+        <text class="form-label">地址</text>
+        <input
+          class="form-input"
+          maxlength="200"
+          placeholder=""
+          value="{{profile.currentResidence}}"
+          data-field="currentResidence"
+          bindinput="onFieldInput"
+        />
+      </view>
+
+      <view class="section-divider"></view>
+      <view class="section-head-row">
+        <view class="section-heading">传记</view>
+        <text class="char-count">{{profile.biography.length}} / 2000</text>
+      </view>
+
+      <view class="form-field">
+        <textarea
+          class="form-textarea"
+          placeholder=""
+          value="{{profile.biography}}"
+          data-field="biography"
+          bindinput="onFieldInput"
+          maxlength="2000"
+        />
+      </view>
+
+      <view wx:if="{{formError}}" class="inline-error">{{formError}}</view>
+
+      <button
+        class="btn-primary submit-btn"
+        loading="{{saving}}"
+        disabled="{{saving}}"
+        bindtap="onSave"
+      >
+        保存个人资料
+      </button>
+    </view>
+  </block>
+</view>

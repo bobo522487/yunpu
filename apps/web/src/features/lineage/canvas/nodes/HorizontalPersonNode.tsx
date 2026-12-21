@@ -209,6 +209,7 @@ export const HorizontalPersonNode: React.FC<
           <CollapseToggleButton
             size="sm"
             isCollapsed={true}
+            isToggle={false}
             actionLabel={`向上展开${displayName}的父辈`}
             title="向上展开父辈（+1 代）"
             testId={`expand-up-arrow-${person.id}`}

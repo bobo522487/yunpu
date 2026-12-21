@@ -809,17 +809,21 @@
 /* ADR-0092：渐进折叠与向上展开父辈按钮 */
 
 /* ADR-0093 §7：统一 24×24px 中性圆形 + 图标按钮（外层 44×44px 触控热区，对称压在卡片顶边/左边正中） */
-.expand-upward-btn {
+.expand-upward-btn,
+.h-expand-upward-btn {
   position: absolute;
-  top: -22px;
-  left: 50%;
-  transform: translateX(-50%);
   width: 44px;
   height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 8;
+}
+
+.expand-upward-btn {
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .expand-upward-circle {
@@ -872,16 +876,9 @@
 }
 
 .h-expand-upward-btn {
-  position: absolute;
   left: -22px;
   top: 50%;
   transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 8;
 }
 
 .h-collapse-toggle-btn {

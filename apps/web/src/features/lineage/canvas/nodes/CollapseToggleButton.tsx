@@ -4,6 +4,8 @@ import { cn } from '../../../../lib/utils';
 
 export interface CollapseToggleButtonProps {
   isCollapsed: boolean;
+  /** 是否为双向展开/收起切换；单向展开（如向上展开父辈）传 false 以省略 aria-expanded */
+  isToggle?: boolean;
   actionLabel: string;
   title?: string;
   count?: number;
@@ -19,6 +21,7 @@ export interface CollapseToggleButtonProps {
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   isCollapsed,
+  isToggle = true,
   actionLabel,
   title,
   count,
@@ -45,7 +48,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
         e.stopPropagation();
         onToggle?.();
       }}
-      aria-expanded={!isCollapsed}
+      aria-expanded={isToggle ? !isCollapsed : undefined}
       aria-label={actionLabel}
       title={titleText}
       className={cn(

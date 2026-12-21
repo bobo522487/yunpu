@@ -38,6 +38,13 @@ const SEX_LABELS: Record<string, string> = {
   unknown: '未知',
 };
 
+// ADR-0147: join-request applicant profile sex converges to 男性/女性/未知.
+const APPLICANT_SEX_LABELS: Record<string, string> = {
+  male: '男性',
+  female: '女性',
+  unknown: '未知',
+};
+
 const RELATIVE_ROLE_OPTIONS: Array<{
   value: 'father' | 'mother' | 'spouse';
   label: string;
@@ -241,7 +248,9 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1">
               <div className="font-medium text-foreground">
                 申请人：{profile?.displayName || request.userName}
-                {profile?.sex ? `（${SEX_LABELS[profile.sex] ?? profile.sex}）` : ''}
+                {profile?.sex
+                  ? `（${APPLICANT_SEX_LABELS[profile.sex] ?? profile.sex}）`
+                  : ''}
                 {profile?.generationWord ? ` · ${profile.generationWord}字辈` : ''}
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">

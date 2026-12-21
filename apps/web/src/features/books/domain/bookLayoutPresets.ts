@@ -4,7 +4,9 @@ import {
   type BookBirthDateFormat,
   type BookBorderStyle,
   type BookDeathDateFormat,
+  type BookChildrenOrderPolicy,
   type BookEmptyBioPolicy,
+  type BookLineageEntryOrder,
   type BookGenerationTitleBorderStyle,
   type BookHeaderStyle,
   type BookScriptConversion,
@@ -169,6 +171,8 @@ export interface ResolvedBookLayoutOptions {
   childrenPunctuation: BookPunctuationStyle;
   photoDisplayMode: BookPhotoDisplayMode;
   emptyBiographyPolicy: BookEmptyBioPolicy;
+  lineageEntryOrder: BookLineageEntryOrder;
+  childrenOrderPolicy: BookChildrenOrderPolicy;
   birthDateFormat: BookBirthDateFormat;
   deathDateFormat: BookDeathDateFormat;
   biographyTemplate: ResolvedBiographyTemplate;
@@ -232,6 +236,8 @@ export function resolveBookLayoutOptions(
       layout.photoDisplayMode ??
       (layout.lineageStyle === 'euler' ? 'inline_euler' : 'none'),
     emptyBiographyPolicy: layout.emptyBiographyPolicy ?? 'all',
+    lineageEntryOrder: layout.lineageEntryOrder ?? 'by_branch',
+    childrenOrderPolicy: layout.childrenOrderPolicy ?? 'sons_first',
     birthDateFormat: layout.birthDateFormat ?? 'date_born',
     deathDateFormat: layout.deathDateFormat ?? 'date_died',
     biographyTemplate: resolveBiographyTemplate(
@@ -539,3 +545,19 @@ export function resolveGenerationsForTreeStyle(
   }
   return spec.defaultGenerations;
 }
+
+export const LINEAGE_ENTRY_ORDER_OPTIONS: ReadonlyArray<{
+  value: BookLineageEntryOrder;
+  label: string;
+}> = [
+  { value: 'by_branch', label: '按房派优先' },
+  { value: 'by_generation', label: '按世次优先' },
+];
+
+export const CHILDREN_ORDER_POLICY_OPTIONS: ReadonlyArray<{
+  value: BookChildrenOrderPolicy;
+  label: string;
+}> = [
+  { value: 'sons_first', label: '先子后女' },
+  { value: 'birth_mixed', label: '男女混排' },
+];

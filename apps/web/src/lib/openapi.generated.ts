@@ -260,6 +260,8 @@ export interface OpenApiComponents {
     childrenPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
     photoDisplayMode?: "none" | "inline_euler" | "standalone";
     emptyBiographyPolicy?: "all" | "male_only" | "female_only" | "none" | "self_none";
+    lineageEntryOrder?: "by_branch" | "by_generation";
+    childrenOrderPolicy?: "sons_first" | "birth_mixed";
     birthDateFormat?: "born_in" | "date_born" | "born_date";
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];

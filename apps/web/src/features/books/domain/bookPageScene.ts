@@ -139,12 +139,14 @@ export interface LineageTableChildSceneItem {
   name: string;
   pageRef?: number;
   compactPageNo: string;
+  annotation?: string;
 }
 
 export interface LineageTableMemberScene {
   id: string;
   key: string;
   generation: number;
+  branchHeader?: string;
   name: string;
   fatherName: string;
   fatherPageRef?: number;
@@ -153,6 +155,7 @@ export interface LineageTableMemberScene {
   avatarUrl?: string;
   hasRenderedBio: boolean;
   bioSpans: BiographyTextSpan[];
+  secondaryKinshipNotes: string[];
   spouseFallback: SpouseFallbackLine | null;
   sons: LineageTableChildSceneItem[];
   daughters: LineageTableChildSceneItem[];
@@ -164,8 +167,10 @@ export interface LineageTableMemberScene {
 }
 
 export interface LineageTableGenerationGroup {
+  key: string;
   generation: number;
   chineseGenerationLabel: string;
+  branchHeader?: string;
   entries: LineageTableMemberScene[];
 }
 
@@ -373,6 +378,14 @@ export function buildPageRenderScene(options: {
               rawEntry.highlightNames,
             )
           : [];
+        const secondaryKinshipNotes = hasRenderedBio
+          ? (rawEntry.childrenRefs ?? [])
+              .filter(
+                (c) =>
+                  Boolean(c.annotation) && !summaryText.includes(c.annotation!),
+              )
+              .map((c) => `${c.name}（${c.annotation}）`)
+          : [];
         const spouseFallback = !hasRenderedBio
           ? formatSpouseFallbackLine(rawEntry)
           : null;
@@ -382,17 +395,20 @@ export function buildPageRenderScene(options: {
         const mapChild = (c: {
           name: string;
           pageRef?: number;
+          annotation?: string;
         }): LineageTableChildSceneItem => ({
           name: c.name,
           pageRef: c.pageRef,
           compactPageNo: c.pageRef
             ? formatCompactPageNo(c.pageRef, pageNumberStyle)
             : '',
+          ...(c.annotation ? { annotation: c.annotation } : {}),
         });
         return {
           id: rawEntry.id,
           key: vmItem?.key ?? `${rawEntry.id}-${idx}`,
           generation: rawEntry.generation,
+          ...(rawEntry.branchHeader ? { branchHeader: rawEntry.branchHeader } : {}),
           name: vmItem?.name ?? rawEntry.name,
           fatherName: vmItem?.fatherName ?? rawEntry.fatherName ?? '',
           fatherPageRef: rawEntry.fatherPageRef,
@@ -406,6 +422,7 @@ export function buildPageRenderScene(options: {
               : undefined,
           hasRenderedBio,
           bioSpans,
+          secondaryKinshipNotes,
           spouseFallback,
           sons: sons.map(mapChild),
           daughters: daughters.map(mapChild),
@@ -420,18 +437,30 @@ export function buildPageRenderScene(options: {
       },
     );
 
-    const grouped = new Map<number, LineageTableMemberScene[]>();
+    // ADR-0141: Preserve exact entry order by grouping ONLY consecutive same-generation entries,
+    // starting a fresh group whenever a branchHeader begins or generation changes.
+    const groups: LineageTableGenerationGroup[] = [];
     for (const member of memberScenes) {
-      const list = grouped.get(member.generation) ?? [];
-      list.push(member);
-      grouped.set(member.generation, list);
+      const prev = groups[groups.length - 1];
+      if (
+        prev &&
+        !member.branchHeader &&
+        prev.generation === member.generation
+      ) {
+        prev.entries.push(member);
+      } else {
+        groups.push({
+          key: `${groups.length}-${member.generation}`,
+          generation: member.generation,
+          chineseGenerationLabel: `${toChineseNumeral(member.generation)}世`,
+          ...(member.branchHeader ? { branchHeader: member.branchHeader } : {}),
+          entries: [member],
+        });
+      }
     }
-    const gens = Array.from(grouped.keys()).sort((a, b) => a - b);
-    const groups: LineageTableGenerationGroup[] = gens.map((gen) => ({
-      generation: gen,
-      chineseGenerationLabel: `${toChineseNumeral(gen)}世`,
-      entries: grouped.get(gen) ?? [],
-    }));
+    const gens = Array.from(
+      new Set(memberScenes.map((m) => m.generation)),
+    ).sort((a, b) => a - b);
     const genRangeLabel =
       gens.length > 1
         ? `  第${toChineseNumeral(gens[0])}世—第${toChineseNumeral(gens[gens.length - 1])}世`

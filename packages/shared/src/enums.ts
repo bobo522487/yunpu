@@ -478,3 +478,16 @@ export const BOOK_DEATH_DATE_FORMATS = [
   "zu_date",
 ] as const;
 export type BookDeathDateFormat = (typeof BOOK_DEATH_DATE_FORMATS)[number];
+
+export const BOOK_LINEAGE_ENTRY_ORDERS = [
+  "by_branch",
+  "by_generation",
+] as const;
+export type BookLineageEntryOrder = (typeof BOOK_LINEAGE_ENTRY_ORDERS)[number];
+
+export const BOOK_CHILDREN_ORDER_POLICIES = [
+  "sons_first",
+  "birth_mixed",
+] as const;
+export type BookChildrenOrderPolicy =
+  (typeof BOOK_CHILDREN_ORDER_POLICIES)[number];

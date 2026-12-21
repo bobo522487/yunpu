@@ -15,6 +15,8 @@ import type {
   BookFishtailStyle,
   BookFontFamily,
   BookLayoutConfigInput,
+  BookChildrenOrderPolicy,
+  BookLineageEntryOrder,
   BookLineageStyle,
   BookLineageTreeVariant,
   BookPageNumberStyle,
@@ -52,6 +54,8 @@ export type {
   BookDensity,
   BookFishtailStyle,
   BookFontFamily,
+  BookChildrenOrderPolicy,
+  BookLineageEntryOrder,
   BookLineageStyle,
   BookLineageTreeVariant,
   BookPageNumberStyle,
@@ -98,10 +102,14 @@ export interface CompiledLineageEntry {
   summaryRuns?: Array<{ text: string; bold: boolean }>;
   highlightNames?: string[];
   childrenNames: string[];
+  /** First-level branch divider title in by_branch mode (ADR-0141) */
+  branchHeader?: string;
   childrenRefs?: Array<{
     name: string;
     sex?: 'male' | 'female' | 'other' | 'unknown';
     pageRef?: number;
+    /** Secondary kinship annotation e.g. '出嗣二房' / '兼祧，见第 3 页' (ADR-0141) */
+    annotation?: string;
   }>;
   avatarUrl?: string;
 }

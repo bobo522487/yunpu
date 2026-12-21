@@ -209,6 +209,27 @@ export function drawLineageTablePage(
 
     for (const group of scene.groups) {
       if (y > box.y + box.h - 48) break;
+      if (group.branchHeader) {
+        const branchFont = Math.max(10, Math.round(bodyFont * 1.05));
+        ctx.font = `700 ${branchFont}px ${PDF_HEADING_FONT_STACK}`;
+        const labelW = ctx.measureText(group.branchHeader).width;
+        const centerX = box.x + box.w / 2;
+        const lineY = y + Math.round(branchFont * 0.6);
+        const lineLen = Math.min(48, Math.max(18, Math.round((box.w - labelW) * 0.14)));
+        ctx.strokeStyle = '#c8b8a2';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(centerX - labelW / 2 - 8 - lineLen, lineY);
+        ctx.lineTo(centerX - labelW / 2 - 8, lineY);
+        ctx.moveTo(centerX + labelW / 2 + 8, lineY);
+        ctx.lineTo(centerX + labelW / 2 + 8 + lineLen, lineY);
+        ctx.stroke();
+        ctx.fillStyle = '#7a2e22';
+        ctx.textAlign = 'center';
+        ctx.fillText(group.branchHeader, centerX, y + branchFont);
+        y += Math.round(branchFont * 1.65);
+        if (y > box.y + box.h - 48) break;
+      }
       const plaqueW = Math.min(
         Math.round(box.w * 0.28),
         Math.round(headFont * 9),
@@ -261,6 +282,29 @@ export function drawLineageTablePage(
             '#2c2724',
             ink,
           );
+          if (
+            entry.secondaryKinshipNotes.length > 0 &&
+            y <= box.y + box.h - 14
+          ) {
+            y = drawWrappedRichHorizontalLines(
+              ctx,
+              [
+                {
+                  text: `注：${entry.secondaryKinshipNotes.join('、')}`,
+                  bold: false,
+                },
+              ],
+              indentX,
+              y,
+              box.w - (indentX - box.x) - 8,
+              Math.round(bodyFont * 1.42),
+              box.y + box.h - 14,
+              `400 ${refFont}px ${font}`,
+              `700 ${refFont}px ${font}`,
+              muted,
+              ink,
+            );
+          }
         } else {
           if (entry.fatherName && y <= box.y + box.h - 14) {
             const rankText = entry.rank ? entry.rank : '之子';
@@ -330,12 +374,14 @@ export function drawLineageTablePage(
               for (const child of grp.items) {
                 ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
                 const nw = ctx.measureText(child.name).width;
+                const noteLabel = child.annotation ? `（${child.annotation}）` : '';
                 const refLabel = child.compactPageNo
                   ? ` P${child.compactPageNo}`
                   : '';
                 ctx.font = `400 ${refFont}px ${font}`;
+                const aw = noteLabel ? ctx.measureText(noteLabel).width : 0;
                 const rw = refLabel ? ctx.measureText(refLabel).width : 0;
-                const segW = nw + rw + Math.round(bodyFont * 0.65);
+                const segW = nw + aw + rw + Math.round(bodyFont * 0.65);
                 if (cx + segW > maxRight && cx > indentX) {
                   y += Math.round(bodyFont * 1.48);
                   if (y > box.y + box.h - 14) break;
@@ -345,6 +391,12 @@ export function drawLineageTablePage(
                 ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
                 ctx.fillText(child.name, cx, y);
                 cx += nw;
+                if (noteLabel) {
+                  ctx.fillStyle = muted;
+                  ctx.font = `400 ${refFont}px ${font}`;
+                  ctx.fillText(noteLabel, cx, y);
+                  cx += aw;
+                }
                 if (refLabel) {
                   ctx.fillStyle = muted;
                   ctx.font = `400 ${refFont}px ${font}`;

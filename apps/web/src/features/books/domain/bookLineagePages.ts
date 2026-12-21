@@ -3,8 +3,8 @@ import type { TreeItem } from '../../../components/common/Tree/types';
 import { selectBiographyProfile } from '../../lineage/domain/biographyTemplate';
 import type { PersonDto } from '../../lineage/api';
 import {
+  getChildren,
   getPrimaryParentId,
-  resolveAttachedSpouseAnchorId,
   type LineageGraphIndex,
 } from '../../lineage/domain/lineageGraphIndex';
 import { createLineageReadModel } from '../../lineage/domain/lineageReadModel';
@@ -26,7 +26,12 @@ import type {
   CompiledTocEntry,
 } from '../types';
 import { collectBiographyHighlightNames } from './bookBiographyHighlight';
-import { resolveChartPersons, sliceLineagePersons } from './bookCompilerHelpers';
+import { resolveChartPersons } from './bookCompilerHelpers';
+import {
+  appendNoHeirNoteIfNeeded,
+  buildBookLineagePlan,
+  shouldAppendNoHeirNote,
+} from './bookLineageOrdering';
 import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
   buildDiaoxianSpouseItems,
@@ -92,7 +97,15 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   if (!chartGraphIndex) return 0;
 
   let addedWords = 0;
-  const sliced = sliceLineagePersons(chartPersons, leaf, chartGraphIndex);
+  const plan = buildBookLineagePlan({
+    allPersons: chartPersons,
+    node: leaf,
+    graphIndex: chartGraphIndex,
+    lineageEntryOrder: resolvedLayout.lineageEntryOrder,
+    childrenOrderPolicy: resolvedLayout.childrenOrderPolicy,
+  });
+  const sliced = plan.orderedPersons;
+  const treeOrderedPersons = plan.dfsPersons;
   sliced.forEach((p) => uniqueMemberIds.add(p.id));
 
   const personById = new Map(chartPersons.map((p) => [p.id, p]));
@@ -100,21 +113,10 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     chartGraphIndex.personById.has(p.id)
       ? getPrimaryParentId(chartGraphIndex, p.id)
       : null;
-  const isAttachedSpouse = (p: PersonDto): boolean =>
-    Boolean(resolveAttachedSpouseAnchorId(chartGraphIndex, p.id));
-
-  const childrenMap = new Map<
-    string,
-    Array<{ id: string; name: string; sex?: PersonDto['sex'] }>
-  >();
-  for (const p of sliced) {
-    const parentId = resolveParentId(p);
-    if (parentId && !isAttachedSpouse(p)) {
-      const arr = childrenMap.get(parentId) || [];
-      arr.push({ id: p.id, name: getPersonGivenName(p), sex: p.sex });
-      childrenMap.set(parentId, arr);
-    }
-  }
+  const childrenMap = plan.childrenRefsByParentId;
+  const resolveGen = (id: string): number =>
+    plan.resolvedGenByPersonId.get(id) ??
+    getPersonGeneration(id, chartGraphIndex);
 
   const eyebrow = leaf.eyebrowTitle || volumeTitle || '谱系';
   const totalTitle = leaf.totalTitle || book.bookName;
@@ -153,9 +155,32 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
                 omitHeaderIdentity: true,
               },
             });
-      const summary = !resolvedLayout.showBiography
+      const rawSummary = !resolvedLayout.showBiography
         ? ''
         : manualBio || (generatedRuns ?? []).map((r) => r.text).join('');
+      const hasAnyChildInGraph =
+        getChildren(chartGraphIndex, p.id).length > 0 || kids.length > 0;
+      const addNoHeir =
+        resolvedLayout.showBiography &&
+        shouldAppendNoHeirNote({
+          person: p,
+          hasAnyChild: hasAnyChildInGraph,
+          useManualBio,
+          summaryText: rawSummary,
+        });
+      const summary = appendNoHeirNoteIfNeeded(rawSummary, addNoHeir);
+      const effectiveRuns =
+        addNoHeir && generatedRuns && generatedRuns.length > 0
+          ? [
+              ...generatedRuns,
+              {
+                text: /[。！？；;]$/.test(rawSummary.trim())
+                  ? '无传。'
+                  : '，无传。',
+                bold: false,
+              },
+            ]
+          : generatedRuns;
       if (
         resolvedLayout.showBiography &&
         !summary &&
@@ -174,7 +199,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         name: given,
         surname: p.surname ?? undefined,
         aliasesText,
-        generation: getPersonGeneration(p.id, chartGraphIndex),
+        generation: resolveGen(p.id),
         rank: rank || undefined,
         fatherName: father ? getPersonGivenName(father) : undefined,
         spousesText: formatBookSpousesText(spouses),
@@ -182,9 +207,10 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           spouses.length > 0
             ? resolveSpouseFallbackPrefix(spouses, p.sex)
             : undefined,
+        branchHeader: plan.branchHeaderByPersonId.get(p.id),
         summaryText: summary,
         summaryRuns:
-          generatedRuns && generatedRuns.length > 0 ? generatedRuns : undefined,
+          effectiveRuns && effectiveRuns.length > 0 ? effectiveRuns : undefined,
         highlightNames: collectBiographyHighlightNames({
           selfName: given,
           fatherName: father ? getPersonGivenName(father) : undefined,
@@ -192,6 +218,14 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           childrenNames: kids.map((c) => c.name),
         }),
         childrenNames: kids.map((c) => c.name),
+        childrenRefs:
+          kids.length > 0
+            ? kids.map((c) => ({
+                name: c.name,
+                sex: c.sex,
+                ...(c.annotation ? { annotation: c.annotation } : {}),
+              }))
+            : undefined,
         avatarUrl:
           resolvedLayout.photoDisplayMode !== 'none'
             ? (p.avatarKey ?? undefined)
@@ -215,9 +249,10 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     layout.lineageStyle === 'modern_double' ||
     resolvedLayout.lineageTreeStyle === 'horizontal';
   const rawTreePersons: NonNullable<CompiledPage['treePersons']> = [];
+  const dualHeirTargetByNodeId = new Map<string, string>();
   if (effectiveDiaoxianEnabled) {
-    // ADR-0123 v2: 吊线图不增加配偶连线与独立节点，在主脉族人名下以结构化文字展示配偶（称谓词取自行传设置「配偶信息」前拼接词）
-    for (const p of sliced) {
+    // ADR-0123 v2 + ADR-0141: 吊线图按主脉房派树与同父排行展开，兼祧次房保留挂线节点并指向主房行传页码
+    for (const p of treeOrderedPersons) {
       const spouses = readModel.getSpouses(p.id);
       const profile = selectBiographyProfile(
         resolvedLayout.biographyTemplate,
@@ -234,13 +269,29 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         id: p.id,
         name: getPersonGivenName(p),
         sex: p.sex,
-        generation: getPersonGeneration(p.id, chartGraphIndex),
+        generation: resolveGen(p.id),
         fatherId: resolveParentId(p),
         rank: readModel.getRankLabel(p.id) || undefined,
         briefBio: formatCompactDiaoxianLifespan(p),
         spousesText: formatBookSpousesText(spouses),
         spouses: spouseEntries.length > 0 ? spouseEntries : undefined,
       });
+
+      const secondaryDualHeirs = (childrenMap.get(p.id) || []).filter(
+        (c) => c.isSecondary && c.kinshipKind === 'dual_heir',
+      );
+      for (const heir of secondaryDualHeirs) {
+        const refNodeId = `${p.id}::dual::${heir.id}`;
+        dualHeirTargetByNodeId.set(refNodeId, heir.id);
+        rawTreePersons.push({
+          id: refNodeId,
+          name: `${heir.name}（兼祧）`,
+          sex: heir.sex,
+          generation: resolveGen(p.id) + 1,
+          fatherId: p.id,
+          rank: '兼祧',
+        });
+      }
     }
   }
   const maxDiaoxianRowsPerPage = layout.paperSize === 'k16_185x260' ? 14 : 16;
@@ -281,11 +332,19 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     }
     const kidObjs = childrenMap.get(entry.id) || [];
     if (kidObjs.length > 0) {
-      entry.childrenRefs = kidObjs.map((c) => ({
-        name: c.name,
-        sex: c.sex,
-        pageRef: shixiPageByPersonId.get(c.id),
-      }));
+      entry.childrenRefs = kidObjs.map((c) => {
+        const refPage = shixiPageByPersonId.get(c.id);
+        let annotation = c.annotation;
+        if (c.isSecondary && c.kinshipKind === 'dual_heir' && refPage) {
+          annotation = `兼祧，见第${refPage}页`;
+        }
+        return {
+          name: c.name,
+          sex: c.sex,
+          pageRef: refPage,
+          ...(annotation ? { annotation } : {}),
+        };
+      });
     }
   }
 
@@ -307,7 +366,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
         .map((p) => ({
           name: getPersonGivenName(p),
-          generation: getPersonGeneration(p.id, chartGraphIndex),
+          generation: resolveGen(p.id),
           fatherName:
             (() => {
               const pid = resolveParentId(p);
@@ -387,7 +446,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
                 : undefined;
             return {
               ...tp,
-              shixiPageRef: shixiPageByPersonId.get(tp.id),
+              shixiPageRef: shixiPageByPersonId.get(dualHeirTargetByNodeId.get(tp.id) ?? tp.id),
               ...(forwardRef && forwardRef !== pageNo
                 ? { continuationPageRef: forwardRef }
                 : {}),
@@ -420,42 +479,23 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         banxinTitle: totalTitle,
         title: `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
         treePersons: (() => {
-          const minGen = sliced.reduce(
-            (acc, p) => Math.min(acc, getPersonGeneration(p.id, chartGraphIndex)),
+          const minGen = rawTreePersons.reduce(
+            (acc, tp) => Math.min(acc, tp.generation),
             Number.POSITIVE_INFINITY,
           );
           const maxGen = Number.isFinite(minGen)
             ? minGen + resolvedLayout.lineageTreeGenerations - 1
             : Number.POSITIVE_INFINITY;
-          return sliced
-            .filter((p) => getPersonGeneration(p.id, chartGraphIndex) <= maxGen)
-            .slice(0, 48);
-        })().map((p) => {
-          const spouses = readModel.getSpouses(p.id);
-          const profile = selectBiographyProfile(
-            resolvedLayout.biographyTemplate,
-            false,
-            p.sex,
-          );
-          const spousePrefixCfg = profile.find((it) => it.key === 'spouses')?.prefix;
-          const spouseItems = buildDiaoxianSpouseItems(spouses, {
-            configuredPrefix: spousePrefixCfg,
-            subjectSex: p.sex,
-            getRoleLabel: (spouseId) => readModel.getRankLabel(spouseId),
-          });
-          return {
-            id: p.id,
-            name: getPersonGivenName(p),
-            sex: p.sex,
-            generation: getPersonGeneration(p.id, chartGraphIndex),
-            fatherId: resolveParentId(p),
-            rank: readModel.getRankLabel(p.id) || undefined,
-            briefBio: formatCompactDiaoxianLifespan(p),
-            spousesText: formatBookSpousesText(spouses),
-            spouses: spouseItems.length > 0 ? spouseItems : undefined,
-            shixiPageRef: shixiPageByPersonId.get(p.id),
-          };
-        }),
+          return rawTreePersons
+            .filter((tp) => tp.generation <= maxGen)
+            .slice(0, 48)
+            .map((tp) => ({
+              ...tp,
+              shixiPageRef: shixiPageByPersonId.get(
+                dualHeirTargetByNodeId.get(tp.id) ?? tp.id,
+              ),
+            }));
+        })(),
       });
     }
   }

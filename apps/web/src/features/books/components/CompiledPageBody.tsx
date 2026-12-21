@@ -400,7 +400,14 @@ export const CompiledPageBody: React.FC<{
             </h2>
           )}
           {body.groups.map((group) => (
-            <div key={group.generation} className="space-y-2">
+            <div key={group.key} className="space-y-2">
+              {group.branchHeader && (
+                <div className="flex items-center justify-center gap-2 pt-1 text-[12.5px] font-semibold tracking-widest text-[#7a2e22]">
+                  <span className="h-px w-8 bg-[#c8b8a2]" />
+                  <span>{group.branchHeader}</span>
+                  <span className="h-px w-8 bg-[#c8b8a2]" />
+                </div>
+              )}
               <div className="flex justify-center">
                 <GenerationTitlePlaque
                   styleId={body.generationTitleBorderStyle ?? 'style_1'}
@@ -416,17 +423,24 @@ export const CompiledPageBody: React.FC<{
                   </div>
                   <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
                     {entry.hasRenderedBio ? (
-                      <div className="whitespace-pre-line">
-                        {entry.bioSpans.map((seg, sIdx) =>
-                          seg.bold ? (
-                            <strong key={sIdx} className="font-bold text-[#1c1815]">
-                              {seg.text}
-                            </strong>
-                          ) : (
-                            <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                          ),
+                      <>
+                        <div className="whitespace-pre-line">
+                          {entry.bioSpans.map((seg, sIdx) =>
+                            seg.bold ? (
+                              <strong key={sIdx} className="font-bold text-[#1c1815]">
+                                {seg.text}
+                              </strong>
+                            ) : (
+                              <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                            ),
+                          )}
+                        </div>
+                        {entry.secondaryKinshipNotes.length > 0 && (
+                          <div className="text-[11.5px] text-[#6b635b]">
+                            注：{entry.secondaryKinshipNotes.join('、')}
+                          </div>
                         )}
-                      </div>
+                      </>
                     ) : (
                       <>
                         {entry.fatherName && (
@@ -456,6 +470,11 @@ export const CompiledPageBody: React.FC<{
                                 {entry.sons.map((c, idx) => (
                                   <span key={`son-${c.name}-${idx}`}>
                                     <strong className="font-bold">{c.name}</strong>
+                                    {c.annotation && (
+                                      <span className="ml-0.5 text-[11px] text-[#6b635b]">
+                                        （{c.annotation}）
+                                      </span>
+                                    )}
                                     {c.compactPageNo && (
                                       <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
                                         P{c.compactPageNo}
@@ -471,6 +490,11 @@ export const CompiledPageBody: React.FC<{
                                 {entry.daughters.map((c, idx) => (
                                   <span key={`dau-${c.name}-${idx}`}>
                                     <strong className="font-bold">{c.name}</strong>
+                                    {c.annotation && (
+                                      <span className="ml-0.5 text-[11px] text-[#6b635b]">
+                                        （{c.annotation}）
+                                      </span>
+                                    )}
                                     {c.compactPageNo && (
                                       <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
                                         P{c.compactPageNo}
@@ -500,7 +524,7 @@ export const CompiledPageBody: React.FC<{
           <div className="flex flex-wrap items-center gap-2 mb-2.5">
             {body.groups.map((g) => (
               <GenerationTitlePlaque
-                key={g.generation}
+                key={g.key}
                 styleId={body.generationTitleBorderStyle!}
                 label={`第${g.chineseGenerationLabel}`}
                 orientation="horizontal"

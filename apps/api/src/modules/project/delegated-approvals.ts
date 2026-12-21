@@ -1,4 +1,3 @@
-import { recordMemberJoinedActivity } from "./family-reminders";
 import {
   authUser,
   invite,
@@ -17,6 +16,7 @@ import { withProjectAction } from "../../access";
 import { AppError, notFound } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
 import { authDb } from "../auth/better-auth";
+import { recordMemberJoinedActivity } from "./family-reminders";
 import {
   buildBirthPlaceStructured,
   parseApplicantProfile,
@@ -71,7 +71,8 @@ export async function getDelegatedApprovalsOverview(
         .limit(1);
 
       const selfPersonId = bindingRow?.personId ?? null;
-      const canApprove = policy === "delegated_approval" && selfPersonId !== null;
+      const canApprove =
+        policy === "delegated_approval" && selfPersonId !== null;
 
       let unboundRelatives: DelegatedUnboundRelative[] = [];
       if (selfPersonId) {

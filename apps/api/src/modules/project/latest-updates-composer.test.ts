@@ -127,7 +127,9 @@ describe("composeLatestUpdates (ADR-0139)", () => {
     const tagsById = Object.fromEntries(items.map((i) => [i.id, i.tag]));
     const labelsById = Object.fromEntries(items.map((i) => [i.id, i.tagLabel]));
 
-    expect(tagsById["ann:00000000-0000-4000-8000-000000000010"]).toBe("announcement");
+    expect(tagsById["ann:00000000-0000-4000-8000-000000000010"]).toBe(
+      "announcement",
+    );
     expect(labelsById["ann:00000000-0000-4000-8000-000000000010"]).toBe("公告");
     expect(tagsById["cal:cal-bday"]).toBe("birthday");
     expect(labelsById["cal:cal-bday"]).toBe("生日");
@@ -135,9 +137,13 @@ describe("composeLatestUpdates (ADR-0139)", () => {
     expect(labelsById["cal:cal-mem"]).toBe("忌日");
     expect(tagsById["cal:cal-fest"]).toBe("festival");
     expect(labelsById["cal:cal-fest"]).toBe("节气");
-    expect(tagsById["act:00000000-0000-4000-8000-000000000020"]).toBe("updated");
+    expect(tagsById["act:00000000-0000-4000-8000-000000000020"]).toBe(
+      "updated",
+    );
     expect(labelsById["act:00000000-0000-4000-8000-000000000020"]).toBe("更新");
-    expect(tagsById["act:00000000-0000-4000-8000-000000000021"]).toBe("updated");
+    expect(tagsById["act:00000000-0000-4000-8000-000000000021"]).toBe(
+      "updated",
+    );
     expect(tagsById["act:00000000-0000-4000-8000-000000000022"]).toBe("added");
     expect(labelsById["act:00000000-0000-4000-8000-000000000022"]).toBe("新增");
   });

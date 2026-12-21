@@ -84,14 +84,18 @@ Page({
     }
     this.setData({ saving: true });
     try {
-      const res = await authedMutate("PATCH", `/api/v1/projects/${this.data.projectId}`, {
-        version: this.data.version,
-        name: trimmedName,
-        surname: (this.data.surname || "").trim() || null,
-        hallName: (this.data.hallName || "").trim() || null,
-        originText: (this.data.originText || "").trim() || null,
-        description: (this.data.description || "").trim() || null,
-      });
+      const res = await authedMutate(
+        "PATCH",
+        `/api/v1/projects/${this.data.projectId}`,
+        {
+          version: this.data.version,
+          name: trimmedName,
+          surname: (this.data.surname || "").trim() || null,
+          hallName: (this.data.hallName || "").trim() || null,
+          originText: (this.data.originText || "").trim() || null,
+          description: (this.data.description || "").trim() || null,
+        },
+      );
       clearGetCache();
       const updated = (res && res.project) || {};
       this.setData({

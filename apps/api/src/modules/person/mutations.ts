@@ -10,16 +10,16 @@ export {
   updatePersonAggregateMutation,
 } from "./mutations-aggregate";
 export {
-  type ReplaceLineageGraphCoupleEventSpec,
-  type ReplaceLineageGraphInput,
-  type ReplaceLineageGraphPersonSpec,
   type MergeLineageGraphCoupleEventSpec,
   type MergeLineageGraphEndpoint,
   type MergeLineageGraphInput,
   type MergeLineageGraphMatchedPersonSpec,
   type MergeLineageGraphRelationSpec,
-  type ReplaceLineageGraphRelationSpec,
   mergeLineageGraphMutation,
+  type ReplaceLineageGraphCoupleEventSpec,
+  type ReplaceLineageGraphInput,
+  type ReplaceLineageGraphPersonSpec,
+  type ReplaceLineageGraphRelationSpec,
   replaceLineageGraphMutation,
 } from "./mutations-graph";
 export {

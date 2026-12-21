@@ -1,16 +1,16 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
-import type { ApiEnv } from "../../types";
 import { AppError } from "../../lib/errors";
+import type { ApiEnv } from "../../types";
+import type { GedcomImportStageEvent } from "../gedcom/gedcomTypes";
 import {
   exportLineageGedcom,
+  type GedcomImportSummary,
   importLineageGedcom,
   mergeLineageGedcom,
   previewLineageGedcom,
   replaceLineageGedcom,
-  type GedcomImportSummary,
 } from "../gedcom/service";
-import type { GedcomImportStageEvent } from "../gedcom/gedcomTypes";
 import {
   createLineageForProject,
   deleteLineageForProject,
@@ -216,13 +216,9 @@ route(
     );
     if (wantsSse) {
       return createGedcomImportSseResponse((onStage) =>
-        mergeLineageGedcom(
-          user.id,
-          params.projectId,
-          params.lineageId,
-          body,
-          { onStage },
-        ),
+        mergeLineageGedcom(user.id, params.projectId, params.lineageId, body, {
+          onStage,
+        }),
       );
     }
     const result = await mergeLineageGedcom(

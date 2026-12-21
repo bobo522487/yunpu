@@ -1,4 +1,3 @@
-import { recordBookPublishedActivity } from "../project/family-reminders";
 import {
   type CreateBookEditionInput,
   type CreateBookInput,
@@ -19,6 +18,7 @@ import {
   folderExistsInTx,
   listFoldersInTx,
 } from "../folder/service";
+import { recordBookPublishedActivity } from "../project/family-reminders";
 import {
   type BookEditionRecord,
   type BookEditionSummaryRecord,

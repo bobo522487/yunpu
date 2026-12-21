@@ -54,10 +54,7 @@ function resolveRuntimeConfig(wxApi, overrides) {
   let env = "prod";
   if (envOverride === "prod" || envOverride === "dev") {
     env = envOverride;
-  } else if (
-    envVersion &&
-    Object.prototype.hasOwnProperty.call(ENV_VERSION_MAP, envVersion)
-  ) {
+  } else if (envVersion && Object.hasOwn(ENV_VERSION_MAP, envVersion)) {
     env = ENV_VERSION_MAP[envVersion];
   }
 

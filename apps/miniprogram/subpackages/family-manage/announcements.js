@@ -53,7 +53,9 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(`/api/v1/projects/${projectId}/announcements`);
+      const data = await authedGet(
+        `/api/v1/projects/${projectId}/announcements`,
+      );
       const raw = Array.isArray(data && data.items) ? data.items : [];
       const items = raw.map((item) => ({
         id: item.id,
@@ -189,7 +191,8 @@ Page({
 
   onDelete(e) {
     const id = e.currentTarget && e.currentTarget.dataset.id;
-    const title = (e.currentTarget && e.currentTarget.dataset.title) || "该公告";
+    const title =
+      (e.currentTarget && e.currentTarget.dataset.title) || "该公告";
     if (!id || this.data.busyId) return;
     wx.showModal({
       title: "删除公告",

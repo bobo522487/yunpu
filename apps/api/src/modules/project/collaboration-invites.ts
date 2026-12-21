@@ -133,10 +133,7 @@ export async function createProjectInvite(
           })
           .from(invite)
           .where(
-            and(
-              eq(invite.projectId, projectId),
-              eq(invite.invitedBy, userId),
-            ),
+            and(eq(invite.projectId, projectId), eq(invite.invitedBy, userId)),
           );
 
         if ((rateRow?.recentCount ?? 0) >= MEMBER_INVITE_MAX_PER_24H) {

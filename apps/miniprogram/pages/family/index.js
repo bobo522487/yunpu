@@ -378,10 +378,7 @@ Page({
       const inviterName =
         (this.data.boundPerson && this.data.boundPerson.displayName) || "";
       const btnTargetName =
-        (res &&
-          res.target &&
-          res.target.dataset &&
-          res.target.dataset.name) ||
+        (res && res.target && res.target.dataset && res.target.dataset.name) ||
         "";
       const targetName = btnTargetName || this._inviteTargetName || "";
       this._inviteTargetName = "";

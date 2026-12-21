@@ -422,7 +422,6 @@ export const TransferOwnerSchema = z.object({
 });
 export type TransferOwnerInput = z.infer<typeof TransferOwnerSchema>;
 
-
 export const DelegatedApproveJoinRequestSchema = z.object({
   personId: z.string().uuid(),
 });

@@ -127,7 +127,8 @@ Page({
     const requestId = e.currentTarget.dataset.requestId;
     const personId = this.data.selectedByRequest[requestId];
     const projectId = this.data.projectId;
-    if (!projectId || !requestId || !personId || this.data.busyRequestId) return;
+    if (!projectId || !requestId || !personId || this.data.busyRequestId)
+      return;
 
     this.setData({ busyRequestId: requestId });
     try {

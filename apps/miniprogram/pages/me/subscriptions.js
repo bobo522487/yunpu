@@ -126,7 +126,8 @@ Page({
       this.setData({
         removingId: "",
         items: nextItems,
-        wechatNeedsAuth: nextItems.length > 0 ? this.data.wechatNeedsAuth : false,
+        wechatNeedsAuth:
+          nextItems.length > 0 ? this.data.wechatNeedsAuth : false,
       });
       wx.showToast({ title: `已取消订阅 ${name}`, icon: "none" });
     } catch (err) {

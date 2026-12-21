@@ -5,11 +5,12 @@ import {
   extractPlainTextFromHtml,
 } from '../../articles/articleData';
 import type { PersonDto } from '../../lineage/api';
-import {
-  getChildren,
-  type LineageGraphIndex,
-} from '../../lineage/domain/lineageGraphIndex';
-import { getPersonGeneration } from '../../lineage/utils/personDisplay';
+import type {
+  BookChildrenOrderPolicy,
+  BookLineageEntryOrder,
+} from '@yunpu/shared';
+import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
+import { buildBookLineagePlan } from './bookLineageOrdering';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -51,72 +52,18 @@ export function sliceLineagePersons(
   allPersons: PersonDto[],
   node: CatalogLineageNode,
   graphIndex?: LineageGraphIndex,
+  options?: {
+    lineageEntryOrder?: BookLineageEntryOrder;
+    childrenOrderPolicy?: BookChildrenOrderPolicy;
+  },
 ): PersonDto[] {
-  if (!allPersons.length) return [];
-
-  const startPerson =
-    allPersons.find((p) => p.id === node.startMemberId) || allPersons[0];
-  if (!startPerson) return [];
-
-  const getGen = (id: string) =>
-    graphIndex ? getPersonGeneration(id, graphIndex) : 1;
-
-  const startGen = getGen(startPerson.id);
-  const personById = new Map(allPersons.map((p) => [p.id, p]));
-  const childrenByParent = new Map<string, PersonDto[]>();
-  if (graphIndex) {
-    for (const person of allPersons) {
-      for (const edge of getChildren(graphIndex, person.id)) {
-        const child = personById.get(edge.childId);
-        if (!child) continue;
-        const list = childrenByParent.get(person.id) || [];
-        list.push(child);
-        childrenByParent.set(person.id, list);
-      }
-    }
-  }
-
-  const result: PersonDto[] = [];
-  const visited = new Set<string>();
-
-  const traverse = (person: PersonDto) => {
-    if (visited.has(person.id)) return;
-
-    if (
-      node.descendantScope === 'generations' &&
-      node.maxGenerations &&
-      getGen(person.id) - startGen + 1 > node.maxGenerations
-    ) {
-      return;
-    }
-
-    if (
-      node.descendantScope === 'member' &&
-      node.endMemberId &&
-      person.id === node.endMemberId
-    ) {
-      return;
-    }
-
-    visited.add(person.id);
-    result.push(person);
-
-    if (
-      node.descendantScope === 'member_inclusive' &&
-      node.endMemberId &&
-      person.id === node.endMemberId
-    ) {
-      return;
-    }
-
-    const kids = childrenByParent.get(person.id) || [];
-    for (const child of kids) {
-      traverse(child);
-    }
-  };
-
-  traverse(startPerson);
-  return result;
+  return buildBookLineagePlan({
+    allPersons,
+    node,
+    graphIndex,
+    lineageEntryOrder: options?.lineageEntryOrder ?? 'by_branch',
+    childrenOrderPolicy: options?.childrenOrderPolicy ?? 'sons_first',
+  }).orderedPersons;
 }
 
 interface ArticlePageBudget {

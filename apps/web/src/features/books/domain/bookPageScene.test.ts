@@ -167,8 +167,9 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     if (tableScene.body.kind === 'lineage_table') {
       expect(tableScene.body.variant).toBe('modern_biography');
       expect(tableScene.body.genRangeLabel).toBe('  第一世—第二世');
-      expect(tableScene.body.groups.map((g) => g.generation)).toEqual([1, 2]);
-      const p2 = tableScene.body.groups[1]?.entries[0];
+      // ADR-0141: preserves exact entry order without in-page generation re-sorting
+      expect(tableScene.body.groups.map((g) => g.generation)).toEqual([2, 1]);
+      const p2 = tableScene.body.groups[0]?.entries[0];
       expect(p2?.avatarUrl).toBeUndefined();
       expect(p2?.spouseFallback?.names).toBe('李氏');
       expect(p2?.sonsCountLabel).toBe('子一');
@@ -230,6 +231,61 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     expect(contTocScene.body.kind).toBe('toc');
     if (contTocScene.body.kind === 'toc') {
       expect(contTocScene.body.heading).toBe('');
+    }
+  });
+
+  it('splits consecutive same-generation groups on branchHeader and preserves child annotations (ADR-0141)', () => {
+    const book = makeBook({
+      lineageStyle: 'modern_double',
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      photoDisplayMode: 'none',
+    });
+    const scene = buildPageRenderScene({
+      page: {
+        pageNo: 5,
+        type: 'lineage_table',
+        sectionCode: 'lineage',
+        headerTitle: '陈氏宗谱',
+        eyebrowTitle: '文祥公支',
+        hallName: '义门堂',
+        title: '文祥公支谱系表',
+        lineageEntries: [
+          {
+            id: 'b1',
+            generation: 2,
+            name: '长房公',
+            branchHeader: '长房 · 长房公支',
+            summaryText: '',
+            childrenNames: ['承嗣子'],
+            childrenRefs: [
+              { name: '承嗣子', sex: 'male', pageRef: 6, annotation: '出嗣二房公' },
+            ],
+          },
+          {
+            id: 'b2',
+            generation: 2,
+            name: '二房公',
+            branchHeader: '二房 · 二房公支',
+            summaryText: '',
+            childrenNames: ['兼祧子'],
+            childrenRefs: [
+              { name: '兼祧子', sex: 'male', pageRef: 5, annotation: '兼祧，见第5页' },
+            ],
+          },
+        ],
+      },
+      book,
+      layout: book.layoutConfig,
+    });
+    expect(scene.body.kind).toBe('lineage_table');
+    if (scene.body.kind === 'lineage_table') {
+      expect(scene.body.groups).toHaveLength(2);
+      expect(scene.body.groups[0]?.branchHeader).toBe('长房 · 长房公支');
+      expect(scene.body.groups[1]?.branchHeader).toBe('二房 · 二房公支');
+      expect(scene.body.groups[0]?.key).not.toBe(scene.body.groups[1]?.key);
+      expect(scene.body.groups[0]?.entries[0]?.sons[0]?.annotation).toBe('出嗣二房公');
+      expect(scene.body.groups[1]?.entries[0]?.sons[0]?.annotation).toBe('兼祧，见第5页');
     }
   });
 });

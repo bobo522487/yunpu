@@ -4,6 +4,8 @@ import type {
   BookBorderStyle,
   BookGenerationTitleBorderStyle,
   BookLineageTreeVariant,
+  BookChildrenOrderPolicy,
+  BookLineageEntryOrder,
   BookPhotoDisplayMode,
   BookScriptConversion,
   BookWritingDirection,
@@ -17,6 +19,8 @@ import {
   LINEAGE_TREE_VARIANT_MATRIX,
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
+  CHILDREN_ORDER_POLICY_OPTIONS,
+  LINEAGE_ENTRY_ORDER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
   resolveBookLayoutOptions,
   resolveGenerationsForTreeStyle,
@@ -703,6 +707,32 @@ export const BookLayoutSettingsPanel: React.FC<
             </SettingRow>
             {resolved.showShixi && (
               <>
+                <SettingRow label="行传排序">
+                  <SegmentedChoice
+                    ariaLabel="行传排序"
+                    testId="lineage-entry-order-group"
+                    value={resolved.lineageEntryOrder}
+                    options={LINEAGE_ENTRY_ORDER_OPTIONS}
+                    onChange={(v) =>
+                      onLayoutPatch({
+                        lineageEntryOrder: v as BookLineageEntryOrder,
+                      })
+                    }
+                  />
+                </SettingRow>
+                <SettingRow label="同父排行">
+                  <SegmentedChoice
+                    ariaLabel="同父排行"
+                    testId="children-order-policy-group"
+                    value={resolved.childrenOrderPolicy}
+                    options={CHILDREN_ORDER_POLICY_OPTIONS}
+                    onChange={(v) =>
+                      onLayoutPatch({
+                        childrenOrderPolicy: v as BookChildrenOrderPolicy,
+                      })
+                    }
+                  />
+                </SettingRow>
                 <SettingRow label="显示照片">
                   <FormSelect
                     size="sm"

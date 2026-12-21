@@ -5415,6 +5415,8 @@
           "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]},
           "photoDisplayMode": {"type":"string","enum":["none","inline_euler","standalone"]},
           "emptyBiographyPolicy": {"type":"string","enum":["all","male_only","female_only","none","self_none"]},
+          "lineageEntryOrder": {"type":"string","enum":["by_branch","by_generation"]},
+          "childrenOrderPolicy": {"type":"string","enum":["sons_first","birth_mixed"]},
           "birthDateFormat": {"type":"string","enum":["born_in","date_born","born_date"]},
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},

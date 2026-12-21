@@ -32,6 +32,7 @@ status: accepted
 5. **向后兼容的 API 契约与写入期 SSE 实时阶段流**：
    - 新增 `POST /api/v1/projects/:projectId/lineages/preview-gedcom`（Dry-Run 预检，纯内存解析不写库），返回 `meta`、`stats`、`samplePersons`、`diagnostics`、`unknownTagSummary`、`canImport`。
    - 复用现有 `POST /api/v1/projects/:projectId/lineages/import-gedcom` 与 `POST /api/v1/projects/:projectId/lineages/:lineageId/import-gedcom`：当请求头包含 `Accept: text/event-stream` 时返回 SSE 实时事件流（`stage`、`complete`、`error`，完整结构化诊断随 `complete` 返回），实时推送「权限校验 → 解析校验 → 写入人物 → 写入关系 → 写入事件 → 重建世系投影 → 提交完成」各阶段进度与耗时；非流式调用方照常返回兼容 JSON（含 `warnings` 与新增 `diagnostics`）。
+   - **前端阶段日志状态收敛**：屏幕展示层按 `phase` 原地归并更新（1 阶段 1 行，`started` / `progress` 实时刷新同一行，完成切换为勾选与耗时；导入成功、写库回滚或 SSE 异常中断时自动将任何残留进行中阶段收敛为终态，确保零残余转圈），同时保留完整原始事件流供导出 `.txt` / `.json` 诊断报告使用。
 
 ## Considered Options
 

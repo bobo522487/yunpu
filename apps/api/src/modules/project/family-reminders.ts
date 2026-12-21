@@ -448,21 +448,22 @@ export async function getFamilyRemindersOverview(
           ? selfLineageId
           : null;
 
+      const lineageOrSubscribedConditions = [
+        inArray(familyActivity.type, [
+          "book_published",
+          "article_published",
+          "gedcom_imported",
+        ]),
+        ...(lineageFilter ? [eq(familyActivity.lineageId, lineageFilter)] : []),
+        ...(subscribedPersonIds.length > 0
+          ? [inArray(familyActivity.targetPersonId, subscribedPersonIds)]
+          : []),
+      ];
       const activityWhere = lineageFilter
         ? and(
             eq(familyActivity.projectId, projectId),
             gte(familyActivity.createdAt, cutoffDate),
-            or(
-              inArray(familyActivity.type, [
-                "book_published",
-                "article_published",
-                "gedcom_imported",
-              ]),
-              eq(familyActivity.lineageId, lineageFilter),
-              subscribedPersonIds.length > 0
-                ? inArray(familyActivity.targetPersonId, subscribedPersonIds)
-                : eq(familyActivity.lineageId, lineageFilter),
-            ),
+            or(...lineageOrSubscribedConditions),
           )
         : and(
             eq(familyActivity.projectId, projectId),

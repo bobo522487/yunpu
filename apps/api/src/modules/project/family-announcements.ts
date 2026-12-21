@@ -7,6 +7,7 @@ import type {
 import { and, desc, eq } from "drizzle-orm";
 import { withProjectAction } from "../../access";
 import { forbidden, notFound } from "../../lib/errors";
+import { logEvent } from "../../lib/logger";
 import { isoTimestamp } from "../../lib/sql";
 import { dispatchActivityNotification } from "./reminder-dispatch";
 
@@ -93,7 +94,15 @@ export async function createFamilyAnnouncement(
       title: `家族公告：${created.title}`,
       summary,
       actorUserId: userId,
-    }).catch(() => {});
+    }).catch((err) => {
+      logEvent({
+        level: "warn",
+        event: "family_announcement.wechat_dispatch_failed",
+        projectId,
+        announcementId: created.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   }
 
   return created;

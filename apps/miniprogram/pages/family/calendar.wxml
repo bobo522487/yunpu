@@ -78,7 +78,7 @@
             <view class="cal-body">
               <view class="cal-title-row">
                 <text wx:if="{{item.isPinned}}" class="cal-milestone-tag">置顶</text>
-                <text class="cal-scope-tag">{{item.tagLabel}}</text>
+                <text class="cal-feed-tag cal-feed-tag-{{item.tag}}">{{item.tagLabel}}</text>
                 <text class="cal-title">{{item.title}}</text>
                 <text class="act-time">{{item.timeLabel}}</text>
               </view>

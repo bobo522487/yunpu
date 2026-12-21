@@ -40,7 +40,7 @@
           <view class="sub-person-info">
             <view class="sub-name-row">
               <text class="sub-name">{{item.displayName}}</text>
-              <text wx:if="{{item.generation}}" class="sub-gen-tag">第{{item.generation}}世</text>
+              <text wx:if="{{item.generation}}" class="sub-gen-tag">{{item.generation}}世</text>
               <text wx:if="{{!item.isLiving}}" class="sub-status-tag">已故</text>
             </view>
             <text wx:if="{{item.lifeHint}}" class="sub-life-hint">{{item.lifeHint}}</text>

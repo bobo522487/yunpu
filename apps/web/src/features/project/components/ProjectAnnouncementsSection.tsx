@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Megaphone, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
-import type { FamilyAnnouncement } from '@yunpu/shared';
+import {
+  CreateFamilyAnnouncementSchema,
+  UpdateFamilyAnnouncementSchema,
+  type FamilyAnnouncement,
+} from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { apiRequest, errorMessage } from '@/lib/api';
@@ -75,37 +79,38 @@ export const ProjectAnnouncementsSection: React.FC<
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const trimmedTitle = title.trim();
-      const trimmedContent = content.trim();
-      if (!trimmedTitle) throw new Error('请输入公告标题');
-      if (trimmedTitle.length > 40) throw new Error('公告标题最多 40 字');
-      if (!trimmedContent) throw new Error('请输入公告正文');
-      if (trimmedContent.length > 1000) throw new Error('公告正文最多 1000 字');
-
       if (editingId) {
+        const parsed = UpdateFamilyAnnouncementSchema.safeParse({
+          title,
+          content,
+          isPinned,
+        });
+        if (!parsed.success) {
+          throw new Error(parsed.error.issues[0]?.message || '请检查公告内容');
+        }
         return apiRequest<FamilyAnnouncement>(
           `/api/v1/projects/${projectId}/announcements/${editingId}`,
           {
             method: 'PATCH',
-            body: {
-              title: trimmedTitle,
-              content: trimmedContent,
-              isPinned,
-            },
+            body: parsed.data,
           },
         );
       }
 
+      const parsed = CreateFamilyAnnouncementSchema.safeParse({
+        title,
+        content,
+        isPinned,
+        notifyWechat,
+      });
+      if (!parsed.success) {
+        throw new Error(parsed.error.issues[0]?.message || '请检查公告内容');
+      }
       return apiRequest<FamilyAnnouncement>(
         `/api/v1/projects/${projectId}/announcements`,
         {
           method: 'POST',
-          body: {
-            title: trimmedTitle,
-            content: trimmedContent,
-            isPinned,
-            notifyWechat,
-          },
+          body: parsed.data,
         },
       );
     },

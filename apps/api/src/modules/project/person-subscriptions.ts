@@ -116,6 +116,30 @@ export async function ensureInitialWufuSubscriptions(
     .onConflictDoNothing();
 }
 
+async function ensureUserWufuSeededInTx(
+  db: TxDatabase,
+  projectId: string,
+  userId: string,
+): Promise<void> {
+  const [bindingRow] = await db
+    .select({ personId: projectPersonBinding.personId })
+    .from(projectPersonBinding)
+    .where(
+      and(
+        eq(projectPersonBinding.projectId, projectId),
+        eq(projectPersonBinding.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  await ensureInitialWufuSubscriptions(
+    db,
+    projectId,
+    userId,
+    bindingRow?.personId ?? null,
+  );
+}
+
 export async function listSubscribedPersonIdsInTx(
   db: TxDatabase,
   projectId: string,
@@ -144,23 +168,7 @@ export async function listPersonSubscriptions(
   const wechatConfigured = Boolean(templates.calendar || templates.activity);
 
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [bindingRow] = await db
-      .select({ personId: projectPersonBinding.personId })
-      .from(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, userId),
-        ),
-      )
-      .limit(1);
-
-    await ensureInitialWufuSubscriptions(
-      db,
-      projectId,
-      userId,
-      bindingRow?.personId ?? null,
-    );
+    await ensureUserWufuSeededInTx(db, projectId, userId);
 
     const rows = await db
       .select({
@@ -249,23 +257,7 @@ export async function subscribePerson(
       throw notFound();
     }
 
-    const [bindingRow] = await db
-      .select({ personId: projectPersonBinding.personId })
-      .from(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, userId),
-        ),
-      )
-      .limit(1);
-
-    await ensureInitialWufuSubscriptions(
-      db,
-      projectId,
-      userId,
-      bindingRow?.personId ?? null,
-    );
+    await ensureUserWufuSeededInTx(db, projectId, userId);
 
     await db
       .insert(reminderPersonSubscription)
@@ -282,23 +274,7 @@ export async function unsubscribePerson(
   personId: string,
 ): Promise<{ subscribed: false; personId: string }> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [bindingRow] = await db
-      .select({ personId: projectPersonBinding.personId })
-      .from(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, userId),
-        ),
-      )
-      .limit(1);
-
-    await ensureInitialWufuSubscriptions(
-      db,
-      projectId,
-      userId,
-      bindingRow?.personId ?? null,
-    );
+    await ensureUserWufuSeededInTx(db, projectId, userId);
 
     await db
       .delete(reminderPersonSubscription)

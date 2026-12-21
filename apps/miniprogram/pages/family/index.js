@@ -377,21 +377,24 @@ Page({
       this.setData({ inviteSheetVisible: false });
       const inviterName =
         (this.data.boundPerson && this.data.boundPerson.displayName) || "";
+      const btnTargetName =
+        (res &&
+          res.target &&
+          res.target.dataset &&
+          res.target.dataset.name) ||
+        "";
+      const targetName = btnTargetName || this._inviteTargetName || "";
+      this._inviteTargetName = "";
       return {
-        title: buildInviteShareTitle({
-          projectName: name,
-          inviterName,
-          targetName: this._inviteTargetName,
-        }),
+        title: buildInviteShareTitle(name, inviterName, targetName),
         path: this._inviteSharePath,
       };
     }
-    if (res && res.from === "button" && this.data.inviteSheetVisible) {
-      this.setData({ inviteSheetVisible: false });
-    }
     return {
-      title: `邀请您加入「${name}」云谱`,
+      title: `云谱 · ${name}`,
       path: "/pages/family/index",
     };
   },
+
+  noop() {},
 });

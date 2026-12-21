@@ -1,4 +1,5 @@
 import { authAccount, authUser } from "@yunpu/db";
+import type { AccountProfile, UpdateAccountInput } from "@yunpu/shared";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { AppError } from "../../lib/errors";
@@ -14,6 +15,10 @@ import {
 import { verifyAndConsumeSmsCode } from "../auth/sms-service";
 import { buildWechatAccountCandidates } from "../auth/wechat-identity";
 import { defaultWechatQrTicketService } from "../auth/wechat-mp-session";
+import {
+  normalizeAccountProfileInput,
+  parseAccountProfile,
+} from "./profile-codec";
 
 export type AccountRecord = {
   id: string;
@@ -22,6 +27,7 @@ export type AccountRecord = {
   phoneNumber: string | null;
   wechatBound: boolean;
   hasPassword: boolean;
+  profile: AccountProfile | null;
 };
 
 /** 读取完整账号身份视图（手机号、微信绑定状态、是否已设密码、对外邮箱）。 */
@@ -32,6 +38,7 @@ export async function getAccountRecord(userId: string): Promise<AccountRecord> {
       email: authUser.email,
       name: authUser.name,
       phoneNumber: authUser.phoneNumber,
+      profile: authUser.profile,
     })
     .from(authUser)
     .where(eq(authUser.id, userId))
@@ -61,19 +68,30 @@ export async function getAccountRecord(userId: string): Promise<AccountRecord> {
     phoneNumber: userRow.phoneNumber ?? null,
     wechatBound,
     hasPassword,
+    profile: parseAccountProfile(userRow.profile),
   };
 }
 
-/** 只修改调用者本人的显示名（`account.write`，FR-006）。 */
+/** 修改调用者本人的显示名及账号级个人资料（`account.write`，FR-006、ADR-0140）。 */
 export async function updateAccount(
   sessionUser: SessionUser,
   headers: Headers,
-  name: string,
+  input: UpdateAccountInput,
 ): Promise<AccountRecord> {
   try {
-    await auth.api.updateUser({ body: { name }, headers });
+    await auth.api.updateUser({ body: { name: input.name }, headers });
   } catch (error) {
     throw mapBetterAuthError(error, "修改资料失败");
+  }
+  if (input.profile) {
+    const normalizedProfile = normalizeAccountProfileInput(input.profile);
+    await authDb
+      .update(authUser)
+      .set({
+        profile: normalizedProfile,
+        updatedAt: new Date(),
+      })
+      .where(eq(authUser.id, sessionUser.id));
   }
   logEvent({
     event: "account.updated",

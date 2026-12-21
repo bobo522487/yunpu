@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
+  jsonb,
   pgSchema,
   text,
   timestamp,
@@ -23,6 +24,7 @@ export const authUser = authSchema.table(
       .notNull()
       .default(false),
     image: text("image"),
+    profile: jsonb("profile").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

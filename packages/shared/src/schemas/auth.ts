@@ -299,8 +299,27 @@ export const ProjectCollaboratorRoleSchema = z.enum(PROJECT_COLLABORATOR_ROLES);
 export const ProjectInviteRoleSchema = z.enum(PROJECT_INVITE_ROLES);
 export const InviteStatusSchema = z.enum(INVITE_STATUSES);
 
+export const AccountProfileUpdateSchema = z.object({
+  sex: z.enum(["male", "female", "other", "unknown"], {
+    message: "请选择性别",
+  }),
+  birthDate: z.string().trim().min(1, "请选择出生日期").max(40),
+  birthPlace: z.string().trim().max(200).nullable().optional(),
+  alias: z.string().trim().max(60).nullable().optional(),
+  education: z.string().trim().max(80).nullable().optional(),
+  occupation: z.string().trim().max(120).nullable().optional(),
+  phone: z.string().trim().max(32).nullable().optional(),
+  email: z.string().trim().max(120).nullable().optional(),
+  currentResidence: z.string().trim().max(200).nullable().optional(),
+  biography: z.string().trim().max(2000).nullable().optional(),
+});
+export type AccountProfileUpdateInput = z.infer<
+  typeof AccountProfileUpdateSchema
+>;
+
 export const UpdateAccountSchema = z.object({
-  name: z.string().trim().min(1, "显示名不能为空").max(100),
+  name: z.string().trim().min(1, "请输入姓名").max(100),
+  profile: AccountProfileUpdateSchema.optional(),
 });
 export type UpdateAccountInput = z.infer<typeof UpdateAccountSchema>;
 

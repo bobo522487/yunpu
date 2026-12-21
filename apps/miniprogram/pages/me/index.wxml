@@ -14,7 +14,7 @@
   <!-- 已登录：个人身份卡 + 家族管理 -->
   <block wx:elif="{{authState === 'ready'}}">
     <view class="identity-banner">
-      <view class="identity-top">
+      <view class="identity-top" bindtap="onGoToProfile">
         <view class="surname-badge">{{surnameBadge}}</view>
         <view class="identity-main">
           <view class="identity-name-row">
@@ -39,6 +39,17 @@
           <text class="stat-num">{{activeProject.bookCount || 0}}</text>
           <text class="stat-label">谱书</text>
         </view>
+      </view>
+    </view>
+
+    <!-- 个人资料（ADR-0140） -->
+    <view class="section-card card-paper">
+      <view class="section-title-row"><yp-icon name="user" size="15" unit="px" color="var(--primary)" /><text class="section-title">个人设置</text></view>
+      <view class="menu-row" bindtap="onGoToProfile">
+        <view>
+          <text class="menu-label">个人资料</text>
+        </view>
+        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>
     </view>
 

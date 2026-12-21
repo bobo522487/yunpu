@@ -26,7 +26,15 @@ import { AccountProfilePage } from './AccountProfilePage'
 import { AccountSecurityPage } from './AccountSecurityPage'
 
 const mocks = vi.hoisted(() => ({
-  account: null as { id: string; email: string; name: string } | null,
+  account: null as {
+    id: string;
+    email: string;
+    name: string;
+    profile?: {
+      sex?: 'male' | 'female' | 'other' | 'unknown' | null;
+      birthDate?: string | null;
+    } | null;
+  } | null,
   pending: false,
   error: null as Error | null,
   refetch: vi.fn(),
@@ -51,6 +59,7 @@ vi.mock('@/features/dashboard/queries', () => ({
 
 vi.mock('@/features/dashboard/api', () => ({
   updateAccountRequest: mocks.updateAccount,
+  unbindAccountWechatRequest: vi.fn(),
   changePasswordRequest: mocks.changePassword,
 }))
 
@@ -118,7 +127,12 @@ describe('个人设置 /account/*', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     clearCookies()
-    mocks.account = { id: 'u1', email: 'zhangsan@example.com', name: '张三' }
+    mocks.account = {
+      id: 'u1',
+      email: 'zhangsan@example.com',
+      name: '张三',
+      profile: { sex: 'male', birthDate: '1990-05-12' },
+    }
     mocks.pending = false
     mocks.error = null
 
@@ -196,7 +210,7 @@ describe('个人设置 /account/*', () => {
   it('点击导航在三个子页之间切换，aria-current 跟随', async () => {
     const { screen, router } = await renderSettings()
 
-    await expect.element(screen.getByText('显示名')).toBeInTheDocument()
+    await expect.element(screen.getByText('重要资料')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('link', { name: '账号安全' }))
     await vi.waitFor(() => {
@@ -233,37 +247,40 @@ describe('个人设置 /account/*', () => {
     expect(nav.element().classList.contains('no-scrollbar')).toBe(true)
   })
 
-  it('无组织态仅凭账号查询即可保存显示名，并同步用户名与缓存', async () => {
-    mocks.updateAccount.mockResolvedValue({
+  it('无组织态仅凭账号查询即可保存资料，并同步用户名与缓存', async () => {
+    const updatedAccount = {
       id: 'u1',
       email: 'zhangsan@example.com',
       name: '李四',
-    })
+      profile: { sex: 'male' as const, birthDate: '1990-05-12' },
+    }
+    mocks.updateAccount.mockResolvedValue(updatedAccount)
     const { screen, client } = await renderSettings()
 
-    const emailInput = screen.getByLabelText('邮箱')
-    await expect.element(emailInput).toBeDisabled()
-
-    const nameInput = screen.getByLabelText('显示名')
+    const nameInput = screen.getByLabelText(/姓名/)
     await expect
-      .element(screen.getByRole('button', { name: '保存' }))
+      .element(screen.getByRole('button', { name: '保存资料' }))
       .toBeDisabled()
 
     await userEvent.clear(nameInput)
     await userEvent.type(nameInput, '李四')
-    const saveButton = screen.getByRole('button', { name: '保存' })
+    const saveButton = screen.getByRole('button', { name: '保存资料' })
     await expect.element(saveButton).toBeEnabled()
     await userEvent.click(saveButton)
 
     await vi.waitFor(() => {
-      expect(mocks.updateAccount).toHaveBeenCalledWith('李四')
+      expect(mocks.updateAccount).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: '李四',
+          profile: expect.objectContaining({
+            sex: 'male',
+            birthDate: '1990-05-12',
+          }),
+        })
+      )
       expect(mocks.setUserName).toHaveBeenCalledWith('李四')
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存更改')
-      expect(client.getQueryData(['account'])).toEqual({
-        id: 'u1',
-        email: 'zhangsan@example.com',
-        name: '李四',
-      })
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('已保存资料')
+      expect(client.getQueryData(['account'])).toEqual(updatedAccount)
     })
     expect(mocks.currentOrgId).not.toHaveBeenCalled()
     expect(mocks.orgQuery).not.toHaveBeenCalled()

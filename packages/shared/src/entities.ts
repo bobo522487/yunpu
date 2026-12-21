@@ -71,6 +71,20 @@ export function createPageSchema<T extends z.ZodType>(item: T, key = "items") {
 
 // ---- Account ----
 
+export const AccountProfileSchema = z.object({
+  sex: z.enum(["male", "female", "other", "unknown"]).nullable().optional(),
+  birthDate: z.string().trim().max(40).nullable().optional(),
+  birthPlace: z.string().trim().max(200).nullable().optional(),
+  alias: z.string().trim().max(60).nullable().optional(),
+  education: z.string().trim().max(80).nullable().optional(),
+  occupation: z.string().trim().max(120).nullable().optional(),
+  phone: z.string().trim().max(32).nullable().optional(),
+  email: z.string().trim().max(120).nullable().optional(),
+  currentResidence: z.string().trim().max(200).nullable().optional(),
+  biography: z.string().trim().max(2000).nullable().optional(),
+});
+export type AccountProfile = z.infer<typeof AccountProfileSchema>;
+
 export const AccountSchema = z.object({
   id,
   email: z.string(),
@@ -78,6 +92,7 @@ export const AccountSchema = z.object({
   phoneNumber: z.string().nullable().optional(),
   wechatBound: z.boolean().optional(),
   hasPassword: z.boolean().optional(),
+  profile: AccountProfileSchema.nullable().optional(),
 });
 export type AccountRecord = z.infer<typeof AccountSchema>;
 

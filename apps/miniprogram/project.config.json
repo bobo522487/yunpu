@@ -2,9 +2,18 @@
   "description": "云谱 · 微信扫码登录与宗亲助手小程序",
   "packOptions": {
     "ignore": [
-      { "type": "file", "value": "jsconfig.json" },
-      { "type": "glob", "value": "types/**" },
-      { "type": "glob", "value": "**/*.d.ts" }
+      {
+        "value": "jsconfig.json",
+        "type": "file"
+      },
+      {
+        "value": "types/**",
+        "type": "glob"
+      },
+      {
+        "value": "**/*.d.ts",
+        "type": "glob"
+      }
     ],
     "include": []
   },
@@ -17,11 +26,27 @@
     "minifyWXSS": true,
     "minifyWXML": true,
     "ignoreUploadUnusedFiles": true,
-    "compileHotReLoad": true
+    "compileHotReLoad": true,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
   },
   "compileType": "miniprogram",
   "libVersion": "3.18.2",
   "appid": "wx6e775e5a09ac0465",
   "projectname": "yunpu-miniprogram",
-  "condition": {}
+  "condition": {},
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }

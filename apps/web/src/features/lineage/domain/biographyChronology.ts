@@ -134,7 +134,7 @@ export function formatBiographyVitalDate(
 ): FormattedBiographyDate | null {
   const verb = kind === 'birth' ? '生' : '殁';
   const markMissing = !options.isLiving;
-  const useThreeEra = options.threeEraOverride ?? true;
+  const useThreeEra = options.threeEraOverride ?? false;
 
   const rawGd = ev?.structuredDate;
   const gd = rawGd ? coerceGenealogyDateToV2(rawGd) : null;

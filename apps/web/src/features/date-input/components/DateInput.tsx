@@ -59,7 +59,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   required = false,
   disabled = false,
   readOnly = false,
-  placeholder = '如：1985-06-18 / 清乾隆十年八月十五 / 民国三十二年五月初二',
+  placeholder = '',
   error,
   minYear = -3000,
   maxYear = 9999,

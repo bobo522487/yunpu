@@ -1,15 +1,17 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
-import type { TimeBranch } from '@yunpu/shared';
+import type { DateQualifier, TimeBranch } from '@yunpu/shared';
 import { cn } from '../../../lib/utils';
 import {
   CALENDAR_TABS,
+  QUALIFIER_OPTIONS,
   type PickerMode,
   type PickerStep,
 } from './datePickerModel';
 
 export interface DatePickerPopoverHeaderProps {
   mode: PickerMode;
+  qualifier: DateQualifier;
   activeStep: PickerStep;
   selectedYear: number | null;
   selectedMonth: number | null;
@@ -21,12 +23,14 @@ export interface DatePickerPopoverHeaderProps {
   dayCrumbLabel: string;
   hourCrumbLabel: string;
   onSwitchMode: (nextMode: PickerMode) => void;
+  onQualifierChange: (nextQualifier: DateQualifier) => void;
   onActiveStepChange: (step: PickerStep) => void;
   onClearCurrentStep: () => void;
 }
 
 export const DatePickerPopoverHeader: React.FC<DatePickerPopoverHeaderProps> = ({
   mode,
+  qualifier,
   activeStep,
   selectedYear,
   selectedMonth,
@@ -38,6 +42,7 @@ export const DatePickerPopoverHeader: React.FC<DatePickerPopoverHeaderProps> = (
   dayCrumbLabel,
   hourCrumbLabel,
   onSwitchMode,
+  onQualifierChange,
   onActiveStepChange,
   onClearCurrentStep,
 }) => (
@@ -73,14 +78,42 @@ export const DatePickerPopoverHeader: React.FC<DatePickerPopoverHeaderProps> = (
         })}
       </div>
 
-      <button
-        type="button"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onClearCurrentStep}
-        className="px-2 py-0.5 rounded-md text-[12px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer shrink-0"
-      >
-        不填
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          role="group"
+          aria-label="日期精确度修饰"
+          className="inline-flex items-center rounded-md bg-[var(--surface-subtle)] p-0.5 border border-border/60"
+        >
+          {QUALIFIER_OPTIONS.map((q) => {
+            const active = qualifier === q.id;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                aria-pressed={active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onQualifierChange(q.id)}
+                className={cn(
+                  'px-1.5 py-0.5 rounded text-[11.5px] transition-colors cursor-pointer',
+                  active
+                    ? 'bg-card text-foreground font-medium shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {q.label}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClearCurrentStep}
+          className="px-2 py-0.5 rounded-md text-[12px] text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground transition-colors cursor-pointer shrink-0"
+        >
+          不填
+        </button>
+      </div>
     </div>
 
     {/* 2. 可点击回退的面包屑条 */}

@@ -254,14 +254,20 @@ export function formatGenealogyDate(
       alreadyHasTime = true;
     }
   } else {
-    core = formatCalendarDatePoint(
-      {
-        calendar: 'gregorian',
-        precision: value.precision,
-        date: value.date,
-      },
-      { style },
-    );
+    const customPhrase = value.phrase?.trim();
+    if (customPhrase) {
+      core = customPhrase;
+      alreadyHasTime = Boolean(timeText && customPhrase.includes(timeText));
+    } else {
+      core = formatCalendarDatePoint(
+        {
+          calendar: 'gregorian',
+          precision: value.precision,
+          date: value.date,
+        },
+        { style },
+      );
+    }
   }
 
   if (value.qualifier === 'about') {

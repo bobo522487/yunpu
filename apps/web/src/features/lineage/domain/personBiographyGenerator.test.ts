@@ -300,7 +300,7 @@ describe('personBiographyGenerator', () => {
 
     assert.ok(bio.includes('第十五世 德明之子 贵文，字子敬，'), bio);
     assert.ok(
-      bio.includes('民国三十二年（1943）癸未二月初十辰时生，出生地贵州省遵义市桐梓县，'),
+      bio.includes('1943年3月15日辰时生，出生地贵州省遵义市桐梓县，'),
       bio,
     );
     assert.ok(bio.includes('二〇一八年戊戌四月十八殁，享年76岁，葬毛台老坟山癸山丁向。'), bio);
@@ -315,7 +315,7 @@ describe('personBiographyGenerator', () => {
     const positions = [
       bio.indexOf('德明之子 贵文'),
       bio.indexOf('字子敬'),
-      bio.indexOf('民国三十二年'),
+      bio.indexOf('1943年3月15日辰时生'),
       bio.indexOf('1965年毕业于贵阳师院'),
       bio.indexOf('二〇一八年戊戌四月十八殁'),
       bio.indexOf('葬毛台老坟山癸山丁向'),
@@ -563,7 +563,7 @@ describe('personBiographyGenerator', () => {
       ],
     });
     const fBio = generatePersonBiography(femaleMember, fAll, fGraph, { clanSurname: '陈' });
-    assert.ok(fBio.includes('民国九年（1920）庚申生，月日时失考，卒葬失考。'), fBio);
+    assert.ok(fBio.includes('1920年生，月日时失考，卒葬失考。'), fBio);
     assert.ok(fBio.includes('适赵明、再适钱华、三适孙强。'), fBio);
   });
 

@@ -4,6 +4,7 @@ import {
   type CalendarDatePoint,
   type CalendarType,
   type DatePrecision,
+  type DateQualifier,
   type DateTimeValue,
   type GenealogyDate,
   type TimeBranch,
@@ -33,6 +34,16 @@ export interface CalendarTab {
 export const CALENDAR_TABS: ReadonlyArray<CalendarTab> = [
   { id: 'gregorian', label: '公历', title: '公历（阳历）日期' },
   { id: 'lunar', label: '农历', title: '农历（传统干支/年号/月日时辰）' },
+];
+
+export const QUALIFIER_OPTIONS: ReadonlyArray<{
+  id: DateQualifier;
+  label: string;
+}> = [
+  { id: 'exact', label: '精确' },
+  { id: 'about', label: '约' },
+  { id: 'before', label: '以前' },
+  { id: 'after', label: '以后' },
 ];
 
 export interface GridOption {
@@ -78,6 +89,7 @@ export function toCalendarDatePoint(value: GenealogyDate): CalendarDatePoint | n
 
 interface BuildGenealogyDateInput {
   targetMode: PickerMode;
+  qualifier?: DateQualifier;
   year: number | null;
   month: number | null;
   isLeapMonth?: boolean;
@@ -128,7 +140,7 @@ export function buildGenealogyDateFromSelection(
       schemaVersion: 2,
       kind: 'date',
       calendar: 'gregorian',
-      qualifier: 'exact',
+      qualifier: input.qualifier ?? 'exact',
       precision,
       date: iso,
       ...(time ? { time } : {}),
@@ -150,7 +162,7 @@ export function buildGenealogyDateFromSelection(
     schemaVersion: 2,
     kind: 'date',
     calendar: 'lunar',
-    qualifier: 'exact',
+    qualifier: input.qualifier ?? 'exact',
     precision,
     ...(gregIso ? { date: gregIso } : {}),
     lunar,

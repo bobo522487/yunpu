@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   parseGregorianIsoDate,
+  type DateQualifier,
   type GenealogyDate,
   type TimeBranch,
 } from '@yunpu/shared';
@@ -52,6 +53,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const wasOpenRef = useRef(false);
 
   const [mode, setMode] = useState<PickerMode>('gregorian');
+  const [qualifier, setQualifier] = useState<DateQualifier>('exact');
   const [activeStep, setActiveStep] = useState<PickerStep>('y');
 
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(
@@ -65,6 +67,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     if (!justOpened) return;
 
     setMode(deriveInitialMode(value));
+    setQualifier(value?.kind === 'date' ? value.qualifier : 'exact');
     setActiveStep(deriveInitialStep(value));
   }, [open, value]);
 
@@ -162,6 +165,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   const emitDate = (next: {
     mode?: PickerMode;
+    qualifier?: DateQualifier;
     year: number | null;
     month: number | null;
     isLeapMonth?: boolean;
@@ -171,6 +175,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   }) => {
     const result = buildGenealogyDateFromSelection({
       targetMode: next.mode ?? mode,
+      qualifier: next.qualifier ?? qualifier,
       year: next.year,
       month: next.month,
       isLeapMonth: next.isLeapMonth,
@@ -179,6 +184,22 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       branch: next.branch,
     });
     onChange(result);
+  };
+
+  const handleQualifierChange = (nextQualifier: DateQualifier) => {
+    if (nextQualifier === qualifier) return;
+    setQualifier(nextQualifier);
+    if (selectedYear !== null) {
+      emitDate({
+        qualifier: nextQualifier,
+        year: selectedYear,
+        month: selectedMonth,
+        isLeapMonth: selectedIsLeap,
+        day: selectedDay,
+        clockHour: selectedClockHour,
+        branch: selectedBranch,
+      });
+    }
   };
 
   const handleSwitchMode = (nextMode: PickerMode) => {
@@ -393,6 +414,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     >
       <DatePickerPopoverHeader
         mode={mode}
+        qualifier={qualifier}
         activeStep={activeStep}
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
@@ -404,6 +426,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         dayCrumbLabel={dayCrumbLabel}
         hourCrumbLabel={hourCrumbLabel}
         onSwitchMode={handleSwitchMode}
+        onQualifierChange={handleQualifierChange}
         onActiveStepChange={setActiveStep}
         onClearCurrentStep={handleClearCurrentStep}
       />

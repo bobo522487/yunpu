@@ -56,6 +56,7 @@ describe('biographyChronology (ADR-0120)', () => {
 
     const formatted = formatBiographyVitalDate(ev, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.ok(formatted);
     assert.equal(formatted.phrase, '明隆庆二年（1568）戊辰三月廿二巳时生');
@@ -77,6 +78,7 @@ describe('biographyChronology (ADR-0120)', () => {
 
     const formatted = formatBiographyVitalDate(ev, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.ok(formatted);
     assert.equal(formatted.phrase, '民国九年（1920）庚申正月廿二生');
@@ -98,11 +100,13 @@ describe('biographyChronology (ADR-0120)', () => {
 
     const deceasedYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedYearOnly?.phrase, '1950年生，月日时失考');
 
     const livingYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: true,
+      threeEraOverride: true,
     });
     assert.equal(livingYearOnly?.phrase, '1950年生');
 
@@ -119,6 +123,7 @@ describe('biographyChronology (ADR-0120)', () => {
     });
     const deceasedMonthOnly = formatBiographyVitalDate(monthOnlyEv, null, 'death', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedMonthOnly?.phrase, '2010年8月殁，日时失考');
 
@@ -135,6 +140,7 @@ describe('biographyChronology (ADR-0120)', () => {
     });
     const deceasedFullDay = formatBiographyVitalDate(fullDayNoTimeEv, null, 'birth', {
       isLiving: false,
+      threeEraOverride: true,
     });
     assert.equal(deceasedFullDay?.phrase, '1950年5月12日生');
     assert.equal(deceasedFullDay?.missingSuffix, '');

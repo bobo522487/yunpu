@@ -23,7 +23,7 @@ function applyCoreQualifier(text, qualifier) {
     if (!text)
         return "";
     if (qualifier === "about")
-        return `约 ${text}`;
+        return `约${text}`;
     if (qualifier === "before")
         return `${text}以前`;
     if (qualifier === "after")
@@ -46,7 +46,7 @@ function formatSingleDatePoint(point) {
         return "";
     // v2 优先：农历或带自定义原文时直接消费 phrase（与 Web / GEDCOM 三端同源）
     const phrase = String(point.phrase || "").trim();
-    if (phrase && point.calendar === "lunar") {
+    if (phrase) {
         return phrase;
     }
     // v2 gregorian

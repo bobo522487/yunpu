@@ -3,8 +3,10 @@ import React, { useMemo, useState } from 'react';
 import {
   Camera,
   Crosshair,
+  Lock,
   MoreHorizontal,
   RefreshCw,
+  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
@@ -399,6 +401,35 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           </div>
         )}
 
+        {person.privacyRestricted === 'private' ? (
+          <div
+            data-testid="person-privacy-private-notice"
+            className="rounded-xl border border-border bg-muted/30 px-5 py-10 text-center space-y-2.5"
+          >
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#8e4719]/10 text-[#8e4719]">
+              <Lock className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <p className="text-[14px] font-medium text-foreground">
+              该用户已设置隐私，隐藏了个人信息
+            </p>
+            <p className="text-[12px] text-muted-foreground">
+              仅本人与家族管理员可查看完整资料
+            </p>
+          </div>
+        ) : (
+          <>
+            {person.privacyRestricted === 'partial' && (
+              <div
+                data-testid="person-privacy-partial-notice"
+                className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  该用户已设置部分可见，出生日期、地址、职业、联系方式及传记等敏感信息已隐藏。
+                </span>
+              </div>
+            )}
+
         {/* 1. 重要资料 */}
         <PersonVitalsSection
           readOnly={readOnly}
@@ -586,6 +617,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             onSetAsAvatar={personDetail.setGalleryItemAsAvatar}
             onDeleteLink={personDetail.deleteMediaLink}
           />
+        )}
+          </>
         )}
       </div>
 

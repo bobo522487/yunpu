@@ -543,3 +543,55 @@
   color: var(--muted-fg);
   border: 1rpx solid var(--border);
 }
+
+.privacy-lock-card {
+  margin: 24rpx 0;
+  padding: 64rpx 36rpx;
+  border-radius: 20rpx;
+  border: 1px solid var(--border, #e6dccf);
+  background: var(--card, #ffffff);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  text-align: center;
+}
+
+.privacy-lock-icon {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: rgba(142, 71, 25, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.privacy-lock-title {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: var(--fg, #1f1a17);
+}
+
+.privacy-lock-sub {
+  font-size: 24rpx;
+  color: var(--muted-fg, #6e645b);
+}
+
+.privacy-partial-banner {
+  margin-bottom: 16rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 14rpx;
+  border: 1px solid rgba(142, 71, 25, 0.22);
+  background: rgba(142, 71, 25, 0.06);
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.privacy-partial-text {
+  flex: 1;
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: #7c3e16;
+}

@@ -260,6 +260,13 @@ export const updateAccountRequest = (
     body: typeof input === 'string' ? { name: input } : input,
   });
 
+export const updateAccountPrivacyRequest = (
+  profilePrivacy: 'public' | 'partial' | 'private',
+) =>
+  contractRequest('PATCH', '/api/v1/account/privacy', {
+    body: { profilePrivacy },
+  });
+
 export const changePasswordRequest = (
   currentPassword: string | undefined,
   newPassword: string,

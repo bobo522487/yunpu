@@ -1,5 +1,9 @@
 import { authAccount, authUser } from "@yunpu/db";
-import type { AccountProfile, UpdateAccountInput } from "@yunpu/shared";
+import type {
+  AccountPrivacyLevel,
+  AccountProfile,
+  UpdateAccountInput,
+} from "@yunpu/shared";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { AppError } from "../../lib/errors";
@@ -28,6 +32,7 @@ export type AccountRecord = {
   wechatBound: boolean;
   hasPassword: boolean;
   profile: AccountProfile | null;
+  profilePrivacy: AccountPrivacyLevel;
 };
 
 /** 读取完整账号身份视图（手机号、微信绑定状态、是否已设密码、对外邮箱）。 */
@@ -39,6 +44,7 @@ export async function getAccountRecord(userId: string): Promise<AccountRecord> {
       name: authUser.name,
       phoneNumber: authUser.phoneNumber,
       profile: authUser.profile,
+      profilePrivacy: authUser.profilePrivacy,
     })
     .from(authUser)
     .where(eq(authUser.id, userId))
@@ -69,6 +75,11 @@ export async function getAccountRecord(userId: string): Promise<AccountRecord> {
     wechatBound,
     hasPassword,
     profile: parseAccountProfile(userRow.profile),
+    profilePrivacy:
+      userRow.profilePrivacy === "partial" ||
+      userRow.profilePrivacy === "private"
+        ? userRow.profilePrivacy
+        : "public",
   };
 }
 
@@ -99,6 +110,28 @@ export async function updateAccount(
     result: "ok",
   });
   return getAccountRecord(sessionUser.id);
+}
+
+/** 更新账号级个人隐私设置（ADR-0142）。 */
+export async function updateAccountPrivacy(
+  userId: string,
+  profilePrivacy: AccountPrivacyLevel,
+): Promise<AccountRecord> {
+  await authDb
+    .update(authUser)
+    .set({
+      profilePrivacy,
+      updatedAt: new Date(),
+    })
+    .where(eq(authUser.id, userId));
+
+  logEvent({
+    event: "account.privacy.updated",
+    user_id: userId,
+    profile_privacy: profilePrivacy,
+    result: "ok",
+  });
+  return getAccountRecord(userId);
 }
 
 /** 绑定或更换手机号（需先通过 bind_phone 短信验证码校验）。 */

@@ -11,6 +11,7 @@ import {
   type RelationView,
   relationColumns,
 } from "./person-views";
+import { applyAccountPrivacyToPersons } from "./profile-privacy";
 import {
   computeAbsoluteGenerations,
   type SubgraphAncestorCandidate,
@@ -566,12 +567,17 @@ export async function hydrateSubgraphPayload(
     personRows.map((row) => row.avatarAssetId),
   );
 
-  return {
-    persons: applyPrimaryDisplayNames(
+  const persons = await applyAccountPrivacyToPersons(
+    tx,
+    applyPrimaryDisplayNames(
       personRows.map(mapPersonRow),
       primaryNameByPersonId,
       avatarKeyByAssetId,
     ),
+  );
+
+  return {
+    persons,
     relations: relationRows,
     parentCounts,
     childCounts,

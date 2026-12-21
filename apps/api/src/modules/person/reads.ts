@@ -33,6 +33,7 @@ import {
   type SubgraphResult,
 } from "./person-views";
 import { filterVisibleItems } from "./pii";
+import { applyAccountPrivacyToPersons } from "./profile-privacy";
 import { executeSubgraphQuery } from "./subgraph-engine";
 
 export type ListPageOptions = {
@@ -55,9 +56,12 @@ export async function getPerson(
   if (!row) return null;
   const base = mapPersonRow(row);
   const hydrated = await hydratePersonsDetails(tx, [base]);
-  const attributes = await listPersonAttributes(tx, personId);
+  const resolved = hydrated[0] ?? base;
+  const attributes = resolved.privacyRestricted
+    ? []
+    : await listPersonAttributes(tx, personId);
   return {
-    ...(hydrated[0] ?? base),
+    ...resolved,
     attributes,
   };
 }
@@ -110,12 +114,16 @@ export async function listPersons(
     tx,
     page.items.map((item) => item.avatarAssetId),
   );
-  return {
-    persons: applyPrimaryDisplayNames(
+  const persons = await applyAccountPrivacyToPersons(
+    tx,
+    applyPrimaryDisplayNames(
       page.items.map(mapPersonRow),
       primaryNames,
       avatarMap,
     ),
+  );
+  return {
+    persons,
     nextCursor: page.nextCursor,
   };
 }

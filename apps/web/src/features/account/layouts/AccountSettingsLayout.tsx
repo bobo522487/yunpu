@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 
 const navItems = [
   { to: '/account/profile', label: '个人资料' },
+  { to: '/account/privacy', label: '隐私设置' },
   { to: '/account/security', label: '账号安全' },
   { to: '/account/preferences', label: '外观与偏好' },
 ] as const
@@ -17,7 +18,7 @@ export function AccountSettingsLayout() {
       <header className='mb-6'>
         <h1 className='yp-h1 text-foreground'>个人设置</h1>
         <p className='mt-1 text-[14px] text-muted-foreground'>
-          管理你的个人账号资料、登录安全与界面外观偏好。
+          管理你的个人账号资料、隐私可见范围、登录安全与界面外观偏好。
         </p>
       </header>
 

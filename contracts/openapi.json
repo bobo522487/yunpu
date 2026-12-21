@@ -587,6 +587,36 @@
         }
       }
     },
+    "/api/v1/account/privacy": {
+      "patch": {
+        "operationId": "patch_api_v1_account_privacy",
+        "summary": "更新当前账号个人隐私设置",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "更新当前账号个人隐私设置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {"ok":{"type":"boolean","const":true},"data":{"$ref":"#/components/schemas/AccountSchema"}},
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/account/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateAccountPrivacySchema"}}}
+        }
+      }
+    },
     "/api/v1/account/password": {
       "post": {
         "operationId": "post_api_v1_account_password",
@@ -5104,7 +5134,8 @@
           "phoneNumber": {"type":["string","null"]},
           "wechatBound": {"type":"boolean"},
           "hasPassword": {"type":"boolean"},
-          "profile": {"anyOf":[{"$ref":"#/components/schemas/AccountProfileSchema"},{"type":"null"}]}
+          "profile": {"anyOf":[{"$ref":"#/components/schemas/AccountProfileSchema"},{"type":"null"}]},
+          "profilePrivacy": {"type":"string","enum":["public","partial","private"]}
         },
         "required": ["id","email","name"]
       },
@@ -7427,6 +7458,7 @@
           "avatarKey": {"type":["string","null"]},
           "avatarAssetId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "privacyLevel": {"type":"string","enum":["public","clan","editors_only"]},
+          "privacyRestricted": {"type":"string","enum":["partial","private"]},
           "mergedIntoId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "extras": {
             "anyOf": [{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}},{"type":"null"}]
@@ -7801,6 +7833,11 @@
         "required": ["newOwnerUserId"]
       },
       "UpdateAccountEmailSchema": {"type":"object","properties":{"email":{"type":"string"}},"required":["email"]},
+      "UpdateAccountPrivacySchema": {
+        "type": "object",
+        "properties": {"profilePrivacy":{"type":"string","enum":["public","partial","private"]}},
+        "required": ["profilePrivacy"]
+      },
       "UpdateAccountSchema": {
         "type": "object",
         "properties": {

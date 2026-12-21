@@ -1,0 +1,71 @@
+<view class="privacy-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="state-box">
+    <text class="state-text">正在加载隐私设置…</text>
+  </view>
+
+  <view wx:elif="{{loadError}}" class="state-box">
+    <text class="state-error">{{loadError}}</text>
+    <button class="btn-retry" bindtap="loadPrivacy">重试</button>
+  </view>
+
+  <view wx:else class="privacy-content">
+    <!-- 顶部深棕说明横幅 -->
+    <view class="hero-card">
+      <view class="hero-badge">
+        <yp-icon name="lock" size="14" unit="px" color="#ffffff" />
+        <text class="hero-badge-text">隐私设置</text>
+      </view>
+      <text class="hero-title">控制谁可以看到你的详细资料</text>
+      <text class="hero-desc">隐私设置仅影响普通族员查看你的资料，不影响管理员编修与谱书整理。</text>
+    </view>
+
+    <!-- 三档单选卡片 -->
+    <view class="option-list">
+      <view
+        wx:for="{{options}}"
+        wx:key="value"
+        class="option-card {{selectedLevel === item.value ? 'is-selected' : ''}}"
+        data-value="{{item.value}}"
+        bindtap="onSelectOption"
+      >
+        <view class="option-icon-wrap {{selectedLevel === item.value ? 'is-selected' : ''}}">
+          <yp-icon
+            name="{{item.icon}}"
+            size="20"
+            unit="px"
+            color="{{selectedLevel === item.value ? '#8e4719' : '#7a6f66'}}"
+          />
+        </view>
+        <view class="option-body">
+          <view class="option-head">
+            <text class="option-title">{{item.title}}</text>
+            <view class="radio-circle {{selectedLevel === item.value ? 'is-selected' : ''}}">
+              <yp-icon
+                wx:if="{{selectedLevel === item.value}}"
+                name="check"
+                size="13"
+                unit="px"
+                color="#ffffff"
+              />
+            </view>
+          </view>
+          <text class="option-desc">{{item.description}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 底部未来升级提示 -->
+    <view class="hint-card">
+      <text class="hint-text">提示：隐私设置后期会升级为针对具体分支。</text>
+    </view>
+
+    <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
+
+    <button
+      class="btn-save"
+      disabled="{{saving}}"
+      loading="{{saving}}"
+      bindtap="onSave"
+    >{{saving ? '保存中…' : '保存设置'}}</button>
+  </view>
+</view>

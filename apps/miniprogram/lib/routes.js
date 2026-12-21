@@ -95,6 +95,9 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
     method: "POST",
     template: "/api/v1/invites/self-verify/sms/verify",
   }),
+  Object.freeze({ method: "GET", template: "/api/v1/account" }),
+  Object.freeze({ method: "PATCH", template: "/api/v1/account" }),
+  Object.freeze({ method: "PATCH", template: "/api/v1/account/privacy" }),
 ]);
 
 function compileTemplateToRegex(template) {

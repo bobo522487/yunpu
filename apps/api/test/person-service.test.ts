@@ -213,7 +213,7 @@ describe("updatePersonAggregateInTx (viewer self-edit seam)", () => {
     await expect(
       updatePersonAggregateInTx(tx, PERSON_ID, {
         version: 1,
-        attributes: { create: [{ kind: "occupation", value: "教师" }] },
+        attributes: { create: [{ kind: "custom", label: "头衔", value: "教师" }] },
       }),
     ).rejects.toThrow(ReachedMutationSentinel);
   });

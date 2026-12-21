@@ -74,13 +74,13 @@ describe("ADR-0076 / ADR-0078: 单表三角色（owner / editor / viewer）权�
     const attrs = [
       { kind: "phone" as const, visibility: "clan" as const },
       { kind: "address" as const, visibility: "editors_only" as const },
-      { kind: "occupation" as const, visibility: "clan" as const },
+      { kind: "custom" as const, visibility: "clan" as const },
     ];
 
     expect(filterAttributesForRole(attrs, "owner")).toHaveLength(3);
     expect(filterAttributesForRole(attrs, "editor")).toHaveLength(3);
     expect(filterAttributesForRole(attrs, "viewer").map((a) => a.kind)).toEqual([
-      "occupation",
+      "custom",
     ]);
   });
 

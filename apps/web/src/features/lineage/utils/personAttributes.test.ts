@@ -7,12 +7,12 @@ import {
   resolveAttributeDisplayLabel,
 } from './personAttributes.ts';
 
-describe('personAttributes — 7 项人物属性词表与展示标签（ADR-0086）', () => {
-  test('包含 3 个语义分组且完整覆盖全部 7 种属性枚举（不含别称与独立地址）', () => {
+describe('personAttributes — 5 项人物属性词表与展示标签（ADR-0147）', () => {
+  test('包含 2 个语义分组且完整覆盖全部 5 种属性枚举（学历/职业收口至事件）', () => {
     const groups = buildAttributeTypeGroups();
     assert.deepEqual(
       groups.map((g) => g.label),
-      ['背景', '联系', '其他'],
+      ['联系', '其他'],
     );
 
     const allValues = groups.flatMap((g) => g.options.map((o) => o.value));

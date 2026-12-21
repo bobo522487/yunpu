@@ -25,7 +25,6 @@ const COUPLE_TYPES = new Set<PersonEventType>([
   'marriage',
   'divorce',
   'engagement',
-  'annulment',
 ]);
 
 const VITAL_TYPES = new Set<PersonEventType>(['birth', 'death']);

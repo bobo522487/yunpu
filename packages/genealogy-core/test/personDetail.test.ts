@@ -189,7 +189,7 @@ describe("genealogy-core personDetail", () => {
         },
       ],
       attributes: [
-        { id: "a1", kind: "occupation", valuePlain: "道士" },
+        { id: "a1", kind: "custom", label: "称号", valuePlain: "道士" },
         { id: "a2", kind: "custom", label: "特长", valuePlain: "太极" },
       ],
     };
@@ -215,7 +215,7 @@ describe("genealogy-core personDetail", () => {
     expect(attrs).toEqual({
       totalCount: 2,
       rows: [
-        { id: "a1", kind: "occupation", label: "职业", value: "道士" },
+        { id: "a1", kind: "custom", label: "称号", value: "道士" },
         { id: "a2", kind: "custom", label: "特长", value: "太极" },
       ],
     });

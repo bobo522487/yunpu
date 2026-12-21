@@ -303,7 +303,6 @@ const LIFE_EVENT_EXCLUDE = new Set<PersonEventType>([
   'marriage',
   'divorce',
   'engagement',
-  'annulment',
 ]);
 
 const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
@@ -459,7 +458,15 @@ function collectLifeFactCandidates(
     if (!dateText && !placeText && !descText && !customLabel) return;
 
     const eventLabel = customLabel || LIFE_EVENT_LABELS[evType] || '';
+    // ADR-0147: 学历/职业收口为 education/career 事件后，无日期无地点的纯概要描述（如「本科」「县中学高级教师」）
+    // 直接输出描述本身，避免拼出「求学本科」「曾任任职县中学高级教师」等生硬前缀。
+    const isSummaryOnlyFact =
+      (evType === 'education' || evType === 'career') &&
+      !dateText &&
+      !placeText &&
+      Boolean(descText);
     const needLabel =
+      !isSummaryOnlyFact &&
       Boolean(eventLabel) &&
       (!descText ||
         (!descText.startsWith(eventLabel) &&
@@ -520,13 +527,7 @@ export function buildCategorizedLifeFacts(
   for (const attr of person.attributes ?? []) {
     const val = stripTrailingPunctuation(attr.valuePlain || '');
     if (!val || seen.has(val)) continue;
-    if (attr.kind === 'education_level') {
-      seen.add(val);
-      buckets.education.push(val);
-    } else if (attr.kind === 'occupation') {
-      seen.add(val);
-      buckets.career.push(val);
-    } else if (attr.kind === 'custom') {
+    if (attr.kind === 'custom') {
       const label = attr.label?.trim();
       const clause = label ? `${label}${val}` : val;
       if (!seen.has(clause)) {

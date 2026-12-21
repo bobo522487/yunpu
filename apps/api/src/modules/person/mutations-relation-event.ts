@@ -209,9 +209,9 @@ export async function createPersonEventMutation(
   if (!(await personExistsInProject(tx, personId))) {
     throw notFound();
   }
-  const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
-    input.type,
-  );
+  const isCouple =
+    (COUPLE_EVENT_TYPES as readonly string[]).includes(input.type) ||
+    (input.type === "other" && Boolean(input.relationId));
   if (isCouple) {
     if (!input.relationId) {
       throw validationError({
@@ -231,7 +231,6 @@ export async function createPersonEventMutation(
         sortDate: input.sortDate ?? null,
         structuredPlace: input.structuredPlace ?? null,
         description: input.description ?? null,
-        metadata: input.metadata ?? null,
         visibility: input.visibility ?? "clan",
         origin: input.origin ?? "asserted",
         extras: input.extras ?? null,
@@ -257,7 +256,6 @@ export async function createPersonEventMutation(
       sortDate: input.sortDate ?? null,
       structuredPlace: input.structuredPlace ?? null,
       description: input.description ?? null,
-      metadata: input.metadata ?? null,
       visibility: input.visibility ?? "clan",
       origin: input.origin ?? "asserted",
       extras: input.extras ?? null,
@@ -290,11 +288,11 @@ export async function updatePersonEventMutation(
   }
 
   const nextType = input.type ?? existing.type;
-  const nextIsCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
-    nextType,
-  );
   const nextRelationId =
     input.relationId !== undefined ? input.relationId : existing.relationId;
+  const nextIsCouple =
+    (COUPLE_EVENT_TYPES as readonly string[]).includes(nextType) ||
+    (nextType === "other" && Boolean(nextRelationId));
 
   let ownerUpdates: { personId: string | null; relationId: string | null };
   if (nextIsCouple) {
@@ -327,7 +325,6 @@ export async function updatePersonEventMutation(
   if (input.structuredPlace !== undefined)
     set.structuredPlace = input.structuredPlace;
   if (input.description !== undefined) set.description = input.description;
-  if (input.metadata !== undefined) set.metadata = input.metadata;
   if (input.visibility !== undefined) set.visibility = input.visibility;
   if (input.origin !== undefined) set.origin = input.origin;
   if (input.extras !== undefined) set.extras = input.extras;

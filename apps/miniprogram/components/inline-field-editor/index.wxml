@@ -175,22 +175,7 @@
               bindinput="onInlineEditorInput"
             />
           </view>
-          <view wx:if="{{inlineEditorForm.code === 'education_level'}}" class="form-field">
-            <text class="form-label">学历 *</text>
-            <picker
-              mode="selector"
-              range="{{educationLevelOptions}}"
-              value="{{inlineEditorForm.educationIndex || 0}}"
-              data-field="educationIndex"
-              bindchange="onInlineEditorPick"
-            >
-              <view class="form-input form-picker-val">
-                <text>{{inlineEditorForm.value || '请选择学历'}}</text>
-                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
-              </view>
-            </picker>
-          </view>
-          <view wx:else class="form-field">
+          <view class="form-field">
             <text class="form-label">内容 *</text>
             <input
               class="form-input"

@@ -89,17 +89,17 @@ describe("ADR-0077: 账号绑定谱系人物纯规则单测", () => {
     const attrs = [
       { kind: "phone" as const, visibility: "editors_only" as const },
       { kind: "address" as const, visibility: "editors_only" as const },
-      { kind: "occupation" as const, visibility: "clan" as const },
+      { kind: "custom" as const, visibility: "clan" as const },
     ];
 
     expect(filterAttributesForRole(attrs, "viewer").map((a) => a.kind)).toEqual(
-      ["occupation"],
+      ["custom"],
     );
 
     expect(
       filterAttributesForRole(attrs, "viewer", { isSelfBound: true }).map(
         (a) => a.kind,
       ),
-    ).toEqual(["phone", "address", "occupation"]);
+    ).toEqual(["phone", "address", "custom"]);
   });
 });

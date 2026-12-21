@@ -236,27 +236,6 @@ const isoDateOnly = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "排序日期格式须为 YYYY-MM-DD");
 
-export const PersonEventMetadataSchema = z
-  .object({
-    /** GEDCOM 7.0 2 AGE（如 "58y" 或数值享年），替代历史 _YUNPU_DEATH_AGE */
-    age: z
-      .union([
-        z.string().trim().max(64),
-        z.coerce.number().int().min(0).max(200),
-      ])
-      .optional(),
-    /** 向后兼容旧版 manualAge 字段 */
-    manualAge: z.coerce.number().int().min(0).max(200).optional(),
-    /** GEDCOM 7.0 2 CAUS */
-    cause: z.string().trim().max(500).optional(),
-    /** GEDCOM 7.0 2 AGNC（经办机构/学校/单位/官署） */
-    agency: z.string().trim().max(200).optional(),
-  })
-  .strict();
-export type PersonEventMetadataInput = z.infer<
-  typeof PersonEventMetadataSchema
->;
-
 export const CropRectSchema = z
   .object({
     x: z.number().min(0).max(1),
@@ -339,7 +318,6 @@ const createPersonEventShape = {
   sortDate: isoDateOnly.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).optional(),
-  metadata: PersonEventMetadataSchema.nullable().optional(),
   visibility: z.enum(VISIBILITY_LEVELS).optional(),
   origin: z.enum(DATA_ORIGINS).optional(),
   extras: z.record(z.string(), z.unknown()).nullable().optional(),
@@ -348,6 +326,7 @@ const createPersonEventShape = {
 
 export const CreatePersonEventSchema = z.object(createPersonEventShape).refine(
   (value) => {
+    if (value.type === "other") return true;
     const isCouple = (COUPLE_EVENT_TYPES as readonly string[]).includes(
       value.type,
     );
@@ -355,7 +334,7 @@ export const CreatePersonEventSchema = z.object(createPersonEventShape).refine(
   },
   {
     message:
-      "订婚/结婚/离婚/婚姻无效事件必须绑定配偶关系 relationId，其余事件不得绑定 relationId",
+      "订婚/结婚/离婚事件必须绑定配偶关系 relationId，除自定义事件（other）外其余个人事件不得绑定 relationId",
     path: ["relationId"],
   },
 );
@@ -378,7 +357,6 @@ const personEventUpdateShape = {
   sortDate: isoDateOnly.nullable().optional(),
   structuredPlace: GenealogyPlaceSchema.nullable().optional(),
   description: z.string().trim().max(5000).nullable().optional(),
-  metadata: PersonEventMetadataSchema.nullable().optional(),
   visibility: z.enum(VISIBILITY_LEVELS).optional(),
   origin: z.enum(DATA_ORIGINS).optional(),
   extras: z.record(z.string(), z.unknown()).nullable().optional(),

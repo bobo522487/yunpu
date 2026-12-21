@@ -32,13 +32,6 @@ export const ATTRIBUTE_KIND_LABELS: Readonly<Record<PersonAttributeKind, string>
 export function buildAttributeTypeGroups(): AttributeTypeGroup[] {
   return [
     {
-      label: '背景',
-      options: [
-        { value: 'education_level', label: ATTRIBUTE_KIND_LABELS.education_level },
-        { value: 'occupation', label: ATTRIBUTE_KIND_LABELS.occupation },
-      ],
-    },
-    {
       label: '联系',
       options: [
         { value: 'phone', label: ATTRIBUTE_KIND_LABELS.phone },

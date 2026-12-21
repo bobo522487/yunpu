@@ -6203,7 +6203,7 @@
       "CreatePersonAttributeSchema": {
         "type": "object",
         "properties": {
-          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
+          "kind": {"type":"string","enum":["phone","wechat","email","address","custom"]},
           "label": {"type":"string","maxLength":80},
           "value": {"type":"string","minLength":1,"maxLength":500},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
@@ -6219,14 +6219,13 @@
       "CreatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
-          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "extras": {
@@ -6316,14 +6315,13 @@
       "CreateRelativeEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
-          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "extras": {
@@ -7443,14 +7441,13 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
-          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "extras": {
@@ -7510,7 +7507,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["education_level","occupation","phone","wechat","email","address","custom"]},
+          "kind": {"type":"string","enum":["phone","wechat","email","address","custom"]},
           "label": {"type":["string","null"]},
           "valuePlain": {"type":["string","null"]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
@@ -7534,16 +7531,6 @@
         },
         "required": ["projectId","personId","eventId"]
       },
-      "PersonEventMetadataSchema": {
-        "type": "object",
-        "properties": {
-          "age": {"anyOf":[{"type":"string","maxLength":64},{"type":"integer","minimum":0,"maximum":200}]},
-          "manualAge": {"type":"integer","minimum":0,"maximum":200},
-          "cause": {"type":"string","maxLength":500},
-          "agency": {"type":"string","maxLength":200}
-        },
-        "additionalProperties": false
-      },
       "PersonEventSchema": {
         "type": "object",
         "properties": {
@@ -7551,13 +7538,12 @@
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"type":["string","null"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"type":["string","null"]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"type":["string","null"]},
-          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "extras": {
@@ -7567,7 +7553,7 @@
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
-        "required": ["id","projectId","personId","relationId","type","structuredDate","structuredPlace","description","metadata","sortOrder","createdAt","updatedAt"]
+        "required": ["id","projectId","personId","relationId","type","structuredDate","structuredPlace","description","sortOrder","createdAt","updatedAt"]
       },
       "PersonIdParamsSchema": {
         "type": "object",
@@ -8399,14 +8385,13 @@
       "UpdatePersonEventSchema": {
         "type": "object",
         "properties": {
-          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","annulment","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
+          "type": {"type":"string","enum":["birth","death","burial","cremation","adoption","engagement","marriage","divorce","education","degree","graduation","career","military_service","retirement","residence","emigration","immigration","other"]},
           "subType": {"anyOf":[{"type":"string","maxLength":120},{"type":"null"}]},
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
-          "metadata": {"anyOf":[{"$ref":"#/components/schemas/PersonEventMetadataSchema"},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
           "extras": {

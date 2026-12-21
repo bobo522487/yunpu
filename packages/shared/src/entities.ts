@@ -38,7 +38,6 @@ import {
   CropRectSchema,
   GenealogyDateSchema,
   GenealogyPlaceSchema,
-  PersonEventMetadataSchema,
 } from "./schemas.ts";
 
 const id = z.uuid();
@@ -599,7 +598,6 @@ export const PersonEventSchema = z.object({
   sortDate: nullableText.optional(),
   structuredPlace: GenealogyPlaceSchema.nullable(),
   description: nullableText,
-  metadata: PersonEventMetadataSchema.nullable(),
   visibility: z.enum(VISIBILITY_LEVELS).optional(),
   origin: z.enum(DATA_ORIGINS).optional(),
   extras: z.record(z.string(), z.unknown()).nullable().optional(),

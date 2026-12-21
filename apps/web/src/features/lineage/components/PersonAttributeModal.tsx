@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { EDUCATION_LEVEL_OPTIONS, type PersonAttributeKind } from '@yunpu/shared';
+import { type PersonAttributeKind } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -153,7 +153,6 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   const attrKind: PersonAttributeKind | '' =
     selectedKind && selectedKind !== 'alias' ? selectedKind : '';
   const isCustomAttr = attrKind === 'custom';
-  const isEducationAttr = attrKind === 'education_level';
   const showAttrLabelField =
     isCustomAttr || (Boolean(editAttr) && Boolean(editAttr?.label));
 
@@ -176,29 +175,18 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     }
     if (!attrKind) return false;
     if (isCustomAttr && !trimmedAttrLabel) return false;
-    if (isEducationAttr) {
-      return (EDUCATION_LEVEL_OPTIONS as readonly string[]).includes(
-        trimmedAttrValue,
-      );
-    }
     return Boolean(trimmedAttrValue);
   })();
 
   const handleSelectBasicInfoKind = (nextKind: BasicInfoTileValue) => {
     if (!isCreate) return;
     setSelectedKind(nextKind);
-    if (
-      nextKind === 'education_level' &&
-      !(EDUCATION_LEVEL_OPTIONS as readonly string[]).includes(attrValue)
-    ) {
-      setAttrValue('');
-    }
     requestAnimationFrame(() => {
       if (nextKind === 'alias') {
         aliasGivenNameInputRef.current?.focus();
       } else if (nextKind === 'custom') {
         attrLabelInputRef.current?.focus();
-      } else if (nextKind !== 'education_level') {
+      } else {
         attrValueInputRef.current?.focus();
       }
     });
@@ -465,44 +453,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                 </div>
               )}
 
-              {isEducationAttr ? (
-                <div>
-                  <span className={labelClass}>
-                    学历{' '}
-                    <span aria-hidden="true" className="text-destructive ml-0.5">
-                      *
-                    </span>
-                  </span>
-                  <div
-                    role="radiogroup"
-                    aria-label="学历"
-                    data-testid="education-level-tiles"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {EDUCATION_LEVEL_OPTIONS.map((opt) => {
-                      const selected = attrValue === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => setAttrValue(opt)}
-                          className={cn(
-                            'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                            selected
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
-                          )}
-                        >
-                          {opt}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div>
+                              <div>
                   <label htmlFor={attrValueInputId} className={labelClass}>
                     内容{' '}
                     <span aria-hidden="true" className="text-destructive ml-0.5">
@@ -518,7 +469,6 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                     onChange={(e) => setAttrValue(e.target.value)}
                   />
                 </div>
-              )}
             </div>
           )}
 

@@ -1,11 +1,10 @@
-import {
-  type ApiRelationKind,
-  COUPLE_EVENT_TYPES,
-  type GenealogyDateInput,
-  type GenealogyPlaceInput,
-  type PersonEventType,
-  type PersonNameKind,
-  type PersonSex,
+import type {
+  ApiRelationKind,
+  GenealogyDateInput,
+  GenealogyPlaceInput,
+  PersonEventType,
+  PersonNameKind,
+  PersonSex,
 } from "@yunpu/shared";
 import type { LineageRecord } from "../lineage/service";
 import type { ReplaceLineageGraphInput } from "../person/mutations";
@@ -53,9 +52,7 @@ export function toGedcomExportBundle(
       isPrimary: n.isPrimary,
     })),
     events: (row.events ?? [])
-      .filter(
-        (ev) => !(COUPLE_EVENT_TYPES as readonly string[]).includes(ev.type),
-      )
+      .filter((ev) => !ev.relationId)
       .map(
         (ev): GedcomExportEvent => ({
           type: ev.type as PersonEventType,
@@ -68,7 +65,7 @@ export function toGedcomExportBundle(
           structuredPlace: (ev.structuredPlace ??
             null) as GenealogyPlaceInput | null,
           description: ev.description,
-          metadata: (ev.metadata ?? null) as Record<string, unknown> | null,
+          extras: (ev.extras ?? null) as Record<string, unknown> | null,
           visibility: ev.visibility ?? null,
           sortOrder: ev.sortOrder,
         }),
@@ -77,12 +74,7 @@ export function toGedcomExportBundle(
   }));
 
   const coupleEvents: GedcomExportEvent[] = graph.coupleEvents
-    .filter(
-      (ev) =>
-        (COUPLE_EVENT_TYPES as readonly string[]).includes(ev.type) &&
-        ev.relationId &&
-        relationIdSet.has(ev.relationId),
-    )
+    .filter((ev) => Boolean(ev.relationId && relationIdSet.has(ev.relationId)))
     .map((ev) => ({
       type: ev.type as PersonEventType,
       subType: ev.subType ?? null,
@@ -93,7 +85,7 @@ export function toGedcomExportBundle(
       structuredPlace: (ev.structuredPlace ??
         null) as GenealogyPlaceInput | null,
       description: ev.description,
-      metadata: (ev.metadata ?? null) as Record<string, unknown> | null,
+      extras: (ev.extras ?? null) as Record<string, unknown> | null,
       visibility: ev.visibility ?? null,
       sortOrder: ev.sortOrder,
     }));
@@ -152,11 +144,22 @@ export function toReplaceLineageGraphInput(
         sortDate: ev.sortDate,
         structuredPlace: ev.structuredPlace ?? undefined,
         description: ev.description?.slice(0, 2000),
-        metadata: ev.metadata,
+        extras: ev.extras,
         visibility: ev.visibility,
         origin: "imported" as const,
         sortOrder: ev.sortOrder,
       })),
+      ...(p.attributes && p.attributes.length > 0
+        ? {
+            attributes: p.attributes.map((attr, idx) => ({
+              kind: attr.kind,
+              label: attr.label.slice(0, 80),
+              value: attr.value.slice(0, 500),
+              origin: "imported" as const,
+              sortOrder: idx,
+            })),
+          }
+        : {}),
     })),
     relations: parsed.relations.map((rel) => ({
       fromRefKey: rel.fromXref,
@@ -175,7 +178,7 @@ export function toReplaceLineageGraphInput(
       sortDate: cev.sortDate,
       structuredPlace: cev.structuredPlace ?? undefined,
       description: cev.description?.slice(0, 2000),
-      metadata: cev.metadata,
+      extras: cev.extras,
       visibility: cev.visibility,
       sortOrder: cev.sortOrder,
     })),

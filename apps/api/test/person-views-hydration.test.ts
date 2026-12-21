@@ -187,11 +187,7 @@ describe("hydratePersonsDetails", () => {
       },
     ];
 
-    expect(NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS).toEqual([
-      "education_level",
-      "occupation",
-      "custom",
-    ]);
+    expect(NON_SENSITIVE_GRAPH_ATTRIBUTE_KINDS).toEqual(["custom"]);
 
     const whereCalls: Array<{ table: unknown; cond: unknown }> = [];
     const select = vi.fn(() => ({

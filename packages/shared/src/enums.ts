@@ -156,8 +156,6 @@ export type EducationLevelOption = (typeof EDUCATION_LEVEL_OPTIONS)[number];
 export type PersonNameKind = (typeof PERSON_NAME_KINDS)[number];
 
 export const PERSON_ATTRIBUTE_KINDS = [
-  "education_level",
-  "occupation",
   "phone",
   "wechat",
   "email",
@@ -175,7 +173,6 @@ export const PERSON_EVENT_TYPES = [
   "engagement",
   "marriage",
   "divorce",
-  "annulment",
   "education",
   "degree",
   "graduation",
@@ -189,20 +186,37 @@ export const PERSON_EVENT_TYPES = [
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];
 
-export const COUPLE_EVENT_TYPES = [
-  "engagement",
-  "marriage",
-  "divorce",
-  "annulment",
-] as const;
-export type CoupleEventType = (typeof COUPLE_EVENT_TYPES)[number];
-
-export const SINGLETON_VITAL_EVENT_TYPES = [
+/** ADR-0147：UI 新建选择器展示的 10 个个人核心事件。 */
+export const PRIMARY_PERSON_EVENT_TYPES = [
   "birth",
   "death",
   "burial",
   "cremation",
+  "adoption",
+  "career",
+  "residence",
+  "education",
+  "retirement",
+  "other",
 ] as const;
+
+/** ADR-0147：保留数据库与 GEDCOM 兼容、新建选择器默认隐藏的 5 个历史/细分事件。 */
+export const COMPAT_PERSON_EVENT_TYPES = [
+  "degree",
+  "graduation",
+  "military_service",
+  "emigration",
+  "immigration",
+] as const;
+
+export const COUPLE_EVENT_TYPES = [
+  "engagement",
+  "marriage",
+  "divorce",
+] as const;
+export type CoupleEventType = (typeof COUPLE_EVENT_TYPES)[number];
+
+export const SINGLETON_VITAL_EVENT_TYPES = ["birth", "death"] as const;
 
 export const MEDIA_NAMESPACES = ["projects", "article-assets"] as const;
 export type MediaNamespaceKind = (typeof MEDIA_NAMESPACES)[number];

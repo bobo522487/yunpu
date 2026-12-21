@@ -605,26 +605,38 @@ export async function loadLineagePersonDirectoryInTx(
         inArray(personName.kind, ["courtesy", "art"]),
       ),
     );
-  const attrRows = await tx.db
-    .select({
-      personId: personAttribute.personId,
-      kind: personAttribute.kind,
-      valuePlain: personAttribute.valuePlain,
-    })
-    .from(personAttribute)
-    .where(
-      and(
-        eq(personAttribute.projectId, tx.projectId),
-        inArray(personAttribute.personId, personIds),
-        inArray(personAttribute.kind, [
-          "education_level",
-          "occupation",
-          "phone",
-          "address",
-        ]),
-      ),
-    )
-    .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
+  const [attrRows, eventRows] = await Promise.all([
+    tx.db
+      .select({
+        personId: personAttribute.personId,
+        kind: personAttribute.kind,
+        valuePlain: personAttribute.valuePlain,
+      })
+      .from(personAttribute)
+      .where(
+        and(
+          eq(personAttribute.projectId, tx.projectId),
+          inArray(personAttribute.personId, personIds),
+          inArray(personAttribute.kind, ["phone", "address"]),
+        ),
+      )
+      .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
+    tx.db
+      .select({
+        personId: personEvent.personId,
+        type: personEvent.type,
+        description: personEvent.description,
+      })
+      .from(personEvent)
+      .where(
+        and(
+          eq(personEvent.projectId, tx.projectId),
+          inArray(personEvent.personId, personIds),
+          inArray(personEvent.type, ["education", "career"]),
+        ),
+      )
+      .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt)),
+  ]);
 
   const courtesyMap = new Map<string, string>();
   const artMap = new Map<string, string>();
@@ -638,15 +650,20 @@ export async function loadLineagePersonDirectoryInTx(
 
   const eduMap = new Map<string, string>();
   const occMap = new Map<string, string>();
+  for (const row of eventRows) {
+    if (!row.personId || !row.description) continue;
+    if (row.type === "education" && !eduMap.has(row.personId)) {
+      eduMap.set(row.personId, row.description);
+    } else if (row.type === "career" && !occMap.has(row.personId)) {
+      occMap.set(row.personId, row.description);
+    }
+  }
+
   const phoneMap = new Map<string, string>();
   const addrMap = new Map<string, string>();
   for (const row of attrRows) {
     if (!row.valuePlain) continue;
-    if (row.kind === "education_level" && !eduMap.has(row.personId)) {
-      eduMap.set(row.personId, row.valuePlain);
-    } else if (row.kind === "occupation" && !occMap.has(row.personId)) {
-      occMap.set(row.personId, row.valuePlain);
-    } else if (row.kind === "phone" && !phoneMap.has(row.personId)) {
+    if (row.kind === "phone" && !phoneMap.has(row.personId)) {
       phoneMap.set(row.personId, maskSensitiveValue("phone", row.valuePlain));
     } else if (row.kind === "address" && !addrMap.has(row.personId)) {
       addrMap.set(row.personId, row.valuePlain);

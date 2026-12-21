@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { EDUCATION_LEVEL_OPTIONS } from "../../packages/shared/src/enums";
 
 const editorMod = require("../../apps/miniprogram/lib/person-editor-controller.js");
 
@@ -365,48 +364,12 @@ describe("person-editor-controller standalone tests (without full lineage graph)
     expect(hAdd401.state.detailVisible).toBe(false);
   });
 
-  it("uses fixed EDUCATION_LEVEL_OPTIONS for basicInfo education_level inline editor", async () => {
+  it("ADR-0147: excludes education_level and occupation from INLINE_BASIC_INFO_CATEGORIES", () => {
     const h = createEditorHarness();
-    expect(h.state.educationLevelOptions).toEqual([...EDUCATION_LEVEL_OPTIONS]);
-
-    h.controller.openPersonDetail("p-a");
-    await h.controller.openInlineEditor("basicInfo");
-
-    const categories = h.state.inlineBasicInfoCategories as Array<{
-      key: string;
-      code: string;
-    }>;
-    const eduCatIdx = categories.findIndex(
-      (c) => c.key === "attr:education_level",
-    );
-    expect(eduCatIdx).toBeGreaterThanOrEqual(0);
-
-    h.controller.updateInlineEditorField("value", "手填测试");
-    h.controller.updateInlineEditorField("categoryIndex", eduCatIdx);
-    const formAfterSwitch = h.state.inlineEditorForm as Record<string, unknown>;
-    expect(formAfterSwitch.code).toBe("education_level");
-    expect(formAfterSwitch.value).toBe("");
-    expect(formAfterSwitch.educationIndex).toBe(0);
-
-    const bachelorIdx = EDUCATION_LEVEL_OPTIONS.indexOf("本科");
-    h.controller.updateInlineEditorField("educationIndex", bachelorIdx);
-    const formAfterPick = h.state.inlineEditorForm as Record<string, unknown>;
-    expect(formAfterPick.value).toBe("本科");
-
-    await h.controller.submitInlineEditor(false);
-    expect(h.mutate).toHaveBeenCalledWith(
-      "PUT",
-      "/api/v1/projects/proj-1/persons/p-a/aggregate",
-      expect.objectContaining({
-        attributes: expect.objectContaining({
-          create: [
-            expect.objectContaining({
-              kind: "education_level",
-              value: "本科",
-            }),
-          ],
-        }),
-      }),
-    );
+    const keys = h.state.inlineBasicInfoCategories.map((c) => c.key);
+    expect(keys).not.toContain("attr:education_level");
+    expect(keys).not.toContain("attr:occupation");
+    expect(keys).toContain("attr:phone");
+    expect(keys).toContain("attr:custom");
   });
 });

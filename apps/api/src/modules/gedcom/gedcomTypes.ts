@@ -43,7 +43,7 @@ export interface GedcomExportEvent {
   sortDate?: string | null;
   structuredPlace?: GenealogyPlaceInput | null;
   description?: string | null;
-  metadata?: Record<string, unknown> | null;
+  extras?: Record<string, unknown> | null;
   visibility?: VisibilityLevel | null;
   sortOrder?: number;
 }
@@ -113,9 +113,14 @@ export interface GedcomImportPerson {
     sortDate?: string;
     structuredPlace?: GenealogyPlaceInput | null;
     description?: string;
-    metadata?: Record<string, unknown>;
+    extras?: Record<string, unknown>;
     visibility?: VisibilityLevel;
     sortOrder: number;
+  }>;
+  attributes?: Array<{
+    kind: "custom";
+    label: string;
+    value: string;
   }>;
   provenance?: GedcomProvenance;
 }
@@ -132,13 +137,13 @@ export interface GedcomImportRelation {
 export interface GedcomImportCoupleEvent {
   husbandXref: string;
   wifeXref: string;
-  type: CoupleEventType;
+  type: CoupleEventType | "other";
   subType?: string;
   structuredDate?: GenealogyDateInput | null;
   sortDate?: string;
   structuredPlace?: GenealogyPlaceInput | null;
   description?: string;
-  metadata?: Record<string, unknown>;
+  extras?: Record<string, unknown>;
   visibility?: VisibilityLevel;
   sortOrder: number;
 }
@@ -231,7 +236,6 @@ export const COUPLE_EVENT_SET = new Set<string>([
   "engagement",
   "marriage",
   "divorce",
-  "annulment",
 ]);
 
 export const NAME_KIND_SET = new Set<string>(PERSON_NAME_KINDS);

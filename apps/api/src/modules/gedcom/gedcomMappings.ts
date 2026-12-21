@@ -27,6 +27,7 @@ const EVENT_TYPE_TO_GEDCOM_TAG = new Map<PersonEventType, string>([
   ["cremation", "CREM"],
   ["adoption", "ADOP"],
   ["education", "EDUC"],
+  ["degree", "_DEG"],
   ["graduation", "GRAD"],
   ["career", "OCCU"],
   ["retirement", "RETI"],
@@ -36,7 +37,6 @@ const EVENT_TYPE_TO_GEDCOM_TAG = new Map<PersonEventType, string>([
   ["engagement", "ENGA"],
   ["marriage", "MARR"],
   ["divorce", "DIV"],
-  ["annulment", "ANUL"],
 ]);
 
 const GEDCOM_TAG_TO_PERSON_EVENT = new Map<
@@ -50,6 +50,15 @@ const GEDCOM_TAG_TO_PERSON_EVENT = new Map<
   ["ADOP", "adoption"],
   ["BAPM", "other"],
   ["CHR", "other"],
+  ["CHRA", "other"],
+  ["BARM", "other"],
+  ["BASM", "other"],
+  ["BLES", "other"],
+  ["CONF", "other"],
+  ["FCOM", "other"],
+  ["ORDN", "other"],
+  ["NATU", "other"],
+  ["PROB", "other"],
   ["EDUC", "education"],
   ["_DEG", "degree"],
   ["GRAD", "graduation"],
@@ -63,11 +72,17 @@ const GEDCOM_TAG_TO_PERSON_EVENT = new Map<
   ["EVEN", "other"],
 ]);
 
-const GEDCOM_TAG_TO_COUPLE_EVENT = new Map<string, CoupleEventType>([
+const GEDCOM_TAG_TO_COUPLE_EVENT = new Map<string, CoupleEventType | "other">([
   ["ENGA", "engagement"],
   ["MARR", "marriage"],
   ["DIV", "divorce"],
-  ["ANUL", "annulment"],
+  ["ANUL", "other"],
+  ["CENS", "other"],
+  ["MARB", "other"],
+  ["MARC", "other"],
+  ["MARL", "other"],
+  ["MARS", "other"],
+  ["EVEN", "other"],
 ]);
 
 export function escapeGedcomPayload(text: string): string {
@@ -296,10 +311,24 @@ const GRAMPS_TEMPLATE_TYPE_RE =
   /^(Birth|Death|Burial|Cremation|Marriage|Engagement|Divorce|Baptism|Christening|Census)\s+of\s+(.+)$/i;
 
 const OTHER_TAG_DEFAULT_SUBTYPE: Record<string, string> = {
+  ANUL: "婚姻撤销",
   BAPM: "洗礼",
   CHR: "受洗/命名礼",
+  CHRA: "成人洗礼",
+  BARM: "犹太成年礼",
+  BASM: "犹太成年礼",
+  BLES: "祝福礼",
+  CONF: "坚信礼",
+  FCOM: "初领圣体",
+  ORDN: "授职礼",
+  NATU: "入籍",
   CENS: "人口普查",
+  PROB: "遗嘱认证",
   WILL: "遗嘱",
+  MARB: "结婚公告",
+  MARC: "婚前协议",
+  MARL: "结婚许可",
+  MARS: "婚姻财产协议",
 };
 
 const EVEN_SUBTYPE_TO_EVENT_TYPE = new Map<
@@ -630,7 +659,7 @@ export function mapGedcomTagToPersonEventType(
 
 export function mapGedcomTagToCoupleEventType(
   tag: string,
-): CoupleEventType | null {
+): CoupleEventType | "other" | null {
   return GEDCOM_TAG_TO_COUPLE_EVENT.get(tag) ?? null;
 }
 

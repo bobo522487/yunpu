@@ -90,7 +90,6 @@ function makeEvent(
     structuredDate: null,
     structuredPlace: null,
     description: null,
-    metadata: null,
     sortOrder: 0,
     createdAt: TS,
     updatedAt: TS,

@@ -106,12 +106,9 @@ export type CorePersonEventType =
   | "engagement"
   | "marriage"
   | "divorce"
-  | "annulment"
   | "other";
 
 export type CorePersonAttributeKind =
-  | "education_level"
-  | "occupation"
   | "phone"
   | "wechat"
   | "email"
@@ -137,7 +134,6 @@ export const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>> =
     engagement: "订婚",
     marriage: "结婚",
     divorce: "离婚",
-    annulment: "无效",
     other: "其他",
   };
 
@@ -154,7 +150,6 @@ export const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>> =
     engagement: 26,
     marriage: 30,
     divorce: 35,
-    annulment: 38,
     residence: 40,
     emigration: 42,
     immigration: 44,
@@ -185,15 +180,12 @@ export const COUPLE_TIMELINE_TYPES: ReadonlySet<string> = new Set([
   "engagement",
   "marriage",
   "divorce",
-  "annulment",
 ]);
 
 /** 属性类型 2 字标签（7 种，ADR-0086）。 */
 export const ATTRIBUTE_KIND_LABELS: Readonly<
   Record<CorePersonAttributeKind, string>
 > = {
-  education_level: "学历",
-  occupation: "职业",
   phone: "手机",
   wechat: "微信",
   email: "邮箱",

@@ -7,6 +7,7 @@ import {
   updateFamilyAnnouncement,
 } from "./family-announcements";
 import { getFamilyRemindersOverview } from "./family-reminders";
+import { getProjectStats } from "./stats";
 import {
   listPersonSubscriptions,
   subscribePerson,
@@ -83,6 +84,11 @@ route("post", "/projects", async (c, { user, body }) => {
 route("get", "/projects/:projectId", async (c, { user, params }) => {
   const project = await getProjectById(user.id, params.projectId);
   return c.json({ ok: true, data: { project } });
+});
+
+route("get", "/projects/:projectId/stats", async (c, { user, params }) => {
+  const stats = await getProjectStats(user.id, params.projectId);
+  return c.json({ ok: true, data: stats });
 });
 
 route("patch", "/projects/:projectId", async (c, { user, params, body }) => {

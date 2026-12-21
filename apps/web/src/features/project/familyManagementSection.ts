@@ -1,35 +1,48 @@
 export type FamilyManagementSection =
   | 'info'
+  | 'members'
+  | 'requests'
   | 'collaborators'
-  | 'clan-requests'
-  | 'clan-bindings'
   | 'announcements'
+  | 'stats'
   | 'danger';
+
+export type RequestsWorkbenchTab = 'pending' | 'invites' | 'bindings';
 
 export interface FamilyManagementSearch {
   section?: FamilyManagementSection;
+  tab?: RequestsWorkbenchTab;
 }
 
 export const DEFAULT_FAMILY_MANAGEMENT_SECTION: FamilyManagementSection = 'info';
+export const DEFAULT_REQUESTS_TAB: RequestsWorkbenchTab = 'pending';
 
-export function isClanManagementSection(
+export function isWideFamilyManagementSection(
   section: FamilyManagementSection,
 ): boolean {
-  return section === 'clan-requests' || section === 'clan-bindings';
+  return section !== 'info' && section !== 'danger';
+}
+
+export function parseRequestsWorkbenchTab(raw: unknown): RequestsWorkbenchTab {
+  if (raw === 'pending' || raw === 'invites' || raw === 'bindings') {
+    return raw;
+  }
+  return DEFAULT_REQUESTS_TAB;
 }
 
 export function parseFamilyManagementSection(
   raw: unknown,
 ): FamilyManagementSection {
-  if (raw === 'clan') {
-    return 'clan-requests';
+  if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings') {
+    return 'requests';
   }
   if (
     raw === 'info' ||
+    raw === 'members' ||
+    raw === 'requests' ||
     raw === 'collaborators' ||
-    raw === 'clan-requests' ||
-    raw === 'clan-bindings' ||
     raw === 'announcements' ||
+    raw === 'stats' ||
     raw === 'danger'
   ) {
     return raw;
@@ -40,15 +53,28 @@ export function parseFamilyManagementSection(
 export function parseFamilyManagementSearch(
   search: Record<string, unknown>,
 ): FamilyManagementSearch {
-  const section = parseFamilyManagementSection(search.section);
-  return section === DEFAULT_FAMILY_MANAGEMENT_SECTION ? {} : { section };
+  const rawSection = search.section;
+  const section = parseFamilyManagementSection(rawSection);
+  if (section === DEFAULT_FAMILY_MANAGEMENT_SECTION) {
+    return {};
+  }
+  if (section === 'requests') {
+    const inferredTab: RequestsWorkbenchTab =
+      rawSection === 'clan-bindings'
+        ? 'bindings'
+        : parseRequestsWorkbenchTab(search.tab);
+    return inferredTab === DEFAULT_REQUESTS_TAB
+      ? { section }
+      : { section, tab: inferredTab };
+  }
+  return { section };
 }
 
 export function resolveVisibleFamilyManagementSection(
   section: FamilyManagementSection,
   canDeleteProject: boolean,
 ): FamilyManagementSection {
-  if ((section === 'danger' || section === 'announcements') && !canDeleteProject) {
+  if (section === 'danger' && !canDeleteProject) {
     return DEFAULT_FAMILY_MANAGEMENT_SECTION;
   }
   return section;

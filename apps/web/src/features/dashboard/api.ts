@@ -22,6 +22,7 @@ import type {
   ProjectInviteRole,
   ProjectMemberRecord,
   ProjectRecord,
+  ProjectStats,
   ProjectStatus,
   ResendInviteResult,
   SubmitInviteProfileInput,
@@ -295,3 +296,8 @@ export const bindAccountWechatRequest = (ticket: string) =>
 
 export const unbindAccountWechatRequest = () =>
   contractRequest('DELETE', '/api/v1/account/wechat');
+
+export const fetchProjectStats = (projectId: string): Promise<ProjectStats> =>
+  contractRequest('GET', '/api/v1/projects/{projectId}/stats', {
+    params: { projectId },
+  });

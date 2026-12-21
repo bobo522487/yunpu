@@ -13,6 +13,20 @@
     "pages/invite/accept",
     "pages/invite/approvals"
   ],
+  "subpackages": [
+    {
+      "root": "subpackages/family-manage",
+      "pages": [
+        "info",
+        "members",
+        "requests",
+        "collaborators",
+        "announcements",
+        "stats",
+        "danger"
+      ]
+    }
+  ],
   "darkmode": true,
   "themeLocation": "theme.json",
   "__usePrivacyCheck__": true,

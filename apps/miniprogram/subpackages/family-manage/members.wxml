@@ -1,0 +1,66 @@
+<view class="fm-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="empty-state">
+    <text class="empty-desc">加载中…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary" bindtap="loadMembers">重试</button>
+  </view>
+
+  <block wx:else>
+    <!-- 顶部 3 格统计摘要 -->
+    <view class="fm-kpi-grid-3">
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">已入族账号</text>
+        <text class="fm-kpi-value">{{totalCount}}</text>
+      </view>
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">已绑定族人</text>
+        <text class="fm-kpi-value fm-kpi-value-primary">{{boundCount}}</text>
+      </view>
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">未绑定</text>
+        <text class="fm-kpi-value">{{unboundCount}}</text>
+      </view>
+    </view>
+
+    <!-- 搜索与角色筛选 -->
+    <view class="fm-card">
+      <view class="fm-field">
+        <input
+          class="fm-input"
+          placeholder="搜索账号名、邮箱或绑定族人"
+          placeholder-class="fm-placeholder"
+          value="{{keyword}}"
+          bindinput="onKeywordInput"
+        />
+      </view>
+      <view class="fm-pills">
+        <view
+          wx:for="{{roleTabs}}"
+          wx:key="value"
+          class="fm-pill {{roleFilter === item.value ? 'fm-pill-active' : ''}}"
+          data-role="{{item.value}}"
+          bindtap="onSelectRole"
+        >{{item.label}}</view>
+      </view>
+
+      <view wx:if="{{filteredMembers.length === 0}}" class="empty-state">
+        <text class="empty-desc">暂无符合条件的家族成员</text>
+      </view>
+
+      <view wx:else>
+        <view wx:for="{{filteredMembers}}" wx:key="userId" class="fm-list-item">
+          <view class="fm-row-between">
+            <text class="fm-item-title">{{item.displayName}}</text>
+            <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
+          </view>
+          <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
+          <text class="fm-item-meta">{{item.boundLabel}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

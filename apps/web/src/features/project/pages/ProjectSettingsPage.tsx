@@ -3,8 +3,10 @@ import { AlertTriangle, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { FamilyIcon } from '@/components/common/FamilyIcon';
+import { cn } from '@/lib/utils';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
@@ -22,23 +24,23 @@ import {
 } from '../../dashboard/queries';
 import { uploadProjectMediaRequest } from '../../lineage/api';
 import { ApiError, errorMessage } from '../../../lib/api';
-import { resolveProjectCapabilities, type MemberInvitePolicy } from '@yunpu/shared';
 import {
   FamilyProfileFields,
   validateFamilyProfile,
   type FamilyFieldErrors,
   type FamilyProfileFormValues,
 } from '../components/FamilyProfileFields';
-import {
-  ProjectClanBindingsSection,
-  ProjectClanRequestsSection,
-} from '../components/ProjectClanMembersSection';
 import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
+import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
+import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
+import { ProjectStatsSection } from '../components/ProjectStatsSection';
 import {
-  parseFamilyManagementSection,
+  isWideFamilyManagementSection,
+  parseFamilyManagementSearch,
   resolveVisibleFamilyManagementSection,
   type FamilyManagementSection,
+  type RequestsWorkbenchTab,
 } from '../familyManagementSection';
 
 const MAX_ICON_BYTES = 5 * 1024 * 1024;
@@ -49,18 +51,42 @@ const SUPPORTED_ICON_TYPES = new Set([
   'image/gif',
 ]);
 
-const SECTION_TITLES: Record<FamilyManagementSection, string> = {
-  info: '家族信息',
-  collaborators: '协作管理',
-  'clan-requests': '族人申请',
-  'clan-bindings': '族人绑定',
-  announcements: '家族公告',
-  danger: '删除家族',
+const SECTION_META: Record<
+  FamilyManagementSection,
+  { title: string; subtitle: string }
+> = {
+  info: {
+    title: '家族信息',
+    subtitle: '维护家族徽标、姓氏、郡望、堂号与始迁地等基础档案。',
+  },
+  members: {
+    title: '家族成员',
+    subtitle: '查看全体已入族账号、角色与谱系本人绑定状态。',
+  },
+  requests: {
+    title: '申请管理',
+    subtitle: '统一处理入族待审批、发起邀请与邀请策略、以及族人身份绑定。',
+  },
+  collaborators: {
+    title: '协作管理',
+    subtitle: '管理家族编委权限，分配编辑者或查看者角色。',
+  },
+  announcements: {
+    title: '家族公告',
+    subtitle: '发布与置顶家族重要通知，同步推送至小程序家族页。',
+  },
+  stats: {
+    title: '数据统计',
+    subtitle: '全家族收录族人规模、支系世代分布与资料完整度一览。',
+  },
+  danger: {
+    title: '删除家族',
+    subtitle: '永久删除当前家族及其全部谱系、谱文与谱书数据。',
+  },
 };
 
 type SettingsDraft = FamilyProfileFormValues & {
   iconKey: string | null;
-  memberInvitePolicy: MemberInvitePolicy;
 };
 
 type SaveError = {
@@ -75,9 +101,9 @@ const ProjectSettingsPage: React.FC = () => {
   const activeProjectId = useProjectId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const rawSection = useLocation({
+  const rawSearch = useLocation({
     select: (location) =>
-      (location.search as Record<string, unknown> | undefined)?.section,
+      (location.search as Record<string, unknown> | undefined) ?? {},
   });
 
   const projectQuery = useProjectQuery(activeProjectId);
@@ -97,10 +123,15 @@ const ProjectSettingsPage: React.FC = () => {
   } = access;
   const redirectedRef = useRef(false);
 
+  const parsedSearch = useMemo(
+    () => parseFamilyManagementSearch(rawSearch),
+    [rawSearch],
+  );
   const activeSection = resolveVisibleFamilyManagementSection(
-    parseFamilyManagementSection(rawSection),
+    parsedSearch.section ?? 'info',
     canDelete,
   );
+  const activeRequestsTab: RequestsWorkbenchTab = parsedSearch.tab ?? 'pending';
 
   useEffect(() => {
     if (projectQuery.isPending || !activeProject || canAccessSettings) {
@@ -133,7 +164,6 @@ const ProjectSettingsPage: React.FC = () => {
       regionPlace: parsePlaceText(activeProject?.originText ?? undefined),
       description: activeProject?.description || '',
       iconKey: activeProject?.iconKey ?? null,
-      memberInvitePolicy: activeProject?.memberInvitePolicy ?? 'invite_only',
     }),
     [activeProject],
   );
@@ -171,6 +201,15 @@ const ProjectSettingsPage: React.FC = () => {
     setErrors({});
     setSaveError(null);
     setIconError(null);
+  };
+
+  const handleRequestsTabChange = (tab: RequestsWorkbenchTab) => {
+    void navigate({
+      to: '/projects/$projectId/settings',
+      params: { projectId: activeProjectId },
+      search: tab === 'pending' ? { section: 'requests' } : { section: 'requests', tab },
+      replace: true,
+    });
   };
 
   const handleIconFileChange = async (
@@ -237,9 +276,6 @@ const ProjectSettingsPage: React.FC = () => {
         originText: formattedRegion || null,
         description: trimmedDesc || null,
         iconKey: values.iconKey,
-        ...(canManageMembers
-          ? { memberInvitePolicy: values.memberInvitePolicy }
-          : {}),
         version: expectedVersion ?? 1,
       });
 
@@ -253,7 +289,6 @@ const ProjectSettingsPage: React.FC = () => {
       setDraft(null);
       toast.success('已保存更改');
     } catch (err) {
-      // ADR-0031：只有 VERSION_CONFLICT 才提供「刷新最新数据」；其它错误展示原始指引。
       const classified = classifyFamilyMutationError(
         err instanceof ApiError ? err.code : undefined,
         '项目已被他人修改，请刷新后重试',
@@ -295,10 +330,14 @@ const ProjectSettingsPage: React.FC = () => {
     }
   };
 
+  const containerWidthClass = isWideFamilyManagementSection(activeSection)
+    ? 'max-w-5xl'
+    : 'max-w-3xl';
+
   if (projectQuery.isPending) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
+        <div className={cn('mx-auto px-6 py-8 md:px-10', containerWidthClass)}>
           <PageSkeleton variant="form" />
         </div>
       </div>
@@ -308,7 +347,7 @@ const ProjectSettingsPage: React.FC = () => {
   if (projectQuery.error || !activeProject) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
+        <div className={cn('mx-auto px-6 py-8 md:px-10', containerWidthClass)}>
           <PageError onRetry={() => void projectQuery.refetch()} />
         </div>
       </div>
@@ -319,16 +358,23 @@ const ProjectSettingsPage: React.FC = () => {
     return null;
   }
 
+  const meta = SECTION_META[activeSection];
+
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="mx-auto max-w-3xl px-6 py-8 md:px-10">
-        {/* 页头：当前管理分区标题与家族名 */}
-        <header className="mb-8 border-b border-border/70 pb-5">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {SECTION_TITLES[activeSection]}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {activeProject.name}
+      <div className={cn('mx-auto px-6 py-8 md:px-10', containerWidthClass)}>
+        {/* 统一页头：分区标题 + 所属家族 + 一行说明 */}
+        <header className="mb-7 border-b border-border pb-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {meta.title}
+            </h1>
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              {activeProject.name}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {meta.subtitle}
           </p>
         </header>
 
@@ -350,8 +396,7 @@ const ProjectSettingsPage: React.FC = () => {
               className="space-y-6"
             >
               <fieldset disabled={!canEdit} className="space-y-6">
-                {/* 家族图标行：紧凑单行 */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
                   <div className="flex min-w-0 items-center gap-4">
                     <FamilyIcon
                       project={{
@@ -370,7 +415,10 @@ const ProjectSettingsPage: React.FC = () => {
                         支持 PNG / JPEG / WEBP，不超过 5MB
                       </p>
                       {iconError && (
-                        <p role="alert" className="mt-1 text-xs text-destructive">
+                        <p
+                          role="alert"
+                          className="mt-1 text-xs text-destructive"
+                        >
                           {iconError}
                         </p>
                       )}
@@ -423,57 +471,17 @@ const ProjectSettingsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* 家族档案字段（紧凑双列网格） */}
-                <FamilyProfileFields
-                  values={values}
-                  errors={errors}
-                  onChange={handleFieldsChange}
-                  onClearError={(field) =>
-                    setErrors((prev) => ({ ...prev, [field]: undefined }))
-                  }
-                  disabled={!canEdit || saving}
-                  idPrefix="settings-family"
-                />
-
-                <div className="mt-6 space-y-2 border-t border-border/60 pt-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="settings-member-invite-policy"
-                      className="text-sm font-medium text-foreground"
-                    >
-                      成员邀请策略
-                    </label>
-                    {!canManageMembers && (
-                      <span className="text-[11px] text-muted-foreground">
-                        仅家族所有者可调整
-                      </span>
-                    )}
-                  </div>
-                  <select
-                    id="settings-member-invite-policy"
-                    value={values.memberInvitePolicy}
-                    disabled={!canManageMembers || saving}
-                    onChange={(e) =>
-                      handleFieldsChange({
-                        memberInvitePolicy: e.target
-                          .value as MemberInvitePolicy,
-                      })
+                <div className="rounded-xl border border-border bg-card p-5">
+                  <FamilyProfileFields
+                    values={values}
+                    errors={errors}
+                    onChange={handleFieldsChange}
+                    onClearError={(field) =>
+                      setErrors((prev) => ({ ...prev, [field]: undefined }))
                     }
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <option value="invite_only">
-                      允许已绑定族人邀请亲友（统一由管理员审批）
-                    </option>
-                    <option value="delegated_approval">
-                      允许已绑定族人邀请并开放直系委托审批（仅限配偶/父母/兄妹/直系后代）
-                    </option>
-                    <option value="disabled">
-                      禁止普通成员邀请（仅家族所有者可发邀请，立即拦截已有成员链接）
-                    </option>
-                  </select>
-                  <p className="text-xs text-muted-foreground">
-                    开启后，已完成本人绑定的族人可在小程序转发受限邀请卡；受邀人仍须经手机号自助认证或管理员人工审核后方可入族。
-                  </p>
+                    disabled={!canEdit || saving}
+                    idPrefix="settings-family"
+                  />
                 </div>
               </fieldset>
 
@@ -498,7 +506,7 @@ const ProjectSettingsPage: React.FC = () => {
               )}
 
               {canEdit && (
-                <div className="flex items-center justify-end gap-2.5 border-t border-border/60 pt-5">
+                <div className="flex items-center justify-end gap-2.5 border-t border-border pt-5">
                   {isDirty && (
                     <Button
                       type="button"
@@ -523,7 +531,25 @@ const ProjectSettingsPage: React.FC = () => {
           </div>
         )}
 
-        {/* 分区 2：协作管理 */}
+        {/* 分区 2：家族成员 */}
+        {activeSection === 'members' && (
+          <ProjectMembersDirectorySection projectId={activeProjectId} />
+        )}
+
+        {/* 分区 3：申请管理（待审批 + 邀请入族 + 已绑定认领） */}
+        {activeSection === 'requests' && (
+          <ProjectRequestsWorkbenchSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            projectVersion={expectedVersion ?? 1}
+            memberInvitePolicy={activeProject.memberInvitePolicy ?? 'invite_only'}
+            canManageMembers={canManageMembers}
+            activeTab={activeRequestsTab}
+            onTabChange={handleRequestsTabChange}
+          />
+        )}
+
+        {/* 分区 4：协作管理 */}
         {activeSection === 'collaborators' && (
           <ProjectCollaboratorsSection
             projectId={activeProjectId}
@@ -532,30 +558,17 @@ const ProjectSettingsPage: React.FC = () => {
           />
         )}
 
-        {/* 分区 3a：族人管理 / 族人申请 */}
-        {activeSection === 'clan-requests' && (
-          <ProjectClanRequestsSection
-            projectId={activeProjectId}
-            projectName={activeProject.name}
-            canManageMembers={canManageMembers}
-          />
-        )}
-
-        {/* 分区 3b：族人管理 / 族人绑定 */}
-        {activeSection === 'clan-bindings' && (
-          <ProjectClanBindingsSection
-            projectId={activeProjectId}
-            projectName={activeProject.name}
-            canManageMembers={canManageMembers}
-          />
-        )}
-
-        {/* 分区 3c：家族公告（仅所有者可见，ADR-0139） */}
-        {activeSection === 'announcements' && canDelete && (
+        {/* 分区 5：家族公告（owner & editor 均可管理，ADR-0143 §4） */}
+        {activeSection === 'announcements' && (
           <ProjectAnnouncementsSection projectId={activeProjectId} />
         )}
 
-        {/* 分区 4：删除家族（仅所有者可见） */}
+        {/* 分区 6：数据统计 */}
+        {activeSection === 'stats' && (
+          <ProjectStatsSection projectId={activeProjectId} />
+        )}
+
+        {/* 分区 7：删除家族（仅族长可见） */}
         {activeSection === 'danger' && canDelete && (
           <section className="space-y-5">
             {deleteError && (

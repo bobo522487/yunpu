@@ -1,14 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
-  ChevronDown,
-  ChevronRight,
+  BarChart3,
   FileText,
-  Folder,
-  FolderOpen,
   Inbox,
-  Link2,
   Megaphone,
+  ShieldCheck,
   Trash2,
   Users,
 } from 'lucide-react';
@@ -20,7 +17,6 @@ import {
   useProjectQuery,
 } from '../../dashboard/queries';
 import {
-  isClanManagementSection,
   parseFamilyManagementSection,
   resolveVisibleFamilyManagementSection,
   type FamilyManagementSection,
@@ -30,6 +26,25 @@ interface FamilyManagementSidebarProps {
   projectId: string;
 }
 
+interface SidebarNavItem {
+  key: Exclude<FamilyManagementSection, 'danger'>;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+}
+
+interface SidebarNavGroup {
+  label: string;
+  items: SidebarNavItem[];
+}
+
+/**
+ * 家族管理左侧三段式扁平导航（ADR-0143 §2、ADR-0085 语义令牌）：
+ * - 基础与成员：家族信息、家族成员
+ * - 入族与协作：申请管理（待审批角标）、协作管理
+ * - 运营与数据：家族公告、数据统计
+ * - 底部危险区：删除家族（仅族长可见）
+ */
 export const FamilyManagementSidebar: React.FC<
   FamilyManagementSidebarProps
 > = ({ projectId }) => {
@@ -38,8 +53,6 @@ export const FamilyManagementSidebar: React.FC<
     select: (location) =>
       (location.search as Record<string, unknown> | undefined)?.section,
   });
-
-  const [clanFolderOpen, setClanFolderOpen] = useState(true);
 
   const projectQuery = useProjectQuery(projectId);
   const access = useMemo(
@@ -62,7 +75,6 @@ export const FamilyManagementSidebar: React.FC<
     parseFamilyManagementSection(rawSection),
     canDeleteProject,
   );
-  const isClanChildActive = isClanManagementSection(activeSection);
 
   const goToSection = (section: FamilyManagementSection) => {
     void navigate({
@@ -72,41 +84,37 @@ export const FamilyManagementSidebar: React.FC<
     });
   };
 
-  const topItems: Array<{
-    key: 'info' | 'collaborators';
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }> = [
+  const groups: SidebarNavGroup[] = [
     {
-      key: 'info',
-      label: '家族信息',
-      icon: FileText,
+      label: '基础与成员',
+      items: [
+        { key: 'info', label: '家族信息', icon: FileText },
+        {
+          key: 'members',
+          label: '家族成员',
+          icon: Users,
+          badge: typeof memberCount === 'number' ? memberCount : undefined,
+        },
+      ],
     },
     {
-      key: 'collaborators',
-      label: '协作管理',
-      icon: Users,
-      badge: typeof memberCount === 'number' ? memberCount : undefined,
-    },
-  ];
-
-  const clanChildren: Array<{
-    key: 'clan-requests' | 'clan-bindings';
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }> = [
-    {
-      key: 'clan-requests',
-      label: '族人申请',
-      icon: Inbox,
-      badge: pendingJoinCount > 0 ? pendingJoinCount : undefined,
+      label: '入族与协作',
+      items: [
+        {
+          key: 'requests',
+          label: '申请管理',
+          icon: Inbox,
+          badge: pendingJoinCount > 0 ? pendingJoinCount : undefined,
+        },
+        { key: 'collaborators', label: '协作管理', icon: ShieldCheck },
+      ],
     },
     {
-      key: 'clan-bindings',
-      label: '族人绑定',
-      icon: Link2,
+      label: '运营与数据',
+      items: [
+        { key: 'announcements', label: '家族公告', icon: Megaphone },
+        { key: 'stats', label: '数据统计', icon: BarChart3 },
+      ],
     },
   ];
 
@@ -115,136 +123,67 @@ export const FamilyManagementSidebar: React.FC<
       aria-label="家族管理导航"
       className="flex h-full flex-col justify-between overflow-y-auto px-2.5 py-3"
     >
-      <div className="space-y-1">
-        {topItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeSection === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => goToSection(item.key)}
-              className={cn(
-                'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                isActive
-                  ? 'bg-[var(--surface-active)] font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground',
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {typeof item.badge === 'number' && (
-                <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-muted-foreground">
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-
-        {/* 文件夹：族人管理（下挂 族人申请 / 族人绑定） */}
-        <div className="space-y-0.5 pt-0.5">
-          <button
-            type="button"
-            aria-expanded={clanFolderOpen}
-            aria-controls="family-management-clan-folder"
-            onClick={() => setClanFolderOpen((open) => !open)}
-            className={cn(
-              'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              isClanChildActive && !clanFolderOpen
-                ? 'bg-[var(--surface-active)] font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground',
-            )}
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              {clanFolderOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-70" />
-              )}
-              {clanFolderOpen ? (
-                <FolderOpen className="h-4 w-4 shrink-0" />
-              ) : (
-                <Folder className="h-4 w-4 shrink-0" />
-              )}
-              <span className="truncate">族人管理</span>
-            </span>
-            {!clanFolderOpen && pendingJoinCount > 0 && (
-              <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-amber-700 dark:text-amber-400">
-                {pendingJoinCount}
-              </span>
-            )}
-          </button>
-
-          {clanFolderOpen && (
-            <div
-              id="family-management-clan-folder"
-              className="ml-3.5 space-y-0.5 border-l border-border/70 pl-2"
-            >
-              {clanChildren.map((child) => {
-                const Icon = child.icon;
-                const isActive = activeSection === child.key;
-                return (
-                  <button
-                    key={child.key}
-                    type="button"
-                    aria-current={isActive ? 'page' : undefined}
-                    onClick={() => goToSection(child.key)}
-                    className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                      isActive
-                        ? 'bg-[var(--surface-active)] font-medium text-foreground'
-                        : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{child.label}</span>
-                    </span>
-                    {typeof child.badge === 'number' && (
-                      <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums text-amber-700 dark:text-amber-400">
-                        {child.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+      <div className="space-y-4">
+        {groups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <div className="px-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
+              {group.label}
             </div>
-          )}
-        </div>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => goToSection(item.key)}
+                  className={cn(
+                    'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    isActive
+                      ? 'bg-primary/10 font-medium text-primary'
+                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {typeof item.badge === 'number' && (
+                    <span
+                      className={cn(
+                        'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                        item.key === 'requests'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground',
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
       {canDeleteProject && (
-        <div className="mt-4 space-y-1 border-t border-border/70 pt-3">
-          <button
-            type="button"
-            aria-current={activeSection === 'announcements' ? 'page' : undefined}
-            onClick={() => goToSection('announcements')}
-            className={cn(
-              'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-              activeSection === 'announcements'
-                ? 'bg-[var(--surface-active)] font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground',
-            )}
-          >
-            <Megaphone className="h-4 w-4 shrink-0" />
-            <span className="truncate">家族公告</span>
-          </button>
+        <div className="mt-4 border-t border-border pt-3">
           <button
             type="button"
             aria-current={activeSection === 'danger' ? 'page' : undefined}
             onClick={() => goToSection('danger')}
             className={cn(
-              'flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               activeSection === 'danger'
                 ? 'bg-destructive/10 font-medium text-destructive'
-                : 'text-destructive/80 hover:bg-destructive/10 hover:text-destructive',
+                : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
             )}
           >
-            <Trash2 className="h-4 w-4 shrink-0" />
+            <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">删除家族</span>
           </button>
         </div>

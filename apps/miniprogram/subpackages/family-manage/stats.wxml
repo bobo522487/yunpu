@@ -1,0 +1,115 @@
+<view class="fm-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="empty-state">
+    <text class="empty-desc">加载中…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary" bindtap="loadStats">重试</button>
+  </view>
+
+  <block wx:elif="{{stats}}">
+    <!-- 顶部 4 格核心 KPI -->
+    <view class="fm-kpi-grid">
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">总族人数</text>
+        <text class="fm-kpi-value fm-kpi-value-primary">{{stats.totalPersons}}</text>
+      </view>
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">在世人数</text>
+        <text class="fm-kpi-value">{{stats.livingCount}}</text>
+      </view>
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">总世代数</text>
+        <text class="fm-kpi-value">{{stats.totalGenerations}}</text>
+      </view>
+      <view class="fm-kpi-card">
+        <text class="fm-kpi-label">已入族账号</text>
+        <text class="fm-kpi-value">{{stats.totalMembers}}</text>
+      </view>
+    </view>
+
+    <!-- 支系分布 -->
+    <view class="fm-card">
+      <view class="fm-card-title-row">
+        <text class="fm-card-title">支系分布</text>
+        <text class="fm-chip">{{stats.lineageCount}} 个谱系</text>
+      </view>
+      <view wx:if="{{lineageBars.length === 0}}" class="empty-state">
+        <text class="empty-desc">暂无支系数据</text>
+      </view>
+      <view wx:else>
+        <view wx:for="{{lineageBars}}" wx:key="lineageId" class="fm-bar-row">
+          <view class="fm-bar-head">
+            <text class="fm-bar-label">{{item.lineageName}}</text>
+            <text class="fm-bar-num">{{item.count}} 人</text>
+          </view>
+          <view class="fm-bar-track">
+            <view class="fm-bar-fill" style="width: {{item.percent}}%;"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 世代分布 -->
+    <view class="fm-card">
+      <view class="fm-card-title-row">
+        <text class="fm-card-title">世代分布</text>
+        <text class="fm-chip">共 {{stats.totalGenerations}} 世</text>
+      </view>
+      <view wx:if="{{generationBars.length === 0}}" class="empty-state">
+        <text class="empty-desc">暂无世代分布数据</text>
+      </view>
+      <view wx:else>
+        <view wx:for="{{generationBars}}" wx:key="generation" class="fm-bar-row">
+          <view class="fm-bar-head">
+            <text class="fm-bar-label">第 {{item.generation}} 世</text>
+            <text class="fm-bar-num">{{item.count}} 人</text>
+          </view>
+          <view class="fm-bar-track">
+            <view class="fm-bar-fill" style="width: {{item.percent}}%;"></view>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 性别结构 -->
+    <view class="fm-card">
+      <view class="fm-card-title-row">
+        <text class="fm-card-title">性别结构</text>
+      </view>
+      <view class="fm-kpi-grid-3" style="margin-bottom: 0;">
+        <view class="fm-kpi-card">
+          <text class="fm-kpi-label">男</text>
+          <text class="fm-kpi-value">{{stats.genderCounts.male}}</text>
+        </view>
+        <view class="fm-kpi-card">
+          <text class="fm-kpi-label">女</text>
+          <text class="fm-kpi-value">{{stats.genderCounts.female}}</text>
+        </view>
+        <view class="fm-kpi-card">
+          <text class="fm-kpi-label">其他/未知</text>
+          <text class="fm-kpi-value">{{stats.genderCounts.other + stats.genderCounts.unknown}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 资料完整度 -->
+    <view class="fm-card">
+      <view class="fm-card-title-row">
+        <text class="fm-card-title">资料完整度</text>
+        <text class="fm-chip">已绑定 {{stats.boundMemberCount}} 人</text>
+      </view>
+      <view wx:for="{{completenessBars}}" wx:key="key" class="fm-bar-row">
+        <view class="fm-bar-head">
+          <text class="fm-bar-label">{{item.label}}</text>
+          <text class="fm-bar-num">{{item.count}} / {{stats.totalPersons}}（{{item.percent}}%）</text>
+        </view>
+        <view class="fm-bar-track">
+          <view class="fm-bar-fill" style="width: {{item.percent}}%;"></view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

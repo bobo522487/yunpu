@@ -11,7 +11,7 @@
     <button class="btn-secondary empty-btn" bindtap="refreshState">重试</button>
   </view>
 
-  <!-- 已登录：个人身份卡 + 家族管理 -->
+  <!-- 已登录：个人身份卡 + 个人设置 + 家族管理 -->
   <block wx:elif="{{authState === 'ready'}}">
     <view class="identity-banner">
       <view class="identity-top" bindtap="onGoToProfile">
@@ -42,17 +42,18 @@
       </view>
     </view>
 
-    <!-- 个人资料（ADR-0140） -->
+    <!-- 个人设置（ADR-0140 / ADR-0142） -->
     <view class="section-card card-paper">
       <view class="section-title-row"><yp-icon name="user" size="15" unit="px" color="var(--primary)" /><text class="section-title">个人设置</text></view>
-      <view class="menu-row" bindtap="onGoToProfile">
-        <view>
+      <view class="menu-row menu-row-bordered" bindtap="onGoToProfile">
+        <view class="menu-row-main">
           <text class="menu-label">个人资料</text>
+          <text class="menu-desc">姓名、头像与个人履历信息</text>
         </view>
         <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>
       <view class="menu-row" bindtap="onGoToPrivacy">
-        <view>
+        <view class="menu-row-main">
           <text class="menu-label">隐私设置</text>
           <text class="menu-desc">控制普通族员查看你的详细资料</text>
         </view>
@@ -60,9 +61,13 @@
       </view>
     </view>
 
-    <!-- 我的家族 -->
+    <!-- 家族管理（ADR-0143 统一 7 大分区入口） -->
     <view class="section-card card-paper">
-      <view class="section-title-row"><yp-icon name="folder-kanban" size="15" unit="px" color="var(--primary)" /><text class="section-title">我的家族</text></view>
+      <view class="section-head-row">
+        <view class="section-title-row"><yp-icon name="folder-kanban" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族管理</text></view>
+        <text wx:if="{{activeProject}}" class="section-badge">{{roleLabel}}</text>
+      </view>
+
       <picker
         wx:if="{{projects.length > 0}}"
         mode="selector"
@@ -71,30 +76,115 @@
         value="{{projectIndex}}"
         bindchange="onProjectChange"
       >
-        <view class="menu-row">
-          <view>
+        <view class="menu-row {{canManageFamily ? 'menu-row-bordered' : ''}}">
+          <view class="menu-row-main">
             <text class="menu-label">切换家族</text>
             <text class="menu-desc">{{activeProject ? activeProject.name : '请选择家族'}}（共 {{projects.length}} 个）</text>
           </view>
           <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
         </view>
       </picker>
-      <view wx:else class="menu-row">
+      <view wx:else class="menu-empty-hint">
+        <text class="menu-desc">暂未加入任何家族，可通过邀请链接或二维码入族</text>
       </view>
+
+      <!-- owner / editor 可见的 7 大管理分区 -->
+      <block wx:if="{{activeProject && canManageFamily}}">
+        <view class="menu-group-label">基础与成员</view>
+        <view class="menu-row menu-row-bordered" data-section="info" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="building-2" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">家族信息</text>
+              <text class="menu-desc">名称、姓氏、堂号、祖籍与简介</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+        <view class="menu-row" data-section="members" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="users" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">家族成员</text>
+              <text class="menu-desc">已入族账号名录与谱系绑定状态</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+
+        <view class="menu-group-label">入族与协作</view>
+        <view class="menu-row menu-row-bordered" data-section="requests" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="inbox" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">申请管理</text>
+              <text class="menu-desc">待审批申请、邀请入族与认领绑定</text>
+            </view>
+          </view>
+          <view class="menu-row-right">
+            <text wx:if="{{pendingRequestCount > 0}}" class="menu-badge">{{pendingRequestCount}}</text>
+            <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+          </view>
+        </view>
+        <view class="menu-row" data-section="collaborators" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="shield-check" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">协作管理</text>
+              <text class="menu-desc">所有者与编辑者权限角色治理</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+
+        <view class="menu-group-label">运营与数据</view>
+        <view class="menu-row menu-row-bordered" data-section="announcements" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="megaphone" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">家族公告</text>
+              <text class="menu-desc">发布、置顶与管理家族动态公告</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+        <view class="menu-row {{isOwner ? 'menu-row-bordered' : ''}}" data-section="stats" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="bar-chart-3" size="16" unit="px" color="var(--primary)" />
+            <view class="menu-row-main">
+              <text class="menu-label">数据统计</text>
+              <text class="menu-desc">全家族族人、支系、世代与资料完整度</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+
+        <!-- 危险操作（仅 Owner 可见） -->
+        <view wx:if="{{isOwner}}" class="menu-row menu-row-danger" data-section="danger" bindtap="onGoToFamilyManage">
+          <view class="menu-row-left">
+            <yp-icon name="trash-2" size="16" unit="px" color="var(--destructive)" />
+            <view class="menu-row-main">
+              <text class="menu-label menu-label-danger">删除家族</text>
+              <text class="menu-desc">永久删除当前家族及所有谱系数据</text>
+            </view>
+          </view>
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--destructive)" />
+        </view>
+      </block>
     </view>
 
     <!-- 我的日历与微信消息订阅（ADR-0139） -->
     <view wx:if="{{activeProject}}" class="section-card card-paper">
       <view class="section-title-row"><yp-icon name="calendar" size="15" unit="px" color="var(--primary)" /><text class="section-title">日历与订阅</text></view>
-      <view class="menu-row" bindtap="onGoToMyCalendar">
-        <view>
+      <view class="menu-row menu-row-bordered" bindtap="onGoToMyCalendar">
+        <view class="menu-row-main">
           <text class="menu-label">我的日历</text>
           <text class="menu-desc">未来 15 天亲属生辰、先祖忌日与传统节点</text>
         </view>
         <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
       </view>
       <view class="menu-row" bindtap="onGoToSubscriptions">
-        <view>
+        <view class="menu-row-main">
           <text class="menu-label">微信消息订阅</text>
           <text class="menu-desc">管理已订阅人物与取消订阅</text>
         </view>

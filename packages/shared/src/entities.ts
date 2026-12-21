@@ -987,3 +987,40 @@ export const GrantReminderSubscriptionSchema = z.object({
 export type GrantReminderSubscriptionInput = z.infer<
   typeof GrantReminderSubscriptionSchema
 >;
+
+/** 全家族数据统计聚合视图（ADR-0143 §3）。 */
+export const ProjectStatsSchema = z.object({
+  totalPersons: z.number().int().nonnegative(),
+  livingCount: z.number().int().nonnegative(),
+  deceasedCount: z.number().int().nonnegative(),
+  lineageCount: z.number().int().nonnegative(),
+  memberCount: z.number().int().nonnegative(),
+  boundMemberCount: z.number().int().nonnegative(),
+  pendingJoinRequestCount: z.number().int().nonnegative(),
+  articleCount: z.number().int().nonnegative(),
+  bookCount: z.number().int().nonnegative(),
+  sexDistribution: z.object({
+    male: z.number().int().nonnegative(),
+    female: z.number().int().nonnegative(),
+    unknown: z.number().int().nonnegative(),
+  }),
+  completeness: z.object({
+    withBirthYear: z.number().int().nonnegative(),
+    withBiography: z.number().int().nonnegative(),
+    withAvatar: z.number().int().nonnegative(),
+  }),
+  lineageDistribution: z.array(
+    z.object({
+      lineageId: z.string(),
+      name: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+  generationDistribution: z.array(
+    z.object({
+      generation: z.number().int(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type ProjectStats = z.infer<typeof ProjectStatsSchema>;

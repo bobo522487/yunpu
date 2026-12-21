@@ -96,6 +96,7 @@
   font-size: 34rpx;
   font-weight: 700;
   color: var(--primary-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-label {
@@ -245,11 +246,62 @@
   margin-bottom: 22rpx;
 }
 
+.menu-group-label {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--muted-fg);
+  padding: 20rpx 0 8rpx;
+  letter-spacing: 0.04em;
+}
+
+.menu-empty-hint {
+  padding: 12rpx 0 4rpx;
+}
+
 .menu-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12rpx 0 4rpx;
+  gap: 16rpx;
+  padding: 18rpx 0;
+}
+
+.menu-row-bordered {
+  border-bottom: 1rpx solid var(--border);
+}
+
+.menu-row-left {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-shrink: 0;
+}
+
+.menu-badge {
+  min-width: 36rpx;
+  height: 36rpx;
+  line-height: 36rpx;
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  background-color: var(--primary);
+  color: var(--primary-fg);
+  font-size: 21rpx;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .menu-label {
@@ -257,18 +309,22 @@
   font-size: 28rpx;
   font-weight: 600;
   color: var(--fg);
-  margin-bottom: 6rpx;
+  margin-bottom: 4rpx;
+}
+
+.menu-label-danger {
+  color: var(--destructive);
 }
 
 .menu-desc {
   display: block;
-  font-size: 24rpx;
+  font-size: 23rpx;
   color: var(--muted-fg);
 }
 
-.menu-arrow {
-  font-size: 38rpx;
-  color: var(--muted-fg);
+.menu-row-danger {
+  margin-top: 8rpx;
+  padding-top: 22rpx;
 }
 
 .mode-tabs {

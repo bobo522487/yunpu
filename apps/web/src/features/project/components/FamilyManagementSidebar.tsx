@@ -1,12 +1,16 @@
 import React, { useMemo } from 'react';
-import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
   FileText,
   Inbox,
+  KeyRound,
+  Lock,
   Megaphone,
+  Palette,
   ShieldCheck,
   Trash2,
+  User,
   Users,
 } from 'lucide-react';
 import { resolveProjectCapabilities } from '@yunpu/shared';
@@ -15,6 +19,7 @@ import {
   useProjectJoinRequestsQuery,
   useProjectMembersQuery,
   useProjectQuery,
+  useVisibleProjectsQuery,
 } from '../../dashboard/queries';
 import {
   parseFamilyManagementSection,
@@ -26,44 +31,81 @@ interface FamilyManagementSidebarProps {
   projectId: string;
 }
 
-interface SidebarNavItem {
+interface PersonalNavItem {
+  to: '/account/profile' | '/account/privacy' | '/account/security' | '/account/preferences';
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+interface FamilyNavItem {
   key: Exclude<FamilyManagementSection, 'danger'>;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: number;
 }
 
-interface SidebarNavGroup {
+interface FamilyNavGroup {
   label: string;
-  items: SidebarNavItem[];
+  items: FamilyNavItem[];
 }
 
+const PERSONAL_NAV_ITEMS: readonly PersonalNavItem[] = [
+  { to: '/account/profile', label: '个人资料', icon: User },
+  { to: '/account/privacy', label: '隐私设置', icon: Lock },
+  { to: '/account/security', label: '账号安全', icon: KeyRound },
+  { to: '/account/preferences', label: '外观与偏好', icon: Palette },
+];
+
 /**
- * 家族管理左侧三段式扁平导航（ADR-0143 §2、ADR-0085 语义令牌）：
- * - 基础与成员：家族信息、家族成员
- * - 入族与协作：申请管理（待审批角标）、协作管理
- * - 运营与数据：家族公告、数据统计
- * - 底部危险区：删除家族（仅族长可见）
+ * 统一「我的设置」业务侧边栏（ADR-0143、ADR-0085 语义令牌）：
+ * - 上段固定展示「个人设置」（个人资料、隐私设置、账号安全、外观与偏好），无家族时亦可用；
+ * - 下段在存在可管理家族（owner/editor）时展示「家族管理」三语义分组 + 底部危险区（仅 owner 可见）。
+ * 在 `/account/*` 与 `/projects/:projectId/settings` 间共享同一侧栏，切换零布局跳动。
  */
 export const FamilyManagementSidebar: React.FC<
   FamilyManagementSidebarProps
 > = ({ projectId }) => {
   const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const rawSection = useLocation({
     select: (location) =>
       (location.search as Record<string, unknown> | undefined)?.section,
   });
 
-  const projectQuery = useProjectQuery(projectId);
-  const access = useMemo(
-    () => resolveProjectCapabilities(projectQuery.data?.myRole),
-    [projectQuery.data?.myRole],
-  );
-  const { canManageMembers, canDeleteProject } = access;
+  const activeProjectQuery = useProjectQuery(projectId || null);
+  const activeCanManage = resolveProjectCapabilities(
+    activeProjectQuery.data?.myRole,
+  ).canAccessSettings;
+  const visibleProjectsQuery = useVisibleProjectsQuery({
+    enabled: !projectId || (!activeProjectQuery.isPending && !activeCanManage),
+  });
 
-  const membersQuery = useProjectMembersQuery(projectId);
-  const joinRequestsQuery = useProjectJoinRequestsQuery(projectId, {
-    enabled: canManageMembers,
+  const manageableProject = useMemo(() => {
+    const active = activeProjectQuery.data;
+    if (active && resolveProjectCapabilities(active.myRole).canAccessSettings) {
+      return { id: active.id, name: active.name, myRole: active.myRole };
+    }
+    const items = visibleProjectsQuery.data?.items ?? [];
+    const fallback = items.find(
+      (p) => resolveProjectCapabilities(p.myRole).canAccessSettings,
+    );
+    return fallback
+      ? { id: fallback.id, name: fallback.name, myRole: fallback.myRole }
+      : null;
+  }, [activeProjectQuery.data, visibleProjectsQuery.data?.items]);
+
+  const targetProjectId = manageableProject?.id ?? '';
+  const access = useMemo(
+    () => resolveProjectCapabilities(manageableProject?.myRole),
+    [manageableProject?.myRole],
+  );
+  const { canAccessSettings, canManageMembers, canDeleteProject } = access;
+
+  const membersQuery = useProjectMembersQuery(targetProjectId, {
+    enabled: Boolean(targetProjectId) && canAccessSettings,
+  });
+  const joinRequestsQuery = useProjectJoinRequestsQuery(targetProjectId, {
+    enabled: Boolean(targetProjectId) && canManageMembers,
   });
 
   const memberCount = membersQuery.data?.items?.length;
@@ -71,20 +113,25 @@ export const FamilyManagementSidebar: React.FC<
     ? (joinRequestsQuery.data?.items?.length ?? 0)
     : 0;
 
-  const activeSection = resolveVisibleFamilyManagementSection(
+  const isProjectSettingsRoute =
+    Boolean(targetProjectId) &&
+    pathname === `/projects/${targetProjectId}/settings`;
+
+  const activeFamilySection = resolveVisibleFamilyManagementSection(
     parseFamilyManagementSection(rawSection),
     canDeleteProject,
   );
 
-  const goToSection = (section: FamilyManagementSection) => {
+  const goToFamilySection = (section: FamilyManagementSection) => {
+    if (!targetProjectId) return;
     void navigate({
       to: '/projects/$projectId/settings',
-      params: { projectId },
+      params: { projectId: targetProjectId },
       search: section === 'info' ? {} : { section },
     });
   };
 
-  const groups: SidebarNavGroup[] = [
+  const familyGroups: FamilyNavGroup[] = [
     {
       label: '基础与成员',
       items: [
@@ -120,65 +167,112 @@ export const FamilyManagementSidebar: React.FC<
 
   return (
     <nav
-      aria-label="家族管理导航"
+      aria-label="我的设置导航"
       className="flex h-full flex-col justify-between overflow-y-auto px-2.5 py-3"
     >
       <div className="space-y-4">
-        {groups.map((group) => (
-          <div key={group.label} className="space-y-1">
-            <div className="px-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
-              {group.label}
+        {/* 个人设置（始终可见） */}
+        <div className="space-y-1">
+          <div className="px-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
+            个人设置
+          </div>
+          {PERSONAL_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.to;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  isActive
+                    ? 'bg-primary/10 font-medium text-primary'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* 家族管理（存在可管理家族时展示，含当前家族标识与 7 大分区） */}
+        {manageableProject && (
+          <div className="space-y-4 border-t border-border pt-4">
+            <div className="flex items-center justify-between gap-2 px-2.5">
+              <span className="text-[11px] font-semibold text-foreground">
+                家族管理
+              </span>
+              <span className="max-w-[120px] truncate rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                {manageableProject.name}
+              </span>
             </div>
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => goToSection(item.key)}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    isActive
-                      ? 'bg-primary/10 font-medium text-primary'
-                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {typeof item.badge === 'number' && (
-                    <span
+
+            {familyGroups.map((group) => (
+              <div key={group.label} className="space-y-1">
+                <div className="px-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
+                  {group.label}
+                </div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    isProjectSettingsRoute && activeFamilySection === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => goToFamilySection(item.key)}
                       className={cn(
-                        'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                        item.key === 'requests'
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted text-muted-foreground',
+                        'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isActive
+                          ? 'bg-primary/10 font-medium text-primary'
+                          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
                       )}
                     >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {typeof item.badge === 'number' && (
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                            item.key === 'requests'
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-muted text-muted-foreground',
+                          )}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
 
-      {canDeleteProject && (
+      {manageableProject && canDeleteProject && (
         <div className="mt-4 border-t border-border pt-3">
           <button
             type="button"
-            aria-current={activeSection === 'danger' ? 'page' : undefined}
-            onClick={() => goToSection('danger')}
+            aria-current={
+              isProjectSettingsRoute && activeFamilySection === 'danger'
+                ? 'page'
+                : undefined
+            }
+            onClick={() => goToFamilySection('danger')}
             className={cn(
               'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              activeSection === 'danger'
+              isProjectSettingsRoute && activeFamilySection === 'danger'
                 ? 'bg-destructive/10 font-medium text-destructive'
                 : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
             )}

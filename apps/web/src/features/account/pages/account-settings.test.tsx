@@ -171,80 +171,44 @@ describe('个人设置 /account/*', () => {
     expect(options?.replace).toBe(true)
   })
 
-  it('桌面左侧纵向导航含三个入口，当前项标记 aria-current', async () => {
+  it('顶部标题栏展示当前子页标题与「个人设置」标识，不再重复渲染内嵌侧边栏', async () => {
     const { screen } = await renderSettings()
 
     await expect
-      .element(screen.getByRole('heading', { name: '个人设置' }))
+      .element(screen.getByRole('heading', { name: '个人资料' }))
       .toBeInTheDocument()
-    await expect
-      .element(
-        screen.getByText('管理你的个人账号资料、登录安全与界面外观偏好。')
-      )
-      .toBeInTheDocument()
-
-    const nav = screen.getByRole('navigation', { name: '个人设置导航' })
-    const links = nav.getByRole('link').all()
-    expect(links).toHaveLength(3)
-    await expect
-      .element(links[0]!)
-      .toHaveAttribute('href', '/account/profile')
-    await expect
-      .element(links[1]!)
-      .toHaveAttribute('href', '/account/security')
-    await expect
-      .element(links[2]!)
-      .toHaveAttribute('href', '/account/preferences')
-    await expect.element(links[0]!).toHaveAttribute('aria-current', 'page')
-    await expect
-      .element(links[1]!)
-      .not.toHaveAttribute('aria-current')
-    await expect
-      .element(links[2]!)
-      .not.toHaveAttribute('aria-current')
-
-    expect(getComputedStyle(nav.element()).flexDirection).toBe('column')
-    expect(nav.element().getBoundingClientRect().width).toBe(200)
+    await expect.element(screen.getByText('个人设置')).toBeInTheDocument()
+    expect(
+      document.querySelector('nav[aria-label="个人设置导航"]')
+    ).toBeNull()
   })
 
-  it('点击导航在三个子页之间切换，aria-current 跟随', async () => {
+  it('在三个子页路由之间切换时，顶部标题与页面内容同步更新', async () => {
     const { screen, router } = await renderSettings()
 
     await expect.element(screen.getByText('重要资料')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('link', { name: '账号安全' }))
+    await router.navigate({ to: '/account/security' })
     await vi.waitFor(() => {
       expect(router.state.location.pathname).toBe('/account/security')
     })
     await expect
+      .element(screen.getByRole('heading', { name: '账号安全' }))
+      .toBeInTheDocument()
+    await expect
       .element(screen.getByRole('button', { name: '修改密码' }))
       .toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('link', { name: '外观与偏好' }))
+    await router.navigate({ to: '/account/preferences' })
     await vi.waitFor(() => {
       expect(router.state.location.pathname).toBe('/account/preferences')
     })
     await expect
+      .element(screen.getByRole('heading', { name: '外观与偏好' }))
+      .toBeInTheDocument()
+    await expect
       .element(screen.getByRole('radiogroup', { name: '主题模式' }))
       .toBeInTheDocument()
-
-    const links = screen
-      .getByRole('navigation', { name: '个人设置导航' })
-      .getByRole('link')
-      .all()
-    await expect.element(links[2]!).toHaveAttribute('aria-current', 'page')
-  })
-
-  it('窄屏导航为顶部横向可滚动 Tab', async () => {
-    await page.viewport(390, 844)
-    const { screen } = await renderSettings()
-
-    const nav = screen.getByRole('navigation', { name: '个人设置导航' })
-    expect(getComputedStyle(nav.element()).flexDirection).toBe('row')
-    expect(nav.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44
-    )
-    expect(nav.element().classList.contains('no-scrollbar')).toBe(true)
   })
 
   it('无组织态仅凭账号查询即可保存资料，并同步用户名与缓存', async () => {

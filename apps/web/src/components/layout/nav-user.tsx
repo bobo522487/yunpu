@@ -82,7 +82,7 @@ export function NavUser({ user }: NavUserProps) {
                 <DropdownMenuItem asChild>
                   <Link to='/account/profile'>
                     <Settings />
-                    个人设置
+                    我的设置
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>

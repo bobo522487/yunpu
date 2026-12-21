@@ -21,7 +21,7 @@ const sectionTitles: Record<string, string> = {
   lineage: '谱系导航',
   articles: '谱文目录',
   books: '谱书目录',
-  settings: '家族管理',
+  settings: '我的设置',
 }
 
 export function ProjectSidebar({
@@ -32,9 +32,13 @@ export function ProjectSidebar({
   collapseControl,
 }: ProjectSidebarProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
-  const section = pathname.startsWith(`/projects/${projectId}/`)
-    ? (pathname.split('/')[3] ?? '')
-    : ''
+  const isAccountRoute =
+    pathname === '/account' || pathname.startsWith('/account/')
+  const section = isAccountRoute
+    ? 'settings'
+    : projectId && pathname.startsWith(`/projects/${projectId}/`)
+      ? (pathname.split('/')[3] ?? '')
+      : ''
   const { setOpen: openSearch } = useSearch()
 
   const panel =

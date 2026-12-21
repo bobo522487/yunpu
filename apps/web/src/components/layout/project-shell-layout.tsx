@@ -58,6 +58,7 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const segments = pathname.split('/').filter(Boolean)
   const urlProjectId = segments[0] === 'projects' && segments[1] ? segments[1] : ''
+  const isAccountRoute = segments[0] === 'account'
   const storedProjectId = useWorkspaceStore((s) => s.activeProjectId)
   const visibleProjectsQuery = useVisibleProjectsQuery({ enabled: !urlProjectId })
   const visibleItems = visibleProjectsQuery.data?.items ?? []
@@ -69,8 +70,12 @@ export function ProjectShellLayout({ children }: ProjectShellLayoutProps) {
       : (visibleItems[0]?.id ?? ''))
   const section = urlProjectId ? (segments[2] ?? '') : ''
   const hasBusinessSidebar =
-    Boolean(urlProjectId) &&
-    (section === 'lineage' || section === 'articles' || section === 'books' || section === 'settings')
+    isAccountRoute ||
+    (Boolean(urlProjectId) &&
+      (section === 'lineage' ||
+        section === 'articles' ||
+        section === 'books' ||
+        section === 'settings'))
 
   const isDesktop = useSyncExternalStore(
     subscribeToDesktop,

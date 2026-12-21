@@ -4,7 +4,6 @@ import {
   GitBranch,
   LibraryBig,
   QrCode,
-  Settings2,
 } from 'lucide-react';
 
 export const railItems = [
@@ -46,14 +45,6 @@ export const railItems = [
     accessibleLabel: '采丁',
     to: '/projects/:projectId/census',
     icon: QrCode,
-    requiresProject: true,
-  },
-  {
-    key: 'settings',
-    label: '管理',
-    accessibleLabel: '家族管理',
-    to: '/projects/:projectId/settings',
-    icon: Settings2,
     requiresProject: true,
   },
 ] as const;

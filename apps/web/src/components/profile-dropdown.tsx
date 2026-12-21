@@ -76,7 +76,7 @@ export function ProfileDropdown({
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem asChild>
-              <Link to='/account/profile'>个人设置</Link>
+              <Link to='/account/profile'>我的设置</Link>
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

@@ -295,7 +295,7 @@
   border-radius: 12px;
   box-shadow: var(--shadow-sm);
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
   transition:
     border-color var(--motion-fast) var(--motion-ease-out),
     box-shadow var(--motion-fast) var(--motion-ease-out);
@@ -317,6 +317,7 @@
   left: 0;
   right: 0;
   height: 4px;
+  border-radius: 11px 11px 0 0;
 }
 
 .card-stripe-left {
@@ -325,6 +326,7 @@
   bottom: 0;
   left: 0;
   width: 3px;
+  border-radius: 9px 0 0 9px;
 }
 
 .stripe-male {
@@ -428,7 +430,7 @@
   border-radius: 10px;
   box-shadow: var(--shadow-sm);
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
   transition:
     border-color var(--motion-fast) var(--motion-ease-out),
     box-shadow var(--motion-fast) var(--motion-ease-out);
@@ -806,22 +808,45 @@
 
 /* ADR-0092：渐进折叠与向上展开父辈按钮 */
 
-.expand-upward-btn {
+/* ADR-0093 §7：统一 24×24px 中性圆形 + 图标按钮（外层 44×44px 触控热区，对称压在卡片顶边/左边正中） */
+.expand-upward-btn,
+.h-expand-upward-btn {
   position: absolute;
-  top: -28px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 8;
+}
+
+.expand-upward-btn {
+  top: -22px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 3px 10px;
+}
+
+.expand-upward-circle {
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--primary);
+  border: 1px solid var(--edge);
+  background: var(--canvas-bg);
+  color: var(--muted-fg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition:
+    color var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.expand-upward-btn-hover .expand-upward-circle {
   color: var(--primary);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  box-shadow: var(--shadow-sm);
-  z-index: 6;
+  border-color: var(--primary);
+  transform: scale(0.95);
 }
 
 .collapse-toggle-btn {
@@ -851,20 +876,9 @@
 }
 
 .h-expand-upward-btn {
-  position: absolute;
-  left: -58px;
+  left: -22px;
   top: 50%;
   transform: translateY(-50%);
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--primary);
-  color: var(--primary);
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: var(--shadow-sm);
-  z-index: 6;
 }
 
 .h-collapse-toggle-btn {
@@ -1010,13 +1024,6 @@
   box-sizing: border-box;
 }
 
-.expand-upward-btn,
-.h-expand-upward-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
 
 /* 底部毛玻璃分组图标工具栏（热区 ≥ 44px） */
 

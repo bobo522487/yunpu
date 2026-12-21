@@ -4,7 +4,10 @@ import { cn } from '../../../../lib/utils';
 
 export interface CollapseToggleButtonProps {
   isCollapsed: boolean;
+  /** 是否为双向展开/收起切换；单向展开（如向上展开父辈）传 false 以省略 aria-expanded */
+  isToggle?: boolean;
   actionLabel: string;
+  title?: string;
   count?: number;
   size?: 'md' | 'sm';
   testId: string;
@@ -13,12 +16,14 @@ export interface CollapseToggleButtonProps {
 }
 
 /**
- * 竖向（PersonNode）与横向（HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
- * 展开态与折叠态保持完全一致的中性外观（无彩色填充背景），仅通过减号/加号区分状态。
+ * 竖向（PersonNode）与横向（HorizontalPersonNode / HorizontalCollapseNode）谱系图共用的圆形折叠/展开按钮。
+ * 展开态与折叠态保持完全一致的中性外观（无彩色填充背景），仅通过减号/加号区分状态（ADR-0084、ADR-0093 §7）。
  */
 export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   isCollapsed,
+  isToggle = true,
   actionLabel,
+  title,
   count,
   size = 'md',
   testId,
@@ -26,9 +31,10 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
   className,
 }) => {
   const titleText =
-    typeof count === 'number' && count > 0
+    title ??
+    (typeof count === 'number' && count > 0
       ? `${actionLabel} (${count}人)`
-      : actionLabel;
+      : actionLabel);
   const isSm = size === 'sm';
   const iconSize = isSm ? 13 : 16;
 
@@ -42,7 +48,7 @@ export const CollapseToggleButton: React.FC<CollapseToggleButtonProps> = ({
         e.stopPropagation();
         onToggle?.();
       }}
-      aria-expanded={!isCollapsed}
+      aria-expanded={isToggle ? !isCollapsed : undefined}
       aria-label={actionLabel}
       title={titleText}
       className={cn(

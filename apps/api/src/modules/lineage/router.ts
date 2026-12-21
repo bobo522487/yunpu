@@ -5,6 +5,7 @@ import { AppError } from "../../lib/errors";
 import {
   exportLineageGedcom,
   importLineageGedcom,
+  mergeLineageGedcom,
   previewLineageGedcom,
   replaceLineageGedcom,
   type GedcomImportSummary,
@@ -197,6 +198,34 @@ route(
       );
     }
     const result = await replaceLineageGedcom(
+      user.id,
+      params.projectId,
+      params.lineageId,
+      body,
+    );
+    return c.json({ ok: true, data: result });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/lineages/:lineageId/merge-gedcom",
+  async (c, { user, params, body }) => {
+    const wantsSse = (c.req.header("accept") ?? "").includes(
+      "text/event-stream",
+    );
+    if (wantsSse) {
+      return createGedcomImportSseResponse((onStage) =>
+        mergeLineageGedcom(
+          user.id,
+          params.projectId,
+          params.lineageId,
+          body,
+          { onStage },
+        ),
+      );
+    }
+    const result = await mergeLineageGedcom(
       user.id,
       params.projectId,
       params.lineageId,

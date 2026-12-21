@@ -11,6 +11,7 @@ import type {
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  MergeGedcomInput,
   PreviewGedcomInput,
   PreviewGedcomPayload,
   LineageDirectoryPayload,
@@ -48,6 +49,7 @@ export type {
   FolderKind,
   ImportGedcomInput,
   ImportGedcomPayload,
+  MergeGedcomInput,
   PreviewGedcomInput,
   PreviewGedcomPayload,
   LineageDirectoryPayload,
@@ -319,7 +321,7 @@ export const previewLineageGedcomRequest = (
 
 async function streamGedcomImportEndpoint(
   url: string,
-  payload: ImportGedcomInput,
+  payload: ImportGedcomInput | MergeGedcomInput,
   callbacks?: GedcomImportStreamCallbacks,
 ): Promise<ImportGedcomPayload> {
   const response = await fetch(url, {
@@ -466,6 +468,18 @@ export const streamReplaceLineageGedcomRequest = (
 ) =>
   streamGedcomImportEndpoint(
     `/api/v1/projects/${projectId}/lineages/${lineageId}/import-gedcom`,
+    payload,
+    callbacks,
+  );
+
+export const streamMergeLineageGedcomRequest = (
+  projectId: string,
+  lineageId: string,
+  payload: MergeGedcomInput,
+  callbacks?: GedcomImportStreamCallbacks,
+) =>
+  streamGedcomImportEndpoint(
+    `/api/v1/projects/${projectId}/lineages/${lineageId}/merge-gedcom`,
     payload,
     callbacks,
   );

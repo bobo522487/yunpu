@@ -980,6 +980,11 @@ export interface OpenApiComponents {
     suggestion?: string;
   };
   GedcomDiagnosticSeveritySchema: "error" | "warning" | "info";
+  GedcomMergeDecisionSchema: {
+    xref: string;
+    action: "merge" | "create" | "skip";
+    targetPersonId?: OpenApiComponents["Uuid"];
+  };
   GedcomPreviewPersonSchema: {
     xref: string;
     displayName: string;
@@ -1119,8 +1124,10 @@ export interface OpenApiComponents {
     eventCount: number;
     newPersonCount?: number;
     matchedPersonCount?: number;
+    skippedPersonCount?: number;
     skippedDuplicateRelationCount?: number;
     skippedCycleRelationCount?: number;
+    skippedByUserRelationCount?: number;
   };
   InviteDeliverySchema: {
     channel: "sms" | "email" | "link";
@@ -1360,6 +1367,11 @@ export interface OpenApiComponents {
     key: string;
     url: string;
     asset?: OpenApiComponents["MediaAssetSchema"];
+  };
+  MergeGedcomSchema: {
+    gedcomText: string;
+    encoding?: string;
+    decisions?: Array<OpenApiComponents["GedcomMergeDecisionSchema"]>;
   };
   MpCensusAnchorSummarySchema: {
     displayName: string;
@@ -1718,7 +1730,42 @@ export interface OpenApiComponents {
         birthYear?: number | null;
         deathYear?: number | null;
         matchedAnchors: Array<"birthYear" | "deathYear" | "parentName">;
+        fillFields: Array<string>;
+        addedNameCount: number;
+        addedEventCount: number;
+        relationCount: number;
       }>;
+      matchedPersonsTruncated: boolean;
+      possibleDuplicates: Array<{
+        xref: string;
+        displayName: string;
+        sex: "male" | "female" | "other" | "unknown";
+        birthYear?: number | null;
+        deathYear?: number | null;
+        parentNames: Array<string>;
+        relationCount: number;
+        reason: string;
+        candidates: Array<{
+          existingPersonId: string;
+          displayName: string;
+          sex: "male" | "female" | "other" | "unknown";
+          birthYear?: number | null;
+          deathYear?: number | null;
+          parentNames: Array<string>;
+          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName">;
+        }>;
+      }>;
+      possibleDuplicatesTruncated: boolean;
+      newPersons: Array<{
+        xref: string;
+        displayName: string;
+        sex: "male" | "female" | "other" | "unknown";
+        birthYear?: number | null;
+        deathYear?: number | null;
+        relationCount: number;
+        eventCount: number;
+      }>;
+      newPersonsTruncated: boolean;
     };
   };
   PreviewGedcomSchema: {
@@ -3065,6 +3112,17 @@ export interface OpenApiOperations {
       };
       query: undefined;
       body: OpenApiComponents["ImportGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/{lineageId}/merge-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        lineageId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["MergeGedcomSchema"];
       response: Shared.SchemaOutput<typeof Shared.ImportGedcomPayloadSchema>;
     };
   };

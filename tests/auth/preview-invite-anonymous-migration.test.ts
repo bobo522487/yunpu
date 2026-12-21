@@ -24,9 +24,7 @@ describe("preview_invite anonymous migration (0087)", () => {
   });
 
   test("reads join-request into the scalars, never into a bare record", () => {
-    expect(sql).toMatch(
-      /INTO v_req_id, v_req_status, v_req_profile/,
-    );
+    expect(sql).toMatch(/INTO v_req_id, v_req_status, v_req_profile/);
     expect(sql).not.toMatch(/INTO v_req\s*;/);
   });
 

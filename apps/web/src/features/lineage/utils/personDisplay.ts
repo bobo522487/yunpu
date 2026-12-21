@@ -3,7 +3,7 @@ import {
   formatYear,
   type LifespanEmptyFallback,
 } from '@yunpu/genealogy-core';
-import { PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
+import { parseGregorianIsoDate, PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
 import { formatGenealogyDate } from '../../date-input';
 import { formatGenealogyPlace } from '../../place-input';
 import {
@@ -132,7 +132,7 @@ export function getPersonDateDisplay(
 ): string {
   const ev = getPersonVitalEvent(person, field);
   if (!ev?.structuredDate) return '';
-  return formatGenealogyDate(ev.structuredDate, { style: 'three_era' });
+  return formatGenealogyDate(ev.structuredDate);
 }
 
 export function getPersonPlaceDisplay(
@@ -240,9 +240,10 @@ export function calculateAgeDisplay(
   const now = new Date();
   let age = now.getFullYear() - birthYear;
   const structured = birthEv?.structuredDate;
-  if (structured?.kind === 'date' && structured.calendar === 'gregorian') {
-    const m = structured.parts.month;
-    const d = structured.parts.day;
+  if (structured?.kind === 'date' && structured.date) {
+    const parsed = parseGregorianIsoDate(structured.date);
+    const m = parsed?.month;
+    const d = parsed?.day;
     if (m) {
       const currentMonth = now.getMonth() + 1;
       const currentDay = now.getDate();

@@ -61,12 +61,12 @@ function makeEvent(
 
 function makeGregorianYear(year: number) {
   return {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     kind: 'date' as const,
     calendar: 'gregorian' as const,
     qualifier: 'exact' as const,
     precision: 'year' as const,
-    parts: { year },
+    date: String(year).padStart(4, '0'),
   };
 }
 

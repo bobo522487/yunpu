@@ -222,26 +222,28 @@ function buildStructuredDateFromText(rawText) {
             (month === undefined || (month >= 1 && month <= 12)) &&
             (day === undefined || (day >= 1 && day <= 31))) {
             const precision = day !== undefined ? "day" : month !== undefined ? "month" : "year";
-            const parts = { year };
-            if (month !== undefined)
-                parts.month = month;
-            if (day !== undefined)
-                parts.day = day;
+            const yearStr = year < 0
+                ? `-${String(Math.abs(year)).padStart(4, "0")}`
+                : String(year).padStart(4, "0");
+            const isoDate = precision === "day" && month !== undefined && day !== undefined
+                ? `${yearStr}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+                : precision === "month" && month !== undefined
+                    ? `${yearStr}-${String(month).padStart(2, "0")}`
+                    : yearStr;
             return {
-                schemaVersion: 1,
+                schemaVersion: 2,
                 kind: "date",
                 qualifier: "exact",
                 calendar: "gregorian",
                 precision,
-                parts,
-                originalText: text,
+                date: isoDate,
             };
         }
     }
     return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: "phrase",
-        originalText: text,
+        phrase: text,
     };
 }
 /** 将地点文本归一化为短语结构化地点，空白返回 null。 */

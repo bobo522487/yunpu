@@ -20,20 +20,20 @@ import {
 
 function gregorianYear(year: number): GenealogyDate {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'date',
     calendar: 'gregorian',
     qualifier: 'exact',
     precision: 'year',
-    parts: { year },
+    date: String(year).padStart(4, '0'),
   };
 }
 
 function phraseDate(text: string): GenealogyDate {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'phrase',
-    originalText: text,
+    phrase: text,
   };
 }
 

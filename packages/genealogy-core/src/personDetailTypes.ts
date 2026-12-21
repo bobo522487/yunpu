@@ -194,8 +194,26 @@ export const ATTRIBUTE_KIND_LABELS: Readonly<
 };
 
 export interface CoreDatePoint {
+  schemaVersion?: number;
   kind?: string;
   calendar?: string;
+  qualifier?: string | null;
+  precision?: string | null;
+  date?: string | null;
+  phrase?: string | null;
+  lunar?: {
+    year?: number | string | null;
+    month?: number | string | null;
+    day?: number | string | null;
+    isLeapMonth?: boolean;
+  } | null;
+  time?: {
+    type?: string;
+    branch?: string;
+    subPeriod?: string;
+    hour?: number;
+    minute?: number;
+  } | null;
   parts?: {
     year?: number | string | null;
     month?: number | string | null;

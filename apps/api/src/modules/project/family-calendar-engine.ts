@@ -1,4 +1,9 @@
-import type { FamilyCalendarEvent, GenealogyDateInput } from "@yunpu/shared";
+import {
+  coerceGenealogyDateToV2,
+  type FamilyCalendarEvent,
+  type GenealogyDateInput,
+  parseGregorianIsoDate,
+} from "@yunpu/shared";
 import { LunarDay, LunarMonth, SolarDay, SolarTerm } from "tyme4ts";
 
 export interface CalendarPersonVitalInput {
@@ -13,7 +18,7 @@ export interface CalendarPersonVitalInput {
 }
 
 interface ExtractedMonthDay {
-  calendar: "gregorian" | "chinese_lunisolar";
+  calendar: "gregorian" | "lunar";
   year: number | null;
   month: number;
   day: number;
@@ -74,33 +79,32 @@ function formatLunarShortLabel(solarIso: string): string {
 function extractMonthDay(
   raw: GenealogyDateInput | null | undefined,
 ): ExtractedMonthDay | null {
-  if (!raw || typeof raw !== "object") return null;
-  if (raw.kind !== "date") return null;
-  if (raw.calendar === "gregorian") {
-    const parts = raw.parts;
-    const month = typeof parts.month === "number" ? parts.month : null;
-    const day = typeof parts.day === "number" ? parts.day : null;
-    if (!month || !day || month < 1 || month > 12 || day < 1 || day > 31) {
+  const v2 = coerceGenealogyDateToV2(raw);
+  if (!v2 || v2.kind !== "date") return null;
+  if (v2.calendar === "gregorian") {
+    const parsed = parseGregorianIsoDate(v2.date);
+    if (!parsed || !parsed.month || !parsed.day) return null;
+    if (parsed.month < 1 || parsed.month > 12 || parsed.day < 1 || parsed.day > 31) {
       return null;
     }
     return {
       calendar: "gregorian",
-      year: typeof parts.year === "number" ? parts.year : null,
-      month,
-      day,
+      year: parsed.year,
+      month: parsed.month,
+      day: parsed.day,
       isLeapMonth: false,
     };
   }
-  if (raw.calendar === "chinese_lunisolar") {
-    const parts = raw.parts;
+  if (v2.calendar === "lunar") {
+    const parts = v2.lunar;
     const month = typeof parts.month === "number" ? parts.month : null;
     const day = typeof parts.day === "number" ? parts.day : null;
     if (!month || !day || month < 1 || month > 12 || day < 1 || day > 30) {
       return null;
     }
     return {
-      calendar: "chinese_lunisolar",
-      year: typeof parts.year === "number" ? parts.year : null,
+      calendar: "lunar",
+      year: parts.year,
       month,
       day,
       isLeapMonth: Boolean(parts.isLeapMonth),
@@ -303,7 +307,7 @@ export function computeUpcomingCalendarEvents(options: {
       const xuSui = age !== null ? age + 1 : null;
       const isMilestone = age !== null && age >= 60 && age % 10 === 0;
       const originLabel =
-        extracted.calendar === "chinese_lunisolar" ? "农历生辰" : "公历生日";
+        extracted.calendar === "lunar" ? "农历生辰" : "公历生日";
       const subtitle = isMilestone
         ? `${age} 周岁整寿（虚岁 ${xuSui}）· ${originLabel}`
         : age !== null
@@ -345,7 +349,7 @@ export function computeUpcomingCalendarEvents(options: {
           ? occYear - deathYear
           : null;
       const originLabel =
-        extracted.calendar === "chinese_lunisolar" ? "农历忌日" : "公历忌日";
+        extracted.calendar === "lunar" ? "农历忌日" : "公历忌日";
       const subtitle = yearsAgo
         ? `逝世 ${yearsAgo} 周年 · ${originLabel}`
         : originLabel;

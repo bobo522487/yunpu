@@ -248,12 +248,12 @@ test('computeTopologySignature ignores display/selection edits while patchFlowNo
 
 test('unified dateRange helpers preserve BCE/CE gregorian year extraction', () => {
   const bceDate = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     kind: 'date' as const,
     calendar: 'gregorian' as const,
     qualifier: 'exact' as const,
     precision: 'year' as const,
-    parts: { year: -256 },
+    date: '-0256',
   };
   assert.equal(extractGregorianYear(bceDate), -256);
   assert.equal(extractYearDisplay(bceDate), '-256');

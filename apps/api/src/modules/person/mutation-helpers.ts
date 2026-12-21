@@ -11,7 +11,11 @@ import type {
   CreateRelativeEventInput,
   GenealogyDateInput,
 } from "@yunpu/shared";
-import { COUPLE_EVENT_TYPES } from "@yunpu/shared";
+import {
+  COUPLE_EVENT_TYPES,
+  coerceGenealogyDateToV2,
+  parseGregorianIsoDate,
+} from "@yunpu/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { notFound, validationError } from "../../lib/errors";
 import type { ProjectTx, RelationView } from "./person-views";
@@ -27,54 +31,35 @@ export const ALL_PARENT_CHILD_RELATION_KINDS = [
 
 // ---- pure write-invariant helpers (exported for direct unit testing) ----
 
-function parseIsoYearFromNormalized(iso: unknown): number | null {
-  if (typeof iso !== "string") return null;
-  const match = /^(-?\d+)-/.exec(iso.trim());
-  if (!match) return null;
-  const yr = Number.parseInt(match[1], 10);
-  return Number.isInteger(yr) ? yr : null;
-}
-
 /**
  * Single authoritative year-extraction rule shared by `POST /persons`,
  * `PUT /persons/:id/aggregate`, and vital-event year sync.
  *
- * Extracts an integer year from `kind: "date"` (`parts.year`) or `kind: "range"`
- * (`start.parts.year`). Returns `null` for `phrase`, `regnal`/`sexagenary` without
- * a numeric year, or non-integer values.
+ * Extracts an integer Gregorian year from v2 (or coerced v1) `date`, `lunar.year`,
+ * `range.start`, or a 4-digit year embedded in `phrase`.
  */
 export function extractYearFromDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
-  if (!date || typeof date !== "object") return null;
-  if (date.kind === "date") {
-    const normalized = (date as { normalized?: { start?: unknown } | null })
-      .normalized;
-    const normYear = parseIsoYearFromNormalized(normalized?.start);
-    if (normYear !== null) return normYear;
-    const parts = date.parts as { year?: unknown };
-    return typeof parts.year === "number" && Number.isInteger(parts.year)
-      ? parts.year
-      : null;
+  const v2 = coerceGenealogyDateToV2(date);
+  if (!v2) return null;
+  if (v2.kind === "date") {
+    const parsed = parseGregorianIsoDate(v2.date);
+    if (parsed) return parsed.year;
+    if (v2.calendar === "lunar") return v2.lunar.year;
+    return null;
   }
-  if (date.kind === "range") {
-    const normalized = (date as { normalized?: { start?: unknown } | null })
-      .normalized;
-    const normYear = parseIsoYearFromNormalized(normalized?.start);
-    if (normYear !== null) return normYear;
-    const parts = date.start.parts as { year?: unknown };
-    return typeof parts.year === "number" && Number.isInteger(parts.year)
-      ? parts.year
-      : null;
+  if (v2.kind === "range") {
+    const parsed = parseGregorianIsoDate(v2.start.date);
+    if (parsed) return parsed.year;
+    if (v2.start.calendar === "lunar") return v2.start.lunar.year;
+    return null;
   }
-  if (date.kind === "phrase") {
-    const text = (date as { originalText?: unknown }).originalText;
-    if (typeof text === "string") {
-      const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(text);
-      if (match) {
-        const yr = Number.parseInt(match[1], 10);
-        if (Number.isInteger(yr)) return yr;
-      }
+  if (v2.kind === "phrase") {
+    const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(v2.phrase);
+    if (match) {
+      const yr = Number.parseInt(match[1], 10);
+      if (Number.isInteger(yr)) return yr;
     }
   }
   return null;

@@ -2,7 +2,11 @@ import {
   type ApiRelationKind,
   type CoupleEventType,
   type GenealogyDateInput,
+  coerceGenealogyDateToV2,
+  extractGregorianYearFromDate,
+  formatGregorianIsoDate,
   GenealogyDateSchema,
+  parseGregorianIsoDate,
   type GenealogyPlaceInput,
   GenealogyPlaceSchema,
   type PersonEventType,
@@ -419,28 +423,27 @@ function formatGregorianParts(parts: {
   return `${absYear}${eraSuffix}`;
 }
 
-export function formatDateToGedcom(date: GenealogyDateInput): {
+export function formatDateToGedcom(rawDate: GenealogyDateInput): {
   value?: string;
   phrase?: string;
 } {
+  const date = coerceGenealogyDateToV2(rawDate);
+  if (!date) return {};
   if (date.kind === "phrase") {
-    return { phrase: date.originalText };
+    return { phrase: date.phrase };
   }
   if (date.kind === "range") {
-    if (
-      date.start.calendar === "gregorian" &&
-      date.end.calendar === "gregorian" &&
-      "year" in date.start.parts &&
-      "year" in date.end.parts
-    ) {
-      const startStr = formatGregorianParts(date.start.parts);
-      const endStr = formatGregorianParts(date.end.parts);
+    const startParts = parseGregorianIsoDate(date.start.date);
+    const endParts = parseGregorianIsoDate(date.end.date);
+    if (startParts && endParts) {
+      const startStr = formatGregorianParts(startParts);
+      const endStr = formatGregorianParts(endParts);
       return {
         value: `BET ${startStr} AND ${endStr}`,
-        phrase: date.originalText ?? undefined,
+        phrase: date.phrase ?? undefined,
       };
     }
-    return { phrase: date.originalText ?? undefined };
+    return { phrase: date.phrase ?? undefined };
   }
 
   const prefix =
@@ -452,39 +455,28 @@ export function formatDateToGedcom(date: GenealogyDateInput): {
           ? "AFT "
           : "";
 
-  if (date.calendar === "gregorian" && "year" in date.parts) {
-    return {
-      value: `${prefix}${formatGregorianParts(date.parts)}`,
-      phrase: date.originalText ?? undefined,
-    };
-  }
-
-  // 非公历（农历/年号/干支）：若 normalized.start 是 YYYY-MM-DD 则输出公历近似值，并始终用 PHRASE 保留原始中文文本
-  const fallbackPhrase =
-    date.originalText ||
-    ("eraName" in date.parts
-      ? `${date.parts.eraName}${date.parts.yearInEra}年`
-      : "cycleYear" in date.parts
-        ? `${date.parts.cycleYear}年`
-        : "year" in date.parts
-          ? `农历${date.parts.year}年`
-          : undefined);
-
-  if (date.normalized?.start) {
-    const iso = date.normalized.start.match(
-      /^(-?\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?$/,
-    );
-    if (iso) {
-      const year = Number(iso[1]);
-      const month = iso[2] ? Number(iso[2]) : null;
-      const day = iso[3] ? Number(iso[3]) : null;
+  if (date.calendar === "gregorian") {
+    const parts = parseGregorianIsoDate(date.date);
+    if (parts) {
       return {
-        value: `${prefix}${formatGregorianParts({ year, month, day })}`,
-        phrase: fallbackPhrase,
+        value: `${prefix}${formatGregorianParts(parts)}`,
+        phrase: date.phrase ?? undefined,
       };
     }
+    return { phrase: date.phrase ?? undefined };
   }
 
+  // 农历（ADR-0149）：标准 2 DATE 输出公历坐标，3 PHRASE 保留规范中文农历原文，不再写私有 _YUNPU_DATE
+  const fallbackPhrase =
+    date.phrase ||
+    `${date.lunar.year}年${date.lunar.month ? `${date.lunar.isLeapMonth ? "闰" : ""}${date.lunar.month}月` : ""}${date.lunar.day ? `${date.lunar.day}日` : ""}`;
+  const coord = parseGregorianIsoDate(date.date);
+  if (coord) {
+    return {
+      value: `${prefix}${formatGregorianParts(coord)}`,
+      phrase: fallbackPhrase,
+    };
+  }
   return { phrase: fallbackPhrase };
 }
 
@@ -531,19 +523,24 @@ export function parseGedcomDateToStructured(
   phrase?: string,
   yunpuDateJson?: string,
 ): GenealogyDateInput | null {
+  // 兼容旧版导出文件里的私有 _YUNPU_DATE 标签，自动规范化为 v2
   if (yunpuDateJson) {
     try {
-      const parsed = GenealogyDateSchema.safeParse(JSON.parse(yunpuDateJson));
-      if (parsed.success) return parsed.data;
+      const coerced = coerceGenealogyDateToV2(JSON.parse(yunpuDateJson));
+      if (coerced) {
+        const parsed = GenealogyDateSchema.safeParse(coerced);
+        if (parsed.success) return parsed.data;
+      }
     } catch {
       // 忽略损坏的扩展 JSON，回退标准解析
     }
   }
 
   const trimmed = (rawDate ?? "").trim();
+  const cleanPhrase = phrase?.trim() || undefined;
   if (!trimmed) {
-    return phrase?.trim()
-      ? { schemaVersion: 1, kind: "phrase", originalText: phrase.trim() }
+    return cleanPhrase
+      ? { schemaVersion: 2, kind: "phrase", phrase: cleanPhrase }
       : null;
   }
 
@@ -553,20 +550,22 @@ export function parseGedcomDateToStructured(
     const start = parseSingleGedcomDate(betMatch[1] ?? "");
     const end = parseSingleGedcomDate(betMatch[2] ?? "");
     if (start && end) {
+      const startPrecision = start.day ? "day" : start.month ? "month" : "year";
+      const endPrecision = end.day ? "day" : end.month ? "month" : "year";
       return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: "range",
         start: {
           calendar: "gregorian",
-          precision: start.day ? "day" : start.month ? "month" : "year",
-          parts: start,
+          precision: startPrecision,
+          date: formatGregorianIsoDate(start.year, start.month, start.day, startPrecision),
         },
         end: {
           calendar: "gregorian",
-          precision: end.day ? "day" : end.month ? "month" : "year",
-          parts: end,
+          precision: endPrecision,
+          date: formatGregorianIsoDate(end.year, end.month, end.day, endPrecision),
         },
-        originalText: phrase?.trim() || trimmed,
+        phrase: cleanPhrase || trimmed,
       };
     }
   }
@@ -584,33 +583,27 @@ export function parseGedcomDateToStructured(
 
   const single = parseSingleGedcomDate(dateBody);
   if (single) {
+    const precision = single.day ? "day" : single.month ? "month" : "year";
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier,
-      precision: single.day ? "day" : single.month ? "month" : "year",
-      parts: single,
-      originalText: phrase?.trim() || null,
+      precision,
+      date: formatGregorianIsoDate(single.year, single.month, single.day, precision),
+      ...(cleanPhrase ? { phrase: cleanPhrase } : {}),
     };
   }
 
   // 回退为 phrase
-  const text = phrase?.trim() || trimmed;
-  return text ? { schemaVersion: 1, kind: "phrase", originalText: text } : null;
+  const text = cleanPhrase || trimmed;
+  return text ? { schemaVersion: 2, kind: "phrase", phrase: text } : null;
 }
 
 export function extractYearFromStructuredDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
-  if (!date) return null;
-  if (date.kind === "date" && "year" in date.parts) {
-    return date.parts.year;
-  }
-  if (date.kind === "range" && "year" in date.start.parts) {
-    return date.start.parts.year;
-  }
-  return null;
+  return extractGregorianYearFromDate(date);
 }
 
 export function formatPlaceToGedcom(place: GenealogyPlaceInput): string {

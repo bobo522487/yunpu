@@ -24,8 +24,26 @@ export declare const COUPLE_TIMELINE_TYPES: ReadonlySet<string>;
 /** 属性类型 2 字标签（5 种，ADR-0147）。 */
 export declare const ATTRIBUTE_KIND_LABELS: Readonly<Record<CorePersonAttributeKind, string>>;
 export interface CoreDatePoint {
+    schemaVersion?: number;
     kind?: string;
     calendar?: string;
+    qualifier?: string | null;
+    precision?: string | null;
+    date?: string | null;
+    phrase?: string | null;
+    lunar?: {
+        year?: number | string | null;
+        month?: number | string | null;
+        day?: number | string | null;
+        isLeapMonth?: boolean;
+    } | null;
+    time?: {
+        type?: string;
+        branch?: string;
+        subPeriod?: string;
+        hour?: number;
+        minute?: number;
+    } | null;
     parts?: {
         year?: number | string | null;
         month?: number | string | null;

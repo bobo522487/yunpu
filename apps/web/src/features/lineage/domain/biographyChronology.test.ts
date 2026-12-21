@@ -39,15 +39,13 @@ describe('biographyChronology (ADR-0120)', () => {
     const ev = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
-        calendar: 'regnal',
+        calendar: 'lunar',
         qualifier: 'exact',
         precision: 'day',
-        parts: {
-          eraId: 'ming_longqing',
-          eraName: '隆庆',
-          yearInEra: 2,
+        lunar: {
+          year: 1568,
           month: 3,
           isLeapMonth: false,
           day: 22,
@@ -68,12 +66,12 @@ describe('biographyChronology (ADR-0120)', () => {
     const ev = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1920, month: 3, day: 12 },
+        date: '1920-03-12',
       }),
     });
 
@@ -89,12 +87,12 @@ describe('biographyChronology (ADR-0120)', () => {
     const yearOnlyEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'year',
-        parts: { year: 1950 },
+        date: '1950',
       }),
     });
 
@@ -111,12 +109,12 @@ describe('biographyChronology (ADR-0120)', () => {
     const monthOnlyEv = makeEvent({
       type: 'death',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'month',
-        parts: { year: 2010, month: 8 },
+        date: '2010-08',
       }),
     });
     const deceasedMonthOnly = formatBiographyVitalDate(monthOnlyEv, null, 'death', {
@@ -127,12 +125,12 @@ describe('biographyChronology (ADR-0120)', () => {
     const fullDayNoTimeEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1950, month: 5, day: 12 },
+        date: '1950-05-12',
       }),
     });
     const deceasedFullDay = formatBiographyVitalDate(fullDayNoTimeEv, null, 'birth', {
@@ -194,23 +192,23 @@ describe('biographyChronology (ADR-0120)', () => {
     const birthEv = makeEvent({
       type: 'birth',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 1943, month: 10, day: 15 },
+        date: '1943-10-15',
       }),
     });
     const deathEv = makeEvent({
       type: 'death',
       structuredDate: finalizeGenealogyDate({
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: 'date',
         calendar: 'gregorian',
         qualifier: 'exact',
         precision: 'day',
-        parts: { year: 2018, month: 6, day: 1 },
+        date: '2018-06-01',
       }),
     });
 

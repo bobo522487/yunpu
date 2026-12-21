@@ -1049,7 +1049,7 @@ export const FamilyCalendarEventSchema = z.object({
   isMilestone: z.boolean(),
   age: z.number().int().nullable(),
   xuSui: z.number().int().nullable(),
-  calendarOrigin: z.enum(["gregorian", "chinese_lunisolar", "festival"]),
+  calendarOrigin: z.enum(["gregorian", "lunar", "festival"]),
 });
 export type FamilyCalendarEvent = z.infer<typeof FamilyCalendarEventSchema>;
 

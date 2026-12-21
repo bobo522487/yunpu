@@ -5646,7 +5646,6 @@
         },
         "required": ["personId","lineageId","displayName"]
       },
-      "CalendarBasisSchema": {"type":"string","enum":["gregorian","julian","julian_gregorian_hybrid","historical_chinese"]},
       "CalendarDatePointSchema": {
         "oneOf": [
           {
@@ -5654,40 +5653,23 @@
             "properties": {
               "calendar": {"type":"string","const":"gregorian"},
               "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-              "parts": {"$ref":"#/components/schemas/GregorianPartsSchema"}
+              "date": {"$ref":"#/components/schemas/GregorianIsoDateSchema"}
             },
-            "required": ["calendar","precision","parts"]
+            "required": ["calendar","precision","date"]
           },
           {
             "type": "object",
             "properties": {
-              "calendar": {"type":"string","const":"chinese_lunisolar"},
+              "calendar": {"type":"string","const":"lunar"},
               "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-              "parts": {"$ref":"#/components/schemas/LunarPartsSchema"}
+              "date": {"anyOf":[{"$ref":"#/components/schemas/GregorianIsoDateSchema"},{"type":"null"}]},
+              "lunar": {"$ref":"#/components/schemas/LunarPartsSchema"}
             },
-            "required": ["calendar","precision","parts"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "calendar": {"type":"string","const":"regnal"},
-              "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-              "parts": {"$ref":"#/components/schemas/RegnalPartsSchema"}
-            },
-            "required": ["calendar","precision","parts"]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "calendar": {"type":"string","const":"sexagenary"},
-              "precision": {"type":"string","const":"year"},
-              "parts": {"$ref":"#/components/schemas/SexagenaryPartsSchema"}
-            },
-            "required": ["calendar","precision","parts"]
+            "required": ["calendar","precision","lunar"]
           }
         ]
       },
-      "CalendarTypeSchema": {"type":"string","enum":["gregorian","chinese_lunisolar","regnal","sexagenary"]},
+      "CalendarTypeSchema": {"type":"string","enum":["gregorian","lunar"]},
       "CatalogArticleNodeSchema": {
         "type": "object",
         "properties": {
@@ -6545,7 +6527,7 @@
           "xuSui": {
             "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
           },
-          "calendarOrigin": {"type":"string","enum":["gregorian","chinese_lunisolar","festival"]}
+          "calendarOrigin": {"type":"string","enum":["gregorian","lunar","festival"]}
         },
         "required": ["id","kind","title","subtitle","solarDate","lunarLabel","daysUntil","personId","personName","lineageId","isMilestone","age","xuSui","calendarOrigin"]
       },
@@ -6681,87 +6663,56 @@
               {
                 "type": "object",
                 "properties": {
-                  "schemaVersion": {"type":"number","const":1},
+                  "schemaVersion": {"type":"number","const":2},
                   "kind": {"type":"string","const":"date"},
                   "qualifier": {"$ref":"#/components/schemas/DateQualifierSchema"},
+                  "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
+                  "phrase": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
                   "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]},
-                  "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
-                  "normalized": {"anyOf":[{"$ref":"#/components/schemas/NormalizedDateSchema"},{"type":"null"}]},
                   "calendar": {"type":"string","const":"gregorian"},
-                  "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-                  "parts": {"$ref":"#/components/schemas/GregorianPartsSchema"}
+                  "date": {"$ref":"#/components/schemas/GregorianIsoDateSchema"}
                 },
-                "required": ["schemaVersion","kind","qualifier","calendar","precision","parts"]
+                "required": ["schemaVersion","kind","qualifier","precision","calendar","date"]
               },
               {
                 "type": "object",
                 "properties": {
-                  "schemaVersion": {"type":"number","const":1},
+                  "schemaVersion": {"type":"number","const":2},
                   "kind": {"type":"string","const":"date"},
                   "qualifier": {"$ref":"#/components/schemas/DateQualifierSchema"},
-                  "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]},
-                  "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
-                  "normalized": {"anyOf":[{"$ref":"#/components/schemas/NormalizedDateSchema"},{"type":"null"}]},
-                  "calendar": {"type":"string","const":"chinese_lunisolar"},
                   "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-                  "parts": {"$ref":"#/components/schemas/LunarPartsSchema"}
-                },
-                "required": ["schemaVersion","kind","qualifier","calendar","precision","parts"]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "schemaVersion": {"type":"number","const":1},
-                  "kind": {"type":"string","const":"date"},
-                  "qualifier": {"$ref":"#/components/schemas/DateQualifierSchema"},
+                  "phrase": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
                   "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]},
-                  "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
-                  "normalized": {"anyOf":[{"$ref":"#/components/schemas/NormalizedDateSchema"},{"type":"null"}]},
-                  "calendar": {"type":"string","const":"regnal"},
-                  "precision": {"$ref":"#/components/schemas/DatePrecisionSchema"},
-                  "parts": {"$ref":"#/components/schemas/RegnalPartsSchema"}
+                  "calendar": {"type":"string","const":"lunar"},
+                  "date": {"anyOf":[{"$ref":"#/components/schemas/GregorianIsoDateSchema"},{"type":"null"}]},
+                  "lunar": {"$ref":"#/components/schemas/LunarPartsSchema"}
                 },
-                "required": ["schemaVersion","kind","qualifier","calendar","precision","parts"]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "schemaVersion": {"type":"number","const":1},
-                  "kind": {"type":"string","const":"date"},
-                  "qualifier": {"$ref":"#/components/schemas/DateQualifierSchema"},
-                  "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]},
-                  "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
-                  "normalized": {"anyOf":[{"$ref":"#/components/schemas/NormalizedDateSchema"},{"type":"null"}]},
-                  "calendar": {"type":"string","const":"sexagenary"},
-                  "precision": {"type":"string","const":"year"},
-                  "parts": {"$ref":"#/components/schemas/SexagenaryPartsSchema"}
-                },
-                "required": ["schemaVersion","kind","qualifier","calendar","precision","parts"]
+                "required": ["schemaVersion","kind","qualifier","precision","calendar","lunar"]
               }
             ]
           },
           {
             "type": "object",
             "properties": {
-              "schemaVersion": {"type":"number","const":1},
+              "schemaVersion": {"type":"number","const":2},
               "kind": {"type":"string","const":"range"},
               "start": {"$ref":"#/components/schemas/CalendarDatePointSchema"},
               "end": {"$ref":"#/components/schemas/CalendarDatePointSchema"},
-              "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]},
-              "originalText": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]}
+              "phrase": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
+              "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]}
             },
             "required": ["schemaVersion","kind","start","end"]
           },
           {
             "type": "object",
             "properties": {
-              "schemaVersion": {"type":"number","const":1},
+              "schemaVersion": {"type":"number","const":2},
               "kind": {"type":"string","const":"phrase"},
-              "originalText": {"type":"string","minLength":1,"maxLength":500},
+              "phrase": {"type":"string","minLength":1,"maxLength":500},
               "calendarHint": {"anyOf":[{"$ref":"#/components/schemas/CalendarTypeSchema"},{"type":"null"}]},
               "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]}
             },
-            "required": ["schemaVersion","kind","originalText"]
+            "required": ["schemaVersion","kind","phrase"]
           }
         ]
       },
@@ -6805,16 +6756,7 @@
         },
         "required": ["grants"]
       },
-      "GregorianPartsSchema": {
-        "type": "object",
-        "properties": {
-          "year": {"type":"integer","minimum":-5000,"maximum":9999},
-          "month": {"anyOf":[{"type":"integer","minimum":1,"maximum":12},{"type":"null"}]},
-          "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
-        },
-        "required": ["year"],
-        "additionalProperties": false
-      },
+      "GregorianIsoDateSchema": {"type":"string","maxLength":16,"pattern":"^-?\\d{1,4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\\d|3[01]))?)?$"},
       "H5CensusRecoverSendCodeInputSchema": {
         "type": "object",
         "properties": {"phone":{"type":"string","pattern":"^1\\d{10}$"}},
@@ -7405,19 +7347,6 @@
         },
         "required": ["boundPerson","suggestedBindPerson"]
       },
-      "NormalizedDateSchema": {
-        "type": "object",
-        "properties": {
-          "status": {"type":"string","enum":["exact","period","ambiguous","unsupported"]},
-          "calendarBasis": {"$ref":"#/components/schemas/CalendarBasisSchema"},
-          "start": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
-          "end": {"anyOf":[{"type":"string","maxLength":32},{"type":"null"}]},
-          "engine": {"type":"string","maxLength":64},
-          "engineVersion": {"type":"string","maxLength":64},
-          "note": {"type":"string","maxLength":500}
-        },
-        "required": ["status"]
-      },
       "PageQuerySchema": {
         "type": "object",
         "properties": {"cursor":{"type":"string","minLength":1},"limit":{"type":"integer","minimum":1,"maximum":200}}
@@ -7969,20 +7898,6 @@
         "required": ["personId","primaryPath","generation"]
       },
       "PublishedOnlyQuerySchema": {"type":"object","properties":{"publishedOnly":{"type":"string","enum":["0","1","true","false"]}}},
-      "RegnalPartsSchema": {
-        "type": "object",
-        "properties": {
-          "dynastyId": {"type":"string","maxLength":64},
-          "eraId": {"type":"string","maxLength":64},
-          "eraName": {"type":"string","minLength":1,"maxLength":64},
-          "yearInEra": {"type":"integer","minimum":1,"maximum":200},
-          "month": {"anyOf":[{"type":"integer","minimum":1,"maximum":12},{"type":"null"}]},
-          "isLeapMonth": {"type":"boolean"},
-          "day": {"anyOf":[{"type":"integer","minimum":1,"maximum":31},{"type":"null"}]}
-        },
-        "required": ["eraName","yearInEra"],
-        "additionalProperties": false
-      },
       "RejectCensusSubmissionInputSchema": {
         "type": "object",
         "properties": {"reason":{"type":"string","minLength":1,"maxLength":500}},
@@ -8081,17 +7996,6 @@
         "type": "object",
         "properties": {"user":{"anyOf":[{"$ref":"#/components/schemas/AccountSchema"},{"type":"null"}]}},
         "required": ["user"]
-      },
-      "SexagenaryBasisSchema": {"type":"string","enum":["lunar_new_year","lichun"]},
-      "SexagenaryPartsSchema": {
-        "type": "object",
-        "properties": {
-          "cycleYear": {"type":"string","minLength":1,"maxLength":16},
-          "cycleIndex": {"type":"integer","minimum":0,"maximum":59},
-          "basis": {"$ref":"#/components/schemas/SexagenaryBasisSchema"}
-        },
-        "required": ["cycleYear","cycleIndex","basis"],
-        "additionalProperties": false
       },
       "SignInSchema": {
         "type": "object",

@@ -1,35 +1,50 @@
-export { DateInput } from './components/DateInput';
-export type { DateInputProps } from './components/DateInput';
-export { DatePickerPopover } from './components/DatePickerPopover';
+export { DateInput, type DateInputProps } from './components/DateInput';
 export {
-  formatGenealogyDate,
   formatCalendarDatePoint,
-  resolveThreeEraBand,
-  lookupImperialEraByGregorianYear,
+  formatCanonicalLunarPhrase,
+  formatDateTimeValue,
+  formatGenealogyDate,
+  type FormatGenealogyDateOptions,
+  formatLunarDayLabel,
+  formatLunarMonthLabel,
 } from './date-format';
-export type { FormatGenealogyDateOptions, ThreeEraBand } from './date-format';
 export {
-  validateGenealogyDate,
-  finalizeGenealogyDate,
-  derivePrecisionFromParts,
   convertCalendarPoint,
+  createDefaultGenealogyDate,
+  createDefaultPoint,
+  type DateValidationResult,
+  finalizeGenealogyDate,
+  validateGenealogyDate,
 } from './date-core';
-export { parseQuickDateInput, generateDateSuggestions } from './date-parser';
-export type { DateSuggestionItem } from './date-parser';
-export type { LunarMonthInfo, LunarYearInfo } from './calendar-adapter';
+export {
+  createQuickPointDraft,
+  type DateSuggestionItem,
+  generateDateSuggestions,
+  parseQuickDateInput,
+  type QuickParseOptions,
+  type QuickParseResult,
+} from './date-parser';
+export {
+  getCalendarBasisForGregorian,
+  getCalendarBasisLabel,
+  getGanzhiForLunarYear,
+  getGanzhiForSolarDate,
+  getGregorianDayOptions,
+  getLunarYearInfo,
+  gregorianToLunarParts,
+  lunarToGregorianParts,
+  resolveLunarGregorianCoordinate,
+  SIXTY_JIAZI,
+  TRADITIONAL_BRANCHES,
+} from './calendar-adapter';
 export type {
-  CalendarBasis,
   CalendarDatePoint,
   CalendarType,
   DatePrecision,
   DateQualifier,
   DateTimeValue,
   GenealogyDate,
-  GregorianParts,
+  GregorianDateParts,
   LunarParts,
-  NormalizedDate,
-  RegnalParts,
-  SexagenaryBasis,
-  SexagenaryParts,
   TimeBranch,
 } from '@yunpu/shared';

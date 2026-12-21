@@ -1,73 +1,47 @@
-import type {
-  CalendarDatePoint,
-  CalendarType,
-  DatePrecision,
-  GenealogyDate,
-  GregorianParts,
-  LunarParts,
-  RegnalParts,
-  SexagenaryParts,
+import {
+  formatGregorianIsoDate,
+  parseGregorianIsoDate,
+  type CalendarDatePoint,
+  type CalendarType,
+  type DatePrecision,
+  type GenealogyDate,
 } from '@yunpu/shared';
+import { resolveLunarGregorianCoordinate } from './calendar-adapter';
 
 export const MAX_ORIGINAL_TEXT_LENGTH = 300;
 
 export function createDefaultPoint(
   calendar: CalendarType,
-  yearHint?: number
+  yearHint?: number,
 ): CalendarDatePoint {
   const defaultYear = yearHint ?? new Date().getFullYear();
-  switch (calendar) {
-    case 'gregorian':
-      return {
-        calendar: 'gregorian',
-        precision: 'day',
-        parts: { year: defaultYear, month: 1, day: 1 },
-      };
-    case 'chinese_lunisolar':
-      return {
-        calendar: 'chinese_lunisolar',
-        precision: 'day',
-        parts: { year: defaultYear, month: 1, isLeapMonth: false, day: 1 },
-      };
-    case 'regnal':
-      return {
-        calendar: 'regnal',
-        precision: 'year',
-        parts: {
-          dynastyId: 'qing',
-          eraId: 'guangxu',
-          eraName: '光绪',
-          yearInEra: 1,
-          month: null,
-          isLeapMonth: false,
-          day: null,
-        },
-      };
-    case 'sexagenary':
-      return {
-        calendar: 'sexagenary',
-        precision: 'year',
-        parts: {
-          cycleYear: '甲子',
-          cycleIndex: 0,
-          basis: 'lunar_new_year',
-        },
-      };
+  if (calendar === 'lunar') {
+    const lunar = { year: defaultYear, month: 1, isLeapMonth: false, day: 1 };
+    return {
+      calendar: 'lunar',
+      precision: 'day',
+      date: resolveLunarGregorianCoordinate(lunar, 'day'),
+      lunar,
+    };
   }
+  return {
+    calendar: 'gregorian',
+    precision: 'day',
+    date: formatGregorianIsoDate(defaultYear, 1, 1, 'day'),
+  };
 }
 
 export function createDefaultGenealogyDate(
-  calendar: CalendarType = 'gregorian'
+  calendar: CalendarType = 'gregorian',
 ): GenealogyDate {
   const pt = createDefaultPoint(calendar);
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'date',
     ...pt,
     qualifier: 'exact',
     time: null,
-    originalText: null,
-    normalized: null,
+    phrase: null,
   };
 }
 
@@ -76,39 +50,26 @@ export function cloneGenealogyDate(value: GenealogyDate): GenealogyDate {
 }
 
 export function toCalendarDatePoint(
-  date: Extract<GenealogyDate, { kind: 'date' }>
+  date: Extract<GenealogyDate, { kind: 'date' }>,
 ): CalendarDatePoint {
-  switch (date.calendar) {
-    case 'gregorian':
-      return {
-        calendar: 'gregorian',
-        precision: date.precision,
-        parts: date.parts as GregorianParts,
-      };
-    case 'chinese_lunisolar':
-      return {
-        calendar: 'chinese_lunisolar',
-        precision: date.precision,
-        parts: date.parts as LunarParts,
-      };
-    case 'regnal':
-      return {
-        calendar: 'regnal',
-        precision: date.precision,
-        parts: date.parts as RegnalParts,
-      };
-    case 'sexagenary':
-      return {
-        calendar: 'sexagenary',
-        precision: 'year',
-        parts: date.parts as SexagenaryParts,
-      };
+  if (date.calendar === 'lunar') {
+    return {
+      calendar: 'lunar',
+      precision: date.precision,
+      date: date.date ?? resolveLunarGregorianCoordinate(date.lunar, date.precision),
+      lunar: date.lunar,
+    };
   }
+  return {
+    calendar: 'gregorian',
+    precision: date.precision,
+    date: date.date,
+  };
 }
 
 export function derivePrecisionFromParts(
   month?: number | null,
-  day?: number | null
+  day?: number | null,
 ): DatePrecision {
   if (!month) return 'year';
   if (!day) return 'month';
@@ -116,51 +77,41 @@ export function derivePrecisionFromParts(
 }
 
 export function stripPrecisionParts(point: CalendarDatePoint): CalendarDatePoint {
-  if (point.calendar === 'sexagenary') {
-    return { ...point, precision: 'year' };
-  }
-  if (point.precision === 'year') {
-    if (point.calendar === 'gregorian') {
-      return { ...point, parts: { year: point.parts.year, month: null, day: null } };
-    }
-    if (point.calendar === 'chinese_lunisolar') {
-      return {
-        ...point,
-        parts: { year: point.parts.year, month: null, isLeapMonth: false, day: null },
-      };
-    }
+  if (point.calendar === 'gregorian') {
+    const parsed = parseGregorianIsoDate(point.date);
+    if (!parsed) return point;
     return {
-      ...point,
-      parts: { ...point.parts, month: null, isLeapMonth: false, day: null },
+      calendar: 'gregorian',
+      precision: point.precision,
+      date: formatGregorianIsoDate(
+        parsed.year,
+        point.precision === 'year' ? null : parsed.month ?? 1,
+        point.precision === 'day' ? parsed.day ?? 1 : null,
+        point.precision,
+      ),
     };
   }
-  if (point.precision === 'month') {
-    if (point.calendar === 'gregorian') {
-      return {
-        ...point,
-        parts: { year: point.parts.year, month: point.parts.month ?? 1, day: null },
-      };
-    }
-    if (point.calendar === 'chinese_lunisolar') {
-      return {
-        ...point,
-        parts: {
-          year: point.parts.year,
-          month: point.parts.month ?? 1,
-          isLeapMonth: Boolean(point.parts.isLeapMonth),
-          day: null,
-        },
-      };
-    }
-    return {
-      ...point,
-      parts: {
-        ...point.parts,
-        month: point.parts.month ?? 1,
-        isLeapMonth: Boolean(point.parts.isLeapMonth),
-        day: null,
-      },
-    };
-  }
-  return point;
+
+  const lunar =
+    point.precision === 'year'
+      ? { year: point.lunar.year }
+      : point.precision === 'month'
+        ? {
+            year: point.lunar.year,
+            month: point.lunar.month ?? 1,
+            ...(point.lunar.isLeapMonth ? { isLeapMonth: true } : {}),
+          }
+        : {
+            year: point.lunar.year,
+            month: point.lunar.month ?? 1,
+            ...(point.lunar.isLeapMonth ? { isLeapMonth: true } : {}),
+            day: point.lunar.day ?? 1,
+          };
+
+  return {
+    calendar: 'lunar',
+    precision: point.precision,
+    date: resolveLunarGregorianCoordinate(lunar, point.precision),
+    lunar,
+  };
 }

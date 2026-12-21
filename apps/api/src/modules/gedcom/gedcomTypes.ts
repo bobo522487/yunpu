@@ -215,7 +215,6 @@ export const GEDCOM_MONTH_INDEX = new Map<string, number>(
 export const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
   ["_YUNPU_NAME_KIND", "https://yunpu.app/gedcom/v1/name-kind"],
   ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
-  ["_YUNPU_DATE", "https://yunpu.app/gedcom/v1/date"],
   ["_YUNPU_PLACE", "https://yunpu.app/gedcom/v1/place"],
   ["_DEG", "https://yunpu.app/gedcom/v1/degree"],
 ];

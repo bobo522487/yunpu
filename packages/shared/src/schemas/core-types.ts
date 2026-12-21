@@ -68,12 +68,8 @@ export const GenealogyPlaceSchema = z.object({
 export type GenealogyPlaceInput = z.infer<typeof GenealogyPlaceSchema>;
 export type GenealogyPlace = GenealogyPlaceInput;
 
-export const CalendarTypeSchema = z.enum([
-  "gregorian",
-  "chinese_lunisolar",
-  "regnal",
-  "sexagenary",
-]);
+/** 双历法枚举（ADR-0149）：公历 / 农历。 */
+export const CalendarTypeSchema = z.enum(["gregorian", "lunar"]);
 export type CalendarType = z.infer<typeof CalendarTypeSchema>;
 
 export const DatePrecisionSchema = z.enum(["year", "month", "day"]);
@@ -103,25 +99,15 @@ export const TimeBranchSchema = z.enum([
 ]);
 export type TimeBranch = z.infer<typeof TimeBranchSchema>;
 
-export const SexagenaryBasisSchema = z.enum(["lunar_new_year", "lichun"]);
-export type SexagenaryBasis = z.infer<typeof SexagenaryBasisSchema>;
-
-export const CalendarBasisSchema = z.enum([
-  "gregorian",
-  "julian",
-  "julian_gregorian_hybrid",
-  "historical_chinese",
-]);
-export type CalendarBasis = z.infer<typeof CalendarBasisSchema>;
-
-export const GregorianPartsSchema = z
-  .object({
-    year: z.number().int().min(-5000).max(9999),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  })
-  .strict();
-export type GregorianParts = z.infer<typeof GregorianPartsSchema>;
+/** 公历坐标字符串：支持 YYYY / YYYY-MM / YYYY-MM-DD 及公元前负年份 -YYYY。 */
+export const GregorianIsoDateSchema = z
+  .string()
+  .regex(
+    /^-?\d{1,4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/,
+    "无效的公历日期格式",
+  )
+  .max(16);
+export type GregorianIsoDate = z.infer<typeof GregorianIsoDateSchema>;
 
 export const LunarPartsSchema = z
   .object({
@@ -133,49 +119,17 @@ export const LunarPartsSchema = z
   .strict();
 export type LunarParts = z.infer<typeof LunarPartsSchema>;
 
-/** 历史年号独立定义月日结构，避免混同现代农历置闰规则。 */
-export const RegnalPartsSchema = z
-  .object({
-    dynastyId: z.string().max(64).optional(),
-    eraId: z.string().max(64).optional(),
-    eraName: z.string().min(1).max(64),
-    yearInEra: z.number().int().min(1).max(200),
-    month: z.number().int().min(1).max(12).nullable().optional(),
-    isLeapMonth: z.boolean().optional(),
-    day: z.number().int().min(1).max(31).nullable().optional(),
-  })
-  .strict();
-export type RegnalParts = z.infer<typeof RegnalPartsSchema>;
-
-export const SexagenaryPartsSchema = z
-  .object({
-    cycleYear: z.string().min(1).max(16),
-    cycleIndex: z.number().int().min(0).max(59),
-    basis: SexagenaryBasisSchema,
-  })
-  .strict();
-export type SexagenaryParts = z.infer<typeof SexagenaryPartsSchema>;
-
 export const CalendarDatePointSchema = z.discriminatedUnion("calendar", [
   z.object({
     calendar: z.literal("gregorian"),
     precision: DatePrecisionSchema,
-    parts: GregorianPartsSchema,
+    date: GregorianIsoDateSchema,
   }),
   z.object({
-    calendar: z.literal("chinese_lunisolar"),
+    calendar: z.literal("lunar"),
     precision: DatePrecisionSchema,
-    parts: LunarPartsSchema,
-  }),
-  z.object({
-    calendar: z.literal("regnal"),
-    precision: DatePrecisionSchema,
-    parts: RegnalPartsSchema,
-  }),
-  z.object({
-    calendar: z.literal("sexagenary"),
-    precision: z.literal("year"),
-    parts: SexagenaryPartsSchema,
+    date: GregorianIsoDateSchema.nullable().optional(),
+    lunar: LunarPartsSchema,
   }),
 ]);
 export type CalendarDatePoint = z.infer<typeof CalendarDatePointSchema>;
@@ -194,67 +148,43 @@ export const DateTimeValueSchema = z.discriminatedUnion("type", [
 ]);
 export type DateTimeValue = z.infer<typeof DateTimeValueSchema>;
 
-export const NormalizedDateSchema = z.object({
-  status: z.enum(["exact", "period", "ambiguous", "unsupported"]),
-  calendarBasis: CalendarBasisSchema.optional(),
-  start: z.string().max(32).nullable().optional(),
-  end: z.string().max(32).nullable().optional(),
-  engine: z.string().max(64).optional(),
-  engineVersion: z.string().max(64).optional(),
-  note: z.string().max(500).optional(),
-});
-export type NormalizedDate = z.infer<typeof NormalizedDateSchema>;
-
-const singleDateTailShape = {
-  schemaVersion: z.literal(1),
+const singleDateBaseShape = {
+  schemaVersion: z.literal(2),
   kind: z.literal("date"),
   qualifier: DateQualifierSchema,
+  precision: DatePrecisionSchema,
+  phrase: z.string().max(500).nullable().optional(),
   time: DateTimeValueSchema.nullable().optional(),
-  originalText: z.string().max(500).nullable().optional(),
-  normalized: NormalizedDateSchema.nullable().optional(),
 };
 
 const GenealogySingleDateSchema = z.discriminatedUnion("calendar", [
   z.object({
-    ...singleDateTailShape,
+    ...singleDateBaseShape,
     calendar: z.literal("gregorian"),
-    precision: DatePrecisionSchema,
-    parts: GregorianPartsSchema,
+    date: GregorianIsoDateSchema,
   }),
   z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("chinese_lunisolar"),
-    precision: DatePrecisionSchema,
-    parts: LunarPartsSchema,
-  }),
-  z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("regnal"),
-    precision: DatePrecisionSchema,
-    parts: RegnalPartsSchema,
-  }),
-  z.object({
-    ...singleDateTailShape,
-    calendar: z.literal("sexagenary"),
-    precision: z.literal("year"),
-    parts: SexagenaryPartsSchema,
+    ...singleDateBaseShape,
+    calendar: z.literal("lunar"),
+    date: GregorianIsoDateSchema.nullable().optional(),
+    lunar: LunarPartsSchema,
   }),
 ]);
 
 export const GenealogyDateSchema = z.union([
   GenealogySingleDateSchema,
   z.object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     kind: z.literal("range"),
     start: CalendarDatePointSchema,
     end: CalendarDatePointSchema,
+    phrase: z.string().max(500).nullable().optional(),
     time: DateTimeValueSchema.nullable().optional(),
-    originalText: z.string().max(500).nullable().optional(),
   }),
   z.object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     kind: z.literal("phrase"),
-    originalText: z.string().trim().min(1).max(500),
+    phrase: z.string().trim().min(1).max(500),
     calendarHint: CalendarTypeSchema.nullable().optional(),
     time: DateTimeValueSchema.nullable().optional(),
   }),

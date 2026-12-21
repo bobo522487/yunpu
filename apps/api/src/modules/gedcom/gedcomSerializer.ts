@@ -10,7 +10,6 @@ import {
   mapEventTypeToGedcomTag,
   mapRelationKindToPedi,
   mapRelationKindToPediPhrase,
-  needsExtensionDate,
   needsExtensionPlace,
   pushLine,
   pushMultiline,
@@ -123,15 +122,6 @@ function writeEventSubtree(
           level + 2,
           "PHRASE",
           escapeGedcomPayload(formatted.phrase),
-        );
-      }
-      if (needsExtensionDate(ev.structuredDate)) {
-        usedExtTags.add("_YUNPU_DATE");
-        pushLine(
-          lines,
-          level + 2,
-          "_YUNPU_DATE",
-          JSON.stringify(ev.structuredDate),
         );
       }
     }

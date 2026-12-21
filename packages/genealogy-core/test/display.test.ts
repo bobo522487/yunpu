@@ -3,7 +3,6 @@ import {
   formatGenerationLabel,
   formatLifespan,
   formatYear,
-  isOnOrAfterModernCutoff,
   resolveCardName,
   resolvePersonTone,
   resolveSealChar,
@@ -41,11 +40,6 @@ describe('公历生卒年文案', () => {
     expect(formatYear(null)).toBe('')
   })
 
-  it('1949-10-01 分界', () => {
-    expect(isOnOrAfterModernCutoff(1949, 10, 1)).toBe(true)
-    expect(isOnOrAfterModernCutoff(1949, 9, 30)).toBe(false)
-    expect(isOnOrAfterModernCutoff(1950)).toBe(true)
-  })
 })
 
 describe('卡片名与印章（viewer 降级视图）', () => {

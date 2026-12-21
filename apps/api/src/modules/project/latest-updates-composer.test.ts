@@ -42,7 +42,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
         isMilestone: true,
         age: 70,
         xuSui: 71,
-        calendarOrigin: "chinese_lunisolar",
+        calendarOrigin: "lunar",
       },
       {
         id: "cal-mem",
@@ -58,7 +58,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
         isMilestone: false,
         age: null,
         xuSui: null,
-        calendarOrigin: "chinese_lunisolar",
+        calendarOrigin: "lunar",
       },
       {
         id: "cal-fest",

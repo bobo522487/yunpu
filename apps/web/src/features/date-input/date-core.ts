@@ -1,5 +1,5 @@
 import type { GenealogyDate } from '@yunpu/shared';
-import { normalizeDatePoint } from './calendar-adapter';
+import { formatCanonicalLunarPhrase } from './date-format';
 import { stripPrecisionParts, toCalendarDatePoint } from './date-points';
 
 export {
@@ -20,35 +20,54 @@ export { convertCalendarPoint } from './date-conversion';
 export function finalizeGenealogyDate(draft: GenealogyDate): GenealogyDate {
   if (draft.kind === 'phrase') {
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: 'phrase',
-      originalText: draft.originalText.trim(),
-      calendarHint: draft.calendarHint ?? null,
-      time: draft.time ?? null,
+      phrase: draft.phrase.trim(),
+      ...(draft.calendarHint ? { calendarHint: draft.calendarHint } : {}),
+      ...(draft.time ? { time: draft.time } : {}),
     };
   }
 
   if (draft.kind === 'range') {
+    const phrase = draft.phrase?.trim();
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: 'range',
       start: stripPrecisionParts(draft.start),
       end: stripPrecisionParts(draft.end),
-      time: draft.time ?? null,
-      originalText: draft.originalText?.trim() || null,
+      ...(phrase ? { phrase } : {}),
+      ...(draft.time ? { time: draft.time } : {}),
     };
   }
 
   const cleanedPoint = stripPrecisionParts(toCalendarDatePoint(draft));
-  const normalized = normalizeDatePoint(cleanedPoint);
+  const explicitPhrase = draft.phrase?.trim();
+
+  if (cleanedPoint.calendar === 'lunar') {
+    const phrase =
+      explicitPhrase ||
+      formatCanonicalLunarPhrase(cleanedPoint.lunar, cleanedPoint.precision, draft.time);
+    return {
+      schemaVersion: 2,
+      kind: 'date',
+      calendar: 'lunar',
+      qualifier: draft.qualifier,
+      precision: cleanedPoint.precision,
+      ...(cleanedPoint.date ? { date: cleanedPoint.date } : {}),
+      phrase,
+      lunar: cleanedPoint.lunar,
+      ...(draft.time ? { time: draft.time } : {}),
+    };
+  }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: 'date',
-    ...cleanedPoint,
+    calendar: 'gregorian',
     qualifier: draft.qualifier,
-    time: draft.time ?? null,
-    originalText: draft.originalText?.trim() || null,
-    normalized,
+    precision: cleanedPoint.precision,
+    date: cleanedPoint.date,
+    ...(explicitPhrase ? { phrase: explicitPhrase } : {}),
+    ...(draft.time ? { time: draft.time } : {}),
   };
 }

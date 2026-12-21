@@ -1,3 +1,4 @@
+import { formatGregorianIsoDate } from "@yunpu/shared";
 import type {
   CensusDuplicateCandidate,
   CensusExistingPersonSnapshot,
@@ -83,13 +84,12 @@ export function buildGenealogyDateFromCensusText(
     const day = Number.parseInt(isoFull[3], 10);
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: "date",
         calendar: "gregorian",
         qualifier: "exact",
         precision: "day",
-        parts: { year, month, day },
-        originalText: raw,
+        date: formatGregorianIsoDate(year, month, day, "day"),
       };
     }
   }
@@ -100,13 +100,12 @@ export function buildGenealogyDateFromCensusText(
     const month = Number.parseInt(isoYearMonth[2], 10);
     if (month >= 1 && month <= 12) {
       return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         kind: "date",
         calendar: "gregorian",
         qualifier: "exact",
         precision: "month",
-        parts: { year, month },
-        originalText: raw,
+        date: formatGregorianIsoDate(year, month, null, "month"),
       };
     }
   }
@@ -115,20 +114,19 @@ export function buildGenealogyDateFromCensusText(
   if (yearOnly) {
     const year = Number.parseInt(yearOnly[1], 10);
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       kind: "date",
       calendar: "gregorian",
       qualifier: "exact",
       precision: "year",
-      parts: { year },
-      originalText: raw,
+      date: formatGregorianIsoDate(year, null, null, "year"),
     };
   }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     kind: "phrase",
-    originalText: raw,
+    phrase: raw,
   };
 }
 

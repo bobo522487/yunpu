@@ -143,7 +143,7 @@ export function formatCanonicalLunarPhrase(
   const year = lunar.year;
   const ganzhi = year > 0 ? getGanzhiForLunarYear(year)?.cycleYear ?? '' : '';
 
-  let yearHead = '';
+  let yearHead: string;
   if (year >= 1949) {
     yearHead = `${toChineseYearDigits(year)}年${ganzhi}`;
   } else if (year >= 1912) {
@@ -230,7 +230,7 @@ export function formatGenealogyDate(
     return value.time?.type === 'clock' ? `${rangeText} ${timeText}` : `${rangeText}${timeText}`;
   }
 
-  let core = '';
+  let core: string;
   let alreadyHasTime = false;
 
   if (value.calendar === 'lunar') {

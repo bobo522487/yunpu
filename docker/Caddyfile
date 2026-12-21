@@ -7,7 +7,7 @@
   encode zstd gzip
 
   request_body {
-    max_size 25MB
+    max_size 55MB
   }
 
   handle /api/* {

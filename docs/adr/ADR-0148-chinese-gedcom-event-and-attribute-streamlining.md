@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# ADR-0147: 中式 GEDCOM 事件与人物属性模型精简重构
+# ADR-0148: 中式 GEDCOM 事件与人物属性模型精简重构
 
 2026-12-21，对照 GEDCOM 7.0 个人事实（`INDI`）与伴侣事实（`FAM`）规范及中式宗谱编纂习惯，对 `person_event` 与 `person_attribute` 两个核心实体做彻底减法与语义收敛：移除 `annulment`、移除 `person_event.metadata` 列（及 `PersonEventMetadataSchema`）、移除易与事件混淆的 `education_level`/`occupation` 属性，解除 `burial` 单人唯一约束以支持迁葬/合葬，并补齐 `FAM.RESI` 与外部 GEDCOM 伴侣/宗教/普查事件的无损往返规则。
 

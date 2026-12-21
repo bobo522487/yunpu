@@ -1,0 +1,665 @@
+import type {
+  ApiRelationKind,
+  CreatePersonEventInput,
+  CreatePersonInput,
+  CreatePersonNameInput,
+  GedcomDiagnostic,
+  GedcomMergeMatch,
+  GedcomMergePreview,
+} from "@yunpu/shared";
+import type {
+  PersonEventView,
+  PersonView,
+  RelationView,
+} from "../person/person-views";
+import type { UpdatePersonValues } from "../person/mutations-person";
+import type {
+  ReplaceLineageGraphCoupleEventSpec,
+  ReplaceLineageGraphPersonSpec,
+} from "../person/mutations-graph";
+import type { GedcomImportPerson, GedcomImportResult } from "./gedcomTypes";
+
+const PARENT_KINDS = new Set<ApiRelationKind>([
+  "biological_parent",
+  "adoptive_parent",
+  "ritual_heir",
+  "step_parent",
+  "foster_parent",
+]);
+
+const SYMMETRIC_KINDS = new Set<ApiRelationKind>(["spouse", "partner"]);
+
+const SINGLETON_EVENT_TYPES = new Set(["birth", "death", "burial"]);
+
+const MAX_PREVIEW_MATCHED_PERSONS = 50;
+
+export interface ExistingLineageGraphSnapshot {
+  persons: PersonView[];
+  relations: RelationView[];
+  coupleEvents: PersonEventView[];
+}
+
+export interface MergeMatchedPersonPlan {
+  refKey: string;
+  existingPersonId: string;
+  existingVersion: number;
+  scalarPatch: UpdatePersonValues | null;
+  namesToAdd: CreatePersonNameInput[];
+  eventsToAdd: CreatePersonEventInput[];
+}
+
+export interface MergeRelationEndpoint {
+  existingPersonId?: string;
+  refKey?: string;
+}
+
+export interface MergeRelationSpec {
+  from: MergeRelationEndpoint;
+  to: MergeRelationEndpoint;
+  kind: ApiRelationKind;
+  isPrimary?: boolean;
+  sortOrder?: number;
+  note?: string;
+}
+
+export interface MergeCoupleEventSpec
+  extends Omit<
+    ReplaceLineageGraphCoupleEventSpec,
+    "husbandRefKey" | "wifeRefKey"
+  > {
+  husband: MergeRelationEndpoint;
+  wife: MergeRelationEndpoint;
+  existingRelationId?: string;
+}
+
+export interface GedcomMergePlan {
+  newPersons: ReplaceLineageGraphPersonSpec[];
+  matchedPersons: MergeMatchedPersonPlan[];
+  relationsToCreate: MergeRelationSpec[];
+  coupleEventsToCreate: MergeCoupleEventSpec[];
+  diagnostics: GedcomDiagnostic[];
+  warningMessages: string[];
+  preview: GedcomMergePreview;
+}
+
+function normalizeName(value: string | null | undefined): string {
+  return (value ?? "").trim().replace(/\s+/g, "");
+}
+
+function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
+  return {
+    refKey: p.xref,
+    input: {
+      displayName: p.displayName.slice(0, 120),
+      surname: p.surname?.slice(0, 50),
+      sex: p.sex,
+      isLiving: p.isLiving,
+      generationWord: p.generationWord?.slice(0, 20),
+      relationTitle: p.relationTitle?.slice(0, 80),
+      biography: p.biography?.slice(0, 20000),
+      notes: p.notes?.slice(0, 10000),
+      birthYear: p.birthYear ?? undefined,
+      deathYear: p.deathYear ?? undefined,
+    } satisfies Omit<CreatePersonInput, "lineageId">,
+    names: p.names.map((alias) => ({
+      kind: alias.kind,
+      value: alias.value.slice(0, 120),
+      label: alias.label?.slice(0, 40),
+    })),
+    events: p.events.map((ev) => ({
+      type: ev.type,
+      subType: ev.subType?.slice(0, 120),
+      structuredDate: ev.structuredDate ?? undefined,
+      sortDate: ev.sortDate,
+      structuredPlace: ev.structuredPlace ?? undefined,
+      description: ev.description?.slice(0, 2000),
+      metadata: ev.metadata,
+      visibility: ev.visibility,
+      origin: "imported" as const,
+      sortOrder: ev.sortOrder,
+    })),
+  };
+}
+
+function computeFillEmptyScalarPatch(
+  existing: PersonView,
+  imported: GedcomImportPerson,
+): UpdatePersonValues | null {
+  const patch: UpdatePersonValues = {};
+
+  if (existing.sex === "unknown" && imported.sex !== "unknown") {
+    patch.sex = imported.sex;
+  }
+  if (!existing.surname?.trim() && imported.surname?.trim()) {
+    patch.surname = imported.surname.trim().slice(0, 50);
+  }
+  if (existing.birthYear == null && imported.birthYear != null) {
+    patch.birthYear = imported.birthYear;
+  }
+  // 遵循 ck_person_life_years：仅对既有已故人物补齐缺失卒年，不擅自修改在世状态
+  if (
+    existing.deathYear == null &&
+    imported.deathYear != null &&
+    !existing.isLiving
+  ) {
+    patch.deathYear = imported.deathYear;
+  }
+  if (!existing.generationWord?.trim() && imported.generationWord?.trim()) {
+    patch.generationWord = imported.generationWord.trim().slice(0, 20);
+  }
+  if (!existing.relationTitle?.trim() && imported.relationTitle?.trim()) {
+    patch.relationTitle = imported.relationTitle.trim().slice(0, 80);
+  }
+  if (!existing.biography?.trim() && imported.biography?.trim()) {
+    patch.biography = imported.biography.trim().slice(0, 20000);
+  }
+  if (!existing.notes?.trim() && imported.notes?.trim()) {
+    patch.notes = imported.notes.trim().slice(0, 10000);
+  }
+
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+function canonicalJson(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
+function eventDedupKey(ev: {
+  type: string;
+  sortDate?: string | null;
+  structuredDate?: unknown;
+  description?: string | null;
+}): string {
+  return [
+    ev.type,
+    (ev.sortDate ?? "").trim(),
+    canonicalJson(ev.structuredDate),
+    (ev.description ?? "").trim(),
+  ].join("::");
+}
+
+function canReach(
+  childrenByParent: Map<string, Set<string>>,
+  start: string,
+  target: string,
+): boolean {
+  if (start === target) return true;
+  const visited = new Set<string>([start]);
+  const stack = [start];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    const children = childrenByParent.get(cur);
+    if (!children) continue;
+    for (const next of children) {
+      if (next === target) return true;
+      if (!visited.has(next)) {
+        visited.add(next);
+        stack.push(next);
+      }
+    }
+  }
+  return false;
+}
+
+function symmetricPairKey(a: string, b: string): string {
+  return a < b ? `${a}::${b}` : `${b}::${a}`;
+}
+
+/**
+ * 纯函数：为「追加合并到已有谱系」计算人物匹配、字段补齐、关系去重与跨图防环计划（ADR-0145）。
+ * 不触碰数据库，可供预检（Dry-Run）与单事务合并写入复用。
+ */
+export function planLineageGedcomMerge(
+  parsed: GedcomImportResult,
+  existingGraph: ExistingLineageGraphSnapshot,
+): GedcomMergePlan {
+  const diagnostics: GedcomDiagnostic[] = [];
+  const warningMessages: string[] = [];
+
+  const existingById = new Map<string, PersonView>(
+    existingGraph.persons.map((p) => [p.id, p]),
+  );
+  const existingByNormName = new Map<string, PersonView[]>();
+  for (const ep of existingGraph.persons) {
+    const key = normalizeName(ep.displayName);
+    if (!key) continue;
+    const list = existingByNormName.get(key) ?? [];
+    list.push(ep);
+    existingByNormName.set(key, list);
+  }
+
+  // 构建既有与导入的父母谱名索引，用于强锚点匹配
+  const existingParentNamesByPersonId = new Map<string, Set<string>>();
+  for (const rel of existingGraph.relations) {
+    if (!PARENT_KINDS.has(rel.kind as ApiRelationKind)) continue;
+    const parent = existingById.get(rel.fromPersonId);
+    if (!parent) continue;
+    const norm = normalizeName(parent.displayName);
+    if (!norm) continue;
+    const set =
+      existingParentNamesByPersonId.get(rel.toPersonId) ?? new Set<string>();
+    set.add(norm);
+    existingParentNamesByPersonId.set(rel.toPersonId, set);
+  }
+
+  const importedByXref = new Map<string, GedcomImportPerson>(
+    parsed.persons.map((p) => [p.xref, p]),
+  );
+  const importedParentNamesByXref = new Map<string, Set<string>>();
+  for (const rel of parsed.relations) {
+    if (!PARENT_KINDS.has(rel.kind)) continue;
+    const parent = importedByXref.get(rel.fromXref);
+    if (!parent) continue;
+    const norm = normalizeName(parent.displayName);
+    if (!norm) continue;
+    const set =
+      importedParentNamesByXref.get(rel.toXref) ?? new Set<string>();
+    set.add(norm);
+    importedParentNamesByXref.set(rel.toXref, set);
+  }
+
+  const claimedExistingIds = new Set<string>();
+  const matchedExistingIdByXref = new Map<string, string>();
+  const newPersons: ReplaceLineageGraphPersonSpec[] = [];
+  const matchedPersons: MergeMatchedPersonPlan[] = [];
+  const matchedPreviewList: GedcomMergeMatch[] = [];
+  let possibleDuplicateCount = 0;
+
+  for (const ip of parsed.persons) {
+    const normName = normalizeName(ip.displayName);
+    const sameNameCandidates = (existingByNormName.get(normName) ?? []).filter(
+      (ep) => !claimedExistingIds.has(ep.id),
+    );
+
+    const ipParents = importedParentNamesByXref.get(ip.xref) ?? new Set<string>();
+
+    const strongMatches: Array<{
+      existing: PersonView;
+      anchors: Array<"birthYear" | "deathYear" | "parentName">;
+    }> = [];
+
+    for (const ep of sameNameCandidates) {
+      // 性别冲突则不匹配
+      if (
+        ip.sex !== "unknown" &&
+        ep.sex !== "unknown" &&
+        ip.sex !== ep.sex
+      ) {
+        continue;
+      }
+      // 已知生年或卒年明确冲突则不匹配
+      if (
+        ip.birthYear != null &&
+        ep.birthYear != null &&
+        ip.birthYear !== ep.birthYear
+      ) {
+        continue;
+      }
+      if (
+        ip.deathYear != null &&
+        ep.deathYear != null &&
+        ip.deathYear !== ep.deathYear
+      ) {
+        continue;
+      }
+
+      const anchors: Array<"birthYear" | "deathYear" | "parentName"> = [];
+      if (
+        ip.birthYear != null &&
+        ep.birthYear != null &&
+        ip.birthYear === ep.birthYear
+      ) {
+        anchors.push("birthYear");
+      }
+      if (
+        ip.deathYear != null &&
+        ep.deathYear != null &&
+        ip.deathYear === ep.deathYear
+      ) {
+        anchors.push("deathYear");
+      }
+      const epParents = existingParentNamesByPersonId.get(ep.id);
+      if (epParents && ipParents.size > 0) {
+        for (const pName of ipParents) {
+          if (epParents.has(pName)) {
+            anchors.push("parentName");
+            break;
+          }
+        }
+      }
+
+      if (anchors.length > 0) {
+        strongMatches.push({ existing: ep, anchors });
+      }
+    }
+
+    if (strongMatches.length === 1) {
+      const { existing, anchors } = strongMatches[0]!;
+      claimedExistingIds.add(existing.id);
+      matchedExistingIdByXref.set(ip.xref, existing.id);
+
+      const scalarPatch = computeFillEmptyScalarPatch(existing, ip);
+
+      const existingNameKeys = new Set<string>();
+      existingNameKeys.add(`formal::${normalizeName(existing.displayName)}`);
+      for (const n of existing.names ?? []) {
+        existingNameKeys.add(`${n.kind}::${normalizeName(n.value)}`);
+      }
+      const namesToAdd: CreatePersonNameInput[] = [];
+      for (const alias of ip.names) {
+        const key = `${alias.kind}::${normalizeName(alias.value)}`;
+        if (!normalizeName(alias.value) || existingNameKeys.has(key)) continue;
+        existingNameKeys.add(key);
+        namesToAdd.push({
+          kind: alias.kind,
+          value: alias.value.slice(0, 120),
+          label: alias.label?.slice(0, 40),
+        });
+      }
+
+      const existingSingletonTypes = new Set<string>();
+      const existingEventKeys = new Set<string>();
+      for (const ev of existing.events ?? []) {
+        if (SINGLETON_EVENT_TYPES.has(ev.type)) {
+          existingSingletonTypes.add(ev.type);
+        }
+        existingEventKeys.add(eventDedupKey(ev));
+      }
+      const eventsToAdd: CreatePersonEventInput[] = [];
+      for (const ev of ip.events) {
+        if (
+          SINGLETON_EVENT_TYPES.has(ev.type) &&
+          existingSingletonTypes.has(ev.type)
+        ) {
+          continue;
+        }
+        const key = eventDedupKey(ev);
+        if (existingEventKeys.has(key)) continue;
+        if (SINGLETON_EVENT_TYPES.has(ev.type)) {
+          existingSingletonTypes.add(ev.type);
+        }
+        existingEventKeys.add(key);
+        eventsToAdd.push({
+          type: ev.type,
+          subType: ev.subType?.slice(0, 120),
+          structuredDate: ev.structuredDate ?? undefined,
+          sortDate: ev.sortDate,
+          structuredPlace: ev.structuredPlace ?? undefined,
+          description: ev.description?.slice(0, 2000),
+          metadata: ev.metadata,
+          visibility: ev.visibility,
+          origin: "imported",
+          sortOrder: ev.sortOrder,
+        });
+      }
+
+      matchedPersons.push({
+        refKey: ip.xref,
+        existingPersonId: existing.id,
+        existingVersion: existing.version,
+        scalarPatch,
+        namesToAdd,
+        eventsToAdd,
+      });
+
+      if (matchedPreviewList.length < MAX_PREVIEW_MATCHED_PERSONS) {
+        matchedPreviewList.push({
+          xref: ip.xref,
+          displayName: ip.displayName,
+          existingPersonId: existing.id,
+          existingDisplayName: existing.displayName,
+          birthYear: existing.birthYear ?? ip.birthYear ?? null,
+          deathYear: existing.deathYear ?? ip.deathYear ?? null,
+          matchedAnchors: anchors,
+        });
+      }
+    } else {
+      newPersons.push(toPersonSpec(ip));
+      if (sameNameCandidates.length > 0) {
+        possibleDuplicateCount += 1;
+        const candidateSummary = sameNameCandidates
+          .slice(0, 3)
+          .map((ep) => {
+            const years =
+              ep.birthYear || ep.deathYear
+                ? `（${ep.birthYear ?? "?"}–${ep.deathYear ?? "?"}）`
+                : "";
+            return `${ep.displayName}${years}`;
+          })
+          .join("、");
+        const reason =
+          strongMatches.length > 1
+            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并已按新族人追加`
+            : `目标谱系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，已按新族人追加`;
+        const msg = `疑似重名「${ip.displayName}」（${ip.xref}）：${reason}`;
+        warningMessages.push(msg);
+        diagnostics.push({
+          severity: "warning",
+          code: "POSSIBLE_DUPLICATE",
+          xref: ip.xref,
+          personName: ip.displayName,
+          message: msg,
+          suggestion:
+            "合并完成后可在目标谱系中搜索该谱名核对，如需归并请手动整理。",
+        });
+      }
+    }
+  }
+
+  // 构建合并后的节点映射与既有关系索引
+  const resolveNodeKey = (xref: string): string => {
+    const existingId = matchedExistingIdByXref.get(xref);
+    return existingId ? `existing:${existingId}` : `new:${xref}`;
+  };
+  const resolveEndpoint = (xref: string): MergeRelationEndpoint => {
+    const existingId = matchedExistingIdByXref.get(xref);
+    return existingId ? { existingPersonId: existingId } : { refKey: xref };
+  };
+
+  const existingSpouseRelIdByPairKey = new Map<string, string>();
+  const seenSpouseKindKeys = new Set<string>();
+  const seenParentEdgeKeys = new Set<string>();
+  const childrenByParent = new Map<string, Set<string>>();
+
+  for (const rel of existingGraph.relations) {
+    const fromKey = `existing:${rel.fromPersonId}`;
+    const toKey = `existing:${rel.toPersonId}`;
+    const kind = rel.kind as ApiRelationKind;
+    if (SYMMETRIC_KINDS.has(kind)) {
+      const pKey = symmetricPairKey(fromKey, toKey);
+      if (!existingSpouseRelIdByPairKey.has(pKey)) {
+        existingSpouseRelIdByPairKey.set(pKey, rel.id);
+      }
+      seenSpouseKindKeys.add(`${pKey}::${kind}`);
+    } else if (PARENT_KINDS.has(kind)) {
+      seenParentEdgeKeys.add(`${fromKey}::${toKey}::${kind}`);
+      const set = childrenByParent.get(fromKey) ?? new Set<string>();
+      set.add(toKey);
+      childrenByParent.set(fromKey, set);
+    }
+  }
+
+  const relationsToCreate: MergeRelationSpec[] = [];
+  const plannedSpousePairKeys = new Set<string>();
+  let duplicateRelationCount = 0;
+  let cycleSkippedCount = 0;
+
+  for (const rel of parsed.relations) {
+    if (!importedByXref.has(rel.fromXref) || !importedByXref.has(rel.toXref)) {
+      continue;
+    }
+    const fromNode = resolveNodeKey(rel.fromXref);
+    const toNode = resolveNodeKey(rel.toXref);
+    const fromName = importedByXref.get(rel.fromXref)?.displayName ?? rel.fromXref;
+    const toName = importedByXref.get(rel.toXref)?.displayName ?? rel.toXref;
+
+    if (fromNode === toNode) {
+      const msg = `合并时跳过自环关系：${fromName}（${rel.fromXref}）`;
+      warningMessages.push(msg);
+      diagnostics.push({
+        severity: "warning",
+        code: "SELF_RELATION",
+        xref: rel.fromXref,
+        personName: fromName,
+        message: msg,
+      });
+      continue;
+    }
+
+    if (SYMMETRIC_KINDS.has(rel.kind)) {
+      const pKey = symmetricPairKey(fromNode, toNode);
+      const kindKey = `${pKey}::${rel.kind}`;
+      if (seenSpouseKindKeys.has(kindKey)) {
+        duplicateRelationCount += 1;
+        diagnostics.push({
+          severity: "info",
+          code: "DUPLICATE_RELATION",
+          xref: rel.fromXref,
+          personName: fromName,
+          message: `配偶关系已存在，已自动去重：${fromName} ↔ ${toName}`,
+        });
+        continue;
+      }
+      seenSpouseKindKeys.add(kindKey);
+      plannedSpousePairKeys.add(pKey);
+      relationsToCreate.push({
+        from: resolveEndpoint(rel.fromXref),
+        to: resolveEndpoint(rel.toXref),
+        kind: rel.kind,
+        isPrimary: rel.isPrimary,
+        sortOrder: rel.sortOrder,
+        note: rel.notes?.slice(0, 1000),
+      });
+    } else if (PARENT_KINDS.has(rel.kind)) {
+      const edgeKey = `${fromNode}::${toNode}::${rel.kind}`;
+      if (seenParentEdgeKeys.has(edgeKey)) {
+        duplicateRelationCount += 1;
+        diagnostics.push({
+          severity: "info",
+          code: "DUPLICATE_RELATION",
+          xref: rel.fromXref,
+          personName: fromName,
+          message: `亲子关系已存在，已自动去重：${fromName} → ${toName}`,
+        });
+        continue;
+      }
+      if (canReach(childrenByParent, toNode, fromNode)) {
+        cycleSkippedCount += 1;
+        const msg = `跨图亲子成环，已自动断开：${fromName}（${rel.fromXref}）→ ${toName}（${rel.toXref}）`;
+        warningMessages.push(msg);
+        diagnostics.push({
+          severity: "warning",
+          code: "CYCLE_DETECTED",
+          xref: rel.fromXref,
+          personName: fromName,
+          message: msg,
+          suggestion:
+            "导入的亲子边与目标谱系既有辈分方向相反，已跳过该边以保护谱系树结构。",
+        });
+        continue;
+      }
+      seenParentEdgeKeys.add(edgeKey);
+      const set = childrenByParent.get(fromNode) ?? new Set<string>();
+      set.add(toNode);
+      childrenByParent.set(fromNode, set);
+      relationsToCreate.push({
+        from: resolveEndpoint(rel.fromXref),
+        to: resolveEndpoint(rel.toXref),
+        kind: rel.kind,
+        isPrimary: rel.isPrimary,
+        sortOrder: rel.sortOrder,
+        note: rel.notes?.slice(0, 1000),
+      });
+    }
+  }
+
+  // 规划婚姻/配偶事件（既有配偶边去重后追加，新建配偶边直接关联）
+  const existingCoupleEventKeysByRelId = new Map<string, Set<string>>();
+  for (const ev of existingGraph.coupleEvents) {
+    if (!ev.relationId) continue;
+    const set =
+      existingCoupleEventKeysByRelId.get(ev.relationId) ?? new Set<string>();
+    set.add(eventDedupKey(ev));
+    existingCoupleEventKeysByRelId.set(ev.relationId, set);
+  }
+
+  const coupleEventsToCreate: MergeCoupleEventSpec[] = [];
+  for (const cev of parsed.coupleEvents) {
+    if (
+      !importedByXref.has(cev.husbandXref) ||
+      !importedByXref.has(cev.wifeXref)
+    ) {
+      continue;
+    }
+    const hNode = resolveNodeKey(cev.husbandXref);
+    const wNode = resolveNodeKey(cev.wifeXref);
+    const pKey = symmetricPairKey(hNode, wNode);
+    const existingRelId = existingSpouseRelIdByPairKey.get(pKey);
+
+    if (existingRelId) {
+      const seenSet =
+        existingCoupleEventKeysByRelId.get(existingRelId) ?? new Set<string>();
+      const key = eventDedupKey(cev);
+      if (seenSet.has(key)) continue;
+      seenSet.add(key);
+      existingCoupleEventKeysByRelId.set(existingRelId, seenSet);
+      coupleEventsToCreate.push({
+        husband: resolveEndpoint(cev.husbandXref),
+        wife: resolveEndpoint(cev.wifeXref),
+        existingRelationId: existingRelId,
+        type: cev.type,
+        subType: cev.subType?.slice(0, 120),
+        structuredDate: cev.structuredDate ?? undefined,
+        sortDate: cev.sortDate,
+        structuredPlace: cev.structuredPlace ?? undefined,
+        description: cev.description?.slice(0, 2000),
+        metadata: cev.metadata,
+        visibility: cev.visibility,
+        sortOrder: cev.sortOrder,
+      });
+    } else if (plannedSpousePairKeys.has(pKey)) {
+      coupleEventsToCreate.push({
+        husband: resolveEndpoint(cev.husbandXref),
+        wife: resolveEndpoint(cev.wifeXref),
+        type: cev.type,
+        subType: cev.subType?.slice(0, 120),
+        structuredDate: cev.structuredDate ?? undefined,
+        sortDate: cev.sortDate,
+        structuredPlace: cev.structuredPlace ?? undefined,
+        description: cev.description?.slice(0, 2000),
+        metadata: cev.metadata,
+        visibility: cev.visibility,
+        sortOrder: cev.sortOrder,
+      });
+    }
+  }
+
+  const preview: GedcomMergePreview = {
+    existingPersonCount: existingGraph.persons.length,
+    newPersonCount: newPersons.length,
+    matchedPersonCount: matchedPersons.length,
+    newRelationCount: relationsToCreate.length,
+    duplicateRelationCount,
+    cycleSkippedCount,
+    possibleDuplicateCount,
+    matchedPersons: matchedPreviewList,
+  };
+
+  return {
+    newPersons,
+    matchedPersons,
+    relationsToCreate,
+    coupleEventsToCreate,
+    diagnostics,
+    warningMessages,
+    preview,
+  };
+}

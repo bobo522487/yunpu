@@ -13,7 +13,13 @@ export {
   type ReplaceLineageGraphCoupleEventSpec,
   type ReplaceLineageGraphInput,
   type ReplaceLineageGraphPersonSpec,
+  type MergeLineageGraphCoupleEventSpec,
+  type MergeLineageGraphEndpoint,
+  type MergeLineageGraphInput,
+  type MergeLineageGraphMatchedPersonSpec,
+  type MergeLineageGraphRelationSpec,
   type ReplaceLineageGraphRelationSpec,
+  mergeLineageGraphMutation,
   replaceLineageGraphMutation,
 } from "./mutations-graph";
 export {

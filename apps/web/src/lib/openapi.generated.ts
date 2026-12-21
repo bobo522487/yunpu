@@ -968,7 +968,7 @@ export interface OpenApiComponents {
     letterSpacing?: number;
   };
   FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
-  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "META_DETECTED" | "ENCODING_DETECTED" | "WRITE_FAILED";
+  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
   GedcomDiagnosticSchema: {
     severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];
     code: OpenApiComponents["GedcomDiagnosticCodeSchema"];
@@ -1111,11 +1111,16 @@ export interface OpenApiComponents {
     folderId?: OpenApiComponents["Uuid"] | null;
     gedcomText: string;
     encoding?: string;
+    mode?: "replace" | "merge";
   };
   ImportGedcomStatsSchema: {
     personCount: number;
     relationCount: number;
     eventCount: number;
+    newPersonCount?: number;
+    matchedPersonCount?: number;
+    skippedDuplicateRelationCount?: number;
+    skippedCycleRelationCount?: number;
   };
   InviteDeliverySchema: {
     channel: "sms" | "email" | "link";
@@ -1697,10 +1702,29 @@ export interface OpenApiComponents {
     totalDiagnosticCount: number;
     unknownTagSummary: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
     targetLineagePersonCount?: number;
+    mergePreview?: {
+      existingPersonCount: number;
+      newPersonCount: number;
+      matchedPersonCount: number;
+      newRelationCount: number;
+      duplicateRelationCount: number;
+      cycleSkippedCount: number;
+      possibleDuplicateCount: number;
+      matchedPersons: Array<{
+        xref: string;
+        displayName: string;
+        existingPersonId: string;
+        existingDisplayName: string;
+        birthYear?: number | null;
+        deathYear?: number | null;
+        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName">;
+      }>;
+    };
   };
   PreviewGedcomSchema: {
     gedcomText: string;
     encoding?: string;
+    mode?: "create" | "replace" | "merge";
     targetLineageId?: OpenApiComponents["Uuid"];
   };
   ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";

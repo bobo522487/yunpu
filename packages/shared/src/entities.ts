@@ -770,6 +770,7 @@ export const GedcomDiagnosticCodeSchema = z.enum([
   "UNKNOWN_TAG_SUMMARY",
   "META_DETECTED",
   "ENCODING_DETECTED",
+  "POSSIBLE_DUPLICATE",
   "WRITE_FAILED",
 ]);
 export type GedcomDiagnosticCode = z.infer<typeof GedcomDiagnosticCodeSchema>;
@@ -831,13 +832,45 @@ export const PreviewGedcomPayloadSchema = z.object({
   totalDiagnosticCount: z.number().int().min(0),
   unknownTagSummary: z.array(GedcomUnknownTagSummarySchema),
   targetLineagePersonCount: z.number().int().min(0).optional(),
+  mergePreview: z
+    .object({
+      existingPersonCount: z.number().int().min(0),
+      newPersonCount: z.number().int().min(0),
+      matchedPersonCount: z.number().int().min(0),
+      newRelationCount: z.number().int().min(0),
+      duplicateRelationCount: z.number().int().min(0),
+      cycleSkippedCount: z.number().int().min(0),
+      possibleDuplicateCount: z.number().int().min(0),
+      matchedPersons: z.array(
+        z.object({
+          xref: z.string(),
+          displayName: z.string(),
+          existingPersonId: z.string(),
+          existingDisplayName: z.string(),
+          birthYear: z.number().int().nullable().optional(),
+          deathYear: z.number().int().nullable().optional(),
+          matchedAnchors: z.array(
+            z.enum(["birthYear", "deathYear", "parentName"]),
+          ),
+        }),
+      ),
+    })
+    .optional(),
 });
 export type PreviewGedcomPayload = z.infer<typeof PreviewGedcomPayloadSchema>;
+export type GedcomMergePreview = NonNullable<
+  PreviewGedcomPayload["mergePreview"]
+>;
+export type GedcomMergeMatch = GedcomMergePreview["matchedPersons"][number];
 
 export const ImportGedcomStatsSchema = z.object({
   personCount: z.number().int().min(0),
   relationCount: z.number().int().min(0),
   eventCount: z.number().int().min(0),
+  newPersonCount: z.number().int().min(0).optional(),
+  matchedPersonCount: z.number().int().min(0).optional(),
+  skippedDuplicateRelationCount: z.number().int().min(0).optional(),
+  skippedCycleRelationCount: z.number().int().min(0).optional(),
 });
 export type ImportGedcomStats = z.infer<typeof ImportGedcomStatsSchema>;
 

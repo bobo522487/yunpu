@@ -517,12 +517,20 @@ export const BookQrCodeResponseSchema = z.object({
 });
 export type BookQrCodeResponse = z.infer<typeof BookQrCodeResponseSchema>;
 
+export const GEDCOM_PREVIEW_MODES = ["create", "replace", "merge"] as const;
+export type GedcomPreviewMode = (typeof GEDCOM_PREVIEW_MODES)[number];
+
+export const GEDCOM_EXISTING_IMPORT_MODES = ["replace", "merge"] as const;
+export type GedcomExistingImportMode =
+  (typeof GEDCOM_EXISTING_IMPORT_MODES)[number];
+
 export const PreviewGedcomSchema = z.object({
   gedcomText: z
     .string()
     .min(1, "GEDCOM 文件内容不能为空")
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
   encoding: z.string().trim().max(120).optional(),
+  mode: z.enum(GEDCOM_PREVIEW_MODES).optional(),
   targetLineageId: z.uuid().optional(),
 });
 export type PreviewGedcomInput = z.infer<typeof PreviewGedcomSchema>;
@@ -535,6 +543,7 @@ export const ImportGedcomSchema = z.object({
     .min(1, "GEDCOM 文件内容不能为空")
     .max(10 * 1024 * 1024, "GEDCOM 文件不能超过 10MB"),
   encoding: z.string().trim().max(120).optional(),
+  mode: z.enum(GEDCOM_EXISTING_IMPORT_MODES).optional(),
 });
 export type ImportGedcomInput = z.infer<typeof ImportGedcomSchema>;
 

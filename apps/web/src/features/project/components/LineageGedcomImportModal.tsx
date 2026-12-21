@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -6,14 +6,20 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  GitMerge,
   Loader2,
+  PlusCircle,
   RefreshCw,
+  Replace,
   Upload,
   XCircle,
 } from 'lucide-react';
 import type {
   GedcomDiagnostic,
+  GedcomMergeMatch,
+  GedcomPreviewMode,
   ImportGedcomPayload,
+  LineageDto,
   PreviewGedcomPayload,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
@@ -45,16 +51,19 @@ import { GedcomDiagnosticConsole } from './GedcomDiagnosticConsole';
 const MAX_GEDCOM_BYTES = 10 * 1024 * 1024;
 
 type ImportStep = 'select' | 'preflight' | 'execute';
+export type GedcomTargetMode = GedcomPreviewMode;
 
 export interface LineageGedcomImportModalProps {
   open: boolean;
   projectId: string;
-  mode: 'create' | 'replace';
-  targetLineageId?: string;
-  targetLineageName?: string;
-  targetLineagePersonCount?: number;
-  onBackupCurrentLineage?: () => Promise<void> | void;
-  onImportSuccess: (result: ImportGedcomPayload) => void;
+  availableLineages: ReadonlyArray<Pick<LineageDto, 'id' | 'name'>>;
+  defaultTargetLineageId?: string;
+  initialMode?: GedcomTargetMode;
+  onBackupLineage?: (lineageId: string) => Promise<void> | void;
+  onImportSuccess: (
+    result: ImportGedcomPayload,
+    mode: GedcomTargetMode,
+  ) => void;
   onFinishAndView: (result: ImportGedcomPayload) => void;
   onClose: () => void;
 }
@@ -88,25 +97,46 @@ function formatLifeSpan(
   return isLiving ? '在世' : '已故';
 }
 
+function formatAnchorLabel(
+  anchor: GedcomMergeMatch['matchedAnchors'][number],
+): string {
+  if (anchor === 'birthYear') return '出生年一致';
+  if (anchor === 'deathYear') return '卒年一致';
+  return '父母谱名一致';
+}
+
 export const LineageGedcomImportModal: React.FC<
   LineageGedcomImportModalProps
 > = ({
   open,
   projectId,
-  mode,
-  targetLineageId,
-  targetLineageName,
-  targetLineagePersonCount,
-  onBackupCurrentLineage,
+  availableLineages,
+  defaultTargetLineageId,
+  initialMode = 'create',
+  onBackupLineage,
   onImportSuccess,
   onFinishAndView,
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageLogEndRef = useRef<HTMLDivElement>(null);
+  const preflightReqIdRef = useRef(0);
+
+  const hasExistingLineages = availableLineages.length > 0;
+  const resolvedDefaultTargetId =
+    (defaultTargetLineageId &&
+    availableLineages.some((l) => l.id === defaultTargetLineageId)
+      ? defaultTargetLineageId
+      : availableLineages[0]?.id) ?? '';
 
   const [step, setStep] = useState<ImportStep>('select');
   const [dragging, setDragging] = useState(false);
+  const [targetMode, setTargetMode] = useState<GedcomTargetMode>(
+    hasExistingLineages ? initialMode : 'create',
+  );
+  const [selectedTargetLineageId, setSelectedTargetLineageId] = useState<string>(
+    resolvedDefaultTargetId,
+  );
   const [lineageName, setLineageName] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [rawBuffer, setRawBuffer] = useState<ArrayBuffer | null>(null);
@@ -129,41 +159,66 @@ export const LineageGedcomImportModal: React.FC<
     null,
   );
 
-  const isReplace = mode === 'replace';
+  const selectedTargetLineage = useMemo(
+    () =>
+      availableLineages.find((l) => l.id === selectedTargetLineageId) ?? null,
+    [availableLineages, selectedTargetLineageId],
+  );
+
+  const isCreate = targetMode === 'create';
+  const isMerge = targetMode === 'merge';
+  const isReplace = targetMode === 'replace';
 
   useEffect(() => {
     if (stageLogs.length > 0) {
-      stageLogEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      stageLogEndRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'end',
+      });
     }
   }, [stageLogs.length]);
 
   const runPreflight = useCallback(
-    async (buffer: ArrayBuffer, choice: GedcomEncodingChoice) => {
+    async (
+      buffer: ArrayBuffer,
+      choice: GedcomEncodingChoice,
+      nextMode: GedcomTargetMode,
+      nextTargetId: string,
+    ) => {
+      const reqId = ++preflightReqIdRef.current;
       setPreflightLoading(true);
       setPreflightError(null);
       try {
         const dec = decodeGedcomBytes(buffer, choice);
+        if (reqId !== preflightReqIdRef.current) return;
         setDecoded(dec);
         if (!dec.text.trim()) {
           setPreflightError('所选文件内容为空');
           setPreview(null);
           return;
         }
+        const effectiveTargetId =
+          nextMode !== 'create' && nextTargetId ? nextTargetId : undefined;
         const res = await previewLineageGedcomRequest(projectId, {
           gedcomText: dec.text,
           encoding: dec.encoding.toUpperCase(),
-          targetLineageId: isReplace ? targetLineageId : undefined,
+          mode: nextMode,
+          targetLineageId: effectiveTargetId,
         });
+        if (reqId !== preflightReqIdRef.current) return;
         setPreview(res);
         setStep('preflight');
       } catch (err) {
+        if (reqId !== preflightReqIdRef.current) return;
         const msg = err instanceof Error ? err.message : '预检解析失败';
         setPreflightError(msg);
       } finally {
-        setPreflightLoading(false);
+        if (reqId === preflightReqIdRef.current) {
+          setPreflightLoading(false);
+        }
       }
     },
-    [projectId, isReplace, targetLineageId],
+    [projectId],
   );
 
   const handleFile = async (file: File | null | undefined) => {
@@ -189,10 +244,10 @@ export const LineageGedcomImportModal: React.FC<
       setRawBuffer(buffer);
       setSelectedFileName(file.name);
       setEncodingChoice('auto');
-      if (mode === 'create' && !lineageName.trim()) {
+      if (!lineageName.trim()) {
         setLineageName(stripGedExtension(file.name).slice(0, 120));
       }
-      await runPreflight(buffer, 'auto');
+      await runPreflight(buffer, 'auto', targetMode, selectedTargetLineageId);
     } catch {
       setPreflightError('读取文件失败，请确认文件可读后重试');
     }
@@ -201,14 +256,39 @@ export const LineageGedcomImportModal: React.FC<
   const handleEncodingChange = async (nextChoice: GedcomEncodingChoice) => {
     setEncodingChoice(nextChoice);
     if (!rawBuffer) return;
-    await runPreflight(rawBuffer, nextChoice);
+    await runPreflight(rawBuffer, nextChoice, targetMode, selectedTargetLineageId);
+  };
+
+  const handleTargetModeChange = async (nextMode: GedcomTargetMode) => {
+    if (nextMode === targetMode) return;
+    if (nextMode !== 'create' && !hasExistingLineages) return;
+    const nextTargetId =
+      nextMode !== 'create'
+        ? selectedTargetLineageId || resolvedDefaultTargetId
+        : selectedTargetLineageId;
+    setTargetMode(nextMode);
+    if (nextTargetId !== selectedTargetLineageId) {
+      setSelectedTargetLineageId(nextTargetId);
+    }
+    setReplaceConfirmed(false);
+    setBackedUp(false);
+    if (!rawBuffer) return;
+    await runPreflight(rawBuffer, encodingChoice, nextMode, nextTargetId);
+  };
+
+  const handleTargetLineageChange = async (nextLineageId: string) => {
+    setSelectedTargetLineageId(nextLineageId);
+    setReplaceConfirmed(false);
+    setBackedUp(false);
+    if (!rawBuffer || targetMode === 'create') return;
+    await runPreflight(rawBuffer, encodingChoice, targetMode, nextLineageId);
   };
 
   const handleBackupClick = async () => {
-    if (!onBackupCurrentLineage || backingUp) return;
+    if (!onBackupLineage || !selectedTargetLineageId || backingUp) return;
     setBackingUp(true);
     try {
-      await onBackupCurrentLineage();
+      await onBackupLineage(selectedTargetLineageId);
       setBackedUp(true);
     } finally {
       setBackingUp(false);
@@ -233,8 +313,10 @@ export const LineageGedcomImportModal: React.FC<
 
   const handleStartImport = async () => {
     if (!decoded?.text || !preview?.canImport) return;
+    if (!isCreate && !selectedTargetLineageId) return;
     if (isReplace && !replaceConfirmed) return;
 
+    const committedMode = targetMode;
     setStep('execute');
     setImporting(true);
     setImportError(null);
@@ -249,26 +331,30 @@ export const LineageGedcomImportModal: React.FC<
       },
     ]);
 
-    const payload = {
-      name: mode === 'create' ? lineageName.trim() || undefined : undefined,
-      gedcomText: decoded.text,
-      encoding: decoded.encoding.toUpperCase(),
-    };
-
     try {
       const result =
-        isReplace && targetLineageId
-          ? await streamReplaceLineageGedcomRequest(
+        committedMode === 'create'
+          ? await streamImportLineageGedcomRequest(
               projectId,
-              targetLineageId,
-              payload,
+              {
+                name: lineageName.trim() || undefined,
+                gedcomText: decoded.text,
+                encoding: decoded.encoding.toUpperCase(),
+              },
               { onStage: appendStageLog },
             )
-          : await streamImportLineageGedcomRequest(projectId, payload, {
-              onStage: appendStageLog,
-            });
+          : await streamReplaceLineageGedcomRequest(
+              projectId,
+              selectedTargetLineageId,
+              {
+                gedcomText: decoded.text,
+                encoding: decoded.encoding.toUpperCase(),
+                mode: committedMode,
+              },
+              { onStage: appendStageLog },
+            );
       setImportResult(result);
-      onImportSuccess(result);
+      onImportSuccess(result, committedMode);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入失败，事务已回滚';
       setImportError(msg);
@@ -285,7 +371,8 @@ export const LineageGedcomImportModal: React.FC<
         severity: 'error',
         code: 'WRITE_FAILED',
         message: `写入阶段失败（已原子回滚）：${importError}`,
-        suggestion: '请检查上方执行阶段日志定位失败环节，或导出日志报告反馈排查。',
+        suggestion:
+          '请检查上方执行阶段日志定位失败环节，或导出日志报告反馈排查。',
       },
       ...base,
     ];
@@ -293,10 +380,20 @@ export const LineageGedcomImportModal: React.FC<
 
   const steps: ReadonlyArray<{ key: ImportStep; num: number; label: string }> = [
     { key: 'select', num: 1, label: '选择与解码' },
-    { key: 'preflight', num: 2, label: '预检与日志审阅' },
+    { key: 'preflight', num: 2, label: '预检与目标配置' },
     { key: 'execute', num: 3, label: '写入与结果报告' },
   ];
   const currentStepIdx = steps.findIndex((s) => s.key === step);
+
+  const activeLineageLabel = isCreate
+    ? lineageName.trim() || undefined
+    : selectedTargetLineage?.name;
+
+  const canConfirmImport =
+    !preflightLoading &&
+    Boolean(preview?.canImport) &&
+    (isCreate || Boolean(selectedTargetLineageId)) &&
+    (!isReplace || replaceConfirmed);
 
   return (
     <Dialog
@@ -309,20 +406,18 @@ export const LineageGedcomImportModal: React.FC<
     >
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>
-            {isReplace
-              ? `覆盖导入 GEDCOM · ${targetLineageName ?? '当前谱系'}`
-              : '导入 GEDCOM 为新谱系'}
-          </DialogTitle>
-          <DialogDescription>
-            支持标准 GEDCOM 7.0 与常见 5.5.1 格式，自动识别 UTF-8 / GB18030 / UTF-16 编码，先预检诊断再原子落库。
+          <DialogTitle>导入 GEDCOM 谱系工作台</DialogTitle>
+          <DialogDescription className="sr-only">
+            GEDCOM 预检与导入工作台
           </DialogDescription>
         </DialogHeader>
 
         {/* 三步进度条 */}
         <ol className="flex items-center gap-2 rounded-lg border border-border bg-[var(--surface-subtle)] px-3 py-2 text-[12px]">
           {steps.map((s, idx) => {
-            const done = idx < currentStepIdx || (s.key === 'execute' && Boolean(importResult));
+            const done =
+              idx < currentStepIdx ||
+              (s.key === 'execute' && Boolean(importResult));
             const active = idx === currentStepIdx;
             return (
               <li key={s.key} className="flex items-center gap-2">
@@ -373,15 +468,6 @@ export const LineageGedcomImportModal: React.FC<
           {/* STEP 1: 选择文件 */}
           {step === 'select' && (
             <div className="space-y-4 py-2">
-              {isReplace && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-[12px] leading-relaxed text-destructive">
-                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                  <span>
-                    覆盖导入将在预检确认后清空「{targetLineageName ?? '当前谱系'}」现有全部人物、关系与事件。选择文件后系统仅先执行只读预检，不会立即修改数据。
-                  </span>
-                </div>
-              )}
-
               <div
                 role="button"
                 tabIndex={0}
@@ -427,7 +513,7 @@ export const LineageGedcomImportModal: React.FC<
                       点击选择或拖拽 .ged 文件至此
                     </span>
                     <span className="text-[12px] text-muted-foreground">
-                      自动识别 UTF-8 / GB18030(GBK) / UTF-16，最大 10MB
+                      自动识别 UTF-8 / GB18030(GBK) / UTF-16，最大 10MB；预检后可选择新建、合并或覆盖谱系
                     </span>
                   </>
                 )}
@@ -445,9 +531,158 @@ export const LineageGedcomImportModal: React.FC<
             </div>
           )}
 
-          {/* STEP 2: 预检与日志审阅 */}
+          {/* STEP 2: 预检与目标配置 */}
           {step === 'preflight' && preview && decoded && (
             <div className="space-y-4">
+              {/* 顶部：导入目标三模式切换与目标谱系选择 */}
+              <div className="space-y-3 rounded-lg border border-border bg-card p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-[12px] font-medium text-foreground">
+                    导入目标模式
+                  </Label>
+                  {preflightLoading && (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <Loader2 size={12} className="animate-spin text-primary" />
+                      正在刷新预检…
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="导入目标模式"
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isCreate}
+                    disabled={preflightLoading}
+                    onClick={() => void handleTargetModeChange('create')}
+                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
+                      isCreate
+                        ? 'border-primary bg-primary/5 text-foreground'
+                        : 'border-border bg-background text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+                    }`}
+                  >
+                    <PlusCircle
+                      size={16}
+                      className={`mt-0.5 shrink-0 ${isCreate ? 'text-primary' : 'text-muted-foreground'}`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium">新建谱系</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        创建独立新谱系，不影响既有数据
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isMerge}
+                    disabled={preflightLoading || !hasExistingLineages}
+                    title={
+                      hasExistingLineages
+                        ? '保留既有族人与绑定，增量合入新分支'
+                        : '当前家族暂无已有谱系'
+                    }
+                    onClick={() => void handleTargetModeChange('merge')}
+                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
+                      !hasExistingLineages
+                        ? 'cursor-not-allowed border-border bg-[var(--surface-subtle)] opacity-55'
+                        : isMerge
+                          ? 'cursor-pointer border-primary bg-primary/5 text-foreground'
+                          : 'cursor-pointer border-border bg-background text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+                    }`}
+                  >
+                    <GitMerge
+                      size={16}
+                      className={`mt-0.5 shrink-0 ${isMerge ? 'text-primary' : 'text-muted-foreground'}`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium">
+                        追加合并到已有谱系
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        高置信度自动复用，只补空不覆盖
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={isReplace}
+                    disabled={preflightLoading || !hasExistingLineages}
+                    title={
+                      hasExistingLineages
+                        ? '清空所选谱系并替换为本次导入内容'
+                        : '当前家族暂无已有谱系'
+                    }
+                    onClick={() => void handleTargetModeChange('replace')}
+                    className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
+                      !hasExistingLineages
+                        ? 'cursor-not-allowed border-border bg-[var(--surface-subtle)] opacity-55'
+                        : isReplace
+                          ? 'cursor-pointer border-destructive/60 bg-destructive/5 text-foreground'
+                          : 'cursor-pointer border-border bg-background text-muted-foreground hover:bg-[var(--surface-hover)] hover:text-foreground'
+                    }`}
+                  >
+                    <Replace
+                      size={16}
+                      className={`mt-0.5 shrink-0 ${isReplace ? 'text-destructive' : 'text-muted-foreground'}`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium">覆盖已有谱系</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        清空所选谱系旧数据并整谱替换
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                {/* 目标谱系输入或选择 */}
+                {isCreate ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="lineage-gedcom-name" className="text-[12px]">
+                      新建谱系名称
+                    </Label>
+                    <Input
+                      id="lineage-gedcom-name"
+                      value={lineageName}
+                      onChange={(e) => setLineageName(e.target.value)}
+                      maxLength={120}
+                      autoComplete="off"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="lineage-gedcom-target-select"
+                      className="text-[12px]"
+                    >
+                      目标已有谱系
+                    </Label>
+                    <select
+                      id="lineage-gedcom-target-select"
+                      value={selectedTargetLineageId}
+                      disabled={preflightLoading}
+                      onChange={(e) =>
+                        void handleTargetLineageChange(e.target.value)
+                      }
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-[13px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {availableLineages.map((lin) => (
+                        <option key={lin.id} value={lin.id}>
+                          {lin.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
               {/* 文件信息与编码切换栏 */}
               <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-[var(--surface-subtle)] p-3">
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -458,7 +693,9 @@ export const LineageGedcomImportModal: React.FC<
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {decoded.detectionReason} · 共 {preview.meta.lineCount} 行
-                      {preview.meta.sourceVersion ? ` · GEDCOM ${preview.meta.sourceVersion}` : ''}
+                      {preview.meta.sourceVersion
+                        ? ` · GEDCOM ${preview.meta.sourceVersion}`
+                        : ''}
                     </p>
                   </div>
                 </div>
@@ -513,18 +750,116 @@ export const LineageGedcomImportModal: React.FC<
                 </div>
               )}
 
-              {/* 新建模式谱系名称 */}
-              {!isReplace && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="lineage-gedcom-name">谱系名称</Label>
-                  <Input
-                    id="lineage-gedcom-name"
-                    value={lineageName}
-                    onChange={(e) => setLineageName(e.target.value)}
-                    maxLength={120}
-                    autoComplete="off"
-                    placeholder="请输入新建谱系名称"
-                  />
+              {/* 合并模式预检摘要与匹配复用清单 */}
+              {isMerge && preview.mergePreview && (
+                <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                      <GitMerge size={15} className="text-primary shrink-0" />
+                      <span>
+                        合并预检 · 将追加合入「
+                        {selectedTargetLineage?.name ?? '目标谱系'}」
+                      </span>
+                    </div>
+
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="rounded-md border border-border bg-background px-2.5 py-2">
+                      <div className="text-[11px] text-muted-foreground">
+                        目标现有人物
+                      </div>
+                      <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-foreground">
+                        {preview.mergePreview.existingPersonCount}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background px-2.5 py-2">
+                      <div className="text-[11px] text-muted-foreground">
+                        预计新增人物
+                      </div>
+                      <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-primary">
+                        +{preview.mergePreview.newPersonCount}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background px-2.5 py-2">
+                      <div className="text-[11px] text-muted-foreground">
+                        高置信度合并复用
+                      </div>
+                      <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-foreground">
+                        {preview.mergePreview.matchedPersonCount}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border bg-background px-2.5 py-2">
+                      <div className="text-[11px] text-muted-foreground">
+                        预计新增关系
+                      </div>
+                      <div className="mt-0.5 text-[16px] font-semibold tabular-nums text-foreground">
+                        +{preview.mergePreview.newRelationCount}
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-[12px] leading-relaxed text-muted-foreground">
+                    复用族人采用「只补空不覆盖」策略，100% 保留原有族人档案、传记与账号绑定；纯同名无锚点者将按新族人追加并标注疑似重名。
+                    {preview.mergePreview.duplicateRelationCount > 0 &&
+                      ` 已自动去重 ${preview.mergePreview.duplicateRelationCount} 条既有关系。`}
+                    {preview.mergePreview.cycleSkippedCount > 0 &&
+                      ` 已拦截 ${preview.mergePreview.cycleSkippedCount} 条跨图亲子成环边。`}
+                    {preview.mergePreview.possibleDuplicateCount > 0 &&
+                      ` 发现 ${preview.mergePreview.possibleDuplicateCount} 位疑似重名（已在下方日志标出）。`}
+                  </p>
+
+                  {preview.mergePreview.matchedPersons.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[12px] font-medium text-foreground">
+                        合并复用人员清单（
+                        {preview.mergePreview.matchedPersons.length}
+                        {preview.mergePreview.matchedPersonCount >
+                        preview.mergePreview.matchedPersons.length
+                          ? ` / 共 ${preview.mergePreview.matchedPersonCount} 人`
+                          : ' 人'}
+                        ）
+                      </div>
+                      <div className="max-h-[160px] overflow-auto rounded-md border border-border bg-background">
+                        <table className="w-full text-left text-[12px]">
+                          <thead className="sticky top-0 border-b border-border bg-[var(--surface-subtle)] text-muted-foreground">
+                            <tr>
+                              <th className="px-2.5 py-1.5 font-medium">
+                                导入标识
+                              </th>
+                              <th className="px-2.5 py-1.5 font-medium">谱名</th>
+                              <th className="px-2.5 py-1.5 font-medium">
+                                命中锚点
+                              </th>
+                              <th className="px-2.5 py-1.5 font-medium">
+                                生卒年
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {preview.mergePreview.matchedPersons.map((m) => (
+                              <tr key={`${m.xref}-${m.existingPersonId}`}>
+                                <td className="px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
+                                  {m.xref}
+                                </td>
+                                <td className="px-2.5 py-1.5 font-medium text-foreground">
+                                  {m.existingDisplayName}
+                                </td>
+                                <td className="px-2.5 py-1.5 text-muted-foreground">
+                                  {m.matchedAnchors
+                                    .map(formatAnchorLabel)
+                                    .join('、')}
+                                </td>
+                                <td className="px-2.5 py-1.5 text-muted-foreground">
+                                  {formatLifeSpan(m.birthYear, m.deathYear, false)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -536,9 +871,10 @@ export const LineageGedcomImportModal: React.FC<
                       <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                       <div>
                         <p className="font-medium">
-                          覆盖范围：将清空「{targetLineageName ?? '当前谱系'}」全部旧数据
-                          {typeof (preview.targetLineagePersonCount ?? targetLineagePersonCount) === 'number'
-                            ? `（现有 ${preview.targetLineagePersonCount ?? targetLineagePersonCount} 人 → 导入后 ${preview.stats.personCount} 人）`
+                          覆盖范围：将清空「
+                          {selectedTargetLineage?.name ?? '目标谱系'}」全部旧数据
+                          {typeof preview.targetLineagePersonCount === 'number'
+                            ? `（现有 ${preview.targetLineagePersonCount} 人 → 导入后 ${preview.stats.personCount} 人）`
                             : `（导入后 ${preview.stats.personCount} 人）`}
                         </p>
                         <p className="opacity-85">
@@ -546,7 +882,7 @@ export const LineageGedcomImportModal: React.FC<
                         </p>
                       </div>
                     </div>
-                    {onBackupCurrentLineage && (
+                    {onBackupLineage && selectedTargetLineageId && (
                       <Button
                         type="button"
                         variant="outline"
@@ -573,7 +909,9 @@ export const LineageGedcomImportModal: React.FC<
                       className="h-4 w-4 rounded border-border accent-destructive"
                     />
                     <span>
-                      我已核对预检数据与编码，确认清空「{targetLineageName ?? '当前谱系'}」并替换为本次导入内容
+                      我已核对预检数据与编码，确认清空「
+                      {selectedTargetLineage?.name ?? '目标谱系'}
+                      」并替换为本次导入内容
                     </span>
                   </label>
                 </div>
@@ -582,36 +920,59 @@ export const LineageGedcomImportModal: React.FC<
               {/* 概览指标卡 */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                 <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">人物数</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    文件人物数
+                  </div>
                   <div className="mt-0.5 text-[18px] font-semibold tabular-nums text-foreground">
                     {preview.stats.personCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">亲属关系</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    亲属关系
+                  </div>
                   <div className="mt-0.5 text-[18px] font-semibold tabular-nums text-foreground">
                     {preview.stats.relationCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">生平事件</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    生平事件
+                  </div>
                   <div className="mt-0.5 text-[18px] font-semibold tabular-nums text-foreground">
                     {preview.stats.eventCount}
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">始祖 / 估算代数</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    始祖 / 估算代数
+                  </div>
                   <div className="mt-0.5 text-[18px] font-semibold tabular-nums text-foreground">
-                    {preview.stats.rootCount} / {preview.stats.estimatedGenerations} 世
+                    {preview.stats.rootCount} /{' '}
+                    {preview.stats.estimatedGenerations} 世
                   </div>
                 </div>
                 <div className="rounded-lg border border-border bg-background px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">诊断统计</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    诊断统计
+                  </div>
                   <div className="mt-0.5 flex items-center gap-2 text-[13px] font-semibold tabular-nums">
-                    <span className={preview.stats.errorCount > 0 ? 'text-destructive' : 'text-muted-foreground'}>
+                    <span
+                      className={
+                        preview.stats.errorCount > 0
+                          ? 'text-destructive'
+                          : 'text-muted-foreground'
+                      }
+                    >
                       错 {preview.stats.errorCount}
                     </span>
-                    <span className={preview.stats.warningCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}>
+                    <span
+                      className={
+                        preview.stats.warningCount > 0
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-muted-foreground'
+                      }
+                    >
                       警 {preview.stats.warningCount}
                     </span>
                     <span className="text-muted-foreground">
@@ -626,7 +987,8 @@ export const LineageGedcomImportModal: React.FC<
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-[12px] font-medium text-foreground">
-                      人物抽样预览（前 {preview.samplePersons.length} 位，如人名乱码请切换上方「编码」）
+                      人物抽样预览（前 {preview.samplePersons.length}{' '}
+                      位，如人名乱码请切换上方「编码」）
                     </h4>
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-border">
@@ -634,15 +996,22 @@ export const LineageGedcomImportModal: React.FC<
                       <thead className="border-b border-border bg-[var(--surface-subtle)] text-muted-foreground">
                         <tr>
                           <th className="px-3 py-1.5 font-medium">标识</th>
-                          <th className="px-3 py-1.5 font-medium">姓名</th>
+                          <th className="px-3 py-1.5 font-medium">谱名</th>
                           <th className="px-3 py-1.5 font-medium">性别</th>
-                          <th className="px-3 py-1.5 font-medium">生卒 / 状态</th>
-                          <th className="px-3 py-1.5 font-medium text-right">事件数</th>
+                          <th className="px-3 py-1.5 font-medium">
+                            生卒 / 状态
+                          </th>
+                          <th className="px-3 py-1.5 font-medium text-right">
+                            事件数
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/70">
                         {preview.samplePersons.map((p) => (
-                          <tr key={p.xref} className="hover:bg-[var(--surface-hover)]">
+                          <tr
+                            key={p.xref}
+                            className="hover:bg-[var(--surface-hover)]"
+                          >
                             <td className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
                               {p.xref}
                             </td>
@@ -653,7 +1022,11 @@ export const LineageGedcomImportModal: React.FC<
                               {formatSexLabel(p.sex)}
                             </td>
                             <td className="px-3 py-1.5 text-muted-foreground">
-                              {formatLifeSpan(p.birthYear, p.deathYear, p.isLiving)}
+                              {formatLifeSpan(
+                                p.birthYear,
+                                p.deathYear,
+                                p.isLiving,
+                              )}
                             </td>
                             <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">
                               {p.eventCount}
@@ -685,8 +1058,8 @@ export const LineageGedcomImportModal: React.FC<
                   }
                   exportPayload={{
                     fileName: selectedFileName ?? 'import.ged',
-                    mode,
-                    lineageName: isReplace ? targetLineageName : lineageName || undefined,
+                    mode: targetMode,
+                    lineageName: activeLineageLabel,
                     encoding: decoded.encoding.toUpperCase(),
                     detectionReason: decoded.detectionReason,
                     stats: preview.stats,
@@ -703,7 +1076,10 @@ export const LineageGedcomImportModal: React.FC<
               {/* 状态横幅 */}
               {importing ? (
                 <div className="flex items-center gap-2.5 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-3 text-[13px] text-foreground">
-                  <Loader2 size={18} className="animate-spin text-primary shrink-0" />
+                  <Loader2
+                    size={18}
+                    className="animate-spin text-primary shrink-0"
+                  />
                   <span>正在单事务写入数据库并重建世系投影，请勿关闭窗口…</span>
                 </div>
               ) : importError ? (
@@ -716,13 +1092,23 @@ export const LineageGedcomImportModal: React.FC<
                 </div>
               ) : importResult ? (
                 <div className="flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-3 text-[13px] text-foreground">
-                  <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-primary" />
+                  <CheckCircle2
+                    size={18}
+                    className="mt-0.5 shrink-0 text-primary"
+                  />
                   <div>
                     <p className="font-medium">
-                      {isReplace ? '覆盖导入完成' : '新谱系导入完成'}：「{importResult.lineage.name}」
+                      {isMerge
+                        ? '合并导入完成'
+                        : isReplace
+                          ? '覆盖导入完成'
+                          : '新谱系导入完成'}
+                      ：「{importResult.lineage.name}」
                     </p>
                     <p className="mt-0.5 text-[12px] text-muted-foreground">
-                      共写入 {importResult.stats.personCount} 位人物、{importResult.stats.relationCount} 条关系、{importResult.stats.eventCount} 条生平事件
+                      {isMerge
+                        ? `新增 ${importResult.stats.newPersonCount ?? importResult.stats.personCount} 位人物、合并复用 ${importResult.stats.matchedPersonCount ?? 0} 位人物、新增 ${importResult.stats.relationCount} 条关系、${importResult.stats.eventCount} 条生平事件`
+                        : `共写入 ${importResult.stats.personCount} 位人物、${importResult.stats.relationCount} 条关系、${importResult.stats.eventCount} 条生平事件`}
                       {importResult.warnings.length > 0
                         ? `，含 ${importResult.warnings.length} 条诊断告警（可在下方核查或导出报告）`
                         : '，无告警'}
@@ -751,7 +1137,10 @@ export const LineageGedcomImportModal: React.FC<
                         ) : log.status === 'completed' ? (
                           <CheckCircle2 size={13} className="text-primary" />
                         ) : (
-                          <Loader2 size={13} className="animate-spin text-muted-foreground" />
+                          <Loader2
+                            size={13}
+                            className="animate-spin text-muted-foreground"
+                          />
                         )}
                       </span>
                       <span
@@ -797,10 +1186,9 @@ export const LineageGedcomImportModal: React.FC<
                   maxHeightClassName="max-h-[220px]"
                   exportPayload={{
                     fileName: selectedFileName ?? 'import.ged',
-                    mode,
+                    mode: targetMode,
                     lineageName:
-                      importResult?.lineage.name ??
-                      (isReplace ? targetLineageName : lineageName || undefined),
+                      importResult?.lineage.name ?? activeLineageLabel,
                     encoding: decoded?.encoding.toUpperCase() ?? 'UTF-8',
                     detectionReason: decoded?.detectionReason,
                     stats: importResult?.stats ?? preview?.stats,
@@ -839,14 +1227,10 @@ export const LineageGedcomImportModal: React.FC<
               <Button
                 type="button"
                 variant={isReplace ? 'destructive' : 'default'}
-                disabled={
-                  preflightLoading ||
-                  !preview?.canImport ||
-                  (isReplace && !replaceConfirmed)
-                }
+                disabled={!canConfirmImport}
                 onClick={() => void handleStartImport()}
               >
-                {isReplace ? '确认覆盖并导入' : '确认导入并新建'}
+                {isMerge ? '追加合并' : isReplace ? '确认覆盖' : '导入新建'}
               </Button>
             </>
           )}

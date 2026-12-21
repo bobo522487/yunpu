@@ -76,13 +76,13 @@ describe("genealogy-core personEditor pure helpers", () => {
           { id: "n1", isPrimary: true, kind: "common", value: "主名" },
           { id: "n2", isPrimary: false, kind: "zi", value: "子修" },
         ],
-        attributes: [{ id: "a1", kind: "occupation", label: "职业" }],
+        attributes: [{ id: "a1", kind: "address", label: "地址" }],
       },
-      [{ id: "a1", kind: "occupation", label: "职业", value: "教师" }],
+      [{ id: "a1", kind: "address", label: "地址", value: "贵州桐梓" }],
     );
     expect(basicRows.map((r) => [r.kind, r.label, r.value])).toEqual([
       ["name", "字", "子修"],
-      ["attribute", "职业", "教师"],
+      ["attribute", "地址", "贵州桐梓"],
     ]);
 
     expect(

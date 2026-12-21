@@ -13,7 +13,6 @@ import {
   PERSON_EVENT_TYPES,
   PERSON_NAME_KINDS,
   PERSON_SEXES,
-  type PersonEventMetadataInput,
   RELATION_KINDS,
   VISIBILITY_LEVELS,
 } from "@yunpu/shared";
@@ -384,7 +383,7 @@ export const personAttribute = pgTable(
     }).onDelete("cascade"),
     check(
       "ck_person_attribute_kind",
-      sql`${table.kind} IN ('education_level', 'occupation', 'phone', 'wechat', 'email', 'address', 'custom')`,
+      sql`${table.kind} IN ('phone', 'wechat', 'email', 'address', 'custom')`,
     ),
     check(
       "ck_person_attribute_custom_label",
@@ -538,7 +537,6 @@ export const personEvent = pgTable(
     sortDate: date("sort_date", { mode: "string" }),
     structuredPlace: jsonb("structured_place").$type<GenealogyPlaceInput>(),
     description: text("description"),
-    metadata: jsonb("metadata").$type<PersonEventMetadataInput>(),
     visibility: text("visibility", { enum: VISIBILITY_LEVELS })
       .notNull()
       .default("clan"),
@@ -574,7 +572,7 @@ export const personEvent = pgTable(
       "ck_person_event_type",
       sql`${table.type} IN (
         'birth', 'death', 'burial', 'cremation', 'adoption',
-        'engagement', 'marriage', 'divorce', 'annulment',
+        'engagement', 'marriage', 'divorce',
         'education', 'degree', 'graduation',
         'career', 'military_service', 'retirement',
         'residence', 'emigration', 'immigration',
@@ -587,7 +585,7 @@ export const personEvent = pgTable(
     ),
     check(
       "ck_person_event_type_owner",
-      sql`(${table.type} IN ('engagement', 'marriage', 'divorce', 'annulment') AND ${table.relationId} IS NOT NULL) OR (${table.type} NOT IN ('engagement', 'marriage', 'divorce', 'annulment') AND ${table.personId} IS NOT NULL)`,
+      sql`(${table.type} IN ('engagement', 'marriage', 'divorce') AND ${table.relationId} IS NOT NULL) OR (${table.type} = 'other' AND (${table.personId} IS NOT NULL OR ${table.relationId} IS NOT NULL)) OR (${table.type} NOT IN ('engagement', 'marriage', 'divorce', 'other') AND ${table.personId} IS NOT NULL)`,
     ),
     check(
       "ck_person_event_visibility",
@@ -600,9 +598,7 @@ export const personEvent = pgTable(
     check("ck_person_event_sort_order", sql`${table.sortOrder} >= 0`),
     uniqueIndex("uq_person_event_singleton_vital")
       .on(table.projectId, table.personId, table.type)
-      .where(
-        sql`person_id IS NOT NULL AND type IN ('birth', 'death', 'burial', 'cremation')`,
-      ),
+      .where(sql`person_id IS NOT NULL AND type IN ('birth', 'death')`),
     index("idx_person_event_project_person").on(
       table.projectId,
       table.personId,

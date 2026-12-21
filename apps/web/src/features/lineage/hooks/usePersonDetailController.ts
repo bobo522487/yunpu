@@ -376,7 +376,6 @@ export function usePersonDetailController({
         structuredPlace: ev.structuredPlace ?? null,
         description: ev.description || '',
         visibility: ev.visibility,
-        metadata: ev.metadata ?? null,
       },
     });
   };

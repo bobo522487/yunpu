@@ -79,7 +79,6 @@ function event(
     structuredDate: null,
     structuredPlace: null,
     description: null,
-    metadata: null,
     sortOrder: 0,
     createdAt: TS,
     updatedAt: TS,

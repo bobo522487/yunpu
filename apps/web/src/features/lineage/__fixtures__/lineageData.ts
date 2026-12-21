@@ -148,7 +148,6 @@ function buildSeedEventDto(
     sortDate: null,
     structuredPlace: spec.structuredPlace ?? null,
     description: spec.description ?? null,
-    metadata: null,
     visibility: 'clan',
     origin: 'asserted',
     extras: null,

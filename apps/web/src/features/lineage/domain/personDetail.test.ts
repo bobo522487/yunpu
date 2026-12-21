@@ -90,7 +90,7 @@ function makeAttribute(
     id: UUID_ATTR_1,
     projectId: UUID_PROJECT,
     personId: UUID_P1,
-    kind: 'occupation',
+    kind: 'custom',
     label: null,
     valuePlain: '教书先生',
     visibility: 'clan',

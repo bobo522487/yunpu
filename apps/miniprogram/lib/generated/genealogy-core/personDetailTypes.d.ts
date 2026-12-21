@@ -14,14 +14,14 @@ export declare function resolveParentChildRelationLabel(kind: string, toRoleLabe
 /** 将中文关系词（含 13 项标准词与历史别名）映射为底层 `CoreRelationKind`。 */
 export declare function resolveRelationKindFromChineseLabel(label?: string | null): CoreRelationKind;
 /** 事件类型 2 字标签（6 组 19 种，ADR-0086）。 */
-export type CorePersonEventType = "birth" | "death" | "burial" | "cremation" | "adoption" | "education" | "graduation" | "degree" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "engagement" | "marriage" | "divorce" | "annulment" | "other";
-export type CorePersonAttributeKind = "education_level" | "occupation" | "phone" | "wechat" | "email" | "address" | "custom";
+export type CorePersonEventType = "birth" | "death" | "burial" | "cremation" | "adoption" | "education" | "graduation" | "degree" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "engagement" | "marriage" | "divorce" | "other";
+export type CorePersonAttributeKind = "phone" | "wechat" | "email" | "address" | "custom";
 export declare const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>>;
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 export declare const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>>;
 export declare const PERSONAL_TIMELINE_TYPES: ReadonlySet<string>;
 export declare const COUPLE_TIMELINE_TYPES: ReadonlySet<string>;
-/** 属性类型 2 字标签（7 种，ADR-0086）。 */
+/** 属性类型 2 字标签（5 种，ADR-0147）。 */
 export declare const ATTRIBUTE_KIND_LABELS: Readonly<Record<CorePersonAttributeKind, string>>;
 export interface CoreDatePoint {
     kind?: string;

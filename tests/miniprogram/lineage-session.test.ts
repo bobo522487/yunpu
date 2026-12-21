@@ -563,7 +563,12 @@ describe("miniprogram lineage-session", () => {
                 { id: "n2", type: "zi", value: "五侠", isPrimary: false },
               ],
               attributes: [
-                { id: "a1", kind: "occupation", valuePlain: "武当七侠" },
+                {
+                  id: "a1",
+                  kind: "custom",
+                  label: "称号",
+                  valuePlain: "武当七侠",
+                },
               ],
               events: [{ id: "e1", type: "career", description: "拜入武当" }],
             },
@@ -604,8 +609,8 @@ describe("miniprogram lineage-session", () => {
       {
         id: "a1",
         rawId: "a1",
-        rawKind: "occupation",
-        label: "职业",
+        rawKind: "custom",
+        label: "称号",
         value: "武当七侠",
         kind: "attribute",
       },

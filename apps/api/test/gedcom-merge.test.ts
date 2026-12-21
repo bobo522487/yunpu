@@ -69,7 +69,6 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
               sortDate: "1900-01-01",
               structuredPlace: null,
               description: null,
-              metadata: null,
               sortOrder: 0,
               createdAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",

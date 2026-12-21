@@ -66,7 +66,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
                 precision: "day",
                 parts: { year: 1066, month: 5, day: 21 },
               },
-              metadata: { cause: "病逝", manualAge: 58 },
+              description: "病逝，享年58岁",
             },
           ],
         },
@@ -149,7 +149,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(!ged.includes("_YUNPU_REL_KIND"));
     assert.ok(!ged.includes("_YUNPU_PRIMARY"));
     assert.ok(!ged.includes("_YUNPU_DEATH_AGE"));
-    assert.ok(ged.includes("2 AGE 58y"));
+    assert.ok(ged.includes("2 NOTE 病逝，享年58岁"));
     assert.ok(ged.includes("1 FACT 洵\n2 TYPE 字辈"));
     assert.ok(ged.includes("1 TITL 老泉公"));
     assert.ok(ged.includes("1 NAME 洵 /苏/"));
@@ -182,8 +182,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(birthEv.structuredPlace?.originalText, "四川眉州眉山县");
     const deathEv = suXun.events.find((e) => e.type === "death");
     assert.ok(deathEv);
-    assert.equal(deathEv.metadata?.cause, "病逝");
-    assert.equal(deathEv.metadata?.manualAge, 58);
+    assert.equal(deathEv.description, "病逝，享年58岁");
 
     assert.equal(parsed.relations.length, 3);
     assert.equal(parsed.coupleEvents.length, 1);
@@ -274,8 +273,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
               type: "graduation",
               subType: "中进士",
               sortDate: "1057-03-15",
-              metadata: { age: "21y", agency: "礼部贡院" },
-              description: "嘉祐二年进士及第",
+              description: "嘉祐二年礼部贡院进士及第",
               sortOrder: 0,
             },
             {
@@ -324,8 +322,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(ged.includes("1 GRAD"));
     assert.ok(ged.includes("2 TYPE 中进士"));
     assert.ok(ged.includes("2 SDATE 15 MAR 1057"));
-    assert.ok(ged.includes("2 AGE 21y"));
-    assert.ok(ged.includes("2 AGNC 礼部贡院"));
+    assert.ok(ged.includes("2 NOTE 嘉祐二年礼部贡院进士及第"));
     assert.ok(ged.includes("1 ENGA"));
 
     const parsed = parseGedcomV7(ged);
@@ -335,8 +332,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(grad);
     assert.equal(grad.subType, "中进士");
     assert.equal(grad.sortDate, "1057-03-15");
-    assert.equal(grad.metadata?.age, "21y");
-    assert.equal(grad.metadata?.agency, "礼部贡院");
+    assert.equal(grad.description, "嘉祐二年礼部贡院进士及第");
     assert.equal(parsed.coupleEvents.length, 1);
     assert.equal(parsed.coupleEvents[0]?.type, "engagement");
     assert.equal(parsed.coupleEvents[0]?.sortDate, "1053-05-01");
@@ -677,5 +673,150 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     const kidParents = parsed.relations.filter((r) => r.toXref === "@I3@");
     assert.equal(kidParents.length, 2);
     assert.ok(kidParents.every((r) => r.kind === "adoptive_parent"));
+  });
+
+  it("ADR-0147: allows multiple burial events, folds CAUS/AGNC into description, fans out FAM.RESI only to spouses, and round-trips sourceTag + NATI/RELI", () => {
+    const ged = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 显祖 /陈/",
+      "1 SEX M",
+      "1 NATI 中国",
+      "1 RELI 道教",
+      "1 DEAT",
+      "2 DATE 1850",
+      "2 CAUS 病逝",
+      "2 AGE 62y",
+      "1 BURI",
+      "2 DATE 1850",
+      "2 PLAC 贵州桐梓毛台",
+      "2 NOTE 初葬，癸山丁向",
+      "1 BURI",
+      "2 DATE 1882",
+      "2 PLAC 贵州桐梓后山",
+      "2 NOTE 迁葬合冢",
+      "1 GRAD",
+      "2 DATE 1815",
+      "2 AGNC 礼部贡院",
+      "1 BARM",
+      "2 DATE 1801",
+      "0 @I2@ INDI",
+      "1 NAME 氏 /王/",
+      "1 SEX F",
+      "0 @I3@ INDI",
+      "1 NAME 承宗 /陈/",
+      "1 SEX M",
+      "1 FAMC @F1@",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I2@",
+      "1 CHIL @I3@",
+      "1 RESI",
+      "2 DATE 1830",
+      "2 PLAC 桐梓老宅",
+      "1 ANUL",
+      "2 DATE 1840",
+      "1 MARB",
+      "2 DATE 1818",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(ged);
+    const husb = parsed.persons.find((x) => x.xref === "@I1@");
+    const wife = parsed.persons.find((x) => x.xref === "@I2@");
+    const child = parsed.persons.find((x) => x.xref === "@I3@");
+    assert.ok(husb && wife && child);
+
+    // 1. 多条 BURI 全部保留，不触发单例去重
+    const burials = husb.events.filter((e) => e.type === "burial");
+    assert.equal(burials.length, 2);
+    assert.equal(burials[0]?.description, "初葬，癸山丁向");
+    assert.equal(burials[1]?.description, "迁葬合冢");
+
+    // 2. CAUS / AGNC 折入 description，AGE 不再入库
+    const deathEv = husb.events.find((e) => e.type === "death");
+    assert.equal(deathEv?.description, "原因：病逝");
+    const gradEv = husb.events.find((e) => e.type === "graduation");
+    assert.equal(gradEv?.description, "机构：礼部贡院");
+
+    // 3. NATI / RELI 落 person.attributes（custom）
+    assert.deepEqual(husb.attributes, [
+      { kind: "custom", label: "国籍", value: "中国" },
+      { kind: "custom", label: "宗教信仰", value: "道教" },
+    ]);
+
+    // 4. FAM.RESI 仅展开到夫妻二人，绝不扩散给子女
+    assert.equal(
+      husb.events.filter((e) => e.type === "residence").length,
+      1,
+    );
+    assert.equal(
+      wife.events.filter((e) => e.type === "residence").length,
+      1,
+    );
+    assert.equal(
+      child.events.filter((e) => e.type === "residence").length,
+      0,
+    );
+
+    // 5. 非核心标签（BARM / ANUL / MARB）落 other 并保留 extras.gedcom.sourceTag，导出原样还原
+    const barmEv = husb.events.find((e) => e.type === "other");
+    assert.equal(barmEv?.subType, "犹太成年礼");
+    assert.deepEqual(barmEv?.extras, { gedcom: { sourceTag: "BARM" } });
+
+    const anulEv = parsed.coupleEvents.find((e) => e.subType === "婚姻撤销");
+    assert.equal(anulEv?.type, "other");
+    assert.deepEqual(anulEv?.extras, { gedcom: { sourceTag: "ANUL" } });
+    const marbEv = parsed.coupleEvents.find((e) => e.subType === "结婚公告");
+    assert.equal(marbEv?.type, "other");
+    assert.deepEqual(marbEv?.extras, { gedcom: { sourceTag: "MARB" } });
+
+    const reExported = serializeGedcomV7({
+      lineage: { name: "陈氏宗谱", surname: "陈" },
+      persons: [
+        {
+          id: "p1",
+          displayName: "陈显祖",
+          surname: "陈",
+          sex: "male",
+          isLiving: false,
+          names: [],
+          events: [
+            ...husb.events.map((e) => ({ ...e, personId: "p1" })),
+            { type: "degree", subType: "文学学士", personId: "p1" },
+          ],
+        },
+        {
+          id: "p2",
+          displayName: "王氏",
+          surname: "王",
+          sex: "female",
+          isLiving: false,
+          names: [],
+          events: [],
+        },
+      ],
+      relations: [
+        {
+          id: "r1",
+          fromPersonId: "p1",
+          toPersonId: "p2",
+          kind: "spouse",
+          isPrimary: true,
+          sortOrder: 0,
+        },
+      ],
+      coupleEvents: parsed.coupleEvents.map((e) => ({
+        ...e,
+        relationId: "r1",
+      })),
+    });
+
+    assert.ok(reExported.includes("1 BARM"));
+    assert.ok(reExported.includes("1 ANUL"));
+    assert.ok(reExported.includes("1 MARB"));
+    assert.ok(reExported.includes("1 _DEG"));
   });
 });

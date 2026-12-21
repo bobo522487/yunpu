@@ -73,18 +73,6 @@ exports.INLINE_BASIC_INFO_CATEGORIES = [
     },
     { key: "name:other", label: "其他", group: "name", code: "other" },
     {
-        key: "attr:occupation",
-        label: "职业",
-        group: "attribute",
-        code: "occupation",
-    },
-    {
-        key: "attr:education_level",
-        label: "学历",
-        group: "attribute",
-        code: "education_level",
-    },
-    {
         key: "attr:address",
         label: "现居地",
         group: "attribute",
@@ -102,15 +90,13 @@ exports.INLINE_BASIC_INFO_CATEGORIES = [
 ];
 exports.INLINE_EVENT_TYPE_OPTIONS = [
     { code: "education", label: "求学" },
-    { code: "degree", label: "学位" },
-    { code: "graduation", label: "毕业" },
     { code: "career", label: "任职/事业" },
-    { code: "military_service", label: "从军" },
     { code: "retirement", label: "退休" },
-    { code: "residence", label: "迁居" },
-    { code: "emigration", label: "迁出" },
-    { code: "immigration", label: "迁入" },
-    { code: "other", label: "其他大事" },
+    { code: "residence", label: "居住地" },
+    { code: "adoption", label: "收养" },
+    { code: "burial", label: "安葬" },
+    { code: "cremation", label: "火化" },
+    { code: "other", label: "自定义事件" },
 ];
 exports.RELATIVE_ROLES = [
     { key: "father", label: "父亲", defaultSex: "male" },

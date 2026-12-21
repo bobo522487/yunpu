@@ -44,11 +44,11 @@ describe("person PII crypto, masking, blind index & visibility seam", () => {
     assert.equal(isViewerSensitiveAttributeKind("wechat"), true);
     assert.equal(isViewerSensitiveAttributeKind("email"), true);
     assert.equal(isViewerSensitiveAttributeKind("address"), true);
-    assert.equal(isViewerSensitiveAttributeKind("occupation"), false);
+    assert.equal(isViewerSensitiveAttributeKind("custom"), false);
 
     assert.equal(defaultVisibilityForAttributeKind("address"), "editors_only");
     assert.equal(defaultVisibilityForAttributeKind("phone"), "editors_only");
-    assert.equal(defaultVisibilityForAttributeKind("occupation"), "clan");
+    assert.equal(defaultVisibilityForAttributeKind("custom"), "clan");
 
     assert.equal(canViewVisibility("viewer", "public"), true);
     assert.equal(canViewVisibility("viewer", "clan"), true);

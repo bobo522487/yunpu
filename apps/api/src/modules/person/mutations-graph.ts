@@ -8,12 +8,14 @@ import {
 import type {
   ApiRelationKind,
   CoupleEventType,
+  CreatePersonAttributeInput,
   CreatePersonEventInput,
   CreatePersonInput,
   CreatePersonNameInput,
   GenealogyDateInput,
 } from "@yunpu/shared";
 import { and, eq, inArray, or } from "drizzle-orm";
+import { createPersonAttributeMutation } from "./attributes";
 import {
   casUpdatePersonCore,
   createPersonMutation,
@@ -31,6 +33,7 @@ export interface ReplaceLineageGraphPersonSpec {
   input: Omit<CreatePersonInput, "lineageId">;
   names: CreatePersonNameInput[];
   events: CreatePersonEventInput[];
+  attributes?: CreatePersonAttributeInput[];
 }
 
 export interface ReplaceLineageGraphRelationSpec {
@@ -45,13 +48,13 @@ export interface ReplaceLineageGraphRelationSpec {
 export interface ReplaceLineageGraphCoupleEventSpec {
   husbandRefKey: string;
   wifeRefKey: string;
-  type: CoupleEventType;
+  type: CoupleEventType | "other";
   subType?: string;
   structuredDate?: GenealogyDateInput | null;
   sortDate?: string;
   structuredPlace?: CreatePersonEventInput["structuredPlace"];
   description?: string;
-  metadata?: CreatePersonEventInput["metadata"];
+  extras?: CreatePersonEventInput["extras"];
   visibility?: CreatePersonEventInput["visibility"];
   sortOrder?: number;
 }
@@ -200,6 +203,9 @@ export async function replaceLineageGraphMutation(
       await createPersonEventMutation(tx, createdPerson.id, evInput);
       eventCount += 1;
     }
+    for (const attrInput of spec.attributes ?? []) {
+      await createPersonAttributeMutation(tx, createdPerson.id, attrInput);
+    }
 
     const done = i + 1;
     if (done % 50 === 0 && done < totalPersons) {
@@ -296,7 +302,7 @@ export async function replaceLineageGraphMutation(
       sortDate: cev.sortDate,
       structuredPlace: cev.structuredPlace ?? undefined,
       description: cev.description,
-      metadata: cev.metadata,
+      extras: cev.extras,
       visibility: cev.visibility,
       origin: "imported",
       sortOrder: cev.sortOrder,
@@ -411,6 +417,9 @@ export async function mergeLineageGraphMutation(
     for (const evInput of spec.events) {
       await createPersonEventMutation(tx, createdPerson.id, evInput);
       eventCount += 1;
+    }
+    for (const attrInput of spec.attributes ?? []) {
+      await createPersonAttributeMutation(tx, createdPerson.id, attrInput);
     }
 
     processed += 1;
@@ -544,7 +553,7 @@ export async function mergeLineageGraphMutation(
       sortDate: cev.sortDate,
       structuredPlace: cev.structuredPlace ?? undefined,
       description: cev.description,
-      metadata: cev.metadata,
+      extras: cev.extras,
       visibility: cev.visibility,
       origin: "imported",
       sortOrder: cev.sortOrder,

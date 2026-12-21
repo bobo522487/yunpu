@@ -92,23 +92,49 @@ export interface MergePersonProfilePatch {
 const PROFILE_ATTRIBUTE_FIELDS: ReadonlyArray<{
   field: keyof Pick<
     CreatePersonProfileInput,
-    | "education"
-    | "occupation"
-    | "phone"
-    | "email"
-    | "wechat"
-    | "currentResidence"
+    "phone" | "email" | "wechat" | "currentResidence"
   >;
-  kind: Exclude<MergeablePersonAttributeKind, "id_card">;
+  kind: "phone" | "email" | "wechat" | "address";
   visibility?: "editors_only";
 }> = [
-  { field: "education", kind: "education_level" },
-  { field: "occupation", kind: "occupation" },
   { field: "phone", kind: "phone", visibility: "editors_only" },
   { field: "email", kind: "email", visibility: "editors_only" },
   { field: "wechat", kind: "wechat", visibility: "editors_only" },
   { field: "currentResidence", kind: "address", visibility: "editors_only" },
 ];
+
+async function upsertProfileEventInTx(
+  tx: ProjectTx,
+  personId: string,
+  type: "education" | "career",
+  description: string,
+): Promise<void> {
+  const existingRows = await tx.db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, tx.projectId),
+        eq(personEvent.personId, personId),
+        eq(personEvent.type, type),
+      ),
+    )
+    .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt))
+    .limit(1);
+
+  if (existingRows[0]) {
+    await updatePersonEventMutation(tx, personId, existingRows[0].id, {
+      description,
+    });
+  } else {
+    await createPersonEventMutation(tx, personId, {
+      type,
+      description,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+}
 
 async function upsertPersonAttributeInTx(
   tx: ProjectTx,
@@ -118,6 +144,15 @@ async function upsertPersonAttributeInTx(
 ): Promise<void> {
   // ADR-0086：person_attribute 不再持久化明文证件号，身份证仅保留于采丁加密提交记录中
   if (kind === "id_card") return;
+  // ADR-0147：学历与职业统一写入 person_event（education / career），不再写入 person_attribute
+  if (kind === "education_level") {
+    await upsertProfileEventInTx(tx, personId, "education", value);
+    return;
+  }
+  if (kind === "occupation") {
+    await upsertProfileEventInTx(tx, personId, "career", value);
+    return;
+  }
   const existingRows = await tx.db
     .select({ id: personAttribute.id })
     .from(personAttribute)
@@ -223,6 +258,23 @@ export async function createPersonWithProfileInTx(
     await createPersonEventMutation(tx, created.id, {
       type: "death",
       structuredDate: input.deathDateStructured,
+    });
+  }
+
+  if (input.education) {
+    await createPersonEventMutation(tx, created.id, {
+      type: "education",
+      description: input.education,
+      origin: "asserted",
+      sortOrder: 0,
+    });
+  }
+  if (input.occupation) {
+    await createPersonEventMutation(tx, created.id, {
+      type: "career",
+      description: input.occupation,
+      origin: "asserted",
+      sortOrder: 0,
     });
   }
 

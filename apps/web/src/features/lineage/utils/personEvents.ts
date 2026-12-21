@@ -3,11 +3,12 @@ import {
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
   resolveEventTitle,
 } from '@yunpu/genealogy-core';
-import type {
-  GenealogyDateInput,
-  PersonEventType,
-  UpdatePersonAggregateInput,
-  VisibilityLevel,
+import {
+  COMPAT_PERSON_EVENT_TYPES,
+  type GenealogyDateInput,
+  type PersonEventType,
+  type UpdatePersonAggregateInput,
+  type VisibilityLevel,
 } from '@yunpu/shared';
 import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
@@ -48,13 +49,12 @@ export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
 
 /** 家庭分组（夫妻共享事件） */
 export const FAMILY_EVENT_TYPE_OPTIONS: ReadonlyArray<{
-  value: 'engagement' | 'marriage' | 'divorce' | 'annulment';
+  value: 'engagement' | 'marriage' | 'divorce';
   label: string;
 }> = [
   { value: 'engagement', label: '订婚' },
   { value: 'marriage', label: '结婚' },
   { value: 'divorce', label: '离婚' },
-  { value: 'annulment', label: '无效' },
 ];
 
 /** 教育分组 */
@@ -102,27 +102,33 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
 
 /** 兼容导出：家庭进阶事件词表（订婚 / 无效） */
 export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
-  value: 'engagement' | 'annulment';
+  value: 'engagement';
   label: string;
 }> = [
   { value: 'engagement', label: '订婚' },
-  { value: 'annulment', label: '无效' },
 ];
 
 /**
  * 构建事件类型分组选项（ADR-0052）：
  * 全部分组名与类型名严格 2 字，无冗余括注。
  */
+const COMPAT_EVENT_TYPE_SET = new Set<PersonEventType>(COMPAT_PERSON_EVENT_TYPES);
+
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;
   hasSpouses: boolean;
+  currentType?: PersonEventType | '';
 }): EventTypeGroup[] {
-  const { mode, isEditingCouple, hasSpouses } = params;
+  const { mode, isEditingCouple, hasSpouses, currentType } = params;
 
   if (isEditingCouple) {
     return [{ label: '家庭', options: FAMILY_EVENT_TYPE_OPTIONS }];
   }
+
+  const allowOption = (opt: EventTypeOption) =>
+    !COMPAT_EVENT_TYPE_SET.has(opt.value) ||
+    (mode === 'edit' && currentType === opt.value);
 
   const lifeOptions =
     mode === 'create'
@@ -144,9 +150,9 @@ export function buildEventTypeGroups(params: {
   }
 
   groups.push(
-    { label: '教育', options: EDUCATION_EVENT_TYPE_OPTIONS },
-    { label: '职业', options: CAREER_EVENT_TYPE_OPTIONS },
-    { label: '户籍', options: RESIDENCE_EVENT_TYPE_OPTIONS },
+    { label: '教育', options: EDUCATION_EVENT_TYPE_OPTIONS.filter(allowOption) },
+    { label: '职业', options: CAREER_EVENT_TYPE_OPTIONS.filter(allowOption) },
+    { label: '户籍', options: RESIDENCE_EVENT_TYPE_OPTIONS.filter(allowOption) },
     { label: '其他', options: OTHER_EVENT_TYPE_OPTIONS },
   );
 
@@ -176,7 +182,6 @@ export interface UnifiedEventSubmitPayload {
   structuredDate: GenealogyDate | null;
   structuredPlace: GenealogyPlace | null;
   description: string;
-  metadata?: Record<string, unknown> | null;
   visibility?: VisibilityLevel;
   relationId?: string | null;
   /** 仅在「状态/去世」弹窗中提交：true 切回在世并清除去世事件，false 标记已故 */
@@ -215,7 +220,6 @@ export interface PersonalEventItem {
   structuredPlace: GenealogyPlace | null;
   subType?: string | null;
   visibility?: VisibilityLevel;
-  metadata?: Record<string, unknown> | null;
   detailText?: string;
   description?: string;
 }
@@ -309,7 +313,6 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
         structuredPlace: ev.structuredPlace ?? null,
         subType: ev.subType ?? null,
         visibility: ev.visibility,
-        metadata: ev.metadata ?? null,
         detailText: desc,
         description: desc,
       },
@@ -395,8 +398,7 @@ export function buildEventSaveMutation(
       structuredDate,
       structuredPlace,
       description: descNull,
-      ...(payload.metadata !== undefined ? { metadata: payload.metadata } : {}),
-      ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
+        ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
       ...(relationId ? { relationId } : {}),
     };
     return {
@@ -417,7 +419,6 @@ export function buildEventSaveMutation(
           structuredDate,
           structuredPlace,
           ...(descOpt ? { description: descOpt } : {}),
-          ...(payload.metadata ? { metadata: payload.metadata } : {}),
           ...(payload.visibility ? { visibility: payload.visibility } : {}),
           ...(relationId ? { relationId } : {}),
           sortOrder: targetPerson.events?.length ?? 0,

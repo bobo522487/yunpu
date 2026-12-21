@@ -126,26 +126,6 @@ export function getPersonVitalEvent(
   return person?.events?.find((ev) => ev.type === type);
 }
 
-export function getPersonDeathCause(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-): string {
-  const meta = getPersonVitalEvent(person, 'death')?.metadata;
-  if (!meta || typeof meta !== 'object') return '';
-  const cause = (meta as Record<string, unknown>).cause;
-  return typeof cause === 'string' ? cause.trim() : '';
-}
-
-export function getPersonDeathManualAge(
-  person: Pick<PersonDto, 'events'> | null | undefined,
-): number | undefined {
-  const meta = getPersonVitalEvent(person, 'death')?.metadata;
-  if (!meta || typeof meta !== 'object') return undefined;
-  const raw = (meta as Record<string, unknown>).manualAge;
-  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
-    ? Math.round(raw)
-    : undefined;
-}
-
 export function getPersonDateDisplay(
   person: Pick<PersonDto, 'events'> | null | undefined,
   field: VitalDateOrPlaceField,
@@ -234,10 +214,6 @@ export function calculateAgeDisplay(
   person: Pick<PersonDto, 'isLiving' | 'birthYear' | 'deathYear' | 'events'>,
   atYear?: number | null,
 ): number | null {
-  const manualAge = getPersonDeathManualAge(person);
-  if (atYear === undefined && !person.isLiving && typeof manualAge === 'number') {
-    return manualAge;
-  }
 
   const birthEv = getPersonVitalEvent(person, 'birth');
   const birthYear =

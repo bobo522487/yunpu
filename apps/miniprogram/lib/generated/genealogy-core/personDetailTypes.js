@@ -82,7 +82,6 @@ exports.EVENT_TYPE_LABELS = {
     engagement: "订婚",
     marriage: "结婚",
     divorce: "离婚",
-    annulment: "无效",
     other: "其他",
 };
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
@@ -97,7 +96,6 @@ exports.PERSONAL_TYPE_RANK = {
     engagement: 26,
     marriage: 30,
     divorce: 35,
-    annulment: 38,
     residence: 40,
     emigration: 42,
     immigration: 44,
@@ -126,12 +124,9 @@ exports.COUPLE_TIMELINE_TYPES = new Set([
     "engagement",
     "marriage",
     "divorce",
-    "annulment",
 ]);
-/** 属性类型 2 字标签（7 种，ADR-0086）。 */
+/** 属性类型 2 字标签（5 种，ADR-0147）。 */
 exports.ATTRIBUTE_KIND_LABELS = {
-    education_level: "学历",
-    occupation: "职业",
     phone: "手机",
     wechat: "微信",
     email: "邮箱",

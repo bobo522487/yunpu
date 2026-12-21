@@ -87,7 +87,6 @@ export const personEventColumns = {
   sortDate: personEvent.sortDate,
   structuredPlace: personEvent.structuredPlace,
   description: personEvent.description,
-  metadata: personEvent.metadata,
   visibility: personEvent.visibility,
   origin: personEvent.origin,
   extras: personEvent.extras,
@@ -295,7 +294,6 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
     ...row,
     structuredDate: row.structuredDate ?? null,
     structuredPlace: row.structuredPlace ?? null,
-    metadata: row.metadata ?? null,
   };
 }
 

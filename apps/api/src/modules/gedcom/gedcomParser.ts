@@ -57,6 +57,8 @@ const KNOWN_INDI_CHILD_TAGS = new Set([
   "SEX",
   "FACT",
   "TITL",
+  "NATI",
+  "RELI",
   "NOTE",
   "FAMC",
   "FAMS",
@@ -79,6 +81,7 @@ const KNOWN_FAM_CHILD_TAGS = new Set([
   "CHIL",
   "NOTE",
   "NCHI",
+  "RESI",
   "CHAN",
   "CREA",
   "UID",
@@ -268,7 +271,6 @@ function parseEventNode(
   sortDate?: string;
   structuredPlace: GenealogyPlaceInput | null;
   description?: string;
-  metadata?: Record<string, unknown>;
   visibility?: VisibilityLevel;
 } {
   const dateNode = findChild(node, "DATE");
@@ -323,36 +325,16 @@ function parseEventNode(
       ? "editors_only"
       : undefined;
 
+  const cause = findChild(node, "CAUS")?.value.trim();
+  const agency = findChild(node, "AGNC")?.value.trim();
+
   const descriptionParts = [
     node.value && node.value.toUpperCase() !== "Y" ? node.value.trim() : "",
     ...noteTexts,
+    cause ? `原因：${cause}` : "",
+    agency ? `机构：${agency}` : "",
   ].filter(Boolean);
   const description = descriptionParts.join("\n").trim() || undefined;
-
-  const cause = findChild(node, "CAUS")?.value.trim();
-  const agency = findChild(node, "AGNC")?.value.trim();
-  const ageTag =
-    findChild(node, "AGE")?.value.trim() ??
-    findChild(node, "_YUNPU_DEATH_AGE")?.value.trim();
-
-  let metadata: Record<string, unknown> | undefined;
-  if (cause || agency || ageTag) {
-    metadata = {};
-    if (cause) metadata.cause = cause;
-    if (agency) metadata.agency = agency;
-    if (ageTag) {
-      const yearsMatch = /^(\d+)y?$/i.exec(ageTag);
-      const ageNum = yearsMatch ? Number(yearsMatch[1]) : NaN;
-      if (Number.isInteger(ageNum) && ageNum >= 0 && ageNum <= 200) {
-        metadata.age = `${ageNum}y`;
-        if (node.tag === "DEAT") {
-          metadata.manualAge = ageNum;
-        }
-      } else {
-        metadata.age = ageTag;
-      }
-    }
-  }
 
   return {
     subType,
@@ -360,7 +342,6 @@ function parseEventNode(
     sortDate,
     structuredPlace,
     description,
-    metadata,
     visibility,
   };
 }
@@ -480,12 +461,7 @@ function parsePersonEvents(
     }
     if (evType === "death") hasDeathNode = true;
 
-    if (
-      evType === "birth" ||
-      evType === "death" ||
-      evType === "burial" ||
-      evType === "cremation"
-    ) {
+    if (evType === "birth" || evType === "death") {
       if (seenSingleton.has(evType)) {
         diagnostics.push({
           severity: "warning",
@@ -544,14 +520,17 @@ function parsePersonEvents(
     const isExplicitAdop =
       child.tag === "ADOP" &&
       (hasAdopFamc || child.value.trim().toUpperCase() === "Y");
+    const sourceTag =
+      resolvedEvType === "other" && child.tag !== "EVEN"
+        ? child.tag
+        : undefined;
     const hasContent = Boolean(
       isExplicitAdop ||
         resolvedSubType ||
         parsed.structuredDate ||
         parsed.sortDate ||
         parsed.structuredPlace ||
-        parsed.description ||
-        parsed.metadata,
+        parsed.description,
     );
 
     if (hasContent) {
@@ -562,7 +541,7 @@ function parsePersonEvents(
         sortDate: parsed.sortDate,
         structuredPlace: parsed.structuredPlace,
         description: parsed.description,
-        metadata: parsed.metadata,
+        ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
         visibility: parsed.visibility,
         sortOrder: events.length,
       });
@@ -765,6 +744,7 @@ function parseIndiRecords(
       deathYear,
       names: aliases,
       events,
+      ...extractIndiAttributes(node),
       provenance,
     };
 
@@ -773,6 +753,21 @@ function parseIndiRecords(
   }
 
   return { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam };
+}
+
+function extractIndiAttributes(node: GedcomNode): {
+  attributes?: Array<{ kind: "custom"; label: string; value: string }>;
+} {
+  const attrs: Array<{ kind: "custom"; label: string; value: string }> = [];
+  for (const nati of findChildren(node, "NATI")) {
+    const val = nati.value.trim();
+    if (val) attrs.push({ kind: "custom", label: "国籍", value: val });
+  }
+  for (const reli of findChildren(node, "RELI")) {
+    const val = reli.value.trim();
+    if (val) attrs.push({ kind: "custom", label: "宗教信仰", value: val });
+  }
+  return attrs.length > 0 ? { attributes: attrs } : {};
 }
 
 function parseFamRecords(
@@ -913,6 +908,35 @@ function parseFamRecords(
 
       let evIdx = 0;
       for (const child of node.children) {
+        // ADR-0147：FAM.RESI 仅属于夫妻二人，展开写入双方个人 residence 事件，绝不自动扩散给子女
+        if (child.tag === "RESI") {
+          const parsed = parseEventNode(child, snoteMap, diagnostics, {
+            xref: famXref,
+            personName: `${husb.displayName} / ${wife.displayName}`,
+          });
+          const hasResiContent = Boolean(
+            parsed.subType ||
+              parsed.structuredDate ||
+              parsed.sortDate ||
+              parsed.structuredPlace ||
+              parsed.description,
+          );
+          if (hasResiContent) {
+            for (const spouse of [husb, wife]) {
+              spouse.events.push({
+                type: "residence",
+                subType: parsed.subType,
+                structuredDate: parsed.structuredDate,
+                sortDate: parsed.sortDate,
+                structuredPlace: parsed.structuredPlace,
+                description: parsed.description,
+                visibility: parsed.visibility,
+                sortOrder: spouse.events.length,
+              });
+            }
+          }
+          continue;
+        }
         const coupleType = mapGedcomTagToCoupleEventType(child.tag);
         if (!coupleType) {
           if (!KNOWN_FAM_CHILD_TAGS.has(child.tag)) {
@@ -924,6 +948,10 @@ function parseFamRecords(
           xref: famXref,
           personName: `${husb.displayName} / ${wife.displayName}`,
         });
+        const sourceTag =
+          coupleType === "other" && child.tag !== "EVEN"
+            ? child.tag
+            : undefined;
         coupleEvents.push({
           husbandXref: husb.xref,
           wifeXref: wife.xref,
@@ -936,7 +964,7 @@ function parseFamRecords(
           sortDate: parsed.sortDate,
           structuredPlace: parsed.structuredPlace,
           description: parsed.description,
-          metadata: parsed.metadata,
+          ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
           visibility: parsed.visibility,
           sortOrder: evIdx++,
         });

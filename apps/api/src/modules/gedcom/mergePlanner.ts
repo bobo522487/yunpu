@@ -38,7 +38,7 @@ const PARENT_KINDS = new Set<ApiRelationKind>([
 
 const SYMMETRIC_KINDS = new Set<ApiRelationKind>(["spouse", "partner"]);
 
-const SINGLETON_EVENT_TYPES = new Set(["birth", "death", "burial"]);
+const SINGLETON_EVENT_TYPES = new Set(["birth", "death"]);
 
 const MAX_PREVIEW_MATCHED_PERSONS = 200;
 const MAX_PREVIEW_POSSIBLE_DUPLICATES = 200;
@@ -127,11 +127,22 @@ function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
       sortDate: ev.sortDate,
       structuredPlace: ev.structuredPlace ?? undefined,
       description: ev.description?.slice(0, 2000),
-      metadata: ev.metadata,
+      extras: ev.extras,
       visibility: ev.visibility,
       origin: "imported" as const,
       sortOrder: ev.sortOrder,
     })),
+    ...(p.attributes && p.attributes.length > 0
+      ? {
+          attributes: p.attributes.map((attr, idx) => ({
+            kind: attr.kind,
+            label: attr.label.slice(0, 80),
+            value: attr.value.slice(0, 500),
+            origin: "imported" as const,
+            sortOrder: idx,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -227,14 +238,18 @@ function canonicalJson(value: unknown): string {
 
 function eventDedupKey(ev: {
   type: string;
+  subType?: string | null;
   sortDate?: string | null;
   structuredDate?: unknown;
+  structuredPlace?: unknown;
   description?: string | null;
 }): string {
   return [
     ev.type,
+    (ev.subType ?? "").trim(),
     (ev.sortDate ?? "").trim(),
     canonicalJson(ev.structuredDate),
+    canonicalJson(ev.structuredPlace),
     (ev.description ?? "").trim(),
   ].join("::");
 }
@@ -294,7 +309,7 @@ function buildMatchedPersonPlan(
       sortDate: ev.sortDate,
       structuredPlace: ev.structuredPlace ?? undefined,
       description: ev.description?.slice(0, 2000),
-      metadata: ev.metadata,
+      extras: ev.extras,
       visibility: ev.visibility,
       origin: "imported",
       sortOrder: ev.sortOrder,
@@ -952,7 +967,7 @@ export function planLineageGedcomMerge(
         sortDate: cev.sortDate,
         structuredPlace: cev.structuredPlace ?? undefined,
         description: cev.description?.slice(0, 2000),
-        metadata: cev.metadata,
+        extras: cev.extras,
         visibility: cev.visibility,
         sortOrder: cev.sortOrder,
       });
@@ -966,7 +981,7 @@ export function planLineageGedcomMerge(
         sortDate: cev.sortDate,
         structuredPlace: cev.structuredPlace ?? undefined,
         description: cev.description?.slice(0, 2000),
-        metadata: cev.metadata,
+        extras: cev.extras,
         visibility: cev.visibility,
         sortOrder: cev.sortOrder,
       });

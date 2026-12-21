@@ -36,7 +36,7 @@ import {
 } from '../../lineage/queries';
 import { parsePlaceText } from '../../place-input';
 import { LineageEditorModal } from './LineageEditorModal';
-import { LineageGedcomImportModal } from './LineageGedcomImportModal';
+import { LineageGedcomImportModal, type GedcomTargetMode } from './LineageGedcomImportModal';
 
 interface LineageModalState {
   open: boolean;
@@ -271,7 +271,7 @@ export const LineageTreePanel: React.FC = () => {
 
   const handleGedcomImportSuccess = (
     result: ImportGedcomPayload,
-    mode: 'create' | 'replace' | 'merge',
+    mode: GedcomTargetMode,
   ) => {
     if (!activeProjectId) return;
     void Promise.all([

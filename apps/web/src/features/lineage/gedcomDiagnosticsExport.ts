@@ -1,5 +1,6 @@
 import type {
   GedcomDiagnostic,
+  GedcomPreviewMode,
   GedcomUnknownTagSummary,
 } from '@yunpu/shared';
 
@@ -16,7 +17,7 @@ export interface GedcomStageLogEntry {
 
 export interface GedcomReportExportPayload {
   fileName: string;
-  mode: 'create' | 'replace' | 'merge';
+  mode: GedcomPreviewMode;
   lineageName?: string;
   encoding: string;
   detectionReason?: string;

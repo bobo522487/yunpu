@@ -160,6 +160,18 @@ function computeFillEmptyScalarPatch(
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
+function canonicalJson(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
 function eventDedupKey(ev: {
   type: string;
   sortDate?: string | null;
@@ -169,7 +181,7 @@ function eventDedupKey(ev: {
   return [
     ev.type,
     (ev.sortDate ?? "").trim(),
-    ev.structuredDate ? JSON.stringify(ev.structuredDate) : "",
+    canonicalJson(ev.structuredDate),
     (ev.description ?? "").trim(),
   ].join("::");
 }
@@ -413,10 +425,20 @@ export function planLineageGedcomMerge(
       newPersons.push(toPersonSpec(ip));
       if (sameNameCandidates.length > 0) {
         possibleDuplicateCount += 1;
+        const candidateSummary = sameNameCandidates
+          .slice(0, 3)
+          .map((ep) => {
+            const years =
+              ep.birthYear || ep.deathYear
+                ? `（${ep.birthYear ?? "?"}–${ep.deathYear ?? "?"}）`
+                : "";
+            return `${ep.displayName}${years}`;
+          })
+          .join("、");
         const reason =
           strongMatches.length > 1
-            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人，为防误合并已按新族人追加`
-            : `目标谱系已有 ${sameNameCandidates.length} 位同名族人，但缺少生卒年或父母谱名一致锚点，已按新族人追加`;
+            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并已按新族人追加`
+            : `目标谱系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，已按新族人追加`;
         const msg = `疑似重名「${ip.displayName}」（${ip.xref}）：${reason}`;
         warningMessages.push(msg);
         diagnostics.push({
@@ -458,7 +480,7 @@ export function planLineageGedcomMerge(
       }
       seenSpouseKindKeys.add(`${pKey}::${kind}`);
     } else if (PARENT_KINDS.has(kind)) {
-      seenParentEdgeKeys.add(`${fromKey}::${toKey}`);
+      seenParentEdgeKeys.add(`${fromKey}::${toKey}::${kind}`);
       const set = childrenByParent.get(fromKey) ?? new Set<string>();
       set.add(toKey);
       childrenByParent.set(fromKey, set);
@@ -517,7 +539,7 @@ export function planLineageGedcomMerge(
         note: rel.notes?.slice(0, 1000),
       });
     } else if (PARENT_KINDS.has(rel.kind)) {
-      const edgeKey = `${fromNode}::${toNode}`;
+      const edgeKey = `${fromNode}::${toNode}::${rel.kind}`;
       if (seenParentEdgeKeys.has(edgeKey)) {
         duplicateRelationCount += 1;
         diagnostics.push({
@@ -540,7 +562,7 @@ export function planLineageGedcomMerge(
           personName: fromName,
           message: msg,
           suggestion:
-            "导入的亲子边与目标谱系既有辈分方向相反，已跳过该边以保护世系树结构。",
+            "导入的亲子边与目标谱系既有辈分方向相反，已跳过该边以保护谱系树结构。",
         });
         continue;
       }

@@ -17,6 +17,7 @@ import {
 import type {
   GedcomDiagnostic,
   GedcomMergeMatch,
+  GedcomPreviewMode,
   ImportGedcomPayload,
   LineageDto,
   PreviewGedcomPayload,
@@ -50,7 +51,7 @@ import { GedcomDiagnosticConsole } from './GedcomDiagnosticConsole';
 const MAX_GEDCOM_BYTES = 10 * 1024 * 1024;
 
 type ImportStep = 'select' | 'preflight' | 'execute';
-export type GedcomTargetMode = 'create' | 'merge' | 'replace';
+export type GedcomTargetMode = GedcomPreviewMode;
 
 export interface LineageGedcomImportModalProps {
   open: boolean;
@@ -406,8 +407,8 @@ export const LineageGedcomImportModal: React.FC<
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>导入 GEDCOM 谱系工作台</DialogTitle>
-          <DialogDescription>
-            支持标准 GEDCOM 7.0 与常见 5.5.1 格式，先自动识别编码并执行只读预检，再自由选择新建谱系、追加合并或覆盖已有谱系。
+          <DialogDescription className="sr-only">
+            GEDCOM 预检与导入工作台
           </DialogDescription>
         </DialogHeader>
 
@@ -653,7 +654,6 @@ export const LineageGedcomImportModal: React.FC<
                       onChange={(e) => setLineageName(e.target.value)}
                       maxLength={120}
                       autoComplete="off"
-                      placeholder="请输入新建谱系名称"
                     />
                   </div>
                 ) : (
@@ -761,23 +761,7 @@ export const LineageGedcomImportModal: React.FC<
                         {selectedTargetLineage?.name ?? '目标谱系'}」
                       </span>
                     </div>
-                    {onBackupLineage && selectedTargetLineageId && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 bg-background text-[11px]"
-                        disabled={backingUp}
-                        onClick={() => void handleBackupClick()}
-                      >
-                        {backingUp ? (
-                          <Loader2 size={12} className="mr-1 animate-spin" />
-                        ) : (
-                          <Download size={12} className="mr-1" />
-                        )}
-                        {backedUp ? '已导出备份' : '可选：先备份 .ged'}
-                      </Button>
-                    )}
+
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1246,11 +1230,7 @@ export const LineageGedcomImportModal: React.FC<
                 disabled={!canConfirmImport}
                 onClick={() => void handleStartImport()}
               >
-                {isMerge
-                  ? '确认追加合并'
-                  : isReplace
-                    ? '确认覆盖并导入'
-                    : '确认导入并新建'}
+                {isMerge ? '追加合并' : isReplace ? '确认覆盖' : '导入新建'}
               </Button>
             </>
           )}

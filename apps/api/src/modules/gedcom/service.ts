@@ -406,7 +406,7 @@ export async function replaceLineageGedcom(
         projectId,
         lineageId,
         lineageName: existingLineage.name,
-        personCount: mergeStats.newPersonCount || parsed.persons.length,
+        personCount: mergeStats.newPersonCount,
         actorUserId: userId,
       });
       emit?.({

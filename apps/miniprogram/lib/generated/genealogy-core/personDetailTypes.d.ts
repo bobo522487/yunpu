@@ -17,6 +17,30 @@ export declare function resolveRelationKindFromChineseLabel(label?: string | nul
 export type CorePersonEventType = "birth" | "death" | "burial" | "cremation" | "adoption" | "education" | "graduation" | "degree" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "engagement" | "marriage" | "divorce" | "other";
 export type CorePersonAttributeKind = "phone" | "wechat" | "email" | "address" | "custom";
 export declare const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>>;
+export interface CoreEventTypeOption {
+    value: CorePersonEventType;
+    label: string;
+    disabled?: boolean;
+}
+export interface CoreEventTypeGroup {
+    label: string;
+    options: ReadonlyArray<CoreEventTypeOption>;
+}
+/** 历史兼容事件类型（ADR-0148）：新建选择器默认隐藏，仅编辑存量/导入记录时显式回显。 */
+export declare const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType>;
+/**
+ * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
+ * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
+ * - 个人经历：教育、职业、退休、居住、其他（编辑存量兼容类型时原地显式回显）
+ * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
+ */
+export declare function buildCoreEventTypeGroups(params: {
+    mode: "create" | "edit";
+    isEditingCouple?: boolean;
+    hasSpouses?: boolean;
+    includeCouple?: boolean;
+    currentType?: CorePersonEventType | "" | null;
+}): CoreEventTypeGroup[];
 /** 事件类型同日期排序权重（与 Web `PERSONAL_TYPE_RANK` 等值）。 */
 export declare const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>>;
 export declare const PERSONAL_TIMELINE_TYPES: ReadonlySet<string>;

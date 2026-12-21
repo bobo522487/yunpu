@@ -17,6 +17,16 @@ export interface InlineEventTypeOption {
     code: string;
     label: string;
 }
+export interface InlineEventTypeGroup {
+    label: string;
+    options: ReadonlyArray<InlineEventTypeOption>;
+}
+/**
+ * 小程序个人详情页事件分类（与 Web 同源，取「生命周期 / 个人经历」两组；
+ * 编辑存量历史兼容事件时原地追加回显）。
+ */
+export declare function buildInlineEventTypeGroups(currentType?: string | null): InlineEventTypeGroup[];
+export declare const INLINE_EVENT_TYPE_GROUPS: ReadonlyArray<InlineEventTypeGroup>;
 export declare const INLINE_EVENT_TYPE_OPTIONS: ReadonlyArray<InlineEventTypeOption>;
 export { COUPLE_TIMELINE_TYPES as COUPLE_EVENT_TYPE_SET };
 export interface EditorRelativeRoleOption {

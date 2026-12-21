@@ -103,6 +103,13 @@ const treeFormHandlers = {
     this._ensureSession().updateInlineEditorField("isLiving", val === "1");
   },
 
+  onInlineEditorEventType(e) {
+    const code = e.currentTarget && e.currentTarget.dataset.code;
+    if (code) {
+      this._ensureSession().updateInlineEditorField("eventType", code);
+    }
+  },
+
   onSubmitInlineEditor() {
     this._ensureSession().submitInlineEditor(false);
   },

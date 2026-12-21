@@ -372,4 +372,70 @@ describe("person-editor-controller standalone tests (without full lineage graph)
     expect(keys).toContain("attr:phone");
     expect(keys).toContain("attr:custom");
   });
+
+  it("ADR-0148: exposes grouped event categories (生命周期/个人经历), supports direct pill selection, and echoes compat types on edit", async () => {
+    const h = createEditorHarness({
+      getImpl: async (url) => {
+        if (url.includes("/persons/p-a")) {
+          return {
+            person: {
+              id: "p-a",
+              displayName: "陈甲",
+              surname: "陈",
+              sex: "male",
+              isLiving: true,
+              birthYear: 1980,
+              events: [
+                {
+                  id: "ev-grad",
+                  type: "graduation",
+                  description: "大学毕业",
+                },
+              ],
+              attributes: [],
+            },
+          };
+        }
+        return { items: [] };
+      },
+    });
+
+    expect(
+      h.state.inlineEventTypeGroups.map((g: { label: string }) => g.label),
+    ).toEqual(["生命周期", "个人经历"]);
+    expect(
+      h.state.inlineEventTypeGroups[0].options.map(
+        (o: { code: string; label: string }) => [o.code, o.label],
+      ),
+    ).toEqual([
+      ["burial", "安葬"],
+      ["cremation", "火葬"],
+      ["adoption", "收养"],
+    ]);
+    expect(
+      h.state.inlineEventTypeGroups[1].options.map(
+        (o: { code: string; label: string }) => [o.code, o.label],
+      ),
+    ).toEqual([
+      ["education", "教育"],
+      ["career", "职业"],
+      ["retirement", "退休"],
+      ["residence", "居住"],
+      ["other", "其他"],
+    ]);
+
+    h.controller.openPersonDetail("p-a");
+    await h.controller.openInlineEditor("event", "ev-grad");
+    expect(h.state.inlineEditorForm.eventType).toBe("graduation");
+    expect(
+      h.state.inlineEventTypeGroups[1].options.some(
+        (o: { code: string; label: string }) =>
+          o.code === "graduation" && o.label === "毕业",
+      ),
+    ).toBe(true);
+
+    h.controller.updateInlineEditorField("eventType", "burial");
+    expect(h.state.inlineEditorForm.eventType).toBe("burial");
+    expect(h.state.inlineEditorForm.eventTypeIndex).toBe(0);
+  });
 });

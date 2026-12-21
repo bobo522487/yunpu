@@ -1,9 +1,11 @@
 import {
   type BuildPersonTimelineContext,
+  buildCoreEventTypeGroups,
   COUPLE_TIMELINE_TYPES,
   type CorePersonAttributeRow,
   type CoreStructuredDate,
   type CoreStructuredPlace,
+  EVENT_TYPE_LABELS,
 } from "./personDetail";
 
 /**
@@ -95,16 +97,41 @@ export interface InlineEventTypeOption {
   label: string;
 }
 
-export const INLINE_EVENT_TYPE_OPTIONS: ReadonlyArray<InlineEventTypeOption> = [
-  { code: "education", label: "求学" },
-  { code: "career", label: "任职/事业" },
-  { code: "retirement", label: "退休" },
-  { code: "residence", label: "居住地" },
-  { code: "adoption", label: "收养" },
-  { code: "burial", label: "安葬" },
-  { code: "cremation", label: "火化" },
-  { code: "other", label: "自定义事件" },
-];
+export interface InlineEventTypeGroup {
+  label: string;
+  options: ReadonlyArray<InlineEventTypeOption>;
+}
+
+/**
+ * 小程序个人详情页事件分类（与 Web 同源，取「生命周期 / 个人经历」两组；
+ * 编辑存量历史兼容事件时原地追加回显）。
+ */
+export function buildInlineEventTypeGroups(
+  currentType?: string | null,
+): InlineEventTypeGroup[] {
+  const known =
+    currentType && Object.keys(EVENT_TYPE_LABELS).includes(currentType)
+      ? (currentType as keyof typeof EVENT_TYPE_LABELS)
+      : "";
+  return buildCoreEventTypeGroups({
+    mode: known ? "edit" : "create",
+    isEditingCouple: false,
+    includeCouple: false,
+    currentType: known,
+  }).map((g) => ({
+    label: g.label,
+    options: g.options.map((opt) => ({
+      code: opt.value,
+      label: opt.label,
+    })),
+  }));
+}
+
+export const INLINE_EVENT_TYPE_GROUPS: ReadonlyArray<InlineEventTypeGroup> =
+  buildInlineEventTypeGroups();
+
+export const INLINE_EVENT_TYPE_OPTIONS: ReadonlyArray<InlineEventTypeOption> =
+  INLINE_EVENT_TYPE_GROUPS.flatMap((g) => g.options);
 
 export { COUPLE_TIMELINE_TYPES as COUPLE_EVENT_TYPE_SET };
 

@@ -661,7 +661,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               if (
                 payload.type !== 'birth' &&
                 payload.type !== 'death' &&
-                payload.type !== 'burial'
+                (payload.type !== 'burial' || ctx.mode === 'create')
               ) {
                 setEventsCollapseOverride({ personId: person.id, collapsed: false });
               }

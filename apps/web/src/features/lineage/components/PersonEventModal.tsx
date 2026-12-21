@@ -16,7 +16,6 @@ import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
   type EventEditContext,
-  type EventTypeGroup,
   resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
@@ -48,23 +47,10 @@ interface PersonEventModalProps {
   onDelete?: (context: EventEditContext) => Promise<void> | void;
 }
 
-function findGroupLabelForEventType(
-  groups: ReadonlyArray<EventTypeGroup>,
-  type: PersonEventType | '',
-): string {
-  if (!type) return '';
-  for (const g of groups) {
-    if (g.options.some((opt) => opt.value === type)) {
-      return g.label;
-    }
-  }
-  return '';
-}
-
 /**
- * 统一事件录入/编辑弹窗（ADR-0087）：
- * 取消下拉框，改为二级平铺选择：先选一级分类（人生/家庭/教育/职业/户籍/其他），
- * 再选二级具体事件，选定后渐进展开日期、地点、备注表单；家庭事件的配偶选择同步平铺化。
+ * 统一事件录入/编辑弹窗（ADR-0087 / ADR-0148）：
+ * 按三大分类（生命周期 / 个人经历 / 家庭事件）分区平铺展示、一步直选，
+ * 选定后渐进展开日期、地点、备注表单；家庭事件的配偶选择同步平铺化。
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
@@ -81,7 +67,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const descInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
 
-  const [selectedGroupLabel, setSelectedGroupLabel] = useState('');
   const [eventType, setEventType] = useState<PersonEventType | ''>('');
   const [relationId, setRelationId] = useState<string>('');
   const [subType, setSubType] = useState('');
@@ -114,6 +99,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
             mode: context.mode,
             isEditingCouple,
             hasSpouses,
+            currentType: context.initialEvent.type,
           })
         : [],
     [context, isEditingCouple, hasSpouses],
@@ -123,9 +109,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     if (!context) return;
     const init = context.initialEvent;
     setEventType(init.type);
-    setSelectedGroupLabel(
-      findGroupLabelForEventType(eventTypeGroups, init.type),
-    );
     setRelationId(
       init.relationId ??
         (spouseOptions.length === 1 ? spouseOptions[0].relationId : ''),
@@ -137,12 +120,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setIsLivingStatus(context.initialIsLiving ?? false);
     setConfirmDelete(false);
     setSaving(false);
-  }, [context, eventTypeGroups, spouseOptions]);
+  }, [context, spouseOptions]);
 
   if (!context) return null;
-
-  const activeGroup =
-    eventTypeGroups.find((g) => g.label === selectedGroupLabel) ?? null;
 
   const isCoupleEvent = Boolean(eventType && COUPLE_TYPES.has(eventType));
   const isOtherType = eventType === 'other';
@@ -175,24 +155,6 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     Boolean(eventType) &&
     (!isCoupleEvent || Boolean(resolvedRelationId)) &&
     (!isOtherType || subType.trim().length > 0);
-
-  const handleSelectGroup = (group: EventTypeGroup) => {
-    setSelectedGroupLabel(group.label);
-    const enabledOptions = group.options.filter((opt) => !opt.disabled);
-    if (enabledOptions.length === 1) {
-      const only = enabledOptions[0];
-      setEventType(only.value);
-      if (only.value === 'other') {
-        requestAnimationFrame(() => {
-          subTypeInputRef.current?.focus();
-        });
-      }
-      return;
-    }
-    if (!group.options.some((opt) => opt.value === eventType)) {
-      setEventType('');
-    }
-  };
 
   const handleSelectEventType = (nextType: PersonEventType) => {
     setEventType(nextType);
@@ -307,74 +269,49 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
           {!isLockedVital && (
             <div className="space-y-3.5">
-              {/* 一级分类平铺 */}
-              <div>
-                <span className={labelClass}>事件分类</span>
-                <div
-                  role="radiogroup"
-                  aria-label="事件分类"
-                  data-testid="event-group-tiles"
-                  className="grid grid-cols-3 sm:grid-cols-6 gap-2"
-                >
-                  {eventTypeGroups.map((group) => {
-                    const selected = selectedGroupLabel === group.label;
-                    const groupDisabled = group.options.every((o) => o.disabled);
-                    return (
-                      <button
-                        key={group.label}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        disabled={groupDisabled}
-                        onClick={() => handleSelectGroup(group)}
-                        className={cn(
-                          'h-9 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
-                          selected
-                            ? 'border-primary bg-primary/10 text-primary'
-                            : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
-                        )}
-                      >
+              {/* 三大分类分区平铺，一步直选 */}
+              <div
+                role="radiogroup"
+                aria-label="事件类型"
+                data-testid="event-group-tiles"
+                className="space-y-3"
+              >
+                {eventTypeGroups.map((group) => (
+                  <div key={group.label}>
+                    <div className="mb-1.5">
+                      <span className="text-[12px] font-medium text-muted-foreground">
                         {group.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                    </div>
+                      <div
+                        data-testid="event-type-tiles"
+                        className="flex flex-wrap gap-2"
+                      >
+                        {group.options.map((opt) => {
+                          const selected = eventType === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              disabled={opt.disabled}
+                              onClick={() => handleSelectEventType(opt.value)}
+                              className={cn(
+                                'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
+                                selected
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
               </div>
-
-              {/* 二级具体事件平铺（选中一级后展现） */}
-              {activeGroup && activeGroup.options.length > 1 && (
-                <div>
-                  <span className={labelClass}>具体事件</span>
-                  <div
-                    role="radiogroup"
-                    aria-label="具体事件"
-                    data-testid="event-type-tiles"
-                    className="flex flex-wrap gap-2"
-                  >
-                    {activeGroup.options.map((opt) => {
-                      const selected = eventType === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          disabled={opt.disabled}
-                          onClick={() => handleSelectEventType(opt.value)}
-                          className={cn(
-                            'px-3.5 py-1.5 rounded-md border text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:cursor-not-allowed',
-                            selected
-                              ? 'border-primary bg-primary/10 text-primary'
-                              : 'border-border bg-card text-foreground hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)]',
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
 
               {/* 家庭事件：配偶平铺胶囊 */}
               {isCoupleEvent && (

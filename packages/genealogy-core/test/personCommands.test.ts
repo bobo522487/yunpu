@@ -339,7 +339,7 @@ describe("personCommands: buildInlinePersonAggregateCommand", () => {
     ).toEqual({
       ok: false,
       code: "missing_event_content",
-      message: "请填写埋葬时间、地点或说明",
+      message: "请填写安葬时间、地点或说明",
     });
 
     expect(

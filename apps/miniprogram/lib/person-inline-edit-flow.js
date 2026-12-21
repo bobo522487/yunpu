@@ -1,7 +1,8 @@
 const {
   EDUCATION_LEVEL_OPTIONS,
   INLINE_BASIC_INFO_CATEGORIES,
-  INLINE_EVENT_TYPE_OPTIONS,
+  buildInlineEventTypeGroups,
+  INLINE_EVENT_TYPE_GROUPS,
   buildDetailVitals,
   buildInlinePersonAggregateCommand,
   extractEditorDateText,
@@ -25,6 +26,14 @@ function createPersonInlineEditFlow(ctx) {
     detailFlow,
     onMutationUnauthorized,
   } = ctx;
+
+  function flattenEventTypeGroups(groups) {
+    const list =
+      Array.isArray(groups) && groups.length > 0
+        ? groups
+        : INLINE_EVENT_TYPE_GROUPS;
+    return list.flatMap((g) => (g && Array.isArray(g.options) ? g.options : []));
+  }
 
   async function openInlineEditor(mode, itemId) {
     const targetPerson = state.detailPerson;
@@ -58,6 +67,7 @@ function createPersonInlineEditFlow(ctx) {
     let title = "编辑资料";
     let canDelete = false;
     let form = {};
+    let eventTypeGroups = INLINE_EVENT_TYPE_GROUPS;
 
     if (mode === "name") {
       title = "编辑姓名";
@@ -88,7 +98,7 @@ function createPersonInlineEditFlow(ctx) {
         descText: vitals.death.rawDesc,
       };
     } else if (mode === "burial") {
-      title = vitals.burial.hasValue ? "编辑埋葬信息" : "添加埋葬信息";
+      title = vitals.burial.hasValue ? "编辑安葬信息" : "添加安葬信息";
       canDelete = Boolean(vitals.burial.eventId);
       form = {
         eventId: vitals.burial.eventId,
@@ -136,12 +146,14 @@ function createPersonInlineEditFlow(ctx) {
       const existing = itemId
         ? rawEvents.find((e) => e && e.id === itemId)
         : null;
+      eventTypeGroups = buildInlineEventTypeGroups(existing ? existing.type : null);
+      const flatOptions = flattenEventTypeGroups(eventTypeGroups);
       if (existing) {
         title = "编辑事件";
         canDelete = true;
         const typeIdx = Math.max(
           0,
-          INLINE_EVENT_TYPE_OPTIONS.findIndex((o) => o.code === existing.type),
+          flatOptions.findIndex((o) => o.code === existing.type),
         );
         form = {
           eventId: existing.id,
@@ -158,7 +170,7 @@ function createPersonInlineEditFlow(ctx) {
           eventType: "career",
           eventTypeIndex: Math.max(
             0,
-            INLINE_EVENT_TYPE_OPTIONS.findIndex((o) => o.code === "career"),
+            flatOptions.findIndex((o) => o.code === "career"),
           ),
           dateText: "",
           placeText: "",
@@ -179,6 +191,7 @@ function createPersonInlineEditFlow(ctx) {
       inlineEditorCanDelete: canDelete,
       inlineEditorSubmitting: false,
       inlineEditorForm: form,
+      inlineEventTypeGroups: eventTypeGroups,
     });
   }
 
@@ -202,11 +215,15 @@ function createPersonInlineEditFlow(ctx) {
         INLINE_BASIC_INFO_CATEGORIES[0];
       next.group = cat.group;
       next.code = cat.code;
+    } else if (field === "eventType") {
+      const flatOptions = flattenEventTypeGroups(state.inlineEventTypeGroups);
+      const idx = flatOptions.findIndex((o) => o.code === value);
+      next.eventType = String(value || "other");
+      if (idx >= 0) next.eventTypeIndex = idx;
     } else if (field === "eventTypeIndex") {
-      const opt =
-        INLINE_EVENT_TYPE_OPTIONS[Number(value)] ||
-        INLINE_EVENT_TYPE_OPTIONS[0];
-      next.eventType = opt.code;
+      const flatOptions = flattenEventTypeGroups(state.inlineEventTypeGroups);
+      const opt = flatOptions[Number(value)] || flatOptions[0];
+      if (opt) next.eventType = opt.code;
     }
     patchState({ inlineEditorForm: next });
   }

@@ -327,7 +327,7 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
           eventType: 'education',
           sourceId: 'e-edu',
           targetPersonId: 'per-1',
-          title: '求学',
+          title: '教育',
           yearLabel: '1938',
           structuredDate: makeGregorianYear(1938),
           structuredPlace: null,
@@ -374,5 +374,46 @@ describe('buildPersonDetailSections (ADR-0091)', () => {
       ['e-edu'],
     );
     assert.equal(result.totalCount, 3);
+  });
+
+  test('filters primary burial shown in vitals while preserving additional burial records (e.g. reburial) in events', () => {
+    const result = buildPersonDetailSections({
+      aliases: [],
+      personalEvents: [
+        {
+          id: 'e-burial-1',
+          eventType: 'burial',
+          sourceId: 'e-burial-1',
+          targetPersonId: 'per-1',
+          title: '安葬',
+          yearLabel: '1995',
+          structuredDate: makeGregorianYear(1995),
+          structuredPlace: null,
+          detailText: '初葬老山',
+          sortOrder: 0,
+        },
+        {
+          id: 'e-burial-2',
+          eventType: 'burial',
+          sourceId: 'e-burial-2',
+          targetPersonId: 'per-1',
+          title: '安葬',
+          yearLabel: '2010',
+          structuredDate: makeGregorianYear(2010),
+          structuredPlace: null,
+          detailText: '迁葬新陵',
+          sortOrder: 1,
+        },
+      ],
+      familyModel: null,
+      attributes: [],
+      personBirthYear: 1920,
+      primaryBurialEventId: 'e-burial-1',
+    });
+
+    assert.deepEqual(
+      result.events.map((e) => e.id),
+      ['e-burial-2'],
+    );
   });
 });

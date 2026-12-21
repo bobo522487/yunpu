@@ -1,10 +1,10 @@
 import {
+  buildCoreEventTypeGroups,
   EVENT_TYPE_LABELS as CORE_EVENT_TYPE_LABELS,
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
   resolveEventTitle,
 } from '@yunpu/genealogy-core';
 import {
-  COMPAT_PERSON_EVENT_TYPES,
   type GenealogyDateInput,
   type PersonEventType,
   type UpdatePersonAggregateInput,
@@ -38,16 +38,16 @@ export interface EventTypeGroup {
   options: ReadonlyArray<EventTypeOption>;
 }
 
-/** 人生分组（含生卒，新建个人事实可用；编辑非生卒事实时过滤出生/去世） */
+/** 生命周期事件（含生卒，其中出生/去世统一在「重要资料」维护，事件选择器仅列出安葬/火葬/收养） */
 export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'birth', label: '出生' },
   { value: 'death', label: '去世' },
-  { value: 'burial', label: '埋葬' },
+  { value: 'burial', label: '安葬' },
   { value: 'cremation', label: '火葬' },
   { value: 'adoption', label: '收养' },
 ];
 
-/** 家庭分组（夫妻共享事件） */
+/** 家庭事件分组（夫妻共享事件） */
 export const FAMILY_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: 'engagement' | 'marriage' | 'divorce';
   label: string;
@@ -57,37 +57,37 @@ export const FAMILY_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'divorce', label: '离婚' },
 ];
 
-/** 教育分组 */
+/** 兼容导出：教育事件词表 */
 export const EDUCATION_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
-  { value: 'education', label: '求学' },
+  { value: 'education', label: '教育' },
   { value: 'graduation', label: '毕业' },
   { value: 'degree', label: '学位' },
 ];
 
-/** 职业分组 */
+/** 兼容导出：职业事件词表 */
 export const CAREER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'career', label: '职业' },
   { value: 'military_service', label: '兵役' },
   { value: 'retirement', label: '退休' },
 ];
 
-/** 户籍分组 */
+/** 兼容导出：居住事件词表 */
 export const RESIDENCE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
-  { value: 'residence', label: '迁居' },
+  { value: 'residence', label: '居住' },
   { value: 'emigration', label: '迁出' },
   { value: 'immigration', label: '迁入' },
 ];
 
-/** 其他分组（支持用户输入自定义类型名称） */
+/** 兼容导出：其他分组（支持用户输入自定义类型名称） */
 export const OTHER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'other', label: '其他' },
 ];
 
 /** 兼容导出：个人常用事件词表 */
 export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
-  { value: 'education', label: '求学' },
+  { value: 'education', label: '教育' },
   { value: 'career', label: '职业' },
-  { value: 'residence', label: '迁居' },
+  { value: 'residence', label: '居住' },
   { value: 'other', label: '其他' },
 ];
 
@@ -100,7 +100,7 @@ export const COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'divorce', label: '离婚' },
 ];
 
-/** 兼容导出：家庭进阶事件词表（订婚 / 无效） */
+/** 兼容导出：家庭进阶事件词表（订婚） */
 export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
   value: 'engagement';
   label: string;
@@ -109,54 +109,22 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
 ];
 
 /**
- * 构建事件类型分组选项（ADR-0052）：
- * 全部分组名与类型名严格 2 字，无冗余括注。
+ * 构建事件类型三大分类（生命周期 / 个人经历 / 家庭事件），
+ * 复用 @yunpu/genealogy-core 单一真相源（ADR-0148）。
  */
-const COMPAT_EVENT_TYPE_SET = new Set<PersonEventType>(COMPAT_PERSON_EVENT_TYPES);
-
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';
   isEditingCouple: boolean;
   hasSpouses: boolean;
   currentType?: PersonEventType | '';
 }): EventTypeGroup[] {
-  const { mode, isEditingCouple, hasSpouses, currentType } = params;
-
-  if (isEditingCouple) {
-    return [{ label: '家庭', options: FAMILY_EVENT_TYPE_OPTIONS }];
-  }
-
-  const allowOption = (opt: EventTypeOption) =>
-    !COMPAT_EVENT_TYPE_SET.has(opt.value) ||
-    (mode === 'edit' && currentType === opt.value);
-
-  const lifeOptions =
-    mode === 'create'
-      ? LIFE_EVENT_TYPE_OPTIONS
-      : LIFE_EVENT_TYPE_OPTIONS.filter(
-          (opt) => opt.value !== 'birth' && opt.value !== 'death',
-        );
-
-  const groups: EventTypeGroup[] = [{ label: '人生', options: lifeOptions }];
-
-  if (mode === 'create') {
-    groups.push({
-      label: '家庭',
-      options: FAMILY_EVENT_TYPE_OPTIONS.map((opt) => ({
-        ...opt,
-        disabled: !hasSpouses,
-      })),
-    });
-  }
-
-  groups.push(
-    { label: '教育', options: EDUCATION_EVENT_TYPE_OPTIONS.filter(allowOption) },
-    { label: '职业', options: CAREER_EVENT_TYPE_OPTIONS.filter(allowOption) },
-    { label: '户籍', options: RESIDENCE_EVENT_TYPE_OPTIONS.filter(allowOption) },
-    { label: '其他', options: OTHER_EVENT_TYPE_OPTIONS },
-  );
-
-  return groups;
+  return buildCoreEventTypeGroups({
+    mode: params.mode,
+    isEditingCouple: params.isEditingCouple,
+    hasSpouses: params.hasSpouses,
+    includeCouple: true,
+    currentType: params.currentType,
+  });
 }
 
 export const EVENT_TYPE_LABELS: Readonly<Record<PersonEventType, string>> =

@@ -152,7 +152,7 @@
               bindtap="{{canEditFullDetail ? 'onOpenInlineEditor' : ''}}"
             >
               <view class="vital-label-row">
-                <text class="vital-label">埋葬</text>
+                <text class="vital-label">安葬</text>
               </view>
               <block wx:if="{{detailVitals.burial.hasValue}}">
                 <text wx:if="{{detailVitals.burial.dateText}}" class="vital-val">{{detailVitals.burial.dateText}}</text>

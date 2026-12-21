@@ -105,7 +105,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(vitalsSrc).toContain('>状态<');
     expect(vitalsSrc).toContain('>死亡<');
     expect(vitalsSrc).toContain('{!person.isLiving && (');
-    expect(vitalsSrc).toContain('>埋葬<');
+    expect(vitalsSrc).toContain('>安葬<');
     expect(vitalsSrc).toContain('col-span-2');
     expect(vitalsSrc).toContain('PersonInlineAddButton');
   });
@@ -165,6 +165,8 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(eventModalSrc).toContain('data-testid="event-group-tiles"');
     expect(eventModalSrc).toContain('data-testid="event-type-tiles"');
     expect(eventModalSrc).toContain('data-testid="event-spouse-tiles"');
+    expect(eventModalSrc).toContain('currentType: context.initialEvent.type');
+    expect(eventModalSrc).not.toContain('selectedGroupLabel');
 
     expect(attrModalSrc).not.toContain('FormSelect');
     expect(attrModalSrc).toContain('新增基本资料');

@@ -192,20 +192,26 @@
         <!-- mode: event -->
         <block wx:elif="{{inlineEditorMode === 'event'}}">
           <view class="form-field">
-            <text class="form-label">事件类型</text>
-            <picker
-              mode="selector"
-              range="{{inlineEventTypeOptions}}"
-              range-key="label"
-              value="{{inlineEditorForm.eventTypeIndex || 0}}"
-              data-field="eventTypeIndex"
-              bindchange="onInlineEditorPick"
+            <view
+              wx:for="{{inlineEventTypeGroups}}"
+              wx:key="label"
+              wx:for-item="group"
+              class="event-type-group"
             >
-              <view class="form-input form-picker-val">
-                <text>{{inlineEventTypeOptions[inlineEditorForm.eventTypeIndex || 0].label}}</text>
-                <yp-icon name="chevron-down" size="14" unit="px" color="var(--muted-fg)" />
+              <text class="form-label">{{group.label}}</text>
+              <view class="pill-group">
+                <view
+                  wx:for="{{group.options}}"
+                  wx:key="code"
+                  wx:for-item="opt"
+                  class="choice-pill {{inlineEditorForm.eventType === opt.code ? 'choice-pill-active' : ''}}"
+                  data-code="{{opt.code}}"
+                  bindtap="onInlineEditorEventType"
+                >
+                  <text>{{opt.label}}</text>
+                </view>
               </view>
-            </picker>
+            </view>
           </view>
           <view class="form-field">
             <text class="form-label">时间</text>

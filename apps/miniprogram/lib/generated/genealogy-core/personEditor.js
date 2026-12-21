@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SEX_OPTIONS = exports.RELATIVE_ROLES = exports.COUPLE_EVENT_TYPE_SET = exports.INLINE_EVENT_TYPE_OPTIONS = exports.INLINE_BASIC_INFO_CATEGORIES = exports.SECONDARY_NAME_LABELS = exports.EDUCATION_LEVEL_OPTIONS = exports.SEX_LABELS = void 0;
+exports.SEX_OPTIONS = exports.RELATIVE_ROLES = exports.COUPLE_EVENT_TYPE_SET = exports.INLINE_EVENT_TYPE_OPTIONS = exports.INLINE_EVENT_TYPE_GROUPS = exports.INLINE_BASIC_INFO_CATEGORIES = exports.SECONDARY_NAME_LABELS = exports.EDUCATION_LEVEL_OPTIONS = exports.SEX_LABELS = void 0;
+exports.buildInlineEventTypeGroups = buildInlineEventTypeGroups;
 exports.extractEditorDateText = extractEditorDateText;
 exports.extractEditorPlaceText = extractEditorPlaceText;
 exports.emptyDetailVitals = emptyDetailVitals;
@@ -88,16 +89,29 @@ exports.INLINE_BASIC_INFO_CATEGORIES = [
         code: "custom",
     },
 ];
-exports.INLINE_EVENT_TYPE_OPTIONS = [
-    { code: "education", label: "求学" },
-    { code: "career", label: "任职/事业" },
-    { code: "retirement", label: "退休" },
-    { code: "residence", label: "居住地" },
-    { code: "adoption", label: "收养" },
-    { code: "burial", label: "安葬" },
-    { code: "cremation", label: "火化" },
-    { code: "other", label: "自定义事件" },
-];
+/**
+ * 小程序个人详情页事件分类（与 Web 同源，取「生命周期 / 个人经历」两组；
+ * 编辑存量历史兼容事件时原地追加回显）。
+ */
+function buildInlineEventTypeGroups(currentType) {
+    const known = currentType && Object.keys(personDetail_1.EVENT_TYPE_LABELS).includes(currentType)
+        ? currentType
+        : "";
+    return (0, personDetail_1.buildCoreEventTypeGroups)({
+        mode: known ? "edit" : "create",
+        isEditingCouple: false,
+        includeCouple: false,
+        currentType: known,
+    }).map((g) => ({
+        label: g.label,
+        options: g.options.map((opt) => ({
+            code: opt.value,
+            label: opt.label,
+        })),
+    }));
+}
+exports.INLINE_EVENT_TYPE_GROUPS = buildInlineEventTypeGroups();
+exports.INLINE_EVENT_TYPE_OPTIONS = exports.INLINE_EVENT_TYPE_GROUPS.flatMap((g) => g.options);
 exports.RELATIVE_ROLES = [
     { key: "father", label: "父亲", defaultSex: "male" },
     { key: "mother", label: "母亲", defaultSex: "female" },

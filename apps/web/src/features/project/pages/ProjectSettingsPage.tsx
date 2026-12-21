@@ -54,6 +54,7 @@ const SECTION_TITLES: Record<FamilyManagementSection, string> = {
   collaborators: '协作管理',
   'clan-requests': '族人申请',
   'clan-bindings': '族人绑定',
+  announcements: '家族公告',
   danger: '删除家族',
 };
 

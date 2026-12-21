@@ -238,14 +238,18 @@ function canonicalJson(value: unknown): string {
 
 function eventDedupKey(ev: {
   type: string;
+  subType?: string | null;
   sortDate?: string | null;
   structuredDate?: unknown;
+  structuredPlace?: unknown;
   description?: string | null;
 }): string {
   return [
     ev.type,
+    (ev.subType ?? "").trim(),
     (ev.sortDate ?? "").trim(),
     canonicalJson(ev.structuredDate),
+    canonicalJson(ev.structuredPlace),
     (ev.description ?? "").trim(),
   ].join("::");
 }

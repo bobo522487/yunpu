@@ -159,9 +159,9 @@ describe("hydratePersonsDetails", () => {
         id: "attr-edu",
         projectId: base.projectId,
         personId: base.id,
-        kind: "education_level",
-        label: null,
-        valuePlain: "高中",
+        kind: "custom",
+        label: "国籍",
+        valuePlain: "中国",
         visibility: "clan",
         origin: "asserted",
         validPeriod: null,
@@ -217,8 +217,6 @@ describe("hydratePersonsDetails", () => {
     expect(attrWhere).toBeDefined();
     const compiled = new PgDialect().sqlToQuery(attrWhere?.cond as SQL);
     expect(compiled.sql).toContain('"person_attribute"."kind" in');
-    expect(compiled.params).toContain("education_level");
-    expect(compiled.params).toContain("occupation");
     expect(compiled.params).toContain("custom");
     expect(compiled.params).not.toContain("phone");
     expect(compiled.params).not.toContain("wechat");

@@ -744,20 +744,7 @@ function parseIndiRecords(
       deathYear,
       names: aliases,
       events,
-      ...(() => {
-        const attrs: Array<{ kind: "custom"; label: string; value: string }> =
-          [];
-        for (const nati of findChildren(node, "NATI")) {
-          const val = nati.value.trim();
-          if (val) attrs.push({ kind: "custom", label: "国籍", value: val });
-        }
-        for (const reli of findChildren(node, "RELI")) {
-          const val = reli.value.trim();
-          if (val)
-            attrs.push({ kind: "custom", label: "宗教信仰", value: val });
-        }
-        return attrs.length > 0 ? { attributes: attrs } : {};
-      })(),
+      ...extractIndiAttributes(node),
       provenance,
     };
 
@@ -766,6 +753,21 @@ function parseIndiRecords(
   }
 
   return { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam };
+}
+
+function extractIndiAttributes(node: GedcomNode): {
+  attributes?: Array<{ kind: "custom"; label: string; value: string }>;
+} {
+  const attrs: Array<{ kind: "custom"; label: string; value: string }> = [];
+  for (const nati of findChildren(node, "NATI")) {
+    const val = nati.value.trim();
+    if (val) attrs.push({ kind: "custom", label: "国籍", value: val });
+  }
+  for (const reli of findChildren(node, "RELI")) {
+    const val = reli.value.trim();
+    if (val) attrs.push({ kind: "custom", label: "宗教信仰", value: val });
+  }
+  return attrs.length > 0 ? { attributes: attrs } : {};
 }
 
 function parseFamRecords(

@@ -125,7 +125,7 @@ exports.COUPLE_TIMELINE_TYPES = new Set([
     "marriage",
     "divorce",
 ]);
-/** 属性类型 2 字标签（7 种，ADR-0086）。 */
+/** 属性类型 2 字标签（5 种，ADR-0147）。 */
 exports.ATTRIBUTE_KIND_LABELS = {
     phone: "手机",
     wechat: "微信",

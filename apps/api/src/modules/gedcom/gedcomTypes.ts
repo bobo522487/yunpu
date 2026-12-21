@@ -217,6 +217,7 @@ export const SCHMA_TAGS: ReadonlyArray<readonly [string, string]> = [
   ["_YUNPU_PRIMARY", "https://yunpu.app/gedcom/v1/primary-parent"],
   ["_YUNPU_DATE", "https://yunpu.app/gedcom/v1/date"],
   ["_YUNPU_PLACE", "https://yunpu.app/gedcom/v1/place"],
+  ["_DEG", "https://yunpu.app/gedcom/v1/degree"],
 ];
 
 export const PARENT_RELATION_SET = new Set<ApiRelationKind>([

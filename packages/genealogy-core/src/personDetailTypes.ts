@@ -182,7 +182,7 @@ export const COUPLE_TIMELINE_TYPES: ReadonlySet<string> = new Set([
   "divorce",
 ]);
 
-/** 属性类型 2 字标签（7 种，ADR-0086）。 */
+/** 属性类型 2 字标签（5 种，ADR-0147）。 */
 export const ATTRIBUTE_KIND_LABELS: Readonly<
   Record<CorePersonAttributeKind, string>
 > = {

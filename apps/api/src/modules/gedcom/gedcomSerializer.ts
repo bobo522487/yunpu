@@ -73,7 +73,6 @@ function writeEventSubtree(
   includePrivate = false,
 ): void {
   const sourceTag =
-    ev.type === "other" &&
     ev.extras &&
     typeof ev.extras === "object" &&
     typeof (ev.extras.gedcom as Record<string, unknown> | undefined)
@@ -85,6 +84,9 @@ function writeEventSubtree(
   const tag = sourceTag || mapEventTypeToGedcomTag(ev.type);
   // 隐私裁剪：editors_only 事件默认不导出；显式 includePrivate 时带 2 RESN CONFIDENTIAL
   if (ev.visibility === "editors_only" && !includePrivate) return;
+  if (tag === "_DEG") {
+    usedExtTags.add("_DEG");
+  }
 
   const hasPayload =
     ev.subType ||

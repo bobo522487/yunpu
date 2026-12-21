@@ -3,11 +3,12 @@ import {
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
   resolveEventTitle,
 } from '@yunpu/genealogy-core';
-import type {
-  GenealogyDateInput,
-  PersonEventType,
-  UpdatePersonAggregateInput,
-  VisibilityLevel,
+import {
+  COMPAT_PERSON_EVENT_TYPES,
+  type GenealogyDateInput,
+  type PersonEventType,
+  type UpdatePersonAggregateInput,
+  type VisibilityLevel,
 } from '@yunpu/shared';
 import { formatGenealogyDate, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace, type GenealogyPlace } from '../../place-input';
@@ -111,13 +112,7 @@ export const ADVANCED_COUPLE_EVENT_TYPE_OPTIONS: ReadonlyArray<{
  * 构建事件类型分组选项（ADR-0052）：
  * 全部分组名与类型名严格 2 字，无冗余括注。
  */
-const COMPAT_EVENT_TYPE_SET = new Set<PersonEventType>([
-  'degree',
-  'graduation',
-  'military_service',
-  'emigration',
-  'immigration',
-]);
+const COMPAT_EVENT_TYPE_SET = new Set<PersonEventType>(COMPAT_PERSON_EVENT_TYPES);
 
 export function buildEventTypeGroups(params: {
   mode: 'create' | 'edit';

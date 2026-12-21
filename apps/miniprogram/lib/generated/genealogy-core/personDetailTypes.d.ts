@@ -21,7 +21,7 @@ export declare const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, str
 export declare const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>>;
 export declare const PERSONAL_TIMELINE_TYPES: ReadonlySet<string>;
 export declare const COUPLE_TIMELINE_TYPES: ReadonlySet<string>;
-/** 属性类型 2 字标签（7 种，ADR-0086）。 */
+/** 属性类型 2 字标签（5 种，ADR-0147）。 */
 export declare const ATTRIBUTE_KIND_LABELS: Readonly<Record<CorePersonAttributeKind, string>>;
 export interface CoreDatePoint {
     kind?: string;

@@ -1,5 +1,5 @@
--- 0083_chinese_gedcom_event_and_attribute_streamlining.sql
--- ADR-0147: 中式 GEDCOM 事件与人物属性模型精简重构
+-- 0084_chinese_gedcom_event_and_attribute_streamlining.sql
+-- ADR-0148: 中式 GEDCOM 事件与人物属性模型精简重构
 
 -- Step 1: 先放宽 ck_person_event_type_owner，使存量 relation_id 的 annulment 可安全更新为 other
 ALTER TABLE public.person_event
@@ -399,7 +399,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- ADR-0147：学历与职业统一写入 person_event（education / career），扩展属性仅保留联系方式与自定义
+  -- ADR-0148：学历与职业统一写入 person_event（education / career），扩展属性仅保留联系方式与自定义
   IF v_edu IS NOT NULL THEN
     SELECT pe.id INTO v_existing_id
       FROM public.person_event pe

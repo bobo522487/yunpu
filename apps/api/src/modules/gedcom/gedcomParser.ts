@@ -517,13 +517,17 @@ function parsePersonEvents(
         const scopeRaw = findChild(adopFamc, "ADOP")?.value.trim().toUpperCase();
         const scope: "HUSB" | "WIFE" | "BOTH" =
           scopeRaw === "HUSB" || scopeRaw === "WIFE" ? scopeRaw : "BOTH";
-        adopByFamXref.set(famXref, scope);
+        const prevScope = adopByFamXref.get(famXref);
+        const mergedScope: "HUSB" | "WIFE" | "BOTH" =
+          !prevScope || prevScope === scope ? scope : "BOTH";
+        adopByFamXref.set(famXref, mergedScope);
       }
     }
 
     const cleanedSubType = cleanRedundantEventSubType(
       child.tag,
       parsed.subType,
+      [displayName],
     );
     const normalized = normalizeEventTypeFromSubType(evType, cleanedSubType);
     const resolvedEvType = normalized.type;
@@ -917,7 +921,10 @@ function parseFamRecords(
           husbandXref: husb.xref,
           wifeXref: wife.xref,
           type: coupleType,
-          subType: cleanRedundantEventSubType(child.tag, parsed.subType),
+          subType: cleanRedundantEventSubType(child.tag, parsed.subType, [
+            husb.displayName,
+            wife.displayName,
+          ]),
           structuredDate: parsed.structuredDate,
           sortDate: parsed.sortDate,
           structuredPlace: parsed.structuredPlace,
@@ -1197,8 +1204,19 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     });
   }
 
-  // 非静默跳过：汇总暂不入库的标准 GEDCOM 记录（SOUR / REPO / OBJE / SUBM，ADR-0146）
+  // 非静默跳过：汇总暂不入库的标准 GEDCOM 顶级记录与内联来源/媒体引用（SOUR / REPO / OBJE / SUBM，ADR-0146）
   const skippedCounts = new Map<string, number>();
+  const countInlineUnsupported = (node: GedcomNode): void => {
+    for (const child of node.children) {
+      if (
+        (child.tag === "SOUR" || child.tag === "OBJE") &&
+        !/^@[^@\s]+@$/.test(child.value.trim())
+      ) {
+        skippedCounts.set(child.tag, (skippedCounts.get(child.tag) ?? 0) + 1);
+      }
+      countInlineUnsupported(child);
+    }
+  };
   for (const r of roots) {
     if (
       r.tag === "SOUR" ||
@@ -1207,6 +1225,8 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       r.tag === "SUBM"
     ) {
       skippedCounts.set(r.tag, (skippedCounts.get(r.tag) ?? 0) + 1);
+    } else if (r.tag === "INDI" || r.tag === "FAM") {
+      countInlineUnsupported(r);
     }
   }
   const skippedParts = SKIPPED_STANDARD_TOP_LEVEL_LABELS.filter(([tag]) =>

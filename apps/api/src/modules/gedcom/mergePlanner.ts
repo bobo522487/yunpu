@@ -182,10 +182,22 @@ function computeFillEmptyScalarPatch(
 
   if (imported.provenance) {
     const existingProv = extractGedcomProvenance(existing.extras);
+    const mergedExids: Array<{ value: string; type?: string }> = [];
+    const seenExidKeys = new Set<string>();
+    for (const ex of [
+      ...(existingProv?.exids ?? []),
+      ...(imported.provenance.exids ?? []),
+    ]) {
+      const exKey = `${ex.value}::${ex.type ?? ""}`;
+      if (seenExidKeys.has(exKey)) continue;
+      seenExidKeys.add(exKey);
+      mergedExids.push(ex);
+    }
     const mergedProv: GedcomProvenance = {
       ...existingProv,
       ...imported.provenance,
       ...(existingProv?.uid ? { uid: existingProv.uid } : {}),
+      ...(mergedExids.length > 0 ? { exids: mergedExids } : {}),
     };
     if (canonicalJson(existingProv) !== canonicalJson(mergedProv)) {
       patch.extras = {
@@ -576,16 +588,21 @@ export function planLineageGedcomMerge(
       anchor: "uid" | "sourceXref";
     } | null = null;
 
-    if (ip.provenance?.uid) {
-      const uidCandidates = (
-        existingByUid.get(ip.provenance.uid) ?? []
-      ).filter(
-        (ep) =>
-          !claimedExistingIds.has(ep.id) &&
-          (ip.sex === "unknown" || ep.sex === "unknown" || ip.sex === ep.sex),
+    const pickUnclaimedSingle = (
+      candidates: PersonView[] | undefined,
+    ): PersonView | null => {
+      const available = (candidates ?? []).filter(
+        (ep) => !claimedExistingIds.has(ep.id),
       );
-      if (uidCandidates.length === 1 && uidCandidates[0]) {
-        provenanceMatch = { existing: uidCandidates[0], anchor: "uid" };
+      return available.length === 1 ? (available[0] ?? null) : null;
+    };
+
+    if (ip.provenance?.uid) {
+      const matched = pickUnclaimedSingle(
+        existingByUid.get(ip.provenance.uid),
+      );
+      if (matched) {
+        provenanceMatch = { existing: matched, anchor: "uid" };
       }
     }
 
@@ -595,13 +612,9 @@ export function planLineageGedcomMerge(
       ip.provenance?.lastXref
     ) {
       const srcKey = `${ip.provenance.sourceSystem}::${ip.provenance.lastXref}`;
-      const srcCandidates = (existingBySourceXref.get(srcKey) ?? []).filter(
-        (ep) =>
-          !claimedExistingIds.has(ep.id) &&
-          (ip.sex === "unknown" || ep.sex === "unknown" || ip.sex === ep.sex),
-      );
-      if (srcCandidates.length === 1 && srcCandidates[0]) {
-        provenanceMatch = { existing: srcCandidates[0], anchor: "sourceXref" };
+      const matched = pickUnclaimedSingle(existingBySourceXref.get(srcKey));
+      if (matched) {
+        provenanceMatch = { existing: matched, anchor: "sourceXref" };
       }
     }
 

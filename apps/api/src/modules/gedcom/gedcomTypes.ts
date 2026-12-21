@@ -265,6 +265,10 @@ export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
 
 export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
+function readTrimmedString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
 export function extractGedcomProvenance(
   extras: Record<string, unknown> | null | undefined,
 ): GedcomProvenance | undefined {
@@ -273,38 +277,32 @@ export function extractGedcomProvenance(
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const g = raw as Record<string, unknown>;
   const out: GedcomProvenance = {};
-  if (typeof g.uid === "string" && g.uid.trim()) out.uid = g.uid.trim();
+
+  const uid = readTrimmedString(g.uid);
+  const sourceSystem = readTrimmedString(g.sourceSystem);
+  const lastXref = readTrimmedString(g.lastXref);
+  const lastChan = readTrimmedString(g.lastChan);
+  const namePrefix = readTrimmedString(g.namePrefix);
+  const nameSuffix = readTrimmedString(g.nameSuffix);
+  if (uid) out.uid = uid;
+  if (sourceSystem) out.sourceSystem = sourceSystem;
+  if (lastXref) out.lastXref = lastXref;
+  if (lastChan) out.lastChan = lastChan;
+  if (namePrefix) out.namePrefix = namePrefix;
+  if (nameSuffix) out.nameSuffix = nameSuffix;
+
   if (Array.isArray(g.exids)) {
     const valid = g.exids
-      .filter(
-        (item): item is { value: string; type?: string } =>
-          Boolean(item) &&
-          typeof item === "object" &&
-          typeof (item as Record<string, unknown>).value === "string" &&
-          ((item as Record<string, unknown>).value as string).trim().length > 0,
-      )
-      .map((item) => ({
-        value: item.value.trim(),
-        ...(typeof item.type === "string" && item.type.trim()
-          ? { type: item.type.trim() }
-          : {}),
-      }));
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const rec = item as Record<string, unknown>;
+        const value = readTrimmedString(rec.value);
+        if (!value) return null;
+        const type = readTrimmedString(rec.type);
+        return type ? { value, type } : { value };
+      })
+      .filter((x): x is { value: string; type?: string } => x !== null);
     if (valid.length > 0) out.exids = valid;
-  }
-  if (typeof g.sourceSystem === "string" && g.sourceSystem.trim()) {
-    out.sourceSystem = g.sourceSystem.trim();
-  }
-  if (typeof g.lastXref === "string" && g.lastXref.trim()) {
-    out.lastXref = g.lastXref.trim();
-  }
-  if (typeof g.lastChan === "string" && g.lastChan.trim()) {
-    out.lastChan = g.lastChan.trim();
-  }
-  if (typeof g.namePrefix === "string" && g.namePrefix.trim()) {
-    out.namePrefix = g.namePrefix.trim();
-  }
-  if (typeof g.nameSuffix === "string" && g.nameSuffix.trim()) {
-    out.nameSuffix = g.nameSuffix.trim();
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

@@ -512,6 +512,7 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
             customNote: "keep-me",
             gedcom: {
               uid: "uid-global-001",
+              exids: [{ value: "EX-OLD", type: "old-sys" }],
               sourceSystem: "Gramps",
               lastXref: "@I10@",
             },
@@ -544,6 +545,8 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
       "1 NAME 新谱名 /陈/",
       "1 SEX M",
       "1 UID uid-global-001",
+      "1 EXID EX-NEW",
+      "2 TYPE new-sys",
       "1 NOTE 补齐说明",
       "0 @I2@ INDI",
       "1 NAME 四 /李/",
@@ -566,10 +569,12 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
     // Verify existing non-gedcom extras key is preserved when provenance updates
     const uidPlan = planSame.matchedPersons.find((m) => m.existingPersonId === "p-uid");
     assert.equal(uidPlan?.scalarPatch?.extras?.customNote, "keep-me");
-    assert.equal(
-      (uidPlan?.scalarPatch?.extras?.gedcom as Record<string, unknown>)?.lastXref,
-      "@I99@",
-    );
+    const mergedGedcom = uidPlan?.scalarPatch?.extras?.gedcom as Record<string, unknown>;
+    assert.equal(mergedGedcom?.lastXref, "@I99@");
+    assert.deepEqual(mergedGedcom?.exids, [
+      { value: "EX-OLD", type: "old-sys" },
+      { value: "EX-NEW", type: "new-sys" },
+    ]);
 
     // Case 2: Different sourceSystem (Ancestry) reusing @I2@ must NOT collide with Gramps @I2@
     const differentSourceGed = [

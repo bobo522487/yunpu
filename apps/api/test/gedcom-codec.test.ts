@@ -635,4 +635,47 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     );
     assert.equal(reparsed.persons[0]?.provenance?.nameSuffix, "Sr.");
   });
+
+  it("ADR-0146 edge cases: merges dual single-parent ADOP blocks to BOTH, preserves Marriage of convenience, and avoids prefix false match on Drew", () => {
+    const ged = [
+      "0 HEAD",
+      "1 SOUR Gramps",
+      "1 GEDC",
+      "2 VERS 5.5",
+      "0 @I1@ INDI",
+      "1 NAME Drew /Smith/",
+      "2 NPFX Dr",
+      "2 GIVN Drew",
+      "2 SURN Smith",
+      "1 SEX M",
+      "0 @I2@ INDI",
+      "1 NAME Jane /Doe/",
+      "1 SEX F",
+      "0 @I3@ INDI",
+      "1 NAME Kid /Smith/",
+      "1 SEX M",
+      "1 ADOP Y",
+      "2 FAMC @F1@",
+      "3 ADOP HUSB",
+      "1 ADOP Y",
+      "2 FAMC @F1@",
+      "3 ADOP WIFE",
+      "1 FAMC @F1@",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I2@",
+      "1 CHIL @I3@",
+      "1 MARR",
+      "2 TYPE Marriage of convenience",
+      "2 DATE 1920",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(ged);
+    assert.equal(parsed.persons[0]?.displayName, "Dr Drew Smith");
+    assert.equal(parsed.coupleEvents[0]?.subType, "Marriage of convenience");
+    const kidParents = parsed.relations.filter((r) => r.toXref === "@I3@");
+    assert.equal(kidParents.length, 2);
+    assert.ok(kidParents.every((r) => r.kind === "adoptive_parent"));
+  });
 });

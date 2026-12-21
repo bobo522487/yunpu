@@ -153,14 +153,20 @@ export function formatNameForGedcom(
   const cleanPrefix = affixes?.namePrefix?.trim() || undefined;
   const cleanSuffix = affixes?.nameSuffix?.trim() || undefined;
 
-  if (cleanPrefix && cleanDisplay.startsWith(`${cleanPrefix} `)) {
-    cleanDisplay = cleanDisplay.slice(cleanPrefix.length).trim();
+  if (cleanPrefix) {
+    if (cleanDisplay.startsWith(`${cleanPrefix} `)) {
+      cleanDisplay = cleanDisplay.slice(cleanPrefix.length + 1).trim();
+    } else if (CJK_RE.test(cleanDisplay) && cleanDisplay.startsWith(cleanPrefix)) {
+      cleanDisplay = cleanDisplay.slice(cleanPrefix.length).trim();
+    }
   }
   if (cleanSuffix) {
     if (cleanDisplay.endsWith(`, ${cleanSuffix}`)) {
       cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 2)).trim();
     } else if (cleanDisplay.endsWith(` ${cleanSuffix}`)) {
       cleanDisplay = cleanDisplay.slice(0, -(cleanSuffix.length + 1)).trim();
+    } else if (CJK_RE.test(cleanDisplay) && cleanDisplay.endsWith(cleanSuffix)) {
+      cleanDisplay = cleanDisplay.slice(0, -cleanSuffix.length).trim();
     }
   }
 
@@ -242,18 +248,30 @@ export function parseGedcomName(
   }
 
   if (displayName) {
-    if (namePrefix && !displayName.startsWith(namePrefix)) {
-      displayName = isCjk
-        ? `${namePrefix}${displayName}`
-        : `${namePrefix} ${displayName}`;
+    if (namePrefix) {
+      const hasPrefix = isCjk
+        ? displayName.startsWith(namePrefix)
+        : displayName === namePrefix || displayName.startsWith(`${namePrefix} `);
+      if (!hasPrefix) {
+        displayName = isCjk
+          ? `${namePrefix}${displayName}`
+          : `${namePrefix} ${displayName}`;
+      }
     }
-    if (nameSuffix && !displayName.endsWith(nameSuffix)) {
-      const needsComma = !isCjk && /^(Sr\.?|Jr\.?)$/i.test(nameSuffix);
-      displayName = needsComma
-        ? `${displayName}, ${nameSuffix}`
-        : isCjk
-          ? `${displayName}${nameSuffix}`
-          : `${displayName} ${nameSuffix}`;
+    if (nameSuffix) {
+      const hasSuffix = isCjk
+        ? displayName.endsWith(nameSuffix)
+        : displayName === nameSuffix ||
+          displayName.endsWith(` ${nameSuffix}`) ||
+          displayName.endsWith(`, ${nameSuffix}`);
+      if (!hasSuffix) {
+        const needsComma = !isCjk && /^(Sr\.?|Jr\.?)$/i.test(nameSuffix);
+        displayName = needsComma
+          ? `${displayName}, ${nameSuffix}`
+          : isCjk
+            ? `${displayName}${nameSuffix}`
+            : `${displayName} ${nameSuffix}`;
+      }
     }
   }
 
@@ -266,7 +284,7 @@ export function parseGedcomName(
 }
 
 const GRAMPS_TEMPLATE_TYPE_RE =
-  /^(Birth|Death|Burial|Cremation|Adoption|Marriage|Engagement|Divorce|Annulment|Baptism|Christening|Census|Will|Education|Occupation|Residence|Graduation|Retirement)\s+of\s+.+$/i;
+  /^(Birth|Death|Burial|Cremation|Marriage|Engagement|Divorce|Baptism|Christening|Census)\s+of\s+(.+)$/i;
 
 const OTHER_TAG_DEFAULT_SUBTYPE: Record<string, string> = {
   BAPM: "洗礼",
@@ -275,16 +293,52 @@ const OTHER_TAG_DEFAULT_SUBTYPE: Record<string, string> = {
   WILL: "遗嘱",
 };
 
+const EVEN_SUBTYPE_TO_EVENT_TYPE = new Map<
+  string,
+  Exclude<PersonEventType, CoupleEventType>
+>([
+  ["学位", "degree"],
+  ["degree", "degree"],
+  ["兵役", "military_service"],
+  ["military", "military_service"],
+  ["military service", "military_service"],
+  ["immi", "immigration"],
+  ["immigration", "immigration"],
+  ["迁入", "immigration"],
+  ["移民", "immigration"],
+  ["emig", "emigration"],
+  ["emigration", "emigration"],
+  ["迁出", "emigration"],
+]);
+
 export function cleanRedundantEventSubType(
   tag: string,
   subType?: string,
+  personNames?: readonly string[],
 ): string | undefined {
   const trimmed = subType?.trim();
   if (!trimmed) {
     return OTHER_TAG_DEFAULT_SUBTYPE[tag];
   }
-  if (GRAMPS_TEMPLATE_TYPE_RE.test(trimmed)) {
-    return OTHER_TAG_DEFAULT_SUBTYPE[tag];
+  const match = GRAMPS_TEMPLATE_TYPE_RE.exec(trimmed);
+  if (match) {
+    const rest = (match[2] ?? "").toLowerCase();
+    const matchesPerson =
+      !personNames ||
+      personNames.length === 0 ||
+      personNames.some((n) => {
+        const clean = n.trim().toLowerCase();
+        if (!clean) return false;
+        return (
+          rest.includes(clean) ||
+          clean
+            .split(/[\s,]+/)
+            .some((tok) => tok.length >= 2 && rest.includes(tok))
+        );
+      });
+    if (matchesPerson) {
+      return OTHER_TAG_DEFAULT_SUBTYPE[tag];
+    }
   }
   return trimmed;
 }
@@ -299,18 +353,9 @@ export function normalizeEventTypeFromSubType(
   if (evType !== "other" || !subType) {
     return { type: evType, subType };
   }
-  const key = subType.trim().toLowerCase();
-  if (key === "学位" || key === "degree") {
-    return { type: "degree", subType: undefined };
-  }
-  if (key === "兵役" || key === "military" || key === "military service") {
-    return { type: "military_service", subType: undefined };
-  }
-  if (key === "immi" || key === "immigration" || key === "迁入" || key === "移民") {
-    return { type: "immigration", subType: undefined };
-  }
-  if (key === "emig" || key === "emigration" || key === "迁出") {
-    return { type: "emigration", subType: undefined };
+  const mapped = EVEN_SUBTYPE_TO_EVENT_TYPE.get(subType.trim().toLowerCase());
+  if (mapped) {
+    return { type: mapped, subType: undefined };
   }
   return { type: evType, subType };
 }

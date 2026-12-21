@@ -114,6 +114,18 @@
     {
       "method": "POST",
       "path": "/api/v1/invites/self-verify/sms/verify"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/account"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/account"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/account/privacy"
     }
   ]
 }

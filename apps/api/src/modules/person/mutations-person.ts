@@ -1,4 +1,3 @@
-import { recordNewbornAddedActivity } from "../project/family-reminders";
 import { mediaLink, person, personName } from "@yunpu/db";
 import type {
   CreatePersonInput,
@@ -13,6 +12,7 @@ import {
   validationError,
   versionConflict,
 } from "../../lib/errors";
+import { recordNewbornAddedActivity } from "../project/family-reminders";
 import {
   clearPrimaryPersonName,
   resolveOrCreateDefaultLineageId,
@@ -59,6 +59,7 @@ export async function createPersonMutation(
   const relationTitle = input.relationTitle ?? null;
   const biography = input.biography ?? null;
   const notes = input.notes ?? null;
+  const extrasJson = input.extras ? JSON.stringify(input.extras) : null;
 
   const primaryName = options?.primaryName;
   const primaryKind = primaryName?.kind ?? "formal";
@@ -73,7 +74,7 @@ export async function createPersonMutation(
       INSERT INTO person (
         project_id, lineage_id, sex, surname,
         birth_year, death_year, is_living,
-        generation_word, relation_title, biography, notes
+        generation_word, relation_title, biography, notes, extras
       )
       VALUES (
         ${projectId}::uuid,
@@ -86,13 +87,14 @@ export async function createPersonMutation(
         ${generationWord},
         ${relationTitle},
         ${biography},
-        ${notes}
+        ${notes},
+        ${extrasJson}::jsonb
       )
       RETURNING
         id, project_id, lineage_id, sex, surname, display_name,
         birth_year, death_year, is_living,
         generation_word, relation_title, biography, biography_manual, notes,
-        avatar_asset_id, version, created_at, updated_at
+        avatar_asset_id, extras, version, created_at, updated_at
     ),
     inserted_name AS (
       INSERT INTO person_name (
@@ -128,6 +130,7 @@ export async function createPersonMutation(
       ip.notes,
       NULL::text AS "avatarKey",
       ip.avatar_asset_id AS "avatarAssetId",
+      ip.extras,
       ip.version,
       to_char(ip.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
       to_char(ip.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "updatedAt"

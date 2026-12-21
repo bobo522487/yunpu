@@ -10,18 +10,23 @@ import type {
   GedcomMergeNewPerson,
   GedcomMergePossibleDuplicate,
   GedcomMergePreview,
+  GedcomProvenance,
 } from "@yunpu/shared";
+import type {
+  ReplaceLineageGraphCoupleEventSpec,
+  ReplaceLineageGraphPersonSpec,
+} from "../person/mutations-graph";
+import type { UpdatePersonValues } from "../person/mutations-person";
 import type {
   PersonEventView,
   PersonView,
   RelationView,
 } from "../person/person-views";
-import type { UpdatePersonValues } from "../person/mutations-person";
-import type {
-  ReplaceLineageGraphCoupleEventSpec,
-  ReplaceLineageGraphPersonSpec,
-} from "../person/mutations-graph";
-import type { GedcomImportPerson, GedcomImportResult } from "./gedcomTypes";
+import {
+  extractGedcomProvenance,
+  type GedcomImportPerson,
+  type GedcomImportResult,
+} from "./gedcomTypes";
 
 const PARENT_KINDS = new Set<ApiRelationKind>([
   "biological_parent",
@@ -108,6 +113,7 @@ function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
       notes: p.notes?.slice(0, 10000),
       birthYear: p.birthYear ?? undefined,
       deathYear: p.deathYear ?? undefined,
+      ...(p.provenance ? { extras: { gedcom: p.provenance } } : {}),
     } satisfies Omit<CreatePersonInput, "lineageId">,
     names: p.names.map((alias) => ({
       kind: alias.kind,
@@ -172,6 +178,33 @@ function computeFillEmptyScalarPatch(
   if (!existing.notes?.trim() && imported.notes?.trim()) {
     patch.notes = imported.notes.trim().slice(0, 10000);
     fillFields.push("备注");
+  }
+
+  if (imported.provenance) {
+    const existingProv = extractGedcomProvenance(existing.extras);
+    const mergedExids: Array<{ value: string; type?: string }> = [];
+    const seenExidKeys = new Set<string>();
+    for (const ex of [
+      ...(existingProv?.exids ?? []),
+      ...(imported.provenance.exids ?? []),
+    ]) {
+      const exKey = `${ex.value}::${ex.type ?? ""}`;
+      if (seenExidKeys.has(exKey)) continue;
+      seenExidKeys.add(exKey);
+      mergedExids.push(ex);
+    }
+    const mergedProv: GedcomProvenance = {
+      ...existingProv,
+      ...imported.provenance,
+      ...(existingProv?.uid ? { uid: existingProv.uid } : {}),
+      ...(mergedExids.length > 0 ? { exids: mergedExids } : {}),
+    };
+    if (canonicalJson(existingProv) !== canonicalJson(mergedProv)) {
+      patch.extras = {
+        ...(existing.extras ?? {}),
+        gedcom: mergedProv,
+      };
+    }
   }
 
   return {
@@ -379,12 +412,27 @@ export function planLineageGedcomMerge(
     existingGraph.persons.map((p) => [p.id, p]),
   );
   const existingByNormName = new Map<string, PersonView[]>();
+  const existingByUid = new Map<string, PersonView[]>();
+  const existingBySourceXref = new Map<string, PersonView[]>();
   for (const ep of existingGraph.persons) {
     const key = normalizeName(ep.displayName);
-    if (!key) continue;
-    const list = existingByNormName.get(key) ?? [];
-    list.push(ep);
-    existingByNormName.set(key, list);
+    if (key) {
+      const list = existingByNormName.get(key) ?? [];
+      list.push(ep);
+      existingByNormName.set(key, list);
+    }
+    const prov = extractGedcomProvenance(ep.extras);
+    if (prov?.uid) {
+      const list = existingByUid.get(prov.uid) ?? [];
+      list.push(ep);
+      existingByUid.set(prov.uid, list);
+    }
+    if (prov?.sourceSystem && prov?.lastXref) {
+      const srcKey = `${prov.sourceSystem}::${prov.lastXref}`;
+      const list = existingBySourceXref.get(srcKey) ?? [];
+      list.push(ep);
+      existingBySourceXref.set(srcKey, list);
+    }
   }
 
   // 构建既有与导入的父母谱名索引（保留原展示名与归一化名）
@@ -528,20 +576,88 @@ export function planLineageGedcomMerge(
     }
   }
 
-  // 第二轮：对其余未显式决策的人物执行保守高置信度自动匹配
+  // 第二轮：优先按外部溯源标识（UID > 同源 sourceSystem+lastXref）执行 O(1) 精确匹配，未命中再回退到保守名称+锚点匹配（ADR-0146）
   for (const ip of parsed.persons) {
     if (resolvedXrefs.has(ip.xref)) continue;
+
+    const ipParents =
+      importedParentNormNamesByXref.get(ip.xref) ?? new Set<string>();
+
+    let provenanceMatch: {
+      existing: PersonView;
+      anchor: "uid" | "sourceXref";
+    } | null = null;
+
+    const pickUnclaimedSingle = (
+      candidates: PersonView[] | undefined,
+    ): PersonView | null => {
+      const available = (candidates ?? []).filter(
+        (ep) => !claimedExistingIds.has(ep.id),
+      );
+      return available.length === 1 ? (available[0] ?? null) : null;
+    };
+
+    if (ip.provenance?.uid) {
+      const matched = pickUnclaimedSingle(existingByUid.get(ip.provenance.uid));
+      if (matched) {
+        provenanceMatch = { existing: matched, anchor: "uid" };
+      }
+    }
+
+    if (
+      !provenanceMatch &&
+      ip.provenance?.sourceSystem &&
+      ip.provenance?.lastXref
+    ) {
+      const srcKey = `${ip.provenance.sourceSystem}::${ip.provenance.lastXref}`;
+      const matched = pickUnclaimedSingle(existingBySourceXref.get(srcKey));
+      if (matched) {
+        provenanceMatch = { existing: matched, anchor: "sourceXref" };
+      }
+    }
+
+    if (provenanceMatch) {
+      const { existing, anchor } = provenanceMatch;
+      claimedExistingIds.add(existing.id);
+      matchedExistingIdByXref.set(ip.xref, existing.id);
+
+      const { plan, fillFields } = buildMatchedPersonPlan(ip, existing);
+      matchedPersons.push(plan);
+
+      const { anchors: extraAnchors } = computeCandidateAnchors(
+        ip,
+        existing,
+        ipParents,
+        existingParentNormNamesById.get(existing.id),
+      );
+      if (matchedPreviewList.length < MAX_PREVIEW_MATCHED_PERSONS) {
+        matchedPreviewList.push({
+          xref: ip.xref,
+          displayName: ip.displayName,
+          existingPersonId: existing.id,
+          existingDisplayName: existing.displayName,
+          birthYear: existing.birthYear ?? ip.birthYear ?? null,
+          deathYear: existing.deathYear ?? ip.deathYear ?? null,
+          matchedAnchors: [anchor, ...extraAnchors],
+          fillFields,
+          addedNameCount: plan.namesToAdd.length,
+          addedEventCount: plan.eventsToAdd.length,
+          relationCount: relationCountByXref.get(ip.xref) ?? 0,
+        });
+      }
+      continue;
+    }
 
     const normName = normalizeName(ip.displayName);
     const sameNameCandidates = (existingByNormName.get(normName) ?? []).filter(
       (ep) => !claimedExistingIds.has(ep.id),
     );
-    const ipParents =
-      importedParentNormNamesByXref.get(ip.xref) ?? new Set<string>();
 
     const strongMatches: Array<{
       existing: PersonView;
-      anchors: Array<"birthYear" | "deathYear" | "parentName">;
+      anchors: Array<
+        "birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref"
+      >;
     }> = [];
 
     for (const ep of sameNameCandidates) {
@@ -811,10 +927,7 @@ export function planLineageGedcomMerge(
     ) {
       continue;
     }
-    if (
-      skippedXrefs.has(cev.husbandXref) ||
-      skippedXrefs.has(cev.wifeXref)
-    ) {
+    if (skippedXrefs.has(cev.husbandXref) || skippedXrefs.has(cev.wifeXref)) {
       continue;
     }
     const hNode = resolveNodeKey(cev.husbandXref);
@@ -869,8 +982,7 @@ export function planLineageGedcomMerge(
     cycleSkippedCount,
     possibleDuplicateCount,
     matchedPersons: matchedPreviewList,
-    matchedPersonsTruncated:
-      matchedPersons.length > matchedPreviewList.length,
+    matchedPersonsTruncated: matchedPersons.length > matchedPreviewList.length,
     possibleDuplicates: possibleDuplicateList,
     possibleDuplicatesTruncated:
       possibleDuplicateCount > possibleDuplicateList.length,

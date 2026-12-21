@@ -17,6 +17,7 @@ import {
 } from "./gedcomMappings";
 import {
   COUPLE_EVENT_SET,
+  extractGedcomProvenance,
   type GedcomExportBundle,
   type GedcomExportEvent,
   type GedcomExportPerson,
@@ -334,12 +335,25 @@ function writePersonRecord(
 ): void {
   pushLine(lines, 0, "INDI", undefined, xref);
 
+  const provenance = extractGedcomProvenance(person.extras);
   const primaryNameRecord = person.names.find((n) => n.isPrimary);
   const primaryNameFormatted = formatNameForGedcom(
     primaryNameRecord?.value || person.displayName,
     person.surname,
+    {
+      namePrefix: provenance?.namePrefix,
+      nameSuffix: provenance?.nameSuffix,
+    },
   );
   pushLine(lines, 1, "NAME", escapeGedcomPayload(primaryNameFormatted.full));
+  if (primaryNameFormatted.namePrefix) {
+    pushLine(
+      lines,
+      2,
+      "NPFX",
+      escapeGedcomPayload(primaryNameFormatted.namePrefix),
+    );
+  }
   if (primaryNameFormatted.surname) {
     pushLine(
       lines,
@@ -350,6 +364,14 @@ function writePersonRecord(
   }
   if (primaryNameFormatted.given) {
     pushLine(lines, 2, "GIVN", escapeGedcomPayload(primaryNameFormatted.given));
+  }
+  if (primaryNameFormatted.nameSuffix) {
+    pushLine(
+      lines,
+      2,
+      "NSFX",
+      escapeGedcomPayload(primaryNameFormatted.nameSuffix),
+    );
   }
   if (primaryNameRecord && primaryNameRecord.kind !== "formal") {
     usedExtTags.add("_YUNPU_NAME_KIND");
@@ -434,6 +456,17 @@ function writePersonRecord(
     if (link.isPrimary && famcLinks.length > 1) {
       usedExtTags.add("_YUNPU_PRIMARY");
       pushLine(lines, 2, "_YUNPU_PRIMARY", "Y");
+    }
+  }
+
+  // 回写外部溯源标识（ADR-0146：UID / EXID 无损往返）
+  if (provenance?.uid) {
+    pushLine(lines, 1, "UID", escapeGedcomPayload(provenance.uid));
+  }
+  for (const exid of provenance?.exids ?? []) {
+    pushLine(lines, 1, "EXID", escapeGedcomPayload(exid.value));
+    if (exid.type) {
+      pushLine(lines, 2, "TYPE", escapeGedcomPayload(exid.type));
     }
   }
 }

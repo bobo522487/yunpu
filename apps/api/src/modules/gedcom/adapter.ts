@@ -73,6 +73,7 @@ export function toGedcomExportBundle(
           sortOrder: ev.sortOrder,
         }),
       ),
+    extras: row.extras ?? null,
   }));
 
   const coupleEvents: GedcomExportEvent[] = graph.coupleEvents
@@ -137,6 +138,7 @@ export function toReplaceLineageGraphInput(
         notes: p.notes?.slice(0, 10000),
         birthYear: p.birthYear ?? undefined,
         deathYear: p.deathYear ?? undefined,
+        ...(p.provenance ? { extras: { gedcom: p.provenance } } : {}),
       },
       names: p.names.map((alias) => ({
         kind: alias.kind,

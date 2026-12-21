@@ -2,6 +2,7 @@ import {
   type ApiRelationKind,
   type CoupleEventType,
   type GedcomDiagnostic,
+  type GedcomProvenance,
   type GedcomUnknownTagSummary,
   type GenealogyDateInput,
   type GenealogyPlaceInput,
@@ -61,6 +62,7 @@ export interface GedcomExportPerson {
   deathYear?: number | null;
   names: GedcomExportPersonName[];
   events: GedcomExportEvent[];
+  extras?: Record<string, unknown> | null;
 }
 
 export interface GedcomExportRelation {
@@ -115,6 +117,7 @@ export interface GedcomImportPerson {
     visibility?: VisibilityLevel;
     sortOrder: number;
   }>;
+  provenance?: GedcomProvenance;
 }
 
 export interface GedcomImportRelation {
@@ -148,6 +151,7 @@ export interface GedcomImportResult {
   warnings: string[];
   diagnostics: GedcomDiagnostic[];
   unknownTagSummary: GedcomUnknownTagSummary[];
+  sourceSystem?: string;
   sourceVersion?: string;
   declaredCharset?: string;
   lineCount: number;
@@ -260,3 +264,45 @@ export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
 ]);
 
 export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+
+function readTrimmedString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+export function extractGedcomProvenance(
+  extras: Record<string, unknown> | null | undefined,
+): GedcomProvenance | undefined {
+  if (!extras || typeof extras !== "object") return undefined;
+  const raw = extras.gedcom;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const g = raw as Record<string, unknown>;
+  const out: GedcomProvenance = {};
+
+  const uid = readTrimmedString(g.uid);
+  const sourceSystem = readTrimmedString(g.sourceSystem);
+  const lastXref = readTrimmedString(g.lastXref);
+  const lastChan = readTrimmedString(g.lastChan);
+  const namePrefix = readTrimmedString(g.namePrefix);
+  const nameSuffix = readTrimmedString(g.nameSuffix);
+  if (uid) out.uid = uid;
+  if (sourceSystem) out.sourceSystem = sourceSystem;
+  if (lastXref) out.lastXref = lastXref;
+  if (lastChan) out.lastChan = lastChan;
+  if (namePrefix) out.namePrefix = namePrefix;
+  if (nameSuffix) out.nameSuffix = nameSuffix;
+
+  if (Array.isArray(g.exids)) {
+    const valid = g.exids
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const rec = item as Record<string, unknown>;
+        const value = readTrimmedString(rec.value);
+        if (!value) return null;
+        const type = readTrimmedString(rec.type);
+        return type ? { value, type } : { value };
+      })
+      .filter((x): x is { value: string; type?: string } => x !== null);
+    if (valid.length > 0) out.exids = valid;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}

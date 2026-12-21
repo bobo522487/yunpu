@@ -65,11 +65,22 @@ export interface ReplaceLineageGraphInput {
  * (both personal and relation-bound couple events), and lineage projections
  * within a target lineage.
  */
+export interface ReplaceLineageGraphStageEvent {
+  phase: "clearing" | "persons" | "relations" | "couple_events";
+  status: "started" | "progress" | "completed" | "failed";
+  message: string;
+  current?: number;
+  total?: number;
+  durationMs?: number;
+}
+
 export async function replaceLineageGraphMutation(
   tx: ProjectTx,
   lineageId: string,
   bundle: ReplaceLineageGraphInput,
+  options?: { onStage?: (event: ReplaceLineageGraphStageEvent) => void },
 ): Promise<{ personCount: number; relationCount: number; eventCount: number }> {
+  const emit = options?.onStage;
   const existingRows = await tx.db
     .select({ id: person.id })
     .from(person)
@@ -79,6 +90,12 @@ export async function replaceLineageGraphMutation(
   const existingIds = existingRows.map((row) => row.id);
 
   if (existingIds.length > 0) {
+    const clearStart = Date.now();
+    emit?.({
+      phase: "clearing",
+      status: "started",
+      message: `正在清空原谱系数据（${existingIds.length} 位人物及相关关系/事件）…`,
+    });
     const existingRelRows = await tx.db
       .select({ id: personRelation.id })
       .from(personRelation)
@@ -145,12 +162,28 @@ export async function replaceLineageGraphMutation(
           eq(person.lineageId, lineageId),
         ),
       );
+    emit?.({
+      phase: "clearing",
+      status: "completed",
+      message: `原谱系旧数据清空完成（${existingIds.length} 位人物）`,
+      durationMs: Date.now() - clearStart,
+    });
   }
 
   const personIdByRef = new Map<string, string>();
   let eventCount = 0;
+  const personsStart = Date.now();
+  const totalPersons = bundle.persons.length;
+  emit?.({
+    phase: "persons",
+    status: "started",
+    message: `正在写入人物、称谓与个人生平（共 ${totalPersons} 人）…`,
+    current: 0,
+    total: totalPersons,
+  });
 
-  for (const spec of bundle.persons) {
+  for (let i = 0; i < bundle.persons.length; i += 1) {
+    const spec = bundle.persons[i]!;
     const createdPerson = await createPersonMutation(tx, {
       ...spec.input,
       lineageId,
@@ -165,10 +198,38 @@ export async function replaceLineageGraphMutation(
       await createPersonEventMutation(tx, createdPerson.id, evInput);
       eventCount += 1;
     }
+
+    const done = i + 1;
+    if (done % 50 === 0 && done < totalPersons) {
+      emit?.({
+        phase: "persons",
+        status: "progress",
+        message: `已写入 ${done} / ${totalPersons} 位人物…`,
+        current: done,
+        total: totalPersons,
+      });
+    }
   }
+  emit?.({
+    phase: "persons",
+    status: "completed",
+    message: `人物与个人生平写入完成（${personIdByRef.size} 人、${eventCount} 条个人事件）`,
+    current: totalPersons,
+    total: totalPersons,
+    durationMs: Date.now() - personsStart,
+  });
 
   const spouseRelIdByPair = new Map<string, string>();
   let relationCount = 0;
+  const relationsStart = Date.now();
+  const totalRelations = bundle.relations.length;
+  emit?.({
+    phase: "relations",
+    status: "started",
+    message: `正在写入亲属关系并重建世系投影（共 ${totalRelations} 条）…`,
+    current: 0,
+    total: totalRelations,
+  });
 
   for (const rel of bundle.relations) {
     const fromPersonId = personIdByRef.get(rel.fromRefKey);
@@ -197,6 +258,27 @@ export async function replaceLineageGraphMutation(
     }
   }
 
+  emit?.({
+    phase: "relations",
+    status: "completed",
+    message: `亲属关系与世系投影重建完成（${relationCount} 条关系）`,
+    current: relationCount,
+    total: totalRelations,
+    durationMs: Date.now() - relationsStart,
+  });
+
+  const coupleStart = Date.now();
+  const totalCoupleEvents = bundle.coupleEvents.length;
+  if (totalCoupleEvents > 0) {
+    emit?.({
+      phase: "couple_events",
+      status: "started",
+      message: `正在写入婚姻/配偶事件（共 ${totalCoupleEvents} 条）…`,
+      current: 0,
+      total: totalCoupleEvents,
+    });
+  }
+
   for (const cev of bundle.coupleEvents) {
     const relationId = spouseRelIdByPair.get(
       `${cev.husbandRefKey}::${cev.wifeRefKey}`,
@@ -218,6 +300,17 @@ export async function replaceLineageGraphMutation(
       sortOrder: cev.sortOrder,
     });
     eventCount += 1;
+  }
+
+  if (totalCoupleEvents > 0) {
+    emit?.({
+      phase: "couple_events",
+      status: "completed",
+      message: `婚姻/配偶事件写入完成（${totalCoupleEvents} 条）`,
+      current: totalCoupleEvents,
+      total: totalCoupleEvents,
+      durationMs: Date.now() - coupleStart,
+    });
   }
 
   return {

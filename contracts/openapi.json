@@ -2572,6 +2572,39 @@
         "x-source": "apps/api/src/modules/lineage/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/lineages/preview-gedcom": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_lineages_preview_gedcom",
+        "summary": "预检 GEDCOM 文件并返回结构化诊断日志与抽样预览",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "预检 GEDCOM 文件并返回结构化诊断日志与抽样预览",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/PreviewGedcomPayloadSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/lineage/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/PreviewGedcomSchema"}}}
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/lineages/import-gedcom": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages_import_gedcom",
@@ -6530,6 +6563,49 @@
         }
       },
       "FrontMatterFontFamilySchema": {"type":"string","enum":["qijic","song","kai","fangsong","mashanzheng","hei"]},
+      "GedcomDiagnosticCodeSchema": {"type":"string","enum":["EMPTY_FILE","NO_VALID_PERSONS","INVALID_SYNTAX","INVALID_LEVEL","MISSING_HEADER","MISSING_TRAILER","MISSING_INDI_XREF","DUPLICATE_XREF","DANGLING_XREF","SELF_RELATION","CYCLE_DETECTED","DUPLICATE_RELATION","DUPLICATE_SINGLETON_EVENT","DATE_FALLBACK","UNKNOWN_SEX","MISSING_NAME","UNKNOWN_TAG_SUMMARY","META_DETECTED","ENCODING_DETECTED","WRITE_FAILED"]},
+      "GedcomDiagnosticSchema": {
+        "type": "object",
+        "properties": {
+          "severity": {"$ref":"#/components/schemas/GedcomDiagnosticSeveritySchema"},
+          "code": {"$ref":"#/components/schemas/GedcomDiagnosticCodeSchema"},
+          "message": {"type":"string"},
+          "lineNumber": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "rawLine": {"type":"string"},
+          "xref": {"type":"string"},
+          "personName": {"type":"string"},
+          "suggestion": {"type":"string"}
+        },
+        "required": ["severity","code","message"]
+      },
+      "GedcomDiagnosticSeveritySchema": {"type":"string","enum":["error","warning","info"]},
+      "GedcomPreviewPersonSchema": {
+        "type": "object",
+        "properties": {
+          "xref": {"type":"string"},
+          "displayName": {"type":"string"},
+          "surname": {"type":"string"},
+          "sex": {"type":"string","enum":["male","female","other","unknown"]},
+          "isLiving": {"type":"boolean"},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "deathYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+        },
+        "required": ["xref","displayName","sex","isLiving","eventCount"]
+      },
+      "GedcomUnknownTagSummarySchema": {
+        "type": "object",
+        "properties": {
+          "tag": {"type":"string"},
+          "count": {"type":"integer","minimum":1,"maximum":9007199254740991},
+          "sampleLineNumber": {"type":"integer","minimum":1,"maximum":9007199254740991}
+        },
+        "required": ["tag","count"]
+      },
       "GenealogyDateSchema": {
         "anyOf": [
           {
@@ -6701,7 +6777,11 @@
         "properties": {
           "lineage": {"$ref":"#/components/schemas/LineageSchema"},
           "stats": {"$ref":"#/components/schemas/ImportGedcomStatsSchema"},
-          "warnings": {"type":"array","items":{"type":"string"}}
+          "warnings": {"type":"array","items":{"type":"string"}},
+          "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/GedcomDiagnosticSchema"}},
+          "diagnosticsTruncated": {"type":"boolean"},
+          "totalDiagnosticCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}}
         },
         "required": ["lineage","stats","warnings"]
       },
@@ -6710,7 +6790,8 @@
         "properties": {
           "name": {"type":"string","minLength":1,"maxLength":120},
           "folderId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
-          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760}
+          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
+          "encoding": {"type":"string","maxLength":120}
         },
         "required": ["gedcomText"]
       },
@@ -7511,6 +7592,52 @@
           }
         },
         "required": ["items","wechatConfigured","wechatNeedsAuth","templates"]
+      },
+      "PreviewGedcomPayloadSchema": {
+        "type": "object",
+        "properties": {
+          "canImport": {"type":"boolean"},
+          "meta": {
+            "type": "object",
+            "properties": {
+              "sourceVersion": {"type":"string"},
+              "declaredCharset": {"type":"string"},
+              "lineCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "surname": {"type":"string"}
+            },
+            "required": ["lineCount"]
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "relationCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "eventCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "rootCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "estimatedGenerations": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "errorCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "warningCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+              "infoCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+            },
+            "required": ["personCount","relationCount","eventCount","rootCount","estimatedGenerations","errorCount","warningCount","infoCount"]
+          },
+          "samplePersons": {"type":"array","items":{"$ref":"#/components/schemas/GedcomPreviewPersonSchema"}},
+          "diagnostics": {"type":"array","items":{"$ref":"#/components/schemas/GedcomDiagnosticSchema"}},
+          "diagnosticsTruncated": {"type":"boolean"},
+          "totalDiagnosticCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "unknownTagSummary": {"type":"array","items":{"$ref":"#/components/schemas/GedcomUnknownTagSummarySchema"}},
+          "targetLineagePersonCount": {"type":"integer","minimum":0,"maximum":9007199254740991}
+        },
+        "required": ["canImport","meta","stats","samplePersons","diagnostics","diagnosticsTruncated","totalDiagnosticCount","unknownTagSummary"]
+      },
+      "PreviewGedcomSchema": {
+        "type": "object",
+        "properties": {
+          "gedcomText": {"type":"string","minLength":1,"maxLength":10485760},
+          "encoding": {"type":"string","maxLength":120},
+          "targetLineageId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["gedcomText"]
       },
       "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
       "ProjectIdParamsSchema": {

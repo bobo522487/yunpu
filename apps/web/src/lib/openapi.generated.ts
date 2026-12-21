@@ -968,6 +968,33 @@ export interface OpenApiComponents {
     letterSpacing?: number;
   };
   FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
+  GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "META_DETECTED" | "ENCODING_DETECTED" | "WRITE_FAILED";
+  GedcomDiagnosticSchema: {
+    severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];
+    code: OpenApiComponents["GedcomDiagnosticCodeSchema"];
+    message: string;
+    lineNumber?: number;
+    rawLine?: string;
+    xref?: string;
+    personName?: string;
+    suggestion?: string;
+  };
+  GedcomDiagnosticSeveritySchema: "error" | "warning" | "info";
+  GedcomPreviewPersonSchema: {
+    xref: string;
+    displayName: string;
+    surname?: string;
+    sex: "male" | "female" | "other" | "unknown";
+    isLiving: boolean;
+    birthYear?: number | null;
+    deathYear?: number | null;
+    eventCount: number;
+  };
+  GedcomUnknownTagSummarySchema: {
+    tag: string;
+    count: number;
+    sampleLineNumber?: number;
+  };
   GenealogyDateSchema: {
     schemaVersion: 1;
     kind: "date";
@@ -1074,11 +1101,16 @@ export interface OpenApiComponents {
     lineage: OpenApiComponents["LineageSchema"];
     stats: OpenApiComponents["ImportGedcomStatsSchema"];
     warnings: Array<string>;
+    diagnostics?: Array<OpenApiComponents["GedcomDiagnosticSchema"]>;
+    diagnosticsTruncated?: boolean;
+    totalDiagnosticCount?: number;
+    unknownTagSummary?: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
   };
   ImportGedcomSchema: {
     name?: string;
     folderId?: OpenApiComponents["Uuid"] | null;
     gedcomText: string;
+    encoding?: string;
   };
   ImportGedcomStatsSchema: {
     personCount: number;
@@ -1640,6 +1672,36 @@ export interface OpenApiComponents {
       calendar: string | null;
       activity: string | null;
     };
+  };
+  PreviewGedcomPayloadSchema: {
+    canImport: boolean;
+    meta: {
+      sourceVersion?: string;
+      declaredCharset?: string;
+      lineCount: number;
+      surname?: string;
+    };
+    stats: {
+      personCount: number;
+      relationCount: number;
+      eventCount: number;
+      rootCount: number;
+      estimatedGenerations: number;
+      errorCount: number;
+      warningCount: number;
+      infoCount: number;
+    };
+    samplePersons: Array<OpenApiComponents["GedcomPreviewPersonSchema"]>;
+    diagnostics: Array<OpenApiComponents["GedcomDiagnosticSchema"]>;
+    diagnosticsTruncated: boolean;
+    totalDiagnosticCount: number;
+    unknownTagSummary: Array<OpenApiComponents["GedcomUnknownTagSummarySchema"]>;
+    targetLineagePersonCount?: number;
+  };
+  PreviewGedcomSchema: {
+    gedcomText: string;
+    encoding?: string;
+    targetLineageId?: OpenApiComponents["Uuid"];
   };
   ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
   ProjectIdParamsSchema: {
@@ -2949,6 +3011,16 @@ export interface OpenApiOperations {
       };
       body: undefined;
       response: Shared.SchemaOutput<typeof Shared.LineageGraphPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/lineages/preview-gedcom": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["PreviewGedcomSchema"];
+      response: Shared.SchemaOutput<typeof Shared.PreviewGedcomPayloadSchema>;
     };
   };
   "/api/v1/projects/{projectId}/lineages/import-gedcom": {

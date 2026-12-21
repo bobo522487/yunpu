@@ -1,5 +1,10 @@
-import { recordGedcomImportedActivity } from "../project/family-reminders";
-import type { ImportGedcomInput } from "@yunpu/shared";
+import type {
+  GedcomDiagnostic,
+  GedcomUnknownTagSummary,
+  ImportGedcomInput,
+  PreviewGedcomInput,
+  PreviewGedcomPayload,
+} from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import { notFound, validationError } from "../../lib/errors";
 import {
@@ -8,9 +13,14 @@ import {
   type LineageRecord,
 } from "../lineage/service";
 import { replaceLineageGraphMutation } from "../person/mutations";
-import { queryLineageGraphData } from "../person/reads";
+import { countLineagePersons, queryLineageGraphData } from "../person/reads";
+import { recordGedcomImportedActivity } from "../project/family-reminders";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
 import { parseGedcomV7, serializeGedcomV7 } from "./codec";
+import type { GedcomImportStageEvent } from "./gedcomTypes";
+
+export const MAX_DISPLAY_DIAGNOSTICS = 500;
+const MAX_SAMPLE_PERSONS = 10;
 
 export interface GedcomImportSummary {
   lineage: LineageRecord;
@@ -20,6 +30,42 @@ export interface GedcomImportSummary {
     eventCount: number;
   };
   warnings: string[];
+  diagnostics: GedcomDiagnostic[];
+  diagnosticsTruncated: boolean;
+  totalDiagnosticCount: number;
+  unknownTagSummary: GedcomUnknownTagSummary[];
+}
+
+export interface GedcomImportOptions {
+  onStage?: (event: GedcomImportStageEvent) => void;
+}
+
+function capDiagnostics(all: GedcomDiagnostic[]): {
+  diagnostics: GedcomDiagnostic[];
+  diagnosticsTruncated: boolean;
+  totalDiagnosticCount: number;
+} {
+  const totalDiagnosticCount = all.length;
+  if (totalDiagnosticCount <= MAX_DISPLAY_DIAGNOSTICS) {
+    return {
+      diagnostics: all,
+      diagnosticsTruncated: false,
+      totalDiagnosticCount,
+    };
+  }
+  // 优先保留 error 与 warning，再补齐 info
+  const errors = all.filter((d) => d.severity === "error");
+  const warnings = all.filter((d) => d.severity === "warning");
+  const infos = all.filter((d) => d.severity === "info");
+  const ordered = [...errors, ...warnings, ...infos].slice(
+    0,
+    MAX_DISPLAY_DIAGNOSTICS,
+  );
+  return {
+    diagnostics: ordered,
+    diagnosticsTruncated: true,
+    totalDiagnosticCount,
+  };
 }
 
 export async function exportLineageGedcom(
@@ -48,21 +94,138 @@ export async function exportLineageGedcom(
   });
 }
 
+export async function previewLineageGedcom(
+  userId: string,
+  projectId: string,
+  input: PreviewGedcomInput,
+): Promise<PreviewGedcomPayload> {
+  // 校验写权限（仅具备写入权限的成员可预检并导入），覆盖模式同步统计目标谱系现有人数
+  const targetLineagePersonCount = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async (tx) => {
+      if (!input.targetLineageId) return undefined;
+      return countLineagePersons(tx, input.targetLineageId);
+    },
+  );
+
+  const parsed = parseGedcomV7(input.gedcomText);
+  const allDiagnostics: GedcomDiagnostic[] = input.encoding
+    ? [
+        {
+          severity: "info",
+          code: "ENCODING_DETECTED",
+          message: `使用编码 ${input.encoding} 解码文件`,
+        },
+        ...parsed.diagnostics,
+      ]
+    : parsed.diagnostics;
+
+  const errorCount = allDiagnostics.filter((d) => d.severity === "error").length;
+  const warningCount = allDiagnostics.filter(
+    (d) => d.severity === "warning",
+  ).length;
+  const infoCount = allDiagnostics.filter((d) => d.severity === "info").length;
+
+  const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+    capDiagnostics(allDiagnostics);
+
+  const personalEventCount = parsed.persons.reduce(
+    (acc, p) => acc + p.events.length,
+    0,
+  );
+  const totalEventCount = personalEventCount + parsed.coupleEvents.length;
+
+  return {
+    canImport: errorCount === 0 && parsed.persons.length > 0,
+    meta: {
+      sourceVersion: parsed.sourceVersion,
+      declaredCharset: parsed.declaredCharset,
+      lineCount: parsed.lineCount,
+      surname: parsed.surname,
+    },
+    stats: {
+      personCount: parsed.persons.length,
+      relationCount: parsed.relations.length,
+      eventCount: totalEventCount,
+      rootCount: parsed.rootCount,
+      estimatedGenerations: parsed.estimatedGenerations,
+      errorCount,
+      warningCount,
+      infoCount,
+    },
+    samplePersons: parsed.persons.slice(0, MAX_SAMPLE_PERSONS).map((p) => ({
+      xref: p.xref,
+      displayName: p.displayName,
+      surname: p.surname,
+      sex: p.sex,
+      isLiving: p.isLiving,
+      birthYear: p.birthYear ?? null,
+      deathYear: p.deathYear ?? null,
+      eventCount: p.events.length,
+    })),
+    diagnostics,
+    diagnosticsTruncated,
+    totalDiagnosticCount,
+    unknownTagSummary: parsed.unknownTagSummary,
+    targetLineagePersonCount,
+  };
+}
+
 export async function importLineageGedcom(
   userId: string,
   projectId: string,
   input: ImportGedcomInput,
+  options?: GedcomImportOptions,
 ): Promise<GedcomImportSummary> {
+  const emit = options?.onStage;
+  const parseStart = Date.now();
+  emit?.({
+    phase: "parse",
+    status: "started",
+    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
+  });
+
   const parsed = parseGedcomV7(input.gedcomText);
   if (parsed.persons.length === 0) {
+    emit?.({
+      phase: "parse",
+      status: "failed",
+      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
+      durationMs: Date.now() - parseStart,
+    });
     throw validationError({
       gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
     });
   }
 
+  emit?.({
+    phase: "parse",
+    status: "completed",
+    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
+    durationMs: Date.now() - parseStart,
+  });
+
   const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
+  const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+    capDiagnostics(parsed.diagnostics);
+
+  const authStart = Date.now();
+  emit?.({
+    phase: "auth",
+    status: "started",
+    message: "正在校验家族写入权限并开启事务…",
+  });
 
   return withProjectAction(userId, projectId, "write", async (tx) => {
+    emit?.({
+      phase: "auth",
+      status: "completed",
+      message: "权限校验通过，事务已开启",
+      durationMs: Date.now() - authStart,
+    });
+
     const { lineage: createdLineage } = await createLineageInTx(
       tx.db,
       projectId,
@@ -78,8 +241,15 @@ export async function importLineageGedcom(
       tx,
       createdLineage.id,
       toReplaceLineageGraphInput(parsed),
+      { onStage: emit },
     );
 
+    const actStart = Date.now();
+    emit?.({
+      phase: "activity",
+      status: "started",
+      message: "正在写入家族导入动态…",
+    });
     await recordGedcomImportedActivity(tx.db, {
       projectId,
       lineageId: createdLineage.id,
@@ -87,11 +257,27 @@ export async function importLineageGedcom(
       personCount: parsed.persons.length,
       actorUserId: userId,
     });
+    emit?.({
+      phase: "activity",
+      status: "completed",
+      message: "家族动态记录完成",
+      durationMs: Date.now() - actStart,
+    });
+
+    emit?.({
+      phase: "commit",
+      status: "completed",
+      message: `事务提交完成：共导入 ${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件`,
+    });
 
     return {
       lineage: createdLineage,
       stats,
       warnings: parsed.warnings,
+      diagnostics,
+      diagnosticsTruncated,
+      totalDiagnosticCount,
+      unknownTagSummary: parsed.unknownTagSummary,
     };
   });
 }
@@ -101,24 +287,70 @@ export async function replaceLineageGedcom(
   projectId: string,
   lineageId: string,
   input: ImportGedcomInput,
+  options?: GedcomImportOptions,
 ): Promise<GedcomImportSummary> {
+  const emit = options?.onStage;
+  const parseStart = Date.now();
+  emit?.({
+    phase: "parse",
+    status: "started",
+    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
+  });
+
   const parsed = parseGedcomV7(input.gedcomText);
   if (parsed.persons.length === 0) {
+    emit?.({
+      phase: "parse",
+      status: "failed",
+      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
+      durationMs: Date.now() - parseStart,
+    });
     throw validationError({
       gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
     });
   }
 
+  emit?.({
+    phase: "parse",
+    status: "completed",
+    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
+    durationMs: Date.now() - parseStart,
+  });
+
+  const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+    capDiagnostics(parsed.diagnostics);
+
+  const authStart = Date.now();
+  emit?.({
+    phase: "auth",
+    status: "started",
+    message: "正在校验家族写入权限并开启事务…",
+  });
+
   return withProjectAction(userId, projectId, "write", async (tx) => {
     const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
     if (!existingLineage) throw notFound();
+
+    emit?.({
+      phase: "auth",
+      status: "completed",
+      message: `权限校验通过，准备覆盖「${existingLineage.name}」`,
+      durationMs: Date.now() - authStart,
+    });
 
     const stats = await replaceLineageGraphMutation(
       tx,
       lineageId,
       toReplaceLineageGraphInput(parsed),
+      { onStage: emit },
     );
 
+    const actStart = Date.now();
+    emit?.({
+      phase: "activity",
+      status: "started",
+      message: "正在写入家族导入动态…",
+    });
     await recordGedcomImportedActivity(tx.db, {
       projectId,
       lineageId,
@@ -126,11 +358,27 @@ export async function replaceLineageGedcom(
       personCount: parsed.persons.length,
       actorUserId: userId,
     });
+    emit?.({
+      phase: "activity",
+      status: "completed",
+      message: "家族动态记录完成",
+      durationMs: Date.now() - actStart,
+    });
+
+    emit?.({
+      phase: "commit",
+      status: "completed",
+      message: `事务提交完成：已替换「${existingLineage.name}」（${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件）`,
+    });
 
     return {
       lineage: existingLineage,
       stats,
       warnings: parsed.warnings,
+      diagnostics,
+      diagnosticsTruncated,
+      totalDiagnosticCount,
+      unknownTagSummary: parsed.unknownTagSummary,
     };
   });
 }

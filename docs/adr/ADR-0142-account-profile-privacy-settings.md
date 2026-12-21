@@ -5,7 +5,7 @@ status: accepted
 # ADR-0142: 账号级个人隐私设置与普通族员只读脱敏
 
 - **日期**: 2026-12-21
-- **关联**: ADR-0030、ADR-0139、ADR-0140、`GLOSSARY.md`
+- **关联**: ADR-0030、ADR-0085、ADR-0139、ADR-0140、`GLOSSARY.md`
 
 ## Context
 
@@ -39,10 +39,12 @@ status: accepted
 - **我的日历 & 最新动态（ADR-0139）**：当某已绑定账号设为 `partial` 或 `private`（均隐藏出生日期）时，对其以外的 `viewer` 同步过滤该人的生日提醒与日历条目，避免通过日历倒推出生日期；本人及 `owner`/`editor` 不受影响。
 - **已发布谱书 / PDF**：保持不受个人隐私开关动态重算影响，仍由谱书排版与发布权限独立控制。
 
-### 5. 双端入口与界面规范
+### 5. 双端入口与界面规范（严格遵循 ADR-0085 语义令牌）
 
-- **Web 端**：在「个人设置」（`/account/*`）左侧导航新增 **`隐私设置`**（`/account/privacy`，位于「个人资料」下方），采用顶部深棕说明横幅 + 三张单选卡片 + 底部「隐私设置后期会升级为针对具体分支」提示条 +「保存设置」按钮。
-- **微信小程序**：在「我的」（`pages/me/index`）功能列表新增 **`隐私设置`** 入口（位于「个人资料」下方），跳转二级页 `pages/me/privacy`，与 Web 端共用同一套三档选项与交互语义。
+- **色彩与主题规范**：参考截图仅取信息结构与三档交互语义，**禁止引入硬编码 hex 色值**；Web 与小程序全部视觉元素必须使用云谱语义设计令牌（ADR-0085），确保 `theme-default` 与 `theme-solar-dusk` 两套预设在浅色/深色模式下均具备 ≥ 4.5:1 对比度。
+- **Web 端**：在「个人设置」（`/account/*`）左侧导航新增 **`隐私设置`**（`/account/privacy`，位于「个人资料」下方），遵循同级设置页（`AccountProfilePage` / `AccountPreferencesPage`）布局规范：顶部采用轻量页头（`border-t border-border pt-6` + `yp-h3` 标题 + 一行说明），下方为三张 `bg-card` 语义单选卡片（选中态使用 `border-primary` / `bg-primary` / `text-primary-foreground` / `bg-primary/10`）、底部 `bg-muted/40` 升级提示条与标准主按钮（`Button`）。
+- **微信小程序**：在「我的」（`pages/me/index`）功能列表新增 **`隐私设置`** 入口（位于「个人资料」下方），跳转二级页 `pages/me/privacy`；保留紧凑的 `var(--primary)` 主题色顶部说明卡（前景用 `var(--primary-fg)`），三档选项卡片与主按钮统一复用 `var(--card)`、`var(--border)`、`var(--primary)`、`var(--accent)`、`var(--muted)`、`.btn-primary`，`yp-icon` 传入 `var(--primary)` / `var(--muted-fg)` / `var(--primary-fg)`。
+- **详情态隐私提示**：Web `PersonDetailPanel` 与小程序 `person-detail-sheet` 的 `private` 锁定图标统一使用 `bg-primary/10 text-primary` / `var(--accent)` + `var(--primary)`；`partial` 提示条统一使用语义告警色（`var(--warning-bg)` + `var(--warning-fg)` / 对应语义类）。
 - 顶部说明副标题统一为跨端准确表述：「隐私设置仅影响普通族员查看你的资料，不影响管理员编修与谱书整理。」
 
 ## Consequences

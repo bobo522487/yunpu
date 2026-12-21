@@ -55,7 +55,7 @@
 
         <view wx:if="{{detailPerson && detailPerson.privacyRestricted === 'private'}}" class="privacy-lock-card">
           <view class="privacy-lock-icon">
-            <yp-icon name="lock" size="24" unit="px" color="#8e4719" />
+            <yp-icon name="lock" size="24" unit="px" color="var(--primary)" />
           </view>
           <text class="privacy-lock-title">该用户已设置隐私，隐藏了个人信息</text>
           <text class="privacy-lock-sub">仅本人与管理员可查看完整资料</text>
@@ -63,7 +63,7 @@
 
         <block wx:else>
         <view wx:if="{{detailPerson && detailPerson.privacyRestricted === 'partial'}}" class="privacy-partial-banner">
-          <yp-icon name="shield-check" size="14" unit="px" color="#8e4719" />
+          <yp-icon name="shield-check" size="14" unit="px" color="var(--warning-fg)" />
           <text class="privacy-partial-text">已设置部分可见，敏感信息已隐藏</text>
         </view>
 

@@ -342,6 +342,22 @@ export const BookPageMarginsSchema = z.object({
 });
 export type BookPageMarginsMm = z.infer<typeof BookPageMarginsSchema>;
 
+export const BookProseTextStyleSchema = z.object({
+  fontFamily: z.enum(BOOK_FONT_FAMILIES),
+  fontSizePt: z.coerce.number().min(8).max(72),
+});
+export type BookProseTextStyle = z.infer<typeof BookProseTextStyleSchema>;
+
+/** 谱文默认排版体例（正文、标题 1–3 字体字号与行距），带入谱文编辑器与成书渲染 */
+export const BookProseTypographySchema = z.object({
+  body: BookProseTextStyleSchema.optional(),
+  h1: BookProseTextStyleSchema.optional(),
+  h2: BookProseTextStyleSchema.optional(),
+  h3: BookProseTextStyleSchema.optional(),
+  lineHeight: z.coerce.number().min(1).max(3).optional(),
+});
+export type BookProseTypography = z.infer<typeof BookProseTypographySchema>;
+
 export const BookLayoutConfigSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES),
   lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
@@ -394,6 +410,8 @@ export const BookLayoutConfigSchema = z.object({
   biographyTemplate: BookBiographyTemplateSchema.optional(),
   /** 可选物理页边距覆盖（单位 mm，ADR-0127）；缺省按装订方式自动取默认物理页边距 */
   pageMarginsMm: BookPageMarginsSchema.optional(),
+  /** 谱文默认字体字号与行距（正文、标题 1–3、行距），带入谱文编辑与成书渲染 */
+  proseTypography: BookProseTypographySchema.optional(),
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 
@@ -423,6 +441,8 @@ export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
     .record(z.string().max(40), FrontMatterFieldTypographySchema)
     .optional(),
   frontMatterDefaults: FamilyFrontMatterDefaultsSchema.optional(),
+  /** 家族默认成书起始页码（缺省为 1，新建谱书自动继承） */
+  defaultStartPageNo: z.coerce.number().int().min(1).max(99999).optional(),
 });
 export type FamilyLayoutConfigInput = z.infer<typeof FamilyLayoutConfigSchema>;
 

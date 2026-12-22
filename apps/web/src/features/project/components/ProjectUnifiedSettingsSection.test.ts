@@ -77,6 +77,7 @@ describe('ProjectUnifiedSettingsSection (ADR-0157)', () => {
 
     // Three fused mini-program form groups
     expect(html).toContain('data-testid="unified-section-profile"');
+    expect(html).toContain('data-testid="family-region-display"');
     expect(html).toContain('data-testid="unified-section-front-matter"');
     expect(html).toContain('data-testid="unified-section-layout"');
 
@@ -86,7 +87,7 @@ describe('ProjectUnifiedSettingsSection (ADR-0157)', () => {
     expect(html).toContain('data-testid="layout-preset-card-su"');
     expect(html).toContain('data-testid="layout-preset-card-modern_double"');
 
-    // 4 detail tabs: 通用 / 页眉 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
+    // 4 detail tabs: 通用 / 边框 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
     expect(html).toContain('data-testid="layout-detail-tab-general"');
     expect(html).toContain('data-testid="layout-detail-tab-header"');
     expect(html).toContain('data-testid="layout-detail-tab-lineage"');

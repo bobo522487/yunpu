@@ -11,7 +11,7 @@
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
   font-family: var(--puwen-body-font-family, 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif);
-  font-size: 19px;
+  font-size: var(--puwen-body-font-size, 18.67px);
   line-height: var(--puwen-body-line-height, 1.5);
   text-spacing-trim: space-all;
   hanging-punctuation: allow-end;
@@ -38,6 +38,21 @@
 .article-word-prose li p,
 .article-word-prose blockquote p {
   text-indent: 0;
+}
+
+.article-word-prose h1 {
+  font-family: var(--puwen-h1-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-size: var(--puwen-h1-font-size, 29.33px);
+}
+
+.article-word-prose h2 {
+  font-family: var(--puwen-h2-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-size: var(--puwen-h2-font-size, 21.33px);
+}
+
+.article-word-prose h3 {
+  font-family: var(--puwen-h3-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-size: var(--puwen-h3-font-size, 20px);
 }
 
 .article-word-prose .puwen-figure {

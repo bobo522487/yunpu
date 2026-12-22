@@ -1,5 +1,8 @@
+import type { BookFontFamily } from "./enums";
 import type {
   BookLayoutConfigInput,
+  BookProseTextStyle,
+  BookProseTypography,
   BookPublishingMeta,
   BookSectionsInput,
   CatalogSectionCode,
@@ -91,6 +94,52 @@ export function createEmptyBookSections(): BookSectionsInput {
 }
 
 /** 家族级 1:1 默认版式配置（ADR-0154：纯排版体例，不含单本出版元数据）。 */
+export interface ResolvedBookProseTypography {
+  body: BookProseTextStyle;
+  h1: BookProseTextStyle;
+  h2: BookProseTextStyle;
+  h3: BookProseTextStyle;
+  lineHeight: number;
+}
+
+/** 谱文默认排版体例（宋体四号 14pt 正文、黑体二/三/小三标题、1.5 倍行距） */
+export const DEFAULT_BOOK_PROSE_TYPOGRAPHY: Readonly<ResolvedBookProseTypography> =
+  Object.freeze({
+    body: Object.freeze({ fontFamily: "song" as BookFontFamily, fontSizePt: 14 }),
+    h1: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 22 }),
+    h2: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 16 }),
+    h3: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 15 }),
+    lineHeight: 1.5,
+  });
+
+export function resolveBookProseTypography(
+  layout?: {
+    fontFamily?: BookFontFamily;
+    proseTypography?: BookProseTypography;
+  } | null,
+): ResolvedBookProseTypography {
+  const pt = layout?.proseTypography;
+  return {
+    body: {
+      fontFamily: pt?.body?.fontFamily ?? layout?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontFamily,
+      fontSizePt: pt?.body?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontSizePt,
+    },
+    h1: {
+      fontFamily: pt?.h1?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontFamily,
+      fontSizePt: pt?.h1?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontSizePt,
+    },
+    h2: {
+      fontFamily: pt?.h2?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontFamily,
+      fontSizePt: pt?.h2?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontSizePt,
+    },
+    h3: {
+      fontFamily: pt?.h3?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontFamily,
+      fontSizePt: pt?.h3?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontSizePt,
+    },
+    lineHeight: pt?.lineHeight ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.lineHeight,
+  };
+}
+
 export const DEFAULT_FAMILY_LAYOUT: Readonly<FamilyLayoutConfigInput> =
   Object.freeze({
     bindingStyle: "thread",
@@ -240,6 +289,7 @@ export function composeBookLayoutConfig(
     pageTemplates,
     frontMatterFieldStyles,
     frontMatterDefaults,
+    defaultStartPageNo,
     showCoverHallName: familyShowCoverHallName,
     showCoverVolume: familyShowCoverVolume,
     showCoverEditor: familyShowCoverEditor,
@@ -285,12 +335,18 @@ export function composeBookLayoutConfig(
     familyShowCoverEditor ?? bookMeta.showCoverEditor ?? true;
   const showCoverCompilationDate =
     familyShowCoverCompilationDate ?? bookMeta.showCoverCompilationDate ?? true;
+  const fallbackStart =
+    typeof defaultStartPageNo === "number" &&
+    Number.isInteger(defaultStartPageNo) &&
+    defaultStartPageNo >= 1
+      ? defaultStartPageNo
+      : 1;
   const effectiveStartPageNo =
     typeof startPageNo === "number" &&
     Number.isInteger(startPageNo) &&
     startPageNo >= 1
       ? startPageNo
-      : 1;
+      : fallbackStart;
 
   return {
     ...familyFields,

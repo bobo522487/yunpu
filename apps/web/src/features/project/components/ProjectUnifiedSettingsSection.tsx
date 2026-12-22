@@ -337,6 +337,31 @@ export const ProjectUnifiedSettingsSection: React.FC<
 
   const frontMatterSectionRef = useRef<HTMLDivElement | null>(null);
   const layoutSectionRef = useRef<HTMLDivElement | null>(null);
+  const regionWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [editingRegion, setEditingRegion] = useState(false);
+
+  useEffect(() => {
+    if (!editingRegion) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        regionWrapperRef.current &&
+        !regionWrapperRef.current.contains(e.target as Node)
+      ) {
+        setEditingRegion(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEditingRegion(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [editingRegion]);
 
   useEffect(() => {
     if (initialFocus === 'front_matter') {
@@ -629,14 +654,15 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const coverTitleFont =
     currentLayout.frontMatterFieldStyles?.coverTitle?.fontFamily ?? 'qijic';
 
+  const effectiveStartPageNo = currentLayout.defaultStartPageNo ?? 1;
   const composedLayout = useMemo<BookLayoutConfig>(
     () =>
       composeBookLayoutConfig(
         currentLayout,
         { junwang: liveJunwang || undefined },
-        1,
+        effectiveStartPageNo,
       ),
-    [currentLayout, liveJunwang],
+    [currentLayout, liveJunwang, effectiveStartPageNo],
   );
 
   const previewBook = useMemo<BookRecord>(() => {
@@ -653,7 +679,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       compilationDate: new Date().toISOString().slice(0, 7),
       sections: createEmptyBookSections(),
       publishingMeta: composedLayout.publishingMeta,
-      startPageNo: 1,
+      startPageNo: effectiveStartPageNo,
       layoutConfig: composedLayout,
       seq: 0,
       version: 1,
@@ -663,6 +689,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
   }, [
     composedLayout,
     defaults.editor,
+    effectiveStartPageNo,
     liveHallName,
     liveProjectName,
     projectId,
@@ -861,7 +888,10 @@ export const ProjectUnifiedSettingsSection: React.FC<
               onChange={(v) => handleProfileChange({ ancestor: v })}
               onBlur={() => profileAutoSave.flushNow()}
             />
-            <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+            <div
+              ref={regionWrapperRef}
+              className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
+            >
               <label
                 htmlFor="settings-family-locationinput"
                 className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
@@ -869,15 +899,34 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 所在地区
               </label>
               <div className="flex-1 min-w-0">
-                <PlaceInput
-                  id="settings-family-locationinput"
-                  label="所在地区"
-                  value={profileValues.regionPlace}
-                  onChange={(regionPlace) =>
-                    handleProfileChange({ regionPlace }, DISCRETE_DEBOUNCE_MS)
-                  }
-                  className="bg-transparent"
-                />
+                {editingRegion && canEdit ? (
+                  <PlaceInput
+                    id="settings-family-locationinput"
+                    label="所在地区"
+                    value={profileValues.regionPlace}
+                    onChange={(regionPlace) =>
+                      handleProfileChange({ regionPlace }, DISCRETE_DEBOUNCE_MS)
+                    }
+                    className="bg-transparent"
+                  />
+                ) : (
+                  <button
+                    id="settings-family-locationinput"
+                    type="button"
+                    disabled={!canEdit}
+                    data-testid="family-region-display"
+                    onClick={() => canEdit && setEditingRegion(true)}
+                    onFocus={() => canEdit && setEditingRegion(true)}
+                    className={`w-full text-right text-[13px] truncate py-0.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                      formatGenealogyPlace(profileValues.regionPlace)
+                        ? 'text-foreground hover:text-primary'
+                        : 'text-muted-foreground/65 hover:text-muted-foreground'
+                    }`}
+                  >
+                    {formatGenealogyPlace(profileValues.regionPlace) ||
+                      '点击选择所在地区'}
+                  </button>
+                )}
               </div>
             </div>
             <MiniInputRow
@@ -1270,7 +1319,15 @@ export const ProjectUnifiedSettingsSection: React.FC<
               book={previewBook}
               activeTab={layoutTab}
               onTabChange={handleLayoutTabChange}
-              onLayoutPatch={(patch) => handleLayoutPatch(patch)}
+              onLayoutPatch={(patch) => {
+                const { startPageNo, ...rest } = patch;
+                handleLayoutPatch({
+                  ...rest,
+                  ...(startPageNo !== undefined
+                    ? { defaultStartPageNo: startPageNo }
+                    : {}),
+                });
+              }}
               onIndexInteract={() => setActiveSpreadId('toc_index')}
               disabled={!canEdit}
             />

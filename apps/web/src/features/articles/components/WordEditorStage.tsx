@@ -8,10 +8,8 @@ import {
   DEFAULT_ARTICLE_SHEET_SPEC,
   type ArticleSheetSpec,
 } from '../domain/articleBookLayout';
-import {
-  getBookFontStack,
-  resolveDensityToken,
-} from '../../books/domain/bookTypesettingSpec';
+import { resolveBookProseTypography } from '@yunpu/shared';
+import { getBookFontStack } from '../../books/domain/bookTypesettingSpec';
 import {
   computeVerticalLayoutMetrics,
   computeVerticalStageHeight,
@@ -58,12 +56,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
 }) => {
   const effectiveDims = sheetSpec ?? DEFAULT_ARTICLE_SHEET_SPEC;
   const verticalMetrics = computeVerticalLayoutMetrics(effectiveDims);
-  const bodyFontFamily = getBookFontStack(
-    sheetSpec?.layoutConfig.fontFamily ?? 'song',
-  );
-  const bodyLineHeight = resolveDensityToken(
-    sheetSpec?.layoutConfig.density ?? 'standard',
-  ).lineHeightRatio;
+  const proseTypo = resolveBookProseTypography(sheetSpec?.layoutConfig);
+  const ptToCssPx = (pt: number) => `${Math.round(((pt * 4) / 3) * 100) / 100}px`;
   const stageStyle = {
     ...(zoom !== 1 ? { zoom } : {}),
     width: `${effectiveDims.pageWidth}px`,
@@ -78,8 +72,15 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
     '--puwen-vertical-width': `${verticalMetrics.prosePageWidth}px`,
     '--puwen-vertical-height': `${verticalMetrics.contentHeight}px`,
     '--puwen-vertical-gap': `${verticalMetrics.columnGap}px`,
-    '--puwen-body-font-family': bodyFontFamily,
-    '--puwen-body-line-height': String(bodyLineHeight),
+    '--puwen-body-font-family': getBookFontStack(proseTypo.body.fontFamily),
+    '--puwen-body-font-size': ptToCssPx(proseTypo.body.fontSizePt),
+    '--puwen-body-line-height': String(proseTypo.lineHeight),
+    '--puwen-h1-font-family': getBookFontStack(proseTypo.h1.fontFamily),
+    '--puwen-h1-font-size': ptToCssPx(proseTypo.h1.fontSizePt),
+    '--puwen-h2-font-family': getBookFontStack(proseTypo.h2.fontFamily),
+    '--puwen-h2-font-size': ptToCssPx(proseTypo.h2.fontSizePt),
+    '--puwen-h3-font-family': getBookFontStack(proseTypo.h3.fontFamily),
+    '--puwen-h3-font-size': ptToCssPx(proseTypo.h3.fontSizePt),
   } as CSSProperties;
 
   return (

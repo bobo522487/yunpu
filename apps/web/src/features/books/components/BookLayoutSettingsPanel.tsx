@@ -1,14 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type {
-  BookBorderStyle,
-  BookGenerationTitleBorderStyle,
-  BookLineageTreeVariant,
-  BookChildrenOrderPolicy,
-  BookLineageEntryOrder,
-  BookPhotoDisplayMode,
-  BookScriptConversion,
-  BookWritingDirection,
+import {
+  resolveBookProseTypography,
+  type BookBindingStyle,
+  type BookBorderStyle,
+  type BookFontFamily,
+  type BookGenerationTitleBorderStyle,
+  type BookLineageTreeVariant,
+  type BookChildrenOrderPolicy,
+  type BookLineageEntryOrder,
+  type BookOpenDirection,
+  type BookPaperSize,
+  type BookPhotoDisplayMode,
+  type BookProseTypography,
+  type BookScriptConversion,
+  type BookWritingDirection,
 } from '@yunpu/shared';
 import { FormSelect } from '@/components/ui/form-select';
 import { Switch } from '@/components/ui/switch';
@@ -234,12 +240,83 @@ export const HEADER_STYLE_OPTIONS = [
   { value: 'none', label: '无样式 · 极简留白' },
 ] as const;
 
+const BINDING_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookBindingStyle;
+  label: string;
+}> = [
+  { value: 'thread', label: '线装' },
+  { value: 'hardcover', label: '精装' },
+];
+
+const OPEN_DIRECTION_OPTIONS: ReadonlyArray<{
+  value: BookOpenDirection;
+  label: string;
+}> = [
+  { value: 'right', label: '右翻' },
+  { value: 'left', label: '左翻' },
+];
+
+const PAPER_SIZE_OPTIONS: ReadonlyArray<{
+  value: BookPaperSize;
+  label: string;
+}> = [
+  { value: 'thread_185x290', label: '标准线装 (185×290mm)' },
+  { value: 'd16_210x285', label: '大度16开 (210×285mm)' },
+  { value: 'k16_185x260', label: '正度16开 (185×260mm)' },
+];
+
+const PROSE_FONT_FAMILY_OPTIONS: ReadonlyArray<{
+  value: BookFontFamily;
+  label: string;
+}> = [
+  { value: 'song', label: '宋体' },
+  { value: 'hei', label: '黑体' },
+  { value: 'kai', label: '楷体' },
+  { value: 'fangsong', label: '仿宋' },
+];
+
+const CHINESE_FONT_SIZE_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = [
+  { value: '42', label: '初号' },
+  { value: '36', label: '小初' },
+  { value: '26', label: '一号' },
+  { value: '24', label: '小一' },
+  { value: '22', label: '二号' },
+  { value: '18', label: '小二' },
+  { value: '16', label: '三号' },
+  { value: '15', label: '小三' },
+  { value: '14', label: '四号' },
+  { value: '12', label: '小四' },
+  { value: '10.5', label: '五号' },
+  { value: '9', label: '小五' },
+];
+
+const LINE_HEIGHT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '1.2', label: '1.2' },
+  { value: '1.35', label: '1.35' },
+  { value: '1.5', label: '1.5' },
+  { value: '1.75', label: '1.75' },
+  { value: '2', label: '2.0' },
+];
+
+const PROSE_LEVEL_ROWS: ReadonlyArray<{
+  key: 'body' | 'h1' | 'h2' | 'h3';
+  label: string;
+}> = [
+  { key: 'body', label: '正文' },
+  { key: 'h1', label: '标题 1' },
+  { key: 'h2', label: '标题 2' },
+  { key: 'h3', label: '标题 3' },
+];
+
 export const DETAIL_TABS: ReadonlyArray<{
   id: LayoutSettingsTab;
   label: string;
 }> = [
   { id: 'general', label: '通用' },
-  { id: 'header', label: '页眉' },
+  { id: 'header', label: '边框' },
   { id: 'lineage', label: '谱系图' },
   { id: 'biography', label: '谱系录' },
 ];
@@ -262,7 +339,27 @@ export const BookLayoutSettingsPanel: React.FC<
 }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
+  const proseTypo = resolveBookProseTypography(layout);
   const [bioModalOpen, setBioModalOpen] = useState(false);
+
+  const patchProseTypography = (
+    patch: Partial<BookProseTypography>,
+    syncBodyFont?: BookFontFamily,
+  ) => {
+    const nextProse: BookProseTypography = {
+      body: proseTypo.body,
+      h1: proseTypo.h1,
+      h2: proseTypo.h2,
+      h3: proseTypo.h3,
+      lineHeight: proseTypo.lineHeight,
+      ...layout.proseTypography,
+      ...patch,
+    };
+    onLayoutPatch({
+      proseTypography: nextProse,
+      ...(syncBodyFont ? { fontFamily: syncBodyFont } : {}),
+    });
+  };
 
   const currentHeaderChoice: (typeof HEADER_STYLE_OPTIONS)[number]['value'] =
     resolved.headerStyle === 'style_2' ||
@@ -382,7 +479,7 @@ export const BookLayoutSettingsPanel: React.FC<
 
   const panelBody = (
     <div className="divide-y divide-border/55">
-      {/* 1. 通用 */}
+      {/* 1. 通用（装订、方向、尺寸、简繁、目录、正文/标题1-3字体字号、行距、起始页码） */}
       {activeTab === 'general' && (
         <section
           role="tabpanel"
@@ -390,6 +487,51 @@ export const BookLayoutSettingsPanel: React.FC<
           data-testid="layout-panel-general"
           className="divide-y divide-border/55"
         >
+          <CellRow label="装订方式" disabled={disabled}>
+            <SegmentedChoice
+              ariaLabel="装订方式"
+              testId="binding-style-group"
+              disabled={disabled}
+              value={layout.bindingStyle}
+              options={BINDING_STYLE_OPTIONS}
+              onChange={(v) =>
+                onLayoutPatch({ bindingStyle: v as BookBindingStyle })
+              }
+            />
+          </CellRow>
+
+          <CellRow label="翻阅方向" disabled={disabled}>
+            <SegmentedChoice
+              ariaLabel="翻阅方向"
+              testId="open-direction-group"
+              disabled={disabled}
+              value={resolved.openDirection}
+              options={OPEN_DIRECTION_OPTIONS}
+              onChange={(v) =>
+                onLayoutPatch({ openDirection: v as BookOpenDirection })
+              }
+            />
+          </CellRow>
+
+          <CellRow label="纸张尺寸" disabled={disabled}>
+            <div className="w-[196px]" data-testid="paper-size-group">
+              <FormSelect
+                size="sm"
+                aria-label="纸张尺寸"
+                disabled={disabled}
+                value={layout.paperSize}
+                onValueChange={(v) =>
+                  onLayoutPatch({ paperSize: v as BookPaperSize })
+                }
+                className="w-full bg-background"
+                options={PAPER_SIZE_OPTIONS.map((o) => ({
+                  value: o.value,
+                  label: o.label,
+                }))}
+              />
+            </div>
+          </CellRow>
+
           <CellRow label="简繁转换" disabled={disabled}>
             <SegmentedChoice
               ariaLabel="简繁转换"
@@ -403,38 +545,6 @@ export const BookLayoutSettingsPanel: React.FC<
                 })
               }
             />
-          </CellRow>
-
-          <CellRow label="世数边框" disabled={disabled}>
-            <GenerationBorderStylePicker
-              disabled={disabled}
-              value={currentGenBorderStyle}
-              onChange={(nextStyle) =>
-                onLayoutPatch({ generationTitleBorderStyle: nextStyle })
-              }
-            />
-          </CellRow>
-
-          <CellRow label="页面边框" disabled={disabled}>
-            <div
-              className="w-[196px]"
-              data-testid="page-border-style-group"
-            >
-              <FormSelect
-                size="sm"
-                aria-label="页面边框样式"
-                disabled={disabled}
-                value={layout.borderStyle}
-                onValueChange={(v) =>
-                  onLayoutPatch({ borderStyle: v as BookBorderStyle })
-                }
-                className="w-full bg-background"
-                options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
-                  value: opt.value,
-                  label: `${opt.label} · ${opt.desc}`,
-                }))}
-              />
-            </div>
           </CellRow>
 
           <CellRow label="目录样式" disabled={disabled}>
@@ -453,31 +563,113 @@ export const BookLayoutSettingsPanel: React.FC<
             />
           </CellRow>
 
-          <CellRow label="页码样式" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="页码样式"
-              testId="page-number-style-group"
+          {PROSE_LEVEL_ROWS.map((row) => {
+            const spec = proseTypo[row.key];
+            return (
+              <CellRow key={row.key} label={row.label} disabled={disabled}>
+                <div
+                  className="flex items-center gap-1.5"
+                  data-testid={`prose-typo-${row.key}`}
+                >
+                  <div className="w-[88px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label={`${row.label}字体`}
+                      disabled={disabled}
+                      value={spec.fontFamily}
+                      onValueChange={(v) => {
+                        const nextFont = v as BookFontFamily;
+                        patchProseTypography(
+                          {
+                            [row.key]: { ...spec, fontFamily: nextFont },
+                          },
+                          row.key === 'body' ? nextFont : undefined,
+                        );
+                      }}
+                      className="w-full bg-background"
+                      options={PROSE_FONT_FAMILY_OPTIONS.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                      }))}
+                    />
+                  </div>
+                  <div className="w-[84px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label={`${row.label}字号`}
+                      disabled={disabled}
+                      value={String(spec.fontSizePt)}
+                      onValueChange={(v) => {
+                        const nextPt = Number(v);
+                        if (!Number.isFinite(nextPt)) return;
+                        patchProseTypography({
+                          [row.key]: { ...spec, fontSizePt: nextPt },
+                        });
+                      }}
+                      className="w-full bg-background"
+                      options={CHINESE_FONT_SIZE_OPTIONS.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                      }))}
+                    />
+                  </div>
+                </div>
+              </CellRow>
+            );
+          })}
+
+          <CellRow label="行距" disabled={disabled}>
+            <div className="w-[104px]" data-testid="prose-line-height-group">
+              <FormSelect
+                size="sm"
+                aria-label="行距"
+                disabled={disabled}
+                value={String(proseTypo.lineHeight)}
+                onValueChange={(v) => {
+                  const nextLh = Number(v);
+                  if (!Number.isFinite(nextLh)) return;
+                  patchProseTypography({ lineHeight: nextLh });
+                }}
+                className="w-full bg-background"
+                options={LINE_HEIGHT_OPTIONS.map((o) => ({
+                  value: o.value,
+                  label: o.label,
+                }))}
+              />
+            </div>
+          </CellRow>
+
+          <CellRow
+            label="起始页码"
+            htmlFor="layout-start-page-no"
+            disabled={disabled}
+          >
+            <input
+              id="layout-start-page-no"
+              type="number"
+              min={1}
+              max={99999}
+              step={1}
               disabled={disabled}
-              value={layout.pageNumberStyle}
-              options={PAGE_NUMBER_OPTIONS.map((o) => ({
-                value: o.value,
-                label: o.label,
-              }))}
-              onChange={(v) =>
-                onLayoutPatch({
-                  pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
-                })
-              }
+              data-testid="layout-start-page-no-input"
+              value={layout.startPageNo ?? book.startPageNo ?? 1}
+              onChange={(e) => {
+                const raw = Number.parseInt(e.target.value, 10);
+                if (Number.isInteger(raw) && raw >= 1 && raw <= 99999) {
+                  onLayoutPatch({ startPageNo: raw });
+                }
+              }}
+              className="h-7 w-[88px] rounded-md border border-border/80 bg-background px-2 text-right text-[13px] tabular-nums text-foreground outline-none focus:border-primary disabled:opacity-60"
             />
           </CellRow>
         </section>
       )}
 
-      {/* 2. 页眉（极简 2 行：页眉样式 + 显示堂号） */}
+      {/* 2. 边框（页眉样式 + 显示堂号 + 世数边框 + 页面边框 + 页码样式） */}
       {activeTab === 'header' && (
         <section
           role="tabpanel"
-          aria-label="页眉设置"
+          aria-label="边框设置"
           data-testid="layout-panel-header"
           className="divide-y divide-border/55"
         >
@@ -515,6 +707,56 @@ export const BookLayoutSettingsPanel: React.FC<
               checked={Boolean(layout.showHallName)}
               onCheckedChange={(checked) =>
                 onLayoutPatch({ showHallName: checked })
+              }
+            />
+          </CellRow>
+
+          <CellRow label="世数边框" disabled={disabled}>
+            <GenerationBorderStylePicker
+              disabled={disabled}
+              value={currentGenBorderStyle}
+              onChange={(nextStyle) =>
+                onLayoutPatch({ generationTitleBorderStyle: nextStyle })
+              }
+            />
+          </CellRow>
+
+          <CellRow label="页面边框" disabled={disabled}>
+            <div
+              className="w-[196px]"
+              data-testid="page-border-style-group"
+            >
+              <FormSelect
+                size="sm"
+                aria-label="页面边框样式"
+                disabled={disabled}
+                value={layout.borderStyle}
+                onValueChange={(v) =>
+                  onLayoutPatch({ borderStyle: v as BookBorderStyle })
+                }
+                className="w-full bg-background"
+                options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: `${opt.label} · ${opt.desc}`,
+                }))}
+              />
+            </div>
+          </CellRow>
+
+          <CellRow label="页码样式" disabled={disabled}>
+            <SegmentedChoice
+              ariaLabel="页码样式"
+              testId="page-number-style-group"
+              disabled={disabled}
+              value={layout.pageNumberStyle}
+              options={PAGE_NUMBER_OPTIONS.map((o) => ({
+                value: o.value,
+                label: o.label,
+              }))}
+              onChange={(v) =>
+                onLayoutPatch({
+                  pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
+                })
               }
             />
           </CellRow>

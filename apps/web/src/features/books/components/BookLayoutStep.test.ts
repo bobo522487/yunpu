@@ -56,7 +56,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('苏式');
     expect(html).toContain('现代书籍');
 
-    // 4 detail tabs ordered as 通用 / 页眉 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
+    // 4 detail tabs ordered as 通用 / 边框 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
     expect(html).toContain('data-testid="book-layout-detail-column"');
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
     const tabGeneralIdx = html.indexOf('data-testid="layout-detail-tab-general"');
@@ -68,7 +68,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(tabLineageIdx).toBeGreaterThan(tabHeaderIdx);
     expect(tabBioIdx).toBeGreaterThan(tabLineageIdx);
     expect(html).not.toContain('data-testid="layout-detail-tab-index"');
-    expect(html).toContain('>页眉<');
+    expect(html).toContain('>边框<');
     expect(html).toContain('>谱系图<');
     expect(html).toContain('>谱系录<');
 
@@ -91,7 +91,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('data-testid="preview-preset-description"');
   });
 
-  it('renders compact 2-row 页眉 tab (页眉样式 select + 显示堂号 switch) with all 7 header styles in approved order (ADR-0157)', () => {
+  it('renders 5-row 边框 tab (页眉样式 + 显示堂号 + 世数边框 + 页面边框 + 页码样式) with all 7 header styles in approved order (ADR-0157)', () => {
     const headerHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -105,6 +105,10 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(headerHtml).toContain('data-testid="header-style-group"');
     expect(headerHtml).toContain('显示堂号');
     expect(headerHtml).toContain('data-testid="header-show-hall-switch"');
+    expect(headerHtml).toContain('data-testid="generation-title-border-picker"');
+    expect(headerHtml).toContain('data-testid="page-border-style-group"');
+    expect(headerHtml).toContain('data-testid="page-number-style-group"');
+    expect(headerHtml).toContain('页码样式');
     expect(HEADER_STYLE_OPTIONS.map((o) => o.value)).toEqual([
       'style_1',
       'style_2',
@@ -116,7 +120,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     ]);
   });
 
-  it('renders 通用 tab and 检索表 sub-group inside 谱系录 tab with script conversion, 9-style border picker, and 3/4/5 index columns (ADR-0157)', () => {
+  it('renders 通用 tab (binding/direction/paper/script/toc/proseTypography/lineHeight/startPageNo) and 检索表 sub-group inside 谱系录 tab (ADR-0157)', () => {
     const generalHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -126,14 +130,23 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
       }),
     );
     expect(generalHtml).toContain('data-testid="layout-panel-general"');
+    expect(generalHtml).toContain('data-testid="binding-style-group"');
+    expect(generalHtml).toContain('线装');
+    expect(generalHtml).toContain('精装');
+    expect(generalHtml).not.toContain('简装');
+    expect(generalHtml).toContain('data-testid="open-direction-group"');
+    expect(generalHtml).toContain('data-testid="paper-size-group"');
     expect(generalHtml).toContain('简繁转换');
     expect(generalHtml).toContain('不转换');
     expect(generalHtml).toContain('全部简体');
     expect(generalHtml).toContain('全部繁体');
-    expect(generalHtml).toContain('data-testid="generation-title-border-picker"');
-    expect(generalHtml).toContain('data-testid="page-border-style-group"');
     expect(generalHtml).toContain('目录样式');
-    expect(generalHtml).toContain('页码样式');
+    expect(generalHtml).toContain('data-testid="prose-typo-body"');
+    expect(generalHtml).toContain('data-testid="prose-typo-h1"');
+    expect(generalHtml).toContain('data-testid="prose-typo-h2"');
+    expect(generalHtml).toContain('data-testid="prose-typo-h3"');
+    expect(generalHtml).toContain('data-testid="prose-line-height-group"');
+    expect(generalHtml).toContain('data-testid="layout-start-page-no-input"');
 
     const bioHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {

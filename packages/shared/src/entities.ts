@@ -536,6 +536,7 @@ const bookEditionSummaryShape = {
   printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
   publishedAt: timestamp.nullable(),
   hasPdf: z.boolean().optional(),
+  hasPrintPdf: z.boolean().optional(),
   layoutSnapshot: BookLayoutConfigSchema,
   createdAt: timestamp,
 };
@@ -548,6 +549,30 @@ export const BookEditionSchema = z.object({
   pages: z.array(CompiledPageSchema),
 });
 export type BookEditionDto = z.infer<typeof BookEditionSchema>;
+
+export const BOOK_PRINT_JOB_STATUSES = [
+  "queued",
+  "running",
+  "completed",
+  "failed",
+] as const;
+export const BookPrintJobStatusSchema = z.enum(BOOK_PRINT_JOB_STATUSES);
+export type BookPrintJobStatus = z.infer<typeof BookPrintJobStatusSchema>;
+
+export const BookPrintJobSchema = z.object({
+  jobId: id,
+  projectId: id,
+  bookId: id,
+  editionId: id,
+  status: BookPrintJobStatusSchema,
+  includeCropMarks: z.boolean(),
+  pageCount: z.number().int().nonnegative().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: timestamp,
+  startedAt: timestamp.nullable(),
+  completedAt: timestamp.nullable(),
+});
+export type BookPrintJobDto = z.infer<typeof BookPrintJobSchema>;
 
 // ---- Genealogy: Lineage, Person, Relation, Projection ----
 

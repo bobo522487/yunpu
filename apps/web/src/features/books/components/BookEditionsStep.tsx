@@ -7,6 +7,7 @@ import {
   Eye,
   Globe,
   Loader2,
+  Printer,
   Sparkles,
   Trash2,
   Upload,
@@ -60,6 +61,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     deleteEdition,
     setEditionPublished,
     uploadEditionPdf,
+    createEditionPrintJob,
+    fetchEditionPrintJob,
+    downloadEditionPrintPdf,
     loadEditionDetail,
   } = useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
@@ -76,14 +80,22 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [publishingStage, setPublishingStage] = useState<string>('');
   const [syncingPdfId, setSyncingPdfId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [includeCropMarks, setIncludeCropMarks] = useState(false);
+  const [exportingPrintId, setExportingPrintId] = useState<string | null>(null);
+  const [exportingPrintStage, setExportingPrintStage] = useState<string>('');
   const [actionToast, setActionToast] = useState<string>('');
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pdfBlobCacheRef = useRef<Map<string, Blob>>(new Map());
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     const cache = pdfBlobCacheRef.current;
     return () => {
+      mountedRef.current = false;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
       cache.clear();
     };
   }, []);
@@ -144,6 +156,58 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       notify(`导出 PDF 失败：${errorMessage(err)}`);
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleExportPrintPdf = async (edition: BookEditionSummary) => {
+    if (exportingPrintId) return;
+    setExportingPrintId(edition.id);
+    setExportingPrintStage('排队中…');
+    try {
+      let job = await createEditionPrintJob(book.id, edition.id, {
+        includeCropMarks,
+      });
+      const deadline = Date.now() + 180_000;
+      while (
+        mountedRef.current &&
+        (job.status === 'queued' || job.status === 'running')
+      ) {
+        setExportingPrintStage(
+          job.status === 'running' ? '矢量渲染中…' : '排队中…',
+        );
+        if (Date.now() > deadline) {
+          throw new Error('印刷级 PDF 生成超时，请稍后重试');
+        }
+        await new Promise<void>((resolve) => {
+          pollTimerRef.current = setTimeout(() => {
+            pollTimerRef.current = null;
+            resolve();
+          }, 1200);
+        });
+        if (!mountedRef.current) return;
+        job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
+      }
+      if (!mountedRef.current) return;
+      if (job.status === 'failed') {
+        throw new Error(job.errorMessage || '印刷级 PDF 渲染失败');
+      }
+      setExportingPrintStage('下载中…');
+      const blob = await downloadEditionPrintPdf(book.id, edition.id);
+      if (!mountedRef.current) return;
+      downloadBlob(
+        blob,
+        `${book.bookName}-印刷级-${edition.createdAt.slice(0, 10)}.pdf`,
+      );
+      notify('已开始下载印刷级 PDF（CMYK / 3 mm 出血）');
+    } catch (err) {
+      if (mountedRef.current) {
+        notify(`导出印刷级 PDF 失败：${errorMessage(err)}`);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setExportingPrintId(null);
+        setExportingPrintStage('');
+      }
     }
   };
 
@@ -236,6 +300,21 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {editions.length > 0 && (
+              <label
+                title="默认关闭；仅印刷厂明确要求时勾选，会在 3 mm 出血位外绘制 0.25 pt 裁切角线"
+                className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground select-none cursor-pointer px-2 py-1 rounded-md border border-border/70 bg-card/80 hover:text-foreground transition-colors"
+              >
+                <input
+                  type="checkbox"
+                  checked={includeCropMarks}
+                  onChange={(e) => setIncludeCropMarks(e.target.checked)}
+                  data-testid="print-pdf-crop-marks-toggle"
+                  className="h-3.5 w-3.5 rounded border-border accent-primary"
+                />
+                <span>附带裁切角线</span>
+              </label>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -269,6 +348,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               const isPublishing = publishingId === edition.id;
               const isSyncingPdf = syncingPdfId === edition.id;
               const isDownloading = downloadingId === edition.id;
+              const isExportingPrint = exportingPrintId === edition.id;
               return (
                 <div
                   key={edition.id}
@@ -297,6 +377,12 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                           {published && <CheckCircle2 size={11} />}
                           <span>{published ? '已发布' : '未发布'}</span>
                         </span>
+                        {edition.hasPrintPdf && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[12px] font-medium bg-primary/10 text-primary">
+                            <Printer size={11} />
+                            <span>已备印刷稿</span>
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground tabular-nums">
@@ -347,6 +433,27 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                         <Download size={13} />
                       )}
                       <span>{isDownloading ? '导出中…' : '下载 PDF'}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleExportPrintPdf(edition)}
+                      disabled={Boolean(exportingPrintId)}
+                      title="服务端生成 PDF/X-4 CMYK 矢量印刷级 PDF（含 3 mm 四边出血）"
+                      data-testid={`edition-export-print-pdf-button-${edition.id}`}
+                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
+                    >
+                      {isExportingPrint ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Printer size={13} />
+                      )}
+                      <span>
+                        {isExportingPrint
+                          ? exportingPrintStage || '渲染中…'
+                          : '导出印刷级 PDF'}
+                      </span>
                     </Button>
                     {missingPublishedPdf && (
                       <Button

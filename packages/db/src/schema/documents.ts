@@ -246,6 +246,7 @@ export const bookEdition = pgTable(
       .default("none"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     pdfObjectKey: text("pdf_object_key"),
+    printPdfObjectKey: text("print_pdf_object_key"),
     layoutSnapshot: jsonb("layout_snapshot")
       .$type<BookLayoutConfigInput>()
       .notNull(),

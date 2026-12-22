@@ -10,7 +10,7 @@ import {
   DEFAULT_BOOK_LAYOUT,
   type UpdateBookInput,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
 
@@ -39,6 +39,7 @@ const bookColumns = {
 };
 
 const hasPdfSql = sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`;
+const hasPrintPdfSql = sql<boolean>`${bookEdition.printPdfObjectKey} IS NOT NULL AND btrim(${bookEdition.printPdfObjectKey}) <> ''`;
 
 const editionSummaryColumns = {
   id: bookEdition.id,
@@ -53,6 +54,7 @@ const editionSummaryColumns = {
   printStatus: bookEdition.printStatus,
   publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
   hasPdf: hasPdfSql,
+  hasPrintPdf: hasPrintPdfSql,
   layoutSnapshot: bookEdition.layoutSnapshot,
   createdAt: timestamp(bookEdition.createdAt),
 };
@@ -230,13 +232,19 @@ export async function deleteBook(
   bookId: string,
 ): Promise<{ deleted: boolean; pdfObjectKeys: string[] }> {
   const editionPdfRows = await db
-    .select({ pdfObjectKey: bookEdition.pdfObjectKey })
+    .select({
+      pdfObjectKey: bookEdition.pdfObjectKey,
+      printPdfObjectKey: bookEdition.printPdfObjectKey,
+    })
     .from(bookEdition)
     .where(
       and(
         eq(bookEdition.projectId, projectId),
         eq(bookEdition.bookId, bookId),
-        isNotNull(bookEdition.pdfObjectKey),
+        or(
+          isNotNull(bookEdition.pdfObjectKey),
+          isNotNull(bookEdition.printPdfObjectKey),
+        ),
       ),
     );
   const rows = await db
@@ -246,7 +254,10 @@ export async function deleteBook(
   const pdfObjectKeys =
     rows.length > 0
       ? editionPdfRows
-          .map((r) => (r.pdfObjectKey ?? "").trim())
+          .flatMap((r) => [
+            (r.pdfObjectKey ?? "").trim(),
+            (r.printPdfObjectKey ?? "").trim(),
+          ])
           .filter((k) => k.length > 0)
       : [];
   return { deleted: rows.length > 0, pdfObjectKeys };
@@ -403,6 +414,7 @@ export interface BookEditionPdfMeta {
   volumeNo: string;
   publishedAt: string | null;
   pdfObjectKey: string | null;
+  printPdfObjectKey: string | null;
 }
 
 export async function getBookEditionPdfMeta(
@@ -418,6 +430,7 @@ export async function getBookEditionPdfMeta(
       volumeNo: book.volumeNo,
       publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
       pdfObjectKey: bookEdition.pdfObjectKey,
+      printPdfObjectKey: bookEdition.printPdfObjectKey,
     })
     .from(bookEdition)
     .innerJoin(
@@ -459,12 +472,37 @@ export async function setBookEditionPdfObjectKey(
   return rows[0] ?? null;
 }
 
+export async function setBookEditionPrintPdfObjectKey(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  editionId: string,
+  printPdfObjectKey: string | null,
+): Promise<BookEditionSummaryRecord | null> {
+  const rows = await db
+    .update(bookEdition)
+    .set({ printPdfObjectKey })
+    .where(
+      and(
+        eq(bookEdition.projectId, projectId),
+        eq(bookEdition.bookId, bookId),
+        eq(bookEdition.id, editionId),
+      ),
+    )
+    .returning(editionSummaryColumns);
+  return rows[0] ?? null;
+}
+
 export async function deleteBookEdition(
   db: TxDatabase,
   projectId: string,
   bookId: string,
   editionId: string,
-): Promise<{ deleted: boolean; pdfObjectKey: string | null }> {
+): Promise<{
+  deleted: boolean;
+  pdfObjectKey: string | null;
+  printPdfObjectKey: string | null;
+}> {
   const rows = await db
     .delete(bookEdition)
     .where(
@@ -477,10 +515,16 @@ export async function deleteBookEdition(
     .returning({
       id: bookEdition.id,
       pdfObjectKey: bookEdition.pdfObjectKey,
+      printPdfObjectKey: bookEdition.printPdfObjectKey,
     });
   if (rows.length === 0) {
-    return { deleted: false, pdfObjectKey: null };
+    return { deleted: false, pdfObjectKey: null, printPdfObjectKey: null };
   }
   const key = (rows[0]?.pdfObjectKey ?? "").trim();
-  return { deleted: true, pdfObjectKey: key.length > 0 ? key : null };
+  const printKey = (rows[0]?.printPdfObjectKey ?? "").trim();
+  return {
+    deleted: true,
+    pdfObjectKey: key.length > 0 ? key : null,
+    printPdfObjectKey: printKey.length > 0 ? printKey : null,
+  };
 }

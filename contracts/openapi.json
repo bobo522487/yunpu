@@ -4452,6 +4452,107 @@
         "x-source": "apps/api/src/modules/book/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_books_bookId_editions_editionId_print_jobs",
+        "summary": "创建谱书版本印刷级 CMYK 矢量 PDF 异步渲染任务（ADR-0152）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "202": {
+            "description": "创建谱书版本印刷级 CMYK 矢量 PDF 异步渲染任务（ADR-0152）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"job":{"$ref":"#/components/schemas/BookPrintJobSchema"}},
+                      "required": ["job"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/CreateBookPrintJobSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs/{jobId}": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_books_bookId_editions_editionId_print_jobs_jobId",
+        "summary": "查询谱书版本印刷级 PDF 异步渲染任务状态",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"jobId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "查询谱书版本印刷级 PDF 异步渲染任务状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"job":{"$ref":"#/components/schemas/BookPrintJobSchema"}},
+                      "required": ["job"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-pdf": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_books_bookId_editions_editionId_print_pdf",
+        "summary": "下载谱书版本印刷级 CMYK PDF（鉴权流式返回 application/pdf）",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"bookId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"editionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "下载谱书版本印刷级 CMYK PDF（鉴权流式返回 application/pdf）",
+            "content": {"application/pdf":{"schema":{"type":"string"}}}
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/book/router.ts"
+      }
+    },
     "/api/media": {
       "post": {
         "operationId": "post_api_media",
@@ -5519,6 +5620,7 @@
           "printStatus": {"type":"string","enum":["none","finalized"]},
           "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "hasPdf": {"type":"boolean"},
+          "hasPrintPdf": {"type":"boolean"},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "pages": {"type":"array","items":{"$ref":"#/components/schemas/CompiledPageSchema"}}
@@ -5540,6 +5642,7 @@
           "printStatus": {"type":"string","enum":["none","finalized"]},
           "publishedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "hasPdf": {"type":"boolean"},
+          "hasPrintPdf": {"type":"boolean"},
           "layoutSnapshot": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -5626,6 +5729,34 @@
           "title": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"}
         }
       },
+      "BookPrintJobIdParamsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "bookId": {"$ref":"#/components/schemas/Uuid"},
+          "editionId": {"$ref":"#/components/schemas/Uuid"},
+          "jobId": {"$ref":"#/components/schemas/Uuid"}
+        },
+        "required": ["projectId","bookId","editionId","jobId"]
+      },
+      "BookPrintJobSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "bookId": {"$ref":"#/components/schemas/Uuid"},
+          "editionId": {"$ref":"#/components/schemas/Uuid"},
+          "status": {"$ref":"#/components/schemas/BookPrintJobStatusSchema"},
+          "includeCropMarks": {"type":"boolean"},
+          "pageCount": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
+          "errorMessage": {"type":["string","null"]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
+          "startedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
+          "completedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
+        },
+        "required": ["jobId","projectId","bookId","editionId","status","includeCropMarks","pageCount","errorMessage","createdAt","startedAt","completedAt"]
+      },
+      "BookPrintJobStatusSchema": {"type":"string","enum":["queued","running","completed","failed"]},
       "BookPublishingMetaSchema": {
         "type": "object",
         "properties": {
@@ -6140,6 +6271,7 @@
         },
         "required": ["pageCount","memberCount","wordCount","layoutSnapshot","pages"]
       },
+      "CreateBookPrintJobSchema": {"type":"object","properties":{"includeCropMarks":{"default":false,"type":"boolean"}}},
       "CreateBookSchema": {
         "type": "object",
         "properties": {

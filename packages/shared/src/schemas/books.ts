@@ -508,6 +508,18 @@ export const BookEditionIdParamsSchema = z.object({
   editionId: z.uuid(),
 });
 
+export const BookPrintJobIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  bookId: z.uuid(),
+  editionId: z.uuid(),
+  jobId: z.uuid(),
+});
+
+export const CreateBookPrintJobSchema = z.object({
+  includeCropMarks: z.boolean().optional().default(false),
+});
+export type CreateBookPrintJobInput = z.infer<typeof CreateBookPrintJobSchema>;
+
 export const BookQrCodeResponseSchema = z.object({
   code: z.string(),
   qrUrl: z.string(),

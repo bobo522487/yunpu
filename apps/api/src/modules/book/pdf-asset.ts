@@ -25,3 +25,20 @@ export function buildBookEditionPdfFileName(
   const safeName = baseName.replace(/[\\/:*?"<>|\r\n]+/g, "_").trim() || "谱书";
   return `${safeName}.pdf`;
 }
+
+export function buildBookEditionPrintPdfObjectKey(
+  projectId: string,
+  bookId: string,
+  editionId: string,
+): string {
+  return `projects/${projectId}/books/${bookId}/editions/${editionId}-print.pdf`;
+}
+
+export function buildBookEditionPrintPdfFileName(
+  bookName: string,
+  volumeNo?: string | null,
+): string {
+  const baseName = volumeNo ? `${bookName}-${volumeNo}` : bookName;
+  const safeName = baseName.replace(/[\\/:*?"<>|\r\n]+/g, "_").trim() || "谱书";
+  return `${safeName}-印刷级.pdf`;
+}

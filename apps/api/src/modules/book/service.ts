@@ -1,6 +1,8 @@
 import {
+  type BookPrintJobDto,
   type CreateBookEditionInput,
   type CreateBookInput,
+  type CreateBookPrintJobInput,
   MAX_EDITIONS_PER_BOOK,
   type UpdateBookEditionInput,
   type UpdateBookInput,
@@ -23,9 +25,18 @@ import { recordBookPublishedActivity } from "../project/family-reminders";
 import {
   buildBookEditionPdfFileName,
   buildBookEditionPdfObjectKey,
+  buildBookEditionPrintPdfFileName,
+  buildBookEditionPrintPdfObjectKey,
   isValidPdfBytes,
   MAX_BOOK_PDF_BYTES,
 } from "./pdf-asset";
+import {
+  defaultPrintJobQueue,
+  type PrintCompiledPageInput,
+  type PrintJobQueue,
+  PrintJobQueueFullError,
+  renderPrintReadyBookPdf,
+} from "./print";
 
 import {
   type BookEditionRecord,
@@ -45,6 +56,7 @@ import {
   listBooks,
   lockBookForUpdate,
   setBookEditionPdfObjectKey,
+  setBookEditionPrintPdfObjectKey,
   updateBookEdition,
   updateBookSeq,
 } from "./queries";
@@ -384,25 +396,27 @@ export async function deleteBookEditionForProject(
   editionId: string,
   storage: Pick<ObjectStorageAdapter, "deleteObjects"> = defaultObjectStorage,
 ): Promise<void> {
-  const pdfObjectKey = await withProjectAction(
+  const objectKeys = await withProjectAction(
     userId,
     projectId,
     "write",
     async ({ db }) => {
       const result = await deleteBookEdition(db, projectId, bookId, editionId);
       if (!result.deleted) throw notFound();
-      return result.pdfObjectKey;
+      return [result.pdfObjectKey, result.printPdfObjectKey].filter(
+        (key): key is string => Boolean(key),
+      );
     },
   );
-  if (pdfObjectKey) {
-    await storage.deleteObjects([pdfObjectKey]).catch((err) => {
+  if (objectKeys.length > 0) {
+    await storage.deleteObjects(objectKeys).catch((err) => {
       console.warn(
-        "[book] failed to delete edition PDF object on edition delete",
+        "[book] failed to delete edition PDF objects on edition delete",
         {
           projectId,
           bookId,
           editionId,
-          key: pdfObjectKey,
+          keys: objectKeys,
           error: err instanceof Error ? err.message : String(err),
         },
       );
@@ -564,5 +578,248 @@ export async function downloadBookEditionPdfForProject(params: {
   return {
     bytes,
     fileName: buildBookEditionPdfFileName(meta.bookName, meta.volumeNo),
+  };
+}
+
+function mapCompiledPagesToPrintInput(
+  pages: BookEditionRecord["pages"],
+): PrintCompiledPageInput[] {
+  return pages.map((raw) => {
+    const page = raw as Record<string, unknown>;
+    const rawType = typeof page.type === "string" ? page.type : "article";
+    const kind = rawType === "blank_spacer" ? "blank" : rawType;
+    const frontMatter =
+      page.frontMatter && typeof page.frontMatter === "object"
+        ? (page.frontMatter as Record<string, unknown>)
+        : null;
+    const coverImageUrl =
+      typeof frontMatter?.coverImageUrl === "string"
+        ? frontMatter.coverImageUrl
+        : undefined;
+    const indexRows = Array.isArray(page.indexRows)
+      ? page.indexRows.map((row) => {
+          const item = row as Record<string, unknown>;
+          return {
+            name: typeof item.name === "string" ? item.name : "",
+            generation:
+              typeof item.generation === "number" ? item.generation : undefined,
+            targetPageNo:
+              typeof item.pageRef === "number"
+                ? item.pageRef
+                : typeof item.targetPageNo === "number"
+                  ? item.targetPageNo
+                  : undefined,
+          };
+        })
+      : undefined;
+
+    return {
+      pageNo: typeof page.pageNo === "number" ? page.pageNo : 1,
+      kind,
+      title: typeof page.title === "string" ? page.title : undefined,
+      chapterTitle:
+        typeof page.chapterTitle === "string" ? page.chapterTitle : undefined,
+      banxinTitle:
+        typeof page.banxinTitle === "string" ? page.banxinTitle : undefined,
+      headerTitle:
+        typeof page.headerTitle === "string" ? page.headerTitle : undefined,
+      hallName: typeof page.hallName === "string" ? page.hallName : undefined,
+      author: typeof page.author === "string" ? page.author : undefined,
+      contentHtml:
+        typeof page.contentHtml === "string" ? page.contentHtml : undefined,
+      tocEntries: Array.isArray(page.tocEntries)
+        ? (page.tocEntries as PrintCompiledPageInput["tocEntries"])
+        : undefined,
+      lineageEntries: Array.isArray(page.lineageEntries)
+        ? (page.lineageEntries as PrintCompiledPageInput["lineageEntries"])
+        : undefined,
+      treePersons: Array.isArray(page.treePersons)
+        ? (page.treePersons as PrintCompiledPageInput["treePersons"])
+        : undefined,
+      indexRows,
+      coverImageUrl,
+    };
+  });
+}
+
+function createProjectMediaImageResolver(
+  projectId: string,
+  storage: Pick<ObjectStorageAdapter, "getObject">,
+): (url: string) => Promise<Buffer | null> {
+  const allowedPrefix = `projects/${projectId}/`;
+  return async (url: string): Promise<Buffer | null> => {
+    const trimmed = url.trim().split(/[?#]/, 1)[0] ?? "";
+    if (!trimmed) return null;
+    let key = "";
+    if (trimmed.startsWith("/api/media/")) {
+      try {
+        key = decodeURIComponent(trimmed.slice("/api/media/".length));
+      } catch {
+        return null;
+      }
+    } else if (trimmed.startsWith(allowedPrefix)) {
+      key = trimmed;
+    } else {
+      return null;
+    }
+    if (
+      !key.startsWith(allowedPrefix) ||
+      key.includes("\\") ||
+      key.includes("\0") ||
+      key.includes("%")
+    ) {
+      return null;
+    }
+    const segments = key.split("/");
+    if (segments.some((seg) => seg === ".." || seg === ".")) {
+      return null;
+    }
+    const bytes = await storage.getObject(key);
+    return bytes ? Buffer.from(bytes) : null;
+  };
+}
+
+export async function createBookPrintJobForProject(params: {
+  userId: string;
+  projectId: string;
+  bookId: string;
+  editionId: string;
+  input: CreateBookPrintJobInput;
+  storage?: Pick<ObjectStorageAdapter, "getObject" | "putObject">;
+  queue?: PrintJobQueue;
+}): Promise<BookPrintJobDto> {
+  const { userId, projectId, bookId, editionId, input } = params;
+  const includeCropMarks = Boolean(input.includeCropMarks);
+  const storage = params.storage ?? defaultObjectStorage;
+  const queue = params.queue ?? defaultPrintJobQueue;
+
+  const { bookRec, edition } = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async ({ db }) => {
+      const foundBook = await getBook(db, projectId, bookId);
+      if (!foundBook) throw notFound();
+      const foundEdition = await getBookEdition(
+        db,
+        projectId,
+        bookId,
+        editionId,
+      );
+      if (!foundEdition) throw notFound();
+      return { bookRec: foundBook, edition: foundEdition };
+    },
+    { readOnly: true },
+  );
+
+  const objectKey = buildBookEditionPrintPdfObjectKey(
+    projectId,
+    bookId,
+    editionId,
+  );
+
+  try {
+    return queue.enqueue({
+      projectId,
+      bookId,
+      editionId,
+      includeCropMarks,
+      execute: async () => {
+        const rendered = await renderPrintReadyBookPdf({
+          bookName: bookRec.bookName,
+          volumeNo: bookRec.volumeNo,
+          hallName: bookRec.hallName,
+          layout: edition.layoutSnapshot,
+          pages: mapCompiledPagesToPrintInput(edition.pages),
+          includeCropMarks,
+          resolveImageBytes: createProjectMediaImageResolver(
+            projectId,
+            storage,
+          ),
+        });
+
+        await storage.putObject(
+          objectKey,
+          new Uint8Array(rendered.pdfBuffer),
+          "application/pdf",
+        );
+
+        await withProjectAction(userId, projectId, "write", async ({ db }) => {
+          const updated = await setBookEditionPrintPdfObjectKey(
+            db,
+            projectId,
+            bookId,
+            editionId,
+            objectKey,
+          );
+          if (!updated) throw notFound();
+        });
+
+        return { pageCount: rendered.pageCount };
+      },
+    });
+  } catch (err) {
+    if (err instanceof PrintJobQueueFullError) {
+      throw new AppError("CONFLICT", err.message, 429);
+    }
+    throw err;
+  }
+}
+
+export async function getBookPrintJobForProject(params: {
+  userId: string;
+  projectId: string;
+  bookId: string;
+  editionId: string;
+  jobId: string;
+  queue?: PrintJobQueue;
+}): Promise<BookPrintJobDto> {
+  const { userId, projectId, bookId, editionId, jobId } = params;
+  await withProjectAction(userId, projectId, "write", async () => undefined, {
+    readOnly: true,
+  });
+  const queue = params.queue ?? defaultPrintJobQueue;
+  const job = queue.getJob({ projectId, bookId, editionId, jobId });
+  if (!job) throw notFound();
+  return job;
+}
+
+export async function downloadBookEditionPrintPdfForProject(params: {
+  userId: string;
+  projectId: string;
+  bookId: string;
+  editionId: string;
+  storage?: Pick<ObjectStorageAdapter, "getObject">;
+}): Promise<{ bytes: Uint8Array; fileName: string }> {
+  const { userId, projectId, bookId, editionId } = params;
+  const meta = await withProjectAction(
+    userId,
+    projectId,
+    "write",
+    async ({ db }) => {
+      const found = await getBookEditionPdfMeta(
+        db,
+        projectId,
+        bookId,
+        editionId,
+      );
+      if (!found) throw notFound();
+      return found;
+    },
+    { readOnly: true },
+  );
+
+  const objectKey = (meta.printPdfObjectKey ?? "").trim();
+  if (!objectKey) {
+    throw new AppError("NOT_FOUND", "该谱书版本尚未生成印刷级 PDF", 404);
+  }
+  const storage = params.storage ?? defaultObjectStorage;
+  const bytes = await storage.getObject(objectKey);
+  if (!bytes) {
+    throw new AppError("NOT_FOUND", "印刷级 PDF 文件不存在", 404);
+  }
+  return {
+    bytes,
+    fileName: buildBookEditionPrintPdfFileName(meta.bookName, meta.volumeNo),
   };
 }

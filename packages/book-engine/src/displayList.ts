@@ -147,7 +147,7 @@ export function parseCssCanvasFont(fontCss: string): ParsedCssFont {
     !/\bnormal\b/i.test(raw.split(/\d+px/i)[0] ?? "");
   const italic = /\b(italic|oblique)\b/i.test(raw);
   const sizeMatch = raw.match(/(\d+(?:\.\d+)?)\s*px/i);
-  const fontSizePx = sizeMatch ? Number.parseFloat(sizeMatch[1]!) : 12;
+  const fontSizePx = sizeMatch?.[1] ? Number.parseFloat(sizeMatch[1]) : 12;
 
   const lower = raw.toLowerCase();
   let fontRole: DisplayListFontRole = "song";
@@ -216,11 +216,11 @@ export function parseCssColorToRgba(css: string): ParsedCssColor | null {
   if (raw.startsWith("#")) {
     const hex = raw.slice(1);
     if (hex.length === 3 || hex.length === 4) {
-      const r = Number.parseInt(hex[0]! + hex[0]!, 16);
-      const g = Number.parseInt(hex[1]! + hex[1]!, 16);
-      const b = Number.parseInt(hex[2]! + hex[2]!, 16);
-      const a =
-        hex.length === 4 ? Number.parseInt(hex[3]! + hex[3]!, 16) / 255 : 1;
+      const [h0 = "0", h1 = "0", h2 = "0", h3 = "f"] = hex;
+      const r = Number.parseInt(h0 + h0, 16);
+      const g = Number.parseInt(h1 + h1, 16);
+      const b = Number.parseInt(h2 + h2, 16);
+      const a = hex.length === 4 ? Number.parseInt(h3 + h3, 16) / 255 : 1;
       if ([r, g, b].every((n) => Number.isFinite(n))) {
         return { r, g, b, alpha: a };
       }
@@ -240,10 +240,10 @@ export function parseCssColorToRgba(css: string): ParsedCssColor | null {
   const rgbaMatch = raw.match(
     /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/,
   );
-  if (rgbaMatch) {
-    const r = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[1]!)));
-    const g = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[2]!)));
-    const b = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[3]!)));
+  if (rgbaMatch?.[1] && rgbaMatch[2] && rgbaMatch[3]) {
+    const r = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[1])));
+    const g = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[2])));
+    const b = Math.max(0, Math.min(255, Number.parseFloat(rgbaMatch[3])));
     let alpha = 1;
     if (rgbaMatch[4] !== undefined) {
       alpha = rgbaMatch[4].endsWith("%")

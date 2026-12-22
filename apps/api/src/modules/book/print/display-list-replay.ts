@@ -256,7 +256,7 @@ class LazyPrintFontManager {
 
   getAscentRatio(role: PrintFontRole): number {
     const fk = this.getFontkitFont(role);
-    if (fk && fk.ascent && fk.unitsPerEm && fk.unitsPerEm > 0) {
+    if (fk?.ascent && fk.unitsPerEm && fk.unitsPerEm > 0) {
       return fk.ascent / fk.unitsPerEm;
     }
     return 0.85;
@@ -432,7 +432,8 @@ export async function replayDisplayListToPrintPdf(
             doc.lineWidth(op.lineWidth ?? 1);
             if (alpha < 1) doc.strokeOpacity(alpha * (op.alpha ?? 1));
             if (op.dash && op.dash.length >= 2) {
-              doc.dash(op.dash[0]!, { space: op.dash[1]! });
+              const [dashLen = 2, dashSpace = 2] = op.dash;
+              doc.dash(dashLen, { space: dashSpace });
             }
           }
         }
@@ -539,7 +540,8 @@ export async function replayDisplayListToPrintPdf(
             doc.lineWidth(op.lineWidth ?? 1);
             if (alpha < 1) doc.strokeOpacity(alpha * (op.alpha ?? 1));
             if (op.dash && op.dash.length >= 2) {
-              doc.dash(op.dash[0]!, { space: op.dash[1]! });
+              const [dashLen = 2, dashSpace = 2] = op.dash;
+              doc.dash(dashLen, { space: dashSpace });
             }
           }
         }
@@ -594,7 +596,6 @@ export async function replayDisplayListToPrintPdf(
           case "ideographic":
             drawY -= fontSize;
             break;
-          case "alphabetic":
           default:
             drawY -= fontSize * ascentRatio;
             break;

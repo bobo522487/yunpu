@@ -2,11 +2,21 @@ import { inflateSync } from "node:zlib";
 
 const MAX_INFLATED_STREAM_BYTES = 16 * 1024 * 1024;
 
+const PT_PER_MM = 72 / 25.4;
+
+export interface InspectedBleedDeltasMm {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface InspectedPdfPageBoxes {
   pageIndex: number;
   mediaBox: number[] | null;
   bleedBox: number[] | null;
   trimBox: number[] | null;
+  bleedDeltasMm: InspectedBleedDeltasMm | null;
 }
 
 export interface PdfBinaryInspectionResult {
@@ -18,6 +28,7 @@ export interface PdfBinaryInspectionResult {
   hasK100BlackOperators: boolean;
   hasNonBlackCmykOperators: boolean;
   pageTextOpCounts: number[];
+  pageVectorOpCounts: number[];
   hasPdfX4OutputIntent: boolean;
   hasPdfX4XmpMetadata: boolean;
   hasOutputConditionJc200103: boolean;
@@ -40,14 +51,39 @@ function parseBoxArray(dictText: string, key: string): number[] | null {
   return nums;
 }
 
-function extractDecompressedContentStreams(latin1: string): string[] {
-  const streams: string[] = [];
-  const objRegex =
-    /\d+\s+\d+\s+obj\s*<<([\s\S]*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g;
+function extractStreamPayload(
+  latin1: string,
+  dict: string,
+  streamStartIdx: number,
+  fallbackRaw: string,
+): Buffer {
+  const lengthMatch = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict);
+  if (lengthMatch) {
+    const len = Number(lengthMatch[1]);
+    if (
+      Number.isFinite(len) &&
+      len >= 0 &&
+      streamStartIdx + len <= latin1.length
+    ) {
+      return Buffer.from(
+        latin1.slice(streamStartIdx, streamStartIdx + len),
+        "latin1",
+      );
+    }
+  }
+  return Buffer.from(fallbackRaw, "latin1");
+}
 
-  for (const match of latin1.matchAll(objRegex)) {
-    const dict = match[1];
-    // Skip embedded font binaries, ICC profiles, XMP XML metadata, and image XObjects
+function extractDecompressedContentStreamMap(
+  latin1: string,
+): Map<number, string> {
+  const streamByObjId = new Map<number, string>();
+  const objStreamRegex =
+    /(\d+)\s+\d+\s+obj\s*<<((?:(?!endobj)[\s\S])*?)>>\s*stream\r?\n/g;
+
+  for (const match of latin1.matchAll(objStreamRegex)) {
+    const objId = Number(match[1]);
+    const dict = match[2];
     if (
       /\/Subtype\s*\/(?:Image|XML)\b/.test(dict) ||
       /\/Length1\b/.test(dict) ||
@@ -55,11 +91,18 @@ function extractDecompressedContentStreams(latin1: string): string[] {
     ) {
       continue;
     }
-    const rawStream = Buffer.from(match[2], "latin1");
+    const streamStartIdx = (match.index ?? 0) + match[0].length;
+    const endIdx = latin1.indexOf("endstream", streamStartIdx);
+    if (endIdx < 0) continue;
+    const fallbackRaw = latin1
+      .slice(streamStartIdx, endIdx)
+      .replace(/\r?\n$/, "");
+    const raw = extractStreamPayload(latin1, dict, streamStartIdx, fallbackRaw);
     if (/\/Filter\s*\/FlateDecode\b/.test(dict)) {
       try {
-        streams.push(
-          inflateSync(rawStream, {
+        streamByObjId.set(
+          objId,
+          inflateSync(raw, {
             maxOutputLength: MAX_INFLATED_STREAM_BYTES,
           }).toString("latin1"),
         );
@@ -67,10 +110,10 @@ function extractDecompressedContentStreams(latin1: string): string[] {
         // Non-content or unsupported predictor stream; skip safely
       }
     } else {
-      streams.push(match[2]);
+      streamByObjId.set(objId, raw.toString("latin1"));
     }
   }
-  return streams;
+  return streamByObjId;
 }
 
 /**
@@ -89,8 +132,8 @@ export function inspectPrintPdfBinary(
   const headerMatch = /^%PDF-(\d+\.\d+)/.exec(latin1);
   const pdfVersion = headerMatch ? headerMatch[1] : null;
 
-  const contentStreams = extractDecompressedContentStreams(latin1);
-  const joinedStreams = contentStreams.join("\n");
+  const streamByObjId = extractDecompressedContentStreamMap(latin1);
+  const joinedStreams = Array.from(streamByObjId.values()).join("\n");
 
   const hasDeviceRgb =
     /\/DeviceRGB\b/.test(latin1) || /\/DeviceRGB\b/.test(joinedStreams);
@@ -138,49 +181,33 @@ export function inspectPrintPdfBinary(
     }
   }
 
-  // Build object-id -> decompressed stream lookup for per-page content inspection
-  const streamByObjId = new Map<number, string>();
-  const objStreamRegex =
-    /(\d+)\s+\d+\s+obj\s*<<((?:(?!endobj)[\s\S])*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g;
-  for (const match of latin1.matchAll(objStreamRegex)) {
-    const objId = Number(match[1]);
-    const dict = match[2];
-    if (
-      /\/Subtype\s*\/(?:Image|XML)\b/.test(dict) ||
-      /\/Length1\b/.test(dict)
-    ) {
-      continue;
-    }
-    const raw = Buffer.from(match[3], "latin1");
-    if (/\/Filter\s*\/FlateDecode\b/.test(dict)) {
-      try {
-        streamByObjId.set(
-          objId,
-          inflateSync(raw, {
-            maxOutputLength: MAX_INFLATED_STREAM_BYTES,
-          }).toString("latin1"),
-        );
-      } catch {
-        // skip
-      }
-    } else {
-      streamByObjId.set(objId, match[3]);
-    }
-  }
-
   // Extract every `/Type /Page` object dictionary (excluding `/Type /Pages`)
   const pageBoxes: InspectedPdfPageBoxes[] = [];
   const pageTextOpCounts: number[] = [];
+  const pageVectorOpCounts: number[] = [];
   const pageObjRegex =
-    /\d+\s+\d+\s+obj\s*<<([\s\S]*?\/Type\s*\/Page(?!s)\b[\s\S]*?)>>\s*endobj/g;
+    /\d+\s+\d+\s+obj\s*<<((?:(?!endobj)[\s\S])*?\/Type\s*\/Page(?!s)\b(?:(?!endobj)[\s\S])*?)>>\s*endobj/g;
   let pageIndex = 0;
   for (const match of latin1.matchAll(pageObjRegex)) {
     const dict = match[1];
+    const mediaBox = parseBoxArray(dict, "MediaBox");
+    const bleedBox = parseBoxArray(dict, "BleedBox");
+    const trimBox = parseBoxArray(dict, "TrimBox");
+    let bleedDeltasMm: InspectedBleedDeltasMm | null = null;
+    if (bleedBox && trimBox) {
+      bleedDeltasMm = {
+        left: (trimBox[0] - bleedBox[0]) / PT_PER_MM,
+        bottom: (trimBox[1] - bleedBox[1]) / PT_PER_MM,
+        right: (bleedBox[2] - trimBox[2]) / PT_PER_MM,
+        top: (bleedBox[3] - trimBox[3]) / PT_PER_MM,
+      };
+    }
     pageBoxes.push({
       pageIndex,
-      mediaBox: parseBoxArray(dict, "MediaBox"),
-      bleedBox: parseBoxArray(dict, "BleedBox"),
-      trimBox: parseBoxArray(dict, "TrimBox"),
+      mediaBox,
+      bleedBox,
+      trimBox,
+      bleedDeltasMm,
     });
     const contentsArrayMatch = /\/Contents\s*\[([^\]]+)\]/.exec(dict);
     const contentsSingleMatch = /\/Contents\s+(\d+)\s+0\s+R/.exec(dict);
@@ -197,6 +224,8 @@ export function inspectPrintPdfBinary(
       .join("\n");
     const btMatches = streamText.match(/(?:^|\s)BT(?:\s|$)/g);
     pageTextOpCounts.push(btMatches ? btMatches.length : 0);
+    const vecMatches = streamText.match(/(?:^|\s)(?:re|l|m)(?:\s|$)/g);
+    pageVectorOpCounts.push(vecMatches ? vecMatches.length : 0);
     pageIndex += 1;
   }
 
@@ -209,6 +238,7 @@ export function inspectPrintPdfBinary(
     hasK100BlackOperators,
     hasNonBlackCmykOperators,
     pageTextOpCounts,
+    pageVectorOpCounts,
     hasPdfX4OutputIntent,
     hasPdfX4XmpMetadata,
     hasOutputConditionJc200103,

@@ -1,5 +1,8 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProjectRecord } from '../api';
+import { FamilyCard } from './FamilyCard';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
 
 function makeProject(overrides: Partial<ProjectRecord> = {}): ProjectRecord {
@@ -36,6 +39,20 @@ describe('buildFamilyCoverPreview', () => {
     expect(coverPage.frontMatter?.sealText).toBe('聚兴堂印');
   });
 
+  it('inherits family defaultLayoutConfig cover template when no book exists yet (ADR-0155 / ADR-0156)', () => {
+    const { coverPage } = buildFamilyCoverPreview({
+      ...makeProject(),
+      defaultLayoutConfig: {
+        publishingMeta: {
+          pageTemplates: { cover: 'indigo_gold' },
+          coverSubtitle: '新建默认副题',
+        },
+      },
+    });
+    expect(coverPage.pageTemplate).toBe('indigo_gold');
+    expect(coverPage.frontMatter?.subtitle).toBe('新建默认副题');
+  });
+
   it('inherits latest custom book cover style, typography, and metadata while stripping volumeNo', () => {
     const { coverPage } = buildFamilyCoverPreview(
       makeProject({
@@ -68,5 +85,34 @@ describe('buildFamilyCoverPreview', () => {
     expect(coverPage.frontMatter?.fieldStyles?.['cover.title']?.fontFamily).toBe(
       'song',
     );
+  });
+});
+
+describe('FamilyCard floating settings button (ADR-0156)', () => {
+  it('renders only the top-right floating settings icon button for owner/admin/editor and removes bottom 3 buttons', () => {
+    for (const role of ['owner', 'admin', 'editor'] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(FamilyCard, {
+          project: makeProject({ myRole: role }),
+          isCurrent: true,
+          onNavigate: () => {},
+        }),
+      );
+      expect(html).toContain('data-testid="family-card-settings-btn"');
+      expect(html).toContain('aria-label="进入「桐梓毛台陈氏」家族设置"');
+      expect(html).not.toContain('aria-label="进入「桐梓毛台陈氏」谱文"');
+      expect(html).not.toContain('aria-label="进入「桐梓毛台陈氏」谱书"');
+    }
+  });
+
+  it('hides the floating settings button for viewer role', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FamilyCard, {
+        project: makeProject({ myRole: 'viewer' }),
+        isCurrent: false,
+        onNavigate: () => {},
+      }),
+    );
+    expect(html).not.toContain('data-testid="family-card-settings-btn"');
   });
 });

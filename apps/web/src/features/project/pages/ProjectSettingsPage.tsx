@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
-import { FamilyIcon } from '@/components/common/FamilyIcon';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
@@ -22,7 +21,6 @@ import {
   invalidateVisibleProjects,
   useProjectQuery,
 } from '../../dashboard/queries';
-import { uploadProjectMediaRequest } from '../../lineage/api';
 import { ApiError, errorMessage } from '../../../lib/api';
 import {
   FamilyProfileFields,
@@ -45,21 +43,13 @@ import {
   type RequestsWorkbenchTab,
 } from '../familyManagementSection';
 
-const MAX_ICON_BYTES = 5 * 1024 * 1024;
-const SUPPORTED_ICON_TYPES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-]);
-
 const SECTION_META: Record<
   FamilyManagementSection,
   { title: string; subtitle: string }
 > = {
   info: {
     title: '家族信息',
-    subtitle: '维护家族徽标、姓氏、郡望、堂号与始迁地等基础档案。',
+    subtitle: '维护姓氏、郡望、堂号与始迁地等基础档案。',
   },
   front_matter: {
     title: '封面与扉页',
@@ -95,9 +85,7 @@ const SECTION_META: Record<
   },
 };
 
-type SettingsDraft = FamilyProfileFormValues & {
-  iconKey: string | null;
-};
+type SettingsDraft = FamilyProfileFormValues;
 
 type SaveError = {
   message: string;
@@ -109,7 +97,6 @@ const ProjectSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const activeProjectId = useProjectId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const rawSearch = useLocation({
     select: (location) =>
@@ -177,7 +164,6 @@ const ProjectSettingsPage: React.FC = () => {
       hallName: activeProject?.hallName || '',
       regionPlace: parsePlaceText(activeProject?.originText ?? undefined),
       description: activeProject?.description || '',
-      iconKey: activeProject?.iconKey ?? null,
     }),
     [activeProject],
   );
@@ -192,8 +178,6 @@ const ProjectSettingsPage: React.FC = () => {
   const [errors, setErrors] = useState<FamilyFieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<SaveError | null>(null);
-  const [uploadingIcon, setUploadingIcon] = useState(false);
-  const [iconError, setIconError] = useState<string | null>(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -214,7 +198,6 @@ const ProjectSettingsPage: React.FC = () => {
     setDraft(null);
     setErrors({});
     setSaveError(null);
-    setIconError(null);
   };
 
   const handleRequestsTabChange = (tab: RequestsWorkbenchTab) => {
@@ -224,39 +207,6 @@ const ProjectSettingsPage: React.FC = () => {
       search: tab === 'pending' ? { section: 'requests' } : { section: 'requests', tab },
       replace: true,
     });
-  };
-
-  const handleIconFileChange = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !activeProjectId || !canEdit) return;
-
-    const mime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
-    if (!SUPPORTED_ICON_TYPES.has(mime)) {
-      setIconError('仅支持 PNG、JPEG、WEBP 或 GIF 图片');
-      return;
-    }
-    if (file.size > MAX_ICON_BYTES) {
-      setIconError('图标图片大小不能超过 5MB');
-      return;
-    }
-
-    setUploadingIcon(true);
-    setIconError(null);
-    try {
-      const uploaded = await uploadProjectMediaRequest(
-        activeProjectId,
-        file,
-        mime,
-      );
-      handleFieldsChange({ iconKey: uploaded.key });
-    } catch (err) {
-      setIconError(errorMessage(err));
-    } finally {
-      setUploadingIcon(false);
-    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -289,7 +239,6 @@ const ProjectSettingsPage: React.FC = () => {
         hallName: trimmedHall || null,
         originText: formattedRegion || null,
         description: trimmedDesc || null,
-        iconKey: values.iconKey,
         version: expectedVersion ?? 1,
       });
 
@@ -413,81 +362,6 @@ const ProjectSettingsPage: React.FC = () => {
               className="space-y-6"
             >
               <fieldset disabled={!canEdit} className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
-                  <div className="flex min-w-0 items-center gap-4">
-                    <FamilyIcon
-                      project={{
-                        id: activeProjectId,
-                        name: values.familyName || activeProject.name,
-                        surname: values.familySurname,
-                        iconKey: values.iconKey,
-                      }}
-                      size="lg"
-                    />
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">
-                        家族图标
-                      </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        支持 PNG / JPEG / WEBP，不超过 5MB
-                      </p>
-                      {iconError && (
-                        <p
-                          role="alert"
-                          className="mt-1 text-xs text-destructive"
-                        >
-                          {iconError}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {canEdit && (
-                    <div className="flex shrink-0 items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={(e) => void handleIconFileChange(e)}
-                        disabled={saving || uploadingIcon}
-                        className="hidden"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={saving || uploadingIcon}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="h-8 gap-1.5 text-xs"
-                      >
-                        <Upload className="h-3.5 w-3.5" />
-                        {uploadingIcon
-                          ? '上传中...'
-                          : values.iconKey
-                            ? '更换图标'
-                            : '上传图标'}
-                      </Button>
-
-                      {values.iconKey && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={saving || uploadingIcon}
-                          onClick={() => {
-                            setIconError(null);
-                            handleFieldsChange({ iconKey: null });
-                          }}
-                          className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          恢复默认
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
                 <div className="rounded-xl border border-border bg-card p-5">
                   <FamilyProfileFields
                     values={values}
@@ -529,7 +403,7 @@ const ProjectSettingsPage: React.FC = () => {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={saving || uploadingIcon}
+                      disabled={saving}
                       onClick={handleResetDraft}
                     >
                       还原
@@ -538,7 +412,7 @@ const ProjectSettingsPage: React.FC = () => {
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={saving || uploadingIcon || !isDirty}
+                    disabled={saving || !isDirty}
                   >
                     {saving ? '保存中...' : '保存更改'}
                   </Button>

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord } from '../../books/types';
-import { computePageContentBox } from '../../books/domain/banxinChromeModel';
+import {
+  computePageContentBox,
+  resolvePageChromeGeometry,
+  resolvePageChromeSpec,
+} from '../../books/domain/banxinChromeModel';
 import {
   EDITOR_CSS_PX_PER_MM,
   resolveNoneBorderPadPx,
@@ -49,7 +53,7 @@ function makeBookWithArticle(
 }
 
 describe('resolveArticleSheetSpec', () => {
-  it('falls back to DEFAULT_BOOK_LAYOUT (thread_185x290, 30/38/30/0mm, style_1) when layout is omitted', () => {
+  it('falls back to DEFAULT_BOOK_LAYOUT (thread_185x290, 30/38/30/0mm, style_1) with safe odd/even intersection margins', () => {
     const spec = resolveArticleSheetSpec();
     expect(spec.paperSize).toBe('thread_185x290');
     expect(spec.bindingStyle).toBe('thread');
@@ -63,8 +67,12 @@ describe('resolveArticleSheetSpec', () => {
     expect(spec.frameLeftPx).toBe(0);
     expect(spec.frameRightPx).toBe(113);
     expect(spec.railWidthPx).toBe(45); // round(699 * 0.064)
-    expect(spec.marginLeft).toBe(67); // 0 + 7(inset) + 45(rail) + 15(pad)
-    expect(spec.marginRight).toBe(135); // 113 + 7(inset) + 15(pad)
+    // Left page contentBox: x=67, rightInset=135; Right page contentBox: x=135, rightInset=67
+    // Safe intersection for single-column ProseMirror flow: [135, 699 - 135]
+    expect(spec.marginLeft).toBe(135);
+    expect(spec.marginRight).toBe(135);
+    expect(spec.chromeGeometry.contentBox.x).toBe(67);
+    expect(spec.chromeGeometryBySide.right.contentBox.x).toBe(135);
   });
 
   it('derives hardcover d16_210x285 margins (30/25/30/0mm) accurately', () => {
@@ -95,9 +103,14 @@ describe('resolveArticleSheetSpec', () => {
       headerStyle: 'tongzi_center',
     });
     expect(tongzi.railWidthPx).toBe(31); // round(699 * 0.044)
-    expect(tongzi.marginLeft).toBe(53); // 0 + 7 + 31 + 15
+    expect(tongzi.chromeGeometry.contentBox.x).toBe(53); // 0 + 7 + 31 + 15
+    expect(tongzi.marginLeft).toBe(135); // safe intersection with right page (113 + 7 + 15)
+    expect(tongzi.marginRight).toBe(135);
     expect(tongziCenter.railWidthPx).toBe(31);
     expect(tongziCenter.headerStyle).toBe('tongzi_center');
+    // tongzi_center with mirrorCenterTongzi=true places 0mm fore-edge on the inner half-banxin side (53px) and 30mm spine (113px + 22px = 135px) on the opposite edge
+    expect(tongziCenter.marginLeft).toBe(135);
+    expect(tongziCenter.marginRight).toBe(135);
   });
 
   it('keeps standard 52px side rail for classical_3', () => {
@@ -107,7 +120,11 @@ describe('resolveArticleSheetSpec', () => {
     });
     expect(spec.headerStyle).toBe('classical_3');
     expect(spec.railWidthPx).toBe(45);
-    expect(spec.marginLeft).toBe(spec.frameLeftPx + 7 + 45 + 15);
+    expect(spec.chromeGeometry.contentBox.x).toBe(spec.frameLeftPx + 7 + 45 + 15);
+    expect(spec.marginLeft).toBeGreaterThanOrEqual(spec.chromeGeometry.contentBox.x);
+    expect(spec.marginLeft).toBeGreaterThanOrEqual(
+      spec.chromeGeometryBySide.right.contentBox.x,
+    );
   });
 
   it('uses borderless safe margins without header/footer strips or side rail for none', () => {
@@ -128,8 +145,9 @@ describe('resolveArticleSheetSpec', () => {
     });
     expect(spec.marginTop).toBe(spec.frameTopPx);
     expect(spec.marginBottom).toBe(spec.frameBottomPx);
-    expect(spec.marginLeft).toBe(spec.frameLeftPx);
-    expect(spec.marginRight).toBe(spec.frameRightPx);
+    // Safe intersection of spine(26mm≈98px) & foreEdge(18mm≈68px) across odd/even pages
+    expect(spec.marginLeft).toBe(Math.max(spec.frameLeftPx, spec.frameRightPx));
+    expect(spec.marginRight).toBe(Math.max(spec.frameLeftPx, spec.frameRightPx));
     expect(spec.contentMarginTop).toBe(0);
     expect(spec.contentMarginBottom).toBe(0);
 
@@ -141,10 +159,11 @@ describe('resolveArticleSheetSpec', () => {
       borderStyle: 'single',
     });
     const nonePad = resolveNoneBorderPadPx(EDITOR_CSS_PX_PER_MM);
+    const maxEdgePx = Math.max(bordered.frameLeftPx, bordered.frameRightPx);
     expect(bordered.marginTop).toBe(bordered.frameTopPx + nonePad);
     expect(bordered.marginBottom).toBe(bordered.frameBottomPx + nonePad);
-    expect(bordered.marginLeft).toBe(bordered.frameLeftPx + nonePad);
-    expect(bordered.marginRight).toBe(bordered.frameRightPx + nonePad);
+    expect(bordered.marginLeft).toBe(maxEdgePx + nonePad);
+    expect(bordered.marginRight).toBe(maxEdgePx + nonePad);
   });
 
   it('switches to borderless safe margins (22/22/26/18mm) and zero side rail for style_3', () => {
@@ -172,7 +191,7 @@ describe('resolveArticleSheetSpec', () => {
     expect(spec.marginBottom).toBe(
       spec.frameBottomPx + spec.chromeGeometry.style3!.footerStripPx,
     );
-    // Exact 1:1 parity with PDF computePageContentBox at 96dpi
+    // Single-side chromeGeometry keeps exact 1:1 parity with PDF computePageContentBox at 96dpi
     const pdfBox = computePageContentBox(
       spec.pageWidth,
       spec.pageHeight,
@@ -180,18 +199,18 @@ describe('resolveArticleSheetSpec', () => {
       EDITOR_CSS_PX_PER_MM,
       'left',
     );
-    expect(spec.marginLeft).toBe(pdfBox.x);
+    expect(spec.chromeGeometry.contentBox).toEqual(pdfBox);
     expect(spec.marginTop).toBe(pdfBox.y);
-    expect(spec.pageWidth - spec.marginLeft - spec.marginRight).toBe(pdfBox.w);
     expect(spec.pageHeight - spec.marginTop - spec.marginBottom).toBe(pdfBox.h);
   });
 
-  it('matches computePageContentBox 1:1 across all 7 header styles at 96dpi', () => {
+  it('matches computePageContentBox 1:1 per side and keeps editor column collision-free across all 7 header styles', () => {
     const styles = [
       'style_1',
       'style_2',
       'classical_3',
       'tongzi',
+      'tongzi_center',
       'style_3',
       'none',
     ] as const;
@@ -203,17 +222,37 @@ describe('resolveArticleSheetSpec', () => {
         borderStyle: headerStyle === 'none' ? ('none' as const) : ('double' as const),
       };
       const spec = resolveArticleSheetSpec(layout);
-      const pdfBox = computePageContentBox(
-        spec.pageWidth,
-        spec.pageHeight,
-        layout,
-        EDITOR_CSS_PX_PER_MM,
-        'left',
-      );
-      expect(spec.marginLeft).toBe(pdfBox.x);
-      expect(spec.marginTop).toBe(pdfBox.y);
-      expect(spec.pageWidth - spec.marginLeft - spec.marginRight).toBe(pdfBox.w);
-      expect(spec.pageHeight - spec.marginTop - spec.marginBottom).toBe(pdfBox.h);
+      const editorLeft = spec.marginLeft;
+      const editorRight = spec.pageWidth - spec.marginRight;
+      expect(editorRight - editorLeft).toBeGreaterThan(200);
+
+      for (const side of ['left', 'right'] as const) {
+        const pdfGeom = resolvePageChromeGeometry({
+          layout,
+          widthPx: spec.pageWidth,
+          heightPx: spec.pageHeight,
+          pxPerMm: EDITOR_CSS_PX_PER_MM,
+          banxinSide: side,
+          mirrorCenterTongzi: true,
+        });
+        // Per-side geometry is 100% identical to Preview/PDF
+        expect(spec.chromeGeometryBySide[side]).toEqual(pdfGeom);
+        expect(resolveArticlePageFramePadding(spec, side)).toEqual({
+          top: pdfGeom.marginTopPx,
+          right: pdfGeom.marginRightPx,
+          bottom: pdfGeom.marginBottomPx,
+          left: pdfGeom.marginLeftPx,
+        });
+        // Single-column editor text box sits strictly inside BOTH odd & even content boxes
+        expect(editorLeft).toBeGreaterThanOrEqual(pdfGeom.contentBox.x);
+        expect(editorRight).toBeLessThanOrEqual(
+          pdfGeom.contentBox.x + pdfGeom.contentBox.w,
+        );
+        expect(spec.marginTop).toBe(pdfGeom.contentBox.y);
+        expect(spec.pageHeight - spec.marginTop - spec.marginBottom).toBe(
+          pdfGeom.contentBox.h,
+        );
+      }
     }
   });
 
@@ -349,28 +388,38 @@ describe('alternating odd/even Banxin direction in Puwen editor', () => {
     expect(resolveArticlePageBanxinSide(3, 'thread')).toBe('right');
   });
 
-  it('preserves exact frame width and collision-free text column across alternating left/right pages', () => {
-    const spec = resolveArticleSheetSpec({
-      ...DEFAULT_BOOK_LAYOUT,
-      bindingStyle: 'hardcover',
-      paperSize: 'd16_210x285',
-      headerStyle: 'style_1',
-    });
-    const leftPad = resolveArticlePageFramePadding(spec, 'left');
-    const rightPad = resolveArticlePageFramePadding(spec, 'right');
+  it('mirrors outer spine/fore-edge frame padding 1:1 on odd and even pages across hardcover, thread, style_3, and none', () => {
+    const cases = [
+      { bindingStyle: 'hardcover' as const, headerStyle: 'style_1' as const },
+      { bindingStyle: 'thread' as const, headerStyle: 'tongzi' as const },
+      { bindingStyle: 'hardcover' as const, headerStyle: 'style_3' as const },
+      { bindingStyle: 'thread' as const, headerStyle: 'none' as const },
+    ];
+    for (const c of cases) {
+      const spec = resolveArticleSheetSpec({
+        ...DEFAULT_BOOK_LAYOUT,
+        bindingStyle: c.bindingStyle,
+        paperSize: 'd16_210x285',
+        headerStyle: c.headerStyle,
+      });
+      const leftPad = resolveArticlePageFramePadding(spec, 'left');
+      const rightPad = resolveArticlePageFramePadding(spec, 'right');
 
-    const leftFrameWidth = spec.pageWidth - leftPad.left - leftPad.right;
-    const rightFrameWidth = spec.pageWidth - rightPad.left - rightPad.right;
-    expect(rightFrameWidth).toBe(leftFrameWidth);
+      // Exact mirror of spine & fore-edge margins
+      expect(rightPad.left).toBe(leftPad.right);
+      expect(rightPad.right).toBe(leftPad.left);
+      expect(rightPad.top).toBe(leftPad.top);
+      expect(rightPad.bottom).toBe(leftPad.bottom);
 
-    const innerOffset =
-      spec.chromeGeometry.innerInsetPx + spec.chromeGeometry.contentPadPx;
-    expect(rightPad.left + innerOffset).toBe(spec.marginLeft);
-    expect(rightPad.right + innerOffset + spec.railWidthPx).toBe(spec.marginRight);
+      // Identical frame width across odd & even pages
+      const leftFrameWidth = spec.pageWidth - leftPad.left - leftPad.right;
+      const rightFrameWidth = spec.pageWidth - rightPad.left - rightPad.right;
+      expect(rightFrameWidth).toBe(leftFrameWidth);
+    }
   });
 
-  it('produces alternating railOnLeft in resolveArticleOverlayChromeSpec for consecutive pages', () => {
-    const spec = resolveArticleSheetSpec({
+  it('produces alternating railOnLeft in resolveArticleOverlayChromeSpec and matches Preview mirrorCenterTongzi for tongzi_center', () => {
+    const hardcoverSpec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'hardcover',
       paperSize: 'd16_210x285',
@@ -382,7 +431,7 @@ describe('alternating odd/even Banxin direction in Puwen editor', () => {
       volumeNo: '卷首',
       articleTitle: '凡例',
       hallName: '聚兴堂',
-      spec,
+      spec: hardcoverSpec,
     });
     const page2 = resolveArticleOverlayChromeSpec({
       pageNo: 2,
@@ -390,9 +439,58 @@ describe('alternating odd/even Banxin direction in Puwen editor', () => {
       volumeNo: '卷首',
       articleTitle: '凡例',
       hallName: '聚兴堂',
-      spec,
+      spec: hardcoverSpec,
     });
     expect(page1.railOnLeft).toBe(true);
     expect(page2.railOnLeft).toBe(false);
+
+    // tongzi_center mirrors half-banxin onto the inner spine edge, matching Preview (mirrorCenterTongzi: true)
+    const tongziCenterLayout = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover' as const,
+      paperSize: 'd16_210x285' as const,
+      headerStyle: 'tongzi_center' as const,
+    };
+    const tcSpec = resolveArticleSheetSpec(tongziCenterLayout);
+    const tcPage1 = resolveArticleOverlayChromeSpec({
+      pageNo: 1,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      spec: tcSpec,
+    });
+    const tcPage2 = resolveArticleOverlayChromeSpec({
+      pageNo: 2,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      spec: tcSpec,
+    });
+    const previewLeft = resolvePageChromeSpec({
+      pageNo: 1,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      layout: tongziCenterLayout,
+      banxinSide: 'left',
+      mirrorCenterTongzi: true,
+    });
+    const previewRight = resolvePageChromeSpec({
+      pageNo: 2,
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷首',
+      articleTitle: '凡例',
+      hallName: '聚兴堂',
+      layout: tongziCenterLayout,
+      banxinSide: 'right',
+      mirrorCenterTongzi: true,
+    });
+    expect(tcPage1.railOnLeft).toBe(previewLeft.railOnLeft);
+    expect(tcPage2.railOnLeft).toBe(previewRight.railOnLeft);
+    expect(tcPage1.railOnLeft).toBe(false);
+    expect(tcPage2.railOnLeft).toBe(true);
   });
 });

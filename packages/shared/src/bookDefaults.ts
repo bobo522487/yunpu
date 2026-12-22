@@ -202,33 +202,62 @@ export function extractFamilyLayoutConfig(
   const resolvedPageTemplates = pageTemplates ?? publishingMeta?.pageTemplates;
   const resolvedFieldStyles =
     frontMatterFieldStyles ?? publishingMeta?.fieldStyles;
-  const resolvedShowCoverHallName =
-    showCoverHallName ?? publishingMeta?.showCoverHallName;
-  const resolvedShowCoverVolume =
-    showCoverVolume ?? publishingMeta?.showCoverVolume;
-  const resolvedShowCoverEditor =
-    showCoverEditor ?? publishingMeta?.showCoverEditor;
-  const resolvedShowCoverCompilationDate =
-    showCoverCompilationDate ?? publishingMeta?.showCoverCompilationDate;
+  const coverFlags = {
+    showCoverHallName: showCoverHallName ?? publishingMeta?.showCoverHallName,
+    showCoverVolume: showCoverVolume ?? publishingMeta?.showCoverVolume,
+    showCoverEditor: showCoverEditor ?? publishingMeta?.showCoverEditor,
+    showCoverCompilationDate:
+      showCoverCompilationDate ?? publishingMeta?.showCoverCompilationDate,
+  };
+  const falseCoverFlags: Partial<Record<CoverVisibilityKey, false>> = {};
+  for (const key of COVER_VISIBILITY_KEYS) {
+    if (coverFlags[key] === false) falseCoverFlags[key] = false;
+  }
   const resolvedDefaults =
     frontMatterDefaults ?? extractFrontMatterDefaultsFromMeta(publishingMeta);
 
   return {
     ...DEFAULT_FAMILY_LAYOUT,
     ...rest,
-    ...(resolvedShowCoverHallName === false
-      ? { showCoverHallName: false }
-      : {}),
-    ...(resolvedShowCoverVolume === false ? { showCoverVolume: false } : {}),
-    ...(resolvedShowCoverEditor === false ? { showCoverEditor: false } : {}),
-    ...(resolvedShowCoverCompilationDate === false
-      ? { showCoverCompilationDate: false }
-      : {}),
+    ...falseCoverFlags,
     ...(resolvedPageTemplates ? { pageTemplates: resolvedPageTemplates } : {}),
     ...(resolvedFieldStyles
       ? { frontMatterFieldStyles: resolvedFieldStyles }
       : {}),
     ...(resolvedDefaults ? { frontMatterDefaults: resolvedDefaults } : {}),
+  };
+}
+
+/** 封面 4 个字段显隐开关的唯一权威键列表（家族级 SSOT，ADR-0155）。 */
+export const COVER_VISIBILITY_KEYS = [
+  "showCoverHallName",
+  "showCoverVolume",
+  "showCoverEditor",
+  "showCoverCompilationDate",
+] as const;
+
+export type CoverVisibilityKey = (typeof COVER_VISIBILITY_KEYS)[number];
+export type CoverVisibilityFlags = Record<CoverVisibilityKey, boolean>;
+
+/**
+ * 解析封面 4 个显隐开关的运行时取值（唯一权威解析入口）：
+ * 家族级 layoutConfig 优先，其次兼容历史快照中的 publishingMeta，默认全开。
+ */
+export function resolveCoverVisibilityFlags(
+  primary?: Partial<Record<CoverVisibilityKey, boolean>> | null,
+  legacyMeta?: Partial<Record<CoverVisibilityKey, boolean>> | null,
+): CoverVisibilityFlags {
+  return {
+    showCoverHallName:
+      primary?.showCoverHallName ?? legacyMeta?.showCoverHallName ?? true,
+    showCoverVolume:
+      primary?.showCoverVolume ?? legacyMeta?.showCoverVolume ?? true,
+    showCoverEditor:
+      primary?.showCoverEditor ?? legacyMeta?.showCoverEditor ?? true,
+    showCoverCompilationDate:
+      primary?.showCoverCompilationDate ??
+      legacyMeta?.showCoverCompilationDate ??
+      true,
   };
 }
 
@@ -243,29 +272,10 @@ export function extractBookPublishingPayload(input: {
     ...(fromLayout?.publishingMeta ?? {}),
     ...(input.publishingMeta ?? {}),
   };
-  if (
-    baseMeta.showCoverHallName === undefined &&
-    fromLayout?.showCoverHallName !== undefined
-  ) {
-    baseMeta.showCoverHallName = fromLayout.showCoverHallName;
-  }
-  if (
-    baseMeta.showCoverVolume === undefined &&
-    fromLayout?.showCoverVolume !== undefined
-  ) {
-    baseMeta.showCoverVolume = fromLayout.showCoverVolume;
-  }
-  if (
-    baseMeta.showCoverEditor === undefined &&
-    fromLayout?.showCoverEditor !== undefined
-  ) {
-    baseMeta.showCoverEditor = fromLayout.showCoverEditor;
-  }
-  if (
-    baseMeta.showCoverCompilationDate === undefined &&
-    fromLayout?.showCoverCompilationDate !== undefined
-  ) {
-    baseMeta.showCoverCompilationDate = fromLayout.showCoverCompilationDate;
+  for (const key of COVER_VISIBILITY_KEYS) {
+    if (baseMeta[key] === undefined && fromLayout?.[key] !== undefined) {
+      baseMeta[key] = fromLayout[key];
+    }
   }
   const rawStart = input.startPageNo ?? fromLayout?.startPageNo ?? 1;
   const startPageNo =
@@ -327,14 +337,15 @@ export function composeBookLayoutConfig(
     ...(pageTemplates ? { pageTemplates } : {}),
     ...(frontMatterFieldStyles ? { fieldStyles: frontMatterFieldStyles } : {}),
   };
-  const showCoverHallName =
-    familyShowCoverHallName ?? bookMeta.showCoverHallName ?? true;
-  const showCoverVolume =
-    familyShowCoverVolume ?? bookMeta.showCoverVolume ?? true;
-  const showCoverEditor =
-    familyShowCoverEditor ?? bookMeta.showCoverEditor ?? true;
-  const showCoverCompilationDate =
-    familyShowCoverCompilationDate ?? bookMeta.showCoverCompilationDate ?? true;
+  const coverVisibility = resolveCoverVisibilityFlags(
+    {
+      showCoverHallName: familyShowCoverHallName,
+      showCoverVolume: familyShowCoverVolume,
+      showCoverEditor: familyShowCoverEditor,
+      showCoverCompilationDate: familyShowCoverCompilationDate,
+    },
+    bookMeta,
+  );
   const fallbackStart =
     typeof defaultStartPageNo === "number" &&
     Number.isInteger(defaultStartPageNo) &&
@@ -351,12 +362,36 @@ export function composeBookLayoutConfig(
   return {
     ...familyFields,
     startPageNo: effectiveStartPageNo,
-    showCoverHallName,
-    showCoverVolume,
-    showCoverEditor,
-    showCoverCompilationDate,
+    ...coverVisibility,
     publishingMeta: meta,
   };
+}
+
+/** 规范键深比较：忽略对象键插入顺序与值为 undefined 的缺省键。 */
+function canonicalEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!canonicalEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA).filter((k) => objA[k] !== undefined);
+  const keysB = Object.keys(objB).filter((k) => objB[k] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (objB[key] === undefined && objA[key] !== undefined) return false;
+    if (!canonicalEqual(objA[key], objB[key])) return false;
+  }
+  return true;
 }
 
 /** 判断某份已固化谱书版本的版式快照是否已落后于当前家族版式设置（用于温和提示，不篡改历史版本）。 */
@@ -367,5 +402,5 @@ export function isEditionLayoutStale(
   if (!editionLayoutSnapshot || !currentFamilyLayout) return false;
   const a = extractFamilyLayoutConfig(editionLayoutSnapshot);
   const b = extractFamilyLayoutConfig(currentFamilyLayout);
-  return JSON.stringify(a) !== JSON.stringify(b);
+  return !canonicalEqual(a, b);
 }

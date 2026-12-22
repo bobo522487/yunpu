@@ -1,3 +1,4 @@
+import { resolveCoverVisibilityFlags } from '@yunpu/shared';
 import type {
   CoreFrontMatterCopyrightRow,
   CoreFrontMatterPayload,
@@ -106,15 +107,13 @@ export function buildFrontMatterPages(
   const eyebrow = buildEyebrow(junwang, hallName);
   const fieldStyles = pub?.fieldStyles;
 
-  // 封面 4 个显隐开关（默认全部开启，关闭即隐藏）
-  const showCoverHallName =
-    layout.showCoverHallName ?? pub?.showCoverHallName ?? true;
-  const showCoverVolume =
-    layout.showCoverVolume ?? pub?.showCoverVolume ?? true;
-  const showCoverEditor =
-    layout.showCoverEditor ?? pub?.showCoverEditor ?? true;
-  const showCoverCompilationDate =
-    layout.showCoverCompilationDate ?? pub?.showCoverCompilationDate ?? true;
+  // 封面 4 个显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
+  const {
+    showCoverHallName,
+    showCoverVolume,
+    showCoverEditor,
+    showCoverCompilationDate,
+  } = resolveCoverVisibilityFlags(layout, pub);
 
   const coverHallName = showCoverHallName ? hallName : '';
   const coverEyebrow = buildEyebrow(junwang, coverHallName);

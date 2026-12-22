@@ -11,43 +11,47 @@
 
   <block wx:else>
     <view wx:if="{{!isOwner}}" class="fm-notice">
-      当前角色为「编辑者」，可查看家族协作角色分配；变更成员角色或移除成员仅限「所有者」操作。
+      当前角色为「编辑者」，变更角色或移除成员仅限「所有者」操作。
     </view>
 
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">权限角色治理（{{members.length}}）</text>
-      </view>
-      <text class="fm-card-sub">所有者拥有全部管理权限；编辑者可协作修谱、维护家族信息与发布公告；查看者仅浏览谱系。</text>
+    <view class="fm-section-row {{isOwner ? 'fm-section-row-first' : ''}}">
+      <text class="fm-section-label">权限角色</text>
+      <text class="fm-section-meta">{{members.length}} 人</text>
+    </view>
 
-      <view wx:if="{{members.length === 0}}" class="empty-state">
+    <view wx:if="{{members.length === 0}}" class="fm-card">
+      <view class="empty-state">
         <text class="empty-desc">暂无成员数据</text>
       </view>
+    </view>
 
-      <view wx:else>
-        <view wx:for="{{members}}" wx:key="userId" class="fm-list-item">
-          <view class="fm-row-between">
-            <text class="fm-item-title">{{item.displayName}}</text>
-            <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
-          </view>
-          <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
+    <view wx:else class="group-card">
+      <view
+        wx:for="{{members}}"
+        wx:key="userId"
+        class="fm-list-item {{index < members.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.displayName}}</text>
+          <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
+        </view>
+        <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
 
-          <view wx:if="{{isOwner && item.role !== 'owner'}}" class="fm-row-actions">
-            <button
-              class="btn-secondary fm-btn-sm"
-              disabled="{{busyUserId === item.userId}}"
-              data-user-id="{{item.userId}}"
-              data-next-role="{{item.role === 'editor' ? 'viewer' : 'editor'}}"
-              bindtap="onToggleRole"
-            >{{item.role === 'editor' ? '降为查看者' : '设为编辑者'}}</button>
-            <button
-              class="fm-btn-danger-outline fm-btn-sm"
-              disabled="{{busyUserId === item.userId}}"
-              data-user-id="{{item.userId}}"
-              data-name="{{item.displayName}}"
-              bindtap="onRemoveMember"
-            >移除成员</button>
-          </view>
+        <view wx:if="{{isOwner && item.role !== 'owner'}}" class="fm-row-actions">
+          <button
+            class="btn-secondary fm-btn-sm"
+            disabled="{{busyUserId === item.userId}}"
+            data-user-id="{{item.userId}}"
+            data-next-role="{{item.role === 'editor' ? 'viewer' : 'editor'}}"
+            bindtap="onToggleRole"
+          >{{item.role === 'editor' ? '降为查看者' : '设为编辑者'}}</button>
+          <button
+            class="fm-btn-danger-outline fm-btn-sm"
+            disabled="{{busyUserId === item.userId}}"
+            data-user-id="{{item.userId}}"
+            data-name="{{item.displayName}}"
+            bindtap="onRemoveMember"
+          >移除成员</button>
         </view>
       </view>
     </view>

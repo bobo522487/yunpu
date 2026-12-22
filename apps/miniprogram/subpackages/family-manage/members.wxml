@@ -10,7 +10,6 @@
   </view>
 
   <block wx:else>
-    <!-- 顶部 3 格统计摘要 -->
     <view class="fm-kpi-grid-3">
       <view class="fm-kpi-card">
         <text class="fm-kpi-label">已入族账号</text>
@@ -26,22 +25,22 @@
       </view>
     </view>
 
-    <!-- 搜索、角色与绑定状态筛选 -->
+    <view class="group-section-title">筛选</view>
     <view class="fm-card">
-      <view class="fm-field">
-        <input
-          class="fm-input"
-          placeholder="搜索成员"
-          placeholder-class="fm-placeholder"
-          value="{{keyword}}"
-          bindinput="onKeywordInput"
-        />
-      </view>
+      <input
+        class="fm-input"
+        placeholder="搜索成员"
+        placeholder-class="fm-placeholder"
+        value="{{keyword}}"
+        bindinput="onKeywordInput"
+      />
       <view class="fm-pills">
         <view
           wx:for="{{roleTabs}}"
           wx:key="value"
           class="fm-pill {{roleFilter === item.value ? 'fm-pill-active' : ''}}"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
           data-role="{{item.value}}"
           bindtap="onSelectRole"
         >{{item.label}}</view>
@@ -51,24 +50,35 @@
           wx:for="{{bindTabs}}"
           wx:key="value"
           class="fm-pill {{bindFilter === item.value ? 'fm-pill-active' : ''}}"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
           data-bind="{{item.value}}"
           bindtap="onSelectBind"
         >{{item.label}}</view>
       </view>
+    </view>
 
-      <view wx:if="{{filteredMembers.length === 0}}" class="empty-state">
+    <view class="fm-section-row">
+      <text class="fm-section-label">成员列表</text>
+      <text class="fm-section-meta">{{filteredMembers.length}} 人</text>
+    </view>
+    <view wx:if="{{filteredMembers.length === 0}}" class="fm-card">
+      <view class="empty-state">
         <text class="empty-desc">暂无符合条件的家族成员</text>
       </view>
-
-      <view wx:else>
-        <view wx:for="{{filteredMembers}}" wx:key="userId" class="fm-list-item">
-          <view class="fm-row-between">
-            <text class="fm-item-title">{{item.displayName}}</text>
-            <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
-          </view>
-          <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
-          <text class="fm-item-meta">{{item.boundLabel}}</text>
+    </view>
+    <view wx:else class="group-card">
+      <view
+        wx:for="{{filteredMembers}}"
+        wx:key="userId"
+        class="fm-list-item {{index < filteredMembers.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.displayName}}</text>
+          <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
         </view>
+        <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
+        <text class="fm-item-meta">{{item.boundLabel}}</text>
       </view>
     </view>
   </block>

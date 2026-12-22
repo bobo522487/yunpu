@@ -10,7 +10,6 @@
   </view>
 
   <block wx:elif="{{stats}}">
-    <!-- 顶部 4 格核心 KPI -->
     <view class="fm-kpi-grid">
       <view class="fm-kpi-card">
         <text class="fm-kpi-label">总族人数</text>
@@ -30,12 +29,11 @@
       </view>
     </view>
 
-    <!-- 支系分布 -->
+    <view class="fm-section-row">
+      <text class="fm-section-label">支系分布</text>
+      <text class="fm-section-meta">{{stats.lineageCount}} 个谱系</text>
+    </view>
     <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">支系分布</text>
-        <text class="fm-chip">{{stats.lineageCount}} 个谱系</text>
-      </view>
       <view wx:if="{{lineageBars.length === 0}}" class="empty-state">
         <text class="empty-desc">暂无支系数据</text>
       </view>
@@ -52,12 +50,11 @@
       </view>
     </view>
 
-    <!-- 世代分布 -->
+    <view class="fm-section-row">
+      <text class="fm-section-label">世代分布</text>
+      <text class="fm-section-meta">共 {{generationCount}} 世</text>
+    </view>
     <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">世代分布</text>
-        <text class="fm-chip">共 {{generationCount}} 世</text>
-      </view>
       <view wx:if="{{generationBars.length === 0}}" class="empty-state">
         <text class="empty-desc">暂无世代分布数据</text>
       </view>
@@ -74,33 +71,27 @@
       </view>
     </view>
 
-    <!-- 性别结构 -->
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">性别结构</text>
+    <view class="group-section-title">性别结构</view>
+    <view class="group-card fm-stat-strip">
+      <view class="fm-stat-cell">
+        <text class="fm-kpi-label">男</text>
+        <text class="fm-kpi-value">{{stats.sexDistribution.male}}</text>
       </view>
-      <view class="fm-kpi-grid-3" style="margin-bottom: 0;">
-        <view class="fm-kpi-card">
-          <text class="fm-kpi-label">男</text>
-          <text class="fm-kpi-value">{{stats.sexDistribution.male}}</text>
-        </view>
-        <view class="fm-kpi-card">
-          <text class="fm-kpi-label">女</text>
-          <text class="fm-kpi-value">{{stats.sexDistribution.female}}</text>
-        </view>
-        <view class="fm-kpi-card">
-          <text class="fm-kpi-label">未知</text>
-          <text class="fm-kpi-value">{{stats.sexDistribution.unknown}}</text>
-        </view>
+      <view class="fm-stat-cell">
+        <text class="fm-kpi-label">女</text>
+        <text class="fm-kpi-value">{{stats.sexDistribution.female}}</text>
+      </view>
+      <view class="fm-stat-cell">
+        <text class="fm-kpi-label">未知</text>
+        <text class="fm-kpi-value">{{stats.sexDistribution.unknown}}</text>
       </view>
     </view>
 
-    <!-- 资料完整度 -->
+    <view class="fm-section-row">
+      <text class="fm-section-label">资料完整度</text>
+      <text class="fm-section-meta">已绑定 {{stats.boundMemberCount}} / {{stats.memberCount}}</text>
+    </view>
     <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">资料完整度</text>
-        <text class="fm-chip">已绑定 {{stats.boundMemberCount}} / {{stats.memberCount}}</text>
-      </view>
       <view wx:for="{{completenessBars}}" wx:key="key" class="fm-bar-row">
         <view class="fm-bar-head">
           <text class="fm-bar-label">{{item.label}}</text>

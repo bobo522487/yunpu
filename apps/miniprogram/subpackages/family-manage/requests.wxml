@@ -1,8 +1,9 @@
 <view class="fm-page {{themeClass}}">
-  <!-- 顶部三态分段 Tab -->
   <view class="fm-tabs">
     <view
       class="fm-tab {{activeTab === 'pending' ? 'fm-tab-active' : ''}}"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
       data-tab="pending"
       bindtap="onSwitchTab"
     >
@@ -11,6 +12,8 @@
     </view>
     <view
       class="fm-tab {{activeTab === 'invites' ? 'fm-tab-active' : ''}}"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
       data-tab="invites"
       bindtap="onSwitchTab"
     >
@@ -18,6 +21,8 @@
     </view>
     <view
       class="fm-tab {{activeTab === 'bindings' ? 'fm-tab-active' : ''}}"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
       data-tab="bindings"
       bindtap="onSwitchTab"
     >
@@ -35,16 +40,18 @@
     <button class="btn-secondary" bindtap="loadAll">重试</button>
   </view>
 
-  <!-- Tab 1: 待审批 -->
   <block wx:elif="{{activeTab === 'pending'}}">
-    <view wx:if="{{pendingRequests.length === 0}}" class="fm-card">
+    <view wx:if="{{pendingRequests.length === 0}}" class="fm-card fm-card-gap">
       <view class="empty-state">
         <view class="empty-title">暂无待审批申请</view>
-        <text class="empty-desc">有亲友通过邀请链接提交入族申请时，将显示在这里。</text>
       </view>
     </view>
-    <view wx:else class="fm-card">
-      <view wx:for="{{pendingRequests}}" wx:key="id" class="fm-list-item">
+    <view wx:else class="group-card fm-card-gap">
+      <view
+        wx:for="{{pendingRequests}}"
+        wx:key="id"
+        class="fm-list-item {{index < pendingRequests.length - 1 ? 'list-row-divider' : ''}}"
+      >
         <view class="fm-row-between">
           <text class="fm-item-title">{{item.applicantName}}</text>
           <text class="fm-chip fm-chip-warning">待审批</text>
@@ -70,126 +77,137 @@
     </view>
   </block>
 
-  <!-- Tab 2: 邀请入族 + 成员邀请策略 -->
   <block wx:elif="{{activeTab === 'invites'}}">
-    <!-- 成员邀请策略（Owner 可修改，严格对齐 MEMBER_INVITE_POLICIES） -->
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">成员邀请策略</text>
-        <text wx:if="{{!isOwner}}" class="fm-chip">仅所有者可改</text>
-      </view>
-
+    <view class="fm-section-row">
+      <text class="fm-section-label">成员邀请策略</text>
+      <text wx:if="{{!isOwner}}" class="fm-section-meta">仅所有者可改</text>
+    </view>
+    <view class="group-card">
       <view
-        class="fm-option-card {{memberInvitePolicy === 'disabled' ? 'fm-option-card-active' : ''}}"
+        class="list-row list-row-divider"
+        hover-class="{{isOwner ? 'list-row-hover' : ''}}"
+        hover-stay-time="80"
         data-policy="disabled"
         bindtap="onSelectPolicy"
       >
-        <text class="fm-option-title">仅所有者可邀请与审批</text>
-        <text class="fm-option-desc">普通成员无法发起入族邀请或代为审批。</text>
+        <text class="list-row-title">仅所有者可邀请与审批</text>
+        <view class="list-row-right">
+          <yp-icon wx:if="{{memberInvitePolicy === 'disabled'}}" name="check" size="18" unit="px" color="var(--primary)" />
+        </view>
       </view>
-
       <view
-        class="fm-option-card {{memberInvitePolicy === 'invite_only' ? 'fm-option-card-active' : ''}}"
+        class="list-row list-row-divider"
+        hover-class="{{isOwner ? 'list-row-hover' : ''}}"
+        hover-stay-time="80"
         data-policy="invite_only"
         bindtap="onSelectPolicy"
       >
-        <text class="fm-option-title">允许成员邀请，由所有者审批</text>
-        <text class="fm-option-desc">已入族成员可转发邀请链接，所有入族申请仍由所有者统一审核。</text>
+        <text class="list-row-title">允许成员邀请，由所有者审批</text>
+        <view class="list-row-right">
+          <yp-icon wx:if="{{memberInvitePolicy === 'invite_only'}}" name="check" size="18" unit="px" color="var(--primary)" />
+        </view>
       </view>
-
       <view
-        class="fm-option-card {{memberInvitePolicy === 'delegated_approval' ? 'fm-option-card-active' : ''}}"
+        class="list-row"
+        hover-class="{{isOwner ? 'list-row-hover' : ''}}"
+        hover-stay-time="80"
         data-policy="delegated_approval"
         bindtap="onSelectPolicy"
       >
-        <text class="fm-option-title">允许已绑定族人邀请并审批直系近亲</text>
-        <text class="fm-option-desc">已认领本人节点的族员，可邀请父母、配偶、子女或同胞并直接审批绑定。</text>
+        <text class="list-row-title">允许已绑定族人邀请并审批直系近亲</text>
+        <view class="list-row-right">
+          <yp-icon wx:if="{{memberInvitePolicy === 'delegated_approval'}}" name="check" size="18" unit="px" color="var(--primary)" />
+        </view>
       </view>
     </view>
 
-    <!-- 生成公开邀请链接 -->
+    <view class="group-section-title">家族邀请链接</view>
     <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">生成家族邀请链接</text>
-      </view>
-
       <button
         wx:if="{{isOwner}}"
-        class="btn-primary fm-btn-full"
+        class="btn-primary fm-btn-full fm-btn-flush"
         loading="{{creatingInvite}}"
         disabled="{{creatingInvite}}"
         bindtap="onCreateInviteLink"
       >生成新邀请链接</button>
-      <view wx:else class="fm-notice">当前为编辑者角色，生成或撤销家族邀请链接需由所有者操作。</view>
+      <text wx:else class="fm-item-meta">当前为编辑者角色，生成或撤销邀请链接需由所有者操作。</text>
 
-      <view wx:if="{{latestInviteUrl}}" class="fm-notice" style="margin-top: 20rpx;">
-        <text class="fm-item-meta" style="margin-top: 0; word-break: break-all;">{{latestInviteUrl}}</text>
+      <view wx:if="{{latestInviteUrl}}" class="fm-card-gap">
+        <text class="fm-url-text">{{latestInviteUrl}}</text>
         <view class="fm-row-actions">
           <button class="btn-secondary fm-btn-sm" data-url="{{latestInviteUrl}}" bindtap="onCopyUrl">复制链接</button>
         </view>
       </view>
     </view>
 
-    <!-- 有效邀请列表 -->
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">进行中的邀请（{{invites.length}}）</text>
-      </view>
-      <view wx:if="{{invites.length === 0}}" class="empty-state">
+    <view class="fm-section-row">
+      <text class="fm-section-label">进行中的邀请</text>
+      <text class="fm-section-meta">{{invites.length}} 条</text>
+    </view>
+    <view wx:if="{{invites.length === 0}}" class="fm-card">
+      <view class="empty-state">
         <text class="empty-desc">暂无进行中的邀请记录</text>
       </view>
-      <view wx:else>
-        <view wx:for="{{invites}}" wx:key="id" class="fm-list-item">
-          <view class="fm-row-between">
-            <text class="fm-item-title">{{item.title}}</text>
-            <text class="fm-chip fm-chip-primary">{{item.roleLabel}}</text>
-          </view>
-          <text class="fm-item-meta">使用次数：{{item.usageLabel}} · 截止：{{item.expiresLabel}}</text>
-          <view class="fm-row-actions">
-            <button
-              wx:if="{{item.inviteUrl}}"
-              class="btn-secondary fm-btn-sm"
-              data-url="{{item.inviteUrl}}"
-              bindtap="onCopyUrl"
-            >复制链接</button>
-            <button
-              wx:if="{{isOwner}}"
-              class="fm-btn-danger-outline fm-btn-sm"
-              disabled="{{busyId === item.id}}"
-              data-id="{{item.id}}"
-              bindtap="onRevokeInvite"
-            >撤销</button>
-          </view>
+    </view>
+    <view wx:else class="group-card">
+      <view
+        wx:for="{{invites}}"
+        wx:key="id"
+        class="fm-list-item {{index < invites.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.title}}</text>
+          <text class="fm-chip fm-chip-primary">{{item.roleLabel}}</text>
+        </view>
+        <text class="fm-item-meta">使用次数：{{item.usageLabel}} · 截止：{{item.expiresLabel}}</text>
+        <view class="fm-row-actions">
+          <button
+            wx:if="{{item.inviteUrl}}"
+            class="btn-secondary fm-btn-sm"
+            data-url="{{item.inviteUrl}}"
+            bindtap="onCopyUrl"
+          >复制链接</button>
+          <button
+            wx:if="{{isOwner}}"
+            class="fm-btn-danger-outline fm-btn-sm"
+            disabled="{{busyId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="onRevokeInvite"
+          >撤销</button>
         </view>
       </view>
     </view>
   </block>
 
-  <!-- Tab 3: 已绑定认领 -->
   <block wx:else>
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">已绑定族人账号（{{boundMembers.length}}）</text>
-      </view>
-      <view wx:if="{{boundMembers.length === 0}}" class="empty-state">
+    <view class="fm-section-row">
+      <text class="fm-section-label">已绑定族人账号</text>
+      <text class="fm-section-meta">{{boundMembers.length}} 人</text>
+    </view>
+    <view wx:if="{{boundMembers.length === 0}}" class="fm-card">
+      <view class="empty-state">
         <text class="empty-desc">暂无已绑定谱系人物的成员</text>
       </view>
-      <view wx:else>
-        <view wx:for="{{boundMembers}}" wx:key="userId" class="fm-list-item">
-          <view class="fm-row-between">
-            <text class="fm-item-title">{{item.displayName}}</text>
-            <text class="fm-chip fm-chip-primary">{{item.boundPersonName}}</text>
-          </view>
-          <text class="fm-item-meta">角色：{{item.roleLabel}}{{item.email ? ' · ' + item.email : ''}}</text>
-          <view wx:if="{{isOwner}}" class="fm-row-actions">
-            <button
-              class="fm-btn-danger-outline fm-btn-sm"
-              disabled="{{busyId === item.userId}}"
-              data-user-id="{{item.userId}}"
-              data-name="{{item.displayName}}"
-              bindtap="onUnbindMember"
-            >解除绑定</button>
-          </view>
+    </view>
+    <view wx:else class="group-card">
+      <view
+        wx:for="{{boundMembers}}"
+        wx:key="userId"
+        class="fm-list-item {{index < boundMembers.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.displayName}}</text>
+          <text class="fm-chip fm-chip-primary">{{item.boundPersonName}}</text>
+        </view>
+        <text class="fm-item-meta">角色：{{item.roleLabel}}{{item.email ? ' · ' + item.email : ''}}</text>
+        <view wx:if="{{isOwner}}" class="fm-row-actions">
+          <button
+            class="fm-btn-danger-outline fm-btn-sm"
+            disabled="{{busyId === item.userId}}"
+            data-user-id="{{item.userId}}"
+            data-name="{{item.displayName}}"
+            bindtap="onUnbindMember"
+          >解除绑定</button>
         </view>
       </view>
     </view>

@@ -4,6 +4,10 @@ import {
   DEFAULT_ARTICLE_FONT_SIZE,
   DEFAULT_ARTICLE_HEADING_SIZES,
   FONT_FAMILIES,
+  LINE_HEIGHT_OPTIONS,
+  LINE_HEIGHT_PRESET_VALUES,
+  normalizeLineHeightValue,
+  resolveSelectionLineHeight,
   getFontFamilyShortLabel,
   getFontSizeShortLabel,
   shouldShowSelectionBubbleMenu,
@@ -65,7 +69,22 @@ describe('articleFormatting helpers', () => {
 
   test('font/size label lookup and stepFontSize clamp within preset bounds', () => {
     expect(FONT_FAMILIES).toHaveLength(10);
+    expect(FONT_FAMILIES[0].label).toBe('思源宋体');
     expect(FONT_FAMILIES[0].shortLabel).toBe('思源宋体');
+    expect(FONT_FAMILIES[2].value).toContain('ZhaohuaMinA Bold');
+    expect(LINE_HEIGHT_PRESET_VALUES).toEqual(['1.2', '1.35', '1.5', '1.75', '2.0']);
+    expect(LINE_HEIGHT_OPTIONS.map((o) => o.value)).toEqual([
+      'default',
+      '1.2',
+      '1.35',
+      '1.5',
+      '1.75',
+      '2.0',
+    ]);
+    expect(normalizeLineHeightValue(2)).toBe('2.0');
+    expect(normalizeLineHeightValue('1.35')).toBe('1.35');
+    expect(normalizeLineHeightValue('1.8')).toBe('1.8');
+    expect(normalizeLineHeightValue('default')).toBeNull();
     expect(FONT_FAMILIES[1].shortLabel).toBe('思源黑体');
     expect(FONT_FAMILIES[2].shortLabel).toBe('朝华标题体');
     expect(FONT_FAMILIES[3].shortLabel).toBe('京华老宋');
@@ -126,5 +145,67 @@ describe('articleFormatting helpers', () => {
         viewportHeight: 800,
       }),
     ).toEqual({ left: 1072, top: 512 });
+  });
+
+  test('resolveSelectionLineHeight distinguishes default, uniform explicit, and mixed multi-block selections', () => {
+    const makeMockEditor = (
+      blocks: Array<{ type: 'paragraph' | 'heading'; lineHeight: string | null }>,
+    ) =>
+      ({
+        state: {
+          selection: {
+            from: 0,
+            to: 10,
+            $from: { depth: 0, node: () => null },
+          },
+          doc: {
+            nodesBetween: (
+              _from: number,
+              _to: number,
+              cb: (node: { type: { name: string }; attrs: { lineHeight: string | null } }) => void,
+            ) => {
+              for (const b of blocks) {
+                cb({ type: { name: b.type }, attrs: { lineHeight: b.lineHeight } });
+              }
+            },
+          },
+        },
+      }) as unknown as Parameters<typeof resolveSelectionLineHeight>[0];
+
+    expect(
+      resolveSelectionLineHeight(
+        makeMockEditor([
+          { type: 'heading', lineHeight: null },
+          { type: 'paragraph', lineHeight: null },
+        ]),
+      ),
+    ).toEqual({ kind: 'default' });
+
+    expect(
+      resolveSelectionLineHeight(
+        makeMockEditor([
+          { type: 'heading', lineHeight: '1.35' },
+          { type: 'paragraph', lineHeight: '1.35' },
+        ]),
+      ),
+    ).toEqual({ kind: 'explicit', value: '1.35' });
+
+    expect(
+      resolveSelectionLineHeight(
+        makeMockEditor([
+          { type: 'heading', lineHeight: '1.2' },
+          { type: 'paragraph', lineHeight: '1.75' },
+        ]),
+      ),
+    ).toEqual({ kind: 'mixed' });
+
+    expect(
+      resolveSelectionLineHeight(
+        makeMockEditor([
+          { type: 'paragraph', lineHeight: '2' },
+          { type: 'paragraph', lineHeight: '2.0' },
+        ]),
+      ),
+    ).toEqual({ kind: 'explicit', value: '2.0' });
   });
 });

@@ -8,7 +8,7 @@ export const DEFAULT_ARTICLE_HEADING_FONT_STACK =
 
 export const FONT_FAMILIES = [
   {
-    label: '思源宋体（默认）',
+    label: '思源宋体',
     shortLabel: '思源宋体',
     value: DEFAULT_ARTICLE_FONT_STACK,
   },
@@ -20,7 +20,7 @@ export const FONT_FAMILIES = [
   {
     label: '朝华标题体',
     shortLabel: '朝华标题体',
-    value: "'ZhaohuaMinA', 'Noto Serif SC', 'Songti SC', serif",
+    value: "'ZhaohuaMinA Bold', 'ZhaohuaMinA', 'Noto Serif SC', 'Songti SC', serif",
   },
   {
     label: '京华老宋体',
@@ -145,15 +145,96 @@ export const TEXT_COLORS = [
   { label: '紫檀', value: '#6B21A8' },
 ] as const;
 
+export const LINE_HEIGHT_PRESET_VALUES = [
+  '1.2',
+  '1.35',
+  '1.5',
+  '1.75',
+  '2.0',
+] as const;
+
+export type LineHeightPresetValue = (typeof LINE_HEIGHT_PRESET_VALUES)[number];
+
+export const DEFAULT_ARTICLE_LINE_HEIGHT: LineHeightPresetValue = '1.5';
+
+export function normalizeLineHeightValue(
+  raw: string | number | null | undefined,
+): string | null {
+  if (raw == null) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === 'default' || trimmed === 'normal') return null;
+  const num = Number(trimmed);
+  if (Number.isFinite(num) && num > 0) {
+    if (Math.abs(num - 1.2) < 1e-6) return '1.2';
+    if (Math.abs(num - 1.35) < 1e-6) return '1.35';
+    if (Math.abs(num - 1.5) < 1e-6) return '1.5';
+    if (Math.abs(num - 1.75) < 1e-6) return '1.75';
+    if (Math.abs(num - 2.0) < 1e-6) return '2.0';
+    if (Math.abs(num - 1.8) < 1e-6) return '1.8';
+    return String(num);
+  }
+  return trimmed;
+}
+
 export const LINE_HEIGHT_OPTIONS: ReadonlyArray<{
   label: string;
-  value: 'default' | '1.5' | '1.8' | '2.0';
+  value: 'default' | LineHeightPresetValue;
 }> = [
-  { label: '默认行距', value: 'default' },
+  { label: '跟随通用', value: 'default' },
+  { label: '1.2 倍', value: '1.2' },
+  { label: '1.35 倍', value: '1.35' },
   { label: '1.5 倍', value: '1.5' },
-  { label: '1.8 倍', value: '1.8' },
+  { label: '1.75 倍', value: '1.75' },
   { label: '2.0 倍', value: '2.0' },
 ];
+
+export type SelectionLineHeightState =
+  | { kind: 'default' }
+  | { kind: 'explicit'; value: string }
+  | { kind: 'mixed' };
+
+/**
+ * 检查当前选区内全部正文段落与标题块的行距状态：
+ * - 全部继承通用行距 -> `{ kind: 'default' }`
+ * - 全部拥有相同的显式行距 -> `{ kind: 'explicit', value }`
+ * - 跨多段且行距不一致 -> `{ kind: 'mixed' }`
+ */
+export function resolveSelectionLineHeight(
+  editor: Editor | null | undefined,
+): SelectionLineHeightState {
+  if (!editor) return { kind: 'default' };
+  const { from, to, $from } = editor.state.selection;
+  const values = new Set<string | null>();
+
+  editor.state.doc.nodesBetween(from, to, (node) => {
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+      values.add(
+        normalizeLineHeightValue(
+          node.attrs?.lineHeight as string | null | undefined,
+        ),
+      );
+    }
+  });
+
+  if (values.size === 0) {
+    for (let depth = $from.depth; depth > 0; depth -= 1) {
+      const node = $from.node(depth);
+      if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+        values.add(
+          normalizeLineHeightValue(
+            node.attrs?.lineHeight as string | null | undefined,
+          ),
+        );
+        break;
+      }
+    }
+  }
+
+  if (values.size > 1) return { kind: 'mixed' };
+  const [only] = values;
+  if (!only) return { kind: 'default' };
+  return { kind: 'explicit', value: only };
+}
 
 const FONT_FAMILY_FALLBACK_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
   [/Zhaohua/i, '朝华标题体'],

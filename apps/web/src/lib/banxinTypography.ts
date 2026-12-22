@@ -23,7 +23,7 @@ export const BANXIN_SERIF_FONT_STACK =
 export function getPublicationFontStack(font: PublicationFontFamily): string {
   switch (font) {
     case 'zhaohua':
-      return '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
+      return '"ZhaohuaMinA Bold", "ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
     case 'kinghwa':
       return '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif';
     case 'kai':

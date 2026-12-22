@@ -27,8 +27,11 @@ import {
   FONT_SIZES,
   getFontFamilyShortLabel,
   getFontSizeShortLabel,
+  DEFAULT_ARTICLE_LINE_HEIGHT,
   LINE_HEIGHT_OPTIONS,
+  normalizeLineHeightValue,
   resolveActiveBlockTypography,
+  resolveSelectionLineHeight,
   shouldShowSelectionBubbleMenu,
   stepFontSize,
   TEXT_COLORS,
@@ -37,6 +40,7 @@ import {
 export interface ArticleBubbleMenuProps {
   editor: Editor | null;
   isPreview: boolean;
+  defaultLineHeight?: number | string;
 }
 
 type BubbleMenuDropdown =
@@ -103,6 +107,7 @@ const MiniBtn: React.FC<{
 export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   editor,
   isPreview,
+  defaultLineHeight,
 }) => {
   const [openMenu, setOpenMenu] = useState<BubbleMenuDropdown>(null);
   // Tippy moves BubbleMenu's wrapper element directly under document.body (outside React's root container),
@@ -115,7 +120,6 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
 
   if (!editor) return null;
 
-  const activeBlockType = editor.isActive('heading') ? 'heading' : 'paragraph';
   const {
     defaultFontFamily,
     defaultFontSize,
@@ -124,8 +128,31 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
   } = resolveActiveBlockTypography(editor);
   const currentColor =
     (editor.getAttributes('textStyle')?.color as string) || '';
+  const resolvedDefaultLineHeight =
+    normalizeLineHeightValue(defaultLineHeight) ?? DEFAULT_ARTICLE_LINE_HEIGHT;
+  const selectionLineHeight = resolveSelectionLineHeight(editor);
   const currentLineHeight =
-    (editor.getAttributes(activeBlockType)?.lineHeight as string) || 'default';
+    selectionLineHeight.kind === 'mixed'
+      ? null
+      : selectionLineHeight.kind === 'default'
+        ? 'default'
+        : selectionLineHeight.value;
+  const bubbleLineHeightOptions = [
+    ...LINE_HEIGHT_OPTIONS.map((opt) =>
+      opt.value === 'default'
+        ? { value: opt.value, label: `跟随通用 (${resolvedDefaultLineHeight})` }
+        : opt,
+    ),
+    ...(selectionLineHeight.kind === 'explicit' &&
+    !LINE_HEIGHT_OPTIONS.some((opt) => opt.value === selectionLineHeight.value)
+      ? [
+          {
+            value: selectionLineHeight.value,
+            label: `${selectionLineHeight.value} 倍`,
+          },
+        ]
+      : []),
+  ];
   const currentAlign =
     ALIGN_OPTIONS.find((opt) => editor.isActive({ textAlign: opt.value })) ??
     ALIGN_OPTIONS[0];
@@ -440,8 +467,8 @@ export const ArticleBubbleMenu: React.FC<ArticleBubbleMenuProps> = ({
               <ChevronDown size={11} className="opacity-70" />
             </button>
             {openMenu === 'lineHeight' && (
-              <div className="absolute top-full right-0 mt-1 w-28 rounded-lg border border-border bg-card shadow-lg py-1 z-50">
-                {LINE_HEIGHT_OPTIONS.map((opt) => {
+              <div className="absolute top-full right-0 mt-1 w-36 rounded-lg border border-border bg-card shadow-lg py-1 z-50">
+                {bubbleLineHeightOptions.map((opt) => {
                   const active = currentLineHeight === opt.value;
                   return (
                     <button

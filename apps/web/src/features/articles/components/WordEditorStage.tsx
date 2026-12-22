@@ -151,7 +151,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
             writingMode={writingMode}
             sheetSpec={sheetSpec}
           />
-          {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} />}
+          {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} defaultLineHeight={proseTypo.lineHeight} />}
           <div
             className="relative z-10"
             style={

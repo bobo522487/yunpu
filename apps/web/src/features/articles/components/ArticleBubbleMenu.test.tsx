@@ -197,12 +197,12 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     await userEvent.click(redBtn);
     expect(editor.getAttributes('textStyle').color).toBe('#991B1B');
 
-    // 6. Line height
+    // 6. Line height (unified 1.2–2.0 presets)
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="行距"]'));
     await waitForSelector<HTMLButtonElement>('button[aria-label="行距"][aria-expanded="true"]');
     const tippyRoot = document.querySelector('[data-tippy-root]')!;
-    await clickButtonByText(tippyRoot, '1.8 倍');
-    expect(editor.getAttributes('paragraph').lineHeight).toBe('1.8');
+    await clickButtonByText(tippyRoot, '1.75 倍');
+    expect(editor.getAttributes('paragraph').lineHeight).toBe('1.75');
 
     // 7. Alignment
     await userEvent.click(await waitForSelector<HTMLButtonElement>('button[aria-label="对齐方式"]'));
@@ -428,7 +428,64 @@ describe('ArticleBubbleMenu interactive formatting', () => {
     editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('22px').setFontFamily("'FangSong', 'STFangsong', serif").run();
     await waitForSelector<HTMLButtonElement>('[data-testid="word-editor-toolbar"] button[aria-label="字号"]');
     await expect.poll(() => toolbarSize.textContent).toContain('22px');
-    await expect.poll(() => toolbarFont.textContent).toContain('仿宋');
+    await expect.poll(() => toolbarFont.textContent).toContain('思源宋体');
+
+    unmount();
+  });
+
+  it('syncs multi-block selection line height in WordToolbar and refreshes all selected headings and paragraphs', async () => {
+    let editorRef: Editor | null = null;
+    const { unmount } = await render(
+      <StrictMode>
+        <BubbleMenuHarness
+          withToolbar
+          onReady={(ed) => {
+            editorRef = ed;
+          }}
+        />
+      </StrictMode>,
+    );
+
+    await waitForSelector('.article-word-prose');
+    const editor = editorRef!;
+
+    // Populate a heading + two paragraphs with mixed line heights
+    editor.commands.setContent(
+      '<h2 style="line-height: 1.2">第一章</h2><p style="line-height: 1.75">第一段正文</p><p>第二段正文</p>',
+    );
+
+    const toolbarLineHeight = await waitForSelector<HTMLButtonElement>(
+      '[data-testid="word-editor-toolbar"] button[aria-label="行距"]',
+    );
+
+    // Select across all three blocks -> mixed state displays 多行距
+    editor.chain().focus().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).run();
+    await expect.poll(() => toolbarLineHeight.textContent).toContain('多行距');
+
+    // Open toolbar line-height selector and choose 1.35 -> updates heading AND both paragraphs
+    await userEvent.click(toolbarLineHeight);
+    const listbox = await waitForSelector<HTMLElement>('[role="listbox"][aria-label="行距"]');
+    await clickButtonByText(listbox, '行距 1.35');
+
+    const blockLineHeights: Array<string | null> = [];
+    editor.state.doc.forEach((node) => {
+      blockLineHeights.push((node.attrs.lineHeight as string | null) ?? null);
+    });
+    expect(blockLineHeights).toEqual(['1.35', '1.35', '1.35']);
+    await expect.poll(() => toolbarLineHeight.textContent).toContain('行距 1.35');
+
+    // Re-select across all blocks and click 跟随通用 -> clears inline lineHeight on all blocks
+    editor.chain().focus().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).run();
+    await userEvent.click(toolbarLineHeight);
+    const listbox2 = await waitForSelector<HTMLElement>('[role="listbox"][aria-label="行距"]');
+    await clickButtonByText(listbox2, '跟随通用');
+
+    const clearedLineHeights: Array<string | null> = [];
+    editor.state.doc.forEach((node) => {
+      clearedLineHeights.push((node.attrs.lineHeight as string | null) ?? null);
+    });
+    expect(clearedLineHeights).toEqual([null, null, null]);
+    await expect.poll(() => toolbarLineHeight.textContent).toContain('跟随通用 (1.5)');
 
     unmount();
   });

@@ -466,23 +466,27 @@ export function extractClanPlaceStats(
     { count: number; structuredPlace?: GenealogyPlace | null }
   >();
 
-  const recordPlace = (structured?: GenealogyPlace | null) => {
-    if (!structured) return;
-    const clean = formatGenealogyPlace(structured).trim();
+  const recordPlace = (
+    plainPlace?: string | null,
+    structured?: GenealogyPlace | null,
+  ) => {
+    const clean =
+      plainPlace?.trim() ||
+      (structured ? formatGenealogyPlace(structured).trim() : '');
     if (!clean) return;
     const prev = counts.get(clean);
     if (prev) {
       prev.count += 1;
-      if (!prev.structuredPlace) {
+      if (!prev.structuredPlace && structured) {
         prev.structuredPlace = structured;
       }
     } else {
-      counts.set(clean, { count: 1, structuredPlace: structured });
+      counts.set(clean, { count: 1, structuredPlace: structured ?? null });
     }
   };
 
   for (const p of persons) {
-    p.events?.forEach((ev) => recordPlace(ev.structuredPlace));
+    p.events?.forEach((ev) => recordPlace(ev.place, ev.structuredPlace));
   }
 
   return Array.from(counts.entries())

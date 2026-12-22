@@ -20,6 +20,7 @@ import {
   resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
+import { ClanPlaceInput } from './ClanPlaceInput';
 
 const COUPLE_TYPES = new Set<PersonEventType>([
   'marriage',
@@ -55,6 +56,7 @@ interface PersonEventModalProps {
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
+  allPersons,
   spouseOptions = [],
   errorMessage = null,
   onClose,
@@ -422,12 +424,11 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                 <label htmlFor={placeInputId} className={labelClass}>
                   地点
                 </label>
-                <input
+                <ClanPlaceInput
                   id={placeInputId}
-                  type="text"
-                  maxLength={500}
                   value={place}
-                  onChange={(e) => setPlace(e.target.value)}
+                  onChange={setPlace}
+                  clanPersons={allPersons}
                   className={inputClass}
                 />
               </div>

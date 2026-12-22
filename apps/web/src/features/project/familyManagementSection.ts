@@ -1,5 +1,6 @@
 export type FamilyManagementSection =
   | 'info'
+  | 'layout'
   | 'members'
   | 'requests'
   | 'collaborators'
@@ -38,6 +39,7 @@ export function parseFamilyManagementSection(
   }
   if (
     raw === 'info' ||
+    raw === 'layout' ||
     raw === 'members' ||
     raw === 'requests' ||
     raw === 'collaborators' ||

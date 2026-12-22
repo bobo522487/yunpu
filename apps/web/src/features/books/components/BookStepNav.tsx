@@ -16,10 +16,9 @@ export interface BookStepNavProps {
 
 const STEP_HELP_KEYS: Record<
   BookWorkspaceStep,
-  'book-catalog' | 'book-layout' | 'book-editions'
+  'book-catalog' | 'book-editions'
 > = {
   catalog: 'book-catalog',
-  layout: 'book-layout',
   editions: 'book-editions',
 };
 

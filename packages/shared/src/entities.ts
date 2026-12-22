@@ -34,9 +34,11 @@ import {
   ArticleCitationSchema,
   ArticleContentJsonSchema,
   BookLayoutConfigSchema,
+  BookPublishingMetaSchema,
   BookSectionsSchema,
   CompiledPageSchema,
   CropRectSchema,
+  FamilyLayoutConfigSchema,
   GenealogyDateSchema,
   GenealogyPlaceSchema,
 } from "./schemas.ts";
@@ -513,6 +515,8 @@ export const BookSchema = z.object({
   editor: z.string(),
   compilationDate: z.string(),
   sections: BookSectionsSchema,
+  publishingMeta: BookPublishingMetaSchema.optional(),
+  startPageNo: z.number().int().min(1).max(99999).optional(),
   layoutConfig: BookLayoutConfigSchema,
   seq: z.number().int().nonnegative(),
   version: z.number().int().positive(),
@@ -522,6 +526,16 @@ export const BookSchema = z.object({
   updatedAt: timestamp,
 });
 export type BookDto = z.infer<typeof BookSchema>;
+
+export const FamilyLayoutConfigRecordSchema = z.object({
+  projectId: id,
+  layoutConfig: FamilyLayoutConfigSchema,
+  version: z.number().int().positive(),
+  updatedAt: timestamp,
+});
+export type FamilyLayoutConfigRecord = z.infer<
+  typeof FamilyLayoutConfigRecordSchema
+>;
 
 const bookEditionSummaryShape = {
   id,

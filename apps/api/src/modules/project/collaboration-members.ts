@@ -11,13 +11,15 @@ import {
   projectMember,
   projectPersonBinding,
 } from "@yunpu/db";
-import type {
-  ApproveJoinRequestInput,
-  JoinRequestInviter,
-  JoinRequestRecord,
-  MemberRole,
-  ProjectMemberRecord,
-  VisibleProjectsPayload,
+import {
+  type ApproveJoinRequestInput,
+  composeBookLayoutConfig,
+  DEFAULT_FAMILY_LAYOUT,
+  type JoinRequestInviter,
+  type JoinRequestRecord,
+  type MemberRole,
+  type ProjectMemberRecord,
+  type VisibleProjectsPayload,
 } from "@yunpu/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withProjectAction } from "../../access";
@@ -36,6 +38,7 @@ import {
   applyJoinRequestApprovalActionInTx,
   parseApplicantProfile,
 } from "./invite-onboarding";
+import { getFamilyLayoutConfigMapInTx } from "./layout-config";
 import { projectColumns } from "./queries";
 
 export async function getProjectMemberRecord(
@@ -132,13 +135,15 @@ export async function listVisibleProjects(
       .from(book)
       .where(inArray(book.projectId, projectIds))
       .groupBy(book.projectId);
+    const familyLayoutMap = await getFamilyLayoutConfigMapInTx(db, projectIds);
     const latestBookRows = await db
       .selectDistinctOn([book.projectId], {
         projectId: book.projectId,
         bookName: book.bookName,
         hallName: book.hallName,
         compilationDate: book.compilationDate,
-        layoutConfig: book.layoutConfig,
+        publishingMeta: book.publishingMeta,
+        startPageNo: book.startPageNo,
       })
       .from(book)
       .where(inArray(book.projectId, projectIds))
@@ -177,7 +182,11 @@ export async function listVisibleProjects(
           bookName: b.bookName,
           hallName: b.hallName,
           compilationDate: b.compilationDate,
-          layoutConfig: (b.layoutConfig ?? {}) as Record<string, unknown>,
+          layoutConfig: composeBookLayoutConfig(
+            familyLayoutMap.get(b.projectId) ?? DEFAULT_FAMILY_LAYOUT,
+            b.publishingMeta,
+            b.startPageNo,
+          ) as unknown as Record<string, unknown>,
         },
       ]),
     );

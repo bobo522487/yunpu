@@ -3,6 +3,7 @@ import type { ProjectLatestBookCover } from '@yunpu/shared';
 import {
   fetchAccount,
   fetchMyPendingInvites,
+  fetchFamilyLayoutConfig,
   fetchProject,
   fetchProjectInvites,
   fetchProjectJoinRequests,
@@ -17,6 +18,8 @@ export const dashboardKeys = {
   visibleProjects: ['projects', 'visible'] as const,
   project: (projectId: string) => ['project', projectId] as const,
   projectStats: (projectId: string) => ['project-stats', projectId] as const,
+  familyLayoutConfig: (projectId: string) =>
+    ['family-layout-config', projectId] as const,
   projectMembers: (projectId: string) => ['project-members', projectId] as const,
   projectInvites: (projectId: string, options?: number | { limit?: number }) =>
     ['project-invites', projectId, typeof options === 'number' ? options : (options?.limit ?? 50)] as const,
@@ -53,6 +56,18 @@ export function useProjectStatsQuery(
   return useQuery({
     queryKey: dashboardKeys.projectStats(projectId ?? ''),
     queryFn: () => fetchProjectStats(projectId!),
+    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    staleTime: 30_000,
+  });
+}
+
+export function useFamilyLayoutConfigQuery(
+  projectId: string | null | undefined,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: dashboardKeys.familyLayoutConfig(projectId ?? ''),
+    queryFn: () => fetchFamilyLayoutConfig(projectId!),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
     staleTime: 30_000,
   });

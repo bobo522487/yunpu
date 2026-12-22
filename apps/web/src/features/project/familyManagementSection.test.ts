@@ -6,9 +6,10 @@ import {
   resolveVisibleFamilyManagementSection,
 } from './familyManagementSection';
 
-describe('familyManagementSection (ADR-0143)', () => {
-  it('supports all 7 sections and maps legacy clan sections to requests workbench', () => {
+describe('familyManagementSection (ADR-0143 / ADR-0154)', () => {
+  it('supports all 8 sections including layout and maps legacy clan sections to requests workbench', () => {
     expect(parseFamilyManagementSection('info')).toBe('info');
+    expect(parseFamilyManagementSection('layout')).toBe('layout');
     expect(parseFamilyManagementSection('members')).toBe('members');
     expect(parseFamilyManagementSection('requests')).toBe('requests');
     expect(parseFamilyManagementSection('collaborators')).toBe('collaborators');
@@ -23,9 +24,12 @@ describe('familyManagementSection (ADR-0143)', () => {
     expect(parseFamilyManagementSection('unknown')).toBe('info');
   });
 
-  it('normalizes search params including requests workbench tabs', () => {
+  it('normalizes search params including layout and requests workbench tabs', () => {
     expect(parseFamilyManagementSearch({})).toEqual({});
     expect(parseFamilyManagementSearch({ section: 'info' })).toEqual({});
+    expect(parseFamilyManagementSearch({ section: 'layout' })).toEqual({
+      section: 'layout',
+    });
     expect(parseFamilyManagementSearch({ section: 'stats' })).toEqual({
       section: 'stats',
     });
@@ -44,20 +48,22 @@ describe('familyManagementSection (ADR-0143)', () => {
     });
   });
 
-  it('restricts danger to owner while allowing announcements and stats for editors', () => {
+  it('restricts danger to owner while allowing layout, announcements, and stats for editors', () => {
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
     expect(resolveVisibleFamilyManagementSection('danger', true)).toBe(
       'danger',
     );
+    expect(resolveVisibleFamilyManagementSection('layout', false)).toBe('layout');
     expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe(
       'announcements',
     );
     expect(resolveVisibleFamilyManagementSection('stats', false)).toBe('stats');
   });
 
-  it('uses narrow container for form/danger sections and wide container for tables/dashboards', () => {
+  it('uses narrow container for form/danger sections and wide container for layout/tables/dashboards', () => {
     expect(isWideFamilyManagementSection('info')).toBe(false);
     expect(isWideFamilyManagementSection('danger')).toBe(false);
+    expect(isWideFamilyManagementSection('layout')).toBe(true);
     expect(isWideFamilyManagementSection('members')).toBe(true);
     expect(isWideFamilyManagementSection('requests')).toBe(true);
     expect(isWideFamilyManagementSection('collaborators')).toBe(true);

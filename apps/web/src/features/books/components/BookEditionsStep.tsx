@@ -1,4 +1,8 @@
-import { MAX_EDITIONS_PER_BOOK } from '@yunpu/shared';
+import {
+  isEditionLayoutStale,
+  MAX_EDITIONS_PER_BOOK,
+  type FamilyLayoutConfigInput,
+} from '@yunpu/shared';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -42,6 +46,7 @@ export interface GenerateEditionOptions {
 interface BookEditionsStepProps {
   book: BookRecord;
   resolvedHall?: string;
+  currentFamilyLayout?: FamilyLayoutConfigInput;
   auditIssues?: BookArticleAuditIssue[];
   onGenerateNewEdition: (
     options: GenerateEditionOptions,
@@ -52,6 +57,7 @@ interface BookEditionsStepProps {
 export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   book,
   resolvedHall,
+  currentFamilyLayout,
   auditIssues = [],
   onGenerateNewEdition,
   onPrevStep,
@@ -392,6 +398,19 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                             <span>已备印刷稿</span>
                           </span>
                         )}
+                        {currentFamilyLayout &&
+                          isEditionLayoutStale(
+                            edition.layoutSnapshot,
+                            currentFamilyLayout,
+                          ) && (
+                            <span
+                              title="该版本生成后家族版式设置已调整，历史版本保持不变；如需采用新版式请生成新版本"
+                              data-testid={`edition-stale-layout-badge-${edition.id}`}
+                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[12px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                            >
+                              家族版式已更新
+                            </span>
+                          )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted-foreground tabular-nums">

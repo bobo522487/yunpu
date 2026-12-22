@@ -4,15 +4,20 @@ import {
   type BookEditionDto,
   type BookEditionPrintStatus,
   type BookEditionSummaryDto,
+  type BookPublishingMeta,
   type CreateBookEditionInput,
   type CreateBookInput,
+  composeBookLayoutConfig,
   createEmptyBookSections,
   DEFAULT_BOOK_LAYOUT,
+  extractBookPublishingPayload,
+  type FamilyLayoutConfigInput,
   type UpdateBookInput,
 } from "@yunpu/shared";
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
+import { getFamilyLayoutConfigInTx } from "../project/layout-config";
 
 export { createEmptyBookSections, DEFAULT_BOOK_LAYOUT };
 
@@ -31,12 +36,46 @@ const bookColumns = {
   editor: book.editor,
   compilationDate: book.compilationDate,
   sections: book.sections,
-  layoutConfig: book.layoutConfig,
+  publishingMeta: book.publishingMeta,
+  startPageNo: book.startPageNo,
   seq: book.seq,
   version: book.version,
   createdAt: timestamp(book.createdAt),
   updatedAt: timestamp(book.updatedAt),
 };
+
+interface RawBookRow {
+  id: string;
+  projectId: string;
+  folderId: string | null;
+  bookName: string;
+  headerName: string;
+  hallName: string;
+  volumeNo: string;
+  editor: string;
+  compilationDate: string;
+  sections: BookDto["sections"];
+  publishingMeta: BookPublishingMeta;
+  startPageNo: number;
+  seq: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function hydrateBookRecord(
+  row: RawBookRow,
+  familyLayout: FamilyLayoutConfigInput,
+): BookRecord {
+  return {
+    ...row,
+    layoutConfig: composeBookLayoutConfig(
+      familyLayout,
+      row.publishingMeta,
+      row.startPageNo,
+    ),
+  };
+}
 
 const hasPdfSql = sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`;
 const hasPrintPdfSql = sql<boolean>`${bookEdition.printPdfObjectKey} IS NOT NULL AND btrim(${bookEdition.printPdfObjectKey}) <> ''`;
@@ -95,8 +134,9 @@ export async function listBooks(
     .from(book)
     .where(and(...conditions))
     .orderBy(asc(book.seq), asc(book.createdAt), asc(book.id));
-  if (books.length === 0) return books;
+  if (books.length === 0) return [];
 
+  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
   const bookIds = books.map((b) => b.id);
   const publishedRows = await db
     .select({
@@ -131,7 +171,7 @@ export async function listBooks(
   return books.map((b) => {
     const latest = latestByBookId.get(b.id);
     return {
-      ...b,
+      ...hydrateBookRecord(b, familyLayoutRecord.layoutConfig),
       latestPublishedEditionId: latest ? latest.id : null,
       latestPublishedHasPdf: latest ? latest.hasPdf : false,
     };
@@ -148,7 +188,9 @@ export async function getBook(
     .from(book)
     .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
     .limit(1);
-  return rows[0] ?? null;
+  if (!rows[0]) return null;
+  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
+  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
 }
 
 export async function insertBook(
@@ -156,6 +198,7 @@ export async function insertBook(
   projectId: string,
   values: CreateBookInput,
 ): Promise<BookRecord> {
+  const { publishingMeta, startPageNo } = extractBookPublishingPayload(values);
   const rows = await db
     .insert(book)
     .values({
@@ -170,10 +213,12 @@ export async function insertBook(
       compilationDate:
         values.compilationDate ?? new Date().toISOString().slice(0, 10),
       sections: values.sections ?? createEmptyBookSections(),
-      layoutConfig: values.layoutConfig ?? { ...DEFAULT_BOOK_LAYOUT },
+      publishingMeta,
+      startPageNo,
     })
     .returning(bookColumns);
-  return rows[0];
+  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
+  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
 }
 
 export async function casUpdateBook(
@@ -198,7 +243,18 @@ export async function casUpdateBook(
     set.compilationDate = values.compilationDate;
   }
   if (values.sections !== undefined) set.sections = values.sections;
-  if (values.layoutConfig !== undefined) set.layoutConfig = values.layoutConfig;
+  if (values.publishingMeta !== undefined) {
+    set.publishingMeta = values.publishingMeta;
+  } else if (values.layoutConfig !== undefined) {
+    set.publishingMeta = extractBookPublishingPayload({
+      layoutConfig: values.layoutConfig,
+    }).publishingMeta;
+  }
+  if (values.startPageNo !== undefined) {
+    set.startPageNo = values.startPageNo;
+  } else if (values.layoutConfig?.startPageNo !== undefined) {
+    set.startPageNo = values.layoutConfig.startPageNo;
+  }
 
   const rows = await db
     .update(book)
@@ -211,7 +267,9 @@ export async function casUpdateBook(
       ),
     )
     .returning(bookColumns);
-  return rows[0] ?? null;
+  if (!rows[0]) return null;
+  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
+  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
 }
 
 export async function updateBookSeq(

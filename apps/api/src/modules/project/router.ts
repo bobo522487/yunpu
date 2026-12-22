@@ -43,6 +43,10 @@ import {
   submitInviteProfile,
 } from "./invite-onboarding";
 import {
+  getFamilyLayoutConfig,
+  updateFamilyLayoutConfig,
+} from "./layout-config";
+import {
   listPersonSubscriptions,
   subscribePerson,
   unsubscribePerson,
@@ -94,6 +98,29 @@ route("get", "/projects/:projectId/stats", async (c, { user, params }) => {
   const stats = await getProjectStats(user.id, params.projectId);
   return c.json({ ok: true, data: stats });
 });
+
+route(
+  "get",
+  "/projects/:projectId/layout-config",
+  async (c, { user, params }) => {
+    const config = await getFamilyLayoutConfig(user.id, params.projectId);
+    return c.json({ ok: true, data: config });
+  },
+);
+
+route(
+  "put",
+  "/projects/:projectId/layout-config",
+  async (c, { user, params, body }) => {
+    const config = await updateFamilyLayoutConfig(
+      user.id,
+      params.projectId,
+      body.version,
+      body.layoutConfig,
+    );
+    return c.json({ ok: true, data: config });
+  },
+);
 
 route("patch", "/projects/:projectId", async (c, { user, params, body }) => {
   const { version, ...values } = body;

@@ -142,6 +142,7 @@ export const PERSON_NAME_KINDS = [
   "art",
   "milk",
   "genealogy",
+  "title",
   "posthumous",
   "former",
   "other",
@@ -301,7 +302,14 @@ export const BOOK_BORDER_STYLES = [
 ] as const;
 export type BookBorderStyle = (typeof BOOK_BORDER_STYLES)[number];
 
-export const BOOK_FONT_FAMILIES = ["song", "hei", "zhaohua", "kinghwa", "kai", "fangsong"] as const;
+export const BOOK_FONT_FAMILIES = [
+  "song",
+  "hei",
+  "zhaohua",
+  "kinghwa",
+  "kai",
+  "fangsong",
+] as const;
 export type BookFontFamily = (typeof BOOK_FONT_FAMILIES)[number];
 
 export const BOOK_DENSITIES = ["loose", "standard", "compact"] as const;

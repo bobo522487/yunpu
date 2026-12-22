@@ -390,7 +390,12 @@ function writePersonRecord(
   for (const alias of person.names) {
     if (alias.isPrimary || !alias.value.trim()) continue;
     pushLine(lines, 1, "NAME", escapeGedcomPayload(alias.value.trim()));
-    const gedType = alias.kind === "milk" ? "BIRTH" : "AKA";
+    const gedType =
+      alias.kind === "milk"
+        ? "BIRTH"
+        : alias.kind === "title" || alias.kind === "other"
+          ? "OTHER"
+          : "AKA";
     pushLine(lines, 2, "TYPE", gedType);
     const phrase = alias.label?.trim() || NAME_KIND_LABEL[alias.kind];
     if (phrase) {

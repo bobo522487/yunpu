@@ -345,17 +345,22 @@ export interface AliasBuckets {
   zi: string[];
   hao: string[];
   commonNames: string[];
+  titles: string[];
+  templeNames: string[];
   posthumous: string[];
   otherNames: string[];
 }
 
 export function formatHeaderAliases(person: PersonDto): {
   headerAliases: string[];
+  titleAliases: string[];
   posthumousAliases: string[];
 } {
   const items = getPersonAliasItems(person);
   const headerAliases: string[] = [];
-  const posthumousAliases: string[] = [];
+  const titleAliases: string[] = [];
+  const templeAliases: string[] = [];
+  const posthumousOnly: string[] = [];
   for (const item of items) {
     const fullName = [item.surname?.trim(), item.name?.trim()]
       .filter(Boolean)
@@ -373,15 +378,29 @@ export function formatHeaderAliases(person: PersonDto): {
       headerAliases.push(
         fullName.startsWith(type) ? fullName : `${type}${fullName}`,
       );
+    } else if (type === '封号' || type === '封爵' || type === '爵号') {
+      titleAliases.push(fullName);
+    } else if (type === '庙号' || type === '尊号') {
+      templeAliases.push(
+        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
+      );
     } else if (type === '谥号' || type === '谥') {
-      posthumousAliases.push(
+      posthumousOnly.push(
         fullName.startsWith('谥') ? fullName : `谥${fullName}`,
+      );
+    } else if (type && type !== '其他' && type !== '别名') {
+      headerAliases.push(
+        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
       );
     } else {
       headerAliases.push(fullName);
     }
   }
-  return { headerAliases, posthumousAliases };
+  return {
+    headerAliases,
+    titleAliases,
+    posthumousAliases: [...templeAliases, ...posthumousOnly],
+  };
 }
 
 export function extractAliasBuckets(person: PersonDto): AliasBuckets {
@@ -389,6 +408,8 @@ export function extractAliasBuckets(person: PersonDto): AliasBuckets {
     zi: [],
     hao: [],
     commonNames: [],
+    titles: [],
+    templeNames: [],
     posthumous: [],
     otherNames: [],
   };
@@ -407,6 +428,12 @@ export function extractAliasBuckets(person: PersonDto): AliasBuckets {
     } else if (type === '常用名' || type === '常用名（身份证名）') {
       const cleaned = fullName.replace(/^常用名[：:]?/, '').trim() || fullName;
       buckets.commonNames.push(cleaned);
+    } else if (type === '封号' || type === '封爵' || type === '爵号') {
+      buckets.titles.push(fullName);
+    } else if (type === '庙号' || type === '尊号') {
+      buckets.templeNames.push(
+        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
+      );
     } else if (type === '谥号' || type === '谥') {
       buckets.posthumous.push(
         fullName.replace(/^谥号?/, '').trim() || fullName,
@@ -423,6 +450,10 @@ export function extractAliasBuckets(person: PersonDto): AliasBuckets {
           .replace(/^(?:曾用名|乳名|谱名|别名|又名)[：:]?/, '')
           .trim() || fullName;
       extraNames.push(cleaned);
+    } else if (type && type !== '其他') {
+      extraNames.push(
+        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
+      );
     } else {
       extraNames.push(fullName);
     }

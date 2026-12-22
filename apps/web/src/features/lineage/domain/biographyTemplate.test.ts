@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
+import type { PersonDto } from '../api';
+import { buildLineageGraphIndex } from './lineageGraphIndex';
 import {
   applyBiographyAffixes,
   applyBiographyPrefix,
@@ -335,5 +337,91 @@ describe('biographyTemplate', () => {
     });
     assert.ok(customSpouseBio.includes('娶李秀兰'), customSpouseBio);
     assert.ok(!customSpouseBio.includes('配李秀兰'), customSpouseBio);
+  });
+
+  test('ADR-0160: supports 封号 (title) and 庙号/尊号 custom labels in classical biography without forcing 封 prefix', () => {
+    const emperor: PersonDto = {
+      id: 'p-chenxu',
+      projectId: 'proj-1',
+      lineageId: 'lin-1',
+      displayName: '陈顼',
+      surname: '陈',
+      sex: 'male',
+      isLiving: false,
+      birthYear: 530,
+      deathYear: 582,
+      names: [
+        { id: 'n1', personId: 'p-chenxu', projectId: 'proj-1', kind: 'formal', value: '陈顼', isPrimary: true, sortOrder: 0 },
+        { id: 'n2', personId: 'p-chenxu', projectId: 'proj-1', kind: 'courtesy', value: '绍世', label: '字', isPrimary: false, sortOrder: 1 },
+        { id: 'n3', personId: 'p-chenxu', projectId: 'proj-1', kind: 'title', value: '南陈第四代皇帝', label: '封号', isPrimary: false, sortOrder: 2 },
+        { id: 'n4', personId: 'p-chenxu', projectId: 'proj-1', kind: 'other', value: '高宗', label: '庙号', isPrimary: false, sortOrder: 3 },
+        { id: 'n5', personId: 'p-chenxu', projectId: 'proj-1', kind: 'posthumous', value: '孝宣皇帝', label: '谥号', isPrimary: false, sortOrder: 4 },
+      ],
+      events: [],
+      attributes: [],
+      version: 1,
+    } as unknown as PersonDto;
+
+    const duke: PersonDto = {
+      id: 'p-chenshuda',
+      projectId: 'proj-1',
+      lineageId: 'lin-1',
+      displayName: '陈叔达',
+      surname: '陈',
+      sex: 'male',
+      isLiving: false,
+      names: [
+        { id: 'd1', personId: 'p-chenshuda', projectId: 'proj-1', kind: 'formal', value: '陈叔达', isPrimary: true, sortOrder: 0 },
+        { id: 'd2', personId: 'p-chenshuda', projectId: 'proj-1', kind: 'title', value: '江国公', label: '封号', isPrimary: false, sortOrder: 1 },
+        { id: 'd3', personId: 'p-chenshuda', projectId: 'proj-1', kind: 'posthumous', value: '忠', label: '谥号', isPrimary: false, sortOrder: 2 },
+      ],
+      events: [
+        {
+          id: 'e1',
+          projectId: 'proj-1',
+          personId: 'p-chenshuda',
+          relationId: null,
+          type: 'career',
+          subType: null,
+          structuredDate: null,
+          sortDate: null,
+          place: null,
+          structuredPlace: null,
+          cause: null,
+          agency: '唐初',
+          source: null,
+          description: '侍中、礼部尚书',
+          sortOrder: 0,
+        },
+      ],
+      attributes: [],
+      version: 1,
+    } as unknown as PersonDto;
+
+    const persons = [emperor, duke];
+    const graphIndex = buildLineageGraphIndex({ persons, relations: [] });
+    const tpl = getPresetBiographyTemplate('classical');
+    tpl.member = tpl.member.map((item) =>
+      item.key === 'posthumous' ? { ...item, enabled: true } : item,
+    );
+
+    const empBio = generatePersonBiography(emperor, persons, graphIndex, {
+      clanSurname: '陈',
+      format: { template: tpl, lineageStyle: 'euler' },
+    });
+    assert.ok(empBio.includes('字绍世'), empBio);
+    assert.ok(empBio.includes('南陈第四代皇帝'), empBio);
+    assert.ok(!empBio.includes('封南陈第四代皇帝'), empBio);
+    assert.ok(empBio.includes('庙号高宗'), empBio);
+    assert.ok(empBio.includes('谥孝宣皇帝'), empBio);
+    assert.ok(empBio.indexOf('庙号高宗') < empBio.indexOf('谥孝宣皇帝'), empBio);
+
+    const dukeBio = generatePersonBiography(duke, persons, graphIndex, {
+      clanSurname: '陈',
+      format: { template: tpl, lineageStyle: 'euler' },
+    });
+    assert.ok(dukeBio.includes('唐初侍中、礼部尚书'), dukeBio);
+    assert.ok(dukeBio.includes('江国公'), dukeBio);
+    assert.ok(dukeBio.includes('谥忠'), dukeBio);
   });
 });

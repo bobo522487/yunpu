@@ -32,6 +32,7 @@ import {
 } from '../components/FamilyProfileFields';
 import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
+import { ProjectFrontMatterSettingsSection } from '../components/ProjectFrontMatterSettingsSection';
 import { ProjectLayoutSettingsSection } from '../components/ProjectLayoutSettingsSection';
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
@@ -59,6 +60,10 @@ const SECTION_META: Record<
   info: {
     title: '家族信息',
     subtitle: '维护家族徽标、姓氏、郡望、堂号与始迁地等基础档案。',
+  },
+  front_matter: {
+    title: '封面与扉页',
+    subtitle: '统一设定全家族谱书的封面模板、扉页风格、书名体例与公共版权默认信息。',
   },
   layout: {
     title: '版式设置',
@@ -541,6 +546,17 @@ const ProjectSettingsPage: React.FC = () => {
               )}
             </form>
           </div>
+        )}
+
+        {/* 分区 1.2：封面与扉页设置（ADR-0155） */}
+        {activeSection === 'front_matter' && (
+          <ProjectFrontMatterSettingsSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            hallName={activeProject.hallName}
+            junwang={activeProject.junwang}
+            canEdit={canEditFamilyLayout}
+          />
         )}
 
         {/* 分区 1.5：家族版式设置（ADR-0154） */}

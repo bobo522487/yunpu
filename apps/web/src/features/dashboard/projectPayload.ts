@@ -1,3 +1,4 @@
+import type { PartialFamilyLayoutConfigInput } from '@yunpu/shared';
 import type { CreateProjectPayload, ProjectStatus } from './api';
 
 export function toCreateProjectPayload(values: {
@@ -10,6 +11,7 @@ export function toCreateProjectPayload(values: {
   hallName?: string;
   originText?: string;
   projectLevel?: number;
+  initialLayoutConfig?: PartialFamilyLayoutConfigInput;
 }): CreateProjectPayload {
   return {
     name: values.name.trim(),
@@ -21,5 +23,8 @@ export function toCreateProjectPayload(values: {
     originText: values.originText?.trim() || undefined,
     description: values.description.trim() || undefined,
     projectLevel: values.projectLevel ?? 1,
+    ...(values.initialLayoutConfig
+      ? { initialLayoutConfig: values.initialLayoutConfig }
+      : {}),
   };
 }

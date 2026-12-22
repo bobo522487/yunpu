@@ -26,7 +26,6 @@ import type {
   BookRecord,
   FrontMatterFieldTypography,
 } from '../types';
-import { BookMetaBindingCard } from './BookMetaBindingCard';
 import { BookMetaFieldsSection } from './BookMetaFieldsSection';
 import { getBookFontStack } from './CompiledPageRenderer';
 import {
@@ -34,11 +33,9 @@ import {
   type FrontMatterTabId,
 } from './frontMatterFields';
 import {
-  CoverTemplateSelector,
   resolveFrontMatterPreviewGeometry,
   ScaledPageCard,
   SPREAD_GAP_PX,
-  TitleTemplateSelector,
 } from './FrontMatterTemplateSelectors';
 
 export interface BookMetaModalProps {
@@ -235,22 +232,6 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
 
   const hasCustomTypography = Boolean(
     pub.fieldStyles && Object.keys(pub.fieldStyles).length > 0,
-  );
-
-  const handleSelectStyle = useCallback(
-    (style: BookFrontMatterStyle) => {
-      setDraft((prev) => ({
-        ...prev,
-        publishingMeta: {
-          ...prev.publishingMeta,
-          pageTemplates: {
-            ...prev.publishingMeta.pageTemplates,
-            [activeTab]: style,
-          },
-        },
-      }));
-    },
-    [activeTab],
   );
 
   const currentTabDef =
@@ -463,13 +444,13 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           aria-labelledby={`tab-fm-${activeTab}`}
           className="w-full lg:w-[300px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
-          {/* 全局装订与开本（单一真相源，影响预览顺序与 PDF/翻书生成） */}
-          <BookMetaBindingCard
-            bindingStyle={draft.bindingStyle}
-            openDirection={draft.openDirection}
-            paperSize={draft.paperSize}
-            onChange={patchDraft}
-          />
+          {/* ADR-0155：封面/扉页模板与装订版式已上收至「管理 → 封面与扉页 / 版式设置」 */}
+          <div
+            data-testid="book-meta-family-inherited-notice"
+            className="rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground"
+          >
+            封面模板与装订版式继承自家族管理，本册仅维护卷册信息
+          </div>
 
           <BookMetaFieldsSection
             mode={mode}
@@ -489,25 +470,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             onClearTitleError={clearTitleError}
           />
 
-          {/* 窄屏内联模板选择 */}
-          <div className="lg:hidden pt-3 border-t border-border/70 space-y-2">
-            <div className="text-[12px] font-semibold tracking-wider text-muted-foreground">
-              {activeTab === 'cover' ? '封面 · 封底模板' : '扉页 · 版权模板'}
-            </div>
-            {activeTab === 'cover' ? (
-              <CoverTemplateSelector
-                activeStyle={activeStyle}
-                onSelectStyle={handleSelectStyle}
-                compact
-              />
-            ) : (
-              <TitleTemplateSelector
-                activeStyle={activeStyle}
-                onSelectStyle={handleSelectStyle}
-                compact
-              />
-            )}
-          </div>
+
         </aside>
 
         {/* 中栏：双页并排实时舞台（按统一物理比例尺实时呈现真实开本大小） */}
@@ -559,23 +522,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           </div>
         </section>
 
-        {/* 右栏：桌面端模板选择器 */}
-        <aside className="hidden lg:flex lg:w-[196px] shrink-0 border-l border-border bg-background overflow-y-auto flex-col p-3.5 space-y-2.5">
-          <div className="text-[12px] font-semibold text-foreground">
-            {activeTab === 'cover' ? '封面 · 封底模板' : '扉页 · 版权模板'}
-          </div>
-          {activeTab === 'cover' ? (
-            <CoverTemplateSelector
-              activeStyle={activeStyle}
-              onSelectStyle={handleSelectStyle}
-            />
-          ) : (
-            <TitleTemplateSelector
-              activeStyle={activeStyle}
-              onSelectStyle={handleSelectStyle}
-            />
-          )}
-        </aside>
+
       </div>
 
       {/* 底栏：恢复默认排版（按需） + 取消 / 确定 */}

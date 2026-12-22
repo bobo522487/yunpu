@@ -3,37 +3,58 @@ import { buildFrontMatterPages } from '@/features/books/domain/bookFrontMatter';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '@/features/books/types';
 import type { ProjectRecord } from '../api';
 
+export type FamilyCoverSource = Pick<
+  ProjectRecord,
+  'id' | 'name' | 'hallName' | 'junwang' | 'ancestor' | 'latestBookCover'
+> & {
+  defaultLayoutConfig?: Partial<BookLayoutConfig> | null;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 /**
- * 由家族信息（及最新自定义谱书配置）派生与谱书 100% 同源的封面模型，
+ * 由家族信息（及家族默认封面版式 / 最新自定义谱书配置）派生与谱书 100% 同源的封面模型，
  * 并显式剔除谱书专有字段（如卷号）。
  */
-export function buildFamilyCoverPreview(project: ProjectRecord): {
+export function buildFamilyCoverPreview(project: FamilyCoverSource): {
   book: BookRecord;
   coverPage: CompiledPage;
 } {
   const latest = project.latestBookCover;
-  const rawLayout = (latest?.layoutConfig ?? {}) as Partial<BookLayoutConfig>;
-  const rawPub = rawLayout.publishingMeta;
+  const familyDefaultLayout = (project.defaultLayoutConfig ??
+    {}) as Partial<BookLayoutConfig>;
+  const latestLayout = (latest?.layoutConfig ?? {}) as Partial<BookLayoutConfig>;
+  const familyPub = familyDefaultLayout.publishingMeta;
+  const latestPub = latestLayout.publishingMeta;
 
   const mergedLayout: BookLayoutConfig = latest
     ? {
         ...DEFAULT_BOOK_LAYOUT,
-        ...rawLayout,
+        ...familyDefaultLayout,
+        ...latestLayout,
         publishingMeta: {
           ...DEFAULT_BOOK_LAYOUT.publishingMeta,
-          ...(rawPub ?? {}),
+          ...(familyPub ?? {}),
+          ...(latestPub ?? {}),
           pageTemplates: {
             ...(DEFAULT_BOOK_LAYOUT.publishingMeta?.pageTemplates ?? {}),
-            ...(rawPub?.pageTemplates ?? {}),
+            ...(familyPub?.pageTemplates ?? {}),
+            ...(latestPub?.pageTemplates ?? {}),
           },
         },
       }
     : {
         ...DEFAULT_BOOK_LAYOUT,
+        ...familyDefaultLayout,
         publishingMeta: {
           ...DEFAULT_BOOK_LAYOUT.publishingMeta,
           junwang: project.junwang?.trim() || '',
           coverSubtitle: project.ancestor?.trim() || '',
+          ...(familyPub ?? {}),
+          pageTemplates: {
+            ...(DEFAULT_BOOK_LAYOUT.publishingMeta?.pageTemplates ?? {}),
+            ...(familyPub?.pageTemplates ?? {}),
+          },
         },
       };
 
@@ -53,8 +74,8 @@ export function buildFamilyCoverPreview(project: ProjectRecord): {
     compilationDate: latest?.compilationDate ?? '',
     sections: createEmptyBookSections(),
     layoutConfig: mergedLayout,
-    createdAt: project.createdAt,
-    updatedAt: project.updatedAt,
+    createdAt: project.createdAt ?? '',
+    updatedAt: project.updatedAt ?? '',
   };
 
   const built = buildFrontMatterPages(syntheticBook, {

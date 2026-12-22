@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useMemo } from 'react';
+import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
+import { buildFamilyCoverPreview } from '@/features/dashboard/components/familyCoverPreview';
 import { cn } from '@/lib/utils';
-
-export type FamilyIconSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-
 import {
-  resolveFamilyIconUrl,
+  hasFamilyCoverThumbnail,
   resolveFamilySealChar,
   type FamilyIconProject,
 } from './familyIconUtils';
+
+export type FamilyIconSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 export type { FamilyIconProject };
 
 type FamilyIconProps = {
@@ -16,34 +17,59 @@ type FamilyIconProps = {
   className?: string;
 };
 
+const COVER_BASE_WIDTH = 518;
+const COVER_BASE_HEIGHT = 728;
+
 const SIZE_CLASSES: Record<
   FamilyIconSize,
-  { box: string; inset: string; text: string }
+  {
+    box: string;
+    inset: string;
+    text: string;
+    coverWidth: number;
+    coverHeight: number;
+    coverRadius: string;
+  }
 > = {
   xs: {
     box: 'h-[18px] w-[18px] rounded-[5px]',
     inset: 'inset-[1.5px] rounded-[3.5px]',
     text: 'text-[10px]',
+    coverWidth: 13,
+    coverHeight: 18,
+    coverRadius: 'rounded-[1.5px]',
   },
   sm: {
     box: 'h-[22px] w-[22px] rounded-[6px]',
     inset: 'inset-[1.5px] rounded-[4.5px]',
     text: 'text-[11px]',
+    coverWidth: 16,
+    coverHeight: 22,
+    coverRadius: 'rounded-[2px]',
   },
   md: {
     box: 'h-[34px] w-[34px] rounded-[9px]',
     inset: 'inset-[2.5px] rounded-[6.5px]',
     text: 'text-[16px]',
+    coverWidth: 24,
+    coverHeight: 34,
+    coverRadius: 'rounded-[2.5px]',
   },
   lg: {
     box: 'h-12 w-12 rounded-xl',
     inset: 'inset-[3px] rounded-[9px]',
     text: 'text-[22px]',
+    coverWidth: 34,
+    coverHeight: 48,
+    coverRadius: 'rounded-[3px]',
   },
   xl: {
     box: 'h-14 w-14 rounded-[14px]',
     inset: 'inset-[3.5px] rounded-[10.5px]',
     text: 'text-[26px]',
+    coverWidth: 40,
+    coverHeight: 56,
+    coverRadius: 'rounded-[3.5px]',
   },
 };
 
@@ -52,28 +78,61 @@ export function FamilyIcon({
   size = 'md',
   className,
 }: FamilyIconProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const styles = SIZE_CLASSES[size];
-  const iconUrl = resolveFamilyIconUrl(project?.id, project?.iconKey);
-  const showImage = Boolean(iconUrl && failedUrl !== iconUrl);
+  const showCover = hasFamilyCoverThumbnail(project);
 
-  if (showImage && iconUrl) {
+  const coverPreview = useMemo(() => {
+    if (!showCover || !project) return null;
+    return buildFamilyCoverPreview({
+      id: project.id?.trim() || 'preview',
+      name: project.name?.trim() || '未命名家族',
+      hallName: project.hallName ?? null,
+      junwang: project.junwang ?? null,
+      ancestor: project.ancestor ?? null,
+      defaultLayoutConfig: project.defaultLayoutConfig ?? null,
+      latestBookCover: project.latestBookCover ?? null,
+    });
+  }, [showCover, project]);
+
+  if (showCover && coverPreview) {
+    const scale = styles.coverWidth / COVER_BASE_WIDTH;
     return (
       <span
         data-testid="family-icon"
-        data-icon-kind="image"
+        data-icon-kind="cover"
+        aria-hidden="true"
         className={cn(
-          'relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-transparent select-none',
+          'relative inline-flex shrink-0 items-center justify-center bg-transparent select-none',
           styles.box,
           className,
         )}
       >
-        <img
-          src={iconUrl}
-          alt={project?.name ? `${project.name}图标` : '家族图标'}
-          onError={() => setFailedUrl(iconUrl)}
-          className="h-full w-full object-cover"
-        />
+        <span
+          className={cn(
+            'relative block overflow-hidden shadow-[0_1px_4px_rgba(0,0,0,0.26)] ring-1 ring-black/15',
+            styles.coverRadius,
+          )}
+          style={{
+            width: `${styles.coverWidth}px`,
+            height: `${styles.coverHeight}px`,
+          }}
+        >
+          <span
+            className="pointer-events-none absolute top-0 left-0 flex"
+            style={{
+              width: `${COVER_BASE_WIDTH}px`,
+              height: `${COVER_BASE_HEIGHT}px`,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            <FrontMatterPage
+              page={coverPreview.coverPage}
+              book={coverPreview.book}
+              resolvedHall={project?.hallName?.trim() || ''}
+            />
+          </span>
+        </span>
       </span>
     );
   }
@@ -84,6 +143,7 @@ export function FamilyIcon({
     <span
       data-testid="family-icon"
       data-icon-kind="seal"
+      aria-hidden="true"
       className={cn(
         'relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-primary text-primary-foreground select-none',
         styles.box,

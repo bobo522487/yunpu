@@ -380,7 +380,10 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
               id: initialValue?.id,
               name: familyName || initialValue?.name,
               surname: familySurname || initialValue?.surname,
-              iconKey: initialValue?.iconKey,
+              hallName: hallName || initialValue?.hallName,
+              junwang: junwang || initialValue?.junwang,
+              ancestor: ancestor || initialValue?.ancestor,
+              defaultLayoutConfig: { publishingMeta: { pageTemplates: { cover: coverStyle } } },
             }}
             size="sm"
           />

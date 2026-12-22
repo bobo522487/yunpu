@@ -6,10 +6,7 @@ import {
   getPersonPlaceDisplay,
   getPersonVitalEvent,
 } from '../utils/personDisplay';
-import {
-  PersonEditableItem,
-  PersonInlineAddButton,
-} from './PersonEditableItem';
+import { PersonEditableItem } from './PersonEditableItem';
 import { PersonSectionCard } from './PersonSectionCard';
 
 interface PersonVitalsSectionProps {
@@ -31,12 +28,18 @@ function formatGenerationWordSubline(word?: string | null): string {
   return trimmed.endsWith('字辈') ? trimmed : `${trimmed}字辈`;
 }
 
+function formatEventSummary(
+  dateText: string,
+  placeText: string,
+  descText: string,
+): string {
+  return [dateText, placeText, descText].filter(Boolean).join(' · ');
+}
+
 /**
- * `[重要资料]` 分区卡片（ADR-0089 第 ① 卡）：
- * - 第 1 行 2 列：姓名（含可选字辈次行）+ 性别；
- * - 下方时间/地点类事实统一通栏跨 2 列：
- *   - 在世人物：出生 + 状态（在世），隐藏埋葬；
- *   - 已故人物：出生 + 死亡 + 埋葬，编辑态空项提供行内 + 添加按钮。
+ * `[基本资料]` 分区卡片（原「重要资料」）：
+ * 采用与设置页/小程序一致的单行模式（左标签 + 右纯文本，点击整行弹窗编辑）。
+ * 在世人物隐藏安葬；已故人物展示姓名、性别、出生、死亡、安葬共 5 行。
  */
 export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   person,
@@ -51,205 +54,128 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   readOnly = false,
 }) => {
   const generationWordText = formatGenerationWordSubline(person.generationWord);
+  const nameSummary = [displayName || '未填写', generationWordText]
+    .filter(Boolean)
+    .join(' · ');
 
   const birthEv = getPersonVitalEvent(person, 'birth');
-  const birthDate = getPersonDateDisplay(person, 'birth').trim();
-  const birthPlace = getPersonPlaceDisplay(person, 'birth').trim();
-  const birthDesc = birthEv?.description?.trim() || '';
-  const hasBirth = Boolean(birthDate || birthPlace || birthDesc);
+  const birthSummary = formatEventSummary(
+    getPersonDateDisplay(person, 'birth').trim(),
+    getPersonPlaceDisplay(person, 'birth').trim(),
+    birthEv?.description?.trim() || '',
+  );
 
   const deathEv = getPersonVitalEvent(person, 'death');
-  const deathDate = getPersonDateDisplay(person, 'death').trim();
-  const deathPlace = getPersonPlaceDisplay(person, 'death').trim();
-  const deathDesc = deathEv?.description?.trim() || '';
-  const hasDeath = Boolean(deathDate || deathPlace || deathDesc);
+  const deathSummary = formatEventSummary(
+    getPersonDateDisplay(person, 'death').trim(),
+    getPersonPlaceDisplay(person, 'death').trim(),
+    deathEv?.description?.trim() || '',
+  );
 
   const burialEv = getPersonVitalEvent(person, 'burial');
-  const burialDate = getPersonDateDisplay(person, 'burial').trim();
-  const burialPlace = getPersonPlaceDisplay(person, 'burial').trim();
-  const burialDesc = burialEv?.description?.trim() || '';
-  const hasBurial = Boolean(burialDate || burialPlace || burialDesc);
-
-  const renderEventBody = (
-    dateText: string,
-    placeText: string,
-    descText: string,
-  ) => (
-    <div className="mt-0.5 space-y-0.5">
-      {dateText && (
-        <div className="text-[14px] font-medium text-foreground tabular-nums break-words">
-          {dateText}
-        </div>
-      )}
-      {placeText && (
-        <div
-          className={
-            dateText
-              ? 'text-[13px] text-muted-foreground break-words'
-              : 'text-[14px] font-medium text-foreground break-words'
-          }
-        >
-          {placeText}
-        </div>
-      )}
-      {descText && (
-        <div
-          className={
-            dateText || placeText
-              ? 'text-[13px] text-muted-foreground break-words'
-              : 'text-[14px] font-medium text-foreground break-words'
-          }
-        >
-          {descText}
-        </div>
-      )}
-    </div>
+  const burialSummary = formatEventSummary(
+    getPersonDateDisplay(person, 'burial').trim(),
+    getPersonPlaceDisplay(person, 'burial').trim(),
+    burialEv?.description?.trim() || '',
   );
+
+  const renderRow = ({
+    testId,
+    label,
+    value,
+    emptyText = '未填写',
+    ariaLabel,
+    onClick,
+  }: {
+    testId: string;
+    label: string;
+    value: string;
+    emptyText?: string;
+    ariaLabel: string;
+    onClick: () => void;
+  }) => {
+    const isEmpty = !value;
+    return (
+      <PersonEditableItem
+        testId={testId}
+        readOnly={readOnly}
+        onClick={onClick}
+        ariaLabel={ariaLabel}
+      >
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <span className="w-12 shrink-0 text-[12px] text-muted-foreground truncate">
+            {label}
+          </span>
+          <span
+            className={
+              isEmpty
+                ? 'min-w-0 flex-1 text-[14px] text-muted-foreground/70 truncate'
+                : 'min-w-0 flex-1 text-[14px] font-medium text-foreground truncate tabular-nums'
+            }
+          >
+            {isEmpty ? emptyText : value}
+          </span>
+        </div>
+      </PersonEditableItem>
+    );
+  };
 
   return (
     <PersonSectionCard
       testId="section-card-vitals"
-      title="重要资料"
+      title="基本资料"
       collapsed={collapsed}
       onToggleCollapse={onToggleCollapse}
     >
-      <div className="grid grid-cols-2 gap-1">
-        {/* 1. 姓名（含可选字辈次行） */}
-        <PersonEditableItem
-          testId="vital-cell-name"
-          readOnly={readOnly}
-          onClick={onEditName}
-          ariaLabel="编辑姓名与基本资料"
-        >
-          <div className="text-[12px] text-muted-foreground">姓名</div>
-          <div className="mt-0.5 text-[14px] font-medium text-foreground truncate">
-            {displayName || '—'}
-          </div>
-          {generationWordText && (
-            <div className="mt-0.5 text-[12px] text-muted-foreground truncate">
-              {generationWordText}
-            </div>
-          )}
-        </PersonEditableItem>
+      <div className="space-y-0.5">
+        {renderRow({
+          testId: 'vital-cell-name',
+          label: '姓名',
+          value: displayName ? nameSummary : '',
+          ariaLabel: '编辑姓名',
+          onClick: onEditName,
+        })}
 
-        {/* 2. 性别 */}
-        <PersonEditableItem
-          testId="vital-cell-gender"
-          readOnly={readOnly}
-          onClick={onEditGender}
-          ariaLabel="编辑性别"
-        >
-          <div className="text-[12px] text-muted-foreground">性别</div>
-          <div className="mt-0.5 text-[14px] font-medium text-foreground">
-            {formatVitalGenderText(person.sex)}
-          </div>
-        </PersonEditableItem>
+        {renderRow({
+          testId: 'vital-cell-gender',
+          label: '性别',
+          value: formatVitalGenderText(person.sex),
+          ariaLabel: '编辑性别',
+          onClick: onEditGender,
+        })}
 
-        {/* 3. 出生（通栏跨 2 列） */}
-        <div className="col-span-2">
-          {hasBirth ? (
-            <PersonEditableItem
-              testId="vital-cell-birth"
-              readOnly={readOnly}
-              onClick={onEditBirth}
-              ariaLabel="编辑出生信息"
-            >
-              <div className="text-[12px] text-muted-foreground">出生</div>
-              {renderEventBody(birthDate, birthPlace, birthDesc)}
-            </PersonEditableItem>
-          ) : (
-            <div data-testid="vital-cell-birth" className="px-2 py-1.5">
-              <div className="text-[12px] text-muted-foreground">出生</div>
-              {readOnly ? (
-                <div className="mt-0.5 text-[14px] text-muted-foreground">—</div>
-              ) : (
-                <div className="mt-0.5">
-                  <PersonInlineAddButton
-                    testId="vital-add-birth"
-                    ariaLabel="添加出生信息"
-                    onClick={onEditBirth}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        {renderRow({
+          testId: 'vital-cell-birth',
+          label: '出生',
+          value: birthSummary,
+          ariaLabel: '编辑出生信息',
+          onClick: onEditBirth,
+        })}
 
-        {/* 4. 状态（在世）/ 死亡（已故），通栏跨 2 列 */}
-        <div className="col-span-2">
-          {person.isLiving ? (
-            <PersonEditableItem
-              testId="vital-cell-death"
-              readOnly={readOnly}
-              onClick={onEditDeath}
-              ariaLabel="编辑在世状态或录入去世信息"
-            >
-              <div className="text-[12px] text-muted-foreground">状态</div>
-              <div className="mt-0.5 text-[14px] font-medium text-foreground">
-                在世
-              </div>
-            </PersonEditableItem>
-          ) : hasDeath ? (
-            <PersonEditableItem
-              testId="vital-cell-death"
-              readOnly={readOnly}
-              onClick={onEditDeath}
-              ariaLabel="编辑死亡信息"
-            >
-              <div className="text-[12px] text-muted-foreground">死亡</div>
-              {renderEventBody(deathDate, deathPlace, deathDesc)}
-            </PersonEditableItem>
-          ) : (
-            <div data-testid="vital-cell-death" className="px-2 py-1.5">
-              <div className="text-[12px] text-muted-foreground">死亡</div>
-              {readOnly ? (
-                <div className="mt-0.5 text-[14px] text-muted-foreground">—</div>
-              ) : (
-                <div className="mt-0.5">
-                  <PersonInlineAddButton
-                    testId="vital-add-death"
-                    ariaLabel="添加死亡信息"
-                    onClick={onEditDeath}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        {person.isLiving
+          ? renderRow({
+              testId: 'vital-cell-death',
+              label: '状态',
+              value: '在世',
+              ariaLabel: '编辑在世状态或录入去世信息',
+              onClick: onEditDeath,
+            })
+          : renderRow({
+              testId: 'vital-cell-death',
+              label: '死亡',
+              value: deathSummary,
+              ariaLabel: '编辑死亡信息',
+              onClick: onEditDeath,
+            })}
 
-        {/* 5. 埋葬（仅已故人物展示，通栏跨 2 列） */}
-        {!person.isLiving && (
-          <div className="col-span-2">
-            {hasBurial ? (
-              <PersonEditableItem
-                testId="vital-cell-burial"
-                readOnly={readOnly}
-                onClick={onEditBurial}
-                ariaLabel="编辑安葬信息"
-              >
-                <div className="text-[12px] text-muted-foreground">安葬</div>
-                {renderEventBody(burialDate, burialPlace, burialDesc)}
-              </PersonEditableItem>
-            ) : (
-              <div data-testid="vital-cell-burial" className="px-2 py-1.5">
-                <div className="text-[12px] text-muted-foreground">安葬</div>
-                {readOnly ? (
-                  <div className="mt-0.5 text-[14px] text-muted-foreground">
-                    —
-                  </div>
-                ) : (
-                  <div className="mt-0.5">
-                    <PersonInlineAddButton
-                      testId="vital-add-burial"
-                      ariaLabel="添加安葬信息"
-                      onClick={onEditBurial}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {!person.isLiving &&
+          renderRow({
+            testId: 'vital-cell-burial',
+            label: '安葬',
+            value: burialSummary,
+            ariaLabel: '编辑安葬信息',
+            onClick: onEditBurial,
+          })}
       </div>
     </PersonSectionCard>
   );

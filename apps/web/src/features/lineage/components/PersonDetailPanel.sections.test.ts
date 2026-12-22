@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * 人物详情 6 段式分区卡片、统一基本资料弹窗、家庭悬浮阴影与谱系卡片三项加人菜单守护
  * （ADR-0089 / ADR-0091 / GLOSSARY「界面用词规范」）：
- * ① 重要资料 → ② 基本资料（空态默认折叠，名号/属性平铺）→ ③ 事件（空态默认折叠）
+ * ① 基本资料 → ② 详细资料（空态默认折叠，名号/属性平铺）→ ③ 事件（空态默认折叠）
  * → ④ 家庭成员（默认折叠）→ ⑤ 传记 → ⑥ 照片。
  */
 describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () => {
@@ -65,7 +65,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     'utf8',
   );
 
-  it('段落顺序为 重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片，并使用 v5 折叠键', () => {
+  it('段落顺序为 基本资料 → 详细资料 → 事件 → 家庭成员 → 传记 → 照片，并使用 v5 折叠键', () => {
     const vitals = panelSrc.indexOf('<PersonVitalsSection');
     const basicInfo = panelSrc.indexOf('<PersonBasicInfoSection');
     const events = panelSrc.indexOf('<PersonEventsSection');
@@ -97,22 +97,22 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(panelSrc).not.toContain('PersonFactsSection');
   });
 
-  it('[重要资料] 涵盖 5 项核心事实，在世人物隐藏埋葬，时间地点项独占整行', () => {
-    expect(vitalsSrc).toContain('title="重要资料"');
-    expect(vitalsSrc).toContain('>姓名<');
-    expect(vitalsSrc).toContain('>性别<');
-    expect(vitalsSrc).toContain('>出生<');
-    expect(vitalsSrc).toContain('>状态<');
-    expect(vitalsSrc).toContain('>死亡<');
-    expect(vitalsSrc).toContain('{!person.isLiving && (');
-    expect(vitalsSrc).toContain('>安葬<');
-    expect(vitalsSrc).toContain('col-span-2');
-    expect(vitalsSrc).toContain('PersonInlineAddButton');
+  it('[基本资料] 采用单行模式涵盖 5 项核心事实，在世人物隐藏安葬', () => {
+    expect(vitalsSrc).toContain('title="基本资料"');
+    expect(vitalsSrc).toContain("label: '姓名'");
+    expect(vitalsSrc).toContain("label: '性别'");
+    expect(vitalsSrc).toContain("label: '出生'");
+    expect(vitalsSrc).toContain("label: '状态'");
+    expect(vitalsSrc).toContain("label: '死亡'");
+    expect(vitalsSrc).toContain('{!person.isLiving &&');
+    expect(vitalsSrc).toContain("label: '安葬'");
+    expect(vitalsSrc).toContain('space-y-0.5');
+    expect(vitalsSrc).toContain('PersonEditableItem');
   });
 
-  it('[基本资料] 与 [事件] 各自独立成卡，单点「+ 新增」按钮，且基本资料平铺名号与属性', () => {
-    expect(basicInfoSrc).toContain('title="基本资料"');
-    expect(basicInfoSrc).toContain('新增基本资料');
+  it('[详细资料] 与 [事件] 各自独立成卡，单点「+ 新增」按钮，且详细资料平铺称谓与属性', () => {
+    expect(basicInfoSrc).toContain('title="详细资料"');
+    expect(basicInfoSrc).toContain('新增详细资料');
     expect(basicInfoSrc).not.toContain('DropdownMenu');
     expect(basicInfoSrc).not.toContain('别名');
     expect(basicInfoSrc).not.toContain('其他资料');

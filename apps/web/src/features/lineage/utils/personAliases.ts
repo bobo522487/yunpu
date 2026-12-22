@@ -11,9 +11,26 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   { value: '别名', label: '别名' },
   { value: '字', label: '字' },
   { value: '号', label: '号' },
+  { value: '封号', label: '封号' },
   { value: '谥号', label: '谥号' },
   { value: '其他', label: '其他' },
 ];
+
+/** 选「其他」称谓时的常用自定义类型快捷词（ADR-0160） */
+export const CUSTOM_ALIAS_LABEL_PRESETS = [
+  '庙号',
+  '尊号',
+  '闺名',
+  '法号',
+] as const;
+
+/** 仅名姓完整称谓需要「姓氏」输入框，字/号/封号/谥号/其他默认单行全宽录入 */
+export const SURNAME_ELIGIBLE_ALIAS_TYPES = new Set<string>([
+  '常用名',
+  '别名',
+  '曾用名',
+  '谱名',
+]);
 
 export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
   switch (type?.trim()) {
@@ -31,6 +48,10 @@ export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
       return 'milk';
     case '谱名':
       return 'genealogy';
+    case '封号':
+    case '封爵':
+    case '爵号':
+      return 'title';
     case '谥':
     case '谥号':
       return 'posthumous';
@@ -59,6 +80,8 @@ export function personNameKindToAliasType(
       return '乳名';
     case 'genealogy':
       return '谱名';
+    case 'title':
+      return '封号';
     case 'posthumous':
       return '谥号';
     case 'former':

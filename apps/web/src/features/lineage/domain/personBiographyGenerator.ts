@@ -186,9 +186,9 @@ export function generatePersonBiography(
         .filter(Boolean)
         .join(' ');
 
-  const { headerAliases, posthumousAliases } = hasField('aliases')
+  const { headerAliases, titleAliases, posthumousAliases } = hasField('aliases')
     ? formatHeaderAliases(person)
-    : { headerAliases: [], posthumousAliases: [] };
+    : { headerAliases: [], titleAliases: [], posthumousAliases: [] };
 
   const headerParts: string[] = [headBase, ...headerAliases];
   const headerSentence = headerParts.filter(Boolean).join('，');
@@ -235,6 +235,9 @@ export function generatePersonBiography(
     if (lifeSentence) {
       mainClauses.push(lifeSentence);
     }
+    if (titleAliases.length > 0) {
+      mainClauses.push(titleAliases.join('，'));
+    }
   } else {
     const hasBirthInfo = birthParts.length > 0;
     const hasDeathInfo = Boolean(deathFormatted || deathPlace);
@@ -254,6 +257,9 @@ export function generatePersonBiography(
     }
     if (lifeSentence) {
       mainClauses.push(lifeSentence);
+    }
+    if (titleAliases.length > 0) {
+      mainClauses.push(titleAliases.join('，'));
     }
 
     const deathParts: string[] = [];

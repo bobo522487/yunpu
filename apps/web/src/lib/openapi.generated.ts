@@ -795,7 +795,7 @@ export interface OpenApiComponents {
     sortOrder?: number;
   };
   CreatePersonNameSchema: {
-    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "title" | "posthumous" | "former" | "other";
     value: string;
     surname?: string;
     label?: string;
@@ -1705,7 +1705,7 @@ export interface OpenApiComponents {
   };
   PersonAggregateNameUpdateSchema: {
     id: OpenApiComponents["Uuid"];
-    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "title" | "posthumous" | "former" | "other";
     value?: string;
     surname?: string | null;
     label?: string | null;
@@ -1785,7 +1785,7 @@ export interface OpenApiComponents {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
     personId: OpenApiComponents["Uuid"];
-    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    kind: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "title" | "posthumous" | "former" | "other";
     value: string;
     surname: string | null;
     label: string | null;
@@ -2298,7 +2298,7 @@ export interface OpenApiComponents {
     sortOrder?: number;
   };
   UpdatePersonNameSchema: {
-    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "posthumous" | "former" | "other";
+    kind?: "formal" | "common" | "aka" | "courtesy" | "art" | "milk" | "genealogy" | "title" | "posthumous" | "former" | "other";
     value?: string;
     surname?: string | null;
     label?: string | null;

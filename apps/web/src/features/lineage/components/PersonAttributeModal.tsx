@@ -19,6 +19,8 @@ import type {
 import type { PersonAliasRecord } from '../types';
 import {
   ALIAS_TYPE_OPTIONS,
+  CUSTOM_ALIAS_LABEL_PRESETS,
+  SURNAME_ELIGIBLE_ALIAS_TYPES,
   type AliasEditContext,
 } from '../utils/personAliases';
 import {
@@ -54,6 +56,9 @@ interface PersonAttributeModalProps {
 }
 
 const FLAT_ALIAS_OPTIONS = ALIAS_TYPE_OPTIONS.filter((opt) => opt.value !== '');
+const STANDARD_ALIAS_TYPE_SET = new Set(
+  FLAT_ALIAS_OPTIONS.map((opt) => opt.value),
+);
 
 /**
  * 人物基本资料统一弹窗（ADR-0091，替代原分离的「新增属性 / 新增名号」两套入口）：
@@ -78,6 +83,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   const attrLabelInputRef = useRef<HTMLInputElement>(null);
   const attrValueInputRef = useRef<HTMLInputElement>(null);
 
+  const aliasCustomTypeInputId = useId();
   const aliasSurnameInputId = useId();
   const aliasGivenNameInputId = useId();
   const aliasGivenNameInputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +93,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
   const [attrValue, setAttrValue] = useState('');
 
   const [aliasType, setAliasType] = useState('常用名');
+  const [aliasCustomType, setAliasCustomType] = useState('');
   const [aliasSurname, setAliasSurname] = useState('');
   const [aliasName, setAliasName] = useState('');
 
@@ -113,6 +120,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     setAttrLabel('');
     setAttrValue('');
     setAliasType('常用名');
+    setAliasCustomType('');
     setAliasSurname('');
     setAliasName('');
 
@@ -132,8 +140,15 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
       });
     } else if (context.mode === 'edit_alias') {
       const a = context.alias;
+      const rawType = a.type?.trim() || '其他';
       setSelectedKind('alias');
-      setAliasType(a.type || '其他');
+      if (STANDARD_ALIAS_TYPE_SET.has(rawType)) {
+        setAliasType(rawType);
+        setAliasCustomType('');
+      } else {
+        setAliasType('其他');
+        setAliasCustomType(rawType);
+      }
       setAliasSurname(a.surname || '');
       setAliasName(a.name || '');
       requestAnimationFrame(() => {
@@ -207,8 +222,14 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
     try {
       if (isAliasSelected) {
         const cleanName = aliasName.trim();
-        const cleanSurname = aliasSurname.trim();
-        const cleanType = aliasType.trim();
+        const showSurnameField =
+          SURNAME_ELIGIBLE_ALIAS_TYPES.has(aliasType) ||
+          aliasSurname.trim().length > 0;
+        const cleanSurname = showSurnameField ? aliasSurname.trim() : '';
+        const cleanType =
+          aliasType === '其他'
+            ? aliasCustomType.trim() || '其他'
+            : aliasType.trim();
 
         const initialAlias: PersonAliasRecord =
           context.mode === 'edit_alias'
@@ -394,7 +415,74 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {aliasType === '其他' && (
+                <div className="space-y-2">
+                  <label htmlFor={aliasCustomTypeInputId} className={labelClass}>
+                    类型名称
+                  </label>
+                  <Input
+                    id={aliasCustomTypeInputId}
+                    autoComplete="off"
+                    maxLength={40}
+                    value={aliasCustomType}
+                    onChange={(e) => setAliasCustomType(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {CUSTOM_ALIAS_LABEL_PRESETS.map((preset) => {
+                      const active = aliasCustomType.trim() === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setAliasCustomType(preset)}
+                          className={cn(
+                            'px-2.5 py-0.5 rounded-full border text-[12px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            active
+                              ? 'border-primary bg-primary/10 text-primary font-medium'
+                              : 'border-border bg-card text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)]',
+                          )}
+                        >
+                          {preset}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {SURNAME_ELIGIBLE_ALIAS_TYPES.has(aliasType) ||
+              aliasSurname.trim().length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor={aliasGivenNameInputId} className={labelClass}>
+                      名称{' '}
+                      <span aria-hidden="true" className="text-destructive ml-0.5">
+                        *
+                      </span>
+                    </label>
+                    <Input
+                      ref={aliasGivenNameInputRef}
+                      id={aliasGivenNameInputId}
+                      autoComplete="off"
+                      maxLength={256}
+                      value={aliasName}
+                      onChange={(e) => setAliasName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={aliasSurnameInputId} className={labelClass}>
+                      姓氏
+                    </label>
+                    <Input
+                      id={aliasSurnameInputId}
+                      autoComplete="off"
+                      maxLength={256}
+                      value={aliasSurname}
+                      onChange={(e) => setAliasSurname(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <label htmlFor={aliasGivenNameInputId} className={labelClass}>
                     名称{' '}
@@ -411,19 +499,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                     onChange={(e) => setAliasName(e.target.value)}
                   />
                 </div>
-                <div>
-                  <label htmlFor={aliasSurnameInputId} className={labelClass}>
-                    姓氏
-                  </label>
-                  <Input
-                    id={aliasSurnameInputId}
-                    autoComplete="off"
-                    maxLength={256}
-                    value={aliasSurname}
-                    onChange={(e) => setAliasSurname(e.target.value)}
-                  />
-                </div>
-              </div>
+              )}
             </div>
           )}
 

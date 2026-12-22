@@ -261,6 +261,7 @@ export const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
   art: "号",
   milk: "乳名",
   genealogy: "谱名",
+  title: "封号",
   posthumous: "谥号",
   former: "曾用名",
   other: "其他",
@@ -270,6 +271,8 @@ export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
   ...Object.entries(NAME_KIND_LABEL).map(
     ([k, v]) => [v, k as PersonNameKind] as const,
   ),
+  ["封爵", "title"],
+  ["爵号", "title"],
   ["谥", "posthumous"],
   ["小字", "milk"],
   ["别名", "aka"],

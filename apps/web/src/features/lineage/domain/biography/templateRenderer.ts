@@ -117,8 +117,12 @@ function renderSpouseDetailRuns(
             ),
           );
         }
+        for (const t of aliases.titles) {
+          emit(t);
+        }
         break;
       case 'posthumous':
+        for (const t of aliases.templeNames) emit(t);
         for (const v of aliases.posthumous)
           emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
@@ -663,6 +667,9 @@ export function generateTemplateBiographyRuns(
             applyBiographyAffixes(lifeFacts.career, item.prefix, item.suffix),
           );
         }
+        if (aliases.titles.length > 0) {
+          emit('life', aliases.titles.join('，'));
+        }
         break;
       case 'residence':
         if (lifeFacts.residence) {
@@ -745,6 +752,9 @@ export function generateTemplateBiographyRuns(
         }
         break;
       case 'posthumous':
+        for (const t of aliases.templeNames) {
+          emit('death', t);
+        }
         for (const v of aliases.posthumous) {
           emit('death', applyBiographyAffixes(v, item.prefix, item.suffix));
         }

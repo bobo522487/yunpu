@@ -23,9 +23,11 @@ export type RelationKind =
   | string;
 
 export type PersonAliasType =
+  | '常用名'
   | '别名'
   | '字'
   | '号'
+  | '封号'
   | '曾用名'
   | '乳名'
   | '谱名'

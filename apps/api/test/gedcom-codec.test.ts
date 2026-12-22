@@ -954,4 +954,44 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
       false,
     );
   });
+
+  it("ADR-0160: round-trips title (封号) and custom other labels (庙号) without colliding with relationTitle", () => {
+    const exported = serializeGedcomV7({
+      lineage: { name: "南陈宗谱", surname: "陈" },
+      persons: [
+        {
+          id: "p1",
+          displayName: "陈顼",
+          surname: "陈",
+          sex: "male",
+          isLiving: false,
+          relationTitle: "始兴昭烈王次子",
+          names: [
+            { kind: "formal", value: "陈顼", isPrimary: true },
+            { kind: "title", value: "南陈第四代皇帝", label: "封号", isPrimary: false },
+            { kind: "other", value: "高宗", label: "庙号", isPrimary: false },
+            { kind: "posthumous", value: "孝宣皇帝", label: "谥号", isPrimary: false },
+          ],
+          events: [],
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    });
+
+    assert.ok(exported.includes("1 TITL 始兴昭烈王次子"));
+    assert.ok(exported.includes("1 NAME 南陈第四代皇帝\n2 TYPE OTHER\n3 PHRASE 封号"));
+    assert.ok(exported.includes("1 NAME 高宗\n2 TYPE OTHER\n3 PHRASE 庙号"));
+
+    const reparsed = parseGedcomV7(exported);
+    const p1 = reparsed.persons[0];
+    assert.equal(p1?.relationTitle, "始兴昭烈王次子");
+    const titleName = p1?.names.find((n) => n.kind === "title");
+    assert.equal(titleName?.value, "南陈第四代皇帝");
+    assert.equal(titleName?.label, "封号");
+    const templeName = p1?.names.find((n) => n.kind === "other" && n.label === "庙号");
+    assert.equal(templeName?.value, "高宗");
+    const postName = p1?.names.find((n) => n.kind === "posthumous");
+    assert.equal(postName?.value, "孝宣皇帝");
+  });
 });

@@ -6587,7 +6587,7 @@
       "CreatePersonNameSchema": {
         "type": "object",
         "properties": {
-          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","posthumous","former","other"]},
+          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","title","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"type":"string","maxLength":50},
           "label": {"type":"string","maxLength":50},
@@ -7921,7 +7921,7 @@
         "type": "object",
         "properties": {
           "id": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","posthumous","former","other"]},
+          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","title","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
@@ -8039,7 +8039,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "personId": {"$ref":"#/components/schemas/Uuid"},
-          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","posthumous","former","other"]},
+          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","title","posthumous","former","other"]},
           "value": {"type":"string"},
           "surname": {"type":["string","null"]},
           "label": {"type":["string","null"]},
@@ -8856,7 +8856,7 @@
       "UpdatePersonNameSchema": {
         "type": "object",
         "properties": {
-          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","posthumous","former","other"]},
+          "kind": {"type":"string","enum":["formal","common","aka","courtesy","art","milk","genealogy","title","posthumous","former","other"]},
           "value": {"type":"string","minLength":1,"maxLength":120},
           "surname": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},
           "label": {"anyOf":[{"type":"string","maxLength":50},{"type":"null"}]},

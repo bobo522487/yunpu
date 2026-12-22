@@ -351,145 +351,97 @@ export const BookLayoutSettingsPanel: React.FC<
     }
   };
 
+  type ChoiceDescriptor = {
+    title: string;
+    subtitle?: string;
+    value: string;
+    options: ReadonlyArray<SettingsChoiceOption<string>>;
+    onSelect: (value: string) => void;
+  };
+
   const renderChoiceDialog = () => {
     if (!activeDialog) return null;
 
-    if (activeDialog.kind === 'preset' && onSelectPreset) {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="版式预设"
-          subtitle="选择一键套用的传统或现代谱书体例"
-          value={currentPreset.id}
-          options={BOOK_STYLE_PRESETS.map((p) => ({
-            value: p.id,
-            label: p.name,
-            description: p.description,
-          }))}
-          onSelect={(id) => {
-            const matched = BOOK_STYLE_PRESETS.find((p) => p.id === id);
-            if (matched) onSelectPreset(matched);
-          }}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'bindingStyle') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="装订方式"
-          value={layout.bindingStyle}
-          options={BINDING_STYLE_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({ bindingStyle: v as BookBindingStyle })
+    const descriptors: Partial<Record<NonNullable<ActiveDialog>['kind'], ChoiceDescriptor>> = {
+      ...(onSelectPreset
+        ? {
+            preset: {
+              title: '版式预设',
+              subtitle: '选择一键套用的传统或现代谱书体例',
+              value: currentPreset.id,
+              options: BOOK_STYLE_PRESETS.map((p) => ({
+                value: p.id,
+                label: p.name,
+                description: p.description,
+              })),
+              onSelect: (id) => {
+                const matched = BOOK_STYLE_PRESETS.find((p) => p.id === id);
+                if (matched) onSelectPreset(matched);
+              },
+            },
           }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'openDirection') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="翻阅方向"
-          value={resolved.openDirection}
-          options={OPEN_DIRECTION_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({ openDirection: v as BookOpenDirection })
+        : {}),
+      bindingStyle: {
+        title: '装订方式',
+        value: layout.bindingStyle,
+        options: BINDING_STYLE_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ bindingStyle: v as BookBindingStyle }),
+      },
+      openDirection: {
+        title: '翻阅方向',
+        value: resolved.openDirection,
+        options: OPEN_DIRECTION_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ openDirection: v as BookOpenDirection }),
+      },
+      paperSize: {
+        title: '纸张尺寸',
+        value: layout.paperSize,
+        options: PAPER_SIZE_OPTIONS,
+        onSelect: (v) => onLayoutPatch({ paperSize: v as BookPaperSize }),
+      },
+      scriptConversion: {
+        title: '简繁转换',
+        value: resolved.scriptConversion,
+        options: SCRIPT_CONVERSION_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ scriptConversion: v as BookScriptConversion }),
+      },
+      tocStyle: {
+        title: '目录样式',
+        value: resolved.tocStyle,
+        options: [
+          { value: 'horizontal', label: '横排' },
+          { value: 'vertical', label: '竖排' },
+        ],
+        onSelect: (v) => onLayoutPatch({ tocStyle: v as BookWritingDirection }),
+      },
+      lineHeight: {
+        title: '行距',
+        subtitle: '同步应用于谱文编辑器与成书内页',
+        value: String(proseTypo.lineHeight),
+        options: LINE_HEIGHT_OPTIONS,
+        onSelect: (v) => {
+          const nextLh = Number(v);
+          if (Number.isFinite(nextLh)) {
+            patchProseTypography({ lineHeight: nextLh });
           }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'paperSize') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="纸张尺寸"
-          value={layout.paperSize}
-          options={PAPER_SIZE_OPTIONS}
-          onSelect={(v) => onLayoutPatch({ paperSize: v as BookPaperSize })}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'scriptConversion') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="简繁转换"
-          value={resolved.scriptConversion}
-          options={SCRIPT_CONVERSION_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({ scriptConversion: v as BookScriptConversion })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'tocStyle') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="目录样式"
-          value={resolved.tocStyle}
-          options={[
-            { value: 'horizontal', label: '横排' },
-            { value: 'vertical', label: '竖排' },
-          ]}
-          onSelect={(v) =>
-            onLayoutPatch({ tocStyle: v as BookWritingDirection })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'lineHeight') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="行距"
-          subtitle="同步应用于谱文编辑器与成书内页"
-          value={String(proseTypo.lineHeight)}
-          options={LINE_HEIGHT_OPTIONS}
-          onSelect={(v) => {
-            const nextLh = Number(v);
-            if (Number.isFinite(nextLh)) {
-              patchProseTypography({ lineHeight: nextLh });
-            }
-          }}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'headerStyle') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="页眉样式"
-          value={currentHeaderChoice}
-          options={HEADER_STYLE_OPTIONS}
-          onSelect={(v) =>
-            handleHeaderChoice(
-              v as (typeof HEADER_STYLE_OPTIONS)[number]['value'],
-            )
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'genBorder') {
-      const opts: SettingsChoiceOption<BookGenerationTitleBorderStyle>[] =
-        GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => ({
+        },
+      },
+      headerStyle: {
+        title: '页眉样式',
+        value: currentHeaderChoice,
+        options: HEADER_STYLE_OPTIONS,
+        onSelect: (v) =>
+          handleHeaderChoice(
+            v as (typeof HEADER_STYLE_OPTIONS)[number]['value'],
+          ),
+      },
+      genBorder: {
+        title: '世数边框',
+        value: currentGenBorderStyle,
+        options: GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => ({
           value: opt.value,
           label: opt.label,
           preview: (
@@ -502,228 +454,146 @@ export const BookLayoutSettingsPanel: React.FC<
               />
             </div>
           ),
-        }));
-      return (
-        <SettingsChoiceDialog
-          open
-          title="世数边框"
-          value={currentGenBorderStyle}
-          options={opts}
-          onSelect={(nextStyle) =>
-            onLayoutPatch({ generationTitleBorderStyle: nextStyle })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'pageBorder') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="页面边框"
-          value={layout.borderStyle}
-          options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
-            value: opt.value,
-            label: opt.label,
-            description: opt.desc,
-          }))}
-          onSelect={(v) => onLayoutPatch({ borderStyle: v as BookBorderStyle })}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'pageNumber') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="页码样式"
-          value={layout.pageNumberStyle}
-          options={PAGE_NUMBER_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({
-              pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
-            })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'lineageDirection') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="排布方向"
-          value={currentDirection}
-          options={[
-            { value: 'vertical', label: '竖排' },
-            { value: 'horizontal', label: '横排' },
-          ]}
-          onSelect={(v) => handleDirectionChange(v as BookWritingDirection)}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'lineageVariant') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="图谱样式"
-          value={currentVariant}
-          options={variantList.map((item) => ({
-            value: item.value,
-            label: item.label,
-          }))}
-          onSelect={(v) => handleVariantChange(v as BookLineageTreeVariant)}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'lineageGenerations') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="每页世数"
-          value={String(effectiveGenerations)}
-          options={currentVariantSpec.allowedGenerations.map((g) => ({
-            value: String(g),
-            label: GEN_NUM_LABELS[g] ?? `${g}世`,
-          }))}
-          onSelect={(v) =>
-            onLayoutPatch({ lineageTreeGenerations: Number(v) })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'lineageEntryOrder') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="行传排序"
-          value={resolved.lineageEntryOrder}
-          options={LINEAGE_ENTRY_ORDER_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({ lineageEntryOrder: v as BookLineageEntryOrder })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'childrenOrderPolicy') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="同父排行"
-          value={resolved.childrenOrderPolicy}
-          options={CHILDREN_ORDER_POLICY_OPTIONS}
-          onSelect={(v) =>
-            onLayoutPatch({
-              childrenOrderPolicy: v as BookChildrenOrderPolicy,
-            })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'photoDisplayMode') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="显示照片"
-          value={resolved.photoDisplayMode}
-          options={[...PHOTO_DISPLAY_OPTIONS]}
-          onSelect={(v) =>
-            onLayoutPatch({ photoDisplayMode: v as BookPhotoDisplayMode })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'manualBiography') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="手工传记"
-          value={
-            resolved.biographyTemplate.overrideManualBiography
-              ? 'override'
-              : 'keep'
-          }
-          options={[
-            {
-              value: 'keep',
-              label: '保留手工',
-              description: '已手工编写传记的成员保留原文',
+        })),
+        onSelect: (nextStyle) =>
+          onLayoutPatch({
+            generationTitleBorderStyle:
+              nextStyle as BookGenerationTitleBorderStyle,
+          }),
+      },
+      pageBorder: {
+        title: '页面边框',
+        value: layout.borderStyle,
+        options: PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
+          value: opt.value,
+          label: opt.label,
+          description: opt.desc,
+        })),
+        onSelect: (v) => onLayoutPatch({ borderStyle: v as BookBorderStyle }),
+      },
+      pageNumber: {
+        title: '页码样式',
+        value: layout.pageNumberStyle,
+        options: PAGE_NUMBER_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({
+            pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
+          }),
+      },
+      lineageDirection: {
+        title: '排布方向',
+        value: currentDirection,
+        options: [
+          { value: 'vertical', label: '竖排' },
+          { value: 'horizontal', label: '横排' },
+        ],
+        onSelect: (v) => handleDirectionChange(v as BookWritingDirection),
+      },
+      lineageVariant: {
+        title: '图谱样式',
+        value: currentVariant,
+        options: variantList.map((item) => ({
+          value: item.value,
+          label: item.label,
+        })),
+        onSelect: (v) => handleVariantChange(v as BookLineageTreeVariant),
+      },
+      lineageGenerations: {
+        title: '每页世数',
+        value: String(effectiveGenerations),
+        options: currentVariantSpec.allowedGenerations.map((g) => ({
+          value: String(g),
+          label: GEN_NUM_LABELS[g] ?? `${g}世`,
+        })),
+        onSelect: (v) => onLayoutPatch({ lineageTreeGenerations: Number(v) }),
+      },
+      lineageEntryOrder: {
+        title: '行传排序',
+        value: resolved.lineageEntryOrder,
+        options: LINEAGE_ENTRY_ORDER_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ lineageEntryOrder: v as BookLineageEntryOrder }),
+      },
+      childrenOrderPolicy: {
+        title: '同父排行',
+        value: resolved.childrenOrderPolicy,
+        options: CHILDREN_ORDER_POLICY_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({
+            childrenOrderPolicy: v as BookChildrenOrderPolicy,
+          }),
+      },
+      photoDisplayMode: {
+        title: '显示照片',
+        value: resolved.photoDisplayMode,
+        options: [...PHOTO_DISPLAY_OPTIONS],
+        onSelect: (v) =>
+          onLayoutPatch({ photoDisplayMode: v as BookPhotoDisplayMode }),
+      },
+      manualBiography: {
+        title: '手工传记',
+        value: resolved.biographyTemplate.overrideManualBiography
+          ? 'override'
+          : 'keep',
+        options: [
+          {
+            value: 'keep',
+            label: '保留手工',
+            description: '已手工编写传记的成员保留原文',
+          },
+          {
+            value: 'override',
+            label: '统一模板',
+            description: '全员统一按行传模板自动生成',
+          },
+        ],
+        onSelect: (v) =>
+          onLayoutPatch({
+            biographyTemplate: {
+              ...resolved.biographyTemplate,
+              overrideManualBiography: v === 'override',
             },
-            {
-              value: 'override',
-              label: '统一模板',
-              description: '全员统一按行传模板自动生成',
-            },
-          ]}
-          onSelect={(v) =>
-            onLayoutPatch({
-              biographyTemplate: {
-                ...resolved.biographyTemplate,
-                overrideManualBiography: v === 'override',
-              },
-            })
-          }
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
+          }),
+      },
+      indexTableStyle: {
+        title: '检索表样式',
+        value: resolved.indexTableStyle,
+        options: [
+          { value: 'vertical', label: '竖排' },
+          { value: 'horizontal', label: '横排' },
+        ],
+        onSelect: (v) => {
+          onIndexInteract?.();
+          onLayoutPatch({ indexTableStyle: v as BookWritingDirection });
+        },
+      },
+      indexTableColumns: {
+        title: '显示列数',
+        value: String(currentIndexCols),
+        options: INDEX_COLUMN_OPTIONS.map((o) => ({
+          value: String(o.value),
+          label: o.label,
+        })),
+        onSelect: (v) => {
+          onIndexInteract?.();
+          onLayoutPatch({ indexTableColumns: Number(v) as 3 | 4 | 5 });
+        },
+      },
+    };
 
-    if (activeDialog.kind === 'indexTableStyle') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="检索表样式"
-          value={resolved.indexTableStyle}
-          options={[
-            { value: 'vertical', label: '竖排' },
-            { value: 'horizontal', label: '横排' },
-          ]}
-          onSelect={(v) => {
-            onIndexInteract?.();
-            onLayoutPatch({ indexTableStyle: v as BookWritingDirection });
-          }}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    if (activeDialog.kind === 'indexTableColumns') {
-      return (
-        <SettingsChoiceDialog
-          open
-          title="显示列数"
-          value={String(currentIndexCols)}
-          options={INDEX_COLUMN_OPTIONS.map((o) => ({
-            value: String(o.value),
-            label: o.label,
-          }))}
-          onSelect={(v) => {
-            onIndexInteract?.();
-            onLayoutPatch({
-              indexTableColumns: Number(v) as 3 | 4 | 5,
-            });
-          }}
-          onClose={() => setActiveDialog(null)}
-        />
-      );
-    }
-
-    return null;
+    const desc = descriptors[activeDialog.kind];
+    if (!desc) return null;
+    return (
+      <SettingsChoiceDialog
+        open
+        title={desc.title}
+        subtitle={desc.subtitle}
+        value={desc.value}
+        options={desc.options}
+        onSelect={desc.onSelect}
+        onClose={() => setActiveDialog(null)}
+      />
+    );
   };
 
   const currentLineHeightLabel =

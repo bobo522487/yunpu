@@ -38,6 +38,10 @@ Page({
     this.loadAnnouncements();
   },
 
+  onShow() {
+    applyPageTheme(this);
+  },
+
   onUnload() {
     if (this._unsubTheme) {
       this._unsubTheme();

@@ -1,101 +1,106 @@
 <view class="fm-page {{themeClass}}">
-  <!-- 发布 / 编辑公告卡片 -->
-  <view class="fm-card">
-    <view class="fm-card-title-row">
-      <text class="fm-card-title">{{editingId ? '编辑家族公告' : '发布家族公告'}}</text>
-      <text class="fm-chip fm-chip-primary">{{isPinned ? '将置顶' : '常规公告'}}</text>
-    </view>
-
-    <view class="fm-field">
-      <text class="fm-label">公告标题 *</text>
+  <view class="fm-section-row fm-section-row-first">
+    <text class="fm-section-label">{{editingId ? '编辑公告' : '发布公告'}}</text>
+    <text class="fm-chip fm-chip-primary">{{isPinned ? '将置顶' : '常规公告'}}</text>
+  </view>
+  <view class="group-card">
+    <view class="list-row list-row-divider">
+      <text class="list-row-title">公告标题 <text class="fm-required">*</text></text>
       <input
-        class="fm-input"
+        class="fm-kv-input"
         placeholder=""
+        placeholder-class="fm-placeholder"
         maxlength="120"
         value="{{title}}"
         bindinput="onTitleInput"
       />
     </view>
-
-    <view class="fm-field">
-      <text class="fm-label">公告内容 *</text>
+    <view class="list-row fm-switch-row list-row-divider">
+      <text class="list-row-title">置顶显示</text>
+      <switch checked="{{isPinned}}" bindchange="onPinnedChange" />
+    </view>
+    <view class="fm-card-body">
+      <text class="fm-label">公告内容 <text class="fm-required">*</text></text>
       <textarea
         class="fm-textarea"
         placeholder=""
+        placeholder-class="fm-placeholder"
         maxlength="2000"
         value="{{content}}"
         bindinput="onContentInput"
       />
     </view>
-
-    <view class="fm-row-between" style="margin-bottom: 20rpx;">
-      <text class="fm-label" style="margin-bottom: 0;">置顶显示</text>
-      <switch checked="{{isPinned}}" bindchange="onPinnedChange" />
-    </view>
-
-    <button
-      class="btn-primary fm-btn-full"
-      loading="{{submitting}}"
-      disabled="{{submitting}}"
-      bindtap="onSubmit"
-    >{{editingId ? '保存修改' : '发布公告'}}</button>
-    <button
-      wx:if="{{editingId}}"
-      class="btn-secondary fm-btn-full"
-      style="margin-top: 14rpx;"
-      bindtap="onCancelEdit"
-    >取消编辑</button>
   </view>
 
-  <!-- 已发布公告列表 -->
-  <view class="fm-card">
-    <view class="fm-card-title-row">
-      <text class="fm-card-title">已发布公告（{{items.length}}）</text>
-    </view>
+  <button
+    class="btn-primary fm-btn-full"
+    loading="{{submitting}}"
+    disabled="{{submitting}}"
+    bindtap="onSubmit"
+  >{{editingId ? '保存修改' : '发布公告'}}</button>
+  <button
+    wx:if="{{editingId}}"
+    class="btn-secondary fm-btn-full fm-cancel-btn"
+    bindtap="onCancelEdit"
+  >取消编辑</button>
 
-    <view wx:if="{{loading}}" class="empty-state">
+  <view class="fm-section-row">
+    <text class="fm-section-label">已发布公告</text>
+    <text class="fm-section-meta">{{items.length}} 条</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="fm-card">
+    <view class="empty-state">
       <text class="empty-desc">加载中…</text>
     </view>
+  </view>
 
-    <view wx:elif="{{errorMsg}}" class="empty-state">
+  <view wx:elif="{{errorMsg}}" class="fm-card">
+    <view class="empty-state">
       <text class="empty-desc">{{errorMsg}}</text>
       <button class="btn-secondary" bindtap="loadAnnouncements">重试</button>
     </view>
+  </view>
 
-    <view wx:elif="{{items.length === 0}}" class="empty-state">
+  <view wx:elif="{{items.length === 0}}" class="fm-card">
+    <view class="empty-state">
       <text class="empty-desc">暂无家族公告</text>
     </view>
+  </view>
 
-    <view wx:else>
-      <view wx:for="{{items}}" wx:key="id" class="fm-list-item">
-        <view class="fm-row-between">
-          <text class="fm-item-title">{{item.title}}</text>
-          <text wx:if="{{item.isPinned}}" class="fm-chip fm-chip-primary">已置顶</text>
-        </view>
-        <text class="fm-item-meta" style="color: var(--fg); margin-top: 10rpx;">{{item.content}}</text>
-        <text class="fm-item-meta">{{item.createdLabel}}</text>
-        <view class="fm-row-actions">
-          <button
-            class="btn-secondary fm-btn-sm"
-            disabled="{{busyId === item.id}}"
-            data-id="{{item.id}}"
-            bindtap="onStartEdit"
-          >编辑</button>
-          <button
-            class="btn-secondary fm-btn-sm"
-            disabled="{{busyId === item.id}}"
-            data-id="{{item.id}}"
-            data-pinned="{{item.isPinned}}"
-            bindtap="onTogglePin"
-          >{{item.isPinned ? '取消置顶' : '置顶'}}</button>
-          <button
-            class="fm-btn-danger-outline fm-btn-sm"
-            disabled="{{busyId === item.id}}"
-            data-id="{{item.id}}"
-            data-title="{{item.title}}"
-            bindtap="onDelete"
-          >删除</button>
-        </view>
+  <view wx:else class="group-card">
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="fm-list-item {{index < items.length - 1 ? 'list-row-divider' : ''}}"
+    >
+      <view class="fm-row-between">
+        <text class="fm-item-title">{{item.title}}</text>
+        <text wx:if="{{item.isPinned}}" class="fm-chip fm-chip-primary">已置顶</text>
+      </view>
+      <text class="fm-item-body">{{item.content}}</text>
+      <text class="fm-item-meta">{{item.createdLabel}}</text>
+      <view class="fm-row-actions">
+        <button
+          class="btn-secondary fm-btn-sm"
+          disabled="{{busyId === item.id}}"
+          data-id="{{item.id}}"
+          bindtap="onStartEdit"
+        >编辑</button>
+        <button
+          class="btn-secondary fm-btn-sm"
+          disabled="{{busyId === item.id}}"
+          data-id="{{item.id}}"
+          data-pinned="{{item.isPinned}}"
+          bindtap="onTogglePin"
+        >{{item.isPinned ? '取消置顶' : '置顶'}}</button>
+        <button
+          class="fm-btn-danger-outline fm-btn-sm"
+          disabled="{{busyId === item.id}}"
+          data-id="{{item.id}}"
+          data-title="{{item.title}}"
+          bindtap="onDelete"
+        >删除</button>
       </view>
     </view>
   </view>

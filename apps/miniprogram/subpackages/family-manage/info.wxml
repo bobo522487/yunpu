@@ -10,17 +10,15 @@
   </view>
 
   <block wx:else>
-    <view class="fm-card">
-      <view class="fm-card-title-row">
-        <text class="fm-card-title">基础资料</text>
-        <text class="fm-chip fm-chip-primary">{{roleLabel}}</text>
-      </view>
-      <text class="fm-card-sub">维护家族名称、姓氏、堂号、祖籍与简介。保存后全族成员同步可见。</text>
-
-      <view class="fm-field">
-        <text class="fm-label">家族名称 *</text>
+    <view class="fm-section-row fm-section-row-first">
+      <text class="fm-section-label">基础资料</text>
+      <text class="fm-chip fm-chip-primary">{{roleLabel}}</text>
+    </view>
+    <view class="group-card">
+      <view class="list-row list-row-divider">
+        <text class="list-row-title">家族名称 <text class="fm-required">*</text></text>
         <input
-          class="fm-input"
+          class="fm-kv-input"
           placeholder=""
           placeholder-class="fm-placeholder"
           value="{{name}}"
@@ -28,11 +26,10 @@
           bindinput="onFieldInput"
         />
       </view>
-
-      <view class="fm-field">
-        <text class="fm-label">姓氏</text>
+      <view class="list-row list-row-divider">
+        <text class="list-row-title">姓氏</text>
         <input
-          class="fm-input"
+          class="fm-kv-input"
           placeholder=""
           placeholder-class="fm-placeholder"
           value="{{surname}}"
@@ -40,11 +37,10 @@
           bindinput="onFieldInput"
         />
       </view>
-
-      <view class="fm-field">
-        <text class="fm-label">堂号</text>
+      <view class="list-row list-row-divider">
+        <text class="list-row-title">堂号</text>
         <input
-          class="fm-input"
+          class="fm-kv-input"
           placeholder=""
           placeholder-class="fm-placeholder"
           value="{{hallName}}"
@@ -52,11 +48,10 @@
           bindinput="onFieldInput"
         />
       </view>
-
-      <view class="fm-field">
-        <text class="fm-label">祖籍地</text>
+      <view class="list-row">
+        <text class="list-row-title">祖籍地</text>
         <input
-          class="fm-input"
+          class="fm-kv-input"
           placeholder=""
           placeholder-class="fm-placeholder"
           value="{{originText}}"
@@ -64,26 +59,26 @@
           bindinput="onFieldInput"
         />
       </view>
-
-      <view class="fm-field">
-        <text class="fm-label">家族简介</text>
-        <textarea
-          class="fm-textarea"
-          placeholder=""
-          placeholder-class="fm-placeholder"
-          maxlength="1000"
-          value="{{description}}"
-          data-field="description"
-          bindinput="onFieldInput"
-        />
-      </view>
-
-      <button
-        class="btn-primary fm-btn-full"
-        loading="{{saving}}"
-        disabled="{{saving}}"
-        bindtap="onSave"
-      >保存家族信息</button>
     </view>
+
+    <view class="group-section-title">家族简介</view>
+    <view class="fm-card">
+      <textarea
+        class="fm-textarea-plain"
+        placeholder=""
+        placeholder-class="fm-placeholder"
+        maxlength="1000"
+        value="{{description}}"
+        data-field="description"
+        bindinput="onFieldInput"
+      />
+    </view>
+
+    <button
+      class="btn-primary fm-btn-full"
+      loading="{{saving}}"
+      disabled="{{saving}}"
+      bindtap="onSave"
+    >保存家族信息</button>
   </block>
 </view>

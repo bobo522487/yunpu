@@ -18,6 +18,8 @@ import {
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
   BOOK_STYLE_PRESETS,
+  FONT_OPTIONS as PRESET_PROSE_FONT_OPTIONS,
+  HEADER_STYLE_OPTIONS as PRESET_HEADER_STYLE_OPTIONS,
   CHILDREN_ORDER_POLICY_OPTIONS,
   GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
@@ -78,15 +80,10 @@ const GEN_NUM_LABELS: Record<number, string> = {
   8: '八世',
 };
 
-export const HEADER_STYLE_OPTIONS = [
-  { value: 'style_1', label: '古典一 · 黑鱼尾版心' },
-  { value: 'style_2', label: '古典二 · 双黑鱼尾版心' },
-  { value: 'classical_3', label: '古典三 · 方框斜切版心' },
-  { value: 'tongzi', label: '筒子页 · 外书口半版心' },
-  { value: 'tongzi_center', label: '筒子页-居中 · 合页版心' },
-  { value: 'style_3', label: '现代单线 · 顶栏页眉' },
-  { value: 'none', label: '无样式 · 极简留白' },
-] as const;
+export const HEADER_STYLE_OPTIONS = PRESET_HEADER_STYLE_OPTIONS.map((opt) => ({
+  value: opt.value,
+  label: opt.label,
+}));
 
 const BINDING_STYLE_OPTIONS: ReadonlyArray<{
   value: BookBindingStyle;
@@ -116,13 +113,7 @@ const PAPER_SIZE_OPTIONS: ReadonlyArray<{
 const PROSE_FONT_FAMILY_OPTIONS: ReadonlyArray<{
   value: BookFontFamily;
   label: string;
-}> = [
-  { value: 'song', label: '思源宋体' },
-  { value: 'hei', label: '思源黑体' },
-  { value: 'zhaohua', label: '朝华标题体' },
-  { value: 'kinghwa', label: '京华老宋体' },
-  { value: 'kai', label: '霞鹜文楷' },
-];
+}> = PRESET_PROSE_FONT_OPTIONS;
 
 const CHINESE_FONT_SIZE_OPTIONS: ReadonlyArray<{
   value: string;

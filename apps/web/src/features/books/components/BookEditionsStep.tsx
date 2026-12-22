@@ -1,3 +1,4 @@
+import { getFontLabel } from '@yunpu/book-engine';
 import {
   isEditionLayoutStale,
   MAX_EDITIONS_PER_BOOK,
@@ -48,17 +49,8 @@ import { HelpTipButton } from './HelpTipButton';
 
 const EMPTY_EDITIONS: BookEditionSummary[] = [];
 
-const PRINT_FONT_ROLE_LABELS: Record<string, string> = {
-  song: '思源宋体',
-  hei: '思源黑体',
-  kai: '霞鹜文楷',
-  fangsong: '朱雀仿宋',
-  calligraphy: '马善政楷书',
-  qijic: '齐伋体',
-};
-
 function formatPrintFontRole(role: string): string {
-  return PRINT_FONT_ROLE_LABELS[role] ?? role;
+  return getFontLabel(role);
 }
 
 export interface GenerateEditionOptions {

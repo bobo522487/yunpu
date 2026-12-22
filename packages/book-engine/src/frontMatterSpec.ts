@@ -1,4 +1,12 @@
-import type { CmykColor } from "./printSpec.ts";
+import { type CmykColor, PRINT_CMYK_PALETTE } from "./printSpec.ts";
+import {
+  CALIBRATED_COVER_SWATCHES,
+  CANONICAL_FONT_IDS,
+  type CanonicalFontId,
+  FRONT_MATTER_FIELD_KEYS,
+  readFrontMatterFieldStyle,
+  resolveEffectiveFontId,
+} from "./typographyRegistry.ts";
 
 /**
  * Shared Front-Matter & Page-Kind Specification (ADR-0102 / ADR-0122 / ADR-0152).
@@ -21,15 +29,7 @@ export type NormalizedTitleStyle =
   | "traditional"
   | "modern";
 
-export type FrontMatterFontFamily =
-  | "zhaohua"
-  | "kinghwa"
-  | "qijic"
-  | "song"
-  | "kai"
-  | "fangsong"
-  | "mashanzheng"
-  | "hei";
+export type FrontMatterFontFamily = CanonicalFontId;
 
 export interface FrontMatterFieldTypography {
   fontFamily?: FrontMatterFontFamily | string;
@@ -118,10 +118,7 @@ export interface CoverTemplateCmykPalette {
 
 /**
  * Deterministic offset-print CMYK palettes for all 5 cover styles (ADR-0152 §3).
- *
- * - Cover cloth, gold slip, and vermilion hall seal use fixed CMYK recipes.
- * - Slip borders & title text lock strictly to K100 single-black `[0, 0, 0, 100]`
- *   to prevent 4-color registration blur on fine typography.
+ * Derived directly from `CALIBRATED_COVER_SWATCHES` and `PRINT_CMYK_PALETTE`.
  */
 export const COVER_CMYK_PALETTE_BY_STYLE: Record<
   NormalizedCoverStyle,
@@ -130,66 +127,66 @@ export const COVER_CMYK_PALETTE_BY_STYLE: Record<
   cinnabar_gold: {
     style: "cinnabar_gold",
     name: "朱红鎏金",
-    clothBg: [0, 88, 85, 35],
-    clothBorder: [0, 90, 88, 55],
-    threadColor: [2, 3, 7, 0],
-    slipBg: [0, 12, 62, 0],
-    slipBorder: [0, 0, 0, 100],
-    slipText: [0, 0, 0, 100],
-    sealBg: [0, 88, 85, 15],
-    sealText: [0, 0, 0, 0],
+    clothBg: CALIBRATED_COVER_SWATCHES["#8c221c"],
+    clothBorder: CALIBRATED_COVER_SWATCHES["#631612"],
+    threadColor: CALIBRATED_COVER_SWATCHES["#faf5eb"],
+    slipBg: CALIBRATED_COVER_SWATCHES["#f4da6b"],
+    slipBorder: PRINT_CMYK_PALETTE.inkBlack,
+    slipText: PRINT_CMYK_PALETTE.inkBlack,
+    sealBg: CALIBRATED_COVER_SWATCHES["#b8332a"],
+    sealText: PRINT_CMYK_PALETTE.paperWhite,
     isThreadBound: true,
   },
   pine_gold: {
     style: "pine_gold",
     name: "墨绿松烟",
-    clothBg: [78, 35, 58, 76],
-    clothBorder: [80, 35, 58, 85],
-    threadColor: [2, 1, 2, 2],
-    slipBg: [0, 12, 62, 0],
-    slipBorder: [0, 0, 0, 100],
-    slipText: [0, 0, 0, 100],
-    sealBg: [0, 88, 85, 15],
-    sealText: [0, 0, 0, 0],
+    clothBg: CALIBRATED_COVER_SWATCHES["#132220"],
+    clothBorder: CALIBRATED_COVER_SWATCHES["#0b1615"],
+    threadColor: CALIBRATED_COVER_SWATCHES["#f3f4f2"],
+    slipBg: CALIBRATED_COVER_SWATCHES["#f4da6b"],
+    slipBorder: PRINT_CMYK_PALETTE.inkBlack,
+    slipText: PRINT_CMYK_PALETTE.inkBlack,
+    sealBg: CALIBRATED_COVER_SWATCHES["#b8332a"],
+    sealText: PRINT_CMYK_PALETTE.paperWhite,
     isThreadBound: true,
   },
   indigo_gold: {
     style: "indigo_gold",
     name: "藏青绀蓝",
-    clothBg: [92, 68, 22, 65],
-    clothBorder: [94, 70, 24, 78],
-    threadColor: [2, 1, 0, 2],
-    slipBg: [0, 12, 62, 0],
-    slipBorder: [0, 0, 0, 100],
-    slipText: [0, 0, 0, 100],
-    sealBg: [0, 88, 85, 15],
-    sealText: [0, 0, 0, 0],
+    clothBg: CALIBRATED_COVER_SWATCHES["#0f213a"],
+    clothBorder: CALIBRATED_COVER_SWATCHES["#091527"],
+    threadColor: CALIBRATED_COVER_SWATCHES["#f3f4f6"],
+    slipBg: CALIBRATED_COVER_SWATCHES["#f4da6b"],
+    slipBorder: PRINT_CMYK_PALETTE.inkBlack,
+    slipText: PRINT_CMYK_PALETTE.inkBlack,
+    sealBg: CALIBRATED_COVER_SWATCHES["#b8332a"],
+    sealText: PRINT_CMYK_PALETTE.paperWhite,
     isThreadBound: true,
   },
   ochre_ivory: {
     style: "ochre_ivory",
     name: "御黄洒金",
-    clothBg: [12, 26, 84, 6],
-    clothBorder: [18, 34, 88, 16],
+    clothBg: CALIBRATED_COVER_SWATCHES["#c9a735"],
+    clothBorder: CALIBRATED_COVER_SWATCHES["#a88824"],
     threadColor: [2, 3, 6, 0],
-    slipBg: [2, 3, 7, 0],
-    slipBorder: [0, 0, 0, 100],
-    slipText: [0, 0, 0, 100],
-    sealBg: [0, 88, 85, 15],
-    sealText: [0, 0, 0, 0],
+    slipBg: CALIBRATED_COVER_SWATCHES["#faf7ee"],
+    slipBorder: PRINT_CMYK_PALETTE.inkBlack,
+    slipText: PRINT_CMYK_PALETTE.inkBlack,
+    sealBg: CALIBRATED_COVER_SWATCHES["#b8332a"],
+    sealText: PRINT_CMYK_PALETTE.paperWhite,
     isThreadBound: true,
   },
   modern: {
     style: "modern",
     name: "现代素雅",
-    clothBg: [0, 0, 0, 0],
+    clothBg: PRINT_CMYK_PALETTE.paperWhite,
     clothBorder: [0, 0, 0, 18],
-    threadColor: [0, 0, 0, 100],
-    slipBg: [0, 0, 0, 0],
-    slipBorder: [0, 0, 0, 100],
-    slipText: [0, 0, 0, 100],
-    sealBg: [0, 88, 85, 15],
-    sealText: [0, 0, 0, 0],
+    threadColor: PRINT_CMYK_PALETTE.inkBlack,
+    slipBg: PRINT_CMYK_PALETTE.paperWhite,
+    slipBorder: PRINT_CMYK_PALETTE.inkBlack,
+    slipText: PRINT_CMYK_PALETTE.inkBlack,
+    sealBg: CALIBRATED_COVER_SWATCHES["#b8332a"],
+    sealText: PRINT_CMYK_PALETTE.paperWhite,
     isThreadBound: false,
   },
 };
@@ -245,42 +242,80 @@ export function normalizeTitleStyle(
   return "palace_dragon";
 }
 
-const VALID_FRONT_MATTER_FONTS = new Set<FrontMatterFontFamily>([
-  "zhaohua",
-  "kinghwa",
-  "qijic",
-  "song",
-  "kai",
-  "fangsong",
-  "mashanzheng",
-  "hei",
+const VALID_FRONT_MATTER_FONTS: ReadonlySet<string> = new Set([
+  ...CANONICAL_FONT_IDS,
+  "calligraphy",
 ]);
 
 const MODERN_HEADING_FIELD_KEYS = new Set<string>([
-  "cover.title",
-  "title.title",
+  FRONT_MATTER_FIELD_KEYS.COVER_TITLE,
+  FRONT_MATTER_FIELD_KEYS.TITLE_TITLE,
 ]);
 
 export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
   Record<string, ResolvedFieldTypography>
 > = {
-  "cover.title": { fontFamily: "zhaohua", fontSize: 35, letterSpacing: 5 },
-  "cover.subtitle": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "cover.junwang": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "cover.hall": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "cover.volume": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 3 },
-  "title.title": { fontFamily: "zhaohua", fontSize: 48, letterSpacing: 8 },
-  "title.subtitle": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "title.junwang": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "title.hall": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "title.volume": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
-  "title.compilationDate": {
+  [FRONT_MATTER_FIELD_KEYS.COVER_TITLE]: {
+    fontFamily: "zhaohua",
+    fontSize: 35,
+    letterSpacing: 5,
+  },
+  [FRONT_MATTER_FIELD_KEYS.COVER_SUBTITLE]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.COVER_JUNWANG]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.COVER_HALL]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.COVER_VOLUME]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 3,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_TITLE]: {
+    fontFamily: "zhaohua",
+    fontSize: 48,
+    letterSpacing: 8,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_SUBTITLE]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_JUNWANG]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_HALL]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_VOLUME]: {
+    fontFamily: "zhaohua",
+    fontSize: 14,
+    letterSpacing: 2,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_COMPILATION_DATE]: {
     fontFamily: "kinghwa",
     fontSize: 12,
     letterSpacing: 2,
   },
-  "title.editor": { fontFamily: "kinghwa", fontSize: 12, letterSpacing: 1 },
-  "title.responsibleEditor": {
+  [FRONT_MATTER_FIELD_KEYS.TITLE_EDITOR]: {
+    fontFamily: "kinghwa",
+    fontSize: 12,
+    letterSpacing: 1,
+  },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_RESPONSIBLE_EDITOR]: {
     fontFamily: "kinghwa",
     fontSize: 12,
     letterSpacing: 1,
@@ -303,14 +338,12 @@ export function resolveFieldTypography(
         ? "hei"
         : "song"
       : base.fontFamily;
-  const custom = overrides?.[fieldKey];
-  const rawCustomFont =
-    typeof custom?.fontFamily === "string" &&
-    VALID_FRONT_MATTER_FONTS.has(custom.fontFamily as FrontMatterFontFamily)
-      ? (custom.fontFamily as FrontMatterFontFamily)
-      : undefined;
+  const custom = readFrontMatterFieldStyle(overrides, fieldKey);
   const resolvedFont: FrontMatterFontFamily =
-    rawCustomFont === "fangsong" ? "song" : (rawCustomFont ?? defaultFont);
+    typeof custom?.fontFamily === "string" &&
+    VALID_FRONT_MATTER_FONTS.has(custom.fontFamily.trim().toLowerCase())
+      ? resolveEffectiveFontId(custom.fontFamily)
+      : defaultFont;
   return {
     fontFamily: resolvedFont,
     fontSize:

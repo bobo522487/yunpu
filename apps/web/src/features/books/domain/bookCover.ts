@@ -1,3 +1,11 @@
+import {
+  FONT_REGISTRY,
+  LEGACY_FONT_ID_ALIASES,
+  FRONT_MATTER_FONT_OPTIONS as REGISTRY_FRONT_MATTER_FONT_OPTIONS,
+  getFontCssStack,
+  readFrontMatterFieldStyle,
+  resolveEffectiveFontId,
+} from '@yunpu/book-engine';
 import type {
   BookFrontMatterStyle,
   BookLayoutConfig,
@@ -38,62 +46,8 @@ export interface FrontMatterFontOption {
   stack: string;
 }
 
-export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
-  {
-    value: 'zhaohua',
-    label: '朝华标题体',
-    shortLabel: '朝华标题体',
-    stack: '"ZhaohuaMinA Bold", "ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif',
-  },
-  {
-    value: 'kinghwa',
-    label: '京华老宋体',
-    shortLabel: '京华老宋',
-    stack: '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif',
-  },
-  {
-    value: 'song',
-    label: '思源宋体',
-    shortLabel: '思源宋体',
-    stack: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif',
-  },
-  {
-    value: 'hei',
-    label: '思源黑体',
-    shortLabel: '思源黑体',
-    stack: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
-  },
-  {
-    value: 'qijic',
-    label: '黄令东齐伋复刻体 (QIJIC)',
-    shortLabel: '齐伋复刻体',
-    stack: '"QIJIC", "QIJIFALLBACK", "Noto Serif SC", "Songti SC", serif',
-  },
-  {
-    value: 'kai',
-    label: '霞鹜文楷',
-    shortLabel: '霞鹜文楷',
-    stack: '"LXGW WenKai GB", "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif',
-  },
-  {
-    value: 'mashanzheng',
-    label: '马善政书法楷',
-    shortLabel: '马善政楷书',
-    stack: '"Ma Shan Zheng", "KaiTi", "STKaiti", serif',
-  },
-] as const;
-
-const FONT_STACK_BY_KEY: Record<FrontMatterFontFamily, string> = {
-  zhaohua: FRONT_MATTER_FONT_OPTIONS[0].stack,
-  kinghwa: FRONT_MATTER_FONT_OPTIONS[1].stack,
-  song: FRONT_MATTER_FONT_OPTIONS[2].stack,
-  hei: FRONT_MATTER_FONT_OPTIONS[3].stack,
-  qijic: FRONT_MATTER_FONT_OPTIONS[4].stack,
-  kai: FRONT_MATTER_FONT_OPTIONS[5].stack,
-  mashanzheng: FRONT_MATTER_FONT_OPTIONS[6].stack,
-  // Legacy DB compatibility: fangsong maps smoothly to 思源宋体
-  fangsong: FRONT_MATTER_FONT_OPTIONS[2].stack,
-};
+export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] =
+  REGISTRY_FRONT_MATTER_FONT_OPTIONS;
 
 const SAFE_QR_DATA_URL_RE =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -109,13 +63,7 @@ export function sanitizeQrImageDataUrl(
 export function getFrontMatterFontStack(
   fontFamily?: FrontMatterFontFamily | null,
 ): string {
-  if (
-    typeof fontFamily === 'string' &&
-    Object.hasOwn(FONT_STACK_BY_KEY, fontFamily)
-  ) {
-    return FONT_STACK_BY_KEY[fontFamily as FrontMatterFontFamily];
-  }
-  return FONT_STACK_BY_KEY.zhaohua;
+  return getFontCssStack(fontFamily, 'zhaohua');
 }
 
 export type NormalizedCoverStyle =
@@ -386,14 +334,13 @@ export function resolveFieldTypography(
         ? 'hei'
         : 'song'
       : base.fontFamily;
-  const custom = overrides?.[fieldKey];
-  const rawCustomFont =
-    typeof custom?.fontFamily === 'string' &&
-    Object.hasOwn(FONT_STACK_BY_KEY, custom.fontFamily)
-      ? (custom.fontFamily as FrontMatterFontFamily)
-      : undefined;
+  const custom = readFrontMatterFieldStyle(overrides, fieldKey);
   const resolvedFont: FrontMatterFontFamily =
-    rawCustomFont === 'fangsong' ? 'song' : (rawCustomFont ?? defaultFont);
+    typeof custom?.fontFamily === 'string' &&
+    (Object.hasOwn(FONT_REGISTRY, custom.fontFamily) ||
+      Object.hasOwn(LEGACY_FONT_ID_ALIASES, custom.fontFamily))
+      ? resolveEffectiveFontId(custom.fontFamily)
+      : defaultFont;
   return {
     fontFamily: resolvedFont,
     fontSize:

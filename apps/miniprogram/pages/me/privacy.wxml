@@ -1,62 +1,40 @@
 <view class="privacy-page {{themeClass}}">
-  <view wx:if="{{loading}}" class="state-box">
-    <text class="state-text">正在加载隐私设置…</text>
+  <view wx:if="{{loading}}" class="group-card state-box">
+    <text class="state-text">加载中…</text>
   </view>
 
-  <view wx:elif="{{loadError}}" class="state-box">
+  <view wx:elif="{{loadError}}" class="group-card state-box">
     <text class="state-error">{{loadError}}</text>
     <button class="btn-secondary btn-retry" bindtap="loadPrivacy">重试</button>
   </view>
 
-  <view wx:else class="privacy-content">
-    <!-- 顶部主题色说明卡（遵循 ADR-0085 语义令牌） -->
-    <view class="hero-card">
-      <view class="hero-badge">
-        <yp-icon name="lock" size="14" unit="px" color="var(--primary-fg)" />
-        <text class="hero-badge-text">隐私设置</text>
-      </view>
-      <text class="hero-title">控制谁可以看到你的详细资料</text>
-      <text class="hero-desc">隐私设置仅影响普通族员查看你的资料，不影响管理员编修与谱书整理。</text>
-    </view>
-
-    <!-- 三档单选卡片 -->
-    <view class="option-list">
+  <block wx:else>
+    <view class="group-section-title group-section-title-first">资料可见范围</view>
+    <view class="group-card">
       <view
         wx:for="{{options}}"
         wx:key="value"
-        class="option-card {{selectedLevel === item.value ? 'is-selected' : ''}}"
+        class="list-row {{index < options.length - 1 ? 'list-row-divider' : ''}}"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
         data-value="{{item.value}}"
         bindtap="onSelectOption"
       >
-        <view class="option-icon-wrap {{selectedLevel === item.value ? 'is-selected' : ''}}">
+        <text class="list-row-title">{{item.title}}</text>
+        <view class="list-row-right">
           <yp-icon
-            name="{{item.icon}}"
-            size="20"
+            wx:if="{{selectedLevel === item.value}}"
+            name="check"
+            size="18"
             unit="px"
-            color="{{selectedLevel === item.value ? 'var(--primary)' : 'var(--muted-fg)'}}"
+            color="var(--primary)"
           />
-        </view>
-        <view class="option-body">
-          <view class="option-head">
-            <text class="option-title">{{item.title}}</text>
-            <view class="radio-circle {{selectedLevel === item.value ? 'is-selected' : ''}}">
-              <yp-icon
-                wx:if="{{selectedLevel === item.value}}"
-                name="check"
-                size="13"
-                unit="px"
-                color="var(--primary-fg)"
-              />
-            </view>
-          </view>
-          <text class="option-desc">{{item.description}}</text>
         </view>
       </view>
     </view>
 
-    <!-- 底部未来升级提示 -->
-    <view class="hint-card">
-      <text class="hint-text">提示：隐私设置后期会升级为针对具体分支。</text>
+    <view wx:if="{{selectedDescription}}" class="privacy-footnote">
+      {{selectedDescription}}
     </view>
 
     <view wx:if="{{formError}}" class="form-error">{{formError}}</view>
@@ -67,5 +45,5 @@
       loading="{{saving}}"
       bindtap="onSave"
     >{{saving ? '保存中…' : '保存设置'}}</button>
-  </view>
+  </block>
 </view>

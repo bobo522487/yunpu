@@ -52,7 +52,10 @@ export interface ReplaceLineageGraphCoupleEventSpec {
   subType?: string;
   structuredDate?: GenealogyDateInput | null;
   sortDate?: string;
+  place?: string | null;
   structuredPlace?: CreatePersonEventInput["structuredPlace"];
+  cause?: string | null;
+  agency?: string | null;
   description?: string;
   extras?: CreatePersonEventInput["extras"];
   visibility?: CreatePersonEventInput["visibility"];
@@ -300,7 +303,10 @@ export async function replaceLineageGraphMutation(
       relationId,
       structuredDate: cev.structuredDate ?? undefined,
       sortDate: cev.sortDate,
+      place: cev.place ?? undefined,
       structuredPlace: cev.structuredPlace ?? undefined,
+      cause: cev.cause ?? undefined,
+      agency: cev.agency ?? undefined,
       description: cev.description,
       extras: cev.extras,
       visibility: cev.visibility,
@@ -551,7 +557,10 @@ export async function mergeLineageGraphMutation(
       relationId,
       structuredDate: cev.structuredDate ?? undefined,
       sortDate: cev.sortDate,
+      place: cev.place ?? undefined,
       structuredPlace: cev.structuredPlace ?? undefined,
+      cause: cev.cause ?? undefined,
+      agency: cev.agency ?? undefined,
       description: cev.description,
       extras: cev.extras,
       visibility: cev.visibility,

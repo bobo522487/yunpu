@@ -69,7 +69,7 @@ export const PersonVitalsSection: React.FC<PersonVitalsSectionProps> = ({
   const deathSummary = formatEventSummary(
     getPersonDateDisplay(person, 'death').trim(),
     getPersonPlaceDisplay(person, 'death').trim(),
-    deathEv?.description?.trim() || '',
+    deathEv?.cause?.trim() || deathEv?.description?.trim() || '',
   );
 
   const burialEv = getPersonVitalEvent(person, 'burial');

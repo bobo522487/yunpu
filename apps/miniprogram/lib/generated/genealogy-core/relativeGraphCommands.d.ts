@@ -39,13 +39,13 @@ export interface CoreRelativeGraphCommandInput {
         motherId?: string | null;
         motherChildrenCount?: number;
         birthDate?: CoreOpaqueStructuredJson | null;
-        birthPlace?: CoreOpaqueStructuredJson | null;
+        birthPlace?: string | CoreOpaqueStructuredJson | null;
         deathDate?: CoreOpaqueStructuredJson | null;
-        deathPlace?: CoreOpaqueStructuredJson | null;
+        deathPlace?: string | CoreOpaqueStructuredJson | null;
         deathCause?: string | null;
-        burialPlace?: CoreOpaqueStructuredJson | null;
+        burialPlace?: string | CoreOpaqueStructuredJson | null;
         marriageDate?: CoreOpaqueStructuredJson | null;
-        marriagePlace?: CoreOpaqueStructuredJson | null;
+        marriagePlace?: string | CoreOpaqueStructuredJson | null;
     };
 }
 export interface CoreRelativeGraphPersonPayload {
@@ -66,11 +66,10 @@ export interface CoreRelativeGraphRelationItem {
 export interface CoreRelativeGraphEventItem {
     type: "birth" | "death" | "burial" | "marriage";
     structuredDate?: CoreOpaqueStructuredJson | null;
+    place?: string | null;
     structuredPlace?: CoreOpaqueStructuredJson | null;
+    cause?: string | null;
     description?: string;
-    metadata?: {
-        cause?: string;
-    };
 }
 export type CoreCreateRelativeGraphResult = {
     mode: "create_relative";

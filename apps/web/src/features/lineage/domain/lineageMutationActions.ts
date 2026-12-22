@@ -360,13 +360,25 @@ export function createLineageMutationActions(host: LineageSessionHost) {
             ? getChildren(graphIndex, motherId).length
             : 0,
           birthDate: payload.birthDate as Record<string, unknown> | null,
-          birthPlace: payload.birthPlace as Record<string, unknown> | null,
+          birthPlace:
+            typeof payload.birthPlace === 'string'
+              ? payload.birthPlace
+              : (payload.birthPlace as Record<string, unknown> | null),
           deathDate: payload.deathDate as Record<string, unknown> | null,
-          deathPlace: payload.deathPlace as Record<string, unknown> | null,
+          deathPlace:
+            typeof payload.deathPlace === 'string'
+              ? payload.deathPlace
+              : (payload.deathPlace as Record<string, unknown> | null),
           deathCause: payload.deathCause,
-          burialPlace: payload.burialPlace as Record<string, unknown> | null,
+          burialPlace:
+            typeof payload.burialPlace === 'string'
+              ? payload.burialPlace
+              : (payload.burialPlace as Record<string, unknown> | null),
           marriageDate: payload.marriageDate as Record<string, unknown> | null,
-          marriagePlace: payload.marriagePlace as Record<string, unknown> | null,
+          marriagePlace:
+            typeof payload.marriagePlace === 'string'
+              ? payload.marriagePlace
+              : (payload.marriagePlace as Record<string, unknown> | null),
         },
       });
 

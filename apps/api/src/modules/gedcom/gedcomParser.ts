@@ -269,7 +269,10 @@ function parseEventNode(
   subType?: string;
   structuredDate: GenealogyDateInput | null;
   sortDate?: string;
+  place?: string;
   structuredPlace: GenealogyPlaceInput | null;
+  cause?: string;
+  agency?: string;
   description?: string;
   visibility?: VisibilityLevel;
 } {
@@ -325,14 +328,13 @@ function parseEventNode(
       ? "editors_only"
       : undefined;
 
-  const cause = findChild(node, "CAUS")?.value.trim();
-  const agency = findChild(node, "AGNC")?.value.trim();
+  const place = placeNode?.value.trim() || undefined;
+  const cause = findChild(node, "CAUS")?.value.trim() || undefined;
+  const agency = findChild(node, "AGNC")?.value.trim() || undefined;
 
   const descriptionParts = [
     node.value && node.value.toUpperCase() !== "Y" ? node.value.trim() : "",
     ...noteTexts,
-    cause ? `原因：${cause}` : "",
-    agency ? `机构：${agency}` : "",
   ].filter(Boolean);
   const description = descriptionParts.join("\n").trim() || undefined;
 
@@ -340,7 +342,10 @@ function parseEventNode(
     subType,
     structuredDate,
     sortDate,
+    place,
     structuredPlace,
+    cause,
+    agency,
     description,
     visibility,
   };
@@ -529,7 +534,10 @@ function parsePersonEvents(
         resolvedSubType ||
         parsed.structuredDate ||
         parsed.sortDate ||
+        parsed.place ||
         parsed.structuredPlace ||
+        parsed.cause ||
+        parsed.agency ||
         parsed.description,
     );
 
@@ -539,7 +547,10 @@ function parsePersonEvents(
         subType: resolvedSubType,
         structuredDate: parsed.structuredDate,
         sortDate: parsed.sortDate,
+        place: parsed.place,
         structuredPlace: parsed.structuredPlace,
+        cause: parsed.cause,
+        agency: parsed.agency,
         description: parsed.description,
         ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
         visibility: parsed.visibility,
@@ -918,7 +929,10 @@ function parseFamRecords(
             parsed.subType ||
               parsed.structuredDate ||
               parsed.sortDate ||
+              parsed.place ||
               parsed.structuredPlace ||
+              parsed.cause ||
+              parsed.agency ||
               parsed.description,
           );
           if (hasResiContent) {
@@ -928,7 +942,10 @@ function parseFamRecords(
                 subType: parsed.subType,
                 structuredDate: parsed.structuredDate,
                 sortDate: parsed.sortDate,
+                place: parsed.place,
                 structuredPlace: parsed.structuredPlace,
+                cause: parsed.cause,
+                agency: parsed.agency,
                 description: parsed.description,
                 visibility: parsed.visibility,
                 sortOrder: spouse.events.length,
@@ -962,7 +979,10 @@ function parseFamRecords(
           ]),
           structuredDate: parsed.structuredDate,
           sortDate: parsed.sortDate,
+          place: parsed.place,
           structuredPlace: parsed.structuredPlace,
+          cause: parsed.cause,
+          agency: parsed.agency,
           description: parsed.description,
           ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
           visibility: parsed.visibility,

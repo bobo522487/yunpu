@@ -31,29 +31,44 @@ function buildSpouseRelationItem(direction, toRoleLabel, sortOrder = 0, otherPer
         sortOrder,
     };
 }
+function toPlaceFields(value) {
+    if (typeof value === "string") {
+        const clean = trimOrUndefined(value);
+        return clean ? { place: clean } : {};
+    }
+    return value ? { structuredPlace: value } : {};
+}
 function collectVitalEvents(form) {
     const events = [];
-    if (form.birthDate || form.birthPlace) {
+    const birthPlaceFields = toPlaceFields(form.birthPlace);
+    if (form.birthDate ||
+        birthPlaceFields.place ||
+        birthPlaceFields.structuredPlace) {
         events.push({
             type: "birth",
             ...(form.birthDate ? { structuredDate: form.birthDate } : {}),
-            ...(form.birthPlace ? { structuredPlace: form.birthPlace } : {}),
+            ...birthPlaceFields,
         });
     }
     if (!form.isLiving) {
         const cleanCause = trimOrUndefined(form.deathCause);
-        if (form.deathDate || form.deathPlace || cleanCause) {
+        const deathPlaceFields = toPlaceFields(form.deathPlace);
+        if (form.deathDate ||
+            deathPlaceFields.place ||
+            deathPlaceFields.structuredPlace ||
+            cleanCause) {
             events.push({
                 type: "death",
                 ...(form.deathDate ? { structuredDate: form.deathDate } : {}),
-                ...(form.deathPlace ? { structuredPlace: form.deathPlace } : {}),
-                ...(cleanCause ? { metadata: { cause: cleanCause } } : {}),
+                ...deathPlaceFields,
+                ...(cleanCause ? { cause: cleanCause } : {}),
             });
         }
-        if (form.burialPlace) {
+        const burialPlaceFields = toPlaceFields(form.burialPlace);
+        if (burialPlaceFields.place || burialPlaceFields.structuredPlace) {
             events.push({
                 type: "burial",
-                structuredPlace: form.burialPlace,
+                ...burialPlaceFields,
             });
         }
     }
@@ -61,7 +76,7 @@ function collectVitalEvents(form) {
 }
 /** 构造带完整图谱关系边与生卒/婚仪事件的「新增亲属」命令或无父孤立同胞兜底命令。 */
 function buildCreateRelativeGraphCommand(input) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m;
     const { lineageId, relation, anchor, form } = input;
     const surname = trimOrUndefined(form.surname);
     const givenName = (_a = trimOrUndefined(form.name)) !== null && _a !== void 0 ? _a : "未命名";
@@ -113,12 +128,17 @@ function buildCreateRelativeGraphCommand(input) {
     }
     else if (relation === "spouse") {
         relations.push(buildSpouseRelationItem("other_to_new", sex === "male" ? "丈夫" : sex === "female" ? "妻子" : "配偶", (_g = anchor.spousesCount) !== null && _g !== void 0 ? _g : 0, undefined, anchor.sex === "female" ? "妻" : "夫"));
-        if (form.marriageDate || form.marriagePlace) {
+        const marriagePlaceFields = toPlaceFields(form.marriagePlace);
+        if (form.marriageDate ||
+            marriagePlaceFields.place ||
+            marriagePlaceFields.structuredPlace) {
             const anchorName = (_h = trimOrUndefined(anchor.displayName)) !== null && _h !== void 0 ? _h : "配偶";
             vitalEvents.push({
                 type: "marriage",
                 structuredDate: (_j = form.marriageDate) !== null && _j !== void 0 ? _j : null,
-                structuredPlace: (_k = form.marriagePlace) !== null && _k !== void 0 ? _k : null,
+                ...(typeof form.marriagePlace === "string"
+                    ? { place: (_k = marriagePlaceFields.place) !== null && _k !== void 0 ? _k : null }
+                    : { structuredPlace: (_l = marriagePlaceFields.structuredPlace) !== null && _l !== void 0 ? _l : null }),
                 description: `与${anchorName}结缡`,
             });
         }
@@ -132,7 +152,7 @@ function buildCreateRelativeGraphCommand(input) {
         const existingFather = anchorParents.find((pe) => pe.sex !== "female");
         const existingMother = anchorParents.find((pe) => pe.sex === "female");
         if (sex === "female" && existingFather) {
-            relations.push(buildSpouseRelationItem("other_to_new", "妻子", (_l = existingFather.spousesCount) !== null && _l !== void 0 ? _l : 0, existingFather.parentId));
+            relations.push(buildSpouseRelationItem("other_to_new", "妻子", (_m = existingFather.spousesCount) !== null && _m !== void 0 ? _m : 0, existingFather.parentId));
         }
         else if (sex === "male" && existingMother) {
             relations.push(buildSpouseRelationItem("new_to_other", "妻子", 0, existingMother.parentId));

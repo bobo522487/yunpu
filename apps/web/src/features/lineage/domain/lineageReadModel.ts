@@ -202,7 +202,10 @@ export function buildPersonDetailSections(params: {
           subLabel: spouseName || undefined,
           dateText: dedupeYearOnlyDate(evYearText, ev.dateText || undefined),
           placeText: ev.placeText || undefined,
-          detailText: ev.description?.trim() || undefined,
+          detailText:
+            [ev.cause?.trim(), ev.description?.trim()]
+              .filter(Boolean)
+              .join(' · ') || undefined,
           ageLabel: age,
           coupleEvent: {
             summary: ev,

@@ -244,6 +244,7 @@ export function usePersonDetailController({
     const birthEv = getPersonVitalEvent(person, 'birth');
     const hasBirth = Boolean(
       birthEv?.structuredDate ||
+        birthEv?.place ||
         birthEv?.structuredPlace ||
         birthEv?.description,
     );
@@ -257,6 +258,7 @@ export function usePersonDetailController({
       initialEvent: {
         type: 'birth',
         structuredDate: birthEv?.structuredDate ?? null,
+        place: birthEv?.place ?? null,
         structuredPlace: birthEv?.structuredPlace ?? null,
         description: birthEv?.description ?? '',
       },
@@ -278,7 +280,9 @@ export function usePersonDetailController({
       initialEvent: {
         type: 'death',
         structuredDate: deathEv?.structuredDate ?? null,
+        place: deathEv?.place ?? null,
         structuredPlace: deathEv?.structuredPlace ?? null,
+        cause: deathEv?.cause ?? null,
         description: deathEv?.description ?? '',
       },
     });
@@ -289,6 +293,7 @@ export function usePersonDetailController({
     const burialEv = getPersonVitalEvent(person, 'burial');
     const hasBurial = Boolean(
       burialEv?.structuredDate ||
+        burialEv?.place ||
         burialEv?.structuredPlace ||
         burialEv?.description,
     );
@@ -302,6 +307,7 @@ export function usePersonDetailController({
       initialEvent: {
         type: 'burial',
         structuredDate: burialEv?.structuredDate ?? null,
+        place: burialEv?.place ?? null,
         structuredPlace: burialEv?.structuredPlace ?? null,
         description: burialEv?.description ?? '',
       },
@@ -319,7 +325,10 @@ export function usePersonDetailController({
       initialEvent: {
         type: '',
         structuredDate: null,
+        place: null,
         structuredPlace: null,
+        cause: null,
+        agency: null,
         description: '',
       },
     });
@@ -353,7 +362,10 @@ export function usePersonDetailController({
         type: ev.type,
         subType: ev.subType ?? null,
         structuredDate: ev.structuredDate,
+        place: ev.place ?? null,
         structuredPlace: ev.structuredPlace,
+        cause: ev.cause ?? null,
+        agency: ev.agency ?? null,
         description: ev.description,
         relationId: ev.relationId,
       },
@@ -373,7 +385,10 @@ export function usePersonDetailController({
         type: normalizeEventType(ev.eventType),
         subType: ev.subType ?? null,
         structuredDate: ev.structuredDate ?? null,
+        place: ev.place ?? null,
         structuredPlace: ev.structuredPlace ?? null,
+        cause: ev.cause ?? null,
+        agency: ev.agency ?? null,
         description: ev.description || '',
         visibility: ev.visibility,
       },

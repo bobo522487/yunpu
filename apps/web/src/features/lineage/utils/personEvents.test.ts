@@ -6,6 +6,7 @@ import { normalizeEventType } from './personDisplay.ts';
 import {
   buildEventDeleteMutation,
   buildEventSaveMutation,
+  getEventFieldVisibility,
   buildEventTypeGroups,
   PERSONAL_TYPE_RANK,
   sortUnifiedFacts,
@@ -543,5 +544,74 @@ describe('sortUnifiedFacts (ADR-0072)', () => {
     assert.deepEqual(markDeceasedOnly, {
       person: { isLiving: false },
     });
+  });
+});
+
+describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', () => {
+  test('按事件类型准确控制原因、机构与说明字段显隐', () => {
+    assert.deepEqual(getEventFieldVisibility('birth'), {
+      showCause: false,
+      showAgency: false,
+      showDescription: false,
+    });
+    assert.deepEqual(getEventFieldVisibility('death'), {
+      showCause: true,
+      showAgency: false,
+      showDescription: false,
+    });
+    assert.deepEqual(getEventFieldVisibility('burial'), {
+      showCause: false,
+      showAgency: false,
+      showDescription: true,
+    });
+    assert.deepEqual(getEventFieldVisibility('education'), {
+      showCause: false,
+      showAgency: true,
+      showDescription: true,
+    });
+    assert.deepEqual(getEventFieldVisibility('career'), {
+      showCause: false,
+      showAgency: true,
+      showDescription: true,
+    });
+    assert.deepEqual(getEventFieldVisibility('divorce'), {
+      showCause: true,
+      showAgency: false,
+      showDescription: true,
+    });
+  });
+
+  test('创建与展示事件时保留一等字段 place / cause / agency', () => {
+    const person = makePerson('p-158', '陈明', { isLiving: true, events: [] });
+    const mutation = buildEventSaveMutation(
+      person,
+      {
+        type: 'career',
+        structuredDate: null,
+        place: '贵阳市',
+        structuredPlace: null,
+        cause: null,
+        agency: '贵州移动公司',
+        description: '任技术总监',
+      },
+      {
+        mode: 'create',
+        scope: 'personal',
+        sourceKind: 'custom_event',
+        targetPersonId: person.id,
+        initialEvent: {
+          type: '',
+          structuredDate: null,
+          place: null,
+          structuredPlace: null,
+          cause: null,
+          agency: null,
+          description: '',
+        },
+      },
+    );
+    assert.equal(mutation.events?.create?.[0]?.place, '贵阳市');
+    assert.equal(mutation.events?.create?.[0]?.agency, '贵州移动公司');
+    assert.equal(mutation.events?.create?.[0]?.description, '任技术总监');
   });
 });

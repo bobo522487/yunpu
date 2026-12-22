@@ -5768,7 +5768,8 @@
           "birthDateFormat": {"type":"string","enum":["born_in","date_born","born_date"]},
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
-          "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"}
+          "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"}
         },
         "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
       },
@@ -5840,6 +5841,24 @@
           "reason": {"type":"string"}
         },
         "required": ["imageRef","pageIndex","reason"]
+      },
+      "BookProseTextStyleSchema": {
+        "type": "object",
+        "properties": {
+          "fontFamily": {"type":"string","enum":["song","hei","zhaohua","kinghwa","kai","fangsong"]},
+          "fontSizePt": {"type":"number","minimum":8,"maximum":72}
+        },
+        "required": ["fontFamily","fontSizePt"]
+      },
+      "BookProseTypographySchema": {
+        "type": "object",
+        "properties": {
+          "body": {"$ref":"#/components/schemas/BookProseTextStyleSchema"},
+          "h1": {"$ref":"#/components/schemas/BookProseTextStyleSchema"},
+          "h2": {"$ref":"#/components/schemas/BookProseTextStyleSchema"},
+          "h3": {"$ref":"#/components/schemas/BookProseTextStyleSchema"},
+          "lineHeight": {"type":"number","minimum":1,"maximum":3}
+        }
       },
       "BookPublishingMetaSchema": {
         "type": "object",
@@ -6498,7 +6517,10 @@
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
+          "place": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
+          "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -6595,7 +6617,10 @@
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
+          "place": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
+          "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -6901,13 +6926,16 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
           "frontMatterFieldStyles": {
             "type": "object",
             "propertyNames": {"type":"string","maxLength":40},
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
           },
-          "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"}
+          "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"},
+          "defaultVolumeNo": {"type":"string","maxLength":40},
+          "defaultStartPageNo": {"type":"integer","minimum":1,"maximum":99999}
         },
         "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
       },
@@ -7784,13 +7812,16 @@
           "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
           "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
           "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "proseTypography": {"$ref":"#/components/schemas/BookProseTypographySchema"},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
           "frontMatterFieldStyles": {
             "type": "object",
             "propertyNames": {"type":"string","maxLength":40},
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
           },
-          "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"}
+          "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"},
+          "defaultVolumeNo": {"type":"string","maxLength":40},
+          "defaultStartPageNo": {"type":"integer","minimum":1,"maximum":99999}
         }
       },
       "PersonAggregateAttributeUpdateSchema": {
@@ -7817,7 +7848,10 @@
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
+          "place": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
+          "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -7913,7 +7947,10 @@
           "subType": {"type":["string","null"]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"type":["string","null"]},
+          "place": {"type":["string","null"]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "cause": {"type":["string","null"]},
+          "agency": {"type":["string","null"]},
           "description": {"type":["string","null"]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -8746,7 +8783,10 @@
           "relationId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "structuredDate": {"anyOf":[{"$ref":"#/components/schemas/GenealogyDateSchema"},{"type":"null"}]},
           "sortDate": {"anyOf":[{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},{"type":"null"}]},
+          "place": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
+          "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
+          "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},

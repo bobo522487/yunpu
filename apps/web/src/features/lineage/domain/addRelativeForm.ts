@@ -44,13 +44,13 @@ export interface AddRelativeSubmitPayload {
   motherName?: string;
   shouldAutoCreateMother?: boolean;
   birthDate?: GenealogyDate | null;
-  birthPlace?: GenealogyPlace | null;
+  birthPlace?: string | GenealogyPlace | null;
   deathDate?: GenealogyDate | null;
-  deathPlace?: GenealogyPlace | null;
+  deathPlace?: string | GenealogyPlace | null;
   deathCause?: string;
-  burialPlace?: GenealogyPlace | null;
+  burialPlace?: string | GenealogyPlace | null;
   marriageDate?: GenealogyDate | null;
-  marriagePlace?: GenealogyPlace | null;
+  marriagePlace?: string | GenealogyPlace | null;
 }
 
 export type ChildRelationCategory =
@@ -331,11 +331,11 @@ export function buildAddRelativeSubmitPayload(params: {
   selectedMotherOption?: MotherOption;
   activeMotherDisplayName?: string;
   birthDate: GenealogyDate | null;
-  birthPlace: GenealogyPlace | null;
+  birthPlace: string | GenealogyPlace | null;
   deathDate: GenealogyDate | null;
-  deathPlace: GenealogyPlace | null;
+  deathPlace: string | GenealogyPlace | null;
   marriageDate: GenealogyDate | null;
-  marriagePlace: GenealogyPlace | null;
+  marriagePlace: string | GenealogyPlace | null;
 }):
   | { ok: true; payload: AddRelativeSubmitPayload }
   | { ok: false; error: string } {
@@ -415,9 +415,11 @@ export function buildAddRelativeSubmitPayload(params: {
           ? params.birthDate
           : null,
       birthPlace:
-        params.birthPlace && formatGenealogyPlace(params.birthPlace).trim()
-          ? params.birthPlace
-          : null,
+        typeof params.birthPlace === 'string'
+          ? params.birthPlace.trim() || null
+          : params.birthPlace && formatGenealogyPlace(params.birthPlace).trim()
+            ? params.birthPlace
+            : null,
       deathDate:
         isDeceased &&
         params.deathDate &&
@@ -426,9 +428,15 @@ export function buildAddRelativeSubmitPayload(params: {
           : null,
       deathPlace:
         isDeceased &&
-        params.deathPlace &&
-        formatGenealogyPlace(params.deathPlace).trim()
-          ? params.deathPlace
+        (typeof params.deathPlace === 'string'
+          ? Boolean(params.deathPlace.trim())
+          : Boolean(
+              params.deathPlace &&
+                formatGenealogyPlace(params.deathPlace).trim(),
+            ))
+          ? typeof params.deathPlace === 'string'
+            ? params.deathPlace.trim()
+            : params.deathPlace
           : null,
       marriageDate:
         isSpouseMode &&
@@ -438,9 +446,15 @@ export function buildAddRelativeSubmitPayload(params: {
           : null,
       marriagePlace:
         isSpouseMode &&
-        params.marriagePlace &&
-        formatGenealogyPlace(params.marriagePlace).trim()
-          ? params.marriagePlace
+        (typeof params.marriagePlace === 'string'
+          ? Boolean(params.marriagePlace.trim())
+          : Boolean(
+              params.marriagePlace &&
+                formatGenealogyPlace(params.marriagePlace).trim(),
+            ))
+          ? typeof params.marriagePlace === 'string'
+            ? params.marriagePlace.trim()
+            : params.marriagePlace
           : null,
     },
   };

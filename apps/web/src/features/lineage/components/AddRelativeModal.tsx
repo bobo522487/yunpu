@@ -19,10 +19,7 @@ import {
   DateInput,
   type GenealogyDate,
 } from '../../date-input';
-import {
-  PlaceInput,
-  type GenealogyPlace,
-} from '../../place-input';
+
 import {
   type AddRelativeContext,
   type AddRelativeRelation,
@@ -148,13 +145,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     useState<ChildRelationCategory>('biological');
   const [selectedMotherKey, setSelectedMotherKey] = useState('');
   const [birthDate, setBirthDate] = useState<GenealogyDate | null>(null);
-  const [birthPlace, setBirthPlace] = useState<GenealogyPlace | null>(null);
+  const [birthPlace, setBirthPlace] = useState('');
   const [deathDate, setDeathDate] = useState<GenealogyDate | null>(null);
-  const [deathPlace, setDeathPlace] = useState<GenealogyPlace | null>(null);
+  const [deathPlace, setDeathPlace] = useState('');
   const [marriageDate, setMarriageDate] = useState<GenealogyDate | null>(null);
-  const [marriagePlace, setMarriagePlace] = useState<GenealogyPlace | null>(
-    null
-  );
+  const [marriagePlace, setMarriagePlace] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -197,11 +192,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     setSelectedMotherKey(initialDraft.selectedMotherKey);
 
     setBirthDate(null);
-    setBirthPlace(null);
+    setBirthPlace('');
     setDeathDate(null);
-    setDeathPlace(null);
+    setDeathPlace('');
     setMarriageDate(null);
-    setMarriagePlace(null);
+    setMarriagePlace('');
     setNameError(null);
     setIsMaximized(false);
 
@@ -453,12 +448,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               <label htmlFor={birthPlaceId} className={labelClass}>
                 出生地点
               </label>
-              <PlaceInput
+              <Input
                 id={birthPlaceId}
-                label="出生地点"
+                type="text"
+                maxLength={500}
                 value={birthPlace}
-                onChange={setBirthPlace}
-                clanPersons={allPersons}
+                onChange={(e) => setBirthPlace(e.target.value)}
               />
             </div>
           </div>
@@ -509,12 +504,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   <label htmlFor={deathPlaceId} className={labelClass}>
                     死亡地点
                   </label>
-                  <PlaceInput
+                  <Input
                     id={deathPlaceId}
-                    label="死亡地点"
+                    type="text"
+                    maxLength={500}
                     value={deathPlace}
-                    onChange={setDeathPlace}
-                    clanPersons={allPersons}
+                    onChange={(e) => setDeathPlace(e.target.value)}
                   />
                 </div>
               </div>
@@ -544,12 +539,12 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   <label htmlFor={marriagePlaceId} className={labelClass}>
                     结婚地点
                   </label>
-                  <PlaceInput
+                  <Input
                     id={marriagePlaceId}
-                    label="结婚地点"
+                    type="text"
+                    maxLength={500}
                     value={marriagePlace}
-                    onChange={setMarriagePlace}
-                    clanPersons={allPersons}
+                    onChange={(e) => setMarriagePlace(e.target.value)}
                   />
                 </div>
               </div>

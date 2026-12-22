@@ -91,7 +91,10 @@ function writeEventSubtree(
     ev.subType ||
     ev.structuredDate ||
     ev.sortDate ||
+    ev.place?.trim() ||
     ev.structuredPlace ||
+    ev.cause?.trim() ||
+    ev.agency?.trim() ||
     ev.description;
 
   pushLine(lines, level, tag, !hasPayload && tag === "DEAT" ? "Y" : undefined);
@@ -127,7 +130,10 @@ function writeEventSubtree(
     }
   }
 
-  if (ev.structuredPlace) {
+  const directPlace = ev.place?.trim() || "";
+  if (directPlace) {
+    pushLine(lines, level + 1, "PLAC", escapeGedcomPayload(directPlace));
+  } else if (ev.structuredPlace) {
     const placeText = formatPlaceToGedcom(ev.structuredPlace);
     if (placeText) {
       pushLine(lines, level + 1, "PLAC", escapeGedcomPayload(placeText));
@@ -141,6 +147,14 @@ function writeEventSubtree(
         );
       }
     }
+  }
+
+  if (ev.cause?.trim()) {
+    pushLine(lines, level + 1, "CAUS", escapeGedcomPayload(ev.cause.trim()));
+  }
+
+  if (ev.agency?.trim()) {
+    pushLine(lines, level + 1, "AGNC", escapeGedcomPayload(ev.agency.trim()));
   }
 
   if (ev.sortDate) {

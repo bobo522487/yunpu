@@ -35,7 +35,14 @@ export type IndexPersonEvent = Pick<
   Partial<
     Pick<
       PersonEventDto,
-      'subType' | 'structuredDate' | 'structuredPlace' | 'description' | 'sortOrder'
+      | 'subType'
+      | 'structuredDate'
+      | 'place'
+      | 'structuredPlace'
+      | 'cause'
+      | 'agency'
+      | 'description'
+      | 'sortOrder'
     >
   >
 

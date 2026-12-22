@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { railItems } from './project-mini-rail-items'
-import { useProjectQuery } from '@/features/dashboard/queries'
+import { useFamilyLayoutConfigQuery, useProjectQuery } from '@/features/dashboard/queries'
 import { useCensusPendingCountQuery } from '@/features/census/queries'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -23,6 +23,15 @@ type ProjectMiniRailProps = {
 export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { data: activeProject } = useProjectQuery(projectId || null)
+  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(projectId || null)
+  const iconProject = activeProject
+    ? {
+        ...activeProject,
+        ...(familyLayoutRecord?.layoutConfig
+          ? { defaultLayoutConfig: familyLayoutRecord.layoutConfig }
+          : {}),
+      }
+    : null
   const navRef = useRef<HTMLElement>(null)
 
   const segments = pathname.split('/').filter(Boolean)
@@ -147,7 +156,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
               data-testid='nc-mini-sidebar-current-family'
               className='flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
-              <FamilyIcon project={activeProject} size='md' />
+              <FamilyIcon project={iconProject} size='md' />
             </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>

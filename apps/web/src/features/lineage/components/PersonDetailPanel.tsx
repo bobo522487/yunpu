@@ -90,7 +90,7 @@ interface PersonDetailPanelProps {
  * 人物详情抽屉（ADR-0091 6 段式分区卡片）：
  * 头部 2 行高密度布局 + 条件「···」更多菜单；
  * 纯白底面上依次渲染 6 张圆角细边框分区卡：
- * ① [重要资料] → ② [基本资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [传记] → ⑥ [照片]。
+ * ① [基本资料] → ② [详细资料]（空态默认折叠）→ ③ [事件]（空态默认折叠）→ ④ [家庭成员]（默认折叠）→ ⑤ [传记] → ⑥ [照片]。
  */
 export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   projectId,
@@ -362,7 +362,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
         </div>
       </div>
 
-      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：重要资料 → 基本资料 → 事件 → 家庭成员 → 传记 → 照片 */}
+      {/* 纯白底面与头部协调一致 + 6 张圆角细边框分区卡：基本资料 → 详细资料 → 事件 → 家庭成员 → 传记 → 照片 */}
       <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] bg-card p-3 space-y-2.5">
         {personDetail.detailError && (
           <div
@@ -428,7 +428,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
               </div>
             )}
 
-        {/* 1. 重要资料 */}
+        {/* 1. 基本资料 */}
         <PersonVitalsSection
           readOnly={readOnly}
           person={person}
@@ -442,7 +442,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           onEditBurial={vitals.openBurialEvent}
         />
 
-        {/* 2. 基本资料（名号 + 属性平铺展示；空态默认折叠） */}
+        {/* 2. 详细资料（名号 + 属性平铺展示；空态默认折叠） */}
         <PersonBasicInfoSection
           readOnly={readOnly}
           aliases={detailSections.aliases}

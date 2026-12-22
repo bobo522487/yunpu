@@ -7,8 +7,8 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: '', label: '未指定' },
-  { value: '常用名', label: '常用名（身份证名）' },
-  { value: '别名', label: '别名（乳名、学名等）' },
+  { value: '常用名', label: '常用名' },
+  { value: '别名', label: '别名' },
   { value: '字', label: '字' },
   { value: '号', label: '号' },
   { value: '谥号', label: '谥号' },

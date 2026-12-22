@@ -439,6 +439,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
         void Promise.all([
           invalidateBooksList(queryClient, projectId),
           invalidateVisibleProjects(queryClient),
+          queryClient.invalidateQueries({
+            queryKey: dashboardKeys.project(projectId),
+          }),
         ]);
         return true;
       } catch (err) {

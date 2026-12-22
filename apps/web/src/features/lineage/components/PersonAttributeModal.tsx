@@ -413,7 +413,7 @@ export const PersonAttributeModal: React.FC<PersonAttributeModalProps> = ({
                 </div>
                 <div>
                   <label htmlFor={aliasSurnameInputId} className={labelClass}>
-                    姓氏（选填）
+                    姓氏
                   </label>
                   <Input
                     id={aliasSurnameInputId}

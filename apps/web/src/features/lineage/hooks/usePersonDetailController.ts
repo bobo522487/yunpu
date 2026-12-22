@@ -260,6 +260,7 @@ export function usePersonDetailController({
         structuredDate: birthEv?.structuredDate ?? null,
         place: birthEv?.place ?? null,
         structuredPlace: birthEv?.structuredPlace ?? null,
+        source: birthEv?.source ?? null,
         description: birthEv?.description ?? '',
       },
     });
@@ -283,6 +284,7 @@ export function usePersonDetailController({
         place: deathEv?.place ?? null,
         structuredPlace: deathEv?.structuredPlace ?? null,
         cause: deathEv?.cause ?? null,
+        source: deathEv?.source ?? null,
         description: deathEv?.description ?? '',
       },
     });
@@ -295,6 +297,7 @@ export function usePersonDetailController({
       burialEv?.structuredDate ||
         burialEv?.place ||
         burialEv?.structuredPlace ||
+        burialEv?.source ||
         burialEv?.description,
     );
     setEventEditContext({
@@ -309,6 +312,7 @@ export function usePersonDetailController({
         structuredDate: burialEv?.structuredDate ?? null,
         place: burialEv?.place ?? null,
         structuredPlace: burialEv?.structuredPlace ?? null,
+        source: burialEv?.source ?? null,
         description: burialEv?.description ?? '',
       },
     });
@@ -329,6 +333,7 @@ export function usePersonDetailController({
         structuredPlace: null,
         cause: null,
         agency: null,
+        source: null,
         description: '',
       },
     });
@@ -366,6 +371,7 @@ export function usePersonDetailController({
         structuredPlace: ev.structuredPlace,
         cause: ev.cause ?? null,
         agency: ev.agency ?? null,
+        source: ev.source ?? null,
         description: ev.description,
         relationId: ev.relationId,
       },
@@ -389,6 +395,7 @@ export function usePersonDetailController({
         structuredPlace: ev.structuredPlace ?? null,
         cause: ev.cause ?? null,
         agency: ev.agency ?? null,
+        source: ev.source ?? null,
         description: ev.description || '',
         visibility: ev.visibility,
       },

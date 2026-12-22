@@ -138,7 +138,7 @@ _Avoid_: 名号、名字（指主名输入项时，统一用「谱名」）、`p
 _Avoid_: 之男、连线、edge、link
 
 **人物事件（PersonEvent）**:
-统一承载带时间线的个人与家庭生平轨迹，包含结构化标准纪年（`structured_date`）与四项一等纯文本字段：地点（`place` ↔ GEDCOM `PLAC`）、原因（`cause` ↔ `CAUS`，用于去世/离婚）、机构（`agency` ↔ `AGNC`，用于收养/教育/职业/退休/其他）及说明（`description` ↔ `NOTE`）；不设独立 `metadata` 列，享年与事件年龄由日期动态推算，算不出则不显示（详见 ADR-0158）。核心 13 类统一按三大分类与纯 2 字词表收口——**生命周期**（出生、去世、安葬、火葬、收养）、**个人经历**（教育、职业、退休、居住、其他，选「其他」须填自定义类型名称）与**家庭事件**（订婚、结婚、离婚，挂载于配偶关系边且不含子女）；其中仅 `birth` 与 `death` 约束单人唯一并统一于「基本资料」维护（不再在「事件」新建选择器重复露出），`burial` 支持多条（如初葬与迁葬/合葬），除「基本资料」展示的主安葬外其余安葬记录均在「事件」时间线正常展示与编辑。数据库已彻底移除 `annulment`，`degree`/`graduation`/`military_service`/`emigration`/`immigration` 仅作存量与外部 GEDCOM 兼容保留、默认不在新建选择器露出（编辑存量记录时正常回显）；外部 GEDCOM 的非核心个人/伴侣标签（如 `CHR`/`CENS`/`ANUL`/`MARB` 等）统一落入 `other` 并以 `extras.gedcom.sourceTag` 保真往返（详见 ADR-0148 / ADR-0158）。
+统一承载带时间线的个人与家庭生平轨迹，包含结构化标准纪年（`structured_date`）与五项一等纯文本字段：地点（`place` ↔ GEDCOM `PLAC`，支持本家族高频地名联想）、原因（`cause` ↔ `CAUS`，用于去世/离婚）、机构（`agency` ↔ `AGNC`，用于收养/教育/职业/退休/其他）、出处（`source` ↔ GEDCOM 7.0 去重 `SOUR` 引用，支持本家族高频出处联想，并可经 `media_link` 挂载事件级证据照片，不设可信度枚举，详见 ADR-0159）及说明（`description` ↔ `NOTE`）；不设独立 `metadata` 列，享年与事件年龄由日期动态推算，算不出则不显示（详见 ADR-0158）。核心 13 类统一按三大分类与纯 2 字词表收口——**生命周期**（出生、去世、安葬、火葬、收养）、**个人经历**（教育、职业、退休、居住、其他，选「其他」须填自定义类型名称）与**家庭事件**（订婚、结婚、离婚，挂载于配偶关系边且不含子女）；其中仅 `birth` 与 `death` 约束单人唯一并统一于「基本资料」维护（不再在「事件」新建选择器重复露出），`burial` 支持多条（如初葬与迁葬/合葬），除「基本资料」展示的主安葬外其余安葬记录均在「事件」时间线正常展示与编辑。数据库已彻底移除 `annulment`，`degree`/`graduation`/`military_service`/`emigration`/`immigration` 仅作存量与外部 GEDCOM 兼容保留、默认不在新建选择器露出（编辑存量记录时正常回显）；外部 GEDCOM 的非核心个人/伴侣标签（如 `CHR`/`CENS`/`ANUL`/`MARB` 等）统一落入 `other` 并以 `extras.gedcom.sourceTag` 保真往返（详见 ADR-0148 / ADR-0158）。
 _Avoid_: 时间线日志、history item
 
 **人物属性（PersonAttribute）**:

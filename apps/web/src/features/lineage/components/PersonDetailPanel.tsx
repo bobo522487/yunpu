@@ -650,6 +650,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
           />
 
           <PersonEventModal
+            projectId={projectId}
             context={events.editContext}
             personDisplayName={events.targetDisplayName}
             allPersons={allPersons}

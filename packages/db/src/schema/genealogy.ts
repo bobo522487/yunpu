@@ -539,6 +539,7 @@ export const personEvent = pgTable(
     structuredPlace: jsonb("structured_place").$type<GenealogyPlaceInput>(),
     cause: text("cause"),
     agency: text("agency"),
+    source: text("source"),
     description: text("description"),
     visibility: text("visibility", { enum: VISIBILITY_LEVELS })
       .notNull()

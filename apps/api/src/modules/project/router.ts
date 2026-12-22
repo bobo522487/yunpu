@@ -7,6 +7,7 @@ import {
   createMediaLinkForProject,
   deleteMediaLinkForProject,
   downloadProjectMedia,
+  listTargetMediaLinksForProject,
   uploadProjectMedia,
 } from "../media/service";
 import {
@@ -170,6 +171,20 @@ route(
       namespace: "projects",
       fileName: params.fileName,
     }),
+);
+
+route(
+  "get",
+  "/projects/:projectId/media-links",
+  async (c, { user, params, query }) => {
+    const items = await listTargetMediaLinksForProject(
+      user.id,
+      params.projectId,
+      query.targetType,
+      query.targetId,
+    );
+    return c.json({ ok: true, data: { items } });
+  },
 );
 
 route(

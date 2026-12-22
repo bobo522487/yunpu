@@ -46,6 +46,7 @@ export interface CoupleLifecycleEventSummary {
   structuredPlace: GenealogyPlace | null;
   cause?: string | null;
   agency?: string | null;
+  source?: string | null;
   dateText: string;
   placeText: string;
   description: string;
@@ -159,6 +160,7 @@ function buildRelationLifecycleSummary(
   const place = ev.place?.trim() || null;
   const cause = ev.cause?.trim() || null;
   const agency = ev.agency?.trim() || null;
+  const source = ev.source?.trim() || null;
   const dateText = structuredDate
     ? formatGenealogyDate(structuredDate).trim()
     : '';
@@ -182,6 +184,7 @@ function buildRelationLifecycleSummary(
     structuredPlace,
     cause,
     agency,
+    source,
     dateText,
     placeText,
     description,

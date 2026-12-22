@@ -32,6 +32,32 @@ export function collectClanPlaceCounts(
     );
 }
 
+/**
+ * 聚合当前家族全部人物事件中已录入的高频出处文本（`source`），
+ * 按「使用次数降序 → 拼音字典序」排序，便于修谱考证时一键复用同卷老谱或碑刻出处。
+ */
+export function collectClanSourceCounts(
+  persons: readonly Pick<PersonDto, 'events'>[],
+): ClanPlaceSuggestion[] {
+  const counts = new Map<string, number>();
+
+  for (const person of persons) {
+    if (!person.events?.length) continue;
+    for (const ev of person.events) {
+      const label = ev.source?.trim();
+      if (!label) continue;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort(
+      (a, b) =>
+        b.count - a.count || a.label.localeCompare(b.label, 'zh-Hans-CN'),
+    );
+}
+
 export function filterClanPlaceSuggestions(
   allPlaces: readonly ClanPlaceSuggestion[],
   query: string,

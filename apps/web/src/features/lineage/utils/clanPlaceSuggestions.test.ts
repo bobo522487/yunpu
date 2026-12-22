@@ -3,6 +3,7 @@ import { describe, test } from 'vitest';
 import type { PersonDto } from '../api';
 import {
   collectClanPlaceCounts,
+  collectClanSourceCounts,
   filterClanPlaceSuggestions,
 } from './clanPlaceSuggestions';
 
@@ -11,6 +12,7 @@ function makePersonWithEvents(
   events: Array<{
     place?: string | null;
     structuredPlace?: { schemaVersion: 1; kind: 'phrase'; originalText: string } | null;
+    source?: string | null;
   }>,
 ): Pick<PersonDto, 'events'> {
   return {
@@ -27,6 +29,7 @@ function makePersonWithEvents(
       structuredPlace: ev.structuredPlace ?? null,
       cause: null,
       agency: null,
+      source: ev.source ?? null,
       description: null,
       sortOrder: idx,
       createdAt: '2026-01-01T00:00:00Z',
@@ -77,5 +80,23 @@ describe('clanPlaceSuggestions', () => {
       filterClanPlaceSuggestions(allPlaces, '桐梓', 8).map((x) => x.label),
       ['桐梓县城', '贵州桐梓毛台'],
     );
+  });
+
+  test('按使用频次降序聚合事件出处 source', () => {
+    const persons = [
+      makePersonWithEvents('p1', [
+        { source: '民国二十四年老谱卷三' },
+        { source: '毛台老坟墓碑拓片' },
+      ]),
+      makePersonWithEvents('p2', [
+        { source: '  民国二十四年老谱卷三  ' },
+        { source: '' },
+      ]),
+    ];
+
+    assert.deepEqual(collectClanSourceCounts(persons), [
+      { label: '民国二十四年老谱卷三', count: 2 },
+      { label: '毛台老坟墓碑拓片', count: 1 },
+    ]);
   });
 });

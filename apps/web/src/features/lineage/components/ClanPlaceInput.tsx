@@ -3,6 +3,7 @@ import { cn } from '../../../lib/utils';
 import type { PersonDto } from '../api';
 import {
   collectClanPlaceCounts,
+  collectClanSourceCounts,
   filterClanPlaceSuggestions,
 } from '../utils/clanPlaceSuggestions';
 
@@ -11,6 +12,7 @@ interface ClanPlaceInputProps {
   value: string;
   onChange: (value: string) => void;
   clanPersons: readonly PersonDto[];
+  mode?: 'place' | 'source';
   maxLength?: number;
   className?: string;
   disabled?: boolean;
@@ -25,6 +27,7 @@ export const ClanPlaceInput: React.FC<ClanPlaceInputProps> = ({
   value,
   onChange,
   clanPersons,
+  mode = 'place',
   maxLength = 500,
   className,
   disabled = false,
@@ -34,8 +37,11 @@ export const ClanPlaceInput: React.FC<ClanPlaceInputProps> = ({
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const allPlaces = useMemo(
-    () => collectClanPlaceCounts(clanPersons),
-    [clanPersons],
+    () =>
+      mode === 'source'
+        ? collectClanSourceCounts(clanPersons)
+        : collectClanPlaceCounts(clanPersons),
+    [clanPersons, mode],
   );
 
   const suggestions = useMemo(

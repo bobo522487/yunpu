@@ -121,6 +121,11 @@ export const PersonEventsSection: React.FC<PersonEventsSectionProps> = ({
                       {ev.detailText}
                     </div>
                   )}
+                  {ev.sourceText && (
+                    <div className="mt-0.5 text-[11px] text-muted-foreground break-words">
+                      出处：{ev.sourceText}
+                    </div>
+                  )}
                 </div>
               </div>
             </PersonEditableItem>

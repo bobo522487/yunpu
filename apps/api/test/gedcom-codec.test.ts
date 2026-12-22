@@ -830,4 +830,128 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(reExported.includes("1 MARB"));
     assert.ok(reExported.includes("1 _DEG"));
   });
+
+  it("ADR-0159: round-trips event source via deduplicated top-level SOUR records and preserves PAGE", () => {
+    const exported = serializeGedcomV7({
+      lineage: { name: "桐梓陈氏宗谱", surname: "陈" },
+      persons: [
+        {
+          id: "p1",
+          displayName: "陈显祖",
+          surname: "陈",
+          sex: "male",
+          isLiving: false,
+          names: [{ kind: "formal", value: "陈显祖", isPrimary: true }],
+          events: [
+            {
+              type: "birth",
+              personId: "p1",
+              place: "贵州桐梓毛台",
+              source: "民国二十四年老谱卷三",
+            },
+            {
+              type: "burial",
+              personId: "p1",
+              place: "毛台后山",
+              source: "毛台老坟墓碑拓片",
+            },
+          ],
+        },
+        {
+          id: "p2",
+          displayName: "王氏",
+          surname: "王",
+          sex: "female",
+          isLiving: false,
+          names: [{ kind: "formal", value: "王氏", isPrimary: true }],
+          events: [
+            {
+              type: "birth",
+              personId: "p2",
+              source: "民国二十四年老谱卷三",
+            },
+          ],
+        },
+      ],
+      relations: [
+        {
+          id: "r1",
+          fromPersonId: "p1",
+          toPersonId: "p2",
+          kind: "spouse",
+          isPrimary: true,
+          sortOrder: 0,
+        },
+      ],
+      coupleEvents: [
+        {
+          type: "marriage",
+          relationId: "r1",
+          source: "民国二十四年老谱卷三",
+        },
+      ],
+    });
+
+    // 同一出处去重为同一个 @S1@
+    assert.ok(exported.includes("0 @S1@ SOUR\n1 TITL 民国二十四年老谱卷三"));
+    assert.ok(exported.includes("0 @S2@ SOUR\n1 TITL 毛台老坟墓碑拓片"));
+    assert.equal(exported.match(/0 @S\d+@ SOUR/g)?.length, 2);
+    assert.equal(exported.match(/2 SOUR @S1@/g)?.length, 3);
+    assert.equal(exported.match(/2 SOUR @S2@/g)?.length, 1);
+
+    const reparsed = parseGedcomV7(exported);
+    const p1 = reparsed.persons.find((p) => p.displayName === "陈显祖");
+    const p2 = reparsed.persons.find((p) => p.displayName === "王氏");
+    assert.equal(
+      p1?.events.find((e) => e.type === "birth")?.source,
+      "民国二十四年老谱卷三",
+    );
+    assert.equal(
+      p1?.events.find((e) => e.type === "burial")?.source,
+      "毛台老坟墓碑拓片",
+    );
+    assert.equal(
+      p2?.events.find((e) => e.type === "birth")?.source,
+      "民国二十四年老谱卷三",
+    );
+    assert.equal(reparsed.coupleEvents[0]?.source, "民国二十四年老谱卷三");
+    // 已被事件引用的 SOUR 不应出现在 UNSUPPORTED_RECORD_SKIPPED 中
+    assert.equal(
+      reparsed.diagnostics.some((d) => d.code === "UNSUPPORTED_RECORD_SKIPPED"),
+      false,
+    );
+
+    // 外部 GEDCOM 带 PAGE 与内联 SOUR 的解析
+    const externalGed = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 陈 /大明/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 1900",
+      "2 SOUR @S9@",
+      "3 PAGE 第十二页",
+      "1 DEAT",
+      "2 DATE 1970",
+      "2 SOUR 家族口述",
+      "0 @S9@ SOUR",
+      "1 TITL 民国老谱",
+      "0 TRLR",
+    ].join("\n");
+    const extParsed = parseGedcomV7(externalGed);
+    assert.equal(
+      extParsed.persons[0]?.events.find((e) => e.type === "birth")?.source,
+      "民国老谱 第十二页",
+    );
+    assert.equal(
+      extParsed.persons[0]?.events.find((e) => e.type === "death")?.source,
+      "家族口述",
+    );
+    assert.equal(
+      extParsed.diagnostics.some((d) => d.code === "UNSUPPORTED_RECORD_SKIPPED"),
+      false,
+    );
+  });
 });

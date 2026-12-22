@@ -69,6 +69,7 @@ function writeEventSubtree(
   level: number,
   ev: GedcomExportEvent,
   usedExtTags: Set<string>,
+  sourceRegistry: Map<string, string>,
   includePrivate = false,
 ): void {
   const sourceTag =
@@ -95,6 +96,7 @@ function writeEventSubtree(
     ev.structuredPlace ||
     ev.cause?.trim() ||
     ev.agency?.trim() ||
+    ev.source?.trim() ||
     ev.description;
 
   pushLine(lines, level, tag, !hasPayload && tag === "DEAT" ? "Y" : undefined);
@@ -155,6 +157,16 @@ function writeEventSubtree(
 
   if (ev.agency?.trim()) {
     pushLine(lines, level + 1, "AGNC", escapeGedcomPayload(ev.agency.trim()));
+  }
+
+  const sourceText = ev.source?.trim();
+  if (sourceText) {
+    let sourXref = sourceRegistry.get(sourceText);
+    if (!sourXref) {
+      sourXref = `@S${sourceRegistry.size + 1}@`;
+      sourceRegistry.set(sourceText, sourXref);
+    }
+    pushLine(lines, level + 1, "SOUR", sourXref);
   }
 
   if (ev.sortDate) {
@@ -327,6 +339,7 @@ function writePersonRecord(
   famsBySpouse: Map<string, string[]>,
   famcByChild: Map<string, FamLink[]>,
   usedExtTags: Set<string>,
+  sourceRegistry: Map<string, string>,
   includePrivate?: boolean,
 ): void {
   pushLine(lines, 0, "INDI", undefined, xref);
@@ -417,7 +430,14 @@ function writePersonRecord(
   for (const ev of sortExportEvents(person.events)) {
     if (COUPLE_EVENT_SET.has(ev.type)) continue;
     if (ev.type === "death") hasDeathEvent = true;
-    writeEventSubtree(lines, 1, ev, usedExtTags, includePrivate);
+    writeEventSubtree(
+      lines,
+      1,
+      ev,
+      usedExtTags,
+      sourceRegistry,
+      includePrivate,
+    );
   }
 
   // 无死亡事件但标记已故：按 GEDCOM 7.0 输出 1 DEAT Y
@@ -472,6 +492,7 @@ function writeFamRecord(
   fam: FamBuilder,
   personXref: Map<string, string>,
   usedExtTags: Set<string>,
+  sourceRegistry: Map<string, string>,
   includePrivate?: boolean,
 ): void {
   pushLine(lines, 0, "FAM", undefined, fam.xref);
@@ -490,7 +511,14 @@ function writeFamRecord(
   }
 
   for (const ev of sortExportEvents(fam.events)) {
-    writeEventSubtree(lines, 1, ev, usedExtTags, includePrivate);
+    writeEventSubtree(
+      lines,
+      1,
+      ev,
+      usedExtTags,
+      sourceRegistry,
+      includePrivate,
+    );
   }
 
   if (fam.notes?.trim()) {
@@ -525,6 +553,7 @@ function writeHeadLines(exportedAt: Date, usedExtTags: Set<string>): string[] {
 export function serializeGedcomV7(bundle: GedcomExportBundle): string {
   const lines: string[] = [];
   const usedExtTags = new Set<string>();
+  const sourceRegistry = new Map<string, string>();
   const exportedAt = bundle.exportedAt ?? new Date();
 
   const personById = new Map<string, GedcomExportPerson>(
@@ -550,12 +579,25 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       famsBySpouse,
       famcByChild,
       usedExtTags,
+      sourceRegistry,
       bundle.includePrivate,
     );
   }
 
   for (const fam of fams) {
-    writeFamRecord(lines, fam, personXref, usedExtTags, bundle.includePrivate);
+    writeFamRecord(
+      lines,
+      fam,
+      personXref,
+      usedExtTags,
+      sourceRegistry,
+      bundle.includePrivate,
+    );
+  }
+
+  for (const [sourceText, sourXref] of sourceRegistry.entries()) {
+    pushLine(lines, 0, "SOUR", undefined, sourXref);
+    pushLine(lines, 1, "TITL", escapeGedcomPayload(sourceText));
   }
 
   pushLine(lines, 0, "TRLR");

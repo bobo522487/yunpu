@@ -260,9 +260,16 @@ function resolveNoteValue(
   return trimmed;
 }
 
+interface SourParseContext {
+  sourMap: Map<string, string>;
+  usedSourXrefs: Set<string>;
+  consumedInlineSourNodes: Set<GedcomNode>;
+}
+
 function parseEventNode(
   node: GedcomNode,
   snoteMap: Map<string, string>,
+  sourCtx: SourParseContext,
   diagnostics: GedcomDiagnostic[],
   context: { xref?: string; personName?: string },
 ): {
@@ -273,6 +280,7 @@ function parseEventNode(
   structuredPlace: GenealogyPlaceInput | null;
   cause?: string;
   agency?: string;
+  source?: string;
   description?: string;
   visibility?: VisibilityLevel;
 } {
@@ -332,6 +340,23 @@ function parseEventNode(
   const cause = findChild(node, "CAUS")?.value.trim() || undefined;
   const agency = findChild(node, "AGNC")?.value.trim() || undefined;
 
+  const sourParts: string[] = [];
+  for (const sourNode of findChildren(node, "SOUR")) {
+    const rawVal = sourNode.value.trim();
+    const pageVal = findChild(sourNode, "PAGE")?.value.trim();
+    if (/^@[^@\s]+@$/.test(rawVal)) {
+      const resolved = sourCtx.sourMap.get(rawVal);
+      if (resolved) {
+        sourCtx.usedSourXrefs.add(rawVal);
+        sourParts.push(pageVal ? `${resolved} ${pageVal}` : resolved);
+      }
+    } else if (rawVal) {
+      sourCtx.consumedInlineSourNodes.add(sourNode);
+      sourParts.push(pageVal ? `${rawVal} ${pageVal}` : rawVal);
+    }
+  }
+  const source = sourParts.join("；").trim() || undefined;
+
   const descriptionParts = [
     node.value && node.value.toUpperCase() !== "Y" ? node.value.trim() : "",
     ...noteTexts,
@@ -346,6 +371,7 @@ function parseEventNode(
     structuredPlace,
     cause,
     agency,
+    source,
     description,
     visibility,
   };
@@ -440,6 +466,7 @@ function parsePersonEvents(
   displayName: string,
   xref: string,
   snoteMap: Map<string, string>,
+  sourCtx: SourParseContext,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
 ): {
@@ -484,7 +511,7 @@ function parsePersonEvents(
       seenSingleton.add(evType);
     }
 
-    const parsed = parseEventNode(child, snoteMap, diagnostics, {
+    const parsed = parseEventNode(child, snoteMap, sourCtx, diagnostics, {
       xref,
       personName: displayName,
     });
@@ -538,6 +565,7 @@ function parsePersonEvents(
         parsed.structuredPlace ||
         parsed.cause ||
         parsed.agency ||
+        parsed.source ||
         parsed.description,
     );
 
@@ -551,6 +579,7 @@ function parsePersonEvents(
         structuredPlace: parsed.structuredPlace,
         cause: parsed.cause,
         agency: parsed.agency,
+        source: parsed.source,
         description: parsed.description,
         ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
         visibility: parsed.visibility,
@@ -595,6 +624,7 @@ function parsePersonNotes(
 function parseIndiRecords(
   roots: GedcomNode[],
   snoteMap: Map<string, string>,
+  sourCtx: SourParseContext,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
   sourceSystem?: string,
@@ -681,6 +711,7 @@ function parseIndiRecords(
         displayName,
         xref,
         snoteMap,
+        sourCtx,
         diagnostics,
         unknownTags,
       );
@@ -790,6 +821,7 @@ function parseFamRecords(
   >,
   adopByChildAndFam: Map<string, "HUSB" | "WIFE" | "BOTH">,
   snoteMap: Map<string, string>,
+  sourCtx: SourParseContext,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
 ): {
@@ -921,7 +953,7 @@ function parseFamRecords(
       for (const child of node.children) {
         // ADR-0147：FAM.RESI 仅属于夫妻二人，展开写入双方个人 residence 事件，绝不自动扩散给子女
         if (child.tag === "RESI") {
-          const parsed = parseEventNode(child, snoteMap, diagnostics, {
+          const parsed = parseEventNode(child, snoteMap, sourCtx, diagnostics, {
             xref: famXref,
             personName: `${husb.displayName} / ${wife.displayName}`,
           });
@@ -933,6 +965,7 @@ function parseFamRecords(
               parsed.structuredPlace ||
               parsed.cause ||
               parsed.agency ||
+              parsed.source ||
               parsed.description,
           );
           if (hasResiContent) {
@@ -946,6 +979,7 @@ function parseFamRecords(
                 structuredPlace: parsed.structuredPlace,
                 cause: parsed.cause,
                 agency: parsed.agency,
+                source: parsed.source,
                 description: parsed.description,
                 visibility: parsed.visibility,
                 sortOrder: spouse.events.length,
@@ -961,7 +995,7 @@ function parseFamRecords(
           }
           continue;
         }
-        const parsed = parseEventNode(child, snoteMap, diagnostics, {
+        const parsed = parseEventNode(child, snoteMap, sourCtx, diagnostics, {
           xref: famXref,
           personName: `${husb.displayName} / ${wife.displayName}`,
         });
@@ -983,6 +1017,7 @@ function parseFamRecords(
           structuredPlace: parsed.structuredPlace,
           cause: parsed.cause,
           agency: parsed.agency,
+          source: parsed.source,
           description: parsed.description,
           ...(sourceTag ? { extras: { gedcom: { sourceTag } } } : {}),
           visibility: parsed.visibility,
@@ -1186,13 +1221,27 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     }
   }
 
-  // 收集共享注释（SNOTE / 5.5 顶层 NOTE）
+  // 收集共享注释（SNOTE / 5.5 顶层 NOTE）与顶级来源记录（0 @Sn@ SOUR）
   const snoteMap = new Map<string, string>();
+  const sourMap = new Map<string, string>();
   for (const r of roots) {
     if ((r.tag === "SNOTE" || r.tag === "NOTE") && r.xref) {
       snoteMap.set(r.xref, r.value.trim());
+    } else if (r.tag === "SOUR" && r.xref) {
+      const title =
+        findChild(r, "TITL")?.value.trim() ||
+        findChild(r, "ABBR")?.value.trim() ||
+        r.value.trim();
+      if (title) {
+        sourMap.set(r.xref, title);
+      }
     }
   }
+  const sourCtx: SourParseContext = {
+    sourMap,
+    usedSourXrefs: new Set<string>(),
+    consumedInlineSourNodes: new Set<GedcomNode>(),
+  };
 
   const head = roots.find((r) => r.tag === "HEAD");
   const trailer = roots.find((r) => r.tag === "TRLR");
@@ -1234,13 +1283,21 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
   }
 
   const { persons, personByXref, famcMetaByChildAndFam, adopByChildAndFam } =
-    parseIndiRecords(roots, snoteMap, diagnostics, unknownTags, sourceSystem);
+    parseIndiRecords(
+      roots,
+      snoteMap,
+      sourCtx,
+      diagnostics,
+      unknownTags,
+      sourceSystem,
+    );
   const { relations, coupleEvents } = parseFamRecords(
     roots,
     personByXref,
     famcMetaByChildAndFam,
     adopByChildAndFam,
     snoteMap,
+    sourCtx,
     diagnostics,
     unknownTags,
   );
@@ -1259,6 +1316,9 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
   const skippedCounts = new Map<string, number>();
   const countInlineUnsupported = (node: GedcomNode): void => {
     for (const child of node.children) {
+      if (child.tag === "SOUR" && sourCtx.consumedInlineSourNodes.has(child)) {
+        continue;
+      }
       if (
         (child.tag === "SOUR" || child.tag === "OBJE") &&
         !/^@[^@\s]+@$/.test(child.value.trim())
@@ -1269,12 +1329,11 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     }
   };
   for (const r of roots) {
-    if (
-      r.tag === "SOUR" ||
-      r.tag === "REPO" ||
-      r.tag === "OBJE" ||
-      r.tag === "SUBM"
-    ) {
+    if (r.tag === "SOUR") {
+      if (!r.xref || !sourCtx.usedSourXrefs.has(r.xref)) {
+        skippedCounts.set(r.tag, (skippedCounts.get(r.tag) ?? 0) + 1);
+      }
+    } else if (r.tag === "REPO" || r.tag === "OBJE" || r.tag === "SUBM") {
       skippedCounts.set(r.tag, (skippedCounts.get(r.tag) ?? 0) + 1);
     } else if (r.tag === "INDI" || r.tag === "FAM") {
       countInlineUnsupported(r);

@@ -1,3 +1,8 @@
+import { gunzipSync } from "node:zlib";
+import {
+  BOOK_DISPLAY_LIST_VERSION,
+  type BookDisplayList,
+} from "@yunpu/book-engine";
 import {
   type BookPrintJobDto,
   type CreateBookEditionInput,
@@ -32,7 +37,6 @@ import {
 } from "./pdf-asset";
 import {
   defaultPrintJobQueue,
-  type PrintCompiledPageInput,
   type PrintJobQueue,
   PrintJobQueueFullError,
   renderPrintReadyBookPdfInWorker,
@@ -582,68 +586,55 @@ export async function downloadBookEditionPdfForProject(params: {
   };
 }
 
-function mapCompiledPagesToPrintInput(
-  pages: BookEditionRecord["pages"],
-): PrintCompiledPageInput[] {
-  return pages.map((raw) => {
-    const page = raw as Record<string, unknown>;
-    const kind = typeof page.type === "string" ? page.type : "article";
-    const frontMatter =
-      page.frontMatter && typeof page.frontMatter === "object"
-        ? (page.frontMatter as PrintCompiledPageInput["frontMatter"])
-        : undefined;
-    const pageTemplate =
-      typeof page.pageTemplate === "string" ? page.pageTemplate : undefined;
-    const coverImageUrl =
-      typeof frontMatter?.coverImageUrl === "string"
-        ? frontMatter.coverImageUrl
-        : undefined;
-    const indexRows = Array.isArray(page.indexRows)
-      ? page.indexRows.map((row) => {
-          const item = row as Record<string, unknown>;
-          return {
-            name: typeof item.name === "string" ? item.name : "",
-            generation:
-              typeof item.generation === "number" ? item.generation : undefined,
-            targetPageNo:
-              typeof item.pageRef === "number"
-                ? item.pageRef
-                : typeof item.targetPageNo === "number"
-                  ? item.targetPageNo
-                  : undefined,
-          };
-        })
-      : undefined;
+const MAX_DISPLAY_LIST_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
 
-    return {
-      pageNo: typeof page.pageNo === "number" ? page.pageNo : 1,
-      kind,
-      title: typeof page.title === "string" ? page.title : undefined,
-      chapterTitle:
-        typeof page.chapterTitle === "string" ? page.chapterTitle : undefined,
-      banxinTitle:
-        typeof page.banxinTitle === "string" ? page.banxinTitle : undefined,
-      headerTitle:
-        typeof page.headerTitle === "string" ? page.headerTitle : undefined,
-      hallName: typeof page.hallName === "string" ? page.hallName : undefined,
-      author: typeof page.author === "string" ? page.author : undefined,
-      contentHtml:
-        typeof page.contentHtml === "string" ? page.contentHtml : undefined,
-      pageTemplate,
-      frontMatter,
-      tocEntries: Array.isArray(page.tocEntries)
-        ? (page.tocEntries as PrintCompiledPageInput["tocEntries"])
-        : undefined,
-      lineageEntries: Array.isArray(page.lineageEntries)
-        ? (page.lineageEntries as PrintCompiledPageInput["lineageEntries"])
-        : undefined,
-      treePersons: Array.isArray(page.treePersons)
-        ? (page.treePersons as PrintCompiledPageInput["treePersons"])
-        : undefined,
-      indexRows,
-      coverImageUrl,
-    };
-  });
+function decodeDisplayListFromInput(
+  displayListGzipBase64: string | undefined,
+): BookDisplayList {
+  if (!displayListGzipBase64 || displayListGzipBase64.trim().length === 0) {
+    throw new AppError(
+      "VALIDATION",
+      "缺少矢量绘制指令流（displayListGzipBase64），请刷新页面后重试导出印刷级 PDF",
+      400,
+    );
+  }
+  let rawText: string;
+  try {
+    const compressed = Buffer.from(displayListGzipBase64, "base64");
+    // Support gzip (magic 1f 8b) as well as plain UTF-8 JSON fallback
+    const rawBuf =
+      compressed.length >= 2 && compressed[0] === 0x1f && compressed[1] === 0x8b
+        ? gunzipSync(compressed, {
+            maxOutputLength: MAX_DISPLAY_LIST_UNCOMPRESSED_BYTES,
+          })
+        : compressed;
+    if (rawBuf.byteLength > MAX_DISPLAY_LIST_UNCOMPRESSED_BYTES) {
+      throw new Error("DisplayList exceeds max size");
+    }
+    rawText = rawBuf.toString("utf8");
+  } catch {
+    throw new AppError("VALIDATION", "矢量绘制指令流解压失败，请重新导出", 400);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new AppError("VALIDATION", "矢量绘制指令流 JSON 格式无效", 400);
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    (parsed as BookDisplayList).version !== BOOK_DISPLAY_LIST_VERSION ||
+    !Array.isArray((parsed as BookDisplayList).pages) ||
+    typeof (parsed as BookDisplayList).trimWidthMm !== "number" ||
+    typeof (parsed as BookDisplayList).trimHeightMm !== "number"
+  ) {
+    throw new AppError("VALIDATION", "矢量绘制指令流结构不合法", 400);
+  }
+
+  return parsed as BookDisplayList;
 }
 
 function createProjectMediaImageResolver(
@@ -651,13 +642,30 @@ function createProjectMediaImageResolver(
   storage: Pick<ObjectStorageAdapter, "getObject">,
 ): (url: string) => Promise<Buffer | null> {
   const allowedPrefix = `projects/${projectId}/`;
+  const projectMediaRoutePrefix = `/api/v1/projects/${projectId}/media/`;
   return async (url: string): Promise<Buffer | null> => {
-    const trimmed = url.trim().split(/[?#]/, 1)[0] ?? "";
+    let trimmed = url.trim().split(/[?#]/, 1)[0] ?? "";
     if (!trimmed) return null;
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      try {
+        trimmed = new URL(trimmed).pathname;
+      } catch {
+        return null;
+      }
+    }
     let key = "";
     if (trimmed.startsWith("/api/media/")) {
       try {
         key = decodeURIComponent(trimmed.slice("/api/media/".length));
+      } catch {
+        return null;
+      }
+    } else if (trimmed.startsWith(projectMediaRoutePrefix)) {
+      try {
+        const fileName = decodeURIComponent(
+          trimmed.slice(projectMediaRoutePrefix.length),
+        );
+        key = `${allowedPrefix}${fileName}`;
       } catch {
         return null;
       }
@@ -697,7 +705,9 @@ export async function createBookPrintJobForProject(params: {
   const storage = params.storage ?? defaultObjectStorage;
   const queue = params.queue ?? defaultPrintJobQueue;
 
-  const { bookRec, edition } = await withProjectAction(
+  const displayList = decodeDisplayListFromInput(input.displayListGzipBase64);
+
+  const { bookRec } = await withProjectAction(
     userId,
     projectId,
     "write",
@@ -711,7 +721,7 @@ export async function createBookPrintJobForProject(params: {
         editionId,
       );
       if (!foundEdition) throw notFound();
-      return { bookRec: foundBook, edition: foundEdition };
+      return { bookRec: foundBook };
     },
     { readOnly: true },
   );
@@ -731,12 +741,8 @@ export async function createBookPrintJobForProject(params: {
       execute: async () => {
         const rendered = await renderPrintReadyBookPdfInWorker({
           bookName: bookRec.bookName,
-          volumeNo: bookRec.volumeNo,
-          hallName: bookRec.hallName,
           editor: bookRec.editor,
-          compilationDate: bookRec.compilationDate,
-          layout: edition.layoutSnapshot,
-          pages: mapCompiledPagesToPrintInput(edition.pages),
+          displayList,
           includeCropMarks,
           resolveImageBytes: createProjectMediaImageResolver(
             projectId,
@@ -761,7 +767,10 @@ export async function createBookPrintJobForProject(params: {
           if (!updated) throw notFound();
         });
 
-        return { pageCount: rendered.pageCount };
+        return {
+          pageCount: rendered.pageCount,
+          fallbackGlyphs: rendered.fallbackGlyphs,
+        };
       },
     });
   } catch (err) {

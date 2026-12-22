@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import type { FallbackGlyphAuditEntry } from "@yunpu/book-engine";
 import {
   type PrintBookRenderInput,
   renderPrintReadyBookPdf,
@@ -13,6 +14,7 @@ export interface PrintRenderWorkerSuccess {
   ok: true;
   pdfBytes: Uint8Array;
   pageCount: number;
+  fallbackGlyphs: FallbackGlyphAuditEntry[];
 }
 
 export interface PrintRenderWorkerFailure {
@@ -37,8 +39,8 @@ async function run(): Promise<void> {
     const images = payload.preloadedImages ?? {};
     const rendered = await renderPrintReadyBookPdf({
       ...payload.input,
-      resolveImageBytes: async (url: string) => {
-        const bytes = images[url];
+      resolveImageBytes: async (imageRef: string) => {
+        const bytes = images[imageRef];
         return bytes ? Buffer.from(bytes) : null;
       },
     });
@@ -51,6 +53,7 @@ async function run(): Promise<void> {
       ok: true,
       pdfBytes,
       pageCount: rendered.pageCount,
+      fallbackGlyphs: rendered.fallbackGlyphs,
     };
     port.postMessage(msg);
   } catch (err) {

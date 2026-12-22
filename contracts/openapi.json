@@ -5789,6 +5789,17 @@
           "title": {"$ref":"#/components/schemas/BookFrontMatterStyleSchema"}
         }
       },
+      "BookPrintFallbackGlyphSchema": {
+        "type": "object",
+        "properties": {
+          "char": {"type":"string"},
+          "codePoint": {"type":"string"},
+          "requestedFont": {"type":"string"},
+          "fallbackFont": {"type":"string"},
+          "count": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}
+        },
+        "required": ["char","codePoint","requestedFont","fallbackFont","count"]
+      },
       "BookPrintJobIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -5810,6 +5821,7 @@
           "includeCropMarks": {"type":"boolean"},
           "pageCount": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
           "errorMessage": {"type":["string","null"]},
+          "fallbackGlyphs": {"type":"array","items":{"$ref":"#/components/schemas/BookPrintFallbackGlyphSchema"}},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "startedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "completedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
@@ -6337,7 +6349,13 @@
         },
         "required": ["pageCount","memberCount","wordCount","layoutSnapshot","pages"]
       },
-      "CreateBookPrintJobSchema": {"type":"object","properties":{"includeCropMarks":{"default":false,"type":"boolean"}}},
+      "CreateBookPrintJobSchema": {
+        "type": "object",
+        "properties": {
+          "includeCropMarks": {"default":false,"type":"boolean"},
+          "displayListGzipBase64": {"type":"string","minLength":1,"maxLength":26214400}
+        }
+      },
       "CreateBookSchema": {
         "type": "object",
         "properties": {

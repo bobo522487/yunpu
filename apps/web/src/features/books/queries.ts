@@ -751,7 +751,7 @@ export function useBookActions(projectId: string) {
     async (
       bookId: string,
       editionId: string,
-      options: { includeCropMarks: boolean },
+      options: { includeCropMarks: boolean; displayListGzipBase64?: string },
     ): Promise<BookPrintJobDto> => {
       if (!projectId) {
         throw new Error('缺少项目参数');

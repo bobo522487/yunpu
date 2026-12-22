@@ -282,6 +282,7 @@ export interface OpenApiComponents {
     cover?: OpenApiComponents["BookFrontMatterStyleSchema"];
     title?: OpenApiComponents["BookFrontMatterStyleSchema"];
   };
+  BookPdfExportProfileSchema: "print" | "digital";
   BookPrintFallbackGlyphSchema: {
     char: string;
     codePoint: string;
@@ -300,6 +301,7 @@ export interface OpenApiComponents {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
     editionId: OpenApiComponents["Uuid"];
+    profile?: OpenApiComponents["BookPdfExportProfileSchema"];
     status: OpenApiComponents["BookPrintJobStatusSchema"];
     includeCropMarks: boolean;
     pageCount: number | null;
@@ -673,6 +675,7 @@ export interface OpenApiComponents {
     publishToMobile?: boolean;
   };
   CreateBookPrintJobSchema: {
+    profile?: "print" | "digital";
     includeCropMarks?: boolean;
     displayListGzipBase64?: string;
   };

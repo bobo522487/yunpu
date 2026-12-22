@@ -751,7 +751,11 @@ export function useBookActions(projectId: string) {
     async (
       bookId: string,
       editionId: string,
-      options: { includeCropMarks: boolean; displayListGzipBase64?: string },
+      options: {
+        profile?: 'print' | 'digital';
+        includeCropMarks: boolean;
+        displayListGzipBase64?: string;
+      },
     ): Promise<BookPrintJobDto> => {
       if (!projectId) {
         throw new Error('缺少项目参数');
@@ -785,6 +789,23 @@ export function useBookActions(projectId: string) {
     [projectId],
   );
 
+  const downloadEditionDigitalPdf = useCallback(
+    async (bookId: string, editionId: string): Promise<Blob> => {
+      if (!projectId) {
+        throw new Error('缺少项目参数');
+      }
+      const downloader =
+        getBookPersistence().transport.downloadBookEditionDigitalPdf;
+      if (!downloader) {
+        throw new Error('当前环境不支持下载电子版 PDF');
+      }
+      const blob = await downloader(projectId, bookId, editionId);
+      await invalidateBookEditions(queryClient, projectId, bookId);
+      return blob;
+    },
+    [projectId, queryClient],
+  );
+
   const downloadEditionPrintPdf = useCallback(
     async (bookId: string, editionId: string): Promise<Blob> => {
       if (!projectId) {
@@ -815,6 +836,7 @@ export function useBookActions(projectId: string) {
     uploadEditionPdf,
     createEditionPrintJob,
     fetchEditionPrintJob,
+    downloadEditionDigitalPdf,
     downloadEditionPrintPdf,
     deleteEdition,
     finalizeEditionPrint,

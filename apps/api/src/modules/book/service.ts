@@ -701,7 +701,9 @@ export async function createBookPrintJobForProject(params: {
   queue?: PrintJobQueue;
 }): Promise<BookPrintJobDto> {
   const { userId, projectId, bookId, editionId, input } = params;
-  const includeCropMarks = Boolean(input.includeCropMarks);
+  const profile = input.profile ?? "print";
+  const includeCropMarks =
+    profile === "digital" ? false : Boolean(input.includeCropMarks);
   const storage = params.storage ?? defaultObjectStorage;
   const queue = params.queue ?? defaultPrintJobQueue;
 
@@ -726,23 +728,24 @@ export async function createBookPrintJobForProject(params: {
     { readOnly: true },
   );
 
-  const objectKey = buildBookEditionPrintPdfObjectKey(
-    projectId,
-    bookId,
-    editionId,
-  );
+  const objectKey =
+    profile === "digital"
+      ? buildBookEditionPdfObjectKey(projectId, bookId, editionId)
+      : buildBookEditionPrintPdfObjectKey(projectId, bookId, editionId);
 
   try {
     return queue.enqueue({
       projectId,
       bookId,
       editionId,
+      profile,
       includeCropMarks,
       execute: async () => {
         const rendered = await renderPrintReadyBookPdfInWorker({
           bookName: bookRec.bookName,
           editor: bookRec.editor,
           displayList,
+          profile,
           includeCropMarks,
           resolveImageBytes: createProjectMediaImageResolver(
             projectId,
@@ -757,13 +760,22 @@ export async function createBookPrintJobForProject(params: {
         );
 
         await withProjectAction(userId, projectId, "write", async ({ db }) => {
-          const updated = await setBookEditionPrintPdfObjectKey(
-            db,
-            projectId,
-            bookId,
-            editionId,
-            objectKey,
-          );
+          const updated =
+            profile === "digital"
+              ? await setBookEditionPdfObjectKey(
+                  db,
+                  projectId,
+                  bookId,
+                  editionId,
+                  objectKey,
+                )
+              : await setBookEditionPrintPdfObjectKey(
+                  db,
+                  projectId,
+                  bookId,
+                  editionId,
+                  objectKey,
+                );
           if (!updated) throw notFound();
         });
 

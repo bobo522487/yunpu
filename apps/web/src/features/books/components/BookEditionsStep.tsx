@@ -1,7 +1,9 @@
 import {
   isEditionLayoutStale,
   MAX_EDITIONS_PER_BOOK,
+  type BookPdfExportProfile,
   type BookPrintFallbackGlyphDto,
+  type BookPrintJobDto,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -89,6 +91,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     createEditionPrintJob,
     fetchEditionPrintJob,
     downloadEditionPrintPdf,
+    downloadEditionDigitalPdf,
     loadEditionDetail,
   } = useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
@@ -104,13 +107,16 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [publishingStage, setPublishingStage] = useState<string>('');
   const [syncingPdfId, setSyncingPdfId] = useState<string | null>(null);
+  const [syncingPdfStage, setSyncingPdfStage] = useState<string>('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadingStage, setDownloadingStage] = useState<string>('');
   const [includeCropMarks, setIncludeCropMarks] = useState(false);
   const [exportingPrintId, setExportingPrintId] = useState<string | null>(null);
   const [exportingPrintStage, setExportingPrintStage] = useState<string>('');
   const [actionToast, setActionToast] = useState<string>('');
   const [fallbackAudit, setFallbackAudit] = useState<{
     editionDate: string;
+    profile: BookPdfExportProfile;
     glyphs: BookPrintFallbackGlyphDto[];
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,7 +163,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const ensurePdfBlob = async (edition: BookEditionSummary): Promise<Blob> => {
+  const ensureLocalFallbackPdfBlob = async (
+    edition: BookEditionSummary,
+  ): Promise<Blob> => {
     let blob = pdfBlobCacheRef.current.get(edition.id);
     if (!blob) {
       const fullEdition = await loadEditionDetail(book.id, edition.id);
@@ -171,20 +179,105 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     return blob;
   };
 
-  const handleDownloadPdf = async (edition: BookEditionSummary) => {
+  /**
+   * Shared ADR-0152 Slice D server-side replay pipeline:
+   * records the unified BookDisplayList once and submits a `digital` or `print` export job.
+   */
+  const runServerPdfExportJob = async (
+    edition: BookEditionSummary,
+    profile: BookPdfExportProfile,
+    onStage: (stage: string) => void,
+  ): Promise<BookPrintJobDto | null> => {
+    const label = profile === 'digital' ? '电子版 PDF' : '印刷级 PDF';
+    onStage('录制矢量指令…');
+    const fullEdition = await loadEditionDetail(book.id, edition.id);
+    if (!mountedRef.current) return null;
+    const displayListGzipBase64 =
+      await recordBookEditionDisplayListGzipBase64(book, fullEdition, {
+        resolvedHall,
+      });
+    if (!mountedRef.current) return null;
+    onStage('提交排队…');
+    let job = await createEditionPrintJob(book.id, edition.id, {
+      profile,
+      includeCropMarks: profile === 'print' ? includeCropMarks : false,
+      displayListGzipBase64,
+    });
+    const deadline = Date.now() + 300_000;
+    let consecutivePollErrors = 0;
+    while (
+      mountedRef.current &&
+      (job.status === 'queued' || job.status === 'running')
+    ) {
+      onStage(job.status === 'running' ? '矢量渲染中…' : '排队中…');
+      if (Date.now() > deadline) {
+        throw new Error(`${label}生成超时，请稍后重试`);
+      }
+      await new Promise<void>((resolve) => {
+        pollTimerRef.current = setTimeout(() => {
+          pollTimerRef.current = null;
+          resolve();
+        }, 1500);
+      });
+      if (!mountedRef.current) return null;
+      try {
+        job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
+        consecutivePollErrors = 0;
+      } catch (pollErr) {
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors >= 3) {
+          throw pollErr;
+        }
+      }
+    }
+    if (!mountedRef.current) return null;
+    if (job.status === 'failed') {
+      throw new Error(job.errorMessage || `${label}渲染失败`);
+    }
+    return job;
+  };
+
+  const handleDownloadDigitalPdf = async (edition: BookEditionSummary) => {
     if (downloadingId) return;
     setDownloadingId(edition.id);
+    setFallbackAudit(null);
+    setDownloadingStage('准备中…');
     try {
-      const blob = await ensurePdfBlob(edition);
+      const job = await runServerPdfExportJob(
+        edition,
+        'digital',
+        setDownloadingStage,
+      );
+      if (!mountedRef.current || !job) return;
+      setDownloadingStage('下载中…');
+      const blob = await downloadEditionDigitalPdf(book.id, edition.id);
+      if (!mountedRef.current) return;
       downloadBlob(
         blob,
-        `${book.bookName}-${edition.createdAt.slice(0, 10)}.pdf`,
+        `${book.bookName}-电子版-${edition.createdAt.slice(0, 10)}.pdf`,
       );
-      notify('已开始下载 PDF');
+      const fallbackGlyphs = job.fallbackGlyphs ?? [];
+      if (fallbackGlyphs.length > 0) {
+        setFallbackAudit({
+          editionDate: edition.createdAt.slice(0, 10),
+          profile: 'digital',
+          glyphs: fallbackGlyphs,
+        });
+      }
+      notify(
+        fallbackGlyphs.length > 0
+          ? `已开始下载电子版 PDF（RGB / 可搜索文字层，${fallbackGlyphs.length} 个字符已自动回退字库）`
+          : '已开始下载电子版 PDF（RGB / 120 DPI / 可搜索文字层）',
+      );
     } catch (err) {
-      notify(`导出 PDF 失败：${errorMessage(err)}`);
+      if (mountedRef.current) {
+        notify(`导出电子版 PDF 失败：${errorMessage(err)}`);
+      }
     } finally {
-      setDownloadingId(null);
+      if (mountedRef.current) {
+        setDownloadingId(null);
+        setDownloadingStage('');
+      }
     }
   };
 
@@ -192,53 +285,14 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (exportingPrintId) return;
     setExportingPrintId(edition.id);
     setFallbackAudit(null);
-    setExportingPrintStage('录制矢量指令…');
+    setExportingPrintStage('准备中…');
     try {
-      const fullEdition = await loadEditionDetail(book.id, edition.id);
-      if (!mountedRef.current) return;
-      const displayListGzipBase64 =
-        await recordBookEditionDisplayListGzipBase64(book, fullEdition, {
-          resolvedHall,
-        });
-      if (!mountedRef.current) return;
-      setExportingPrintStage('提交排队…');
-      let job = await createEditionPrintJob(book.id, edition.id, {
-        includeCropMarks,
-        displayListGzipBase64,
-      });
-      const deadline = Date.now() + 300_000;
-      let consecutivePollErrors = 0;
-      while (
-        mountedRef.current &&
-        (job.status === 'queued' || job.status === 'running')
-      ) {
-        setExportingPrintStage(
-          job.status === 'running' ? '矢量渲染中…' : '排队中…',
-        );
-        if (Date.now() > deadline) {
-          throw new Error('印刷级 PDF 生成超时，请稍后重试');
-        }
-        await new Promise<void>((resolve) => {
-          pollTimerRef.current = setTimeout(() => {
-            pollTimerRef.current = null;
-            resolve();
-          }, 1500);
-        });
-        if (!mountedRef.current) return;
-        try {
-          job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
-          consecutivePollErrors = 0;
-        } catch (pollErr) {
-          consecutivePollErrors += 1;
-          if (consecutivePollErrors >= 3) {
-            throw pollErr;
-          }
-        }
-      }
-      if (!mountedRef.current) return;
-      if (job.status === 'failed') {
-        throw new Error(job.errorMessage || '印刷级 PDF 渲染失败');
-      }
+      const job = await runServerPdfExportJob(
+        edition,
+        'print',
+        setExportingPrintStage,
+      );
+      if (!mountedRef.current || !job) return;
       setExportingPrintStage('下载中…');
       const blob = await downloadEditionPrintPdf(book.id, edition.id);
       if (!mountedRef.current) return;
@@ -250,13 +304,15 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       if (fallbackGlyphs.length > 0) {
         setFallbackAudit({
           editionDate: edition.createdAt.slice(0, 10),
+          profile: 'print',
           glyphs: fallbackGlyphs,
         });
       }
+      const marksSuffix = includeCropMarks ? ' / 含裁切与套印标记' : '';
       notify(
         fallbackGlyphs.length > 0
-          ? `已开始下载印刷级 PDF（CMYK / 3 mm 出血，${fallbackGlyphs.length} 个字符已自动回退字库）`
-          : '已开始下载印刷级 PDF（CMYK / 3 mm 出血）',
+          ? `已开始下载印刷级 PDF（CMYK / 无损 ZIP / 3 mm 出血${marksSuffix}，${fallbackGlyphs.length} 个字符已自动回退字库）`
+          : `已开始下载印刷级 PDF（CMYK / 无损 ZIP / 3 mm 出血${marksSuffix}）`,
       );
     } catch (err) {
       if (mountedRef.current) {
@@ -270,16 +326,38 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
+  const ensureSharedDigitalPdfForMobile = async (
+    edition: BookEditionSummary,
+    onStage: (stage: string) => void,
+  ): Promise<boolean> => {
+    try {
+      const job = await runServerPdfExportJob(edition, 'digital', onStage);
+      return Boolean(job);
+    } catch {
+      // Fallback to local client PDF upload if server export job is unavailable
+      onStage('本地生成 PDF 中…');
+      const blob = await ensureLocalFallbackPdfBlob(edition);
+      if (!mountedRef.current) return false;
+      onStage('上传 PDF 中…');
+      await uploadEditionPdf(book.id, edition.id, blob);
+      return true;
+    }
+  };
+
   const handleTogglePublish = async (edition: BookEditionSummary) => {
     if (publishingId || syncingPdfId) return;
     const nextPublished = !edition.publishedAt;
     setPublishingId(edition.id);
-    setPublishingStage(nextPublished && !edition.hasPdf ? '生成 PDF 中…' : '处理中…');
+    setPublishingStage(
+      nextPublished && !edition.hasPdf ? '生成电子版 PDF 中…' : '处理中…',
+    );
     try {
       if (nextPublished && !edition.hasPdf) {
-        const blob = await ensurePdfBlob(edition);
-        setPublishingStage('上传 PDF 中…');
-        await uploadEditionPdf(book.id, edition.id, blob);
+        const ready = await ensureSharedDigitalPdfForMobile(
+          edition,
+          setPublishingStage,
+        );
+        if (!ready || !mountedRef.current) return;
       }
       setPublishingStage('处理中…');
       await setEditionPublished(book.id, edition.id, nextPublished);
@@ -295,14 +373,19 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const handleSyncPdf = async (edition: BookEditionSummary) => {
     if (publishingId || syncingPdfId) return;
     setSyncingPdfId(edition.id);
+    setSyncingPdfStage('生成电子版 PDF 中…');
     try {
-      const blob = await ensurePdfBlob(edition);
-      await uploadEditionPdf(book.id, edition.id, blob);
-      notify('已补传移动端 PDF');
+      const ready = await ensureSharedDigitalPdfForMobile(
+        edition,
+        setSyncingPdfStage,
+      );
+      if (!ready || !mountedRef.current) return;
+      notify('已生成并补传电子版 PDF');
     } catch (err) {
       notify(`补传 PDF 失败：${errorMessage(err)}`);
     } finally {
       setSyncingPdfId(null);
+      setSyncingPdfStage('');
     }
   };
 
@@ -361,7 +444,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {editions.length > 0 && (
               <label
-                title="默认关闭；仅印刷厂明确要求时勾选，会在 3 mm 出血位外绘制 0.25 pt 裁切角线"
+                title="默认关闭；仅印刷厂明确要求时勾选，导出印刷级 PDF 时在 3 mm 出血位外绘制 0.25 pt 裁切标记与四边套印准星（C100 M100 Y100 K100）"
                 className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground select-none cursor-pointer px-2 py-1 rounded-md border border-border/70 bg-card/80 hover:text-foreground transition-colors"
               >
                 <input
@@ -371,7 +454,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                   data-testid="print-pdf-crop-marks-toggle"
                   className="h-3.5 w-3.5 rounded border-border accent-primary"
                 />
-                <span>附带裁切角线</span>
+                <span>附带裁切标记与套印准星</span>
               </label>
             )}
             <Button
@@ -398,7 +481,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           </div>
         </div>
 
-        {/* ADR-0152 Slice C: Per-glyph font fallback audit panel */}
+        {/* ADR-0152 Slice C/D: Per-glyph font fallback audit panel */}
         {fallbackAudit && fallbackAudit.glyphs.length > 0 && (
           <div
             data-testid="print-fallback-glyph-audit"
@@ -407,10 +490,16 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-1.5 font-medium">
-                <AlertTriangle size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle
+                  size={14}
+                  className="shrink-0 text-amber-600 dark:text-amber-400"
+                />
                 <span>
-                  印刷级 PDF（{fallbackAudit.editionDate}）有{' '}
-                  {fallbackAudit.glyphs.length} 个字符触发字库回退，已自动补字（零丢字、零方框）：
+                  {fallbackAudit.profile === 'digital'
+                    ? '电子版 PDF'
+                    : '印刷级 PDF'}
+                  （{fallbackAudit.editionDate}）有 {fallbackAudit.glyphs.length}{' '}
+                  个字符触发字库回退，已自动补字（零丢字、零方框）：
                 </span>
               </div>
               <button
@@ -544,8 +633,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => void handleDownloadPdf(edition)}
+                      onClick={() => void handleDownloadDigitalPdf(edition)}
                       disabled={Boolean(downloadingId)}
+                      title="RGB / 120 DPI / 无出血 / 保留可搜索文字层，适合发微信群与手机阅读"
                       data-testid={`edition-download-pdf-button-${edition.id}`}
                       className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
@@ -554,7 +644,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       ) : (
                         <Download size={13} />
                       )}
-                      <span>{isDownloading ? '导出中…' : '下载 PDF'}</span>
+                      <span>
+                        {isDownloading
+                          ? downloadingStage || '导出中…'
+                          : '导出电子版'}
+                      </span>
                     </Button>
                     <Button
                       type="button"
@@ -562,7 +656,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       size="sm"
                       onClick={() => void handleExportPrintPdf(edition)}
                       disabled={Boolean(exportingPrintId)}
-                      title="服务端生成 PDF/X-4 CMYK 矢量印刷级 PDF（含 3 mm 四边出血）"
+                      title="PDF/X-4 / CMYK / 300 DPI 无损 ZIP / 3 mm 四边出血，可附带裁切标记与套印准星"
                       data-testid={`edition-export-print-pdf-button-${edition.id}`}
                       className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                     >
@@ -584,7 +678,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                         size="sm"
                         onClick={() => void handleSyncPdf(edition)}
                         disabled={Boolean(syncingPdfId || publishingId)}
-                        title="历史已发布版本尚未生成移动端 PDF，点击补传后小程序可直接预览"
+                        title="历史已发布版本尚未生成电子版 PDF，点击补传后小程序可直接预览"
                         data-testid={`edition-sync-pdf-button-${edition.id}`}
                         className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-300"
                       >
@@ -593,7 +687,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                         ) : (
                           <Upload size={13} />
                         )}
-                        <span>{isSyncingPdf ? '补传中…' : '补传 PDF'}</span>
+                        <span>
+                          {isSyncingPdf
+                            ? syncingPdfStage || '补传中…'
+                            : '补传 PDF'}
+                        </span>
                       </Button>
                     )}
                     <Button
@@ -606,7 +704,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                       title={
                         published
                           ? '点击取消发布，小程序端将不再显示此版本'
-                          : '发布并生成移动端 PDF，小程序端可在线预览此版本'
+                          : '发布并生成可搜索电子版 PDF，小程序端可在线预览此版本'
                       }
                       data-testid={`edition-publish-toggle-${edition.id}`}
                       className={`yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap ${

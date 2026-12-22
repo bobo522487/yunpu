@@ -101,7 +101,11 @@ export interface BookTransport {
     projectId: string,
     bookId: string,
     editionId: string,
-    payload: { includeCropMarks: boolean },
+    payload: {
+      profile?: 'print' | 'digital';
+      includeCropMarks: boolean;
+      displayListGzipBase64?: string;
+    },
   ): Promise<{ job: BookPrintJobDto }>;
   fetchBookPrintJob?(
     projectId: string,
@@ -109,6 +113,11 @@ export interface BookTransport {
     editionId: string,
     jobId: string,
   ): Promise<{ job: BookPrintJobDto }>;
+  downloadBookEditionDigitalPdf?(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+  ): Promise<Blob>;
   downloadBookEditionPrintPdf?(
     projectId: string,
     bookId: string,
@@ -227,6 +236,31 @@ export function createHttpBookTransport(): BookTransport {
           params: { projectId, bookId, editionId, jobId },
         },
       ),
+    downloadBookEditionDigitalPdf: async (projectId, bookId, editionId) => {
+      const path = `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions/${encodeURIComponent(editionId)}/pdf`;
+      const response = await fetch(path, {
+        method: 'GET',
+        credentials: 'include',
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!response.ok) {
+        let message = `下载电子版 PDF 失败（HTTP ${response.status}）`;
+        let code = 'INTERNAL';
+        try {
+          const payload = (await response.json()) as {
+            ok?: boolean;
+            code?: string;
+            message?: string;
+          };
+          if (payload?.message) message = payload.message;
+          if (payload?.code) code = payload.code;
+        } catch {
+          // non-JSON error body
+        }
+        throw new ApiError(message, code, response.status);
+      }
+      return response.blob();
+    },
     downloadBookEditionPrintPdf: async (projectId, bookId, editionId) => {
       const path = `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions/${encodeURIComponent(editionId)}/print-pdf`;
       const response = await fetch(path, {

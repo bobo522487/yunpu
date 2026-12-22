@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
+  BookPdfExportProfile,
   BookPrintFallbackGlyphDto,
   BookPrintJobDto,
   BookPrintJobStatus,
@@ -9,6 +10,7 @@ export interface EnqueuePrintJobParams {
   projectId: string;
   bookId: string;
   editionId: string;
+  profile?: BookPdfExportProfile;
   includeCropMarks: boolean;
   execute: () => Promise<{
     pageCount: number;
@@ -75,7 +77,8 @@ export class PrintJobQueue {
   enqueue(params: EnqueuePrintJobParams): BookPrintJobDto {
     this.pruneExpired();
 
-    const dedupKey = `${params.projectId}:${params.bookId}:${params.editionId}:${params.includeCropMarks ? "1" : "0"}`;
+    const profile: BookPdfExportProfile = params.profile ?? "print";
+    const dedupKey = `${params.projectId}:${params.bookId}:${params.editionId}:${profile}:${params.includeCropMarks ? "1" : "0"}`;
     const existingId = this.activeByDedupKey.get(dedupKey);
     if (existingId) {
       const existing = this.jobs.get(existingId);
@@ -102,6 +105,7 @@ export class PrintJobQueue {
         projectId: params.projectId,
         bookId: params.bookId,
         editionId: params.editionId,
+        profile,
         status: "queued",
         includeCropMarks: params.includeCropMarks,
         pageCount: null,

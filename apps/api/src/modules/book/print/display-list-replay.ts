@@ -10,20 +10,29 @@ import {
   type DisplayListPathCmd,
   type FallbackGlyphAuditEntry,
   isBlankLinerPageKind,
-  PRINT_CMYK_PALETTE,
   PRINT_OUTPUT_INTENT,
   type PrintPageBoxSpec,
+  parseCssColorToRgba,
   resolvePrintPageBoxes,
 } from "@yunpu/book-engine";
 import PDFDocument from "pdfkit";
-import { convertImageToPrintCmykJpeg } from "./cmyk-image";
+import {
+  convertImageToDigitalRgbJpeg,
+  convertImageToPrintCmykFlate,
+  type PrintCmykFlateImageResult,
+} from "./cmyk-image";
 import {
   type PrintFontRole,
   type ResolvedPrintFont,
   resolveCmykIccProfile,
   resolvePrintFont,
 } from "./font-registry";
-import { applyPrintPageBoxes, attachPdfX4OutputIntent } from "./pdfx4-helpers";
+import {
+  applyPrintPageBoxes,
+  attachPdfX4OutputIntent,
+  drawPrintPrepressMarks,
+  embedCmykFlateImage,
+} from "./pdfx4-helpers";
 
 type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -42,10 +51,14 @@ interface PdfKitInternalDoc {
   };
 }
 
+export type PdfExportProfile = "print" | "digital";
+
 export interface ReplayDisplayListInput {
   bookName: string;
   editor?: string;
   displayList: BookDisplayList;
+  /** Output track: `print` = PDF/X-4 CMYK 300 DPI lossless ZIP + 3mm bleed; `digital` = RGB 120 DPI no bleed searchable text. */
+  profile?: PdfExportProfile;
   bleedMm?: number;
   includeCropMarks?: boolean;
   fontsDir?: string;
@@ -63,20 +76,6 @@ export interface ReplayDisplayListResult {
 
 function pdfCmyk(color: CmykColor): [number, number, number, number] {
   return [color[0], color[1], color[2], color[3]];
-}
-
-function drawCropMarks(doc: PdfDoc, boxSpec: PrintPageBoxSpec): void {
-  if (!boxSpec.includeCropMarks || boxSpec.cropMarksPt.length === 0) return;
-  doc.save();
-  doc.strokeColor(pdfCmyk(PRINT_CMYK_PALETTE.inkBlack));
-  for (const seg of boxSpec.cropMarksPt) {
-    doc
-      .lineWidth(seg.strokeWidthPt)
-      .moveTo(seg.x1, seg.y1)
-      .lineTo(seg.x2, seg.y2)
-      .stroke();
-  }
-  doc.restore();
 }
 
 function decodeDataUriToBuffer(dataUri: string): Buffer | null {
@@ -287,8 +286,10 @@ export async function replayDisplayListToPrintPdf(
   input: ReplayDisplayListInput,
 ): Promise<ReplayDisplayListResult> {
   const { displayList } = input;
-  const bleedMm = input.bleedMm ?? DEFAULT_PRINT_BLEED_MM;
-  const includeCropMarks = Boolean(input.includeCropMarks);
+  const profile: PdfExportProfile = input.profile ?? "print";
+  const isDigital = profile === "digital";
+  const bleedMm = isDigital ? 0 : (input.bleedMm ?? DEFAULT_PRINT_BLEED_MM);
+  const includeCropMarks = isDigital ? false : Boolean(input.includeCropMarks);
 
   const boxSpec = resolvePrintPageBoxes({
     trimWidthMm: displayList.trimWidthMm,
@@ -297,7 +298,7 @@ export async function replayDisplayListToPrintPdf(
     includeCropMarks,
   });
   const bleedAudit = auditPrintBoxBleed(boxSpec);
-  const icc = resolveCmykIccProfile(input.fontsDir);
+  const icc = isDigital ? null : resolveCmykIccProfile(input.fontsDir);
 
   const doc = new PDFDocument({
     autoFirstPage: false,
@@ -307,12 +308,38 @@ export async function replayDisplayListToPrintPdf(
     info: {
       Title: input.bookName || "家族宗谱",
       Author: input.editor || "云谱 Yunpu",
-      Creator: "Yunpu Prepress DisplayList Replay Engine (ADR-0152)",
-      Producer: "Yunpu PDF/X-4 CMYK Engine",
+      Creator: "Yunpu DisplayList Replay Engine (ADR-0152)",
+      Producer: isDigital
+        ? "Yunpu Digital Share RGB PDF Engine"
+        : "Yunpu PDF/X-4 CMYK Engine",
     },
   });
 
-  attachPdfX4OutputIntent(doc, icc.bytes);
+  if (!isDigital && icc) {
+    attachPdfX4OutputIntent(doc, icc.bytes, input.bookName || "家族宗谱");
+  }
+
+  function resolveReplayColor(css: string): {
+    pdfColor: [number, number, number] | [number, number, number, number];
+    alpha: number;
+  } {
+    if (isDigital) {
+      const parsed = parseCssColorToRgba(css);
+      if (!parsed) {
+        return { pdfColor: [0, 0, 0], alpha: 1 };
+      }
+      return {
+        pdfColor: [
+          Math.round(parsed.r),
+          Math.round(parsed.g),
+          Math.round(parsed.b),
+        ],
+        alpha: parsed.alpha,
+      };
+    }
+    const { cmyk, alpha } = cssColorToPrintCmyk(css);
+    return { pdfColor: pdfCmyk(cmyk), alpha };
+  }
 
   const chunks: Buffer[] = [];
   const donePromise = new Promise<Buffer>((resolveBuf, rejectBuf) => {
@@ -325,14 +352,29 @@ export async function replayDisplayListToPrintPdf(
   // Pre-register song so PDF always has at least one embedded CJK font
   fontManager.ensureFont("song");
 
-  const cmykImageCache = new Map<string, Buffer | null>();
+  const MAX_CACHED_IMAGE_BYTES = 256 * 1024;
+  const smallPrintImageCache = new Map<
+    string,
+    PrintCmykFlateImageResult | null
+  >();
+  const smallDigitalImageCache = new Map<string, Buffer | null>();
 
-  async function resolveCmykImage(
+  async function loadRawImageBytes(imageRef: string): Promise<Buffer | null> {
+    if (imageRef.startsWith("data:image/")) {
+      return decodeDataUriToBuffer(imageRef);
+    }
+    if (input.resolveImageBytes) {
+      return input.resolveImageBytes(imageRef);
+    }
+    return null;
+  }
+
+  async function resolvePrintFlateImage(
     imageRef: string,
     targetWpt: number,
     targetHpt: number,
     crop?: { sx: number; sy: number; sw: number; sh: number },
-  ): Promise<Buffer | null> {
+  ): Promise<PrintCmykFlateImageResult | null> {
     const targetWidthPx = Math.max(
       16,
       Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.targetImageDpi),
@@ -345,28 +387,69 @@ export async function replayDisplayListToPrintPdf(
       ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
       : "full";
     const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
-    if (cmykImageCache.has(cacheKey)) {
-      return cmykImageCache.get(cacheKey) ?? null;
+    if (smallPrintImageCache.has(cacheKey)) {
+      return smallPrintImageCache.get(cacheKey) ?? null;
     }
 
-    let rawBytes: Buffer | null = null;
-    if (imageRef.startsWith("data:image/")) {
-      rawBytes = decodeDataUriToBuffer(imageRef);
-    } else if (input.resolveImageBytes) {
-      rawBytes = await input.resolveImageBytes(imageRef);
-    }
-
+    const rawBytes = await loadRawImageBytes(imageRef);
     if (!rawBytes || rawBytes.byteLength === 0) {
-      cmykImageCache.set(cacheKey, null);
+      smallPrintImageCache.set(cacheKey, null);
+      return null;
+    }
+
+    const converted = await convertImageToPrintCmykFlate(rawBytes, {
+      targetWidthPx,
+      targetHeightPx,
+      iccProfilePath: icc?.path,
+      fontsDir: input.fontsDir,
+      extract: crop
+        ? {
+            left: Math.max(0, Math.round(crop.sx)),
+            top: Math.max(0, Math.round(crop.sy)),
+            width: Math.max(1, Math.round(crop.sw)),
+            height: Math.max(1, Math.round(crop.sh)),
+          }
+        : undefined,
+    });
+    // 2C1G safety: only cache small repeated assets (seals/QR); release large photos immediately after embed.
+    if (converted.flateBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
+      smallPrintImageCache.set(cacheKey, converted);
+    }
+    return converted;
+  }
+
+  async function resolveDigitalRgbImage(
+    imageRef: string,
+    targetWpt: number,
+    targetHpt: number,
+    crop?: { sx: number; sy: number; sw: number; sh: number },
+  ): Promise<Buffer | null> {
+    const targetWidthPx = Math.max(
+      16,
+      Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.digitalImageDpi),
+    );
+    const targetHeightPx = Math.max(
+      16,
+      Math.round((targetHpt / 72) * PRINT_OUTPUT_INTENT.digitalImageDpi),
+    );
+    const cropKey = crop
+      ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
+      : "full";
+    const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
+    if (smallDigitalImageCache.has(cacheKey)) {
+      return smallDigitalImageCache.get(cacheKey) ?? null;
+    }
+
+    const rawBytes = await loadRawImageBytes(imageRef);
+    if (!rawBytes || rawBytes.byteLength === 0) {
+      smallDigitalImageCache.set(cacheKey, null);
       return null;
     }
 
     try {
-      const converted = await convertImageToPrintCmykJpeg(rawBytes, {
+      const converted = await convertImageToDigitalRgbJpeg(rawBytes, {
         targetWidthPx,
         targetHeightPx,
-        iccProfilePath: icc.path,
-        fontsDir: input.fontsDir,
         extract: crop
           ? {
               left: Math.max(0, Math.round(crop.sx)),
@@ -376,10 +459,12 @@ export async function replayDisplayListToPrintPdf(
             }
           : undefined,
       });
-      cmykImageCache.set(cacheKey, converted.jpegBuffer);
+      if (converted.jpegBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
+        smallDigitalImageCache.set(cacheKey, converted.jpegBuffer);
+      }
       return converted.jpegBuffer;
     } catch {
-      cmykImageCache.set(cacheKey, null);
+      smallDigitalImageCache.set(cacheKey, null);
       return null;
     }
   }
@@ -419,16 +504,16 @@ export async function replayDisplayListToPrintPdf(
         const hasStroke = Boolean(op.stroke) && (op.lineWidth ?? 1) > 0;
 
         if (hasFill && op.fill) {
-          const { cmyk, alpha } = cssColorToPrintCmyk(op.fill);
+          const { pdfColor, alpha } = resolveReplayColor(op.fill);
           if (alpha > 0) {
-            doc.fillColor(pdfCmyk(cmyk));
+            doc.fillColor(pdfColor);
             if (alpha < 1) doc.fillOpacity(alpha * (op.alpha ?? 1));
           }
         }
         if (hasStroke && op.stroke) {
-          const { cmyk, alpha } = cssColorToPrintCmyk(op.stroke);
+          const { pdfColor, alpha } = resolveReplayColor(op.stroke);
           if (alpha > 0) {
-            doc.strokeColor(pdfCmyk(cmyk));
+            doc.strokeColor(pdfColor);
             doc.lineWidth(op.lineWidth ?? 1);
             if (alpha < 1) doc.strokeOpacity(alpha * (op.alpha ?? 1));
             if (op.dash && op.dash.length >= 2) {
@@ -527,16 +612,16 @@ export async function replayDisplayListToPrintPdf(
         const hasFill = Boolean(op.fill);
         const hasStroke = Boolean(op.stroke) && (op.lineWidth ?? 1) > 0;
         if (hasFill && op.fill) {
-          const { cmyk, alpha } = cssColorToPrintCmyk(op.fill);
+          const { pdfColor, alpha } = resolveReplayColor(op.fill);
           if (alpha > 0) {
-            doc.fillColor(pdfCmyk(cmyk));
+            doc.fillColor(pdfColor);
             if (alpha < 1) doc.fillOpacity(alpha * (op.alpha ?? 1));
           }
         }
         if (hasStroke && op.stroke) {
-          const { cmyk, alpha } = cssColorToPrintCmyk(op.stroke);
+          const { pdfColor, alpha } = resolveReplayColor(op.stroke);
           if (alpha > 0) {
-            doc.strokeColor(pdfCmyk(cmyk));
+            doc.strokeColor(pdfColor);
             doc.lineWidth(op.lineWidth ?? 1);
             if (alpha < 1) doc.strokeOpacity(alpha * (op.alpha ?? 1));
             if (op.dash && op.dash.length >= 2) {
@@ -558,7 +643,7 @@ export async function replayDisplayListToPrintPdf(
 
       case "text": {
         if (!op.text) return;
-        const { cmyk, alpha } = cssColorToPrintCmyk(op.fill);
+        const { pdfColor, alpha } = resolveReplayColor(op.fill);
         if (alpha <= 0) return;
 
         const fontSize = Math.max(2, op.fontSizePt);
@@ -606,10 +691,10 @@ export async function replayDisplayListToPrintPdf(
         if (effectiveAlpha < 1) {
           doc.fillOpacity(Math.max(0, Math.min(1, effectiveAlpha)));
         }
-        doc.fillColor(pdfCmyk(cmyk));
+        doc.fillColor(pdfColor);
         if (op.bold) {
           // Subtle synthetic stroke-embolden when font family has single weight
-          doc.strokeColor(pdfCmyk(cmyk));
+          doc.strokeColor(pdfColor);
           doc.lineWidth(fontSize * 0.025);
         }
 
@@ -643,15 +728,30 @@ export async function replayDisplayListToPrintPdf(
           op.sh > 0
             ? { sx: op.sx, sy: op.sy, sw: op.sw, sh: op.sh }
             : undefined;
-        const cmykBuf = await resolveCmykImage(op.imageRef, w, h, crop);
-        if (!cmykBuf) return;
-
-        doc.save();
-        if (op.alpha !== undefined && op.alpha < 1) {
-          doc.opacity(Math.max(0, Math.min(1, op.alpha)));
+        if (isDigital) {
+          const rgbBuf = await resolveDigitalRgbImage(op.imageRef, w, h, crop);
+          if (!rgbBuf) return;
+          doc.save();
+          if (op.alpha !== undefined && op.alpha < 1) {
+            doc.opacity(Math.max(0, Math.min(1, op.alpha)));
+          }
+          doc.image(rgbBuf, x, y, { width: w, height: h });
+          doc.restore();
+        } else {
+          const flateImg = await resolvePrintFlateImage(
+            op.imageRef,
+            w,
+            h,
+            crop,
+          );
+          if (!flateImg) return;
+          doc.save();
+          if (op.alpha !== undefined && op.alpha < 1) {
+            doc.opacity(Math.max(0, Math.min(1, op.alpha)));
+          }
+          embedCmykFlateImage(doc, flateImg, x, y, w, h);
+          doc.restore();
         }
-        doc.image(cmykBuf, x, y, { width: w, height: h });
-        doc.restore();
         return;
       }
     }
@@ -662,7 +762,9 @@ export async function replayDisplayListToPrintPdf(
       size: [boxSpec.mediaWidthPt, boxSpec.mediaHeightPt],
       margin: 0,
     });
-    applyPrintPageBoxes(doc, boxSpec);
+    if (!isDigital) {
+      applyPrintPageBoxes(doc, boxSpec);
+    }
 
     // ADR-0152 §5: Blank liner pages MUST emit zero content drawing ops.
     if (!isBlankLinerPageKind(page.kind)) {
@@ -671,7 +773,9 @@ export async function replayDisplayListToPrintPdf(
       }
     }
 
-    drawCropMarks(doc, boxSpec);
+    if (!isDigital) {
+      drawPrintPrepressMarks(doc, boxSpec);
+    }
   }
 
   doc.end();

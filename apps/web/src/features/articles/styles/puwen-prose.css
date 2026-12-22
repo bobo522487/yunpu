@@ -287,6 +287,13 @@
   display: none !important;
 }
 
+/* Isolate block elements with visible borders/backgrounds as independent BFCs so they
+   respect per-page odd/even float gutter spacers cleanly without bleeding under floats (ADR-0134 Rev 3). */
+.puwen-paginated-stage .rm-with-pagination blockquote,
+.puwen-paginated-stage .rm-with-pagination hr {
+  display: flow-root;
+}
+
 /* Clamp tiptap-image-plus inside paginated sheets so tall portrait/large images
    never overflow --rm-max-content-child-height and trigger PaginationPlus float
    oscillation loops (ADR-0133). Preserves stored width% while fitting height. */

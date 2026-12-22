@@ -157,8 +157,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
               writingMode === 'vertical'
                 ? {
                     paddingTop: `${verticalMetrics.topInset}px`,
-                    paddingLeft: `${effectiveDims.marginLeft}px`,
-                    paddingRight: `${effectiveDims.marginRight}px`,
+                    paddingLeft: `${effectiveDims.marginLeft + effectiveDims.oddExtraMarginLeft}px`,
+                    paddingRight: `${effectiveDims.marginRight + effectiveDims.oddExtraMarginRight}px`,
                   }
                 : undefined
             }

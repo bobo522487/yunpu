@@ -14,15 +14,15 @@ export interface VerticalLayoutMetrics {
 
 /**
  * Derives vertical-rl CSS Multi-column metrics from any PaginatedSheetDimensions
- * so vertical mode stays 1:1 aligned with the active book's margins & paper height.
+ * using the true single-page physical content width (`pageWidth - oddLeft - oddRight`)
+ * so vertical pagination stays 1:1 aligned with Preview and PDF (ADR-0134 Rev 3).
  */
 export function computeVerticalLayoutMetrics(
   spec: PaginatedSheetDimensions = DEFAULT_ARTICLE_SHEET_SPEC,
 ): VerticalLayoutMetrics {
-  const prosePageWidth = Math.max(
-    180,
-    spec.pageWidth - spec.marginLeft - spec.marginRight,
-  );
+  const oddLeft = spec.marginLeft + (spec.oddExtraMarginLeft ?? 0);
+  const oddRight = spec.marginRight + (spec.oddExtraMarginRight ?? 0);
+  const prosePageWidth = Math.max(180, spec.pageWidth - oddLeft - oddRight);
   const topInset = spec.marginTop + spec.contentMarginTop;
   const bottomInset = spec.marginBottom + spec.contentMarginBottom;
   const contentHeight = Math.max(240, spec.pageHeight - topInset - bottomInset);
@@ -38,34 +38,26 @@ export function computeVerticalLayoutMetrics(
   };
 }
 
+const DEFAULT_VERTICAL_METRICS = computeVerticalLayoutMetrics(
+  DEFAULT_ARTICLE_SHEET_SPEC,
+);
+
 /**
  * Pure geometry helpers for traditional Chinese right-to-left vertical
  * typesetting (`writing-mode: vertical-rl`) with top-to-bottom sheet
  * pagination via CSS Multi-column along the vertical inline axis (ADR-0067 rev3).
  */
-export const VERTICAL_PROSE_PAGE_WIDTH =
-  DEFAULT_ARTICLE_SHEET_SPEC.pageWidth -
-  DEFAULT_ARTICLE_SHEET_SPEC.marginLeft -
-  DEFAULT_ARTICLE_SHEET_SPEC.marginRight;
+export const VERTICAL_PROSE_PAGE_WIDTH = DEFAULT_VERTICAL_METRICS.prosePageWidth;
 
-export const VERTICAL_PAGE_TOP_INSET =
-  DEFAULT_ARTICLE_SHEET_SPEC.marginTop + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop;
+export const VERTICAL_PAGE_TOP_INSET = DEFAULT_VERTICAL_METRICS.topInset;
 
-export const VERTICAL_PAGE_BOTTOM_INSET =
-  DEFAULT_ARTICLE_SHEET_SPEC.marginBottom + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginBottom;
+export const VERTICAL_PAGE_BOTTOM_INSET = DEFAULT_VERTICAL_METRICS.bottomInset;
 
-export const VERTICAL_PAGE_CONTENT_HEIGHT =
-  DEFAULT_ARTICLE_SHEET_SPEC.pageHeight -
-  VERTICAL_PAGE_TOP_INSET -
-  VERTICAL_PAGE_BOTTOM_INSET;
+export const VERTICAL_PAGE_CONTENT_HEIGHT = DEFAULT_VERTICAL_METRICS.contentHeight;
 
-export const VERTICAL_PAGE_COLUMN_GAP =
-  VERTICAL_PAGE_BOTTOM_INSET +
-  DEFAULT_ARTICLE_SHEET_SPEC.pageGap +
-  VERTICAL_PAGE_TOP_INSET;
+export const VERTICAL_PAGE_COLUMN_GAP = DEFAULT_VERTICAL_METRICS.columnGap;
 
-export const VERTICAL_PAGE_STRIDE =
-  DEFAULT_ARTICLE_SHEET_SPEC.pageHeight + DEFAULT_ARTICLE_SHEET_SPEC.pageGap;
+export const VERTICAL_PAGE_STRIDE = DEFAULT_VERTICAL_METRICS.stride;
 
 /** Legacy alias preserved for compatibility */
 export const VERTICAL_PROSE_PAGE_HEIGHT =
@@ -114,10 +106,15 @@ export function computeVerticalPageCount(
 export function computeVerticalStageWidth(
   pageCount: number,
   pageContentWidth = VERTICAL_PROSE_PAGE_WIDTH,
-  spec: Pick<PaginatedSheetDimensions, 'marginLeft' | 'marginRight'> = DEFAULT_ARTICLE_SHEET_SPEC,
+  spec: Pick<
+    PaginatedSheetDimensions,
+    'marginLeft' | 'marginRight' | 'oddExtraMarginLeft' | 'oddExtraMarginRight'
+  > = DEFAULT_ARTICLE_SHEET_SPEC,
 ): number {
   const safeCount = Math.max(1, Math.floor(pageCount));
-  return spec.marginLeft + safeCount * pageContentWidth + spec.marginRight;
+  const left = spec.marginLeft + (spec.oddExtraMarginLeft ?? 0);
+  const right = spec.marginRight + (spec.oddExtraMarginRight ?? 0);
+  return left + safeCount * pageContentWidth + right;
 }
 
 export function computeVerticalPrintSliceRightOffset(
@@ -135,8 +132,10 @@ export function measureVerticalContentSpan(
   const rootRect = root.getBoundingClientRect();
   if (rootRect.width <= 0) return 0;
 
-  const rightContentEdge =
-    rootRect.right - DEFAULT_ARTICLE_SHEET_SPEC.marginRight * safeZoom;
+  const oddRight =
+    DEFAULT_ARTICLE_SHEET_SPEC.marginRight +
+    DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginRight;
+  const rightContentEdge = rootRect.right - oddRight * safeZoom;
   let minChildLeft = rightContentEdge;
 
   for (const child of Array.from(root.children)) {

@@ -29,15 +29,27 @@ export interface PaginatedSheetDimensions {
   pageWidth: number;
   pageHeight: number;
   pageGap: number;
+  /** Union outer left padding of the ProseMirror editor canvas (`min(oddLeft, evenLeft)`). */
   marginLeft: number;
+  /** Union outer right padding of the ProseMirror editor canvas (`min(oddRight, evenRight)`). */
   marginRight: number;
   marginTop: number;
   marginBottom: number;
   contentMarginTop: number;
   contentMarginBottom: number;
+  /** Per-page float gutter inset on odd pages (1, 3, 5...) to restore exact 1:1 contentBox. */
+  oddExtraMarginLeft?: number;
+  oddExtraMarginRight?: number;
+  /** Per-page float gutter inset on even pages (2, 4, 6...) to restore exact 1:1 contentBox. */
+  evenExtraMarginLeft?: number;
+  evenExtraMarginRight?: number;
 }
 
 export interface ArticleSheetSpec extends PaginatedSheetDimensions {
+  oddExtraMarginLeft: number;
+  oddExtraMarginRight: number;
+  evenExtraMarginLeft: number;
+  evenExtraMarginRight: number;
   /** Physical outer paper margins converted to editor reference px (left-side reference) */
   frameTopPx: number;
   frameBottomPx: number;
@@ -114,9 +126,11 @@ export function resolveArticlePageFramePadding(
  * article editor from a book's BookLayoutConfig (ADR-0128 / ADR-0134 Rev 3).
  *
  * Per-page overlays mirror `resolvePageChromeGeometry('left' | 'right')` 1:1
- * with Preview and PDF (`mirrorCenterTongzi: true`), while the single-column
- * ProseMirror text flow uses the safe horizontal intersection of left/right
- * content boxes so text never collides with alternating Banxin rails or borders.
+ * with Preview and PDF (`mirrorCenterTongzi: true`). The ProseMirror canvas
+ * uses the horizontal union (`min(odd, even)`) while `StablePaginationPlus`
+ * injects per-page CSS float gutter spacers (`oddExtraMargin*` / `evenExtraMargin*`)
+ * so BOTH odd and even pages achieve exact 1:1 physical `contentBox.x` and
+ * `contentBox.w` with zero dead gap next to the Banxin rail.
  */
 export function resolveArticleSheetSpec(
   layout?: BookLayoutConfig | null,
@@ -150,21 +164,39 @@ export function resolveArticleSheetSpec(
     mirrorCenterTongzi: true,
   });
 
-  const leftContentRightInset = Math.max(
+  const chromeGeometryBySide: Record<BanxinSide, PageChromeGeometry> = {
+    left: leftChromeGeometry,
+    right: rightChromeGeometry,
+  };
+
+  const oddGeom =
+    chromeGeometryBySide[
+      resolveArticlePageBanxinSide(1, effectiveLayout.bindingStyle)
+    ];
+  const evenGeom =
+    chromeGeometryBySide[
+      resolveArticlePageBanxinSide(2, effectiveLayout.bindingStyle)
+    ];
+
+  const oddLeft = oddGeom.contentBox.x;
+  const oddRight = Math.max(
     0,
-    pageWidth - (leftChromeGeometry.contentBox.x + leftChromeGeometry.contentBox.w),
+    pageWidth - (oddGeom.contentBox.x + oddGeom.contentBox.w),
   );
-  const rightContentRightInset = Math.max(
+  const evenLeft = evenGeom.contentBox.x;
+  const evenRight = Math.max(
     0,
-    pageWidth - (rightChromeGeometry.contentBox.x + rightChromeGeometry.contentBox.w),
+    pageWidth - (evenGeom.contentBox.x + evenGeom.contentBox.w),
   );
 
-  // Safe horizontal intersection of odd/even content boxes for single-column ProseMirror flow
-  const marginLeft = Math.max(
-    leftChromeGeometry.contentBox.x,
-    rightChromeGeometry.contentBox.x,
-  );
-  const marginRight = Math.max(leftContentRightInset, rightContentRightInset);
+  // Horizontal union outer margins + per-page CSS float gutter offsets (ADR-0134 Rev 3)
+  const marginLeft = Math.min(oddLeft, evenLeft);
+  const marginRight = Math.min(oddRight, evenRight);
+  const oddExtraMarginLeft = Math.max(0, oddLeft - marginLeft);
+  const oddExtraMarginRight = Math.max(0, oddRight - marginRight);
+  const evenExtraMarginLeft = Math.max(0, evenLeft - marginLeft);
+  const evenExtraMarginRight = Math.max(0, evenRight - marginRight);
+
   const marginTop = Math.max(
     leftChromeGeometry.contentBox.y,
     rightChromeGeometry.contentBox.y,
@@ -190,6 +222,10 @@ export function resolveArticleSheetSpec(
     marginBottom,
     contentMarginTop: 0,
     contentMarginBottom: 0,
+    oddExtraMarginLeft,
+    oddExtraMarginRight,
+    evenExtraMarginLeft,
+    evenExtraMarginRight,
     frameTopPx: leftChromeGeometry.marginTopPx,
     frameBottomPx: leftChromeGeometry.marginBottomPx,
     frameLeftPx: leftChromeGeometry.marginLeftPx,
@@ -208,10 +244,7 @@ export function resolveArticleSheetSpec(
     marginsMm,
     layoutConfig: effectiveLayout,
     chromeGeometry: leftChromeGeometry,
-    chromeGeometryBySide: {
-      left: leftChromeGeometry,
-      right: rightChromeGeometry,
-    },
+    chromeGeometryBySide,
   };
 }
 
@@ -238,6 +271,10 @@ export function getArticleSheetSpecKey(spec: PaginatedSheetDimensions): string {
     spec.marginBottom,
     spec.contentMarginTop,
     spec.contentMarginBottom,
+    spec.oddExtraMarginLeft ?? 0,
+    spec.oddExtraMarginRight ?? 0,
+    spec.evenExtraMarginLeft ?? 0,
+    spec.evenExtraMarginRight ?? 0,
   ].join(':');
 }
 

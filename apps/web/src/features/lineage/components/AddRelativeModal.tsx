@@ -32,6 +32,7 @@ import {
   type MotherOption,
 } from '../domain/addRelativeForm';
 import { AddRelativeParentsSection } from './AddRelativeParentsSection';
+import { ClanPlaceInput } from './ClanPlaceInput';
 
 export type {
   AddRelativeContext,
@@ -448,12 +449,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
               <label htmlFor={birthPlaceId} className={labelClass}>
                 出生地点
               </label>
-              <Input
+              <ClanPlaceInput
                 id={birthPlaceId}
-                type="text"
-                maxLength={500}
                 value={birthPlace}
-                onChange={(e) => setBirthPlace(e.target.value)}
+                onChange={setBirthPlace}
+                clanPersons={allPersons}
               />
             </div>
           </div>
@@ -504,12 +504,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   <label htmlFor={deathPlaceId} className={labelClass}>
                     死亡地点
                   </label>
-                  <Input
+                  <ClanPlaceInput
                     id={deathPlaceId}
-                    type="text"
-                    maxLength={500}
                     value={deathPlace}
-                    onChange={(e) => setDeathPlace(e.target.value)}
+                    onChange={setDeathPlace}
+                    clanPersons={allPersons}
                   />
                 </div>
               </div>
@@ -539,12 +538,11 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                   <label htmlFor={marriagePlaceId} className={labelClass}>
                     结婚地点
                   </label>
-                  <Input
+                  <ClanPlaceInput
                     id={marriagePlaceId}
-                    type="text"
-                    maxLength={500}
                     value={marriagePlace}
-                    onChange={(e) => setMarriagePlace(e.target.value)}
+                    onChange={setMarriagePlace}
+                    clanPersons={allPersons}
                   />
                 </div>
               </div>

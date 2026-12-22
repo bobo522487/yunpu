@@ -274,9 +274,11 @@ export const ScaledPageCard: React.FC<ScaledPageCardProps> = ({
           />
         </div>
       </div>
-      <span className="text-[12px] text-muted-foreground font-medium">
-        {label}
-      </span>
+      {label ? (
+        <span className="text-[12px] text-muted-foreground font-medium">
+          {label}
+        </span>
+      ) : null}
     </div>
   );
 };

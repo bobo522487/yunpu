@@ -192,43 +192,40 @@ const ProjectSettingsPage: React.FC = () => {
 
   const meta = SECTION_META[activeSection];
 
+  const isUnifiedWorkbench = activeSection === 'info';
+
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-background">
+    <div
+      className={cn(
+        'flex-1 h-full bg-background',
+        isUnifiedWorkbench ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto',
+      )}
+    >
       <div
         className={cn(
           'mx-auto',
-          activeSection === 'info'
-            ? 'px-4 py-4 md:px-6'
+          isUnifiedWorkbench
+            ? 'h-full px-3 py-3 md:px-5 md:py-4'
             : 'px-6 py-8 md:px-10',
           containerWidthClass,
         )}
       >
-        {/* 统一页头：分区标题 + 所属家族 + 一行说明 */}
-        <header
-          className={
-            activeSection === 'info'
-              ? 'mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-border/70 pb-3'
-              : 'mb-7 border-b border-border pb-5'
-          }
-        >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-lg font-semibold tracking-tight text-foreground">
-              {meta.title}
-            </h1>
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-              {activeProject.name}
-            </span>
-          </div>
-          <p
-            className={
-              activeSection === 'info'
-                ? 'text-xs text-muted-foreground'
-                : 'mt-1.5 text-xs text-muted-foreground'
-            }
-          >
-            {meta.subtitle}
-          </p>
-        </header>
+        {/* 统一页头：家族与版式工作台隐藏顶部标题以释放空间，其余分区保留页头 */}
+        {!isUnifiedWorkbench && (
+          <header className="mb-7 border-b border-border pb-5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-lg font-semibold tracking-tight text-foreground">
+                {meta.title}
+              </h1>
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                {activeProject.name}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              {meta.subtitle}
+            </p>
+          </header>
+        )}
 
         {/* 分区 1：家族与版式统一设置（ADR-0157） */}
         {activeSection === 'info' && (

@@ -1,3 +1,4 @@
+import { ScaledBookSpreadFrame, useMeasuredStageSize } from '../../books/components/ScaledBookSpreadFrame';
 import {
   FRONT_MATTER_FIELD_KEYS,
   FRONT_MATTER_FONT_OPTIONS,
@@ -6,7 +7,7 @@ import {
 } from '@yunpu/book-engine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
@@ -639,26 +640,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
     }
   };
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
-    width: 760,
-    height: 540,
-  });
-
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setStageSize({ width: rect.width, height: rect.height });
-      }
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const { stageRef, stageSize } = useMeasuredStageSize({ width: 760, height: 640 });
 
   const liveProjectName = profileValues.familyName.trim() || project.name || '家族';
   const liveHallName = profileValues.hallName.trim();
@@ -1385,20 +1367,18 @@ export const ProjectUnifiedSettingsSection: React.FC<
           ref={stageRef}
           className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden p-3"
         >
-          <button
-            type="button"
-            disabled={!canPrevSpread}
-            onClick={() => stepSpread(-1)}
-            aria-label="上一组范例"
-            data-testid="unified-preview-prev"
-            className={`absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
-              canPrevSpread
-                ? 'hover:bg-black/65 cursor-pointer'
-                : 'opacity-25 cursor-not-allowed'
-            }`}
+          <ScaledBookSpreadFrame
+            canGoLeft={canPrevSpread}
+            canGoRight={canNextSpread}
+            onGoLeft={() => stepSpread(-1)}
+            onGoRight={() => stepSpread(1)}
+            leftAriaLabel="上一组范例"
+            rightAriaLabel="下一组范例"
+            leftTestId="unified-preview-prev"
+            rightTestId="unified-preview-next"
+            arrowPlacement="stage"
+            iconSize={18}
           >
-            <ChevronLeft size={18} />
-          </button>
 
           {activeSpreadId === 'cover' || activeSpreadId === 'title' ? (
             <div
@@ -1456,20 +1436,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
             )
           )}
 
-          <button
-            type="button"
-            disabled={!canNextSpread}
-            onClick={() => stepSpread(1)}
-            aria-label="下一组范例"
-            data-testid="unified-preview-next"
-            className={`absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
-              canNextSpread
-                ? 'hover:bg-black/65 cursor-pointer'
-                : 'opacity-25 cursor-not-allowed'
-            }`}
-          >
-            <ChevronRight size={18} />
-          </button>
+          </ScaledBookSpreadFrame>
         </div>
       </main>
     </div>

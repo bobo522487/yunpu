@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ScaledBookSpreadFrame, useMeasuredStageSize } from './ScaledBookSpreadFrame';
+import React, { useMemo, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import {
   buildLiveLayoutPreviewPages,
   type LivePreviewSpread,
@@ -157,26 +158,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const [spreadIndex, setSpreadIndex] = useState<number>(1);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageSize, setStageSize] = useState<{ w: number; h: number }>({
-    w: 840,
-    h: 620,
-  });
-
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setStageSize({ w: rect.width, h: rect.height });
-      }
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const { stageRef, stageSize } = useMeasuredStageSize({ width: 840, height: 620 });
 
   const previewBundle = useMemo(
     () => buildLiveLayoutPreviewPages(book, layout),
@@ -217,8 +199,8 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
     }
   };
 
-  const availW = Math.max(280, stageSize.w - 8);
-  const availH = Math.max(240, stageSize.h - 8);
+  const availW = Math.max(280, stageSize.width - 8);
+  const availH = Math.max(240, stageSize.height - 8);
   const fitScale = Math.max(
     0.26,
     Math.min(0.96, availW / (BASE_PAGE_WIDTH * 2 + 2), availH / basePageH),
@@ -280,22 +262,18 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
           ref={stageRef}
           className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden"
         >
-          <div className="relative inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden">
-            <button
-              type="button"
-              disabled={!canGoLeft}
-              onClick={() => handleGoSide('left')}
-              aria-label={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
-              data-testid="preview-spread-prev-left"
-              className={`yp-touch-target absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
-                canGoLeft
-                  ? 'hover:bg-black/65 cursor-pointer'
-                  : 'opacity-25 cursor-not-allowed'
-              }`}
-            >
-              <ChevronLeft size={19} />
-            </button>
-
+          <ScaledBookSpreadFrame
+            canGoLeft={canGoLeft}
+            canGoRight={canGoRight}
+            onGoLeft={() => handleGoSide('left')}
+            onGoRight={() => handleGoSide('right')}
+            leftAriaLabel={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+            rightAriaLabel={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+            leftTestId="preview-spread-prev-left"
+            rightTestId="preview-spread-next-right"
+            arrowPlacement="inner"
+            iconSize={19}
+          >
             <DualPageBookSpread
               spread={activeSpread}
               allPages={previewBundle.allPages}
@@ -308,22 +286,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               baseWidth={BASE_PAGE_WIDTH}
               baseHeight={basePageH}
             />
-
-            <button
-              type="button"
-              disabled={!canGoRight}
-              onClick={() => handleGoSide('right')}
-              aria-label={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
-              data-testid="preview-spread-next-right"
-              className={`yp-touch-target absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
-                canGoRight
-                  ? 'hover:bg-black/65 cursor-pointer'
-                  : 'opacity-25 cursor-not-allowed'
-              }`}
-            >
-              <ChevronRight size={19} />
-            </button>
-          </div>
+          </ScaledBookSpreadFrame>
         </div>
 
         <p

@@ -89,11 +89,21 @@ export interface PrintBookLayoutInput {
   headerStyle?: string;
   borderStyle?: string;
   fishtailStyle?: "black" | "white" | string;
-  fontFamily?: "song" | "kai" | "fangsong" | "hei" | string;
+  fontFamily?:
+    | "qijic"
+    | "song"
+    | "kai"
+    | "fangsong"
+    | "hei"
+    | "mashanzheng"
+    | string;
   pageNumberStyle?: "chinese" | "arabic" | string;
   pageMarginsMm?: PageMarginsMm;
   showHeaderName?: boolean;
   showHallName?: boolean;
+  publishingMeta?: {
+    fieldStyles?: Record<string, { fontFamily?: string }>;
+  };
 }
 
 export interface PrintBookRenderInput {
@@ -954,15 +964,37 @@ export async function renderPrintReadyBookPdf(
     includeCropMarks: input.includeCropMarks ?? false,
   });
 
-  const bodyRole: PrintFontRole =
-    input.layout.fontFamily === "kai" ||
-    input.layout.fontFamily === "fangsong" ||
-    input.layout.fontFamily === "hei"
-      ? input.layout.fontFamily
-      : "song";
+  const mapFontFamilyToRole = (
+    family: string | undefined,
+    fallback: PrintFontRole,
+  ): PrintFontRole => {
+    switch (family) {
+      case "qijic":
+        return "qijic";
+      case "song":
+        return "song";
+      case "hei":
+        return "hei";
+      case "kai":
+        return "kai";
+      case "fangsong":
+        return "fangsong";
+      case "mashanzheng":
+      case "calligraphy":
+        return "calligraphy";
+      default:
+        return fallback;
+    }
+  };
+
+  const bodyRole = mapFontFamilyToRole(input.layout.fontFamily, "song");
+  const coverTitleRole = mapFontFamilyToRole(
+    input.layout.publishingMeta?.fieldStyles?.["cover.title"]?.fontFamily,
+    "qijic",
+  );
   const bodyFont = resolvePrintFont(bodyRole, input.fontsDir);
   const headingFont = resolvePrintFont("hei", input.fontsDir);
-  const coverTitleFont = resolvePrintFont("calligraphy", input.fontsDir);
+  const coverTitleFont = resolvePrintFont(coverTitleRole, input.fontsDir);
   const iccProfile = resolveCmykIccProfile(input.fontsDir);
 
   const doc = new PDFDocument({

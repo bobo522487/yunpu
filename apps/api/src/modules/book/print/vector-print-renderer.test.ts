@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ptToMm } from "@yunpu/book-engine";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
@@ -6,6 +9,7 @@ import {
   inspectPrintPdfBinary,
   type PrintBookRenderInput,
   renderPrintReadyBookPdf,
+  resolvePrintFont,
 } from "./index";
 
 async function createSampleRgbPortraitPng(): Promise<Buffer> {
@@ -288,5 +292,37 @@ describe("ADR-0152 Slice 2: Server-side CMYK Vector PDF/X-4 Engine", () => {
         0.05,
       );
     }
+  });
+
+  it("resolves mounted qiji-combo.ttf for qijic role and supports qijic cover/body font", async () => {
+    const tmpFontsDir = mkdtempSync(join(tmpdir(), "yunpu-qijic-"));
+    try {
+      const dummyPath = join(tmpFontsDir, "qiji-combo.ttf");
+      writeFileSync(dummyPath, Buffer.from("dummy"));
+      const resolved = resolvePrintFont("qijic", tmpFontsDir);
+      expect(resolved.role).toBe("qijic");
+      expect(resolved.source).toBe("mounted");
+      expect(resolved.path).toBe(dummyPath);
+    } finally {
+      rmSync(tmpFontsDir, { recursive: true, force: true });
+    }
+
+    const result = await renderPrintReadyBookPdf(
+      buildSampleBookInput({
+        layout: {
+          paperSize: "k16_185x260",
+          bindingStyle: "thread",
+          fontFamily: "qijic",
+          publishingMeta: {
+            fieldStyles: {
+              "cover.title": { fontFamily: "qijic" },
+            },
+          },
+        },
+        pages: [{ pageNo: 1, kind: "cover", title: "齐伋复刻体封面" }],
+      }),
+    );
+    expect(result.pageCount).toBe(1);
+    expect(inspectPrintPdfBinary(result.pdfBuffer).hasDeviceRgb).toBe(false);
   });
 });

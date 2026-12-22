@@ -61,6 +61,12 @@ const REQUIRED_ASSETS = [
     sha256Env: "YUNPU_FONT_SHA256_CALLIGRAPHY",
   },
   {
+    fileName: "qiji-combo.ttf",
+    role: "qijic",
+    license: "SIL OFL 1.1",
+    sha256Env: "YUNPU_FONT_SHA256_QIJIC",
+  },
+  {
     fileName: "JapanColor2001Coated.icc",
     role: "icc",
     license: "Adobe / ICC Coated Profile",

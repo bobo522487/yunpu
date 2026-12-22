@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type PrintFontRole = "song" | "hei" | "kai" | "fangsong" | "calligraphy";
+export type PrintFontRole =
+  | "song"
+  | "hei"
+  | "kai"
+  | "fangsong"
+  | "calligraphy"
+  | "qijic";
 
 export interface PrintFontAssetSpec {
   role: PrintFontRole;
@@ -57,6 +63,12 @@ export const PRINT_FONT_MANIFEST: Readonly<
     displayName: "Ma Shan Zheng Regular (马善政楷书)",
     license: "SIL OFL 1.1",
     fileName: "MaShanZheng-Regular.ttf",
+  },
+  qijic: {
+    role: "qijic",
+    displayName: "Huang Lingdong Qiji Combo (黄令东齐伋复刻体)",
+    license: "SIL OFL 1.1",
+    fileName: "qiji-combo.ttf",
   },
 };
 

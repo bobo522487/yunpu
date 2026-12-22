@@ -229,7 +229,10 @@ export async function createPersonEventMutation(
         subType: input.subType ?? null,
         structuredDate: input.structuredDate ?? null,
         sortDate: input.sortDate ?? null,
+        place: input.place ?? null,
         structuredPlace: input.structuredPlace ?? null,
+        cause: input.cause ?? null,
+        agency: input.agency ?? null,
         description: input.description ?? null,
         visibility: input.visibility ?? "clan",
         origin: input.origin ?? "asserted",
@@ -254,7 +257,10 @@ export async function createPersonEventMutation(
       subType: input.subType ?? null,
       structuredDate: input.structuredDate ?? null,
       sortDate: input.sortDate ?? null,
+      place: input.place ?? null,
       structuredPlace: input.structuredPlace ?? null,
+      cause: input.cause ?? null,
+      agency: input.agency ?? null,
       description: input.description ?? null,
       visibility: input.visibility ?? "clan",
       origin: input.origin ?? "asserted",
@@ -322,8 +328,11 @@ export async function updatePersonEventMutation(
   if (input.structuredDate !== undefined)
     set.structuredDate = input.structuredDate;
   if (input.sortDate !== undefined) set.sortDate = input.sortDate;
+  if (input.place !== undefined) set.place = input.place;
   if (input.structuredPlace !== undefined)
     set.structuredPlace = input.structuredPlace;
+  if (input.cause !== undefined) set.cause = input.cause;
+  if (input.agency !== undefined) set.agency = input.agency;
   if (input.description !== undefined) set.description = input.description;
   if (input.visibility !== undefined) set.visibility = input.visibility;
   if (input.origin !== undefined) set.origin = input.origin;

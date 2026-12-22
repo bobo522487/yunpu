@@ -271,6 +271,7 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    proseTypography?: OpenApiComponents["BookProseTypographySchema"];
   };
   BookPageMarginsSchema: {
     topMm: number;
@@ -317,6 +318,17 @@ export interface OpenApiComponents {
     imageRef: string;
     pageIndex: number;
     reason: string;
+  };
+  BookProseTextStyleSchema: {
+    fontFamily: "song" | "hei" | "zhaohua" | "kinghwa" | "kai" | "fangsong";
+    fontSizePt: number;
+  };
+  BookProseTypographySchema: {
+    body?: OpenApiComponents["BookProseTextStyleSchema"];
+    h1?: OpenApiComponents["BookProseTextStyleSchema"];
+    h2?: OpenApiComponents["BookProseTextStyleSchema"];
+    h3?: OpenApiComponents["BookProseTextStyleSchema"];
+    lineHeight?: number;
   };
   BookPublishingMetaSchema: {
     showCoverPage?: boolean;
@@ -771,7 +783,10 @@ export interface OpenApiComponents {
     relationId?: OpenApiComponents["Uuid"] | null;
     structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;
+    place?: string | null;
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    cause?: string | null;
+    agency?: string | null;
     description?: string;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -839,7 +854,10 @@ export interface OpenApiComponents {
     relationId?: OpenApiComponents["Uuid"] | null;
     structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;
+    place?: string | null;
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    cause?: string | null;
+    agency?: string | null;
     description?: string;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -1038,9 +1056,12 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    proseTypography?: OpenApiComponents["BookProseTypographySchema"];
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
     frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
+    defaultVolumeNo?: string;
+    defaultStartPageNo?: number;
   };
   FamilyReminderHighlightSchema: {
     kind: "calendar" | "activity";
@@ -1646,9 +1667,12 @@ export interface OpenApiComponents {
     deathDateFormat?: "died_in" | "date_died" | "zu_date";
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    proseTypography?: OpenApiComponents["BookProseTypographySchema"];
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
     frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
+    defaultVolumeNo?: string;
+    defaultStartPageNo?: number;
   };
   PersonAggregateAttributeUpdateSchema: {
     id: OpenApiComponents["Uuid"];
@@ -1666,7 +1690,10 @@ export interface OpenApiComponents {
     relationId?: OpenApiComponents["Uuid"] | null;
     structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;
+    place?: string | null;
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    cause?: string | null;
+    agency?: string | null;
     description?: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -1729,7 +1756,10 @@ export interface OpenApiComponents {
     subType?: string | null;
     structuredDate: OpenApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;
+    place?: string | null;
     structuredPlace: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    cause?: string | null;
+    agency?: string | null;
     description: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -2252,7 +2282,10 @@ export interface OpenApiComponents {
     relationId?: OpenApiComponents["Uuid"] | null;
     structuredDate?: OpenApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;
+    place?: string | null;
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
+    cause?: string | null;
+    agency?: string | null;
     description?: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";

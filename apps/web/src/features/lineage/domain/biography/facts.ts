@@ -447,15 +447,17 @@ function collectLifeFactCandidates(
     const dateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate, { includeTime: false }).trim()
       : '';
-    const placeText = ev.structuredPlace
-      ? formatGenealogyPlace(ev.structuredPlace).trim()
-      : '';
+    const placeText =
+      ev.place?.trim() ||
+      (ev.structuredPlace ? formatGenealogyPlace(ev.structuredPlace).trim() : '');
+    const agencyText = ev.agency ? stripTrailingPunctuation(ev.agency) : '';
     const descText = ev.description
       ? stripTrailingPunctuation(ev.description)
       : '';
+    const combinedDesc = [agencyText, descText].filter(Boolean).join('');
     const customLabel = evType === 'other' ? ev.subType?.trim() || '' : '';
 
-    if (!dateText && !placeText && !descText && !customLabel) return;
+    if (!dateText && !placeText && !combinedDesc && !customLabel) return;
 
     const eventLabel = customLabel || LIFE_EVENT_LABELS[evType] || '';
     // ADR-0147: 学历/职业收口为 education/career 事件后，无日期无地点的纯概要描述（如「本科」「县中学高级教师」）
@@ -464,18 +466,18 @@ function collectLifeFactCandidates(
       (evType === 'education' || evType === 'career') &&
       !dateText &&
       !placeText &&
-      Boolean(descText);
+      Boolean(combinedDesc);
     const needLabel =
       !isSummaryOnlyFact &&
       Boolean(eventLabel) &&
-      (!descText ||
-        (!descText.startsWith(eventLabel) &&
-          !descText.startsWith(eventLabel[0])));
+      (!combinedDesc ||
+        (!combinedDesc.startsWith(eventLabel) &&
+          !combinedDesc.startsWith(eventLabel[0])));
     const rawClause = [
       dateText,
       needLabel ? eventLabel : '',
       placeText,
-      descText,
+      combinedDesc,
     ]
       .filter(Boolean)
       .join('');
@@ -838,9 +840,11 @@ export function formatPlaceByItemFormat(
 ): string {
   const granularity =
     itemFormat?.placeGranularity ?? (kind === 'burial' ? 'detail_only' : 'full');
+  const directPlace = ev?.place?.trim() || '';
   const sp = ev?.structuredPlace;
-  const region =
-    sp && sp.kind === 'structured'
+  const region = directPlace
+    ? directPlace
+    : sp && sp.kind === 'structured'
       ? formatGenealogyPlace({ ...sp, detail: undefined }).trim()
       : sp
         ? formatGenealogyPlace(sp).trim()

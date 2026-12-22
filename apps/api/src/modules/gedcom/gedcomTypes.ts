@@ -41,7 +41,10 @@ export interface GedcomExportEvent {
   relationId?: string | null;
   structuredDate?: GenealogyDateInput | null;
   sortDate?: string | null;
+  place?: string | null;
   structuredPlace?: GenealogyPlaceInput | null;
+  cause?: string | null;
+  agency?: string | null;
   description?: string | null;
   extras?: Record<string, unknown> | null;
   visibility?: VisibilityLevel | null;
@@ -111,7 +114,10 @@ export interface GedcomImportPerson {
     subType?: string;
     structuredDate?: GenealogyDateInput | null;
     sortDate?: string;
+    place?: string;
     structuredPlace?: GenealogyPlaceInput | null;
+    cause?: string;
+    agency?: string;
     description?: string;
     extras?: Record<string, unknown>;
     visibility?: VisibilityLevel;
@@ -141,7 +147,10 @@ export interface GedcomImportCoupleEvent {
   subType?: string;
   structuredDate?: GenealogyDateInput | null;
   sortDate?: string;
+  place?: string;
   structuredPlace?: GenealogyPlaceInput | null;
+  cause?: string;
+  agency?: string;
   description?: string;
   extras?: Record<string, unknown>;
   visibility?: VisibilityLevel;

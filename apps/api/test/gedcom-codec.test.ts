@@ -679,7 +679,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.ok(kidParents.every((r) => r.kind === "adoptive_parent"));
   });
 
-  it("ADR-0147: allows multiple burial events, folds CAUS/AGNC into description, fans out FAM.RESI only to spouses, and round-trips sourceTag + NATI/RELI", () => {
+  it("ADR-0147 / ADR-0158: allows multiple burial events, preserves PLAC/CAUS/AGNC as first-class fields, fans out FAM.RESI only to spouses, and round-trips sourceTag + NATI/RELI", () => {
     const ged = [
       "0 HEAD",
       "1 GEDC",
@@ -739,11 +739,15 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(burials[0]?.description, "初葬，癸山丁向");
     assert.equal(burials[1]?.description, "迁葬合冢");
 
-    // 2. CAUS / AGNC 折入 description，AGE 不再入库
+    // 2. PLAC / CAUS / AGNC 作为一等字段保留（ADR-0158），不再折入 description；AGE 不再入库
+    assert.equal(burials[0]?.place, "贵州桐梓毛台");
+    assert.equal(burials[1]?.place, "贵州桐梓后山");
     const deathEv = husb.events.find((e) => e.type === "death");
-    assert.equal(deathEv?.description, "原因：病逝");
+    assert.equal(deathEv?.cause, "病逝");
+    assert.equal(deathEv?.description, undefined);
     const gradEv = husb.events.find((e) => e.type === "graduation");
-    assert.equal(gradEv?.description, "机构：礼部贡院");
+    assert.equal(gradEv?.agency, "礼部贡院");
+    assert.equal(gradEv?.description, undefined);
 
     // 3. NATI / RELI 落 person.attributes（custom）
     assert.deepEqual(husb.attributes, [
@@ -818,6 +822,9 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
       })),
     });
 
+    assert.ok(reExported.includes("2 PLAC 贵州桐梓毛台"));
+    assert.ok(reExported.includes("2 CAUS 病逝"));
+    assert.ok(reExported.includes("2 AGNC 礼部贡院"));
     assert.ok(reExported.includes("1 BARM"));
     assert.ok(reExported.includes("1 ANUL"));
     assert.ok(reExported.includes("1 MARB"));

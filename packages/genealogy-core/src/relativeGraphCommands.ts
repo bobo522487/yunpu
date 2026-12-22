@@ -51,13 +51,13 @@ export interface CoreRelativeGraphCommandInput {
     motherId?: string | null;
     motherChildrenCount?: number;
     birthDate?: CoreOpaqueStructuredJson | null;
-    birthPlace?: CoreOpaqueStructuredJson | null;
+    birthPlace?: string | CoreOpaqueStructuredJson | null;
     deathDate?: CoreOpaqueStructuredJson | null;
-    deathPlace?: CoreOpaqueStructuredJson | null;
+    deathPlace?: string | CoreOpaqueStructuredJson | null;
     deathCause?: string | null;
-    burialPlace?: CoreOpaqueStructuredJson | null;
+    burialPlace?: string | CoreOpaqueStructuredJson | null;
     marriageDate?: CoreOpaqueStructuredJson | null;
-    marriagePlace?: CoreOpaqueStructuredJson | null;
+    marriagePlace?: string | CoreOpaqueStructuredJson | null;
   };
 }
 
@@ -81,9 +81,10 @@ export interface CoreRelativeGraphRelationItem {
 export interface CoreRelativeGraphEventItem {
   type: "birth" | "death" | "burial" | "marriage";
   structuredDate?: CoreOpaqueStructuredJson | null;
+  place?: string | null;
   structuredPlace?: CoreOpaqueStructuredJson | null;
+  cause?: string | null;
   description?: string;
-  metadata?: { cause?: string };
 }
 
 export type CoreCreateRelativeGraphResult =
@@ -163,31 +164,54 @@ function buildSpouseRelationItem(
   };
 }
 
+function toPlaceFields(value?: string | CoreOpaqueStructuredJson | null): {
+  place?: string;
+  structuredPlace?: CoreOpaqueStructuredJson;
+} {
+  if (typeof value === "string") {
+    const clean = trimOrUndefined(value);
+    return clean ? { place: clean } : {};
+  }
+  return value ? { structuredPlace: value } : {};
+}
+
 function collectVitalEvents(
   form: CoreRelativeGraphCommandInput["form"],
 ): CoreRelativeGraphEventItem[] {
   const events: CoreRelativeGraphEventItem[] = [];
-  if (form.birthDate || form.birthPlace) {
+  const birthPlaceFields = toPlaceFields(form.birthPlace);
+  if (
+    form.birthDate ||
+    birthPlaceFields.place ||
+    birthPlaceFields.structuredPlace
+  ) {
     events.push({
       type: "birth",
       ...(form.birthDate ? { structuredDate: form.birthDate } : {}),
-      ...(form.birthPlace ? { structuredPlace: form.birthPlace } : {}),
+      ...birthPlaceFields,
     });
   }
   if (!form.isLiving) {
     const cleanCause = trimOrUndefined(form.deathCause);
-    if (form.deathDate || form.deathPlace || cleanCause) {
+    const deathPlaceFields = toPlaceFields(form.deathPlace);
+    if (
+      form.deathDate ||
+      deathPlaceFields.place ||
+      deathPlaceFields.structuredPlace ||
+      cleanCause
+    ) {
       events.push({
         type: "death",
         ...(form.deathDate ? { structuredDate: form.deathDate } : {}),
-        ...(form.deathPlace ? { structuredPlace: form.deathPlace } : {}),
-        ...(cleanCause ? { metadata: { cause: cleanCause } } : {}),
+        ...deathPlaceFields,
+        ...(cleanCause ? { cause: cleanCause } : {}),
       });
     }
-    if (form.burialPlace) {
+    const burialPlaceFields = toPlaceFields(form.burialPlace);
+    if (burialPlaceFields.place || burialPlaceFields.structuredPlace) {
       events.push({
         type: "burial",
-        structuredPlace: form.burialPlace,
+        ...burialPlaceFields,
       });
     }
   }
@@ -262,12 +286,19 @@ export function buildCreateRelativeGraphCommand(
         anchor.sex === "female" ? "妻" : "夫",
       ),
     );
-    if (form.marriageDate || form.marriagePlace) {
+    const marriagePlaceFields = toPlaceFields(form.marriagePlace);
+    if (
+      form.marriageDate ||
+      marriagePlaceFields.place ||
+      marriagePlaceFields.structuredPlace
+    ) {
       const anchorName = trimOrUndefined(anchor.displayName) ?? "配偶";
       vitalEvents.push({
         type: "marriage",
         structuredDate: form.marriageDate ?? null,
-        structuredPlace: form.marriagePlace ?? null,
+        ...(typeof form.marriagePlace === "string"
+          ? { place: marriagePlaceFields.place ?? null }
+          : { structuredPlace: marriagePlaceFields.structuredPlace ?? null }),
         description: `与${anchorName}结缡`,
       });
     }

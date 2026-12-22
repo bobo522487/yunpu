@@ -171,7 +171,7 @@ describe("relativeGraphCommands: buildCreateRelativeGraphCommand", () => {
           },
         ],
         events: [
-          { type: "death", metadata: { cause: "老病" } },
+          { type: "death", cause: "老病" },
           {
             type: "burial",
             structuredPlace: {

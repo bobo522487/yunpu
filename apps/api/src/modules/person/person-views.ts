@@ -85,7 +85,10 @@ export const personEventColumns = {
   subType: personEvent.subType,
   structuredDate: personEvent.structuredDate,
   sortDate: personEvent.sortDate,
+  place: personEvent.place,
   structuredPlace: personEvent.structuredPlace,
+  cause: personEvent.cause,
+  agency: personEvent.agency,
   description: personEvent.description,
   visibility: personEvent.visibility,
   origin: personEvent.origin,
@@ -293,7 +296,10 @@ export function mapEventRow(row: PersonEventView): PersonEventView {
   return {
     ...row,
     structuredDate: row.structuredDate ?? null,
+    place: row.place ?? null,
     structuredPlace: row.structuredPlace ?? null,
+    cause: row.cause ?? null,
+    agency: row.agency ?? null,
   };
 }
 

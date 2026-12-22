@@ -275,6 +275,10 @@ export function formatBurialLocation(
   burialEv: PersonEventDto | undefined,
   fallbackPlaceText = '',
 ): string {
+  const directPlace = burialEv?.place?.trim().replace(/[。；;，,、]+$/g, '') || '';
+  if (directPlace) {
+    return directPlace;
+  }
   const desc = burialEv?.description?.trim().replace(/[。；;，,、]+$/g, '') || '';
   if (desc) {
     return desc;

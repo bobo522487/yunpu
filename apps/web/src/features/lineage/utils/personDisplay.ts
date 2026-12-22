@@ -135,13 +135,27 @@ export function getPersonDateDisplay(
   return formatGenealogyDate(ev.structuredDate);
 }
 
+export function resolveEventPlaceText(
+  ev:
+    | {
+        place?: string | null;
+        structuredPlace?: Parameters<typeof formatGenealogyPlace>[0] | null;
+      }
+    | null
+    | undefined,
+): string {
+  const direct = ev?.place?.trim();
+  if (direct) return direct;
+  if (!ev?.structuredPlace) return '';
+  return formatGenealogyPlace(ev.structuredPlace).trim();
+}
+
 export function getPersonPlaceDisplay(
   person: Pick<PersonDto, 'events'> | null | undefined,
   field: VitalDateOrPlaceField,
 ): string {
   const ev = getPersonVitalEvent(person, field);
-  if (!ev?.structuredPlace) return '';
-  return formatGenealogyPlace(ev.structuredPlace);
+  return resolveEventPlaceText(ev);
 }
 
 export function getPersonPrimaryTitle(

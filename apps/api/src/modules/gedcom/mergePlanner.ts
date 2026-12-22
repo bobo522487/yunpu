@@ -125,7 +125,10 @@ function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
       subType: ev.subType?.slice(0, 120),
       structuredDate: ev.structuredDate ?? undefined,
       sortDate: ev.sortDate,
+      place: ev.place?.slice(0, 500),
       structuredPlace: ev.structuredPlace ?? undefined,
+      cause: ev.cause?.slice(0, 500),
+      agency: ev.agency?.slice(0, 200),
       description: ev.description?.slice(0, 2000),
       extras: ev.extras,
       visibility: ev.visibility,
@@ -241,7 +244,10 @@ function eventDedupKey(ev: {
   subType?: string | null;
   sortDate?: string | null;
   structuredDate?: unknown;
+  place?: string | null;
   structuredPlace?: unknown;
+  cause?: string | null;
+  agency?: string | null;
   description?: string | null;
 }): string {
   return [
@@ -249,7 +255,10 @@ function eventDedupKey(ev: {
     (ev.subType ?? "").trim(),
     (ev.sortDate ?? "").trim(),
     canonicalJson(ev.structuredDate),
+    (ev.place ?? "").trim(),
     canonicalJson(ev.structuredPlace),
+    (ev.cause ?? "").trim(),
+    (ev.agency ?? "").trim(),
     (ev.description ?? "").trim(),
   ].join("::");
 }
@@ -307,7 +316,10 @@ function buildMatchedPersonPlan(
       subType: ev.subType?.slice(0, 120),
       structuredDate: ev.structuredDate ?? undefined,
       sortDate: ev.sortDate,
+      place: ev.place?.slice(0, 500),
       structuredPlace: ev.structuredPlace ?? undefined,
+      cause: ev.cause?.slice(0, 500),
+      agency: ev.agency?.slice(0, 200),
       description: ev.description?.slice(0, 2000),
       extras: ev.extras,
       visibility: ev.visibility,
@@ -965,7 +977,10 @@ export function planLineageGedcomMerge(
         subType: cev.subType?.slice(0, 120),
         structuredDate: cev.structuredDate ?? undefined,
         sortDate: cev.sortDate,
+        place: cev.place?.slice(0, 500),
         structuredPlace: cev.structuredPlace ?? undefined,
+        cause: cev.cause?.slice(0, 500),
+        agency: cev.agency?.slice(0, 200),
         description: cev.description?.slice(0, 2000),
         extras: cev.extras,
         visibility: cev.visibility,
@@ -979,7 +994,10 @@ export function planLineageGedcomMerge(
         subType: cev.subType?.slice(0, 120),
         structuredDate: cev.structuredDate ?? undefined,
         sortDate: cev.sortDate,
+        place: cev.place?.slice(0, 500),
         structuredPlace: cev.structuredPlace ?? undefined,
+        cause: cev.cause?.slice(0, 500),
+        agency: cev.agency?.slice(0, 200),
         description: cev.description?.slice(0, 2000),
         extras: cev.extras,
         visibility: cev.visibility,

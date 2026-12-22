@@ -10,12 +10,13 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
 import { DateInput, type GenealogyDate } from '../../date-input';
-import { PlaceInput, type GenealogyPlace } from '../../place-input';
+import { formatGenealogyPlace } from '../../place-input';
 import type { PersonDto } from '../api';
 import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
   type EventEditContext,
+  getEventFieldVisibility,
   resolveEventDisplayTitle,
   type UnifiedEventSubmitPayload,
 } from '../utils/personEvents';
@@ -64,6 +65,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const subTypeInputId = useId();
   const dateInputId = useId();
   const placeInputId = useId();
+  const causeInputId = useId();
+  const agencyInputId = useId();
   const descInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
 
@@ -73,8 +76,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [structuredDate, setStructuredDate] = useState<GenealogyDate | null>(
     null,
   );
-  const [structuredPlace, setStructuredPlace] =
-    useState<GenealogyPlace | null>(null);
+  const [place, setPlace] = useState('');
+  const [cause, setCause] = useState('');
+  const [agency, setAgency] = useState('');
   const [description, setDescription] = useState('');
   const [isLivingStatus, setIsLivingStatus] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -115,7 +119,12 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     );
     setSubType(init.subType ?? '');
     setStructuredDate(init.structuredDate ?? null);
-    setStructuredPlace(init.structuredPlace ?? null);
+    const initialPlace =
+      init.place?.trim() ||
+      (init.structuredPlace ? formatGenealogyPlace(init.structuredPlace).trim() : '');
+    setPlace(initialPlace);
+    setCause(init.cause ?? '');
+    setAgency(init.agency ?? '');
     setDescription(init.description || '');
     setIsLivingStatus(context.initialIsLiving ?? false);
     setConfirmDelete(false);
@@ -146,6 +155,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const showDetailFields = isDeathStatusModal
     ? !isLivingStatus
     : isLockedVital || Boolean(eventType);
+  const { showCause, showAgency, showDescription } =
+    getEventFieldVisibility(eventType);
   const showSubTypeField = isOtherType || subType.trim().length > 0;
   const resolvedRelationId = isCoupleEvent
     ? (relationId || context.initialEvent.relationId) ?? ''
@@ -169,17 +180,23 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     e.preventDefault();
     if (!canSubmit || !eventType) return;
 
-    const mergedPlace: GenealogyPlace | null =
-      isDeathStatusModal && isLivingStatus ? null : structuredPlace;
+    const clearDeathFields = isDeathStatusModal && isLivingStatus;
 
     setSaving(true);
     try {
       await onSubmit(context, {
         type: eventType,
         subType: subType.trim() || null,
-        structuredDate: isDeathStatusModal && isLivingStatus ? null : structuredDate,
-        structuredPlace: mergedPlace,
-        description: isDeathStatusModal && isLivingStatus ? '' : description,
+        structuredDate: clearDeathFields ? null : structuredDate,
+        place: clearDeathFields ? null : place.trim() || null,
+        structuredPlace: null,
+        cause: clearDeathFields || !showCause ? null : cause.trim() || null,
+        agency: clearDeathFields || !showAgency ? null : agency.trim() || null,
+        description: clearDeathFields
+          ? ''
+          : showDescription
+            ? description
+            : context.initialEvent.description || '',
         ...(isDeathStatusModal ? { isLiving: isLivingStatus } : {}),
         ...(resolvedRelationId ? { relationId: resolvedRelationId } : {}),
       });
@@ -403,35 +420,63 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
               <div>
                 <label htmlFor={placeInputId} className={labelClass}>
-                  区域
+                  地点
                 </label>
-                <PlaceInput
+                <input
                   id={placeInputId}
-                  value={structuredPlace}
-                  onChange={setStructuredPlace}
+                  type="text"
+                  maxLength={500}
+                  value={place}
+                  onChange={(e) => setPlace(e.target.value)}
+                  className={inputClass}
                 />
               </div>
 
-              <div>
-                <label htmlFor={descInputId} className={labelClass}>
-                  说明
-                </label>
-                <Textarea
-                  id={descInputId}
-                  rows={2}
-                  value={description}
-                  placeholder={
-                    eventType === 'burial'
-                      ? '填写墓地小地名、方位或合葬说明，如：毛台青山祖茔（可选）'
-                      : eventType === 'birth'
-                        ? '填写具体村落、宅院或出生说明，如：毛台村祖宅（可选）'
-                        : eventType === 'death'
-                          ? '补充去世地点、原因或经过（可选）'
-                          : '填写具体地点、单位或事件说明（可选）'
-                  }
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
+              {showAgency && (
+                <div>
+                  <label htmlFor={agencyInputId} className={labelClass}>
+                    机构
+                  </label>
+                  <input
+                    id={agencyInputId}
+                    type="text"
+                    maxLength={200}
+                    value={agency}
+                    onChange={(e) => setAgency(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+
+              {showCause && (
+                <div>
+                  <label htmlFor={causeInputId} className={labelClass}>
+                    原因
+                  </label>
+                  <input
+                    id={causeInputId}
+                    type="text"
+                    maxLength={500}
+                    value={cause}
+                    onChange={(e) => setCause(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
+
+              {showDescription && (
+                <div>
+                  <label htmlFor={descInputId} className={labelClass}>
+                    说明
+                  </label>
+                  <Textarea
+                    id={descInputId}
+                    rows={2}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
           )}
 

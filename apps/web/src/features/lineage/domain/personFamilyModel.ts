@@ -42,7 +42,10 @@ export interface CoupleLifecycleEventSummary {
   subType?: string | null;
   label: '结婚' | '离婚';
   structuredDate: GenealogyDate | null;
+  place?: string | null;
   structuredPlace: GenealogyPlace | null;
+  cause?: string | null;
+  agency?: string | null;
   dateText: string;
   placeText: string;
   description: string;
@@ -153,17 +156,19 @@ function buildRelationLifecycleSummary(
   if (ev.type !== 'marriage' && ev.type !== 'divorce') return undefined;
   const structuredDate = (ev.structuredDate as GenealogyDate | null) ?? null;
   const structuredPlace = (ev.structuredPlace as GenealogyPlace | null) ?? null;
+  const place = ev.place?.trim() || null;
+  const cause = ev.cause?.trim() || null;
+  const agency = ev.agency?.trim() || null;
   const dateText = structuredDate
     ? formatGenealogyDate(structuredDate).trim()
     : '';
-  const placeText = structuredPlace
-    ? formatGenealogyPlace(structuredPlace).trim()
-    : '';
+  const placeText =
+    place || (structuredPlace ? formatGenealogyPlace(structuredPlace).trim() : '');
   const description = ev.description?.trim() || '';
   const parts = [
     dateText,
     placeText,
-    !dateText && !placeText ? description : '',
+    !dateText && !placeText ? (cause || description) : '',
   ].filter(Boolean);
   if (parts.length === 0) return undefined;
   return {
@@ -173,7 +178,10 @@ function buildRelationLifecycleSummary(
     subType: ev.subType ?? null,
     label: ev.type === 'marriage' ? '结婚' : '离婚',
     structuredDate,
+    place,
     structuredPlace,
+    cause,
+    agency,
     dateText,
     placeText,
     description,

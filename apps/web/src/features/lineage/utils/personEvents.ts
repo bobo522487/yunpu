@@ -144,11 +144,54 @@ export function resolveEventDisplayTitle(
 export type EventModalScope = 'personal' | 'couple';
 export type EventSourceKind = 'custom_event' | 'couple_event';
 
+export interface EventFieldVisibility {
+  showCause: boolean;
+  showAgency: boolean;
+  showDescription: boolean;
+}
+
+const CAUSE_EVENT_TYPES = new Set<PersonEventType>(['death', 'divorce']);
+const AGENCY_EVENT_TYPES = new Set<PersonEventType>([
+  'adoption',
+  'education',
+  'graduation',
+  'degree',
+  'career',
+  'military_service',
+  'retirement',
+  'other',
+]);
+const NO_DESCRIPTION_EVENT_TYPES = new Set<PersonEventType>(['birth', 'death']);
+
+/**
+ * 13 类事件字段矩阵（ADR-0158）：
+ * - birth：日期 + 地点
+ * - death：日期 + 地点 + 原因
+ * - burial / cremation / residence / engagement / marriage：日期 + 地点 + 说明
+ * - adoption / education / career / retirement / other：日期 + 地点 + 机构 + 说明
+ * - divorce：日期 + 地点 + 原因 + 说明
+ */
+export function getEventFieldVisibility(
+  type: PersonEventType | '',
+): EventFieldVisibility {
+  if (!type) {
+    return { showCause: false, showAgency: false, showDescription: false };
+  }
+  return {
+    showCause: CAUSE_EVENT_TYPES.has(type),
+    showAgency: AGENCY_EVENT_TYPES.has(type),
+    showDescription: !NO_DESCRIPTION_EVENT_TYPES.has(type),
+  };
+}
+
 export interface UnifiedEventSubmitPayload {
   type: PersonEventType;
   subType?: string | null;
   structuredDate: GenealogyDate | null;
+  place?: string | null;
   structuredPlace: GenealogyPlace | null;
+  cause?: string | null;
+  agency?: string | null;
   description: string;
   visibility?: VisibilityLevel;
   relationId?: string | null;
@@ -184,8 +227,11 @@ export interface PersonalEventItem {
   title: string;
   dateText?: string;
   structuredDate: GenealogyDate | null;
+  place?: string | null;
   placeText?: string;
   structuredPlace: GenealogyPlace | null;
+  cause?: string | null;
+  agency?: string | null;
   subType?: string | null;
   visibility?: VisibilityLevel;
   detailText?: string;
@@ -250,12 +296,16 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
     const evDateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate).trim()
       : '';
-    const evPlaceText = ev.structuredPlace
-      ? formatGenealogyPlace(ev.structuredPlace).trim()
-      : '';
+    const evPlaceText =
+      ev.place?.trim() ||
+      (ev.structuredPlace ? formatGenealogyPlace(ev.structuredPlace).trim() : '');
     const evYear = extractGregorianYear(ev.structuredDate);
     const title = resolveEventDisplayTitle(evType, ev.subType);
+    const cause = ev.cause?.trim() || undefined;
+    const agency = ev.agency?.trim() || undefined;
     const desc = ev.description?.trim() || undefined;
+    const detailText =
+      [agency, cause, desc].filter(Boolean).join(' · ') || undefined;
 
     entries.push({
       undatedRank: evYear !== null ? 0 : 1,
@@ -277,11 +327,14 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
         title,
         dateText: evDateText || undefined,
         structuredDate: ev.structuredDate ?? null,
+        place: ev.place ?? null,
         placeText: evPlaceText || undefined,
         structuredPlace: ev.structuredPlace ?? null,
+        cause: cause ?? null,
+        agency: agency ?? null,
         subType: ev.subType ?? null,
         visibility: ev.visibility,
-        detailText: desc,
+        detailText,
         description: desc,
       },
     });
@@ -313,7 +366,13 @@ export function buildEventSaveMutation(
   const descNull = nonEmptyOrNull(payload.description);
   const descOpt = nonEmptyOrUndefined(payload.description);
   const structuredDate = (payload.structuredDate ?? null) as GenealogyDateInput | null;
+  const placeNull = nonEmptyOrNull(payload.place);
+  const placeOpt = nonEmptyOrUndefined(payload.place);
   const structuredPlace = payload.structuredPlace ?? null;
+  const causeNull = nonEmptyOrNull(payload.cause);
+  const causeOpt = nonEmptyOrUndefined(payload.cause);
+  const agencyNull = nonEmptyOrNull(payload.agency);
+  const agencyOpt = nonEmptyOrUndefined(payload.agency);
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
@@ -338,12 +397,15 @@ export function buildEventSaveMutation(
     normalizedType === 'death' &&
     (targetPerson.isLiving || payload.isLiving === false);
 
-  // 仅标记「已故」但尚未填写任何去世时间/地点/备注，且原本无去世事件时，仅更新状态不创建空事件
+  // 仅标记「已故」但尚未填写任何去世时间/地点/原因/备注，且原本无去世事件时，仅更新状态不创建空事件
   if (
     normalizedType === 'death' &&
     !targetEventId &&
     structuredDate === null &&
+    !placeOpt &&
     structuredPlace === null &&
+    !causeOpt &&
+    !agencyOpt &&
     !descOpt
   ) {
     return {
@@ -364,9 +426,12 @@ export function buildEventSaveMutation(
       type: normalizedType,
       ...(subTypeChanged ? { subType: nonEmptyOrNull(payload.subType) } : {}),
       structuredDate,
+      ...(payload.place !== undefined ? { place: placeNull } : {}),
       structuredPlace,
+      ...(payload.cause !== undefined ? { cause: causeNull } : {}),
+      ...(payload.agency !== undefined ? { agency: agencyNull } : {}),
       description: descNull,
-        ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
+      ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
       ...(relationId ? { relationId } : {}),
     };
     return {
@@ -385,7 +450,10 @@ export function buildEventSaveMutation(
             ? { subType: payload.subType!.trim() }
             : {}),
           structuredDate,
+          ...(placeOpt ? { place: placeOpt } : {}),
           structuredPlace,
+          ...(causeOpt ? { cause: causeOpt } : {}),
+          ...(agencyOpt ? { agency: agencyOpt } : {}),
           ...(descOpt ? { description: descOpt } : {}),
           ...(payload.visibility ? { visibility: payload.visibility } : {}),
           ...(relationId ? { relationId } : {}),

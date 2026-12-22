@@ -1,0 +1,1314 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import {
+  composeBookLayoutConfig,
+  createEmptyBookSections,
+  DEFAULT_FAMILY_LAYOUT,
+  extractFamilyLayoutConfig,
+  type BookFrontMatterStyle,
+  type FamilyFrontMatterDefaults,
+  type FamilyLayoutConfigInput,
+  type FrontMatterFontFamily,
+  type ProjectRecord,
+} from '@yunpu/shared';
+import { Button } from '@/components/ui/button';
+import { FormSelect } from '@/components/ui/form-select';
+import { Switch } from '@/components/ui/switch';
+import { ApiError, errorMessage } from '../../../lib/api';
+import {
+  formatGenealogyPlace,
+  parsePlaceText,
+  PlaceInput,
+} from '../../place-input';
+import { invalidateBooksList } from '../../books/queries';
+import {
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+} from '../../books/domain/bookCover';
+import { buildFrontMatterPages } from '../../books/domain/bookFrontMatter';
+import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
+import {
+  BOOK_STYLE_PRESETS,
+  resolveBookLayoutOptions,
+  type BookStylePreset,
+} from '../../books/domain/bookLayoutPresets';
+import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../../books/domain/bookMiniProgramQr';
+import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
+import type { BookLayoutConfig, BookRecord } from '../../books/types';
+import { getBookFontStack } from '../../books/components/CompiledPageRenderer';
+import {
+  COVER_TEMPLATE_CARDS,
+  FRONT_MATTER_TABS,
+  TITLE_TEMPLATE_CARDS,
+  type FrontMatterTabId,
+} from '../../books/components/frontMatterFields';
+import {
+  resolveFrontMatterPreviewGeometry,
+  ScaledPageCard,
+  SPREAD_GAP_PX,
+} from '../../books/components/FrontMatterTemplateSelectors';
+import {
+  BASE_PAGE_WIDTH,
+  DualPageBookSpread,
+} from '../../books/components/BookLayoutStep';
+import {
+  BookLayoutSettingsPanel,
+  type LayoutSettingsTab,
+} from '../../books/components/BookLayoutSettingsPanel';
+import PageError from '../../dashboard/components/PageError';
+import PageSkeleton from '../../dashboard/components/PageSkeleton';
+import { updateFamilyLayoutConfig, updateProject } from '../../dashboard/api';
+import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
+import {
+  dashboardKeys,
+  invalidateVisibleProjects,
+  useFamilyLayoutConfigQuery,
+} from '../../dashboard/queries';
+import {
+  validateFamilyProfile,
+  type FamilyFieldErrors,
+  type FamilyProfileFormValues,
+} from './FamilyProfileFields';
+import { useAutoSaveQueue } from '../hooks/useAutoSaveQueue';
+
+export type UnifiedPreviewSpreadId =
+  | 'cover'
+  | 'title'
+  | 'toc_index'
+  | 'lineage_tree'
+  | 'lineage_table';
+
+const PREVIEW_SPREAD_TABS: ReadonlyArray<{
+  id: UnifiedPreviewSpreadId;
+  label: string;
+}> = [
+  { id: 'cover', label: '封面' },
+  { id: 'title', label: '扉页' },
+  { id: 'toc_index', label: '目录检索' },
+  { id: 'lineage_tree', label: '谱系图' },
+  { id: 'lineage_table', label: '谱系录' },
+];
+
+const FONT_OPTIONS: readonly { value: FrontMatterFontFamily; label: string }[] = [
+  { value: 'qijic', label: '齐伋复刻体' },
+  { value: 'song', label: '思源宋体' },
+  { value: 'kai', label: '霞鹜文楷' },
+  { value: 'fangsong', label: '朱雀仿宋' },
+  { value: 'mashanzheng', label: '马善政楷书' },
+  { value: 'hei', label: '思源黑体' },
+];
+
+const TEXT_DEBOUNCE_MS = 600;
+const DISCRETE_DEBOUNCE_MS = 220;
+
+export interface ProjectUnifiedSettingsSectionProps {
+  project: ProjectRecord;
+  canEdit: boolean;
+  readonlyReason?: string | null;
+  initialFocus?: 'front_matter' | 'layout';
+  onRefreshProject: () => void;
+}
+
+type SaveErrorState = {
+  source: 'project' | 'layout';
+  message: string;
+  canRefresh: boolean;
+};
+
+/** 小程序式单行输入框行 */
+const MiniInputRow: React.FC<{
+  id: string;
+  label: string;
+  required?: boolean;
+  value: string;
+  placeholder?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  error?: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  onFocus?: () => void;
+}> = ({
+  id,
+  label,
+  required = false,
+  value,
+  placeholder,
+  disabled = false,
+  maxLength,
+  error,
+  onChange,
+  onBlur,
+  onFocus,
+}) => (
+  <div className="px-3.5 py-1.5">
+    <div className="min-h-[30px] flex items-center justify-between gap-3">
+      <label
+        htmlFor={id}
+        className="w-[76px] shrink-0 text-[13px] text-foreground flex items-center gap-0.5 select-none"
+      >
+        <span>{label}</span>
+        {required && <span className="text-destructive">*</span>}
+      </label>
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        disabled={disabled}
+        maxLength={maxLength}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        onFocus={onFocus}
+        className={`flex-1 min-w-0 h-8 rounded-md bg-transparent px-2 text-right text-[13px] text-foreground placeholder:text-muted-foreground/65 transition-colors focus:bg-[var(--surface-subtle)] focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60 ${
+          error ? 'ring-1 ring-destructive/60' : ''
+        }`}
+      />
+    </div>
+    {error && (
+      <p
+        role="alert"
+        className="mt-0.5 text-right text-[12px] text-destructive"
+      >
+        {error}
+      </p>
+    )}
+  </div>
+);
+
+/** 小程序式紧凑多行文本行 */
+const MiniTextareaRow: React.FC<{
+  id: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  rows?: number;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  onFocus?: () => void;
+}> = ({
+  id,
+  label,
+  value,
+  placeholder,
+  disabled = false,
+  maxLength,
+  rows = 2,
+  onChange,
+  onBlur,
+  onFocus,
+}) => (
+  <div className="px-3.5 py-2 space-y-1">
+    <label
+      htmlFor={id}
+      className="block text-[12px] text-muted-foreground select-none"
+    >
+      {label}
+    </label>
+    <textarea
+      id={id}
+      rows={rows}
+      disabled={disabled}
+      maxLength={maxLength}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      onFocus={onFocus}
+      className="w-full resize-none rounded-md border border-border/60 bg-[var(--surface-subtle)]/50 px-2.5 py-1.5 text-[12.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/65 focus:bg-background focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
+    />
+  </div>
+);
+
+/**
+ * 家族与版式统一设置工作台（ADR-0157）：
+ * - 第一性原理融合「家族信息」「封面与扉页」「版式设置」为一页；
+ * - 左栏采用小程序式单行表单与紧凑分组，无保存按钮，所有修改 0ms 驱动右侧统一实时范例并防抖串行自动保存；
+ * - 右栏共用同一古籍双页实时范例舞台（封面 / 扉页 / 目录检索 / 谱系图 / 谱系录 5 组对页自动联动 + 手动翻页）。
+ */
+export const ProjectUnifiedSettingsSection: React.FC<
+  ProjectUnifiedSettingsSectionProps
+> = ({ project, canEdit, readonlyReason, initialFocus, onRefreshProject }) => {
+  const projectId = project.id;
+  const queryClient = useQueryClient();
+  const layoutQuery = useFamilyLayoutConfigQuery(projectId);
+  const layoutRecord = layoutQuery.data;
+
+  // ── 1. 家族信息本地草稿 ──
+  const baseProfile = useMemo<FamilyProfileFormValues>(
+    () => ({
+      familyName: project.name || '',
+      familySurname: project.surname || '',
+      ancestor: project.ancestor || '',
+      junwang: project.junwang || '',
+      hallName: project.hallName || '',
+      regionPlace: parsePlaceText(project.originText ?? undefined),
+      description: project.description || '',
+    }),
+    [project],
+  );
+
+  const [profileDraft, setProfileDraft] = useState<{
+    projectId: string;
+    values: FamilyProfileFormValues;
+  } | null>(null);
+  const profileValues =
+    profileDraft && profileDraft.projectId === projectId
+      ? profileDraft.values
+      : baseProfile;
+  const [profileErrors, setProfileErrors] = useState<FamilyFieldErrors>({});
+
+  const projectVersionRef = useRef<number>(project.version ?? 1);
+  useEffect(() => {
+    projectVersionRef.current = project.version ?? 1;
+  }, [project.version]);
+
+  // ── 2. 封面扉页 + 版式配置本地草稿 ──
+  const baseLayout = useMemo<FamilyLayoutConfigInput>(
+    () =>
+      layoutRecord?.layoutConfig
+        ? extractFamilyLayoutConfig(layoutRecord.layoutConfig)
+        : { ...DEFAULT_FAMILY_LAYOUT },
+    [layoutRecord],
+  );
+
+  const [layoutDraft, setLayoutDraft] = useState<{
+    projectId: string;
+    layout: FamilyLayoutConfigInput;
+  } | null>(null);
+  const currentLayout =
+    layoutDraft && layoutDraft.projectId === projectId
+      ? layoutDraft.layout
+      : baseLayout;
+
+  const layoutVersionRef = useRef<number>(layoutRecord?.version ?? 1);
+  useEffect(() => {
+    if (layoutRecord?.version !== undefined) {
+      layoutVersionRef.current = layoutRecord.version;
+    }
+  }, [layoutRecord?.version]);
+
+  // ── 3. UI 交互与联动预览状态 ──
+  const [frontMatterTab, setFrontMatterTab] =
+    useState<FrontMatterTabId>('cover');
+  const [layoutTab, setLayoutTab] = useState<LayoutSettingsTab>('lineage');
+  const [activeSpreadId, setActiveSpreadId] = useState<UnifiedPreviewSpreadId>(
+    initialFocus === 'layout' ? 'lineage_tree' : 'cover',
+  );
+  const [saveError, setSaveError] = useState<SaveErrorState | null>(null);
+
+  const frontMatterSectionRef = useRef<HTMLDivElement | null>(null);
+  const layoutSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (initialFocus === 'front_matter') {
+      frontMatterSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else if (initialFocus === 'layout') {
+      layoutSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [initialFocus]);
+
+  // ── 4. 串行自动保存队列（零保存按钮，即时持久化） ──
+  const persistProfile = useCallback(
+    async (values: FamilyProfileFormValues): Promise<boolean> => {
+      if (!canEdit) return true;
+      const nextErrors = validateFamilyProfile(values);
+      if (Object.keys(nextErrors).length > 0) {
+        setProfileErrors(nextErrors);
+        return true;
+      }
+      setSaveError((prev) => (prev?.source === 'project' ? null : prev));
+      try {
+        const updated = await updateProject(projectId, {
+          name: values.familyName.trim(),
+          surname: values.familySurname.trim() || null,
+          ancestor: values.ancestor.trim() || null,
+          junwang: values.junwang.trim() || null,
+          hallName: values.hallName.trim() || null,
+          originText: formatGenealogyPlace(values.regionPlace).trim() || null,
+          description: values.description.trim() || null,
+          version: projectVersionRef.current,
+        });
+        projectVersionRef.current = updated.version;
+        queryClient.setQueryData(dashboardKeys.project(projectId), updated);
+        void invalidateVisibleProjects(queryClient);
+        return true;
+      } catch (err) {
+        const classified = classifyFamilyMutationError(
+          err instanceof ApiError ? err.code : undefined,
+          '家族信息已被他人修改，请刷新后重试',
+        );
+        setSaveError({
+          source: 'project',
+          message:
+            classified.kind === 'version_conflict'
+              ? classified.message
+              : errorMessage(err),
+          canRefresh: classified.kind === 'version_conflict',
+        });
+        return false;
+      }
+    },
+    [canEdit, projectId, queryClient],
+  );
+
+  const persistLayout = useCallback(
+    async (nextLayout: FamilyLayoutConfigInput): Promise<boolean> => {
+      if (!canEdit || !layoutRecord) return true;
+      setSaveError((prev) => (prev?.source === 'layout' ? null : prev));
+      try {
+        const updated = await updateFamilyLayoutConfig(projectId, {
+          version: layoutVersionRef.current,
+          layoutConfig: nextLayout,
+        });
+        layoutVersionRef.current = updated.version;
+        queryClient.setQueryData(
+          dashboardKeys.familyLayoutConfig(projectId),
+          updated,
+        );
+        void Promise.all([
+          invalidateBooksList(queryClient, projectId),
+          invalidateVisibleProjects(queryClient),
+        ]);
+        return true;
+      } catch (err) {
+        const classified = classifyFamilyMutationError(
+          err instanceof ApiError ? err.code : undefined,
+          '家族版式设置已被他人修改，请刷新后重试',
+        );
+        setSaveError({
+          source: 'layout',
+          message:
+            classified.kind === 'version_conflict'
+              ? classified.message
+              : errorMessage(err),
+          canRefresh: classified.kind === 'version_conflict',
+        });
+        return false;
+      }
+    },
+    [canEdit, layoutRecord, projectId, queryClient],
+  );
+
+  const profileAutoSave = useAutoSaveQueue(persistProfile);
+  const layoutAutoSave = useAutoSaveQueue(persistLayout);
+
+  const prevProjectIdRef = useRef(projectId);
+  useEffect(() => {
+    if (prevProjectIdRef.current !== projectId) {
+      prevProjectIdRef.current = projectId;
+      profileAutoSave.cancel();
+      layoutAutoSave.cancel();
+      setProfileDraft(null);
+      setLayoutDraft(null);
+      setProfileErrors({});
+      setSaveError(null);
+    }
+  }, [projectId, profileAutoSave, layoutAutoSave]);
+
+  const handleProfileChange = (
+    patch: Partial<FamilyProfileFormValues>,
+    delayMs = TEXT_DEBOUNCE_MS,
+  ) => {
+    if (!canEdit) return;
+    const next: FamilyProfileFormValues = { ...profileValues, ...patch };
+    setProfileDraft({ projectId, values: next });
+    if (patch.familyName !== undefined && profileErrors.familyName) {
+      setProfileErrors((prev) => ({ ...prev, familyName: undefined }));
+    }
+    if (patch.familySurname !== undefined && profileErrors.familySurname) {
+      setProfileErrors((prev) => ({ ...prev, familySurname: undefined }));
+    }
+    if (patch.ancestor !== undefined && profileErrors.ancestor) {
+      setProfileErrors((prev) => ({ ...prev, ancestor: undefined }));
+    }
+    profileAutoSave.schedule(next, delayMs);
+  };
+
+  const handleLayoutPatch = (
+    patch: Partial<FamilyLayoutConfigInput>,
+    delayMs = DISCRETE_DEBOUNCE_MS,
+  ) => {
+    if (!canEdit) return;
+    const merged = extractFamilyLayoutConfig({
+      ...currentLayout,
+      ...patch,
+    });
+    setLayoutDraft({ projectId, layout: merged });
+    layoutAutoSave.schedule(merged, delayMs);
+  };
+
+  const handlePatchDefaults = (
+    patch: Partial<FamilyFrontMatterDefaults>,
+    delayMs = TEXT_DEBOUNCE_MS,
+  ) => {
+    const nextDefaults: FamilyFrontMatterDefaults = {
+      ...(currentLayout.frontMatterDefaults ?? {}),
+      ...patch,
+    };
+    handleLayoutPatch({ frontMatterDefaults: nextDefaults }, delayMs);
+  };
+
+  const handleSelectPreset = (preset: BookStylePreset) => {
+    if (!canEdit) return;
+    const keepCustomBio = currentLayout.biographyTemplate?.customized === true;
+    handleLayoutPatch(
+      {
+        ...preset.layoutPatch,
+        biographyTemplate: keepCustomBio
+          ? currentLayout.biographyTemplate
+          : undefined,
+      },
+      DISCRETE_DEBOUNCE_MS,
+    );
+    if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
+      setActiveSpreadId('lineage_tree');
+    }
+  };
+
+  const handleLayoutTabChange = (nextTab: LayoutSettingsTab) => {
+    setLayoutTab(nextTab);
+    if (nextTab === 'general') {
+      setActiveSpreadId('toc_index');
+    } else if (nextTab === 'header' || nextTab === 'lineage') {
+      setActiveSpreadId('lineage_tree');
+    } else if (nextTab === 'biography') {
+      setActiveSpreadId('lineage_table');
+    }
+  };
+
+  const handleFrontMatterTabChange = (nextTab: FrontMatterTabId) => {
+    setFrontMatterTab(nextTab);
+    setActiveSpreadId(nextTab === 'cover' ? 'cover' : 'title');
+  };
+
+  const handleRefreshLatest = () => {
+    profileAutoSave.cancel();
+    layoutAutoSave.cancel();
+    setProfileDraft(null);
+    setLayoutDraft(null);
+    setProfileErrors({});
+    setSaveError(null);
+    onRefreshProject();
+    void layoutQuery.refetch();
+  };
+
+  // ── 5. 统一实时预览舞台数据与几何计算 ──
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 760,
+    height: 540,
+  });
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize({ width: rect.width, height: rect.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const liveProjectName = profileValues.familyName.trim() || project.name || '家族';
+  const liveHallName = profileValues.hallName.trim();
+  const liveJunwang = profileValues.junwang.trim();
+  const defaults = currentLayout.frontMatterDefaults ?? {};
+  const coverStyle = normalizeCoverStyle(currentLayout.pageTemplates?.cover);
+  const titleStyle = normalizeTitleStyle(currentLayout.pageTemplates?.title);
+  const coverTitleFont =
+    currentLayout.frontMatterFieldStyles?.coverTitle?.fontFamily ?? 'qijic';
+
+  const composedLayout = useMemo<BookLayoutConfig>(
+    () =>
+      composeBookLayoutConfig(
+        currentLayout,
+        { junwang: liveJunwang || undefined },
+        1,
+      ),
+    [currentLayout, liveJunwang],
+  );
+
+  const previewBook = useMemo<BookRecord>(() => {
+    const defaultTitle = liveProjectName ? `${liveProjectName}家谱` : '家族宗谱';
+    return {
+      id: `family-unified-preview-${projectId}`,
+      projectId,
+      folderId: null,
+      bookName: defaultTitle,
+      headerName: defaultTitle,
+      hallName: liveHallName,
+      volumeNo: '卷一',
+      editor: defaults.editor?.trim() || `${liveProjectName}编委会`,
+      compilationDate: new Date().toISOString().slice(0, 7),
+      sections: createEmptyBookSections(),
+      publishingMeta: composedLayout.publishingMeta,
+      startPageNo: 1,
+      layoutConfig: composedLayout,
+      seq: 0,
+      version: 1,
+      createdAt: '',
+      updatedAt: '',
+    };
+  }, [
+    composedLayout,
+    defaults.editor,
+    liveHallName,
+    liveProjectName,
+    projectId,
+  ]);
+
+  const frontMatterPages = useMemo(
+    () =>
+      buildFrontMatterPages(previewBook, {
+        resolvedHall: liveHallName,
+        qrImageDataUrl: BOOK_MINIPROGRAM_QR_DATA_URL,
+      }),
+    [previewBook, liveHallName],
+  );
+
+  const interiorBundle = useMemo(
+    () => buildLiveLayoutPreviewPages(previewBook, composedLayout),
+    [previewBook, composedLayout],
+  );
+
+  const resolvedLayout = useMemo(
+    () => resolveBookLayoutOptions(composedLayout),
+    [composedLayout],
+  );
+  const activePreset =
+    BOOK_STYLE_PRESETS.find((p) => p.id === composedLayout.lineageStyle) ??
+    BOOK_STYLE_PRESETS[0]!;
+
+  const frontMatterGeometry = useMemo(
+    () =>
+      resolveFrontMatterPreviewGeometry(currentLayout.paperSize, stageSize),
+    [stageSize, currentLayout.paperSize],
+  );
+  const fontFamilyCss = getBookFontStack(currentLayout.fontFamily);
+
+  const paperMm = resolvePaperDimensionsMm(composedLayout.paperSize);
+  const basePageH = Math.round(
+    BASE_PAGE_WIDTH * (paperMm.heightMm / paperMm.widthMm),
+  );
+  const interiorFitScale = Math.max(
+    0.26,
+    Math.min(
+      0.92,
+      Math.max(280, stageSize.width - 24) / (BASE_PAGE_WIDTH * 2 + 2),
+      Math.max(240, stageSize.height - 24) / basePageH,
+    ),
+  );
+
+  const activeSpreadIdx = PREVIEW_SPREAD_TABS.findIndex(
+    (s) => s.id === activeSpreadId,
+  );
+  const canPrevSpread = activeSpreadIdx > 0;
+  const canNextSpread = activeSpreadIdx < PREVIEW_SPREAD_TABS.length - 1;
+  const stepSpread = (delta: -1 | 1) => {
+    const nextIdx = activeSpreadIdx + delta;
+    const nextItem = PREVIEW_SPREAD_TABS[nextIdx];
+    if (nextItem) setActiveSpreadId(nextItem.id);
+  };
+
+  // 合并后的自动保存状态指示
+  const isSaving =
+    profileAutoSave.status === 'saving' || layoutAutoSave.status === 'saving';
+  const hasSaved =
+    !isSaving &&
+    !saveError &&
+    (profileAutoSave.status === 'saved' || layoutAutoSave.status === 'saved');
+
+  if (layoutQuery.isPending) {
+    return <PageSkeleton variant="form" />;
+  }
+
+  if (layoutQuery.isError) {
+    return (
+      <PageError
+        message={errorMessage(layoutQuery.error)}
+        onRetry={() => void layoutQuery.refetch()}
+      />
+    );
+  }
+
+  const activeFrontMatterTabDef =
+    activeSpreadId === 'title' ? FRONT_MATTER_TABS[1] : FRONT_MATTER_TABS[0];
+  const fmSpread =
+    activeSpreadId === 'title'
+      ? frontMatterPages.titleSpread
+      : frontMatterPages.coverSpread;
+  const activeInteriorSpread =
+    activeSpreadId === 'toc_index'
+      ? interiorBundle.spreads[0]
+      : activeSpreadId === 'lineage_tree'
+        ? interiorBundle.spreads[1]
+        : interiorBundle.spreads[2];
+
+  return (
+    <div
+      data-testid="project-unified-settings-section"
+      className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-128px)] min-h-[640px]"
+    >
+      {/* 左栏：小程序单行紧凑表单流（家族信息 → 封面与扉页 → 版式设置） */}
+      <div className="w-full lg:w-[430px] shrink-0 lg:overflow-y-auto lg:pr-1 space-y-3.5 pb-4">
+        {!canEdit && readonlyReason && (
+          <p
+            role="status"
+            data-testid="unified-settings-readonly-banner"
+            className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground"
+          >
+            {readonlyReason}
+          </p>
+        )}
+
+        {saveError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+          >
+            <span>{saveError.message}</span>
+            {saveError.canRefresh && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleRefreshLatest}
+                className="h-7 px-2 text-[12px]"
+              >
+                刷新最新数据
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* 1. 家族信息（小程序单行表单） */}
+        <section
+          aria-label="家族信息"
+          data-testid="unified-section-profile"
+          className="space-y-1.5"
+        >
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            家族信息
+          </div>
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            <MiniInputRow
+              id="settings-family-nameinput"
+              label="家族名称"
+              required
+              disabled={!canEdit}
+              value={profileValues.familyName}
+              placeholder="如：清河张氏"
+              error={profileErrors.familyName}
+              onChange={(v) => handleProfileChange({ familyName: v })}
+              onFocus={() => setActiveSpreadId('cover')}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+            <MiniInputRow
+              id="settings-family-surnameinput"
+              label="家族姓氏"
+              required
+              disabled={!canEdit}
+              value={profileValues.familySurname}
+              placeholder="如：张"
+              error={profileErrors.familySurname}
+              onChange={(v) => handleProfileChange({ familySurname: v })}
+              onFocus={() => setActiveSpreadId('cover')}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+            <MiniInputRow
+              id="settings-family-ancestorinput"
+              label="始迁祖"
+              required
+              disabled={!canEdit}
+              value={profileValues.ancestor}
+              placeholder="第一世始迁祖名讳"
+              error={profileErrors.ancestor}
+              onChange={(v) => handleProfileChange({ ancestor: v })}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+            <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+              <label
+                htmlFor="settings-family-locationinput"
+                className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
+              >
+                所在地区
+              </label>
+              <div className="flex-1 min-w-0">
+                <PlaceInput
+                  id="settings-family-locationinput"
+                  label="所在地区"
+                  value={profileValues.regionPlace}
+                  onChange={(regionPlace) =>
+                    handleProfileChange({ regionPlace }, DISCRETE_DEBOUNCE_MS)
+                  }
+                  className="bg-transparent"
+                />
+              </div>
+            </div>
+            <MiniInputRow
+              id="settings-family-junwanginput"
+              label="郡望"
+              disabled={!canEdit}
+              value={profileValues.junwang}
+              placeholder="如：清河郡"
+              onChange={(v) => handleProfileChange({ junwang: v })}
+              onFocus={() => setActiveSpreadId('cover')}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+            <MiniInputRow
+              id="settings-family-hallnameinput"
+              label="堂号"
+              disabled={!canEdit}
+              value={profileValues.hallName}
+              placeholder="如：百忍堂"
+              onChange={(v) => handleProfileChange({ hallName: v })}
+              onFocus={() => setActiveSpreadId('cover')}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+            <MiniTextareaRow
+              id="settings-family-descriptioninput"
+              label="家族简介"
+              disabled={!canEdit}
+              value={profileValues.description}
+              placeholder="简要记录家族源流与迁徙脉络（选填）"
+              rows={2}
+              onChange={(v) => handleProfileChange({ description: v })}
+              onBlur={() => profileAutoSave.flushNow()}
+            />
+          </div>
+        </section>
+
+        {/* 2. 封面与扉页（单行模板条 + Switch 开关） */}
+        <section
+          ref={frontMatterSectionRef}
+          aria-label="封面与扉页"
+          data-testid="unified-section-front-matter"
+          className="space-y-1.5"
+        >
+          <div className="px-1 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              封面与扉页
+            </span>
+            <div
+              role="tablist"
+              aria-label="封面与扉页切换"
+              className="inline-flex items-center rounded-md bg-muted p-0.5"
+            >
+              {FRONT_MATTER_TABS.map((tab) => {
+                const selected = frontMatterTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    data-testid={`family-fm-tab-${tab.id}`}
+                    onClick={() => handleFrontMatterTabChange(tab.id)}
+                    className={`h-6 rounded px-2 text-[12px] font-medium transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-card text-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab.id === 'cover' ? '封面' : '扉页'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            {frontMatterTab === 'cover' ? (
+              <>
+                {/* 封面模板单行横向色票条 */}
+                <div className="px-3.5 py-2 space-y-1.5">
+                  <div className="text-[12px] text-muted-foreground">
+                    封面模板
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="封面模板"
+                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                  >
+                    {COVER_TEMPLATE_CARDS.map((card) => {
+                      const active = coverStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={!canEdit}
+                          data-testid={`cover-tpl-${card.style}`}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            handleLayoutPatch({
+                              pageTemplates: {
+                                ...(currentLayout.pageTemplates ?? {}),
+                                cover: card.style as BookFrontMatterStyle,
+                              },
+                            });
+                          }}
+                          className={`shrink-0 inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2.5 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-3.5 h-5 rounded-[3px] border border-black/15 shrink-0 inline-flex items-center justify-center"
+                            style={{ backgroundColor: card.clothBg }}
+                          >
+                            {active && (
+                              <Check
+                                size={9}
+                                style={{ color: card.slipBg }}
+                              />
+                            )}
+                          </span>
+                          <span className="whitespace-nowrap">{card.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 标题字体 */}
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-foreground shrink-0">
+                    标题字体
+                  </span>
+                  <div className="w-[176px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label="封面主标题字体"
+                      disabled={!canEdit}
+                      value={coverTitleFont}
+                      onValueChange={(v) => {
+                        setActiveSpreadId('cover');
+                        handleLayoutPatch({
+                          frontMatterFieldStyles: {
+                            ...(currentLayout.frontMatterFieldStyles ?? {}),
+                            coverTitle: {
+                              ...(currentLayout.frontMatterFieldStyles
+                                ?.coverTitle ?? {}),
+                              fontFamily: v as FrontMatterFontFamily,
+                            },
+                          },
+                        });
+                      }}
+                      className="w-full bg-background"
+                      options={FONT_OPTIONS.map((o) => ({
+                        value: o.value,
+                        label: o.label,
+                      }))}
+                    />
+                  </div>
+                </div>
+
+                <MiniInputRow
+                  id="family-fm-subtitle"
+                  label="默认副题"
+                  disabled={!canEdit}
+                  maxLength={80}
+                  value={defaults.coverSubtitle ?? ''}
+                  placeholder="如：丙午重修本"
+                  onChange={(v) => handlePatchDefaults({ coverSubtitle: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <MiniTextareaRow
+                  id="family-fm-summary"
+                  label="封底保管语"
+                  disabled={!canEdit}
+                  maxLength={400}
+                  rows={2}
+                  value={defaults.summary ?? ''}
+                  placeholder="如：本谱系家族珍贵文献，望后世子孙妥善珍藏"
+                  onChange={(v) => handlePatchDefaults({ summary: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                {(
+                  [
+                    {
+                      key: 'showCoverHallName',
+                      label: '封面显示堂号',
+                      checked: currentLayout.showCoverHallName !== false,
+                    },
+                    {
+                      key: 'showCoverVolume',
+                      label: '封面显示卷号',
+                      checked: currentLayout.showCoverVolume !== false,
+                    },
+                    {
+                      key: 'showCoverEditor',
+                      label: '显示编纂单位',
+                      checked: currentLayout.showCoverEditor !== false,
+                    },
+                    {
+                      key: 'showCoverCompilationDate',
+                      label: '显示成谱日期',
+                      checked:
+                        currentLayout.showCoverCompilationDate !== false,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <div
+                    key={item.key}
+                    className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
+                  >
+                    <label
+                      htmlFor={`fm-${item.key}`}
+                      className="text-[13px] text-foreground cursor-pointer select-none"
+                    >
+                      {item.label}
+                    </label>
+                    <Switch
+                      id={`fm-${item.key}`}
+                      disabled={!canEdit}
+                      checked={item.checked}
+                      onCheckedChange={(checked) => {
+                        setActiveSpreadId('cover');
+                        handleLayoutPatch({ [item.key]: checked });
+                      }}
+                    />
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                {/* 扉页模板单行色票条 */}
+                <div className="px-3.5 py-2 space-y-1.5">
+                  <div className="text-[12px] text-muted-foreground">
+                    扉页模板
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="扉页模板"
+                    className="grid grid-cols-3 gap-1.5"
+                  >
+                    {TITLE_TEMPLATE_CARDS.map((card) => {
+                      const active = titleStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={!canEdit}
+                          data-testid={`title-tpl-${card.style}`}
+                          onClick={() => {
+                            setActiveSpreadId('title');
+                            handleLayoutPatch({
+                              pageTemplates: {
+                                ...(currentLayout.pageTemplates ?? {}),
+                                title: card.style as BookFrontMatterStyle,
+                              },
+                            });
+                          }}
+                          className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-3 h-4 rounded-[2px] border border-black/15 shrink-0"
+                            style={{ backgroundColor: card.surfaceBg }}
+                          />
+                          <span className="truncate">{card.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <MiniInputRow
+                  id="family-fm-publisher"
+                  label="编纂单位"
+                  disabled={!canEdit}
+                  maxLength={200}
+                  value={defaults.publisher ?? ''}
+                  placeholder="如：颍川堂宗谱编纂委员会"
+                  onChange={(v) => handlePatchDefaults({ publisher: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <MiniInputRow
+                  id="family-fm-editor"
+                  label="默认主编"
+                  disabled={!canEdit}
+                  maxLength={120}
+                  value={defaults.editor ?? ''}
+                  placeholder="如：陈氏修谱编委会"
+                  onChange={(v) => handlePatchDefaults({ editor: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <MiniInputRow
+                  id="family-fm-resp-editor"
+                  label="责任编辑"
+                  disabled={!canEdit}
+                  maxLength={60}
+                  value={defaults.responsibleEditor ?? ''}
+                  placeholder="选填"
+                  onChange={(v) =>
+                    handlePatchDefaults({ responsibleEditor: v })
+                  }
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <MiniTextareaRow
+                  id="family-fm-board"
+                  label="编委会名单"
+                  disabled={!canEdit}
+                  maxLength={1200}
+                  rows={2}
+                  value={defaults.editorialBoard ?? ''}
+                  placeholder="每行或空格分隔编委成员姓名"
+                  onChange={(v) => handlePatchDefaults({ editorialBoard: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+              </>
+            )}
+          </div>
+        </section>
+
+        {/* 3. 版式设置（欧式 / 苏式 / 现代三 Tab + 通用 / 页眉 / 谱系图 / 谱系录四分段） */}
+        <section
+          ref={layoutSectionRef}
+          aria-label="版式设置"
+          data-testid="unified-section-layout"
+          className="space-y-1.5"
+        >
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            版式设置
+          </div>
+          <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+            {/* 欧式 / 苏式 / 现代 三个 Tab 页 */}
+            <div
+              role="tablist"
+              aria-label="版式预设"
+              data-testid="unified-layout-preset-tabs"
+              className="grid grid-cols-3 border-b border-border/60 bg-card"
+            >
+              {BOOK_STYLE_PRESETS.map((preset) => {
+                const active = currentLayout.lineageStyle === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="tab"
+                    disabled={!canEdit}
+                    aria-selected={active}
+                    data-testid={`layout-preset-card-${preset.id}`}
+                    onClick={() => handleSelectPreset(preset)}
+                    className={`relative h-10 px-2 text-[13px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+                      active
+                        ? 'text-primary font-semibold'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span>{preset.name}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-primary"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <BookLayoutSettingsPanel
+              embedded
+              book={previewBook}
+              activeTab={layoutTab}
+              onTabChange={handleLayoutTabChange}
+              onLayoutPatch={(patch) => handleLayoutPatch(patch)}
+              onIndexInteract={() => setActiveSpreadId('toc_index')}
+              disabled={!canEdit}
+            />
+          </div>
+        </section>
+      </div>
+
+      {/* 右栏：统一实时「范例」双页舞台（封面 / 扉页 / 目录检索 / 谱系图 / 谱系录） */}
+      <main
+        aria-label="实时范例预览"
+        data-testid="unified-preview-stage"
+        className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 rounded-xl border border-border/70 bg-card flex flex-col overflow-hidden"
+      >
+        {/* 预览顶栏：5 组对页切换胶囊 + 自动保存轻状态 */}
+        <div className="px-4 py-2.5 border-b border-border/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div
+            role="tablist"
+            aria-label="实时范例对页切换"
+            className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface-subtle)] p-0.5 border border-border/60"
+          >
+            {PREVIEW_SPREAD_TABS.map((tab) => {
+              const active = activeSpreadId === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`preview-spread-tab-${tab.id}`}
+                  onClick={() => setActiveSpreadId(tab.id)}
+                  className={`h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-card text-foreground shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="unified-autosave-status"
+            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+          >
+            {!canEdit ? (
+              <span>只读预览</span>
+            ) : isSaving ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                <span>保存中…</span>
+              </>
+            ) : hasSaved ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <span>已自动保存</span>
+              </>
+            ) : (
+              <span>修改即时生效</span>
+            )}
+          </div>
+        </div>
+
+        {/* 中央双页古籍范例画布 */}
+        <div
+          ref={stageRef}
+          className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[var(--surface-canvas)] p-3"
+        >
+          <button
+            type="button"
+            disabled={!canPrevSpread}
+            onClick={() => stepSpread(-1)}
+            aria-label="上一组范例"
+            data-testid="unified-preview-prev"
+            className={`absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
+              canPrevSpread
+                ? 'hover:bg-black/65 cursor-pointer'
+                : 'opacity-25 cursor-not-allowed'
+            }`}
+          >
+            <ChevronLeft size={18} />
+          </button>
+
+          {activeSpreadId === 'cover' || activeSpreadId === 'title' ? (
+            <div
+              data-testid="unified-preview-front-matter"
+              className="flex items-start justify-center"
+              style={{ gap: `${SPREAD_GAP_PX}px` }}
+            >
+              {fmSpread[0] && (
+                <ScaledPageCard
+                  page={fmSpread[0]}
+                  label={activeFrontMatterTabDef.leftPageLabel}
+                  book={previewBook}
+                  resolvedHall={liveHallName}
+                  highlightedField={null}
+                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
+                  scale={frontMatterGeometry.scale}
+                  pageWidth={frontMatterGeometry.virtualWidth}
+                  pageHeight={frontMatterGeometry.virtualHeight}
+                  fontFamilyCss={fontFamilyCss}
+                />
+              )}
+              {fmSpread[1] && (
+                <ScaledPageCard
+                  page={fmSpread[1]}
+                  label={activeFrontMatterTabDef.rightPageLabel}
+                  book={previewBook}
+                  resolvedHall={liveHallName}
+                  highlightedField={null}
+                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
+                  scale={frontMatterGeometry.scale}
+                  pageWidth={frontMatterGeometry.virtualWidth}
+                  pageHeight={frontMatterGeometry.virtualHeight}
+                  fontFamilyCss={fontFamilyCss}
+                />
+              )}
+            </div>
+          ) : (
+            activeInteriorSpread && (
+              <div className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden">
+                <DualPageBookSpread
+                  spread={activeInteriorSpread}
+                  allPages={interiorBundle.allPages}
+                  book={previewBook}
+                  layout={composedLayout}
+                  openDirection={resolvedLayout.openDirection}
+                  showIndexTable={resolvedLayout.showIndexTable}
+                  isTongziCenter={
+                    resolvedLayout.headerStyle === 'tongzi_center'
+                  }
+                  scale={interiorFitScale}
+                  baseWidth={BASE_PAGE_WIDTH}
+                  baseHeight={basePageH}
+                />
+              </div>
+            )
+          )}
+
+          <button
+            type="button"
+            disabled={!canNextSpread}
+            onClick={() => stepSpread(1)}
+            aria-label="下一组范例"
+            data-testid="unified-preview-next"
+            className={`absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
+              canNextSpread
+                ? 'hover:bg-black/65 cursor-pointer'
+                : 'opacity-25 cursor-not-allowed'
+            }`}
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+
+        {/* 底部单行范例说明 */}
+        <div
+          data-testid="unified-preview-caption"
+          className="px-4 py-2 border-t border-border/60 text-[12px] text-muted-foreground truncate shrink-0"
+        >
+          {activePreset.name} · {activePreset.description}
+        </div>
+      </main>
+    </div>
+  );
+};

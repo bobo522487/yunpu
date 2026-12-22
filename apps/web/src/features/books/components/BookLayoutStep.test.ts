@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
 import type { BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
-import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
+import { BookLayoutSettingsPanel, HEADER_STYLE_OPTIONS } from './BookLayoutSettingsPanel';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
 import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
@@ -41,7 +41,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders 3-column workbench: presets on left, 5-tab detail settings in middle, and light dual-page book spread on right (ADR-0124 / ADR-0125)', () => {
+  it('renders compact 2-column workbench: 3 preset tabs + 4 detail tabs (通用/页眉/谱系图/谱系录) on left and live dual-page spread on right (ADR-0157)', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -50,60 +50,48 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
       }),
     );
 
-    // Left: 3 presets
+    // Preset tabs: 欧式 / 苏式 / 现代书籍
     expect(html).toContain('data-testid="book-layout-preset-column"');
-    expect(html).toContain('版式选择');
     expect(html).toContain('欧式');
     expect(html).toContain('苏式');
     expect(html).toContain('现代书籍');
 
-    // Middle: 5-tab detail settings ordered as 通用 / 页眉 / 检索表 / 谱系 / 行传 (ADR-0126)
+    // 4 detail tabs ordered as 通用 / 页眉 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
     expect(html).toContain('data-testid="book-layout-detail-column"');
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
     const tabGeneralIdx = html.indexOf('data-testid="layout-detail-tab-general"');
     const tabHeaderIdx = html.indexOf('data-testid="layout-detail-tab-header"');
-    const tabIndexIdx = html.indexOf('data-testid="layout-detail-tab-index"');
     const tabLineageIdx = html.indexOf('data-testid="layout-detail-tab-lineage"');
     const tabBioIdx = html.indexOf('data-testid="layout-detail-tab-biography"');
     expect(tabGeneralIdx).toBeGreaterThan(-1);
     expect(tabHeaderIdx).toBeGreaterThan(tabGeneralIdx);
-    expect(tabIndexIdx).toBeGreaterThan(tabHeaderIdx);
-    expect(tabLineageIdx).toBeGreaterThan(tabIndexIdx);
+    expect(tabLineageIdx).toBeGreaterThan(tabHeaderIdx);
     expect(tabBioIdx).toBeGreaterThan(tabLineageIdx);
+    expect(html).not.toContain('data-testid="layout-detail-tab-index"');
     expect(html).toContain('>页眉<');
-    expect(html).not.toContain('>谱眉<');
-    expect(html).not.toContain('aria-label="装订方式"');
-    expect(html).not.toContain('aria-label="开本方向"');
-    expect(html).not.toContain('aria-label="装订尺寸"');
+    expect(html).toContain('>谱系图<');
+    expect(html).toContain('>谱系录<');
 
-    // Tab labels renamed: 谱系 -> 吊线图, 行传 -> 谱系表
-    expect(html).toContain('>吊线图<');
-    expect(html).toContain('>谱系表<');
-    expect(html).not.toContain('>行传<');
-
-    // Default active tab is「吊线图」with direction + variant dropdown + 5-8 gen options (no 谱系表/照片)
-    expect(html).toContain('显示吊线图');
-    expect(html).toContain('吊线图样式');
+    // Default active tab is「谱系图」with switch + direction + variant select + 5-8 gen options
+    expect(html).toContain('显示谱系图');
     expect(html).toContain('data-testid="lineage-tree-direction-group"');
     expect(html).toContain('data-testid="lineage-tree-variant-select"');
-    expect(html).toContain('吊线图世数');
+    expect(html).toContain('每页世数');
     expect(html).toContain('五世');
     expect(html).toContain('六世');
-    expect(html).not.toContain('显示谱系表');
+    expect(html).not.toContain('显示谱系录');
     expect(html).not.toContain('显示照片');
 
-    // Right: minimal「版式范例」dual-page spread with floating flip arrows & single-line preset description (ADR-0126)
+    // Right: minimal「版式范例」dual-page spread with floating flip arrows & single-line preset description
     expect(html).toContain('data-testid="book-layout-preview-column"');
     expect(html).toContain('data-testid="book-layout-dual-spread"');
     expect(html).toContain('版式范例');
     expect(html).toContain('data-testid="preview-spread-prev-left"');
     expect(html).toContain('data-testid="preview-spread-next-right"');
     expect(html).toContain('data-testid="preview-preset-description"');
-    expect(html).not.toContain('data-testid="preview-spread-tab-toc_index"');
-    expect(html).not.toContain('aria-label="放大双页预览"');
   });
 
-  it('renders 页眉 tab with all 7 header styles including 古典三 and 无样式 in approved order (ADR-0126 / ADR-0132)', () => {
+  it('renders compact 2-row 页眉 tab (页眉样式 select + 显示堂号 switch) with all 7 header styles in approved order (ADR-0157)', () => {
     const headerHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -114,31 +102,21 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     );
     expect(headerHtml).toContain('data-testid="layout-panel-header"');
     expect(headerHtml).toContain('页眉样式');
-    const orderedIds = [
-      'header-style-opt-style_1',
-      'header-style-opt-style_2',
-      'header-style-opt-classical_3',
-      'header-style-opt-tongzi',
-      'header-style-opt-tongzi_center',
-      'header-style-opt-style_3',
-      'header-style-opt-none',
-    ];
-    let prevPos = -1;
-    for (const id of orderedIds) {
-      const pos = headerHtml.indexOf(`data-testid="${id}"`);
-      expect(pos, `missing ${id}`).toBeGreaterThan(prevPos);
-      prevPos = pos;
-    }
-    expect(headerHtml).toContain('古典一');
-    expect(headerHtml).toContain('古典二');
-    expect(headerHtml).toContain('古典三');
-    expect(headerHtml).toContain('筒子页');
-    expect(headerHtml).toContain('筒子页-居中');
-    expect(headerHtml).toContain('现代单线');
-    expect(headerHtml).toContain('无样式');
+    expect(headerHtml).toContain('data-testid="header-style-group"');
+    expect(headerHtml).toContain('显示堂号');
+    expect(headerHtml).toContain('data-testid="header-show-hall-switch"');
+    expect(HEADER_STYLE_OPTIONS.map((o) => o.value)).toEqual([
+      'style_1',
+      'style_2',
+      'classical_3',
+      'tongzi',
+      'tongzi_center',
+      'style_3',
+      'none',
+    ]);
   });
 
-  it('renders 通用 and 检索表 detail tabs with script conversion, 9-style generation border picker, and 3/4/5 index columns (ADR-0125)', () => {
+  it('renders 通用 tab and 检索表 sub-group inside 谱系录 tab with script conversion, 9-style border picker, and 3/4/5 index columns (ADR-0157)', () => {
     const generalHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -157,20 +135,20 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(generalHtml).toContain('目录样式');
     expect(generalHtml).toContain('页码样式');
 
-    const indexHtml = renderToStaticMarkup(
+    const bioHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
-        activeTab: 'index',
+        activeTab: 'biography',
         onTabChange: vi.fn(),
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(indexHtml).toContain('data-testid="layout-panel-index"');
-    expect(indexHtml).toContain('显示检索表');
-    expect(indexHtml).toContain('检索表样式');
-    expect(indexHtml).toContain('三列');
-    expect(indexHtml).toContain('四列');
-    expect(indexHtml).toContain('五列');
+    expect(bioHtml).toContain('data-testid="layout-panel-index"');
+    expect(bioHtml).toContain('显示检索表');
+    expect(bioHtml).toContain('检索表样式');
+    expect(bioHtml).toContain('三列');
+    expect(bioHtml).toContain('四列');
+    expect(bioHtml).toContain('五列');
   });
 
   it('maps template sample images for euler (6), su (1), and modern_double (3)', () => {
@@ -728,8 +706,8 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(shixiOnHtml).toContain('aria-label="谱系表设置"');
-    expect(shixiOnHtml).toContain('显示谱系表');
+    expect(shixiOnHtml).toContain('aria-label="谱系录设置"');
+    expect(shixiOnHtml).toContain('显示谱系录');
     expect(shixiOnHtml).toContain('显示照片');
     expect(shixiOnHtml).toContain('手工传记策略');
     expect(shixiOnHtml).toContain('open-biography-template-modal');
@@ -743,7 +721,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(shixiOffHtml).toContain('显示谱系表');
+    expect(shixiOffHtml).toContain('显示谱系录');
     expect(shixiOffHtml).not.toContain('显示照片');
     expect(shixiOffHtml).not.toContain('手工传记策略');
     expect(shixiOffHtml).not.toContain('open-biography-template-modal');

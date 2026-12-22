@@ -7,3 +7,4 @@ export * from "./print-job-queue";
 export * from "./render-worker-runner";
 export * from "./print-font-manager";
 export * from "./replay-image-resolver";
+export * from "./print-job-orchestrator";

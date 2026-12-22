@@ -1,3 +1,5 @@
+import { mmToPt } from '@yunpu/book-engine';
+
 /**
  * 零依赖标准 PDF 1.4 二进制组装器（ADR-0110）。
  * 将逐页高分辨率 JPEG 字节流按精确物理尺寸（pt）封装为标准多页 PDF 文档，
@@ -58,9 +60,7 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-export function mmToPt(mm: number): number {
-  return Number(((mm * 72) / 25.4).toFixed(2));
-}
+export { mmToPt };
 
 export function buildPdfDocument(
   pages: PdfJpegPageInput[],

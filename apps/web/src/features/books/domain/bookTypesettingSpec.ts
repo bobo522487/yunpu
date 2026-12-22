@@ -1,3 +1,17 @@
+import {
+  DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
+  DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
+  DEFAULT_THREAD_PAGE_MARGINS_MM,
+  EDITOR_CSS_PX_PER_MM,
+  ptToPx,
+  resolveCanonicalPageMarginsMm,
+  resolveClassicInnerInsetPx,
+  resolveMirroredPageEdgeMarginsMm,
+  resolveNoneBorderPadPx,
+  resolvePaperDimensionsMm as resolveCanonicalPaperDimensionsMm,
+  type PageEdgeMarginsMm,
+  type PageMarginsMm,
+} from '@yunpu/book-engine';
 import { toChineseNumeral } from '@yunpu/genealogy-core';
 import type { BookLayoutConfig, BookPaperSize } from '../types';
 import type { BanxinSide } from './bookFlipReaderModel';
@@ -63,69 +77,24 @@ export function resolvePaperDimensionsMm(
   widthMm: number;
   heightMm: number;
 } {
-  if (paperSize === 'd16_210x285') {
-    return { widthMm: 210, heightMm: 285 };
-  }
-  if (paperSize === 'thread_185x290') {
-    return { widthMm: 185, heightMm: 290 };
-  }
-  return { widthMm: 185, heightMm: 260 };
+  return resolveCanonicalPaperDimensionsMm(paperSize);
 }
 
-export interface PageMarginsMm {
-  topMm: number;
-  bottomMm: number;
-  spineMm: number;
-  foreEdgeMm: number;
-}
-
-export interface PageEdgeMarginsMm {
-  topMm: number;
-  bottomMm: number;
-  leftMm: number;
-  rightMm: number;
-}
-
-/** 仿古线装默认物理页边距（ADR-0127）：185×290mm 下正文区 155×222mm */
-export const DEFAULT_THREAD_PAGE_MARGINS_MM: PageMarginsMm = {
-  topMm: 30,
-  bottomMm: 38,
-  spineMm: 30,
-  foreEdgeMm: 0,
-};
-
-/** 硬壳精装默认物理页边距（ADR-0127）：210×285mm 下采用 25mm 安全地脚，正文区 180×230mm */
-export const DEFAULT_HARDCOVER_PAGE_MARGINS_MM: PageMarginsMm = {
-  topMm: 30,
-  bottomMm: 25,
-  spineMm: 30,
-  foreEdgeMm: 0,
-};
-
-/** 现代单线无框页眉（style_3）专用安全边距：避免无框正文紧贴 0mm 外书口 */
-export const DEFAULT_BORDERLESS_PAGE_MARGINS_MM: PageMarginsMm = {
-  topMm: 22,
-  bottomMm: 22,
-  spineMm: 26,
-  foreEdgeMm: 18,
+export type { PageEdgeMarginsMm, PageMarginsMm };
+export {
+  DEFAULT_BORDERLESS_PAGE_MARGINS_MM,
+  DEFAULT_HARDCOVER_PAGE_MARGINS_MM,
+  DEFAULT_THREAD_PAGE_MARGINS_MM,
+  ptToPx,
 };
 
 export function resolvePageMarginsMm(layout: BookLayoutConfig): PageMarginsMm {
-  if (layout.pageMarginsMm) {
-    return {
-      topMm: Math.max(0, Math.min(80, layout.pageMarginsMm.topMm)),
-      bottomMm: Math.max(0, Math.min(80, layout.pageMarginsMm.bottomMm)),
-      spineMm: Math.max(0, Math.min(80, layout.pageMarginsMm.spineMm)),
-      foreEdgeMm: Math.max(0, Math.min(80, layout.pageMarginsMm.foreEdgeMm)),
-    };
-  }
   const opts = resolveBookLayoutOptions(layout);
-  if (opts.headerStyle === 'style_3' || opts.headerStyle === 'none') {
-    return DEFAULT_BORDERLESS_PAGE_MARGINS_MM;
-  }
-  return layout.bindingStyle === 'thread'
-    ? DEFAULT_THREAD_PAGE_MARGINS_MM
-    : DEFAULT_HARDCOVER_PAGE_MARGINS_MM;
+  return resolveCanonicalPageMarginsMm({
+    pageMarginsMm: layout.pageMarginsMm,
+    headerStyle: opts.headerStyle,
+    bindingStyle: layout.bindingStyle,
+  });
 }
 
 /**
@@ -138,25 +107,12 @@ export function resolvePageEdgeMarginsMm(
 ): PageEdgeMarginsMm {
   const opts = resolveBookLayoutOptions(layout);
   const margins = resolvePageMarginsMm(layout);
-  const outerSide: BanxinSide =
-    banxinSide ?? (opts.openDirection === 'left' ? 'right' : 'left');
-  const railSide: BanxinSide =
-    opts.headerStyle === 'tongzi_center'
-      ? outerSide === 'left'
-        ? 'right'
-        : 'left'
-      : outerSide;
-  const railOnLeft = railSide === 'left';
-  return {
-    topMm: margins.topMm,
-    bottomMm: margins.bottomMm,
-    leftMm: railOnLeft ? margins.foreEdgeMm : margins.spineMm,
-    rightMm: railOnLeft ? margins.spineMm : margins.foreEdgeMm,
-  };
-}
-
-export function ptToPx(pt: number, pxPerMm: number): number {
-  return Math.round(((pt * 25.4) / 72) * pxPerMm);
+  return resolveMirroredPageEdgeMarginsMm({
+    margins,
+    headerStyle: opts.headerStyle,
+    openDirection: opts.openDirection,
+    banxinSide,
+  });
 }
 
 /**
@@ -251,8 +207,7 @@ export interface ContentBox {
 }
 
 
-/** Standard CSS 96dpi pixel density (96px / 25.4mm ≈ 3.7795 px/mm). */
-export const EDITOR_CSS_PX_PER_MM = 96 / 25.4;
+export { EDITOR_CSS_PX_PER_MM };
 
 /**
  * Exact GB/T / Word / WPS Chinese font-size ladder mapping 96dpi CSS px
@@ -290,15 +245,7 @@ export function editorCssPxToCanvasPx(
   return Math.max(8, ptToPx(editorCssPxToPt(cssPx), pxPerMm));
 }
 
-/** Proportional inner inset (1.8mm) between outer frame and classic banxin rail. */
-export function resolveClassicInnerInsetPx(pxPerMm: number): number {
-  return Math.max(4, Math.round(pxPerMm * 1.8));
-}
-
-/** Proportional inner padding (4mm) when headerStyle is 'none' with a border. */
-export function resolveNoneBorderPadPx(pxPerMm: number): number {
-  return Math.max(8, Math.round(pxPerMm * 4));
-}
+export { resolveClassicInnerInsetPx, resolveNoneBorderPadPx };
 
 
 function normalizeHeadingForCompare(text: string): string {

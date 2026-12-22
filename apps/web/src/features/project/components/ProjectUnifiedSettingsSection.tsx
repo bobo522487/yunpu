@@ -26,7 +26,10 @@ import {
   normalizeCoverStyle,
   normalizeTitleStyle,
 } from '../../books/domain/bookCover';
-import { buildFrontMatterPages } from '../../books/domain/bookFrontMatter';
+import {
+  buildFrontMatterPages,
+  FRONT_MATTER_CUSTODY_NOTE,
+} from '../../books/domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import {
   BOOK_STYLE_PRESETS,
@@ -1051,14 +1054,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
 
-                <MiniTextareaRow
+                <MiniInputRow
                   id="family-fm-summary"
                   label="封底保管语"
                   disabled={!canEdit}
-                  maxLength={400}
-                  rows={2}
-                  value={defaults.summary ?? ''}
-                  placeholder="如：本谱系家族珍贵文献，望后世子孙妥善珍藏"
+                  maxLength={120}
+                  value={
+                    defaults.summary !== undefined
+                      ? defaults.summary
+                      : FRONT_MATTER_CUSTODY_NOTE
+                  }
+                  placeholder="留空则封底不显示"
                   onChange={(v) => handlePatchDefaults({ summary: v })}
                   onFocus={() => setActiveSpreadId('cover')}
                   onBlur={() => layoutAutoSave.flushNow()}

@@ -757,7 +757,7 @@ export const BookLayoutSettingsPanel: React.FC<
           <div
             data-testid="layout-panel-index"
             onPointerDown={onIndexInteract}
-            className="bg-[var(--surface-subtle)]/45 divide-y divide-border/55"
+            className="bg-card divide-y divide-border/55"
           >
             <div className="px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground">
               检索表

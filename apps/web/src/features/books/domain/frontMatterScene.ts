@@ -103,6 +103,8 @@ export interface CoverScene {
   title: string;
   subtitle: string;
   volumeNo: string;
+  editor: string;
+  compilationDate: string;
   sealText: string;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
 }
@@ -251,6 +253,8 @@ export function resolveFrontMatterScene(options: {
       title: (payload.title ?? '').trim(),
       subtitle: (payload.subtitle ?? '').trim(),
       volumeNo: (payload.volumeNo ?? '').trim(),
+      editor: (payload.editor ?? '').trim(),
+      compilationDate: (payload.compilationDate ?? '').trim(),
       sealText: payload.sealText || buildSealText(hallName),
       fieldStyles,
     };
@@ -268,7 +272,7 @@ export function resolveFrontMatterScene(options: {
       spineSide: openDirection === 'right' ? 'left' : 'right',
       payload,
       eyebrow: (payload.eyebrow ?? '').trim(),
-      custodyNote: payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE,
+      custodyNote: (payload.custodyNote ?? '').trim(),
     };
   }
 

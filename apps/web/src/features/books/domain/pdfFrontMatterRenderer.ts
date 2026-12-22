@@ -528,7 +528,16 @@ export function drawBackCoverPage(
   const scene = resolveFrontMatterScene({ page, book });
   if (scene.kind !== 'back_cover') return;
 
-  const { palette, isThreadBound, isThreadBinding, spineSide } = scene;
+  const {
+    palette,
+    isThreadBound,
+    isThreadBinding,
+    spineSide,
+    eyebrow,
+    custodyNote,
+  } = scene;
+  const scale = w / 560;
+  const bodyFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
   if (isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
@@ -558,11 +567,35 @@ export function drawBackCoverPage(
       ctx.lineTo(creaseX, h);
       ctx.stroke();
     }
+    if (custodyNote) {
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = palette.slipBg;
+      ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.89, 2.4 * scale);
+      ctx.restore();
+    }
     return;
   }
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#FAFAF8';
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#8b1e1e';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
+  ctx.strokeStyle = 'rgba(31,41,51,0.75)';
+  ctx.lineWidth = Math.max(1.5, 1.2 * scale);
+  ctx.beginPath();
+  ctx.moveTo(w * 0.1, h * 0.1);
+  ctx.lineTo(w * 0.9, h * 0.1);
+  ctx.moveTo(w * 0.1, h * 0.9);
+  ctx.lineTo(w * 0.9, h * 0.9);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#52606D';
+  ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
+  if (eyebrow) {
+    drawSpacedHorizontalText(ctx, eyebrow, w / 2, h * 0.2, 2.8 * scale);
+  }
+  if (custodyNote) {
+    drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.82, 2.8 * scale);
+  }
 }

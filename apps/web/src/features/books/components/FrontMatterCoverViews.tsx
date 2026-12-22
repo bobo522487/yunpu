@@ -33,8 +33,12 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     title: titleText,
     subtitle: subtitleText,
     volumeNo: volumeText,
+    editor: editorText,
+    compilationDate: compilationDateText,
     sealText,
   } = scene;
+  const colophonParts = [editorText, compilationDateText].filter(Boolean);
+  const colophonText = colophonParts.join(' · ');
   const titleActive = isFieldHighlighted(highlightedField, [
     'cover.title',
     'bookName',
@@ -210,6 +214,21 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* 底部落款：编纂单位与成谱日期（受开关控制） */}
+        {colophonText && (
+          <div
+            data-field="cover.colophon"
+            className="pointer-events-none absolute inset-x-0 bottom-[6%] flex justify-center px-6"
+          >
+            <span
+              className="text-[12px] tracking-[0.18em] text-center opacity-80"
+              style={{ color: palette.slipBg }}
+            >
+              {colophonText}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -265,7 +284,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
           )}
         </div>
 
-        <div className="flex min-h-[24px] items-center justify-center">
+        <div className="flex min-h-[24px] flex-col items-center justify-center gap-2">
           {volumeText && (
             <div
               data-field="cover.volume"
@@ -273,6 +292,14 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
               style={fieldTextStyle('cover.volume', 'modern', payload)}
             >
               {volumeText}
+            </div>
+          )}
+          {colophonText && (
+            <div
+              data-field="cover.colophon"
+              className="text-[12px] tracking-[0.16em] text-[#52606D]"
+            >
+              {colophonText}
             </div>
           )}
         </div>
@@ -325,6 +352,19 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
             }
           />
         )}
+        {custody && (
+          <div
+            data-field="back.custodyNote"
+            className="pointer-events-none absolute inset-x-0 bottom-[10%] flex justify-center px-8"
+          >
+            <span
+              className="text-[12px] tracking-[0.22em] text-center opacity-80"
+              style={{ color: palette.slipBg }}
+            >
+              {custody}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -343,7 +383,10 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
           aria-hidden="true"
           className="w-10 border-t border-[#1F2933]/30 opacity-60"
         />
-        <div className="text-[12px] tracking-[0.28em] text-[#52606D]">
+        <div
+          data-field="back.custodyNote"
+          className="min-h-[18px] text-[12px] tracking-[0.28em] text-[#52606D]"
+        >
           {custody}
         </div>
       </div>

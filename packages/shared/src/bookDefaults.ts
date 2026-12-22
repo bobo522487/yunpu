@@ -119,7 +119,7 @@ function extractFrontMatterDefaultsFromMeta(
     defaults.responsibleEditor = meta.responsibleEditor;
   if (meta.editorialBoard) defaults.editorialBoard = meta.editorialBoard;
   if (meta.publisher) defaults.publisher = meta.publisher;
-  if (meta.summary) defaults.summary = meta.summary;
+  if (meta.summary !== undefined) defaults.summary = meta.summary;
   if (meta.hiddenFields && meta.hiddenFields.length > 0) {
     defaults.hiddenFields = meta.hiddenFields;
   }
@@ -266,7 +266,7 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.publisher
       ? { publisher: frontMatterDefaults.publisher }
       : {}),
-    ...(frontMatterDefaults?.summary
+    ...(frontMatterDefaults?.summary !== undefined
       ? { summary: frontMatterDefaults.summary }
       : {}),
     ...(frontMatterDefaults?.hiddenFields

@@ -33,9 +33,12 @@ export function drawCoverPage(
     title,
     subtitle,
     volumeNo,
+    editor,
+    compilationDate,
     sealText,
     fieldStyles,
   } = scene;
+  const colophonText = [editor, compilationDate].filter(Boolean).join(' · ');
   const scale = w / 560;
   const sealFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 
@@ -263,6 +266,22 @@ export function drawCoverPage(
         );
       }
     }
+    if (colophonText) {
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = palette.slipBg;
+      ctx.font = `400 ${Math.round(12 * scale)}px ${sealFont}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      drawSpacedHorizontalText(
+        ctx,
+        colophonText,
+        w / 2,
+        h * 0.93,
+        2 * scale,
+      );
+      ctx.restore();
+    }
     return;
   }
 
@@ -346,5 +365,10 @@ export function drawCoverPage(
       h * 0.64,
       volTypo.letterSpacing,
     );
+  }
+  if (colophonText) {
+    ctx.fillStyle = '#52606D';
+    ctx.font = `400 ${Math.round(12 * scale)}px ${sealFont}`;
+    drawSpacedHorizontalText(ctx, colophonText, w / 2, h * 0.84, 1.8 * scale);
   }
 }

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS public.project_layout_config (
   project_id uuid PRIMARY KEY REFERENCES public.project(id) ON DELETE CASCADE,
   layout_config jsonb NOT NULL,
   version integer NOT NULL DEFAULT 1,
-  updated_by uuid REFERENCES public.auth_user(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES auth.user(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ck_project_layout_config_object CHECK (jsonb_typeof(layout_config) = 'object'),
@@ -113,6 +113,7 @@ BEGIN
       b.created_at,
       b.updated_at
       FROM public.book b
+     WHERE EXISTS (SELECT 1 FROM public.project p WHERE p.id = b.project_id)
      ORDER BY b.project_id, b.updated_at DESC, b.id DESC
     ON CONFLICT (project_id) DO NOTHING;
 

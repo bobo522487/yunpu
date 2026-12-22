@@ -16,6 +16,7 @@ const {
   formatAppearanceSummary,
   getThemeClass,
   getChromePalette,
+  getTabBarIconPaths,
   getStoredThemePreset,
   setStoredThemePreset,
   getStoredColorMode,
@@ -53,6 +54,14 @@ const {
     tabColor: string;
     tabSelectedColor: string;
   };
+  getTabBarIconPaths: (
+    preset?: unknown,
+    colorScheme?: unknown,
+  ) => Array<{
+    index: number;
+    iconPath: string;
+    selectedIconPath: string;
+  }>;
   getStoredThemePreset: () => string;
   setStoredThemePreset: (preset: string) => string;
   getStoredColorMode: () => string;
@@ -176,6 +185,7 @@ describe("miniprogram theme system (ADR-0151 appearance & display)", () => {
     const setNavigationBarColor = vi.fn();
     const setBackgroundColor = vi.fn();
     const setTabBarStyle = vi.fn();
+    const setTabBarItem = vi.fn();
 
     (globalThis as Record<string, unknown>).wx = {
       getStorageSync: (k: string) => store.get(k),
@@ -183,6 +193,7 @@ describe("miniprogram theme system (ADR-0151 appearance & display)", () => {
       setNavigationBarColor,
       setBackgroundColor,
       setTabBarStyle,
+      setTabBarItem,
     };
 
     const listener = vi.fn();
@@ -255,10 +266,70 @@ describe("miniprogram theme system (ADR-0151 appearance & display)", () => {
         selectedColor: "#e09a48",
       }),
     );
+    // 暖宣·深色：4 个 TabBar 图标切到 solar-dusk-dark 资产
+    expect(setTabBarItem).toHaveBeenCalledTimes(4);
+    expect(setTabBarItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 0,
+        iconPath: "assets/icons/tab/family-solar-dusk-dark.png",
+        selectedIconPath: "assets/icons/tab/family-solar-dusk-dark-active.png",
+      }),
+    );
+    expect(setTabBarItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 3,
+        iconPath: "assets/icons/tab/me-solar-dusk-dark.png",
+        selectedIconPath: "assets/icons/tab/me-solar-dusk-dark-active.png",
+      }),
+    );
 
-    // Non-tab page skips setTabBarStyle
+    // 切回青灰·浅色：图标回到默认资产
+    setTabBarItem.mockClear();
+    syncNativeChrome("default", "light", true);
+    expect(setTabBarItem).toHaveBeenCalledTimes(4);
+    expect(setTabBarItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 0,
+        iconPath: "assets/icons/tab/family-light.png",
+        selectedIconPath: "assets/icons/tab/family-light-active.png",
+      }),
+    );
+
+    // Non-tab page skips setTabBarStyle and TabBar icons
     setTabBarStyle.mockClear();
+    setTabBarItem.mockClear();
     syncNativeChrome("default", "light", false);
     expect(setTabBarStyle).not.toHaveBeenCalled();
+    expect(setTabBarItem).not.toHaveBeenCalled();
+  });
+
+  it("builds themed TabBar icon paths for 青灰/暖宣 × 浅/深", () => {
+    expect(getTabBarIconPaths("default", "light")).toEqual([
+      {
+        index: 0,
+        iconPath: "assets/icons/tab/family-light.png",
+        selectedIconPath: "assets/icons/tab/family-light-active.png",
+      },
+      {
+        index: 1,
+        iconPath: "assets/icons/tab/lineage-light.png",
+        selectedIconPath: "assets/icons/tab/lineage-light-active.png",
+      },
+      {
+        index: 2,
+        iconPath: "assets/icons/tab/book-light.png",
+        selectedIconPath: "assets/icons/tab/book-light-active.png",
+      },
+      {
+        index: 3,
+        iconPath: "assets/icons/tab/me-light.png",
+        selectedIconPath: "assets/icons/tab/me-light-active.png",
+      },
+    ]);
+    expect(getTabBarIconPaths("solar-dusk", "dark")[0]).toEqual({
+      index: 0,
+      iconPath: "assets/icons/tab/family-solar-dusk-dark.png",
+      selectedIconPath: "assets/icons/tab/family-solar-dusk-dark-active.png",
+    });
   });
 });

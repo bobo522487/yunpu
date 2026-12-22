@@ -3,14 +3,14 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 
 // Regression guard for the anonymous preview 500 (SQLSTATE 55000).
-// 0087 must keep preview_invite's join-request fields as NULL-initialized scalars
+// 0090 must keep preview_invite's join-request fields as NULL-initialized scalars
 // so anonymous callers (app.user_id unset) never dereference an unassigned record.
 const MIGRATION = resolve(
   process.cwd(),
-  "packages/db/migrations/0087_preview_invite_anonymous_v_req.sql",
+  "packages/db/migrations/0090_preview_invite_anonymous_v_req.sql",
 );
 
-describe("preview_invite anonymous migration (0087)", () => {
+describe("preview_invite anonymous migration (0090)", () => {
   const sql = readFileSync(MIGRATION, "utf8");
 
   test("declares join-request fields as NULL-initialized scalars", () => {

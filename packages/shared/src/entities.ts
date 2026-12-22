@@ -584,6 +584,15 @@ export type BookPrintFallbackGlyphDto = z.infer<
   typeof BookPrintFallbackGlyphSchema
 >;
 
+export const BookPrintMissingImageSchema = z.object({
+  imageRef: z.string(),
+  pageIndex: z.number().int().nonnegative(),
+  reason: z.string(),
+});
+export type BookPrintMissingImageDto = z.infer<
+  typeof BookPrintMissingImageSchema
+>;
+
 export const BookPdfExportProfileSchema = z.enum(["print", "digital"]);
 export type BookPdfExportProfile = z.infer<typeof BookPdfExportProfileSchema>;
 
@@ -598,6 +607,7 @@ export const BookPrintJobSchema = z.object({
   pageCount: z.number().int().nonnegative().nullable(),
   errorMessage: z.string().nullable(),
   fallbackGlyphs: z.array(BookPrintFallbackGlyphSchema).optional(),
+  missingImages: z.array(BookPrintMissingImageSchema).optional(),
   createdAt: timestamp,
   startedAt: timestamp.nullable(),
   completedAt: timestamp.nullable(),

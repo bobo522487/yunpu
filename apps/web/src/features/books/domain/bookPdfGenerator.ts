@@ -119,7 +119,7 @@ export async function renderCompiledPageToContext(
     return;
   }
   if (page.type === 'cover') {
-    drawCoverPage(ctx, w, h, page, book, resolvedHall);
+    drawCoverPage(ctx, w, h, page, book, resolvedHall, mode);
     return;
   }
   if (page.type === 'title_page') {

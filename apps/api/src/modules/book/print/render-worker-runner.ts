@@ -5,6 +5,7 @@ import { Worker } from "node:worker_threads";
 import {
   collectDisplayListImageRefs,
   type FallbackGlyphAuditEntry,
+  type MissingImageAuditEntry,
 } from "@yunpu/book-engine";
 import type {
   PrintRenderWorkerMessage,
@@ -81,6 +82,7 @@ export async function renderPrintReadyBookPdfInWorker(
   pdfBuffer: Buffer;
   pageCount: number;
   fallbackGlyphs: FallbackGlyphAuditEntry[];
+  missingImages: MissingImageAuditEntry[];
 }> {
   const preloadedImages = await preloadDisplayListImages(input);
   const { resolveImageBytes: _omit, ...serializableInput } = input;
@@ -96,6 +98,7 @@ export async function renderPrintReadyBookPdfInWorker(
     pdfBuffer: Buffer;
     pageCount: number;
     fallbackGlyphs: FallbackGlyphAuditEntry[];
+    missingImages: MissingImageAuditEntry[];
   }>((resolvePromise, rejectPromise) => {
     let settled = false;
     const worker = new Worker(workerUrl, {
@@ -129,6 +132,7 @@ export async function renderPrintReadyBookPdfInWorker(
           pdfBuffer: Buffer.from(msg.pdfBytes),
           pageCount: msg.pageCount,
           fallbackGlyphs: msg.fallbackGlyphs ?? [],
+          missingImages: msg.missingImages ?? [],
         });
       } else {
         rejectPromise(new Error(msg.message || "印刷级 PDF 渲染失败"));

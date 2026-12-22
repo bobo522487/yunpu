@@ -4,6 +4,7 @@ import {
   type BookPdfExportProfile,
   type BookPrintFallbackGlyphDto,
   type BookPrintJobDto,
+  type BookPrintMissingImageDto,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -118,6 +119,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     editionDate: string;
     profile: BookPdfExportProfile;
     glyphs: BookPrintFallbackGlyphDto[];
+  } | null>(null);
+  const [missingImagesAudit, setMissingImagesAudit] = useState<{
+    editionDate: string;
+    profile: BookPdfExportProfile;
+    images: BookPrintMissingImageDto[];
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -241,6 +247,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (downloadingId) return;
     setDownloadingId(edition.id);
     setFallbackAudit(null);
+    setMissingImagesAudit(null);
     setDownloadingStage('准备中…');
     try {
       const job = await runServerPdfExportJob(
@@ -264,6 +271,14 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           glyphs: fallbackGlyphs,
         });
       }
+      const missingImages = job.missingImages ?? [];
+      if (missingImages.length > 0) {
+        setMissingImagesAudit({
+          editionDate: edition.createdAt.slice(0, 10),
+          profile: 'digital',
+          images: missingImages,
+        });
+      }
       notify(
         fallbackGlyphs.length > 0
           ? `已开始下载电子版 PDF（RGB / 可搜索文字层，${fallbackGlyphs.length} 个字符已自动回退字库）`
@@ -285,6 +300,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (exportingPrintId) return;
     setExportingPrintId(edition.id);
     setFallbackAudit(null);
+    setMissingImagesAudit(null);
     setExportingPrintStage('准备中…');
     try {
       const job = await runServerPdfExportJob(
@@ -306,6 +322,14 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           editionDate: edition.createdAt.slice(0, 10),
           profile: 'print',
           glyphs: fallbackGlyphs,
+        });
+      }
+      const missingImages = job.missingImages ?? [];
+      if (missingImages.length > 0) {
+        setMissingImagesAudit({
+          editionDate: edition.createdAt.slice(0, 10),
+          profile: 'print',
+          images: missingImages,
         });
       }
       const marksSuffix = includeCropMarks ? ' / 含裁切与套印标记' : '';
@@ -521,6 +545,9 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                   <span className="font-sans font-semibold text-foreground">
                     「{g.char}」
                   </span>
+                  <span className="text-amber-800/80 dark:text-amber-300/80">
+                    {g.codePoint}
+                  </span>
                   <span className="text-muted-foreground">
                     {formatPrintFontRole(g.requestedFont)} →{' '}
                     {formatPrintFontRole(g.fallbackFont)}
@@ -531,6 +558,61 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               {fallbackAudit.glyphs.length > 16 && (
                 <span className="inline-flex items-center px-2 py-0.5 text-[12px] text-muted-foreground">
                   +{fallbackAudit.glyphs.length - 16} 个字符
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ADR-0152: Missing image audit warning banner */}
+        {missingImagesAudit && missingImagesAudit.images.length > 0 && (
+          <div
+            data-testid="print-missing-images-audit"
+            role="status"
+            className="rounded-lg border border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/30 px-3.5 py-2.5 text-[12px] text-amber-900 dark:text-amber-200 space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle
+                  size={14}
+                  className="shrink-0 text-amber-600 dark:text-amber-400"
+                />
+                <span>
+                  {missingImagesAudit.profile === 'digital'
+                    ? '电子版 PDF'
+                    : '印刷级 PDF'}
+                  （{missingImagesAudit.editionDate}）有{' '}
+                  {missingImagesAudit.images.length}{' '}
+                  张图片未能嵌入，请检查对应插图或重新上传：
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMissingImagesAudit(null)}
+                aria-label="关闭缺图提示"
+                className="text-amber-700/80 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100 p-0.5 rounded"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {missingImagesAudit.images.slice(0, 12).map((img) => (
+                <span
+                  key={`${img.pageIndex}-${img.imageRef}`}
+                  title={`第 ${img.pageIndex + 1} 页 · ${img.imageRef}（${img.reason}）`}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-background/80 border border-amber-500/25 text-[12px] font-mono max-w-full"
+                >
+                  <span className="font-sans font-semibold text-foreground shrink-0">
+                    第 {img.pageIndex + 1} 页
+                  </span>
+                  <span className="text-muted-foreground truncate max-w-[260px]">
+                    {img.imageRef}
+                  </span>
+                </span>
+              ))}
+              {missingImagesAudit.images.length > 12 && (
+                <span className="inline-flex items-center px-2 py-0.5 text-[12px] text-muted-foreground">
+                  +{missingImagesAudit.images.length - 12} 张图片
                 </span>
               )}
             </div>

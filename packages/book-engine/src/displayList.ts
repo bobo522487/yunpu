@@ -123,6 +123,12 @@ export interface FallbackGlyphAuditEntry {
   count: number;
 }
 
+export interface MissingImageAuditEntry {
+  imageRef: string;
+  pageIndex: number;
+  reason: string;
+}
+
 export interface ParsedCssFont {
   fontRole: DisplayListFontRole;
   fontSizePx: number;
@@ -261,14 +267,74 @@ export function parseCssColorToRgba(css: string): ParsedCssColor | null {
 }
 
 /**
+ * Track 1 (ADR-0152 §4.1): Calibrated CMYK swatches for classical covers, title slips,
+ * ornate borders, and vermilion seals. Checked BEFORE neutral-black snapping so dark
+ * chromatic covers such as `pine_gold` (`#132220`) keep their pine-soot hue instead of
+ * collapsing to K100 black.
+ */
+const CALIBRATED_PRINT_SWATCHES: Readonly<Record<string, CmykColor>> = {
+  // cinnabar_gold
+  "#8c221c": [0, 88, 85, 35],
+  "#631612": [0, 90, 88, 55],
+  "#faf5eb": [2, 3, 7, 0],
+  // pine_gold
+  "#132220": [78, 35, 58, 76],
+  "#0b1615": [80, 35, 58, 85],
+  "#f3f4f2": [2, 1, 2, 2],
+  // indigo_gold
+  "#0f213a": [92, 68, 22, 65],
+  "#091527": [94, 70, 24, 78],
+  "#f3f4f6": [2, 1, 0, 2],
+  // ochre_ivory
+  "#c9a735": [12, 26, 84, 6],
+  "#a88824": [18, 34, 88, 16],
+  "#faf7ee": [2, 3, 7, 0],
+  // Gold title slip & vermilion seal
+  "#f4da6b": [0, 12, 62, 0],
+  "#b8332a": [0, 88, 85, 15],
+  // Ornate classical borders
+  "#7c2d23": [22, 85, 82, 42],
+  "#b97a6b": [18, 55, 52, 8],
+};
+
+/** Track 2 (ADR-0152 §4.2): Banxin / body dark ink hexes locked strictly to K100. */
+const STRICT_K100_INK_HEXES: ReadonlySet<string> = new Set([
+  "#111827",
+  "#2b2118",
+  "#1f2937",
+  "#1e293b",
+  "#141210",
+  "#161412",
+  "#1a1815",
+  "#1b1916",
+  "#1f2933",
+]);
+
+/** Track 2 (ADR-0152 §4.2): Paper stock white / warm paper backgrounds -> zero ink. */
+const ZERO_INK_PAPER_HEXES: ReadonlySet<string> = new Set([
+  "#ffffff",
+  "#fdfcf8",
+  "#fafaf8",
+]);
+
+function rgbToHexKey(r: number, g: number, b: number): string {
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
  * Converts any CSS color string into a calibrated prepress `DeviceCMYK` tuple
- * following ADR-0152 §4 (Strict K100 single-black auto-routing):
+ * following ADR-0152 §4 (Three-Track CMYK Color Routing):
  *
- * - Near-neutral dark tones (`chroma <= 18` and luminance `<= 0.25`) -> strict `C0 M0 Y0 K100`
- * - Near-neutral mid/light grays (`chroma <= 18`) -> pure K-channel only `C0 M0 Y0 K`
- * - Pure white (`luminance >= 0.99`) -> `C0 M0 Y0 K0`
- * - Traditional vermilion seal/rule reds -> canonical `PRINT_CMYK_PALETTE.vermilionSeal`
- * - All other chromatic colors -> standard under-color-removed `DeviceCMYK`
+ * 1. Track 1 — Calibrated Cover & Ornate Swatch Table (checked BEFORE neutral-black snapping
+ *    so `pine_gold` `#132220` retains its pine-soot CMYK recipe).
+ * 2. Track 2 — Strict K100 Banxin/Body Ink (`STRICT_K100_INK_HEXES` or `chroma <= 24 && lum <= 0.25`)
+ *    and Zero-Ink Paper Stock (`ZERO_INK_PAPER_HEXES` or `lum >= 0.985 && chroma <= 12`), plus
+ *    pure K-channel mid/light grays (`chroma <= 18`).
+ * 3. Track 3 — General Chromatic Conversion (vermilion seal shortcut + calibrated sRGB -> CMYK).
  */
 export function cssColorToPrintCmyk(css: string): {
   cmyk: CmykColor;
@@ -279,26 +345,36 @@ export function cssColorToPrintCmyk(css: string): {
     return { cmyk: PRINT_CMYK_PALETTE.inkBlack, alpha: 1 };
   }
   const { r, g, b, alpha } = parsed;
+  const hexKey = rgbToHexKey(r, g, b);
+
+  // Track 1: Calibrated cover & ornate swatch table (precedes neutral snapping)
+  const swatch = CALIBRATED_PRINT_SWATCHES[hexKey];
+  if (swatch) {
+    return { cmyk: swatch, alpha };
+  }
+
   const maxC = Math.max(r, g, b);
   const minC = Math.min(r, g, b);
   const chroma = maxC - minC;
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
-  // Pure paper white
-  if (lum >= 0.99 && chroma <= 8) {
+  // Track 2a: Paper white / warm paper stock -> zero ink (C0 M0 Y0 K0)
+  if (ZERO_INK_PAPER_HEXES.has(hexKey) || (lum >= 0.985 && chroma <= 12)) {
     return { cmyk: PRINT_CMYK_PALETTE.paperWhite, alpha };
   }
 
-  // Neutral / near-neutral grays & blacks: STRICT K-channel only (zero CMY!)
+  // Track 2b: Strict K100 banxin/body dark ink (zero CMY registration ghosting)
+  if (STRICT_K100_INK_HEXES.has(hexKey) || (chroma <= 24 && lum <= 0.25)) {
+    return { cmyk: PRINT_CMYK_PALETTE.inkBlack, alpha };
+  }
+
+  // Track 2c: Neutral / near-neutral mid & light grays -> pure K-channel only
   if (chroma <= 18) {
-    if (lum <= 0.25) {
-      return { cmyk: PRINT_CMYK_PALETTE.inkBlack, alpha };
-    }
     const k = Math.max(1, Math.min(99, Math.round((1 - lum) * 100)));
     return { cmyk: [0, 0, 0, k], alpha };
   }
 
-  // Canonical vermilion seal / red lineage connectors (#c81e1e, #b91c1c, #991b1b, #b22222, #a8201a)
+  // Track 3a: Canonical vermilion seal / red lineage connectors (#c81e1e, #b91c1c, #991b1b, #b22222, #a8201a)
   if (r >= 145 && g <= 65 && b <= 65 && r - g >= 95 && r - b >= 95) {
     return { cmyk: PRINT_CMYK_PALETTE.vermilionSeal, alpha };
   }

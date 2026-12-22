@@ -2,6 +2,7 @@ import type {
   AlignmentAuditReport,
   BookDisplayList,
   FallbackGlyphAuditEntry,
+  MissingImageAuditEntry,
   PrintPageBoxSpec,
 } from "@yunpu/book-engine";
 import { replayDisplayListToPrintPdf } from "./display-list-replay";
@@ -33,6 +34,7 @@ export interface PrintBookRenderResult {
   bleedAudit: AlignmentAuditReport;
   fontsUsed: string[];
   fallbackGlyphs: FallbackGlyphAuditEntry[];
+  missingImages: MissingImageAuditEntry[];
 }
 
 /**

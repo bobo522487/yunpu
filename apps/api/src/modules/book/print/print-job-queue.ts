@@ -4,6 +4,7 @@ import type {
   BookPrintFallbackGlyphDto,
   BookPrintJobDto,
   BookPrintJobStatus,
+  BookPrintMissingImageDto,
 } from "@yunpu/shared";
 
 export interface EnqueuePrintJobParams {
@@ -15,6 +16,7 @@ export interface EnqueuePrintJobParams {
   execute: () => Promise<{
     pageCount: number;
     fallbackGlyphs?: BookPrintFallbackGlyphDto[];
+    missingImages?: BookPrintMissingImageDto[];
   }>;
 }
 
@@ -141,6 +143,10 @@ export class PrintJobQueue {
           fallbackGlyphs:
             result.fallbackGlyphs && result.fallbackGlyphs.length > 0
               ? result.fallbackGlyphs
+              : undefined,
+          missingImages:
+            result.missingImages && result.missingImages.length > 0
+              ? result.missingImages
               : undefined,
           completedAt: new Date().toISOString(),
         };

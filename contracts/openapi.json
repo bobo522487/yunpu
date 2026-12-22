@@ -5824,6 +5824,7 @@
           "pageCount": {"anyOf":[{"type":"integer","minimum":0,"maximum":9007199254740991},{"type":"null"}]},
           "errorMessage": {"type":["string","null"]},
           "fallbackGlyphs": {"type":"array","items":{"$ref":"#/components/schemas/BookPrintFallbackGlyphSchema"}},
+          "missingImages": {"type":"array","items":{"$ref":"#/components/schemas/BookPrintMissingImageSchema"}},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "startedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]},
           "completedAt": {"anyOf":[{"$ref":"#/components/schemas/IsoDateTime"},{"type":"null"}]}
@@ -5831,6 +5832,15 @@
         "required": ["jobId","projectId","bookId","editionId","status","includeCropMarks","pageCount","errorMessage","createdAt","startedAt","completedAt"]
       },
       "BookPrintJobStatusSchema": {"type":"string","enum":["queued","running","completed","failed"]},
+      "BookPrintMissingImageSchema": {
+        "type": "object",
+        "properties": {
+          "imageRef": {"type":"string"},
+          "pageIndex": {"type":"integer","minimum":0,"maximum":9007199254740991},
+          "reason": {"type":"string"}
+        },
+        "required": ["imageRef","pageIndex","reason"]
+      },
       "BookPublishingMetaSchema": {
         "type": "object",
         "properties": {

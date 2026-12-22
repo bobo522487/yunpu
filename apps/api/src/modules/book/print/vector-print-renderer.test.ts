@@ -16,6 +16,7 @@ import {
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { inspectPrintPdfBinary } from "./pdf-binary-inspector";
+import { createProjectMediaImageResolver } from "./project-media-resolver";
 import { renderPrintReadyBookPdf } from "./vector-print-renderer";
 
 async function makeSamplePortraitPng(): Promise<Buffer> {
@@ -607,5 +608,152 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
         rmSync(tempFontsDir, { recursive: true, force: true });
       }
     }
+  });
+
+  it("applies three-track CMYK routing: pine_gold swatch stays chromatic, banxin inks lock K100, warm paper stock stays zero-ink", () => {
+    // Track 1: pine_gold clothBg (#132220) must NOT collapse to K100 black
+    const pineCloth = cssColorToPrintCmyk("#132220");
+    expect(pineCloth.cmyk).toEqual([78, 35, 58, 76]);
+
+    const cinnabarCloth = cssColorToPrintCmyk("#8c221c");
+    expect(cinnabarCloth.cmyk).toEqual([0, 88, 85, 35]);
+
+    const goldSlip = cssColorToPrintCmyk("#f4da6b");
+    expect(goldSlip.cmyk).toEqual([0, 12, 62, 0]);
+
+    // Track 2: banxin / body dark inks lock strictly to K100
+    expect(cssColorToPrintCmyk("#111827").cmyk).toEqual([0, 0, 0, 100]);
+    expect(cssColorToPrintCmyk("#2b2118").cmyk).toEqual([0, 0, 0, 100]);
+    expect(cssColorToPrintCmyk("#1f2937").cmyk).toEqual([0, 0, 0, 100]);
+
+    // Track 2: paper white & warm paper stock lock to zero ink
+    expect(cssColorToPrintCmyk("#ffffff").cmyk).toEqual([0, 0, 0, 0]);
+    expect(cssColorToPrintCmyk("#fdfcf8").cmyk).toEqual([0, 0, 0, 0]);
+    expect(cssColorToPrintCmyk("#fafaf8").cmyk).toEqual([0, 0, 0, 0]);
+  });
+
+  it("resolves article-assets/{projectId}/ images as CMYK Flate XObjects and records missingImages when unresolved", async () => {
+    const projectId = "proj-cmyk-test";
+    const samplePng = await sharp({
+      create: {
+        width: 40,
+        height: 40,
+        channels: 3,
+        background: { r: 210, g: 45, b: 35 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const storedObjects = new Map<string, Uint8Array>([
+      [
+        `article-assets/${projectId}/ancestral-hall.png`,
+        new Uint8Array(samplePng),
+      ],
+      [`projects/${projectId}/portrait.png`, new Uint8Array(samplePng)],
+      ["article-assets/other-project/secret.png", new Uint8Array(samplePng)],
+    ]);
+    const resolver = createProjectMediaImageResolver(projectId, {
+      getObject: async (key: string) => storedObjects.get(key) ?? null,
+    });
+
+    // Cross-project & traversal must be blocked
+    expect(
+      await resolver(
+        "/api/v1/projects/other-project/article-assets/secret.png",
+      ),
+    ).toBeNull();
+    expect(
+      await resolver(
+        `/api/media/article-assets/${projectId}/../other-project/secret.png`,
+      ),
+    ).toBeNull();
+    expect(
+      await resolver(
+        `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
+      ),
+    ).not.toBeNull();
+
+    const displayList: BookDisplayList = {
+      version: BOOK_DISPLAY_LIST_VERSION,
+      trimWidthMm: 185,
+      trimHeightMm: 260,
+      pages: [
+        {
+          pageNo: 1,
+          kind: "article",
+          ops: [
+            {
+              op: "image",
+              imageRef: `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
+              x: 40,
+              y: 60,
+              w: 120,
+              h: 90,
+            },
+            {
+              op: "image",
+              imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
+              x: 40,
+              y: 180,
+              w: 120,
+              h: 90,
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await renderPrintReadyBookPdf({
+      bookName: "文章插图与缺图审计验证",
+      displayList,
+      resolveImageBytes: resolver,
+    });
+
+    const report = inspectPrintPdfBinary(result.pdfBuffer);
+    expect(report.hasDeviceRgb).toBe(false);
+    expect(report.flateCmykImageCount).toBe(1);
+    expect(report.nonCmykImageCount).toBe(0);
+    expect(result.missingImages).toEqual([
+      {
+        imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
+        pageIndex: 0,
+        reason: "not_found_or_empty",
+      },
+    ]);
+  });
+
+  it("strips zero-width and BOM invisible Unicode controls without triggering phantom fallbackGlyphs", async () => {
+    const displayList: BookDisplayList = {
+      version: BOOK_DISPLAY_LIST_VERSION,
+      trimWidthMm: 185,
+      trimHeightMm: 260,
+      pages: [
+        {
+          pageNo: 1,
+          kind: "article",
+          ops: [
+            {
+              op: "text",
+              text: "\uFEFF陈氏\u200B宗谱\u200D序言\u00AD\u2060",
+              x: 56,
+              y: 90,
+              fontRole: "song",
+              fontSizePt: 14,
+              fill: "#111827",
+              baseline: "top",
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await renderPrintReadyBookPdf({
+      bookName: "不可见字符过滤验证",
+      displayList,
+    });
+
+    expect(result.fallbackGlyphs).toEqual([]);
+    expect(result.missingImages).toEqual([]);
   });
 });

@@ -76,6 +76,27 @@ function normalizeTextBaseline(
   return 'alphabetic';
 }
 
+function rasterizeImageToPngDataUrl(
+  image: CanvasImageSource,
+  width: number,
+  height: number,
+): string | null {
+  if (typeof document === 'undefined' || width <= 0 || height <= 0) {
+    return null;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width));
+    canvas.height = Math.max(1, Math.round(height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
 function extractImageRef(image: CanvasImageSource): {
   imageRef: string | null;
   naturalWidth: number;
@@ -91,18 +112,27 @@ function extractImageRef(image: CanvasImageSource): {
     toDataURL?: (type?: string) => string;
   };
 
-  if (typeof candidate.currentSrc === 'string' && candidate.currentSrc) {
+  const naturalWidth = candidate.naturalWidth || candidate.width || 0;
+  const naturalHeight = candidate.naturalHeight || candidate.height || 0;
+  const rawSrc =
+    (typeof candidate.currentSrc === 'string' && candidate.currentSrc) ||
+    (typeof candidate.src === 'string' && candidate.src) ||
+    '';
+  if (rawSrc) {
+    if (rawSrc.startsWith('blob:')) {
+      const dataUrl = rasterizeImageToPngDataUrl(
+        image,
+        naturalWidth,
+        naturalHeight,
+      );
+      if (dataUrl) {
+        return { imageRef: dataUrl, naturalWidth, naturalHeight };
+      }
+    }
     return {
-      imageRef: candidate.currentSrc,
-      naturalWidth: candidate.naturalWidth || candidate.width || 0,
-      naturalHeight: candidate.naturalHeight || candidate.height || 0,
-    };
-  }
-  if (typeof candidate.src === 'string' && candidate.src) {
-    return {
-      imageRef: candidate.src,
-      naturalWidth: candidate.naturalWidth || candidate.width || 0,
-      naturalHeight: candidate.naturalHeight || candidate.height || 0,
+      imageRef: rawSrc,
+      naturalWidth,
+      naturalHeight,
     };
   }
   if (typeof candidate.toDataURL === 'function') {

@@ -10,6 +10,7 @@ import {
   type DisplayListPathCmd,
   type FallbackGlyphAuditEntry,
   isBlankLinerPageKind,
+  type MissingImageAuditEntry,
   PRINT_OUTPUT_INTENT,
   type PrintPageBoxSpec,
   parseCssColorToRgba,
@@ -72,6 +73,7 @@ export interface ReplayDisplayListResult {
   bleedAudit: AlignmentAuditReport;
   fontsUsed: string[];
   fallbackGlyphs: FallbackGlyphAuditEntry[];
+  missingImages: MissingImageAuditEntry[];
 }
 
 function pdfCmyk(color: CmykColor): [number, number, number, number] {
@@ -191,9 +193,37 @@ class LazyPrintFontManager {
     return fk;
   }
 
+  /**
+   * Zero-width, directional, BOM, variation selector, and soft-hyphen controls that
+   * carry no visible glyph in print typography and must be stripped before font lookup
+   * so they never trigger phantom fallback audits or tofu boxes.
+   */
+  private isInvisibleFormatCodePoint(cp: number): boolean {
+    return (
+      cp === 0x00ad ||
+      (cp >= 0x200b && cp <= 0x200f) ||
+      (cp >= 0x2028 && cp <= 0x202e) ||
+      (cp >= 0x2060 && cp <= 0x206f) ||
+      (cp >= 0xfe00 && cp <= 0xfe0f) ||
+      cp === 0xfeff
+    );
+  }
+
+  private isWhitespaceOrControlCodePoint(cp: number): boolean {
+    return (
+      cp <= 0x20 ||
+      cp === 0x7f ||
+      (cp >= 0x80 && cp <= 0x00a0) ||
+      (cp >= 0x2000 && cp <= 0x200a) ||
+      cp === 0x202f ||
+      cp === 0x205f ||
+      cp === 0x3000
+    );
+  }
+
   private hasGlyph(role: PrintFontRole, cp: number): boolean {
-    // Control / whitespace characters always pass through the primary font
-    if (cp <= 0x20 || cp === 0x3000 || cp === 0x00a0) return true;
+    // Control / Unicode whitespace characters always pass through the primary font
+    if (this.isWhitespaceOrControlCodePoint(cp)) return true;
     const fk = this.getFontkitFont(role);
     if (!fk || typeof fk.hasGlyphForCodePoint !== "function") return true;
     try {
@@ -218,6 +248,9 @@ class LazyPrintFontManager {
     const runs: Array<{ role: PrintFontRole; text: string }> = [];
     for (const ch of text) {
       const cp = ch.codePointAt(0);
+      if (cp !== undefined && this.isInvisibleFormatCodePoint(cp)) {
+        continue;
+      }
       let chosen: PrintFontRole = primaryRole;
       if (cp !== undefined && !this.hasGlyph(primaryRole, cp)) {
         for (const candidate of chain.slice(1)) {
@@ -355,18 +388,58 @@ export async function replayDisplayListToPrintPdf(
   const MAX_CACHED_IMAGE_BYTES = 256 * 1024;
   const smallPrintImageCache = new Map<
     string,
-    PrintCmykFlateImageResult | null
+    { image: PrintCmykFlateImageResult | null; reason?: string }
   >();
-  const smallDigitalImageCache = new Map<string, Buffer | null>();
+  const smallDigitalImageCache = new Map<
+    string,
+    { image: Buffer | null; reason?: string }
+  >();
+  const missingImages: MissingImageAuditEntry[] = [];
+  const missingImageKeys = new Set<string>();
 
-  async function loadRawImageBytes(imageRef: string): Promise<Buffer | null> {
+  function formatAuditImageRef(imageRef: string): string {
+    if (imageRef.startsWith("data:") && imageRef.length > 80) {
+      return `${imageRef.slice(0, 64)}…`;
+    }
+    return imageRef;
+  }
+
+  function recordMissingImage(
+    imageRef: string,
+    pageIndex: number,
+    reason: string,
+  ): void {
+    const normalizedRef = formatAuditImageRef(imageRef);
+    const dedupKey = `${pageIndex}:${normalizedRef}`;
+    if (missingImageKeys.has(dedupKey)) return;
+    missingImageKeys.add(dedupKey);
+    missingImages.push({
+      imageRef: normalizedRef,
+      pageIndex,
+      reason,
+    });
+  }
+
+  async function loadRawImageBytes(
+    imageRef: string,
+  ): Promise<{ bytes: Buffer | null; reason?: string }> {
     if (imageRef.startsWith("data:image/")) {
-      return decodeDataUriToBuffer(imageRef);
+      const decoded = decodeDataUriToBuffer(imageRef);
+      return decoded && decoded.byteLength > 0
+        ? { bytes: decoded }
+        : { bytes: null, reason: "invalid_data_uri" };
     }
-    if (input.resolveImageBytes) {
-      return input.resolveImageBytes(imageRef);
+    if (!input.resolveImageBytes) {
+      return { bytes: null, reason: "no_image_resolver" };
     }
-    return null;
+    try {
+      const bytes = await input.resolveImageBytes(imageRef);
+      return bytes && bytes.byteLength > 0
+        ? { bytes }
+        : { bytes: null, reason: "not_found_or_empty" };
+    } catch {
+      return { bytes: null, reason: "image_load_error" };
+    }
   }
 
   async function resolvePrintFlateImage(
@@ -374,7 +447,7 @@ export async function replayDisplayListToPrintPdf(
     targetWpt: number,
     targetHpt: number,
     crop?: { sx: number; sy: number; sw: number; sh: number },
-  ): Promise<PrintCmykFlateImageResult | null> {
+  ): Promise<{ image: PrintCmykFlateImageResult | null; reason?: string }> {
     const targetWidthPx = Math.max(
       16,
       Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.targetImageDpi),
@@ -387,35 +460,47 @@ export async function replayDisplayListToPrintPdf(
       ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
       : "full";
     const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
-    if (smallPrintImageCache.has(cacheKey)) {
-      return smallPrintImageCache.get(cacheKey) ?? null;
+    const cached = smallPrintImageCache.get(cacheKey);
+    if (cached) {
+      return cached;
     }
 
-    const rawBytes = await loadRawImageBytes(imageRef);
-    if (!rawBytes || rawBytes.byteLength === 0) {
-      smallPrintImageCache.set(cacheKey, null);
-      return null;
+    const loaded = await loadRawImageBytes(imageRef);
+    if (!loaded.bytes) {
+      const miss = {
+        image: null,
+        reason: loaded.reason ?? "not_found_or_empty",
+      };
+      smallPrintImageCache.set(cacheKey, miss);
+      return miss;
     }
 
-    const converted = await convertImageToPrintCmykFlate(rawBytes, {
-      targetWidthPx,
-      targetHeightPx,
-      iccProfilePath: icc?.path,
-      fontsDir: input.fontsDir,
-      extract: crop
-        ? {
-            left: Math.max(0, Math.round(crop.sx)),
-            top: Math.max(0, Math.round(crop.sy)),
-            width: Math.max(1, Math.round(crop.sw)),
-            height: Math.max(1, Math.round(crop.sh)),
-          }
-        : undefined,
-    });
-    // 2C1G safety: only cache small repeated assets (seals/QR); release large photos immediately after embed.
-    if (converted.flateBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-      smallPrintImageCache.set(cacheKey, converted);
+    try {
+      const converted = await convertImageToPrintCmykFlate(loaded.bytes, {
+        targetWidthPx,
+        targetHeightPx,
+        iccProfilePath: icc?.path,
+        fontsDir: input.fontsDir,
+        extract: crop
+          ? {
+              left: Math.max(0, Math.round(crop.sx)),
+              top: Math.max(0, Math.round(crop.sy)),
+              width: Math.max(1, Math.round(crop.sw)),
+              height: Math.max(1, Math.round(crop.sh)),
+            }
+          : undefined,
+      });
+      const hit = { image: converted };
+      // 2C1G safety: only cache small repeated assets (seals/QR); release large photos immediately after embed.
+      if (converted.flateBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
+        smallPrintImageCache.set(cacheKey, hit);
+      }
+      return hit;
+    } catch {
+      const miss = { image: null, reason: "image_decode_or_convert_failed" };
+      smallPrintImageCache.set(cacheKey, miss);
+      return miss;
     }
-    return converted;
   }
 
   async function resolveDigitalRgbImage(
@@ -423,7 +508,7 @@ export async function replayDisplayListToPrintPdf(
     targetWpt: number,
     targetHpt: number,
     crop?: { sx: number; sy: number; sw: number; sh: number },
-  ): Promise<Buffer | null> {
+  ): Promise<{ image: Buffer | null; reason?: string }> {
     const targetWidthPx = Math.max(
       16,
       Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.digitalImageDpi),
@@ -436,18 +521,23 @@ export async function replayDisplayListToPrintPdf(
       ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
       : "full";
     const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
-    if (smallDigitalImageCache.has(cacheKey)) {
-      return smallDigitalImageCache.get(cacheKey) ?? null;
+    const cached = smallDigitalImageCache.get(cacheKey);
+    if (cached) {
+      return cached;
     }
 
-    const rawBytes = await loadRawImageBytes(imageRef);
-    if (!rawBytes || rawBytes.byteLength === 0) {
-      smallDigitalImageCache.set(cacheKey, null);
-      return null;
+    const loaded = await loadRawImageBytes(imageRef);
+    if (!loaded.bytes) {
+      const miss = {
+        image: null,
+        reason: loaded.reason ?? "not_found_or_empty",
+      };
+      smallDigitalImageCache.set(cacheKey, miss);
+      return miss;
     }
 
     try {
-      const converted = await convertImageToDigitalRgbJpeg(rawBytes, {
+      const converted = await convertImageToDigitalRgbJpeg(loaded.bytes, {
         targetWidthPx,
         targetHeightPx,
         extract: crop
@@ -459,13 +549,15 @@ export async function replayDisplayListToPrintPdf(
             }
           : undefined,
       });
+      const hit = { image: converted.jpegBuffer };
       if (converted.jpegBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-        smallDigitalImageCache.set(cacheKey, converted.jpegBuffer);
+        smallDigitalImageCache.set(cacheKey, hit);
       }
-      return converted.jpegBuffer;
+      return hit;
     } catch {
-      smallDigitalImageCache.set(cacheKey, null);
-      return null;
+      const miss = { image: null, reason: "image_decode_or_convert_failed" };
+      smallDigitalImageCache.set(cacheKey, miss);
+      return miss;
     }
   }
 
@@ -479,7 +571,7 @@ export async function replayDisplayListToPrintPdf(
 
   const pages = displayList.pages ?? [];
 
-  async function replayOp(op: DisplayListOp): Promise<void> {
+  async function replayOp(op: DisplayListOp, pageIndex: number): Promise<void> {
     switch (op.op) {
       case "save":
         doc.save();
@@ -729,27 +821,46 @@ export async function replayDisplayListToPrintPdf(
             ? { sx: op.sx, sy: op.sy, sw: op.sw, sh: op.sh }
             : undefined;
         if (isDigital) {
-          const rgbBuf = await resolveDigitalRgbImage(op.imageRef, w, h, crop);
-          if (!rgbBuf) return;
-          doc.save();
-          if (op.alpha !== undefined && op.alpha < 1) {
-            doc.opacity(Math.max(0, Math.min(1, op.alpha)));
-          }
-          doc.image(rgbBuf, x, y, { width: w, height: h });
-          doc.restore();
-        } else {
-          const flateImg = await resolvePrintFlateImage(
+          const resolved = await resolveDigitalRgbImage(
             op.imageRef,
             w,
             h,
             crop,
           );
-          if (!flateImg) return;
+          if (!resolved.image) {
+            recordMissingImage(
+              op.imageRef,
+              pageIndex,
+              resolved.reason ?? "not_found_or_empty",
+            );
+            return;
+          }
           doc.save();
           if (op.alpha !== undefined && op.alpha < 1) {
             doc.opacity(Math.max(0, Math.min(1, op.alpha)));
           }
-          embedCmykFlateImage(doc, flateImg, x, y, w, h);
+          doc.image(resolved.image, x, y, { width: w, height: h });
+          doc.restore();
+        } else {
+          const resolved = await resolvePrintFlateImage(
+            op.imageRef,
+            w,
+            h,
+            crop,
+          );
+          if (!resolved.image) {
+            recordMissingImage(
+              op.imageRef,
+              pageIndex,
+              resolved.reason ?? "not_found_or_empty",
+            );
+            return;
+          }
+          doc.save();
+          if (op.alpha !== undefined && op.alpha < 1) {
+            doc.opacity(Math.max(0, Math.min(1, op.alpha)));
+          }
+          embedCmykFlateImage(doc, resolved.image, x, y, w, h);
           doc.restore();
         }
         return;
@@ -757,7 +868,9 @@ export async function replayDisplayListToPrintPdf(
     }
   }
 
-  for (const page of pages) {
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
+    const page = pages[pageIndex];
+    if (!page) continue;
     doc.addPage({
       size: [boxSpec.mediaWidthPt, boxSpec.mediaHeightPt],
       margin: 0,
@@ -769,7 +882,7 @@ export async function replayDisplayListToPrintPdf(
     // ADR-0152 §5: Blank liner pages MUST emit zero content drawing ops.
     if (!isBlankLinerPageKind(page.kind)) {
       for (const op of page.ops) {
-        await replayOp(op);
+        await replayOp(op, pageIndex);
       }
     }
 
@@ -788,5 +901,6 @@ export async function replayDisplayListToPrintPdf(
     bleedAudit,
     fontsUsed: fontManager.getFontsUsed(),
     fallbackGlyphs: fontManager.getFallbackGlyphs(),
+    missingImages,
   };
 }

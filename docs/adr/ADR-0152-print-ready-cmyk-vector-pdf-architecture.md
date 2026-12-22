@@ -47,13 +47,15 @@
 
 - **TrimBox 物理 `pt` 坐标**：DisplayList 内所有坐标一律以成品裁切页（`TrimBox`）左上角为原点、物理 `pt` 为单位记录；服务端重放时统一平移 `(bleedPt, bleedPt)`（`bleedPt = mmToPt(3) ≈ 8.50 pt`）。
 - **`extendToBleed` 自动外扩**：封面底色、封底底色及满版背景图等需铺满出血区的指令附加 `extendToBleed: true` 标记，由服务端自动延展至 `BleedBox` 边缘，避免前端到处计算出血偏移并杜绝裁切露白。
-- **高清原图引用 `imageRef`**：文章插图、人物肖像、宗祠照片在 DisplayList 中仅记录规范化资源引用（`imageRef`）与目标绘制框，禁止将大图 base64 塞入 JSON；服务端重放时直接拉取未降采样高清原图：`print` 档位经 **`sharp`** 转为 **300 DPI 四通道 CMYK 原始像素并封装为无损 ZIP（`/Filter /FlateDecode`）PDF Image XObject**（绝不静默降级为有损 JPEG，逐图流式释放缓冲守住 2C1G 内存）；`digital` 档位降采样至 **120 DPI sRGB JPEG** 以控制分享体积。
+- **高清原图引用 `imageRef` 与双命名空间解析**：文章插图、人物肖像、宗祠照片在 DisplayList 中仅记录规范化资源引用（`imageRef`）与目标绘制框，禁止将大图 base64 塞入 JSON（仅当浏览器侧遇到临时 `blob:` URL 时，由 `RecordingDrawContext` 通过离屏 Canvas 转为 PNG data URL 兜底）。服务端 `createProjectMediaImageResolver` 统一支持本项目下 `projects/{projectId}/`（含 `/api/v1/projects/{projectId}/media/:fileName` 与 `/api/media/projects/{projectId}/...`）和 `article-assets/{projectId}/`（含 `/api/v1/projects/{projectId}/article-assets/:fileName` 与 `/api/media/article-assets/{projectId}/...`）两个命名空间，并保持严格的路径穿越与跨项目隔离校验。重放时直接拉取未降采样高清原图：`print` 档位经 **`sharp`** 转为 **300 DPI 四通道 CMYK 原始像素并封装为无损 ZIP（`/Filter /FlateDecode`）PDF Image XObject**（绝不静默降级为有损 JPEG，逐图流式释放缓冲守住 2C1G 内存）；`digital` 档位降采样至 **120 DPI sRGB JPEG** 以控制分享体积。
+- **缺图可观测审计（`missingImages`）**：重放阶段禁止静默吞掉拉取失败、空字节或解码失败的图片；凡未成功嵌入的图像一律记录 `{ imageRef, pageIndex, reason }` 至任务结果 `missingImages` 字段，并在前端版本页以显式告警横幅提示。
 
 ### 4. 全彩 CMYK 输出 + 严格 K100 单黑自动分流
 
-- **默认且唯一初始输出模式为全彩 CMYK**，服务端重放 DisplayList 颜色指令时按色度自动分流：
-  - **严格单黑（K100 / 纯黑通道 `CMYK(0, 0, 0, K)`）**：所有近中性黑/灰文字、标题、黑色版框、鱼尾、页码、黑色世系连线、吊线框与小程序二维码模块，一律映射为纯黑通道（深黑强制 `C0 M0 Y0 K100`，浅灰按灰度走 `C0 M0 Y0 K`），彻底杜绝「四色黑」套印重影。
-  - **全彩 CMYK**：封面/扉页/封底彩色底色、烫金/描金纹饰、朱红堂号方印、红框与红吊线、人物照片/谱文插图及显式彩色文字，按固定 CMYK 配方或 ICC 配置以全彩 `DeviceCMYK` 输出，输出 PDF 中零 `/DeviceRGB` 对象残留。
+- **默认且唯一初始输出模式为全彩 CMYK**，服务端重放 DisplayList 颜色指令时按**三轨 CMYK 色彩路由**执行：
+  1. **轨 1 — 经典封面与纹饰校准色表（优先于中性黑吸附）**：为 4 套经典封面（`pine_gold`、`cinnabar_gold`、`indigo_gold`、`ochre_ivory`）、题签（`#f4da6b` / `#faf7ee`）、传统装饰线（`#7c2d23` / `#b97a6b`）与朱红方印（`#b8332a`）维护显式 CMYK 配方表并最先匹配，防止深色彩色底（如 `pine_gold` `#132220`）被中性黑规则误吸为纯黑；同时 `drawCoverPage` 在 `mode === 'print'` 时跳过半透明径向暗角渐变叠层，避免在矢量重放中被压平为全页白雾蒙层。
+  2. **轨 2 — 严格 K100 版心/正文单黑 + 零墨纸底**：版心/正文深色墨迹（`#111827`、`#2b2118`、`#1f2937`、`#1e293b`、`#141210`、`#161412`、`#1a1815`、`#1b1916`、`#1f2933` 及 `chroma <= 24 && lum <= 0.25`）一律锁定 `C0 M0 Y0 K100`，杜绝四色黑套印发虚；纸白与暖纸底（`#ffffff`、`#fdfcf8`、`#fafaf8` 及 `lum >= 0.985 && chroma <= 12`）锁定零墨 `C0 M0 Y0 K0`；其余近中性中/浅灰（`chroma <= 18`）走纯 K 通道 `C0 M0 Y0 K`。
+  3. **轨 3 — 常规彩色矢量转换**：其余彩色元素按朱红印色捷径或标准 sRGB→DeviceCMYK 配方转换，确保输出 PDF 零 `/DeviceRGB` 残留。
 - **输出意图（OutputIntent）**：统一内嵌国内胶印厂通用的 **Japan Color 2001 Coated** ICC 配置文件，声明 PDF/X-4 合规元数据。
 
 ### 5. 前页视觉还原与严格 1:1 页型契约
@@ -70,7 +72,7 @@
 ### 7. 嵌入式字库、逐字形回退链与 2C1G 内存保护
 
 - **开源商用字库与轻量化**：正文 4 套字体（思源宋体、思源黑体、霞鹜文楷、朱雀仿宋）及封面书法体（马善政楷书、齐伋复刻体 `qiji.ttf` 约 11 MB）全部采用可商用开源字体；单次渲染按需懒加载实际用到的字库。
-- **逐字形回退链与缺字审计**：服务端重放文字指令时，如当前主字体缺少某符号、标点或生僻字，按固定回退链自动切至可用字形（**当前主字体 → 思源宋体 → 思源黑体 → 备用全字库**），并在导出任务元数据中记录实际触发回退的缺字清单，确保零丢字、零方框。
+- **逐字形回退链、不可见控制符过滤与缺字审计**：服务端重放文字指令时，先静默剥离零宽与方向格式控制符（`U+00AD`、`U+200B..200F`、`U+2028..202E`、`U+2060..206F`、`U+FE00..FE0F`、`U+FEFF`），并对常规 Unicode 空白（`<= 0x20`、`0x7F`、`0x80..0xA0`、`0x2000..0x200A`、`0x202F`、`0x205F`、`0x3000`）直通主字体，杜绝「空白缺字」误报；对其余缺失字形按固定回退链自动切至可用字形（**当前主字体 → 思源宋体 → 思源黑体**），并在导出任务元数据与前端徽章中同时展示字符与 `U+XXXX` 码位，确保零丢字、零方框且异常字符可定位。
 - **Worker 隔离与内存硬上限**：异步导出接口 `POST /api/v1/projects/:projectId/books/:bookId/editions/:editionId/print-jobs` 以**并发度 = 1** 串行执行，运行在独立 `node:worker_threads` Worker 中并配置显式 `resourceLimits`（如 `maxOldGenerationSizeMb: 192`），绝不拖垮 2C1G 生产容器或主 API 进程。
 
 ### 8. 「版心齐栏误差 ≤ 0.5 mm」与 WYSIWYG 回归门禁

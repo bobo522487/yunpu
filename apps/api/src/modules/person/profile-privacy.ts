@@ -19,7 +19,7 @@ export interface PersonPrivacyPolicyContext {
 }
 
 export function isPrivacyExemptRole(role?: MemberRole): boolean {
-  return role === "owner" || role === "editor";
+  return role === "owner" || role === "admin" || role === "editor";
 }
 
 /**

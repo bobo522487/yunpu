@@ -23,7 +23,7 @@ export function canViewVisibility(
   visibility: VisibilityLevel = "clan",
 ): boolean {
   if (visibility === "editors_only") {
-    return role === "editor" || role === "owner";
+    return role === "owner" || role === "admin" || role === "editor";
   }
   return true;
 }
@@ -77,7 +77,12 @@ export function filterAttributesForRole<
   role: MemberRole,
   options?: { isSelfBound?: boolean },
 ): T[] {
-  if (role === "owner" || role === "editor" || options?.isSelfBound) {
+  if (
+    role === "owner" ||
+    role === "admin" ||
+    role === "editor" ||
+    options?.isSelfBound
+  ) {
     return [...items];
   }
   return items.filter(

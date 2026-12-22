@@ -8,13 +8,15 @@ import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
 
 const ROLE_LABELS: Record<MemberRole, string> = {
-  owner: '族长',
-  editor: '编修',
-  viewer: '族员',
+  owner: '所有者',
+  admin: '管理者',
+  editor: '编辑者',
+  viewer: '查看者',
 };
 
 const ROLE_BADGE_STYLES: Record<MemberRole, string> = {
   owner: 'bg-primary/12 text-primary border-primary/25',
+  admin: 'bg-amber-500/12 text-amber-800 border-amber-500/30',
   editor: 'bg-accent text-accent-foreground border-border',
   viewer: 'bg-muted text-muted-foreground border-border',
 };
@@ -50,7 +52,7 @@ export const ProjectMembersDirectorySection: React.FC<
     const total = members.length;
     const bound = members.filter((m) => Boolean(m.boundPerson)).length;
     const admins = members.filter(
-      (m) => m.role === 'owner' || m.role === 'editor',
+      (m) => m.role === 'owner' || m.role === 'admin' || m.role === 'editor',
     ).length;
     return { total, bound, admins };
   }, [members]);

@@ -21,6 +21,7 @@ import {
 
 const ROLE_LABELS: Record<MemberRole, string> = {
   owner: '所有者',
+  admin: '管理者',
   editor: '编辑者',
   viewer: '查看者',
 };

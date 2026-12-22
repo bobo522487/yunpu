@@ -203,3 +203,20 @@ export function listPersonMediaLinksForProject(
     return listMediaLinksForTargetInTx(tx, "person", personId);
   });
 }
+
+export function listTargetMediaLinksForProject(
+  userId: string,
+  projectId: string,
+  targetType: "person" | "person_event" | "person_relation",
+  targetId: string,
+): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
+  return withProjectAction(userId, projectId, "read", async (tx) => {
+    if (
+      targetType === "person" &&
+      (await isPersonMediaHiddenByAccountPrivacy(tx, targetId))
+    ) {
+      return [];
+    }
+    return listMediaLinksForTargetInTx(tx, targetType, targetId);
+  });
+}

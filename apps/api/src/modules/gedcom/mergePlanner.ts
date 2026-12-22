@@ -129,6 +129,7 @@ function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
       structuredPlace: ev.structuredPlace ?? undefined,
       cause: ev.cause?.slice(0, 500),
       agency: ev.agency?.slice(0, 200),
+      source: ev.source?.slice(0, 500),
       description: ev.description?.slice(0, 2000),
       extras: ev.extras,
       visibility: ev.visibility,
@@ -248,6 +249,7 @@ function eventDedupKey(ev: {
   structuredPlace?: unknown;
   cause?: string | null;
   agency?: string | null;
+  source?: string | null;
   description?: string | null;
 }): string {
   return [
@@ -259,6 +261,7 @@ function eventDedupKey(ev: {
     canonicalJson(ev.structuredPlace),
     (ev.cause ?? "").trim(),
     (ev.agency ?? "").trim(),
+    (ev.source ?? "").trim(),
     (ev.description ?? "").trim(),
   ].join("::");
 }
@@ -320,6 +323,7 @@ function buildMatchedPersonPlan(
       structuredPlace: ev.structuredPlace ?? undefined,
       cause: ev.cause?.slice(0, 500),
       agency: ev.agency?.slice(0, 200),
+      source: ev.source?.slice(0, 500),
       description: ev.description?.slice(0, 2000),
       extras: ev.extras,
       visibility: ev.visibility,
@@ -981,6 +985,7 @@ export function planLineageGedcomMerge(
         structuredPlace: cev.structuredPlace ?? undefined,
         cause: cev.cause?.slice(0, 500),
         agency: cev.agency?.slice(0, 200),
+        source: cev.source?.slice(0, 500),
         description: cev.description?.slice(0, 2000),
         extras: cev.extras,
         visibility: cev.visibility,
@@ -998,6 +1003,7 @@ export function planLineageGedcomMerge(
         structuredPlace: cev.structuredPlace ?? undefined,
         cause: cev.cause?.slice(0, 500),
         agency: cev.agency?.slice(0, 200),
+        source: cev.source?.slice(0, 500),
         description: cev.description?.slice(0, 2000),
         extras: cev.extras,
         visibility: cev.visibility,

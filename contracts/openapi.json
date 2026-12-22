@@ -2219,6 +2219,58 @@
       }
     },
     "/api/v1/projects/{projectId}/media-links": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_media_links",
+        "summary": "查询人物、事件或关系挂载的图片资产列表",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {
+            "name": "targetType",
+            "in": "query",
+            "required": true,
+            "schema": {"type":"string","enum":["person","person_event","person_relation"]}
+          },
+          {"name":"targetId","in":"query","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "查询人物、事件或关系挂载的图片资产列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "link": {"$ref":"#/components/schemas/MediaLinkSchema"},
+                              "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+                            },
+                            "required": ["link","asset"]
+                          }
+                        }
+                      },
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      },
       "post": {
         "operationId": "post_api_v1_projects_projectId_media_links",
         "summary": "将项目图片资产挂载到人物、事件或关系",
@@ -6521,6 +6573,7 @@
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+          "source": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -6621,6 +6674,7 @@
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+          "source": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "description": {"type":"string","maxLength":5000},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -7852,6 +7906,7 @@
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+          "source": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -7951,6 +8006,7 @@
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "cause": {"type":["string","null"]},
           "agency": {"type":["string","null"]},
+          "source": {"type":["string","null"]},
           "description": {"type":["string","null"]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},
@@ -8787,6 +8843,7 @@
           "structuredPlace": {"anyOf":[{"$ref":"#/components/schemas/GenealogyPlaceSchema"},{"type":"null"}]},
           "cause": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "agency": {"anyOf":[{"type":"string","maxLength":200},{"type":"null"}]},
+          "source": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
           "description": {"anyOf":[{"type":"string","maxLength":5000},{"type":"null"}]},
           "visibility": {"type":"string","enum":["public","clan","editors_only"]},
           "origin": {"type":"string","enum":["asserted","imported","inferred"]},

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, ImagePlus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -11,7 +11,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
 import { DateInput, type GenealogyDate } from '../../date-input';
 import { formatGenealogyPlace } from '../../place-input';
-import type { PersonDto } from '../api';
+import {
+  createMediaLinkRequest,
+  deleteMediaLinkRequest,
+  fetchTargetMediaLinks,
+  projectMediaUrl,
+  uploadProjectMediaRequest,
+  type PersonDto,
+  type PersonMediaLinkItem,
+} from '../api';
 import { type PersonEventType } from '../types';
 import {
   buildEventTypeGroups,
@@ -36,6 +44,7 @@ export interface SpouseOption {
 }
 
 interface PersonEventModalProps {
+  projectId?: string;
   context: EventEditContext | null;
   personDisplayName: string;
   allPersons: PersonDto[];
@@ -55,6 +64,7 @@ interface PersonEventModalProps {
  * 选定后渐进展开日期、地点、备注表单；家庭事件的配偶选择同步平铺化。
  */
 export const PersonEventModal: React.FC<PersonEventModalProps> = ({
+  projectId,
   context,
   allPersons,
   spouseOptions = [],
@@ -70,7 +80,9 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const causeInputId = useId();
   const agencyInputId = useId();
   const descInputId = useId();
+  const sourceInputId = useId();
   const subTypeInputRef = useRef<HTMLInputElement>(null);
+  const evidenceFileInputRef = useRef<HTMLInputElement>(null);
 
   const [eventType, setEventType] = useState<PersonEventType | ''>('');
   const [relationId, setRelationId] = useState<string>('');
@@ -81,10 +93,16 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [place, setPlace] = useState('');
   const [cause, setCause] = useState('');
   const [agency, setAgency] = useState('');
+  const [source, setSource] = useState('');
   const [description, setDescription] = useState('');
   const [isLivingStatus, setIsLivingStatus] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [evidenceExpanded, setEvidenceExpanded] = useState(false);
+  const [evidenceMedia, setEvidenceMedia] = useState<PersonMediaLinkItem[]>([]);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceUploading, setEvidenceUploading] = useState(false);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
 
   const isLockedVital = Boolean(
     context &&
@@ -127,11 +145,50 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setPlace(initialPlace);
     setCause(init.cause ?? '');
     setAgency(init.agency ?? '');
+    setSource(init.source ?? '');
     setDescription(init.description || '');
     setIsLivingStatus(context.initialIsLiving ?? false);
     setConfirmDelete(false);
     setSaving(false);
+    setEvidenceExpanded(Boolean(init.source?.trim()));
+    setEvidenceMedia([]);
+    setEvidenceError(null);
   }, [context, spouseOptions]);
+
+  const savedEventId =
+    context?.mode === 'edit' && context.sourceId ? context.sourceId : null;
+
+  useEffect(() => {
+    if (!projectId || !savedEventId) {
+      setEvidenceMedia([]);
+      setEvidenceLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setEvidenceLoading(true);
+    fetchTargetMediaLinks(projectId, 'person_event', savedEventId)
+      .then((res) => {
+        if (cancelled) return;
+        const items = res.items ?? [];
+        setEvidenceMedia(items);
+        if (items.length > 0) {
+          setEvidenceExpanded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEvidenceMedia([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setEvidenceLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, savedEventId]);
 
   if (!context) return null;
 
@@ -194,6 +251,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         structuredPlace: null,
         cause: clearDeathFields || !showCause ? null : cause.trim() || null,
         agency: clearDeathFields || !showAgency ? null : agency.trim() || null,
+        source: clearDeathFields ? null : source.trim() || null,
         description: clearDeathFields
           ? ''
           : showDescription
@@ -206,6 +264,53 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
       // Error state is handled by caller
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleEvidenceUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !projectId || !savedEventId || evidenceUploading) return;
+
+    setEvidenceUploading(true);
+    setEvidenceError(null);
+    try {
+      const uploaded = await uploadProjectMediaRequest(
+        projectId,
+        file,
+        file.type || 'image/jpeg',
+      );
+      if (!uploaded.asset) {
+        throw new Error('图片上传失败');
+      }
+      const { link } = await createMediaLinkRequest(projectId, {
+        assetId: uploaded.asset.id,
+        targetType: 'person_event',
+        targetId: savedEventId,
+        role: eventType === 'burial' ? 'tombstone' : 'document',
+      });
+      setEvidenceMedia((prev) => [...prev, { link, asset: uploaded.asset! }]);
+    } catch (err) {
+      setEvidenceError(
+        err instanceof Error && err.message ? err.message : '证据照片上传失败',
+      );
+    } finally {
+      setEvidenceUploading(false);
+    }
+  };
+
+  const handleEvidenceRemove = async (linkId: string) => {
+    if (!projectId) return;
+    setEvidenceError(null);
+    try {
+      await deleteMediaLinkRequest(projectId, linkId);
+      setEvidenceMedia((prev) => prev.filter((item) => item.link.id !== linkId));
+    } catch (err) {
+      setEvidenceError(
+        err instanceof Error && err.message ? err.message : '移除证据照片失败',
+      );
     }
   };
 
@@ -478,6 +583,134 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                   />
                 </div>
               )}
+
+              {/* 轻量事件级出处与证据照片（ADR-0159） */}
+              <div className="pt-2 border-t border-border/50">
+                <button
+                  type="button"
+                  data-testid="event-evidence-toggle"
+                  aria-expanded={evidenceExpanded}
+                  onClick={() => setEvidenceExpanded((v) => !v)}
+                  className="flex w-full items-center justify-between py-1 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {evidenceExpanded ? (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronRight size={14} aria-hidden="true" />
+                    )}
+                    <span>出处与考证</span>
+                  </span>
+                  {!evidenceExpanded &&
+                    (source.trim() || evidenceMedia.length > 0) && (
+                      <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
+                        {[
+                          source.trim() ? '已填出处' : '',
+                          evidenceMedia.length > 0
+                            ? `${evidenceMedia.length} 张照片`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                </button>
+
+                {evidenceExpanded && (
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <label htmlFor={sourceInputId} className={labelClass}>
+                        出处
+                      </label>
+                      <ClanPlaceInput
+                        id={sourceInputId}
+                        mode="source"
+                        value={source}
+                        onChange={setSource}
+                        clanPersons={allPersons}
+                        className={inputClass}
+                      />
+                    </div>
+
+                    <div>
+                      <span className={labelClass}>证据照片</span>
+                      {projectId && savedEventId ? (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {evidenceMedia.map((item) => {
+                              const fileName =
+                                item.asset.objectKey.split('/').pop() ??
+                                item.asset.objectKey;
+                              const url = projectMediaUrl(projectId, fileName);
+                              return (
+                                <div
+                                  key={item.link.id}
+                                  className="group relative h-16 w-16 rounded-md border border-border overflow-hidden bg-muted/40"
+                                >
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="block h-full w-full"
+                                    title="查看原图"
+                                  >
+                                    <img
+                                      src={url}
+                                      alt="证据照片"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    aria-label="移除证据照片"
+                                    onClick={() =>
+                                      void handleEvidenceRemove(item.link.id)
+                                    }
+                                    className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+                                  >
+                                    <X size={11} aria-hidden="true" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+
+                            <button
+                              type="button"
+                              disabled={evidenceUploading || evidenceLoading}
+                              onClick={() =>
+                                evidenceFileInputRef.current?.click()
+                              }
+                              className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-card text-[11px] text-muted-foreground hover:border-primary/60 hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <ImagePlus size={16} aria-hidden="true" />
+                              <span>
+                                {evidenceUploading ? '上传中' : '上传'}
+                              </span>
+                            </button>
+                            <input
+                              ref={evidenceFileInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => void handleEvidenceUpload(e)}
+                            />
+                          </div>
+
+                          {evidenceError && (
+                            <p className="text-[12px] text-destructive">
+                              {evidenceError}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[12px] text-muted-foreground">
+                          保存后可上传证据照片
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

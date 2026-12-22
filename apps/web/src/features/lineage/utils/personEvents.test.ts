@@ -592,6 +592,7 @@ describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', (
         structuredPlace: null,
         cause: null,
         agency: '贵州移动公司',
+        source: '民国二十四年老谱卷三',
         description: '任技术总监',
       },
       {
@@ -612,6 +613,7 @@ describe('ADR-0158: 13 类事件字段矩阵与 place/cause/agency 持久化', (
     );
     assert.equal(mutation.events?.create?.[0]?.place, '贵阳市');
     assert.equal(mutation.events?.create?.[0]?.agency, '贵州移动公司');
+    assert.equal(mutation.events?.create?.[0]?.source, '民国二十四年老谱卷三');
     assert.equal(mutation.events?.create?.[0]?.description, '任技术总监');
   });
 });

@@ -56,6 +56,7 @@ export interface ReplaceLineageGraphCoupleEventSpec {
   structuredPlace?: CreatePersonEventInput["structuredPlace"];
   cause?: string | null;
   agency?: string | null;
+  source?: string | null;
   description?: string;
   extras?: CreatePersonEventInput["extras"];
   visibility?: CreatePersonEventInput["visibility"];
@@ -307,6 +308,7 @@ export async function replaceLineageGraphMutation(
       structuredPlace: cev.structuredPlace ?? undefined,
       cause: cev.cause ?? undefined,
       agency: cev.agency ?? undefined,
+      source: cev.source ?? undefined,
       description: cev.description,
       extras: cev.extras,
       visibility: cev.visibility,
@@ -561,6 +563,7 @@ export async function mergeLineageGraphMutation(
       structuredPlace: cev.structuredPlace ?? undefined,
       cause: cev.cause ?? undefined,
       agency: cev.agency ?? undefined,
+      source: cev.source ?? undefined,
       description: cev.description,
       extras: cev.extras,
       visibility: cev.visibility,

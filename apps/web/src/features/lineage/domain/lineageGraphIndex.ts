@@ -41,6 +41,7 @@ export type IndexPersonEvent = Pick<
       | 'structuredPlace'
       | 'cause'
       | 'agency'
+      | 'source'
       | 'description'
       | 'sortOrder'
     >

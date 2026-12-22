@@ -192,6 +192,7 @@ export interface UnifiedEventSubmitPayload {
   structuredPlace: GenealogyPlace | null;
   cause?: string | null;
   agency?: string | null;
+  source?: string | null;
   description: string;
   visibility?: VisibilityLevel;
   relationId?: string | null;
@@ -232,6 +233,7 @@ export interface PersonalEventItem {
   structuredPlace: GenealogyPlace | null;
   cause?: string | null;
   agency?: string | null;
+  source?: string | null;
   subType?: string | null;
   visibility?: VisibilityLevel;
   detailText?: string;
@@ -303,6 +305,7 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
     const title = resolveEventDisplayTitle(evType, ev.subType);
     const cause = ev.cause?.trim() || undefined;
     const agency = ev.agency?.trim() || undefined;
+    const source = ev.source?.trim() || undefined;
     const desc = ev.description?.trim() || undefined;
     const detailText =
       [agency, cause, desc].filter(Boolean).join(' · ') || undefined;
@@ -332,6 +335,7 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
         structuredPlace: ev.structuredPlace ?? null,
         cause: cause ?? null,
         agency: agency ?? null,
+        source: source ?? null,
         subType: ev.subType ?? null,
         visibility: ev.visibility,
         detailText,
@@ -373,6 +377,8 @@ export function buildEventSaveMutation(
   const causeOpt = nonEmptyOrUndefined(payload.cause);
   const agencyNull = nonEmptyOrNull(payload.agency);
   const agencyOpt = nonEmptyOrUndefined(payload.agency);
+  const sourceNull = nonEmptyOrNull(payload.source);
+  const sourceOpt = nonEmptyOrUndefined(payload.source);
   const relationId = nonEmptyOrUndefined(
     payload.relationId ?? context.initialEvent.relationId,
   );
@@ -406,6 +412,7 @@ export function buildEventSaveMutation(
     structuredPlace === null &&
     !causeOpt &&
     !agencyOpt &&
+    !sourceOpt &&
     !descOpt
   ) {
     return {
@@ -430,6 +437,7 @@ export function buildEventSaveMutation(
       structuredPlace,
       ...(payload.cause !== undefined ? { cause: causeNull } : {}),
       ...(payload.agency !== undefined ? { agency: agencyNull } : {}),
+      ...(payload.source !== undefined ? { source: sourceNull } : {}),
       description: descNull,
       ...(payload.visibility !== undefined ? { visibility: payload.visibility } : {}),
       ...(relationId ? { relationId } : {}),
@@ -454,6 +462,7 @@ export function buildEventSaveMutation(
           structuredPlace,
           ...(causeOpt ? { cause: causeOpt } : {}),
           ...(agencyOpt ? { agency: agencyOpt } : {}),
+          ...(sourceOpt ? { source: sourceOpt } : {}),
           ...(descOpt ? { description: descOpt } : {}),
           ...(payload.visibility ? { visibility: payload.visibility } : {}),
           ...(relationId ? { relationId } : {}),

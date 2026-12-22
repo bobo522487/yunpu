@@ -99,6 +99,7 @@ export interface PersonDetailEventItem {
   dateText?: string;
   placeText?: string;
   detailText?: string;
+  sourceText?: string;
   ageLabel?: string;
   personalEvent?: PersonalEventItem;
   coupleEvent?: {
@@ -206,6 +207,7 @@ export function buildPersonDetailSections(params: {
             [ev.cause?.trim(), ev.description?.trim()]
               .filter(Boolean)
               .join(' · ') || undefined,
+          sourceText: ev.source?.trim() || undefined,
           ageLabel: age,
           coupleEvent: {
             summary: ev,
@@ -251,6 +253,7 @@ export function buildPersonDetailSections(params: {
       dateText: dedupeYearOnlyDate(evYearText, ev.dateText),
       placeText: ev.placeText,
       detailText: ev.detailText,
+      sourceText: ev.source?.trim() || undefined,
       ageLabel: cleanAge ? `${cleanAge}岁` : undefined,
       personalEvent: ev,
     });

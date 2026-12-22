@@ -26,6 +26,7 @@ import {
   InviteSelfVerifySendSmsSchema,
   InviteSelfVerifySmsSendPayloadSchema,
   JoinRequestSchema,
+  MEDIA_LINK_TARGET_TYPES,
   MediaAssetSchema,
   MediaLinkIdParamsSchema,
   MediaLinkSchema,
@@ -598,6 +599,30 @@ export const PROJECT_OPERATIONS = [
     successStatus: 200,
     successContentType: "application/octet-stream",
     success: z.string().describe("binary image bytes"),
+    errors: ErrorResponseSchema,
+  },
+  {
+    method: "get",
+    route: "/projects/:projectId/media-links",
+    path: "/api/v1/projects/{projectId}/media-links",
+    source: project,
+    summary: "查询人物、事件或关系挂载的图片资产列表",
+    params: ProjectIdParamsSchema,
+    query: z.object({
+      targetType: z.enum(MEDIA_LINK_TARGET_TYPES),
+      targetId: z.uuid(),
+    }),
+    successStatus: 200,
+    success: okDataSchema(
+      z.object({
+        items: z.array(
+          z.object({
+            link: MediaLinkSchema,
+            asset: MediaAssetSchema,
+          }),
+        ),
+      }),
+    ),
     errors: ErrorResponseSchema,
   },
   {

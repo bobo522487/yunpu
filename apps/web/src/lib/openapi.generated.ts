@@ -787,6 +787,7 @@ export interface OpenApiComponents {
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
     cause?: string | null;
     agency?: string | null;
+    source?: string | null;
     description?: string;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -858,6 +859,7 @@ export interface OpenApiComponents {
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
     cause?: string | null;
     agency?: string | null;
+    source?: string | null;
     description?: string;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -1694,6 +1696,7 @@ export interface OpenApiComponents {
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
     cause?: string | null;
     agency?: string | null;
+    source?: string | null;
     description?: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -1760,6 +1763,7 @@ export interface OpenApiComponents {
     structuredPlace: OpenApiComponents["GenealogyPlaceSchema"] | null;
     cause?: string | null;
     agency?: string | null;
+    source?: string | null;
     description: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -2286,6 +2290,7 @@ export interface OpenApiComponents {
     structuredPlace?: OpenApiComponents["GenealogyPlaceSchema"] | null;
     cause?: string | null;
     agency?: string | null;
+    source?: string | null;
     description?: string | null;
     visibility?: "public" | "clan" | "editors_only";
     origin?: "asserted" | "imported" | "inferred";
@@ -3118,6 +3123,22 @@ export interface OpenApiOperations {
     };
   };
   "/api/v1/projects/{projectId}/media-links": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: {
+        targetType: "person" | "person_event" | "person_relation";
+        targetId: OpenApiComponents["Uuid"];
+      };
+      body: undefined;
+      response: {
+        items: Array<{
+          link: Shared.SchemaOutput<typeof Shared.MediaLinkSchema>;
+          asset: Shared.SchemaOutput<typeof Shared.MediaAssetSchema>;
+        }>;
+      };
+    };
     POST: {
       params: {
         projectId: OpenApiComponents["Uuid"];

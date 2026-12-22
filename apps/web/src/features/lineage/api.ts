@@ -570,6 +570,16 @@ export const fetchPersonMediaLinks = (projectId: string, personId: string) =>
     },
   );
 
+export const fetchTargetMediaLinks = (
+  projectId: string,
+  targetType: 'person' | 'person_event' | 'person_relation',
+  targetId: string,
+) =>
+  contractRequest('GET', '/api/v1/projects/{projectId}/media-links', {
+    params: { projectId },
+    query: { targetType, targetId },
+  });
+
 export const createMediaLinkRequest = (
   projectId: string,
   payload: CreateMediaLinkInput,

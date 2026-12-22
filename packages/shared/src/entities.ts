@@ -669,6 +669,7 @@ export const PersonEventSchema = z.object({
   structuredPlace: GenealogyPlaceSchema.nullable(),
   cause: nullableText.optional(),
   agency: nullableText.optional(),
+  source: nullableText.optional(),
   description: nullableText,
   visibility: z.enum(VISIBILITY_LEVELS).optional(),
   origin: z.enum(DATA_ORIGINS).optional(),

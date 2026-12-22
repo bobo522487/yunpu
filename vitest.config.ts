@@ -20,6 +20,9 @@ export default defineConfig({
     // 跨端 parity 测试直接从仓库根运行时，需要解析 Web 源码内部的 `@/` 别名
     alias: {
       "@": resolve(__dirname, "apps/web/src"),
+      "@yunpu/book-engine": resolve(__dirname, "packages/book-engine/src/index.ts"),
+      "@yunpu/genealogy-core": resolve(__dirname, "packages/genealogy-core/src/index.ts"),
+      "@yunpu/shared": resolve(__dirname, "packages/shared/src/index.ts"),
     },
   },
   test: {

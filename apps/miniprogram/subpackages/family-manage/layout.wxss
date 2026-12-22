@@ -1,0 +1,14 @@
+@import "./common.wxss";
+
+.layout-swatch {
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2rpx solid var(--border);
+  box-sizing: border-box;
+}
+
+.layout-row-readonly {
+  opacity: 0.72;
+}

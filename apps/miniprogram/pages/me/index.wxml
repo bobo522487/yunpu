@@ -119,6 +119,18 @@
             class="list-row list-row-divider"
             hover-class="list-row-hover"
             hover-stay-time="80"
+            data-section="layout"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="book-open" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">封面与版式</text>
+            </view>
+          </view>
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
             data-section="members"
             bindtap="onGoToFamilyManage"
           >

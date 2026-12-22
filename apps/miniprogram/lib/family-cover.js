@@ -124,7 +124,7 @@ function resolveTitleFontSizeRpx(title) {
 function resolveCoverChrome(rawLayout) {
   const layout = rawLayout || {};
   const rawPub = layout.publishingMeta || {};
-  const rawTemplates = rawPub.pageTemplates || {};
+  const rawTemplates = rawPub.pageTemplates || layout.pageTemplates || {};
   const style = normalizeCoverStyle(
     rawTemplates.cover || layout.coverTemplate || "pine_gold",
   );
@@ -168,15 +168,15 @@ function buildFamilyCoverModel(project) {
     (latest && String(latest.bookName || "").trim()) ||
     String(project.name || "").trim() ||
     "我的家族";
-  const hallName = latest
-    ? String(latest.hallName || "").trim()
-    : String(project.hallName || "").trim();
-  const junwang = latest
-    ? String(chrome.rawPub.junwang || "").trim()
-    : String(project.junwang || "").trim();
-  const subtitle = latest
-    ? String(chrome.rawPub.coverSubtitle || "").trim()
-    : String(project.ancestor || "").trim();
+  const hallName =
+    (latest && String(latest.hallName || "").trim()) ||
+    String(project.hallName || "").trim();
+  const junwang =
+    (latest && String(chrome.rawPub.junwang || "").trim()) ||
+    String(project.junwang || "").trim();
+  const subtitle =
+    (latest && String(chrome.rawPub.coverSubtitle || "").trim()) ||
+    String(project.ancestor || "").trim();
   const eyebrow =
     junwang && hallName ? `${junwang} · ${hallName}` : junwang || hallName;
 
@@ -244,6 +244,7 @@ function buildBookCoverModel(book, project) {
 }
 
 module.exports = {
+  COVER_PALETTES,
   buildFamilyCoverModel,
   buildBookCoverModel,
   normalizeCoverStyle,

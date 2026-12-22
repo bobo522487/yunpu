@@ -152,17 +152,18 @@ const ArticlesPage: React.FC = () => {
   );
 
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
+  const familyLayoutConfig = familyLayoutRecord?.layoutConfig;
   const effectiveBookLayout = useMemo(() => {
-    if (familyLayoutRecord?.layoutConfig) {
+    if (familyLayoutConfig) {
       return composeBookLayoutConfig(
-        familyLayoutRecord.layoutConfig,
+        familyLayoutConfig,
         activeBook?.publishingMeta,
         activeBook?.startPageNo,
       );
     }
     return activeBook?.layoutConfig;
   }, [
-    familyLayoutRecord?.layoutConfig,
+    familyLayoutConfig,
     activeBook?.publishingMeta,
     activeBook?.startPageNo,
     activeBook?.layoutConfig,

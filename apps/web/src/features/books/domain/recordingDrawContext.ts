@@ -530,8 +530,8 @@ export class RecordingDrawContext {
     let sy: number | undefined;
     let sw: number | undefined;
     let sh: number | undefined;
-    let dx = 0;
-    let dy = 0;
+    let dx: number;
+    let dy: number;
     let dw = naturalWidth;
     let dh = naturalHeight;
 

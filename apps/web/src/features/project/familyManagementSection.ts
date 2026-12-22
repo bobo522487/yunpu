@@ -1,7 +1,5 @@
 export type FamilyManagementSection =
   | 'info'
-  | 'front_matter'
-  | 'layout'
   | 'members'
   | 'requests'
   | 'collaborators'
@@ -11,9 +9,12 @@ export type FamilyManagementSection =
 
 export type RequestsWorkbenchTab = 'pending' | 'invites' | 'bindings';
 
+export type UnifiedSettingsFocus = 'front_matter' | 'layout';
+
 export interface FamilyManagementSearch {
   section?: FamilyManagementSection;
   tab?: RequestsWorkbenchTab;
+  focus?: UnifiedSettingsFocus;
 }
 
 export const DEFAULT_FAMILY_MANAGEMENT_SECTION: FamilyManagementSection = 'info';
@@ -22,7 +23,7 @@ export const DEFAULT_REQUESTS_TAB: RequestsWorkbenchTab = 'pending';
 export function isWideFamilyManagementSection(
   section: FamilyManagementSection,
 ): boolean {
-  return section !== 'info' && section !== 'danger';
+  return section !== 'danger';
 }
 
 export function parseRequestsWorkbenchTab(raw: unknown): RequestsWorkbenchTab {
@@ -38,10 +39,12 @@ export function parseFamilyManagementSection(
   if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings') {
     return 'requests';
   }
+  // 历史深链兼容：原独立「封面与扉页」「版式设置」已融合至「家族与版式 (info)」（ADR-0157）
+  if (raw === 'front_matter' || raw === 'layout') {
+    return 'info';
+  }
   if (
     raw === 'info' ||
-    raw === 'front_matter' ||
-    raw === 'layout' ||
     raw === 'members' ||
     raw === 'requests' ||
     raw === 'collaborators' ||
@@ -60,6 +63,12 @@ export function parseFamilyManagementSearch(
   const rawSection = search.section;
   const section = parseFamilyManagementSection(rawSection);
   if (section === DEFAULT_FAMILY_MANAGEMENT_SECTION) {
+    if (rawSection === 'front_matter' || rawSection === 'layout') {
+      return { focus: rawSection };
+    }
+    if (search.focus === 'front_matter' || search.focus === 'layout') {
+      return { focus: search.focus };
+    }
     return {};
   }
   if (section === 'requests') {

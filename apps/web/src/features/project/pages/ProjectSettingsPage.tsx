@@ -9,32 +9,19 @@ import { cn } from '@/lib/utils';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
 import PageSkeleton from '../../dashboard/components/PageSkeleton';
-import { classifyFamilyMutationError } from '../../dashboard/familyMutationError';
-import {
-  formatGenealogyPlace,
-  parsePlaceText,
-} from '../../place-input';
 import { useProjectId } from '../../../hooks/useProjectId';
-import { deleteProject, updateProject } from '../../dashboard/api';
+import { deleteProject } from '../../dashboard/api';
 import {
-  dashboardKeys,
   invalidateVisibleProjects,
   useProjectQuery,
 } from '../../dashboard/queries';
-import { ApiError, errorMessage } from '../../../lib/api';
-import {
-  FamilyProfileFields,
-  validateFamilyProfile,
-  type FamilyFieldErrors,
-  type FamilyProfileFormValues,
-} from '../components/FamilyProfileFields';
+import { errorMessage } from '../../../lib/api';
 import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
-import { ProjectFrontMatterSettingsSection } from '../components/ProjectFrontMatterSettingsSection';
-import { ProjectLayoutSettingsSection } from '../components/ProjectLayoutSettingsSection';
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
+import { ProjectUnifiedSettingsSection } from '../components/ProjectUnifiedSettingsSection';
 import {
   isWideFamilyManagementSection,
   parseFamilyManagementSearch,
@@ -48,16 +35,8 @@ const SECTION_META: Record<
   { title: string; subtitle: string }
 > = {
   info: {
-    title: '家族信息',
-    subtitle: '维护姓氏、郡望、堂号与始迁地等基础档案。',
-  },
-  front_matter: {
-    title: '封面与扉页',
-    subtitle: '统一设定全家族谱书的封面模板、扉页风格、书名体例与公共版权默认信息。',
-  },
-  layout: {
-    title: '版式设置',
-    subtitle: '配置全家族统一的谱书版式、纸张尺寸、页眉与谱系排版规范。',
+    title: '家族与版式',
+    subtitle: '统一维护家族档案、封面扉页与全族成书版式，修改即时生效并同步预览。',
   },
   members: {
     title: '家族成员',
@@ -85,14 +64,6 @@ const SECTION_META: Record<
   },
 };
 
-type SettingsDraft = FamilyProfileFormValues;
-
-type SaveError = {
-  message: string;
-  /** 仅版本冲突提供刷新入口（ADR-0031）。 */
-  canRefresh: boolean;
-};
-
 const ProjectSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -114,14 +85,13 @@ const ProjectSettingsPage: React.FC = () => {
   const {
     canAccessSettings,
     canEditFamilyInfo: canEdit,
-    canEditFamilyLayout,
     canDeleteProject: canDelete,
     canManageMembers,
     settingsReadonlyReason,
   } = access;
   const readonlyReason =
     settingsReadonlyReason ??
-    (!canEdit ? '仅家族所有者与管理者可修改家族信息，当前为只读模式' : null);
+    (!canEdit ? '仅家族所有者与管理者可修改家族信息与版式，当前为只读模式' : null);
   const redirectedRef = useRef(false);
 
   const parsedSearch = useMemo(
@@ -155,124 +125,20 @@ const ProjectSettingsPage: React.FC = () => {
     activeProjectId,
   ]);
 
-  const baseValues = useMemo<SettingsDraft>(
-    () => ({
-      familyName: activeProject?.name || '',
-      familySurname: activeProject?.surname || '',
-      ancestor: activeProject?.ancestor || '',
-      junwang: activeProject?.junwang || '',
-      hallName: activeProject?.hallName || '',
-      regionPlace: parsePlaceText(activeProject?.originText ?? undefined),
-      description: activeProject?.description || '',
-    }),
-    [activeProject],
-  );
-
-  const [draft, setDraft] = useState<{
-    projectId: string;
-    values: SettingsDraft;
-  } | null>(null);
-  const values =
-    draft && draft.projectId === activeProjectId ? draft.values : baseValues;
-
-  const [errors, setErrors] = useState<FamilyFieldErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<SaveError | null>(null);
-
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const isDirty = JSON.stringify(values) !== JSON.stringify(baseValues);
-
-  const handleFieldsChange = (patch: Partial<SettingsDraft>) => {
-    setDraft((prev) => {
-      const current =
-        prev && prev.projectId === activeProjectId ? prev.values : baseValues;
-      return { projectId: activeProjectId, values: { ...current, ...patch } };
-    });
-    if (saveError) setSaveError(null);
-  };
-
-  const handleResetDraft = () => {
-    setDraft(null);
-    setErrors({});
-    setSaveError(null);
-  };
 
   const handleRequestsTabChange = (tab: RequestsWorkbenchTab) => {
     void navigate({
       to: '/projects/$projectId/settings',
       params: { projectId: activeProjectId },
-      search: tab === 'pending' ? { section: 'requests' } : { section: 'requests', tab },
+      search:
+        tab === 'pending'
+          ? { section: 'requests' }
+          : { section: 'requests', tab },
       replace: true,
     });
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeProjectId || !canEdit || !isDirty) return;
-
-    const nextErrors = validateFamilyProfile(values);
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
-      return;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-
-    const trimmedName = values.familyName.trim();
-    const trimmedSurname = values.familySurname.trim();
-    const trimmedAncestor = values.ancestor.trim();
-    const trimmedJunwang = values.junwang.trim();
-    const trimmedHall = values.hallName.trim();
-    const formattedRegion = formatGenealogyPlace(values.regionPlace).trim();
-    const trimmedDesc = values.description.trim();
-
-    try {
-      const updated = await updateProject(activeProjectId, {
-        name: trimmedName,
-        surname: trimmedSurname || null,
-        ancestor: trimmedAncestor || null,
-        junwang: trimmedJunwang || null,
-        hallName: trimmedHall || null,
-        originText: formattedRegion || null,
-        description: trimmedDesc || null,
-        version: expectedVersion ?? 1,
-      });
-
-      queryClient.setQueryData(dashboardKeys.project(activeProjectId), updated);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: dashboardKeys.project(activeProjectId),
-        }),
-        invalidateVisibleProjects(queryClient),
-      ]);
-      setDraft(null);
-      toast.success('已保存更改');
-    } catch (err) {
-      const classified = classifyFamilyMutationError(
-        err instanceof ApiError ? err.code : undefined,
-        '项目已被他人修改，请刷新后重试',
-      );
-      setSaveError({
-        message:
-          classified.kind === 'version_conflict'
-            ? classified.message
-            : errorMessage(err),
-        canRefresh: classified.kind === 'version_conflict',
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleRefreshLatest = () => {
-    setDraft(null);
-    setErrors({});
-    setSaveError(null);
-    void projectQuery.refetch();
   };
 
   const handleDelete = async () => {
@@ -294,7 +160,7 @@ const ProjectSettingsPage: React.FC = () => {
   };
 
   const containerWidthClass =
-    activeSection === 'layout'
+    activeSection === 'info'
       ? 'max-w-none'
       : isWideFamilyManagementSection(activeSection)
         ? 'max-w-5xl'
@@ -328,118 +194,50 @@ const ProjectSettingsPage: React.FC = () => {
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className={cn('mx-auto px-6 py-8 md:px-10', containerWidthClass)}>
+      <div
+        className={cn(
+          'mx-auto',
+          activeSection === 'info'
+            ? 'px-4 py-4 md:px-6'
+            : 'px-6 py-8 md:px-10',
+          containerWidthClass,
+        )}
+      >
         {/* 统一页头：分区标题 + 所属家族 + 一行说明 */}
-        <header className="mb-7 border-b border-border pb-5">
+        <header
+          className={
+            activeSection === 'info'
+              ? 'mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-border/70 pb-3'
+              : 'mb-7 border-b border-border pb-5'
+          }
+        >
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-lg font-semibold tracking-tight text-foreground">
               {meta.title}
             </h1>
             <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               {activeProject.name}
             </span>
           </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <p
+            className={
+              activeSection === 'info'
+                ? 'text-xs text-muted-foreground'
+                : 'mt-1.5 text-xs text-muted-foreground'
+            }
+          >
             {meta.subtitle}
           </p>
         </header>
 
-        {/* 分区 1：家族信息 */}
+        {/* 分区 1：家族与版式统一设置（ADR-0157） */}
         {activeSection === 'info' && (
-          <div className="space-y-8">
-            {!canEdit && readonlyReason && (
-              <p
-                role="status"
-                className="border-l-2 border-border pl-3 text-xs text-muted-foreground"
-              >
-                {readonlyReason}
-              </p>
-            )}
-
-            <form
-              onSubmit={(e) => void handleSave(e)}
-              noValidate
-              className="space-y-6"
-            >
-              <fieldset disabled={!canEdit} className="space-y-6">
-                <div className="rounded-xl border border-border bg-card p-5">
-                  <FamilyProfileFields
-                    values={values}
-                    errors={errors}
-                    onChange={handleFieldsChange}
-                    onClearError={(field) =>
-                      setErrors((prev) => ({ ...prev, [field]: undefined }))
-                    }
-                    disabled={!canEdit || saving}
-                    idPrefix="settings-family"
-                  />
-                </div>
-              </fieldset>
-
-              {saveError && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-                >
-                  <span>{saveError.message}</span>
-                  {saveError.canRefresh && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      onClick={handleRefreshLatest}
-                      className="h-auto p-0 text-xs text-destructive underline"
-                    >
-                      刷新最新数据
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {canEdit && (
-                <div className="flex items-center justify-end gap-2.5 border-t border-border pt-5">
-                  {isDirty && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={saving}
-                      onClick={handleResetDraft}
-                    >
-                      还原
-                    </Button>
-                  )}
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={saving || !isDirty}
-                  >
-                    {saving ? '保存中...' : '保存更改'}
-                  </Button>
-                </div>
-              )}
-            </form>
-          </div>
-        )}
-
-        {/* 分区 1.2：封面与扉页设置（ADR-0155） */}
-        {activeSection === 'front_matter' && (
-          <ProjectFrontMatterSettingsSection
-            projectId={activeProjectId}
-            projectName={activeProject.name}
-            hallName={activeProject.hallName}
-            junwang={activeProject.junwang}
-            canEdit={canEditFamilyLayout}
-          />
-        )}
-
-        {/* 分区 1.5：家族版式设置（ADR-0154） */}
-        {activeSection === 'layout' && (
-          <ProjectLayoutSettingsSection
-            projectId={activeProjectId}
-            projectName={activeProject.name}
-            hallName={activeProject.hallName}
-            canEdit={canEditFamilyLayout}
+          <ProjectUnifiedSettingsSection
+            project={activeProject}
+            canEdit={canEdit}
+            readonlyReason={readonlyReason}
+            initialFocus={parsedSearch.focus}
+            onRefreshProject={() => void projectQuery.refetch()}
           />
         )}
 

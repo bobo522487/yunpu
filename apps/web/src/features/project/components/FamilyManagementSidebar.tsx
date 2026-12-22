@@ -3,10 +3,8 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
   BookOpen,
-  FileText,
   Inbox,
   KeyRound,
-  LayoutTemplate,
   Lock,
   Megaphone,
   Palette,
@@ -34,7 +32,11 @@ interface FamilyManagementSidebarProps {
 }
 
 interface PersonalNavItem {
-  to: '/account/profile' | '/account/privacy' | '/account/security' | '/account/preferences';
+  to:
+    | '/account/profile'
+    | '/account/privacy'
+    | '/account/security'
+    | '/account/preferences';
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }
@@ -59,10 +61,10 @@ const PERSONAL_NAV_ITEMS: readonly PersonalNavItem[] = [
 ];
 
 /**
- * 统一「我的设置」业务侧边栏（ADR-0143、ADR-0085 语义令牌）：
- * - 上段固定展示「个人设置」（个人资料、隐私设置、账号安全、外观与偏好），无家族时亦可用；
- * - 下段在存在可管理家族（owner/editor）时展示「家族管理」三语义分组 + 底部危险区（仅 owner 可见）。
- * 在 `/account/*` 与 `/projects/:projectId/settings` 间共享同一侧栏，切换零布局跳动。
+ * 统一「我的设置」业务侧边栏（ADR-0143、ADR-0157）：
+ * - 上段固定展示「个人设置」，无家族时亦可用；
+ * - 下段在存在可管理家族（owner/editor）时展示「家族管理」三语义分组 + 底部危险区（仅 owner 可见）；
+ * - 原「家族信息」「封面与扉页」「版式设置」已合并为单一入口「家族与版式」。
  */
 export const FamilyManagementSidebar: React.FC<
   FamilyManagementSidebarProps
@@ -137,9 +139,7 @@ export const FamilyManagementSidebar: React.FC<
     {
       label: '基础与成员',
       items: [
-        { key: 'info', label: '家族信息', icon: FileText },
-        { key: 'front_matter', label: '封面与扉页', icon: BookOpen },
-        { key: 'layout', label: '版式设置', icon: LayoutTemplate },
+        { key: 'info', label: '家族与版式', icon: BookOpen },
         {
           key: 'members',
           label: '家族成员',
@@ -203,7 +203,7 @@ export const FamilyManagementSidebar: React.FC<
           })}
         </div>
 
-        {/* 家族管理（存在可管理家族时展示，含当前家族标识与 7 大分区） */}
+        {/* 家族管理 */}
         {manageableProject && (
           <div className="space-y-4 border-t border-border pt-4">
             <div className="flex items-center justify-between gap-2 px-2.5">

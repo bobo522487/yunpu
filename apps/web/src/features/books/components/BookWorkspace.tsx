@@ -440,7 +440,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               <Link
                 to="/projects/$projectId/settings"
                 params={{ projectId: activeProjectId }}
-                search={{ section: 'layout' }}
+                search={{ focus: 'layout' }}
                 data-testid="book-family-layout-shortcut"
                 className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors shrink-0"
               >

@@ -72,6 +72,25 @@ function getChromePalette(preset, colorScheme) {
   return CHROME_PALETTES[key] || CHROME_PALETTES["default:light"];
 }
 
+/** TabBar 图标顺序与 app.json tabBar.list 一致（ADR-0151 主题色图标）。 */
+const TAB_BAR_ICON_KEYS = ["family", "lineage", "book", "me"];
+
+/**
+ * 主题色 × 深浅模式对应的 TabBar 图标路径：
+ * - 青灰（default）：`{key}-{light|dark}[-active].png`
+ * - 暖宣（solar-dusk）：`{key}-solar-dusk-{light|dark}[-active].png`
+ */
+function getTabBarIconPaths(preset, colorScheme) {
+  const p = normalizePreset(preset);
+  const c = normalizeColorScheme(colorScheme);
+  const variant = p === "default" ? c : `${p}-${c}`;
+  return TAB_BAR_ICON_KEYS.map((key, index) => ({
+    index,
+    iconPath: `assets/icons/tab/${key}-${variant}.png`,
+    selectedIconPath: `assets/icons/tab/${key}-${variant}-active.png`,
+  }));
+}
+
 function readStoredPreference(key, normalize, fallback) {
   if (typeof wx === "undefined" || !wx.getStorageSync) {
     return fallback;
@@ -243,6 +262,21 @@ function syncNativeChrome(preset, colorScheme, isTabPage) {
       // ignore
     }
   }
+  // 主题色图标：wx.setTabBarStyle 不能改图标，需逐项用 wx.setTabBarItem 切换 PNG 路径
+  if (isTabPage && wx.setTabBarItem) {
+    for (const item of getTabBarIconPaths(preset, colorScheme)) {
+      try {
+        wx.setTabBarItem({
+          index: item.index,
+          iconPath: item.iconPath,
+          selectedIconPath: item.selectedIconPath,
+          fail() {},
+        });
+      } catch (_) {
+        // ignore
+      }
+    }
+  }
 }
 
 function applyPageTheme(page, options) {
@@ -281,6 +315,8 @@ module.exports = {
   formatAppearanceSummary,
   getThemeClass,
   getChromePalette,
+  TAB_BAR_ICON_KEYS,
+  getTabBarIconPaths,
   getStoredThemePreset,
   setStoredThemePreset,
   getStoredColorMode,

@@ -30,7 +30,7 @@
 | **主题色** | 青灰 / 暖宣 | **青灰** | `yunpu_theme_preset` | `"default"` / `"solar-dusk"` |
 
 - 预设名称双端收口为严格二字：**`青灰`**（原「默认冷色 / 清冷青灰」）与 **`暖宣`**（原「暖阳暮色 / 温润宣纸」）。
-- **保持微信原生与极简同步**：保留微信原生导航栏与原生 TabBar，不引入自定义 TabBar，也不维护多套动态 TabBar 图标切换逻辑；切页或切换外观时通过 `lib/theme.js` 调用原生 `wx.setNavigationBarColor`、`wx.setBackgroundColor`、`wx.setTabBarStyle` 同步原生栏位色彩。
+- **保持微信原生与极简同步**：保留微信原生导航栏与原生 TabBar，不引入自定义 TabBar；切页或切换外观时通过 `lib/theme.js` 调用原生 `wx.setNavigationBarColor`、`wx.setBackgroundColor`、`wx.setTabBarStyle` 同步原生栏位色彩，并在 Tab 页调用 `wx.setTabBarItem` 按 主题色 × 深浅模式 切换 4 套 81×81px TabBar 图标 PNG（资产由 `pnpm icons:gen` 从 lucide-react 生成，配色取自 tokens 派生的 `CHROME_PALETTES`）。
 - 当 `colorMode === "system"` 时实时响应微信 `wx.onThemeChange`；当 `colorMode` 为 `"light"` 或 `"dark"` 时锁定生效模式，不受系统切换干扰。
 
 ### 3. 四套核心语义色彩令牌（`packages/design-tokens/tokens.json` 单一真相源）
@@ -86,4 +86,12 @@
 ## 后果与权衡
 
 - **正面收益**：小程序界面视觉层级干净克制，深色模式长时间浏览不刺眼，与 ADR-0105 文案规范完全统一；用户可自由覆盖微信系统深浅色且默认以稳定清爽的浅色青灰示人；设计令牌继续维持单源生成，避免 Web 与小程序长期漂移。
-- **权衡取舍**：保持微信原生 TabBar 与导航栏意味着不追求自定义大标题栏或按主题动态替换多套 PNG TabBar 图标；在手选深浅模式与系统相反时，TabBar 背景与文字色即时同步，TabBar 图标保持微信原生中性色表现，换取零首屏闪动与最低维护成本。
+- **权衡取舍**：保持微信原生 TabBar 与导航栏意味着不追求自定义大标题栏；TabBar 图标按其主题色（青灰/暖宣）× 深浅模式维护 4 套 81×81px PNG（`{icon}-{light|dark}[-active].png` 与 `{icon}-solar-dusk-{light|dark}[-active].png`），由 `lib/theme.js` 在 Tab 页同步时通过 `wx.setTabBarItem` 切换（`wx.setTabBarStyle` 本身无权改图标）。资产由 `pnpm icons:gen` 从 lucide-react + `CHROME_PALETTES` 生成，避免手工多套图漂移；代价是冷启动首帧可能先按 `theme.json` 默认青灰图标渲染，随即由页面 `onShow` 校正为当前主题色。
+
+## 2026-12-22 修订：TabBar 图标按主题色（青灰/暖宣）× 深浅模式动态切换
+
+原「不维护多套动态 TabBar 图标切换逻辑、图标保持中性色」的取舍导致 `solar-dusk`（暖宣）下 TabBar 选中图标仍为青灰主题色 PNG——`theme.json` 的 `tabSelectedColor`（青灰 `#007B9D` / `#4FA3C7`）被静态绘制进图片，且原生 `wx.setTabBarStyle` 无权改图标，与已同步为暖橙的 TabBar 文字色混搭。现修订为：
+
+1. **4 套主题图标资产**：`pnpm icons:gen` 按 `CHROME_PALETTES`（`default`/`solar-dusk` × `light`/`dark`）的 `tabColor`/`tabSelectedColor` 生成 4 个 81×81px PNG 变体；暖宣命名为 `{icon}-solar-dusk-{light|dark}[-active].png`，青灰沿用原文件名，配色继续单一源于 `tokens.json`。
+2. **运行时切换**：`lib/theme.js` 的 `syncNativeChrome` 在 Tab 页同步时，保持既有 `wx.setNavigationBarColor` / `wx.setBackgroundColor` / `wx.setTabBarStyle` 色彩同步，并用 `wx.setTabBarItem` 逐项切换 `iconPath` / `selectedIconPath`；仍不引入自定义 TabBar。
+3. **代价**：冷启动首帧可能先按 `theme.json` 默认青灰图标渲染，随后由 Tab 页 `onShow` 的 `applyPageTheme` 校正为当前主题色。

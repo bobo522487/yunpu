@@ -1,6 +1,8 @@
 /**
  * 从 apps/web 已安装的 lucide-react 单一真相源生成微信小程序图标资产（ADR-0093）：
- *   1. `apps/miniprogram/assets/icons/tab/*.png` — 微信原生 TabBar 81×81px 浅/深色双态 PNG
+ *   1. `apps/miniprogram/assets/icons/tab/*.png` — 微信原生 TabBar 81×81px PNG，
+ *      按主题色（青灰 default / 暖宣 solar-dusk）× 深浅模式（light / dark）四套配色生成；
+ *      颜色取自 tokens.json 派生的 `CHROME_PALETTES`（tabColor / tabSelectedColor）
  *   2. `apps/miniprogram/components/yp-icon/icons.generated.js` — 页面内 `<yp-icon>` CSS mask SVG 映射表
  *
  * 用法：
@@ -19,6 +21,9 @@ const repoRoot = resolve(__dirname, "..");
 const lucideIconsDir = join(
   repoRoot,
   "apps/web/node_modules/lucide-react/dist/esm/icons",
+);
+const { CHROME_PALETTES } = require(
+  join(repoRoot, "apps/miniprogram/lib/theme-presets.generated.js"),
 );
 
 const TAB_ICON_MAP = [
@@ -181,9 +186,6 @@ async function generateInlineIconsModule() {
 
 async function main() {
   const checkOnly = process.argv.includes("--check");
-  const themeJson = JSON.parse(
-    readFileSync(join(repoRoot, "apps/miniprogram/theme.json"), "utf8"),
-  );
 
   const stale = [];
 
@@ -206,12 +208,22 @@ async function main() {
   }
 
   // 2. 生成/校验 TabBar 81×81px PNG（仅在 --gen 或检查文件存在与尺寸时）
-  const colorVariants = [
-    { suffix: "light", color: themeJson.light.tabColor },
-    { suffix: "light-active", color: themeJson.light.tabSelectedColor },
-    { suffix: "dark", color: themeJson.dark.tabColor },
-    { suffix: "dark-active", color: themeJson.dark.tabSelectedColor },
-  ];
+  // 主题色 × 深浅模式四套：青灰沿用 `{icon}-{light|dark}` 文件名；
+  // 暖宣加 `-solar-dusk-` 中缀（`{icon}-solar-dusk-light[-active]` 等）。
+  const colorVariants = [];
+  for (const preset of ["default", "solar-dusk"]) {
+    for (const scheme of ["light", "dark"]) {
+      const palette = CHROME_PALETTES[`${preset}:${scheme}`];
+      if (!palette) {
+        throw new Error(`缺少原生 chrome 调色板：${preset}:${scheme}`);
+      }
+      const base = preset === "default" ? scheme : `${preset}-${scheme}`;
+      colorVariants.push(
+        { suffix: base, color: palette.tabColor },
+        { suffix: `${base}-active`, color: palette.tabSelectedColor },
+      );
+    }
+  }
 
   const renderTasks = [];
   for (const tab of TAB_ICON_MAP) {

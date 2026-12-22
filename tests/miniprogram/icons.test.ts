@@ -5,6 +5,12 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const MINI_ROOT = resolve(import.meta.dirname, "../../apps/miniprogram");
+const { getTabBarIconPaths } = require(resolve(MINI_ROOT, "lib/theme.js")) as {
+  getTabBarIconPaths: (
+    preset: string,
+    colorScheme: string,
+  ) => Array<{ index: number; iconPath: string; selectedIconPath: string }>;
+};
 
 function readPngDimensions(filePath: string): {
   width: number;
@@ -98,5 +104,28 @@ describe("miniprogram Lucide icon system (ADR-0093)", () => {
       expect(uri).toMatch(/^data:image\/svg\+xml,/);
       expect(decodeURIComponent(uri)).toContain("<svg");
     }
+  });
+
+  it("按主题色(青灰/暖宣)×深浅模式生成 4 套 TabBar 图标 PNG（ADR-0151）", () => {
+    for (const preset of ["default", "solar-dusk"] as const) {
+      for (const scheme of ["light", "dark"] as const) {
+        const paths = getTabBarIconPaths(preset, scheme);
+        expect(paths.map((item) => item.index)).toEqual([0, 1, 2, 3]);
+        for (const item of paths) {
+          expect(readPngDimensions(resolve(MINI_ROOT, item.iconPath))).toEqual({
+            width: 81,
+            height: 81,
+          });
+          expect(
+            readPngDimensions(resolve(MINI_ROOT, item.selectedIconPath)),
+          ).toEqual({ width: 81, height: 81 });
+        }
+      }
+    }
+    expect(getTabBarIconPaths("solar-dusk", "light")[0]).toEqual({
+      index: 0,
+      iconPath: "assets/icons/tab/family-solar-dusk-light.png",
+      selectedIconPath: "assets/icons/tab/family-solar-dusk-light-active.png",
+    });
   });
 });

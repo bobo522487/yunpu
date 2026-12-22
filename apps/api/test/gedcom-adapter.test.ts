@@ -171,9 +171,7 @@ describe("GEDCOM adapter seam (Candidate 01)", () => {
     assert.equal(replaceInput.relations.length, 1);
     assert.equal(replaceInput.coupleEvents.length, 1);
     assert.equal(replaceInput.coupleEvents[0]?.type, "marriage");
-    assert.equal(
-      replaceInput.coupleEvents[0]?.structuredPlace?.originalText,
-      "眉州",
-    );
+    assert.equal(replaceInput.coupleEvents[0]?.place, "眉州");
+    assert.equal(replaceInput.coupleEvents[0]?.structuredPlace, undefined);
   });
 });

@@ -599,4 +599,100 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
       "Ancestry",
     );
   });
+
+  it("deduplicates place-only events against re-imported PLAC and distinguishes other aliases by label", () => {
+    const existing: ExistingLineageGraphSnapshot = {
+      persons: [
+        makeExistingPerson({
+          id: "p-hist",
+          displayName: "陈顼",
+          surname: "陈",
+          sex: "male",
+          birthYear: 530,
+          names: [
+            {
+              id: "n-1",
+              projectId: "proj-1",
+              personId: "p-hist",
+              kind: "other",
+              surname: null,
+              value: "高宗",
+              label: "庙号",
+              isPrimary: false,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          events: [
+            {
+              id: "ev-1",
+              projectId: "proj-1",
+              personId: "p-hist",
+              relationId: null,
+              type: "residence",
+              subType: null,
+              structuredDate: null,
+              sortDate: null,
+              place: "建康",
+              structuredPlace: null,
+              cause: null,
+              agency: null,
+              source: "陈书本纪",
+              description: "登基称帝",
+              extras: null,
+              visibility: "clan",
+              sortOrder: 0,
+              createdAt: "2026-01-01T00:00:00.000Z",
+              updatedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        }),
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+
+    const reimportedGed = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 顼 /陈/",
+      "1 NAME 高宗",
+      "2 TYPE OTHER",
+      "3 PHRASE 庙号",
+      "1 NAME 高宗",
+      "2 TYPE OTHER",
+      "3 PHRASE 尊号",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 530",
+      "1 RESI",
+      "2 PLAC 建康",
+      "2 SOUR @S1@",
+      "2 NOTE 登基称帝",
+      "0 @S1@ SOUR",
+      "1 TITL 陈书本纪",
+      "0 TRLR",
+    ].join("\n");
+
+    const plan = planLineageGedcomMerge(parseGedcomV7(reimportedGed), existing);
+    assert.equal(plan.matchedPersons.length, 1);
+    const matched = plan.matchedPersons[0];
+    assert.ok(matched);
+    // 同地点的 residence 事件不应重复新增（仅新增缺失的 birth 事件）
+    assert.equal(
+      matched.eventsToAdd.filter((e) => e.type === "residence").length,
+      0,
+    );
+    // other::庙号::高宗 去重，但 other::尊号::高宗 因 label 不同应保留新增
+    assert.deepEqual(
+      matched.namesToAdd.map((n) => ({
+        kind: n.kind,
+        label: n.label,
+        value: n.value,
+      })),
+      [{ kind: "other", label: "尊号", value: "高宗" }],
+    );
+  });
 });

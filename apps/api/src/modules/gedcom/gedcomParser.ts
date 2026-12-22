@@ -320,10 +320,10 @@ function parseEventNode(
   const yunpuPlace = placeNode
     ? findChild(placeNode, "_YUNPU_PLACE")?.value
     : undefined;
-  const structuredPlace = parseGedcomPlaceToStructured(
-    placeNode?.value,
-    yunpuPlace,
-  );
+  // ADR-0158：普通 PLAC 仅写入扁平 place 字段，避免与 structuredPlace 双写；仅存在旧版 _YUNPU_PLACE 扩展标签时保留 structuredPlace
+  const structuredPlace = yunpuPlace
+    ? parseGedcomPlaceToStructured(undefined, yunpuPlace)
+    : null;
 
   const noteTexts = findChildren(node, "NOTE")
     .map((n) => resolveNoteValue(n, snoteMap, diagnostics, context))
@@ -700,10 +700,27 @@ function parseIndiRecords(
       factGenWord ||
       findChild(node, "_YUNPU_GEN_WORD")?.value.trim() ||
       undefined;
+    const titlValues = findChildren(node, "TITL")
+      .map((t) => t.value.trim())
+      .filter(Boolean);
     const relationTitle =
-      findChild(node, "TITL")?.value.trim() ||
+      titlValues[0] ||
       findChild(node, "_YUNPU_REL_TITLE")?.value.trim() ||
       undefined;
+    if (titlValues.length > 1) {
+      const existingTitles = new Set(
+        aliases.filter((a) => a.kind === "title").map((a) => a.value.trim()),
+      );
+      for (const extraTitle of titlValues.slice(1)) {
+        if (existingTitles.has(extraTitle)) continue;
+        existingTitles.add(extraTitle);
+        aliases.push({
+          kind: "title",
+          value: extraTitle,
+          label: "封号",
+        });
+      }
+    }
 
     const { events, hasDeathNode, birthYear, deathYear, adopByFamXref } =
       parsePersonEvents(
@@ -1348,7 +1365,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       code: "UNSUPPORTED_RECORD_SKIPPED",
       message: `已跳过当前版本暂不入库的标准记录：${skippedParts.join("、")}`,
       suggestion:
-        "当前版本暂不支持考据来源、仓储与外部媒体对象入库，不影响人物与亲属关系导入。",
+        "事件级出处（SOUR）已自动导入；仅跳过未被引用的独立/人物级来源、仓储与外部媒体对象，不影响人物与亲属关系导入。",
     });
   }
 

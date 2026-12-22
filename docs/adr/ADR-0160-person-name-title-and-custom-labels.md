@@ -35,3 +35,9 @@
 ## 后果
 
 - 当代普通族人的表单保持简洁克制，无帝王专用字段噪音；古代先贤与公谱人物的帝号、封爵、诰封、庙号、谥号与仕宦履历各归其位，自动传记与 GEDCOM 7.0 均可精准表达。
+
+## 2026-12-23 补充：GEDCOM 导入合并与多条 `1 TITL` 兼容
+- **普通 `PLAC` 不再双写 `structuredPlace`**：导入普通 `2 PLAC` 仅写入 `place`（仅存在旧版 `_YUNPU_PLACE` 扩展标签时保留 `structuredPlace`）；`mergePlanner` 的 `eventDedupKey` 统一按规范化后的地点文本比对，消除云谱导出后再追加合并产生重复事件的缺陷。
+- **自定义称谓合并去重**：`mergePlanner` 对 `kind === "other"` 的称谓按 `other::<label>::<value>` 去重，避免不同自定义标签（如 `庙号` 与 `尊号`）误合并。
+- **外部多条 `1 TITL` 兼容**：解析外部 GEDCOM 时，首条 `1 TITL` 继续映射 `relationTitle`（保证云谱无损往返），第 2 条及以后的 `1 TITL` 自动收入称谓且 `kind = "title"`（封号），不再静默丢弃。
+- **纯文本 `.ged` 媒体边界**：事件证据照片暂不写入纯文本 `.ged`（留待后续 `.gdz` 媒体包统一支持），并同步更新 `UNSUPPORTED_RECORD_SKIPPED` 诊断文案以反映事件级 `SOUR` 已支持入库。

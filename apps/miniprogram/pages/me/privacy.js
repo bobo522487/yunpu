@@ -5,24 +5,25 @@ const PRIVACY_OPTIONS = [
   {
     value: "public",
     title: "公开（本族可见完整资料）",
-    description: "适合：希望家族成员完整了解自己，用于后续谱书整理与文化传承。",
-    icon: "eye",
+    description: "本族成员可查看完整资料，管理员编修与谱书整理不受影响。",
   },
   {
     value: "partial",
     title: "部分可见",
     description:
-      "展示：姓名、性别、代数、字辈、字/号/功名、排行等基础信息；出生日期、地址、职业、联系方式、传记等敏感信息对其他人隐藏。",
-    icon: "users",
+      "仅展示姓名、性别、代数、字辈、排行等基础信息，隐藏出生日期、地址、职业、联系方式与传记。",
   },
   {
     value: "private",
     title: "仅本人和管理员可见",
-    description:
-      "其他人打开你的资料时，将提示「该用户已设置隐私，隐藏了个人信息」，所有详细资料均不可见。",
-    icon: "lock",
+    description: "其他族员无法查看你的详细资料，不影响管理员编修与谱书整理。",
   },
 ];
+
+function descriptionOf(level) {
+  const found = PRIVACY_OPTIONS.find((item) => item.value === level);
+  return found ? found.description : "";
+}
 
 Page({
   data: {
@@ -33,6 +34,7 @@ Page({
     formError: "",
     savedLevel: "public",
     selectedLevel: "public",
+    selectedDescription: descriptionOf("public"),
     options: PRIVACY_OPTIONS,
   },
 
@@ -46,6 +48,10 @@ Page({
     this.loadPrivacy();
   },
 
+  onShow() {
+    applyPageTheme(this);
+  },
+
   onUnload() {
     if (this._unsubTheme) {
       this._unsubTheme();
@@ -57,17 +63,18 @@ Page({
     this.setData({ loading: true, loadError: "", formError: "" });
     try {
       const account = await authedGet("/api/v1/account");
-      const raw = account && account.profilePrivacy;
+      const raw = account?.profilePrivacy;
       const level = raw === "partial" || raw === "private" ? raw : "public";
       this.setData({
         loading: false,
         savedLevel: level,
         selectedLevel: level,
+        selectedDescription: descriptionOf(level),
       });
     } catch (err) {
       this.setData({
         loading: false,
-        loadError: (err && err.message) || "加载隐私设置失败，请稍后重试",
+        loadError: err?.message || "加载隐私设置失败，请稍后重试",
       });
     }
   },
@@ -78,7 +85,11 @@ Page({
     if (value !== "public" && value !== "partial" && value !== "private") {
       return;
     }
-    this.setData({ selectedLevel: value, formError: "" });
+    this.setData({
+      selectedLevel: value,
+      selectedDescription: descriptionOf(value),
+      formError: "",
+    });
   },
 
   async onSave() {
@@ -99,6 +110,7 @@ Page({
         saving: false,
         savedLevel: next,
         selectedLevel: next,
+        selectedDescription: descriptionOf(next),
       });
       wx.showToast({
         title: "隐私设置已保存",
@@ -107,7 +119,7 @@ Page({
     } catch (err) {
       this.setData({
         saving: false,
-        formError: (err && err.message) || "保存失败，请稍后重试",
+        formError: err?.message || "保存失败，请稍后重试",
       });
     }
   },

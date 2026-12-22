@@ -55,7 +55,11 @@ const sampleProject = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 } as unknown as ProjectRecord;
 
-function renderUnified(canEdit = true, readonlyReason?: string | null) {
+function renderUnified(
+  canEdit = true,
+  readonlyReason?: string | null,
+  initialFocus?: 'profile' | 'front_matter' | 'layout',
+) {
   const qc = new QueryClient();
   return renderToStaticMarkup(
     React.createElement(
@@ -65,53 +69,64 @@ function renderUnified(canEdit = true, readonlyReason?: string | null) {
         project: sampleProject,
         canEdit,
         readonlyReason,
+        initialFocus,
         onRefreshProject: vi.fn(),
       }),
     ),
   );
 }
 
-describe('ProjectUnifiedSettingsSection (ADR-0157)', () => {
-  it('fuses 家族信息, 封面与扉页, and 版式设置 into one page with 3 preset tabs, 4 detail tabs, shared 5-spread preview, and zero save button', () => {
-    const html = renderUnified(true);
+describe('ProjectUnifiedSettingsSection (ADR-0157 two-level tabs)', () => {
+  it('renders only 3 top-level tabs (家族信息 / 封面扉页 / 版式设置), shared 50/50 preview, and zero save button', () => {
+    const profileHtml = renderUnified(true, null, 'profile');
 
-    // Three fused mini-program form groups
-    expect(html).toContain('data-testid="unified-section-profile"');
-    expect(html).toContain('data-testid="family-region-display"');
-    expect(html).toContain('data-testid="unified-section-front-matter"');
-    expect(html).toContain('data-testid="unified-section-layout"');
+    // Top-level 3 tabs only
+    expect(profileHtml).toContain('data-testid="unified-top-tabs"');
+    expect(profileHtml).toContain('data-testid="unified-top-tab-profile"');
+    expect(profileHtml).toContain('data-testid="unified-top-tab-front_matter"');
+    expect(profileHtml).toContain('data-testid="unified-top-tab-layout"');
+    expect(profileHtml).toContain('data-testid="unified-section-profile"');
+    expect(profileHtml).toContain('data-testid="family-region-display"');
 
-    // 3 preset tabs (欧式 / 苏式 / 现代)
-    expect(html).toContain('data-testid="unified-layout-preset-tabs"');
-    expect(html).toContain('data-testid="layout-preset-card-euler"');
-    expect(html).toContain('data-testid="layout-preset-card-su"');
-    expect(html).toContain('data-testid="layout-preset-card-modern_double"');
+    // 50/50 draggable splitter & pure preview
+    expect(profileHtml).toContain('data-testid="unified-split-handle"');
+    expect(profileHtml).toContain('aria-valuenow="50"');
+    expect(profileHtml).toContain('data-testid="unified-preview-stage"');
+    expect(profileHtml).not.toContain('data-testid="preview-spread-tab-cover"');
+    expect(profileHtml).not.toContain('data-testid="unified-preview-caption"');
+    expect(profileHtml).toContain('修改即时生效');
+    expect(profileHtml).not.toContain('保存更改');
 
-    // 4 detail tabs: 通用 / 边框 / 谱系图 / 谱系录 (检索表 merged into 谱系录)
-    expect(html).toContain('data-testid="layout-detail-tab-general"');
-    expect(html).toContain('data-testid="layout-detail-tab-header"');
-    expect(html).toContain('data-testid="layout-detail-tab-lineage"');
-    expect(html).toContain('data-testid="layout-detail-tab-biography"');
-    expect(html).not.toContain('data-testid="layout-detail-tab-index"');
+    // Tab 2: 封面扉页 renders grouped 封面 + 扉页 cards with zero nested tabs
+    const fmHtml = renderUnified(true, null, 'front_matter');
+    expect(fmHtml).toContain('data-testid="unified-section-front-matter"');
+    expect(fmHtml).not.toContain('data-testid="family-fm-tab-cover"');
+    expect(fmHtml).not.toContain('data-testid="family-fm-tab-title"');
+    expect(fmHtml).toContain('>封面<');
+    expect(fmHtml).toContain('>扉页<');
 
-    // 50/50 draggable splitter (30%~70%, default 50%)
-    expect(html).toContain('data-testid="unified-split-handle"');
-    expect(html).toContain('aria-valuenow="50"');
-    expect(html).toContain('aria-valuemin="30"');
-    expect(html).toContain('aria-valuemax="70"');
+    // Tab 3: 版式设置 renders single-row 版式预设 + 5 grouped cards with zero nested tabs
+    const layoutHtml = renderUnified(true, null, 'layout');
+    expect(layoutHtml).toContain('data-testid="unified-section-layout"');
+    expect(layoutHtml).toContain('data-testid="layout-preset-row"');
+    expect(layoutHtml).not.toContain('data-testid="unified-layout-preset-tabs"');
+    expect(layoutHtml).not.toContain('data-testid="layout-detail-tab-general"');
+    const idxGeneral = layoutHtml.indexOf('data-testid="layout-panel-general"');
+    const idxStyle = layoutHtml.indexOf('data-testid="layout-panel-style"');
+    const idxHeader = layoutHtml.indexOf('data-testid="layout-panel-header"');
+    const idxLineage = layoutHtml.indexOf('data-testid="layout-panel-lineage"');
+    const idxBio = layoutHtml.indexOf('data-testid="layout-panel-biography"');
+    expect(idxGeneral).toBeGreaterThan(-1);
+    expect(idxStyle).toBeGreaterThan(idxGeneral);
+    expect(idxHeader).toBeGreaterThan(idxStyle);
+    expect(idxLineage).toBeGreaterThan(idxHeader);
+    expect(idxBio).toBeGreaterThan(idxLineage);
 
-    // Pure live preview stage: no top page-tab text bar, no bottom caption, keeps prev/next arrows
-    expect(html).toContain('data-testid="unified-preview-stage"');
-    expect(html).toContain('data-testid="unified-preview-prev"');
-    expect(html).toContain('data-testid="unified-preview-next"');
-    expect(html).not.toContain('data-testid="preview-spread-tab-cover"');
-    expect(html).not.toContain('data-testid="unified-preview-caption"');
-
-    // Instant auto-save: zero save button
-    expect(html).toContain('data-testid="unified-autosave-status"');
-    expect(html).toContain('修改即时生效');
-    expect(html).not.toContain('保存更改');
-    expect(html).not.toContain('保存版式设置');
+    // 卷号 restored right before 起始页码 in 通用
+    const idxVol = layoutHtml.indexOf('data-testid="layout-volume-no-row"');
+    const idxStart = layoutHtml.indexOf('data-testid="layout-start-page-no-row"');
+    expect(idxVol).toBeGreaterThan(idxGeneral);
+    expect(idxStart).toBeGreaterThan(idxVol);
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

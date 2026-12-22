@@ -156,7 +156,6 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
-  const [activeTab, setActiveTab] = useState<LayoutSettingsTab>('lineage');
   const [spreadIndex, setSpreadIndex] = useState<number>(1);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState<{ w: number; h: number }>({
@@ -235,8 +234,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   };
 
   const handleTabChange = (nextTab: LayoutSettingsTab) => {
-    setActiveTab(nextTab);
-    if (nextTab === 'general') {
+    if (nextTab === 'general' || nextTab === 'style') {
       setSpreadIndex(0);
     } else if (nextTab === 'header' || nextTab === 'lineage') {
       setSpreadIndex(1);
@@ -247,55 +245,20 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-[var(--surface-subtle)]">
-      {/* 左栏：顶部「欧式 / 苏式 / 现代」三 Tab + 下方 4 段单行表单 */}
+      {/* 左栏：单行版式预设 + 通用 / 样式 / 边框 / 谱系图 / 谱系录 五分组卡片 */}
       <section
         aria-label="版式详细设置"
         data-testid="book-layout-detail-column"
         className="w-full lg:w-[404px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
       >
-        <div
-          role="tablist"
-          aria-label="版式选择"
-          data-testid="book-layout-preset-column"
-          className="grid grid-cols-3 border-b border-border/70 bg-card shrink-0"
-        >
-          {BOOK_STYLE_PRESETS.map((preset) => {
-            const active = layout.lineageStyle === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                role="tab"
-                disabled={readOnly}
-                aria-selected={active}
-                data-testid={`layout-preset-card-${preset.id}`}
-                onClick={() => handleSelectPreset(preset)}
-                className={`yp-touch-target relative h-11 px-2 text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-                  active
-                    ? 'text-primary font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <span>{preset.name}</span>
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-primary"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
         <fieldset
           disabled={readOnly}
           className="contents disabled:opacity-80"
         >
           <BookLayoutSettingsPanel
             book={book}
-            activeTab={activeTab}
-            onTabChange={handleTabChange}
+            onSelectPreset={readOnly ? undefined : handleSelectPreset}
+            onSectionInteract={handleTabChange}
             onLayoutPatch={readOnly ? () => {} : onLayoutPatch}
             onIndexInteract={() => setSpreadIndex(0)}
             disabled={readOnly}
@@ -324,7 +287,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               onClick={() => handleGoSide('left')}
               aria-label={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
               data-testid="preview-spread-prev-left"
-              className={`absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
+              className={`yp-touch-target absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
                 canGoLeft
                   ? 'hover:bg-black/65 cursor-pointer'
                   : 'opacity-25 cursor-not-allowed'
@@ -352,7 +315,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               onClick={() => handleGoSide('right')}
               aria-label={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
               data-testid="preview-spread-next-right"
-              className={`absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
+              className={`yp-touch-target absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
                 canGoRight
                   ? 'hover:bg-black/65 cursor-pointer'
                   : 'opacity-25 cursor-not-allowed'

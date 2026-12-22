@@ -37,7 +37,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     expect(layout).toContain('flex-col lg:flex-row');
     expect(layout).toContain('w-full lg:w-[404px]');
     expect(layout).toContain('min-h-[400px] lg:min-h-0');
-    expect(layout).toContain('grid-cols-3');
+    expect(layout).toContain('BookLayoutSettingsPanel');
   });
 
   it('uses at least 12px workflow chrome text and touch classes across step controls', () => {
@@ -55,7 +55,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'BookLineagePickerTab.tsx',
       'BookArticlePickerTab.tsx',
       'BookLayoutStep.tsx',
-      'BookLayoutSettingsPanel.tsx',
+      'SettingsFieldDialog.tsx',
       'BookEditionsStep.tsx',
       'BookRightPanel.tsx',
       'BookMetaModal.tsx',

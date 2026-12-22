@@ -1,0 +1,615 @@
+import {
+  BOOK_DISPLAY_LIST_VERSION,
+  type BookDisplayList,
+  type DisplayListOp,
+  type DisplayListPathCmd,
+  type DisplayListTextAlign,
+  type DisplayListTextBaseline,
+  parseCssCanvasFont,
+  roundPt,
+} from '@yunpu/book-engine';
+
+interface RecordedGradient {
+  readonly __recordedGradient: true;
+  stops: Array<{ offset: number; color: string }>;
+  addColorStop(offset: number, color: string): void;
+}
+
+function isRecordedGradient(value: unknown): value is RecordedGradient {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '__recordedGradient' in value
+  );
+}
+
+interface DrawState {
+  fillStyle: string | RecordedGradient;
+  strokeStyle: string | RecordedGradient;
+  font: string;
+  lineWidth: number;
+  lineDash: number[];
+  textAlign: CanvasTextAlign;
+  textBaseline: CanvasTextBaseline;
+  globalAlpha: number;
+  shadowBlur: number;
+  shadowColor: string;
+  shadowOffsetY: number;
+}
+
+function resolveColorString(
+  style: string | RecordedGradient | CanvasGradient | CanvasPattern,
+): string | null {
+  if (typeof style === 'string') {
+    const trimmed = style.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (isRecordedGradient(style)) {
+    // Pick the most opaque non-transparent stop for clean flat CMYK print output
+    const nonTransparent = style.stops.find(
+      (s) => !/transparent|rgba\([^)]*,\s*0(?:\.0+)?\s*\)/i.test(s.color),
+    );
+    return nonTransparent?.color ?? null;
+  }
+  return null;
+}
+
+function normalizeTextAlign(align: CanvasTextAlign): DisplayListTextAlign {
+  if (align === 'center') return 'center';
+  if (align === 'right' || align === 'end') return 'right';
+  return 'left';
+}
+
+function normalizeTextBaseline(
+  baseline: CanvasTextBaseline,
+): DisplayListTextBaseline {
+  if (
+    baseline === 'top' ||
+    baseline === 'hanging' ||
+    baseline === 'middle' ||
+    baseline === 'alphabetic' ||
+    baseline === 'ideographic' ||
+    baseline === 'bottom'
+  ) {
+    return baseline;
+  }
+  return 'alphabetic';
+}
+
+function extractImageRef(image: CanvasImageSource): {
+  imageRef: string | null;
+  naturalWidth: number;
+  naturalHeight: number;
+} {
+  const candidate = image as {
+    currentSrc?: string;
+    src?: string;
+    naturalWidth?: number;
+    naturalHeight?: number;
+    width?: number;
+    height?: number;
+    toDataURL?: (type?: string) => string;
+  };
+
+  if (typeof candidate.currentSrc === 'string' && candidate.currentSrc) {
+    return {
+      imageRef: candidate.currentSrc,
+      naturalWidth: candidate.naturalWidth || candidate.width || 0,
+      naturalHeight: candidate.naturalHeight || candidate.height || 0,
+    };
+  }
+  if (typeof candidate.src === 'string' && candidate.src) {
+    return {
+      imageRef: candidate.src,
+      naturalWidth: candidate.naturalWidth || candidate.width || 0,
+      naturalHeight: candidate.naturalHeight || candidate.height || 0,
+    };
+  }
+  if (typeof candidate.toDataURL === 'function') {
+    try {
+      return {
+        imageRef: candidate.toDataURL('image/png'),
+        naturalWidth: candidate.width || 0,
+        naturalHeight: candidate.height || 0,
+      };
+    } catch {
+      return { imageRef: null, naturalWidth: 0, naturalHeight: 0 };
+    }
+  }
+  return { imageRef: null, naturalWidth: 0, naturalHeight: 0 };
+}
+
+/**
+ * Canvas 2D-compatible recording context (ADR-0152 Slice B).
+ *
+ * Delegates `measureText` to a real browser 2D context so line breaks, CJK
+ * punctuation hanging, diaoxian node widths, and lineage table row heights are
+ * 100% identical to online preview and Proof PDF, while recording every drawing
+ * call into TrimBox physical `pt` `DisplayListOp` commands.
+ */
+export class RecordingDrawContext {
+  private readonly ops: DisplayListOp[] = [];
+  private readonly stateStack: DrawState[] = [];
+  private currentPath: DisplayListPathCmd[] = [];
+  private readonly pxToPt: number;
+
+  private state: DrawState = {
+    fillStyle: '#000000',
+    strokeStyle: '#000000',
+    font: '12px "Source Han Serif SC", serif',
+    lineWidth: 1,
+    lineDash: [],
+    textAlign: 'start',
+    textBaseline: 'alphabetic',
+    globalAlpha: 1,
+    shadowBlur: 0,
+    shadowColor: 'transparent',
+    shadowOffsetY: 0,
+  };
+
+  constructor(
+    private readonly measureCtx: Pick<
+      CanvasRenderingContext2D,
+      'font' | 'measureText'
+    >,
+    private readonly pixelWidth: number,
+    private readonly pixelHeight: number,
+    trimWidthPt: number,
+    private readonly allowFullBleed = false,
+  ) {
+    this.pxToPt = pixelWidth > 0 ? trimWidthPt / pixelWidth : 1;
+  }
+
+  getOps(): DisplayListOp[] {
+    return this.ops;
+  }
+
+  private pt(px: number): number {
+    return roundPt(px * this.pxToPt);
+  }
+
+  private coversFullPage(x: number, y: number, w: number, h: number): boolean {
+    return (
+      this.allowFullBleed &&
+      x <= 1.5 &&
+      y <= 1.5 &&
+      x + w >= this.pixelWidth - 1.5 &&
+      y + h >= this.pixelHeight - 1.5
+    );
+  }
+
+  get fillStyle(): string | RecordedGradient {
+    return this.state.fillStyle;
+  }
+  set fillStyle(value: string | RecordedGradient | CanvasGradient | CanvasPattern) {
+    if (typeof value === 'string' || isRecordedGradient(value)) {
+      this.state.fillStyle = value;
+    }
+  }
+
+  get strokeStyle(): string | RecordedGradient {
+    return this.state.strokeStyle;
+  }
+  set strokeStyle(value: string | RecordedGradient | CanvasGradient | CanvasPattern) {
+    if (typeof value === 'string' || isRecordedGradient(value)) {
+      this.state.strokeStyle = value;
+    }
+  }
+
+  get font(): string {
+    return this.state.font;
+  }
+  set font(value: string) {
+    this.state.font = value;
+    this.measureCtx.font = value;
+  }
+
+  get lineWidth(): number {
+    return this.state.lineWidth;
+  }
+  set lineWidth(value: number) {
+    if (Number.isFinite(value) && value >= 0) {
+      this.state.lineWidth = value;
+    }
+  }
+
+  get textAlign(): CanvasTextAlign {
+    return this.state.textAlign;
+  }
+  set textAlign(value: CanvasTextAlign) {
+    this.state.textAlign = value;
+  }
+
+  get textBaseline(): CanvasTextBaseline {
+    return this.state.textBaseline;
+  }
+  set textBaseline(value: CanvasTextBaseline) {
+    this.state.textBaseline = value;
+  }
+
+  get globalAlpha(): number {
+    return this.state.globalAlpha;
+  }
+  set globalAlpha(value: number) {
+    if (Number.isFinite(value)) {
+      this.state.globalAlpha = Math.max(0, Math.min(1, value));
+    }
+  }
+
+  get shadowBlur(): number {
+    return this.state.shadowBlur;
+  }
+  set shadowBlur(value: number) {
+    this.state.shadowBlur = value;
+  }
+
+  get shadowColor(): string {
+    return this.state.shadowColor;
+  }
+  set shadowColor(value: string) {
+    this.state.shadowColor = value;
+  }
+
+  get shadowOffsetY(): number {
+    return this.state.shadowOffsetY;
+  }
+  set shadowOffsetY(value: number) {
+    this.state.shadowOffsetY = value;
+  }
+
+  save(): void {
+    this.stateStack.push({
+      ...this.state,
+      lineDash: [...this.state.lineDash],
+    });
+    this.ops.push({ op: 'save' });
+  }
+
+  restore(): void {
+    const prev = this.stateStack.pop();
+    if (prev) {
+      this.state = prev;
+      this.measureCtx.font = prev.font;
+    }
+    this.ops.push({ op: 'restore' });
+  }
+
+  setLineDash(segments: number[]): void {
+    this.state.lineDash = Array.isArray(segments)
+      ? segments.filter((n) => Number.isFinite(n) && n >= 0)
+      : [];
+  }
+
+  getLineDash(): number[] {
+    return [...this.state.lineDash];
+  }
+
+  measureText(text: string): TextMetrics {
+    this.measureCtx.font = this.state.font;
+    return this.measureCtx.measureText(text);
+  }
+
+  createRadialGradient(): RecordedGradient {
+    const grad: RecordedGradient = {
+      __recordedGradient: true,
+      stops: [],
+      addColorStop(offset: number, color: string) {
+        grad.stops.push({ offset, color });
+      },
+    };
+    return grad;
+  }
+
+  beginPath(): void {
+    this.currentPath = [];
+  }
+
+  closePath(): void {
+    this.currentPath.push({ t: 'Z' });
+  }
+
+  moveTo(x: number, y: number): void {
+    this.currentPath.push({ t: 'M', x: this.pt(x), y: this.pt(y) });
+  }
+
+  lineTo(x: number, y: number): void {
+    this.currentPath.push({ t: 'L', x: this.pt(x), y: this.pt(y) });
+  }
+
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void {
+    this.currentPath.push({
+      t: 'Q',
+      cpx: this.pt(cpx),
+      cpy: this.pt(cpy),
+      x: this.pt(x),
+      y: this.pt(y),
+    });
+  }
+
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    counterclockwise = false,
+  ): void {
+    this.currentPath.push({
+      t: 'A',
+      x: this.pt(x),
+      y: this.pt(y),
+      r: this.pt(radius),
+      startAngle: roundPt(startAngle),
+      endAngle: roundPt(endAngle),
+      ...(counterclockwise ? { ccw: true } : {}),
+    });
+  }
+
+  rect(x: number, y: number, w: number, h: number): void {
+    this.currentPath.push({
+      t: 'R',
+      x: this.pt(x),
+      y: this.pt(y),
+      w: this.pt(w),
+      h: this.pt(h),
+    });
+  }
+
+  roundRect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii?: number | DOMPointInit | Iterable<number | DOMPointInit>,
+  ): void {
+    let r = 0;
+    if (typeof radii === 'number') {
+      r = radii;
+    } else if (Array.isArray(radii) && typeof radii[0] === 'number') {
+      r = radii[0];
+    }
+    this.currentPath.push({
+      t: 'RR',
+      x: this.pt(x),
+      y: this.pt(y),
+      w: this.pt(w),
+      h: this.pt(h),
+      r: this.pt(r),
+    });
+  }
+
+  clip(): void {
+    if (this.currentPath.length === 0) return;
+    this.ops.push({
+      op: 'path',
+      cmds: [...this.currentPath],
+      clip: true,
+    });
+  }
+
+  fill(): void {
+    if (this.currentPath.length === 0) return;
+    const fill = resolveColorString(this.state.fillStyle);
+    if (!fill) return;
+    this.ops.push({
+      op: 'path',
+      cmds: [...this.currentPath],
+      fill,
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+    });
+  }
+
+  stroke(): void {
+    if (this.currentPath.length === 0) return;
+    const stroke = resolveColorString(this.state.strokeStyle);
+    if (!stroke) return;
+    const dash =
+      this.state.lineDash.length >= 2
+        ? this.state.lineDash.map((d) => this.pt(d))
+        : undefined;
+    this.ops.push({
+      op: 'path',
+      cmds: [...this.currentPath],
+      stroke,
+      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth)),
+      ...(dash ? { dash } : {}),
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+    });
+  }
+
+  fillRect(x: number, y: number, w: number, h: number): void {
+    if (w <= 0 || h <= 0) return;
+    const fill = resolveColorString(this.state.fillStyle);
+    if (!fill) return;
+    const extendToBleed = this.coversFullPage(x, y, w, h);
+    this.ops.push({
+      op: 'rect',
+      x: this.pt(x),
+      y: this.pt(y),
+      w: this.pt(w),
+      h: this.pt(h),
+      fill,
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+      ...(extendToBleed ? { extendToBleed: true } : {}),
+    });
+  }
+
+  strokeRect(x: number, y: number, w: number, h: number): void {
+    if (w <= 0 || h <= 0) return;
+    const stroke = resolveColorString(this.state.strokeStyle);
+    if (!stroke) return;
+    const dash =
+      this.state.lineDash.length >= 2
+        ? this.state.lineDash.map((d) => this.pt(d))
+        : undefined;
+    this.ops.push({
+      op: 'rect',
+      x: this.pt(x),
+      y: this.pt(y),
+      w: this.pt(w),
+      h: this.pt(h),
+      stroke,
+      lineWidth: Math.max(0.15, this.pt(this.state.lineWidth)),
+      ...(dash ? { dash } : {}),
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+    });
+  }
+
+  fillText(text: string, x: number, y: number, maxWidth?: number): void {
+    if (!text) return;
+    const fill = resolveColorString(this.state.fillStyle);
+    if (!fill) return;
+    const parsedFont = parseCssCanvasFont(this.state.font);
+    const align = normalizeTextAlign(this.state.textAlign);
+    const baseline = normalizeTextBaseline(this.state.textBaseline);
+
+    this.ops.push({
+      op: 'text',
+      text,
+      x: this.pt(x),
+      y: this.pt(y),
+      fontRole: parsedFont.fontRole,
+      fontSizePt: Math.max(2, this.pt(parsedFont.fontSizePx)),
+      ...(parsedFont.bold ? { bold: true } : {}),
+      ...(parsedFont.italic ? { italic: true } : {}),
+      fill,
+      ...(align !== 'left' ? { align } : {}),
+      ...(baseline !== 'alphabetic' ? { baseline } : {}),
+      ...(maxWidth !== undefined && Number.isFinite(maxWidth)
+        ? { maxWidthPt: this.pt(maxWidth) }
+        : {}),
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+    });
+  }
+
+  drawImage(image: CanvasImageSource, ...args: number[]): void {
+    const { imageRef, naturalWidth, naturalHeight } = extractImageRef(image);
+    if (!imageRef) return;
+
+    let sx: number | undefined;
+    let sy: number | undefined;
+    let sw: number | undefined;
+    let sh: number | undefined;
+    let dx = 0;
+    let dy = 0;
+    let dw = naturalWidth;
+    let dh = naturalHeight;
+
+    if (args.length === 2) {
+      [dx, dy] = args as [number, number];
+    } else if (args.length === 4) {
+      [dx, dy, dw, dh] = args as [number, number, number, number];
+    } else if (args.length >= 8) {
+      [sx, sy, sw, sh, dx, dy, dw, dh] = args as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+    } else {
+      return;
+    }
+
+    if (dw <= 0 || dh <= 0) return;
+    const extendToBleed = this.coversFullPage(dx, dy, dw, dh);
+    this.ops.push({
+      op: 'image',
+      imageRef,
+      x: this.pt(dx),
+      y: this.pt(dy),
+      w: this.pt(dw),
+      h: this.pt(dh),
+      ...(sx !== undefined &&
+      sy !== undefined &&
+      sw !== undefined &&
+      sh !== undefined
+        ? {
+            sx: roundPt(sx),
+            sy: roundPt(sy),
+            sw: roundPt(sw),
+            sh: roundPt(sh),
+          }
+        : {}),
+      ...(this.state.globalAlpha < 1
+        ? { alpha: roundPt(this.state.globalAlpha) }
+        : {}),
+      ...(extendToBleed ? { extendToBleed: true } : {}),
+    });
+  }
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Compresses a `BookDisplayList` to gzip + base64 in the browser using the
+ * native `CompressionStream('gzip')` API (falls back to plain UTF-8 base64
+ * when `CompressionStream` is unavailable; server accepts both).
+ */
+export async function compressDisplayListToBase64(
+  displayList: BookDisplayList,
+): Promise<string> {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(displayList));
+  if (typeof CompressionStream === 'function') {
+    try {
+      const stream = new CompressionStream('gzip');
+      const writer = stream.writable.getWriter();
+      const writePromise = writer.write(jsonBytes).then(() => writer.close());
+      const reader = stream.readable.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          total += value.byteLength;
+        }
+      }
+      await writePromise;
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return uint8ArrayToBase64(merged);
+    } catch {
+      // Fall back to plain UTF-8 base64 if CompressionStream fails
+    }
+  }
+  return uint8ArrayToBase64(jsonBytes);
+}
+
+export function createEmptyDisplayList(
+  trimWidthMm: number,
+  trimHeightMm: number,
+): BookDisplayList {
+  return {
+    version: BOOK_DISPLAY_LIST_VERSION,
+    trimWidthMm,
+    trimHeightMm,
+    pages: [],
+  };
+}

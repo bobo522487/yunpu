@@ -573,6 +573,17 @@ export const BOOK_PRINT_JOB_STATUSES = [
 export const BookPrintJobStatusSchema = z.enum(BOOK_PRINT_JOB_STATUSES);
 export type BookPrintJobStatus = z.infer<typeof BookPrintJobStatusSchema>;
 
+export const BookPrintFallbackGlyphSchema = z.object({
+  char: z.string(),
+  codePoint: z.string(),
+  requestedFont: z.string(),
+  fallbackFont: z.string(),
+  count: z.number().int().positive(),
+});
+export type BookPrintFallbackGlyphDto = z.infer<
+  typeof BookPrintFallbackGlyphSchema
+>;
+
 export const BookPrintJobSchema = z.object({
   jobId: id,
   projectId: id,
@@ -582,6 +593,7 @@ export const BookPrintJobSchema = z.object({
   includeCropMarks: z.boolean(),
   pageCount: z.number().int().nonnegative().nullable(),
   errorMessage: z.string().nullable(),
+  fallbackGlyphs: z.array(BookPrintFallbackGlyphSchema).optional(),
   createdAt: timestamp,
   startedAt: timestamp.nullable(),
   completedAt: timestamp.nullable(),

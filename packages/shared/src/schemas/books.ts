@@ -546,6 +546,14 @@ export const BookPrintJobIdParamsSchema = z.object({
 
 export const CreateBookPrintJobSchema = z.object({
   includeCropMarks: z.boolean().optional().default(false),
+  /**
+   * 前端统一绘制管线实时录制的逐页矢量绘制指令流（BookDisplayList JSON 经 gzip+base64 压缩，ADR-0152 Slice B）。
+   */
+  displayListGzipBase64: z
+    .string()
+    .min(1)
+    .max(25 * 1024 * 1024)
+    .optional(),
 });
 export type CreateBookPrintJobInput = z.infer<typeof CreateBookPrintJobSchema>;
 

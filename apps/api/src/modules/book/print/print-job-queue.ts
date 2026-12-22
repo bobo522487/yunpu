@@ -1,12 +1,19 @@
 import { randomUUID } from "node:crypto";
-import type { BookPrintJobDto, BookPrintJobStatus } from "@yunpu/shared";
+import type {
+  BookPrintFallbackGlyphDto,
+  BookPrintJobDto,
+  BookPrintJobStatus,
+} from "@yunpu/shared";
 
 export interface EnqueuePrintJobParams {
   projectId: string;
   bookId: string;
   editionId: string;
   includeCropMarks: boolean;
-  execute: () => Promise<{ pageCount: number }>;
+  execute: () => Promise<{
+    pageCount: number;
+    fallbackGlyphs?: BookPrintFallbackGlyphDto[];
+  }>;
 }
 
 interface InternalPrintJobRecord {
@@ -127,6 +134,10 @@ export class PrintJobQueue {
           ...record.dto,
           status: "completed" satisfies BookPrintJobStatus,
           pageCount: result.pageCount,
+          fallbackGlyphs:
+            result.fallbackGlyphs && result.fallbackGlyphs.length > 0
+              ? result.fallbackGlyphs
+              : undefined,
           completedAt: new Date().toISOString(),
         };
         console.info("[book:print] job completed", {

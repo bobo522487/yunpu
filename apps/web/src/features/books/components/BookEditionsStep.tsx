@@ -28,7 +28,10 @@ import {
   PAPER_SIZE_LABELS,
 } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import { generateBookPdfBlob } from '../domain/bookPdfGenerator';
+import {
+  generateBookPdfBlob,
+  recordBookEditionDisplayListGzipBase64,
+} from '../domain/bookPdfGenerator';
 import type {
   BookEdition,
   BookEditionSummary,
@@ -168,10 +171,19 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const handleExportPrintPdf = async (edition: BookEditionSummary) => {
     if (exportingPrintId) return;
     setExportingPrintId(edition.id);
-    setExportingPrintStage('排队中…');
+    setExportingPrintStage('录制矢量指令…');
     try {
+      const fullEdition = await loadEditionDetail(book.id, edition.id);
+      if (!mountedRef.current) return;
+      const displayListGzipBase64 =
+        await recordBookEditionDisplayListGzipBase64(book, fullEdition, {
+          resolvedHall,
+        });
+      if (!mountedRef.current) return;
+      setExportingPrintStage('提交排队…');
       let job = await createEditionPrintJob(book.id, edition.id, {
         includeCropMarks,
+        displayListGzipBase64,
       });
       const deadline = Date.now() + 300_000;
       let consecutivePollErrors = 0;
@@ -213,7 +225,12 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         blob,
         `${book.bookName}-印刷级-${edition.createdAt.slice(0, 10)}.pdf`,
       );
-      notify('已开始下载印刷级 PDF（CMYK / 3 mm 出血）');
+      const fallbackCount = job.fallbackGlyphs?.length ?? 0;
+      notify(
+        fallbackCount > 0
+          ? `已开始下载印刷级 PDF（CMYK / 3 mm 出血，${fallbackCount} 个生僻字已自动回退字库）`
+          : '已开始下载印刷级 PDF（CMYK / 3 mm 出血）',
+      );
     } catch (err) {
       if (mountedRef.current) {
         notify(`导出印刷级 PDF 失败：${errorMessage(err)}`);

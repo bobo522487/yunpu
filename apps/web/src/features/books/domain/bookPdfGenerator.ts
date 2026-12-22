@@ -1,3 +1,8 @@
+import {
+  BOOK_DISPLAY_LIST_VERSION,
+  type BookDisplayList,
+  type DisplayListPage,
+} from '@yunpu/book-engine';
 import type {
   BookEdition,
   BookLayoutConfig,
@@ -32,6 +37,10 @@ import {
   warmArticleFonts,
 } from './pdfArticleRenderer';
 import { drawTocPage } from './pdfTocRenderer';
+import {
+  compressDisplayListToBase64,
+  RecordingDrawContext,
+} from './recordingDrawContext';
 import {
   buildPdfDocument,
   dataUrlToBytes,
@@ -86,8 +95,10 @@ export interface BookPdfGenerationResult {
   heightMm: number;
 }
 
-async function renderCompiledPageToCanvas(
-  canvas: HTMLCanvasElement,
+export async function renderCompiledPageToContext(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
   page: CompiledPage,
   book: BookRecord,
   layout: BookLayoutConfig,
@@ -96,12 +107,6 @@ async function renderCompiledPageToCanvas(
   banxinSide?: BanxinSide,
   allPages: CompiledPage[] = [],
 ): Promise<void> {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('当前浏览器不支持 Canvas 2D 渲染，无法生成 PDF');
-  }
-  const w = canvas.width;
-  const h = canvas.height;
   const paperBg = '#ffffff';
 
   if (
@@ -233,8 +238,14 @@ export async function generateCompiledPagesPdfBlob(
     if (options.signal?.aborted) {
       throw new DOMException('PDF 生成已取消', 'AbortError');
     }
-    await renderCompiledPageToCanvas(
-      canvas,
+    const pageCtx = canvas.getContext('2d');
+    if (!pageCtx) {
+      throw new Error('当前浏览器不支持 Canvas 2D 渲染，无法生成 PDF');
+    }
+    await renderCompiledPageToContext(
+      pageCtx,
+      canvas.width,
+      canvas.height,
       pages[i],
       effectiveBook,
       layout,
@@ -320,4 +331,123 @@ export async function generateBookPdfBlob(
     layoutSnapshot: options.layoutSnapshot ?? edition.layoutSnapshot,
     paperSize: options.paperSize ?? edition.paperSize,
   });
+}
+
+/**
+ * 使用与在线预览和校样 PDF 完全一致的前端排版管线，逐页录制物理 pt 坐标
+ * 矢量绘制指令流（BookDisplayList），供服务端确定性 CMYK/K100 重放（ADR-0152 Slice B）。
+ */
+export async function recordCompiledBookDisplayList(
+  book: BookRecord,
+  edition: BookEdition,
+  options: Pick<
+    BookPdfGenerationOptions,
+    'resolvedHall' | 'onProgress' | 'signal'
+  > = {},
+): Promise<BookDisplayList> {
+  const layout = edition.layoutSnapshot ?? book.layoutConfig;
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(
+    edition.paperSize ?? layout.paperSize,
+  );
+  const widthPt = mmToPt(widthMm);
+  const pxPerMm = 7;
+  const pixelWidth = Math.round(widthMm * pxPerMm);
+  const pixelHeight = Math.round(heightMm * pxPerMm);
+
+  const convertScript = await loadBookScriptConverter(layout.scriptConversion);
+  const effectiveBook = convertBookRecordScript(book, convertScript);
+  const rawPages = (edition.pages ?? []).map((p) =>
+    convertCompiledPageScript(p, convertScript),
+  );
+
+  const measureCanvas = document.createElement('canvas');
+  measureCanvas.width = pixelWidth;
+  measureCanvas.height = pixelHeight;
+  const measureCtx = measureCanvas.getContext('2d');
+  if (!measureCtx) {
+    throw new Error('当前浏览器不支持 Canvas 2D 度量上下文，无法录制印刷指令');
+  }
+
+  const resolvedHall = convertScript(
+    options.resolvedHall ?? effectiveBook.hallName ?? '',
+  );
+  const openDirection = resolveBookLayoutOptions(layout).openDirection;
+
+  const [, , imageAspectRatios] = await Promise.all([
+    warmFrontMatterFonts(effectiveBook, rawPages),
+    warmArticleFonts(rawPages, layout),
+    preloadArticleImageAspectRatios(rawPages),
+  ]);
+
+  const pages = paginateArticlePagesForPdf(
+    measureCtx,
+    rawPages,
+    layout,
+    pixelWidth,
+    pixelHeight,
+    pxPerMm,
+    imageAspectRatios,
+  );
+  const total = pages.length;
+  const recordedPages: DisplayListPage[] = [];
+
+  for (let i = 0; i < total; i += 1) {
+    if (options.signal?.aborted) {
+      throw new DOMException('印刷指令录制已取消', 'AbortError');
+    }
+    const page = pages[i];
+    const allowFullBleed =
+      page.type === 'cover' || page.type === 'back_cover';
+    const recorder = new RecordingDrawContext(
+      measureCtx,
+      pixelWidth,
+      pixelHeight,
+      widthPt,
+      allowFullBleed,
+    );
+    await renderCompiledPageToContext(
+      recorder as unknown as CanvasRenderingContext2D,
+      pixelWidth,
+      pixelHeight,
+      page,
+      effectiveBook,
+      layout,
+      resolvedHall,
+      'print',
+      resolvePageBanxinSide(i, total, openDirection),
+      pages,
+    );
+    recordedPages.push({
+      pageNo: page.pageNo ?? i + 1,
+      kind: page.type ?? 'article',
+      ops: recorder.getOps(),
+    });
+    options.onProgress?.(i + 1, total);
+    if (i % 8 === 7) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  return {
+    version: BOOK_DISPLAY_LIST_VERSION,
+    trimWidthMm: widthMm,
+    trimHeightMm: heightMm,
+    pages: recordedPages,
+  };
+}
+
+export async function recordBookEditionDisplayListGzipBase64(
+  book: BookRecord,
+  edition: BookEdition,
+  options: Pick<
+    BookPdfGenerationOptions,
+    'resolvedHall' | 'onProgress' | 'signal'
+  > = {},
+): Promise<string> {
+  const displayList = await recordCompiledBookDisplayList(
+    book,
+    edition,
+    options,
+  );
+  return compressDisplayListToBase64(displayList);
 }

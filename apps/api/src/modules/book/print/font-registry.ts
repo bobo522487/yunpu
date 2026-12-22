@@ -140,6 +140,18 @@ export function resolvePrintFont(
 ): ResolvedPrintFont {
   const dir = resolvePrintFontsDir(fontsDir);
   const spec = PRINT_FONT_MANIFEST[role];
+  // 2C1G memory protection (ADR-0152 §7): prefer lightweight qiji.ttf (~11 MB)
+  // over qiji-combo.ttf (~41 MB) when present in fontsDir.
+  if (role === "qijic") {
+    const lightPath = join(dir, "qiji.ttf");
+    if (existsSync(lightPath)) {
+      return {
+        role,
+        path: lightPath,
+        source: "mounted",
+      };
+    }
+  }
   const mountedPath = join(dir, spec.fileName);
   if (existsSync(mountedPath)) {
     return {

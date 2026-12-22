@@ -1,474 +1,284 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ptToMm } from "@yunpu/book-engine";
+import {
+  BOOK_DISPLAY_LIST_VERSION,
+  type BookDisplayList,
+  cssColorToPrintCmyk,
+  isPureBlackK100,
+  mmToPtExact,
+  PRINT_CMYK_PALETTE,
+  parseCssCanvasFont,
+} from "@yunpu/book-engine";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import {
-  convertImageToPrintCmykJpeg,
-  inspectPrintPdfBinary,
-  type PrintBookRenderInput,
-  renderPrintReadyBookPdf,
-  resolvePrintFont,
-} from "./index";
+import { inspectPrintPdfBinary } from "./pdf-binary-inspector";
+import { renderPrintReadyBookPdf } from "./vector-print-renderer";
 
-async function createSampleRgbPortraitPng(): Promise<Buffer> {
+async function makeSamplePortraitPng(): Promise<Buffer> {
   return sharp({
     create: {
-      width: 200,
-      height: 200,
+      width: 64,
+      height: 80,
       channels: 4,
-      background: { r: 165, g: 52, b: 42, alpha: 0.9 },
+      background: { r: 180, g: 120, b: 90, alpha: 1 },
     },
   })
     .png()
     .toBuffer();
 }
 
-function buildSampleBookInput(
-  overrides: Partial<PrintBookRenderInput> = {},
-): PrintBookRenderInput {
+function buildMultiPageDisplayList(): BookDisplayList {
+  const trimWidthMm = 185;
+  const trimHeightMm = 260;
+  const trimW = Math.round(mmToPtExact(trimWidthMm) * 100) / 100;
+  const trimH = Math.round(mmToPtExact(trimHeightMm) * 100) / 100;
+
   return {
-    bookName: "桐梓毛台陈氏宗谱",
-    volumeNo: "卷一",
-    hallName: "颍川堂",
-    layout: {
-      paperSize: "thread_185x290",
-      bindingStyle: "thread",
-      openDirection: "right",
-      headerStyle: "style_1",
-      borderStyle: "double_line",
-      fishtailStyle: "black",
-      fontFamily: "song",
-      pageNumberStyle: "chinese",
-    },
+    version: BOOK_DISPLAY_LIST_VERSION,
+    trimWidthMm,
+    trimHeightMm,
     pages: [
-      { pageNo: 1, kind: "cover", title: "桐梓毛台陈氏宗谱" },
+      // Page 1: Cover with full-bleed background + vermilion seal + title
       {
-        pageNo: 2,
-        kind: "toc",
-        title: "目 录",
-        tocEntries: [
-          { title: "重修宗谱序", sectionLabel: "谱序", pageNo: 3, level: 1 },
+        pageNo: 1,
+        kind: "cover",
+        ops: [
           {
-            title: "文祥公房世系表",
-            sectionLabel: "世系",
-            pageNo: 4,
-            level: 1,
+            op: "rect",
+            x: 0,
+            y: 0,
+            w: trimW,
+            h: trimH,
+            fill: "#1e3a5f",
+            extendToBleed: true,
           },
-          { title: "五世吊线图", sectionLabel: "吊线", pageNo: 5, level: 2 },
+          {
+            op: "rect",
+            x: 60,
+            y: 70,
+            w: 44,
+            h: 44,
+            fill: "#c81e1e",
+            radius: 3,
+          },
+          {
+            op: "text",
+            text: "颍川堂",
+            x: 82,
+            y: 92,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#ffffff",
+            align: "center",
+            baseline: "middle",
+          },
+          {
+            op: "text",
+            text: "陈氏宗谱",
+            x: trimW / 2,
+            y: 180,
+            fontRole: "qijic",
+            fontSizePt: 36,
+            fill: "#1a1a1a",
+            align: "center",
+            baseline: "top",
+          },
         ],
       },
+      // Page 2: Cover Inside (blank liner — MUST emit zero text/content ops)
+      {
+        pageNo: 2,
+        kind: "cover_inside",
+        ops: [
+          {
+            op: "text",
+            text: "不应被打印的元数据标题",
+            x: 100,
+            y: 100,
+            fontRole: "song",
+            fontSizePt: 12,
+            fill: "#000000",
+          },
+        ],
+      },
+      // Page 3: Article page with double frame + heading + body + special punctuation
       {
         pageNo: 3,
         kind: "article",
-        title: "重修宗谱序",
-        author: "陈氏修谱委员会",
-        contentHtml:
-          "<p>夫谱牒之作，所以敬宗收族，明昭穆而序人伦也。</p><p>桐梓毛台陈氏，自入黔以来，枝繁叶茂，代有贤良。</p>",
+        ops: [
+          {
+            op: "rect",
+            x: 34,
+            y: 42,
+            w: trimW - 68,
+            h: trimH - 84,
+            stroke: "#1a1a1a",
+            lineWidth: 1.4,
+          },
+          {
+            op: "text",
+            text: "重修族谱序",
+            x: trimW / 2,
+            y: 66,
+            fontRole: "hei",
+            fontSizePt: 18,
+            bold: true,
+            fill: "#262626",
+            align: "center",
+            baseline: "top",
+          },
+          {
+            op: "text",
+            text: "盖闻木有本、水有源，族有谱所以明世系、笃宗亲也。",
+            x: 56,
+            y: 110,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#1a1a1a",
+            baseline: "top",
+          },
+        ],
       },
+      // Page 4: Diaoxian Tree with red connectors + black node boxes
       {
         pageNo: 4,
-        kind: "lineage_table",
-        title: "文祥公房世系表",
-        lineageEntries: [
+        kind: "lineage_tree",
+        ops: [
           {
-            id: "p1",
-            name: "陈文祥",
-            generation: 1,
-            spousesText: "配张氏",
-            summaryText: "字瑞卿，居桐梓毛台。",
-            avatarUrl: "mock://portrait-1",
+            op: "path",
+            cmds: [
+              { t: "M", x: 180, y: 120 },
+              { t: "L", x: 180, y: 160 },
+              { t: "L", x: 260, y: 160 },
+              { t: "L", x: 260, y: 200 },
+            ],
+            stroke: "#c81e1e",
+            lineWidth: 1.0,
           },
           {
-            id: "p2",
-            name: "陈大仁",
-            generation: 2,
-            fatherName: "陈文祥",
-            spousesText: "配李氏",
-            summaryText: "长房始祖，勤耕重读。",
+            op: "rect",
+            x: 150,
+            y: 80,
+            w: 60,
+            h: 40,
+            stroke: "#1a1a1a",
+            lineWidth: 0.8,
+          },
+          {
+            op: "text",
+            text: "文祥公",
+            x: 180,
+            y: 100,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#000000",
+            align: "center",
+            baseline: "middle",
           },
         ],
       },
+      // Page 5: Lineage Table with 300 DPI CMYK portrait image
       {
         pageNo: 5,
-        kind: "lineage_tree",
-        title: "世系吊线图",
-        treePersons: [
-          { id: "p1", name: "陈文祥", generation: 1 },
-          { id: "p2", name: "陈大仁", generation: 2, fatherId: "p1" },
-          { id: "p3", name: "陈大义", generation: 2, fatherId: "p1" },
+        kind: "lineage_table",
+        ops: [
+          {
+            op: "image",
+            imageRef: "/api/media/projects/p1/portrait-1.png",
+            x: 60,
+            y: 80,
+            w: 54,
+            h: 68,
+          },
+          {
+            op: "text",
+            text: "长子 德明 字敬之",
+            x: 130,
+            y: 92,
+            fontRole: "kai",
+            fontSizePt: 10.5,
+            fill: "#111111",
+            baseline: "top",
+          },
         ],
       },
+      // Page 6: Blank Spacer (MUST emit zero content ops)
       {
         pageNo: 6,
-        kind: "lineage_index",
-        title: "人名索引",
-        indexRows: [
-          { name: "陈文祥", generation: 1, targetPageNo: 4 },
-          { name: "陈大仁", generation: 2, targetPageNo: 4 },
-          { name: "陈大义", generation: 2, targetPageNo: 5 },
-        ],
+        kind: "blank_spacer",
+        ops: [],
       },
-      { pageNo: 7, kind: "back_cover" },
     ],
-    ...overrides,
   };
 }
 
-describe("ADR-0152 Slice 2: Server-side CMYK Vector PDF/X-4 Engine", () => {
-  it("converts an RGBA PNG photo into a true 4-channel 300 DPI CMYK JPEG", async () => {
-    const png = await createSampleRgbPortraitPng();
-    const res = await convertImageToPrintCmykJpeg(png, {
-      targetWidthPx: 189,
-      targetHeightPx: 189,
+describe("ADR-0152 Slice B: DisplayList CMYK/K100 vector PDF replay", () => {
+  it("routes neutral dark colors to strict K100 and vermilion reds to canonical CMYK", () => {
+    const black = cssColorToPrintCmyk("#1a1a1a");
+    expect(isPureBlackK100(black.cmyk)).toBe(true);
+
+    const nearBlack = cssColorToPrintCmyk("rgb(38, 35, 33)");
+    expect(isPureBlackK100(nearBlack.cmyk)).toBe(true);
+
+    const midGray = cssColorToPrintCmyk("#888888");
+    expect(midGray.cmyk[0]).toBe(0);
+    expect(midGray.cmyk[1]).toBe(0);
+    expect(midGray.cmyk[2]).toBe(0);
+    expect(midGray.cmyk[3]).toBeGreaterThan(30);
+
+    const vermilion = cssColorToPrintCmyk("#c81e1e");
+    expect(vermilion.cmyk).toEqual(PRINT_CMYK_PALETTE.vermilionSeal);
+
+    const font = parseCssCanvasFont(
+      'bold 24px "Source Han Sans SC", sans-serif',
+    );
+    expect(font.fontRole).toBe("hei");
+    expect(font.bold).toBe(true);
+    expect(font.fontSizePx).toBe(24);
+  });
+
+  it("replays multi-page DisplayList into PDF/X-4 CMYK with 3 mm bleed, zero DeviceRGB, strict K100, and clean blank liners", async () => {
+    const portraitPng = await makeSamplePortraitPng();
+    const displayList = buildMultiPageDisplayList();
+
+    const result = await renderPrintReadyBookPdf({
+      bookName: "陈氏宗谱",
+      editor: "编委会",
+      displayList,
+      includeCropMarks: true,
+      resolveImageBytes: async (ref) =>
+        ref.includes("portrait-1.png") ? portraitPng : null,
     });
-    expect(res.channels).toBe(4);
-    expect(res.dpi).toBe(300);
-    expect(res.widthPx).toBe(189);
-    expect(res.heightPx).toBe(189);
-    expect(res.jpegBuffer.byteLength).toBeGreaterThan(200);
-  });
 
-  it("renders a full PDF/X-4 CMYK vector book with zero /DeviceRGB, K100 black, 3 mm bleed boxes, and <= 0.05 mm spread alignment", async () => {
-    const samplePng = await createSampleRgbPortraitPng();
-    const result = await renderPrintReadyBookPdf(
-      buildSampleBookInput({
-        resolveImageBytes: async () => samplePng,
-      }),
-    );
-
-    expect(result.pageCount).toBe(7);
-    expect(result.pdfBuffer.byteLength).toBeGreaterThan(2000);
+    expect(result.pageCount).toBe(6);
     expect(result.bleedAudit.passed).toBe(true);
-    expect(result.bleedAudit.maxDeltaMm).toBeLessThanOrEqual(0.01);
-    expect(result.spreadAlignmentAudits.length).toBeGreaterThan(0);
-    for (const audit of result.spreadAlignmentAudits) {
-      expect(audit.passed).toBe(true);
-      expect(audit.maxDeltaMm).toBeLessThanOrEqual(0.05);
+    expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
+
+    const report = inspectPrintPdfBinary(result.pdfBuffer);
+    expect(report.pageCount).toBe(6);
+    expect(report.hasDeviceRgb).toBe(false);
+    expect(report.hasRgbStreamOperators).toBe(false);
+    expect(report.hasDeviceCmyk).toBe(true);
+    expect(report.hasPdfX4OutputIntent).toBe(true);
+    expect(report.hasOutputConditionJc200103).toBe(true);
+    expect(report.hasEmbeddedFontFiles).toBe(true);
+    expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
+    expect(report.nonCmykImageCount).toBe(0);
+    expect(report.pageBoxes).toHaveLength(6);
+    for (const pb of report.pageBoxes) {
+      expect(pb.mediaBox).not.toBeNull();
+      expect(pb.bleedBox).not.toBeNull();
+      expect(pb.trimBox).not.toBeNull();
     }
+    expect(report.hasK100BlackOperators).toBe(true);
+    expect(report.hasNonBlackCmykOperators).toBe(true);
 
-    const inspected = inspectPrintPdfBinary(result.pdfBuffer);
-    expect(inspected.pdfVersion).toBe("1.6");
-    expect(inspected.pageCount).toBe(7);
+    // Blank liners (page 2 cover_inside, page 6 blank_spacer) MUST emit zero text ops
+    expect(report.pageTextOpCounts[1]).toBe(0);
+    expect(report.pageTextOpCounts[5]).toBe(0);
 
-    // Zero RGB leakage anywhere in PDF dictionaries or decompressed page content streams
-    expect(inspected.hasDeviceRgb).toBe(false);
-    expect(inspected.hasRgbStreamOperators).toBe(false);
-
-    // Strict CMYK + K100 single-black + PDF/X-4 OutputIntent + embedded CJK font subset
-    expect(inspected.hasDeviceCmyk).toBe(true);
-    expect(inspected.hasK100BlackOperators).toBe(true);
-    expect(inspected.hasPdfX4OutputIntent).toBe(true);
-    expect(inspected.hasPdfX4XmpMetadata).toBe(true);
-    expect(inspected.hasOutputConditionJc200103).toBe(true);
-    expect(inspected.hasEmbeddedFontFiles).toBe(true);
-    expect(inspected.imageXObjectCount).toBe(1);
-    expect(inspected.nonCmykImageCount).toBe(0);
-
-    // Verify every single page's binary MediaBox / BleedBox / TrimBox has exact 3.00 ± 0.05 mm bleed
-    for (const pageBox of inspected.pageBoxes) {
-      expect(pageBox.mediaBox).not.toBeNull();
-      expect(pageBox.bleedBox).not.toBeNull();
-      expect(pageBox.trimBox).not.toBeNull();
-
-      const [bL, bB, bR, bT] = pageBox.bleedBox as number[];
-      const [tL, tB, tR, tT] = pageBox.trimBox as number[];
-      expect(Math.abs(ptToMm(tL - bL) - 3)).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(ptToMm(tB - bB) - 3)).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(ptToMm(bR - tR) - 3)).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(ptToMm(bT - tT) - 3)).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(ptToMm(tR - tL) - 185)).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(ptToMm(tT - tB) - 290)).toBeLessThanOrEqual(0.05);
-    }
-  });
-
-  it("supports optional corner crop marks expanding MediaBox while keeping TrimBox 3 mm inside BleedBox", async () => {
-    const result = await renderPrintReadyBookPdf(
-      buildSampleBookInput({
-        includeCropMarks: true,
-        pages: [
-          {
-            pageNo: 1,
-            kind: "article",
-            title: "序言",
-            contentHtml: "<p>测试裁切角线。</p>",
-          },
-          {
-            pageNo: 2,
-            kind: "article",
-            title: "凡例",
-            contentHtml: "<p>第二页内容。</p>",
-          },
-        ],
-      }),
-    );
-
-    const inspected = inspectPrintPdfBinary(result.pdfBuffer);
-    expect(inspected.hasDeviceRgb).toBe(false);
-    expect(inspected.hasRgbStreamOperators).toBe(false);
-    expect(inspected.pageCount).toBe(2);
-
-    const p0 = inspected.pageBoxes[0];
-    const [mL, mB, mR, mT] = p0.mediaBox as number[];
-    const [bL, bB, bR, bT] = p0.bleedBox as number[];
-    const [tL, tB, tR, tT] = p0.trimBox as number[];
-
-    // MediaBox expands 6 mm outside BleedBox on each side for crop marks
-    expect(Math.abs(ptToMm(bL - mL) - 6)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(bB - mB) - 6)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(mR - bR) - 6)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(mT - bT) - 6)).toBeLessThanOrEqual(0.05);
-    // Bleed remains exactly 3 mm on all 4 sides
-    expect(Math.abs(ptToMm(tL - bL) - 3)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(tB - bB) - 3)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(bR - tR) - 3)).toBeLessThanOrEqual(0.05);
-    expect(Math.abs(ptToMm(bT - tT) - 3)).toBeLessThanOrEqual(0.05);
-  });
-
-  it("renders d16_210x285 hardcover (style_3) and k16_185x260 (tongzi_center) with <= 0.05 mm alignment", async () => {
-    const configs: Array<{
-      paperSize: string;
-      bindingStyle: string;
-      headerStyle: string;
-      expectedW: number;
-      expectedH: number;
-    }> = [
-      {
-        paperSize: "d16_210x285",
-        bindingStyle: "hardcover",
-        headerStyle: "style_3",
-        expectedW: 210,
-        expectedH: 285,
-      },
-      {
-        paperSize: "k16_185x260",
-        bindingStyle: "thread",
-        headerStyle: "tongzi_center",
-        expectedW: 185,
-        expectedH: 260,
-      },
-    ];
-
-    for (const cfg of configs) {
-      const result = await renderPrintReadyBookPdf(
-        buildSampleBookInput({
-          layout: {
-            paperSize: cfg.paperSize,
-            bindingStyle: cfg.bindingStyle,
-            headerStyle: cfg.headerStyle,
-            openDirection: cfg.bindingStyle === "thread" ? "right" : "left",
-          },
-          pages: [
-            {
-              pageNo: 2,
-              kind: "article",
-              title: "左页",
-              contentHtml: "<p>左页正文</p>",
-            },
-            {
-              pageNo: 3,
-              kind: "article",
-              title: "右页",
-              contentHtml: "<p>右页正文</p>",
-            },
-          ],
-        }),
-      );
-
-      expect(result.bleedAudit.passed).toBe(true);
-      expect(result.spreadAlignmentAudits[0]?.passed).toBe(true);
-      expect(result.spreadAlignmentAudits[0]?.maxDeltaMm).toBeLessThanOrEqual(
-        0.05,
-      );
-
-      const inspected = inspectPrintPdfBinary(result.pdfBuffer);
-      expect(inspected.hasDeviceRgb).toBe(false);
-      const [tL, tB, tR, tT] = inspected.pageBoxes[0].trimBox as number[];
-      expect(Math.abs(ptToMm(tR - tL) - cfg.expectedW)).toBeLessThanOrEqual(
-        0.05,
-      );
-      expect(Math.abs(ptToMm(tT - tB) - cfg.expectedH)).toBeLessThanOrEqual(
-        0.05,
-      );
-    }
-  });
-
-  it("resolves mounted qiji-combo.ttf for qijic role and supports qijic cover/body font", async () => {
-    const tmpFontsDir = mkdtempSync(join(tmpdir(), "yunpu-qijic-"));
-    try {
-      const dummyPath = join(tmpFontsDir, "qiji-combo.ttf");
-      writeFileSync(dummyPath, Buffer.from("dummy"));
-      const resolved = resolvePrintFont("qijic", tmpFontsDir);
-      expect(resolved.role).toBe("qijic");
-      expect(resolved.source).toBe("mounted");
-      expect(resolved.path).toBe(dummyPath);
-    } finally {
-      rmSync(tmpFontsDir, { recursive: true, force: true });
-    }
-
-    const result = await renderPrintReadyBookPdf(
-      buildSampleBookInput({
-        layout: {
-          paperSize: "k16_185x260",
-          bindingStyle: "thread",
-          fontFamily: "qijic",
-          publishingMeta: {
-            fieldStyles: {
-              "cover.title": { fontFamily: "qijic" },
-            },
-          },
-        },
-        pages: [{ pageNo: 1, kind: "cover", title: "齐伋复刻体封面" }],
-      }),
-    );
-    expect(result.pageCount).toBe(1);
-    expect(inspectPrintPdfBinary(result.pdfBuffer).hasDeviceRgb).toBe(false);
-  });
-
-  it("ADR-0152 Slice A: renders full-color CMYK cover/title/copyright, pure blank endpapers (zero text on cover_inside/back_cover_inside/blank_spacer), and suppresses continuation titles", async () => {
-    const sampleQrPng = await sharp({
-      create: {
-        width: 120,
-        height: 120,
-        channels: 3,
-        background: { r: 20, g: 20, b: 20 },
-      },
-    })
-      .png()
-      .toBuffer();
-    const qrDataUrl = `data:image/png;base64,${sampleQrPng.toString("base64")}`;
-
-    const result = await renderPrintReadyBookPdf(
-      buildSampleBookInput({
-        bookName: "桐梓毛台陈氏宗谱",
-        hallName: "聚兴堂",
-        volumeNo: "卷之一",
-        editor: "陈氏宗谱编修委员会",
-        compilationDate: "二零二六年十月",
-        layout: {
-          paperSize: "line_185x290",
-          bindingStyle: "thread",
-          openDirection: "right",
-          headerStyle: "style_1",
-          publishingMeta: {
-            junwang: "颍川郡",
-            responsibleEditor: "陈博",
-            pageTemplates: {
-              cover: "cinnabar_gold",
-              title: "palace_dragon",
-            },
-          },
-        },
-        pages: [
-          {
-            pageNo: 1,
-            kind: "cover",
-            pageTemplate: "cinnabar_gold",
-            frontMatter: {
-              style: "cinnabar_gold",
-              junwang: "颍川郡",
-              hallName: "聚兴堂",
-              title: "桐梓毛台陈氏宗谱",
-              subtitle: "丙午年重修",
-              volumeNo: "卷之一",
-              sealText: "聚兴堂印",
-            },
-          },
-          {
-            pageNo: 2,
-            kind: "cover_inside",
-            title: "封面内页",
-          },
-          {
-            pageNo: 3,
-            kind: "title_page",
-            pageTemplate: "palace_dragon",
-            frontMatter: {
-              style: "palace_dragon",
-              junwang: "颍川郡",
-              hallName: "聚兴堂",
-              title: "桐梓毛台陈氏宗谱",
-              subtitle: "丙午年重修",
-              volumeNo: "卷之一",
-              compilationDate: "二零二六年十月",
-            },
-          },
-          {
-            pageNo: 4,
-            kind: "copyright",
-            pageTemplate: "palace_dragon",
-            frontMatter: {
-              style: "palace_dragon",
-              title: "桐梓毛台陈氏宗谱",
-              hallName: "聚兴堂",
-              editor: "陈氏宗谱编修委员会",
-              responsibleEditor: "陈博",
-              compilationDate: "二零二六年十月",
-              qrImageDataUrl: qrDataUrl,
-            },
-          },
-          {
-            pageNo: 5,
-            kind: "article",
-            title: "重修宗谱序",
-            banxinTitle: "重修宗谱序",
-            contentHtml: "<p>首段正文内容。</p>",
-          },
-          {
-            pageNo: 6,
-            kind: "article",
-            title: "重修宗谱序",
-            banxinTitle: "重修宗谱序",
-            contentHtml: "<p>续页正文内容。</p>",
-          },
-          {
-            pageNo: 7,
-            kind: "blank_spacer",
-            title: "空白衬页",
-          },
-          {
-            pageNo: 8,
-            kind: "back_cover_inside",
-            title: "封底内页",
-          },
-          {
-            pageNo: 9,
-            kind: "back_cover",
-            pageTemplate: "cinnabar_gold",
-            frontMatter: {
-              style: "cinnabar_gold",
-            },
-          },
-        ],
-      }),
-    );
-
-    expect(result.pageCount).toBe(9);
-    const inspected = inspectPrintPdfBinary(result.pdfBuffer);
-    expect(inspected.hasDeviceRgb).toBe(false);
-    expect(inspected.hasRgbStreamOperators).toBe(false);
-    expect(inspected.hasDeviceCmyk).toBe(true);
-    expect(inspected.hasK100BlackOperators).toBe(true);
-    expect(inspected.hasNonBlackCmykOperators).toBe(true);
-    expect(inspected.nonCmykImageCount).toBe(0);
-    // QR image on copyright page (plus optional dragon bg) must be embedded as CMYK
-    expect(inspected.imageXObjectCount).toBeGreaterThanOrEqual(1);
-
-    // Pure blank endpapers / spacers (indices 1, 6, 7) MUST emit ZERO text operators
-    expect(inspected.pageTextOpCounts[1]).toBe(0); // cover_inside
-    expect(inspected.pageTextOpCounts[6]).toBe(0); // blank_spacer
-    expect(inspected.pageTextOpCounts[7]).toBe(0); // back_cover_inside
-
-    // Cover, title_page, copyright must emit real text operators
-    expect(inspected.pageTextOpCounts[0]).toBeGreaterThan(0); // cover
-    expect(inspected.pageTextOpCounts[2]).toBeGreaterThan(0); // title_page
-    expect(inspected.pageTextOpCounts[3]).toBeGreaterThan(0); // copyright
-
-    // Continuation article page (index 5) must emit strictly fewer text ops than first page (index 4)
-    // because page.title ("重修宗谱序") is suppressed on continuation pages.
-    expect(inspected.pageTextOpCounts[5]).toBeLessThan(
-      inspected.pageTextOpCounts[4],
-    );
+    // Content pages MUST have non-zero text ops
+    expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
   });
 });

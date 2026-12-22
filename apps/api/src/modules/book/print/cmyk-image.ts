@@ -20,6 +20,8 @@ export interface ConvertPrintCmykImageOptions {
   quality?: number;
   /** Optional mounted fonts/ICC directory. */
   fontsDir?: string;
+  /** Optional source-pixel crop region applied before 300 DPI resampling. */
+  extract?: { left: number; top: number; width: number; height: number };
 }
 
 export interface PrintCmykImageResult {
@@ -50,6 +52,34 @@ export async function convertImageToPrintCmykJpeg(
     failOn: "none",
     limitInputPixels: MAX_INPUT_PIXELS,
   }).rotate();
+
+  if (options.extract) {
+    const srcMeta = await sharp(input, {
+      failOn: "none",
+      limitInputPixels: MAX_INPUT_PIXELS,
+    })
+      .rotate()
+      .metadata();
+    if (srcMeta.width && srcMeta.height) {
+      const left = Math.max(
+        0,
+        Math.min(srcMeta.width - 1, options.extract.left),
+      );
+      const top = Math.max(
+        0,
+        Math.min(srcMeta.height - 1, options.extract.top),
+      );
+      const width = Math.max(
+        1,
+        Math.min(srcMeta.width - left, options.extract.width),
+      );
+      const height = Math.max(
+        1,
+        Math.min(srcMeta.height - top, options.extract.height),
+      );
+      pipeline = pipeline.extract({ left, top, width, height });
+    }
+  }
 
   // Flatten alpha onto pure white before CMYK conversion so transparent PNGs
   // never render black boxes in offset print.

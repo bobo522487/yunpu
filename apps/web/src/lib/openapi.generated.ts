@@ -282,6 +282,13 @@ export interface OpenApiComponents {
     cover?: OpenApiComponents["BookFrontMatterStyleSchema"];
     title?: OpenApiComponents["BookFrontMatterStyleSchema"];
   };
+  BookPrintFallbackGlyphSchema: {
+    char: string;
+    codePoint: string;
+    requestedFont: string;
+    fallbackFont: string;
+    count: number;
+  };
   BookPrintJobIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
@@ -297,6 +304,7 @@ export interface OpenApiComponents {
     includeCropMarks: boolean;
     pageCount: number | null;
     errorMessage: string | null;
+    fallbackGlyphs?: Array<OpenApiComponents["BookPrintFallbackGlyphSchema"]>;
     createdAt: OpenApiComponents["IsoDateTime"];
     startedAt: OpenApiComponents["IsoDateTime"] | null;
     completedAt: OpenApiComponents["IsoDateTime"] | null;
@@ -666,6 +674,7 @@ export interface OpenApiComponents {
   };
   CreateBookPrintJobSchema: {
     includeCropMarks?: boolean;
+    displayListGzipBase64?: string;
   };
   CreateBookSchema: {
     folderId?: OpenApiComponents["Uuid"] | null;

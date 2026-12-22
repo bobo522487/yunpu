@@ -147,6 +147,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
             volumeNo={volumeNo}
             articleTitle={articleTitle || '未命名谱文'}
             hallName={hallName}
+            writingMode={writingMode}
             sheetSpec={sheetSpec}
           />
           {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} />}

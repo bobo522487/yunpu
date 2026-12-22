@@ -38,7 +38,7 @@ export interface PaginatedSheetDimensions {
 }
 
 export interface ArticleSheetSpec extends PaginatedSheetDimensions {
-  /** Physical outer paper margins converted to editor reference px */
+  /** Physical outer paper margins converted to editor reference px (left-side reference) */
   frameTopPx: number;
   frameBottomPx: number;
   frameLeftPx: number;
@@ -58,8 +58,10 @@ export interface ArticleSheetSpec extends PaginatedSheetDimensions {
   marginsMm: PageMarginsMm;
   /** Effective BookLayoutConfig driving this sheet (for shared chrome adapter). */
   layoutConfig: BookLayoutConfig;
-  /** Shared chrome & content-box geometry from banxinChromeModel (96dpi). */
+  /** Shared chrome & content-box geometry from banxinChromeModel (96dpi, left-side reference). */
   chromeGeometry: PageChromeGeometry;
+  /** Per-side exact chrome & content-box geometry shared with Preview and PDF (ADR-0134 Rev 3). */
+  chromeGeometryBySide: Record<BanxinSide, PageChromeGeometry>;
 }
 
 /**
@@ -87,40 +89,34 @@ export interface ArticlePageFramePadding {
 }
 
 /**
- * Computes outer frame padding for an individual page overlay so alternating
- * left/right Banxin rails keep the exact same frame width and wrap the fixed
- * ProseMirror text column `[marginLeft, pageWidth - marginRight]` with zero
- * text-to-rail or text-to-border collision.
+ * Returns the exact outer frame padding for an individual page overlay directly
+ * from `resolvePageChromeGeometry(banxinSide)` (ADR-0134 Rev 3).
+ *
+ * Ensures odd and even pages mirror spine/fore-edge margins and Banxin rails
+ * 1:1 with Preview (`CompiledPageRenderer`) and PDF (`pdfChromeRenderer`) across
+ * all header styles (including `style_3`, `none`, and `tongzi_center`).
  */
 export function resolveArticlePageFramePadding(
   spec: ArticleSheetSpec,
   banxinSide: BanxinSide,
 ): ArticlePageFramePadding {
-  if (banxinSide === 'left' || spec.railWidthPx <= 0) {
-    return {
-      top: spec.frameTopPx,
-      right: spec.frameRightPx,
-      bottom: spec.frameBottomPx,
-      left: spec.frameLeftPx,
-    };
-  }
-  const innerOffset =
-    spec.chromeGeometry.innerInsetPx + spec.chromeGeometry.contentPadPx;
+  const geom = spec.chromeGeometryBySide[banxinSide];
   return {
-    top: spec.frameTopPx,
-    left: Math.max(0, spec.marginLeft - innerOffset),
-    right: Math.max(0, spec.marginRight - innerOffset - spec.railWidthPx),
-    bottom: spec.frameBottomPx,
+    top: geom.marginTopPx,
+    right: geom.marginRightPx,
+    bottom: geom.marginBottomPx,
+    left: geom.marginLeftPx,
   };
 }
 
 /**
  * Derives single-source-of-truth pagination & chrome geometry for the Word-like
- * article editor from a book's BookLayoutConfig (ADR-0128 / ADR-0134 Rev 2).
+ * article editor from a book's BookLayoutConfig (ADR-0128 / ADR-0134 Rev 3).
  *
- * Keeps a single uniform ProseMirror column width matching PDF `computePageContentBox`
- * 1:1 while delegating per-page left/right Banxin alternation to
- * `resolveArticlePageBanxinSide` and `resolveArticlePageFramePadding`.
+ * Per-page overlays mirror `resolvePageChromeGeometry('left' | 'right')` 1:1
+ * with Preview and PDF (`mirrorCenterTongzi: true`), while the single-column
+ * ProseMirror text flow uses the safe horizontal intersection of left/right
+ * content boxes so text never collides with alternating Banxin rails or borders.
  */
 export function resolveArticleSheetSpec(
   layout?: BookLayoutConfig | null,
@@ -136,33 +132,70 @@ export function resolveArticleSheetSpec(
   const pageHeight = Math.round(paperMm.heightMm * pxPerMm);
   const pageGap = ARTICLE_PAGE_GAP;
 
-  const chromeGeometry = resolvePageChromeGeometry({
+  const leftChromeGeometry = resolvePageChromeGeometry({
     layout: effectiveLayout,
     widthPx: pageWidth,
     heightPx: pageHeight,
     pxPerMm,
     banxinSide: 'left',
-    mirrorCenterTongzi: false,
+    mirrorCenterTongzi: true,
   });
 
-  const { contentBox } = chromeGeometry;
+  const rightChromeGeometry = resolvePageChromeGeometry({
+    layout: effectiveLayout,
+    widthPx: pageWidth,
+    heightPx: pageHeight,
+    pxPerMm,
+    banxinSide: 'right',
+    mirrorCenterTongzi: true,
+  });
+
+  const leftContentRightInset = Math.max(
+    0,
+    pageWidth - (leftChromeGeometry.contentBox.x + leftChromeGeometry.contentBox.w),
+  );
+  const rightContentRightInset = Math.max(
+    0,
+    pageWidth - (rightChromeGeometry.contentBox.x + rightChromeGeometry.contentBox.w),
+  );
+
+  // Safe horizontal intersection of odd/even content boxes for single-column ProseMirror flow
+  const marginLeft = Math.max(
+    leftChromeGeometry.contentBox.x,
+    rightChromeGeometry.contentBox.x,
+  );
+  const marginRight = Math.max(leftContentRightInset, rightContentRightInset);
+  const marginTop = Math.max(
+    leftChromeGeometry.contentBox.y,
+    rightChromeGeometry.contentBox.y,
+  );
+  const marginBottom = Math.max(
+    Math.max(
+      0,
+      pageHeight - (leftChromeGeometry.contentBox.y + leftChromeGeometry.contentBox.h),
+    ),
+    Math.max(
+      0,
+      pageHeight - (rightChromeGeometry.contentBox.y + rightChromeGeometry.contentBox.h),
+    ),
+  );
 
   return {
     pageWidth,
     pageHeight,
     pageGap,
-    marginLeft: contentBox.x,
-    marginRight: Math.max(0, pageWidth - (contentBox.x + contentBox.w)),
-    marginTop: contentBox.y,
-    marginBottom: Math.max(0, pageHeight - (contentBox.y + contentBox.h)),
+    marginLeft,
+    marginRight,
+    marginTop,
+    marginBottom,
     contentMarginTop: 0,
     contentMarginBottom: 0,
-    frameTopPx: chromeGeometry.marginTopPx,
-    frameBottomPx: chromeGeometry.marginBottomPx,
-    frameLeftPx: chromeGeometry.marginLeftPx,
-    frameRightPx: chromeGeometry.marginRightPx,
-    railWidthPx: chromeGeometry.railWidthPx,
-    headerStyle: chromeGeometry.headerStyle,
+    frameTopPx: leftChromeGeometry.marginTopPx,
+    frameBottomPx: leftChromeGeometry.marginBottomPx,
+    frameLeftPx: leftChromeGeometry.marginLeftPx,
+    frameRightPx: leftChromeGeometry.marginRightPx,
+    railWidthPx: leftChromeGeometry.railWidthPx,
+    headerStyle: leftChromeGeometry.headerStyle,
     borderStyle: effectiveLayout.borderStyle,
     fishtailStyle: effectiveLayout.fishtailStyle,
     pageNumberStyle: effectiveLayout.pageNumberStyle,
@@ -174,7 +207,11 @@ export function resolveArticleSheetSpec(
     bindingStyle: effectiveLayout.bindingStyle,
     marginsMm,
     layoutConfig: effectiveLayout,
-    chromeGeometry,
+    chromeGeometry: leftChromeGeometry,
+    chromeGeometryBySide: {
+      left: leftChromeGeometry,
+      right: rightChromeGeometry,
+    },
   };
 }
 
@@ -239,7 +276,8 @@ export function resolveArticleHeaderMeta(params: {
 
 /**
  * Resolves unified `PageChromeSpec` for the Puwen editor overlay with
- * physical odd/even alternating Banxin side.
+ * physical odd/even alternating Banxin side and Preview-aligned
+ * `mirrorCenterTongzi: true`.
  */
 export function resolveArticleOverlayChromeSpec(params: {
   pageNo: number;
@@ -261,6 +299,6 @@ export function resolveArticleOverlayChromeSpec(params: {
     hallName: params.hallName,
     layout: params.spec.layoutConfig,
     banxinSide: effectiveBanxinSide,
-    mirrorCenterTongzi: false,
+    mirrorCenterTongzi: true,
   });
 }

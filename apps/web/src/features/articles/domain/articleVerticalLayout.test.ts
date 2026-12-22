@@ -29,7 +29,7 @@ describe('articleVerticalLayout', () => {
   const expectedGap = expectedStride - expectedContentH;
 
   test('maintains exact 96dpi sheet stride invariant for multi-column vertical pagination', () => {
-    expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(497);
+    expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(429);
     expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(expectedProseW);
     expect(VERTICAL_PAGE_CONTENT_HEIGHT).toBe(795);
     expect(VERTICAL_PAGE_COLUMN_GAP).toBe(329);

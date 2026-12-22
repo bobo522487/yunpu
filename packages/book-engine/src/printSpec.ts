@@ -75,6 +75,7 @@ export const PRINT_OUTPUT_INTENT = {
   registryName: "http://www.color.org",
   info: "Japan Color 2001 Coated",
   targetImageDpi: 300,
+  digitalImageDpi: 120,
 } as const;
 
 /** Returns true iff the CMYK tuple is strict single-black `C0 M0 Y0 K100`. */
@@ -126,6 +127,14 @@ export interface CropMarkSegmentPt {
   strokeWidthPt: number;
 }
 
+export interface RegistrationMarkPt {
+  cx: number;
+  cy: number;
+  radiusPt: number;
+  crosshairHalfPt: number;
+  strokeWidthPt: number;
+}
+
 export interface PrintPageBoxSpec {
   trimWidthMm: number;
   trimHeightMm: number;
@@ -151,6 +160,11 @@ export interface PrintPageBoxSpec {
    * Empty when `includeCropMarks` is false (default per ADR-0152).
    */
   cropMarksPt: CropMarkSegmentPt[];
+  /**
+   * 4 edge-midpoint registration target marks (circle + crosshair in C100 M100 Y100 K100)
+   * positioned in the outer mark margin. Empty when `includeCropMarks` is false.
+   */
+  registrationMarksPt: RegistrationMarkPt[];
 }
 
 export interface ResolvePrintPageBoxesOptions {
@@ -214,6 +228,7 @@ export function resolvePrintPageBoxes(
   const trimT = Number((markMarginPt + bleedPt + trimHeightPt).toFixed(4));
 
   const cropMarksPt: CropMarkSegmentPt[] = [];
+  const registrationMarksPt: RegistrationMarkPt[] = [];
   if (includeCropMarks) {
     const offsetPt = mmToPtExact(bleedMm + DEFAULT_CROP_MARK_OFFSET_MM);
     const lengthPt = Math.min(
@@ -261,6 +276,26 @@ export function resolvePrintPageBoxes(
         tRight,
         tBottom + offsetPt + lengthPt,
       );
+
+      // 4 edge-midpoint registration marks (top, bottom, left, right) centered in outer mark zone
+      const regOffsetPt = offsetPt + lengthPt / 2;
+      const radiusPt = Number(mmToPtExact(1.4).toFixed(4));
+      const crosshairHalfPt = Number(mmToPtExact(2.4).toFixed(4));
+      const midX = Number(((tLeft + tRight) / 2).toFixed(4));
+      const midY = Number(((tTop + tBottom) / 2).toFixed(4));
+      const pushReg = (cx: number, cy: number) => {
+        registrationMarksPt.push({
+          cx: Number(cx.toFixed(4)),
+          cy: Number(cy.toFixed(4)),
+          radiusPt,
+          crosshairHalfPt,
+          strokeWidthPt: sw,
+        });
+      };
+      pushReg(midX, tTop - regOffsetPt);
+      pushReg(midX, tBottom + regOffsetPt);
+      pushReg(tLeft - regOffsetPt, midY);
+      pushReg(tRight + regOffsetPt, midY);
     }
   }
 
@@ -277,5 +312,6 @@ export function resolvePrintPageBoxes(
     trimBoxPt: [trimL, trimB, trimR, trimT],
     trimOriginPt: { x: trimL, y: trimB },
     cropMarksPt,
+    registrationMarksPt,
   };
 }

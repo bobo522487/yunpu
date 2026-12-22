@@ -27,6 +27,7 @@ export interface PdfBinaryInspectionResult {
   hasDeviceCmyk: boolean;
   hasK100BlackOperators: boolean;
   hasNonBlackCmykOperators: boolean;
+  hasRegistrationColorOperators: boolean;
   pageTextOpCounts: number[];
   pageVectorOpCounts: number[];
   hasPdfX4OutputIntent: boolean;
@@ -35,6 +36,8 @@ export interface PdfBinaryInspectionResult {
   hasEmbeddedFontFiles: boolean;
   imageXObjectCount: number;
   nonCmykImageCount: number;
+  flateCmykImageCount: number;
+  dctCmykImageCount: number;
   pageBoxes: InspectedPdfPageBoxes[];
 }
 
@@ -167,17 +170,34 @@ export function inspectPrintPdfBinary(
   const hasNonBlackCmykOperators = cmykOpMatches.some(
     (m) => Number(m[1]) > 0.01 || Number(m[2]) > 0.01 || Number(m[3]) > 0.01,
   );
+  const hasRegistrationColorOperators = cmykOpMatches.some(
+    (m) =>
+      Number(m[1]) >= 0.99 &&
+      Number(m[2]) >= 0.99 &&
+      Number(m[3]) >= 0.99 &&
+      Number(m[4]) >= 0.99,
+  );
 
-  // Inspect every `/Subtype /Image` object individually to ensure DeviceCMYK
+  // Inspect every `/Subtype /Image` object individually for color space & compression filter
   let imageXObjectCount = 0;
   let nonCmykImageCount = 0;
-  const imgObjRegex = /\d+\s+\d+\s+obj\s*<<([\s\S]*?)>>\s*stream/g;
+  let flateCmykImageCount = 0;
+  let dctCmykImageCount = 0;
+  const imgObjRegex =
+    /\d+\s+\d+\s+obj\s*<<((?:(?!endobj)[\s\S])*?)>>\s*stream/g;
   for (const match of latin1.matchAll(imgObjRegex)) {
     const dict = match[1];
     if (!/\/Subtype\s*\/Image\b/.test(dict)) continue;
     imageXObjectCount += 1;
     if (!/\/ColorSpace\s*\/DeviceCMYK\b/.test(dict)) {
       nonCmykImageCount += 1;
+    } else {
+      if (/\/Filter\s*\/FlateDecode\b/.test(dict)) {
+        flateCmykImageCount += 1;
+      }
+      if (/\/Filter\s*\/DCTDecode\b/.test(dict)) {
+        dctCmykImageCount += 1;
+      }
     }
   }
 
@@ -237,6 +257,7 @@ export function inspectPrintPdfBinary(
     hasDeviceCmyk,
     hasK100BlackOperators,
     hasNonBlackCmykOperators,
+    hasRegistrationColorOperators,
     pageTextOpCounts,
     pageVectorOpCounts,
     hasPdfX4OutputIntent,
@@ -245,6 +266,8 @@ export function inspectPrintPdfBinary(
     hasEmbeddedFontFiles,
     imageXObjectCount,
     nonCmykImageCount,
+    flateCmykImageCount,
+    dctCmykImageCount,
     pageBoxes,
   };
 }

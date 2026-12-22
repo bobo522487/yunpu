@@ -4,6 +4,7 @@ import {
   type PrintPageBoxSpec,
 } from "@yunpu/book-engine";
 import type PDFKit from "pdfkit";
+import type { PrintCmykFlateImageResult } from "./cmyk-image";
 
 interface PdfKitInternalRef {
   compress: boolean;
@@ -15,8 +16,14 @@ interface PdfKitInternalDoc {
   _root: {
     data: Record<string, unknown>;
   };
+  _imageCount?: number;
   ref: (data: Record<string, unknown>) => PdfKitInternalRef;
   info: Record<string, unknown>;
+  addContent: (content: string) => void;
+  page: {
+    dictionary: { data: Record<string, unknown> };
+    xobjects: Record<string, PdfKitInternalRef>;
+  };
 }
 
 function escapeXml(value: string): string {
@@ -101,9 +108,51 @@ export function attachPdfX4OutputIntent(
 }
 
 /**
- * Writes explicit `/BleedBox` and `/TrimBox` entries onto the active PDF page
- * dictionary and draws optional 0.25 pt corner crop marks outside the BleedBox
- * (ADR-0152 §4).
+ * Embeds a lossless ZIP (`/Filter /FlateDecode`) 4-channel CMYK image directly
+ * as a native PDF Image XObject (`/ColorSpace /DeviceCMYK`, `/BitsPerComponent 8`)
+ * at top-down PDFKit coordinates `(x, y, width, height)` (ADR-0152 Slice D).
+ */
+export function embedCmykFlateImage(
+  doc: PDFKit.PDFDocument,
+  image: PrintCmykFlateImageResult,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
+  const internalDoc = doc as unknown as PdfKitInternalDoc;
+  const nextIndex = (internalDoc._imageCount ?? 0) + 1;
+  internalDoc._imageCount = nextIndex;
+  const label = `ICMYK${nextIndex}`;
+
+  const imgRef = internalDoc.ref({
+    Type: "XObject",
+    Subtype: "Image",
+    Width: image.widthPx,
+    Height: image.heightPx,
+    ColorSpace: "DeviceCMYK",
+    BitsPerComponent: 8,
+    Filter: "FlateDecode",
+    Length: image.flateBuffer.byteLength,
+  });
+  // Buffer is already DEFLATE-compressed; disable PDFKit double-compression.
+  imgRef.compress = false;
+  imgRef.write(image.flateBuffer);
+  imgRef.end();
+
+  internalDoc.page.xobjects[label] = imgRef;
+
+  doc.save();
+  // PDF Image XObjects occupy unit square [0..1]x[0..1] with origin at bottom-left;
+  // map into PDFKit's top-down coordinate space cleanly right-side-up.
+  doc.transform(width, 0, 0, -height, x, y + height);
+  internalDoc.addContent(`/${label} Do`);
+  doc.restore();
+}
+
+/**
+ * Writes explicit `/MediaBox`, `/BleedBox`, and `/TrimBox` entries onto the
+ * active PDF page dictionary (ADR-0152 §6).
  */
 export function applyPrintPageBoxes(
   doc: PDFKit.PDFDocument,
@@ -118,17 +167,52 @@ export function applyPrintPageBoxes(
   pageData.MediaBox = [...boxSpec.mediaBoxPt];
   pageData.BleedBox = [...boxSpec.bleedBoxPt];
   pageData.TrimBox = [...boxSpec.trimBoxPt];
+}
 
-  if (boxSpec.includeCropMarks && boxSpec.cropMarksPt.length > 0) {
-    doc.save();
-    doc.strokeColor([...PRINT_CMYK_PALETTE.registration]);
-    for (const seg of boxSpec.cropMarksPt) {
-      doc
-        .lineWidth(seg.strokeWidthPt)
-        .moveTo(seg.x1, seg.y1)
-        .lineTo(seg.x2, seg.y2)
-        .stroke();
-    }
-    doc.restore();
+/**
+ * Draws optional 0.25 pt corner Trim Marks AND 4 edge-midpoint Registration Marks
+ * (circle + crosshair) in 4-plate Registration CMYK (`C100 M100 Y100 K100`) on top
+ * of page content (ADR-0152 Slice D).
+ */
+export function drawPrintPrepressMarks(
+  doc: PDFKit.PDFDocument,
+  boxSpec: PrintPageBoxSpec,
+): void {
+  if (!boxSpec.includeCropMarks) return;
+  if (
+    boxSpec.cropMarksPt.length === 0 &&
+    boxSpec.registrationMarksPt.length === 0
+  ) {
+    return;
   }
+
+  doc.save();
+  doc.strokeColor([...PRINT_CMYK_PALETTE.registration]);
+
+  for (const seg of boxSpec.cropMarksPt) {
+    doc
+      .lineWidth(seg.strokeWidthPt)
+      .moveTo(seg.x1, seg.y1)
+      .lineTo(seg.x2, seg.y2)
+      .stroke();
+  }
+
+  for (const reg of boxSpec.registrationMarksPt) {
+    doc
+      .lineWidth(reg.strokeWidthPt)
+      .circle(reg.cx, reg.cy, reg.radiusPt)
+      .stroke();
+    doc
+      .lineWidth(reg.strokeWidthPt)
+      .moveTo(reg.cx - reg.crosshairHalfPt, reg.cy)
+      .lineTo(reg.cx + reg.crosshairHalfPt, reg.cy)
+      .stroke();
+    doc
+      .lineWidth(reg.strokeWidthPt)
+      .moveTo(reg.cx, reg.cy - reg.crosshairHalfPt)
+      .lineTo(reg.cx, reg.cy + reg.crosshairHalfPt)
+      .stroke();
+  }
+
+  doc.restore();
 }

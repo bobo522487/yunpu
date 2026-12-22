@@ -545,6 +545,8 @@ export const BookPrintJobIdParamsSchema = z.object({
 });
 
 export const CreateBookPrintJobSchema = z.object({
+  /** 导出档位：`print` = 印刷级 PDF/X-4（CMYK/300DPI 无损 ZIP/3mm 出血）；`digital` = 电子版/分享版（RGB/120DPI/无出血/可搜索文字层）。 */
+  profile: z.enum(["print", "digital"]).optional().default("print"),
   includeCropMarks: z.boolean().optional().default(false),
   /**
    * 前端统一绘制管线实时录制的逐页矢量绘制指令流（BookDisplayList JSON 经 gzip+base64 压缩，ADR-0152 Slice B）。

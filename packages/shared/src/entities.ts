@@ -584,11 +584,15 @@ export type BookPrintFallbackGlyphDto = z.infer<
   typeof BookPrintFallbackGlyphSchema
 >;
 
+export const BookPdfExportProfileSchema = z.enum(["print", "digital"]);
+export type BookPdfExportProfile = z.infer<typeof BookPdfExportProfileSchema>;
+
 export const BookPrintJobSchema = z.object({
   jobId: id,
   projectId: id,
   bookId: id,
   editionId: id,
+  profile: BookPdfExportProfileSchema.optional(),
   status: BookPrintJobStatusSchema,
   includeCropMarks: z.boolean(),
   pageCount: z.number().int().nonnegative().nullable(),

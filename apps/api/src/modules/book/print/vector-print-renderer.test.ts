@@ -332,7 +332,7 @@ function buildFullRegressionDisplayList(): BookDisplayList {
   };
 }
 
-describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regression gates", () => {
+describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP CMYK, registration marks & WYSIWYG regression gates", () => {
   it("routes neutral dark colors to strict K100 and vermilion reds to canonical CMYK", () => {
     const black = cssColorToPrintCmyk("#1a1a1a");
     expect(isPureBlackK100(black.cmyk)).toBe(true);
@@ -357,7 +357,7 @@ describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regressio
     expect(font.fontSizePx).toBe(24);
   });
 
-  it("replays all 5 content types + blank liners with 3.00 ± 0.05 mm bleed, zero DeviceRGB, strict K100, and 300 DPI CMYK image", async () => {
+  it("replays all 5 content types + blank liners in print profile with 3.00 ± 0.05 mm bleed, zero DeviceRGB, strict K100, lossless ZIP CMYK image, and optional trim+registration marks", async () => {
     const portraitPng = await makeSamplePortraitPng();
     const displayList = buildFullRegressionDisplayList();
 
@@ -366,6 +366,7 @@ describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regressio
         bookName: "陈氏宗谱",
         editor: "编委会",
         displayList,
+        profile: "print",
         includeCropMarks,
         resolveImageBytes: async (ref) =>
           ref.includes("portrait-1.png") ? portraitPng : null,
@@ -374,6 +375,9 @@ describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regressio
       expect(result.pageCount).toBe(8);
       expect(result.bleedAudit.passed).toBe(true);
       expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
+      expect(result.boxSpec.registrationMarksPt).toHaveLength(
+        includeCropMarks ? 4 : 0,
+      );
 
       const report = inspectPrintPdfBinary(result.pdfBuffer);
       expect(report.pageCount).toBe(8);
@@ -385,8 +389,12 @@ describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regressio
       expect(report.hasEmbeddedFontFiles).toBe(true);
       expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
       expect(report.nonCmykImageCount).toBe(0);
+      // ADR-0152 Slice D: print images MUST use lossless FlateDecode (ZIP), never lossy DCTDecode (JPEG)
+      expect(report.flateCmykImageCount).toBeGreaterThanOrEqual(1);
+      expect(report.dctCmykImageCount).toBe(0);
       expect(report.hasK100BlackOperators).toBe(true);
       expect(report.hasNonBlackCmykOperators).toBe(true);
+      expect(report.hasRegistrationColorOperators).toBe(includeCropMarks);
 
       // Verify 3.00 ± 0.05 mm bleed delta on all 4 edges of every page
       expect(report.pageBoxes).toHaveLength(8);
@@ -424,6 +432,59 @@ describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regressio
       expect(report.pageVectorOpCounts[3]).toBeGreaterThan(0);
       expect(report.pageVectorOpCounts[4]).toBeGreaterThan(0);
     }
+  });
+
+  it("replays the same DisplayList in digital profile with sRGB color, 0 mm bleed, searchable text layer, and smaller file size than print PDF (ADR-0152 Slice D)", async () => {
+    const portraitPng = await makeSamplePortraitPng();
+    const displayList = buildFullRegressionDisplayList();
+
+    const [digitalResult, printResult] = await Promise.all([
+      renderPrintReadyBookPdf({
+        bookName: "陈氏宗谱",
+        editor: "编委会",
+        displayList,
+        profile: "digital",
+        includeCropMarks: true, // MUST be ignored in digital profile
+        resolveImageBytes: async (ref) =>
+          ref.includes("portrait-1.png") ? portraitPng : null,
+      }),
+      renderPrintReadyBookPdf({
+        bookName: "陈氏宗谱",
+        editor: "编委会",
+        displayList,
+        profile: "print",
+        includeCropMarks: false,
+        resolveImageBytes: async (ref) =>
+          ref.includes("portrait-1.png") ? portraitPng : null,
+      }),
+    ]);
+
+    expect(digitalResult.pageCount).toBe(8);
+    expect(digitalResult.boxSpec.bleedMm).toBe(0);
+    expect(digitalResult.boxSpec.cropMarksPt).toHaveLength(0);
+    expect(digitalResult.boxSpec.registrationMarksPt).toHaveLength(0);
+    expect(digitalResult.pdfBuffer.byteLength).toBeLessThan(
+      printResult.pdfBuffer.byteLength,
+    );
+
+    const report = inspectPrintPdfBinary(digitalResult.pdfBuffer);
+    expect(report.pageCount).toBe(8);
+    expect(report.hasDeviceRgb).toBe(true);
+    expect(report.hasPdfX4OutputIntent).toBe(false);
+    expect(report.hasRegistrationColorOperators).toBe(false);
+    expect(report.hasEmbeddedFontFiles).toBe(true);
+    expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
+    expect(report.flateCmykImageCount).toBe(0);
+
+    // Searchable vector text ops preserved on all content pages, zero on blank liners
+    expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[1]).toBe(0);
+    expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[5]).toBeGreaterThan(0);
+    expect(report.pageTextOpCounts[6]).toBe(0);
+    expect(report.pageTextOpCounts[7]).toBe(0);
   });
 
   it("enforces odd/even spread banxin alignment error <= 0.5 mm (ADR-0152 §8)", () => {

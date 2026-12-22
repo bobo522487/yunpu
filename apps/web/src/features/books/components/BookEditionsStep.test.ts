@@ -24,6 +24,7 @@ vi.mock('../queries', () => ({
     createEditionPrintJob: vi.fn(),
     fetchEditionPrintJob: vi.fn(),
     downloadEditionPrintPdf: vi.fn(),
+    downloadEditionDigitalPdf: vi.fn(),
     loadEditionDetail: vi.fn(),
   }),
 }));
@@ -63,8 +64,8 @@ function makeEdition(index: number, published = true): BookEditionSummary {
   };
 }
 
-describe('BookEditionsStep (ADR-0110)', () => {
-  it('renders clean edition cards with preview, PDF download, and publish toggle', () => {
+describe('BookEditionsStep (ADR-0110 & ADR-0152)', () => {
+  it('renders clean edition cards with preview, digital PDF export, print PDF export, and publish toggle', () => {
     mocks.editions = [makeEdition(1, true), makeEdition(2, false)];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
@@ -80,7 +81,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
     expect(html).toContain('data-testid="edition-download-pdf-button-ed-1"');
     expect(html).toContain('data-testid="edition-publish-toggle-ed-1"');
     expect(html).toContain('data-testid="edition-publish-toggle-ed-2"');
-    expect(html).toContain('下载 PDF');
+    expect(html).toContain('导出电子版');
     expect(html).toContain('已发布');
     expect(html).toContain('未发布');
     expect(html).not.toContain('同步到手机端');
@@ -128,7 +129,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
     expect(generateTag).toContain('disabled');
   });
 
-  it('renders print-ready CMYK PDF export button, default-off crop marks toggle, and ready badge (ADR-0152)', () => {
+  it('renders print-ready CMYK PDF export button, default-off trim+registration marks toggle, and ready badge (ADR-0152 Slice D)', () => {
     mocks.editions = [
       { ...makeEdition(1, true), hasPrintPdf: true },
       { ...makeEdition(2, false), hasPrintPdf: false },
@@ -140,7 +141,7 @@ describe('BookEditionsStep (ADR-0110)', () => {
         onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('附带裁切角线');
+    expect(html).toContain('附带裁切标记与套印准星');
     expect(html).toContain('data-testid="print-pdf-crop-marks-toggle"');
     const toggleTag =
       html.match(

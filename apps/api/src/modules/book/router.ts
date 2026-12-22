@@ -4,12 +4,15 @@ import type { ApiEnv } from "../../types";
 import {
   createBookEditionForProject,
   createBookForProject,
+  createBookPrintJobForProject,
   deleteBookEditionForProject,
   deleteBookForProject,
   downloadBookEditionPdfForProject,
+  downloadBookEditionPrintPdfForProject,
   duplicateBookForProject,
   getBookEditionForProject,
   getBookForProject,
+  getBookPrintJobForProject,
   getBookQrCodeForProject,
   listBookEditionsForProject,
   listBooksForProject,
@@ -240,6 +243,65 @@ route(
         "Content-Length": String(bytes.byteLength),
         "Cache-Control": "private, max-age=3600",
         "Content-Disposition": `inline; filename="book.pdf"; filename*=UTF-8''${encodedName}`,
+      },
+    });
+  },
+);
+
+route(
+  "post",
+  "/projects/:projectId/books/:bookId/editions/:editionId/print-jobs",
+  async (c, { user, params, body }) => {
+    const job = await createBookPrintJobForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+      input: body,
+    });
+    return c.json({ ok: true, data: { job } }, 202);
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/editions/:editionId/print-jobs/:jobId",
+  async (c, { user, params }) => {
+    const job = await getBookPrintJobForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+      jobId: params.jobId,
+    });
+    return c.json({ ok: true, data: { job } });
+  },
+);
+
+route(
+  "get",
+  "/projects/:projectId/books/:bookId/editions/:editionId/print-pdf",
+  async (_c, { user, params }) => {
+    const { bytes, fileName } = await downloadBookEditionPrintPdfForProject({
+      userId: user.id,
+      projectId: params.projectId,
+      bookId: params.bookId,
+      editionId: params.editionId,
+    });
+    const encodedName = encodeURIComponent(fileName);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "private, no-cache",
+        "Content-Disposition": `attachment; filename="book-print.pdf"; filename*=UTF-8''${encodedName}`,
       },
     });
   },

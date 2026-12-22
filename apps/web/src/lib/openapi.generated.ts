@@ -201,6 +201,7 @@ export interface OpenApiComponents {
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
     hasPdf?: boolean;
+    hasPrintPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     createdAt: OpenApiComponents["IsoDateTime"];
     pages: Array<OpenApiComponents["CompiledPageSchema"]>;
@@ -218,6 +219,7 @@ export interface OpenApiComponents {
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
     hasPdf?: boolean;
+    hasPrintPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     createdAt: OpenApiComponents["IsoDateTime"];
   };
@@ -280,6 +282,26 @@ export interface OpenApiComponents {
     cover?: OpenApiComponents["BookFrontMatterStyleSchema"];
     title?: OpenApiComponents["BookFrontMatterStyleSchema"];
   };
+  BookPrintJobIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+    editionId: OpenApiComponents["Uuid"];
+    jobId: OpenApiComponents["Uuid"];
+  };
+  BookPrintJobSchema: {
+    jobId: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    bookId: OpenApiComponents["Uuid"];
+    editionId: OpenApiComponents["Uuid"];
+    status: OpenApiComponents["BookPrintJobStatusSchema"];
+    includeCropMarks: boolean;
+    pageCount: number | null;
+    errorMessage: string | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+    startedAt: OpenApiComponents["IsoDateTime"] | null;
+    completedAt: OpenApiComponents["IsoDateTime"] | null;
+  };
+  BookPrintJobStatusSchema: "queued" | "running" | "completed" | "failed";
   BookPublishingMetaSchema: {
     showCoverPage?: boolean;
     showTitlePage?: boolean;
@@ -635,6 +657,9 @@ export interface OpenApiComponents {
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
     pages: Array<OpenApiComponents["CompiledPageSchema"]>;
     publishToMobile?: boolean;
+  };
+  CreateBookPrintJobSchema: {
+    includeCropMarks?: boolean;
   };
   CreateBookSchema: {
     folderId?: OpenApiComponents["Uuid"] | null;
@@ -3660,6 +3685,35 @@ export interface OpenApiOperations {
       body: undefined;
       response: {
         edition: Shared.SchemaOutput<typeof Shared.BookEditionSummarySchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["CreateBookPrintJobSchema"];
+      response: {
+        job: Shared.SchemaOutput<typeof Shared.BookPrintJobSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs/{jobId}": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        bookId: OpenApiComponents["Uuid"];
+        editionId: OpenApiComponents["Uuid"];
+        jobId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        job: Shared.SchemaOutput<typeof Shared.BookPrintJobSchema>;
       };
     };
   };

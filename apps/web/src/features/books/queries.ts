@@ -1,3 +1,4 @@
+import type { BookPrintJobDto } from '@yunpu/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import {
   type QueryClient,
@@ -746,6 +747,61 @@ export function useBookActions(projectId: string) {
     [projectId, queryClient],
   );
 
+  const createEditionPrintJob = useCallback(
+    async (
+      bookId: string,
+      editionId: string,
+      options: { includeCropMarks: boolean },
+    ): Promise<BookPrintJobDto> => {
+      if (!projectId) {
+        throw new Error('缺少项目参数');
+      }
+      const creator = getBookPersistence().transport.createBookPrintJob;
+      if (!creator) {
+        throw new Error('当前环境不支持导出印刷级 PDF');
+      }
+      const { job } = await creator(projectId, bookId, editionId, options);
+      return job;
+    },
+    [projectId],
+  );
+
+  const fetchEditionPrintJob = useCallback(
+    async (
+      bookId: string,
+      editionId: string,
+      jobId: string,
+    ): Promise<BookPrintJobDto> => {
+      if (!projectId) {
+        throw new Error('缺少项目参数');
+      }
+      const fetcher = getBookPersistence().transport.fetchBookPrintJob;
+      if (!fetcher) {
+        throw new Error('当前环境不支持查询印刷任务状态');
+      }
+      const { job } = await fetcher(projectId, bookId, editionId, jobId);
+      return job;
+    },
+    [projectId],
+  );
+
+  const downloadEditionPrintPdf = useCallback(
+    async (bookId: string, editionId: string): Promise<Blob> => {
+      if (!projectId) {
+        throw new Error('缺少项目参数');
+      }
+      const downloader =
+        getBookPersistence().transport.downloadBookEditionPrintPdf;
+      if (!downloader) {
+        throw new Error('当前环境不支持下载印刷级 PDF');
+      }
+      const blob = await downloader(projectId, bookId, editionId);
+      await invalidateBookEditions(queryClient, projectId, bookId);
+      return blob;
+    },
+    [projectId, queryClient],
+  );
+
   return {
     createBook,
     updateBookMeta,
@@ -757,6 +813,9 @@ export function useBookActions(projectId: string) {
     generateEdition,
     setEditionPublished,
     uploadEditionPdf,
+    createEditionPrintJob,
+    fetchEditionPrintJob,
+    downloadEditionPrintPdf,
     deleteEdition,
     finalizeEditionPrint,
     loadEditionDetail,

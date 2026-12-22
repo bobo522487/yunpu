@@ -1,5 +1,6 @@
 import {
   type BookLayoutConfigInput,
+  type BookPrintJobDto,
   type BookSectionsInput,
   type CreateBookEditionInput,
   type CreateBookInput,
@@ -96,6 +97,23 @@ export interface BookTransport {
     editionId: string,
     blob: Blob,
   ): Promise<{ edition: BookEditionSummary }>;
+  createBookPrintJob?(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+    payload: { includeCropMarks: boolean },
+  ): Promise<{ job: BookPrintJobDto }>;
+  fetchBookPrintJob?(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+    jobId: string,
+  ): Promise<{ job: BookPrintJobDto }>;
+  downloadBookEditionPrintPdf?(
+    projectId: string,
+    bookId: string,
+    editionId: string,
+  ): Promise<Blob>;
   deleteBookEdition(
     projectId: string,
     bookId: string,
@@ -192,6 +210,50 @@ export function createHttpBookTransport(): BookTransport {
         'application/pdf',
         { method: 'PUT', timeoutMs: 120_000 },
       ),
+    createBookPrintJob: (projectId, bookId, editionId, payload) =>
+      contractRequest(
+        'POST',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs',
+        {
+          params: { projectId, bookId, editionId },
+          body: payload,
+        },
+      ),
+    fetchBookPrintJob: (projectId, bookId, editionId, jobId) =>
+      contractRequest(
+        'GET',
+        '/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/print-jobs/{jobId}',
+        {
+          params: { projectId, bookId, editionId, jobId },
+        },
+      ),
+    downloadBookEditionPrintPdf: async (projectId, bookId, editionId) => {
+      const path = `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions/${encodeURIComponent(editionId)}/print-pdf`;
+      const response = await fetch(path, {
+        method: 'GET',
+        credentials: 'include',
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!response.ok) {
+        let message = `下载印刷级 PDF 失败（HTTP ${response.status}）`;
+        let code = 'INTERNAL';
+        try {
+          const payload = (await response.json()) as {
+            ok?: boolean;
+            code?: string;
+            message?: string;
+          };
+          if (payload && payload.ok === false && payload.message) {
+            message = payload.message;
+            if (payload.code) code = payload.code;
+          }
+        } catch {
+          // ignore non-json error body
+        }
+        throw new ApiError(message, code, response.status);
+      }
+      return response.blob();
+    },
     deleteBookEdition: (projectId, bookId, editionId) =>
       contractRequest(
         'DELETE',

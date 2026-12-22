@@ -20,6 +20,10 @@ vi.mock('../queries', () => ({
   useBookActions: () => ({
     deleteEdition: vi.fn(),
     setEditionPublished: vi.fn(),
+    uploadEditionPdf: vi.fn(),
+    createEditionPrintJob: vi.fn(),
+    fetchEditionPrintJob: vi.fn(),
+    downloadEditionPrintPdf: vi.fn(),
     loadEditionDetail: vi.fn(),
   }),
 }));
@@ -122,5 +126,30 @@ describe('BookEditionsStep (ADR-0110)', () => {
       )?.[0] ?? '';
     expect(generateTag).toContain('data-testid="generate-edition-button"');
     expect(generateTag).toContain('disabled');
+  });
+
+  it('renders print-ready CMYK PDF export button, default-off crop marks toggle, and ready badge (ADR-0152)', () => {
+    mocks.editions = [
+      { ...makeEdition(1, true), hasPrintPdf: true },
+      { ...makeEdition(2, false), hasPrintPdf: false },
+    ];
+    const html = renderToStaticMarkup(
+      React.createElement(BookEditionsStep, {
+        book: makeBook(),
+        onGenerateNewEdition: vi.fn(async () => null),
+        onPrevStep: vi.fn(),
+      }),
+    );
+    expect(html).toContain('附带裁切角线');
+    expect(html).toContain('data-testid="print-pdf-crop-marks-toggle"');
+    const toggleTag =
+      html.match(
+        /<input[^>]*data-testid="print-pdf-crop-marks-toggle"[^>]*>/,
+      )?.[0] ?? '';
+    expect(toggleTag).not.toContain('checked');
+    expect(html).toContain('导出印刷级 PDF');
+    expect(html).toContain('data-testid="edition-export-print-pdf-button-ed-1"');
+    expect(html).toContain('data-testid="edition-export-print-pdf-button-ed-2"');
+    expect(html).toContain('已备印刷稿');
   });
 });

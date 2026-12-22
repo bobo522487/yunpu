@@ -56,6 +56,7 @@ COPY --chown=node:node packages/db/migrations ./packages/db/migrations
 COPY --chown=node:node packages/shared/src ./packages/shared/src
 COPY --chown=node:node packages/genealogy-core/src ./packages/genealogy-core/src
 COPY --chown=node:node packages/book-engine/src ./packages/book-engine/src
+COPY --chown=node:node apps/web/public/images/front-matter ./apps/web/public/images/front-matter
 COPY --chown=node:node scripts/ts-ext-register.mjs ./scripts/ts-ext-register.mjs
 COPY --chown=node:node scripts/gc-media.ts ./scripts/gc-media.ts
 

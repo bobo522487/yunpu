@@ -325,4 +325,150 @@ describe("ADR-0152 Slice 2: Server-side CMYK Vector PDF/X-4 Engine", () => {
     expect(result.pageCount).toBe(1);
     expect(inspectPrintPdfBinary(result.pdfBuffer).hasDeviceRgb).toBe(false);
   });
+
+  it("ADR-0152 Slice A: renders full-color CMYK cover/title/copyright, pure blank endpapers (zero text on cover_inside/back_cover_inside/blank_spacer), and suppresses continuation titles", async () => {
+    const sampleQrPng = await sharp({
+      create: {
+        width: 120,
+        height: 120,
+        channels: 3,
+        background: { r: 20, g: 20, b: 20 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const qrDataUrl = `data:image/png;base64,${sampleQrPng.toString("base64")}`;
+
+    const result = await renderPrintReadyBookPdf(
+      buildSampleBookInput({
+        bookName: "桐梓毛台陈氏宗谱",
+        hallName: "聚兴堂",
+        volumeNo: "卷之一",
+        editor: "陈氏宗谱编修委员会",
+        compilationDate: "二零二六年十月",
+        layout: {
+          paperSize: "line_185x290",
+          bindingStyle: "thread",
+          openDirection: "right",
+          headerStyle: "style_1",
+          publishingMeta: {
+            junwang: "颍川郡",
+            responsibleEditor: "陈博",
+            pageTemplates: {
+              cover: "cinnabar_gold",
+              title: "palace_dragon",
+            },
+          },
+        },
+        pages: [
+          {
+            pageNo: 1,
+            kind: "cover",
+            pageTemplate: "cinnabar_gold",
+            frontMatter: {
+              style: "cinnabar_gold",
+              junwang: "颍川郡",
+              hallName: "聚兴堂",
+              title: "桐梓毛台陈氏宗谱",
+              subtitle: "丙午年重修",
+              volumeNo: "卷之一",
+              sealText: "聚兴堂印",
+            },
+          },
+          {
+            pageNo: 2,
+            kind: "cover_inside",
+            title: "封面内页",
+          },
+          {
+            pageNo: 3,
+            kind: "title_page",
+            pageTemplate: "palace_dragon",
+            frontMatter: {
+              style: "palace_dragon",
+              junwang: "颍川郡",
+              hallName: "聚兴堂",
+              title: "桐梓毛台陈氏宗谱",
+              subtitle: "丙午年重修",
+              volumeNo: "卷之一",
+              compilationDate: "二零二六年十月",
+            },
+          },
+          {
+            pageNo: 4,
+            kind: "copyright",
+            pageTemplate: "palace_dragon",
+            frontMatter: {
+              style: "palace_dragon",
+              title: "桐梓毛台陈氏宗谱",
+              hallName: "聚兴堂",
+              editor: "陈氏宗谱编修委员会",
+              responsibleEditor: "陈博",
+              compilationDate: "二零二六年十月",
+              qrImageDataUrl: qrDataUrl,
+            },
+          },
+          {
+            pageNo: 5,
+            kind: "article",
+            title: "重修宗谱序",
+            banxinTitle: "重修宗谱序",
+            contentHtml: "<p>首段正文内容。</p>",
+          },
+          {
+            pageNo: 6,
+            kind: "article",
+            title: "重修宗谱序",
+            banxinTitle: "重修宗谱序",
+            contentHtml: "<p>续页正文内容。</p>",
+          },
+          {
+            pageNo: 7,
+            kind: "blank_spacer",
+            title: "空白衬页",
+          },
+          {
+            pageNo: 8,
+            kind: "back_cover_inside",
+            title: "封底内页",
+          },
+          {
+            pageNo: 9,
+            kind: "back_cover",
+            pageTemplate: "cinnabar_gold",
+            frontMatter: {
+              style: "cinnabar_gold",
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(result.pageCount).toBe(9);
+    const inspected = inspectPrintPdfBinary(result.pdfBuffer);
+    expect(inspected.hasDeviceRgb).toBe(false);
+    expect(inspected.hasRgbStreamOperators).toBe(false);
+    expect(inspected.hasDeviceCmyk).toBe(true);
+    expect(inspected.hasK100BlackOperators).toBe(true);
+    expect(inspected.hasNonBlackCmykOperators).toBe(true);
+    expect(inspected.nonCmykImageCount).toBe(0);
+    // QR image on copyright page (plus optional dragon bg) must be embedded as CMYK
+    expect(inspected.imageXObjectCount).toBeGreaterThanOrEqual(1);
+
+    // Pure blank endpapers / spacers (indices 1, 6, 7) MUST emit ZERO text operators
+    expect(inspected.pageTextOpCounts[1]).toBe(0); // cover_inside
+    expect(inspected.pageTextOpCounts[6]).toBe(0); // blank_spacer
+    expect(inspected.pageTextOpCounts[7]).toBe(0); // back_cover_inside
+
+    // Cover, title_page, copyright must emit real text operators
+    expect(inspected.pageTextOpCounts[0]).toBeGreaterThan(0); // cover
+    expect(inspected.pageTextOpCounts[2]).toBeGreaterThan(0); // title_page
+    expect(inspected.pageTextOpCounts[3]).toBeGreaterThan(0); // copyright
+
+    // Continuation article page (index 5) must emit strictly fewer text ops than first page (index 4)
+    // because page.title ("重修宗谱序") is suppressed on continuation pages.
+    expect(inspected.pageTextOpCounts[5]).toBeLessThan(
+      inspected.pageTextOpCounts[4],
+    );
+  });
 });

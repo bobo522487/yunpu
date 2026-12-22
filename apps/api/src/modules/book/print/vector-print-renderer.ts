@@ -5,6 +5,8 @@ import {
   type BanxinRailSide,
   type BookOpenDirection,
   DEFAULT_PRINT_BLEED_MM,
+  type FrontMatterFieldTypography,
+  isBlankLinerPageKind,
   mmToPtExact,
   type PageBoxSnapshotMm,
   type PageMarginsMm,
@@ -15,6 +17,7 @@ import {
   resolveMirroredPageEdgeMarginsMm,
   resolvePaperDimensionsMm,
   resolvePrintPageBoxes,
+  shouldSuppressArticlePageTitle,
 } from "@yunpu/book-engine";
 import PDFDocument from "pdfkit";
 import { convertImageToPrintCmykJpeg } from "./cmyk-image";
@@ -24,6 +27,12 @@ import {
   resolveCmykIccProfile,
   resolvePrintFont,
 } from "./font-registry";
+import {
+  drawVectorBackCoverPage,
+  drawVectorCopyrightPage,
+  drawVectorCoverPage,
+  drawVectorTitlePage,
+} from "./front-matter-vector";
 import { applyPrintPageBoxes, attachPdfX4OutputIntent } from "./pdfx4-helpers";
 
 export interface PrintCompiledTocItem {
@@ -52,11 +61,35 @@ export interface PrintCompiledTreePerson {
   spousesText?: string;
 }
 
+export interface PrintFrontMatterPayload {
+  style?: string;
+  eyebrow?: string;
+  junwang?: string;
+  hallName?: string;
+  title?: string;
+  subtitle?: string;
+  volumeNo?: string;
+  sealText?: string;
+  editor?: string;
+  responsibleEditor?: string;
+  compilationDate?: string;
+  custodyNote?: string;
+  footerNote?: string;
+  qrImageDataUrl?: string;
+  coverImageUrl?: string;
+  fieldStyles?: Record<string, FrontMatterFieldTypography>;
+}
+
 export interface PrintCompiledPageInput {
   pageNo: number;
   kind:
     | "cover"
+    | "cover_inside"
+    | "title_page"
+    | "copyright"
+    | "back_cover_inside"
     | "back_cover"
+    | "blank_spacer"
     | "toc"
     | "article"
     | "lineage_table"
@@ -71,6 +104,8 @@ export interface PrintCompiledPageInput {
   hallName?: string;
   author?: string;
   contentHtml?: string;
+  pageTemplate?: string;
+  frontMatter?: PrintFrontMatterPayload;
   tocEntries?: PrintCompiledTocItem[];
   lineageEntries?: PrintCompiledLineageEntry[];
   treePersons?: PrintCompiledTreePerson[];
@@ -102,7 +137,13 @@ export interface PrintBookLayoutInput {
   showHeaderName?: boolean;
   showHallName?: boolean;
   publishingMeta?: {
-    fieldStyles?: Record<string, { fontFamily?: string }>;
+    junwang?: string;
+    responsibleEditor?: string;
+    pageTemplates?: {
+      cover?: string;
+      title?: string;
+    };
+    fieldStyles?: Record<string, FrontMatterFieldTypography>;
   };
 }
 
@@ -111,6 +152,8 @@ export interface PrintBookRenderInput {
   volumeNo?: string;
   hallName?: string;
   subtitle?: string;
+  editor?: string;
+  compilationDate?: string;
   layout: PrintBookLayoutInput;
   pages: PrintCompiledPageInput[];
   /** Full-book four-sided bleed in mm (default 3 mm per ADR-0152). */
@@ -526,127 +569,6 @@ function drawPageChrome(
   doc.restore();
 }
 
-function drawCoverPage(
-  doc: PDFKit.PDFDocument,
-  boxSpec: PrintPageBoxSpec,
-  input: PrintBookRenderInput,
-  headingFont: ResolvedPrintFont,
-  bodyFont: ResolvedPrintFont,
-  coverPhoto: Buffer | null,
-): void {
-  const [bL, bB, bR, bT] = boxSpec.bleedBoxPt;
-  const bleedW = bR - bL;
-  const bleedH = bT - bB;
-  const trimX = boxSpec.trimOriginPt.x;
-  const trimY = boxSpec.trimOriginPt.y;
-  const trimW = mmToPtExact(boxSpec.trimWidthMm);
-  const trimH = mmToPtExact(boxSpec.trimHeightMm);
-
-  // Full-bleed paper tint extending all the way to BleedBox edges (ADR-0152 §4)
-  doc.save();
-  doc
-    .fillColor([...PRINT_CMYK_PALETTE.subtleTint])
-    .rect(bL, bB, bleedW, bleedH)
-    .fill();
-
-  if (coverPhoto) {
-    doc.image(coverPhoto, bL, bB, { width: bleedW, height: bleedH });
-  }
-
-  // Traditional title slip (题签) anchored to TrimBox
-  const slipW = mmToPtExact(36);
-  const slipH = mmToPtExact(155);
-  const slipX = trimX + trimW - mmToPtExact(54);
-  const slipY = trimY + mmToPtExact(32);
-
-  doc
-    .fillColor([...PRINT_CMYK_PALETTE.paperWhite])
-    .rect(slipX, slipY, slipW, slipH)
-    .fill();
-  doc
-    .lineWidth(1.2)
-    .strokeColor([...PRINT_CMYK_PALETTE.inkBlack])
-    .rect(slipX, slipY, slipW, slipH)
-    .stroke();
-  doc
-    .lineWidth(0.5)
-    .strokeColor([...PRINT_CMYK_PALETTE.ochreAccent])
-    .rect(slipX + 3, slipY + 3, slipW - 6, slipH - 6)
-    .stroke();
-
-  doc.fillColor([...PRINT_CMYK_PALETTE.inkBlack]);
-  applyResolvedFont(doc, headingFont);
-  drawVerticalChars(
-    doc,
-    input.bookName,
-    slipX + slipW / 2,
-    slipY + 14,
-    22,
-    slipH - 28,
-  );
-
-  if (input.volumeNo) {
-    applyResolvedFont(doc, bodyFont);
-    drawVerticalChars(
-      doc,
-      input.volumeNo,
-      slipX - mmToPtExact(10),
-      slipY + 24,
-      13,
-      mmToPtExact(70),
-    );
-  }
-
-  // Vermilion hall seal (朱红堂号方印 C0 M88 Y85 K15)
-  if (input.hallName) {
-    const sealSize = mmToPtExact(16);
-    const sealX = trimX + mmToPtExact(34);
-    const sealY = trimY + trimH - mmToPtExact(50);
-    doc
-      .lineWidth(1.2)
-      .strokeColor([...PRINT_CMYK_PALETTE.vermilionSeal])
-      .rect(sealX, sealY, sealSize, sealSize)
-      .stroke();
-    doc.fillColor([...PRINT_CMYK_PALETTE.vermilionSeal]);
-    applyResolvedFont(doc, headingFont);
-    doc.fontSize(9.5).text(input.hallName, sealX + 2, sealY + 4, {
-      width: sealSize - 4,
-      align: "center",
-    });
-  }
-
-  doc.restore();
-}
-
-function drawBackCoverPage(
-  doc: PDFKit.PDFDocument,
-  boxSpec: PrintPageBoxSpec,
-  input: PrintBookRenderInput,
-  bodyFont: ResolvedPrintFont,
-): void {
-  const [bL, bB, bR, bT] = boxSpec.bleedBoxPt;
-  const trimX = boxSpec.trimOriginPt.x;
-  const trimY = boxSpec.trimOriginPt.y;
-  const trimW = mmToPtExact(boxSpec.trimWidthMm);
-  const trimH = mmToPtExact(boxSpec.trimHeightMm);
-
-  doc.save();
-  doc
-    .fillColor([...PRINT_CMYK_PALETTE.subtleTint])
-    .rect(bL, bB, bR - bL, bT - bB)
-    .fill();
-  doc.fillColor([...PRINT_CMYK_PALETTE.inkBlack]);
-  applyResolvedFont(doc, bodyFont);
-  doc
-    .fontSize(10)
-    .text(input.bookName, trimX, trimY + trimH - mmToPtExact(28), {
-      width: trimW,
-      align: "center",
-      lineBreak: false,
-    });
-  doc.restore();
-}
-
 function drawTocBody(
   doc: PDFKit.PDFDocument,
   box: { x: number; y: number; w: number; h: number },
@@ -693,12 +615,17 @@ function drawArticleBody(
   page: PrintCompiledPageInput,
   headingFont: ResolvedPrintFont,
   bodyFont: ResolvedPrintFont,
+  isContinuation: boolean,
 ): void {
   doc.save();
   doc.fillColor([...PRINT_CMYK_PALETTE.inkBlack]);
   let cursorY = box.y;
 
-  if (page.title) {
+  const suppressTitle =
+    isContinuation ||
+    shouldSuppressArticlePageTitle(page.title, page.contentHtml);
+
+  if (!suppressTitle && page.title) {
     applyResolvedFont(doc, headingFont);
     doc.fontSize(18).text(page.title, box.x, cursorY, {
       width: box.w,
@@ -706,7 +633,7 @@ function drawArticleBody(
     });
     cursorY = doc.y + 10;
   }
-  if (page.author) {
+  if (!suppressTitle && page.author) {
     applyResolvedFont(doc, bodyFont);
     doc.fontSize(11).text(page.author, box.x, cursorY, {
       width: box.w,
@@ -987,14 +914,21 @@ export async function renderPrintReadyBookPdf(
     }
   };
 
-  const bodyRole = mapFontFamilyToRole(input.layout.fontFamily, "song");
-  const coverTitleRole = mapFontFamilyToRole(
-    input.layout.publishingMeta?.fieldStyles?.["cover.title"]?.fontFamily,
-    "qijic",
-  );
-  const bodyFont = resolvePrintFont(bodyRole, input.fontsDir);
-  const headingFont = resolvePrintFont("hei", input.fontsDir);
-  const coverTitleFont = resolvePrintFont(coverTitleRole, input.fontsDir);
+  const resolvedFontCache = new Map<PrintFontRole, ResolvedPrintFont>();
+  const getFont = (
+    family: string | undefined,
+    fallback: PrintFontRole,
+  ): ResolvedPrintFont => {
+    const role = mapFontFamilyToRole(family, fallback);
+    const cached = resolvedFontCache.get(role);
+    if (cached) return cached;
+    const resolved = resolvePrintFont(role, input.fontsDir);
+    resolvedFontCache.set(role, resolved);
+    return resolved;
+  };
+
+  const bodyFont = getFont(input.layout.fontFamily, "song");
+  const headingFont = getFont("hei", "hei");
   const iccProfile = resolveCmykIccProfile(input.fontsDir);
 
   const doc = new PDFDocument({
@@ -1049,6 +983,8 @@ export async function renderPrintReadyBookPdf(
     isTongziCenter: boolean;
   }> = [];
 
+  let prevArticleSectionKey: string | null = null;
+
   for (const page of pagesToRender) {
     doc.addPage({
       size: [boxSpec.mediaWidthPt, boxSpec.mediaHeightPt],
@@ -1063,9 +999,11 @@ export async function renderPrintReadyBookPdf(
     applyPrintPageBoxes(doc, boxSpec);
 
     if (page.kind === "cover") {
+      prevArticleSectionKey = null;
       let coverPhoto: Buffer | null = null;
-      if (page.coverImageUrl && safeResolveImageBytes) {
-        const raw = await safeResolveImageBytes(page.coverImageUrl);
+      const coverUrl = page.frontMatter?.coverImageUrl ?? page.coverImageUrl;
+      if (coverUrl && safeResolveImageBytes) {
+        const raw = await safeResolveImageBytes(coverUrl);
         if (raw) {
           const cmyk = await convertImageToPrintCmykJpeg(raw, {
             targetWidthPx: Math.round(
@@ -1079,16 +1017,30 @@ export async function renderPrintReadyBookPdf(
           coverPhoto = cmyk.jpegBuffer;
         }
       }
-      drawCoverPage(doc, boxSpec, input, coverTitleFont, bodyFont, coverPhoto);
+      drawVectorCoverPage(doc, boxSpec, page, input, getFont, coverPhoto);
       continue;
     }
 
     if (page.kind === "back_cover") {
-      drawBackCoverPage(doc, boxSpec, input, bodyFont);
+      prevArticleSectionKey = null;
+      drawVectorBackCoverPage(doc, boxSpec, page, input);
       continue;
     }
 
-    if (page.kind === "blank") {
+    if (isBlankLinerPageKind(page.kind)) {
+      prevArticleSectionKey = null;
+      continue;
+    }
+
+    if (page.kind === "title_page") {
+      prevArticleSectionKey = null;
+      await drawVectorTitlePage(doc, boxSpec, page, input, getFont);
+      continue;
+    }
+
+    if (page.kind === "copyright") {
+      prevArticleSectionKey = null;
+      await drawVectorCopyrightPage(doc, boxSpec, page, input, getFont);
       continue;
     }
 
@@ -1117,12 +1069,32 @@ export async function renderPrintReadyBookPdf(
 
     switch (page.kind) {
       case "toc":
+        prevArticleSectionKey = null;
         drawTocBody(doc, chrome.content, page, headingFont, bodyFont);
         break;
-      case "article":
-        drawArticleBody(doc, chrome.content, page, headingFont, bodyFont);
+      case "article": {
+        const sectionKey = (
+          page.banxinTitle ||
+          page.chapterTitle ||
+          page.title ||
+          ""
+        ).trim();
+        const isContinuation =
+          !page.title?.trim() ||
+          (Boolean(sectionKey) && sectionKey === prevArticleSectionKey);
+        drawArticleBody(
+          doc,
+          chrome.content,
+          page,
+          headingFont,
+          bodyFont,
+          isContinuation,
+        );
+        prevArticleSectionKey = sectionKey || null;
         break;
+      }
       case "lineage_table":
+        prevArticleSectionKey = null;
         await drawLineageTableBody(
           doc,
           chrome.content,
@@ -1134,13 +1106,15 @@ export async function renderPrintReadyBookPdf(
         );
         break;
       case "lineage_tree":
+        prevArticleSectionKey = null;
         drawLineageTreeBody(doc, chrome.content, page, headingFont, bodyFont);
         break;
       case "lineage_index":
+        prevArticleSectionKey = null;
         drawIndexBody(doc, chrome.content, page, headingFont, bodyFont);
         break;
       default:
-        drawArticleBody(doc, chrome.content, page, headingFont, bodyFont);
+        prevArticleSectionKey = null;
         break;
     }
   }
@@ -1168,7 +1142,9 @@ export async function renderPrintReadyBookPdf(
     );
   }
 
-  const fontsUsed = Array.from(new Set([bodyFont.path, headingFont.path]));
+  const fontsUsed = Array.from(
+    new Set(Array.from(resolvedFontCache.values()).map((f) => f.path)),
+  );
 
   return {
     pdfBuffer,

@@ -11,7 +11,7 @@ import type {
   PrintRenderWorkerMessage,
   PrintRenderWorkerPayload,
 } from "./render-worker";
-import type { PrintBookRenderInput } from "./vector-print-renderer";
+import type { PrintBookRenderInput } from "./display-list-replay";
 
 const DEFAULT_WORKER_TIMEOUT_MS = 300_000;
 

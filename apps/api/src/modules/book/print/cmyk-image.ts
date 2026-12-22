@@ -1,7 +1,6 @@
 import { deflateSync } from "node:zlib";
 import { PRINT_OUTPUT_INTENT } from "@yunpu/book-engine";
 import sharp from "sharp";
-import { resolveCmykIccProfilePath } from "./font-registry";
 
 // 2C1G container safety: cap sharp worker concurrency & disable libvips cache
 // so portrait conversions stay within tight RSS bounds (ADR-0090 / ADR-0152).
@@ -11,13 +10,13 @@ sharp.cache(false);
 const MAX_INPUT_PIXELS = 40_000_000;
 
 export interface ConvertPrintCmykImageOptions {
-  /** Optional target pixel width for 300 DPI resampling. */
+  /** Optional target pixel width for resampling. */
   targetWidthPx?: number;
-  /** Optional target pixel height for 300 DPI resampling. */
+  /** Optional target pixel height for resampling. */
   targetHeightPx?: number;
   /** Optional explicit CMYK ICC profile path. */
   iccProfilePath?: string;
-  /** JPEG quality (only used by legacy JPEG helper). */
+  /** JPEG quality (used by Digital RGB JPEG track). */
   quality?: number;
   /** Optional mounted fonts/ICC directory. */
   fontsDir?: string;
@@ -42,14 +41,6 @@ export interface DigitalRgbImageResult {
   dpi: number;
 }
 
-export interface PrintCmykImageResult {
-  jpegBuffer: Buffer;
-  widthPx: number;
-  heightPx: number;
-  channels: 4;
-  dpi: number;
-}
-
 async function buildBaseImagePipeline(
   input: Buffer,
   options: ConvertPrintCmykImageOptions,
@@ -60,12 +51,8 @@ async function buildBaseImagePipeline(
   }).rotate();
 
   if (options.extract) {
-    const srcMeta = await sharp(input, {
-      failOn: "none",
-      limitInputPixels: MAX_INPUT_PIXELS,
-    })
-      .rotate()
-      .metadata();
+    // Reuse the single rotated sharp instance to inspect dimensions once.
+    const srcMeta = await pipeline.metadata();
     if (srcMeta.width && srcMeta.height) {
       const left = Math.max(
         0,
@@ -152,64 +139,17 @@ export async function convertImageToDigitalRgbJpeg(
   const quality = options.quality ?? 78;
   const pipeline = await buildBaseImagePipeline(input, options);
 
-  const jpegBuffer = await pipeline
+  const { data: jpegBuffer, info } = await pipeline
     .toColorspace("srgb")
     .withMetadata({ density: targetDpi })
     .jpeg({ quality, mozjpeg: true })
-    .toBuffer();
-
-  const meta = await sharp(jpegBuffer, {
-    limitInputPixels: MAX_INPUT_PIXELS,
-  }).metadata();
+    .toBuffer({ resolveWithObject: true });
 
   return {
     jpegBuffer,
-    widthPx: meta.width ?? options.targetWidthPx ?? 0,
-    heightPx: meta.height ?? options.targetHeightPx ?? 0,
+    widthPx: info.width || options.targetWidthPx || 0,
+    heightPx: info.height || options.targetHeightPx || 0,
     channels: 3,
-    dpi: meta.density ?? targetDpi,
-  };
-}
-
-/**
- * Legacy helper retained for compatibility: converts an image to 300 DPI CMYK JPEG.
- */
-export async function convertImageToPrintCmykJpeg(
-  input: Buffer,
-  options: ConvertPrintCmykImageOptions = {},
-): Promise<PrintCmykImageResult> {
-  const iccPath =
-    options.iccProfilePath ?? resolveCmykIccProfilePath(options.fontsDir).path;
-  const targetDpi = PRINT_OUTPUT_INTENT.targetImageDpi;
-  const quality = options.quality ?? 92;
-  const pipeline = await buildBaseImagePipeline(input, options);
-
-  const jpegBuffer = await pipeline
-    .toColorspace("cmyk")
-    .withMetadata({
-      density: targetDpi,
-      icc: iccPath,
-    })
-    .jpeg({
-      quality,
-      chromaSubsampling: "4:4:4",
-    })
-    .toBuffer();
-
-  const meta = await sharp(jpegBuffer, {
-    limitInputPixels: MAX_INPUT_PIXELS,
-  }).metadata();
-  if (meta.space !== "cmyk" || meta.channels !== 4) {
-    throw new Error(
-      `CMYK image conversion invariant violated: expected 4-channel cmyk, got space=${String(meta.space)} channels=${String(meta.channels)}`,
-    );
-  }
-
-  return {
-    jpegBuffer,
-    widthPx: meta.width ?? options.targetWidthPx ?? 0,
-    heightPx: meta.height ?? options.targetHeightPx ?? 0,
-    channels: 4,
-    dpi: meta.density ?? targetDpi,
+    dpi: targetDpi,
   };
 }

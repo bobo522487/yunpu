@@ -5,52 +5,27 @@ import {
   type CmykColor,
   cssColorToPrintCmyk,
   DEFAULT_PRINT_BLEED_MM,
-  type DisplayListFontRole,
   type DisplayListOp,
   type DisplayListPathCmd,
   type FallbackGlyphAuditEntry,
   isBlankLinerPageKind,
   type MissingImageAuditEntry,
-  PRINT_OUTPUT_INTENT,
   type PrintPageBoxSpec,
   parseCssColorToRgba,
   resolvePrintPageBoxes,
 } from "@yunpu/book-engine";
 import PDFDocument from "pdfkit";
-import {
-  convertImageToDigitalRgbJpeg,
-  convertImageToPrintCmykFlate,
-  type PrintCmykFlateImageResult,
-} from "./cmyk-image";
-import {
-  type PrintFontRole,
-  type ResolvedPrintFont,
-  resolveCmykIccProfile,
-  resolvePrintFont,
-} from "./font-registry";
+import { resolveCmykIccProfile } from "./font-registry";
 import {
   applyPrintPageBoxes,
   attachPdfX4OutputIntent,
   drawPrintPrepressMarks,
   embedCmykFlateImage,
 } from "./pdfx4-helpers";
+import { LazyPrintFontManager } from "./print-font-manager";
+import { ReplayImageResolver } from "./replay-image-resolver";
 
 type PdfDoc = InstanceType<typeof PDFDocument>;
-
-interface FontkitLikeFont {
-  hasGlyphForCodePoint?: (cp: number) => boolean;
-  ascent?: number;
-  descent?: number;
-  unitsPerEm?: number;
-}
-
-interface PdfKitInternalDoc {
-  _font?: {
-    font?: FontkitLikeFont;
-    ascender?: number;
-    descender?: number;
-  };
-}
 
 export type PdfExportProfile = "print" | "digital";
 
@@ -76,18 +51,11 @@ export interface ReplayDisplayListResult {
   missingImages: MissingImageAuditEntry[];
 }
 
+export type PrintBookRenderInput = ReplayDisplayListInput;
+export type PrintBookRenderResult = ReplayDisplayListResult;
+
 function pdfCmyk(color: CmykColor): [number, number, number, number] {
   return [color[0], color[1], color[2], color[3]];
-}
-
-function decodeDataUriToBuffer(dataUri: string): Buffer | null {
-  const match = dataUri.match(/^data:image\/[^;]+;base64,(.+)$/i);
-  if (!match?.[1]) return null;
-  try {
-    return Buffer.from(match[1], "base64");
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -153,167 +121,13 @@ function appendArcToPdfPath(
   }
 }
 
-class LazyPrintFontManager {
-  private readonly registered = new Map<PrintFontRole, ResolvedPrintFont>();
-  private readonly fontkitCache = new Map<
-    PrintFontRole,
-    FontkitLikeFont | null
-  >();
-  private readonly fallbackAudit = new Map<string, FallbackGlyphAuditEntry>();
-
-  private readonly doc: PdfDoc;
-  private readonly fontsDir?: string;
-
-  constructor(doc: PdfDoc, fontsDir?: string) {
-    this.doc = doc;
-    this.fontsDir = fontsDir;
-  }
-
-  ensureFont(role: PrintFontRole): ResolvedPrintFont {
-    const existing = this.registered.get(role);
-    if (existing) return existing;
-    const resolved = resolvePrintFont(role, this.fontsDir);
-    if (resolved.family) {
-      this.doc.registerFont(role, resolved.path, resolved.family);
-    } else {
-      this.doc.registerFont(role, resolved.path);
-    }
-    this.registered.set(role, resolved);
-    return resolved;
-  }
-
-  private getFontkitFont(role: PrintFontRole): FontkitLikeFont | null {
-    if (this.fontkitCache.has(role)) {
-      return this.fontkitCache.get(role) ?? null;
-    }
-    this.ensureFont(role);
-    this.doc.font(role);
-    const fk = (this.doc as unknown as PdfKitInternalDoc)._font?.font ?? null;
-    this.fontkitCache.set(role, fk);
-    return fk;
-  }
-
-  /**
-   * Zero-width, directional, BOM, variation selector, and soft-hyphen controls that
-   * carry no visible glyph in print typography and must be stripped before font lookup
-   * so they never trigger phantom fallback audits or tofu boxes.
-   */
-  private isInvisibleFormatCodePoint(cp: number): boolean {
-    return (
-      cp === 0x00ad ||
-      (cp >= 0x200b && cp <= 0x200f) ||
-      (cp >= 0x2028 && cp <= 0x202e) ||
-      (cp >= 0x2060 && cp <= 0x206f) ||
-      (cp >= 0xfe00 && cp <= 0xfe0f) ||
-      cp === 0xfeff
-    );
-  }
-
-  private isWhitespaceOrControlCodePoint(cp: number): boolean {
-    return (
-      cp <= 0x20 ||
-      cp === 0x7f ||
-      (cp >= 0x80 && cp <= 0x00a0) ||
-      (cp >= 0x2000 && cp <= 0x200a) ||
-      cp === 0x202f ||
-      cp === 0x205f ||
-      cp === 0x3000
-    );
-  }
-
-  private hasGlyph(role: PrintFontRole, cp: number): boolean {
-    // Control / Unicode whitespace characters always pass through the primary font
-    if (this.isWhitespaceOrControlCodePoint(cp)) return true;
-    const fk = this.getFontkitFont(role);
-    if (!fk || typeof fk.hasGlyphForCodePoint !== "function") return true;
-    try {
-      return Boolean(fk.hasGlyphForCodePoint(cp));
-    } catch {
-      return true;
-    }
-  }
-
-  /**
-   * Segments `text` into contiguous runs across the ADR-0152 §7 fallback chain:
-   * `primaryRole -> song -> hei`. Any character requiring fallback is audited.
-   */
-  segmentRuns(
-    text: string,
-    primaryRole: DisplayListFontRole,
-  ): Array<{ role: PrintFontRole; text: string }> {
-    const chain: PrintFontRole[] = [primaryRole];
-    if (!chain.includes("song")) chain.push("song");
-    if (!chain.includes("hei")) chain.push("hei");
-
-    const runs: Array<{ role: PrintFontRole; text: string }> = [];
-    for (const ch of text) {
-      const cp = ch.codePointAt(0);
-      if (cp !== undefined && this.isInvisibleFormatCodePoint(cp)) {
-        continue;
-      }
-      let chosen: PrintFontRole = primaryRole;
-      if (cp !== undefined && !this.hasGlyph(primaryRole, cp)) {
-        for (const candidate of chain.slice(1)) {
-          if (this.hasGlyph(candidate, cp)) {
-            chosen = candidate;
-            break;
-          }
-        }
-        if (chosen !== primaryRole) {
-          const codePoint = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
-          const key = `${primaryRole}:${chosen}:${codePoint}`;
-          const prev = this.fallbackAudit.get(key);
-          if (prev) {
-            prev.count += 1;
-          } else {
-            this.fallbackAudit.set(key, {
-              char: ch,
-              codePoint,
-              requestedFont: primaryRole,
-              fallbackFont: chosen,
-              count: 1,
-            });
-          }
-        }
-      }
-      const last = runs[runs.length - 1];
-      if (last && last.role === chosen) {
-        last.text += ch;
-      } else {
-        runs.push({ role: chosen, text: ch });
-      }
-    }
-    return runs;
-  }
-
-  getAscentRatio(role: PrintFontRole): number {
-    const fk = this.getFontkitFont(role);
-    if (fk?.ascent && fk.unitsPerEm && fk.unitsPerEm > 0) {
-      return fk.ascent / fk.unitsPerEm;
-    }
-    return 0.85;
-  }
-
-  getFontsUsed(): string[] {
-    return Array.from(this.registered.values()).map(
-      (f) => `${f.role}:${f.source}`,
-    );
-  }
-
-  getFallbackGlyphs(): FallbackGlyphAuditEntry[] {
-    return Array.from(this.fallbackAudit.values()).sort(
-      (a, b) => b.count - a.count || a.codePoint.localeCompare(b.codePoint),
-    );
-  }
-}
-
 /**
  * Deterministic server-side CMYK/K100 PDFKit replay engine for `BookDisplayList`
- * (ADR-0152 Slice B).
+ * (ADR-0152 Slice B & D).
  *
  * Guarantees 1:1 visual parity with the frontend Canvas 2D pipeline while outputting
  * PDF/X-4 compliant DeviceCMYK + strict K100 single-black text/rules, 3 mm bleed,
- * 300 DPI CMYK photos, and zero `/DeviceRGB` leakage.
+ * 300 DPI CMYK photos, and zero `/DeviceRGB` leakage on the `print` track.
  */
 export async function replayDisplayListToPrintPdf(
   input: ReplayDisplayListInput,
@@ -385,181 +199,11 @@ export async function replayDisplayListToPrintPdf(
   // Pre-register song so PDF always has at least one embedded CJK font
   fontManager.ensureFont("song");
 
-  const MAX_CACHED_IMAGE_BYTES = 256 * 1024;
-  const smallPrintImageCache = new Map<
-    string,
-    { image: PrintCmykFlateImageResult | null; reason?: string }
-  >();
-  const smallDigitalImageCache = new Map<
-    string,
-    { image: Buffer | null; reason?: string }
-  >();
-  const missingImages: MissingImageAuditEntry[] = [];
-  const missingImageKeys = new Set<string>();
-
-  function formatAuditImageRef(imageRef: string): string {
-    if (imageRef.startsWith("data:") && imageRef.length > 80) {
-      return `${imageRef.slice(0, 64)}…`;
-    }
-    return imageRef;
-  }
-
-  function recordMissingImage(
-    imageRef: string,
-    pageIndex: number,
-    reason: string,
-  ): void {
-    const normalizedRef = formatAuditImageRef(imageRef);
-    const dedupKey = `${pageIndex}:${normalizedRef}`;
-    if (missingImageKeys.has(dedupKey)) return;
-    missingImageKeys.add(dedupKey);
-    missingImages.push({
-      imageRef: normalizedRef,
-      pageIndex,
-      reason,
-    });
-  }
-
-  async function loadRawImageBytes(
-    imageRef: string,
-  ): Promise<{ bytes: Buffer | null; reason?: string }> {
-    if (imageRef.startsWith("data:image/")) {
-      const decoded = decodeDataUriToBuffer(imageRef);
-      return decoded && decoded.byteLength > 0
-        ? { bytes: decoded }
-        : { bytes: null, reason: "invalid_data_uri" };
-    }
-    if (!input.resolveImageBytes) {
-      return { bytes: null, reason: "no_image_resolver" };
-    }
-    try {
-      const bytes = await input.resolveImageBytes(imageRef);
-      return bytes && bytes.byteLength > 0
-        ? { bytes }
-        : { bytes: null, reason: "not_found_or_empty" };
-    } catch {
-      return { bytes: null, reason: "image_load_error" };
-    }
-  }
-
-  async function resolvePrintFlateImage(
-    imageRef: string,
-    targetWpt: number,
-    targetHpt: number,
-    crop?: { sx: number; sy: number; sw: number; sh: number },
-  ): Promise<{ image: PrintCmykFlateImageResult | null; reason?: string }> {
-    const targetWidthPx = Math.max(
-      16,
-      Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.targetImageDpi),
-    );
-    const targetHeightPx = Math.max(
-      16,
-      Math.round((targetHpt / 72) * PRINT_OUTPUT_INTENT.targetImageDpi),
-    );
-    const cropKey = crop
-      ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
-      : "full";
-    const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
-    const cached = smallPrintImageCache.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const loaded = await loadRawImageBytes(imageRef);
-    if (!loaded.bytes) {
-      const miss = {
-        image: null,
-        reason: loaded.reason ?? "not_found_or_empty",
-      };
-      smallPrintImageCache.set(cacheKey, miss);
-      return miss;
-    }
-
-    try {
-      const converted = await convertImageToPrintCmykFlate(loaded.bytes, {
-        targetWidthPx,
-        targetHeightPx,
-        iccProfilePath: icc?.path,
-        fontsDir: input.fontsDir,
-        extract: crop
-          ? {
-              left: Math.max(0, Math.round(crop.sx)),
-              top: Math.max(0, Math.round(crop.sy)),
-              width: Math.max(1, Math.round(crop.sw)),
-              height: Math.max(1, Math.round(crop.sh)),
-            }
-          : undefined,
-      });
-      const hit = { image: converted };
-      // 2C1G safety: only cache small repeated assets (seals/QR); release large photos immediately after embed.
-      if (converted.flateBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-        smallPrintImageCache.set(cacheKey, hit);
-      }
-      return hit;
-    } catch {
-      const miss = { image: null, reason: "image_decode_or_convert_failed" };
-      smallPrintImageCache.set(cacheKey, miss);
-      return miss;
-    }
-  }
-
-  async function resolveDigitalRgbImage(
-    imageRef: string,
-    targetWpt: number,
-    targetHpt: number,
-    crop?: { sx: number; sy: number; sw: number; sh: number },
-  ): Promise<{ image: Buffer | null; reason?: string }> {
-    const targetWidthPx = Math.max(
-      16,
-      Math.round((targetWpt / 72) * PRINT_OUTPUT_INTENT.digitalImageDpi),
-    );
-    const targetHeightPx = Math.max(
-      16,
-      Math.round((targetHpt / 72) * PRINT_OUTPUT_INTENT.digitalImageDpi),
-    );
-    const cropKey = crop
-      ? `${Math.round(crop.sx)},${Math.round(crop.sy)},${Math.round(crop.sw)},${Math.round(crop.sh)}`
-      : "full";
-    const cacheKey = `${imageRef}|${cropKey}|${targetWidthPx}x${targetHeightPx}`;
-    const cached = smallDigitalImageCache.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const loaded = await loadRawImageBytes(imageRef);
-    if (!loaded.bytes) {
-      const miss = {
-        image: null,
-        reason: loaded.reason ?? "not_found_or_empty",
-      };
-      smallDigitalImageCache.set(cacheKey, miss);
-      return miss;
-    }
-
-    try {
-      const converted = await convertImageToDigitalRgbJpeg(loaded.bytes, {
-        targetWidthPx,
-        targetHeightPx,
-        extract: crop
-          ? {
-              left: Math.max(0, Math.round(crop.sx)),
-              top: Math.max(0, Math.round(crop.sy)),
-              width: Math.max(1, Math.round(crop.sw)),
-              height: Math.max(1, Math.round(crop.sh)),
-            }
-          : undefined,
-      });
-      const hit = { image: converted.jpegBuffer };
-      if (converted.jpegBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-        smallDigitalImageCache.set(cacheKey, hit);
-      }
-      return hit;
-    } catch {
-      const miss = { image: null, reason: "image_decode_or_convert_failed" };
-      smallDigitalImageCache.set(cacheKey, miss);
-      return miss;
-    }
-  }
+  const imageResolver = new ReplayImageResolver({
+    iccProfilePath: icc?.path,
+    fontsDir: input.fontsDir,
+    resolveImageBytes: input.resolveImageBytes,
+  });
 
   const trimOx = boxSpec.trimOriginPt.x;
   const trimOy = boxSpec.trimOriginPt.y;
@@ -742,7 +386,6 @@ export async function replayDisplayListToPrintPdf(
         const runs = fontManager.segmentRuns(op.text, op.fontRole);
         if (runs.length === 0) return;
 
-        // Measure total run width for center/right alignment
         let totalWidth = 0;
         const measuredRuns = runs.map((run) => {
           fontManager.ensureFont(run.role);
@@ -759,7 +402,6 @@ export async function replayDisplayListToPrintPdf(
           drawX -= totalWidth;
         }
 
-        // Convert Canvas 2D textBaseline to PDFKit top-origin y
         const ascentRatio = fontManager.getAscentRatio(op.fontRole);
         let drawY = trimOy + op.y;
         switch (op.baseline) {
@@ -785,7 +427,6 @@ export async function replayDisplayListToPrintPdf(
         }
         doc.fillColor(pdfColor);
         if (op.bold) {
-          // Subtle synthetic stroke-embolden when font family has single weight
           doc.strokeColor(pdfColor);
           doc.lineWidth(fontSize * 0.025);
         }
@@ -821,14 +462,14 @@ export async function replayDisplayListToPrintPdf(
             ? { sx: op.sx, sy: op.sy, sw: op.sw, sh: op.sh }
             : undefined;
         if (isDigital) {
-          const resolved = await resolveDigitalRgbImage(
+          const resolved = await imageResolver.resolveDigitalRgbImage(
             op.imageRef,
             w,
             h,
             crop,
           );
           if (!resolved.image) {
-            recordMissingImage(
+            imageResolver.recordMissingImage(
               op.imageRef,
               pageIndex,
               resolved.reason ?? "not_found_or_empty",
@@ -842,14 +483,14 @@ export async function replayDisplayListToPrintPdf(
           doc.image(resolved.image, x, y, { width: w, height: h });
           doc.restore();
         } else {
-          const resolved = await resolvePrintFlateImage(
+          const resolved = await imageResolver.resolvePrintFlateImage(
             op.imageRef,
             w,
             h,
             crop,
           );
           if (!resolved.image) {
-            recordMissingImage(
+            imageResolver.recordMissingImage(
               op.imageRef,
               pageIndex,
               resolved.reason ?? "not_found_or_empty",
@@ -901,6 +542,6 @@ export async function replayDisplayListToPrintPdf(
     bleedAudit,
     fontsUsed: fontManager.getFontsUsed(),
     fallbackGlyphs: fontManager.getFallbackGlyphs(),
-    missingImages,
+    missingImages: imageResolver.getMissingImages(),
   };
 }

@@ -1,4 +1,3 @@
-import type { BookPrintJobDto } from '@yunpu/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import {
   type QueryClient,
@@ -7,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  type BookPrintJobDto,
   createEmptyBookSections as createEmptySections,
   DEFAULT_BOOK_LAYOUT,
   type FolderDto,

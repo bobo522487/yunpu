@@ -128,6 +128,7 @@ echo "==> [4/7] Running database migrations (--env production)..."
 compose run --rm --no-deps migrate
 
 echo "==> [5/7] Starting new api container and waiting for /api/ready..."
+mkdir -p "${YUNPU_PRINT_FONTS_DIR:-/opt/yunpu/print-fonts}"
 # With web & api already removed, podman-compose creates api cleanly without
 # dependent-container or name-conflict errors.
 compose up -d --no-deps api

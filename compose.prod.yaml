@@ -97,6 +97,9 @@ services:
       PORT: "3001"
       TZ: Asia/Shanghai
       NODE_OPTIONS: --max-old-space-size=256
+      YUNPU_PRINT_FONTS_DIR: /app/print-fonts
+    volumes:
+      - ${YUNPU_PRINT_FONTS_DIR:-/opt/yunpu/print-fonts}:/app/print-fonts:ro
     depends_on:
       postgres:
         condition: service_healthy

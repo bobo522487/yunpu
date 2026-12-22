@@ -11,6 +11,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/genealogy-core/package.json packages/genealogy-core/
+COPY packages/book-engine/package.json packages/book-engine/
 
 RUN pnpm install --frozen-lockfile --filter @yunpu/web...
 

@@ -11,6 +11,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/genealogy-core/package.json packages/genealogy-core/
+COPY packages/book-engine/package.json packages/book-engine/
 
 # Install prod deps, then prune unused optional peers pulled in by better-auth
 # (drizzle-kit, esbuild, react, react-dom, @types/*) plus TS declaration/map files.
@@ -47,12 +48,14 @@ COPY --from=deps --chown=node:node /app/packages/db/node_modules ./packages/db/n
 COPY --from=deps --chown=node:node /app/packages/shared/package.json ./packages/shared/
 COPY --from=deps --chown=node:node /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=deps --chown=node:node /app/packages/genealogy-core/package.json ./packages/genealogy-core/
+COPY --from=deps --chown=node:node /app/packages/book-engine/package.json ./packages/book-engine/
 
 COPY --chown=node:node apps/api/src ./apps/api/src
 COPY --chown=node:node packages/db/src ./packages/db/src
 COPY --chown=node:node packages/db/migrations ./packages/db/migrations
 COPY --chown=node:node packages/shared/src ./packages/shared/src
 COPY --chown=node:node packages/genealogy-core/src ./packages/genealogy-core/src
+COPY --chown=node:node packages/book-engine/src ./packages/book-engine/src
 COPY --chown=node:node scripts/ts-ext-register.mjs ./scripts/ts-ext-register.mjs
 COPY --chown=node:node scripts/gc-media.ts ./scripts/gc-media.ts
 

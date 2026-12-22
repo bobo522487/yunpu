@@ -4,6 +4,7 @@ import type {
   BookSectionsInput,
   CatalogSectionCode,
   CatalogVolume,
+  FamilyFrontMatterDefaults,
   FamilyLayoutConfigInput,
 } from "./schemas";
 
@@ -104,11 +105,34 @@ export const DEFAULT_FAMILY_LAYOUT: Readonly<FamilyLayoutConfigInput> =
     pageNumberStyle: "chinese",
   });
 
-/** 从任意完整或部分 BookLayoutConfig 中剥离单本字段，提取纯家族版式配置（ADR-0154）。 */
+function extractFrontMatterDefaultsFromMeta(
+  meta: BookPublishingMeta | undefined,
+): FamilyFrontMatterDefaults | undefined {
+  if (!meta) return undefined;
+  const defaults: FamilyFrontMatterDefaults = {};
+  if (meta.showCoverPage !== undefined)
+    defaults.showCoverPage = meta.showCoverPage;
+  if (meta.showTitlePage !== undefined)
+    defaults.showTitlePage = meta.showTitlePage;
+  if (meta.coverSubtitle) defaults.coverSubtitle = meta.coverSubtitle;
+  if (meta.responsibleEditor)
+    defaults.responsibleEditor = meta.responsibleEditor;
+  if (meta.editorialBoard) defaults.editorialBoard = meta.editorialBoard;
+  if (meta.publisher) defaults.publisher = meta.publisher;
+  if (meta.summary) defaults.summary = meta.summary;
+  if (meta.hiddenFields && meta.hiddenFields.length > 0) {
+    defaults.hiddenFields = meta.hiddenFields;
+  }
+  return Object.keys(defaults).length > 0 ? defaults : undefined;
+}
+
+/** 从任意完整或部分 BookLayoutConfig 中剥离单本卷册字段，提取家族级成书体例与封面扉页配置（ADR-0154 / ADR-0155）。 */
 export function extractFamilyLayoutConfig(
   raw:
     | (Partial<BookLayoutConfigInput> & {
         pageTemplates?: BookPublishingMeta["pageTemplates"];
+        frontMatterFieldStyles?: BookPublishingMeta["fieldStyles"];
+        frontMatterDefaults?: FamilyFrontMatterDefaults;
       })
     | null
     | undefined,
@@ -116,19 +140,46 @@ export function extractFamilyLayoutConfig(
   const source = raw ?? {};
   const {
     startPageNo: _startPageNo,
-    showCoverHallName: _showCoverHallName,
-    showCoverVolume: _showCoverVolume,
-    showCoverEditor: _showCoverEditor,
-    showCoverCompilationDate: _showCoverCompilationDate,
     publishingMeta,
     pageTemplates,
+    frontMatterFieldStyles,
+    frontMatterDefaults,
+    showCoverHallName,
+    showCoverVolume,
+    showCoverEditor,
+    showCoverCompilationDate,
     ...rest
   } = source;
   const resolvedPageTemplates = pageTemplates ?? publishingMeta?.pageTemplates;
+  const resolvedFieldStyles =
+    frontMatterFieldStyles ?? publishingMeta?.fieldStyles;
+  const resolvedShowCoverHallName =
+    showCoverHallName ?? publishingMeta?.showCoverHallName;
+  const resolvedShowCoverVolume =
+    showCoverVolume ?? publishingMeta?.showCoverVolume;
+  const resolvedShowCoverEditor =
+    showCoverEditor ?? publishingMeta?.showCoverEditor;
+  const resolvedShowCoverCompilationDate =
+    showCoverCompilationDate ?? publishingMeta?.showCoverCompilationDate;
+  const resolvedDefaults =
+    frontMatterDefaults ?? extractFrontMatterDefaultsFromMeta(publishingMeta);
+
   return {
     ...DEFAULT_FAMILY_LAYOUT,
     ...rest,
+    ...(resolvedShowCoverHallName === false
+      ? { showCoverHallName: false }
+      : {}),
+    ...(resolvedShowCoverVolume === false ? { showCoverVolume: false } : {}),
+    ...(resolvedShowCoverEditor === false ? { showCoverEditor: false } : {}),
+    ...(resolvedShowCoverCompilationDate === false
+      ? { showCoverCompilationDate: false }
+      : {}),
     ...(resolvedPageTemplates ? { pageTemplates: resolvedPageTemplates } : {}),
+    ...(resolvedFieldStyles
+      ? { frontMatterFieldStyles: resolvedFieldStyles }
+      : {}),
+    ...(resolvedDefaults ? { frontMatterDefaults: resolvedDefaults } : {}),
   };
 }
 
@@ -185,15 +236,55 @@ export function composeBookLayoutConfig(
   startPageNo?: number | null,
 ): BookLayoutConfigInput {
   const base = extractFamilyLayoutConfig(familyLayout);
-  const { pageTemplates, ...familyFields } = base;
+  const {
+    pageTemplates,
+    frontMatterFieldStyles,
+    frontMatterDefaults,
+    showCoverHallName: familyShowCoverHallName,
+    showCoverVolume: familyShowCoverVolume,
+    showCoverEditor: familyShowCoverEditor,
+    showCoverCompilationDate: familyShowCoverCompilationDate,
+    ...familyFields
+  } = base;
+  const bookMeta = publishingMeta ?? {};
   const meta: BookPublishingMeta = {
-    ...(publishingMeta ?? {}),
+    ...(frontMatterDefaults?.showCoverPage !== undefined
+      ? { showCoverPage: frontMatterDefaults.showCoverPage }
+      : {}),
+    ...(frontMatterDefaults?.showTitlePage !== undefined
+      ? { showTitlePage: frontMatterDefaults.showTitlePage }
+      : {}),
+    ...(frontMatterDefaults?.coverSubtitle
+      ? { coverSubtitle: frontMatterDefaults.coverSubtitle }
+      : {}),
+    ...(frontMatterDefaults?.responsibleEditor
+      ? { responsibleEditor: frontMatterDefaults.responsibleEditor }
+      : {}),
+    ...(frontMatterDefaults?.editorialBoard
+      ? { editorialBoard: frontMatterDefaults.editorialBoard }
+      : {}),
+    ...(frontMatterDefaults?.publisher
+      ? { publisher: frontMatterDefaults.publisher }
+      : {}),
+    ...(frontMatterDefaults?.summary
+      ? { summary: frontMatterDefaults.summary }
+      : {}),
+    ...(frontMatterDefaults?.hiddenFields
+      ? { hiddenFields: frontMatterDefaults.hiddenFields }
+      : {}),
+    ...bookMeta,
+    // 家族级封面/扉页视觉模板、字段级排版与显隐开关为全族唯一真源（ADR-0155）
     ...(pageTemplates ? { pageTemplates } : {}),
+    ...(frontMatterFieldStyles ? { fieldStyles: frontMatterFieldStyles } : {}),
   };
-  const showCoverHallName = meta.showCoverHallName ?? true;
-  const showCoverVolume = meta.showCoverVolume ?? true;
-  const showCoverEditor = meta.showCoverEditor ?? true;
-  const showCoverCompilationDate = meta.showCoverCompilationDate ?? true;
+  const showCoverHallName =
+    familyShowCoverHallName ?? bookMeta.showCoverHallName ?? true;
+  const showCoverVolume =
+    familyShowCoverVolume ?? bookMeta.showCoverVolume ?? true;
+  const showCoverEditor =
+    familyShowCoverEditor ?? bookMeta.showCoverEditor ?? true;
+  const showCoverCompilationDate =
+    familyShowCoverCompilationDate ?? bookMeta.showCoverCompilationDate ?? true;
   const effectiveStartPageNo =
     typeof startPageNo === "number" &&
     Number.isInteger(startPageNo) &&

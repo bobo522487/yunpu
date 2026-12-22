@@ -397,18 +397,40 @@ export const BookLayoutConfigSchema = z.object({
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 
-/** 家族级 1:1 纯版式配置（ADR-0154）：剥离单本谱书的 publishingMeta / startPageNo / showCover*。 */
+/** 家族级封面与扉页公共版权默认文案（ADR-0155）：归家族唯一配置，单本谱书自动继承。 */
+export const FamilyFrontMatterDefaultsSchema = z.object({
+  showCoverPage: z.boolean().optional(),
+  showTitlePage: z.boolean().optional(),
+  coverSubtitle: z.string().max(80).optional(),
+  editor: z.string().max(120).optional(),
+  responsibleEditor: z.string().max(60).optional(),
+  editorialBoard: z.string().max(1200).optional(),
+  publisher: z.string().max(200).optional(),
+  summary: z.string().max(400).optional(),
+  hiddenFields: z.array(z.string().max(40)).max(60).optional(),
+});
+export type FamilyFrontMatterDefaults = z.infer<
+  typeof FamilyFrontMatterDefaultsSchema
+>;
+
+/** 家族级 1:1 成书体例与封面扉页配置（ADR-0154 / ADR-0155）：剥离单本卷册 publishingMeta / startPageNo。 */
 export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
   startPageNo: true,
-  showCoverHallName: true,
-  showCoverVolume: true,
-  showCoverEditor: true,
-  showCoverCompilationDate: true,
   publishingMeta: true,
 }).extend({
   pageTemplates: BookPageTemplatesSchema.optional(),
+  frontMatterFieldStyles: z
+    .record(z.string().max(40), FrontMatterFieldTypographySchema)
+    .optional(),
+  frontMatterDefaults: FamilyFrontMatterDefaultsSchema.optional(),
 });
 export type FamilyLayoutConfigInput = z.infer<typeof FamilyLayoutConfigSchema>;
+
+export const PartialFamilyLayoutConfigSchema =
+  FamilyLayoutConfigSchema.partial();
+export type PartialFamilyLayoutConfigInput = z.infer<
+  typeof PartialFamilyLayoutConfigSchema
+>;
 
 export const UpdateFamilyLayoutConfigSchema = z.object({
   version: z.coerce.number().int().positive(),

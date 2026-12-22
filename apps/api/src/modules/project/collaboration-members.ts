@@ -208,7 +208,20 @@ export async function listVisibleProjects(
           lineageCount: lineageCountMap.get(item.id) ?? 0,
           articleCount: articleCountMap.get(item.id) ?? 0,
           bookCount: bookCountMap.get(item.id) ?? 0,
-          latestBookCover: latestBookCoverMap.get(item.id) ?? null,
+          latestBookCover:
+            latestBookCoverMap.get(item.id) ??
+            (familyLayoutMap.has(item.id)
+              ? {
+                  bookName: item.name,
+                  hallName: item.hallName ?? "",
+                  compilationDate: "",
+                  layoutConfig: composeBookLayoutConfig(
+                    familyLayoutMap.get(item.id),
+                    {},
+                    1,
+                  ) as unknown as Record<string, unknown>,
+                }
+              : null),
           ownerName: ownerNameMap.get(item.id) ?? null,
         };
       }),

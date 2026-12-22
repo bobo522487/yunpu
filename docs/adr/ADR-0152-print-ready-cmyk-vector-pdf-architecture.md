@@ -1,6 +1,6 @@
 # ADR-0152: 谱书印刷级 CMYK 矢量 PDF 输出架构
 
-- **状态**: Accepted（2026-12-22 修订：确立全页型矢量绘制指令流 DisplayList 单一真源架构、对接 ADR-0154 家族版式设置、全彩 CMYK + K100 单黑自动分流、逐字形回退链与 2C1G 内存保护基线）
+- **状态**: Accepted（2026-12-22 再修订：升级为单源 DisplayList 双档服务端重放架构——明确拆分【导出电子版/分享版】可搜索 RGB 120 DPI 与【导出印刷级 PDF/X-4】300 DPI 无损 ZIP FlateDecode CMYK + 裁切标记与套印准星）
 - **日期**: 2026-12-22
 - **关联**: ADR-0110（内嵌 PDF 谱书生成）、ADR-0122（谱书渲染场景 IR）、ADR-0127/0128（物理页边距与书脊镜像）、ADR-0135（统一排印切片预览与 PDF）、ADR-0150（小程序谱书在线预览）、ADR-0154（家族级 1:1 版式设置与谱书实例）
 
@@ -21,14 +21,16 @@
 
 ## 决策
 
-### 1. 前后端双轨输出架构（校样 PDF vs 印刷级 PDF）
+### 1. 双入口双档输出架构（电子版/分享版 PDF vs 印刷级 PDF/X-4）
 
-| 轨道 | 术语 | 执行位置 | 色彩与格式 | 适用场景 | 对象存储字段 |
+将 PDF 导出明确收口为两个独立入口，两者共同消费同一条 `BookDisplayList` 录制与服务端确定性矢量重放管线（通过 `profile: "digital" | "print"` 切换输出档位）：
+
+| 轨道 | 入口与术语 | 执行位置 | 色彩、分辨率与压缩 | 适用场景 | 对象存储字段 |
 | --- | --- | --- | --- | --- | --- |
-| **校样轨** | 校样 PDF（Proof PDF） | 前端 Canvas（保留现有管线） | RGB、轻量化、无出血 | Web 实时预览、排印切片快览、小程序在线阅读器 | `book_edition.pdf_object_key` |
-| **印刷轨** | 印刷级 PDF（Print-Ready PDF） | 前端录制 DisplayList → 服务端原生矢量重放 | PDF/X-4（兼容 PDF 1.6+）、全彩 `DeviceCMYK` + K100 单黑、全矢量文字与线条、300 DPI CMYK 照片、四边 3 mm 出血 | Web 端「导出印刷级 PDF」直接交付印厂制版印刷 | `book_edition.print_pdf_object_key` |
+| **电子轨** | **导出电子版 / 分享版**（Digital / Share PDF） | 前端录制 DisplayList → 服务端 `profile: "digital"` 重放 | RGB、无出血、全矢量**保留可搜索文字层**（字体子集嵌入）、图片 120 DPI 轻量化 JPEG、体积极小 | 微信群下载分享（宗亲可直接搜人名）、发布到微信小程序手机在线浏览（共用同一份文件，点击发布时自动复用或生成） | `book_edition.pdf_object_key` |
+| **印刷轨** | **导出印刷级 PDF（PDF/X-4）**（Print-Ready PDF） | 前端录制 DisplayList → 服务端 `profile: "print"` 重放 | PDF/X-4（兼容 PDF 1.6+）、全彩 `DeviceCMYK` + K100 单黑、全矢量文字与线条、字体子集全嵌入、300 DPI CMYK **无损 ZIP（`FlateDecode`）**图像（零 JPEG 噪点）、四边 3 mm 出血、可选**裁切标记（Trim Marks）+ 套印准星（Registration Marks）** | Web 端直接交付实体印厂制版印刷 | `book_edition.print_pdf_object_key` |
 
-- 双文件分轨存储，确保微信小程序端在线阅读始终加载轻量校样 PDF，不被数十 MB 的 CMYK 印刷大文件拖垮。
+- 双文件分轨存储：电子版/分享版与小程序发布共用 `pdf_object_key`，确保手机端与微信群分享始终体积小且支持全文搜名，不被数十 MB 的 CMYK 无损印刷大文件拖垮。
 
 ### 2. 矢量绘制指令流（DisplayList）单一真源架构
 
@@ -45,7 +47,7 @@
 
 - **TrimBox 物理 `pt` 坐标**：DisplayList 内所有坐标一律以成品裁切页（`TrimBox`）左上角为原点、物理 `pt` 为单位记录；服务端重放时统一平移 `(bleedPt, bleedPt)`（`bleedPt = mmToPt(3) ≈ 8.50 pt`）。
 - **`extendToBleed` 自动外扩**：封面底色、封底底色及满版背景图等需铺满出血区的指令附加 `extendToBleed: true` 标记，由服务端自动延展至 `BleedBox` 边缘，避免前端到处计算出血偏移并杜绝裁切露白。
-- **高清原图引用 `imageRef`**：文章插图、人物肖像、宗祠照片在 DisplayList 中仅记录规范化资源引用（`imageRef`）与目标绘制框，禁止将大图 base64 塞入 JSON；服务端重放时直接拉取未降采样高清原图，经 **`sharp`** 按感知意图（Perceptual）转为 **300 DPI CMYK** 嵌入（仅前端动态合成的无 URL 位图允许受控内联 `data:` URI）。
+- **高清原图引用 `imageRef`**：文章插图、人物肖像、宗祠照片在 DisplayList 中仅记录规范化资源引用（`imageRef`）与目标绘制框，禁止将大图 base64 塞入 JSON；服务端重放时直接拉取未降采样高清原图：`print` 档位经 **`sharp`** 转为 **300 DPI 四通道 CMYK 原始像素并封装为无损 ZIP（`/Filter /FlateDecode`）PDF Image XObject**（绝不静默降级为有损 JPEG，逐图流式释放缓冲守住 2C1G 内存）；`digital` 档位降采样至 **120 DPI sRGB JPEG** 以控制分享体积。
 
 ### 4. 全彩 CMYK 输出 + 严格 K100 单黑自动分流
 
@@ -63,7 +65,7 @@
 
 - `TrimBox` = `[bleedPt, bleedPt, bleedPt + trimWidthPt, bleedPt + trimHeightPt]`（成品净尺寸）；
 - `BleedBox` = `[0, 0, trimWidthPt + 2 * bleedPt, trimHeightPt + 2 * bleedPt]`；
-- `MediaBox`：默认等于 `BleedBox`；勾选「附带裁切角线」时四边外扩标记区并绘制 `0.25 pt` K100 裁切角线。
+- `MediaBox`：默认等于 `BleedBox`；勾选单一开关「**附带裁切标记与套印准星**」（默认关闭，兼容自动拼版 RIP）时，四边外扩标记区并用四色全满套印色（`C100 M100 Y100 K100`）同时绘制四角 `0.25 pt` **裁切标记（Trim Marks）**与四边中点圆形十字**套印准星（Registration Marks）**。
 
 ### 7. 嵌入式字库、逐字形回退链与 2C1G 内存保护
 
@@ -89,4 +91,5 @@ CI 自动化测试直接解析生成的印刷级 PDF 二进制结构，断言：
   2. **Slice A（已完成，PR #475）**：前页共享规格 `frontMatterSpec`、全彩 CMYK + K100 单黑调色板、空白衬页与页型契约修复；
   3. **前置重构（ADR-0154）**：落地家族级 1:1 版式设置、四角色权限与全站消费收口；
   4. **Slice B（DisplayList 全链路切换 + 删旧代码 + 2C1G 内存硬化）**：在 `@yunpu/book-engine` 定义 `BookDisplayList` 与 `BookDrawContext` → 前端接入 `RecordingDrawContext` 实时 gzip 上传 → 服务端实现逐页流式 CMYK 重放（单黑自动分流、`imageRef` 300 DPI 拉取、出血平移、逐字形回退、`qiji.ttf` 轻量化与 Worker `resourceLimits`）并彻底删除旧版内文占位渲染器；
-  5. **Slice C（可观测与回归门禁）**：在导出任务结果中暴露缺字回退清单，补齐吊线图、富文本谱文、检索表、竖排与特殊符号的自动化回归断言。
+  5. **Slice C（已完成，PR #480）**：在导出任务结果与前端版本页暴露缺字回退审计清单，补齐 3 mm 出血公差、奇偶页版心齐栏、全页型与缺字回退回归门禁；
+  6. **Slice D（双入口电子版可搜索 PDF + 无损 ZIP 印刷图 + 套印准星）**：服务端重放引擎扩展 `profile: "digital" | "print"` 双档输出（电子版 RGB 120 DPI 可搜索文字层与小程序发布共用 `pdf_object_key`）；印刷档位切换为 300 DPI CMYK 无损 ZIP（`FlateDecode`）图像并在标记区补齐四边中点套印准星（Registration Marks）；前端版本页收口为「导出电子版」与「导出印刷级 PDF」两个明确入口。

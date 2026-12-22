@@ -50,7 +50,14 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       openDirection: 'right',
       paperSize: 'thread_185x290',
       borderStyle: 'double',
-      fontFamily: 'song',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
       density: 'standard',
       fishtailStyle: 'black',
       headerStyle: 'style_1',
@@ -87,7 +94,14 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       openDirection: 'right',
       paperSize: 'thread_185x290',
       borderStyle: 'double',
-      fontFamily: 'song',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
       density: 'standard',
       fishtailStyle: 'black',
       headerStyle: 'style_2',
@@ -126,6 +140,13 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       paperSize: 'd16_210x285',
       borderStyle: 'double',
       fontFamily: 'song',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'hei', fontSizePt: 16 },
+        h3: { fontFamily: 'hei', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
       density: 'standard',
       fishtailStyle: 'black',
       headerStyle: 'style_1',
@@ -432,10 +453,11 @@ export const FONT_OPTIONS: ReadonlyArray<{
   value: BookLayoutConfig['fontFamily'];
   label: string;
 }> = [
-  { value: 'song', label: '宋体（经典古籍）' },
-  { value: 'fangsong', label: '仿宋（清雅线装）' },
-  { value: 'kai', label: '楷体（端庄序传）' },
-  { value: 'hei', label: '黑体（现代精装）' },
+  { value: 'song', label: '思源宋体' },
+  { value: 'hei', label: '思源黑体' },
+  { value: 'zhaohua', label: '朝华标题体' },
+  { value: 'kinghwa', label: '京华老宋体' },
+  { value: 'kai', label: '霞鹜文楷' },
 ];
 
 export const DENSITY_OPTIONS: ReadonlyArray<{

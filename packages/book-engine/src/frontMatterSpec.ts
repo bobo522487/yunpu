@@ -22,6 +22,8 @@ export type NormalizedTitleStyle =
   | "modern";
 
 export type FrontMatterFontFamily =
+  | "zhaohua"
+  | "kinghwa"
   | "qijic"
   | "song"
   | "kai"
@@ -244,6 +246,8 @@ export function normalizeTitleStyle(
 }
 
 const VALID_FRONT_MATTER_FONTS = new Set<FrontMatterFontFamily>([
+  "zhaohua",
+  "kinghwa",
   "qijic",
   "song",
   "kai",
@@ -252,27 +256,32 @@ const VALID_FRONT_MATTER_FONTS = new Set<FrontMatterFontFamily>([
   "hei",
 ]);
 
+const MODERN_HEADING_FIELD_KEYS = new Set<string>([
+  "cover.title",
+  "title.title",
+]);
+
 export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
   Record<string, ResolvedFieldTypography>
 > = {
-  "cover.title": { fontFamily: "qijic", fontSize: 35, letterSpacing: 5 },
-  "cover.subtitle": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "cover.junwang": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "cover.hall": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "cover.volume": { fontFamily: "qijic", fontSize: 14, letterSpacing: 3 },
-  "title.title": { fontFamily: "qijic", fontSize: 48, letterSpacing: 8 },
-  "title.subtitle": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "title.junwang": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "title.hall": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
-  "title.volume": { fontFamily: "qijic", fontSize: 14, letterSpacing: 2 },
+  "cover.title": { fontFamily: "zhaohua", fontSize: 35, letterSpacing: 5 },
+  "cover.subtitle": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "cover.junwang": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "cover.hall": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "cover.volume": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 3 },
+  "title.title": { fontFamily: "zhaohua", fontSize: 48, letterSpacing: 8 },
+  "title.subtitle": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "title.junwang": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "title.hall": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
+  "title.volume": { fontFamily: "zhaohua", fontSize: 14, letterSpacing: 2 },
   "title.compilationDate": {
-    fontFamily: "qijic",
+    fontFamily: "kinghwa",
     fontSize: 12,
     letterSpacing: 2,
   },
-  "title.editor": { fontFamily: "song", fontSize: 12, letterSpacing: 1 },
+  "title.editor": { fontFamily: "kinghwa", fontSize: 12, letterSpacing: 1 },
   "title.responsibleEditor": {
-    fontFamily: "song",
+    fontFamily: "kinghwa",
     fontSize: 12,
     letterSpacing: 1,
   },
@@ -284,18 +293,24 @@ export function resolveFieldTypography(
   overrides?: Record<string, FrontMatterFieldTypography>,
 ): ResolvedFieldTypography {
   const base = DEFAULT_FRONT_MATTER_FIELD_STYLES[fieldKey] ?? {
-    fontFamily: "qijic" as const,
+    fontFamily: "zhaohua" as const,
     fontSize: 14,
     letterSpacing: 2,
   };
   const defaultFont: FrontMatterFontFamily =
-    style === "modern" ? "hei" : base.fontFamily;
+    style === "modern"
+      ? MODERN_HEADING_FIELD_KEYS.has(fieldKey)
+        ? "hei"
+        : "song"
+      : base.fontFamily;
   const custom = overrides?.[fieldKey];
-  const resolvedFont: FrontMatterFontFamily =
+  const rawCustomFont =
     typeof custom?.fontFamily === "string" &&
     VALID_FRONT_MATTER_FONTS.has(custom.fontFamily as FrontMatterFontFamily)
       ? (custom.fontFamily as FrontMatterFontFamily)
-      : defaultFont;
+      : undefined;
+  const resolvedFont: FrontMatterFontFamily =
+    rawCustomFont === "fangsong" ? "song" : (rawCustomFont ?? defaultFont);
   return {
     fontFamily: resolvedFont,
     fontSize:

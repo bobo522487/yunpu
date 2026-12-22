@@ -43,6 +43,8 @@ export type CoreFrontMatterStyle =
   | "modern";
 
 export type CoreFrontMatterFontFamily =
+  | "zhaohua"
+  | "kinghwa"
   | "qijic"
   | "song"
   | "kai"

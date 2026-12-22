@@ -8,20 +8,30 @@ import { toChineseNumeral } from '@yunpu/genealogy-core';
  * imports from the other.
  */
 
-export type PublicationFontFamily = 'song' | 'kai' | 'fangsong' | 'hei';
+export type PublicationFontFamily =
+  | 'song'
+  | 'hei'
+  | 'zhaohua'
+  | 'kinghwa'
+  | 'kai'
+  | 'fangsong';
 export type BanxinPageNumberStyle = 'chinese' | 'arabic';
 
 export const BANXIN_SERIF_FONT_STACK =
-  '"Noto Serif SC", "Songti SC", "SimSun", serif';
+  '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';
 
 export function getPublicationFontStack(font: PublicationFontFamily): string {
   switch (font) {
+    case 'zhaohua':
+      return '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
+    case 'kinghwa':
+      return '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif';
     case 'kai':
-      return '"Kaiti SC", "STKaiti", "KaiTi", serif';
-    case 'fangsong':
-      return '"FangSong", "STFangsong", serif';
+      return '"LXGW WenKai GB", "Kaiti SC", "STKaiti", "KaiTi", serif';
     case 'hei':
-      return '"PingFang SC", "Microsoft YaHei", sans-serif';
+      return '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
+    case 'fangsong':
+    case 'song':
     default:
       return BANXIN_SERIF_FONT_STACK;
   }
@@ -265,7 +275,7 @@ export function getTraditionalBanxinCss(
       text-align: center;
     }
     .article-proof-body {
-      font-family: 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+      font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
       font-size: 19px;
       line-height: 1.85;
       color: #1f2937;
@@ -277,7 +287,7 @@ export function getTraditionalBanxinCss(
     .article-proof-body h1,
     .article-proof-body h2,
     .article-proof-body h3 {
-      font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+      font-family: 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
       font-weight: 700;
       text-indent: 0;
       margin: 0.85em 0 0.45em;

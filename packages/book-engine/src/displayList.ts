@@ -14,6 +14,8 @@ export const BOOK_DISPLAY_LIST_VERSION = 1 as const;
 export type DisplayListFontRole =
   | "song"
   | "hei"
+  | "zhaohua"
+  | "kinghwa"
   | "kai"
   | "fangsong"
   | "calligraphy"
@@ -157,7 +159,11 @@ export function parseCssCanvasFont(fontCss: string): ParsedCssFont {
 
   const lower = raw.toLowerCase();
   let fontRole: DisplayListFontRole = "song";
-  if (lower.includes("qiji") || raw.includes("齐伋")) {
+  if (lower.includes("zhaohua") || raw.includes("朝华")) {
+    fontRole = "zhaohua";
+  } else if (lower.includes("kinghwa") || raw.includes("京华")) {
+    fontRole = "kinghwa";
+  } else if (lower.includes("qiji") || raw.includes("齐伋")) {
     fontRole = "qijic";
   } else if (lower.includes("ma shan zheng") || raw.includes("马善政")) {
     fontRole = "calligraphy";

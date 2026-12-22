@@ -10,7 +10,7 @@
 
 /* Word-style Article Rich Text Editor — 赫蹏排版 + tiptap-pagination-plus (ADR-0063) */
 .article-word-prose {
-  font-family: var(--puwen-body-font-family, 'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif);
+  font-family: var(--puwen-body-font-family, 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif);
   font-size: var(--puwen-body-font-size, 18.67px);
   line-height: var(--puwen-body-line-height, 1.5);
   text-spacing-trim: space-all;
@@ -41,17 +41,17 @@
 }
 
 .article-word-prose h1 {
-  font-family: var(--puwen-h1-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-family: var(--puwen-h1-font-family, 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
   font-size: var(--puwen-h1-font-size, 29.33px);
 }
 
 .article-word-prose h2 {
-  font-family: var(--puwen-h2-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-family: var(--puwen-h2-font-family, 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
   font-size: var(--puwen-h2-font-size, 21.33px);
 }
 
 .article-word-prose h3 {
-  font-family: var(--puwen-h3-font-family, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif);
+  font-family: var(--puwen-h3-font-family, 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
   font-size: var(--puwen-h3-font-size, 20px);
 }
 
@@ -110,8 +110,6 @@
 }
 
 .article-word-prose h1 {
-  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  font-size: 29px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;
@@ -119,8 +117,6 @@
 }
 
 .article-word-prose h2 {
-  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  font-size: 21px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;
@@ -128,8 +124,6 @@
 }
 
 .article-word-prose h3 {
-  font-family: 'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  font-size: 20px;
   font-weight: 700;
   line-height: 1.4;
   margin: 0.5em 0 0.35em;

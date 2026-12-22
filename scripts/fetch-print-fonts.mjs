@@ -74,6 +74,23 @@ const REQUIRED_ASSETS = [
   },
 ];
 
+// Optional classical typography fonts (auto-fallback to SourceHanSerifSC when not mounted)
+const OPTIONAL_ASSETS = [
+  {
+    fileName: "ZhaohuaMinA-Regular.otf",
+    role: "zhaohua",
+    license: "Free Commercial (特里王)",
+    sha256Env: "YUNPU_FONT_SHA256_ZHAOHUA",
+  },
+  {
+    fileName: "KingHwa_OldSong.ttf",
+    role: "kinghwa",
+    license: "Free Commercial (特里王)",
+    sha256Env: "YUNPU_FONT_SHA256_KINGHWA",
+  },
+];
+void OPTIONAL_ASSETS;
+
 function parseArgs(argv) {
   let dir = process.env.YUNPU_PRINT_FONTS_DIR || "/var/lib/yunpu/print-fonts";
   let checkOnly = false;

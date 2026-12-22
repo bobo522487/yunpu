@@ -52,9 +52,11 @@ describe('banxinTypography shared module', () => {
 
   it('provides unified publication font stacks and Banxin CSS/HTML rendering', () => {
     expect(getPublicationFontStack('song')).toBe(BANXIN_SERIF_FONT_STACK);
-    expect(getPublicationFontStack('kai')).toContain('Kaiti SC');
-    expect(getPublicationFontStack('fangsong')).toContain('FangSong');
-    expect(getPublicationFontStack('hei')).toContain('PingFang SC');
+    expect(getPublicationFontStack('zhaohua')).toContain('ZhaohuaMinA');
+    expect(getPublicationFontStack('kinghwa')).toContain('KingHwa_OldSong');
+    expect(getPublicationFontStack('kai')).toContain('LXGW WenKai GB');
+    expect(getPublicationFontStack('fangsong')).toBe(BANXIN_SERIF_FONT_STACK);
+    expect(getPublicationFontStack('hei')).toContain('Noto Sans SC');
 
     const css = getTraditionalBanxinCss();
     expect(css).toContain('.banxin-page-shell');

@@ -269,10 +269,11 @@ const PROSE_FONT_FAMILY_OPTIONS: ReadonlyArray<{
   value: BookFontFamily;
   label: string;
 }> = [
-  { value: 'song', label: '宋体' },
-  { value: 'hei', label: '黑体' },
-  { value: 'kai', label: '楷体' },
-  { value: 'fangsong', label: '仿宋' },
+  { value: 'song', label: '思源宋体' },
+  { value: 'hei', label: '思源黑体' },
+  { value: 'zhaohua', label: '朝华标题体' },
+  { value: 'kinghwa', label: '京华老宋体' },
+  { value: 'kai', label: '霞鹜文楷' },
 ];
 
 const CHINESE_FONT_SIZE_OPTIONS: ReadonlyArray<{
@@ -576,7 +577,7 @@ export const BookLayoutSettingsPanel: React.FC<
                       size="sm"
                       aria-label={`${row.label}字体`}
                       disabled={disabled}
-                      value={spec.fontFamily}
+                      value={spec.fontFamily === 'fangsong' ? 'song' : spec.fontFamily}
                       onValueChange={(v) => {
                         const nextFont = v as BookFontFamily;
                         patchProseTypography(

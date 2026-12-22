@@ -118,19 +118,29 @@ export function resolveArticleMetrics(
 ): ArticleMetrics {
   const opts = resolveBookLayoutOptions(layout);
   const token = resolveDensityToken(layout.density);
-  const bodyFont = ptToPx(token.bodyPt, pxPerMm);
+  const pt = layout.proseTypography;
+  const bodyPt = pt?.body?.fontSizePt ?? token.bodyPt;
+  const bodyFont = ptToPx(bodyPt, pxPerMm);
+  const bodyFontFamily = pt?.body?.fontFamily ?? layout.fontFamily;
+  const headingFont = pt?.h1?.fontFamily
+    ? getBookFontStack(pt.h1.fontFamily)
+    : PDF_HEADING_FONT_STACK;
+  const lineRatio = pt?.lineHeight ?? token.lineHeightRatio;
   return {
-    font: getBookFontStack(layout.fontFamily),
-    headingFont: PDF_HEADING_FONT_STACK,
+    font: getBookFontStack(bodyFontFamily),
+    headingFont,
     bodyFont,
-    titleFont: ptToPx(PDF_TYPOGRAPHY_PT.article.pageTitle, pxPerMm),
+    titleFont: ptToPx(
+      pt?.h1?.fontSizePt ?? PDF_TYPOGRAPHY_PT.article.pageTitle,
+      pxPerMm,
+    ),
     authorFont: ptToPx(PDF_TYPOGRAPHY_PT.article.author, pxPerMm),
     headingSizePx: {
-      h1: ptToPx(PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
-      h2: ptToPx(PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
-      h3: ptToPx(PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
+      h1: ptToPx(pt?.h1?.fontSizePt ?? PDF_TYPOGRAPHY_PT.article.h1, pxPerMm),
+      h2: ptToPx(pt?.h2?.fontSizePt ?? PDF_TYPOGRAPHY_PT.article.h2, pxPerMm),
+      h3: ptToPx(pt?.h3?.fontSizePt ?? PDF_TYPOGRAPHY_PT.article.h3, pxPerMm),
     },
-    bodyLineH: Math.round(bodyFont * token.lineHeightRatio),
+    bodyLineH: Math.round(bodyFont * lineRatio),
     bodyParaGap: Math.round(bodyFont * 0.4),
     isVertical:
       opts.headerStyle !== 'style_3' &&

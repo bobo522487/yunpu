@@ -104,26 +104,48 @@ export function buildFrontMatterPages(
   const compilationDateRaw = (book.compilationDate ?? '').trim();
   const compilationDateText = formatChineseYearMonth(compilationDateRaw);
   const eyebrow = buildEyebrow(junwang, hallName);
-  const sealText = buildSealText(hallName);
   const fieldStyles = pub?.fieldStyles;
 
-  // 1. 封面（封一）：标题、副标题、郡望、堂号、卷号（空即不显示）
+  // 封面 4 个显隐开关（默认全部开启，关闭即隐藏）
+  const showCoverHallName =
+    layout.showCoverHallName ?? pub?.showCoverHallName ?? true;
+  const showCoverVolume =
+    layout.showCoverVolume ?? pub?.showCoverVolume ?? true;
+  const showCoverEditor =
+    layout.showCoverEditor ?? pub?.showCoverEditor ?? true;
+  const showCoverCompilationDate =
+    layout.showCoverCompilationDate ?? pub?.showCoverCompilationDate ?? true;
+
+  const coverHallName = showCoverHallName ? hallName : '';
+  const coverEyebrow = buildEyebrow(junwang, coverHallName);
+  const coverVolumeNo = showCoverVolume ? volumeNo : '';
+  const coverEditor = showCoverEditor ? editor : '';
+  const coverCompilationDate = showCoverCompilationDate
+    ? compilationDateText
+    : '';
+  const coverSealText = buildSealText(coverHallName);
+
+  // 1. 封面（封一）：标题、副标题、郡望、堂号、卷号、编纂单位、成谱日期（空或开关关闭即不显示）
   const coverPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: eyebrow || undefined,
+    eyebrow: coverEyebrow || undefined,
     junwang: junwang || undefined,
-    hallName: hallName || undefined,
+    hallName: coverHallName || undefined,
     title: bookName || undefined,
     subtitle: subtitle || undefined,
-    volumeNo: volumeNo || undefined,
-    sealText,
+    volumeNo: coverVolumeNo || undefined,
+    editor: coverEditor || undefined,
+    compilationDate: coverCompilationDate || undefined,
+    sealText: coverSealText,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['cover.title'] : []),
       ...(subtitle ? ['cover.subtitle'] : []),
       ...(junwang ? ['cover.junwang'] : []),
-      ...(hallName ? ['cover.hall'] : []),
-      ...(volumeNo ? ['cover.volume'] : []),
+      ...(coverHallName ? ['cover.hall'] : []),
+      ...(coverVolumeNo ? ['cover.volume'] : []),
+      ...(coverEditor ? ['cover.editor'] : []),
+      ...(coverCompilationDate ? ['cover.compilationDate'] : []),
     ],
   };
 
@@ -132,20 +154,23 @@ export function buildFrontMatterPages(
     type: 'cover',
     sectionCode: 'cover',
     headerTitle,
-    eyebrowTitle: eyebrow,
-    hallName,
+    eyebrowTitle: coverEyebrow,
+    hallName: coverHallName,
     title: bookName,
     pageTemplate: coverStyle,
     frontMatter: coverPayload,
   };
 
-  // 2. 封底（封四）：线装模板纯素净对称布面；现代模板简洁居中守谱语
+  // 2. 封底（封四）：保管语默认「珍贵族谱 · 妥为珍藏」，若显式清空（""）则留空；全模板同步生效
+  const resolvedCustodyNote =
+    pub?.summary !== undefined
+      ? pub.summary.trim() || undefined
+      : FRONT_MATTER_CUSTODY_NOTE;
   const backPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: coverStyle === 'modern' && eyebrow ? eyebrow : undefined,
-    custodyNote:
-      coverStyle === 'modern' ? FRONT_MATTER_CUSTODY_NOTE : undefined,
-    visibleFields: [],
+    eyebrow: coverStyle === 'modern' && coverEyebrow ? coverEyebrow : undefined,
+    custodyNote: resolvedCustodyNote,
+    visibleFields: resolvedCustodyNote ? ['back.custodyNote'] : [],
   };
 
   const backCoverPage: CompiledPage = {

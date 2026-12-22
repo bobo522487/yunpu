@@ -115,8 +115,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(cover.frontMatter?.volumeNo).toBeUndefined();
     expect(cover.frontMatter?.sealText).toBe('宗谱珍藏');
 
-    // 线装封底纯素净，不输出守谱语或档案编号
-    expect(back.frontMatter?.custodyNote).toBeUndefined();
+    // 封底保管语默认输出「珍贵族谱 · 妥为珍藏」（清空 summary="" 时留空）
+    expect(back.frontMatter?.custodyNote).toBe(FRONT_MATTER_CUSTODY_NOTE);
     expect(back.frontMatter?.summary).toBeUndefined();
     expect(back.frontMatter?.archiveCode).toBeUndefined();
 
@@ -276,5 +276,63 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       'back_cover_inside',
       'back_cover',
     ]);
+  });
+
+  it('respects all 4 cover visibility switches (hallName, volume, editor, compilationDate)', () => {
+    const base = makeBook({
+      hallName: '百忍堂',
+      volumeNo: '卷一',
+      editor: '清河张氏编委会',
+      compilationDate: '2026-12',
+    });
+
+    const allOn = buildFrontMatterPages(base);
+    expect(allOn.coverSpread[0].frontMatter?.hallName).toBe('百忍堂');
+    expect(allOn.coverSpread[0].frontMatter?.volumeNo).toBe('卷一');
+    expect(allOn.coverSpread[0].frontMatter?.editor).toBe('清河张氏编委会');
+    expect(allOn.coverSpread[0].frontMatter?.compilationDate).toBe('二零二六年十二月');
+
+    const allOff = buildFrontMatterPages(
+      makeBook({
+        hallName: '百忍堂',
+        volumeNo: '卷一',
+        editor: '清河张氏编委会',
+        compilationDate: '2026-12',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showCoverHallName: false,
+          showCoverVolume: false,
+          showCoverEditor: false,
+          showCoverCompilationDate: false,
+        },
+      }),
+    );
+    expect(allOff.coverSpread[0].frontMatter?.hallName).toBeUndefined();
+    expect(allOff.coverSpread[0].frontMatter?.volumeNo).toBeUndefined();
+    expect(allOff.coverSpread[0].frontMatter?.editor).toBeUndefined();
+    expect(allOff.coverSpread[0].frontMatter?.compilationDate).toBeUndefined();
+    expect(allOff.coverSpread[0].frontMatter?.sealText).toBe('宗谱珍藏');
+  });
+
+  it('defaults back cover custodyNote to FRONT_MATTER_CUSTODY_NOTE, overrides with summary, and stays blank when cleared', () => {
+    const custom = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: { summary: '传家宝典 · 永世珍藏' },
+        },
+      }),
+    );
+    expect(custom.coverSpread[1].frontMatter?.custodyNote).toBe('传家宝典 · 永世珍藏');
+
+    const cleared = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: { summary: '' },
+        },
+      }),
+    );
+    expect(cleared.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
   });
 });

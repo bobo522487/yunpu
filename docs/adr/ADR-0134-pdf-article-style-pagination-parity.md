@@ -50,14 +50,16 @@
   1. `articleBookLayout.ts` 将编辑器纸张画布改为真实 96dpi 物理像素宽（`widthMm * 96 / 25.4`：A4/大16开=`794px`、185mm=`699px`），古典版心轨宽与内边距与 `computePageContentBox` 保持同一毫米比例；
   2. `bookTypesettingSpec.ts` 新增 `GB_CSS_PX_TO_PT` 精确国标映射表（`29px→22pt`、`21px→16pt`、`20px→15pt`、`19px→14pt`），并将 `PDF_TYPOGRAPHY_PT.article` 收口为精确国标 `h1: 22`、`h2: 16`、`h3: 15`、`bodyCompact/bodyStandard/bodyLoose: 14`（`density` 在谱文页仅调节行距 `1.4 / 1.5 / 1.75`，不篡改四号正文字号）。
 
-## Rev 3（2026-12-22）：谱文编辑器奇偶页真源版式与安全交集内容列
+## Rev 3（2026-12-22）：谱文编辑器奇偶页真源版式与逐页 Float 占位槽
 
 - **根因定位**：
-  1. 谱文编辑器（`articleBookLayout.ts`）底层采用单栏连续 ProseMirror DOM 流（全局共用一套 `marginLeft` / `marginRight`），旧版 `resolveArticlePageFramePadding` 为防止偶数页右侧版心压字，强行对偶数页左外边距叠加版心轨宽、右外边距扣减版心轨宽，导致偶数页左右留白严重偏离版式设置（`style_1` / `style_2` / `tongzi` 均出现可见偏移）；
-  2. `style_3` 与 `none`（`railWidthPx <= 0`）直接短路返回 `left` 页边距，偶数页装订边距（`spineMm`）与切口边距（`foreEdgeMm`）从未镜像；
-  3. `tongzi_center`（筒子页-居中）在编辑器硬编码 `mirrorCenterTongzi: false`（在线预览与 PDF 均为 `true`），导致半版心落在外侧而非内侧中缝；
-  4. `BanxinPageOverlay.tsx` 遗留的竖排分支仅硬编码渲染单页 `pageNo: 1, banxinSide: 'left'`，未按多页叠排交替奇偶版式。
+  1. 谱文编辑器旧版 `resolveArticlePageFramePadding` 为避免单列 ProseMirror 文字撞上偶数页版心，强行偏移偶数页外框，导致偶数页左右边距严重失真、`style_3` / `none` 不镜像；若改为对奇偶页 `contentBox` 取交集（`max(left, right)`），虽消除了外框畸变，却在每页版心侧留下 `62–68px` 死空白且正文列宽缩窄 ~14%（如线装 `497px → 429px`），导致编辑器实时分页与预览/PDF 脱节；
+  2. `tongzi_center`（筒子页-居中）在编辑器硬编码 `mirrorCenterTongzi: false`（预览/PDF 为 `true`），半版心落在了外侧而非内侧中缝；
+  3. `BanxinPageOverlay.tsx` 遗留的竖排分支仅硬编码渲染单页 `pageNo: 1, banxinSide: 'left'`，未按多页叠排交替奇偶版式。
 - **修订决策**：
-  1. **奇偶页双侧真源几何（`chromeGeometryBySide`）**：`resolveArticleSheetSpec` 同时以 `mirrorCenterTongzi: true` 调用 `resolvePageChromeGeometry('left')` 与 `resolvePageChromeGeometry('right')`，`resolveArticlePageFramePadding(spec, banxinSide)` 直接透出对应侧的物理 `marginTopPx / marginRightPx / marginBottomPx / marginLeftPx`，使编辑器奇偶页外框、装订边距、版心与在线预览（`CompiledPageRenderer`）及 PDF（`pdfChromeRenderer`）100% 同源；
-  2. **单列编辑安全交集内容区**：ProseMirror 水平边距取奇偶页 `contentBox` 的安全交集（`marginLeft = max(left.x, right.x)`，`marginRight = max(leftRightInset, rightRightInset)`），确保在真实镜像外框下奇偶两页文字均严格落在内容框内、零压版心且无跨页段落左右错牙；
-  3. **横排/竖排与 `tongzi_center` 全量收敛**：`resolveArticleOverlayChromeSpec` 统一开启 `mirrorCenterTongzi: true`，`BanxinPageOverlay` 移除旧单页竖排分支并统一按逐页叠排交替奇偶版式渲染。
+  1. **奇偶页双侧真源几何（`chromeGeometryBySide`）**：`resolveArticleSheetSpec` 同时以 `mirrorCenterTongzi: true` 调用 `resolvePageChromeGeometry('left')` 与 `resolvePageChromeGeometry('right')`，`resolveArticlePageFramePadding(spec, banxinSide)` 直接透出对应侧物理 `marginTopPx / marginRightPx / marginBottomPx / marginLeftPx`，编辑器外框、装订边距与版心 100% 同源于在线预览（`CompiledPageRenderer`）与 PDF（`pdfChromeRenderer`）；
+  2. **并集外边距 + 逐页奇偶 CSS Float 占位槽（`articleBookLayout.ts`、`StablePaginationPlus.ts`、`puwen-prose.css`）**：
+     - ProseMirror 外容器左右边距设为奇偶页 `contentBox` 的**并集**（`marginLeft = min(oddLeft, evenLeft)`，`marginRight = min(oddRight, evenRight)`）；
+     - `StablePaginationPlus` 将 `.rm-first-page-header` 置于 `#pages` 之前，并在每页 `.rm-page-break` 内按页码奇偶性注入精确宽度 `oddExtraMargin*` / `evenExtraMargin*`、高度 `contentHeight` 的左/右透明 `float` 占位槽；
+     - 奇偶页实际可用文本列宽 1:1 等于 `computePageContentBox().w`（线装 `497px`、精装 `582px`），正文距版心精确等于 `contentPadPx`（约 `15–17px`），跨页长段落自动随下一页 float 平移对齐，实时分页与预览/PDF 完全一致；`blockquote` 与 `hr` 设为 `display: flow-root` 防止底纹延伸进占位槽；
+  3. **竖排全宽与横/竖排逐页收敛（`articleVerticalLayout.ts`、`BanxinPageOverlay.tsx`、`WordEditorStage.tsx`）**：竖排模式恢复真实单页物理宽度 `chromeGeometry.contentBox.w`；`resolveArticleOverlayChromeSpec` 统一开启 `mirrorCenterTongzi: true`；`BanxinPageOverlay` 统一按逐页叠排交替奇偶版式渲染。

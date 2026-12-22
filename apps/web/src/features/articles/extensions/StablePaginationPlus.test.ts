@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { resolveArticleSheetSpec } from '../domain/articleBookLayout';
 import {
   computeNextPageCount,
   PaginationOscillationGuard,
+  resolvePageFloatGutterInsets,
 } from './StablePaginationPlus';
 
 describe('computeNextPageCount (ADR-0133 Rev 2)', () => {
@@ -120,5 +123,47 @@ describe('PaginationOscillationGuard (ADR-0133)', () => {
     guard.reset();
     expect(guard.isLocked()).toBe(false);
     expect(guard.shouldAllowReflow(2)).toBe(true);
+  });
+});
+
+describe('resolvePageFloatGutterInsets (ADR-0134 Rev 3)', () => {
+  it('alternates left/right float gutter widths across odd and even pages for hardcover and thread bindings', () => {
+    const hardcover = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_1',
+    });
+    // Hardcover odd page (index 0, 2): Banxin on left -> extra gutter on right (spine side)
+    expect(resolvePageFloatGutterInsets(0, hardcover)).toEqual({
+      leftPx: 0,
+      rightPx: hardcover.oddExtraMarginRight,
+    });
+    expect(hardcover.oddExtraMarginRight).toBeGreaterThan(0);
+    // Hardcover even page (index 1, 3): Banxin on right -> extra gutter on left (spine side)
+    expect(resolvePageFloatGutterInsets(1, hardcover)).toEqual({
+      leftPx: hardcover.evenExtraMarginLeft,
+      rightPx: 0,
+    });
+    expect(resolvePageFloatGutterInsets(2, hardcover)).toEqual(
+      resolvePageFloatGutterInsets(0, hardcover),
+    );
+
+    const thread = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'thread_185x290',
+      headerStyle: 'style_1',
+    });
+    // Thread odd page (index 0): Banxin on right -> extra gutter on left (spine side = 68px)
+    expect(resolvePageFloatGutterInsets(0, thread)).toEqual({
+      leftPx: 68,
+      rightPx: 0,
+    });
+    // Thread even page (index 1): Banxin on left -> extra gutter on right (spine side = 68px)
+    expect(resolvePageFloatGutterInsets(1, thread)).toEqual({
+      leftPx: 0,
+      rightPx: 68,
+    });
   });
 });

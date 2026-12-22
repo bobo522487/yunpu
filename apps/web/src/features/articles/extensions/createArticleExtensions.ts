@@ -113,11 +113,15 @@ export function createArticleExtensions(options?: {
         marginBottom: spec.marginBottom,
         contentMarginTop: spec.contentMarginTop,
         contentMarginBottom: spec.contentMarginBottom,
+        oddExtraMarginLeft: spec.oddExtraMarginLeft ?? 0,
+        oddExtraMarginRight: spec.oddExtraMarginRight ?? 0,
+        evenExtraMarginLeft: spec.evenExtraMarginLeft ?? 0,
+        evenExtraMarginRight: spec.evenExtraMarginRight ?? 0,
         headerLeft: '',
         headerRight: '',
         footerLeft: '',
         footerRight: '',
-      }),
+      } as Record<string, unknown>),
     );
   }
 

@@ -29,6 +29,10 @@ export interface StablePageConfig {
   marginBottom: number;
   marginLeft: number;
   marginRight: number;
+  oddExtraMarginLeft: number;
+  oddExtraMarginRight: number;
+  evenExtraMarginLeft: number;
+  evenExtraMarginRight: number;
   pageGap: number;
   pageGapBorderSize: number;
   pageGapBorderColor: string;
@@ -46,6 +50,40 @@ interface StablePaginationState {
   enabled: boolean;
   configSignature: string;
   decorations: DecorationSet;
+}
+
+
+export interface PageFloatGutterInsets {
+  leftPx: number;
+  rightPx: number;
+}
+
+/**
+ * Resolves the exact per-page CSS float gutter spacer widths for a 0-indexed
+ * page so odd and even pages each achieve 1:1 physical `contentBox.x` and
+ * `contentBox.w` inside the union-padded ProseMirror canvas (ADR-0134 Rev 3).
+ */
+export function resolvePageFloatGutterInsets(
+  pageIndex: number,
+  config: Pick<
+    StablePageConfig,
+    | 'oddExtraMarginLeft'
+    | 'oddExtraMarginRight'
+    | 'evenExtraMarginLeft'
+    | 'evenExtraMarginRight'
+  >,
+): PageFloatGutterInsets {
+  const isOddPage = Math.max(0, Math.floor(pageIndex)) % 2 === 0;
+  return {
+    leftPx: Math.max(
+      0,
+      isOddPage ? config.oddExtraMarginLeft : config.evenExtraMarginLeft,
+    ),
+    rightPx: Math.max(
+      0,
+      isOddPage ? config.oddExtraMarginRight : config.evenExtraMarginRight,
+    ),
+  };
 }
 
 const stablePaginationKey = new PluginKey<StablePaginationState>('stablePagination');
@@ -93,6 +131,22 @@ function readEffectiveConfig(
     marginBottom: num('marginBottom', DEFAULT_ARTICLE_SHEET_SPEC.marginBottom),
     marginLeft: num('marginLeft', DEFAULT_ARTICLE_SHEET_SPEC.marginLeft),
     marginRight: num('marginRight', DEFAULT_ARTICLE_SHEET_SPEC.marginRight),
+    oddExtraMarginLeft: num(
+      'oddExtraMarginLeft',
+      DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginLeft,
+    ),
+    oddExtraMarginRight: num(
+      'oddExtraMarginRight',
+      DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginRight,
+    ),
+    evenExtraMarginLeft: num(
+      'evenExtraMarginLeft',
+      DEFAULT_ARTICLE_SHEET_SPEC.evenExtraMarginLeft,
+    ),
+    evenExtraMarginRight: num(
+      'evenExtraMarginRight',
+      DEFAULT_ARTICLE_SHEET_SPEC.evenExtraMarginRight,
+    ),
     pageGap: num('pageGap', DEFAULT_ARTICLE_SHEET_SPEC.pageGap),
     pageGapBorderSize: num('pageGapBorderSize', 1),
     pageGapBorderColor: str('pageGapBorderColor', '#e5e5e5'),
@@ -272,7 +326,7 @@ function createPaginationDecorations(
     return [];
   }
   const safeCount = Math.max(1, Math.floor(pageCount));
-  const { headerTotal, contentHeight } = getLogicalContentHeight(config);
+  const { contentHeight } = getLogicalContentHeight(config);
 
   const pageWidget = Decoration.widget(
     0,
@@ -284,21 +338,34 @@ function createPaginationDecorations(
 
       const fragment = document.createDocumentFragment();
       for (let i = 0; i < safeCount; i += 1) {
-        const isFirst = i === 0;
+        const gutter = resolvePageFloatGutterInsets(i, config);
         const pageContainer = document.createElement('div');
         pageContainer.classList.add('rm-page-break');
+        pageContainer.dataset.gutterLeft = String(gutter.leftPx);
+        pageContainer.dataset.gutterRight = String(gutter.rightPx);
 
         const page = document.createElement('div');
         page.classList.add('page');
         page.style.position = 'relative';
         page.style.float = 'left';
         page.style.clear = 'both';
-        const fallbackMarginTop = isFirst
-          ? `calc(${headerTotal}px + ${contentHeight}px)`
-          : `${contentHeight}px`;
-        page.style.marginTop = isFirst
-          ? `var(--rm-page-content-first, ${fallbackMarginTop})`
-          : `var(--rm-page-content-general, ${fallbackMarginTop})`;
+        page.style.pointerEvents = 'none';
+        page.style.width = `${gutter.leftPx}px`;
+        page.style.height = `var(--rm-page-content-general, ${contentHeight}px)`;
+        page.style.marginTop = '0px';
+
+        let rightGutter: HTMLDivElement | null = null;
+        if (gutter.rightPx > 0) {
+          rightGutter = document.createElement('div');
+          rightGutter.classList.add('rm-page-gutter-right');
+          rightGutter.style.position = 'relative';
+          rightGutter.style.float = 'right';
+          rightGutter.style.clear = 'right';
+          rightGutter.style.pointerEvents = 'none';
+          rightGutter.style.width = `${gutter.rightPx}px`;
+          rightGutter.style.height = `var(--rm-page-content-general, ${contentHeight}px)`;
+          rightGutter.style.marginTop = '0px';
+        }
 
         const breaker = document.createElement('div');
         breaker.classList.add('breaker');
@@ -330,7 +397,11 @@ function createPaginationDecorations(
           pageGapEl,
           buildHeaderEl(config.headerLeft, config.headerRight, false),
         );
-        pageContainer.append(page, breaker);
+        if (rightGutter) {
+          pageContainer.append(page, rightGutter, breaker);
+        } else {
+          pageContainer.append(page, breaker);
+        }
         fragment.appendChild(pageContainer);
       }
 
@@ -346,7 +417,10 @@ function createPaginationDecorations(
     { side: -1, key: `rm-first-header-${configSignature}` },
   );
 
-  return [pageWidget, firstHeaderWidget];
+  // Place firstHeaderWidget before pageWidget so `.rm-first-page-header` (display:flex)
+  // occupies y = 0..headerTotal in normal flow and Page 1's float gutter starts cleanly
+  // at y = headerTotal without pushing the flex header downward (ADR-0134 Rev 3).
+  return [firstHeaderWidget, pageWidget];
 }
 
 function findLastContentElement(
@@ -444,6 +518,15 @@ function parseExplicitPageCount(meta: unknown): number | null {
  * and `brDecoration` plugin (ADR-0133 Rev 2).
  */
 export const StablePaginationPlus = PaginationPlus.extend({
+  addOptions() {
+    return {
+      ...this.parent?.(),
+      oddExtraMarginLeft: DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginLeft,
+      oddExtraMarginRight: DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginRight,
+      evenExtraMarginLeft: DEFAULT_ARTICLE_SHEET_SPEC.evenExtraMarginLeft,
+      evenExtraMarginRight: DEFAULT_ARTICLE_SHEET_SPEC.evenExtraMarginRight,
+    };
+  },
   addProseMirrorPlugins() {
     const parentPlugins = this.parent?.() ?? [];
     // Keep auxiliary plugins (e.g. brDecoration) but replace the upstream
@@ -466,6 +549,10 @@ export const StablePaginationPlus = PaginationPlus.extend({
       'marginBottom',
       'marginLeft',
       'marginRight',
+      'oddExtraMarginLeft',
+      'oddExtraMarginRight',
+      'evenExtraMarginLeft',
+      'evenExtraMarginRight',
       'pageGap',
       'pageGapBorderSize',
       'pageGapBorderColor',

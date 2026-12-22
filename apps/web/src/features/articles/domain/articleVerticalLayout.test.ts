@@ -17,8 +17,10 @@ import { createArticleExtensions } from '../extensions/createArticleExtensions';
 describe('articleVerticalLayout', () => {
   const expectedProseW =
     DEFAULT_ARTICLE_SHEET_SPEC.pageWidth -
-    DEFAULT_ARTICLE_SHEET_SPEC.marginLeft -
-    DEFAULT_ARTICLE_SHEET_SPEC.marginRight;
+    (DEFAULT_ARTICLE_SHEET_SPEC.marginLeft +
+      DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginLeft) -
+    (DEFAULT_ARTICLE_SHEET_SPEC.marginRight +
+      DEFAULT_ARTICLE_SHEET_SPEC.oddExtraMarginRight);
   const expectedContentH =
     DEFAULT_ARTICLE_SHEET_SPEC.pageHeight -
     (DEFAULT_ARTICLE_SHEET_SPEC.marginTop + DEFAULT_ARTICLE_SHEET_SPEC.contentMarginTop) -
@@ -29,7 +31,7 @@ describe('articleVerticalLayout', () => {
   const expectedGap = expectedStride - expectedContentH;
 
   test('maintains exact 96dpi sheet stride invariant for multi-column vertical pagination', () => {
-    expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(429);
+    expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(497);
     expect(VERTICAL_PROSE_PAGE_WIDTH).toBe(expectedProseW);
     expect(VERTICAL_PAGE_CONTENT_HEIGHT).toBe(795);
     expect(VERTICAL_PAGE_COLUMN_GAP).toBe(329);

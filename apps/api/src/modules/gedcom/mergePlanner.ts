@@ -11,6 +11,7 @@ import type {
   GedcomMergePossibleDuplicate,
   GedcomMergePreview,
   GedcomProvenance,
+  GenealogyPlaceInput,
 } from "@yunpu/shared";
 import type {
   ReplaceLineageGraphCoupleEventSpec,
@@ -22,6 +23,7 @@ import type {
   PersonView,
   RelationView,
 } from "../person/person-views";
+import { formatPlaceToGedcom } from "./gedcomMappings";
 import {
   extractGedcomProvenance,
   type GedcomImportPerson,
@@ -240,6 +242,31 @@ function canonicalJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
 }
 
+function resolveEventPlaceForDedup(ev: {
+  place?: string | null;
+  structuredPlace?: unknown;
+}): string {
+  const direct = (ev.place ?? "").trim();
+  if (direct) return direct;
+  if (ev.structuredPlace && typeof ev.structuredPlace === "object") {
+    return formatPlaceToGedcom(
+      ev.structuredPlace as GenealogyPlaceInput,
+    ).trim();
+  }
+  return "";
+}
+
+function nameDedupKey(n: {
+  kind: string;
+  value: string;
+  label?: string | null;
+}): string {
+  if (n.kind === "other") {
+    return `other::${normalizeName(n.label)}::${normalizeName(n.value)}`;
+  }
+  return `${n.kind}::${normalizeName(n.value)}`;
+}
+
 function eventDedupKey(ev: {
   type: string;
   subType?: string | null;
@@ -257,8 +284,7 @@ function eventDedupKey(ev: {
     (ev.subType ?? "").trim(),
     (ev.sortDate ?? "").trim(),
     canonicalJson(ev.structuredDate),
-    (ev.place ?? "").trim(),
-    canonicalJson(ev.structuredPlace),
+    resolveEventPlaceForDedup(ev),
     (ev.cause ?? "").trim(),
     (ev.agency ?? "").trim(),
     (ev.source ?? "").trim(),
@@ -278,11 +304,11 @@ function buildMatchedPersonPlan(
   const existingNameKeys = new Set<string>();
   existingNameKeys.add(`formal::${normalizeName(existing.displayName)}`);
   for (const n of existing.names ?? []) {
-    existingNameKeys.add(`${n.kind}::${normalizeName(n.value)}`);
+    existingNameKeys.add(nameDedupKey(n));
   }
   const namesToAdd: CreatePersonNameInput[] = [];
   for (const alias of ip.names) {
-    const key = `${alias.kind}::${normalizeName(alias.value)}`;
+    const key = nameDedupKey(alias);
     if (!normalizeName(alias.value) || existingNameKeys.has(key)) continue;
     existingNameKeys.add(key);
     namesToAdd.push({

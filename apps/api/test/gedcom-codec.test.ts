@@ -182,7 +182,8 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     const birthEv = suXun.events.find((e) => e.type === "birth");
     assert.ok(birthEv);
     assert.equal(birthEv.structuredDate?.kind, "date");
-    assert.equal(birthEv.structuredPlace?.originalText, "四川眉州眉山县");
+    assert.equal(birthEv.place, "四川眉州眉山县");
+    assert.equal(birthEv.structuredPlace, null);
     const deathEv = suXun.events.find((e) => e.type === "death");
     assert.ok(deathEv);
     assert.equal(deathEv.description, "病逝，享年58岁");
@@ -993,5 +994,40 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(templeName?.value, "高宗");
     const postName = p1?.names.find((n) => n.kind === "posthumous");
     assert.equal(postName?.value, "孝宣皇帝");
+  });
+
+  it("maps extra 1 TITL lines to title aliases and avoids structuredPlace double-write on plain PLAC", () => {
+    const externalGed = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "1 SOUR Gramps",
+      "0 @I1@ INDI",
+      "1 NAME 叔达 /陈/",
+      "1 SEX M",
+      "1 TITL 始兴王第十六子",
+      "1 TITL 江国公",
+      "1 TITL 礼部尚书",
+      "1 OCCU 唐初侍中",
+      "2 PLAC 长安",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(externalGed);
+    const p1 = parsed.persons[0];
+    assert.ok(p1);
+    assert.equal(p1.relationTitle, "始兴王第十六子");
+    const titles = p1.names.filter((n) => n.kind === "title");
+    assert.deepEqual(
+      titles.map((t) => ({ value: t.value, label: t.label })),
+      [
+        { value: "江国公", label: "封号" },
+        { value: "礼部尚书", label: "封号" },
+      ],
+    );
+    const occu = p1.events.find((e) => e.type === "career");
+    assert.ok(occu);
+    assert.equal(occu.place, "长安");
+    assert.equal(occu.structuredPlace, null);
   });
 });

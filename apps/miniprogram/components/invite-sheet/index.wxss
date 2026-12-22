@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: var(--overlay, rgba(0, 0, 0, 0.45));
+  background: var(--overlay);
   display: flex;
   align-items: flex-end;
 }
@@ -10,7 +10,7 @@
 .invite-sheet {
   width: 100%;
   /* 弹层挂在 tabBar 页内，页面视口底部已扣除 tabBar 与安全区，底部只留紧凑间距 */
-  padding: 36rpx 28rpx 12rpx;
+  padding: 36rpx 32rpx 16rpx;
   border-radius: 28rpx 28rpx 0 0;
   background: var(--card);
   box-sizing: border-box;
@@ -18,7 +18,7 @@
 
 .invite-sheet-title {
   font-size: 32rpx;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fg);
   margin-bottom: 20rpx;
 }
@@ -38,9 +38,8 @@
 .invite-relatives {
   margin-bottom: 24rpx;
   padding: 18rpx 22rpx 8rpx;
-  border-radius: 18rpx;
+  border-radius: 24rpx;
   background: var(--muted);
-  border: 1rpx solid var(--border);
 }
 
 .invite-relatives-label {
@@ -88,9 +87,8 @@
   font-size: 21rpx;
   color: var(--muted-fg);
   padding: 3rpx 12rpx;
-  border-radius: 8rpx;
+  border-radius: 999rpx;
   background: var(--card);
-  border: 1rpx solid var(--border);
   flex-shrink: 0;
 }
 

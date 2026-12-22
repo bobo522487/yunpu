@@ -12,9 +12,8 @@
   background: var(--card);
   border-top-left-radius: 28rpx;
   border-top-right-radius: 28rpx;
-  border-top: 1rpx solid var(--border);
   /* 弹层挂在 tabBar 页内，页面视口底部已扣除 tabBar 与安全区，底部只留紧凑间距 */
-  padding: var(--space-sm) 28rpx 12rpx;
+  padding: var(--space-sm) 32rpx 16rpx;
   max-height: 82vh;
   display: flex;
   flex-direction: column;
@@ -99,8 +98,7 @@
   height: 76rpx;
   padding: 0 20rpx;
   background: var(--muted);
-  border: 1rpx solid var(--border);
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   font-size: 27rpx;
   color: var(--fg);
   box-sizing: border-box;
@@ -111,8 +109,7 @@
   height: 168rpx;
   padding: 16rpx 20rpx;
   background: var(--muted);
-  border: 1rpx solid var(--border);
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   font-size: 26rpx;
   color: var(--fg);
   box-sizing: border-box;
@@ -139,14 +136,12 @@
   padding: 12rpx 26rpx;
   border-radius: 999rpx;
   background: var(--muted);
-  border: 1rpx solid var(--border);
   font-size: 25rpx;
   color: var(--fg);
 }
 
 .choice-pill-active {
   background: var(--primary);
-  border-color: var(--primary);
   color: var(--primary-fg);
   font-weight: 600;
 }

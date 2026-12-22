@@ -12,8 +12,7 @@
   background: var(--card);
   border-top-left-radius: 28rpx;
   border-top-right-radius: 28rpx;
-  border-top: 1rpx solid var(--border);
-  padding: var(--space-sm) 28rpx 12rpx;
+  padding: var(--space-sm) 32rpx 16rpx;
   max-height: 82vh;
   display: flex;
   flex-direction: column;
@@ -335,9 +334,8 @@
 
 .detail-card {
   background: var(--card);
-  border: 1rpx solid var(--border);
-  border-radius: 20rpx;
-  padding: 20rpx 22rpx;
+  border-radius: 24rpx;
+  padding: 24rpx 28rpx;
   margin-bottom: 16rpx;
 }
 
@@ -399,7 +397,6 @@
   border-radius: 14rpx;
   overflow: hidden;
   background: var(--muted);
-  border: 1rpx solid var(--border);
 }
 
 .photo-img {
@@ -437,7 +434,7 @@
 }
 
 .vital-cell.is-editable:active {
-  background: var(--accent);
+  background: var(--row-hover);
 }
 
 .vital-label-row {
@@ -503,7 +500,7 @@
 }
 
 .attr-row.is-editable:active, .fact-row.is-editable:active, .bio-touch-area.is-editable:active {
-  background: var(--accent);
+  background: var(--row-hover);
   border-radius: 10rpx;
 }
 
@@ -541,14 +538,12 @@
 .detail-sub-pill.is-subscribed {
   background: var(--muted);
   color: var(--muted-fg);
-  border: 1rpx solid var(--border);
 }
 
 .privacy-lock-card {
   margin: 24rpx 0;
   padding: 64rpx 36rpx;
-  border-radius: 20rpx;
-  border: 1rpx solid var(--border);
+  border-radius: 24rpx;
   background: var(--card);
   display: flex;
   flex-direction: column;
@@ -581,8 +576,7 @@
 .privacy-partial-banner {
   margin-bottom: 16rpx;
   padding: 18rpx 22rpx;
-  border-radius: 14rpx;
-  border: 1rpx solid var(--border);
+  border-radius: 20rpx;
   background: var(--warning-bg);
   display: flex;
   align-items: flex-start;

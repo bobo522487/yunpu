@@ -11,10 +11,15 @@
     <button class="btn-secondary empty-btn" bindtap="refreshState">重试</button>
   </view>
 
-  <!-- 已登录：个人身份卡 + 个人设置 + 家族管理 -->
+  <!-- 已登录：紧凑身份卡 + 置外分组列表（ADR-0151） -->
   <block wx:elif="{{authState === 'ready'}}">
-    <view class="identity-banner">
-      <view class="identity-top" bindtap="onGoToProfile">
+    <view class="identity-banner group-card">
+      <view
+        class="identity-top"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onGoToProfile"
+      >
         <view class="surname-badge">{{surnameBadge}}</view>
         <view class="identity-main">
           <view class="identity-name-row">
@@ -42,268 +47,282 @@
       </view>
     </view>
 
-    <!-- 个人设置（ADR-0140 / ADR-0142） -->
-    <view class="section-card card-paper">
-      <view class="section-title-row"><yp-icon name="user" size="15" unit="px" color="var(--primary)" /><text class="section-title">个人设置</text></view>
-      <view class="menu-row menu-row-bordered" bindtap="onGoToProfile">
-        <view class="menu-row-main">
-          <text class="menu-label">个人资料</text>
-          <text class="menu-desc">姓名、头像与个人履历信息</text>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-      </view>
-      <view class="menu-row" bindtap="onGoToPrivacy">
-        <view class="menu-row-main">
-          <text class="menu-label">隐私设置</text>
-          <text class="menu-desc">控制普通族员查看你的详细资料</text>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-      </view>
-    </view>
-
-    <!-- 家族管理（ADR-0143 统一 7 大分区入口） -->
-    <view class="section-card card-paper">
-      <view class="section-head-row">
-        <view class="section-title-row"><yp-icon name="folder-kanban" size="15" unit="px" color="var(--primary)" /><text class="section-title">家族管理</text></view>
-        <text wx:if="{{activeProject}}" class="section-badge">{{roleLabel}}</text>
-      </view>
-
-      <picker
-        wx:if="{{projects.length > 0}}"
-        mode="selector"
-        range="{{projects}}"
-        range-key="name"
-        value="{{projectIndex}}"
-        bindchange="onProjectChange"
+    <!-- 个人 -->
+    <view class="group-section-title">个人</view>
+    <view class="group-card">
+      <view
+        class="list-row list-row-divider"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onGoToProfile"
       >
-        <view class="menu-row {{canManageFamily ? 'menu-row-bordered' : ''}}">
-          <view class="menu-row-main">
-            <text class="menu-label">切换家族</text>
-            <text class="menu-desc">{{activeProject ? activeProject.name : '请选择家族'}}（共 {{projects.length}} 个）</text>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        <view class="list-row-left">
+          <yp-icon name="user" size="20" unit="px" color="var(--muted-fg)" />
+          <text class="list-row-title">个人资料</text>
         </view>
-      </picker>
-      <view wx:else class="menu-empty-hint">
-        <text class="menu-desc">暂未加入任何家族，可通过邀请链接或二维码入族</text>
       </view>
-
-      <!-- owner / editor 可见的 7 大管理分区 -->
-      <block wx:if="{{activeProject && canManageFamily}}">
-        <view class="menu-group-label">基础与成员</view>
-        <view class="menu-row menu-row-bordered" data-section="info" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="building-2" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">家族信息</text>
-              <text class="menu-desc">名称、姓氏、堂号、祖籍与简介</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+      <view
+        class="list-row {{activeProject ? 'list-row-divider' : ''}}"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onGoToPrivacy"
+      >
+        <view class="list-row-left">
+          <yp-icon name="lock" size="20" unit="px" color="var(--muted-fg)" />
+          <text class="list-row-title">隐私设置</text>
         </view>
-        <view class="menu-row" data-section="members" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="users" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">家族成员</text>
-              <text class="menu-desc">已入族账号名录与谱系绑定状态</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-        </view>
-
-        <view class="menu-group-label">入族与协作</view>
-        <view class="menu-row menu-row-bordered" data-section="requests" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="inbox" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">申请管理</text>
-              <text class="menu-desc">待审批申请、邀请入族与认领绑定</text>
-            </view>
-          </view>
-          <view class="menu-row-right">
-            <text wx:if="{{pendingRequestCount > 0}}" class="menu-badge">{{pendingRequestCount}}</text>
-            <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+      </view>
+      <block wx:if="{{activeProject}}">
+        <view
+          class="list-row list-row-divider"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
+          bindtap="onGoToMyCalendar"
+        >
+          <view class="list-row-left">
+            <yp-icon name="calendar" size="20" unit="px" color="var(--muted-fg)" />
+            <text class="list-row-title">我的日历</text>
           </view>
         </view>
-        <view class="menu-row" data-section="collaborators" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="shield-check" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">协作管理</text>
-              <text class="menu-desc">所有者与编辑者权限角色治理</text>
-            </view>
+        <view
+          class="list-row"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
+          bindtap="onGoToSubscriptions"
+        >
+          <view class="list-row-left">
+            <yp-icon name="pin" size="20" unit="px" color="var(--muted-fg)" />
+            <text class="list-row-title">微信消息订阅</text>
           </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-        </view>
-
-        <view class="menu-group-label">运营与数据</view>
-        <view class="menu-row menu-row-bordered" data-section="announcements" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="megaphone" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">家族公告</text>
-              <text class="menu-desc">发布、置顶与管理家族动态公告</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-        </view>
-        <view class="menu-row {{isOwner ? 'menu-row-bordered' : ''}}" data-section="stats" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="bar-chart-3" size="16" unit="px" color="var(--primary)" />
-            <view class="menu-row-main">
-              <text class="menu-label">数据统计</text>
-              <text class="menu-desc">全家族族人、支系、世代与资料完整度</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-        </view>
-
-        <!-- 危险操作（仅 Owner 可见） -->
-        <view wx:if="{{isOwner}}" class="menu-row menu-row-danger" data-section="danger" bindtap="onGoToFamilyManage">
-          <view class="menu-row-left">
-            <yp-icon name="trash-2" size="16" unit="px" color="var(--destructive)" />
-            <view class="menu-row-main">
-              <text class="menu-label menu-label-danger">删除家族</text>
-              <text class="menu-desc">永久删除当前家族及所有谱系数据</text>
-            </view>
-          </view>
-          <yp-icon name="chevron-right" size="16" unit="px" color="var(--destructive)" />
         </view>
       </block>
     </view>
 
-    <!-- 我的日历与微信消息订阅（ADR-0139） -->
-    <view wx:if="{{activeProject}}" class="section-card card-paper">
-      <view class="section-title-row"><yp-icon name="calendar" size="15" unit="px" color="var(--primary)" /><text class="section-title">日历与订阅</text></view>
-      <view class="menu-row menu-row-bordered" bindtap="onGoToMyCalendar">
-        <view class="menu-row-main">
-          <text class="menu-label">我的日历</text>
-          <text class="menu-desc">未来 15 天亲属生辰、先祖忌日与传统节点</text>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+    <!-- 家族管理 -->
+    <block wx:if="{{projects.length > 0}}">
+      <view class="group-section-title">家族管理</view>
+      <view class="group-card">
+        <picker
+          mode="selector"
+          range="{{projects}}"
+          range-key="name"
+          value="{{projectIndex}}"
+          bindchange="onProjectChange"
+        >
+          <view
+            class="list-row {{canManageFamily ? 'list-row-divider' : ''}}"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+          >
+            <view class="list-row-left">
+              <yp-icon name="folder-kanban" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">切换家族</text>
+            </view>
+            <view class="list-row-right">
+              <text class="list-row-value">{{activeProject ? activeProject.name : '请选择'}}</text>
+            </view>
+          </view>
+        </picker>
+
+        <block wx:if="{{activeProject && canManageFamily}}">
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="info"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="building-2" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">家族信息</text>
+            </view>
+          </view>
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="members"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="users" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">家族成员</text>
+            </view>
+          </view>
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="requests"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="inbox" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">申请管理</text>
+            </view>
+            <view wx:if="{{pendingRequestCount > 0}}" class="list-row-right">
+              <text class="menu-badge">{{pendingRequestCount}}</text>
+            </view>
+          </view>
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="collaborators"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="shield-check" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">协作管理</text>
+            </view>
+          </view>
+          <view
+            class="list-row list-row-divider"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="announcements"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="megaphone" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">家族公告</text>
+            </view>
+          </view>
+          <view
+            class="list-row {{isOwner ? 'list-row-divider' : ''}}"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="stats"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="bar-chart-3" size="20" unit="px" color="var(--muted-fg)" />
+              <text class="list-row-title">数据统计</text>
+            </view>
+          </view>
+          <view
+            wx:if="{{isOwner}}"
+            class="list-row"
+            hover-class="list-row-hover"
+            hover-stay-time="80"
+            data-section="danger"
+            bindtap="onGoToFamilyManage"
+          >
+            <view class="list-row-left">
+              <yp-icon name="trash-2" size="20" unit="px" color="var(--destructive)" />
+              <text class="list-row-title list-row-danger">删除家族</text>
+            </view>
+          </view>
+        </block>
       </view>
-      <view class="menu-row" bindtap="onGoToSubscriptions">
-        <view class="menu-row-main">
-          <text class="menu-label">微信消息订阅</text>
-          <text class="menu-desc">管理已订阅人物与取消订阅</text>
-        </view>
-        <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
-      </view>
-    </view>
+    </block>
   </block>
 
   <!-- 未登录：手机号短信 / 账密登录 -->
-  <view wx:elif="{{authState === 'guest'}}" class="section-card card-paper">
-    <text class="section-title">登录</text>
+  <block wx:elif="{{authState === 'guest'}}">
+    <view class="group-section-title group-section-title-first">登录</view>
+    <view class="group-card form-card">
+      <view class="mode-tabs">
+        <view
+          class="mode-tab {{loginMode === 'sms' ? 'mode-tab-active' : ''}}"
+          data-mode="sms"
+          bindtap="onSwitchLoginMode"
+        >验证码登录</view>
+        <view
+          class="mode-tab {{loginMode === 'password' ? 'mode-tab-active' : ''}}"
+          data-mode="password"
+          bindtap="onSwitchLoginMode"
+        >密码登录</view>
+      </view>
 
-    <view class="mode-tabs">
-      <view
-        class="mode-tab {{loginMode === 'sms' ? 'mode-tab-active' : ''}}"
-        data-mode="sms"
-        bindtap="onSwitchLoginMode"
-      >验证码登录</view>
-      <view
-        class="mode-tab {{loginMode === 'password' ? 'mode-tab-active' : ''}}"
-        data-mode="password"
-        bindtap="onSwitchLoginMode"
-      >密码登录</view>
-    </view>
-
-    <block wx:if="{{loginMode === 'sms'}}">
-      <input
-        class="form-input"
-        type="number"
-        maxlength="11"
-        placeholder="手机号"
-        placeholder-class="input-placeholder"
-        value="{{phone}}"
-        bindinput="onPhoneInput"
-      />
-      <view class="sms-row">
+      <block wx:if="{{loginMode === 'sms'}}">
         <input
-          class="form-input sms-input"
+          class="form-input"
           type="number"
-          maxlength="6"
-          placeholder="验证码"
+          maxlength="11"
+          placeholder="手机号"
           placeholder-class="input-placeholder"
-          value="{{smsCode}}"
-          bindinput="onSmsCodeInput"
+          value="{{phone}}"
+          bindinput="onPhoneInput"
         />
-        <button
-          class="btn-secondary sms-btn"
-          disabled="{{sendingSms || smsCooldown > 0}}"
-          bindtap="onSendSmsCode"
-        >{{smsCooldown > 0 ? smsCooldown + 's' : '获取验证码'}}</button>
-      </view>
-    </block>
-
-    <block wx:else>
-      <input
-        class="form-input"
-        type="text"
-        placeholder="邮箱或手机号"
-        placeholder-class="input-placeholder"
-        value="{{email}}"
-        bindinput="onEmailInput"
-      />
-      <input
-        class="form-input"
-        password="{{true}}"
-        placeholder="密码"
-        placeholder-class="input-placeholder"
-        value="{{password}}"
-        bindinput="onPasswordInput"
-      />
-    </block>
-
-    <button
-      class="btn-primary login-submit"
-      loading="{{loggingIn}}"
-      disabled="{{loggingIn}}"
-      bindtap="onSubmitLogin"
-    >登录</button>
-  </view>
-
-  <!-- 外观与配色预设（与 Web 端保持一致，浅/深色跟随系统） -->
-  <view class="section-card card-paper">
-    <view class="section-head-row">
-      <view class="section-title-row"><yp-icon name="palette" size="15" unit="px" color="var(--primary)" /><text class="section-title">外观配色</text></view>
-      <text class="section-badge">{{colorScheme === 'dark' ? '深色' : '浅色'}}</text>
-    </view>
-    <view class="preset-grid">
-      <view
-        wx:for="{{themePresets}}"
-        wx:key="id"
-        class="preset-card {{themePreset === item.id ? 'preset-card-active' : ''}}"
-        data-preset="{{item.id}}"
-        bindtap="onSelectThemePreset"
-      >
-        <view class="preset-swatch swatch-{{item.id}}">
-          <view class="swatch-dot-primary"></view>
-          <view class="swatch-dot-accent"></view>
+        <view class="sms-row">
+          <input
+            class="form-input sms-input"
+            type="number"
+            maxlength="6"
+            placeholder="验证码"
+            placeholder-class="input-placeholder"
+            value="{{smsCode}}"
+            bindinput="onSmsCodeInput"
+          />
+          <button
+            class="btn-secondary sms-btn"
+            disabled="{{sendingSms || smsCooldown > 0}}"
+            bindtap="onSendSmsCode"
+          >{{smsCooldown > 0 ? smsCooldown + 's' : '获取验证码'}}</button>
         </view>
-        <view class="preset-info">
-          <text class="preset-name">{{item.label}}</text>
-          <text class="preset-desc">{{item.description}}</text>
-        </view>
-        <yp-icon wx:if="{{themePreset === item.id}}" name="check" size="16" unit="px" color="var(--primary)" />
+      </block>
+
+      <block wx:else>
+        <input
+          class="form-input"
+          type="text"
+          placeholder="邮箱或手机号"
+          placeholder-class="input-placeholder"
+          value="{{email}}"
+          bindinput="onEmailInput"
+        />
+        <input
+          class="form-input"
+          password="{{true}}"
+          placeholder="密码"
+          placeholder-class="input-placeholder"
+          value="{{password}}"
+          bindinput="onPasswordInput"
+        />
+      </block>
+
+      <button
+        class="btn-primary login-submit"
+        loading="{{loggingIn}}"
+        disabled="{{loggingIn}}"
+        bindtap="onSubmitLogin"
+      >登录</button>
+    </view>
+  </block>
+
+  <!-- 应用设置（外观和显示 + 电脑端登录，未登录亦可直接配置） -->
+  <view class="group-section-title">应用设置</view>
+  <view class="group-card">
+    <view
+      class="list-row list-row-divider"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
+      bindtap="onGoToAppearance"
+    >
+      <view class="list-row-left">
+        <yp-icon name="palette" size="20" unit="px" color="var(--muted-fg)" />
+        <text class="list-row-title">外观和显示</text>
+      </view>
+      <view class="list-row-right">
+        <text class="list-row-value">{{appearanceSummary}}</text>
       </view>
     </view>
-  </view>
-
-  <!-- 电脑端扫码 / 6 位口令登录（未登录也可直接使用） -->
-  <view class="section-card card-paper">
-    <view class="section-title-row"><yp-icon name="shield-check" size="15" unit="px" color="var(--primary)" /><text class="section-title">电脑端登录</text></view>
-
-    <button
-      class="btn-primary pc-scan-btn"
-      loading="{{scanning}}"
-      disabled="{{scanning}}"
+    <view
+      class="list-row list-row-divider"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
       bindtap="onScanPcQr"
-    >扫一扫</button>
-
-    <view class="shortcode-row">
+    >
+      <view class="list-row-left">
+        <yp-icon name="link-2" size="20" unit="px" color="var(--muted-fg)" />
+        <text class="list-row-title">电脑端登录</text>
+      </view>
+      <view wx:if="{{scanning}}" class="list-row-right">
+        <text class="list-row-value">扫码中…</text>
+      </view>
+    </view>
+    <view class="shortcode-inline-row">
       <input
         class="form-input shortcode-input"
         type="number"
@@ -319,7 +338,16 @@
 
   <!-- 退出登录 -->
   <view wx:if="{{authState === 'ready'}}" class="signout-wrap">
-    <button class="btn-secondary signout-btn icon-btn-row" bindtap="onSignOut"><yp-icon name="log-out" size="15" unit="px" /><text>退出登录</text></button>
+    <view class="group-card">
+      <view
+        class="list-row signout-row"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onSignOut"
+      >
+        <text class="list-row-title list-row-danger">退出登录</text>
+      </view>
+    </view>
   </view>
 
   <privacy-popup />

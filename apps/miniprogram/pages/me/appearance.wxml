@@ -1,0 +1,40 @@
+<view class="appearance-page {{themeClass}}">
+  <view class="group-section-title group-section-title-first">深浅模式</view>
+  <view class="group-card">
+    <view
+      wx:for="{{colorModes}}"
+      wx:key="id"
+      class="list-row {{index < colorModes.length - 1 ? 'list-row-divider' : ''}}"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
+      data-mode="{{item.id}}"
+      bindtap="onSelectColorMode"
+    >
+      <text class="list-row-title">{{item.label}}</text>
+      <view class="list-row-right">
+        <yp-icon wx:if="{{colorMode === item.id}}" name="check" size="18" unit="px" color="var(--primary)" />
+      </view>
+    </view>
+  </view>
+
+  <view class="group-section-title">主题色</view>
+  <view class="group-card">
+    <view
+      wx:for="{{themePresets}}"
+      wx:key="id"
+      class="list-row {{index < themePresets.length - 1 ? 'list-row-divider' : ''}}"
+      hover-class="list-row-hover"
+      hover-stay-time="80"
+      data-preset="{{item.id}}"
+      bindtap="onSelectThemePreset"
+    >
+      <view class="list-row-left">
+        <view class="swatch-dot theme-{{item.id}} theme-{{colorScheme}}"></view>
+        <text class="list-row-title">{{item.label}}</text>
+      </view>
+      <view class="list-row-right">
+        <yp-icon wx:if="{{themePreset === item.id}}" name="check" size="18" unit="px" color="var(--primary)" />
+      </view>
+    </view>
+  </view>
+</view>

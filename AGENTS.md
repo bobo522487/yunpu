@@ -25,3 +25,11 @@ Single-context 布局：统一术语表位于仓库根目录 `GLOSSARY.md`，架
 - **说明性长句整句删除**：页头副标题、`DialogDescription`、`hero-desc`、`empty-desc`、`card-sub`、`state-desc`、`login-tip` 等直接删掉；必要空态/加载态 ≤ 12 字（如 `暂无谱系`、`加载中…`）。对无权操作的普通成员不展示不可执行的未绑定路径提示条。
 - **允许保留**：功能性错误反馈（`{{errorMsg}}` / 校验原因）、破坏性删除确认、隐私合规弹窗（`privacy-popup`）及含真实数据的简短动态摘要。
 - 小程序改动后用 `wechatide compile_wxml`（或 `tests/miniprogram/` 契约测试）校验。
+
+### Mini Program UI/UX（小程序视觉与外观规范，见 ADR-0151）
+
+新增或调整小程序页面（`apps/miniprogram/**`）时须遵守 `docs/adr/ADR-0151-miniprogram-ui-ux-and-appearance-spec.md`：
+
+- **色彩单一真相源**：四套令牌（「青灰[默认] / 暖宣」×「浅色[默认] / 深色」）均由 `packages/design-tokens/tokens.json` 生成，深色卡片靠明度阶梯与 `1rpx` 内分割线区分，禁止手写硬编码色值或叠加厚重外框/阴影。
+- **置外分组与双模板列表行**：分组标题置卡片外部上方（无装饰图标），列表行严格收口为「一级入口行（左图标 + 单行标题 + 可选摘要/角标）」与「二级键值/单选行（左标签 + 右值/勾选）」，最小行高 `104rpx`，统一配置 `hover-class="list-row-hover"`。
+- **微信原生栏位**：保持原生导航栏与原生 TabBar，由 `lib/theme.js` 同步色彩。

@@ -9,12 +9,7 @@ const {
   setActiveProjectId,
   authedGet,
 } = require("../../lib/session");
-const {
-  THEME_PRESETS,
-  applyPageTheme,
-  setStoredThemePreset,
-  subscribeThemeChange,
-} = require("../../lib/theme");
+const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { formatRoleLabel } = require("../../lib/role-labels");
 const { createSmsCooldown } = require("../../lib/sms-cooldown");
 const { reportAppError } = require("../../lib/diagnostics");
@@ -31,10 +26,11 @@ const FAMILY_MANAGE_SECTIONS = new Set([
 
 Page({
   data: {
+    colorMode: "light",
     themePreset: "default",
     colorScheme: "light",
     themeClass: "theme-default theme-light",
-    themePresets: THEME_PRESETS,
+    appearanceSummary: "浅色 · 青灰",
 
     authState: "loading", // loading | guest | ready
     errorMsg: "",
@@ -89,12 +85,6 @@ Page({
     }
   },
 
-  onSelectThemePreset(e) {
-    const preset = e.currentTarget && e.currentTarget.dataset.preset;
-    if (!preset || preset === this.data.themePreset) return;
-    setStoredThemePreset(preset);
-  },
-
   async refreshState() {
     this.setData({ errorMsg: "" });
     try {
@@ -113,7 +103,7 @@ Page({
         return;
       }
 
-      const user = (ctx.session && ctx.session.user) || { name: "云谱成员" };
+      const user = ctx.session?.user || { name: "云谱成员" };
       if (!ctx.activeProject) {
         this.setData({
           authState: "ready",
@@ -147,9 +137,7 @@ Page({
         wx.showToast({ title: "绑定信息加载失败", icon: "none" });
       }
       const bound =
-        (bindingPayload && bindingPayload.boundPerson) ||
-        ctx.activeProject.myBoundPerson ||
-        null;
+        bindingPayload?.boundPerson || ctx.activeProject.myBoundPerson || null;
 
       let pendingRequestCount = 0;
       if (canManageFamily) {
@@ -157,7 +145,7 @@ Page({
           const jr = await authedGet(
             `/api/v1/projects/${ctx.activeProject.id}/join-requests`,
           );
-          const list = Array.isArray(jr && jr.items) ? jr.requests : [];
+          const list = Array.isArray(jr?.items) ? jr.requests : [];
           pendingRequestCount = list.filter(
             (r) => r && r.status === "pending",
           ).length;
@@ -182,7 +170,7 @@ Page({
         surnameBadge:
           String(ctx.activeProject.surname || user.name || "族").slice(0, 1) ||
           "族",
-        boundPersonName: (bound && bound.displayName) || "",
+        boundPersonName: bound?.displayName || "",
       });
     } catch (err) {
       if (err && err.code === "UNAUTHORIZED") {
@@ -200,36 +188,36 @@ Page({
         const stored = getStoredSession();
         this.setData({
           authState: "ready",
-          user: (stored && stored.user) || this.data.user,
-          errorMsg: (err && err.message) || "加载失败，请稍后重试",
+          user: stored?.user || this.data.user,
+          errorMsg: err?.message || "加载失败，请稍后重试",
         });
       }
     }
   },
 
   onSwitchLoginMode(e) {
-    const mode = e.currentTarget && e.currentTarget.dataset.mode;
+    const mode = e.currentTarget?.dataset.mode;
     if (mode === "sms" || mode === "password") {
       this.setData({ loginMode: mode });
     }
   },
 
   onPhoneInput(e) {
-    this.setData({ phone: String((e.detail && e.detail.value) || "").trim() });
+    this.setData({ phone: String(e.detail?.value || "").trim() });
   },
 
   onSmsCodeInput(e) {
     this.setData({
-      smsCode: String((e.detail && e.detail.value) || "").trim(),
+      smsCode: String(e.detail?.value || "").trim(),
     });
   },
 
   onEmailInput(e) {
-    this.setData({ email: String((e.detail && e.detail.value) || "").trim() });
+    this.setData({ email: String(e.detail?.value || "").trim() });
   },
 
   onPasswordInput(e) {
-    this.setData({ password: String((e.detail && e.detail.value) || "") });
+    this.setData({ password: String(e.detail?.value || "") });
   },
 
   async onSendSmsCode() {
@@ -245,7 +233,7 @@ Page({
       this._getSmsCooldown().start(60);
     } catch (err) {
       wx.showToast({
-        title: (err && err.message) || "发送失败，请稍后重试",
+        title: err?.message || "发送失败，请稍后重试",
         icon: "none",
       });
     } finally {
@@ -297,14 +285,14 @@ Page({
     } catch (err) {
       this.setData({ loggingIn: false });
       wx.showToast({
-        title: (err && err.message) || "登录失败，请重试",
+        title: err?.message || "登录失败，请重试",
         icon: "none",
       });
     }
   },
 
   onProjectChange(e) {
-    const idx = Number(e.detail && e.detail.value);
+    const idx = Number(e.detail?.value);
     const project = this.data.projects[idx];
     if (!project) return;
     setActiveProjectId(project.id);
@@ -313,7 +301,7 @@ Page({
   },
 
   onGoToFamilyManage(e) {
-    const section = e.currentTarget && e.currentTarget.dataset.section;
+    const section = e.currentTarget?.dataset.section;
     const project = this.data.activeProject;
     if (!project || !project.id || !FAMILY_MANAGE_SECTIONS.has(section)) return;
     if (section === "danger" && !this.data.isOwner) return;
@@ -338,7 +326,7 @@ Page({
   },
 
   onShortCodeInput(e) {
-    const val = String((e.detail && e.detail.value) || "")
+    const val = String(e.detail?.value || "")
       .replace(/\D/g, "")
       .slice(0, 6);
     this.setData({ shortCode: val });
@@ -365,6 +353,12 @@ Page({
   onGoToPrivacy() {
     wx.navigateTo({
       url: "/pages/me/privacy",
+    });
+  },
+
+  onGoToAppearance() {
+    wx.navigateTo({
+      url: "/pages/me/appearance",
     });
   },
 
@@ -399,7 +393,7 @@ Page({
         wx.showToast({ title: "未识别为云谱电脑端登录码", icon: "none" });
       },
       fail: (err) => {
-        if (err && err.errMsg && err.errMsg.includes("cancel")) return;
+        if (err?.errMsg?.includes("cancel")) return;
         wx.showToast({ title: "扫码失败，请重试", icon: "none" });
       },
       complete: () => {

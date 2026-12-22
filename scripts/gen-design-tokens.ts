@@ -120,7 +120,7 @@ function chromePalette(tokens: TokenMap, dark: boolean): ChromePalette {
     bg: tokens.bg,
     navBg: tokens.bg,
     navFg: dark ? "#ffffff" : "#000000",
-    tabBg: tokens.card,
+    tabBg: tokens["tab-bg"] || tokens.card,
     tabBorder: dark ? "white" : "black",
     tabColor: tokens["muted-fg"],
     tabSelectedColor: tokens.primary,

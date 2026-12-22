@@ -95,6 +95,7 @@ const PAGE_PAIRS = [
   "pages/family/index",
   "pages/lineage/tree",
   "pages/me/index",
+  "pages/me/appearance",
   "pages/book/index",
   "pages/book/reader",
   "pages/auth/confirm",

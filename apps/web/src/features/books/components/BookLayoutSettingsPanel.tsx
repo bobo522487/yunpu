@@ -1,14 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
 import {
   resolveBookProseTypography,
   type BookBindingStyle,
   type BookBorderStyle,
+  type BookChildrenOrderPolicy,
   type BookFontFamily,
   type BookGenerationTitleBorderStyle,
-  type BookLineageTreeVariant,
-  type BookChildrenOrderPolicy,
   type BookLineageEntryOrder,
+  type BookLineageTreeVariant,
   type BookOpenDirection,
   type BookPaperSize,
   type BookPhotoDisplayMode,
@@ -16,212 +15,61 @@ import {
   type BookScriptConversion,
   type BookWritingDirection,
 } from '@yunpu/shared';
-import { FormSelect } from '@/components/ui/form-select';
-import { Switch } from '@/components/ui/switch';
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
+  BOOK_STYLE_PRESETS,
+  CHILDREN_ORDER_POLICY_OPTIONS,
   GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
   INDEX_COLUMN_OPTIONS,
+  LINEAGE_ENTRY_ORDER_OPTIONS,
   LINEAGE_TREE_VARIANT_MATRIX,
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
-  CHILDREN_ORDER_POLICY_OPTIONS,
-  LINEAGE_ENTRY_ORDER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
   resolveBookLayoutOptions,
   resolveGenerationsForTreeStyle,
   SCRIPT_CONVERSION_OPTIONS,
+  type BookStylePreset,
 } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord } from '../types';
 import { BiographyTemplateModal } from './BiographyTemplateModal';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
+import {
+  SettingsChoiceDialog,
+  SettingsGroupCard,
+  SettingsInputDialog,
+  SettingsProseStyleDialog,
+  SettingsSwitchRow,
+  SettingsValueRow,
+  type SettingsChoiceOption,
+} from './SettingsFieldDialog';
 
-export type LayoutSettingsTab = 'general' | 'header' | 'lineage' | 'biography';
+export type LayoutSettingsTab =
+  | 'general'
+  | 'style'
+  | 'header'
+  | 'lineage'
+  | 'biography';
 
 export interface BookLayoutSettingsPanelProps {
   book: BookRecord;
-  activeTab: LayoutSettingsTab;
-  onTabChange: (tab: LayoutSettingsTab) => void;
+  activeTab?: LayoutSettingsTab;
+  onTabChange?: (tab: LayoutSettingsTab) => void;
   onLayoutPatch: (patch: Partial<BookLayoutConfig>) => void;
-  /** 嵌入统一设置页时隐藏外层冗余标题条，由父卡片承载 */
+  /** 顶部「版式预设（欧式 / 苏式 / 现代）」单行弹窗选择回调 */
+  onSelectPreset?: (preset: BookStylePreset) => void;
+  /** 通用区「卷号」当前值与变更回调 */
+  volumeNo?: string;
+  onVolumeNoChange?: (nextVolumeNo: string) => void;
+  /** 嵌入统一设置页时隐藏外层冗余标题条 */
   embedded?: boolean;
+  /** 操作各分组时通知外部同步右侧实时预览页 */
+  onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
   onIndexInteract?: () => void;
   disabled?: boolean;
 }
-
-const SegmentedChoice: React.FC<{
-  value: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  onChange: (next: string) => void;
-  ariaLabel: string;
-  testId?: string;
-  disabled?: boolean;
-}> = ({ value, options, onChange, ariaLabel, testId, disabled = false }) => (
-  <div
-    role="radiogroup"
-    aria-label={ariaLabel}
-    data-testid={testId}
-    className={`inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-border/80 bg-[var(--surface-subtle)] ${
-      disabled ? 'opacity-50 pointer-events-none' : ''
-    }`}
-  >
-    {options.map((opt) => {
-      const active = opt.value === value;
-      return (
-        <button
-          key={opt.value}
-          type="button"
-          role="radio"
-          aria-checked={active}
-          disabled={disabled}
-          onClick={() => onChange(opt.value)}
-          className={`yp-touch-target h-7 px-2 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            active
-              ? 'bg-card text-primary shadow-2xs border border-primary/25'
-              : 'text-muted-foreground hover:text-foreground border border-transparent'
-          }`}
-        >
-          {opt.label}
-        </button>
-      );
-    })}
-  </div>
-);
-
-/** 小程序式单行设置项：左标签 + 右控件，42px 紧凑行高 */
-const CellRow: React.FC<{
-  label: string;
-  htmlFor?: string;
-  disabled?: boolean;
-  children: React.ReactNode;
-}> = ({ label, htmlFor, disabled = false, children }) => (
-  <div
-    className={`min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3 ${
-      disabled ? 'opacity-55' : ''
-    }`}
-  >
-    {htmlFor ? (
-      <label
-        htmlFor={htmlFor}
-        className="text-[13px] font-normal text-foreground shrink-0 cursor-pointer select-none"
-      >
-        {label}
-      </label>
-    ) : (
-      <span className="text-[13px] font-normal text-foreground shrink-0 select-none">
-        {label}
-      </span>
-    )}
-    <div className="min-w-0 flex items-center justify-end">{children}</div>
-  </div>
-);
-
-/**
- * 世数标题边框样式单行可视化下拉选择器（ADR-0125 / ADR-0157）：
- * 紧凑触发条右对齐嵌入单行表单，展开后展示 9 套真实纹样预览。
- */
-const GenerationBorderStylePicker: React.FC<{
-  value: BookGenerationTitleBorderStyle;
-  onChange: (next: BookGenerationTitleBorderStyle) => void;
-  disabled?: boolean;
-}> = ({ value, onChange, disabled = false }) => {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
-
-  const currentOpt =
-    GENERATION_TITLE_BORDER_STYLE_OPTIONS.find((o) => o.value === value) ??
-    GENERATION_TITLE_BORDER_STYLE_OPTIONS[0]!;
-
-  return (
-    <div
-      ref={rootRef}
-      className="relative w-[196px]"
-      data-testid="generation-title-border-picker"
-    >
-      <button
-        type="button"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="世数标题边框样式"
-        onClick={() => setOpen((prev) => !prev)}
-        className="w-full h-8 px-2 rounded-md border border-border bg-background hover:border-primary/45 transition-colors flex items-center justify-between gap-1.5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <div className="flex-1 min-w-0 max-w-[152px]">
-          <GenerationTitlePlaque
-            styleId={currentOpt.value}
-            label={currentOpt.label}
-            orientation="horizontal"
-            size="picker"
-          />
-        </div>
-        <ChevronDown
-          size={14}
-          className={`shrink-0 text-muted-foreground transition-transform ${
-            open ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          aria-label="选择世数标题边框样式"
-          className="absolute right-0 top-[calc(100%+4px)] z-30 w-[228px] max-h-[300px] overflow-y-auto rounded-xl border border-border bg-card shadow-lg p-1.5 space-y-1"
-        >
-          {GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => {
-            const active = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={active}
-                data-testid={`gen-border-opt-${opt.value}`}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
-                  active
-                    ? 'bg-primary/[0.08] ring-1 ring-primary/35'
-                    : 'hover:bg-accent/60'
-                }`}
-              >
-                <GenerationTitlePlaque
-                  styleId={opt.value}
-                  label={opt.label}
-                  orientation="horizontal"
-                  size="picker"
-                />
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
 
 const GEN_NUM_LABELS: Record<number, string> = {
   5: '五世',
@@ -295,11 +143,11 @@ const CHINESE_FONT_SIZE_OPTIONS: ReadonlyArray<{
 ];
 
 const LINE_HEIGHT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '1.2', label: '1.2' },
-  { value: '1.35', label: '1.35' },
-  { value: '1.5', label: '1.5' },
-  { value: '1.75', label: '1.75' },
-  { value: '2', label: '2.0' },
+  { value: '1.2', label: '1.2 倍' },
+  { value: '1.35', label: '1.35 倍' },
+  { value: '1.5', label: '1.5 倍' },
+  { value: '1.75', label: '1.75 倍' },
+  { value: '2', label: '2.0 倍' },
 ];
 
 const PROSE_LEVEL_ROWS: ReadonlyArray<{
@@ -317,31 +165,90 @@ export const DETAIL_TABS: ReadonlyArray<{
   label: string;
 }> = [
   { id: 'general', label: '通用' },
+  { id: 'style', label: '样式' },
   { id: 'header', label: '边框' },
   { id: 'lineage', label: '谱系图' },
   { id: 'biography', label: '谱系录' },
 ];
 
+type ActiveDialog =
+  | null
+  | { kind: 'preset' }
+  | { kind: 'bindingStyle' }
+  | { kind: 'openDirection' }
+  | { kind: 'paperSize' }
+  | { kind: 'scriptConversion' }
+  | { kind: 'tocStyle' }
+  | { kind: 'volumeNo' }
+  | { kind: 'startPageNo' }
+  | { kind: 'proseLevel'; level: 'body' | 'h1' | 'h2' | 'h3'; label: string }
+  | { kind: 'lineHeight' }
+  | { kind: 'headerStyle' }
+  | { kind: 'genBorder' }
+  | { kind: 'pageBorder' }
+  | { kind: 'pageNumber' }
+  | { kind: 'lineageDirection' }
+  | { kind: 'lineageVariant' }
+  | { kind: 'lineageGenerations' }
+  | { kind: 'lineageEntryOrder' }
+  | { kind: 'childrenOrderPolicy' }
+  | { kind: 'photoDisplayMode' }
+  | { kind: 'manualBiography' }
+  | { kind: 'indexTableStyle' }
+  | { kind: 'indexTableColumns' };
+
+function lookupLabel<T extends string>(
+  options: ReadonlyArray<{ value: T; label: string }>,
+  val: string,
+  fallback = '',
+): string {
+  return options.find((o) => o.value === val)?.label ?? fallback;
+}
+
+function formatProseLevelSummary(
+  fontFamily: BookFontFamily,
+  fontSizePt: number,
+): string {
+  const normalizedFont: BookFontFamily =
+    fontFamily === 'fangsong' ? 'song' : fontFamily;
+  const fontLabel = lookupLabel(
+    PROSE_FONT_FAMILY_OPTIONS,
+    normalizedFont,
+    '思源宋体',
+  );
+  const sizeLabel =
+    CHINESE_FONT_SIZE_OPTIONS.find(
+      (o) => Math.abs(Number(o.value) - fontSizePt) < 0.01,
+    )?.label ?? `${fontSizePt}pt`;
+  return `${fontLabel} · ${sizeLabel}`;
+}
+
 /**
- * 版式详细设置面板（ADR-0157 小程序单行表单重构）：
- * 按「通用 / 页眉 / 谱系图 / 谱系录（含检索表）」4 段 Tab 组织，
- * 全部收敛为单行表单 + Switch 开关，变更 0ms 驱动右侧统一实时范例。
+ * 版式设置面板（ADR-0157 二层分组卡片 + 单行纯文本 + 弹窗编辑重构）：
+ * 顶部单行「版式预设（欧式 / 苏式 / 现代）」+ 5 个扁平分组卡片（通用 / 样式 / 边框 / 谱系图 / 谱系录），
+ * 全部选择/输入类字段采用左标签 + 右纯文本，点击弹出系统主题弹窗编辑；布尔开关保留行内直触。
  */
 export const BookLayoutSettingsPanel: React.FC<
   BookLayoutSettingsPanelProps
 > = ({
   book,
-  activeTab,
-  onTabChange,
   onLayoutPatch,
+  onSelectPreset,
+  volumeNo,
+  onVolumeNoChange,
   embedded = false,
+  onSectionInteract,
   onIndexInteract,
   disabled = false,
 }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const proseTypo = resolveBookProseTypography(layout);
+  const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
   const [bioModalOpen, setBioModalOpen] = useState(false);
+
+  const effectiveVolumeNo = volumeNo !== undefined ? volumeNo : book.volumeNo;
+  const effectiveStartPageNo = layout.startPageNo ?? book.startPageNo ?? 1;
 
   const patchProseTypography = (
     patch: Partial<BookProseTypography>,
@@ -361,6 +268,10 @@ export const BookLayoutSettingsPanel: React.FC<
       ...(syncBodyFont ? { fontFamily: syncBodyFont } : {}),
     });
   };
+
+  const currentPreset =
+    BOOK_STYLE_PRESETS.find((p) => p.id === layout.lineageStyle) ??
+    BOOK_STYLE_PRESETS[0]!;
 
   const currentHeaderChoice: (typeof HEADER_STYLE_OPTIONS)[number]['value'] =
     resolved.headerStyle === 'style_2' ||
@@ -449,663 +360,784 @@ export const BookLayoutSettingsPanel: React.FC<
     }
   };
 
-  const tabBar = (
-    <div
-      role="tablist"
-      aria-label="版式详细设置分类"
-      className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
-    >
-      {DETAIL_TABS.map((tab) => {
-        const active = activeTab === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            data-testid={`layout-detail-tab-${tab.id}`}
-            onClick={() => onTabChange(tab.id)}
-            className={`yp-touch-target h-7 px-1 rounded-md text-[12px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              active
-                ? 'bg-card text-primary shadow-2xs border border-primary/25'
-                : 'text-muted-foreground hover:text-foreground border border-transparent'
-            }`}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
-    </div>
-  );
+  const renderChoiceDialog = () => {
+    if (!activeDialog) return null;
 
-  const panelBody = (
-    <div className="divide-y divide-border/55">
-      {/* 1. 通用（装订、方向、尺寸、简繁、目录、正文/标题1-3字体字号、行距、起始页码） */}
-      {activeTab === 'general' && (
-        <section
-          role="tabpanel"
-          aria-label="通用设置"
-          data-testid="layout-panel-general"
-          className="divide-y divide-border/55"
-        >
-          <CellRow label="装订方式" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="装订方式"
-              testId="binding-style-group"
-              disabled={disabled}
-              value={layout.bindingStyle}
-              options={BINDING_STYLE_OPTIONS}
-              onChange={(v) =>
-                onLayoutPatch({ bindingStyle: v as BookBindingStyle })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'preset' && onSelectPreset) {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="版式预设"
+          subtitle="选择一键套用的传统或现代谱书体例"
+          value={currentPreset.id}
+          options={BOOK_STYLE_PRESETS.map((p) => ({
+            value: p.id,
+            label: p.name,
+            description: p.description,
+          }))}
+          onSelect={(id) => {
+            const matched = BOOK_STYLE_PRESETS.find((p) => p.id === id);
+            if (matched) onSelectPreset(matched);
+          }}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="翻阅方向" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="翻阅方向"
-              testId="open-direction-group"
-              disabled={disabled}
-              value={resolved.openDirection}
-              options={OPEN_DIRECTION_OPTIONS}
-              onChange={(v) =>
-                onLayoutPatch({ openDirection: v as BookOpenDirection })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'bindingStyle') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="装订方式"
+          value={layout.bindingStyle}
+          options={BINDING_STYLE_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({ bindingStyle: v as BookBindingStyle })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="纸张尺寸" disabled={disabled}>
-            <div className="w-[196px]" data-testid="paper-size-group">
-              <FormSelect
-                size="sm"
-                aria-label="纸张尺寸"
-                disabled={disabled}
-                value={layout.paperSize}
-                onValueChange={(v) =>
-                  onLayoutPatch({ paperSize: v as BookPaperSize })
-                }
-                className="w-full bg-background"
-                options={PAPER_SIZE_OPTIONS.map((o) => ({
-                  value: o.value,
-                  label: o.label,
-                }))}
+    if (activeDialog.kind === 'openDirection') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="翻阅方向"
+          value={resolved.openDirection}
+          options={OPEN_DIRECTION_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({ openDirection: v as BookOpenDirection })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'paperSize') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="纸张尺寸"
+          value={layout.paperSize}
+          options={PAPER_SIZE_OPTIONS}
+          onSelect={(v) => onLayoutPatch({ paperSize: v as BookPaperSize })}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'scriptConversion') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="简繁转换"
+          value={resolved.scriptConversion}
+          options={SCRIPT_CONVERSION_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({ scriptConversion: v as BookScriptConversion })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'tocStyle') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="目录样式"
+          value={resolved.tocStyle}
+          options={[
+            { value: 'horizontal', label: '横排' },
+            { value: 'vertical', label: '竖排' },
+          ]}
+          onSelect={(v) =>
+            onLayoutPatch({ tocStyle: v as BookWritingDirection })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'lineHeight') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="行距"
+          subtitle="同步应用于谱文编辑器与成书内页"
+          value={String(proseTypo.lineHeight)}
+          options={LINE_HEIGHT_OPTIONS}
+          onSelect={(v) => {
+            const nextLh = Number(v);
+            if (Number.isFinite(nextLh)) {
+              patchProseTypography({ lineHeight: nextLh });
+            }
+          }}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'headerStyle') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="页眉样式"
+          value={currentHeaderChoice}
+          options={HEADER_STYLE_OPTIONS}
+          onSelect={(v) =>
+            handleHeaderChoice(
+              v as (typeof HEADER_STYLE_OPTIONS)[number]['value'],
+            )
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
+
+    if (activeDialog.kind === 'genBorder') {
+      const opts: SettingsChoiceOption<BookGenerationTitleBorderStyle>[] =
+        GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => ({
+          value: opt.value,
+          label: opt.label,
+          preview: (
+            <div className="w-[120px]">
+              <GenerationTitlePlaque
+                styleId={opt.value}
+                label={opt.label}
+                orientation="horizontal"
+                size="picker"
               />
             </div>
-          </CellRow>
+          ),
+        }));
+      return (
+        <SettingsChoiceDialog
+          open
+          title="世数边框"
+          value={currentGenBorderStyle}
+          options={opts}
+          onSelect={(nextStyle) =>
+            onLayoutPatch({ generationTitleBorderStyle: nextStyle })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="简繁转换" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="简繁转换"
-              testId="script-conversion-group"
-              disabled={disabled}
-              value={resolved.scriptConversion}
-              options={SCRIPT_CONVERSION_OPTIONS}
-              onChange={(v) =>
-                onLayoutPatch({
-                  scriptConversion: v as BookScriptConversion,
-                })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'pageBorder') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="页面边框"
+          value={layout.borderStyle}
+          options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
+            value: opt.value,
+            label: opt.label,
+            description: opt.desc,
+          }))}
+          onSelect={(v) => onLayoutPatch({ borderStyle: v as BookBorderStyle })}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="目录样式" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="目录样式"
-              testId="toc-style-group"
-              disabled={disabled}
-              value={resolved.tocStyle}
-              options={[
-                { value: 'horizontal', label: '横排' },
-                { value: 'vertical', label: '竖排' },
-              ]}
-              onChange={(v) =>
-                onLayoutPatch({ tocStyle: v as BookWritingDirection })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'pageNumber') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="页码样式"
+          value={layout.pageNumberStyle}
+          options={PAGE_NUMBER_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({
+              pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
+            })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          {PROSE_LEVEL_ROWS.map((row) => {
-            const spec = proseTypo[row.key];
-            return (
-              <CellRow key={row.key} label={row.label} disabled={disabled}>
-                <div
-                  className="flex items-center gap-1.5"
-                  data-testid={`prose-typo-${row.key}`}
-                >
-                  <div className="w-[88px]">
-                    <FormSelect
-                      size="sm"
-                      aria-label={`${row.label}字体`}
-                      disabled={disabled}
-                      value={spec.fontFamily === 'fangsong' ? 'song' : spec.fontFamily}
-                      onValueChange={(v) => {
-                        const nextFont = v as BookFontFamily;
-                        patchProseTypography(
-                          {
-                            [row.key]: { ...spec, fontFamily: nextFont },
-                          },
-                          row.key === 'body' ? nextFont : undefined,
-                        );
-                      }}
-                      className="w-full bg-background"
-                      options={PROSE_FONT_FAMILY_OPTIONS.map((o) => ({
-                        value: o.value,
-                        label: o.label,
-                      }))}
-                    />
-                  </div>
-                  <div className="w-[84px]">
-                    <FormSelect
-                      size="sm"
-                      aria-label={`${row.label}字号`}
-                      disabled={disabled}
-                      value={String(spec.fontSizePt)}
-                      onValueChange={(v) => {
-                        const nextPt = Number(v);
-                        if (!Number.isFinite(nextPt)) return;
-                        patchProseTypography({
-                          [row.key]: { ...spec, fontSizePt: nextPt },
-                        });
-                      }}
-                      className="w-full bg-background"
-                      options={CHINESE_FONT_SIZE_OPTIONS.map((o) => ({
-                        value: o.value,
-                        label: o.label,
-                      }))}
-                    />
-                  </div>
-                </div>
-              </CellRow>
-            );
-          })}
+    if (activeDialog.kind === 'lineageDirection') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="排布方向"
+          value={currentDirection}
+          options={[
+            { value: 'vertical', label: '竖排' },
+            { value: 'horizontal', label: '横排' },
+          ]}
+          onSelect={(v) => handleDirectionChange(v as BookWritingDirection)}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="行距" disabled={disabled}>
-            <div className="w-[104px]" data-testid="prose-line-height-group">
-              <FormSelect
-                size="sm"
-                aria-label="行距"
-                disabled={disabled}
-                value={String(proseTypo.lineHeight)}
-                onValueChange={(v) => {
-                  const nextLh = Number(v);
-                  if (!Number.isFinite(nextLh)) return;
-                  patchProseTypography({ lineHeight: nextLh });
-                }}
-                className="w-full bg-background"
-                options={LINE_HEIGHT_OPTIONS.map((o) => ({
-                  value: o.value,
-                  label: o.label,
-                }))}
-              />
-            </div>
-          </CellRow>
+    if (activeDialog.kind === 'lineageVariant') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="图谱样式"
+          value={currentVariant}
+          options={variantList.map((item) => ({
+            value: item.value,
+            label: item.label,
+          }))}
+          onSelect={(v) => handleVariantChange(v as BookLineageTreeVariant)}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow
-            label="起始页码"
-            htmlFor="layout-start-page-no"
-            disabled={disabled}
-          >
-            <input
-              id="layout-start-page-no"
-              type="number"
-              min={1}
-              max={99999}
-              step={1}
-              disabled={disabled}
-              data-testid="layout-start-page-no-input"
-              value={layout.startPageNo ?? book.startPageNo ?? 1}
-              onChange={(e) => {
-                const raw = Number.parseInt(e.target.value, 10);
-                if (Number.isInteger(raw) && raw >= 1 && raw <= 99999) {
-                  onLayoutPatch({ startPageNo: raw });
-                }
-              }}
-              className="h-7 w-[88px] rounded-md border border-border/80 bg-background px-2 text-right text-[13px] tabular-nums text-foreground outline-none focus:border-primary disabled:opacity-60"
-            />
-          </CellRow>
-        </section>
-      )}
+    if (activeDialog.kind === 'lineageGenerations') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="每页世数"
+          value={String(effectiveGenerations)}
+          options={currentVariantSpec.allowedGenerations.map((g) => ({
+            value: String(g),
+            label: GEN_NUM_LABELS[g] ?? `${g}世`,
+          }))}
+          onSelect={(v) =>
+            onLayoutPatch({ lineageTreeGenerations: Number(v) })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-      {/* 2. 边框（页眉样式 + 显示堂号 + 世数边框 + 页面边框 + 页码样式） */}
-      {activeTab === 'header' && (
-        <section
-          role="tabpanel"
-          aria-label="边框设置"
-          data-testid="layout-panel-header"
-          className="divide-y divide-border/55"
-        >
-          <CellRow label="页眉样式" disabled={disabled}>
-            <div className="w-[196px]" data-testid="header-style-group">
-              <FormSelect
-                size="sm"
-                aria-label="页眉样式"
-                disabled={disabled}
-                value={currentHeaderChoice}
-                onValueChange={(v) =>
-                  handleHeaderChoice(
-                    v as (typeof HEADER_STYLE_OPTIONS)[number]['value'],
-                  )
-                }
-                className="w-full bg-background"
-                options={HEADER_STYLE_OPTIONS.map((o) => ({
-                  value: o.value,
-                  label: o.label,
-                }))}
-              />
-            </div>
-          </CellRow>
+    if (activeDialog.kind === 'lineageEntryOrder') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="行传排序"
+          value={resolved.lineageEntryOrder}
+          options={LINEAGE_ENTRY_ORDER_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({ lineageEntryOrder: v as BookLineageEntryOrder })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow
-            label="显示堂号"
-            htmlFor="layout-show-hall-name"
-            disabled={disabled}
-          >
-            <Switch
-              id="layout-show-hall-name"
-              aria-label="显示堂号"
-              data-testid="header-show-hall-switch"
-              disabled={disabled}
-              checked={Boolean(layout.showHallName)}
-              onCheckedChange={(checked) =>
-                onLayoutPatch({ showHallName: checked })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'childrenOrderPolicy') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="同父排行"
+          value={resolved.childrenOrderPolicy}
+          options={CHILDREN_ORDER_POLICY_OPTIONS}
+          onSelect={(v) =>
+            onLayoutPatch({
+              childrenOrderPolicy: v as BookChildrenOrderPolicy,
+            })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="世数边框" disabled={disabled}>
-            <GenerationBorderStylePicker
-              disabled={disabled}
-              value={currentGenBorderStyle}
-              onChange={(nextStyle) =>
-                onLayoutPatch({ generationTitleBorderStyle: nextStyle })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'photoDisplayMode') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="显示照片"
+          value={resolved.photoDisplayMode}
+          options={[...PHOTO_DISPLAY_OPTIONS]}
+          onSelect={(v) =>
+            onLayoutPatch({ photoDisplayMode: v as BookPhotoDisplayMode })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="页面边框" disabled={disabled}>
-            <div
-              className="w-[196px]"
-              data-testid="page-border-style-group"
-            >
-              <FormSelect
-                size="sm"
-                aria-label="页面边框样式"
-                disabled={disabled}
-                value={layout.borderStyle}
-                onValueChange={(v) =>
-                  onLayoutPatch({ borderStyle: v as BookBorderStyle })
-                }
-                className="w-full bg-background"
-                options={PAGE_BORDER_STYLE_OPTIONS.map((opt) => ({
-                  value: opt.value,
-                  label: `${opt.label} · ${opt.desc}`,
-                }))}
-              />
-            </div>
-          </CellRow>
+    if (activeDialog.kind === 'manualBiography') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="手工传记"
+          value={
+            resolved.biographyTemplate.overrideManualBiography
+              ? 'override'
+              : 'keep'
+          }
+          options={[
+            {
+              value: 'keep',
+              label: '保留手工',
+              description: '已手工编写传记的成员保留原文',
+            },
+            {
+              value: 'override',
+              label: '统一模板',
+              description: '全员统一按行传模板自动生成',
+            },
+          ]}
+          onSelect={(v) =>
+            onLayoutPatch({
+              biographyTemplate: {
+                ...resolved.biographyTemplate,
+                overrideManualBiography: v === 'override',
+              },
+            })
+          }
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow label="页码样式" disabled={disabled}>
-            <SegmentedChoice
-              ariaLabel="页码样式"
-              testId="page-number-style-group"
-              disabled={disabled}
-              value={layout.pageNumberStyle}
-              options={PAGE_NUMBER_OPTIONS.map((o) => ({
-                value: o.value,
-                label: o.label,
-              }))}
-              onChange={(v) =>
-                onLayoutPatch({
-                  pageNumberStyle: v as BookLayoutConfig['pageNumberStyle'],
-                })
-              }
-            />
-          </CellRow>
-        </section>
-      )}
+    if (activeDialog.kind === 'indexTableStyle') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="检索表样式"
+          value={resolved.indexTableStyle}
+          options={[
+            { value: 'vertical', label: '竖排' },
+            { value: 'horizontal', label: '横排' },
+          ]}
+          onSelect={(v) => {
+            onIndexInteract?.();
+            onLayoutPatch({ indexTableStyle: v as BookWritingDirection });
+          }}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-      {/* 3. 谱系图（原吊线图） */}
-      {activeTab === 'lineage' && (
-        <section
-          role="tabpanel"
-          aria-label="谱系图设置"
-          data-testid="layout-panel-lineage"
-          className="divide-y divide-border/55"
-        >
-          <CellRow
-            label="显示谱系图"
-            htmlFor="layout-show-diaoxian"
-            disabled={disabled}
-          >
-            <Switch
-              id="layout-show-diaoxian"
-              aria-label="显示谱系图"
-              data-testid="show-diaoxian-group"
-              disabled={disabled}
-              checked={resolved.showDiaoxian}
-              onCheckedChange={(checked) =>
-                onLayoutPatch({ showDiaoxian: checked })
-              }
-            />
-          </CellRow>
+    if (activeDialog.kind === 'indexTableColumns') {
+      return (
+        <SettingsChoiceDialog
+          open
+          title="显示列数"
+          value={String(currentIndexCols)}
+          options={INDEX_COLUMN_OPTIONS.map((o) => ({
+            value: String(o.value),
+            label: o.label,
+          }))}
+          onSelect={(v) => {
+            onIndexInteract?.();
+            onLayoutPatch({
+              indexTableColumns: Number(v) as 3 | 4 | 5,
+            });
+          }}
+          onClose={() => setActiveDialog(null)}
+        />
+      );
+    }
 
-          <CellRow
-            label="排布方向"
-            disabled={disabled || !resolved.showDiaoxian}
-          >
-            <SegmentedChoice
-              ariaLabel="谱系图方向"
-              testId="lineage-tree-direction-group"
-              disabled={disabled || !resolved.showDiaoxian}
-              value={currentDirection}
-              options={[
-                { value: 'vertical', label: '竖排' },
-                { value: 'horizontal', label: '横排' },
-              ]}
-              onChange={(v) => handleDirectionChange(v as BookWritingDirection)}
-            />
-          </CellRow>
+    return null;
+  };
 
-          <CellRow
-            label="图谱样式"
-            disabled={disabled || !resolved.showDiaoxian}
-          >
-            <div
-              className="w-[196px]"
-              data-testid="lineage-tree-variant-select"
-            >
-              <FormSelect
-                size="sm"
-                aria-label="图谱样式"
-                disabled={disabled || !resolved.showDiaoxian}
-                value={currentVariant}
-                onValueChange={(v) =>
-                  handleVariantChange(v as BookLineageTreeVariant)
-                }
-                className="w-full bg-background"
-                options={variantList.map((item) => ({
-                  value: item.value,
-                  label: item.label,
-                }))}
-              />
-            </div>
-          </CellRow>
-
-          <CellRow
-            label="每页世数"
-            disabled={disabled || !resolved.showDiaoxian}
-          >
-            <SegmentedChoice
-              ariaLabel="谱系图世数"
-              testId="lineage-tree-generations-group"
-              disabled={disabled || !resolved.showDiaoxian}
-              value={String(effectiveGenerations)}
-              options={currentVariantSpec.allowedGenerations.map((g) => ({
-                value: String(g),
-                label: GEN_NUM_LABELS[g] ?? `${g}世`,
-              }))}
-              onChange={(v) =>
-                onLayoutPatch({
-                  lineageTreeGenerations: Number(v),
-                })
-              }
-            />
-          </CellRow>
-
-          <CellRow
-            label="显示配偶"
-            htmlFor="layout-show-tree-spouse"
-            disabled={disabled || !resolved.showDiaoxian}
-          >
-            <Switch
-              id="layout-show-tree-spouse"
-              aria-label="谱系图显示配偶"
-              disabled={disabled || !resolved.showDiaoxian}
-              checked={resolved.showTreeSpouse}
-              onCheckedChange={(checked) =>
-                onLayoutPatch({ showTreeSpouse: checked })
-              }
-            />
-          </CellRow>
-        </section>
-      )}
-
-      {/* 4. 谱系录（原谱系表 + 检索表合并） */}
-      {activeTab === 'biography' && (
-        <section
-          role="tabpanel"
-          aria-label="谱系录设置"
-          data-testid="layout-panel-biography"
-          className="divide-y divide-border/55"
-        >
-          <CellRow
-            label="显示谱系录"
-            htmlFor="layout-show-shixi"
-            disabled={disabled}
-          >
-            <Switch
-              id="layout-show-shixi"
-              aria-label="显示谱系录"
-              data-testid="show-shixi-group"
-              disabled={disabled}
-              checked={resolved.showShixi}
-              onCheckedChange={(checked) =>
-                onLayoutPatch({ showShixi: checked })
-              }
-            />
-          </CellRow>
-
-          {(resolved.showShixi ||
-            resolved.showIndexTable ||
-            resolved.showDiaoxian) && (
-            <>
-              <CellRow label="行传排序" disabled={disabled}>
-                <SegmentedChoice
-                  ariaLabel="行传排序"
-                  testId="lineage-entry-order-group"
-                  disabled={disabled}
-                  value={resolved.lineageEntryOrder}
-                  options={LINEAGE_ENTRY_ORDER_OPTIONS}
-                  onChange={(v) =>
-                    onLayoutPatch({
-                      lineageEntryOrder: v as BookLineageEntryOrder,
-                    })
-                  }
-                />
-              </CellRow>
-
-              <CellRow label="同父排行" disabled={disabled}>
-                <SegmentedChoice
-                  ariaLabel="同父排行"
-                  testId="children-order-policy-group"
-                  disabled={disabled}
-                  value={resolved.childrenOrderPolicy}
-                  options={CHILDREN_ORDER_POLICY_OPTIONS}
-                  onChange={(v) =>
-                    onLayoutPatch({
-                      childrenOrderPolicy: v as BookChildrenOrderPolicy,
-                    })
-                  }
-                />
-              </CellRow>
-            </>
-          )}
-
-          {resolved.showShixi && (
-            <>
-              <CellRow label="显示照片" disabled={disabled}>
-                <div className="w-[176px]">
-                  <FormSelect
-                    size="sm"
-                    aria-label="显示照片"
-                    disabled={disabled}
-                    value={resolved.photoDisplayMode}
-                    onValueChange={(v) =>
-                      onLayoutPatch({
-                        photoDisplayMode: v as BookPhotoDisplayMode,
-                      })
-                    }
-                    className="w-full bg-background"
-                    options={[...PHOTO_DISPLAY_OPTIONS]}
-                  />
-                </div>
-              </CellRow>
-
-              <CellRow label="手工传记" disabled={disabled}>
-                <SegmentedChoice
-                  ariaLabel="手工传记策略"
-                  disabled={disabled}
-                  value={
-                    resolved.biographyTemplate.overrideManualBiography
-                      ? 'override'
-                      : 'keep'
-                  }
-                  options={[
-                    { value: 'keep', label: '保留手工' },
-                    { value: 'override', label: '统一模板' },
-                  ]}
-                  onChange={(v) =>
-                    onLayoutPatch({
-                      biographyTemplate: {
-                        ...resolved.biographyTemplate,
-                        overrideManualBiography: v === 'override',
-                      },
-                    })
-                  }
-                />
-              </CellRow>
-
-              <button
-                type="button"
-                disabled={disabled}
-                data-testid="open-biography-template-modal"
-                onClick={() => setBioModalOpen(true)}
-                className="w-full min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-accent/40 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <span className="text-[13px] font-normal text-foreground">
-                  行传模板
-                </span>
-                <span className="inline-flex items-center gap-1 text-[12px] text-primary tabular-nums">
-                  <span>
-                    已启用 {enabledMemberCount}/{totalMemberCount} 项
-                    {resolved.biographyTemplate.customized ? ' · 已定制' : ''}
-                  </span>
-                  <ChevronRight size={14} className="text-muted-foreground" />
-                </span>
-              </button>
-            </>
-          )}
-
-          {/* 检索表子分组（原独立检索表 Tab 归入谱系录） */}
-          <div
-            data-testid="layout-panel-index"
-            onPointerDown={onIndexInteract}
-            className="bg-card divide-y divide-border/55"
-          >
-            <div className="px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground">
-              检索表
-            </div>
-
-            <CellRow
-              label="显示检索表"
-              htmlFor="layout-show-index-table"
-              disabled={disabled}
-            >
-              <Switch
-                id="layout-show-index-table"
-                aria-label="显示检索表"
-                data-testid="show-index-table-group"
-                disabled={disabled}
-                checked={resolved.showIndexTable}
-                onCheckedChange={(checked) => {
-                  onIndexInteract?.();
-                  onLayoutPatch({ showIndexTable: checked });
-                }}
-              />
-            </CellRow>
-
-            <CellRow
-              label="检索表样式"
-              disabled={disabled || !resolved.showIndexTable}
-            >
-              <SegmentedChoice
-                ariaLabel="检索表样式"
-                testId="index-table-style-group"
-                disabled={disabled || !resolved.showIndexTable}
-                value={resolved.indexTableStyle}
-                options={[
-                  { value: 'vertical', label: '竖排' },
-                  { value: 'horizontal', label: '横排' },
-                ]}
-                onChange={(v) => {
-                  onIndexInteract?.();
-                  onLayoutPatch({
-                    indexTableStyle: v as BookWritingDirection,
-                  });
-                }}
-              />
-            </CellRow>
-
-            <CellRow
-              label="显示列数"
-              disabled={disabled || !resolved.showIndexTable}
-            >
-              <SegmentedChoice
-                ariaLabel="检索表显示列数"
-                testId="index-table-columns-group"
-                disabled={disabled || !resolved.showIndexTable}
-                value={String(currentIndexCols)}
-                options={INDEX_COLUMN_OPTIONS.map((o) => ({
-                  value: String(o.value),
-                  label: o.label,
-                }))}
-                onChange={(v) => {
-                  onIndexInteract?.();
-                  onLayoutPatch({
-                    indexTableColumns: Number(v) as 3 | 4 | 5,
-                  });
-                }}
-              />
-            </CellRow>
-          </div>
-        </section>
-      )}
-    </div>
-  );
+  const currentLineHeightLabel =
+    LINE_HEIGHT_OPTIONS.find(
+      (o) => Math.abs(Number(o.value) - proseTypo.lineHeight) < 0.01,
+    )?.label ?? `${proseTypo.lineHeight} 倍`;
 
   return (
     <div
       data-testid="book-layout-minimal-settings"
       className={
         embedded
-          ? 'flex flex-col bg-card'
-          : 'flex-1 min-h-0 flex flex-col overflow-hidden bg-card'
+          ? 'space-y-4'
+          : 'flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4 bg-background'
       }
     >
-      <div
-        className={
-          embedded
-            ? 'px-3 pt-2.5 pb-2 border-b border-border/55 shrink-0'
-            : 'px-3.5 pt-3 pb-2.5 border-b border-border/70 shrink-0'
-        }
+      {/* 顶部单行：版式预设（欧式 / 苏式 / 现代），取消嵌套 Tab */}
+      {onSelectPreset && (
+        <SettingsGroupCard testId="layout-preset-row-card">
+          <SettingsValueRow
+            label="版式预设"
+            valueText={currentPreset.name}
+            disabled={disabled}
+            testId="layout-preset-row"
+            onClick={() => setActiveDialog({ kind: 'preset' })}
+          />
+        </SettingsGroupCard>
+      )}
+
+      {/* 1. 通用 */}
+      <SettingsGroupCard
+        title="通用"
+        testId="layout-panel-general"
+        onInteract={() => onSectionInteract?.('general')}
       >
-        {!embedded && (
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h3 className="text-[13px] font-semibold text-foreground">
-              版式详细设置
-            </h3>
-            <span className="text-[12px] text-muted-foreground">
-              实时同步右侧双页
-            </span>
-          </div>
+        <SettingsValueRow
+          label="装订方式"
+          valueText={lookupLabel(BINDING_STYLE_OPTIONS, layout.bindingStyle, '线装')}
+          disabled={disabled}
+          testId="binding-style-group"
+          onClick={() => setActiveDialog({ kind: 'bindingStyle' })}
+        />
+        <SettingsValueRow
+          label="翻阅方向"
+          valueText={lookupLabel(OPEN_DIRECTION_OPTIONS, resolved.openDirection, '右翻')}
+          disabled={disabled}
+          testId="open-direction-group"
+          onClick={() => setActiveDialog({ kind: 'openDirection' })}
+        />
+        <SettingsValueRow
+          label="纸张尺寸"
+          valueText={lookupLabel(PAPER_SIZE_OPTIONS, layout.paperSize, '标准线装')}
+          disabled={disabled}
+          testId="paper-size-group"
+          onClick={() => setActiveDialog({ kind: 'paperSize' })}
+        />
+        <SettingsValueRow
+          label="简繁转换"
+          valueText={lookupLabel(
+            SCRIPT_CONVERSION_OPTIONS,
+            resolved.scriptConversion,
+            '不转换',
+          )}
+          disabled={disabled}
+          testId="script-conversion-group"
+          onClick={() => setActiveDialog({ kind: 'scriptConversion' })}
+        />
+        <SettingsValueRow
+          label="目录样式"
+          valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
+          disabled={disabled}
+          testId="toc-style-group"
+          onClick={() => setActiveDialog({ kind: 'tocStyle' })}
+        />
+        <SettingsValueRow
+          label="卷号"
+          valueText={effectiveVolumeNo ?? ''}
+          placeholder="留空不显示"
+          disabled={disabled}
+          testId="layout-volume-no-row"
+          onClick={() => setActiveDialog({ kind: 'volumeNo' })}
+        />
+        <SettingsValueRow
+          label="起始页码"
+          valueText={String(effectiveStartPageNo)}
+          disabled={disabled}
+          testId="layout-start-page-no-row"
+          onClick={() => setActiveDialog({ kind: 'startPageNo' })}
+        />
+      </SettingsGroupCard>
+
+      {/* 2. 样式（正文、标题 1–3 字体字号 + 行距） */}
+      <SettingsGroupCard
+        title="样式"
+        testId="layout-panel-style"
+        onInteract={() => onSectionInteract?.('style')}
+      >
+        {PROSE_LEVEL_ROWS.map((row) => {
+          const spec = proseTypo[row.key];
+          return (
+            <SettingsValueRow
+              key={row.key}
+              label={row.label}
+              valueText={formatProseLevelSummary(
+                spec.fontFamily,
+                spec.fontSizePt,
+              )}
+              disabled={disabled}
+              testId={`prose-typo-${row.key}`}
+              onClick={() =>
+                setActiveDialog({
+                  kind: 'proseLevel',
+                  level: row.key,
+                  label: row.label,
+                })
+              }
+            />
+          );
+        })}
+        <SettingsValueRow
+          label="行距"
+          valueText={currentLineHeightLabel}
+          disabled={disabled}
+          testId="prose-line-height-group"
+          onClick={() => setActiveDialog({ kind: 'lineHeight' })}
+        />
+      </SettingsGroupCard>
+
+      {/* 3. 边框 */}
+      <SettingsGroupCard
+        title="边框"
+        testId="layout-panel-header"
+        onInteract={() => onSectionInteract?.('header')}
+      >
+        <SettingsValueRow
+          label="页眉样式"
+          valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
+          disabled={disabled}
+          testId="header-style-group"
+          onClick={() => setActiveDialog({ kind: 'headerStyle' })}
+        />
+        <SettingsSwitchRow
+          id="layout-show-hall-name"
+          label="显示堂号"
+          testId="header-show-hall-switch"
+          disabled={disabled}
+          checked={Boolean(layout.showHallName)}
+          onCheckedChange={(checked) => onLayoutPatch({ showHallName: checked })}
+        />
+        <SettingsValueRow
+          label="世数边框"
+          valueText={lookupLabel(
+            GENERATION_TITLE_BORDER_STYLE_OPTIONS,
+            currentGenBorderStyle,
+          )}
+          disabled={disabled}
+          testId="generation-title-border-picker"
+          onClick={() => setActiveDialog({ kind: 'genBorder' })}
+        />
+        <SettingsValueRow
+          label="页面边框"
+          valueText={lookupLabel(
+            PAGE_BORDER_STYLE_OPTIONS,
+            layout.borderStyle,
+          )}
+          disabled={disabled}
+          testId="page-border-style-group"
+          onClick={() => setActiveDialog({ kind: 'pageBorder' })}
+        />
+        <SettingsValueRow
+          label="页码样式"
+          valueText={lookupLabel(PAGE_NUMBER_OPTIONS, layout.pageNumberStyle)}
+          disabled={disabled}
+          testId="page-number-style-group"
+          onClick={() => setActiveDialog({ kind: 'pageNumber' })}
+        />
+      </SettingsGroupCard>
+
+      {/* 4. 谱系图 */}
+      <SettingsGroupCard
+        title="谱系图"
+        testId="layout-panel-lineage"
+        onInteract={() => onSectionInteract?.('lineage')}
+      >
+        <SettingsSwitchRow
+          id="layout-show-diaoxian"
+          label="显示谱系图"
+          testId="show-diaoxian-group"
+          disabled={disabled}
+          checked={resolved.showDiaoxian}
+          onCheckedChange={(checked) => onLayoutPatch({ showDiaoxian: checked })}
+        />
+        <SettingsValueRow
+          label="排布方向"
+          valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
+          disabled={disabled || !resolved.showDiaoxian}
+          testId="lineage-tree-direction-group"
+          onClick={() => setActiveDialog({ kind: 'lineageDirection' })}
+        />
+        <SettingsValueRow
+          label="图谱样式"
+          valueText={lookupLabel(variantList, currentVariant)}
+          disabled={disabled || !resolved.showDiaoxian}
+          testId="lineage-tree-variant-select"
+          onClick={() => setActiveDialog({ kind: 'lineageVariant' })}
+        />
+        <SettingsValueRow
+          label="每页世数"
+          valueText={
+            GEN_NUM_LABELS[effectiveGenerations] ?? `${effectiveGenerations}世`
+          }
+          disabled={disabled || !resolved.showDiaoxian}
+          testId="lineage-tree-generations-group"
+          onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
+        />
+        <SettingsSwitchRow
+          id="layout-show-tree-spouse"
+          label="显示配偶"
+          disabled={disabled || !resolved.showDiaoxian}
+          checked={resolved.showTreeSpouse}
+          onCheckedChange={(checked) =>
+            onLayoutPatch({ showTreeSpouse: checked })
+          }
+        />
+      </SettingsGroupCard>
+
+      {/* 5. 谱系录（含检索表） */}
+      <SettingsGroupCard
+        title="谱系录"
+        testId="layout-panel-biography"
+        onInteract={() => onSectionInteract?.('biography')}
+      >
+        <SettingsSwitchRow
+          id="layout-show-shixi"
+          label="显示谱系录"
+          testId="show-shixi-group"
+          disabled={disabled}
+          checked={resolved.showShixi}
+          onCheckedChange={(checked) => onLayoutPatch({ showShixi: checked })}
+        />
+
+        {(resolved.showShixi ||
+          resolved.showIndexTable ||
+          resolved.showDiaoxian) && (
+          <>
+            <SettingsValueRow
+              label="行传排序"
+              valueText={lookupLabel(
+                LINEAGE_ENTRY_ORDER_OPTIONS,
+                resolved.lineageEntryOrder,
+              )}
+              disabled={disabled}
+              testId="lineage-entry-order-group"
+              onClick={() => setActiveDialog({ kind: 'lineageEntryOrder' })}
+            />
+            <SettingsValueRow
+              label="同父排行"
+              valueText={lookupLabel(
+                CHILDREN_ORDER_POLICY_OPTIONS,
+                resolved.childrenOrderPolicy,
+              )}
+              disabled={disabled}
+              testId="children-order-policy-group"
+              onClick={() => setActiveDialog({ kind: 'childrenOrderPolicy' })}
+            />
+          </>
         )}
-        {tabBar}
-      </div>
 
-      <div className={embedded ? '' : 'flex-1 min-h-0 overflow-y-auto'}>
-        {panelBody}
-      </div>
+        {resolved.showShixi && (
+          <>
+            <SettingsValueRow
+              label="显示照片"
+              valueText={lookupLabel(
+                PHOTO_DISPLAY_OPTIONS,
+                resolved.photoDisplayMode,
+              )}
+              disabled={disabled}
+              onClick={() => setActiveDialog({ kind: 'photoDisplayMode' })}
+            />
+            <SettingsValueRow
+              label="手工传记"
+              valueText={
+                resolved.biographyTemplate.overrideManualBiography
+                  ? '统一模板'
+                  : '保留手工'
+              }
+              disabled={disabled}
+              onClick={() => setActiveDialog({ kind: 'manualBiography' })}
+            />
+            <SettingsValueRow
+              label="行传模板"
+              valueText={`已启用 ${enabledMemberCount}/${totalMemberCount} 项${
+                resolved.biographyTemplate.customized ? ' · 已定制' : ''
+              }`}
+              disabled={disabled}
+              testId="open-biography-template-modal"
+              onClick={() => setBioModalOpen(true)}
+            />
+          </>
+        )}
 
+        {/* 检索表子分组（白底统一视觉） */}
+        <div
+          data-testid="layout-panel-index"
+          onPointerDown={onIndexInteract}
+          className="bg-card divide-y divide-border/55"
+        >
+          <div className="px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground">
+            检索表
+          </div>
+          <SettingsSwitchRow
+            id="layout-show-index-table"
+            label="显示检索表"
+            testId="show-index-table-group"
+            disabled={disabled}
+            checked={resolved.showIndexTable}
+            onCheckedChange={(checked) => {
+              onIndexInteract?.();
+              onLayoutPatch({ showIndexTable: checked });
+            }}
+          />
+          <SettingsValueRow
+            label="检索表样式"
+            valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
+            disabled={disabled || !resolved.showIndexTable}
+            testId="index-table-style-group"
+            onClick={() => {
+              onIndexInteract?.();
+              setActiveDialog({ kind: 'indexTableStyle' });
+            }}
+          />
+          <SettingsValueRow
+            label="显示列数"
+            valueText={lookupLabel(
+              INDEX_COLUMN_OPTIONS.map((o) => ({
+                value: String(o.value),
+                label: o.label,
+              })),
+              String(currentIndexCols),
+            )}
+            disabled={disabled || !resolved.showIndexTable}
+            testId="index-table-columns-group"
+            onClick={() => {
+              onIndexInteract?.();
+              setActiveDialog({ kind: 'indexTableColumns' });
+            }}
+          />
+        </div>
+      </SettingsGroupCard>
+
+      {/* 单选类弹窗（即点即关） */}
+      {renderChoiceDialog()}
+
+      {/* 输入类弹窗：卷号 */}
+      <SettingsInputDialog
+        open={activeDialog?.kind === 'volumeNo'}
+        title="卷号"
+        helperText="如：卷一、上卷、总卷；留空则封面与版心不显示卷号"
+        value={effectiveVolumeNo ?? ''}
+        placeholder="如：卷一"
+        maxLength={40}
+        onSave={(val) => onVolumeNoChange?.(val.trim())}
+        onClose={() => setActiveDialog(null)}
+      />
+
+      {/* 输入类弹窗：起始页码 */}
+      <SettingsInputDialog
+        open={activeDialog?.kind === 'startPageNo'}
+        title="起始页码"
+        helperText="成书内页起始编号（1 ~ 99999）"
+        inputType="number"
+        value={String(effectiveStartPageNo)}
+        min={1}
+        max={99999}
+        onSave={(val) => {
+          const parsed = Number.parseInt(val, 10);
+          if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 99999) {
+            onLayoutPatch({ startPageNo: parsed });
+          }
+        }}
+        onClose={() => setActiveDialog(null)}
+      />
+
+      {/* 组合类弹窗：正文 / 标题 1–3 字体与字号 */}
+      {activeDialog?.kind === 'proseLevel' && (
+        <SettingsProseStyleDialog
+          open
+          title={activeDialog.label}
+          fontFamily={proseTypo[activeDialog.level].fontFamily}
+          fontSizePt={proseTypo[activeDialog.level].fontSizePt}
+          fontOptions={PROSE_FONT_FAMILY_OPTIONS}
+          sizeOptions={CHINESE_FONT_SIZE_OPTIONS}
+          onSave={({ fontFamily, fontSizePt }) => {
+            patchProseTypography(
+              {
+                [activeDialog.level]: { fontFamily, fontSizePt },
+              },
+              activeDialog.level === 'body' ? fontFamily : undefined,
+            );
+          }}
+          onClose={() => setActiveDialog(null)}
+        />
+      )}
+
+      {/* 行传模板弹窗 */}
       {bioModalOpen && (
         <BiographyTemplateModal
           open={bioModalOpen}

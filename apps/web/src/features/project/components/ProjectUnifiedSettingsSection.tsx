@@ -32,7 +32,6 @@ import {
 } from '../../books/domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import {
-  BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../../books/domain/bookLayoutPresets';
@@ -42,9 +41,7 @@ import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import { getBookFontStack } from '../../books/components/CompiledPageRenderer';
 import {
   COVER_TEMPLATE_CARDS,
-  FRONT_MATTER_TABS,
   TITLE_TEMPLATE_CARDS,
-  type FrontMatterTabId,
 } from '../../books/components/frontMatterFields';
 import {
   resolveFrontMatterPreviewGeometry,
@@ -140,7 +137,7 @@ export interface ProjectUnifiedSettingsSectionProps {
   project: ProjectRecord;
   canEdit: boolean;
   readonlyReason?: string | null;
-  initialFocus?: 'front_matter' | 'layout';
+  initialFocus?: 'profile' | 'front_matter' | 'layout';
   onRefreshProject: () => void;
 }
 
@@ -326,10 +323,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
     }
   }, [layoutRecord?.version]);
 
-  // ── 3. UI 交互与联动预览状态 ──
-  const [frontMatterTab, setFrontMatterTab] =
-    useState<FrontMatterTabId>('cover');
-  const [layoutTab, setLayoutTab] = useState<LayoutSettingsTab>('lineage');
+  // ── 3. UI 交互与联动预览状态（仅顶层 3 Tab，其余全部为二层分组卡片） ──
+  const [activeTopTab, setActiveTopTab] = useState<
+    'profile' | 'front_matter' | 'layout'
+  >(
+    initialFocus === 'layout'
+      ? 'layout'
+      : initialFocus === 'front_matter'
+        ? 'front_matter'
+        : 'profile',
+  );
   const [activeSpreadId, setActiveSpreadId] = useState<UnifiedPreviewSpreadId>(
     initialFocus === 'layout' ? 'lineage_tree' : 'cover',
   );
@@ -529,20 +532,29 @@ export const ProjectUnifiedSettingsSection: React.FC<
     }
   };
 
-  const handleLayoutTabChange = (nextTab: LayoutSettingsTab) => {
-    setLayoutTab(nextTab);
-    if (nextTab === 'general') {
-      setActiveSpreadId('toc_index');
-    } else if (nextTab === 'header' || nextTab === 'lineage') {
+  const handleTopTabChange = (
+    nextTab: 'profile' | 'front_matter' | 'layout',
+  ) => {
+    setActiveTopTab(nextTab);
+    if (nextTab === 'profile' || nextTab === 'front_matter') {
+      setActiveSpreadId('cover');
+    } else if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
       setActiveSpreadId('lineage_tree');
-    } else if (nextTab === 'biography') {
-      setActiveSpreadId('lineage_table');
     }
   };
 
-  const handleFrontMatterTabChange = (nextTab: FrontMatterTabId) => {
-    setFrontMatterTab(nextTab);
-    setActiveSpreadId(nextTab === 'cover' ? 'cover' : 'title');
+  const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
+    if (section === 'general') {
+      setActiveSpreadId('toc_index');
+    } else if (section === 'style') {
+      if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
+        setActiveSpreadId('toc_index');
+      }
+    } else if (section === 'header' || section === 'lineage') {
+      setActiveSpreadId('lineage_tree');
+    } else if (section === 'biography') {
+      setActiveSpreadId('lineage_table');
+    }
   };
 
   const handleRefreshLatest = () => {
@@ -654,6 +666,10 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const coverTitleFont =
     currentLayout.frontMatterFieldStyles?.coverTitle?.fontFamily ?? 'qijic';
 
+  const effectiveVolumeNo =
+    currentLayout.defaultVolumeNo !== undefined
+      ? currentLayout.defaultVolumeNo
+      : '卷一';
   const effectiveStartPageNo = currentLayout.defaultStartPageNo ?? 1;
   const composedLayout = useMemo<BookLayoutConfig>(
     () =>
@@ -674,7 +690,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       bookName: defaultTitle,
       headerName: defaultTitle,
       hallName: liveHallName,
-      volumeNo: '卷一',
+      volumeNo: effectiveVolumeNo,
       editor: defaults.editor?.trim() || `${liveProjectName}编委会`,
       compilationDate: new Date().toISOString().slice(0, 7),
       sections: createEmptyBookSections(),
@@ -689,6 +705,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
   }, [
     composedLayout,
     defaults.editor,
+    effectiveVolumeNo,
     effectiveStartPageNo,
     liveHallName,
     liveProjectName,
@@ -819,16 +836,42 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         )}
 
-        {/* 1. 家族信息（小程序单行表单） */}
-        <section
-          aria-label="家族信息"
-          data-testid="unified-section-profile"
-          className="space-y-1.5"
-        >
-          <div className="px-1 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-muted-foreground">
-              家族信息
-            </span>
+        {/* 顶层 3 Tab 导航（唯一 Tab 层级：家族信息 / 封面扉页 / 版式设置） */}
+        <div className="sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-1.5">
+          <div
+            role="tablist"
+            aria-label="家族设置分类"
+            data-testid="unified-top-tabs"
+            className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+          >
+            {(
+              [
+                { id: 'profile', label: '家族信息' },
+                { id: 'front_matter', label: '封面扉页' },
+                { id: 'layout', label: '版式设置' },
+              ] as const
+            ).map((tab) => {
+              const active = activeTopTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`unified-top-tab-${tab.id}`}
+                  onClick={() => handleTopTabChange(tab.id)}
+                  className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                      : 'text-muted-foreground hover:text-foreground border border-transparent'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="px-1 flex items-center justify-end">
             <div
               role="status"
               aria-live="polite"
@@ -852,159 +895,148 @@ export const ProjectUnifiedSettingsSection: React.FC<
               )}
             </div>
           </div>
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-            <MiniInputRow
-              id="settings-family-nameinput"
-              label="家族名称"
-              required
-              disabled={!canEdit}
-              value={profileValues.familyName}
-              placeholder="如：清河张氏"
-              error={profileErrors.familyName}
-              onChange={(v) => handleProfileChange({ familyName: v })}
-              onFocus={() => setActiveSpreadId('cover')}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-            <MiniInputRow
-              id="settings-family-surnameinput"
-              label="家族姓氏"
-              required
-              disabled={!canEdit}
-              value={profileValues.familySurname}
-              placeholder="如：张"
-              error={profileErrors.familySurname}
-              onChange={(v) => handleProfileChange({ familySurname: v })}
-              onFocus={() => setActiveSpreadId('cover')}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-            <MiniInputRow
-              id="settings-family-ancestorinput"
-              label="始迁祖"
-              required
-              disabled={!canEdit}
-              value={profileValues.ancestor}
-              placeholder="第一世始迁祖名讳"
-              error={profileErrors.ancestor}
-              onChange={(v) => handleProfileChange({ ancestor: v })}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-            <div
-              ref={regionWrapperRef}
-              className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
-            >
-              <label
-                htmlFor="settings-family-locationinput"
-                className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
+        </div>
+
+        {/* Tab 1: 家族信息 */}
+        {activeTopTab === 'profile' && (
+          <section
+            role="tabpanel"
+            aria-label="家族信息"
+            data-testid="unified-section-profile"
+            className="space-y-1.5"
+          >
+            <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+              <MiniInputRow
+                id="settings-family-nameinput"
+                label="家族名称"
+                required
+                disabled={!canEdit}
+                value={profileValues.familyName}
+                placeholder="如：清河张氏"
+                error={profileErrors.familyName}
+                onChange={(v) => handleProfileChange({ familyName: v })}
+                onFocus={() => setActiveSpreadId('cover')}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
+              <MiniInputRow
+                id="settings-family-surnameinput"
+                label="家族姓氏"
+                required
+                disabled={!canEdit}
+                value={profileValues.familySurname}
+                placeholder="如：张"
+                error={profileErrors.familySurname}
+                onChange={(v) => handleProfileChange({ familySurname: v })}
+                onFocus={() => setActiveSpreadId('cover')}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
+              <MiniInputRow
+                id="settings-family-ancestorinput"
+                label="始迁祖"
+                required
+                disabled={!canEdit}
+                value={profileValues.ancestor}
+                placeholder="第一世始迁祖名讳"
+                error={profileErrors.ancestor}
+                onChange={(v) => handleProfileChange({ ancestor: v })}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
+              <div
+                ref={regionWrapperRef}
+                className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
               >
-                所在地区
-              </label>
-              <div className="flex-1 min-w-0">
-                {editingRegion && canEdit ? (
-                  <PlaceInput
-                    id="settings-family-locationinput"
-                    label="所在地区"
-                    value={profileValues.regionPlace}
-                    onChange={(regionPlace) =>
-                      handleProfileChange({ regionPlace }, DISCRETE_DEBOUNCE_MS)
-                    }
-                    className="bg-transparent"
-                  />
-                ) : (
-                  <button
-                    id="settings-family-locationinput"
-                    type="button"
-                    disabled={!canEdit}
-                    data-testid="family-region-display"
-                    onClick={() => canEdit && setEditingRegion(true)}
-                    onFocus={() => canEdit && setEditingRegion(true)}
-                    className={`w-full text-right text-[13px] truncate py-0.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                      formatGenealogyPlace(profileValues.regionPlace)
-                        ? 'text-foreground hover:text-primary'
-                        : 'text-muted-foreground/65 hover:text-muted-foreground'
-                    }`}
-                  >
-                    {formatGenealogyPlace(profileValues.regionPlace) ||
-                      '点击选择所在地区'}
-                  </button>
-                )}
+                <label
+                  htmlFor="settings-family-locationinput"
+                  className="w-[76px] shrink-0 text-[13px] text-foreground select-none"
+                >
+                  所在地区
+                </label>
+                <div className="flex-1 min-w-0">
+                  {editingRegion && canEdit ? (
+                    <PlaceInput
+                      id="settings-family-locationinput"
+                      label="所在地区"
+                      value={profileValues.regionPlace}
+                      onChange={(regionPlace) =>
+                        handleProfileChange(
+                          { regionPlace },
+                          DISCRETE_DEBOUNCE_MS,
+                        )
+                      }
+                      className="bg-transparent"
+                    />
+                  ) : (
+                    <button
+                      id="settings-family-locationinput"
+                      type="button"
+                      disabled={!canEdit}
+                      data-testid="family-region-display"
+                      onClick={() => canEdit && setEditingRegion(true)}
+                      onFocus={() => canEdit && setEditingRegion(true)}
+                      className={`w-full text-right text-[13px] truncate py-0.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                        formatGenealogyPlace(profileValues.regionPlace)
+                          ? 'text-foreground hover:text-primary'
+                          : 'text-muted-foreground/65 hover:text-muted-foreground'
+                      }`}
+                    >
+                      {formatGenealogyPlace(profileValues.regionPlace) ||
+                        '点击选择所在地区'}
+                    </button>
+                  )}
+                </div>
               </div>
+              <MiniInputRow
+                id="settings-family-junwanginput"
+                label="郡望"
+                disabled={!canEdit}
+                value={profileValues.junwang}
+                placeholder="如：清河郡"
+                onChange={(v) => handleProfileChange({ junwang: v })}
+                onFocus={() => setActiveSpreadId('cover')}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
+              <MiniInputRow
+                id="settings-family-hallnameinput"
+                label="堂号"
+                disabled={!canEdit}
+                value={profileValues.hallName}
+                placeholder="如：百忍堂"
+                onChange={(v) => handleProfileChange({ hallName: v })}
+                onFocus={() => setActiveSpreadId('cover')}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
+              <MiniTextareaRow
+                id="settings-family-descriptioninput"
+                label="家族简介"
+                disabled={!canEdit}
+                value={profileValues.description}
+                placeholder="简要记录家族源流与迁徙脉络（选填）"
+                rows={2}
+                onChange={(v) => handleProfileChange({ description: v })}
+                onBlur={() => profileAutoSave.flushNow()}
+              />
             </div>
-            <MiniInputRow
-              id="settings-family-junwanginput"
-              label="郡望"
-              disabled={!canEdit}
-              value={profileValues.junwang}
-              placeholder="如：清河郡"
-              onChange={(v) => handleProfileChange({ junwang: v })}
-              onFocus={() => setActiveSpreadId('cover')}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-            <MiniInputRow
-              id="settings-family-hallnameinput"
-              label="堂号"
-              disabled={!canEdit}
-              value={profileValues.hallName}
-              placeholder="如：百忍堂"
-              onChange={(v) => handleProfileChange({ hallName: v })}
-              onFocus={() => setActiveSpreadId('cover')}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-            <MiniTextareaRow
-              id="settings-family-descriptioninput"
-              label="家族简介"
-              disabled={!canEdit}
-              value={profileValues.description}
-              placeholder="简要记录家族源流与迁徙脉络（选填）"
-              rows={2}
-              onChange={(v) => handleProfileChange({ description: v })}
-              onBlur={() => profileAutoSave.flushNow()}
-            />
-          </div>
-        </section>
+          </section>
+        )}
 
-        {/* 2. 封面与扉页（单行模板条 + Switch 开关） */}
-        <section
-          ref={frontMatterSectionRef}
-          aria-label="封面与扉页"
-          data-testid="unified-section-front-matter"
-          className="space-y-1.5"
-        >
-          <div className="px-1 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-muted-foreground">
-              封面与扉页
-            </span>
+        {/* Tab 2: 封面扉页（二层分组卡片：封面 + 扉页，无嵌套 Tab） */}
+        {activeTopTab === 'front_matter' && (
+          <section
+            ref={frontMatterSectionRef}
+            role="tabpanel"
+            aria-label="封面扉页"
+            data-testid="unified-section-front-matter"
+            className="space-y-4"
+          >
+            {/* 分组 1：封面 */}
             <div
-              role="tablist"
-              aria-label="封面与扉页切换"
-              className="inline-flex items-center rounded-md bg-muted p-0.5"
+              className="space-y-1.5"
+              onPointerDown={() => setActiveSpreadId('cover')}
             >
-              {FRONT_MATTER_TABS.map((tab) => {
-                const selected = frontMatterTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    data-testid={`family-fm-tab-${tab.id}`}
-                    onClick={() => handleFrontMatterTabChange(tab.id)}
-                    className={`h-6 rounded px-2 text-[12px] font-medium transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-card text-foreground shadow-2xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {tab.id === 'cover' ? '封面' : '扉页'}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-            {frontMatterTab === 'cover' ? (
-              <>
-                {/* 封面模板单行横向色票条 */}
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                封面
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
                 <div className="px-3.5 py-2 space-y-1.5">
                   <div className="text-[12px] text-muted-foreground">
                     封面模板
@@ -1058,7 +1090,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   </div>
                 </div>
 
-                {/* 标题字体 */}
                 <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
                   <span className="text-[13px] text-foreground shrink-0">
                     标题字体
@@ -1165,10 +1196,18 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     />
                   </div>
                 ))}
-              </>
-            ) : (
-              <>
-                {/* 扉页模板单行色票条 */}
+              </div>
+            </div>
+
+            {/* 分组 2：扉页 */}
+            <div
+              className="space-y-1.5"
+              onPointerDown={() => setActiveSpreadId('title')}
+            >
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                扉页
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
                 <div className="px-3.5 py-2 space-y-1.5">
                   <div className="text-[12px] text-muted-foreground">
                     扉页模板
@@ -1262,63 +1301,28 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
-              </>
-            )}
-          </div>
-        </section>
-
-        {/* 3. 版式设置（欧式 / 苏式 / 现代三 Tab + 通用 / 页眉 / 谱系图 / 谱系录四分段） */}
-        <section
-          ref={layoutSectionRef}
-          aria-label="版式设置"
-          data-testid="unified-section-layout"
-          className="space-y-1.5"
-        >
-          <div className="px-1 text-[12px] font-medium text-muted-foreground">
-            版式设置
-          </div>
-          <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-            {/* 欧式 / 苏式 / 现代 三个 Tab 页 */}
-            <div
-              role="tablist"
-              aria-label="版式预设"
-              data-testid="unified-layout-preset-tabs"
-              className="grid grid-cols-3 border-b border-border/60 bg-card"
-            >
-              {BOOK_STYLE_PRESETS.map((preset) => {
-                const active = currentLayout.lineageStyle === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    role="tab"
-                    disabled={!canEdit}
-                    aria-selected={active}
-                    data-testid={`layout-preset-card-${preset.id}`}
-                    onClick={() => handleSelectPreset(preset)}
-                    className={`relative h-10 px-2 text-[13px] font-medium transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-                      active
-                        ? 'text-primary font-semibold'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <span>{preset.name}</span>
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-primary"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+              </div>
             </div>
+          </section>
+        )}
 
+        {/* Tab 3: 版式设置（单行版式预设 + 通用 / 样式 / 边框 / 谱系图 / 谱系录 5 组卡片，无嵌套 Tab） */}
+        {activeTopTab === 'layout' && (
+          <section
+            ref={layoutSectionRef}
+            role="tabpanel"
+            aria-label="版式设置"
+            data-testid="unified-section-layout"
+          >
             <BookLayoutSettingsPanel
               embedded
               book={previewBook}
-              activeTab={layoutTab}
-              onTabChange={handleLayoutTabChange}
+              onSelectPreset={handleSelectPreset}
+              volumeNo={effectiveVolumeNo}
+              onVolumeNoChange={(nextVol) =>
+                handleLayoutPatch({ defaultVolumeNo: nextVol })
+              }
+              onSectionInteract={handleLayoutSectionInteract}
               onLayoutPatch={(patch) => {
                 const { startPageNo, ...rest } = patch;
                 handleLayoutPatch({
@@ -1331,8 +1335,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
               onIndexInteract={() => setActiveSpreadId('toc_index')}
               disabled={!canEdit}
             />
-          </div>
-        </section>
+          </section>
+        )}
       </div>
 
       {/* 中间可拖动分隔条（桌面端默认五五开，支持 30%~70% 拖动与双击复位） */}

@@ -444,6 +444,7 @@ export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
     .optional(),
   frontMatterDefaults: FamilyFrontMatterDefaultsSchema.optional(),
   /** 家族默认成书起始页码（缺省为 1，新建谱书自动继承） */
+  defaultVolumeNo: z.string().trim().max(40).optional(),
   defaultStartPageNo: z.coerce.number().int().min(1).max(99999).optional(),
 });
 export type FamilyLayoutConfigInput = z.infer<typeof FamilyLayoutConfigSchema>;

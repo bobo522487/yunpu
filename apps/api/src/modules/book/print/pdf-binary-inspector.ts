@@ -16,6 +16,8 @@ export interface PdfBinaryInspectionResult {
   hasRgbStreamOperators: boolean;
   hasDeviceCmyk: boolean;
   hasK100BlackOperators: boolean;
+  hasNonBlackCmykOperators: boolean;
+  pageTextOpCounts: number[];
   hasPdfX4OutputIntent: boolean;
   hasPdfX4XmpMetadata: boolean;
   hasOutputConditionJc200103: boolean;
@@ -114,6 +116,14 @@ export function inspectPrintPdfBinary(
     /(?:^|\s)0(?:\.0+)?\s+0(?:\.0+)?\s+0(?:\.0+)?\s+1(?:\.0+)?\s+(?:scn|SCN|k|K)(?:\s|$)/.test(
       joinedStreams,
     );
+  const cmykOpMatches = Array.from(
+    joinedStreams.matchAll(
+      /(?:^|\s)([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\s+(?:scn|SCN|k|K)(?:\s|$)/g,
+    ),
+  );
+  const hasNonBlackCmykOperators = cmykOpMatches.some(
+    (m) => Number(m[1]) > 0.01 || Number(m[2]) > 0.01 || Number(m[3]) > 0.01,
+  );
 
   // Inspect every `/Subtype /Image` object individually to ensure DeviceCMYK
   let imageXObjectCount = 0;
@@ -128,8 +138,39 @@ export function inspectPrintPdfBinary(
     }
   }
 
+  // Build object-id -> decompressed stream lookup for per-page content inspection
+  const streamByObjId = new Map<number, string>();
+  const objStreamRegex =
+    /(\d+)\s+\d+\s+obj\s*<<((?:(?!endobj)[\s\S])*?)>>\s*stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  for (const match of latin1.matchAll(objStreamRegex)) {
+    const objId = Number(match[1]);
+    const dict = match[2];
+    if (
+      /\/Subtype\s*\/(?:Image|XML)\b/.test(dict) ||
+      /\/Length1\b/.test(dict)
+    ) {
+      continue;
+    }
+    const raw = Buffer.from(match[3], "latin1");
+    if (/\/Filter\s*\/FlateDecode\b/.test(dict)) {
+      try {
+        streamByObjId.set(
+          objId,
+          inflateSync(raw, {
+            maxOutputLength: MAX_INFLATED_STREAM_BYTES,
+          }).toString("latin1"),
+        );
+      } catch {
+        // skip
+      }
+    } else {
+      streamByObjId.set(objId, match[3]);
+    }
+  }
+
   // Extract every `/Type /Page` object dictionary (excluding `/Type /Pages`)
   const pageBoxes: InspectedPdfPageBoxes[] = [];
+  const pageTextOpCounts: number[] = [];
   const pageObjRegex =
     /\d+\s+\d+\s+obj\s*<<([\s\S]*?\/Type\s*\/Page(?!s)\b[\s\S]*?)>>\s*endobj/g;
   let pageIndex = 0;
@@ -141,6 +182,21 @@ export function inspectPrintPdfBinary(
       bleedBox: parseBoxArray(dict, "BleedBox"),
       trimBox: parseBoxArray(dict, "TrimBox"),
     });
+    const contentsArrayMatch = /\/Contents\s*\[([^\]]+)\]/.exec(dict);
+    const contentsSingleMatch = /\/Contents\s+(\d+)\s+0\s+R/.exec(dict);
+    const contentIds: number[] = [];
+    if (contentsArrayMatch) {
+      for (const m of contentsArrayMatch[1].matchAll(/(\d+)\s+0\s+R/g)) {
+        contentIds.push(Number(m[1]));
+      }
+    } else if (contentsSingleMatch) {
+      contentIds.push(Number(contentsSingleMatch[1]));
+    }
+    const streamText = contentIds
+      .map((id) => streamByObjId.get(id) ?? "")
+      .join("\n");
+    const btMatches = streamText.match(/(?:^|\s)BT(?:\s|$)/g);
+    pageTextOpCounts.push(btMatches ? btMatches.length : 0);
     pageIndex += 1;
   }
 
@@ -151,6 +207,8 @@ export function inspectPrintPdfBinary(
     hasRgbStreamOperators,
     hasDeviceCmyk,
     hasK100BlackOperators,
+    hasNonBlackCmykOperators,
+    pageTextOpCounts,
     hasPdfX4OutputIntent,
     hasPdfX4XmpMetadata,
     hasOutputConditionJc200103,

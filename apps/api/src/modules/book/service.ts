@@ -586,12 +586,13 @@ function mapCompiledPagesToPrintInput(
 ): PrintCompiledPageInput[] {
   return pages.map((raw) => {
     const page = raw as Record<string, unknown>;
-    const rawType = typeof page.type === "string" ? page.type : "article";
-    const kind = rawType === "blank_spacer" ? "blank" : rawType;
+    const kind = typeof page.type === "string" ? page.type : "article";
     const frontMatter =
       page.frontMatter && typeof page.frontMatter === "object"
-        ? (page.frontMatter as Record<string, unknown>)
-        : null;
+        ? (page.frontMatter as PrintCompiledPageInput["frontMatter"])
+        : undefined;
+    const pageTemplate =
+      typeof page.pageTemplate === "string" ? page.pageTemplate : undefined;
     const coverImageUrl =
       typeof frontMatter?.coverImageUrl === "string"
         ? frontMatter.coverImageUrl
@@ -627,6 +628,8 @@ function mapCompiledPagesToPrintInput(
       author: typeof page.author === "string" ? page.author : undefined,
       contentHtml:
         typeof page.contentHtml === "string" ? page.contentHtml : undefined,
+      pageTemplate,
+      frontMatter,
       tocEntries: Array.isArray(page.tocEntries)
         ? (page.tocEntries as PrintCompiledPageInput["tocEntries"])
         : undefined,
@@ -729,6 +732,8 @@ export async function createBookPrintJobForProject(params: {
           bookName: bookRec.bookName,
           volumeNo: bookRec.volumeNo,
           hallName: bookRec.hallName,
+          editor: bookRec.editor,
+          compilationDate: bookRec.compilationDate,
           layout: edition.layoutSnapshot,
           pages: mapCompiledPagesToPrintInput(edition.pages),
           includeCropMarks,

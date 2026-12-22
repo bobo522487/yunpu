@@ -31,7 +31,7 @@ export const BOOK_SERIF_FONT_STACK =
   '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';
 
 export const BOOK_ZHAOHUA_FONT_STACK =
-  '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
+  '"ZhaohuaMinA Bold", "ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
 
 export const BOOK_KINGHWA_FONT_STACK =
   '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif';

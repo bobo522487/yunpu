@@ -1,9 +1,10 @@
 import { Extension } from '@tiptap/core';
+import { normalizeLineHeightValue } from '../domain/articleFormatting';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     lineHeight: {
-      setLineHeight: (lineHeight: '1.5' | '1.8' | '2.0' | null) => ReturnType;
+      setLineHeight: (lineHeight: string | null) => ReturnType;
     };
   }
 }
@@ -18,7 +19,8 @@ export const LineHeight = Extension.create({
         attributes: {
           lineHeight: {
             default: null,
-            parseHTML: (element) => element.style.lineHeight || null,
+            parseHTML: (element) =>
+              normalizeLineHeightValue(element.style.lineHeight),
             renderHTML: (attributes) => {
               if (!attributes.lineHeight) return {};
               return { style: `line-height: ${attributes.lineHeight}` };
@@ -33,9 +35,40 @@ export const LineHeight = Extension.create({
     return {
       setLineHeight:
         (lineHeight) =>
-        ({ editor, commands }) => {
-          const type = editor.isActive('heading') ? 'heading' : 'paragraph';
-          return commands.updateAttributes(type, { lineHeight });
+        ({ tr, state, dispatch }) => {
+          const normalized = normalizeLineHeightValue(lineHeight);
+          const { from, to } = state.selection;
+          let updated = false;
+
+          state.doc.nodesBetween(from, to, (node, pos) => {
+            if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+              tr.setNodeMarkup(pos, undefined, {
+                ...node.attrs,
+                lineHeight: normalized,
+              });
+              updated = true;
+            }
+          });
+
+          if (!updated) {
+            const { $from } = state.selection;
+            for (let depth = $from.depth; depth > 0; depth -= 1) {
+              const node = $from.node(depth);
+              if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+                tr.setNodeMarkup($from.before(depth), undefined, {
+                  ...node.attrs,
+                  lineHeight: normalized,
+                });
+                updated = true;
+                break;
+              }
+            }
+          }
+
+          if (updated && dispatch) {
+            dispatch(tr);
+          }
+          return updated;
         },
     };
   },

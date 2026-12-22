@@ -13,7 +13,7 @@ import {
   PAPER_SIZE_SHORT_LABELS,
 } from '../../books/bookFormat';
 import { ArticleStatusBar } from './ArticleStatusBar';
-import type { MediaAssetDto } from '@yunpu/shared';
+import { resolveBookProseTypography, type MediaAssetDto } from '@yunpu/shared';
 import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
 import { extractAssetFileName } from '../domain/articleAssetUtils';
 import {
@@ -564,6 +564,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
+        defaultLineHeight={resolveBookProseTypography(sheetSpec?.layoutConfig).lineHeight}
         writingMode={writingMode}
         onChangeWritingMode={handleChangeWritingMode}
         onConvertScript={handleConvertScript}

@@ -5,12 +5,16 @@ import {
   applyBlockStyle,
   type ArticleBlockStyle,
   clearEditorFormatting,
+  DEFAULT_ARTICLE_LINE_HEIGHT,
   FONT_FAMILIES,
   FONT_SIZES,
   getFontFamilyShortLabel,
   getFontSizeShortLabel,
+  LINE_HEIGHT_PRESET_VALUES,
+  normalizeLineHeightValue,
   resolveActiveBlockTypography,
   resolveBlockTextIndent,
+  resolveSelectionLineHeight,
   TEXT_COLORS,
 } from '../domain/articleFormatting';
 import {
@@ -43,6 +47,7 @@ import {
 interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
+  defaultLineHeight?: number | string;
   writingMode?: 'horizontal' | 'vertical';
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
@@ -129,6 +134,7 @@ const BLOCK_STYLE_CARDS: ReadonlyArray<{
 export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
+  defaultLineHeight,
   writingMode = 'horizontal',
   onChangeWritingMode,
   onConvertScript,
@@ -203,6 +209,36 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           shortLabel: getFontSizeShortLabel(currentFontSize),
         },
       ];
+
+  const resolvedDefaultLineHeight =
+    normalizeLineHeightValue(defaultLineHeight) ?? DEFAULT_ARTICLE_LINE_HEIGHT;
+  const selectionLineHeight = resolveSelectionLineHeight(editor);
+  const currentLineHeightValue =
+    selectionLineHeight.kind === 'mixed'
+      ? ''
+      : selectionLineHeight.kind === 'default'
+        ? 'default'
+        : selectionLineHeight.value;
+  const baseLineHeightOptions = [
+    { value: 'default', label: `跟随通用 (${resolvedDefaultLineHeight})` },
+    ...LINE_HEIGHT_PRESET_VALUES.map((val) => ({
+      value: val,
+      label: `行距 ${val}`,
+    })),
+  ];
+  const lineHeightOptions =
+    selectionLineHeight.kind === 'explicit' &&
+    !LINE_HEIGHT_PRESET_VALUES.includes(
+      selectionLineHeight.value as (typeof LINE_HEIGHT_PRESET_VALUES)[number],
+    )
+      ? [
+          ...baseLineHeightOptions,
+          {
+            value: selectionLineHeight.value,
+            label: `行距 ${selectionLineHeight.value}`,
+          },
+        ]
+      : baseLineHeightOptions;
 
   const handleHeadingChange = (val: ArticleBlockStyle) => {
     if (!editor) return;
@@ -470,23 +506,24 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             />
             <FormSelect
               aria-label="行距"
-              title="行距"
+              title={
+                selectionLineHeight.kind === 'mixed'
+                  ? '行距（选区含多种行距，选择任意档位统一刷新）'
+                  : '行距'
+              }
               size="xs"
-              defaultValue="1.8"
+              value={currentLineHeightValue}
+              placeholder="多行距"
               onValueChange={(val) => {
                 if (!editor) return;
                 editor
                   .chain()
                   .focus()
-                  .setLineHeight(val as '1.5' | '1.8' | '2.0')
+                  .setLineHeight(val === 'default' ? null : val)
                   .run();
               }}
-              className="ml-0.5 w-[80px] h-[26px] bg-background font-medium tabular-nums"
-              options={[
-                { value: '1.5', label: '行距 1.5' },
-                { value: '1.8', label: '行距 1.8' },
-                { value: '2.0', label: '行距 2.0' },
-              ]}
+              className="ml-0.5 w-[108px] h-[26px] bg-background font-medium tabular-nums"
+              options={lineHeightOptions}
             />
           </div>
 

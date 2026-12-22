@@ -43,7 +43,7 @@ export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
     value: 'zhaohua',
     label: '朝华标题体',
     shortLabel: '朝华标题体',
-    stack: '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif',
+    stack: '"ZhaohuaMinA Bold", "ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif',
   },
   {
     value: 'kinghwa',

@@ -81,32 +81,41 @@ export async function updateProject(
   expectedVersion: number,
   values: UpdateProjectValues,
 ): Promise<ProjectRecord> {
-  return withProjectAction(userId, projectId, "write", async ({ db, role }) => {
-    if (values.memberInvitePolicy !== undefined && role !== "owner") {
-      throw forbidden("仅家族所有者可修改成员邀请策略");
-    }
-    const updated = await casUpdateProject(
-      db,
-      projectId,
-      expectedVersion,
-      values,
-    );
-    if (!updated) {
-      const current = await getProject(db, projectId);
-      if (!current) throw notFound();
-      throw versionConflict();
-    }
-    const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
-      projectId,
-    ]);
-    const binding = bindingMap.get(projectId);
-    return {
-      ...updated,
-      myRole: role,
-      myBoundPerson: binding?.boundPerson ?? null,
-      suggestedBindPerson: binding?.suggestedBindPerson ?? null,
-    };
-  });
+  return withProjectAction(
+    userId,
+    projectId,
+    "manage_members",
+    async ({ db, role }) => {
+      if (
+        values.memberInvitePolicy !== undefined &&
+        role !== "owner" &&
+        role !== "admin"
+      ) {
+        throw forbidden("仅家族所有者或管理者可修改成员邀请策略");
+      }
+      const updated = await casUpdateProject(
+        db,
+        projectId,
+        expectedVersion,
+        values,
+      );
+      if (!updated) {
+        const current = await getProject(db, projectId);
+        if (!current) throw notFound();
+        throw versionConflict();
+      }
+      const bindingMap = await getMyPersonBindingMapForProjects(db, userId, [
+        projectId,
+      ]);
+      const binding = bindingMap.get(projectId);
+      return {
+        ...updated,
+        myRole: role,
+        myBoundPerson: binding?.boundPerson ?? null,
+        suggestedBindPerson: binding?.suggestedBindPerson ?? null,
+      };
+    },
+  );
 }
 
 export async function removeProject(

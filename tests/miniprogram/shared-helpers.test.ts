@@ -26,13 +26,15 @@ describe("role labels single source", () => {
   it("maps backend roles and degrades unknown roles to viewer", () => {
     expect(ROLE_LABELS).toEqual({
       owner: "所有者",
+      admin: "管理者",
       editor: "编辑者",
       viewer: "查看者",
     });
     expect(formatRoleLabel("owner")).toBe("所有者");
     expect(formatRoleLabel("editor")).toBe("编辑者");
     expect(formatRoleLabel("viewer")).toBe("查看者");
-    expect(formatRoleLabel("admin")).toBe("查看者");
+    expect(formatRoleLabel("admin")).toBe("管理者");
+    expect(formatRoleLabel("guest")).toBe("查看者");
     expect(formatRoleLabel(undefined)).toBe("查看者");
   });
 });

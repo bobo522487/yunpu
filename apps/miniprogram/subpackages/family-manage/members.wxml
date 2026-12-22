@@ -75,7 +75,7 @@
       >
         <view class="fm-row-between">
           <text class="fm-item-title">{{item.displayName}}</text>
-          <text class="fm-chip {{item.role === 'owner' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
+          <text class="fm-chip {{item.role === 'owner' || item.role === 'admin' || item.role === 'editor' ? 'fm-chip-primary' : ''}}">{{item.roleLabel}}</text>
         </view>
         <text wx:if="{{item.email}}" class="fm-item-meta">{{item.email}}</text>
         <text class="fm-item-meta">{{item.boundLabel}}</text>

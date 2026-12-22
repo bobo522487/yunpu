@@ -1,10 +1,11 @@
-/** 家族成员单表三角色（ADR-0078）：彻底移除组织层与 admin 角色。 */
-export const MEMBER_ROLES = ["owner", "editor", "viewer"] as const;
+/** 家族成员单表四角色（ADR-0078 / ADR-0154）：owner / admin / editor / viewer。 */
+export const MEMBER_ROLES = ["owner", "admin", "editor", "viewer"] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
-/** 邀请协作者默认可选角色（editor / viewer）；owner 亦可通过成员管理升任。 */
+/** 家族成员角色列表（owner / admin / editor / viewer）；owner / admin 通过成员管理升任。 */
 export const PROJECT_COLLABORATOR_ROLES = [
   "owner",
+  "admin",
   "editor",
   "viewer",
 ] as const;

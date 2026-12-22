@@ -12,7 +12,7 @@ export interface OpenApiComponents {
     status: "accepted" | "already_member" | "pending_approval";
     projectId: OpenApiComponents["Uuid"];
     projectName?: string | null;
-    role?: "owner" | "editor" | "viewer";
+    role?: "owner" | "admin" | "editor" | "viewer";
     joinRequestId?: OpenApiComponents["Uuid"] | null;
   };
   AcceptInviteSchema: {
@@ -890,7 +890,7 @@ export interface OpenApiComponents {
     inviteId: OpenApiComponents["Uuid"];
     userId: OpenApiComponents["Uuid"];
     userName: string;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     status: "pending" | "approved" | "rejected";
     note: string | null;
     applicantProfile: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
@@ -1143,7 +1143,7 @@ export interface OpenApiComponents {
   InvitePreviewPayloadSchema: {
     projectId: OpenApiComponents["Uuid"];
     projectName: string;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     kind: "targeted" | "link";
     requireApproval: boolean;
     status: "pending" | "accepted" | "revoked";
@@ -1165,7 +1165,7 @@ export interface OpenApiComponents {
     kind: "targeted" | "link";
     email: string | null;
     phone: string | null;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     status: "pending" | "accepted" | "revoked";
     maxUses: number | null;
     usedCount: number;
@@ -1178,7 +1178,7 @@ export interface OpenApiComponents {
     status: "verified";
     projectId: OpenApiComponents["Uuid"];
     projectName: string;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     personId: OpenApiComponents["Uuid"];
     lineageId: OpenApiComponents["Uuid"];
     displayName: string;
@@ -1224,7 +1224,7 @@ export interface OpenApiComponents {
   JoinRequestInviterSchema: {
     userId: OpenApiComponents["Uuid"];
     userName: string;
-    role: "owner" | "editor" | "viewer" | null;
+    role: "owner" | "admin" | "editor" | "viewer" | null;
     personId: OpenApiComponents["Uuid"] | null;
     personName: string | null;
     generation: number | null;
@@ -1239,7 +1239,7 @@ export interface OpenApiComponents {
     userName: string;
     userEmail: string;
     userPhone: string | null;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     status: "pending" | "approved" | "rejected";
     note: string | null;
     applicantProfile?: OpenApiComponents["JoinRequestApplicantProfileSchema"] | null;
@@ -1504,7 +1504,7 @@ export interface OpenApiComponents {
     projectName: string;
     email: string | null;
     phone: string | null;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     expiresAt: OpenApiComponents["IsoDateTime"];
     createdAt: OpenApiComponents["IsoDateTime"];
   };
@@ -1764,7 +1764,7 @@ export interface OpenApiComponents {
     mode?: "create" | "replace" | "merge";
     targetLineageId?: OpenApiComponents["Uuid"];
   };
-  ProjectCollaboratorRoleSchema: "owner" | "editor" | "viewer";
+  ProjectCollaboratorRoleSchema: "owner" | "admin" | "editor" | "viewer";
   ProjectIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
   };
@@ -1796,7 +1796,7 @@ export interface OpenApiComponents {
     name: string;
     email: string;
     phoneNumber?: string | null;
-    role: "owner" | "editor" | "viewer";
+    role: "owner" | "admin" | "editor" | "viewer";
     boundPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
     joinedAt: OpenApiComponents["IsoDateTime"];
   };
@@ -1815,7 +1815,7 @@ export interface OpenApiComponents {
     iconKey: string | null;
     memberInvitePolicy?: "disabled" | "invite_only" | "delegated_approval";
     version: number;
-    myRole: "owner" | "editor" | "viewer";
+    myRole: "owner" | "admin" | "editor" | "viewer";
     myBoundPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson?: OpenApiComponents["BoundPersonSummarySchema"] | null;
     personCount?: number;
@@ -1917,7 +1917,7 @@ export interface OpenApiComponents {
     version: number;
     authorName?: string;
   };
-  RoleSchema: "owner" | "editor" | "viewer";
+  RoleSchema: "owner" | "admin" | "editor" | "viewer";
   SendSmsCodeSchema: {
     phone: OpenApiComponents["normalizedCnPhone"];
     purpose?: OpenApiComponents["SmsPurposeSchema"];

@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ROLE_ALLOW,
+  canAssignMemberRole,
+  canManageTargetRole,
   evaluateProjectAction,
   parseMemberRole,
   resolveProjectCapabilities,
@@ -13,8 +15,8 @@ import { describe, expect, it } from 'vitest';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = resolve(__dirname, '../..');
 
-describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略', () => {
-  it('owner 拥有读、写、成员管理、删除家族与设置页全部能力', () => {
+describe('ADR-0078 / ADR-0154: @yunpu/shared projectAccessPolicy 全栈四角色能力策略', () => {
+  it('owner 拥有读、写、成员管理、家族信息与版式编辑、删除家族全部能力', () => {
     expect(ROLE_ALLOW.owner).toEqual([
       'read',
       'write',
@@ -27,24 +29,52 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
       canWrite: true,
       canEdit: true,
       canManageMembers: true,
+      canEditFamilyInfo: true,
+      canEditFamilyLayout: true,
       canDeleteProject: true,
       canAccessSettings: true,
       canDirectBind: true,
+      isOwner: true,
+      isAdmin: false,
       isViewer: false,
       settingsReadonlyReason: null,
     });
   });
 
-  it('editor 可读写、直绑与进入设置编辑档案，不可管理成员或删除家族', () => {
+  it('admin 拥有读、写、成员治理与家族信息/版式编辑能力，但不可删除家族', () => {
+    expect(ROLE_ALLOW.admin).toEqual(['read', 'write', 'manage_members']);
+    expect(resolveProjectCapabilities('admin')).toEqual({
+      role: 'admin',
+      canRead: true,
+      canWrite: true,
+      canEdit: true,
+      canManageMembers: true,
+      canEditFamilyInfo: true,
+      canEditFamilyLayout: true,
+      canDeleteProject: false,
+      canAccessSettings: true,
+      canDirectBind: true,
+      isOwner: false,
+      isAdmin: true,
+      isViewer: false,
+      settingsReadonlyReason: null,
+    });
+  });
+
+  it('editor 可读写内容与直绑、只读进入家族设置，不可编辑家族信息/版式、不可管理成员或删除家族', () => {
     expect(resolveProjectCapabilities('editor')).toEqual({
       role: 'editor',
       canRead: true,
       canWrite: true,
       canEdit: true,
       canManageMembers: false,
+      canEditFamilyInfo: false,
+      canEditFamilyLayout: false,
       canDeleteProject: false,
       canAccessSettings: true,
       canDirectBind: true,
+      isOwner: false,
+      isAdmin: false,
       isViewer: false,
       settingsReadonlyReason: null,
     });
@@ -55,6 +85,8 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
     expect(viewer.role).toBe('viewer');
     expect(viewer.canRead).toBe(true);
     expect(viewer.canWrite).toBe(false);
+    expect(viewer.canEditFamilyInfo).toBe(false);
+    expect(viewer.canEditFamilyLayout).toBe(false);
     expect(viewer.canAccessSettings).toBe(false);
     expect(viewer.canDirectBind).toBe(false);
     expect(viewer.isViewer).toBe(true);
@@ -65,8 +97,26 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
     expect(unknown.canRead).toBe(false);
     expect(unknown.canAccessSettings).toBe(false);
     expect(unknown.isViewer).toBe(false);
-    expect(parseMemberRole('admin')).toBeNull();
-    expect(roleAllowsProjectAction('admin', 'read')).toBe(false);
+    expect(parseMemberRole('admin')).toBe('admin');
+    expect(roleAllowsProjectAction('admin', 'manage_members')).toBe(true);
+    expect(parseMemberRole('guest')).toBeNull();
+    expect(roleAllowsProjectAction('guest', 'read')).toBe(false);
+  });
+
+  it('角色层级治理：owner 可管理全角色，admin 仅可管理 editor/viewer', () => {
+    expect(canManageTargetRole('owner', 'owner')).toBe(true);
+    expect(canManageTargetRole('owner', 'admin')).toBe(true);
+    expect(canManageTargetRole('owner', 'editor')).toBe(true);
+    expect(canManageTargetRole('owner', 'viewer')).toBe(true);
+
+    expect(canManageTargetRole('admin', 'owner')).toBe(false);
+    expect(canManageTargetRole('admin', 'admin')).toBe(false);
+    expect(canManageTargetRole('admin', 'editor')).toBe(true);
+    expect(canManageTargetRole('admin', 'viewer')).toBe(true);
+    expect(canAssignMemberRole('admin', 'admin')).toBe(false);
+    expect(canAssignMemberRole('admin', 'editor')).toBe(true);
+
+    expect(canManageTargetRole('editor', 'viewer')).toBe(false);
   });
 
   it('evaluateProjectAction 对已软删家族一律拒绝', () => {
@@ -93,7 +143,7 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
         'resolveProjectCapabilities',
       );
       expect(content, `${rel} should not hardcode myRole ===`).not.toMatch(
-        /myRole\s*[!=]==\s*['"](owner|editor|viewer)['"]/,
+        /myRole\s*[!=]==\s*['"](owner|admin|editor|viewer)['"]/,
       );
     }
 
@@ -102,7 +152,7 @@ describe('ADR-0078: @yunpu/shared projectAccessPolicy 全栈角色能力策略',
       'utf-8',
     );
     expect(lineagePage).not.toMatch(
-      /myRole\s*[!=]==\s*['"](owner|editor|viewer)['"]/,
+      /myRole\s*[!=]==\s*['"](owner|admin|editor|viewer)['"]/,
     );
   });
 });

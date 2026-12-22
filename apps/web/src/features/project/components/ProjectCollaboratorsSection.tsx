@@ -43,6 +43,7 @@ import InviteLinkDialog from '../../dashboard/components/InviteLinkDialog';
 
 const ROLE_LABELS: Record<MemberRole, string> = {
   owner: '所有者',
+  admin: '管理者',
   editor: '编辑者',
   viewer: '查看者',
 };
@@ -332,6 +333,7 @@ export const ProjectCollaboratorsSection: React.FC<{
   const currentUser = useAuthStore((s) => s.user);
 
   const membersQuery = useProjectMembersQuery(projectId);
+  const myRole = membersQuery.data?.myRole ?? null;
   const invitesQuery = useProjectInvitesQuery(projectId, {
     limit: 50,
     enabled: canManageMembers,
@@ -491,7 +493,11 @@ export const ProjectCollaboratorsSection: React.FC<{
 
                 {/* 右侧：角色控制 + 移除 */}
                 <div className="flex shrink-0 items-center gap-3">
-                  {canManageMembers && !isSelf ? (
+                  {canManageMembers &&
+                  !isSelf &&
+                  (myRole === 'owner' ||
+                    (myRole === 'admin' &&
+                      (member.role === 'editor' || member.role === 'viewer'))) ? (
                     <div className="w-28">
                       <FormSelect
                         value={member.role}
@@ -502,11 +508,19 @@ export const ProjectCollaboratorsSection: React.FC<{
                             value as MemberRole,
                           )
                         }
-                        options={[
-                          { value: 'owner', label: '所有者' },
-                          { value: 'editor', label: '编辑者' },
-                          { value: 'viewer', label: '查看者' },
-                        ]}
+                        options={
+                          myRole === 'owner'
+                            ? [
+                                { value: 'owner', label: '所有者' },
+                                { value: 'admin', label: '管理者' },
+                                { value: 'editor', label: '编辑者' },
+                                { value: 'viewer', label: '查看者' },
+                              ]
+                            : [
+                                { value: 'editor', label: '编辑者' },
+                                { value: 'viewer', label: '查看者' },
+                              ]
+                        }
                       />
                     </div>
                   ) : (
@@ -517,7 +531,11 @@ export const ProjectCollaboratorsSection: React.FC<{
 
                   {canManageMembers && (
                     <div className="flex w-8 justify-end">
-                      {!isSelf && (
+                      {!isSelf &&
+                        (myRole === 'owner' ||
+                          (myRole === 'admin' &&
+                            (member.role === 'editor' ||
+                              member.role === 'viewer'))) && (
                         <button
                           type="button"
                           title={`移除「${displayName}」`}

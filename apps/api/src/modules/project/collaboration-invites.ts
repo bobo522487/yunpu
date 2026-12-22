@@ -104,9 +104,9 @@ export async function createProjectInvite(
         .limit(1);
       if (!projRow) throw notFound();
 
-      const isOwner = actorRole === "owner";
+      const isManager = actorRole === "owner" || actorRole === "admin";
 
-      if (!isOwner) {
+      if (!isManager) {
         if (projRow.memberInvitePolicy === "disabled") {
           throw forbidden("当前家族已关闭普通成员邀请");
         }
@@ -149,8 +149,8 @@ export async function createProjectInvite(
         }
       }
 
-      const kind = isOwner ? (input.kind ?? "targeted") : "link";
-      const role: MemberRole = isOwner ? input.role : "viewer";
+      const kind = isManager ? (input.kind ?? "targeted") : "link";
+      const role: MemberRole = isManager ? input.role : "viewer";
 
       if (kind === "targeted") {
         const { email, phone } = parseInviteTarget(input);
@@ -237,7 +237,7 @@ export async function createProjectInvite(
       // 链接邀请（微信群 / 二维码；非 owner 强制锁定 viewer + 需审批 + 7 天有效）
       const token = generateInviteToken();
       const tokenHash = hashInviteToken(token);
-      const ttlHours = isOwner ? (input.expiresInHours ?? 168) : 168;
+      const ttlHours = isManager ? (input.expiresInHours ?? 168) : 168;
       const expiresAt = new Date(Date.now() + ttlHours * 3600 * 1000);
 
       const inserted = await db
@@ -250,9 +250,9 @@ export async function createProjectInvite(
           role,
           tokenHash,
           status: "pending",
-          maxUses: isOwner ? (input.maxUses ?? null) : null,
+          maxUses: isManager ? (input.maxUses ?? null) : null,
           usedCount: 0,
-          requireApproval: isOwner ? (input.requireApproval ?? false) : true,
+          requireApproval: isManager ? (input.requireApproval ?? false) : true,
           lastSentAt: new Date(),
           expiresAt,
           invitedBy: userId,

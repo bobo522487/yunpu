@@ -116,11 +116,14 @@ const ProjectSettingsPage: React.FC = () => {
   );
   const {
     canAccessSettings,
-    canEdit,
+    canEditFamilyInfo: canEdit,
     canDeleteProject: canDelete,
     canManageMembers,
-    settingsReadonlyReason: readonlyReason,
+    settingsReadonlyReason,
   } = access;
+  const readonlyReason =
+    settingsReadonlyReason ??
+    (!canEdit ? '仅家族所有者与管理者可修改家族信息，当前为只读模式' : null);
   const redirectedRef = useRef(false);
 
   const parsedSearch = useMemo(

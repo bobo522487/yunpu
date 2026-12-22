@@ -5341,7 +5341,7 @@
           "status": {"type":"string","enum":["accepted","already_member","pending_approval"]},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "projectName": {"type":["string","null"]},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "joinRequestId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]}
         },
         "required": ["status","projectId"]
@@ -6629,7 +6629,7 @@
           "inviteId": {"$ref":"#/components/schemas/Uuid"},
           "userId": {"$ref":"#/components/schemas/Uuid"},
           "userName": {"type":"string"},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "status": {"type":"string","enum":["pending","approved","rejected"]},
           "note": {"type":["string","null"]},
           "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]},
@@ -7024,7 +7024,7 @@
         "properties": {
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "projectName": {"type":"string"},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "kind": {"type":"string","enum":["targeted","link"]},
           "requireApproval": {"type":"boolean"},
           "status": {"type":"string","enum":["pending","accepted","revoked"]},
@@ -7048,7 +7048,7 @@
           "kind": {"type":"string","enum":["targeted","link"]},
           "email": {"type":["string","null"]},
           "phone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "status": {"type":"string","enum":["pending","accepted","revoked"]},
           "maxUses": {"anyOf":[{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},{"type":"null"}]},
           "usedCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
@@ -7065,7 +7065,7 @@
           "status": {"type":"string","const":"verified"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "projectName": {"type":"string"},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
           "displayName": {"type":"string"},
@@ -7128,7 +7128,7 @@
         "properties": {
           "userId": {"$ref":"#/components/schemas/Uuid"},
           "userName": {"type":"string"},
-          "role": {"anyOf":[{"type":"string","enum":["owner","editor","viewer"]},{"type":"null"}]},
+          "role": {"anyOf":[{"type":"string","enum":["owner","admin","editor","viewer"]},{"type":"null"}]},
           "personId": {"anyOf":[{"$ref":"#/components/schemas/Uuid"},{"type":"null"}]},
           "personName": {"type":["string","null"]},
           "generation": {
@@ -7149,7 +7149,7 @@
           "userName": {"type":"string"},
           "userEmail": {"type":"string"},
           "userPhone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "status": {"type":"string","enum":["pending","approved","rejected"]},
           "note": {"type":["string","null"]},
           "applicantProfile": {"anyOf":[{"$ref":"#/components/schemas/JoinRequestApplicantProfileSchema"},{"type":"null"}]},
@@ -7526,7 +7526,7 @@
           "projectName": {"type":"string"},
           "email": {"type":["string","null"]},
           "phone": {"type":["string","null"]},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "expiresAt": {"$ref":"#/components/schemas/IsoDateTime"},
           "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -7941,7 +7941,7 @@
         },
         "required": ["gedcomText"]
       },
-      "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
+      "ProjectCollaboratorRoleSchema": {"type":"string","enum":["owner","admin","editor","viewer"]},
       "ProjectIdParamsSchema": {
         "type": "object",
         "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"}},
@@ -7988,7 +7988,7 @@
           "name": {"type":"string"},
           "email": {"type":"string"},
           "phoneNumber": {"type":["string","null"]},
-          "role": {"type":"string","enum":["owner","editor","viewer"]},
+          "role": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "joinedAt": {"$ref":"#/components/schemas/IsoDateTime"}
         },
@@ -8011,7 +8011,7 @@
           "iconKey": {"type":["string","null"]},
           "memberInvitePolicy": {"type":"string","enum":["disabled","invite_only","delegated_approval"]},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
-          "myRole": {"type":"string","enum":["owner","editor","viewer"]},
+          "myRole": {"type":"string","enum":["owner","admin","editor","viewer"]},
           "myBoundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
           "personCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
@@ -8176,7 +8176,7 @@
         },
         "required": ["version"]
       },
-      "RoleSchema": {"type":"string","enum":["owner","editor","viewer"]},
+      "RoleSchema": {"type":"string","enum":["owner","admin","editor","viewer"]},
       "SendSmsCodeSchema": {
         "type": "object",
         "properties": {

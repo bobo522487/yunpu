@@ -454,7 +454,7 @@ export async function getFamilyRemindersOverview(
       Date.now() - ACTIVITY_LOOKBACK_DAYS * 86_400_000,
     );
     const lineageFilter =
-      role !== "owner" && role !== "editor" && selfLineageId
+      role !== "owner" && role !== "admin" && role !== "editor" && selfLineageId
         ? selfLineageId
         : null;
 

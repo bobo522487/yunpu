@@ -113,7 +113,7 @@ export const projectMember = pgTable(
     index("idx_project_member_user").on(table.userId),
     check(
       "ck_project_member_role",
-      sql`${table.role} IN ('owner', 'editor', 'viewer')`,
+      sql`${table.role} IN ('owner', 'admin', 'editor', 'viewer')`,
     ),
   ],
 );

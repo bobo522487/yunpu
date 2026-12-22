@@ -307,11 +307,17 @@ export interface OpenApiComponents {
     pageCount: number | null;
     errorMessage: string | null;
     fallbackGlyphs?: Array<OpenApiComponents["BookPrintFallbackGlyphSchema"]>;
+    missingImages?: Array<OpenApiComponents["BookPrintMissingImageSchema"]>;
     createdAt: OpenApiComponents["IsoDateTime"];
     startedAt: OpenApiComponents["IsoDateTime"] | null;
     completedAt: OpenApiComponents["IsoDateTime"] | null;
   };
   BookPrintJobStatusSchema: "queued" | "running" | "completed" | "failed";
+  BookPrintMissingImageSchema: {
+    imageRef: string;
+    pageIndex: number;
+    reason: string;
+  };
   BookPublishingMetaSchema: {
     showCoverPage?: boolean;
     showTitlePage?: boolean;

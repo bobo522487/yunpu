@@ -16,6 +16,7 @@ export function drawCoverPage(
   page: CompiledPage,
   book: BookRecord,
   resolvedHall: string,
+  mode: 'proof' | 'print' = 'proof',
 ): void {
   const scene = resolveFrontMatterScene({ page, book, resolvedHall });
   if (scene.kind !== 'cover') return;
@@ -42,18 +43,20 @@ export function drawCoverPage(
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
 
-    const grad = ctx.createRadialGradient(
-      w * 0.68,
-      h * 0.36,
-      0,
-      w * 0.68,
-      h * 0.36,
-      Math.max(w, h) * 0.78,
-    );
-    grad.addColorStop(0, 'rgba(255,255,255,0.045)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.14)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    if (mode !== 'print') {
+      const grad = ctx.createRadialGradient(
+        w * 0.68,
+        h * 0.36,
+        0,
+        w * 0.68,
+        h * 0.36,
+        Math.max(w, h) * 0.78,
+      );
+      grad.addColorStop(0, 'rgba(255,255,255,0.045)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.14)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     const coverScene = computeClassicalCoverSceneGeometry(w, h, spineSide);
     const coverSpineOnRight = spineSide === 'right';

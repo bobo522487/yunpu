@@ -41,6 +41,7 @@ import {
   PrintJobQueueFullError,
   renderPrintReadyBookPdfInWorker,
 } from "./print";
+import { createProjectMediaImageResolver } from "./print/project-media-resolver";
 
 import {
   type BookEditionRecord,
@@ -637,60 +638,6 @@ function decodeDisplayListFromInput(
   return parsed as BookDisplayList;
 }
 
-function createProjectMediaImageResolver(
-  projectId: string,
-  storage: Pick<ObjectStorageAdapter, "getObject">,
-): (url: string) => Promise<Buffer | null> {
-  const allowedPrefix = `projects/${projectId}/`;
-  const projectMediaRoutePrefix = `/api/v1/projects/${projectId}/media/`;
-  return async (url: string): Promise<Buffer | null> => {
-    let trimmed = url.trim().split(/[?#]/, 1)[0] ?? "";
-    if (!trimmed) return null;
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-      try {
-        trimmed = new URL(trimmed).pathname;
-      } catch {
-        return null;
-      }
-    }
-    let key = "";
-    if (trimmed.startsWith("/api/media/")) {
-      try {
-        key = decodeURIComponent(trimmed.slice("/api/media/".length));
-      } catch {
-        return null;
-      }
-    } else if (trimmed.startsWith(projectMediaRoutePrefix)) {
-      try {
-        const fileName = decodeURIComponent(
-          trimmed.slice(projectMediaRoutePrefix.length),
-        );
-        key = `${allowedPrefix}${fileName}`;
-      } catch {
-        return null;
-      }
-    } else if (trimmed.startsWith(allowedPrefix)) {
-      key = trimmed;
-    } else {
-      return null;
-    }
-    if (
-      !key.startsWith(allowedPrefix) ||
-      key.includes("\\") ||
-      key.includes("\0") ||
-      key.includes("%")
-    ) {
-      return null;
-    }
-    const segments = key.split("/");
-    if (segments.some((seg) => seg === ".." || seg === ".")) {
-      return null;
-    }
-    const bytes = await storage.getObject(key);
-    return bytes ? Buffer.from(bytes) : null;
-  };
-}
-
 export async function createBookPrintJobForProject(params: {
   userId: string;
   projectId: string;
@@ -782,6 +729,7 @@ export async function createBookPrintJobForProject(params: {
         return {
           pageCount: rendered.pageCount,
           fallbackGlyphs: rendered.fallbackGlyphs,
+          missingImages: rendered.missingImages,
         };
       },
     });

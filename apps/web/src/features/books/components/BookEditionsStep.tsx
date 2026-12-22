@@ -4,7 +4,6 @@ import {
   MAX_EDITIONS_PER_BOOK,
   type BookPdfExportProfile,
   type BookPrintFallbackGlyphDto,
-  type BookPrintJobDto,
   type BookPrintMissingImageDto,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
@@ -35,10 +34,7 @@ import {
   PAPER_SIZE_LABELS,
 } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import {
-  generateBookPdfBlob,
-  recordBookEditionDisplayListGzipBase64,
-} from '../domain/bookPdfGenerator';
+import { useBookEditionExport } from '../hooks/useBookEditionExport';
 import type {
   BookEdition,
   BookEditionSummary,
@@ -118,20 +114,29 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     images: BookPrintMissingImageDto[];
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pdfBlobCacheRef = useRef<Map<string, Blob>>(new Map());
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
-    const cache = pdfBlobCacheRef.current;
     return () => {
       mountedRef.current = false;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-      cache.clear();
     };
   }, []);
+
+  const {
+    invalidatePdfCache,
+    runServerPdfExportJob,
+    ensureSharedDigitalPdfForMobile,
+  } = useBookEditionExport({
+    book,
+    resolvedHall,
+    includeCropMarks,
+    loadEditionDetail,
+    createEditionPrintJob,
+    fetchEditionPrintJob,
+    uploadEditionPdf,
+  });
 
   const notify = useCallback((msg: string) => {
     setActionToast(msg);
@@ -159,80 +164,6 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const handleOpenFlipReader = (edition: BookEditionSummary) => {
     const url = `/book-reader/${encodeURIComponent(activeProjectId)}/${encodeURIComponent(book.id)}/${encodeURIComponent(edition.id)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const ensureLocalFallbackPdfBlob = async (
-    edition: BookEditionSummary,
-  ): Promise<Blob> => {
-    let blob = pdfBlobCacheRef.current.get(edition.id);
-    if (!blob) {
-      const fullEdition = await loadEditionDetail(book.id, edition.id);
-      const result = await generateBookPdfBlob(book, fullEdition, {
-        mode: 'print',
-        resolvedHall,
-      });
-      blob = result.blob;
-      pdfBlobCacheRef.current.set(edition.id, blob);
-    }
-    return blob;
-  };
-
-  /**
-   * Shared ADR-0152 Slice D server-side replay pipeline:
-   * records the unified BookDisplayList once and submits a `digital` or `print` export job.
-   */
-  const runServerPdfExportJob = async (
-    edition: BookEditionSummary,
-    profile: BookPdfExportProfile,
-    onStage: (stage: string) => void,
-  ): Promise<BookPrintJobDto | null> => {
-    const label = profile === 'digital' ? '电子版 PDF' : '印刷级 PDF';
-    onStage('录制矢量指令…');
-    const fullEdition = await loadEditionDetail(book.id, edition.id);
-    if (!mountedRef.current) return null;
-    const displayListGzipBase64 =
-      await recordBookEditionDisplayListGzipBase64(book, fullEdition, {
-        resolvedHall,
-      });
-    if (!mountedRef.current) return null;
-    onStage('提交排队…');
-    let job = await createEditionPrintJob(book.id, edition.id, {
-      profile,
-      includeCropMarks: profile === 'print' ? includeCropMarks : false,
-      displayListGzipBase64,
-    });
-    const deadline = Date.now() + 300_000;
-    let consecutivePollErrors = 0;
-    while (
-      mountedRef.current &&
-      (job.status === 'queued' || job.status === 'running')
-    ) {
-      onStage(job.status === 'running' ? '矢量渲染中…' : '排队中…');
-      if (Date.now() > deadline) {
-        throw new Error(`${label}生成超时，请稍后重试`);
-      }
-      await new Promise<void>((resolve) => {
-        pollTimerRef.current = setTimeout(() => {
-          pollTimerRef.current = null;
-          resolve();
-        }, 1500);
-      });
-      if (!mountedRef.current) return null;
-      try {
-        job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
-        consecutivePollErrors = 0;
-      } catch (pollErr) {
-        consecutivePollErrors += 1;
-        if (consecutivePollErrors >= 3) {
-          throw pollErr;
-        }
-      }
-    }
-    if (!mountedRef.current) return null;
-    if (job.status === 'failed') {
-      throw new Error(job.errorMessage || `${label}渲染失败`);
-    }
-    return job;
   };
 
   const handleDownloadDigitalPdf = async (edition: BookEditionSummary) => {
@@ -342,24 +273,6 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const ensureSharedDigitalPdfForMobile = async (
-    edition: BookEditionSummary,
-    onStage: (stage: string) => void,
-  ): Promise<boolean> => {
-    try {
-      const job = await runServerPdfExportJob(edition, 'digital', onStage);
-      return Boolean(job);
-    } catch {
-      // Fallback to local client PDF upload if server export job is unavailable
-      onStage('本地生成 PDF 中…');
-      const blob = await ensureLocalFallbackPdfBlob(edition);
-      if (!mountedRef.current) return false;
-      onStage('上传 PDF 中…');
-      await uploadEditionPdf(book.id, edition.id, blob);
-      return true;
-    }
-  };
-
   const handleTogglePublish = async (edition: BookEditionSummary) => {
     if (publishingId || syncingPdfId) return;
     const nextPublished = !edition.publishedAt;
@@ -411,7 +324,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     try {
       const removedId = deleteTarget.id;
       await deleteEdition(book.id, removedId);
-      pdfBlobCacheRef.current.delete(removedId);
+      invalidatePdfCache(removedId);
       notify('已删除谱书版本');
       setDeleteTarget(null);
     } catch (err) {

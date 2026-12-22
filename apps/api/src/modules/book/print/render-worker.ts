@@ -10,7 +10,6 @@ import {
 
 export interface PrintRenderWorkerPayload {
   input: Omit<PrintBookRenderInput, "resolveImageBytes">;
-  preloadedImages: Record<string, Uint8Array>;
 }
 
 export interface PrintRenderWorkerSuccess {
@@ -27,9 +26,66 @@ export interface PrintRenderWorkerFailure {
   stack?: string;
 }
 
-export type PrintRenderWorkerMessage =
-  | PrintRenderWorkerSuccess
-  | PrintRenderWorkerFailure;
+export interface PrintRenderAssetRequestMessage {
+  type: "asset-request";
+  requestId: number;
+  imageRef: string;
+}
+
+export interface PrintRenderResultMessage {
+  type: "result";
+  payload: PrintRenderWorkerSuccess | PrintRenderWorkerFailure;
+}
+
+export interface PrintRenderAssetResponseMessage {
+  type: "asset-response";
+  requestId: number;
+  bytes: Uint8Array | null;
+  reason?: string;
+}
+
+export type PrintRenderWorkerToHostMessage =
+  | PrintRenderAssetRequestMessage
+  | PrintRenderResultMessage;
+
+export type PrintRenderHostToWorkerMessage = PrintRenderAssetResponseMessage;
+
+function createHostAssetResolver(
+  port: NonNullable<typeof parentPort>,
+): (imageRef: string) => Promise<Buffer | null> {
+  let nextRequestId = 1;
+  const pending = new Map<
+    number,
+    {
+      resolve: (value: Buffer | null) => void;
+      reject: (reason: Error) => void;
+    }
+  >();
+
+  port.on("message", (msg: PrintRenderHostToWorkerMessage) => {
+    if (msg?.type !== "asset-response") return;
+    const entry = pending.get(msg.requestId);
+    if (!entry) return;
+    pending.delete(msg.requestId);
+    if (msg.reason) {
+      entry.reject(new Error(msg.reason));
+      return;
+    }
+    entry.resolve(msg.bytes ? Buffer.from(msg.bytes) : null);
+  });
+
+  return (imageRef: string) =>
+    new Promise<Buffer | null>((resolve, reject) => {
+      const requestId = nextRequestId++;
+      pending.set(requestId, { resolve, reject });
+      const request: PrintRenderAssetRequestMessage = {
+        type: "asset-request",
+        requestId,
+        imageRef,
+      };
+      port.postMessage(request);
+    });
+}
 
 async function run(): Promise<void> {
   const port = parentPort;
@@ -39,33 +95,37 @@ async function run(): Promise<void> {
     );
   }
   const payload = workerData as PrintRenderWorkerPayload;
+  const resolveImageBytes = createHostAssetResolver(port);
+
   try {
-    const images = payload.preloadedImages ?? {};
     const rendered = await replayDisplayListToPrintPdf({
       ...payload.input,
-      resolveImageBytes: async (imageRef: string) => {
-        const bytes = images[imageRef];
-        return bytes ? Buffer.from(bytes) : null;
-      },
+      resolveImageBytes,
     });
     const pdfBytes = new Uint8Array(
       rendered.pdfBuffer.buffer,
       rendered.pdfBuffer.byteOffset,
       rendered.pdfBuffer.byteLength,
     );
-    const msg: PrintRenderWorkerSuccess = {
-      ok: true,
-      pdfBytes,
-      pageCount: rendered.pageCount,
-      fallbackGlyphs: rendered.fallbackGlyphs,
-      missingImages: rendered.missingImages,
+    const msg: PrintRenderResultMessage = {
+      type: "result",
+      payload: {
+        ok: true,
+        pdfBytes,
+        pageCount: rendered.pageCount,
+        fallbackGlyphs: rendered.fallbackGlyphs,
+        missingImages: rendered.missingImages,
+      },
     };
     port.postMessage(msg);
   } catch (err) {
-    const msg: PrintRenderWorkerFailure = {
-      ok: false,
-      message: err instanceof Error ? err.message : String(err),
-      stack: err instanceof Error ? err.stack : undefined,
+    const msg: PrintRenderResultMessage = {
+      type: "result",
+      payload: {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      },
     };
     port.postMessage(msg);
   }

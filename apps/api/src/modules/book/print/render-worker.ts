@@ -5,8 +5,8 @@ import type {
 } from "@yunpu/book-engine";
 import {
   type PrintBookRenderInput,
-  renderPrintReadyBookPdf,
-} from "./vector-print-renderer";
+  replayDisplayListToPrintPdf,
+} from "./display-list-replay";
 
 export interface PrintRenderWorkerPayload {
   input: Omit<PrintBookRenderInput, "resolveImageBytes">;
@@ -41,7 +41,7 @@ async function run(): Promise<void> {
   const payload = workerData as PrintRenderWorkerPayload;
   try {
     const images = payload.preloadedImages ?? {};
-    const rendered = await renderPrintReadyBookPdf({
+    const rendered = await replayDisplayListToPrintPdf({
       ...payload.input,
       resolveImageBytes: async (imageRef: string) => {
         const bytes = images[imageRef];

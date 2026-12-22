@@ -17,7 +17,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { inspectPrintPdfBinary } from "./pdf-binary-inspector";
 import { createProjectMediaImageResolver } from "./project-media-resolver";
-import { renderPrintReadyBookPdf } from "./vector-print-renderer";
+import { replayDisplayListToPrintPdf } from "./display-list-replay";
 
 async function makeSamplePortraitPng(): Promise<Buffer> {
   return sharp({
@@ -363,7 +363,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     const displayList = buildFullRegressionDisplayList();
 
     for (const includeCropMarks of [false, true]) {
-      const result = await renderPrintReadyBookPdf({
+      const result = await replayDisplayListToPrintPdf({
         bookName: "陈氏宗谱",
         editor: "编委会",
         displayList,
@@ -440,7 +440,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     const displayList = buildFullRegressionDisplayList();
 
     const [digitalResult, printResult] = await Promise.all([
-      renderPrintReadyBookPdf({
+      replayDisplayListToPrintPdf({
         bookName: "陈氏宗谱",
         editor: "编委会",
         displayList,
@@ -449,7 +449,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
         resolveImageBytes: async (ref) =>
           ref.includes("portrait-1.png") ? portraitPng : null,
       }),
-      renderPrintReadyBookPdf({
+      replayDisplayListToPrintPdf({
         bookName: "陈氏宗谱",
         editor: "编委会",
         displayList,
@@ -583,7 +583,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
         ],
       };
 
-      const result = await renderPrintReadyBookPdf({
+      const result = await replayDisplayListToPrintPdf({
         bookName: "缺字回退验证",
         displayList,
         fontsDir: tempFontsDir,
@@ -704,7 +704,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
       ],
     };
 
-    const result = await renderPrintReadyBookPdf({
+    const result = await replayDisplayListToPrintPdf({
       bookName: "文章插图与缺图审计验证",
       displayList,
       resolveImageBytes: resolver,
@@ -748,7 +748,7 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
       ],
     };
 
-    const result = await renderPrintReadyBookPdf({
+    const result = await replayDisplayListToPrintPdf({
       bookName: "不可见字符过滤验证",
       displayList,
     });

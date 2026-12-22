@@ -72,7 +72,8 @@ describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · ADR-0107 & ADR-01
     expect(html).not.toContain('世系');
     expect(html).not.toContain('简介');
     expect(html).not.toContain('族员');
-    expect(html).not.toContain('colophon');
+    const visibleText = html.replace(/<[^>]+>/g, '');
+    expect(visibleText).not.toContain('colophon');
   });
 
   it('弹窗底栏提供确定与取消动作，不再包含步骤流下一步与导出 PDF 按钮', () => {

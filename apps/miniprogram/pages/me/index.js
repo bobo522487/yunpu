@@ -350,12 +350,6 @@ Page({
     });
   },
 
-  onGoToPrivacy() {
-    wx.navigateTo({
-      url: "/pages/me/privacy",
-    });
-  },
-
   onGoToAppearance() {
     wx.navigateTo({
       url: "/pages/me/appearance",

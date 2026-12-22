@@ -6,6 +6,7 @@ status: accepted
 
 - **日期**: 2026-12-21
 - **关联**: ADR-0140、ADR-0105、ADR-0085、`GLOSSARY.md`
+- **2026-12-22 修订（ADR-0153）**: 三端表单性别标签由「男性 / 女性 / 未知」改为「男 / 女」且仅展示两项；枚举仍保留 `male/female/unknown`，历史 `unknown` 在表单视作未选择、保存时须重选。
 
 ## Context
 

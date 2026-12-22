@@ -7,7 +7,6 @@
     "pages/book/reader",
     "pages/me/index",
     "pages/me/profile",
-    "pages/me/privacy",
     "pages/me/appearance",
     "pages/me/subscriptions",
     "pages/auth/confirm",

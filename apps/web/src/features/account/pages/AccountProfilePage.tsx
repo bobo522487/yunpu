@@ -44,7 +44,7 @@ function maskPhone(phone: string): string {
 
 /**
  * 个人资料页（ADR-0140）：
- * 顶部展示身份头像与完整个人资料三段表单（重要资料 / 基本资料 / 传记，与加入申请资料 1:1 对齐），
+ * 顶部展示身份头像与完整个人资料三段表单（基本 / 其他 / 传记，与加入申请资料 1:1 对齐），
  * 下方保留「手机号 → 微信账号 → 邮箱（可选）」登录凭据绑定区。
  */
 export function AccountProfilePage() {
@@ -167,7 +167,7 @@ export function AccountProfilePage() {
 
   return (
     <div className="space-y-8 border-t border-border pt-6">
-      {/* 1. 身份头与个人资料表单（重要资料 / 基本资料 / 传记） */}
+      {/* 1. 身份头与个人资料表单（基本 / 其他 / 传记） */}
       <section className="space-y-6">
         <div className="flex items-center gap-3.5">
           <Avatar className="h-12 w-12 border border-border">
@@ -193,10 +193,10 @@ export function AccountProfilePage() {
           }}
           noValidate
         >
-          {/* 重要资料 */}
+          {/* 基本 */}
           <div className="space-y-4 rounded-xl border border-border bg-card p-5">
             <h3 className="text-[14px] font-semibold text-foreground">
-              重要资料
+              基本
             </h3>
 
             <div className="grid grid-cols-1 gap-4">
@@ -301,10 +301,10 @@ export function AccountProfilePage() {
             </div>
           </div>
 
-          {/* 基本资料 */}
+          {/* 其他 */}
           <div className="space-y-4 rounded-xl border border-border bg-card p-5">
             <h3 className="text-[14px] font-semibold text-foreground">
-              基本资料
+              其他
             </h3>
 
             <div className="grid grid-cols-1 gap-4">

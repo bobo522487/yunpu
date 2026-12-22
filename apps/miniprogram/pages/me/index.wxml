@@ -47,32 +47,10 @@
       </view>
     </view>
 
-    <!-- 个人 -->
-    <view class="group-section-title">个人</view>
-    <view class="group-card">
-      <view
-        class="list-row list-row-divider"
-        hover-class="list-row-hover"
-        hover-stay-time="80"
-        bindtap="onGoToProfile"
-      >
-        <view class="list-row-left">
-          <yp-icon name="user" size="20" unit="px" color="var(--muted-fg)" />
-          <text class="list-row-title">个人资料</text>
-        </view>
-      </view>
-      <view
-        class="list-row {{activeProject ? 'list-row-divider' : ''}}"
-        hover-class="list-row-hover"
-        hover-stay-time="80"
-        bindtap="onGoToPrivacy"
-      >
-        <view class="list-row-left">
-          <yp-icon name="lock" size="20" unit="px" color="var(--muted-fg)" />
-          <text class="list-row-title">隐私设置</text>
-        </view>
-      </view>
-      <block wx:if="{{activeProject}}">
+    <!-- 个人（个人资料由顶部身份卡进入） -->
+    <block wx:if="{{activeProject}}">
+      <view class="group-section-title">个人</view>
+      <view class="group-card">
         <view
           class="list-row list-row-divider"
           hover-class="list-row-hover"
@@ -95,8 +73,8 @@
             <text class="list-row-title">微信消息订阅</text>
           </view>
         </view>
-      </block>
-    </view>
+      </view>
+    </block>
 
     <!-- 家族管理 -->
     <block wx:if="{{projects.length > 0}}">

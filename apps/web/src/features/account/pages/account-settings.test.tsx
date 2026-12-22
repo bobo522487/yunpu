@@ -186,7 +186,7 @@ describe('个人设置 /account/*', () => {
   it('在三个子页路由之间切换时，顶部标题与页面内容同步更新', async () => {
     const { screen, router } = await renderSettings()
 
-    await expect.element(screen.getByText('重要资料')).toBeInTheDocument()
+    await expect.element(screen.getByText('基本')).toBeInTheDocument()
 
     await router.navigate({ to: '/account/security' })
     await vi.waitFor(() => {

@@ -83,6 +83,7 @@ const COMPONENTS = [
   "components/person-detail-sheet/index",
   "components/inline-field-editor/index",
   "components/add-relative-modal/index",
+  "components/date-grid-picker/index",
 ];
 
 const TREE_SHEET_COMPONENTS = [
@@ -95,6 +96,7 @@ const PAGE_PAIRS = [
   "pages/family/index",
   "pages/lineage/tree",
   "pages/me/index",
+  "pages/me/profile",
   "pages/me/appearance",
   "pages/book/index",
   "pages/book/reader",

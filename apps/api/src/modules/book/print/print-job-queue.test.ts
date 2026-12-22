@@ -259,4 +259,44 @@ describe("PrintJobQueue (ADR-0152 concurrency = 1)", () => {
     d2.resolve({ pageCount: 2 });
     await queue.drain();
   });
+
+  it("exposes per-glyph fallback audit entries on completed print job records (ADR-0152 Slice C)", async () => {
+    const queue = new PrintJobQueue();
+    const job = queue.enqueue({
+      projectId: "proj-audit",
+      bookId: "book-audit",
+      editionId: "ed-audit",
+      includeCropMarks: false,
+      execute: async () => ({
+        pageCount: 10,
+        fallbackGlyphs: [
+          {
+            char: "※",
+            codePoint: "U+203B",
+            requestedFont: "qijic",
+            fallbackFont: "song",
+            count: 3,
+          },
+        ],
+      }),
+    });
+    await queue.drain();
+
+    const completed = queue.getJob({
+      projectId: "proj-audit",
+      bookId: "book-audit",
+      editionId: "ed-audit",
+      jobId: job.jobId,
+    });
+    expect(completed?.status).toBe("completed");
+    expect(completed?.fallbackGlyphs).toEqual([
+      {
+        char: "※",
+        codePoint: "U+203B",
+        requestedFont: "qijic",
+        fallbackFont: "song",
+        count: 3,
+      },
+    ]);
+  });
 });

@@ -1,10 +1,12 @@
 import {
   isEditionLayoutStale,
   MAX_EDITIONS_PER_BOOK,
+  type BookPrintFallbackGlyphDto,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Download,
@@ -15,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectId } from '../../../hooks/useProjectId';
@@ -41,6 +44,19 @@ import { BookCoverThumb } from './BookCoverThumb';
 import { HelpTipButton } from './HelpTipButton';
 
 const EMPTY_EDITIONS: BookEditionSummary[] = [];
+
+const PRINT_FONT_ROLE_LABELS: Record<string, string> = {
+  song: '思源宋体',
+  hei: '思源黑体',
+  kai: '霞鹜文楷',
+  fangsong: '朱雀仿宋',
+  calligraphy: '马善政楷书',
+  qijic: '齐伋体',
+};
+
+function formatPrintFontRole(role: string): string {
+  return PRINT_FONT_ROLE_LABELS[role] ?? role;
+}
 
 export interface GenerateEditionOptions {
   publishToMobile: boolean;
@@ -93,6 +109,10 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [exportingPrintId, setExportingPrintId] = useState<string | null>(null);
   const [exportingPrintStage, setExportingPrintStage] = useState<string>('');
   const [actionToast, setActionToast] = useState<string>('');
+  const [fallbackAudit, setFallbackAudit] = useState<{
+    editionDate: string;
+    glyphs: BookPrintFallbackGlyphDto[];
+  } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pdfBlobCacheRef = useRef<Map<string, Blob>>(new Map());
@@ -171,6 +191,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const handleExportPrintPdf = async (edition: BookEditionSummary) => {
     if (exportingPrintId) return;
     setExportingPrintId(edition.id);
+    setFallbackAudit(null);
     setExportingPrintStage('录制矢量指令…');
     try {
       const fullEdition = await loadEditionDetail(book.id, edition.id);
@@ -225,10 +246,16 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         blob,
         `${book.bookName}-印刷级-${edition.createdAt.slice(0, 10)}.pdf`,
       );
-      const fallbackCount = job.fallbackGlyphs?.length ?? 0;
+      const fallbackGlyphs = job.fallbackGlyphs ?? [];
+      if (fallbackGlyphs.length > 0) {
+        setFallbackAudit({
+          editionDate: edition.createdAt.slice(0, 10),
+          glyphs: fallbackGlyphs,
+        });
+      }
       notify(
-        fallbackCount > 0
-          ? `已开始下载印刷级 PDF（CMYK / 3 mm 出血，${fallbackCount} 个生僻字已自动回退字库）`
+        fallbackGlyphs.length > 0
+          ? `已开始下载印刷级 PDF（CMYK / 3 mm 出血，${fallbackGlyphs.length} 个字符已自动回退字库）`
           : '已开始下载印刷级 PDF（CMYK / 3 mm 出血）',
       );
     } catch (err) {
@@ -370,6 +397,56 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
             </Button>
           </div>
         </div>
+
+        {/* ADR-0152 Slice C: Per-glyph font fallback audit panel */}
+        {fallbackAudit && fallbackAudit.glyphs.length > 0 && (
+          <div
+            data-testid="print-fallback-glyph-audit"
+            role="status"
+            className="rounded-lg border border-amber-500/35 bg-amber-50/75 dark:bg-amber-950/30 px-3.5 py-2.5 text-[12px] text-amber-900 dark:text-amber-200 space-y-2"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  印刷级 PDF（{fallbackAudit.editionDate}）有{' '}
+                  {fallbackAudit.glyphs.length} 个字符触发字库回退，已自动补字（零丢字、零方框）：
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFallbackAudit(null)}
+                aria-label="关闭缺字回退提示"
+                className="text-amber-700/80 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100 p-0.5 rounded"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {fallbackAudit.glyphs.slice(0, 16).map((g) => (
+                <span
+                  key={`${g.requestedFont}-${g.fallbackFont}-${g.codePoint}`}
+                  title={`${g.codePoint}：${formatPrintFontRole(g.requestedFont)} → ${formatPrintFontRole(g.fallbackFont)}（共 ${g.count} 处）`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-background/80 border border-amber-500/25 text-[12px] font-mono"
+                >
+                  <span className="font-sans font-semibold text-foreground">
+                    「{g.char}」
+                  </span>
+                  <span className="text-muted-foreground">
+                    {formatPrintFontRole(g.requestedFont)} →{' '}
+                    {formatPrintFontRole(g.fallbackFont)}
+                    {g.count > 1 ? ` ×${g.count}` : ''}
+                  </span>
+                </span>
+              ))}
+              {fallbackAudit.glyphs.length > 16 && (
+                <span className="inline-flex items-center px-2 py-0.5 text-[12px] text-muted-foreground">
+                  +{fallbackAudit.glyphs.length - 16} 个字符
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Edition Cards */}
         {editions.length > 0 ? (

@@ -1,11 +1,17 @@
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  auditSpreadBanxinAlignment,
   BOOK_DISPLAY_LIST_VERSION,
   type BookDisplayList,
   cssColorToPrintCmyk,
+  DEFAULT_MAX_ALIGNMENT_ERROR_MM,
   isPureBlackK100,
   mmToPtExact,
   PRINT_CMYK_PALETTE,
   parseCssCanvasFont,
+  resolveMirroredPageEdgeMarginsMm,
 } from "@yunpu/book-engine";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
@@ -25,7 +31,7 @@ async function makeSamplePortraitPng(): Promise<Buffer> {
     .toBuffer();
 }
 
-function buildMultiPageDisplayList(): BookDisplayList {
+function buildFullRegressionDisplayList(): BookDisplayList {
   const trimWidthMm = 185;
   const trimHeightMm = 260;
   const trimW = Math.round(mmToPtExact(trimWidthMm) * 100) / 100;
@@ -36,7 +42,7 @@ function buildMultiPageDisplayList(): BookDisplayList {
     trimWidthMm,
     trimHeightMm,
     pages: [
-      // Page 1: Cover with full-bleed background + vermilion seal + title
+      // Page 1: Cover with full-bleed background + vermilion seal + calligraphy title
       {
         pageNo: 1,
         kind: "cover",
@@ -99,9 +105,68 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
         ],
       },
-      // Page 3: Article page with double frame + heading + body + special punctuation
+      // Page 3: TOC / Surname Index (检索表) with dashed dot-leaders & Chinese page numbers
       {
         pageNo: 3,
+        kind: "toc",
+        ops: [
+          {
+            op: "rect",
+            x: 34,
+            y: 42,
+            w: trimW - 68,
+            h: trimH - 84,
+            stroke: "#1a1a1a",
+            lineWidth: 1.4,
+          },
+          {
+            op: "text",
+            text: "目 录 · 检索表",
+            x: trimW / 2,
+            y: 62,
+            fontRole: "hei",
+            fontSizePt: 16,
+            bold: true,
+            fill: "#111111",
+            align: "center",
+            baseline: "top",
+          },
+          {
+            op: "text",
+            text: "卷一 谱序与凡例",
+            x: 56,
+            y: 112,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#1a1a1a",
+            baseline: "alphabetic",
+          },
+          {
+            op: "path",
+            cmds: [
+              { t: "M", x: 160, y: 110 },
+              { t: "L", x: trimW - 92, y: 110 },
+            ],
+            stroke: "#666666",
+            lineWidth: 0.6,
+            dash: [1.5, 2.5],
+          },
+          {
+            op: "text",
+            text: "一",
+            x: trimW - 56,
+            y: 112,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#1a1a1a",
+            align: "right",
+            baseline: "alphabetic",
+          },
+        ],
+      },
+      // Page 4: Rich-text Article with double frame, headings, CJK punctuation & symbols
+      {
+        pageNo: 4,
         kind: "article",
         ops: [
           {
@@ -112,6 +177,15 @@ function buildMultiPageDisplayList(): BookDisplayList {
             h: trimH - 84,
             stroke: "#1a1a1a",
             lineWidth: 1.4,
+          },
+          {
+            op: "rect",
+            x: 38,
+            y: 46,
+            w: trimW - 76,
+            h: trimH - 92,
+            stroke: "#1a1a1a",
+            lineWidth: 0.5,
           },
           {
             op: "text",
@@ -127,7 +201,7 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
           {
             op: "text",
-            text: "盖闻木有本、水有源，族有谱所以明世系、笃宗亲也。",
+            text: "盖闻「木有本、水有源」，《宗谱》所以明世系——笃宗亲也…·●◆◎○□■",
             x: 56,
             y: 110,
             fontRole: "song",
@@ -137,9 +211,9 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
         ],
       },
-      // Page 4: Diaoxian Tree with red connectors + black node boxes
+      // Page 5: Diaoxian Tree with red connectors, dashed spouse line, and vertical node text
       {
-        pageNo: 4,
+        pageNo: 5,
         kind: "lineage_tree",
         ops: [
           {
@@ -154,6 +228,16 @@ function buildMultiPageDisplayList(): BookDisplayList {
             lineWidth: 1.0,
           },
           {
+            op: "path",
+            cmds: [
+              { t: "M", x: 210, y: 100 },
+              { t: "L", x: 248, y: 100 },
+            ],
+            stroke: "#333333",
+            lineWidth: 0.7,
+            dash: [3, 2],
+          },
+          {
             op: "rect",
             x: 150,
             y: 80,
@@ -164,9 +248,31 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
           {
             op: "text",
-            text: "文祥公",
+            text: "文",
             x: 180,
-            y: 100,
+            y: 90,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#000000",
+            align: "center",
+            baseline: "middle",
+          },
+          {
+            op: "text",
+            text: "祥",
+            x: 180,
+            y: 103,
+            fontRole: "song",
+            fontSizePt: 11,
+            fill: "#000000",
+            align: "center",
+            baseline: "middle",
+          },
+          {
+            op: "text",
+            text: "公",
+            x: 180,
+            y: 116,
             fontRole: "song",
             fontSizePt: 11,
             fill: "#000000",
@@ -175,9 +281,9 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
         ],
       },
-      // Page 5: Lineage Table with 300 DPI CMYK portrait image
+      // Page 6: Lineage Table with 300 DPI CMYK portrait image
       {
-        pageNo: 5,
+        pageNo: 6,
         kind: "lineage_table",
         ops: [
           {
@@ -190,7 +296,7 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
           {
             op: "text",
-            text: "长子 德明 字敬之",
+            text: "长子 德明 字敬之 配李氏",
             x: 130,
             y: 92,
             fontRole: "kai",
@@ -200,9 +306,25 @@ function buildMultiPageDisplayList(): BookDisplayList {
           },
         ],
       },
-      // Page 6: Blank Spacer (MUST emit zero content ops)
+      // Page 7: Back Cover Inside (blank liner — MUST emit zero text/content ops)
       {
-        pageNo: 6,
+        pageNo: 7,
+        kind: "back_cover_inside",
+        ops: [
+          {
+            op: "text",
+            text: "封三空白衬页不应输出文字",
+            x: 100,
+            y: 100,
+            fontRole: "song",
+            fontSizePt: 12,
+            fill: "#000000",
+          },
+        ],
+      },
+      // Page 8: Blank Spacer (MUST emit zero content ops)
+      {
+        pageNo: 8,
         kind: "blank_spacer",
         ops: [],
       },
@@ -210,7 +332,7 @@ function buildMultiPageDisplayList(): BookDisplayList {
   };
 }
 
-describe("ADR-0152 Slice B: DisplayList CMYK/K100 vector PDF replay", () => {
+describe("ADR-0152 Slice B & C: DisplayList CMYK/K100 replay & WYSIWYG regression gates", () => {
   it("routes neutral dark colors to strict K100 and vermilion reds to canonical CMYK", () => {
     const black = cssColorToPrintCmyk("#1a1a1a");
     expect(isPureBlackK100(black.cmyk)).toBe(true);
@@ -235,50 +357,194 @@ describe("ADR-0152 Slice B: DisplayList CMYK/K100 vector PDF replay", () => {
     expect(font.fontSizePx).toBe(24);
   });
 
-  it("replays multi-page DisplayList into PDF/X-4 CMYK with 3 mm bleed, zero DeviceRGB, strict K100, and clean blank liners", async () => {
+  it("replays all 5 content types + blank liners with 3.00 ± 0.05 mm bleed, zero DeviceRGB, strict K100, and 300 DPI CMYK image", async () => {
     const portraitPng = await makeSamplePortraitPng();
-    const displayList = buildMultiPageDisplayList();
+    const displayList = buildFullRegressionDisplayList();
 
-    const result = await renderPrintReadyBookPdf({
-      bookName: "陈氏宗谱",
-      editor: "编委会",
-      displayList,
-      includeCropMarks: true,
-      resolveImageBytes: async (ref) =>
-        ref.includes("portrait-1.png") ? portraitPng : null,
-    });
+    for (const includeCropMarks of [false, true]) {
+      const result = await renderPrintReadyBookPdf({
+        bookName: "陈氏宗谱",
+        editor: "编委会",
+        displayList,
+        includeCropMarks,
+        resolveImageBytes: async (ref) =>
+          ref.includes("portrait-1.png") ? portraitPng : null,
+      });
 
-    expect(result.pageCount).toBe(6);
-    expect(result.bleedAudit.passed).toBe(true);
-    expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
+      expect(result.pageCount).toBe(8);
+      expect(result.bleedAudit.passed).toBe(true);
+      expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
 
-    const report = inspectPrintPdfBinary(result.pdfBuffer);
-    expect(report.pageCount).toBe(6);
-    expect(report.hasDeviceRgb).toBe(false);
-    expect(report.hasRgbStreamOperators).toBe(false);
-    expect(report.hasDeviceCmyk).toBe(true);
-    expect(report.hasPdfX4OutputIntent).toBe(true);
-    expect(report.hasOutputConditionJc200103).toBe(true);
-    expect(report.hasEmbeddedFontFiles).toBe(true);
-    expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
-    expect(report.nonCmykImageCount).toBe(0);
-    expect(report.pageBoxes).toHaveLength(6);
-    for (const pb of report.pageBoxes) {
-      expect(pb.mediaBox).not.toBeNull();
-      expect(pb.bleedBox).not.toBeNull();
-      expect(pb.trimBox).not.toBeNull();
+      const report = inspectPrintPdfBinary(result.pdfBuffer);
+      expect(report.pageCount).toBe(8);
+      expect(report.hasDeviceRgb).toBe(false);
+      expect(report.hasRgbStreamOperators).toBe(false);
+      expect(report.hasDeviceCmyk).toBe(true);
+      expect(report.hasPdfX4OutputIntent).toBe(true);
+      expect(report.hasOutputConditionJc200103).toBe(true);
+      expect(report.hasEmbeddedFontFiles).toBe(true);
+      expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
+      expect(report.nonCmykImageCount).toBe(0);
+      expect(report.hasK100BlackOperators).toBe(true);
+      expect(report.hasNonBlackCmykOperators).toBe(true);
+
+      // Verify 3.00 ± 0.05 mm bleed delta on all 4 edges of every page
+      expect(report.pageBoxes).toHaveLength(8);
+      for (const pb of report.pageBoxes) {
+        expect(pb.mediaBox).not.toBeNull();
+        expect(pb.bleedBox).not.toBeNull();
+        expect(pb.trimBox).not.toBeNull();
+        expect(pb.bleedDeltasMm).not.toBeNull();
+        if (pb.bleedDeltasMm) {
+          expect(Math.abs(pb.bleedDeltasMm.left - 3)).toBeLessThanOrEqual(0.05);
+          expect(Math.abs(pb.bleedDeltasMm.right - 3)).toBeLessThanOrEqual(
+            0.05,
+          );
+          expect(Math.abs(pb.bleedDeltasMm.top - 3)).toBeLessThanOrEqual(0.05);
+          expect(Math.abs(pb.bleedDeltasMm.bottom - 3)).toBeLessThanOrEqual(
+            0.05,
+          );
+        }
+      }
+
+      // Blank liners (cover_inside=idx 1, back_cover_inside=idx 6, blank_spacer=idx 7) MUST emit zero text ops
+      expect(report.pageTextOpCounts[1]).toBe(0);
+      expect(report.pageTextOpCounts[6]).toBe(0);
+      expect(report.pageTextOpCounts[7]).toBe(0);
+
+      // Content pages (cover, toc, article, lineage_tree, lineage_table) MUST emit text ops
+      expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+      expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
+      expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
+      expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
+      expect(report.pageTextOpCounts[5]).toBeGreaterThan(0);
+
+      // TOC dot-leaders, Article double-frame, and Diaoxian tree MUST emit vector path/rect ops
+      expect(report.pageVectorOpCounts[2]).toBeGreaterThan(0);
+      expect(report.pageVectorOpCounts[3]).toBeGreaterThan(0);
+      expect(report.pageVectorOpCounts[4]).toBeGreaterThan(0);
     }
-    expect(report.hasK100BlackOperators).toBe(true);
-    expect(report.hasNonBlackCmykOperators).toBe(true);
+  });
 
-    // Blank liners (page 2 cover_inside, page 6 blank_spacer) MUST emit zero text ops
-    expect(report.pageTextOpCounts[1]).toBe(0);
-    expect(report.pageTextOpCounts[5]).toBe(0);
+  it("enforces odd/even spread banxin alignment error <= 0.5 mm (ADR-0152 §8)", () => {
+    const trimWidthMm = 185;
+    const trimHeightMm = 260;
+    const margins = { topMm: 20, bottomMm: 18, spineMm: 22, foreEdgeMm: 14 };
+    const railWidthMm = 9;
+    const innerInsetMm = 1.8;
 
-    // Content pages MUST have non-zero text ops
-    expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
+    const buildSnapshot = (pageNo: number, side: "left" | "right") => {
+      const edge = resolveMirroredPageEdgeMarginsMm({
+        margins,
+        headerStyle: "classic",
+        openDirection: "left",
+        banxinSide: side,
+      });
+      const frameX = edge.leftMm;
+      const frameY = edge.topMm;
+      const frameW = trimWidthMm - edge.leftMm - edge.rightMm;
+      const frameH = trimHeightMm - edge.topMm - edge.bottomMm;
+      const innerX = frameX + innerInsetMm;
+      const innerY = frameY + innerInsetMm;
+      const innerW = frameW - innerInsetMm * 2;
+      const innerH = frameH - innerInsetMm * 2;
+      const railX = side === "left" ? innerX : innerX + innerW - railWidthMm;
+      const contentX = side === "left" ? innerX + railWidthMm : innerX;
+      return {
+        pageNo,
+        side,
+        trimWidthMm,
+        trimHeightMm,
+        frameRectMm: { x: frameX, y: frameY, w: frameW, h: frameH },
+        innerRectMm: { x: innerX, y: innerY, w: innerW, h: innerH },
+        railRectMm: { x: railX, y: innerY, w: railWidthMm, h: innerH },
+        contentBoxMm: {
+          x: contentX,
+          y: innerY,
+          w: innerW - railWidthMm,
+          h: innerH,
+        },
+      };
+    };
+
+    const audit = auditSpreadBanxinAlignment(
+      buildSnapshot(4, "left"),
+      buildSnapshot(5, "right"),
+    );
+
+    expect(audit.passed).toBe(true);
+    expect(audit.maxDeltaMm).toBeLessThanOrEqual(
+      DEFAULT_MAX_ALIGNMENT_ERROR_MM,
+    );
+    expect(audit.failures).toHaveLength(0);
+  });
+
+  it("records observable per-glyph font fallbacks when primary font lacks CJK/special glyphs", async () => {
+    const trimWidthMm = 185;
+    const trimHeightMm = 260;
+    const latinFontCandidates = [
+      "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ];
+    const latinFontPath = latinFontCandidates.find((f) => existsSync(f));
+    const tempFontsDir = latinFontPath
+      ? mkdtempSync(join(tmpdir(), "yunpu-fallback-fonts-"))
+      : undefined;
+
+    try {
+      if (tempFontsDir && latinFontPath) {
+        // Point qiji.ttf to a Latin-only font so CJK characters deterministically trigger qijic -> song fallback
+        symlinkSync(latinFontPath, join(tempFontsDir, "qiji.ttf"));
+      }
+
+      const displayList: BookDisplayList = {
+        version: BOOK_DISPLAY_LIST_VERSION,
+        trimWidthMm,
+        trimHeightMm,
+        pages: [
+          {
+            pageNo: 1,
+            kind: "article",
+            ops: [
+              {
+                op: "text",
+                text: "宗谱凡例 ①②※★◆",
+                x: 56,
+                y: 90,
+                fontRole: "qijic",
+                fontSizePt: 14,
+                fill: "#1a1a1a",
+                baseline: "top",
+              },
+            ],
+          },
+        ],
+      };
+
+      const result = await renderPrintReadyBookPdf({
+        bookName: "缺字回退验证",
+        displayList,
+        fontsDir: tempFontsDir,
+      });
+
+      expect(result.pageCount).toBe(1);
+      if (tempFontsDir) {
+        expect(result.fallbackGlyphs.length).toBeGreaterThan(0);
+        for (const entry of result.fallbackGlyphs) {
+          expect(entry.requestedFont).toBe("qijic");
+          expect(["song", "hei"]).toContain(entry.fallbackFont);
+          expect(entry.codePoint).toMatch(/^U\+[0-9A-F]{4,}$/);
+          expect(entry.count).toBeGreaterThanOrEqual(1);
+        }
+      }
+
+      const report = inspectPrintPdfBinary(result.pdfBuffer);
+      expect(report.hasDeviceRgb).toBe(false);
+      expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+    } finally {
+      if (tempFontsDir) {
+        rmSync(tempFontsDir, { recursive: true, force: true });
+      }
+    }
   });
 });

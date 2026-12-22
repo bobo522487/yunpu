@@ -1,6 +1,5 @@
 export const BOOK_WORKSPACE_STEPS = [
   'catalog',
-  'layout',
   'editions',
 ] as const;
 
@@ -17,21 +16,15 @@ export const BOOK_STEP_META: Record<
 > = {
   catalog: {
     order: 1,
-    label: '目录编排',
+    label: '目录与封面',
     shortLabel: '第一步',
-    description: '整理分卷与条目，实时预览页码区间。',
-  },
-  layout: {
-    order: 2,
-    label: '设置版式',
-    shortLabel: '第二步',
-    description: '选择版式预设并微调排版参数，实时查看校样。',
+    description: '编排分卷目录与单本封面信息，实时预览页码区间。',
   },
   editions: {
-    order: 3,
-    label: '生成谱书',
-    shortLabel: '第三步',
-    description: '固化谱书版本快照，管理手机端发布与印刷定稿。',
+    order: 2,
+    label: '预览与版本',
+    shortLabel: '第二步',
+    description: '固化谱书版本快照，管理在线预览、手机端发布与印刷定稿。',
   },
 };
 

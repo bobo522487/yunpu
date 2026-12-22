@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Plus, RotateCw } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { BookOpen, LayoutTemplate, Plus, RotateCw } from 'lucide-react';
+import { resolveProjectCapabilities } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
+import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useProjectLineageSnapshot } from '../../lineage/queries';
 import {
   compileBookEdition,
@@ -31,10 +34,9 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { BookEdition, BookLayoutConfig } from '../types';
+import type { BookEdition } from '../types';
 import { BookCatalogStep } from './BookCatalogStep';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
-import { BookLayoutStep } from './BookLayoutStep';
 import { BookMetaModal } from './BookMetaModal';
 import { BookStepNav } from './BookStepNav';
 import { BookViewerReader } from './BookViewerReader';
@@ -74,12 +76,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const activeStep = resolveBookWorkspaceStep(search.step);
 
   const {
-    updateLayoutConfig,
-    updateBookMeta,
     dispatchCatalogCommand,
     generateEdition,
     createBook,
   } = useBookActions(activeProjectId);
+  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
+  const canAccessSettings = resolveProjectCapabilities(
+    activeProject?.myRole,
+  ).canAccessSettings;
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
@@ -224,11 +228,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     if (prev) handleStepChange(prev);
   };
 
-  const handleLayoutPatch = (patch: Partial<BookLayoutConfig>) => {
-    if (!activeBook) return;
-    updateLayoutConfig(activeBook.id, patch);
-  };
-
   const handleGenerateEdition = async (
     options: GenerateEditionOptions,
   ): Promise<BookEdition | null> => {
@@ -365,7 +364,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const stepCompleted: Record<BookWorkspaceStep, boolean> = {
     catalog: catalogNodeCount > 0,
-    layout: totalPages > 0,
     editions: bookEditions.length > 0,
   };
 
@@ -438,6 +436,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onSelectStep={handleStepChange}
         rightSlot={
           <>
+            {canAccessSettings && (
+              <Link
+                to="/projects/$projectId/settings"
+                params={{ projectId: activeProjectId }}
+                search={{ section: 'layout' }}
+                data-testid="book-family-layout-shortcut"
+                className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors shrink-0"
+              >
+                <LayoutTemplate size={13} aria-hidden="true" />
+                <span>家族版式设置</span>
+              </Link>
+            )}
             <span className="text-[12px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
               共 {totalPages} 页
             </span>
@@ -463,22 +473,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         />
       )}
 
-      {activeStep === 'layout' && (
-        <BookLayoutStep
-          book={activeBook}
-          onLayoutPatch={handleLayoutPatch}
-          onUpdateHeaderName={(headerName) => {
-            void updateBookMeta(activeBook.id, { headerName }).catch((err) =>
-              toast.error(`保存失败：${errorMessage(err)}`),
-            );
-          }}
-        />
-      )}
-
       {activeStep === 'editions' && (
         <BookEditionsStep
           book={activeBook}
           resolvedHall={resolvedHall}
+          currentFamilyLayout={familyLayoutRecord?.layoutConfig}
           auditIssues={catalogAuditIssues}
           onGenerateNewEdition={handleGenerateEdition}
           onPrevStep={handleGoPrev}

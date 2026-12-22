@@ -1174,6 +1174,66 @@
         "x-source": "apps/api/src/modules/project/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/layout-config": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_layout_config",
+        "summary": "获取家族 1:1 统一版式设置（ADR-0154）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "获取家族 1:1 统一版式设置（ADR-0154）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/FamilyLayoutConfigRecordSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts"
+      },
+      "put": {
+        "operationId": "put_api_v1_projects_projectId_layout_config",
+        "summary": "更新家族 1:1 统一版式设置（仅 owner / admin，ADR-0154）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "更新家族 1:1 统一版式设置（仅 owner / admin，ADR-0154）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"$ref":"#/components/schemas/FamilyLayoutConfigRecordSchema"}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/project/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/UpdateFamilyLayoutConfigSchema"}}}
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/members": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_members",
@@ -5780,7 +5840,11 @@
             "type": "object",
             "propertyNames": {"type":"string","maxLength":40},
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
-          }
+          },
+          "showCoverHallName": {"type":"boolean"},
+          "showCoverVolume": {"type":"boolean"},
+          "showCoverEditor": {"type":"boolean"},
+          "showCoverCompilationDate": {"type":"boolean"}
         }
       },
       "BookQrCodeResponseSchema": {
@@ -5807,6 +5871,8 @@
           "editor": {"type":"string"},
           "compilationDate": {"type":"string"},
           "sections": {"$ref":"#/components/schemas/BookSectionsSchema"},
+          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
+          "startPageNo": {"type":"integer","minimum":1,"maximum":99999},
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"},
           "seq": {"type":"integer","minimum":0,"maximum":9007199254740991},
           "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
@@ -6284,6 +6350,8 @@
           "editor": {"type":"string","maxLength":120},
           "compilationDate": {"type":"string","maxLength":40},
           "sections": {"$ref":"#/components/schemas/BookSectionsSchema"},
+          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
+          "startPageNo": {"type":"integer","minimum":1,"maximum":99999},
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"}
         },
         "required": ["bookName"]
@@ -6723,6 +6791,69 @@
           "calendarOrigin": {"type":"string","enum":["gregorian","lunar","festival"]}
         },
         "required": ["id","kind","title","subtitle","solarDate","lunarLabel","daysUntil","personId","personName","lineageId","isMilestone","age","xuSui","calendarOrigin"]
+      },
+      "FamilyLayoutConfigRecordSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "layoutConfig": {"$ref":"#/components/schemas/FamilyLayoutConfigSchema"},
+          "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "updatedAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["projectId","layoutConfig","version","updatedAt"]
+      },
+      "FamilyLayoutConfigSchema": {
+        "type": "object",
+        "properties": {
+          "bindingStyle": {"type":"string","enum":["thread","hardcover"]},
+          "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
+          "paperSize": {"type":"string","enum":["thread_185x290","d16_210x285","k16_185x260"]},
+          "borderStyle": {"type":"string","enum":["double","single","ornate","none"]},
+          "fontFamily": {"type":"string","enum":["song","kai","fangsong","hei"]},
+          "density": {"type":"string","enum":["loose","standard","compact"]},
+          "fishtailStyle": {"type":"string","enum":["black","white","double","none"]},
+          "showHallName": {"type":"boolean"},
+          "showHeaderName": {"type":"boolean"},
+          "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "openDirection": {"type":"string","enum":["right","left"]},
+          "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
+          "showDiaoxian": {"type":"boolean"},
+          "showShixi": {"type":"boolean"},
+          "showIndexTable": {"type":"boolean"},
+          "indexTableStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "indexTableColumns": {
+            "anyOf": [
+              {"type":"number","const":3},
+              {"type":"number","const":4},
+              {"type":"number","const":5},
+              {"type":"number","const":6}
+            ]
+          },
+          "scriptConversion": {"type":"string","enum":["none","simplified","traditional"]},
+          "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
+          "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
+          "showTreeSpouse": {"type":"boolean"},
+          "showBiography": {"type":"boolean"},
+          "biographyFields": {
+            "type": "array",
+            "items": {"type":"string","enum":["aliases","rank","birth_date","birth_place","spouses","children","life_facts","death_date","age","burial_place"]}
+          },
+          "biographyPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]},
+          "childrenPunctuation": {"type":"string","enum":["space","punctuation","punctuation_no_period","punctuation_ellipsis","none"]},
+          "photoDisplayMode": {"type":"string","enum":["none","inline_euler","standalone"]},
+          "emptyBiographyPolicy": {"type":"string","enum":["all","male_only","female_only","none","self_none"]},
+          "lineageEntryOrder": {"type":"string","enum":["by_branch","by_generation"]},
+          "childrenOrderPolicy": {"type":"string","enum":["sons_first","birth_mixed"]},
+          "birthDateFormat": {"type":"string","enum":["born_in","date_born","born_date"]},
+          "deathDateFormat": {"type":"string","enum":["died_in","date_died","zu_date"]},
+          "biographyTemplate": {"$ref":"#/components/schemas/BookBiographyTemplateSchema"},
+          "pageMarginsMm": {"$ref":"#/components/schemas/BookPageMarginsSchema"},
+          "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"}
+        },
+        "required": ["bindingStyle","lineageStyle","paperSize","borderStyle","fontFamily","density","fishtailStyle","showHallName","showHeaderName","pageNumberStyle"]
       },
       "FamilyReminderHighlightSchema": {
         "type": "object",
@@ -8367,6 +8498,8 @@
           "editor": {"type":"string","maxLength":120},
           "compilationDate": {"type":"string","maxLength":40},
           "sections": {"$ref":"#/components/schemas/BookSectionsSchema"},
+          "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
+          "startPageNo": {"type":"integer","minimum":1,"maximum":99999},
           "layoutConfig": {"$ref":"#/components/schemas/BookLayoutConfigSchema"}
         },
         "required": ["version"]
@@ -8393,6 +8526,14 @@
           "content": {"type":"string","minLength":1,"maxLength":1000},
           "isPinned": {"type":"boolean"}
         }
+      },
+      "UpdateFamilyLayoutConfigSchema": {
+        "type": "object",
+        "properties": {
+          "version": {"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},
+          "layoutConfig": {"$ref":"#/components/schemas/FamilyLayoutConfigSchema"}
+        },
+        "required": ["version","layoutConfig"]
       },
       "UpdateFolderSchema": {
         "type": "object",

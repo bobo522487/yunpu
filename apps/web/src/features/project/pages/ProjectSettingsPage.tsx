@@ -32,6 +32,7 @@ import {
 } from '../components/FamilyProfileFields';
 import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
 import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
+import { ProjectLayoutSettingsSection } from '../components/ProjectLayoutSettingsSection';
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
@@ -58,6 +59,10 @@ const SECTION_META: Record<
   info: {
     title: '家族信息',
     subtitle: '维护家族徽标、姓氏、郡望、堂号与始迁地等基础档案。',
+  },
+  layout: {
+    title: '版式设置',
+    subtitle: '配置全家族统一的谱书版式、纸张尺寸、页眉与谱系排版规范。',
   },
   members: {
     title: '家族成员',
@@ -117,6 +122,7 @@ const ProjectSettingsPage: React.FC = () => {
   const {
     canAccessSettings,
     canEditFamilyInfo: canEdit,
+    canEditFamilyLayout,
     canDeleteProject: canDelete,
     canManageMembers,
     settingsReadonlyReason,
@@ -333,9 +339,12 @@ const ProjectSettingsPage: React.FC = () => {
     }
   };
 
-  const containerWidthClass = isWideFamilyManagementSection(activeSection)
-    ? 'max-w-5xl'
-    : 'max-w-3xl';
+  const containerWidthClass =
+    activeSection === 'layout'
+      ? 'max-w-none'
+      : isWideFamilyManagementSection(activeSection)
+        ? 'max-w-5xl'
+        : 'max-w-3xl';
 
   if (projectQuery.isPending) {
     return (
@@ -532,6 +541,16 @@ const ProjectSettingsPage: React.FC = () => {
               )}
             </form>
           </div>
+        )}
+
+        {/* 分区 1.5：家族版式设置（ADR-0154） */}
+        {activeSection === 'layout' && (
+          <ProjectLayoutSettingsSection
+            projectId={activeProjectId}
+            projectName={activeProject.name}
+            hallName={activeProject.hallName}
+            canEdit={canEditFamilyLayout}
+          />
         )}
 
         {/* 分区 2：家族成员 */}

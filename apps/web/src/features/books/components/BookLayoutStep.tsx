@@ -26,6 +26,7 @@ export interface BookLayoutStepProps {
   book: BookRecord;
   onLayoutPatch: (patch: Partial<BookLayoutConfig>) => void;
   onUpdateHeaderName?: (headerName: string) => void;
+  readOnly?: boolean;
 }
 
 const BASE_PAGE_WIDTH = 560;
@@ -378,6 +379,7 @@ const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   book,
   onLayoutPatch,
+  readOnly = false,
 }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
@@ -457,6 +459,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   );
 
   const handleSelectPreset = (preset: BookStylePreset) => {
+    if (readOnly) return;
     // 切换预设时，若用户已手动定制过传记模板则保留，避免静默覆盖（ADR-0115）
     const keepCustomBio = layout.biographyTemplate?.customized === true;
     onLayoutPatch({
@@ -497,6 +500,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
               <button
                 key={preset.id}
                 type="button"
+                disabled={readOnly}
                 aria-pressed={active}
                 data-testid={`layout-preset-card-${preset.id}`}
                 onClick={() => handleSelectPreset(preset)}
@@ -538,12 +542,17 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
         data-testid="book-layout-detail-column"
         className="w-full lg:w-[396px] shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-card flex flex-col min-h-0"
       >
-        <BookLayoutSettingsPanel
-          book={book}
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          onLayoutPatch={onLayoutPatch}
-        />
+        <fieldset
+          disabled={readOnly}
+          className="contents disabled:opacity-80"
+        >
+          <BookLayoutSettingsPanel
+            book={book}
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onLayoutPatch={readOnly ? () => {} : onLayoutPatch}
+          />
+        </fieldset>
       </section>
 
       {/* 右栏：极简「版式范例」双页实时预览（ADR-0126） */}

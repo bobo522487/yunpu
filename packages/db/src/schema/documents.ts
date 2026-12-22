@@ -9,8 +9,10 @@ import {
   BOOK_LINEAGE_STYLES,
   BOOK_PAPER_SIZES,
   type BookLayoutConfigInput,
+  type BookPublishingMeta,
   type BookSectionsInput,
   type CompiledPage,
+  type FamilyLayoutConfigInput,
   FOLDER_KINDS,
 } from "@yunpu/shared";
 import { sql } from "drizzle-orm";
@@ -26,6 +28,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { authUser } from "./auth";
 import { folder, lineage, person } from "./genealogy";
 import { project } from "./tenant";
 
@@ -168,6 +171,35 @@ export const articleRevision = pgTable(
   ],
 );
 
+/** 家族级 1:1 版式设置表（ADR-0154）：全族谱书、谱文编辑器与排印切片唯一版式真源。 */
+export const projectLayoutConfig = pgTable(
+  "project_layout_config",
+  {
+    projectId: uuid("project_id")
+      .primaryKey()
+      .references(() => project.id, { onDelete: "cascade" }),
+    layoutConfig: jsonb("layout_config")
+      .$type<FamilyLayoutConfigInput>()
+      .notNull(),
+    version: integer("version").notNull().default(1),
+    updatedBy: uuid("updated_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    check(
+      "ck_project_layout_config_object",
+      sql`jsonb_typeof(${table.layoutConfig}) = 'object'`,
+    ),
+    check(
+      "ck_project_layout_config_version_positive",
+      sql`${table.version} > 0`,
+    ),
+  ],
+);
+
 export const book = pgTable(
   "book",
   {
@@ -184,9 +216,11 @@ export const book = pgTable(
     editor: text("editor").notNull().default(""),
     compilationDate: text("compilation_date").notNull().default(""),
     sections: jsonb("sections").$type<BookSectionsInput>().notNull(),
-    layoutConfig: jsonb("layout_config")
-      .$type<BookLayoutConfigInput>()
-      .notNull(),
+    publishingMeta: jsonb("publishing_meta")
+      .$type<BookPublishingMeta>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    startPageNo: integer("start_page_no").notNull().default(1),
     seq: integer("seq").notNull().default(0),
     version: integer("version").notNull().default(1),
     createdAt,
@@ -212,8 +246,12 @@ export const book = pgTable(
       sql`jsonb_typeof(${table.sections}) = 'object'`,
     ),
     check(
-      "ck_book_layout_config_object",
-      sql`jsonb_typeof(${table.layoutConfig}) = 'object'`,
+      "ck_book_publishing_meta_object",
+      sql`jsonb_typeof(${table.publishingMeta}) = 'object'`,
+    ),
+    check(
+      "ck_book_start_page_no_range",
+      sql`${table.startPageNo} >= 1 AND ${table.startPageNo} <= 99999`,
     ),
     index("idx_book_project_folder").on(table.projectId, table.folderId),
   ],

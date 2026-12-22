@@ -6,6 +6,7 @@ import type {
   CreateInviteResult,
   CreateProjectInput,
   CreateProjectInviteInput,
+  FamilyLayoutConfigRecord,
   InviteDelivery,
   InviteKind,
   InvitePreviewPayload,
@@ -27,6 +28,7 @@ import type {
   ResendInviteResult,
   SubmitInviteProfileInput,
   UpdateAccountInput,
+  UpdateFamilyLayoutConfigInput,
   UpdateProjectInput,
   VisibleProjectsPayload,
 } from '@yunpu/shared';
@@ -83,6 +85,24 @@ export function updateProject(projectId: string, input: UpdateProjectInput) {
 export function deleteProject(projectId: string) {
   return contractRequest('DELETE', '/api/v1/projects/{projectId}', {
     params: { projectId },
+  });
+}
+
+export function fetchFamilyLayoutConfig(
+  projectId: string,
+): Promise<FamilyLayoutConfigRecord> {
+  return contractRequest('GET', '/api/v1/projects/{projectId}/layout-config', {
+    params: { projectId },
+  });
+}
+
+export function updateFamilyLayoutConfig(
+  projectId: string,
+  input: UpdateFamilyLayoutConfigInput,
+): Promise<FamilyLayoutConfigRecord> {
+  return contractRequest('PUT', '/api/v1/projects/{projectId}/layout-config', {
+    params: { projectId },
+    body: input,
   });
 }
 

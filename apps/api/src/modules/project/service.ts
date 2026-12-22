@@ -8,6 +8,7 @@ import {
 import { recordAuditLog } from "../../lib/audit";
 import { forbidden, notFound, versionConflict } from "../../lib/errors";
 import { getMyPersonBindingMapForProjects } from "../person-binding/service";
+import { initFamilyLayoutConfigInTx } from "./layout-config";
 import {
   type CreateProjectValues,
   casUpdateProject,
@@ -28,6 +29,7 @@ export async function createProjectInTx(
     userId,
     role: "owner",
   });
+  await initFamilyLayoutConfigInTx(db, projectId, userId);
   const created = await getProject(db, projectId);
   if (!created) throw notFound();
   return created;
@@ -44,6 +46,7 @@ export async function createProject(
       userId,
       role: "owner",
     });
+    await initFamilyLayoutConfigInTx(db, projectId, userId);
     const created = await getProject(db, projectId);
     if (!created) throw notFound();
     return {

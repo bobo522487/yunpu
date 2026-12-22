@@ -5,6 +5,7 @@ import {
   FileText,
   Inbox,
   KeyRound,
+  LayoutTemplate,
   Lock,
   Megaphone,
   Palette,
@@ -136,6 +137,7 @@ export const FamilyManagementSidebar: React.FC<
       label: '基础与成员',
       items: [
         { key: 'info', label: '家族信息', icon: FileText },
+        { key: 'layout', label: '版式设置', icon: LayoutTemplate },
         {
           key: 'members',
           label: '家族成员',

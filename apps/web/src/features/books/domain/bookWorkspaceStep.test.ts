@@ -9,17 +9,17 @@ import {
   resolveBookWorkspaceStep,
 } from './bookWorkspaceStep';
 
-describe('bookWorkspaceStep', () => {
-  it('exposes the three-step workflow: catalog -> layout -> editions', () => {
-    expect(BOOK_WORKSPACE_STEPS).toEqual(['catalog', 'layout', 'editions']);
+describe('bookWorkspaceStep (ADR-0154)', () => {
+  it('exposes the two-step workflow: catalog -> editions', () => {
+    expect(BOOK_WORKSPACE_STEPS).toEqual(['catalog', 'editions']);
   });
 
-  it('defaults unknown, missing, or legacy cover steps to catalog', () => {
+  it('defaults unknown, missing, or legacy cover/layout steps to catalog', () => {
     expect(resolveBookWorkspaceStep(undefined)).toBe('catalog');
     expect(resolveBookWorkspaceStep('unknown')).toBe('catalog');
     expect(resolveBookWorkspaceStep('cover')).toBe('catalog');
+    expect(resolveBookWorkspaceStep('layout')).toBe('catalog');
     expect(resolveBookWorkspaceStep('catalog')).toBe('catalog');
-    expect(resolveBookWorkspaceStep('layout')).toBe('layout');
     expect(resolveBookWorkspaceStep('editions')).toBe('editions');
   });
 
@@ -31,16 +31,17 @@ describe('bookWorkspaceStep', () => {
     expect(parseBookWorkspaceSearch({ step: 'cover', book: 'book-1' })).toEqual({
       book: 'book-1',
     });
+    expect(parseBookWorkspaceSearch({ step: 'layout', book: 'book-1' })).toEqual({
+      book: 'book-1',
+    });
     expect(parseBookWorkspaceSearch({ step: 'bad', book: '  ' })).toEqual({});
   });
 
   it('walks previous and next steps in order', () => {
     expect(getPreviousBookStep('catalog')).toBeNull();
-    expect(getNextBookStep('catalog')).toBe('layout');
-    expect(getNextBookStep('layout')).toBe('editions');
+    expect(getNextBookStep('catalog')).toBe('editions');
     expect(getNextBookStep('editions')).toBeNull();
-    expect(getPreviousBookStep('layout')).toBe('catalog');
-    expect(getPreviousBookStep('editions')).toBe('layout');
+    expect(getPreviousBookStep('editions')).toBe('catalog');
   });
 
   it('counts active catalog nodes for completion checks', () => {

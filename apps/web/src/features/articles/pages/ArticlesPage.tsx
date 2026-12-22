@@ -12,7 +12,9 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
+import { composeBookLayoutConfig } from '@yunpu/shared';
 import { useActiveProject } from '../../../hooks/useActiveProject';
+import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { useBookStore } from '../../../store/useBookStore';
 import { useBooksQuery } from '../../books/queries';
@@ -149,6 +151,23 @@ const ArticlesPage: React.FC = () => {
     [activeBook, activeProject?.name, activeProject?.hallName],
   );
 
+  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
+  const effectiveBookLayout = useMemo(() => {
+    if (familyLayoutRecord?.layoutConfig) {
+      return composeBookLayoutConfig(
+        familyLayoutRecord.layoutConfig,
+        activeBook?.publishingMeta,
+        activeBook?.startPageNo,
+      );
+    }
+    return activeBook?.layoutConfig;
+  }, [
+    familyLayoutRecord?.layoutConfig,
+    activeBook?.publishingMeta,
+    activeBook?.startPageNo,
+    activeBook?.layoutConfig,
+  ]);
+
   if (activeArticleDoc) {
     return (
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background">
@@ -158,7 +177,7 @@ const ArticlesPage: React.FC = () => {
           bookName={activeHeaderMeta.bookName}
           volumeNo={activeHeaderMeta.volumeNo}
           hallName={activeHeaderMeta.hallName}
-          bookLayout={activeBook?.layoutConfig}
+          bookLayout={effectiveBookLayout}
           activeBook={activeBook}
           projectBooks={projectBooks}
           activeBookId={activeBook?.id}

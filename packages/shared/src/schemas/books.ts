@@ -287,6 +287,10 @@ export const BookPublishingMetaSchema = z.object({
   fieldStyles: z
     .record(z.string().max(40), FrontMatterFieldTypographySchema)
     .optional(),
+  showCoverHallName: z.boolean().optional(),
+  showCoverVolume: z.boolean().optional(),
+  showCoverEditor: z.boolean().optional(),
+  showCoverCompilationDate: z.boolean().optional(),
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
@@ -393,6 +397,27 @@ export const BookLayoutConfigSchema = z.object({
 });
 export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 
+/** 家族级 1:1 纯版式配置（ADR-0154）：剥离单本谱书的 publishingMeta / startPageNo / showCover*。 */
+export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
+  startPageNo: true,
+  showCoverHallName: true,
+  showCoverVolume: true,
+  showCoverEditor: true,
+  showCoverCompilationDate: true,
+  publishingMeta: true,
+}).extend({
+  pageTemplates: BookPageTemplatesSchema.optional(),
+});
+export type FamilyLayoutConfigInput = z.infer<typeof FamilyLayoutConfigSchema>;
+
+export const UpdateFamilyLayoutConfigSchema = z.object({
+  version: z.coerce.number().int().positive(),
+  layoutConfig: FamilyLayoutConfigSchema,
+});
+export type UpdateFamilyLayoutConfigInput = z.infer<
+  typeof UpdateFamilyLayoutConfigSchema
+>;
+
 export const CreateBookSchema = z.object({
   folderId: z.uuid().nullable().optional(),
   seq: z.coerce.number().int().min(0).optional(),
@@ -403,6 +428,8 @@ export const CreateBookSchema = z.object({
   editor: z.string().trim().max(120).optional(),
   compilationDate: z.string().trim().max(40).optional(),
   sections: BookSectionsSchema.optional(),
+  publishingMeta: BookPublishingMetaSchema.optional(),
+  startPageNo: z.coerce.number().int().min(1).max(99999).optional(),
   layoutConfig: BookLayoutConfigSchema.optional(),
 });
 export type CreateBookInput = z.infer<typeof CreateBookSchema>;
@@ -419,6 +446,8 @@ export const UpdateBookSchema = z
     editor: z.string().trim().max(120).optional(),
     compilationDate: z.string().trim().max(40).optional(),
     sections: BookSectionsSchema.optional(),
+    publishingMeta: BookPublishingMetaSchema.optional(),
+    startPageNo: z.coerce.number().int().min(1).max(99999).optional(),
     layoutConfig: BookLayoutConfigSchema.optional(),
   })
   .refine((value) => Object.keys(value).some((key) => key !== "version"), {

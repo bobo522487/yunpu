@@ -202,7 +202,8 @@ export async function duplicateBookForProject(
       editor: source.editor,
       compilationDate: source.compilationDate,
       sections: source.sections,
-      layoutConfig: source.layoutConfig,
+      publishingMeta: source.publishingMeta,
+      startPageNo: source.startPageNo,
     });
 
     const sourceEditions = await listBookEditionsWithPages(

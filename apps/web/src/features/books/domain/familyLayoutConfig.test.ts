@@ -1,25 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import {
   composeBookLayoutConfig,
+  CreateProjectSchema,
   DEFAULT_FAMILY_LAYOUT,
   extractBookPublishingPayload,
   extractFamilyLayoutConfig,
   isEditionLayoutStale,
 } from '@yunpu/shared';
 
-describe('family layout config composition & stale detection (ADR-0154)', () => {
-  it('strips per-book publishing fields when extracting family layout config', () => {
+describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)', () => {
+  it('preserves family-level front-matter settings while stripping per-book volume fields', () => {
     const extracted = extractFamilyLayoutConfig({
       ...DEFAULT_FAMILY_LAYOUT,
       paperSize: 'k16_185x260',
       startPageNo: 15,
       showCoverHallName: false,
+      pageTemplates: { cover: 'indigo_gold', title: 'song_landscape' },
+      frontMatterFieldStyles: {
+        coverTitle: { fontFamily: 'qijic', fontSize: 42 },
+      },
+      frontMatterDefaults: {
+        publisher: '颍川堂编委会',
+        responsibleEditor: '陈明',
+      },
       publishingMeta: { junwang: '颍川郡' },
     });
     expect(extracted.paperSize).toBe('k16_185x260');
     expect('startPageNo' in extracted).toBe(false);
     expect('publishingMeta' in extracted).toBe(false);
-    expect('showCoverHallName' in extracted).toBe(false);
+    expect(extracted.showCoverHallName).toBe(false);
+    expect(extracted.pageTemplates).toEqual({
+      cover: 'indigo_gold',
+      title: 'song_landscape',
+    });
+    expect(extracted.frontMatterFieldStyles).toEqual({
+      coverTitle: { fontFamily: 'qijic', fontSize: 42 },
+    });
+    expect(extracted.frontMatterDefaults).toEqual({
+      publisher: '颍川堂编委会',
+      responsibleEditor: '陈明',
+    });
   });
 
   it('extracts per-book publishingMeta and startPageNo from explicit or legacy layoutConfig payloads', () => {
@@ -48,18 +68,45 @@ describe('family layout config composition & stale detection (ADR-0154)', () => 
     });
   });
 
-  it('composes runtime BookLayoutConfig from family layout + per-book publishingMeta + startPageNo', () => {
+  it('composes runtime BookLayoutConfig with family SSOT for cover/title visuals and public copyright defaults', () => {
     const composed = composeBookLayoutConfig(
-      { ...DEFAULT_FAMILY_LAYOUT, paperSize: 'd16_210x285', lineageStyle: 'su' },
-      { junwang: '太原郡', showCoverCompilationDate: false },
+      {
+        ...DEFAULT_FAMILY_LAYOUT,
+        paperSize: 'd16_210x285',
+        lineageStyle: 'su',
+        showCoverHallName: false,
+        pageTemplates: { cover: 'cinnabar_gold', title: 'palace_dragon' },
+        frontMatterFieldStyles: {
+          coverTitle: { fontFamily: 'song', fontSize: 38 },
+        },
+        frontMatterDefaults: {
+          publisher: '太原堂编委会',
+          summary: '家族珍藏，妥善保管',
+        },
+      },
+      {
+        junwang: '太原郡',
+        archiveCode: 'TY-2026-01',
+        showCoverCompilationDate: false,
+      },
       7,
     );
     expect(composed.paperSize).toBe('d16_210x285');
     expect(composed.lineageStyle).toBe('su');
     expect(composed.startPageNo).toBe(7);
+    expect(composed.showCoverHallName).toBe(false);
     expect(composed.showCoverCompilationDate).toBe(false);
-    expect(composed.showCoverHallName).toBe(true);
     expect(composed.publishingMeta?.junwang).toBe('太原郡');
+    expect(composed.publishingMeta?.archiveCode).toBe('TY-2026-01');
+    expect(composed.publishingMeta?.publisher).toBe('太原堂编委会');
+    expect(composed.publishingMeta?.summary).toBe('家族珍藏，妥善保管');
+    expect(composed.publishingMeta?.pageTemplates).toEqual({
+      cover: 'cinnabar_gold',
+      title: 'palace_dragon',
+    });
+    expect(composed.publishingMeta?.fieldStyles).toEqual({
+      coverTitle: { fontFamily: 'song', fontSize: 38 },
+    });
   });
 
   it('detects stale historical edition layout snapshots accurately without false positives from per-book fields', () => {
@@ -87,5 +134,32 @@ describe('family layout config composition & stale detection (ADR-0154)', () => 
         lineageStyle: 'euler',
       }),
     ).toBe(true);
+
+    expect(
+      isEditionLayoutStale(snapshot, {
+        ...DEFAULT_FAMILY_LAYOUT,
+        paperSize: 'd16_210x285',
+        lineageStyle: 'euler',
+        pageTemplates: { cover: 'indigo_gold' },
+      }),
+    ).toBe(true);
+  });
+
+  it('accepts optional initialLayoutConfig in CreateProjectSchema (ADR-0155)', () => {
+    const minimal = CreateProjectSchema.parse({ name: '清河张氏' });
+    expect(minimal.initialLayoutConfig).toBeUndefined();
+
+    const withPreset = CreateProjectSchema.parse({
+      name: '清河张氏',
+      initialLayoutConfig: {
+        lineageStyle: 'su',
+        pageTemplates: { cover: 'ochre_ivory', title: 'modern' },
+      },
+    });
+    expect(withPreset.initialLayoutConfig?.lineageStyle).toBe('su');
+    expect(withPreset.initialLayoutConfig?.pageTemplates).toEqual({
+      cover: 'ochre_ivory',
+      title: 'modern',
+    });
   });
 });

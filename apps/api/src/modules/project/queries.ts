@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { project } from "@yunpu/db";
 import type {
   MemberInvitePolicy,
+  PartialFamilyLayoutConfigInput,
   ProjectRecord,
   ProjectStatus,
 } from "@yunpu/shared";
@@ -59,6 +60,7 @@ export type CreateProjectValues = {
   description?: string;
   projectLevel?: number;
   iconKey?: string;
+  initialLayoutConfig?: PartialFamilyLayoutConfigInput;
 };
 
 /**
@@ -98,6 +100,7 @@ export type UpdateProjectValues = Omit<
   | "originText"
   | "description"
   | "iconKey"
+  | "initialLayoutConfig"
 > & {
   surname?: string | null;
   ancestor?: string | null;

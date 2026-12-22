@@ -815,6 +815,7 @@ export interface OpenApiComponents {
     description?: string;
     projectLevel?: number;
     iconKey?: string;
+    initialLayoutConfig?: OpenApiComponents["PartialFamilyLayoutConfigSchema"];
   };
   CreateRelationSchema: {
     fromPersonId: OpenApiComponents["Uuid"];
@@ -973,6 +974,17 @@ export interface OpenApiComponents {
     xuSui: number | null;
     calendarOrigin: "gregorian" | "lunar" | "festival";
   };
+  FamilyFrontMatterDefaultsSchema: {
+    showCoverPage?: boolean;
+    showTitlePage?: boolean;
+    coverSubtitle?: string;
+    editor?: string;
+    responsibleEditor?: string;
+    editorialBoard?: string;
+    publisher?: string;
+    summary?: string;
+    hiddenFields?: Array<string>;
+  };
   FamilyLayoutConfigRecordSchema: {
     projectId: OpenApiComponents["Uuid"];
     layoutConfig: OpenApiComponents["FamilyLayoutConfigSchema"];
@@ -990,6 +1002,10 @@ export interface OpenApiComponents {
     showHallName: boolean;
     showHeaderName: boolean;
     pageNumberStyle: "chinese" | "arabic";
+    showCoverHallName?: boolean;
+    showCoverVolume?: boolean;
+    showCoverEditor?: boolean;
+    showCoverCompilationDate?: boolean;
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -1017,6 +1033,8 @@ export interface OpenApiComponents {
     biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
     pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
+    frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
+    frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
   };
   FamilyReminderHighlightSchema: {
     kind: "calendar" | "activity";
@@ -1580,6 +1598,51 @@ export interface OpenApiComponents {
   PageQuerySchema: {
     cursor?: string;
     limit?: number;
+  };
+  PartialFamilyLayoutConfigSchema: {
+    bindingStyle?: "thread" | "hardcover";
+    lineageStyle?: "euler" | "su" | "modern_double";
+    paperSize?: "thread_185x290" | "d16_210x285" | "k16_185x260";
+    borderStyle?: "double" | "single" | "ornate" | "none";
+    fontFamily?: "song" | "kai" | "fangsong" | "hei";
+    density?: "loose" | "standard" | "compact";
+    fishtailStyle?: "black" | "white" | "double" | "none";
+    showHallName?: boolean;
+    showHeaderName?: boolean;
+    pageNumberStyle?: "chinese" | "arabic";
+    showCoverHallName?: boolean;
+    showCoverVolume?: boolean;
+    showCoverEditor?: boolean;
+    showCoverCompilationDate?: boolean;
+    openDirection?: "right" | "left";
+    tocStyle?: "vertical" | "horizontal";
+    headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
+    showDiaoxian?: boolean;
+    showShixi?: boolean;
+    showIndexTable?: boolean;
+    indexTableStyle?: "vertical" | "horizontal";
+    indexTableColumns?: 3 | 4 | 5 | 6;
+    scriptConversion?: "none" | "simplified" | "traditional";
+    generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
+    lineageTreeStyle?: "vertical" | "horizontal";
+    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeGenerations?: number;
+    showTreeSpouse?: boolean;
+    showBiography?: boolean;
+    biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
+    biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
+    childrenPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
+    photoDisplayMode?: "none" | "inline_euler" | "standalone";
+    emptyBiographyPolicy?: "all" | "male_only" | "female_only" | "none" | "self_none";
+    lineageEntryOrder?: "by_branch" | "by_generation";
+    childrenOrderPolicy?: "sons_first" | "birth_mixed";
+    birthDateFormat?: "born_in" | "date_born" | "born_date";
+    deathDateFormat?: "died_in" | "date_died" | "zu_date";
+    biographyTemplate?: OpenApiComponents["BookBiographyTemplateSchema"];
+    pageMarginsMm?: OpenApiComponents["BookPageMarginsSchema"];
+    pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
+    frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
+    frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
   };
   PersonAggregateAttributeUpdateSchema: {
     id: OpenApiComponents["Uuid"];

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MEMBER_INVITE_POLICIES, PROJECT_STATUSES } from "../enums.ts";
+import { PartialFamilyLayoutConfigSchema } from "./books.ts";
 
 export const optionalNonBlank = (max: number) =>
   z
@@ -27,6 +28,8 @@ export const CreateProjectSchema = z.object({
   description: z.string().trim().max(2000).optional(),
   projectLevel: z.coerce.number().int().min(1).max(5).optional(),
   iconKey: optionalNonBlank(255),
+  /** 新建家族时可选附带的初始封面/扉页与体例预设（ADR-0155），与家族主记录在同一事务内原子写入。 */
+  initialLayoutConfig: PartialFamilyLayoutConfigSchema.optional(),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
 

@@ -1,5 +1,9 @@
 import { projectMember } from "@yunpu/db";
-import type { ProjectRecord } from "@yunpu/shared";
+import {
+  composeBookLayoutConfig,
+  extractFamilyLayoutConfig,
+  type ProjectRecord,
+} from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import {
   type TxDatabase,
@@ -29,7 +33,12 @@ export async function createProjectInTx(
     userId,
     role: "owner",
   });
-  await initFamilyLayoutConfigInTx(db, projectId, userId);
+  await initFamilyLayoutConfigInTx(
+    db,
+    projectId,
+    userId,
+    values.initialLayoutConfig,
+  );
   const created = await getProject(db, projectId);
   if (!created) throw notFound();
   return created;
@@ -46,14 +55,32 @@ export async function createProject(
       userId,
       role: "owner",
     });
-    await initFamilyLayoutConfigInTx(db, projectId, userId);
+    await initFamilyLayoutConfigInTx(
+      db,
+      projectId,
+      userId,
+      values.initialLayoutConfig,
+    );
     const created = await getProject(db, projectId);
     if (!created) throw notFound();
+    const normalizedLayout = extractFamilyLayoutConfig(
+      values.initialLayoutConfig,
+    );
     return {
       ...created,
       myRole: "owner",
       myBoundPerson: null,
       suggestedBindPerson: null,
+      latestBookCover: {
+        bookName: created.name,
+        hallName: created.hallName ?? "",
+        compilationDate: "",
+        layoutConfig: composeBookLayoutConfig(
+          normalizedLayout,
+          {},
+          1,
+        ) as unknown as Record<string, unknown>,
+      },
     };
   });
 }

@@ -13,10 +13,10 @@ const { createSmsCooldown } = require("../../lib/sms-cooldown");
 
 const apiClient = createYunpuClient();
 
+// ADR-0153：性别枚举保留 male/female/unknown，界面仅展示「男 / 女」
 const SEX_OPTIONS = [
-  { key: "male", label: "男性" },
-  { key: "female", label: "女性" },
-  { key: "unknown", label: "未知" },
+  { key: "male", label: "男" },
+  { key: "female", label: "女" },
 ];
 const SEX_RANGE = SEX_OPTIONS.map((option) => option.label);
 
@@ -363,7 +363,7 @@ Page({
   async onSubmitProfile() {
     const p = this.data.profile;
     const displayName = String(p.displayName || "").trim();
-    const sex = String(p.sex || "").trim();
+    const sex = normalizeSex(p.sex);
     const birthDate = String(p.birthDate || "").trim();
 
     const errors = emptyErrors();

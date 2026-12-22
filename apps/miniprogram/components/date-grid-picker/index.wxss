@@ -1,0 +1,100 @@
+.date-picker-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--overlay);
+  display: flex;
+  align-items: flex-end;
+}
+
+.date-picker-sheet {
+  width: 100%;
+  padding: 36rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  border-radius: 28rpx 28rpx 0 0;
+  background: var(--card);
+  box-sizing: border-box;
+}
+
+.date-picker-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.date-picker-crumbs {
+  display: flex;
+  gap: 16rpx;
+  margin: 24rpx 0 16rpx;
+}
+
+.date-picker-crumb {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  color: var(--muted-fg);
+  background: var(--muted);
+}
+
+.date-picker-crumb-active {
+  color: var(--primary-fg);
+  background: var(--primary);
+}
+
+.date-picker-scroll {
+  height: 520rpx;
+}
+
+.date-picker-grid {
+  display: grid;
+  gap: 12rpx;
+  padding: 4rpx 0 16rpx;
+}
+
+.date-picker-grid-year,
+.date-picker-grid-month {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.date-picker-grid-day {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.date-picker-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76rpx;
+  border-radius: 14rpx;
+  font-size: 28rpx;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-picker-cell-selected {
+  color: var(--primary-fg);
+  background: var(--primary);
+  font-weight: 600;
+}
+
+.date-picker-cell-hover {
+  background: var(--muted);
+}
+
+.date-picker-cell-selected.date-picker-cell-hover {
+  background: var(--primary);
+}
+
+.date-picker-cancel {
+  margin-top: 12rpx;
+  padding: 0;
+  height: 88rpx;
+  line-height: 88rpx;
+  border: none;
+  background: transparent;
+  font-size: 30rpx;
+  color: var(--muted-fg);
+}
+
+.date-picker-cancel::after {
+  border: none;
+}

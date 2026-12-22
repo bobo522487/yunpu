@@ -24,12 +24,31 @@ describe('accountProfileForm (ADR-0140)', () => {
     expect(draft.birthDate).toBe('');
   });
 
-  it('exposes three sex options (男性/女性/未知) per ADR-0147', () => {
+  it('exposes two sex options (男/女) while keeping unknown as unselected（ADR-0153）', () => {
     expect(ACCOUNT_PROFILE_SEX_OPTIONS).toEqual([
-      { key: 'male', label: '男性' },
-      { key: 'female', label: '女性' },
-      { key: 'unknown', label: '未知' },
+      { key: 'male', label: '男' },
+      { key: 'female', label: '女' },
     ]);
+  });
+
+  it('treats legacy unknown sex as unselected so saving requires re-picking 男/女', () => {
+    const draft = buildAccountProfileDraft({
+      id: 'u1',
+      name: '陈大明',
+      email: 'chen@example.com',
+      profile: {
+        sex: 'unknown',
+        birthDate: '1990-05-12',
+      },
+    });
+    expect(draft.sex).toBe('');
+    expect(
+      validateAccountProfileFields({
+        ...draft,
+        name: '陈大明',
+        birthDate: '1990-05-12',
+      }),
+    ).toEqual({ sex: '请选择性别' });
   });
 
   it('returns per-field errors for required fields', () => {
@@ -48,10 +67,18 @@ describe('accountProfileForm (ADR-0140)', () => {
       validateAccountProfileFields({
         ...empty,
         name: '陈大明',
-        sex: 'unknown',
+        sex: 'male',
         birthDate: '1990-05-12',
       }),
     ).toEqual({});
+    expect(
+      validateAccountProfileFields({
+        ...empty,
+        name: '陈大明',
+        sex: 'unknown',
+        birthDate: '1990-05-12',
+      }),
+    ).toEqual({ sex: '请选择性别' });
   });
 
   it('requires 姓名、性别、出生日期 when validating', () => {

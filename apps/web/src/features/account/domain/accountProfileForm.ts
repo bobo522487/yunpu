@@ -26,10 +26,13 @@ export const ACCOUNT_PROFILE_SEX_OPTIONS: ReadonlyArray<{
   key: Exclude<AccountProfileSex, ''>;
   label: string;
 }> = [
-  { key: 'male', label: '男性' },
-  { key: 'female', label: '女性' },
-  { key: 'unknown', label: '未知' },
+  { key: 'male', label: '男' },
+  { key: 'female', label: '女' },
 ];
+
+function normalizeProfileSex(sex: AccountProfileSex): AccountProfileSex {
+  return sex === 'male' || sex === 'female' ? sex : '';
+}
 
 export function buildAccountProfileDraft(
   account: AccountRecord | null | undefined,
@@ -37,7 +40,7 @@ export function buildAccountProfileDraft(
   const p = account?.profile ?? null;
   return {
     name: account?.name ?? '',
-    sex: (p?.sex as AccountProfileSex) ?? '',
+    sex: normalizeProfileSex((p?.sex as AccountProfileSex) ?? ''),
     birthDate: p?.birthDate ?? '',
     birthPlace: p?.birthPlace ?? '',
     alias: p?.alias ?? '',
@@ -55,7 +58,9 @@ export function validateAccountProfileFields(
 ): AccountProfileFieldErrors {
   const errors: AccountProfileFieldErrors = {};
   if (!draft.name.trim()) errors.name = '请输入姓名';
-  if (!draft.sex) errors.sex = '请选择性别';
+  if (draft.sex !== 'male' && draft.sex !== 'female') {
+    errors.sex = '请选择性别';
+  }
   if (!draft.birthDate.trim()) errors.birthDate = '请选择出生日期';
   return errors;
 }

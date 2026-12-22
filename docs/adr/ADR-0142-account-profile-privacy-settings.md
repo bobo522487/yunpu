@@ -6,6 +6,7 @@ status: accepted
 
 - **日期**: 2026-12-21
 - **关联**: ADR-0030、ADR-0085、ADR-0139、ADR-0140、`GLOSSARY.md`
+- **2026-12-22 修订（ADR-0153）**: 小程序侧撤销「我的」页「隐私设置」入口与独立页 `pages/me/privacy`，隐私三档并入 `pages/me/profile` 最下方「隐私」段落（标签「公开 / 部分 / 本人」+「隐私政策」入口，后者调 `wx.openPrivacyContract()`），随底部「保存资料」统一提交（可见范围变更时调 `PATCH /api/v1/account/privacy`）；Web 端保持不变。
 
 ## Context
 

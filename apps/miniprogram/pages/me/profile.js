@@ -7,15 +7,17 @@ const {
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
+  ACCOUNT_PROFILE_SEX_OPTIONS: SEX_OPTIONS,
+  ACCOUNT_PRIVACY_OPTIONS,
+  normalizeProfileSex,
+  normalizePrivacyLevel,
+  validateAccountProfile,
+  buildAccountProfilePayload,
+} = require("../../lib/account-profile");
+const {
   EDUCATION_LEVEL_OPTIONS: EDUCATION_OPTIONS,
 } = require("../../lib/generated/genealogy-core/index.js");
 
-// ADR-0147: account profile sex converges to the person-editor three values.
-const SEX_OPTIONS = [
-  { key: "male", label: "男性" },
-  { key: "female", label: "女性" },
-  { key: "unknown", label: "未知" },
-];
 const SEX_RANGE = SEX_OPTIONS.map((option) => option.label);
 
 function sexIndexOf(sex) {
@@ -28,16 +30,11 @@ function sexLabelOf(sex) {
   return found ? found.label : "";
 }
 
-function trimOrNull(val) {
-  const s = String(val || "").trim();
-  return s.length > 0 ? s : null;
-}
-
 function buildFormFromAccount(account) {
   const p = (account && account.profile) || {};
   return {
     name: (account && account.name) || "",
-    sex: p.sex || "",
+    sex: normalizeProfileSex(p.sex),
     birthDate: p.birthDate || "",
     birthPlace: p.birthPlace || "",
     alias: p.alias || "",
@@ -52,15 +49,6 @@ function buildFormFromAccount(account) {
 
 function emptyErrors() {
   return { name: "", sex: "", birthDate: "" };
-}
-
-function validateProfile(profile) {
-  const errors = emptyErrors();
-  if (!String(profile.name || "").trim()) errors.name = "请输入姓名";
-  if (!String(profile.sex || "").trim()) errors.sex = "请选择性别";
-  if (!String(profile.birthDate || "").trim())
-    errors.birthDate = "请选择出生日期";
-  return errors;
 }
 
 function firstErrorField(errors) {
@@ -80,6 +68,10 @@ Page({
     sexRange: SEX_RANGE,
     sexIndex: 0,
     sexLabel: "",
+    privacyOptions: ACCOUNT_PRIVACY_OPTIONS,
+    selectedPrivacy: "public",
+    savedPrivacy: "public",
+    birthDatePickerVisible: false,
     educationOptions: ["未填写", ...EDUCATION_OPTIONS],
     educationIndex: 0,
     errors: emptyErrors(),
@@ -115,12 +107,15 @@ Page({
       const eduIdx = form.education
         ? EDUCATION_OPTIONS.indexOf(form.education) + 1
         : 0;
+      const privacy = normalizePrivacyLevel(account && account.profilePrivacy);
       this.setData({
         loading: false,
         profile: form,
         sexIndex: sexIndexOf(form.sex),
         sexLabel: sexLabelOf(form.sex),
         educationIndex: eduIdx >= 0 ? eduIdx : 0,
+        selectedPrivacy: privacy,
+        savedPrivacy: privacy,
         errors: emptyErrors(),
       });
     } catch (err) {
@@ -156,12 +151,22 @@ Page({
     });
   },
 
-  onBirthDateChange(e) {
+  onOpenBirthDatePicker() {
+    this.setData({ birthDatePickerVisible: true });
+  },
+
+  onBirthDateConfirm(e) {
+    const value = (e && e.detail && e.detail.value) || "";
     this.setData({
-      "profile.birthDate": e.detail.value || "",
+      "profile.birthDate": value,
       "errors.birthDate": "",
       formError: "",
+      birthDatePickerVisible: false,
     });
+  },
+
+  onBirthDateCancel() {
+    this.setData({ birthDatePickerVisible: false });
   },
 
   onEducationChange(e) {
@@ -174,14 +179,32 @@ Page({
     });
   },
 
+  onSelectPrivacy(e) {
+    if (this.data.saving) return;
+    const value = e.currentTarget.dataset.value;
+    if (value !== "public" && value !== "partial" && value !== "private") {
+      return;
+    }
+    this.setData({ selectedPrivacy: value, formError: "" });
+  },
+
+  onOpenPrivacyPolicy() {
+    if (typeof wx.openPrivacyContract === "function") {
+      wx.openPrivacyContract({
+        fail: () => {
+          wx.showToast({ title: "打开失败", icon: "none" });
+        },
+      });
+      return;
+    }
+    wx.showToast({ title: "打开失败", icon: "none" });
+  },
+
   async onSave() {
     if (this.data.saving) return;
     const p = this.data.profile;
-    const name = String(p.name || "").trim();
-    const sex = String(p.sex || "").trim();
-    const birthDate = String(p.birthDate || "").trim();
 
-    const errors = validateProfile(p);
+    const errors = validateAccountProfile(p);
     const errorField = firstErrorField(errors);
     if (errorField) {
       this.setData({ errors, formError: "" });
@@ -191,27 +214,24 @@ Page({
 
     this.setData({ saving: true, formError: "", errors: emptyErrors() });
     try {
-      const updated = await authedMutate("PATCH", "/api/v1/account", {
-        name,
-        profile: {
-          sex,
-          birthDate,
-          birthPlace: trimOrNull(p.birthPlace),
-          alias: trimOrNull(p.alias),
-          education: trimOrNull(p.education),
-          occupation: trimOrNull(p.occupation),
-          phone: trimOrNull(p.phone),
-          email: trimOrNull(p.email),
-          currentResidence: trimOrNull(p.currentResidence),
-          biography: trimOrNull(p.biography),
-        },
-      });
+      const payload = buildAccountProfilePayload(p);
+      const updated = await authedMutate("PATCH", "/api/v1/account", payload);
+
+      // 隐私段落与资料共用底部「保存资料」按钮：可见范围有变化时再顺序提交隐私接口
+      const privacyLevel = normalizePrivacyLevel(this.data.selectedPrivacy);
+      let savedPrivacy = normalizePrivacyLevel(this.data.savedPrivacy);
+      if (privacyLevel !== savedPrivacy) {
+        await authedMutate("PATCH", "/api/v1/account/privacy", {
+          profilePrivacy: privacyLevel,
+        });
+        savedPrivacy = privacyLevel;
+      }
 
       const stored = getStoredSession();
       if (stored && stored.token && stored.user) {
         saveSession(stored.token, {
           ...stored.user,
-          name: (updated && updated.name) || name,
+          name: (updated && updated.name) || payload.name,
         });
       }
       clearGetCache();
@@ -225,6 +245,8 @@ Page({
         sexIndex: sexIndexOf(form.sex),
         sexLabel: sexLabelOf(form.sex),
         educationIndex: eduIdx >= 0 ? eduIdx : 0,
+        selectedPrivacy: savedPrivacy,
+        savedPrivacy,
       });
 
       wx.showToast({ title: "已保存个人资料", icon: "success" });

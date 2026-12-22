@@ -1,0 +1,66 @@
+<view wx:if="{{visible}}" class="date-picker-mask" bindtap="onMaskTap">
+  <view class="date-picker-sheet" catchtap="noop">
+    <view class="date-picker-title">{{title}}</view>
+    <view class="date-picker-crumbs">
+      <view
+        class="date-picker-crumb {{step === 'year' ? 'date-picker-crumb-active' : ''}}"
+        data-step="year"
+        bindtap="onTapCrumb"
+      >{{yearLabel}}</view>
+      <view
+        class="date-picker-crumb {{step === 'month' ? 'date-picker-crumb-active' : ''}}"
+        data-step="month"
+        bindtap="onTapCrumb"
+      >{{monthLabel}}</view>
+      <view
+        class="date-picker-crumb {{step === 'day' ? 'date-picker-crumb-active' : ''}}"
+        data-step="day"
+        bindtap="onTapCrumb"
+      >{{dayLabel}}</view>
+    </view>
+
+    <scroll-view wx:if="{{step === 'year'}}" scroll-y class="date-picker-scroll">
+      <view class="date-picker-grid date-picker-grid-year">
+        <view
+          wx:for="{{yearGrid}}"
+          wx:key="value"
+          class="date-picker-cell {{item.selected ? 'date-picker-cell-selected' : ''}}"
+          hover-class="date-picker-cell-hover"
+          hover-stay-time="60"
+          data-value="{{item.value}}"
+          bindtap="onSelectYear"
+        >{{item.label}}</view>
+      </view>
+    </scroll-view>
+
+    <scroll-view wx:elif="{{step === 'month'}}" scroll-y class="date-picker-scroll">
+      <view class="date-picker-grid date-picker-grid-month">
+        <view
+          wx:for="{{monthGrid}}"
+          wx:key="value"
+          class="date-picker-cell {{item.selected ? 'date-picker-cell-selected' : ''}}"
+          hover-class="date-picker-cell-hover"
+          hover-stay-time="60"
+          data-value="{{item.value}}"
+          bindtap="onSelectMonth"
+        >{{item.label}}</view>
+      </view>
+    </scroll-view>
+
+    <scroll-view wx:else scroll-y class="date-picker-scroll">
+      <view class="date-picker-grid date-picker-grid-day">
+        <view
+          wx:for="{{dayGrid}}"
+          wx:key="value"
+          class="date-picker-cell {{item.selected ? 'date-picker-cell-selected' : ''}}"
+          hover-class="date-picker-cell-hover"
+          hover-stay-time="60"
+          data-value="{{item.value}}"
+          bindtap="onSelectDay"
+        >{{item.label}}</view>
+      </view>
+    </scroll-view>
+
+    <button class="date-picker-cancel" bindtap="onCancel">取消</button>
+  </view>
+</view>

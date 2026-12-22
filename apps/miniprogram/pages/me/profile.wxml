@@ -9,7 +9,7 @@
   </view>
 
   <block wx:else>
-    <view class="group-section-title group-section-title-first">重要资料</view>
+    <view class="group-section-title group-section-title-first">基本</view>
     <view class="group-card">
       <view class="kv-row list-row-divider" id="field-name">
         <view class="list-row kv-main">
@@ -38,12 +38,15 @@
       </view>
 
       <view class="kv-row list-row-divider" id="field-birth-date">
-        <picker mode="date" value="{{profile.birthDate || '1990-01-01'}}" bindchange="onBirthDateChange">
-          <view class="list-row kv-main" hover-class="list-row-hover" hover-stay-time="80">
-            <text class="list-row-title kv-label">出生日期 <text class="required-mark">*</text></text>
-            <text class="list-row-value kv-value">{{profile.birthDate || '未选择'}}</text>
-          </view>
-        </picker>
+        <view
+          class="list-row kv-main"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
+          bindtap="onOpenBirthDatePicker"
+        >
+          <text class="list-row-title kv-label">出生日期 <text class="required-mark">*</text></text>
+          <text class="list-row-value kv-value">{{profile.birthDate || '未选择'}}</text>
+        </view>
         <view wx:if="{{errors.birthDate}}" class="kv-error">{{errors.birthDate}}</view>
       </view>
 
@@ -63,7 +66,7 @@
       </view>
     </view>
 
-    <view class="group-section-title">基本资料</view>
+    <view class="group-section-title">其他</view>
     <view class="group-card">
       <view class="kv-row list-row-divider">
         <view class="list-row kv-main">
@@ -167,6 +170,42 @@
       />
     </view>
 
+    <view class="group-section-title">隐私</view>
+    <view class="group-card">
+      <view class="privacy-scope-label">资料可见范围</view>
+      <view
+        wx:for="{{privacyOptions}}"
+        wx:key="value"
+        class="list-row list-row-divider"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        data-value="{{item.value}}"
+        bindtap="onSelectPrivacy"
+      >
+        <text class="list-row-title">{{item.label}}</text>
+        <view class="list-row-right">
+          <yp-icon
+            wx:if="{{selectedPrivacy === item.value}}"
+            name="check"
+            size="18"
+            unit="px"
+            color="var(--primary)"
+          />
+        </view>
+      </view>
+      <view
+        class="list-row"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onOpenPrivacyPolicy"
+      >
+        <text class="list-row-title">隐私政策</text>
+        <view class="list-row-right">
+          <yp-icon name="chevron-right" size="16" unit="px" color="var(--muted-fg)" />
+        </view>
+      </view>
+    </view>
+
     <view wx:if="{{formError}}" class="inline-error">{{formError}}</view>
 
     <button
@@ -178,4 +217,12 @@
       保存资料
     </button>
   </block>
+
+  <date-grid-picker
+    visible="{{birthDatePickerVisible}}"
+    value="{{profile.birthDate}}"
+    title="出生日期"
+    bind:confirm="onBirthDateConfirm"
+    bind:cancel="onBirthDateCancel"
+  />
 </view>

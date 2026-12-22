@@ -22,7 +22,7 @@
     <view class="empty-title">暂无家族</view>
   </view>
 
-  <!-- 首屏一屏一卷 + 向下滚动呈现「最新动态」（ADR-0139） -->
+  <!-- 首屏一屏一卷 + 向下滚动呈现「最新动态」（ADR-0139 / ADR-0151） -->
   <scroll-view wx:else scroll-y class="family-scroll">
     <view class="family-stage">
       <!-- 顶部条件提醒：仅当存在待审亲友申请时浮现 -->
@@ -30,7 +30,8 @@
         <view
           wx:if="{{canApprove && pendingApprovalCount > 0}}"
           class="approval-pill"
-          hover-class="approval-pill-hover"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
           bindtap="onGoToApprovals"
         >
           <view class="approval-dot"></view>
@@ -110,29 +111,38 @@
       </view>
     </view>
 
-    <!-- 家族首页最下方：最新动态（公告 / 新增 / 更新 / 生日 / 忌日 / 节气，ADR-0139） -->
+    <!-- 家族首页最下方：最新动态（公告 / 新增 / 更新 / 生日 / 忌日 / 节气，ADR-0139 / ADR-0151） -->
     <view class="updates-section">
       <view class="updates-head">
-        <view class="updates-title-wrap">
-          <text class="updates-title">最新动态</text>
-        </view>
-        <view class="updates-more-btn" bindtap="onGoToCalendar">
+        <text class="updates-title">最新动态</text>
+        <view
+          class="updates-more-btn"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
+          bindtap="onGoToCalendar"
+        >
           <text>我的日历</text>
           <yp-icon name="chevron-right" size="14" unit="px" color="var(--muted-fg)" />
         </view>
       </view>
 
-      <view wx:if="{{latestUpdates.length === 0}}" class="updates-empty card-paper" bindtap="onGoToCalendar">
+      <view
+        wx:if="{{latestUpdates.length === 0}}"
+        class="group-card updates-empty"
+        hover-class="list-row-hover"
+        hover-stay-time="80"
+        bindtap="onGoToCalendar"
+      >
         <text class="updates-empty-title">近期暂无新动态</text>
-        <text class="updates-empty-sub">点击进入「我的日历」查看传统节点与亲属日程</text>
       </view>
 
-      <view wx:else class="updates-list card-paper">
+      <view wx:else class="group-card">
         <view
           wx:for="{{latestUpdates}}"
           wx:key="id"
-          class="update-item"
-          hover-class="update-item-hover"
+          class="update-item list-row-divider"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
           data-index="{{index}}"
           bindtap="onTapLatestUpdate"
         >
@@ -148,9 +158,13 @@
           <text wx:if="{{item.summary}}" class="update-summary">{{item.summary}}</text>
         </view>
 
-        <view class="updates-footer" bindtap="onGoToCalendar">
+        <view
+          class="updates-footer"
+          hover-class="list-row-hover"
+          hover-stay-time="80"
+          bindtap="onGoToCalendar"
+        >
           <text>查看全部</text>
-          <yp-icon name="chevron-right" size="14" unit="px" color="var(--primary)" />
         </view>
       </view>
     </view>

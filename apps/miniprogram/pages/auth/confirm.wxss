@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40rpx;
+  padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
   background-color: var(--bg);
   color: var(--fg);
@@ -12,10 +12,8 @@
 .card {
   width: 100%;
   background: var(--card);
-  border: 1rpx solid var(--border);
-  border-radius: 28rpx;
-  padding: 56rpx 40rpx;
-  box-shadow: var(--shadow-md);
+  border-radius: 24rpx;
+  padding: 48rpx 32rpx;
   text-align: center;
   box-sizing: border-box;
 }
@@ -34,7 +32,7 @@
 
 .title {
   font-size: 36rpx;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--fg);
   margin-bottom: 16rpx;
 }
@@ -65,20 +63,19 @@
 
 .label {
   display: block;
-  font-size: 24rpx;
+  font-size: 26rpx;
   color: var(--muted-fg);
-  margin-bottom: 10rpx;
+  margin-bottom: 12rpx;
 }
 
 .input {
   width: 100%;
-  height: 82rpx;
+  height: 88rpx;
   padding: 0 24rpx;
   box-sizing: border-box;
-  border: 1rpx solid var(--border);
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   background: var(--muted);
-  font-size: 28rpx;
+  font-size: 30rpx;
   color: var(--fg);
 }
 
@@ -88,15 +85,15 @@
 
 .confirm-btn {
   width: 100%;
-  height: 88rpx;
-  line-height: 88rpx;
+  height: 92rpx;
+  line-height: 92rpx;
   font-size: 30rpx;
   margin-bottom: 20rpx;
 }
 
 .cancel-btn {
   width: 100%;
-  height: 84rpx;
-  line-height: 84rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   font-size: 28rpx;
 }

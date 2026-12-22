@@ -54,6 +54,7 @@ Page({
     const projectId =
       (options && options.projectId) || getActiveProjectId() || "";
     this.setData({ projectId });
+    applyPageTheme(this);
     this._unsubTheme = subscribeThemeChange(() => {
       applyPageTheme(this);
     });

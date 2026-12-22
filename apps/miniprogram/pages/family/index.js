@@ -68,6 +68,7 @@ Page({
   _overviewReqSeq: 0,
 
   onLoad() {
+    applyPageTheme(this, { isTabPage: true });
     this._unsubTheme = subscribeThemeChange(() => {
       applyPageTheme(this, { isTabPage: true });
     });

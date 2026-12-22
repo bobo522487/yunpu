@@ -1,5 +1,5 @@
-/* 云谱小程序全局设计令牌与基础组件（与 Web 端双配色预设 × 浅/深色对齐） */
-/* 设计令牌由 packages/design-tokens/tokens.json 生成（ADR-0085），勿在此重复声明色值 */
+/* 云谱小程序全局设计令牌与基础组件（ADR-0085 / ADR-0151） */
+/* 设计令牌由 packages/design-tokens/tokens.json 生成，勿在此重复声明色值 */
 @import "./styles/generated/tokens.wxss";
 
 page {
@@ -10,17 +10,90 @@ page {
   box-sizing: border-box;
 }
 
-.card-paper {
+/* ADR-0151：通用分组圆角卡片（靠页底与卡片明度阶梯建立层次，无重描边/重阴影） */
+.card-paper,
+.group-card {
   background: var(--card);
-  border: 1rpx solid var(--border);
-  border-radius: 20rpx;
-  box-shadow: var(--shadow-sm);
+  border-radius: 24rpx;
+  overflow: hidden;
+}
+
+/* ADR-0151：置外分组标题（淡灰小字、无装饰图标） */
+.group-section-title {
+  padding: 40rpx 8rpx 16rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--muted-fg);
+  line-height: 1.4;
+}
+
+.group-section-title-first {
+  padding-top: 24rpx;
+}
+
+/* ADR-0151：双模板标准列表行（最小行高 104rpx，行间 1rpx 内分割线，按压柔和反馈） */
+.list-row {
+  min-height: 104rpx;
+  padding: 0 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  box-sizing: border-box;
+  transition: background-color var(--motion-fast) var(--motion-ease-out);
+}
+
+.list-row-divider {
+  border-bottom: 1rpx solid var(--border);
+}
+
+.list-row-hover {
+  background-color: var(--row-hover);
+}
+
+.list-row-left {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.list-row-title {
+  font-size: 32rpx;
+  font-weight: 400;
+  color: var(--fg);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row-danger {
+  color: var(--destructive);
+}
+
+.list-row-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+  max-width: 55%;
+}
+
+.list-row-value {
+  font-size: 30rpx;
+  color: var(--muted-fg);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .btn-primary {
   background: var(--primary);
   color: var(--primary-fg);
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   font-weight: 600;
   border: none;
 }
@@ -32,7 +105,7 @@ page {
 .btn-secondary {
   background: var(--muted);
   color: var(--fg);
-  border-radius: 14rpx;
+  border-radius: 16rpx;
   font-weight: 500;
   border: 1rpx solid var(--border);
 }

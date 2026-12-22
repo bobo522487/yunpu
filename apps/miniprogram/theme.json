@@ -1,10 +1,10 @@
 {
   "light": {
-    "navBgColor": "#f7fbfc",
+    "navBgColor": "#f3f5f7",
     "navTxtStyle": "black",
-    "bgColor": "#f7fbfc",
+    "bgColor": "#f3f5f7",
     "bgTxtStyle": "dark",
-    "tabColor": "#556a73",
+    "tabColor": "#5e6b75",
     "tabSelectedColor": "#007b9d",
     "tabBgColor": "#ffffff",
     "tabBorderStyle": "black",
@@ -18,13 +18,13 @@
     "tabIconMeActive": "assets/icons/tab/me-light-active.png"
   },
   "dark": {
-    "navBgColor": "#09141a",
+    "navBgColor": "#111315",
     "navTxtStyle": "white",
-    "bgColor": "#09141a",
+    "bgColor": "#111315",
     "bgTxtStyle": "light",
-    "tabColor": "#9daeb5",
-    "tabSelectedColor": "#3bb9d8",
-    "tabBgColor": "#0e1c21",
+    "tabColor": "#949ba4",
+    "tabSelectedColor": "#4fa3c7",
+    "tabBgColor": "#141619",
     "tabBorderStyle": "white",
     "tabIconFamily": "assets/icons/tab/family-dark.png",
     "tabIconFamilyActive": "assets/icons/tab/family-dark-active.png",

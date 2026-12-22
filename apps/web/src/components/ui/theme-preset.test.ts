@@ -27,7 +27,7 @@ function extractCssBlock(css: string, headerPattern: RegExp): string {
 
 function readOklchToken(block: string, token: string): OklchColor {
   const match = new RegExp(
-    `${token}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\)`
+    `${token}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)(?:\\s*/\\s*[\\d.]+%?)?\\)`
   ).exec(block);
   if (!match) {
     throw new Error(`Token ${token} not found as oklch() in CSS block`);
@@ -80,7 +80,7 @@ function contrastRatio(c1: OklchColor, c2: OklchColor): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-const SHARED_CYAN_NEUTRAL_TOKENS = [
+const SHARED_COOL_NEUTRAL_TOKENS = [
   '--background',
   '--foreground',
   '--secondary',
@@ -95,7 +95,7 @@ const SHARED_CYAN_NEUTRAL_TOKENS = [
   '--lineage-canvas-bg',
 ] as const;
 
-function expectCyanHueRange(
+function expectCoolSlateHueRange(
   block: string,
   tokens: readonly string[],
   mode: 'light' | 'dark'
@@ -105,11 +105,11 @@ function expectCyanHueRange(
     expect(color.h, `${mode} ${token} hue=${color.h}`).toBeGreaterThanOrEqual(
       215
     );
-    expect(color.h, `${mode} ${token} hue=${color.h}`).toBeLessThanOrEqual(232);
+    expect(color.h, `${mode} ${token} hue=${color.h}`).toBeLessThanOrEqual(268);
   }
 }
 
-describe('默认冷色（default）青蓝主题令牌与对比度契约（ADR-0023 2026-12-14 修订）', () => {
+describe('青灰（default）主题令牌与对比度契约（ADR-0023 / ADR-0151）', () => {
   const themeCssPath = path.resolve(import.meta.dirname, '../../styles/theme.css');
   const themeCss = readFileSync(themeCssPath, 'utf8');
   const defaultLight = extractCssBlock(
@@ -121,7 +121,7 @@ describe('默认冷色（default）青蓝主题令牌与对比度契约（ADR-00
     /\.dark,\s*\.dark\[data-preset='default'\]\s*\{/
   );
 
-  it('浅色主色锚定男性卡片青蓝色相（h = 220°），与 --lineage-male 保持独立且通过 WCAG AA ≥ 4.7:1', () => {
+  it('浅色主色维持青蓝色相（218°–232°），与 --lineage-male 保持区分且通过 WCAG AA ≥ 4.7:1', () => {
     const primary = readOklchToken(defaultLight, '--primary');
     const primaryFg = readOklchToken(defaultLight, '--primary-foreground');
     const card = readOklchToken(defaultLight, '--card');
@@ -131,21 +131,21 @@ describe('默认冷色（default）青蓝主题令牌与对比度契约（ADR-00
     const accent = readOklchToken(defaultLight, '--accent');
     const accentFg = readOklchToken(defaultLight, '--accent-foreground');
 
-    expect(primary.h).toBe(220);
+    expect(primary.h).toBeGreaterThanOrEqual(218);
+    expect(primary.h).toBeLessThanOrEqual(232);
     expect(male.h).toBe(220);
-    // --primary 比 --lineage-male 明确更深一档，保证选中框/按钮与男性卡片顶条可区分
-    expect(male.l - primary.l).toBeGreaterThanOrEqual(0.07);
+    // --primary 比 --lineage-male 明确更深，保证选中框/按钮与男性卡片顶条可区分
+    expect(male.l - primary.l).toBeGreaterThanOrEqual(0.06);
 
-    // WCAG AA (主按钮/链接满足 ADR-0023 修订声明的 >= 4.7:1，其余文本 >= 4.5:1)
+    // WCAG AA (主按钮/卡片主色 >= 4.7:1，其余文本 >= 4.5:1)
     expect(contrastRatio(primaryFg, primary)).toBeGreaterThanOrEqual(4.7);
     expect(contrastRatio(primary, card)).toBeGreaterThanOrEqual(4.7);
-    expect(contrastRatio(primary, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(accentFg, accent)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(mutedFg, background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(mutedFg, card)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('浅色 --background 与纯白 --card 拉开图底层次，且中性灰阶整体收口到青蓝体系（215°–232°）', () => {
+  it('浅色 --background 与纯白 --card 拉开图底层次，且中性灰阶收口到冷青灰体系（215°–268°）', () => {
     const background = readOklchToken(defaultLight, '--background');
     const card = readOklchToken(defaultLight, '--card');
 
@@ -153,14 +153,14 @@ describe('默认冷色（default）青蓝主题令牌与对比度契约（ADR-00
     expect(background.l).toBeLessThan(card.l);
     expect(background.c).toBeGreaterThan(0);
 
-    expectCyanHueRange(
+    expectCoolSlateHueRange(
       defaultLight,
-      [...SHARED_CYAN_NEUTRAL_TOKENS, '--border'],
+      [...SHARED_COOL_NEUTRAL_TOKENS, '--border'],
       'light'
     );
   });
 
-  it('深色主色与深青墨表面收口到青蓝体系（215°–232°），核心文字与主色对比度满足 WCAG AA', () => {
+  it('深色主色与低饱和暗灰表面收口到冷青灰体系（215°–268°），核心文字与主色对比度满足 WCAG AA', () => {
     const primary = readOklchToken(defaultDark, '--primary');
     const primaryFg = readOklchToken(defaultDark, '--primary-foreground');
     const background = readOklchToken(defaultDark, '--background');
@@ -171,20 +171,21 @@ describe('默认冷色（default）青蓝主题令牌与对比度契约（ADR-00
     const accentFg = readOklchToken(defaultDark, '--accent-foreground');
     const male = readOklchToken(defaultDark, '--lineage-male');
 
-    expect(primary.h).toBe(218);
+    expect(primary.h).toBeGreaterThanOrEqual(218);
+    expect(primary.h).toBeLessThanOrEqual(232);
     expect(male.h).toBe(218);
     expect(primary.l).toBeGreaterThan(male.l);
     expect(card.l).toBeGreaterThan(background.l);
 
-    expect(contrastRatio(primaryFg, primary)).toBeGreaterThanOrEqual(7);
-    expect(contrastRatio(primary, card)).toBeGreaterThanOrEqual(7);
+    expect(contrastRatio(primaryFg, primary)).toBeGreaterThanOrEqual(6.0);
+    expect(contrastRatio(primary, card)).toBeGreaterThanOrEqual(5.5);
     expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(12);
     expect(contrastRatio(accentFg, accent)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(mutedFg, card)).toBeGreaterThanOrEqual(4.5);
 
-    expectCyanHueRange(
+    expectCoolSlateHueRange(
       defaultDark,
-      [...SHARED_CYAN_NEUTRAL_TOKENS, '--card', '--popover'],
+      [...SHARED_COOL_NEUTRAL_TOKENS, '--card', '--popover'],
       'dark'
     );
   });

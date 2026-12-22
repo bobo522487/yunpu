@@ -5,52 +5,52 @@
 const THEME_PRESETS = [
   {
     "id": "default",
-    "label": "默认冷色",
+    "label": "青灰",
     "description": "清冷青灰"
   },
   {
     "id": "solar-dusk",
-    "label": "暖阳暮色",
+    "label": "暖宣",
     "description": "温润宣纸"
   }
 ];
 
 const CHROME_PALETTES = {
   "default:light": {
-    "bg": "#f7fbfc",
-    "navBg": "#f7fbfc",
+    "bg": "#f3f5f7",
+    "navBg": "#f3f5f7",
     "navFg": "#000000",
     "tabBg": "#ffffff",
     "tabBorder": "black",
-    "tabColor": "#556a73",
+    "tabColor": "#5e6b75",
     "tabSelectedColor": "#007b9d"
   },
   "default:dark": {
-    "bg": "#09141a",
-    "navBg": "#09141a",
+    "bg": "#111315",
+    "navBg": "#111315",
     "navFg": "#ffffff",
-    "tabBg": "#0e1c21",
+    "tabBg": "#141619",
     "tabBorder": "white",
-    "tabColor": "#9daeb5",
-    "tabSelectedColor": "#3bb9d8"
+    "tabColor": "#949ba4",
+    "tabSelectedColor": "#4fa3c7"
   },
   "solar-dusk:light": {
-    "bg": "#fcf7ef",
-    "navBg": "#fcf7ef",
+    "bg": "#f8f4ec",
+    "navBg": "#f8f4ec",
     "navFg": "#000000",
     "tabBg": "#fffdf9",
     "tabBorder": "black",
-    "tabColor": "#76553f",
-    "tabSelectedColor": "#d45e00"
+    "tabColor": "#756252",
+    "tabSelectedColor": "#c45a00"
   },
   "solar-dusk:dark": {
-    "bg": "#1d1007",
-    "navBg": "#1d1007",
+    "bg": "#161311",
+    "navBg": "#161311",
     "navFg": "#ffffff",
-    "tabBg": "#2a1a0e",
+    "tabBg": "#1b1714",
     "tabBorder": "white",
-    "tabColor": "#b6a08a",
-    "tabSelectedColor": "#f4a441"
+    "tabColor": "#a3988c",
+    "tabSelectedColor": "#e09a48"
   }
 };
 

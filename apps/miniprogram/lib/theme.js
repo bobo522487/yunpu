@@ -1,11 +1,28 @@
 /**
- * 云谱小程序主题模块（ADR-0082 / ADR-0023）：
- * 与 Web 端保持双配色预设（default 默认冷色 / solar-dusk 暖阳暮色）× 浅/深色模式一致，
+ * 云谱小程序主题模块（ADR-0082 / ADR-0023 / ADR-0151）：
+ * 支持双维度外观偏好：
+ * - 深浅模式（colorMode）：跟随系统（system）/ 浅色模式（light，默认）/ 深色模式（dark）
+ * - 主题色（themePreset）：青灰（default，默认）/ 暖宣（solar-dusk）
  * 并负责同步微信原生导航栏、页面背景与 TabBar 色彩。
  */
 
 const STORAGE_KEY = "yunpu_theme_preset";
 const DEFAULT_PRESET = "default";
+
+const COLOR_MODE_STORAGE_KEY = "yunpu_color_mode";
+const DEFAULT_COLOR_MODE = "light";
+
+const COLOR_MODES = [
+  { id: "system", label: "跟随系统" },
+  { id: "light", label: "浅色模式" },
+  { id: "dark", label: "深色模式" },
+];
+
+const COLOR_MODE_SHORT_LABELS = {
+  system: "跟随系统",
+  light: "浅色",
+  dark: "深色",
+};
 
 const { THEME_PRESETS, CHROME_PALETTES } = require("./theme-presets.generated");
 
@@ -21,6 +38,29 @@ function normalizeColorScheme(value) {
   return value === "dark" ? "dark" : "light";
 }
 
+function normalizeColorMode(value) {
+  return COLOR_MODES.some((item) => item.id === value)
+    ? value
+    : DEFAULT_COLOR_MODE;
+}
+
+function resolveEffectiveColorScheme(colorMode, systemScheme) {
+  const mode = normalizeColorMode(colorMode);
+  if (mode === "system") {
+    return normalizeColorScheme(systemScheme);
+  }
+  return mode;
+}
+
+function formatAppearanceSummary(colorMode, preset) {
+  const mode = normalizeColorMode(colorMode);
+  const p = normalizePreset(preset);
+  const modeLabel = COLOR_MODE_SHORT_LABELS[mode] || "浅色";
+  const presetObj = THEME_PRESETS.find((item) => item.id === p);
+  const presetLabel = presetObj?.label || "青灰";
+  return `${modeLabel} · ${presetLabel}`;
+}
+
 function getThemeClass(preset, colorScheme) {
   const p = normalizePreset(preset);
   const c = normalizeColorScheme(colorScheme);
@@ -32,15 +72,43 @@ function getChromePalette(preset, colorScheme) {
   return CHROME_PALETTES[key] || CHROME_PALETTES["default:light"];
 }
 
-function getStoredThemePreset() {
+function readStoredPreference(key, normalize, fallback) {
   if (typeof wx === "undefined" || !wx.getStorageSync) {
-    return DEFAULT_PRESET;
+    return fallback;
   }
   try {
-    return normalizePreset(wx.getStorageSync(STORAGE_KEY));
+    return normalize(wx.getStorageSync(key));
   } catch (_) {
-    return DEFAULT_PRESET;
+    return fallback;
   }
+}
+
+function writeStoredPreference(key, value, normalize, getPrev) {
+  const normalized = normalize(value);
+  const prev = getPrev();
+  if (typeof wx !== "undefined" && wx.setStorageSync) {
+    try {
+      wx.setStorageSync(key, normalized);
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+  if (normalized !== prev) {
+    notifyListeners();
+  }
+  return normalized;
+}
+
+function getStoredThemePreset() {
+  return readStoredPreference(STORAGE_KEY, normalizePreset, DEFAULT_PRESET);
+}
+
+function getStoredColorMode() {
+  return readStoredPreference(
+    COLOR_MODE_STORAGE_KEY,
+    normalizeColorMode,
+    DEFAULT_COLOR_MODE,
+  );
 }
 
 function notifyListeners() {
@@ -55,19 +123,21 @@ function notifyListeners() {
 }
 
 function setStoredThemePreset(preset) {
-  const normalized = normalizePreset(preset);
-  const prev = getStoredThemePreset();
-  if (typeof wx !== "undefined" && wx.setStorageSync) {
-    try {
-      wx.setStorageSync(STORAGE_KEY, normalized);
-    } catch (_) {
-      // ignore storage errors
-    }
-  }
-  if (normalized !== prev) {
-    notifyListeners();
-  }
-  return normalized;
+  return writeStoredPreference(
+    STORAGE_KEY,
+    preset,
+    normalizePreset,
+    getStoredThemePreset,
+  );
+}
+
+function setStoredColorMode(mode) {
+  return writeStoredPreference(
+    COLOR_MODE_STORAGE_KEY,
+    mode,
+    normalizeColorMode,
+    getStoredColorMode,
+  );
 }
 
 function getSystemColorScheme() {
@@ -78,10 +148,8 @@ function getSystemColorScheme() {
     return "light";
   }
   try {
-    const info =
-      (wx.getAppBaseInfo && wx.getAppBaseInfo()) ||
-      (wx.getSystemInfoSync && wx.getSystemInfoSync());
-    return normalizeColorScheme(info && info.theme);
+    const info = wx.getAppBaseInfo?.() || wx.getSystemInfoSync?.();
+    return normalizeColorScheme(info?.theme);
   } catch (_) {
     return "light";
   }
@@ -93,18 +161,26 @@ function setSystemColorScheme(theme) {
     return normalized;
   }
   currentSystemColorScheme = normalized;
-  notifyListeners();
+  if (getStoredColorMode() === "system") {
+    notifyListeners();
+  }
   return currentSystemColorScheme;
 }
 
 function getThemeState() {
+  const colorMode = getStoredColorMode();
   const themePreset = getStoredThemePreset();
-  const colorScheme = getSystemColorScheme();
+  const colorScheme = resolveEffectiveColorScheme(
+    colorMode,
+    getSystemColorScheme(),
+  );
   return {
+    colorMode,
     themePreset,
     colorScheme,
     themeClass: getThemeClass(themePreset, colorScheme),
     chrome: getChromePalette(themePreset, colorScheme),
+    appearanceSummary: formatAppearanceSummary(colorMode, themePreset),
   };
 }
 
@@ -174,9 +250,11 @@ function applyPageTheme(page, options) {
   const state = getThemeState();
   if (page && typeof page.setData === "function") {
     page.setData({
+      colorMode: state.colorMode,
       themePreset: state.themePreset,
       colorScheme: state.colorScheme,
       themeClass: state.themeClass,
+      appearanceSummary: state.appearanceSummary,
     });
   }
   if (opts.forceChromeSync || isCurrentActivePage(page)) {
@@ -193,12 +271,20 @@ module.exports = {
   STORAGE_KEY,
   DEFAULT_PRESET,
   THEME_PRESETS,
+  COLOR_MODE_STORAGE_KEY,
+  DEFAULT_COLOR_MODE,
+  COLOR_MODES,
   normalizePreset,
   normalizeColorScheme,
+  normalizeColorMode,
+  resolveEffectiveColorScheme,
+  formatAppearanceSummary,
   getThemeClass,
   getChromePalette,
   getStoredThemePreset,
   setStoredThemePreset,
+  getStoredColorMode,
+  setStoredColorMode,
   getSystemColorScheme,
   setSystemColorScheme,
   getThemeState,

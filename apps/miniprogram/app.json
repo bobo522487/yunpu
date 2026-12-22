@@ -18,6 +18,7 @@
       "root": "subpackages/family-manage",
       "pages": [
         "info",
+        "layout",
         "members",
         "requests",
         "collaborators",

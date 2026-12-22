@@ -1,0 +1,92 @@
+<view class="fm-page {{themeClass}}">
+  <view wx:if="{{loading}}" class="empty-state">
+    <text class="empty-desc">加载中…</text>
+  </view>
+
+  <view wx:elif="{{errorMsg}}" class="empty-state">
+    <view class="empty-title">加载失败</view>
+    <text class="empty-desc">{{errorMsg}}</text>
+    <button class="btn-secondary" bindtap="loadLayout">重试</button>
+  </view>
+
+  <block wx:else>
+    <view class="fm-section-row fm-section-row-first">
+      <text class="fm-section-label">封面模板</text>
+      <text wx:if="{{saving}}" class="fm-section-meta">保存中…</text>
+      <text wx:elif="{{!canEdit}}" class="fm-section-meta">只读</text>
+    </view>
+    <view class="group-card">
+      <view
+        wx:for="{{coverOptions}}"
+        wx:key="id"
+        class="list-row {{index < coverOptions.length - 1 ? 'list-row-divider' : ''}} {{!canEdit ? 'layout-row-readonly' : ''}}"
+        hover-class="{{canEdit ? 'list-row-hover' : 'none'}}"
+        hover-stay-time="80"
+        data-style="{{item.id}}"
+        bindtap="onSelectCoverStyle"
+      >
+        <view class="list-row-left">
+          <view class="layout-swatch" style="background: {{item.swatch}};"></view>
+          <text class="list-row-title">{{item.label}}</text>
+        </view>
+        <view class="list-row-right">
+          <yp-icon
+            wx:if="{{coverStyle === item.id}}"
+            name="check"
+            size="18"
+            unit="px"
+            color="var(--primary)"
+          />
+        </view>
+      </view>
+    </view>
+
+    <view class="group-section-title">扉页风格</view>
+    <view class="group-card">
+      <view
+        wx:for="{{titleOptions}}"
+        wx:key="id"
+        class="list-row {{index < titleOptions.length - 1 ? 'list-row-divider' : ''}} {{!canEdit ? 'layout-row-readonly' : ''}}"
+        hover-class="{{canEdit ? 'list-row-hover' : 'none'}}"
+        hover-stay-time="80"
+        data-style="{{item.id}}"
+        bindtap="onSelectTitleStyle"
+      >
+        <text class="list-row-title">{{item.label}}</text>
+        <view class="list-row-right">
+          <yp-icon
+            wx:if="{{titleStyle === item.id}}"
+            name="check"
+            size="18"
+            unit="px"
+            color="var(--primary)"
+          />
+        </view>
+      </view>
+    </view>
+
+    <view class="group-section-title">成书体例</view>
+    <view class="group-card">
+      <view
+        wx:for="{{presetOptions}}"
+        wx:key="id"
+        class="list-row {{index < presetOptions.length - 1 ? 'list-row-divider' : ''}} {{!canEdit ? 'layout-row-readonly' : ''}}"
+        hover-class="{{canEdit ? 'list-row-hover' : 'none'}}"
+        hover-stay-time="80"
+        data-preset="{{item.id}}"
+        bindtap="onSelectPreset"
+      >
+        <text class="list-row-title">{{item.label}}</text>
+        <view class="list-row-right">
+          <yp-icon
+            wx:if="{{lineageStyle === item.id}}"
+            name="check"
+            size="18"
+            unit="px"
+            color="var(--primary)"
+          />
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

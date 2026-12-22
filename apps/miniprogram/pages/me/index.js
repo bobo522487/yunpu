@@ -16,6 +16,7 @@ const { reportAppError } = require("../../lib/diagnostics");
 
 const FAMILY_MANAGE_SECTIONS = new Set([
   "info",
+  "layout",
   "members",
   "requests",
   "collaborators",

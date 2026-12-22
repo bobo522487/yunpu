@@ -1,16 +1,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  CANONICAL_FONT_IDS,
+  type DisplayListFontRole,
+  FONT_REGISTRY,
+  normalizeFontId,
+} from "@yunpu/book-engine";
 
-export type PrintFontRole =
-  | "song"
-  | "hei"
-  | "zhaohua"
-  | "kinghwa"
-  | "kai"
-  | "fangsong"
-  | "calligraphy"
-  | "qijic";
+export type PrintFontRole = DisplayListFontRole;
 
 export interface PrintFontAssetSpec {
   role: PrintFontRole;
@@ -28,62 +26,34 @@ export interface ResolvedPrintFont {
   source: "mounted" | "system-fallback";
 }
 
+function toPrintAssetSpec(
+  role: PrintFontRole,
+  canonicalId: (typeof CANONICAL_FONT_IDS)[number],
+): PrintFontAssetSpec {
+  const entry = FONT_REGISTRY[canonicalId];
+  return {
+    role,
+    displayName: entry.apiDisplayName,
+    license: entry.license,
+    fileName: entry.fileName,
+    ...(entry.ttcSubfont ? { ttcSubfont: entry.ttcSubfont } : {}),
+  };
+}
+
 /**
  * Commercial-safe open-source CJK font manifest (ADR-0152 §5).
+ * Derived directly from `@yunpu/book-engine` `FONT_REGISTRY`.
  * Binary font files are NEVER committed to Git; they are mounted at runtime
  * in `YUNPU_PRINT_FONTS_DIR` by `scripts/fetch-print-fonts.mjs`.
  */
 export const PRINT_FONT_MANIFEST: Readonly<
   Record<PrintFontRole, PrintFontAssetSpec>
 > = {
-  song: {
-    role: "song",
-    displayName: "Source Han Serif SC (思源宋体)",
-    license: "SIL OFL 1.1",
-    fileName: "SourceHanSerifSC-Regular.otf",
-  },
-  hei: {
-    role: "hei",
-    displayName: "Source Han Sans SC Bold (思源黑体)",
-    license: "SIL OFL 1.1",
-    fileName: "SourceHanSansSC-Bold.otf",
-  },
-  kai: {
-    role: "kai",
-    displayName: "LXGW WenKai Regular (霞鹜文楷)",
-    license: "SIL OFL 1.1",
-    fileName: "LXGWWenKai-Regular.ttf",
-  },
-  fangsong: {
-    role: "fangsong",
-    displayName: "Zhuque Fangsong Regular (朱雀仿宋)",
-    license: "SIL OFL 1.1",
-    fileName: "ZhuqueFangsong-Regular.ttf",
-  },
-  calligraphy: {
-    role: "calligraphy",
-    displayName: "Ma Shan Zheng Regular (马善政楷书)",
-    license: "SIL OFL 1.1",
-    fileName: "MaShanZheng-Regular.ttf",
-  },
-  qijic: {
-    role: "qijic",
-    displayName: "Huang Lingdong Qiji Combo (黄令东齐伋复刻体)",
-    license: "SIL OFL 1.1",
-    fileName: "qiji-combo.ttf",
-  },
-  zhaohua: {
-    role: "zhaohua",
-    displayName: "Zhaohua Mincho A (朝华标题体)",
-    license: "Free Commercial (特里王)",
-    fileName: "ZhaohuaMinA-Regular.otf",
-  },
-  kinghwa: {
-    role: "kinghwa",
-    displayName: "KingHwa OldSong (京华老宋体)",
-    license: "Free Commercial (特里王)",
-    fileName: "KingHwa_OldSong.ttf",
-  },
+  ...(Object.fromEntries(
+    CANONICAL_FONT_IDS.map((id) => [id, toPrintAssetSpec(id, id)]),
+  ) as Record<(typeof CANONICAL_FONT_IDS)[number], PrintFontAssetSpec>),
+  // Read-only legacy alias for older serialized DisplayLists
+  calligraphy: toPrintAssetSpec("calligraphy", "mashanzheng"),
 };
 
 export const PRINT_ICC_FILE_NAME = "JapanColor2001Coated.icc";
@@ -153,7 +123,8 @@ export function resolvePrintFont(
   fontsDir?: string,
 ): ResolvedPrintFont {
   const dir = resolvePrintFontsDir(fontsDir);
-  const spec = PRINT_FONT_MANIFEST[role];
+  const canonicalRole = normalizeFontId(role);
+  const spec = PRINT_FONT_MANIFEST[canonicalRole];
   // 2C1G memory protection (ADR-0152 §7): prefer lightweight qiji.ttf (~11 MB)
   // over qiji-combo.ttf (~41 MB) when present in fontsDir.
   if (role === "qijic") {

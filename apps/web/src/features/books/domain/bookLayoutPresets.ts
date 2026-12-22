@@ -1,3 +1,4 @@
+import { PROSE_FONT_OPTIONS } from '@yunpu/book-engine';
 import {
   BOOK_BIOGRAPHY_FIELDS,
   type BookBiographyField,
@@ -452,13 +453,7 @@ export const DEATH_DATE_FORMAT_OPTIONS: ReadonlyArray<{
 export const FONT_OPTIONS: ReadonlyArray<{
   value: BookLayoutConfig['fontFamily'];
   label: string;
-}> = [
-  { value: 'song', label: '思源宋体' },
-  { value: 'hei', label: '思源黑体' },
-  { value: 'zhaohua', label: '朝华标题体' },
-  { value: 'kinghwa', label: '京华老宋体' },
-  { value: 'kai', label: '霞鹜文楷' },
-];
+}> = PROSE_FONT_OPTIONS;
 
 export const DENSITY_OPTIONS: ReadonlyArray<{
   value: BookLayoutConfig['density'];

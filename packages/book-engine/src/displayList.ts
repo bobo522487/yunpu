@@ -1,4 +1,11 @@
 import { type CmykColor, PRINT_CMYK_PALETTE } from "./printSpec.ts";
+import {
+  CALIBRATED_COVER_SWATCHES,
+  type DisplayListFontRole,
+  matchCssFontId,
+} from "./typographyRegistry.ts";
+
+export type { DisplayListFontRole };
 
 /**
  * Unified Book DisplayList protocol (ADR-0152 Slice B).
@@ -10,16 +17,6 @@ import { type CmykColor, PRINT_CMYK_PALETTE } from "./printSpec.ts";
  */
 
 export const BOOK_DISPLAY_LIST_VERSION = 1 as const;
-
-export type DisplayListFontRole =
-  | "song"
-  | "hei"
-  | "zhaohua"
-  | "kinghwa"
-  | "kai"
-  | "fangsong"
-  | "calligraphy"
-  | "qijic";
 
 export type DisplayListTextAlign = "left" | "center" | "right";
 export type DisplayListTextBaseline =
@@ -157,44 +154,8 @@ export function parseCssCanvasFont(fontCss: string): ParsedCssFont {
   const sizeMatch = raw.match(/(\d+(?:\.\d+)?)\s*px/i);
   const fontSizePx = sizeMatch?.[1] ? Number.parseFloat(sizeMatch[1]) : 12;
 
-  const lower = raw.toLowerCase();
-  let fontRole: DisplayListFontRole = "song";
-  if (lower.includes("zhaohua") || raw.includes("朝华")) {
-    fontRole = "zhaohua";
-  } else if (lower.includes("kinghwa") || raw.includes("京华")) {
-    fontRole = "kinghwa";
-  } else if (lower.includes("qiji") || raw.includes("齐伋")) {
-    fontRole = "qijic";
-  } else if (lower.includes("ma shan zheng") || raw.includes("马善政")) {
-    fontRole = "calligraphy";
-  } else if (
-    lower.includes("zhuque") ||
-    lower.includes("fangsong") ||
-    raw.includes("朱雀") ||
-    raw.includes("仿宋")
-  ) {
-    fontRole = "fangsong";
-  } else if (
-    lower.includes("wenkai") ||
-    lower.includes("kaiti") ||
-    lower.includes("stkaiti") ||
-    raw.includes("霞鹜") ||
-    raw.includes("楷")
-  ) {
-    fontRole = "kai";
-  } else if (
-    lower.includes("sans") ||
-    lower.includes("hei") ||
-    lower.includes("pingfang") ||
-    lower.includes("microsoft yahei") ||
-    raw.includes("黑体") ||
-    raw.includes("思源黑")
-  ) {
-    fontRole = "hei";
-  }
-
   return {
-    fontRole,
+    fontRole: matchCssFontId(raw),
     fontSizePx: Number.isFinite(fontSizePx) && fontSizePx > 0 ? fontSizePx : 12,
     bold,
     italic,
@@ -274,34 +235,11 @@ export function parseCssColorToRgba(css: string): ParsedCssColor | null {
 
 /**
  * Track 1 (ADR-0152 §4.1): Calibrated CMYK swatches for classical covers, title slips,
- * ornate borders, and vermilion seals. Checked BEFORE neutral-black snapping so dark
- * chromatic covers such as `pine_gold` (`#132220`) keep their pine-soot hue instead of
- * collapsing to K100 black.
+ * ornate borders, and vermilion seals. Reused directly from `typographyRegistry.ts`
+ * so `frontMatterSpec.ts` and `displayList.ts` share one exact CMYK table.
  */
-const CALIBRATED_PRINT_SWATCHES: Readonly<Record<string, CmykColor>> = {
-  // cinnabar_gold
-  "#8c221c": [0, 88, 85, 35],
-  "#631612": [0, 90, 88, 55],
-  "#faf5eb": [2, 3, 7, 0],
-  // pine_gold
-  "#132220": [78, 35, 58, 76],
-  "#0b1615": [80, 35, 58, 85],
-  "#f3f4f2": [2, 1, 2, 2],
-  // indigo_gold
-  "#0f213a": [92, 68, 22, 65],
-  "#091527": [94, 70, 24, 78],
-  "#f3f4f6": [2, 1, 0, 2],
-  // ochre_ivory
-  "#c9a735": [12, 26, 84, 6],
-  "#a88824": [18, 34, 88, 16],
-  "#faf7ee": [2, 3, 7, 0],
-  // Gold title slip & vermilion seal
-  "#f4da6b": [0, 12, 62, 0],
-  "#b8332a": [0, 88, 85, 15],
-  // Ornate classical borders
-  "#7c2d23": [22, 85, 82, 42],
-  "#b97a6b": [18, 55, 52, 8],
-};
+const CALIBRATED_PRINT_SWATCHES: Readonly<Record<string, CmykColor>> =
+  CALIBRATED_COVER_SWATCHES;
 
 /** Track 2 (ADR-0152 §4.2): Banxin / body dark ink hexes locked strictly to K100. */
 const STRICT_K100_INK_HEXES: ReadonlySet<string> = new Set([

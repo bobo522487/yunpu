@@ -1,3 +1,9 @@
+import {
+  FRONT_MATTER_FIELD_KEYS,
+  FRONT_MATTER_FONT_OPTIONS,
+  readFrontMatterFieldStyle,
+  resolveEffectiveFontId,
+} from '@yunpu/book-engine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
@@ -121,14 +127,11 @@ function writeSavedSplitPercent(percent: number): void {
   }
 }
 
-const FONT_OPTIONS: readonly { value: FrontMatterFontFamily; label: string }[] = [
-  { value: 'qijic', label: '齐伋复刻体' },
-  { value: 'song', label: '思源宋体' },
-  { value: 'kai', label: '霞鹜文楷' },
-  { value: 'fangsong', label: '朱雀仿宋' },
-  { value: 'mashanzheng', label: '马善政楷书' },
-  { value: 'hei', label: '思源黑体' },
-];
+const FONT_OPTIONS: readonly { value: FrontMatterFontFamily; label: string }[] =
+  FRONT_MATTER_FONT_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: opt.shortLabel,
+  }));
 
 const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
@@ -663,8 +666,13 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const defaults = currentLayout.frontMatterDefaults ?? {};
   const coverStyle = normalizeCoverStyle(currentLayout.pageTemplates?.cover);
   const titleStyle = normalizeTitleStyle(currentLayout.pageTemplates?.title);
-  const coverTitleFont =
-    currentLayout.frontMatterFieldStyles?.coverTitle?.fontFamily ?? 'qijic';
+  const coverTitleOverride = readFrontMatterFieldStyle(
+    currentLayout.frontMatterFieldStyles,
+    FRONT_MATTER_FIELD_KEYS.COVER_TITLE,
+  );
+  const coverTitleFont = resolveEffectiveFontId(
+    coverTitleOverride?.fontFamily ?? 'zhaohua',
+  );
 
   const effectiveVolumeNo =
     currentLayout.defaultVolumeNo !== undefined
@@ -1105,9 +1113,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
                         handleLayoutPatch({
                           frontMatterFieldStyles: {
                             ...(currentLayout.frontMatterFieldStyles ?? {}),
-                            coverTitle: {
-                              ...(currentLayout.frontMatterFieldStyles
-                                ?.coverTitle ?? {}),
+                            [FRONT_MATTER_FIELD_KEYS.COVER_TITLE]: {
+                              ...(coverTitleOverride ?? {}),
                               fontFamily: v as FrontMatterFontFamily,
                             },
                           },

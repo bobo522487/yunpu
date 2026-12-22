@@ -93,13 +93,18 @@ describe('ProjectUnifiedSettingsSection (ADR-0157)', () => {
     expect(html).toContain('data-testid="layout-detail-tab-biography"');
     expect(html).not.toContain('data-testid="layout-detail-tab-index"');
 
-    // Shared 5-spread live preview stage
+    // 50/50 draggable splitter (30%~70%, default 50%)
+    expect(html).toContain('data-testid="unified-split-handle"');
+    expect(html).toContain('aria-valuenow="50"');
+    expect(html).toContain('aria-valuemin="30"');
+    expect(html).toContain('aria-valuemax="70"');
+
+    // Pure live preview stage: no top page-tab text bar, no bottom caption, keeps prev/next arrows
     expect(html).toContain('data-testid="unified-preview-stage"');
-    expect(html).toContain('data-testid="preview-spread-tab-cover"');
-    expect(html).toContain('data-testid="preview-spread-tab-title"');
-    expect(html).toContain('data-testid="preview-spread-tab-toc_index"');
-    expect(html).toContain('data-testid="preview-spread-tab-lineage_tree"');
-    expect(html).toContain('data-testid="preview-spread-tab-lineage_table"');
+    expect(html).toContain('data-testid="unified-preview-prev"');
+    expect(html).toContain('data-testid="unified-preview-next"');
+    expect(html).not.toContain('data-testid="preview-spread-tab-cover"');
+    expect(html).not.toContain('data-testid="unified-preview-caption"');
 
     // Instant auto-save: zero save button
     expect(html).toContain('data-testid="unified-autosave-status"');

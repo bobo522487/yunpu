@@ -79,16 +79,47 @@ export type UnifiedPreviewSpreadId =
   | 'lineage_tree'
   | 'lineage_table';
 
-const PREVIEW_SPREAD_TABS: ReadonlyArray<{
-  id: UnifiedPreviewSpreadId;
-  label: string;
-}> = [
-  { id: 'cover', label: '封面' },
-  { id: 'title', label: '扉页' },
-  { id: 'toc_index', label: '目录检索' },
-  { id: 'lineage_tree', label: '谱系图' },
-  { id: 'lineage_table', label: '谱系录' },
+const PREVIEW_SPREAD_IDS: readonly UnifiedPreviewSpreadId[] = [
+  'cover',
+  'title',
+  'toc_index',
+  'lineage_tree',
+  'lineage_table',
 ];
+
+const SPLIT_RATIO_STORAGE_KEY = 'yunpu:unified-settings-split-ratio';
+const DEFAULT_SPLIT_PERCENT = 50;
+const MIN_SPLIT_PERCENT = 30;
+const MAX_SPLIT_PERCENT = 70;
+
+function clampSplitPercent(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_SPLIT_PERCENT;
+  return Math.min(MAX_SPLIT_PERCENT, Math.max(MIN_SPLIT_PERCENT, value));
+}
+
+function readSavedSplitPercent(): number {
+  if (typeof window === 'undefined') return DEFAULT_SPLIT_PERCENT;
+  try {
+    const raw = window.localStorage.getItem(SPLIT_RATIO_STORAGE_KEY);
+    if (!raw) return DEFAULT_SPLIT_PERCENT;
+    const parsed = Number.parseFloat(raw);
+    return clampSplitPercent(parsed);
+  } catch {
+    return DEFAULT_SPLIT_PERCENT;
+  }
+}
+
+function writeSavedSplitPercent(percent: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      SPLIT_RATIO_STORAGE_KEY,
+      String(Math.round(percent * 10) / 10),
+    );
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
 
 const FONT_OPTIONS: readonly { value: FrontMatterFontFamily; label: string }[] = [
   { value: 'qijic', label: '齐伋复刻体' },
@@ -497,7 +528,74 @@ export const ProjectUnifiedSettingsSection: React.FC<
     void layoutQuery.refetch();
   };
 
-  // ── 5. 统一实时预览舞台数据与几何计算 ──
+  // ── 5. 可拖动五五开分栏状态与统一实时预览舞台 ──
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const [splitPercent, setSplitPercent] = useState<number>(() =>
+    readSavedSplitPercent(),
+  );
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+
+  const updateSplitFromClientX = useCallback((clientX: number) => {
+    const container = splitContainerRef.current;
+    if (!container) return null;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const next = clampSplitPercent(((clientX - rect.left) / rect.width) * 100);
+    setSplitPercent(next);
+    return next;
+  }, []);
+
+  const handleSplitterPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingSplit(true);
+    updateSplitFromClientX(e.clientX);
+  };
+
+  const handleSplitterPointerMove = (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (!isDraggingSplit) return;
+    updateSplitFromClientX(e.clientX);
+  };
+
+  const handleSplitterPointerEnd = (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (!isDraggingSplit) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDraggingSplit(false);
+    const finalPct = updateSplitFromClientX(e.clientX);
+    writeSavedSplitPercent(finalPct ?? splitPercent);
+  };
+
+  const handleSplitterReset = () => {
+    setSplitPercent(DEFAULT_SPLIT_PERCENT);
+    writeSavedSplitPercent(DEFAULT_SPLIT_PERCENT);
+  };
+
+  const handleSplitterKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      const next = clampSplitPercent(splitPercent - 5);
+      setSplitPercent(next);
+      writeSavedSplitPercent(next);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const next = clampSplitPercent(splitPercent + 5);
+      setSplitPercent(next);
+      writeSavedSplitPercent(next);
+    } else if (e.key === 'Home' || e.key === 'Enter') {
+      e.preventDefault();
+      handleSplitterReset();
+    }
+  };
+
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
     width: 760,
@@ -585,9 +683,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
     () => resolveBookLayoutOptions(composedLayout),
     [composedLayout],
   );
-  const activePreset =
-    BOOK_STYLE_PRESETS.find((p) => p.id === composedLayout.lineageStyle) ??
-    BOOK_STYLE_PRESETS[0]!;
+
 
   const frontMatterGeometry = useMemo(
     () =>
@@ -609,15 +705,13 @@ export const ProjectUnifiedSettingsSection: React.FC<
     ),
   );
 
-  const activeSpreadIdx = PREVIEW_SPREAD_TABS.findIndex(
-    (s) => s.id === activeSpreadId,
-  );
+  const activeSpreadIdx = PREVIEW_SPREAD_IDS.indexOf(activeSpreadId);
   const canPrevSpread = activeSpreadIdx > 0;
-  const canNextSpread = activeSpreadIdx < PREVIEW_SPREAD_TABS.length - 1;
+  const canNextSpread = activeSpreadIdx < PREVIEW_SPREAD_IDS.length - 1;
   const stepSpread = (delta: -1 | 1) => {
     const nextIdx = activeSpreadIdx + delta;
-    const nextItem = PREVIEW_SPREAD_TABS[nextIdx];
-    if (nextItem) setActiveSpreadId(nextItem.id);
+    const nextId = PREVIEW_SPREAD_IDS[nextIdx];
+    if (nextId) setActiveSpreadId(nextId);
   };
 
   // 合并后的自动保存状态指示
@@ -641,8 +735,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
     );
   }
 
-  const activeFrontMatterTabDef =
-    activeSpreadId === 'title' ? FRONT_MATTER_TABS[1] : FRONT_MATTER_TABS[0];
   const fmSpread =
     activeSpreadId === 'title'
       ? frontMatterPages.titleSpread
@@ -656,11 +748,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
 
   return (
     <div
+      ref={splitContainerRef}
       data-testid="project-unified-settings-section"
-      className="flex flex-col lg:flex-row gap-4 lg:h-[calc(100vh-128px)] min-h-[640px]"
+      style={
+        { '--unified-split': `${splitPercent}%` } as React.CSSProperties
+      }
+      className={`flex flex-col lg:flex-row gap-4 lg:gap-0 lg:h-full min-h-[600px] ${
+        isDraggingSplit ? 'select-none cursor-col-resize' : ''
+      }`}
     >
-      {/* 左栏：小程序单行紧凑表单流（家族信息 → 封面与扉页 → 版式设置） */}
-      <div className="w-full lg:w-[430px] shrink-0 lg:overflow-y-auto lg:pr-1 space-y-3.5 pb-4">
+      {/* 左栏：小程序单行紧凑表单流（默认 50%，支持拖动调节 30%~70%） */}
+      <div className="w-full lg:basis-[var(--unified-split)] lg:grow-0 lg:shrink-0 lg:min-w-0 lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-4">
         {!canEdit && readonlyReason && (
           <p
             role="status"
@@ -697,8 +795,32 @@ export const ProjectUnifiedSettingsSection: React.FC<
           data-testid="unified-section-profile"
           className="space-y-1.5"
         >
-          <div className="px-1 text-[12px] font-medium text-muted-foreground">
-            家族信息
+          <div className="px-1 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              家族信息
+            </span>
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="unified-autosave-status"
+              className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+            >
+              {!canEdit ? (
+                <span>只读预览</span>
+              ) : isSaving ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  <span>保存中…</span>
+                </>
+              ) : hasSaved ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>已自动保存</span>
+                </>
+              ) : (
+                <span>修改即时生效</span>
+              )}
+            </div>
           </div>
           <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
             <MiniInputRow
@@ -1150,69 +1272,44 @@ export const ProjectUnifiedSettingsSection: React.FC<
         </section>
       </div>
 
-      {/* 右栏：统一实时「范例」双页舞台（封面 / 扉页 / 目录检索 / 谱系图 / 谱系录） */}
+      {/* 中间可拖动分隔条（桌面端默认五五开，支持 30%~70% 拖动与双击复位） */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="拖动调整设置与范例宽度比例"
+        aria-valuenow={Math.round(splitPercent)}
+        aria-valuemin={MIN_SPLIT_PERCENT}
+        aria-valuemax={MAX_SPLIT_PERCENT}
+        tabIndex={0}
+        title="拖动调整宽度，双击恢复五五开"
+        data-testid="unified-split-handle"
+        onPointerDown={handleSplitterPointerDown}
+        onPointerMove={handleSplitterPointerMove}
+        onPointerUp={handleSplitterPointerEnd}
+        onPointerCancel={handleSplitterPointerEnd}
+        onDoubleClick={handleSplitterReset}
+        onKeyDown={handleSplitterKeyDown}
+        className="hidden lg:flex w-3 shrink-0 cursor-col-resize items-center justify-center group select-none touch-none focus-visible:outline-none"
+      >
+        <span
+          aria-hidden="true"
+          className={`w-[3px] h-10 rounded-full transition-colors ${
+            isDraggingSplit
+              ? 'bg-primary'
+              : 'bg-border/80 group-hover:bg-primary/60 group-focus-visible:bg-primary'
+          }`}
+        />
+      </div>
+
+      {/* 右栏：纯净实时「范例」双页画布（无顶栏页面文字、无底部说明，随左侧联动并支持左右翻页） */}
       <main
         aria-label="实时范例预览"
         data-testid="unified-preview-stage"
-        className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 rounded-xl border border-border/70 bg-card flex flex-col overflow-hidden"
+        className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 lg:ml-1 rounded-xl border border-border/70 bg-[var(--surface-canvas)] flex flex-col overflow-hidden"
       >
-        {/* 预览顶栏：5 组对页切换胶囊 + 自动保存轻状态 */}
-        <div className="px-4 py-2.5 border-b border-border/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div
-            role="tablist"
-            aria-label="实时范例对页切换"
-            className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--surface-subtle)] p-0.5 border border-border/60"
-          >
-            {PREVIEW_SPREAD_TABS.map((tab) => {
-              const active = activeSpreadId === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`preview-spread-tab-${tab.id}`}
-                  onClick={() => setActiveSpreadId(tab.id)}
-                  className={`h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-card text-foreground shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div
-            role="status"
-            aria-live="polite"
-            data-testid="unified-autosave-status"
-            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
-          >
-            {!canEdit ? (
-              <span>只读预览</span>
-            ) : isSaving ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                <span>保存中…</span>
-              </>
-            ) : hasSaved ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>已自动保存</span>
-              </>
-            ) : (
-              <span>修改即时生效</span>
-            )}
-          </div>
-        </div>
-
-        {/* 中央双页古籍范例画布 */}
         <div
           ref={stageRef}
-          className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[var(--surface-canvas)] p-3"
+          className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden p-3"
         >
           <button
             type="button"
@@ -1238,7 +1335,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {fmSpread[0] && (
                 <ScaledPageCard
                   page={fmSpread[0]}
-                  label={activeFrontMatterTabDef.leftPageLabel}
+                  label=""
                   book={previewBook}
                   resolvedHall={liveHallName}
                   highlightedField={null}
@@ -1252,7 +1349,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {fmSpread[1] && (
                 <ScaledPageCard
                   page={fmSpread[1]}
-                  label={activeFrontMatterTabDef.rightPageLabel}
+                  label=""
                   book={previewBook}
                   resolvedHall={liveHallName}
                   highlightedField={null}
@@ -1299,14 +1396,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
           >
             <ChevronRight size={18} />
           </button>
-        </div>
-
-        {/* 底部单行范例说明 */}
-        <div
-          data-testid="unified-preview-caption"
-          className="px-4 py-2 border-t border-border/60 text-[12px] text-muted-foreground truncate shrink-0"
-        >
-          {activePreset.name} · {activePreset.description}
         </div>
       </main>
     </div>

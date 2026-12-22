@@ -40,10 +40,10 @@ describe('articleProofHtml', () => {
     expect(html).toContain('〇〇二');
     expect(html).toContain('is-vertical');
     expect(html).toMatch(
-      /\.article-proof-body\s*\{[^}]*font-family:\s*'SimSun',\s*'Songti SC',\s*'STSong',\s*'Noto Serif SC',\s*serif/,
+      /\.article-proof-body\s*\{[^}]*font-family:\s*'Noto Serif SC',\s*'Source Han Serif SC',\s*'Songti SC',\s*serif/,
     );
     expect(html).toMatch(
-      /\.article-proof-body h1,\s*\.article-proof-body h2,\s*\.article-proof-body h3\s*\{[^}]*font-family:\s*'SimHei',\s*'Heiti SC',\s*'PingFang SC',\s*'Microsoft YaHei',\s*'Noto Sans SC',\s*sans-serif/,
+      /\.article-proof-body h1,\s*\.article-proof-body h2,\s*\.article-proof-body h3\s*\{[^}]*font-family:\s*'Noto Sans SC',\s*'Source Han Sans SC',\s*'PingFang SC',\s*'Microsoft YaHei',\s*sans-serif/,
     );
     expect(html).toMatch(/\.article-proof-body h1\s*\{[^}]*font-size:\s*29px/);
     expect(html).toMatch(/\.article-proof-body h2\s*\{[^}]*font-size:\s*21px/);

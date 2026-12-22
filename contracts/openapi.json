@@ -5721,7 +5721,7 @@
           "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
           "paperSize": {"type":"string","enum":["thread_185x290","d16_210x285","k16_185x260"]},
           "borderStyle": {"type":"string","enum":["double","single","ornate","none"]},
-          "fontFamily": {"type":"string","enum":["song","kai","fangsong","hei"]},
+          "fontFamily": {"type":"string","enum":["song","hei","zhaohua","kinghwa","kai","fangsong"]},
           "density": {"type":"string","enum":["loose","standard","compact"]},
           "fishtailStyle": {"type":"string","enum":["black","white","double","none"]},
           "showHallName": {"type":"boolean"},
@@ -6855,7 +6855,7 @@
           "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
           "paperSize": {"type":"string","enum":["thread_185x290","d16_210x285","k16_185x260"]},
           "borderStyle": {"type":"string","enum":["double","single","ornate","none"]},
-          "fontFamily": {"type":"string","enum":["song","kai","fangsong","hei"]},
+          "fontFamily": {"type":"string","enum":["song","hei","zhaohua","kinghwa","kai","fangsong"]},
           "density": {"type":"string","enum":["loose","standard","compact"]},
           "fishtailStyle": {"type":"string","enum":["black","white","double","none"]},
           "showHallName": {"type":"boolean"},
@@ -6961,7 +6961,7 @@
           "letterSpacing": {"type":"number","minimum":-4,"maximum":40}
         }
       },
-      "FrontMatterFontFamilySchema": {"type":"string","enum":["qijic","song","kai","fangsong","mashanzheng","hei"]},
+      "FrontMatterFontFamilySchema": {"type":"string","enum":["zhaohua","kinghwa","song","hei","qijic","kai","mashanzheng","fangsong"]},
       "GedcomDiagnosticCodeSchema": {"type":"string","enum":["EMPTY_FILE","NO_VALID_PERSONS","INVALID_SYNTAX","INVALID_LEVEL","MISSING_HEADER","MISSING_TRAILER","MISSING_INDI_XREF","DUPLICATE_XREF","DANGLING_XREF","SELF_RELATION","CYCLE_DETECTED","DUPLICATE_RELATION","DUPLICATE_SINGLETON_EVENT","DATE_FALLBACK","UNKNOWN_SEX","MISSING_NAME","UNKNOWN_TAG_SUMMARY","UNSUPPORTED_RECORD_SKIPPED","META_DETECTED","ENCODING_DETECTED","POSSIBLE_DUPLICATE","WRITE_FAILED"]},
       "GedcomDiagnosticSchema": {
         "type": "object",
@@ -7738,7 +7738,7 @@
           "lineageStyle": {"type":"string","enum":["euler","su","modern_double"]},
           "paperSize": {"type":"string","enum":["thread_185x290","d16_210x285","k16_185x260"]},
           "borderStyle": {"type":"string","enum":["double","single","ornate","none"]},
-          "fontFamily": {"type":"string","enum":["song","kai","fangsong","hei"]},
+          "fontFamily": {"type":"string","enum":["song","hei","zhaohua","kinghwa","kai","fangsong"]},
           "density": {"type":"string","enum":["loose","standard","compact"]},
           "fishtailStyle": {"type":"string","enum":["black","white","double","none"]},
           "showHallName": {"type":"boolean"},

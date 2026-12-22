@@ -40,28 +40,40 @@ export interface FrontMatterFontOption {
 
 export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
   {
-    value: 'qijic',
-    label: '黄令东齐伋复刻体 (QIJIC)',
-    shortLabel: '齐伋复刻体',
-    stack: '"QIJIC", "QIJIFALLBACK", "Noto Serif SC", "Songti SC", "STSong", serif',
+    value: 'zhaohua',
+    label: '朝华标题体',
+    shortLabel: '朝华标题体',
+    stack: '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif',
+  },
+  {
+    value: 'kinghwa',
+    label: '京华老宋体',
+    shortLabel: '京华老宋',
+    stack: '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif',
   },
   {
     value: 'song',
     label: '思源宋体',
     shortLabel: '思源宋体',
-    stack: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif',
+    stack: '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif',
+  },
+  {
+    value: 'hei',
+    label: '思源黑体',
+    shortLabel: '思源黑体',
+    stack: '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+  },
+  {
+    value: 'qijic',
+    label: '黄令东齐伋复刻体 (QIJIC)',
+    shortLabel: '齐伋复刻体',
+    stack: '"QIJIC", "QIJIFALLBACK", "Noto Serif SC", "Songti SC", serif',
   },
   {
     value: 'kai',
-    label: '楷体',
-    shortLabel: '楷体',
-    stack: '"KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif',
-  },
-  {
-    value: 'fangsong',
-    label: '仿宋',
-    shortLabel: '仿宋',
-    stack: '"FangSong", "STFangsong", "Noto Serif SC", serif',
+    label: '霞鹜文楷',
+    shortLabel: '霞鹜文楷',
+    stack: '"LXGW WenKai GB", "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif',
   },
   {
     value: 'mashanzheng',
@@ -69,21 +81,18 @@ export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] = [
     shortLabel: '马善政楷书',
     stack: '"Ma Shan Zheng", "KaiTi", "STKaiti", serif',
   },
-  {
-    value: 'hei',
-    label: '思源黑体',
-    shortLabel: '思源黑体',
-    stack: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
-  },
 ] as const;
 
 const FONT_STACK_BY_KEY: Record<FrontMatterFontFamily, string> = {
-  qijic: FRONT_MATTER_FONT_OPTIONS[0].stack,
-  song: FRONT_MATTER_FONT_OPTIONS[1].stack,
-  kai: FRONT_MATTER_FONT_OPTIONS[2].stack,
-  fangsong: FRONT_MATTER_FONT_OPTIONS[3].stack,
-  mashanzheng: FRONT_MATTER_FONT_OPTIONS[4].stack,
-  hei: FRONT_MATTER_FONT_OPTIONS[5].stack,
+  zhaohua: FRONT_MATTER_FONT_OPTIONS[0].stack,
+  kinghwa: FRONT_MATTER_FONT_OPTIONS[1].stack,
+  song: FRONT_MATTER_FONT_OPTIONS[2].stack,
+  hei: FRONT_MATTER_FONT_OPTIONS[3].stack,
+  qijic: FRONT_MATTER_FONT_OPTIONS[4].stack,
+  kai: FRONT_MATTER_FONT_OPTIONS[5].stack,
+  mashanzheng: FRONT_MATTER_FONT_OPTIONS[6].stack,
+  // Legacy DB compatibility: fangsong maps smoothly to 思源宋体
+  fangsong: FRONT_MATTER_FONT_OPTIONS[2].stack,
 };
 
 const SAFE_QR_DATA_URL_RE =
@@ -106,7 +115,7 @@ export function getFrontMatterFontStack(
   ) {
     return FONT_STACK_BY_KEY[fontFamily as FrontMatterFontFamily];
   }
-  return FONT_STACK_BY_KEY.qijic;
+  return FONT_STACK_BY_KEY.zhaohua;
 }
 
 export type NormalizedCoverStyle =
@@ -338,22 +347,27 @@ export interface ResolvedFieldTypography {
   letterSpacing: number;
 }
 
+const MODERN_HEADING_FIELD_KEYS = new Set<string>([
+  'cover.title',
+  'title.title',
+]);
+
 export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
   Record<string, ResolvedFieldTypography>
 > = {
-  'cover.title': { fontFamily: 'qijic', fontSize: 35, letterSpacing: 5 },
-  'cover.subtitle': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'cover.junwang': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'cover.hall': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'cover.volume': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 3 },
-  'title.title': { fontFamily: 'qijic', fontSize: 48, letterSpacing: 8 },
-  'title.subtitle': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'title.junwang': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'title.hall': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'title.volume': { fontFamily: 'qijic', fontSize: 14, letterSpacing: 2 },
-  'title.compilationDate': { fontFamily: 'qijic', fontSize: 12, letterSpacing: 2 },
-  'title.editor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },
-  'title.responsibleEditor': { fontFamily: 'song', fontSize: 12, letterSpacing: 1 },
+  'cover.title': { fontFamily: 'zhaohua', fontSize: 35, letterSpacing: 5 },
+  'cover.subtitle': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'cover.junwang': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'cover.hall': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'cover.volume': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 3 },
+  'title.title': { fontFamily: 'zhaohua', fontSize: 48, letterSpacing: 8 },
+  'title.subtitle': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'title.junwang': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'title.hall': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'title.volume': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
+  'title.compilationDate': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 2 },
+  'title.editor': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 1 },
+  'title.responsibleEditor': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 1 },
 };
 
 export function resolveFieldTypography(
@@ -362,18 +376,24 @@ export function resolveFieldTypography(
   overrides?: Record<string, FrontMatterFieldTypography>,
 ): ResolvedFieldTypography {
   const base = DEFAULT_FRONT_MATTER_FIELD_STYLES[fieldKey] ?? {
-    fontFamily: 'qijic' as const,
+    fontFamily: 'zhaohua' as const,
     fontSize: 14,
     letterSpacing: 2,
   };
   const defaultFont: FrontMatterFontFamily =
-    style === 'modern' ? 'hei' : base.fontFamily;
+    style === 'modern'
+      ? MODERN_HEADING_FIELD_KEYS.has(fieldKey)
+        ? 'hei'
+        : 'song'
+      : base.fontFamily;
   const custom = overrides?.[fieldKey];
-  const resolvedFont: FrontMatterFontFamily =
+  const rawCustomFont =
     typeof custom?.fontFamily === 'string' &&
     Object.hasOwn(FONT_STACK_BY_KEY, custom.fontFamily)
       ? (custom.fontFamily as FrontMatterFontFamily)
-      : defaultFont;
+      : undefined;
+  const resolvedFont: FrontMatterFontFamily =
+    rawCustomFont === 'fangsong' ? 'song' : (rawCustomFont ?? defaultFont);
   return {
     fontFamily: resolvedFont,
     fontSize:

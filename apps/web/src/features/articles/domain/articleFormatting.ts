@@ -1,41 +1,26 @@
 import type { Editor } from '@tiptap/core';
 
 export const DEFAULT_ARTICLE_FONT_STACK =
-  "'SimSun', 'Songti SC', 'STSong', 'Noto Serif SC', serif";
+  "'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif";
 
 export const DEFAULT_ARTICLE_HEADING_FONT_STACK =
-  "'SimHei', 'Heiti SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif";
+  "'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif";
 
 export const FONT_FAMILIES = [
   {
-    label: '宋体（默认）',
-    shortLabel: '宋体',
+    label: '思源宋体（默认）',
+    shortLabel: '思源宋体',
     value: DEFAULT_ARTICLE_FONT_STACK,
   },
   {
-    label: '仿宋',
-    shortLabel: '仿宋',
-    value: "'FangSong', 'STFangsong', 'Zhuque Fangsong', 'Noto Serif SC', serif",
-  },
-  {
-    label: '黑体',
-    shortLabel: '黑体',
+    label: '思源黑体',
+    shortLabel: '思源黑体',
     value: DEFAULT_ARTICLE_HEADING_FONT_STACK,
   },
   {
-    label: '思源宋体',
-    shortLabel: '思源宋体',
-    value: "'Noto Serif SC', 'Songti SC', 'SimSun', serif",
-  },
-  {
-    label: '黄令东齐伋复刻体',
-    shortLabel: '齐伋复刻体',
-    value: "'QIJIC', 'QIJIFALLBACK', 'Noto Serif SC', 'Songti SC', 'STSong', serif",
-  },
-  {
-    label: '汇文明朝体',
-    shortLabel: '汇文明朝',
-    value: "'Huiwen-mincho', 'Noto Serif SC', 'Songti SC', serif",
+    label: '朝华标题体',
+    shortLabel: '朝华标题体',
+    value: "'ZhaohuaMinA', 'Noto Serif SC', 'Songti SC', serif",
   },
   {
     label: '京华老宋体',
@@ -43,9 +28,19 @@ export const FONT_FAMILIES = [
     value: "'KingHwa_OldSong', 'Noto Serif SC', 'Songti SC', serif",
   },
   {
+    label: '汇文明朝体',
+    shortLabel: '汇文明朝',
+    value: "'Huiwen-mincho', 'Noto Serif SC', 'Songti SC', serif",
+  },
+  {
     label: '朱雀仿宋',
     shortLabel: '朱雀仿宋',
-    value: "'Zhuque Fangsong', 'FangSong', 'STFangsong', 'Noto Serif SC', serif",
+    value: "'Zhuque Fangsong', 'Noto Serif SC', 'Songti SC', serif",
+  },
+  {
+    label: '黄令东齐伋复刻体',
+    shortLabel: '齐伋复刻体',
+    value: "'QIJIC', 'QIJIFALLBACK', 'Noto Serif SC', 'Songti SC', serif",
   },
   {
     label: '霞鹜文楷',
@@ -61,11 +56,6 @@ export const FONT_FAMILIES = [
     label: '钟齐志莽行书',
     shortLabel: '志莽行书',
     value: "'Zhi Mang Xing', 'Kaiti SC', 'KaiTi', 'Noto Serif SC', serif",
-  },
-  {
-    label: '思源黑体',
-    shortLabel: '思源黑体',
-    value: "'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif",
   },
 ] as const;
 
@@ -101,6 +91,10 @@ export const ARTICLE_WEBFONT_STYLESHEETS: ReadonlyArray<{
   {
     id: 'puwen-font-qijic',
     href: 'https://fontsapi.zeoseven.com/81/main/result.css',
+  },
+  {
+    id: 'puwen-font-zhaohua-min-a',
+    href: 'https://fontsapi.zeoseven.com/2101/main/result.css',
   },
 ];
 
@@ -162,18 +156,16 @@ export const LINE_HEIGHT_OPTIONS: ReadonlyArray<{
 ];
 
 const FONT_FAMILY_FALLBACK_MATCHERS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/Zhaohua/i, '朝华标题体'],
   [/QIJIC|QIJIFALLBACK/i, '齐伋复刻体'],
   [/LXGW|Kaiti|KaiTi/i, '霞鹜文楷'],
   [/Zhuque/i, '朱雀仿宋'],
-  [/FangSong|STFangsong/i, '仿宋'],
   [/Huiwen/i, '汇文明朝'],
   [/KingHwa/i, '京华老宋'],
   [/Ma Shan Zheng/i, '马善政楷'],
   [/Zhi Mang Xing/i, '志莽行书'],
-  [/Noto Serif/i, '思源宋体'],
-  [/SimSun|Songti SC|STSong/i, '宋体'],
-  [/SimHei|Heiti SC/i, '黑体'],
-  [/Noto Sans|PingFang|Microsoft YaHei/i, '思源黑体'],
+  [/Noto Serif|Source Han Serif|SimSun|Songti SC|STSong|FangSong|STFangsong/i, '思源宋体'],
+  [/Noto Sans|Source Han Sans|SimHei|Heiti SC|PingFang|Microsoft YaHei/i, '思源黑体'],
   [/JetBrains Mono|monospace/i, '等宽体'],
 ];
 

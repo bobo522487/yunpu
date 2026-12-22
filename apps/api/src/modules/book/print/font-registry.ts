@@ -5,6 +5,8 @@ import { join } from "node:path";
 export type PrintFontRole =
   | "song"
   | "hei"
+  | "zhaohua"
+  | "kinghwa"
   | "kai"
   | "fangsong"
   | "calligraphy"
@@ -69,6 +71,18 @@ export const PRINT_FONT_MANIFEST: Readonly<
     displayName: "Huang Lingdong Qiji Combo (黄令东齐伋复刻体)",
     license: "SIL OFL 1.1",
     fileName: "qiji-combo.ttf",
+  },
+  zhaohua: {
+    role: "zhaohua",
+    displayName: "Zhaohua Mincho A (朝华标题体)",
+    license: "Free Commercial (特里王)",
+    fileName: "ZhaohuaMinA-Regular.otf",
+  },
+  kinghwa: {
+    role: "kinghwa",
+    displayName: "KingHwa OldSong (京华老宋体)",
+    license: "Free Commercial (特里王)",
+    fileName: "KingHwa_OldSong.ttf",
   },
 };
 

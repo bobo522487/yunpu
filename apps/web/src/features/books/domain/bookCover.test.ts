@@ -92,20 +92,28 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     ).toBe('箕公支系 · 丙午三修');
   });
 
-  it('resolves per-field typography defaults and custom overrides across 6 fonts', () => {
+  it('resolves per-field typography defaults (classical zhaohua+kinghwa, modern hei+song) and custom overrides', () => {
     expect(FRONT_MATTER_FONT_OPTIONS.map((f) => f.value)).toEqual([
-      'qijic',
+      'zhaohua',
+      'kinghwa',
       'song',
-      'kai',
-      'fangsong',
-      'mashanzheng',
       'hei',
+      'qijic',
+      'kai',
+      'mashanzheng',
     ]);
+    expect(getFrontMatterFontStack('zhaohua')).toContain('"ZhaohuaMinA"');
+    expect(getFrontMatterFontStack('kinghwa')).toContain('"KingHwa_OldSong"');
     expect(getFrontMatterFontStack('qijic')).toContain('"QIJIC"');
+    // Legacy fangsong maps smoothly to 思源宋体
+    expect(getFrontMatterFontStack('fangsong')).toContain('"Noto Serif SC"');
 
     const defCoverTitle = resolveFieldTypography('cover.title', 'pine_gold');
-    expect(defCoverTitle.fontFamily).toBe('qijic');
+    expect(defCoverTitle.fontFamily).toBe('zhaohua');
     expect(defCoverTitle.fontSize).toBeGreaterThan(20);
+    expect(resolveFieldTypography('title.editor', 'pine_gold').fontFamily).toBe('kinghwa');
+    expect(resolveFieldTypography('cover.title', 'modern').fontFamily).toBe('hei');
+    expect(resolveFieldTypography('cover.subtitle', 'modern').fontFamily).toBe('song');
 
     const custom = resolveFieldTypography('cover.title', 'pine_gold', {
       'cover.title': { fontFamily: 'mashanzheng', fontSize: 40, letterSpacing: 8 },
@@ -125,12 +133,12 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     expect(sanitizeQrImageDataUrl('https://evil.example/qr.png')).toBeUndefined();
     expect(sanitizeQrImageDataUrl('javascript:alert(1)')).toBeUndefined();
 
-    expect(getFrontMatterFontStack('constructor' as never)).toContain('"QIJIC"');
+    expect(getFrontMatterFontStack('constructor' as never)).toContain('"ZhaohuaMinA"');
     const clamped = resolveFieldTypography('cover.title', 'pine_gold', {
       'cover.title': { fontFamily: 'toString' as never, fontSize: 999, letterSpacing: -99 },
     });
     expect(clamped).toEqual({
-      fontFamily: 'qijic',
+      fontFamily: 'zhaohua',
       fontSize: 72,
       letterSpacing: -4,
     });

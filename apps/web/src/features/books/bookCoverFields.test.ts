@@ -139,7 +139,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(coverHtml).toContain('箕公支系 · 丙午三修');
     expect(coverHtml).toContain('卷一');
     expect(coverHtml).toContain('QIJIC');
-    expect(coverHtml).not.toContain('陈氏编委会');
+    expect(coverHtml).toContain('陈氏编委会');
 
     const titleHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -303,8 +303,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(eyebrowTag).toContain('flex-row');
     expect(eyebrowTag).toContain('whitespace-nowrap');
     expect(eyebrowTag).not.toContain('flex-col');
-    expect(coverHtml).toContain('QIJIC');
-    expect(coverHtml).toContain('QIJIFALLBACK');
+    expect(coverHtml).toContain('ZhaohuaMinA');
   });
 
   it('支持宋韵远山与宫廷双龙扉页模板，且版权页书名继承 title.title 字体设置', () => {

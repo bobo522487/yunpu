@@ -25,19 +25,29 @@ export type PublicationFontFamily = BookLayoutConfig['fontFamily'];
 export type BookDensity = BookLayoutConfig['density'];
 
 export const PDF_HEADING_FONT_STACK =
-  '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Heiti SC", "SimHei", sans-serif';
+  '"Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
 
 export const BOOK_SERIF_FONT_STACK =
-  '"Noto Serif SC", "Songti SC", "SimSun", serif';
+  '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';
+
+export const BOOK_ZHAOHUA_FONT_STACK =
+  '"ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif';
+
+export const BOOK_KINGHWA_FONT_STACK =
+  '"KingHwa_OldSong", "Noto Serif SC", "Songti SC", serif';
 
 export function getBookFontStack(fontFamily: PublicationFontFamily): string {
   switch (fontFamily) {
+    case 'zhaohua':
+      return BOOK_ZHAOHUA_FONT_STACK;
+    case 'kinghwa':
+      return BOOK_KINGHWA_FONT_STACK;
     case 'kai':
-      return '"Kaiti SC", "STKaiti", "KaiTi", "BiauKai", serif';
-    case 'fangsong':
-      return '"FangSong", "STFangsong", serif';
+      return '"LXGW WenKai GB", "Kaiti SC", "STKaiti", "KaiTi", serif';
     case 'hei':
       return PDF_HEADING_FONT_STACK;
+    case 'fangsong':
+    case 'song':
     default:
       return BOOK_SERIF_FONT_STACK;
   }

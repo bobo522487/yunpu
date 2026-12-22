@@ -318,7 +318,7 @@ export function resolveFrontMatterScene(options: {
     custodyNote: payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE,
     footerNote: payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER,
     titleFontFamily: titleTypo.fontFamily,
-    titleFontWeight: titleTypo.fontFamily === 'qijic' ? 400 : 600,
+    titleFontWeight: titleTypo.fontFamily === 'qijic' || titleTypo.fontFamily === 'zhaohua' ? 400 : 600,
     fieldStyles,
   };
 }

@@ -242,12 +242,14 @@ export const BookFrontMatterStyleSchema = z.enum(BOOK_FRONT_MATTER_STYLES);
 export type BookFrontMatterStyle = z.infer<typeof BookFrontMatterStyleSchema>;
 
 export const FRONT_MATTER_FONT_FAMILIES = [
-  "qijic",
+  "zhaohua",
+  "kinghwa",
   "song",
-  "kai",
-  "fangsong",
-  "mashanzheng",
   "hei",
+  "qijic",
+  "kai",
+  "mashanzheng",
+  "fangsong",
 ] as const;
 export const FrontMatterFontFamilySchema = z.enum(FRONT_MATTER_FONT_FAMILIES);
 export type FrontMatterFontFamily = z.infer<typeof FrontMatterFontFamilySchema>;

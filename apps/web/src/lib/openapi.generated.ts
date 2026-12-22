@@ -233,7 +233,7 @@ export interface OpenApiComponents {
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";
     borderStyle: "double" | "single" | "ornate" | "none";
-    fontFamily: "song" | "kai" | "fangsong" | "hei";
+    fontFamily: "song" | "hei" | "zhaohua" | "kinghwa" | "kai" | "fangsong";
     density: "loose" | "standard" | "compact";
     fishtailStyle: "black" | "white" | "double" | "none";
     showHallName: boolean;
@@ -1002,7 +1002,7 @@ export interface OpenApiComponents {
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";
     borderStyle: "double" | "single" | "ornate" | "none";
-    fontFamily: "song" | "kai" | "fangsong" | "hei";
+    fontFamily: "song" | "hei" | "zhaohua" | "kinghwa" | "kai" | "fangsong";
     density: "loose" | "standard" | "compact";
     fishtailStyle: "black" | "white" | "double" | "none";
     showHallName: boolean;
@@ -1076,7 +1076,7 @@ export interface OpenApiComponents {
     fontSize?: number;
     letterSpacing?: number;
   };
-  FrontMatterFontFamilySchema: "qijic" | "song" | "kai" | "fangsong" | "mashanzheng" | "hei";
+  FrontMatterFontFamilySchema: "zhaohua" | "kinghwa" | "song" | "hei" | "qijic" | "kai" | "mashanzheng" | "fangsong";
   GedcomDiagnosticCodeSchema: "EMPTY_FILE" | "NO_VALID_PERSONS" | "INVALID_SYNTAX" | "INVALID_LEVEL" | "MISSING_HEADER" | "MISSING_TRAILER" | "MISSING_INDI_XREF" | "DUPLICATE_XREF" | "DANGLING_XREF" | "SELF_RELATION" | "CYCLE_DETECTED" | "DUPLICATE_RELATION" | "DUPLICATE_SINGLETON_EVENT" | "DATE_FALLBACK" | "UNKNOWN_SEX" | "MISSING_NAME" | "UNKNOWN_TAG_SUMMARY" | "UNSUPPORTED_RECORD_SKIPPED" | "META_DETECTED" | "ENCODING_DETECTED" | "POSSIBLE_DUPLICATE" | "WRITE_FAILED";
   GedcomDiagnosticSchema: {
     severity: OpenApiComponents["GedcomDiagnosticSeveritySchema"];
@@ -1610,7 +1610,7 @@ export interface OpenApiComponents {
     lineageStyle?: "euler" | "su" | "modern_double";
     paperSize?: "thread_185x290" | "d16_210x285" | "k16_185x260";
     borderStyle?: "double" | "single" | "ornate" | "none";
-    fontFamily?: "song" | "kai" | "fangsong" | "hei";
+    fontFamily?: "song" | "hei" | "zhaohua" | "kinghwa" | "kai" | "fangsong";
     density?: "loose" | "standard" | "compact";
     fishtailStyle?: "black" | "white" | "double" | "none";
     showHallName?: boolean;

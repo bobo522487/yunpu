@@ -389,14 +389,14 @@ describe('ArticleBubbleMenu interactive formatting', () => {
 
     // Default paragraph: Songti, 四号 (19px)
     const pEl = document.querySelector('.article-word-prose p') as HTMLElement;
-    expect(getComputedStyle(pEl).fontFamily).toMatch(/SimSun|Songti SC/i);
+    expect(getComputedStyle(pEl).fontFamily).toMatch(/Noto Serif SC|Source Han Serif SC|Songti SC/i);
     expect(getComputedStyle(pEl).fontSize).toBe('19px');
     expect(styleCardP.getAttribute('aria-checked')).toBe('true');
-    expect(toolbarFont.textContent).toContain('宋体');
+    expect(toolbarFont.textContent).toContain('思源宋体');
     expect(toolbarSize.textContent).toContain('四号');
 
     // Apply an explicit inline override first, then verify applying 标题 1-3 clears it and updates toolbar accurately
-    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('32px').setFontFamily(FONT_FAMILIES.find((f) => f.shortLabel === '仿宋')!.value).run();
+    editor.chain().focus().setTextSelection({ from: 1, to: 5 }).setFontSize('32px').setFontFamily(FONT_FAMILIES.find((f) => f.shortLabel === '朱雀仿宋')!.value).run();
 
     const expectedHeadings = [
       { label: '标题 1', tag: 'h1', sizeLabel: '二号', sizePx: '29px' },
@@ -408,20 +408,20 @@ describe('ArticleBubbleMenu interactive formatting', () => {
       const cardBtn = await waitForSelector<HTMLButtonElement>(`[data-testid="word-style-card-${h.tag}"]`);
       await userEvent.click(cardBtn);
       const hEl = document.querySelector(`.article-word-prose ${h.tag}`) as HTMLElement;
-      expect(getComputedStyle(hEl).fontFamily).toMatch(/SimHei|Heiti SC/i);
+      expect(getComputedStyle(hEl).fontFamily).toMatch(/Noto Sans SC|Source Han Sans SC|PingFang SC/i);
       expect(getComputedStyle(hEl).fontSize).toBe(h.sizePx);
       expect(cardBtn.getAttribute('aria-checked')).toBe('true');
-      expect(toolbarFont.textContent).toContain('黑体');
+      expect(toolbarFont.textContent).toContain('思源黑体');
       expect(toolbarSize.textContent).toContain(h.sizeLabel);
     }
 
     // Switch back to 正文 -> clears heading style and restores Songti 四号
     await userEvent.click(styleCardP);
     const backP = document.querySelector('.article-word-prose p') as HTMLElement;
-    expect(getComputedStyle(backP).fontFamily).toMatch(/SimSun|Songti SC/i);
+    expect(getComputedStyle(backP).fontFamily).toMatch(/Noto Serif SC|Source Han Serif SC|Songti SC/i);
     expect(getComputedStyle(backP).fontSize).toBe('19px');
     expect(styleCardP.getAttribute('aria-checked')).toBe('true');
-    expect(toolbarFont.textContent).toContain('宋体');
+    expect(toolbarFont.textContent).toContain('思源宋体');
     expect(toolbarSize.textContent).toContain('四号');
 
     // Legacy non-preset inline fontSize/fontFamily never render blank in WordToolbar

@@ -110,7 +110,7 @@ export function buildFieldCanvasFont(
   const letterSpacing = typo.letterSpacing * scale;
   const stack = getFrontMatterFontStack(typo.fontFamily);
   const isCalligraphy =
-    typo.fontFamily === 'qijic' || typo.fontFamily === 'mashanzheng';
+    typo.fontFamily === 'qijic' || typo.fontFamily === 'mashanzheng' || typo.fontFamily === 'zhaohua';
   const weight =
     options?.boldIfNonCalligraphy && !isCalligraphy ? '600' : '400';
   return {

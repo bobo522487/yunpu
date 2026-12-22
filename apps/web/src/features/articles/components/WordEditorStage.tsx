@@ -9,6 +9,7 @@ import {
   type ArticleSheetSpec,
 } from '../domain/articleBookLayout';
 import { resolveBookProseTypography } from '@yunpu/shared';
+import { EDITOR_CSS_PX_PER_MM, ptToPx } from '@yunpu/book-engine';
 import { getBookFontStack } from '../../books/domain/bookTypesettingSpec';
 import {
   computeVerticalLayoutMetrics,
@@ -57,7 +58,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
   const effectiveDims = sheetSpec ?? DEFAULT_ARTICLE_SHEET_SPEC;
   const verticalMetrics = computeVerticalLayoutMetrics(effectiveDims);
   const proseTypo = resolveBookProseTypography(sheetSpec?.layoutConfig);
-  const ptToCssPx = (pt: number) => `${Math.round(((pt * 4) / 3) * 100) / 100}px`;
+  const ptToCssPx = (pt: number) => `${ptToPx(pt, EDITOR_CSS_PX_PER_MM)}px`;
   const stageStyle = {
     ...(zoom !== 1 ? { zoom } : {}),
     width: `${effectiveDims.pageWidth}px`,

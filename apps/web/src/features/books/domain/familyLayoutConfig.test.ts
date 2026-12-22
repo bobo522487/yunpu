@@ -143,6 +143,28 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
         pageTemplates: { cover: 'indigo_gold' },
       }),
     ).toBe(true);
+
+    // 规范键深比较：对象键顺序不同与显式 undefined 不应误判为过期
+    expect(
+      isEditionLayoutStale(
+        {
+          ...DEFAULT_FAMILY_LAYOUT,
+          lineageStyle: 'euler',
+          paperSize: 'd16_210x285',
+          borderStyle: 'double',
+          publishingMeta: {
+            pageTemplates: { title: 'song_landscape', cover: 'indigo_gold' },
+          },
+        },
+        {
+          ...DEFAULT_FAMILY_LAYOUT,
+          paperSize: 'd16_210x285',
+          lineageStyle: 'euler',
+          pageTemplates: { cover: 'indigo_gold', title: 'song_landscape' },
+          frontMatterFieldStyles: undefined,
+        },
+      ),
+    ).toBe(false);
   });
 
   it('accepts optional initialLayoutConfig in CreateProjectSchema (ADR-0155)', () => {

@@ -109,11 +109,18 @@ export class PrintJobQueue {
 
     // Strictly serialize execution onto `this.tail` (concurrency = 1)
     const runTask = async (): Promise<void> => {
+      const startedMs = Date.now();
       record.dto = {
         ...record.dto,
         status: "running",
-        startedAt: new Date().toISOString(),
+        startedAt: new Date(startedMs).toISOString(),
       };
+      console.info("[book:print] job started", {
+        jobId,
+        bookId: params.bookId,
+        editionId: params.editionId,
+        includeCropMarks: params.includeCropMarks,
+      });
       try {
         const result = await params.execute();
         record.dto = {
@@ -122,11 +129,23 @@ export class PrintJobQueue {
           pageCount: result.pageCount,
           completedAt: new Date().toISOString(),
         };
+        console.info("[book:print] job completed", {
+          jobId,
+          editionId: params.editionId,
+          pageCount: result.pageCount,
+          durationMs: Date.now() - startedMs,
+        });
       } catch (err) {
         const message =
           err instanceof Error && err.message
             ? err.message
             : "印刷级 PDF 生成失败";
+        console.error("[book:print] job failed", {
+          jobId,
+          editionId: params.editionId,
+          durationMs: Date.now() - startedMs,
+          error: message,
+        });
         record.dto = {
           ...record.dto,
           status: "failed" satisfies BookPrintJobStatus,

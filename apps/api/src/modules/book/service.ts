@@ -35,7 +35,7 @@ import {
   type PrintCompiledPageInput,
   type PrintJobQueue,
   PrintJobQueueFullError,
-  renderPrintReadyBookPdf,
+  renderPrintReadyBookPdfInWorker,
 } from "./print";
 
 import {
@@ -725,7 +725,7 @@ export async function createBookPrintJobForProject(params: {
       editionId,
       includeCropMarks,
       execute: async () => {
-        const rendered = await renderPrintReadyBookPdf({
+        const rendered = await renderPrintReadyBookPdfInWorker({
           bookName: bookRec.bookName,
           volumeNo: bookRec.volumeNo,
           hallName: bookRec.hallName,

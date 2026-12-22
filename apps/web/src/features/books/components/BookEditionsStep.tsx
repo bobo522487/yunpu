@@ -167,7 +167,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       let job = await createEditionPrintJob(book.id, edition.id, {
         includeCropMarks,
       });
-      const deadline = Date.now() + 180_000;
+      const deadline = Date.now() + 300_000;
+      let consecutivePollErrors = 0;
       while (
         mountedRef.current &&
         (job.status === 'queued' || job.status === 'running')
@@ -182,10 +183,18 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           pollTimerRef.current = setTimeout(() => {
             pollTimerRef.current = null;
             resolve();
-          }, 1200);
+          }, 1500);
         });
         if (!mountedRef.current) return;
-        job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
+        try {
+          job = await fetchEditionPrintJob(book.id, edition.id, job.jobId);
+          consecutivePollErrors = 0;
+        } catch (pollErr) {
+          consecutivePollErrors += 1;
+          if (consecutivePollErrors >= 3) {
+            throw pollErr;
+          }
+        }
       }
       if (!mountedRef.current) return;
       if (job.status === 'failed') {

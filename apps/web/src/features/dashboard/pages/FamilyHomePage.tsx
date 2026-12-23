@@ -193,7 +193,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         personCount > 0
           ? `${personCount} 位族人${lineageCount > 0 ? ` · ${lineageCount} 条支系` : ''}`
           : '待录入第一位始祖',
-      desc: '画出家族世系树，记录长辈与晚辈的姓名生平。',
+      desc: '画出家族谱系树，记录长辈与晚辈的姓名生平。',
       icon: GitBranch,
       to: '/projects/$projectId/lineage' as const,
       badge: 0,

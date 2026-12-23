@@ -818,20 +818,59 @@ export const ProjectUnifiedSettingsSection: React.FC<
       ? currentLayout.defaultVolumeNo
       : '卷一';
   const effectiveStartPageNo = currentLayout.defaultStartPageNo ?? 1;
+  const defaultPreviewIssueDate = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}年${now.getMonth() + 1}月`;
+  }, []);
+  const defaultPreviewBookFormat = useMemo(() => {
+    const map: Record<string, string> = {
+      a4: '大度16开',
+      '16k': '16开',
+      '32k': '32开',
+      thread_standard: '标准线装开本',
+    };
+    return map[currentLayout.paperSize ?? ''] ?? '16开';
+  }, [currentLayout.paperSize]);
+
   const composedLayout = useMemo<BookLayoutConfig>(
     () =>
       composeBookLayoutConfig(
         currentLayout,
-        { junwang: liveJunwang || undefined },
+        {
+          junwang: liveJunwang || undefined,
+          ...(defaults.issueDate === undefined
+            ? { issueDate: defaultPreviewIssueDate }
+            : {}),
+          ...(defaults.bookFormat === undefined
+            ? { bookFormat: defaultPreviewBookFormat }
+            : {}),
+        },
         effectiveStartPageNo,
       ),
-    [currentLayout, liveJunwang, effectiveStartPageNo],
+    [
+      currentLayout,
+      liveJunwang,
+      defaults.issueDate,
+      defaults.bookFormat,
+      defaultPreviewIssueDate,
+      defaultPreviewBookFormat,
+      effectiveStartPageNo,
+    ],
   );
 
   const previewBook = useMemo<BookRecord>(() => {
     const defaultTitle =
-      defaults.bookName?.trim() ||
-      (liveProjectName ? `${liveProjectName}家谱` : '家族宗谱');
+      defaults.bookName !== undefined
+        ? defaults.bookName
+        : liveProjectName
+          ? `${liveProjectName}家谱`
+          : '家族宗谱';
+    const defaultEditor =
+      defaults.editor !== undefined
+        ? defaults.editor
+        : liveProjectName
+          ? `${liveProjectName}编纂委员会`
+          : '编纂委员会';
     return {
       id: `family-unified-preview-${projectId}`,
       projectId,
@@ -840,9 +879,11 @@ export const ProjectUnifiedSettingsSection: React.FC<
       headerName: defaultTitle,
       hallName: liveHallName,
       volumeNo: effectiveVolumeNo,
-      editor: defaults.editor?.trim() || `${liveProjectName}编委会`,
+      editor: defaultEditor,
       compilationDate:
-        defaults.compilationDate?.trim() || new Date().toISOString().slice(0, 7),
+        defaults.compilationDate !== undefined
+          ? defaults.compilationDate
+          : new Date().toISOString().slice(0, 7),
       sections: createEmptyBookSections(),
       publishingMeta: composedLayout.publishingMeta,
       startPageNo: effectiveStartPageNo,

@@ -435,34 +435,38 @@ export async function drawCopyrightPage(
   ctx.lineWidth = Math.max(1.8, 1.4 * scale);
   ctx.strokeRect(w * 0.085, h * 0.065, w * 0.83, h * 0.87);
 
-  const qrImg = await loadImage(qrSrc);
-  const qrSize = Math.round(w * 0.24);
-  const qrX = (w - qrSize) / 2;
-  const qrY = h * 0.2;
+  if (qrSrc) {
+    const qrImg = await loadImage(qrSrc);
+    const qrSize = Math.round(w * 0.24);
+    const qrX = (w - qrSize) / 2;
+    const qrY = h * 0.2;
 
-  ctx.save();
-  ctx.strokeStyle = 'rgba(139, 30, 30, 0.28)';
-  ctx.lineWidth = Math.max(2, 1.8 * scale);
-  ctx.beginPath();
-  ctx.arc(w / 2, qrY + qrSize / 2, qrSize * 0.68, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(139, 30, 30, 0.28)';
+    ctx.lineWidth = Math.max(2, 1.8 * scale);
+    ctx.beginPath();
+    ctx.arc(w / 2, qrY + qrSize / 2, qrSize * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
 
-  if (qrImg) {
-    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    if (qrImg) {
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    } else {
+      ctx.strokeStyle = '#9ca3af';
+      ctx.strokeRect(qrX, qrY, qrSize, qrSize);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#6b635b';
+    ctx.font = `400 ${Math.round(w * 0.017)}px ${bodyFont}`;
+    ctx.fillText(
+      '微信扫码 · 随时查阅电子家谱',
+      w / 2,
+      qrY + qrSize + Math.round(30 * scale),
+    );
   } else {
-    ctx.strokeStyle = '#9ca3af';
-    ctx.strokeRect(qrX, qrY, qrSize, qrSize);
+    ctx.textAlign = 'center';
   }
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#6b635b';
-  ctx.font = `400 ${Math.round(w * 0.017)}px ${bodyFont}`;
-  ctx.fillText(
-    '微信扫码 · 随时查阅电子家谱',
-    w / 2,
-    qrY + qrSize + Math.round(30 * scale),
-  );
 
   const titleTypo = buildFieldCanvasFont(
     'title.title',

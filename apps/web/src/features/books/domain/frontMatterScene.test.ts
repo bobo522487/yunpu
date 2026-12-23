@@ -166,4 +166,42 @@ describe('frontMatterScene', () => {
       expect(copyrightScene.titleFontWeight).toBe(600);
     }
   });
+
+  it('hides qrSrc when showCopyrightQr is false and forwards copyrightRows', () => {
+    const book = makeBook({
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        showCopyrightQr: false,
+        issueDate: '2026年12月',
+        bookFormat: '16开',
+        printSheets: '12印张',
+        printRun: '500册',
+        archiveCode: '天字第壹号',
+      },
+    });
+    const scene = resolveFrontMatterScene({
+      page: {
+        pageNo: 4,
+        type: 'copyright',
+        sectionCode: 'copyright',
+        headerTitle: '桐梓陈氏',
+        eyebrowTitle: '版权',
+        hallName: '聚兴堂',
+      },
+      book,
+      qrImageDataUrl: 'data:image/png;base64,ZmFrZQ==',
+    });
+    expect(scene.kind).toBe('copyright');
+    if (scene.kind === 'copyright') {
+      expect(scene.qrSrc).toBeUndefined();
+      expect(scene.copyrightRows.map((r) => [r.label, r.value])).toEqual([
+        ['编者', '陈氏编委会'],
+        ['印制日期', '2026年12月'],
+        ['开本', '16开'],
+        ['印张', '12印张'],
+        ['印数', '500册'],
+        ['领谱字号', '天字第壹号'],
+      ]);
+    }
+  });
 });

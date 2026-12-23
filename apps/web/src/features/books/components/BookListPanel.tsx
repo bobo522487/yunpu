@@ -5,9 +5,10 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
-  Pencil,
+  Info,
   Plus,
   Search,
+  Settings,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,17 +23,14 @@ import {
   useBooksQuery,
   useReorderBooksMutation,
 } from '../queries';
-import type { BookLayoutConfig, BookMetaInput, BookRecord } from '../types';
+import type { BookMetaInput, BookRecord } from '../types';
+import { BookBasicInfoModal } from './BookBasicInfoModal';
 import { BookCoverThumb } from './BookCoverThumb';
-import { BookMetaModal } from './BookMetaModal';
 
 interface BookModalState {
   open: boolean;
   mode: 'create' | 'edit';
-  bookId?: string;
-  initialValue?: Partial<BookMetaInput>;
-  layoutConfig?: BookLayoutConfig;
-  rawPublishingMeta?: BookRecord['publishingMeta'];
+  book?: BookRecord | null;
 }
 
 const EMPTY_BOOKS: BookRecord[] = [];
@@ -69,7 +67,10 @@ export const BookListPanel: React.FC = () => {
   const [modalState, setModalState] = useState<BookModalState>({
     open: false,
     mode: 'create',
+    book: null,
   });
+  const [submittingModal, setSubmittingModal] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BookRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -105,61 +106,76 @@ export const BookListPanel: React.FC = () => {
     });
   }, [books, trimmedQuery]);
 
+  const isOnBookSettingsRoute = /\/books\/[^/]+\/settings\/?$/.test(pathname);
+
   const openCreateModal = () => {
     if (!activeProjectId) return;
+    setModalError(null);
+    setModalState({
+      open: true,
+      mode: 'create',
+      book: null,
+    });
+  };
+
+  const openEditModal = (book: BookRecord) => {
+    setModalError(null);
+    setModalState({
+      open: true,
+      mode: 'edit',
+      book,
+    });
+  };
+
+  const openBookSettings = (book: BookRecord) => {
+    if (!activeProjectId) return;
+    selectBook(activeProjectId, book.id);
     void navigate({
-      to: '/projects/$projectId/books/new',
-      params: { projectId: activeProjectId },
+      to: '/projects/$projectId/books/$bookId/settings',
+      params: { projectId: activeProjectId, bookId: book.id },
     });
   };
 
   const handleSelectBookCard = (bookId: string) => {
     if (!activeProjectId) return;
     selectBook(activeProjectId, bookId);
-    if (pathname.endsWith('/books/new')) {
+    if (isOnBookSettingsRoute) {
       void navigate({
-        to: '/projects/$projectId/books',
-        params: { projectId: activeProjectId },
-        search: { book: bookId },
+        to: '/projects/$projectId/books/$bookId/settings',
+        params: { projectId: activeProjectId, bookId },
       });
     }
   };
 
-  const openEditModal = (book: BookRecord) => {
-    setModalState({
-      open: true,
-      mode: 'edit',
-      bookId: book.id,
-      layoutConfig: book.layoutConfig,
-      rawPublishingMeta: book.publishingMeta,
-      initialValue: {
-        bookName: book.bookName,
-        headerName: book.headerName,
-        hallName: book.hallName,
-        volumeNo: book.volumeNo,
-        editor: book.editor,
-        compilationDate: book.compilationDate,
-        publishingMeta: book.layoutConfig.publishingMeta,
-      },
-    });
-  };
-
   const handleModalSubmit = async (values: BookMetaInput) => {
     if (!activeProjectId) return;
+    setSubmittingModal(true);
+    setModalError(null);
     try {
       if (modalState.mode === 'create') {
         const createdId = await createBook(values);
         if (createdId) {
           selectBook(activeProjectId, createdId);
           toast.success(`已新建谱书「${values.bookName}」`);
+          if (isOnBookSettingsRoute) {
+            void navigate({
+              to: '/projects/$projectId/books',
+              params: { projectId: activeProjectId },
+              search: { book: createdId },
+            });
+          }
         }
-      } else if (modalState.bookId) {
-        await updateBookMeta(modalState.bookId, values);
-        toast.success('已更新谱书信息');
+      } else if (modalState.book) {
+        await updateBookMeta(modalState.book.id, values);
+        toast.success('已更新谱书基本信息');
       }
       setModalState((prev) => ({ ...prev, open: false }));
     } catch (err) {
-      toast.error(errorMessage(err));
+      const msg = errorMessage(err);
+      setModalError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmittingModal(false);
     }
   };
 
@@ -191,9 +207,16 @@ export const BookListPanel: React.FC = () => {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
     try {
-      await deleteBook(deleteTarget.id);
+      const deletedId = deleteTarget.id;
+      await deleteBook(deletedId);
       toast.success(`已删除谱书「${deleteTarget.bookName}」`);
       setDeleteTarget(null);
+      if (isOnBookSettingsRoute && pathname.includes(`/books/${deletedId}/settings`)) {
+        void navigate({
+          to: '/projects/$projectId/books',
+          params: { projectId: activeProjectId },
+        });
+      }
     } catch (err) {
       toast.error(`删除失败：${errorMessage(err)}`);
     } finally {
@@ -212,59 +235,60 @@ export const BookListPanel: React.FC = () => {
     <div className="flex flex-col h-full min-h-0 bg-card select-none">
       {/* 顶部图标工具条：新建 / 上移 / 下移 / 复制 / 删除 */}
       {canWrite && (
-      <div className="px-2.5 h-10 border-b border-border flex items-center justify-between gap-1 shrink-0">
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={openCreateModal}
-            title="新建谱书"
-            aria-label="新建谱书"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={!canMoveUp}
-            onClick={() => void handleMove('up')}
-            title="上移"
-            aria-label="上移谱书"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowUp size={14} />
-          </button>
-          <button
-            type="button"
-            disabled={!canMoveDown}
-            onClick={() => void handleMove('down')}
-            title="下移"
-            aria-label="下移谱书"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowDown size={14} />
-          </button>
-          <button
-            type="button"
-            disabled={!activeBook}
-            onClick={() => void handleDuplicate()}
-            title="复制谱书"
-            aria-label="复制谱书"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            disabled={!activeBook}
-            onClick={() => activeBook && setDeleteTarget(activeBook)}
-            title="删除谱书"
-            aria-label="删除谱书"
-            className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Trash2 size={14} />
-          </button>
+        <div className="px-2.5 h-10 border-b border-border flex items-center justify-between gap-1 shrink-0">
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={openCreateModal}
+              title="新建谱书"
+              aria-label="新建谱书"
+              data-testid="book-list-create-btn"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-[var(--surface-hover)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus size={15} />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => void handleMove('up')}
+              title="上移"
+              aria-label="上移谱书"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowUp size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => void handleMove('down')}
+              title="下移"
+              aria-label="下移谱书"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ArrowDown size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={!activeBook}
+              onClick={() => void handleDuplicate()}
+              title="复制谱书"
+              aria-label="复制谱书"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Copy size={14} />
+            </button>
+            <button
+              type="button"
+              disabled={!activeBook}
+              onClick={() => activeBook && setDeleteTarget(activeBook)}
+              title="删除谱书"
+              aria-label="删除谱书"
+              className="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
         </div>
-      </div>
       )}
 
       {/* 搜索框 */}
@@ -330,7 +354,7 @@ export const BookListPanel: React.FC = () => {
                   resolvedHall={activeProject?.hallName || ''}
                   size="sm"
                 />
-                <div className="flex-1 min-w-0 pr-5 pt-0.5">
+                <div className="flex-1 min-w-0 pr-12 pt-0.5">
                   <div
                     className={`text-[13px] font-medium leading-snug line-clamp-2 ${
                       isSelected ? 'text-primary' : 'text-foreground'
@@ -350,35 +374,54 @@ export const BookListPanel: React.FC = () => {
                     </div>
                   )}
                 </div>
-{canWrite && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openEditModal(book);
-                  }}
-                  title="编辑谱书信息"
-                  aria-label={`编辑谱书 ${book.bookName}`}
-                  className="absolute top-2 right-2 w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-primary hover:bg-background/80 transition-all cursor-pointer"
-                >
-                  <Pencil size={12} />
-                </button>
+
+                {/* 右上角对称双图标：谱书信息（轻量弹窗） / 谱书设置（独立设置页，ADR-0172） */}
+                {canWrite && (
+                  <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none">
+                    <button
+                      type="button"
+                      data-testid="book-card-info-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditModal(book);
+                      }}
+                      title="谱书信息"
+                      aria-label={`修改「${book.bookName}」谱书信息`}
+                      className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-background/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Info size={13} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="book-card-settings-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openBookSettings(book);
+                      }}
+                      title="谱书设置"
+                      aria-label={`进入「${book.bookName}」谱书设置`}
+                      className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-background/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Settings size={13} aria-hidden="true" />
+                    </button>
+                  </div>
                 )}
               </div>
             );
           })
         )}
 
-{/* 底部快捷新建卡片 */}
+        {/* 底部快捷新建卡片 */}
         {canWrite && (
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="w-full py-2.5 rounded-lg border border-dashed border-border hover:border-primary/50 hover:bg-[var(--surface-hover)] text-[12px] font-medium text-muted-foreground hover:text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus size={13} />
-          <span>新建谱书</span>
-        </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            data-testid="book-list-bottom-create-btn"
+            className="w-full py-2.5 rounded-lg border border-dashed border-border hover:border-primary/50 hover:bg-[var(--surface-hover)] text-[12px] font-medium text-muted-foreground hover:text-primary flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Plus size={13} />
+            <span>新建谱书</span>
+          </button>
         )}
       </div>
 
@@ -388,32 +431,41 @@ export const BookListPanel: React.FC = () => {
         <span className="font-medium text-foreground">{books.length} 册</span>
       </div>
 
-{canWrite && (<>
-      <BookMetaModal
-        open={modalState.open}
-        mode={modalState.mode}
-        initialValue={modalState.initialValue}
-        layoutConfig={modalState.layoutConfig}
-        rawPublishingMeta={modalState.rawPublishingMeta}
-        familyLayout={familyLayoutRecord?.layoutConfig}
-        resolvedHall={activeProject?.hallName || ''}
-        onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
-        onSubmit={(values) => handleModalSubmit(values)}
-      />
+      {canWrite && (
+        <>
+          <BookBasicInfoModal
+            open={modalState.open}
+            mode={modalState.mode}
+            book={modalState.book}
+            familyName={activeProject?.name ?? ''}
+            familyHallName={activeProject?.hallName ?? ''}
+            familyJunwang={activeProject?.junwang ?? ''}
+            familyLayout={familyLayoutRecord?.layoutConfig}
+            existingBookCount={books.length}
+            submitting={submittingModal}
+            error={modalError}
+            onClose={() => {
+              if (!submittingModal) {
+                setModalState((prev) => ({ ...prev, open: false }));
+              }
+            }}
+            onSubmit={handleModalSubmit}
+          />
 
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title={`删除谱书「${deleteTarget?.bookName ?? ''}」`}
-        description="删除谱书只会移除编排目录与发行快照，不会影响家族内的原始谱系人物和谱文。"
-        confirmLabel="确认删除"
-        danger
-        pending={deleting}
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!deleting) setDeleteTarget(null);
-        }}
-      />
-      </>)}
+          <ConfirmDialog
+            open={Boolean(deleteTarget)}
+            title={`删除谱书「${deleteTarget?.bookName ?? ''}」`}
+            description="删除谱书只会移除编排目录与发行快照，不会影响家族内的原始谱系人物和谱文。"
+            confirmLabel="确认删除"
+            danger
+            pending={deleting}
+            onConfirm={() => void handleConfirmDelete()}
+            onCancel={() => {
+              if (!deleting) setDeleteTarget(null);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 };

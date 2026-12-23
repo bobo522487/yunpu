@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { BookMarked, BookOpen, LayoutTemplate, Plus, RotateCw } from 'lucide-react';
+import { BookOpen, LayoutTemplate, Plus, RotateCw, Settings } from 'lucide-react';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -34,10 +34,10 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { BookEdition } from '../types';
+import type { BookEdition, BookMetaInput } from '../types';
+import { BookBasicInfoModal } from './BookBasicInfoModal';
 import { BookCatalogStep } from './BookCatalogStep';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
-import { BookMetaModal } from './BookMetaModal';
 import { BookStepNav } from './BookStepNav';
 import { BookViewerReader } from './BookViewerReader';
 
@@ -75,17 +75,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const activeStep = resolveBookWorkspaceStep(search.step);
 
-  const {
-    dispatchCatalogCommand,
-    generateEdition,
-    updateBookMeta,
-  } = useBookActions(activeProjectId);
+  const { createBook, dispatchCatalogCommand, generateEdition } =
+    useBookActions(activeProjectId);
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
   const canAccessSettings = resolveProjectCapabilities(
     activeProject?.myRole,
   ).canAccessSettings;
 
-  const [isFrontMatterModalOpen, setIsFrontMatterModalOpen] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creatingBook, setCreatingBook] = useState(false);
+  const [createBookError, setCreateBookError] = useState<string | null>(null);
 
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
@@ -121,9 +120,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
   const saveState = useBookSaveState(activeProjectId, activeBookId);
 
-  // URL 与选中谱书/步骤双向同步（ADR-0099）：
-  // - 浏览器前进/后退或直达链接改变 book 时，以 URL 为准同步到选中状态；
-  // - 侧栏切换谱书或缺失步骤时，回写规范化的 step/book 到 URL，避免刷新丢失。
+  // URL 与选中谱书/步骤双向同步（ADR-0099）
   useEffect(() => {
     if (!activeProjectId) {
       lastUrlBookRef.current = search.book;
@@ -174,7 +171,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     if (!activeBook) return [];
     return auditBookArticles(activeProjectId, activeBook, articlesByKey);
   }, [activeProjectId, activeBook, articlesByKey]);
-
 
   const resolvedHall = activeProject?.hallName || '';
 
@@ -257,6 +253,25 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     return result.edition;
   };
 
+  const handleEmptyCreateBook = async (values: BookMetaInput) => {
+    setCreatingBook(true);
+    setCreateBookError(null);
+    try {
+      const createdId = await createBook(values);
+      if (createdId) {
+        selectBook(activeProjectId, createdId);
+        toast.success(`已新建谱书「${values.bookName}」`);
+        setCreateModalOpen(false);
+      }
+    } catch (err) {
+      const msg = errorMessage(err);
+      setCreateBookError(msg);
+      toast.error(msg);
+    } finally {
+      setCreatingBook(false);
+    }
+  };
+
   if (booksLoading && !activeBook) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
@@ -283,17 +298,37 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             )}
           </div>
           {canWrite && (
-            <Button asChild className="yp-touch-target gap-1.5">
-              <Link
-                to="/projects/$projectId/books/new"
-                params={{ projectId: activeProjectId }}
-                data-testid="empty-create-book-link"
-              >
-                <Plus size={15} /> 新建谱书
-              </Link>
+            <Button
+              type="button"
+              data-testid="empty-create-book-btn"
+              onClick={() => {
+                setCreateBookError(null);
+                setCreateModalOpen(true);
+              }}
+              className="yp-touch-target gap-1.5"
+            >
+              <Plus size={15} /> 新建谱书
             </Button>
           )}
         </div>
+
+        {canWrite && (
+          <BookBasicInfoModal
+            open={createModalOpen}
+            mode="create"
+            familyName={activeProject?.name ?? ''}
+            familyHallName={activeProject?.hallName ?? ''}
+            familyJunwang={activeProject?.junwang ?? ''}
+            familyLayout={familyLayoutRecord?.layoutConfig}
+            existingBookCount={books.length}
+            submitting={creatingBook}
+            error={createBookError}
+            onClose={() => {
+              if (!creatingBook) setCreateModalOpen(false);
+            }}
+            onSubmit={handleEmptyCreateBook}
+          />
+        )}
       </div>
     );
   }
@@ -408,25 +443,25 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onSelectStep={handleStepChange}
         rightSlot={
           <>
-            <button
-              type="button"
-              onClick={() => setIsFrontMatterModalOpen(true)}
-              data-testid="book-front-matter-shortcut"
-              className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            <Link
+              to="/projects/$projectId/books/$bookId/settings"
+              params={{ projectId: activeProjectId, bookId: activeBook.id }}
+              data-testid="book-settings-shortcut"
+              className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <BookMarked size={13} aria-hidden="true" />
-              <span>封面扉页</span>
-            </button>
+              <Settings size={13} aria-hidden="true" />
+              <span>谱书设置</span>
+            </Link>
             {canAccessSettings && (
               <Link
                 to="/projects/$projectId/settings"
                 params={{ projectId: activeProjectId }}
-                search={{ focus: 'layout' }}
+                search={{ section: 'settings' }}
                 data-testid="book-family-layout-shortcut"
                 className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors shrink-0"
               >
                 <LayoutTemplate size={13} aria-hidden="true" />
-                <span>家族版式设置</span>
+                <span>家族设置</span>
               </Link>
             )}
             <span className="text-[12px] text-muted-foreground/80 tabular-nums hidden md:inline shrink-0">
@@ -464,38 +499,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           onPrevStep={handleGoPrev}
         />
       )}
-
-      <BookMetaModal
-        open={isFrontMatterModalOpen}
-        mode="edit"
-        initialValue={{
-          bookName: activeBook.bookName,
-          headerName: activeBook.headerName,
-          hallName: activeBook.hallName,
-          volumeNo: activeBook.volumeNo,
-          editor: activeBook.editor,
-          compilationDate: activeBook.compilationDate,
-          startPageNo: activeBook.startPageNo,
-          publishingMeta: activeBook.layoutConfig.publishingMeta,
-        }}
-        layoutConfig={activeBook.layoutConfig}
-        rawPublishingMeta={activeBook.publishingMeta}
-        familyLayout={familyLayoutRecord?.layoutConfig}
-        resolvedHall={resolvedHall}
-        qrImageDataUrl={bookQrCode?.resolvedDataUrl}
-        qrUrl={bookQrCode?.qrUrl}
-        onClose={() => setIsFrontMatterModalOpen(false)}
-        onSubmit={async (values) => {
-          try {
-            await updateBookMeta(activeBook.id, values);
-            toast.success('已更新本册封面扉页与卷册信息');
-            setIsFrontMatterModalOpen(false);
-          } catch (err) {
-            toast.error(`保存失败：${errorMessage(err)}`);
-          }
-        }}
-      />
-
     </div>
   );
 };

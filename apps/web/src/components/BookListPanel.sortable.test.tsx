@@ -57,8 +57,8 @@ vi.mock('../store/useBookStore', () => ({
 vi.mock('../features/books/components/BookCoverThumb', () => ({
   BookCoverThumb: () => null,
 }));
-vi.mock('../features/books/components/BookMetaModal', () => ({
-  BookMetaModal: () => null,
+vi.mock('../features/books/components/BookBasicInfoModal', () => ({
+  BookBasicInfoModal: () => null,
 }));
 vi.mock('../dashboard/components/ConfirmDialog', () => ({
   default: () => null,

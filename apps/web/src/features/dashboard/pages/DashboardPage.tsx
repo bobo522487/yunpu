@@ -18,6 +18,7 @@ import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
   acceptInvite,
   createProject,
+  updateProject,
   type ProjectRecord,
 } from '../api';
 import {
@@ -29,7 +30,11 @@ import {
   type FamilyCardSubPath,
 } from '../components/FamilyCard';
 import { toCreateProjectPayload } from '../projectPayload';
-import { invalidateVisibleProjects, useVisibleProjectsQuery } from '../queries';
+import {
+  dashboardKeys,
+  invalidateVisibleProjects,
+  useVisibleProjectsQuery,
+} from '../queries';
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -58,8 +63,11 @@ const DashboardPage: React.FC = () => {
     });
   }, [items]);
 
-  // 新建家族弹窗状态（修改与删除统一收口至侧边栏「设置」）
-  const [createOpen, setCreateOpen] = useState(false);
+  // 轻量家族基本信息弹窗状态（新建 + 编辑，ADR-0172）
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectRecord | null>(
+    null,
+  );
   const [savingProject, setSavingProject] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -68,6 +76,18 @@ const DashboardPage: React.FC = () => {
   const [inviteToken, setInviteToken] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinErr, setJoinErr] = useState<string | null>(null);
+
+  const openCreateModal = () => {
+    setSaveError(null);
+    setEditingProject(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (project: ProjectRecord) => {
+    setSaveError(null);
+    setEditingProject(project);
+    setModalOpen(true);
+  };
 
   const handleNavigate = (
     project: ProjectRecord,
@@ -90,10 +110,7 @@ const DashboardPage: React.FC = () => {
         params: { projectId: project.id },
       });
     } else if (subPath === '/info') {
-      void navigate({
-        to: '/projects/$projectId/settings',
-        params: { projectId: project.id },
-      });
+      openEditModal(project);
     } else {
       void navigate({
         to: '/projects/$projectId/settings',
@@ -103,19 +120,37 @@ const DashboardPage: React.FC = () => {
     }
   };
 
-  const openCreateModal = () => {
-    setSaveError(null);
-    setCreateOpen(true);
-  };
-
-  const handleCreateProject = async (values: AssetEditorSubmitValues) => {
+  const handleSubmitProject = async (values: AssetEditorSubmitValues) => {
     setSavingProject(true);
     setSaveError(null);
     try {
+      if (editingProject) {
+        const updated = await updateProject(editingProject.id, {
+          name: values.name,
+          surname: values.surname ?? '',
+          ancestor: values.ancestor ?? '',
+          junwang: values.junwang ?? '',
+          hallName: values.hallName ?? '',
+          originText: values.originText ?? '',
+          description: values.description ?? '',
+          version: editingProject.version,
+        });
+        await Promise.all([
+          invalidateVisibleProjects(queryClient),
+          queryClient.invalidateQueries({
+            queryKey: dashboardKeys.project(editingProject.id),
+          }),
+        ]);
+        setModalOpen(false);
+        setEditingProject(null);
+        toast.success(`已更新家族「${updated.name}」基本信息`);
+        return;
+      }
+
       const created = await createProject(toCreateProjectPayload(values));
       await invalidateVisibleProjects(queryClient);
       setActiveProjectId(created.id);
-      setCreateOpen(false);
+      setModalOpen(false);
       toast.success(`已创建家族「${created.name}」`);
       void navigate({
         to: '/projects/$projectId/lineage',
@@ -246,19 +281,36 @@ const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* 新建家族弹窗 */}
+      {/* 轻量家族基本信息弹窗（新建 / 编辑） */}
       <AssetEditorModal
-        open={createOpen}
-        mode="create"
+        open={modalOpen}
+        mode={editingProject ? 'edit' : 'create'}
         kind="project"
+        initialValue={
+          editingProject
+            ? {
+                id: editingProject.id,
+                name: editingProject.name,
+                description: editingProject.description ?? '',
+                surname: editingProject.surname ?? '',
+                ancestor: editingProject.ancestor ?? '',
+                junwang: editingProject.junwang ?? '',
+                hallName: editingProject.hallName ?? '',
+                originText: editingProject.originText ?? '',
+                status: editingProject.status,
+                projectLevel: editingProject.projectLevel,
+              }
+            : undefined
+        }
         submitting={savingProject}
         error={saveError}
         onClose={() => {
           if (!savingProject) {
-            setCreateOpen(false);
+            setModalOpen(false);
+            setEditingProject(null);
           }
         }}
-        onSubmit={(values) => void handleCreateProject(values)}
+        onSubmit={(values) => void handleSubmitProject(values)}
       />
 
       {/* 邀请码加入弹窗 */}

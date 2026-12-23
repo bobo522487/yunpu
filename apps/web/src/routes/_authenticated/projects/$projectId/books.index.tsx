@@ -6,13 +6,15 @@ import {
   type BookWorkspaceSearch,
 } from '@/features/books/domain/bookWorkspaceStep'
 
-export const Route = createFileRoute('/_authenticated/projects/$projectId/books')({
+export const Route = createFileRoute(
+  '/_authenticated/projects/$projectId/books/',
+)({
   validateSearch: (search: Record<string, unknown>): BookWorkspaceSearch =>
     parseBookWorkspaceSearch(search),
-  component: BooksRouteComponent,
+  component: BooksIndexRouteComponent,
 })
 
-function BooksRouteComponent() {
+function BooksIndexRouteComponent() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const handleSearchChange = useCallback(

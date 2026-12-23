@@ -1,0 +1,146 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/components/ui/modal', () => ({
+  ModalShell: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? React.createElement('div', { 'data-mock-modal': 'true' }, children) : null,
+  ModalHeader: ({ title }: { title: string }) =>
+    React.createElement('header', null, title),
+  ModalBody: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('div', null, children),
+  ModalFooter: ({ children }: { children: React.ReactNode }) =>
+    React.createElement('footer', null, children),
+}));
+import { createEmptyBookSections, DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
+import {
+  BookBasicInfoModal,
+  suggestNextVolumeNo,
+} from './BookBasicInfoModal';
+
+describe('家族与谱书统一交互模型（ADR-0172）', () => {
+  it('suggestNextVolumeNo 按已有册数依次建议卷号', () => {
+    expect(suggestNextVolumeNo(0)).toBe('卷一');
+    expect(suggestNextVolumeNo(0, '首卷')).toBe('首卷');
+    expect(suggestNextVolumeNo(1)).toBe('卷二');
+    expect(suggestNextVolumeNo(9)).toBe('卷十');
+    expect(suggestNextVolumeNo(10)).toBe('卷11');
+  });
+
+  it('BookBasicInfoModal 新建模式渲染轻量表单、年份在修次之前、4 选 1 谱例与折叠更多信息', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(BookBasicInfoModal, {
+        open: true,
+        mode: 'create',
+        familyName: '桐梓毛台陈氏',
+        familyHallName: '颍川堂',
+        familyLayout: DEFAULT_FAMILY_LAYOUT,
+        existingBookCount: 1,
+        onClose: () => {},
+        onSubmit: () => {},
+      }),
+    );
+
+    expect(html).toContain('新建谱书');
+    expect(html).toContain('谱名');
+    expect(html).toContain('卷号');
+    expect(html).toContain('卷名');
+    expect(html).toContain('年份');
+    expect(html).toContain('修次');
+    expect(html).toContain('编者');
+    expect(html.indexOf('book-basic-cover-year')).toBeLessThan(
+      html.indexOf('book-basic-edition-round'),
+    );
+    expect(html).toContain('跟随家族默认');
+    expect(html).toContain('更多卷册信息');
+    expect(html).toContain('立即创建');
+  });
+
+  it('BookBasicInfoModal 编辑模式隐藏初始谱例选择，保留轻量基本信息编辑', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(BookBasicInfoModal, {
+        open: true,
+        mode: 'edit',
+        book: {
+          id: 'b1',
+          bookName: '桐梓毛台陈氏宗谱',
+          headerName: '桐梓毛台陈氏宗谱',
+          hallName: '颍川堂',
+          volumeNo: '卷一',
+          editor: '陈氏编委会',
+          compilationDate: '2026年',
+          sections: createEmptyBookSections(),
+          publishingMeta: {},
+          startPageNo: 1,
+          layoutConfig: {
+            ...DEFAULT_FAMILY_LAYOUT,
+            publishingMeta: {},
+          },
+          updatedAt: '',
+        },
+        onClose: () => {},
+        onSubmit: () => {},
+      }),
+    );
+
+    expect(html).toContain('编辑谱书信息');
+    expect(html).not.toContain('初始谱例');
+    expect(html).toContain('保存');
+  });
+
+  it('路由结构采用平级 books.index.tsx + books.$bookId.settings.tsx，彻底消除父路由遮蔽 Bug', () => {
+    const routesDir = resolve(
+      __dirname,
+      '../../../routes/_authenticated/projects/$projectId',
+    );
+    expect(existsSync(resolve(routesDir, 'books.index.tsx'))).toBe(true);
+    expect(existsSync(resolve(routesDir, 'books.$bookId.settings.tsx'))).toBe(true);
+    expect(existsSync(resolve(routesDir, 'books.tsx'))).toBe(false);
+    expect(existsSync(resolve(routesDir, 'books.new.tsx'))).toBe(false);
+  });
+
+  it('家族与谱书双侧保持 2×2 对称：轻量弹窗管新增/信息 + 右上角设置按钮进入独立设置页', () => {
+    const assetModalSrc = readFileSync(
+      resolve(__dirname, '../../dashboard/components/AssetEditorModal.tsx'),
+      'utf-8',
+    );
+    expect(assetModalSrc).not.toContain('WIZARD_STEPS');
+    expect(assetModalSrc).not.toContain('下一步：选体例');
+
+    const dashboardSrc = readFileSync(
+      resolve(__dirname, '../../dashboard/pages/DashboardPage.tsx'),
+      'utf-8',
+    );
+    expect(dashboardSrc).toContain("else if (subPath === '/info')");
+    expect(dashboardSrc).toContain('openEditModal(project)');
+    expect(dashboardSrc).toContain("search: { section: 'settings' }");
+
+    const bookListSrc = readFileSync(
+      resolve(__dirname, './BookListPanel.tsx'),
+      'utf-8',
+    );
+    expect(bookListSrc).toContain('book-card-info-btn');
+    expect(bookListSrc).toContain('book-card-settings-btn');
+    expect(bookListSrc).toContain('/projects/$projectId/books/$bookId/settings');
+    expect(bookListSrc).not.toContain('/books/new');
+
+    const workspaceSrc = readFileSync(
+      resolve(__dirname, './BookWorkspace.tsx'),
+      'utf-8',
+    );
+    expect(workspaceSrc).toContain('book-settings-shortcut');
+    expect(workspaceSrc).toContain('/projects/$projectId/books/$bookId/settings');
+    expect(workspaceSrc).not.toContain('/books/new');
+
+    const bookSettingsSrc = readFileSync(
+      resolve(__dirname, './BookSettingsPage.tsx'),
+      'utf-8',
+    );
+    expect(bookSettingsSrc).toContain('book-settings-back-link');
+    expect(bookSettingsSrc).toContain('book-settings-edit-info-btn');
+    expect(bookSettingsSrc).toContain('book-settings-reset-family-defaults-btn');
+    expect(bookSettingsSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
+  });
+});

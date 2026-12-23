@@ -16,8 +16,8 @@ import {
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { inspectPrintPdfBinary } from "../../../../test/helpers/pdf-binary-inspector";
-import { createProjectMediaImageResolver } from "./project-media-resolver";
 import { replayDisplayListToPrintPdf } from "./display-list-replay";
+import { createProjectMediaImageResolver } from "./project-media-resolver";
 
 async function makeSamplePortraitPng(): Promise<Buffer> {
   return sharp({

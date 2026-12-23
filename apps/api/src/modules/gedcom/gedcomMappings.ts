@@ -1,16 +1,16 @@
 import {
   type ApiRelationKind,
   type CoupleEventType,
-  type GenealogyDateInput,
   coerceGenealogyDateToV2,
   extractGregorianYearFromDate,
   formatGregorianIsoDate,
+  type GenealogyDateInput,
   GenealogyDateSchema,
-  parseGregorianIsoDate,
   type GenealogyPlaceInput,
   GenealogyPlaceSchema,
   type PersonEventType,
   type PersonSex,
+  parseGregorianIsoDate,
 } from "@yunpu/shared";
 import {
   CJK_RE,
@@ -558,12 +558,22 @@ export function parseGedcomDateToStructured(
         start: {
           calendar: "gregorian",
           precision: startPrecision,
-          date: formatGregorianIsoDate(start.year, start.month, start.day, startPrecision),
+          date: formatGregorianIsoDate(
+            start.year,
+            start.month,
+            start.day,
+            startPrecision,
+          ),
         },
         end: {
           calendar: "gregorian",
           precision: endPrecision,
-          date: formatGregorianIsoDate(end.year, end.month, end.day, endPrecision),
+          date: formatGregorianIsoDate(
+            end.year,
+            end.month,
+            end.day,
+            endPrecision,
+          ),
         },
         phrase: cleanPhrase || trimmed,
       };
@@ -590,7 +600,12 @@ export function parseGedcomDateToStructured(
       calendar: "gregorian",
       qualifier,
       precision,
-      date: formatGregorianIsoDate(single.year, single.month, single.day, precision),
+      date: formatGregorianIsoDate(
+        single.year,
+        single.month,
+        single.day,
+        precision,
+      ),
       ...(cleanPhrase ? { phrase: cleanPhrase } : {}),
     };
   }

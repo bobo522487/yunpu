@@ -164,7 +164,7 @@ function formatDetailDateText(date) {
         const end = formatSingleDatePoint(date.end);
         if (start && end)
             return `${start}–${end}`;
-        return start || end || String(date.phrase || date.originalText || "").trim();
+        return (start || end || String(date.phrase || date.originalText || "").trim());
     }
     const core = formatSingleDatePoint(date);
     return applyCoreQualifier(core, date.qualifier);
@@ -241,9 +241,7 @@ function getDetailDateSortKey(date) {
     if (date.kind === "date") {
         const parsed = parseCoreIsoDate(date.date);
         if (parsed) {
-            return (parsed.year * 10000 +
-                ((_a = parsed.month) !== null && _a !== void 0 ? _a : 0) * 100 +
-                ((_b = parsed.day) !== null && _b !== void 0 ? _b : 0));
+            return (parsed.year * 10000 + ((_a = parsed.month) !== null && _a !== void 0 ? _a : 0) * 100 + ((_b = parsed.day) !== null && _b !== void 0 ? _b : 0));
         }
         if (date.calendar === "gregorian" && date.parts) {
             const year = Number(date.parts.year);

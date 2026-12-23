@@ -107,7 +107,10 @@ export interface ResolvedBookProseTypography {
 /** 谱文默认排版体例（宋体四号 14pt 正文、黑体二/三/小三标题、1.5 倍行距） */
 export const DEFAULT_BOOK_PROSE_TYPOGRAPHY: Readonly<ResolvedBookProseTypography> =
   Object.freeze({
-    body: Object.freeze({ fontFamily: "song" as BookFontFamily, fontSizePt: 14 }),
+    body: Object.freeze({
+      fontFamily: "song" as BookFontFamily,
+      fontSizePt: 14,
+    }),
     h1: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 22 }),
     h2: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 16 }),
     h3: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 15 }),
@@ -123,20 +126,30 @@ export function resolveBookProseTypography(
   const pt = layout?.proseTypography;
   return {
     body: {
-      fontFamily: pt?.body?.fontFamily ?? layout?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontFamily,
-      fontSizePt: pt?.body?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontSizePt,
+      fontFamily:
+        pt?.body?.fontFamily ??
+        layout?.fontFamily ??
+        DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontFamily,
+      fontSizePt:
+        pt?.body?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontSizePt,
     },
     h1: {
-      fontFamily: pt?.h1?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontFamily,
-      fontSizePt: pt?.h1?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontSizePt,
+      fontFamily:
+        pt?.h1?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontFamily,
+      fontSizePt:
+        pt?.h1?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontSizePt,
     },
     h2: {
-      fontFamily: pt?.h2?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontFamily,
-      fontSizePt: pt?.h2?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontSizePt,
+      fontFamily:
+        pt?.h2?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontFamily,
+      fontSizePt:
+        pt?.h2?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontSizePt,
     },
     h3: {
-      fontFamily: pt?.h3?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontFamily,
-      fontSizePt: pt?.h3?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontSizePt,
+      fontFamily:
+        pt?.h3?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontFamily,
+      fontSizePt:
+        pt?.h3?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontSizePt,
     },
     lineHeight: pt?.lineHeight ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.lineHeight,
   };
@@ -614,7 +627,12 @@ export function composeBookLayoutConfig(
 /** 规范键深比较：忽略对象键插入顺序与值为 undefined 的缺省键。 */
 function canonicalEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  ) {
     return false;
   }
   if (Array.isArray(a) || Array.isArray(b)) {

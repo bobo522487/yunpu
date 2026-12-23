@@ -1,6 +1,4 @@
-const {
-  canMemberInvite,
-} = require("./generated/genealogy-core/index.js");
+const { canMemberInvite } = require("./generated/genealogy-core/index.js");
 const { api } = require("./api-client");
 
 function extractInviteTokenFromUrl(inviteUrl) {

@@ -50,11 +50,7 @@ export function formatGregorianIsoDate(
       : String(safeYear).padStart(4, "0");
   const effectivePrecision =
     precision ??
-    (day != null && month != null
-      ? "day"
-      : month != null
-        ? "month"
-        : "year");
+    (day != null && month != null ? "day" : month != null ? "month" : "year");
   if (effectivePrecision === "year" || month == null) return yearStr;
   const monthStr = String(Math.trunc(month)).padStart(2, "0");
   if (effectivePrecision === "month" || day == null) {
@@ -65,9 +61,7 @@ export function formatGregorianIsoDate(
 }
 
 /** 从 v2（或兼容 v1）结构化日期中提取公历年份。 */
-export function extractGregorianYearFromDate(
-  value: unknown,
-): number | null {
+export function extractGregorianYearFromDate(value: unknown): number | null {
   const v2 = coerceGenealogyDateToV2(value);
   if (!v2) return null;
   if (v2.kind === "date") {
@@ -235,9 +229,7 @@ function coerceLegacyPointToV2(raw: unknown): CalendarDatePoint | null {
  * 过渡期读路径双版本兜底（ADR-0149）：
  * 将 v1（gregorian/chinese_lunisolar/regnal/sexagenary）或 v2 JSON 无损规整为 v2 GenealogyDate。
  */
-export function coerceGenealogyDateToV2(
-  raw: unknown,
-): GenealogyDate | null {
+export function coerceGenealogyDateToV2(raw: unknown): GenealogyDate | null {
   const rec = asRecord(raw);
   if (!rec) return null;
 
@@ -246,8 +238,7 @@ export function coerceGenealogyDateToV2(
   // Already v2
   if (rec.schemaVersion === 2) {
     if (rec.kind === "phrase") {
-      const phrase =
-        typeof rec.phrase === "string" ? rec.phrase.trim() : "";
+      const phrase = typeof rec.phrase === "string" ? rec.phrase.trim() : "";
       if (!phrase) return null;
       const hint = normalizeCalendarHint(rec.calendarHint);
       return {
@@ -308,8 +299,7 @@ export function coerceGenealogyDateToV2(
         const lunar = asRecord(rec.lunar);
         if (!lunar || !Number.isInteger(Number(lunar.year))) return null;
         const year = Number(lunar.year);
-        const month =
-          typeof lunar.month === "number" ? lunar.month : undefined;
+        const month = typeof lunar.month === "number" ? lunar.month : undefined;
         const day = typeof lunar.day === "number" ? lunar.day : undefined;
         const precision = normalizePrecision(
           rec.precision,
@@ -317,9 +307,7 @@ export function coerceGenealogyDateToV2(
           day != null,
         );
         const parsedDate =
-          typeof rec.date === "string"
-            ? parseGregorianIsoDate(rec.date)
-            : null;
+          typeof rec.date === "string" ? parseGregorianIsoDate(rec.date) : null;
         return {
           schemaVersion: 2,
           kind: "date",

@@ -269,13 +269,23 @@ export const BookPageTemplatesSchema = z.object({
 });
 export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
 
-export const BOOK_COVER_PATTERNS = ["none", "pattern_1", "pattern_2", "pattern_3", "pattern_4"] as const;
+export const BOOK_COVER_PATTERNS = [
+  "none",
+  "pattern_1",
+  "pattern_2",
+  "pattern_3",
+  "pattern_4",
+] as const;
 export const BookCoverPatternSchema = z.enum(BOOK_COVER_PATTERNS);
 export type BookCoverPattern = z.infer<typeof BookCoverPatternSchema>;
 
 export const BOOK_COVER_TITLE_SLIP_STYLES = ["white", "gold"] as const;
-export const BookCoverTitleSlipStyleSchema = z.enum(BOOK_COVER_TITLE_SLIP_STYLES);
-export type BookCoverTitleSlipStyle = z.infer<typeof BookCoverTitleSlipStyleSchema>;
+export const BookCoverTitleSlipStyleSchema = z.enum(
+  BOOK_COVER_TITLE_SLIP_STYLES,
+);
+export type BookCoverTitleSlipStyle = z.infer<
+  typeof BookCoverTitleSlipStyleSchema
+>;
 
 export const FRONT_MATTER_BG_PAGE_KEYS = [
   "cover",

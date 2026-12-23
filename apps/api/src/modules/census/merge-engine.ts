@@ -1,4 +1,3 @@
-import { formatGregorianIsoDate } from "@yunpu/shared";
 import type {
   CensusDuplicateCandidate,
   CensusExistingPersonSnapshot,
@@ -6,6 +5,7 @@ import type {
   GenealogyDateInput,
   PersonSex,
 } from "@yunpu/shared";
+import { formatGregorianIsoDate } from "@yunpu/shared";
 
 export interface IncomingCensusMember {
   displayName: string;

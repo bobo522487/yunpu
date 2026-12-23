@@ -13,21 +13,21 @@ import { FormSelect } from '@/components/ui/form-select';
 import { Switch } from '@/components/ui/switch';
 import { ModalShell } from '@/components/ui/modal';
 import { PAPER_SIZE_SHORT_LABELS, sanitizeVolumeNo } from '../bookFormat';
-import { resolveCoverSubtitle } from '../domain/bookCover';
+import {
+  COVER_PATTERN_OPTIONS,
+  COVER_TITLE_SLIP_OPTIONS,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveCoverSubtitle,
+  type CoverPatternId,
+  type CoverTitleSlipStyle,
+} from '../domain/bookCover';
 import { normalizeStartPageNo } from '../domain/bookLayoutPresets';
 import {
   buildInitialFrontMatterDraft as buildInitialDraft,
   type FrontMatterDraftState as DraftState,
 } from '../domain/frontMatterDraft';
 import { toast } from 'sonner';
-import {
-  COVER_PATTERN_OPTIONS,
-  COVER_TITLE_SLIP_OPTIONS,
-  normalizeCoverStyle,
-  normalizeTitleStyle,
-  type CoverPatternId,
-  type CoverTitleSlipStyle,
-} from '../domain/bookCover';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import {
   compileTypesetSlice,

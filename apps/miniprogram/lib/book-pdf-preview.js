@@ -1,6 +1,4 @@
-const {
-  canExportBookPdf,
-} = require("./generated/genealogy-core/index.js");
+const { canExportBookPdf } = require("./generated/genealogy-core/index.js");
 const { urls } = require("./api-client");
 const defaultConfig = require("../config");
 const {

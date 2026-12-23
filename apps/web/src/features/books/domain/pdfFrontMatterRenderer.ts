@@ -16,6 +16,7 @@ import {
   wrapHorizontalLines,
 } from './pdfCanvasPrimitives';
 
+import { drawCoverPatternOverlay, drawSquareSeal, isLightHex } from './pdfFrontMatterCover';
 export { drawCoverPage } from './pdfFrontMatterCover';
 
 /** Canvas PDF 封面、封底、扉页正面与版权页绘制器（消费统一 `FrontMatterScene` IR）。 */
@@ -535,12 +536,15 @@ export function drawBackCoverPage(
     spineSide,
     eyebrow,
     custodyNote,
+    sealText,
+    coverPattern,
   } = scene;
   const scale = w / 560;
   const bodyFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
   if (isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
+    drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
     const backScene = computeClassicalCoverSceneGeometry(w, h, spineSide);
     const backSpineOnLeft = spineSide === 'left';
     if (isThreadBinding) {
@@ -567,6 +571,10 @@ export function drawBackCoverPage(
       ctx.lineTo(creaseX, h);
       ctx.stroke();
     }
+    if (sealText) {
+      const sealSize = Math.round(30 * scale);
+      drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.77, sealSize, palette.sealBg);
+    }
     if (custodyNote) {
       ctx.save();
       ctx.globalAlpha = 0.82;
@@ -579,8 +587,9 @@ export function drawBackCoverPage(
     }
     return;
   }
-  ctx.fillStyle = '#FAFAF8';
+  ctx.fillStyle = palette.clothBg;
   ctx.fillRect(0, 0, w, h);
+  drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
   ctx.strokeStyle = 'rgba(31,41,51,0.75)';
   ctx.lineWidth = Math.max(1.5, 1.2 * scale);
   ctx.beginPath();
@@ -594,6 +603,10 @@ export function drawBackCoverPage(
   ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
   if (eyebrow) {
     drawSpacedHorizontalText(ctx, eyebrow, w / 2, h * 0.2, 2.8 * scale);
+  }
+  if (sealText) {
+    const sealSize = Math.round(30 * scale);
+    drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.68, sealSize, palette.sealBg);
   }
   if (custodyNote) {
     drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.82, 2.8 * scale);

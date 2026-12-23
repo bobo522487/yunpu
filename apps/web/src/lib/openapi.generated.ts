@@ -183,6 +183,7 @@ export interface OpenApiComponents {
     maleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
     femaleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
   };
+  BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2";
   BookEditionIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
@@ -240,10 +241,14 @@ export interface OpenApiComponents {
     showHeaderName: boolean;
     pageNumberStyle: "chinese" | "arabic";
     startPageNo?: number;
+    showCoverJunwang?: boolean;
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverSeal?: boolean;
+    showBackCoverCustodyNote?: boolean;
+    coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     publishingMeta?: OpenApiComponents["BookPublishingMetaSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
@@ -345,14 +350,18 @@ export interface OpenApiComponents {
     publisher?: string;
     archiveCode?: string;
     receiptNoMode?: "hidden" | "blank" | "manual";
+    coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     issueDate?: string;
     hiddenFields?: Array<string>;
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     fieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
+    showCoverJunwang?: boolean;
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverSeal?: boolean;
+    showBackCoverCustodyNote?: boolean;
   };
   BookQrCodeResponseSchema: {
     code: string;
@@ -1004,7 +1013,10 @@ export interface OpenApiComponents {
   FamilyFrontMatterDefaultsSchema: {
     showCoverPage?: boolean;
     showTitlePage?: boolean;
+    bookName?: string;
     coverSubtitle?: string;
+    editionRound?: string;
+    compilationDate?: string;
     editor?: string;
     responsibleEditor?: string;
     editorialBoard?: string;
@@ -1029,10 +1041,14 @@ export interface OpenApiComponents {
     showHallName: boolean;
     showHeaderName: boolean;
     pageNumberStyle: "chinese" | "arabic";
+    showCoverJunwang?: boolean;
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverSeal?: boolean;
+    showBackCoverCustodyNote?: boolean;
+    coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -1641,10 +1657,14 @@ export interface OpenApiComponents {
     showHallName?: boolean;
     showHeaderName?: boolean;
     pageNumberStyle?: "chinese" | "arabic";
+    showCoverJunwang?: boolean;
     showCoverHallName?: boolean;
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverSeal?: boolean;
+    showBackCoverCustodyNote?: boolean;
+    coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";

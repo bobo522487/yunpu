@@ -9,6 +9,85 @@ import {
   drawVerticalColumn,
 } from './pdfCanvasPrimitives';
 
+import type { CoverPatternId } from './bookCover';
+
+export function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 170;
+}
+
+export function drawCoverPatternOverlay(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  pattern: CoverPatternId | undefined,
+  inkHex: string,
+  scale: number,
+): void {
+  if (!pattern || pattern === 'none') return;
+  ctx.save();
+  ctx.strokeStyle = inkHex;
+  ctx.globalAlpha = pattern === 'pattern_1' ? 0.085 : 0.095;
+  ctx.lineWidth = Math.max(0.8, 1 * scale);
+  const step = Math.round((pattern === 'pattern_1' ? 48 : 40) * scale);
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      if (pattern === 'pattern_1') {
+        const p1 = step * 0.08;
+        const p2 = step * 0.21;
+        const p3 = step * 0.34;
+        ctx.strokeRect(x + p1, y + p1, step - p1 * 2, step - p1 * 2);
+        ctx.strokeRect(x + p2, y + p2, step - p2 * 2, step - p2 * 2);
+        ctx.strokeRect(x + p3, y + p3, step - p3 * 2, step - p3 * 2);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(x + step / 2, y);
+        ctx.lineTo(x + step, y + step / 2);
+        ctx.lineTo(x + step / 2, y + step);
+        ctx.lineTo(x, y + step / 2);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + step / 2, y + step / 2, step * 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+export function drawSquareSeal(
+  ctx: CanvasRenderingContext2D,
+  sealText: string,
+  sealX: number,
+  sealY: number,
+  sealSize: number,
+  sealBg: string,
+): void {
+  const sealFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+  ctx.fillStyle = sealBg;
+  ctx.fillRect(sealX, sealY, sealSize, sealSize);
+  ctx.fillStyle = '#fff8f0';
+  const sealCharFont = Math.round(sealSize * 0.4);
+  ctx.font = `700 ${sealCharFont}px ${sealFont}`;
+  ctx.textAlign = 'center';
+  const sChars = Array.from(sealText).slice(0, 4);
+  if (sChars.length >= 2) {
+    ctx.fillText(sChars[0], sealX + sealSize * 0.72, sealY + sealSize * 0.44);
+    ctx.fillText(sChars[1], sealX + sealSize * 0.72, sealY + sealSize * 0.84);
+    if (sChars[2]) {
+      ctx.fillText(sChars[2], sealX + sealSize * 0.28, sealY + sealSize * 0.44);
+    }
+    if (sChars[3]) {
+      ctx.fillText(sChars[3], sealX + sealSize * 0.28, sealY + sealSize * 0.84);
+    }
+  }
+}
+
 export function drawCoverPage(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -36,6 +115,7 @@ export function drawCoverPage(
     editor,
     compilationDate,
     sealText,
+    coverPattern,
     fieldStyles,
   } = scene;
   const colophonText = [editor, compilationDate].filter(Boolean).join(' · ');
@@ -45,6 +125,7 @@ export function drawCoverPage(
   if (isThreadBound) {
     ctx.fillStyle = palette.clothBg;
     ctx.fillRect(0, 0, w, h);
+    drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
 
     if (mode !== 'print') {
       const grad = ctx.createRadialGradient(
@@ -287,6 +368,8 @@ export function drawCoverPage(
 
   ctx.fillStyle = palette.clothBg;
   ctx.fillRect(0, 0, w, h);
+  const modernLight = isLightHex(palette.clothBg);
+  drawCoverPatternOverlay(ctx, w, h, coverPattern, modernLight ? '#1F2933' : '#FFFFFF', scale);
   ctx.strokeStyle = 'rgba(31,41,51,0.75)';
   ctx.lineWidth = Math.max(2, 1.5 * scale);
   ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);

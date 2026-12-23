@@ -30,8 +30,10 @@ import {
 } from '../../place-input';
 import { invalidateBooksList } from '../../books/queries';
 import {
+  COVER_PATTERN_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
+  type CoverPatternId,
 } from '../../books/domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -525,9 +527,18 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const handleSelectPreset = (preset: BookStylePreset) => {
     if (!canEdit) return;
     const keepCustomBio = currentLayout.biographyTemplate?.customized === true;
+    const isModernPreset = preset.id === 'modern_double';
+    const nextDefaults = {
+      ...(currentLayout.frontMatterDefaults ?? {}),
+      ...(isModernPreset && currentLayout.frontMatterDefaults?.summary === undefined
+        ? { summary: FRONT_MATTER_CUSTODY_NOTE }
+        : {}),
+    };
     handleLayoutPatch(
       {
         ...preset.layoutPatch,
+        showBackCoverCustodyNote: isModernPreset,
+        frontMatterDefaults: nextDefaults,
         biographyTemplate: keepCustomBio
           ? currentLayout.biographyTemplate
           : undefined,
@@ -675,7 +686,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
   );
 
   const previewBook = useMemo<BookRecord>(() => {
-    const defaultTitle = liveProjectName ? `${liveProjectName}家谱` : '家族宗谱';
+    const defaultTitle =
+      defaults.bookName?.trim() ||
+      (liveProjectName ? `${liveProjectName}家谱` : '家族宗谱');
     return {
       id: `family-unified-preview-${projectId}`,
       projectId,
@@ -685,7 +698,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
       hallName: liveHallName,
       volumeNo: effectiveVolumeNo,
       editor: defaults.editor?.trim() || `${liveProjectName}编委会`,
-      compilationDate: new Date().toISOString().slice(0, 7),
+      compilationDate:
+        defaults.compilationDate?.trim() || new Date().toISOString().slice(0, 7),
       sections: createEmptyBookSections(),
       publishingMeta: composedLayout.publishingMeta,
       startPageNo: effectiveStartPageNo,
@@ -697,6 +711,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
     };
   }, [
     composedLayout,
+    defaults.bookName,
+    defaults.compilationDate,
     defaults.editor,
     effectiveVolumeNo,
     effectiveStartPageNo,
@@ -1030,13 +1046,65 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 封面
               </div>
               <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+                <MiniInputRow
+                  id="family-fm-book-name"
+                  label="谱名"
+                  disabled={!canEdit}
+                  maxLength={200}
+                  value={defaults.bookName ?? ''}
+                  placeholder={
+                    liveProjectName ? `${liveProjectName}家谱` : '如：桐梓毛台陈氏宗谱'
+                  }
+                  onChange={(v) => handlePatchDefaults({ bookName: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <MiniInputRow
+                  id="family-fm-volume-no"
+                  label="卷号"
+                  disabled={!canEdit}
+                  maxLength={40}
+                  value={currentLayout.defaultVolumeNo ?? ''}
+                  placeholder="如：卷一"
+                  onChange={(v) =>
+                    handleLayoutPatch({ defaultVolumeNo: v })
+                  }
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <MiniInputRow
+                  id="family-fm-edition-round"
+                  label="修次"
+                  disabled={!canEdit}
+                  maxLength={60}
+                  value={defaults.editionRound ?? ''}
+                  placeholder="如：丙午三修"
+                  onChange={(v) => handlePatchDefaults({ editionRound: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <MiniInputRow
+                  id="family-fm-compilation-date"
+                  label="年份"
+                  disabled={!canEdit}
+                  maxLength={40}
+                  value={defaults.compilationDate ?? ''}
+                  placeholder="如：丙午年 / 2026"
+                  onChange={(v) => handlePatchDefaults({ compilationDate: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
                 <div className="px-3.5 py-2 space-y-1.5">
                   <div className="text-[12px] text-muted-foreground">
-                    封面模板
+                    颜色
                   </div>
                   <div
                     role="radiogroup"
-                    aria-label="封面模板"
+                    aria-label="颜色"
                     className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
                   >
                     {COVER_TEMPLATE_CARDS.map((card) => {
@@ -1083,6 +1151,44 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   </div>
                 </div>
 
+                <div className="px-3.5 py-2 space-y-1.5">
+                  <div className="text-[12px] text-muted-foreground">
+                    暗纹
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-label="暗纹"
+                    className="grid grid-cols-3 gap-1.5"
+                  >
+                    {COVER_PATTERN_OPTIONS.map((opt) => {
+                      const currentPattern = (currentLayout.coverPattern ??
+                        'none') as CoverPatternId;
+                      const active = currentPattern === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={!canEdit}
+                          data-testid={`cover-pattern-${opt.id}`}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            handleLayoutPatch({ coverPattern: opt.id });
+                          }}
+                          className={`inline-flex items-center justify-center h-8 px-2 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
                   <span className="text-[13px] text-foreground shrink-0">
                     标题字体
@@ -1114,56 +1220,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   </div>
                 </div>
 
-                <MiniInputRow
-                  id="family-fm-subtitle"
-                  label="默认副题"
-                  disabled={!canEdit}
-                  maxLength={80}
-                  value={defaults.coverSubtitle ?? ''}
-                  placeholder="如：丙午重修本"
-                  onChange={(v) => handlePatchDefaults({ coverSubtitle: v })}
-                  onFocus={() => setActiveSpreadId('cover')}
-                  onBlur={() => layoutAutoSave.flushNow()}
-                />
-
-                <MiniInputRow
-                  id="family-fm-summary"
-                  label="封底保管语"
-                  disabled={!canEdit}
-                  maxLength={120}
-                  value={
-                    defaults.summary !== undefined
-                      ? defaults.summary
-                      : FRONT_MATTER_CUSTODY_NOTE
-                  }
-                  placeholder="留空则封底不显示"
-                  onChange={(v) => handlePatchDefaults({ summary: v })}
-                  onFocus={() => setActiveSpreadId('cover')}
-                  onBlur={() => layoutAutoSave.flushNow()}
-                />
-
                 {(
                   [
                     {
+                      key: 'showCoverJunwang',
+                      label: '郡望',
+                      checked: currentLayout.showCoverJunwang !== false,
+                    },
+                    {
                       key: 'showCoverHallName',
-                      label: '封面显示堂号',
+                      label: '堂号',
                       checked: currentLayout.showCoverHallName !== false,
-                    },
-                    {
-                      key: 'showCoverVolume',
-                      label: '封面显示卷号',
-                      checked: currentLayout.showCoverVolume !== false,
-                    },
-                    {
-                      key: 'showCoverEditor',
-                      label: '显示编纂单位',
-                      checked: currentLayout.showCoverEditor !== false,
-                    },
-                    {
-                      key: 'showCoverCompilationDate',
-                      label: '显示成谱日期',
-                      checked:
-                        currentLayout.showCoverCompilationDate !== false,
                     },
                   ] as const
                 ).map((item) => (
@@ -1190,6 +1257,89 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 ))}
               </div>
             </div>
+
+            {/* 分组 2：封底 */}
+            {(() => {
+              const isModernPreset = currentLayout.lineageStyle === 'modern_double';
+              const showBackSeal = currentLayout.showBackCoverSeal === true;
+              const showBackCustody =
+                currentLayout.showBackCoverCustodyNote ?? isModernPreset;
+              return (
+                <div
+                  className="space-y-1.5"
+                  onPointerDown={() => setActiveSpreadId('cover')}
+                >
+                  <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                    封底
+                  </div>
+                  <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+                    <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="fm-showBackCoverSeal"
+                        className="text-[13px] text-foreground cursor-pointer select-none"
+                      >
+                        堂号印章
+                      </label>
+                      <Switch
+                        id="fm-showBackCoverSeal"
+                        disabled={!canEdit}
+                        checked={showBackSeal}
+                        onCheckedChange={(checked) => {
+                          setActiveSpreadId('cover');
+                          handleLayoutPatch({ showBackCoverSeal: checked });
+                        }}
+                      />
+                    </div>
+
+                    <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="fm-showBackCoverCustodyNote"
+                        className="text-[13px] text-foreground cursor-pointer select-none"
+                      >
+                        保管语
+                      </label>
+                      <Switch
+                        id="fm-showBackCoverCustodyNote"
+                        disabled={!canEdit}
+                        checked={showBackCustody}
+                        onCheckedChange={(checked) => {
+                          setActiveSpreadId('cover');
+                          handleLayoutPatch({
+                            showBackCoverCustodyNote: checked,
+                            ...(checked && defaults.summary === undefined
+                              ? {
+                                  frontMatterDefaults: {
+                                    ...defaults,
+                                    summary: FRONT_MATTER_CUSTODY_NOTE,
+                                  },
+                                }
+                              : {}),
+                          });
+                        }}
+                      />
+                    </div>
+
+                    {showBackCustody && (
+                      <MiniInputRow
+                        id="family-fm-summary"
+                        label="保管语"
+                        disabled={!canEdit}
+                        maxLength={120}
+                        value={
+                          defaults.summary !== undefined
+                            ? defaults.summary
+                            : FRONT_MATTER_CUSTODY_NOTE
+                        }
+                        placeholder={FRONT_MATTER_CUSTODY_NOTE}
+                        onChange={(v) => handlePatchDefaults({ summary: v })}
+                        onFocus={() => setActiveSpreadId('cover')}
+                        onBlur={() => layoutAutoSave.flushNow()}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* 分组 2：扉页 */}
             <div

@@ -177,7 +177,7 @@ export interface CoverTemplatePalette {
 
 const CINNABAR_GOLD_PALETTE: CoverTemplatePalette = {
   style: 'cinnabar_gold',
-  name: '朱红鎏金',
+  name: '绛红',
   clothBg: '#8C221C',
   clothBorder: '#631612',
   threadColor: '#FAF5EB',
@@ -190,7 +190,7 @@ const CINNABAR_GOLD_PALETTE: CoverTemplatePalette = {
 
 const PINE_GOLD_PALETTE: CoverTemplatePalette = {
   style: 'pine_gold',
-  name: '墨绿松烟',
+  name: '墨绿',
   clothBg: '#132220',
   clothBorder: '#0B1615',
   threadColor: '#F3F4F2',
@@ -203,7 +203,7 @@ const PINE_GOLD_PALETTE: CoverTemplatePalette = {
 
 const INDIGO_GOLD_PALETTE: CoverTemplatePalette = {
   style: 'indigo_gold',
-  name: '藏青绀蓝',
+  name: '藏青',
   clothBg: '#0F213A',
   clothBorder: '#091527',
   threadColor: '#F3F4F6',
@@ -216,7 +216,7 @@ const INDIGO_GOLD_PALETTE: CoverTemplatePalette = {
 
 const OCHRE_IVORY_PALETTE: CoverTemplatePalette = {
   style: 'ochre_ivory',
-  name: '御黄洒金',
+  name: '宣黄',
   clothBg: '#C9A735',
   clothBorder: '#A88824',
   threadColor: '#FAF7EE',
@@ -243,11 +243,41 @@ const MODERN_COVER_PALETTE: CoverTemplatePalette = {
 
 /** 封面选择器展示顺序：朱红鎏金排第一位（默认），去除现代素雅。 */
 export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
-  CINNABAR_GOLD_PALETTE,
-  PINE_GOLD_PALETTE,
   INDIGO_GOLD_PALETTE,
+  CINNABAR_GOLD_PALETTE,
   OCHRE_IVORY_PALETTE,
+  PINE_GOLD_PALETTE,
 ] as const;
+
+export type CoverPatternId = 'none' | 'pattern_1' | 'pattern_2';
+
+export interface CoverPatternOption {
+  id: CoverPatternId;
+  label: string;
+}
+
+export const COVER_PATTERN_OPTIONS: readonly CoverPatternOption[] = [
+  { id: 'none', label: '无' },
+  { id: 'pattern_1', label: '暗纹一' },
+  { id: 'pattern_2', label: '暗纹二' },
+] as const;
+
+/** 内置轻量化 SVG 无缝平铺暗纹（低对比度，正交叠加于封面与封底底色之上）。 */
+export function getCoverPatternCssUrl(
+  pattern?: CoverPatternId | null,
+  inkHex = '#ffffff',
+): string | undefined {
+  if (!pattern || pattern === 'none') return undefined;
+  const stroke = encodeURIComponent(inkHex);
+  if (pattern === 'pattern_1') {
+    // 暗纹一：回纹/云雷几何框格
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none' stroke='${stroke}' stroke-opacity='0.09' stroke-width='1.1'><path d='M4 4h40v40H4zM10 10h28v28H10zM16 16h16v16H16z'/></svg>`;
+    return `url("data:image/svg+xml,${svg}")`;
+  }
+  // 暗纹二：素雅斜向菱格锦纹
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M20 0L40 20L20 40L0 20Z'/><circle cx='20' cy='20' r='3.2'/></svg>`;
+  return `url("data:image/svg+xml,${svg}")`;
+}
 
 export const COVER_PALETTE_BY_STYLE: Record<
   NormalizedCoverStyle,

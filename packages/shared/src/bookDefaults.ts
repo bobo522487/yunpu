@@ -27,11 +27,13 @@ export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
     showHallName: true,
     showHeaderName: true,
     pageNumberStyle: "chinese",
-    // 封面字段默认全部显示（ADR-0100）；显式写入便于快照可读。
+    // 封面字段默认全部显示（ADR-0100 / ADR-0162）；封底印章默认关闭。
+    showCoverJunwang: true,
     showCoverHallName: true,
     showCoverVolume: true,
     showCoverEditor: true,
     showCoverCompilationDate: true,
+    showBackCoverSeal: false,
   });
 
 export interface CanonicalBookSectionDefinition {
@@ -300,10 +302,14 @@ export function composeBookLayoutConfig(
     frontMatterFieldStyles,
     frontMatterDefaults,
     defaultStartPageNo,
+    showCoverJunwang: familyShowCoverJunwang,
     showCoverHallName: familyShowCoverHallName,
     showCoverVolume: familyShowCoverVolume,
     showCoverEditor: familyShowCoverEditor,
     showCoverCompilationDate: familyShowCoverCompilationDate,
+    showBackCoverSeal: familyShowBackCoverSeal,
+    showBackCoverCustodyNote: familyShowBackCoverCustodyNote,
+    coverPattern: familyCoverPattern,
     ...familyFields
   } = base;
   const bookMeta = publishingMeta ?? {};
@@ -316,6 +322,9 @@ export function composeBookLayoutConfig(
       : {}),
     ...(frontMatterDefaults?.coverSubtitle
       ? { coverSubtitle: frontMatterDefaults.coverSubtitle }
+      : {}),
+    ...(frontMatterDefaults?.editionRound
+      ? { editionRound: frontMatterDefaults.editionRound }
       : {}),
     ...(frontMatterDefaults?.responsibleEditor
       ? { responsibleEditor: frontMatterDefaults.responsibleEditor }
@@ -336,6 +345,16 @@ export function composeBookLayoutConfig(
     // 家族级封面/扉页视觉模板、字段级排版与显隐开关为全族唯一真源（ADR-0155）
     ...(pageTemplates ? { pageTemplates } : {}),
     ...(frontMatterFieldStyles ? { fieldStyles: frontMatterFieldStyles } : {}),
+    ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
+    ...(familyShowCoverJunwang !== undefined
+      ? { showCoverJunwang: familyShowCoverJunwang }
+      : {}),
+    ...(familyShowBackCoverSeal !== undefined
+      ? { showBackCoverSeal: familyShowBackCoverSeal }
+      : {}),
+    ...(familyShowBackCoverCustodyNote !== undefined
+      ? { showBackCoverCustodyNote: familyShowBackCoverCustodyNote }
+      : {}),
   };
   const coverVisibility = resolveCoverVisibilityFlags(
     {
@@ -363,6 +382,16 @@ export function composeBookLayoutConfig(
     ...familyFields,
     startPageNo: effectiveStartPageNo,
     ...coverVisibility,
+    ...(familyShowCoverJunwang !== undefined
+      ? { showCoverJunwang: familyShowCoverJunwang }
+      : {}),
+    ...(familyShowBackCoverSeal !== undefined
+      ? { showBackCoverSeal: familyShowBackCoverSeal }
+      : {}),
+    ...(familyShowBackCoverCustodyNote !== undefined
+      ? { showBackCoverCustodyNote: familyShowBackCoverCustodyNote }
+      : {}),
+    ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
     publishingMeta: meta,
   };
 }

@@ -5708,6 +5708,7 @@
           "femaleSpouse": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}}
         }
       },
+      "BookCoverPatternSchema": {"type":"string","enum":["none","pattern_1","pattern_2"]},
       "BookEditionIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -5780,10 +5781,14 @@
           "showHeaderName": {"type":"boolean"},
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
           "startPageNo": {"type":"integer","minimum":1,"maximum":99999},
+          "showCoverJunwang": {"type":"boolean"},
           "showCoverHallName": {"type":"boolean"},
           "showCoverVolume": {"type":"boolean"},
           "showCoverEditor": {"type":"boolean"},
           "showCoverCompilationDate": {"type":"boolean"},
+          "showBackCoverSeal": {"type":"boolean"},
+          "showBackCoverCustodyNote": {"type":"boolean"},
+          "coverPattern": {"$ref":"#/components/schemas/BookCoverPatternSchema"},
           "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
@@ -5929,6 +5934,7 @@
           "publisher": {"type":"string","maxLength":200},
           "archiveCode": {"type":"string","maxLength":120},
           "receiptNoMode": {"type":"string","enum":["hidden","blank","manual"]},
+          "coverPattern": {"$ref":"#/components/schemas/BookCoverPatternSchema"},
           "issueDate": {"type":"string","maxLength":60},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},
@@ -5937,10 +5943,13 @@
             "propertyNames": {"type":"string","maxLength":40},
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
           },
+          "showCoverJunwang": {"type":"boolean"},
           "showCoverHallName": {"type":"boolean"},
           "showCoverVolume": {"type":"boolean"},
           "showCoverEditor": {"type":"boolean"},
-          "showCoverCompilationDate": {"type":"boolean"}
+          "showCoverCompilationDate": {"type":"boolean"},
+          "showBackCoverSeal": {"type":"boolean"},
+          "showBackCoverCustodyNote": {"type":"boolean"}
         }
       },
       "BookQrCodeResponseSchema": {
@@ -6909,7 +6918,10 @@
         "properties": {
           "showCoverPage": {"type":"boolean"},
           "showTitlePage": {"type":"boolean"},
+          "bookName": {"type":"string","maxLength":200},
           "coverSubtitle": {"type":"string","maxLength":80},
+          "editionRound": {"type":"string","maxLength":60},
+          "compilationDate": {"type":"string","maxLength":40},
           "editor": {"type":"string","maxLength":120},
           "responsibleEditor": {"type":"string","maxLength":60},
           "editorialBoard": {"type":"string","maxLength":1200},
@@ -6941,10 +6953,14 @@
           "showHallName": {"type":"boolean"},
           "showHeaderName": {"type":"boolean"},
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "showCoverJunwang": {"type":"boolean"},
           "showCoverHallName": {"type":"boolean"},
           "showCoverVolume": {"type":"boolean"},
           "showCoverEditor": {"type":"boolean"},
           "showCoverCompilationDate": {"type":"boolean"},
+          "showBackCoverSeal": {"type":"boolean"},
+          "showBackCoverCustodyNote": {"type":"boolean"},
+          "coverPattern": {"$ref":"#/components/schemas/BookCoverPatternSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
@@ -7828,10 +7844,14 @@
           "showHallName": {"type":"boolean"},
           "showHeaderName": {"type":"boolean"},
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "showCoverJunwang": {"type":"boolean"},
           "showCoverHallName": {"type":"boolean"},
           "showCoverVolume": {"type":"boolean"},
           "showCoverEditor": {"type":"boolean"},
           "showCoverCompilationDate": {"type":"boolean"},
+          "showBackCoverSeal": {"type":"boolean"},
+          "showBackCoverCustodyNote": {"type":"boolean"},
+          "coverPattern": {"$ref":"#/components/schemas/BookCoverPatternSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},

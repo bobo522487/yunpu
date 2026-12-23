@@ -148,6 +148,7 @@ export interface CopyrightPageScene {
   responsibleEditor: string;
   hallName: string;
   compilationDate: string;
+  receiptNo: string;
   qrSrc: string;
   custodyNote: string;
   footerNote: string;
@@ -312,6 +313,7 @@ export function resolveFrontMatterScene(options: {
     responsibleEditor: (payload.responsibleEditor ?? '').trim(),
     hallName: (payload.hallName ?? '').trim(),
     compilationDate: (payload.compilationDate ?? '').trim(),
+    receiptNo: (payload.receiptNo ?? '').trim(),
     qrSrc:
       sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
       BOOK_MINIPROGRAM_QR_DATA_URL,

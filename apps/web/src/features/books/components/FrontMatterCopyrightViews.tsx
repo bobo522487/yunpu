@@ -29,6 +29,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
     editor: editorText,
     responsibleEditor: responsibleEditorText,
     compilationDate: dateText,
+    receiptNo,
     qrSrc,
     footerNote,
     titleFontFamily,
@@ -100,6 +101,14 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
                 责任编辑：{responsibleEditorText}
               </div>
             )}
+            {receiptNo && (
+              <div
+                data-field="title.archiveCode"
+                className="text-[12px] text-[#44403C] tracking-[0.04em]"
+              >
+                领谱字号：{receiptNo}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -165,6 +174,14 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
             {dateText && (
               <div className="text-[12px] text-[#52606D]">
                 编修日期：{dateText}
+              </div>
+            )}
+            {receiptNo && (
+              <div
+                data-field="title.archiveCode"
+                className="text-[12px] text-[#52606D] tracking-[0.04em]"
+              >
+                领谱字号：{receiptNo}
               </div>
             )}
           </div>

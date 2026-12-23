@@ -5928,6 +5928,7 @@
           "editorialBoard": {"type":"string","maxLength":1200},
           "publisher": {"type":"string","maxLength":200},
           "archiveCode": {"type":"string","maxLength":120},
+          "receiptNoMode": {"type":"string","enum":["hidden","blank","manual"]},
           "issueDate": {"type":"string","maxLength":60},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}},
           "pageTemplates": {"$ref":"#/components/schemas/BookPageTemplatesSchema"},

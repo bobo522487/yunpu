@@ -247,6 +247,8 @@ export interface OpenApiComponents {
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverJunwang?: boolean;
+    showBackCoverHallName?: boolean;
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
@@ -371,6 +373,9 @@ export interface OpenApiComponents {
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    coverYear?: string;
+    showBackCoverJunwang?: boolean;
+    showBackCoverHallName?: boolean;
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     showCopyrightQr?: boolean;
@@ -1029,6 +1034,7 @@ export interface OpenApiComponents {
     bookName?: string;
     coverSubtitle?: string;
     editionRound?: string;
+    coverYear?: string;
     compilationDate?: string;
     editor?: string;
     responsibleEditor?: string;
@@ -1072,6 +1078,8 @@ export interface OpenApiComponents {
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverJunwang?: boolean;
+    showBackCoverHallName?: boolean;
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
@@ -1706,6 +1714,8 @@ export interface OpenApiComponents {
     showCoverVolume?: boolean;
     showCoverEditor?: boolean;
     showCoverCompilationDate?: boolean;
+    showBackCoverJunwang?: boolean;
+    showBackCoverHallName?: boolean;
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];

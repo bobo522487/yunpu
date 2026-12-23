@@ -1,11 +1,11 @@
 import { resolveProjectCapabilities } from '@yunpu/shared';
-import { Settings } from 'lucide-react';
+import { Info, Settings } from 'lucide-react';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
 import type { ProjectRecord } from '../api';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
 
-export type FamilyCardSubPath = '/lineage' | '/articles' | '/books' | '/settings';
+export type FamilyCardSubPath = '/lineage' | '/articles' | '/books' | '/info' | '/settings';
 
 export interface FamilyCardProps {
   project: ProjectRecord;
@@ -94,21 +94,36 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
         </div>
       </button>
 
-      {/* 右上角浮动「设置」图标按钮（按角色权限显隐；桌面 hover/focus 渐显，触屏轻透明常驻，ADR-0156） */}
+      {/* 右上角浮动「家族信息 / 家族设置」双图标按钮（按角色权限显隐，ADR-0156 / ADR-0170） */}
       {canAccessSettings && (
-        <button
-          type="button"
-          data-testid="family-card-settings-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigate(project, '/settings');
-          }}
-          title="家族设置"
-          aria-label={`进入「${project.name}」家族设置`}
-          className="absolute top-2.5 right-2.5 z-10 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/80 bg-white/85 text-neutral-800 shadow-[0_2px_8px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[opacity,transform,background-color,border-color] duration-150 hover:scale-105 hover:border-white hover:bg-white active:scale-95 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none"
-        >
-          <Settings className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none">
+          <button
+            type="button"
+            data-testid="family-card-info-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate(project, '/info');
+            }}
+            title="家族信息"
+            aria-label={`修改「${project.name}」家族信息`}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/80 bg-white/85 text-neutral-800 shadow-[0_2px_8px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[transform,background-color,border-color] duration-150 hover:scale-105 hover:border-white hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 motion-reduce:transition-none"
+          >
+            <Info className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            data-testid="family-card-settings-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate(project, '/settings');
+            }}
+            title="家族设置"
+            aria-label={`进入「${project.name}」家族设置`}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/80 bg-white/85 text-neutral-800 shadow-[0_2px_8px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] backdrop-blur-md transition-[transform,background-color,border-color] duration-150 hover:scale-105 hover:border-white hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/80 motion-reduce:transition-none"
+          >
+            <Settings className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       )}
     </article>
   );

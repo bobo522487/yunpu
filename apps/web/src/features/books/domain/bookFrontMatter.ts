@@ -111,7 +111,11 @@ export function buildFrontMatterPages(
   const responsibleEditor = (pub?.responsibleEditor ?? '').trim();
   const compilationDateRaw = (book.compilationDate ?? '').trim();
   const compilationDateText = formatChineseYearMonth(compilationDateRaw);
-  const coverEditionDateText = [editionRound, compilationDateText]
+  const coverYearText =
+    pub?.coverYear !== undefined
+      ? pub.coverYear.trim()
+      : compilationDateText;
+  const coverEditionDateText = [editionRound, coverYearText]
     .filter(Boolean)
     .join('·');
   const eyebrow = buildEyebrow(junwang, hallName);
@@ -171,7 +175,7 @@ export function buildFrontMatterPages(
   const coverVolumeDisplay = [coverVolumeNo, coverVolumeTitle].filter(Boolean).join('·');
   const coverEditor = showCoverEditor ? editor : '';
   const coverCompilationDate = showCoverCompilationDate
-    ? compilationDateText
+    ? coverYearText
     : '';
   const coverSealText = buildSealText(coverHallName);
 
@@ -230,9 +234,19 @@ export function buildFrontMatterPages(
     layout.showBackCoverSeal ?? pub?.showBackCoverSeal ?? false;
   const backSealText =
     showBackCoverSeal && hallName ? buildSealText(hallName) : undefined;
+  const showBackCoverJunwang =
+    layout.showBackCoverJunwang ?? pub?.showBackCoverJunwang ?? isModernPreset;
+  const showBackCoverHallName =
+    layout.showBackCoverHallName ?? pub?.showBackCoverHallName ?? isModernPreset;
+  const backEyebrow = [
+    showBackCoverJunwang ? junwang : '',
+    showBackCoverHallName ? hallName : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const backPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: isModernPreset && coverEyebrow ? coverEyebrow : undefined,
+    eyebrow: backEyebrow || undefined,
     custodyNote: resolvedCustodyNote,
     sealText: backSealText,
     coverPattern,

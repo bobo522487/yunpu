@@ -740,6 +740,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
     handleLayoutPatch(
       {
         ...preset.layoutPatch,
+        showBackCoverJunwang: isModernPreset,
+        showBackCoverHallName: isModernPreset,
         showBackCoverCustodyNote: isModernPreset,
         frontMatterDefaults: nextDefaults,
         biographyTemplate: keepCustomBio
@@ -886,6 +888,10 @@ export const ProjectUnifiedSettingsSection: React.FC<
   }, [currentLayout.paperSize]);
 
   const isModernPreset = currentLayout.lineageStyle === 'modern_double';
+  const showBackJunwang =
+    currentLayout.showBackCoverJunwang ?? isModernPreset;
+  const showBackHallName =
+    currentLayout.showBackCoverHallName ?? isModernPreset;
   const showBackCustody =
     currentLayout.showBackCoverCustodyNote ?? isModernPreset;
   const uploadedCopyrightQrUrl =
@@ -897,6 +903,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
         currentLayout,
         {
           junwang: liveJunwang || undefined,
+          showBackCoverJunwang: showBackJunwang,
+          showBackCoverHallName: showBackHallName,
           showBackCoverCustodyNote: showBackCustody,
           showCopyrightQr: Boolean(uploadedCopyrightQrUrl),
           copyrightQrImageUrl: uploadedCopyrightQrUrl,
@@ -918,6 +926,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
     [
       currentLayout,
       liveJunwang,
+      showBackJunwang,
+      showBackHallName,
       showBackCustody,
       uploadedCopyrightQrUrl,
       defaults.volumeTitle,
@@ -1445,12 +1455,12 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
-                    id="family-fm-compilation-date"
+                    id="family-fm-cover-year"
                     label="年份"
                     disabled={!canEdit}
                     maxLength={40}
-                    value={defaults.compilationDate ?? ''}
-                    onChange={(v) => handlePatchDefaults({ compilationDate: v })}
+                    value={defaults.coverYear ?? ''}
+                    onChange={(v) => handlePatchDefaults({ coverYear: v })}
                     onFocus={() => setActiveSpreadId('cover')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
@@ -2137,6 +2147,40 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       onFocus={() => setActiveSpreadId('back_cover')}
                     />
                   )}
+                  <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                    <label
+                      htmlFor="fm-showBackCoverJunwang"
+                      className="text-[13px] text-foreground cursor-pointer select-none"
+                    >
+                      郡望
+                    </label>
+                    <Switch
+                      id="fm-showBackCoverJunwang"
+                      disabled={!canEdit}
+                      checked={showBackJunwang}
+                      onCheckedChange={(checked) => {
+                        setActiveSpreadId('back_cover');
+                        handleLayoutPatch({ showBackCoverJunwang: checked });
+                      }}
+                    />
+                  </div>
+                  <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                    <label
+                      htmlFor="fm-showBackCoverHallName"
+                      className="text-[13px] text-foreground cursor-pointer select-none"
+                    >
+                      堂号
+                    </label>
+                    <Switch
+                      id="fm-showBackCoverHallName"
+                      disabled={!canEdit}
+                      checked={showBackHallName}
+                      onCheckedChange={(checked) => {
+                        setActiveSpreadId('back_cover');
+                        handleLayoutPatch({ showBackCoverHallName: checked });
+                      }}
+                    />
+                  </div>
                   <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
                     <label
                       htmlFor="fm-showBackCoverSeal"

@@ -156,6 +156,10 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(fmHtml).toContain('>小程序码<');
     expect(fmHtml).toContain('>上传图片<');
     expect(fmHtml).not.toContain('id="fm-showCopyrightQr"');
+    // 封一年份独立于扉页编撰日期，封四包含郡望/堂号开关 (ADR-0170)
+    expect(fmHtml).toContain('id="family-fm-cover-year"');
+    expect(fmHtml).toContain('id="fm-showBackCoverJunwang"');
+    expect(fmHtml).toContain('id="fm-showBackCoverHallName"');
 
     // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
     const layoutHtml = renderUnified(true, null, 'layout', 'settings');

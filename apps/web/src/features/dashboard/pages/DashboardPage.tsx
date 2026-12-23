@@ -89,10 +89,16 @@ const DashboardPage: React.FC = () => {
         to: '/projects/$projectId/books',
         params: { projectId: project.id },
       });
+    } else if (subPath === '/info') {
+      void navigate({
+        to: '/projects/$projectId/settings',
+        params: { projectId: project.id },
+      });
     } else {
       void navigate({
         to: '/projects/$projectId/settings',
         params: { projectId: project.id },
+        search: { section: 'settings' },
       });
     }
   };

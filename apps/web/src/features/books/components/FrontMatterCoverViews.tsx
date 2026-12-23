@@ -435,6 +435,19 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
             }
           />
         )}
+        {eyebrow && (
+          <div
+            data-field="back.eyebrow"
+            className="pointer-events-none absolute inset-x-0 top-[9%] flex justify-center px-8"
+          >
+            <span
+              className="text-[12px] tracking-[0.28em] text-center opacity-[0.86]"
+              style={{ color: lightCloth ? '#1F2933' : palette.slipBg }}
+            >
+              {eyebrow}
+            </span>
+          </div>
+        )}
         {sealText && (
           <div
             data-field="back.seal"

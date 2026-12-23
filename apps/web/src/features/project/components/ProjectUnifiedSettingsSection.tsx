@@ -39,11 +39,10 @@ import {
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import { resolveDirectionStep } from '../../books/domain/bookFlipReaderModel';
 import {
-  BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../../books/domain/bookLayoutPresets';
-import { StylePresetCardGrid } from '../../books/components/StylePresetCardGrid';
+import { ProjectCollaboratorsSection } from './ProjectCollaboratorsSection';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../../books/domain/bookMiniProgramQr';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
@@ -135,6 +134,8 @@ const DISCRETE_DEBOUNCE_MS = 220;
 export interface ProjectUnifiedSettingsSectionProps {
   project: ProjectRecord;
   canEdit: boolean;
+  /** 是否拥有成员与权限管理权限（所有者/管理者，默认回退至 canEdit） */
+  canManageMembers?: boolean;
   readonlyReason?: string | null;
   initialFocus?: 'profile' | 'front_matter' | 'layout';
   onRefreshProject: () => void;
@@ -379,7 +380,15 @@ const CustomBgUploadRow: React.FC<{
 
 export const ProjectUnifiedSettingsSection: React.FC<
   ProjectUnifiedSettingsSectionProps
-> = ({ project, canEdit, readonlyReason, initialFocus, onRefreshProject }) => {
+> = ({
+  project,
+  canEdit,
+  canManageMembers,
+  readonlyReason,
+  initialFocus,
+  onRefreshProject,
+}) => {
+  const effectiveCanManageMembers = canManageMembers ?? canEdit;
   const projectId = project.id;
   const queryClient = useQueryClient();
   const layoutQuery = useFamilyLayoutConfigQuery(projectId);
@@ -1028,19 +1037,33 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 }
               : null;
 
+  const showPreviewStage = activeTopTab !== 'profile';
+
   return (
     <div
       ref={splitContainerRef}
       data-testid="project-unified-settings-section"
       style={
-        { '--unified-split': `${splitPercent}%` } as React.CSSProperties
+        showPreviewStage
+          ? ({ '--unified-split': `${splitPercent}%` } as React.CSSProperties)
+          : undefined
       }
-      className={`flex flex-col lg:flex-row gap-4 lg:gap-0 lg:h-full min-h-[600px] ${
-        isDraggingSplit ? 'select-none cursor-col-resize' : ''
-      }`}
+      className={
+        showPreviewStage
+          ? `flex flex-col lg:flex-row gap-4 lg:gap-0 lg:h-full min-h-[600px] ${
+              isDraggingSplit ? 'select-none cursor-col-resize' : ''
+            }`
+          : 'flex flex-col lg:h-full min-h-[600px]'
+      }
     >
-      {/* 左栏：小程序单行紧凑表单流（默认 50%，支持拖动调节 30%~70%） */}
-      <div className="w-full lg:basis-[var(--unified-split)] lg:grow-0 lg:shrink-0 lg:min-w-0 lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-4">
+      {/* 左栏/单栏：信息设置居中单栏展示；封面扉页与体例设置采用 50/50 左表单 + 右预览（ADR-0168） */}
+      <div
+        className={
+          showPreviewStage
+            ? 'w-full lg:basis-[var(--unified-split)] lg:grow-0 lg:shrink-0 lg:min-w-0 lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-4'
+            : 'w-full max-w-3xl mx-auto lg:h-full lg:overflow-y-auto px-1 space-y-4 pb-6'
+        }
+      >
         {!canEdit && readonlyReason && (
           <p
             role="status"
@@ -1071,7 +1094,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         )}
 
-        {/* 顶层 3 Tab 导航（唯一 Tab 层级：家族信息 / 封面扉页 / 版式设置） */}
+        {/* 顶层 3 Tab 导航（信息设置 / 封面扉页 / 体例设置，ADR-0168） */}
         <div className="sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-1.5">
           <div
             role="tablist"
@@ -1081,9 +1104,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
           >
             {(
               [
-                { id: 'profile', label: '家族信息' },
+                { id: 'profile', label: '信息设置' },
                 { id: 'front_matter', label: '封面扉页' },
-                { id: 'layout', label: '版式设置' },
+                { id: 'layout', label: '体例设置' },
               ] as const
             ).map((tab) => {
               const active = activeTopTab === tab.id;
@@ -1132,15 +1155,19 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         </div>
 
-        {/* Tab 1: 家族信息 */}
+        {/* Tab 1: 信息设置（基本信息 + 管理员 + 参与者，居中单栏无右侧预览，ADR-0168） */}
         {activeTopTab === 'profile' && (
           <section
             role="tabpanel"
-            aria-label="家族信息"
+            aria-label="信息设置"
             data-testid="unified-section-profile"
-            className="space-y-1.5"
+            className="space-y-4"
           >
-            <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            <div className="space-y-1.5">
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                基本信息
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
               <MiniInputRow
                 id="settings-family-nameinput"
                 label="家族名称"
@@ -1244,33 +1271,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 onChange={(v) => handleProfileChange({ description: v })}
                 onBlur={() => profileAutoSave.flushNow()}
               />
+              </div>
             </div>
-          </section>
-        )}
 
-        {/* 家族信息底部：体例模板快捷切换（与版式设置 Tab 双向同步，ADR-0163） */}
-        {activeTopTab === 'profile' && (
-          <div
-            data-testid="family-info-style-preset-section"
-            className="mt-4 space-y-2"
-          >
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[12px] font-medium text-muted-foreground">
-                体例模板
-              </span>
-              <span className="text-[12px] text-muted-foreground tabular-nums">
-                当前可用：{BOOK_STYLE_PRESETS.length}/{BOOK_STYLE_PRESETS.length}
-              </span>
-            </div>
-            <StylePresetCardGrid
-              presets={BOOK_STYLE_PRESETS}
-              selectedId={currentLayout.lineageStyle ?? 'euler'}
-              disabled={!canEdit}
-              testIdPrefix="family-info-preset"
-              onSelect={handleSelectPreset}
-              onOpenAdvanced={() => handleTopTabChange('layout')}
+            <ProjectCollaboratorsSection
+              projectId={projectId}
+              projectName={liveProjectName}
+              canManageMembers={effectiveCanManageMembers}
+              embeddedSplitCards
             />
-          </div>
+          </section>
         )}
 
         {/* Tab 2: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
@@ -2134,12 +2144,12 @@ export const ProjectUnifiedSettingsSection: React.FC<
           );
         })()}
 
-        {/* Tab 3: 版式设置（单行版式预设 + 通用 / 样式 / 边框 / 谱系图 / 谱系录 5 组卡片，无嵌套 Tab） */}
+        {/* Tab 3: 体例设置（体例预设 + 样式 / 字体 / 世系 / 行传 4 组生成参数，ADR-0168） */}
         {activeTopTab === 'layout' && (
           <section
             ref={layoutSectionRef}
             role="tabpanel"
-            aria-label="版式设置"
+            aria-label="体例设置"
             data-testid="unified-section-layout"
           >
             <BookLayoutSettingsPanel
@@ -2167,7 +2177,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
         )}
       </div>
 
-      {/* 中间可拖动分隔条（桌面端默认五五开，支持 30%~70% 拖动与双击复位） */}
+      {/* 中间可拖动分隔条与右栏实时范例预览（仅封面扉页与体例设置展示，信息设置居中单栏） */}
+      {showPreviewStage && (
+        <>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -2281,6 +2293,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </ScaledBookSpreadFrame>
         </div>
       </main>
+        </>
+      )}
     </div>
   );
 };

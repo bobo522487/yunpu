@@ -2,7 +2,6 @@ export type FamilyManagementSection =
   | 'info'
   | 'members'
   | 'requests'
-  | 'collaborators'
   | 'announcements'
   | 'stats'
   | 'danger';
@@ -39,15 +38,14 @@ export function parseFamilyManagementSection(
   if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings') {
     return 'requests';
   }
-  // 历史深链兼容：原独立「封面与扉页」「版式设置」已融合至「家族与版式 (info)」（ADR-0157）
-  if (raw === 'front_matter' || raw === 'layout') {
+  // 历史深链兼容：原独立「封面与扉页」「版式设置」「协作管理」已融合至「家族设置 (info)」（ADR-0157 / ADR-0168）
+  if (raw === 'front_matter' || raw === 'layout' || raw === 'collaborators') {
     return 'info';
   }
   if (
     raw === 'info' ||
     raw === 'members' ||
     raw === 'requests' ||
-    raw === 'collaborators' ||
     raw === 'announcements' ||
     raw === 'stats' ||
     raw === 'danger'

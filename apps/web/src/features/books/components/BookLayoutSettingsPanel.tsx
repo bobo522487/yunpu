@@ -37,6 +37,7 @@ import {
 import type { BookLayoutConfig, BookRecord } from '../types';
 import { BiographyTemplateModal } from './BiographyTemplateModal';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
+import { StylePresetCardGrid } from './StylePresetCardGrid';
 import {
   SettingsChoiceDialog,
   SettingsGroupCard,
@@ -601,6 +602,29 @@ export const BookLayoutSettingsPanel: React.FC<
       (o) => Math.abs(Number(o.value) - proseTypo.lineHeight) < 0.01,
     )?.label ?? `${proseTypo.lineHeight} 倍`;
 
+  const presetPatch = currentPreset.layoutPatch;
+  const isPresetCustomized = Boolean(
+    (presetPatch.bindingStyle !== undefined &&
+      layout.bindingStyle !== presetPatch.bindingStyle) ||
+      (presetPatch.paperSize !== undefined &&
+        layout.paperSize !== presetPatch.paperSize) ||
+      (presetPatch.borderStyle !== undefined &&
+        layout.borderStyle !== presetPatch.borderStyle) ||
+      (presetPatch.pageNumberStyle !== undefined &&
+        layout.pageNumberStyle !== presetPatch.pageNumberStyle) ||
+      (presetPatch.headerStyle !== undefined &&
+        resolved.headerStyle !== presetPatch.headerStyle) ||
+      (presetPatch.openDirection !== undefined &&
+        resolved.openDirection !== presetPatch.openDirection) ||
+      (presetPatch.tocStyle !== undefined &&
+        resolved.tocStyle !== presetPatch.tocStyle) ||
+      (presetPatch.lineageTreeStyle !== undefined &&
+        currentDirection !== presetPatch.lineageTreeStyle) ||
+      (presetPatch.lineageTreeVariant !== undefined &&
+        currentVariant !== presetPatch.lineageTreeVariant) ||
+      resolved.biographyTemplate.customized,
+  );
+
   return (
     <div
       data-testid="book-layout-minimal-settings"
@@ -610,22 +634,47 @@ export const BookLayoutSettingsPanel: React.FC<
           : 'flex-1 min-h-0 overflow-y-auto p-3.5 space-y-4 bg-background'
       }
     >
-      {/* 顶部单行：版式预设（欧式 / 苏式 / 现代），取消嵌套 Tab */}
+      {/* 顶部体例预设（现代 / 欧式 / 苏式）：一键套用，下方 4 组为详细生成参数（ADR-0168） */}
       {onSelectPreset && (
-        <SettingsGroupCard testId="layout-preset-row-card">
-          <SettingsValueRow
-            label="版式预设"
-            valueText={currentPreset.name}
+        <div
+          data-testid="layout-preset-row-card"
+          className="space-y-2"
+        >
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              体例预设
+            </span>
+            {isPresetCustomized && !disabled ? (
+              <button
+                type="button"
+                data-testid="layout-preset-reset"
+                onClick={() => onSelectPreset(currentPreset)}
+                className="text-[12px] text-primary hover:underline cursor-pointer"
+              >
+                已自定义 · 恢复体例默认
+              </button>
+            ) : (
+              <span
+                data-testid="layout-preset-row"
+                className="text-[12px] text-muted-foreground"
+              >
+                当前：{currentPreset.name}
+              </span>
+            )}
+          </div>
+          <StylePresetCardGrid
+            presets={BOOK_STYLE_PRESETS}
+            selectedId={currentPreset.id}
             disabled={disabled}
-            testId="layout-preset-row"
-            onClick={() => setActiveDialog({ kind: 'preset' })}
+            testIdPrefix="layout-preset"
+            onSelect={onSelectPreset}
           />
-        </SettingsGroupCard>
+        </div>
       )}
 
-      {/* 1. 通用 */}
+      {/* 1. 样式设置（原通用 + 边框合并；起始页码供多卷谱书续编使用，去掉与封一重复的卷号） */}
       <SettingsGroupCard
-        title="通用"
+        title="样式设置"
         testId="layout-panel-general"
         onInteract={() => onSectionInteract?.('general')}
       >
@@ -669,65 +718,12 @@ export const BookLayoutSettingsPanel: React.FC<
           onClick={() => setActiveDialog({ kind: 'tocStyle' })}
         />
         <SettingsValueRow
-          label="卷号"
-          valueText={effectiveVolumeNo ?? ''}
-          placeholder="留空不显示"
-          disabled={disabled}
-          testId="layout-volume-no-row"
-          onClick={() => setActiveDialog({ kind: 'volumeNo' })}
-        />
-        <SettingsValueRow
           label="起始页码"
           valueText={String(effectiveStartPageNo)}
           disabled={disabled}
           testId="layout-start-page-no-row"
           onClick={() => setActiveDialog({ kind: 'startPageNo' })}
         />
-      </SettingsGroupCard>
-
-      {/* 2. 样式（正文、标题 1–3 字体字号 + 行距） */}
-      <SettingsGroupCard
-        title="样式"
-        testId="layout-panel-style"
-        onInteract={() => onSectionInteract?.('style')}
-      >
-        {PROSE_LEVEL_ROWS.map((row) => {
-          const spec = proseTypo[row.key];
-          return (
-            <SettingsValueRow
-              key={row.key}
-              label={row.label}
-              valueText={formatProseLevelSummary(
-                spec.fontFamily,
-                spec.fontSizePt,
-              )}
-              disabled={disabled}
-              testId={`prose-typo-${row.key}`}
-              onClick={() =>
-                setActiveDialog({
-                  kind: 'proseLevel',
-                  level: row.key,
-                  label: row.label,
-                })
-              }
-            />
-          );
-        })}
-        <SettingsValueRow
-          label="行距"
-          valueText={currentLineHeightLabel}
-          disabled={disabled}
-          testId="prose-line-height-group"
-          onClick={() => setActiveDialog({ kind: 'lineHeight' })}
-        />
-      </SettingsGroupCard>
-
-      {/* 3. 边框 */}
-      <SettingsGroupCard
-        title="边框"
-        testId="layout-panel-header"
-        onInteract={() => onSectionInteract?.('header')}
-      >
         <SettingsValueRow
           label="页眉样式"
           valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
@@ -772,9 +768,46 @@ export const BookLayoutSettingsPanel: React.FC<
         />
       </SettingsGroupCard>
 
-      {/* 4. 谱系图 */}
+      {/* 2. 字体设置（正文、标题 1–3 字体字号 + 行距） */}
       <SettingsGroupCard
-        title="谱系图"
+        title="字体设置"
+        testId="layout-panel-style"
+        onInteract={() => onSectionInteract?.('style')}
+      >
+        {PROSE_LEVEL_ROWS.map((row) => {
+          const spec = proseTypo[row.key];
+          return (
+            <SettingsValueRow
+              key={row.key}
+              label={row.label}
+              valueText={formatProseLevelSummary(
+                spec.fontFamily,
+                spec.fontSizePt,
+              )}
+              disabled={disabled}
+              testId={`prose-typo-${row.key}`}
+              onClick={() =>
+                setActiveDialog({
+                  kind: 'proseLevel',
+                  level: row.key,
+                  label: row.label,
+                })
+              }
+            />
+          );
+        })}
+        <SettingsValueRow
+          label="行距"
+          valueText={currentLineHeightLabel}
+          disabled={disabled}
+          testId="prose-line-height-group"
+          onClick={() => setActiveDialog({ kind: 'lineHeight' })}
+        />
+      </SettingsGroupCard>
+
+      {/* 3. 世系设置 */}
+      <SettingsGroupCard
+        title="世系设置"
         testId="layout-panel-lineage"
         onInteract={() => onSectionInteract?.('lineage')}
       >
@@ -820,9 +853,9 @@ export const BookLayoutSettingsPanel: React.FC<
         />
       </SettingsGroupCard>
 
-      {/* 5. 谱系录（含检索表） */}
+      {/* 4. 行传设置（含检索表） */}
       <SettingsGroupCard
-        title="谱系录"
+        title="行传设置"
         testId="layout-panel-biography"
         onInteract={() => onSectionInteract?.('biography')}
       >

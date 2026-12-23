@@ -4,7 +4,6 @@ import {
   useMeasuredStageSize,
 } from '../../books/components/ScaledBookSpreadFrame';
 import {
-  applyBookStylePreset,
   applyFamilyLayoutPatch,
   applyFrontMatterDefaultsPatch,
   applyPageBgImage,
@@ -23,7 +22,7 @@ import {
 } from '../domain/familySettingsController';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ImagePlus, Info, Loader2, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ImagePlus, Info, Loader2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AssetEditorModal, type AssetEditorSubmitValues } from '../../dashboard/components/AssetEditorModal';
 import {
@@ -68,6 +67,8 @@ import {
 } from '../../books/domain/bookLayoutPresets';
 import { ProjectCollaboratorsSection } from './ProjectCollaboratorsSection';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
+import { applyLineageStyleOrthogonal, resolveBindingChangePatch } from '../../books/domain/bookBindingAndStyle';
+import { BookBindingAndStylePicker } from '../../books/components/BookBindingAndStylePicker';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
 import { CompiledPageRenderer, getBookFontStack } from '../../books/components/CompiledPageRenderer';
 import {
@@ -470,6 +471,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
   }, [layoutRecord?.version]);
 
   // ── 3. UI 交互与联动预览状态（家族设置工作台顶层 2 Tab：封面扉页 / 体例设置） ──
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
     initialFocus === 'layout' ? 'layout' : 'front_matter',
   );
@@ -719,7 +721,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
 
   const handleSelectPreset = (preset: BookStylePreset) => {
     if (!canEdit) return;
-    const merged = applyBookStylePreset(
+    const merged = applyLineageStyleOrthogonal(
       currentLayoutRef.current,
       preset,
       FRONT_MATTER_CUSTODY_NOTE,
@@ -1100,7 +1102,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 }
               : null;
 
-  const showPreviewStage = !isInfoMode;
+  const showPreviewStage = false;
 
   return (
     <div
@@ -1124,7 +1126,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
         className={
           showPreviewStage
             ? 'w-full lg:basis-[var(--unified-split)] lg:grow-0 lg:shrink-0 lg:min-w-0 lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-4'
-            : 'w-full max-w-3xl mx-auto lg:h-full lg:overflow-y-auto px-1 space-y-4 pb-6'
+            : 'w-full max-w-4xl mx-auto px-1 space-y-6 pb-8'
         }
       >
         {!canEdit && readonlyReason && (
@@ -1157,89 +1159,70 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         )}
 
-        {/* 顶层导航：家族设置展示 2 Tab（封面扉页 / 体例设置），家族信息仅展示保存状态 */}
-        <div
-          className={
-            isInfoMode
-              ? 'flex items-center justify-end'
-              : 'sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-1.5'
-          }
-        >
-          {!isInfoMode && (
-            <div
-              role="tablist"
-              aria-label="家族设置分类"
-              data-testid="unified-top-tabs"
-              className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+        {/* 顶层状态条（家族信息 & 家族设置共用） */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+          {!isInfoMode && canEdit ? (
+            <button
+              type="button"
+              data-testid="family-settings-edit-info-btn"
+              onClick={() => {
+                setFamilyModalError(null);
+                setEditFamilyInfoOpen(true);
+              }}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
             >
-              {(
-                [
-                  { id: 'front_matter', label: '封面扉页' },
-                  { id: 'layout', label: '体例设置' },
-                ] as const
-              ).map((tab) => {
-                const active = activeTopTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-testid={`unified-top-tab-${tab.id}`}
-                    onClick={() => handleTopTabChange(tab.id)}
-                    className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
-                        : 'text-muted-foreground hover:text-foreground border border-transparent'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>编辑家族信息</span>
+            </button>
+          ) : (
+            <span />
           )}
-          <div className="px-1 flex items-center justify-between gap-2">
-            {!isInfoMode && canEdit ? (
-              <button
-                type="button"
-                data-testid="family-settings-edit-info-btn"
-                onClick={() => {
-                  setFamilyModalError(null);
-                  setEditFamilyInfoOpen(true);
-                }}
-                className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-              >
-                <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>编辑家族信息</span>
-              </button>
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="unified-autosave-status"
+            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+          >
+            {!canEdit ? (
+              <span>只读预览</span>
+            ) : isSaving ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                <span>保存中…</span>
+              </>
+            ) : hasSaved ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <span>已自动保存</span>
+              </>
             ) : (
-              <span />
+              <span>修改即时生效</span>
             )}
-            <div
-              role="status"
-              aria-live="polite"
-              data-testid="unified-autosave-status"
-              className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
-            >
-              {!canEdit ? (
-                <span>只读预览</span>
-              ) : isSaving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                  <span>保存中…</span>
-                </>
-              ) : hasSaved ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>已自动保存</span>
-                </>
-              ) : (
-                <span>修改即时生效</span>
-              )}
-            </div>
           </div>
         </div>
+
+        {/* 家族设置极简两步式工作台（一、选择封面与装订尺寸；二、选择版式，ADR-0181） */}
+        {!isInfoMode && (
+          <BookBindingAndStylePicker
+            previewBook={previewBook}
+            layout={composedLayout}
+            resolvedHall={liveHallName}
+            disabled={!canEdit}
+            onSelectBinding={(binding) => {
+              const patch = resolveBindingChangePatch(
+                binding,
+                currentLayout.paperSize,
+              );
+              handleLayoutPatch(patch);
+            }}
+            onSelectPaperSize={(paperSize) => {
+              handleLayoutPatch({ paperSize });
+            }}
+            onSelectLineageStyle={(preset) => {
+              handleSelectPreset(preset);
+            }}
+          />
+        )}
 
         {/* 家族信息：基本信息 + 管理员 + 参与者（独立菜单，单栏无右侧预览） */}
         {isInfoMode && (
@@ -1368,6 +1351,67 @@ export const ProjectUnifiedSettingsSection: React.FC<
             />
           </section>
         )}
+
+        {/* 底部折叠：高级自定义（封面扉页文字与排版细节，默认收起，ADR-0181） */}
+        {!isInfoMode && (
+          <div className="rounded-xl border border-border/80 bg-card/60 overflow-hidden mt-2">
+            <button
+              type="button"
+              data-testid="family-settings-advanced-toggle"
+              aria-expanded={showAdvancedSettings}
+              onClick={() => setShowAdvancedSettings((v) => !v)}
+              className="yp-touch-target w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <SlidersHorizontal
+                  className="h-4 w-4 text-muted-foreground shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-[13px] font-medium text-foreground truncate">
+                  高级自定义（封面扉页文字与排版细节）
+                </span>
+              </div>
+              {showAdvancedSettings ? (
+                <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+              ) : (
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              )}
+            </button>
+
+            {showAdvancedSettings && (
+              <div className="border-t border-border/60 p-4 space-y-4">
+                <div
+                  role="tablist"
+                  aria-label="家族设置高级分类"
+                  data-testid="unified-top-tabs"
+                  className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+                >
+                  {(
+                    [
+                      { id: 'front_matter', label: '封面扉页' },
+                      { id: 'layout', label: '体例设置' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = activeTopTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`unified-top-tab-${tab.id}`}
+                        onClick={() => handleTopTabChange(tab.id)}
+                        className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          active
+                            ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                            : 'text-muted-foreground hover:text-foreground border border-transparent'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
         {/* Tab 1: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
         {!isInfoMode && activeTopTab === 'front_matter' && (() => {
@@ -2300,6 +2344,10 @@ export const ProjectUnifiedSettingsSection: React.FC<
               disabled={!canEdit}
             />
           </section>
+        )}
+              </div>
+            )}
+          </div>
         )}
       </div>
 

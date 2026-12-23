@@ -1043,6 +1043,48 @@ export const ProjectUnifiedSettingsSection: React.FC<
     if (nextId) setActiveSpreadId(nextId);
   };
 
+  // 右栏效果图支持键盘 ← / → 翻页（按视觉方向对齐左右箭头；编辑输入框、弹窗或组合键时不劫持）
+  useEffect(() => {
+    if (isInfoMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+        return;
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+        const role = target.getAttribute('role');
+        if (
+          role === 'separator' ||
+          role === 'combobox' ||
+          role === 'listbox' ||
+          role === 'slider' ||
+          target.closest('[role="dialog"], [role="listbox"], [role="menu"]')
+        ) {
+          return;
+        }
+      }
+      if (e.key === 'ArrowLeft' && canGoLeft) {
+        e.preventDefault();
+        stepSpread(leftDelta);
+      } else if (e.key === 'ArrowRight' && canGoRight) {
+        e.preventDefault();
+        stepSpread(rightDelta);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isInfoMode, canGoLeft, canGoRight, leftDelta, rightDelta, activeSpreadIdx]);
+
   // 合并后的自动保存状态指示
   const isSaving =
     profileAutoSave.status === 'saving' || layoutAutoSave.status === 'saving';
@@ -1462,22 +1504,22 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
-                    id="family-fm-edition-round"
-                    label="修次"
-                    disabled={!canEdit}
-                    maxLength={60}
-                    value={displayEditionRound}
-                    onChange={(v) => handlePatchDefaults({ editionRound: v })}
-                    onFocus={() => setActiveSpreadId('cover')}
-                    onBlur={() => layoutAutoSave.flushNow()}
-                  />
-                  <MiniInputRow
                     id="family-fm-cover-year"
                     label="年份"
                     disabled={!canEdit}
                     maxLength={40}
                     value={defaults.coverYear ?? ''}
                     onChange={(v) => handlePatchDefaults({ coverYear: v })}
+                    onFocus={() => setActiveSpreadId('cover')}
+                    onBlur={() => layoutAutoSave.flushNow()}
+                  />
+                  <MiniInputRow
+                    id="family-fm-edition-round"
+                    label="修次"
+                    disabled={!canEdit}
+                    maxLength={60}
+                    value={displayEditionRound}
+                    onChange={(v) => handlePatchDefaults({ editionRound: v })}
                     onFocus={() => setActiveSpreadId('cover')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
@@ -2339,6 +2381,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
             onGoRight={() => stepSpread(rightDelta)}
             leftAriaLabel={leftDelta > 0 ? '翻到下一页' : '翻到上一页'}
             rightAriaLabel={rightDelta > 0 ? '翻到下一页' : '翻到上一页'}
+            leftTitle={leftDelta > 0 ? '翻到下一页 (←)' : '翻到上一页 (←)'}
+            rightTitle={rightDelta > 0 ? '翻到下一页 (→)' : '翻到上一页 (→)'}
             leftTestId="unified-preview-prev"
             rightTestId="unified-preview-next"
             arrowPlacement="stage"

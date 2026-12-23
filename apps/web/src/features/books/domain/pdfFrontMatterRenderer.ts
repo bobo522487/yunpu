@@ -499,14 +499,8 @@ export async function drawCopyrightPage(
           ['典藏说明', custodyNote],
         ];
 
-  const editorTypo = buildFieldCanvasFont(
-    'title.editor',
-    titleStyle,
-    fieldStyles,
-    scale,
-    { maxFontPx: Math.round(w * 0.022) },
-  );
-  ctx.font = editorTypo.fontCss;
+  const rowFontSize = Math.round(w * 0.022);
+  ctx.font = `400 ${rowFontSize}px ${bodyFont}`;
   ctx.textAlign = 'left';
   let y = h * 0.635;
   for (const [label, value] of rows) {
@@ -516,9 +510,9 @@ export async function drawCopyrightPage(
     const wrapped = wrapHorizontalLines(ctx, value, w * 0.46);
     for (const line of wrapped) {
       ctx.fillText(line, w * 0.36, y);
-      y += editorTypo.fontSize * 1.65;
+      y += rowFontSize * 1.65;
     }
-    y += editorTypo.fontSize * 0.35;
+    y += rowFontSize * 0.35;
   }
 
   ctx.textAlign = 'center';

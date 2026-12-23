@@ -172,6 +172,12 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     // 藏青新色值 #2C5081 与暗纹下拉控件
     expect(fmHtml).toContain('background-color:#2C5081');
     expect(fmHtml).toContain('aria-label="暗纹"');
+    // 年份排在修次之前，效果图左右翻页带键盘快捷键提示
+    expect(fmHtml.indexOf('id="family-fm-cover-year"')).toBeLessThan(
+      fmHtml.indexOf('id="family-fm-edition-round"'),
+    );
+    expect(fmHtml).toContain('(←)');
+    expect(fmHtml).toContain('(→)');
 
     // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
     const layoutHtml = renderUnified(true, null, 'layout', 'settings');

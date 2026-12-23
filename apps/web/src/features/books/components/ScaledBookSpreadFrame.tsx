@@ -46,6 +46,8 @@ export interface ScaledBookSpreadFrameProps {
   onGoRight: () => void;
   leftAriaLabel: string;
   rightAriaLabel: string;
+  leftTitle?: string;
+  rightTitle?: string;
   leftTestId?: string;
   rightTestId?: string;
   /** Render arrows anchored to the outer stage (`stage`) or inside the bordered spread (`inner`). */
@@ -68,6 +70,8 @@ export const ScaledBookSpreadFrame: React.FC<ScaledBookSpreadFrameProps> = ({
   onGoRight,
   leftAriaLabel,
   rightAriaLabel,
+  leftTitle,
+  rightTitle,
   leftTestId,
   rightTestId,
   arrowPlacement = 'inner',
@@ -84,6 +88,7 @@ export const ScaledBookSpreadFrame: React.FC<ScaledBookSpreadFrameProps> = ({
       disabled={!canGoLeft}
       onClick={onGoLeft}
       aria-label={leftAriaLabel}
+      title={leftTitle ?? leftAriaLabel}
       data-testid={leftTestId}
       className={`${touchClass}absolute ${edgeOffset} top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
         canGoLeft
@@ -101,6 +106,7 @@ export const ScaledBookSpreadFrame: React.FC<ScaledBookSpreadFrameProps> = ({
       disabled={!canGoRight}
       onClick={onGoRight}
       aria-label={rightAriaLabel}
+      title={rightTitle ?? rightAriaLabel}
       data-testid={rightTestId}
       className={`${touchClass}absolute ${rightEdgeOffset} top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 text-white inline-flex items-center justify-center transition-all ${
         canGoRight

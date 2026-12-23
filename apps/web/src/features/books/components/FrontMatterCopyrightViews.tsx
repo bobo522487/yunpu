@@ -6,7 +6,6 @@ import {
   CopyrightQrMedallion,
 } from './FrontMatterArtwork';
 import {
-  fieldTextStyle,
   highlightClass,
   isFieldHighlighted,
 } from './frontMatterStyleUtils';
@@ -104,11 +103,6 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
                   key={row.key}
                   data-field={row.fieldKey ?? `copyright.${row.key}`}
                   className={`text-[12px] text-[#44403C] tracking-[0.04em] ${highlightClass(rowActive)}`}
-                  style={
-                    row.key === 'editor'
-                      ? fieldTextStyle('title.editor', titleStyle, payload)
-                      : undefined
-                  }
                 >
                   {row.label}：{row.value}
                 </div>
@@ -173,11 +167,6 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
                   key={row.key}
                   data-field={row.fieldKey ?? `copyright.${row.key}`}
                   className={`text-[12px] text-[#52606D] tracking-[0.04em] ${highlightClass(rowActive)}`}
-                  style={
-                    row.key === 'editor'
-                      ? fieldTextStyle('title.editor', 'modern', payload)
-                      : undefined
-                  }
                 >
                   {row.label}：{row.value}
                 </div>

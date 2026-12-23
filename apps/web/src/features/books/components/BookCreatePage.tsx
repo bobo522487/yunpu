@@ -525,22 +525,6 @@ export const BookCreatePage: React.FC = () => {
                   >
                     <div className="space-y-1.5">
                       <label
-                        htmlFor="book-create-edition-round"
-                        className="block text-[13px] font-medium text-foreground"
-                      >
-                        修次
-                      </label>
-                      <input
-                        id="book-create-edition-round"
-                        type="text"
-                        maxLength={60}
-                        value={editionRound}
-                        onChange={(e) => setEditionRound(e.target.value)}
-                        className="w-full h-9 px-3 rounded-md border border-border bg-background text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label
                         htmlFor="book-create-cover-year"
                         className="block text-[13px] font-medium text-foreground"
                       >
@@ -552,6 +536,22 @@ export const BookCreatePage: React.FC = () => {
                         maxLength={40}
                         value={coverYear}
                         onChange={(e) => setCoverYear(e.target.value)}
+                        className="w-full h-9 px-3 rounded-md border border-border bg-background text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="book-create-edition-round"
+                        className="block text-[13px] font-medium text-foreground"
+                      >
+                        修次
+                      </label>
+                      <input
+                        id="book-create-edition-round"
+                        type="text"
+                        maxLength={60}
+                        value={editionRound}
+                        onChange={(e) => setEditionRound(e.target.value)}
                         className="w-full h-9 px-3 rounded-md border border-border bg-background text-[13px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                       />
                     </div>

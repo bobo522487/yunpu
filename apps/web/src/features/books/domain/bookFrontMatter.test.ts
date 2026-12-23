@@ -532,7 +532,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       }),
     );
     expect(res.coverSpread[0].frontMatter?.compilationDate).toBe('丙午年');
-    expect(res.coverSpread[0].frontMatter?.subtitle).toBe('五修·丙午年');
+    expect(res.coverSpread[0].frontMatter?.subtitle).toBe('丙午年·五修');
     expect(res.titleSpread[0].frontMatter?.compilationDate).toBe('公元二零二六年仲春');
     expect(res.coverSpread[1].frontMatter?.eyebrow).toBe('清河郡 · 百忍堂');
 

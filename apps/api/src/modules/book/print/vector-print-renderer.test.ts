@@ -17,7 +17,18 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { inspectPrintPdfBinary } from "../../../../test/helpers/pdf-binary-inspector";
 import { replayDisplayListToPrintPdf } from "./display-list-replay";
+import { resolveCmykIccProfilePath, resolvePrintFont } from "./font-registry";
 import { createProjectMediaImageResolver } from "./project-media-resolver";
+
+const hasPrintAssets = (() => {
+  try {
+    resolvePrintFont("song");
+    resolveCmykIccProfilePath();
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 async function makeSamplePortraitPng(): Promise<Buffer> {
   return sharp({
@@ -358,135 +369,145 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     expect(font.fontSizePx).toBe(24);
   });
 
-  it("replays all 5 content types + blank liners in print profile with 3.00 ± 0.05 mm bleed, zero DeviceRGB, strict K100, lossless ZIP CMYK image, and optional trim+registration marks", async () => {
-    const portraitPng = await makeSamplePortraitPng();
-    const displayList = buildFullRegressionDisplayList();
+  it.skipIf(!hasPrintAssets)(
+    "replays all 5 content types + blank liners in print profile with 3.00 ± 0.05 mm bleed, zero DeviceRGB, strict K100, lossless ZIP CMYK image, and optional trim+registration marks",
+    async () => {
+      const portraitPng = await makeSamplePortraitPng();
+      const displayList = buildFullRegressionDisplayList();
 
-    for (const includeCropMarks of [false, true]) {
-      const result = await replayDisplayListToPrintPdf({
-        bookName: "陈氏宗谱",
-        editor: "编委会",
-        displayList,
-        profile: "print",
-        includeCropMarks,
-        resolveImageBytes: async (ref) =>
-          ref.includes("portrait-1.png") ? portraitPng : null,
-      });
+      for (const includeCropMarks of [false, true]) {
+        const result = await replayDisplayListToPrintPdf({
+          bookName: "陈氏宗谱",
+          editor: "编委会",
+          displayList,
+          profile: "print",
+          includeCropMarks,
+          resolveImageBytes: async (ref) =>
+            ref.includes("portrait-1.png") ? portraitPng : null,
+        });
 
-      expect(result.pageCount).toBe(8);
-      expect(result.bleedAudit.passed).toBe(true);
-      expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
-      expect(result.boxSpec.registrationMarksPt).toHaveLength(
-        includeCropMarks ? 4 : 0,
+        expect(result.pageCount).toBe(8);
+        expect(result.bleedAudit.passed).toBe(true);
+        expect(result.pdfBuffer.byteLength).toBeGreaterThan(5000);
+        expect(result.boxSpec.registrationMarksPt).toHaveLength(
+          includeCropMarks ? 4 : 0,
+        );
+
+        const report = inspectPrintPdfBinary(result.pdfBuffer);
+        expect(report.pageCount).toBe(8);
+        expect(report.hasDeviceRgb).toBe(false);
+        expect(report.hasRgbStreamOperators).toBe(false);
+        expect(report.hasDeviceCmyk).toBe(true);
+        expect(report.hasPdfX4OutputIntent).toBe(true);
+        expect(report.hasOutputConditionJc200103).toBe(true);
+        expect(report.hasEmbeddedFontFiles).toBe(true);
+        expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
+        expect(report.nonCmykImageCount).toBe(0);
+        // ADR-0152 Slice D: print images MUST use lossless FlateDecode (ZIP), never lossy DCTDecode (JPEG)
+        expect(report.flateCmykImageCount).toBeGreaterThanOrEqual(1);
+        expect(report.dctCmykImageCount).toBe(0);
+        expect(report.hasK100BlackOperators).toBe(true);
+        expect(report.hasNonBlackCmykOperators).toBe(true);
+        expect(report.hasRegistrationColorOperators).toBe(includeCropMarks);
+
+        // Verify 3.00 ± 0.05 mm bleed delta on all 4 edges of every page
+        expect(report.pageBoxes).toHaveLength(8);
+        for (const pb of report.pageBoxes) {
+          expect(pb.mediaBox).not.toBeNull();
+          expect(pb.bleedBox).not.toBeNull();
+          expect(pb.trimBox).not.toBeNull();
+          expect(pb.bleedDeltasMm).not.toBeNull();
+          if (pb.bleedDeltasMm) {
+            expect(Math.abs(pb.bleedDeltasMm.left - 3)).toBeLessThanOrEqual(
+              0.05,
+            );
+            expect(Math.abs(pb.bleedDeltasMm.right - 3)).toBeLessThanOrEqual(
+              0.05,
+            );
+            expect(Math.abs(pb.bleedDeltasMm.top - 3)).toBeLessThanOrEqual(
+              0.05,
+            );
+            expect(Math.abs(pb.bleedDeltasMm.bottom - 3)).toBeLessThanOrEqual(
+              0.05,
+            );
+          }
+        }
+
+        // Blank liners (cover_inside=idx 1, back_cover_inside=idx 6, blank_spacer=idx 7) MUST emit zero text ops
+        expect(report.pageTextOpCounts[1]).toBe(0);
+        expect(report.pageTextOpCounts[6]).toBe(0);
+        expect(report.pageTextOpCounts[7]).toBe(0);
+
+        // Content pages (cover, toc, article, lineage_tree, lineage_table) MUST emit text ops
+        expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+        expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
+        expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
+        expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
+        expect(report.pageTextOpCounts[5]).toBeGreaterThan(0);
+
+        // TOC dot-leaders, Article double-frame, and Diaoxian tree MUST emit vector path/rect ops
+        expect(report.pageVectorOpCounts[2]).toBeGreaterThan(0);
+        expect(report.pageVectorOpCounts[3]).toBeGreaterThan(0);
+        expect(report.pageVectorOpCounts[4]).toBeGreaterThan(0);
+      }
+    },
+  );
+
+  it.skipIf(!hasPrintAssets)(
+    "replays the same DisplayList in digital profile with sRGB color, 0 mm bleed, searchable text layer, and smaller file size than print PDF (ADR-0152 Slice D)",
+    async () => {
+      const portraitPng = await makeSamplePortraitPng();
+      const displayList = buildFullRegressionDisplayList();
+
+      const [digitalResult, printResult] = await Promise.all([
+        replayDisplayListToPrintPdf({
+          bookName: "陈氏宗谱",
+          editor: "编委会",
+          displayList,
+          profile: "digital",
+          includeCropMarks: true, // MUST be ignored in digital profile
+          resolveImageBytes: async (ref) =>
+            ref.includes("portrait-1.png") ? portraitPng : null,
+        }),
+        replayDisplayListToPrintPdf({
+          bookName: "陈氏宗谱",
+          editor: "编委会",
+          displayList,
+          profile: "print",
+          includeCropMarks: false,
+          resolveImageBytes: async (ref) =>
+            ref.includes("portrait-1.png") ? portraitPng : null,
+        }),
+      ]);
+
+      expect(digitalResult.pageCount).toBe(8);
+      expect(digitalResult.boxSpec.bleedMm).toBe(0);
+      expect(digitalResult.boxSpec.cropMarksPt).toHaveLength(0);
+      expect(digitalResult.boxSpec.registrationMarksPt).toHaveLength(0);
+      expect(digitalResult.pdfBuffer.byteLength).toBeLessThan(
+        printResult.pdfBuffer.byteLength,
       );
 
-      const report = inspectPrintPdfBinary(result.pdfBuffer);
+      const report = inspectPrintPdfBinary(digitalResult.pdfBuffer);
       expect(report.pageCount).toBe(8);
-      expect(report.hasDeviceRgb).toBe(false);
-      expect(report.hasRgbStreamOperators).toBe(false);
-      expect(report.hasDeviceCmyk).toBe(true);
-      expect(report.hasPdfX4OutputIntent).toBe(true);
-      expect(report.hasOutputConditionJc200103).toBe(true);
+      expect(report.hasDeviceRgb).toBe(true);
+      expect(report.hasPdfX4OutputIntent).toBe(false);
+      expect(report.hasRegistrationColorOperators).toBe(false);
       expect(report.hasEmbeddedFontFiles).toBe(true);
       expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
-      expect(report.nonCmykImageCount).toBe(0);
-      // ADR-0152 Slice D: print images MUST use lossless FlateDecode (ZIP), never lossy DCTDecode (JPEG)
-      expect(report.flateCmykImageCount).toBeGreaterThanOrEqual(1);
-      expect(report.dctCmykImageCount).toBe(0);
-      expect(report.hasK100BlackOperators).toBe(true);
-      expect(report.hasNonBlackCmykOperators).toBe(true);
-      expect(report.hasRegistrationColorOperators).toBe(includeCropMarks);
+      expect(report.flateCmykImageCount).toBe(0);
 
-      // Verify 3.00 ± 0.05 mm bleed delta on all 4 edges of every page
-      expect(report.pageBoxes).toHaveLength(8);
-      for (const pb of report.pageBoxes) {
-        expect(pb.mediaBox).not.toBeNull();
-        expect(pb.bleedBox).not.toBeNull();
-        expect(pb.trimBox).not.toBeNull();
-        expect(pb.bleedDeltasMm).not.toBeNull();
-        if (pb.bleedDeltasMm) {
-          expect(Math.abs(pb.bleedDeltasMm.left - 3)).toBeLessThanOrEqual(0.05);
-          expect(Math.abs(pb.bleedDeltasMm.right - 3)).toBeLessThanOrEqual(
-            0.05,
-          );
-          expect(Math.abs(pb.bleedDeltasMm.top - 3)).toBeLessThanOrEqual(0.05);
-          expect(Math.abs(pb.bleedDeltasMm.bottom - 3)).toBeLessThanOrEqual(
-            0.05,
-          );
-        }
-      }
-
-      // Blank liners (cover_inside=idx 1, back_cover_inside=idx 6, blank_spacer=idx 7) MUST emit zero text ops
-      expect(report.pageTextOpCounts[1]).toBe(0);
-      expect(report.pageTextOpCounts[6]).toBe(0);
-      expect(report.pageTextOpCounts[7]).toBe(0);
-
-      // Content pages (cover, toc, article, lineage_tree, lineage_table) MUST emit text ops
+      // Searchable vector text ops preserved on all content pages, zero on blank liners
       expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+      expect(report.pageTextOpCounts[1]).toBe(0);
       expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
       expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
       expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
       expect(report.pageTextOpCounts[5]).toBeGreaterThan(0);
-
-      // TOC dot-leaders, Article double-frame, and Diaoxian tree MUST emit vector path/rect ops
-      expect(report.pageVectorOpCounts[2]).toBeGreaterThan(0);
-      expect(report.pageVectorOpCounts[3]).toBeGreaterThan(0);
-      expect(report.pageVectorOpCounts[4]).toBeGreaterThan(0);
-    }
-  });
-
-  it("replays the same DisplayList in digital profile with sRGB color, 0 mm bleed, searchable text layer, and smaller file size than print PDF (ADR-0152 Slice D)", async () => {
-    const portraitPng = await makeSamplePortraitPng();
-    const displayList = buildFullRegressionDisplayList();
-
-    const [digitalResult, printResult] = await Promise.all([
-      replayDisplayListToPrintPdf({
-        bookName: "陈氏宗谱",
-        editor: "编委会",
-        displayList,
-        profile: "digital",
-        includeCropMarks: true, // MUST be ignored in digital profile
-        resolveImageBytes: async (ref) =>
-          ref.includes("portrait-1.png") ? portraitPng : null,
-      }),
-      replayDisplayListToPrintPdf({
-        bookName: "陈氏宗谱",
-        editor: "编委会",
-        displayList,
-        profile: "print",
-        includeCropMarks: false,
-        resolveImageBytes: async (ref) =>
-          ref.includes("portrait-1.png") ? portraitPng : null,
-      }),
-    ]);
-
-    expect(digitalResult.pageCount).toBe(8);
-    expect(digitalResult.boxSpec.bleedMm).toBe(0);
-    expect(digitalResult.boxSpec.cropMarksPt).toHaveLength(0);
-    expect(digitalResult.boxSpec.registrationMarksPt).toHaveLength(0);
-    expect(digitalResult.pdfBuffer.byteLength).toBeLessThan(
-      printResult.pdfBuffer.byteLength,
-    );
-
-    const report = inspectPrintPdfBinary(digitalResult.pdfBuffer);
-    expect(report.pageCount).toBe(8);
-    expect(report.hasDeviceRgb).toBe(true);
-    expect(report.hasPdfX4OutputIntent).toBe(false);
-    expect(report.hasRegistrationColorOperators).toBe(false);
-    expect(report.hasEmbeddedFontFiles).toBe(true);
-    expect(report.imageXObjectCount).toBeGreaterThanOrEqual(1);
-    expect(report.flateCmykImageCount).toBe(0);
-
-    // Searchable vector text ops preserved on all content pages, zero on blank liners
-    expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[1]).toBe(0);
-    expect(report.pageTextOpCounts[2]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[3]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[4]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[5]).toBeGreaterThan(0);
-    expect(report.pageTextOpCounts[6]).toBe(0);
-    expect(report.pageTextOpCounts[7]).toBe(0);
-  });
+      expect(report.pageTextOpCounts[6]).toBe(0);
+      expect(report.pageTextOpCounts[7]).toBe(0);
+    },
+  );
 
   it("enforces odd/even spread banxin alignment error <= 0.5 mm (ADR-0152 §8)", () => {
     const trimWidthMm = 185;
@@ -541,74 +562,77 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     expect(audit.failures).toHaveLength(0);
   });
 
-  it("records observable per-glyph font fallbacks when primary font lacks CJK/special glyphs", async () => {
-    const trimWidthMm = 185;
-    const trimHeightMm = 260;
-    const latinFontCandidates = [
-      "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
-      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ];
-    const latinFontPath = latinFontCandidates.find((f) => existsSync(f));
-    const tempFontsDir = latinFontPath
-      ? mkdtempSync(join(tmpdir(), "yunpu-fallback-fonts-"))
-      : undefined;
+  it.skipIf(!hasPrintAssets)(
+    "records observable per-glyph font fallbacks when primary font lacks CJK/special glyphs",
+    async () => {
+      const trimWidthMm = 185;
+      const trimHeightMm = 260;
+      const latinFontCandidates = [
+        "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      ];
+      const latinFontPath = latinFontCandidates.find((f) => existsSync(f));
+      const tempFontsDir = latinFontPath
+        ? mkdtempSync(join(tmpdir(), "yunpu-fallback-fonts-"))
+        : undefined;
 
-    try {
-      if (tempFontsDir && latinFontPath) {
-        // Point qiji.ttf to a Latin-only font so CJK characters deterministically trigger qijic -> song fallback
-        symlinkSync(latinFontPath, join(tempFontsDir, "qiji.ttf"));
-      }
+      try {
+        if (tempFontsDir && latinFontPath) {
+          // Point qiji.ttf to a Latin-only font so CJK characters deterministically trigger qijic -> song fallback
+          symlinkSync(latinFontPath, join(tempFontsDir, "qiji.ttf"));
+        }
 
-      const displayList: BookDisplayList = {
-        version: BOOK_DISPLAY_LIST_VERSION,
-        trimWidthMm,
-        trimHeightMm,
-        pages: [
-          {
-            pageNo: 1,
-            kind: "article",
-            ops: [
-              {
-                op: "text",
-                text: "宗谱凡例 ①②※★◆",
-                x: 56,
-                y: 90,
-                fontRole: "qijic",
-                fontSizePt: 14,
-                fill: "#1a1a1a",
-                baseline: "top",
-              },
-            ],
-          },
-        ],
-      };
+        const displayList: BookDisplayList = {
+          version: BOOK_DISPLAY_LIST_VERSION,
+          trimWidthMm,
+          trimHeightMm,
+          pages: [
+            {
+              pageNo: 1,
+              kind: "article",
+              ops: [
+                {
+                  op: "text",
+                  text: "宗谱凡例 ①②※★◆",
+                  x: 56,
+                  y: 90,
+                  fontRole: "qijic",
+                  fontSizePt: 14,
+                  fill: "#1a1a1a",
+                  baseline: "top",
+                },
+              ],
+            },
+          ],
+        };
 
-      const result = await replayDisplayListToPrintPdf({
-        bookName: "缺字回退验证",
-        displayList,
-        fontsDir: tempFontsDir,
-      });
+        const result = await replayDisplayListToPrintPdf({
+          bookName: "缺字回退验证",
+          displayList,
+          fontsDir: tempFontsDir,
+        });
 
-      expect(result.pageCount).toBe(1);
-      if (tempFontsDir) {
-        expect(result.fallbackGlyphs.length).toBeGreaterThan(0);
-        for (const entry of result.fallbackGlyphs) {
-          expect(entry.requestedFont).toBe("qijic");
-          expect(["song", "hei"]).toContain(entry.fallbackFont);
-          expect(entry.codePoint).toMatch(/^U\+[0-9A-F]{4,}$/);
-          expect(entry.count).toBeGreaterThanOrEqual(1);
+        expect(result.pageCount).toBe(1);
+        if (tempFontsDir) {
+          expect(result.fallbackGlyphs.length).toBeGreaterThan(0);
+          for (const entry of result.fallbackGlyphs) {
+            expect(entry.requestedFont).toBe("qijic");
+            expect(["song", "hei"]).toContain(entry.fallbackFont);
+            expect(entry.codePoint).toMatch(/^U\+[0-9A-F]{4,}$/);
+            expect(entry.count).toBeGreaterThanOrEqual(1);
+          }
+        }
+
+        const report = inspectPrintPdfBinary(result.pdfBuffer);
+        expect(report.hasDeviceRgb).toBe(false);
+        expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
+      } finally {
+        if (tempFontsDir) {
+          rmSync(tempFontsDir, { recursive: true, force: true });
         }
       }
-
-      const report = inspectPrintPdfBinary(result.pdfBuffer);
-      expect(report.hasDeviceRgb).toBe(false);
-      expect(report.pageTextOpCounts[0]).toBeGreaterThan(0);
-    } finally {
-      if (tempFontsDir) {
-        rmSync(tempFontsDir, { recursive: true, force: true });
-      }
-    }
-  });
+    },
+  );
 
   it("applies three-track CMYK routing: pine_gold swatch stays chromatic, banxin inks lock K100, warm paper stock stays zero-ink", () => {
     // Track 1: pine_gold clothBg (#132220) must NOT collapse to K100 black
@@ -632,169 +656,178 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     expect(cssColorToPrintCmyk("#fafaf8").cmyk).toEqual([0, 0, 0, 0]);
   });
 
-  it("resolves article-assets/{projectId}/ images as CMYK Flate XObjects and records missingImages when unresolved", async () => {
-    const projectId = "proj-cmyk-test";
-    const samplePng = await sharp({
-      create: {
-        width: 40,
-        height: 40,
-        channels: 3,
-        background: { r: 210, g: 45, b: 35 },
-      },
-    })
-      .png()
-      .toBuffer();
-
-    const storedObjects = new Map<string, Uint8Array>([
-      [
-        `article-assets/${projectId}/ancestral-hall.png`,
-        new Uint8Array(samplePng),
-      ],
-      [`projects/${projectId}/portrait.png`, new Uint8Array(samplePng)],
-      ["article-assets/other-project/secret.png", new Uint8Array(samplePng)],
-    ]);
-    const resolver = createProjectMediaImageResolver(projectId, {
-      getObject: async (key: string) => storedObjects.get(key) ?? null,
-    });
-
-    // Cross-project & traversal must be blocked
-    expect(
-      await resolver(
-        "/api/v1/projects/other-project/article-assets/secret.png",
-      ),
-    ).toBeNull();
-    expect(
-      await resolver(
-        `/api/media/article-assets/${projectId}/../other-project/secret.png`,
-      ),
-    ).toBeNull();
-    expect(
-      await resolver(
-        `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
-      ),
-    ).not.toBeNull();
-
-    const displayList: BookDisplayList = {
-      version: BOOK_DISPLAY_LIST_VERSION,
-      trimWidthMm: 185,
-      trimHeightMm: 260,
-      pages: [
-        {
-          pageNo: 1,
-          kind: "article",
-          ops: [
-            {
-              op: "image",
-              imageRef: `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
-              x: 40,
-              y: 60,
-              w: 120,
-              h: 90,
-            },
-            {
-              op: "image",
-              imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
-              x: 40,
-              y: 180,
-              w: 120,
-              h: 90,
-            },
-          ],
+  it.skipIf(!hasPrintAssets)(
+    "resolves article-assets/{projectId}/ images as CMYK Flate XObjects and records missingImages when unresolved",
+    async () => {
+      const projectId = "proj-cmyk-test";
+      const samplePng = await sharp({
+        create: {
+          width: 40,
+          height: 40,
+          channels: 3,
+          background: { r: 210, g: 45, b: 35 },
         },
-      ],
-    };
+      })
+        .png()
+        .toBuffer();
 
-    const result = await replayDisplayListToPrintPdf({
-      bookName: "文章插图与缺图审计验证",
-      displayList,
-      resolveImageBytes: resolver,
-    });
+      const storedObjects = new Map<string, Uint8Array>([
+        [
+          `article-assets/${projectId}/ancestral-hall.png`,
+          new Uint8Array(samplePng),
+        ],
+        [`projects/${projectId}/portrait.png`, new Uint8Array(samplePng)],
+        ["article-assets/other-project/secret.png", new Uint8Array(samplePng)],
+      ]);
+      const resolver = createProjectMediaImageResolver(projectId, {
+        getObject: async (key: string) => storedObjects.get(key) ?? null,
+      });
 
-    const report = inspectPrintPdfBinary(result.pdfBuffer);
-    expect(report.hasDeviceRgb).toBe(false);
-    expect(report.flateCmykImageCount).toBe(1);
-    expect(report.nonCmykImageCount).toBe(0);
-    expect(result.missingImages).toEqual([
-      {
-        imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
-        pageIndex: 0,
-        reason: "not_found_or_empty",
-      },
-    ]);
-  });
+      // Cross-project & traversal must be blocked
+      expect(
+        await resolver(
+          "/api/v1/projects/other-project/article-assets/secret.png",
+        ),
+      ).toBeNull();
+      expect(
+        await resolver(
+          `/api/media/article-assets/${projectId}/../other-project/secret.png`,
+        ),
+      ).toBeNull();
+      expect(
+        await resolver(
+          `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
+        ),
+      ).not.toBeNull();
 
-  it("strips zero-width and BOM invisible Unicode controls without triggering phantom fallbackGlyphs", async () => {
-    const displayList: BookDisplayList = {
-      version: BOOK_DISPLAY_LIST_VERSION,
-      trimWidthMm: 185,
-      trimHeightMm: 260,
-      pages: [
+      const displayList: BookDisplayList = {
+        version: BOOK_DISPLAY_LIST_VERSION,
+        trimWidthMm: 185,
+        trimHeightMm: 260,
+        pages: [
+          {
+            pageNo: 1,
+            kind: "article",
+            ops: [
+              {
+                op: "image",
+                imageRef: `/api/v1/projects/${projectId}/article-assets/ancestral-hall.png`,
+                x: 40,
+                y: 60,
+                w: 120,
+                h: 90,
+              },
+              {
+                op: "image",
+                imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
+                x: 40,
+                y: 180,
+                w: 120,
+                h: 90,
+              },
+            ],
+          },
+        ],
+      };
+
+      const result = await replayDisplayListToPrintPdf({
+        bookName: "文章插图与缺图审计验证",
+        displayList,
+        resolveImageBytes: resolver,
+      });
+
+      const report = inspectPrintPdfBinary(result.pdfBuffer);
+      expect(report.hasDeviceRgb).toBe(false);
+      expect(report.flateCmykImageCount).toBe(1);
+      expect(report.nonCmykImageCount).toBe(0);
+      expect(result.missingImages).toEqual([
         {
-          pageNo: 1,
-          kind: "article",
-          ops: [
-            {
-              op: "text",
-              text: "\uFEFF陈氏\u200B宗谱\u200D序言\u00AD\u2060",
-              x: 56,
-              y: 90,
-              fontRole: "song",
-              fontSizePt: 14,
-              fill: "#111827",
-              baseline: "top",
-            },
-          ],
+          imageRef: `/api/v1/projects/${projectId}/article-assets/does-not-exist.png`,
+          pageIndex: 0,
+          reason: "not_found_or_empty",
         },
-      ],
-    };
+      ]);
+    },
+  );
 
-    const result = await replayDisplayListToPrintPdf({
-      bookName: "不可见字符过滤验证",
-      displayList,
-    });
+  it.skipIf(!hasPrintAssets)(
+    "strips zero-width and BOM invisible Unicode controls without triggering phantom fallbackGlyphs",
+    async () => {
+      const displayList: BookDisplayList = {
+        version: BOOK_DISPLAY_LIST_VERSION,
+        trimWidthMm: 185,
+        trimHeightMm: 260,
+        pages: [
+          {
+            pageNo: 1,
+            kind: "article",
+            ops: [
+              {
+                op: "text",
+                text: "\uFEFF陈氏\u200B宗谱\u200D序言\u00AD\u2060",
+                x: 56,
+                y: 90,
+                fontRole: "song",
+                fontSizePt: 14,
+                fill: "#111827",
+                baseline: "top",
+              },
+            ],
+          },
+        ],
+      };
 
-    expect(result.fallbackGlyphs).toEqual([]);
-    expect(result.missingImages).toEqual([]);
-  });
+      const result = await replayDisplayListToPrintPdf({
+        bookName: "不可见字符过滤验证",
+        displayList,
+      });
 
-  it("replays cubic Bezier (C) path commands (e.g. pattern_3 cloud cover motif) cleanly", async () => {
-    const displayList: BookDisplayList = {
-      version: BOOK_DISPLAY_LIST_VERSION,
-      trimWidthMm: 185,
-      trimHeightMm: 290,
-      pages: [
-        {
-          pageNo: 1,
-          kind: "cover",
-          ops: [
-            {
-              op: "path",
-              stroke: "#ffffff",
-              lineWidth: 1,
-              cmds: [
-                { t: "M", x: 10, y: 40 },
-                {
-                  t: "C",
-                  cp1x: 20,
-                  cp1y: 10,
-                  cp2x: 40,
-                  cp2y: 10,
-                  x: 50,
-                  y: 40,
-                },
-                { t: "Q", cpx: 58, cpy: 50, x: 64, y: 38 },
-              ],
-            },
-          ],
-        },
-      ],
-    };
+      expect(result.fallbackGlyphs).toEqual([]);
+      expect(result.missingImages).toEqual([]);
+    },
+  );
 
-    const result = await replayDisplayListToPrintPdf({
-      bookName: "云纹三次贝塞尔验证",
-      displayList,
-    });
-    expect(result.pdfBuffer.byteLength).toBeGreaterThan(500);
-    expect(result.missingImages).toEqual([]);
-  });
+  it.skipIf(!hasPrintAssets)(
+    "replays cubic Bezier (C) path commands (e.g. pattern_3 cloud cover motif) cleanly",
+    async () => {
+      const displayList: BookDisplayList = {
+        version: BOOK_DISPLAY_LIST_VERSION,
+        trimWidthMm: 185,
+        trimHeightMm: 290,
+        pages: [
+          {
+            pageNo: 1,
+            kind: "cover",
+            ops: [
+              {
+                op: "path",
+                stroke: "#ffffff",
+                lineWidth: 1,
+                cmds: [
+                  { t: "M", x: 10, y: 40 },
+                  {
+                    t: "C",
+                    cp1x: 20,
+                    cp1y: 10,
+                    cp2x: 40,
+                    cp2y: 10,
+                    x: 50,
+                    y: 40,
+                  },
+                  { t: "Q", cpx: 58, cpy: 50, x: 64, y: 38 },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const result = await replayDisplayListToPrintPdf({
+        bookName: "云纹三次贝塞尔验证",
+        displayList,
+      });
+      expect(result.pdfBuffer.byteLength).toBeGreaterThan(500);
+      expect(result.missingImages).toEqual([]);
+    },
+  );
 });

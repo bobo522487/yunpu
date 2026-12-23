@@ -124,7 +124,7 @@ describe("write role backstop", () => {
       ),
     ).rejects.toMatchObject({ cause: { code: "42501" } });
 
-    // 编辑者可以改家族信息（tenant_update 允许 owner/editor）。
+    // ADR-0154 / 0088: 仅 owner / admin 可修改家族基本信息，editor 更新受 RLS 过滤影响 0 行。
     await expect(
       withTenantTransaction({ userId: editor.userId }, (db) =>
         db.execute(
@@ -133,7 +133,7 @@ describe("write role backstop", () => {
             where id = '${projectId}'::uuid`,
         ),
       ),
-    ).resolves.toMatchObject({ rowCount: 1 });
+    ).resolves.toMatchObject({ rowCount: 0 });
 
     await withTenantTransaction({ userId: ownerUserId }, (db) =>
       db.execute(

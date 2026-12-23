@@ -1133,7 +1133,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(itemA2?.latestBookCover?.bookName).toBe("甲族初谱");
     expect(itemA2?.latestBookCover?.hallName).toBe("崇本堂");
 
-    // viewer 受 public.book RLS 约束：未发布谱书不计入 GET /projects 的 bookCount 与 latestBookCover
+    // viewer 受 public.book RLS 约束：未发布谱书不计入 bookCount，latestBookCover 回退为家族默认封面（ADR-0156）
     const viewer = await addMember(
       projectA,
       uniqueEmail("cover-viewer"),
@@ -1148,6 +1148,6 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     }>;
     const viewerItemA = viewerItems.find((i) => i.id === projectA);
     expect(viewerItemA?.bookCount).toBe(0);
-    expect(viewerItemA?.latestBookCover).toBeNull();
+    expect(viewerItemA?.latestBookCover?.bookName).toBe("cover-a-谱");
   });
 });

@@ -26,6 +26,7 @@ const PUBLIC_TABLES = [
   "person_relation",
   "project",
   "project_join_request",
+  "project_layout_config",
   "project_member",
   "project_person_binding",
   "reminder_dispatch_log",

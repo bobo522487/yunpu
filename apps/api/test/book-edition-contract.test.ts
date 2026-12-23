@@ -69,7 +69,7 @@ describe("book edition publishing contract (ADR-0099)", () => {
 });
 
 describe("book front-matter & QR code contract (ADR-0103)", () => {
-  test("exposes 8 front-matter styles and 6 font families including qijic", () => {
+  test("exposes 8 front-matter styles and 8 font families including qijic", () => {
     expect(BOOK_FRONT_MATTER_STYLES).toEqual([
       "pine_gold",
       "indigo_gold",
@@ -81,7 +81,7 @@ describe("book front-matter & QR code contract (ADR-0103)", () => {
       "modern",
     ]);
     expect(FRONT_MATTER_FONT_FAMILIES).toContain("qijic");
-    expect(FRONT_MATTER_FONT_FAMILIES).toHaveLength(6);
+    expect(FRONT_MATTER_FONT_FAMILIES).toHaveLength(8);
   });
 
   test("validates publishingMeta coverSubtitle, fieldStyles, and QR code response schema", () => {

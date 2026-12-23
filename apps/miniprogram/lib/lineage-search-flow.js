@@ -22,8 +22,8 @@ function createLineageSearchFlow(ctx) {
     const seq = ++searchSeq;
     ctx.patchState({ searching: true, searchError: "" });
     try {
-      const res = await ctx.transport.get(
-        `/api/v1/projects/${state.activeProject.id}/persons`,
+      const res = await ctx.api.listPersons(
+        { projectId: state.activeProject.id },
         { q: keyword, limit: 12 },
       );
       if (seq !== searchSeq) return;

@@ -1,4 +1,5 @@
 const config = require("../../config");
+const { api } = require("../../lib/api-client");
 const {
   ensureMiniProgramSession,
   resolveActiveFamilyContext,
@@ -6,9 +7,6 @@ const {
   setActiveProjectId,
   getActiveLineageId,
   setActiveLineageId,
-  authedGet,
-  authedMutate,
-  isGetCacheFresh,
 } = require("../../lib/session");
 const {
   computeCenteredViewport,
@@ -97,9 +95,7 @@ Page({
       transport: {
         ensureSession: ensureMiniProgramSession,
         resolveActiveFamilyContext,
-        get: authedGet,
-        mutate: authedMutate,
-        isFresh: (path, query) => isGetCacheFresh(path, query),
+        api,
       },
       storage: {
         getActiveProjectId,

@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   resolvePageChromeGeometry,
@@ -14,7 +15,7 @@ import {
 } from './pdfCanvasPrimitives';
 
 function drawOuterFrame(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   marginX: number,
   marginY: number,
   frameW: number,
@@ -65,7 +66,7 @@ function drawOuterFrame(
  * 黑鱼尾：实心墨底 + 内嵌白色六角鱼尾切口多边形；白鱼尾：白底上下墨线 + 细描边六角鱼尾框。
  */
 function drawStyle1FishtailBox(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   x: number,
   y: number,
   w: number,
@@ -125,7 +126,7 @@ function drawStyle1FishtailBox(
 
 /** Canvas PDF 版心与无框页眉外框绘制器（消费 `banxinChromeModel.resolvePageChromeSpec`）。 */
 export function drawPageChrome(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
   page: CompiledPage,

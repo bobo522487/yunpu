@@ -24,6 +24,36 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
   Object.freeze({ method: "POST", template: "/api/v1/auth/sign-out" }),
   Object.freeze({ method: "GET", template: "/api/v1/projects" }),
   Object.freeze({ method: "GET", template: "/api/v1/projects/{projectId}" }),
+  Object.freeze({ method: "PATCH", template: "/api/v1/projects/{projectId}" }),
+  Object.freeze({ method: "DELETE", template: "/api/v1/projects/{projectId}" }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/stats",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/layout-config",
+  }),
+  Object.freeze({
+    method: "PUT",
+    template: "/api/v1/projects/{projectId}/layout-config",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/members",
+  }),
+  Object.freeze({
+    method: "PATCH",
+    template: "/api/v1/projects/{projectId}/members/{userId}",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template: "/api/v1/projects/{projectId}/members/{userId}",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template: "/api/v1/projects/{projectId}/members/{userId}/person-binding",
+  }),
   Object.freeze({
     method: "GET",
     template: "/api/v1/projects/{projectId}/lineages",
@@ -87,8 +117,78 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
       "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/pdf",
   }),
   Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/invites",
+  }),
+  Object.freeze({
     method: "POST",
     template: "/api/v1/projects/{projectId}/invites",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template: "/api/v1/projects/{projectId}/invites/{inviteId}",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/join-requests",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/join-requests/{requestId}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/join-requests/{requestId}/reject",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/delegated-approvals",
+  }),
+  Object.freeze({
+    method: "POST",
+    template:
+      "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    template:
+      "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/reject",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/reminders",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/reminder-subscriptions",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/person-subscriptions",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/person-subscriptions/{personId}",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template: "/api/v1/projects/{projectId}/person-subscriptions/{personId}",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/announcements",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/announcements",
+  }),
+  Object.freeze({
+    method: "PATCH",
+    template: "/api/v1/projects/{projectId}/announcements/{announcementId}",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template: "/api/v1/projects/{projectId}/announcements/{announcementId}",
   }),
   Object.freeze({ method: "GET", template: "/api/v1/invites/preview" }),
   Object.freeze({ method: "POST", template: "/api/v1/invites/submit-profile" }),

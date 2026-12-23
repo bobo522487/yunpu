@@ -136,4 +136,32 @@ describe('RecordingDrawContext (ADR-0152 Slice B)', () => {
     expect(typeof b64).toBe('string');
     expect(b64.length).toBeGreaterThan(10);
   });
+
+  it('records cubic Bezier curve commands (bezierCurveTo) as { t: "C" } in pt coordinates', () => {
+    const ctx = new RecordingDrawContext(
+      makeFakeMeasureCtx(),
+      1000,
+      1400,
+      500,
+      true,
+    );
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 60);
+    ctx.bezierCurveTo(25, 25, 50, 25, 75, 60);
+    ctx.stroke();
+
+    expect(ctx.getOps()).toEqual([
+      {
+        op: 'path',
+        stroke: '#ffffff',
+        lineWidth: 1,
+        cmds: [
+          { t: 'M', x: 0, y: 30 },
+          { t: 'C', cp1x: 12.5, cp1y: 12.5, cp2x: 25, cp2y: 12.5, x: 37.5, y: 30 },
+        ],
+      },
+    ]);
+  });
 });

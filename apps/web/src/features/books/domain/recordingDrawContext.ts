@@ -1,6 +1,8 @@
 import {
   BOOK_DISPLAY_LIST_VERSION,
   type BookDisplayList,
+  type BookDrawContext,
+  type BookDrawGradient,
   type DisplayListOp,
   type DisplayListPathCmd,
   type DisplayListTextAlign,
@@ -8,6 +10,17 @@ import {
   parseCssCanvasFont,
   roundPt,
 } from '@yunpu/book-engine';
+
+/**
+ * Web-side specialization of `@yunpu/book-engine`'s DOM-free `BookDrawContext`.
+ * Both browser `CanvasRenderingContext2D` and `RecordingDrawContext` satisfy this
+ * interface without `as unknown as` casts.
+ */
+export type WebBookDrawContext = BookDrawContext<
+  CanvasImageSource,
+  BookDrawGradient,
+  CanvasPattern
+>;
 
 interface RecordedGradient {
   readonly __recordedGradient: true;
@@ -157,7 +170,7 @@ function extractImageRef(image: CanvasImageSource): {
  * 100% identical to online preview and Proof PDF, while recording every drawing
  * call into TrimBox physical `pt` `DisplayListOp` commands.
  */
-export class RecordingDrawContext {
+export class RecordingDrawContext implements WebBookDrawContext {
   private readonly ops: DisplayListOp[] = [];
   private readonly stateStack: DrawState[] = [];
   private currentPath: DisplayListPathCmd[] = [];
@@ -351,6 +364,25 @@ export class RecordingDrawContext {
       t: 'Q',
       cpx: this.pt(cpx),
       cpy: this.pt(cpy),
+      x: this.pt(x),
+      y: this.pt(y),
+    });
+  }
+
+  bezierCurveTo(
+    cp1x: number,
+    cp1y: number,
+    cp2x: number,
+    cp2y: number,
+    x: number,
+    y: number,
+  ): void {
+    this.currentPath.push({
+      t: 'C',
+      cp1x: this.pt(cp1x),
+      cp1y: this.pt(cp1y),
+      cp2x: this.pt(cp2x),
+      cp2y: this.pt(cp2y),
       x: this.pt(x),
       y: this.pt(y),
     });

@@ -1,6 +1,10 @@
 /** 家族成员单表四角色（ADR-0078 / ADR-0154）：owner / admin / editor / viewer。 */
-export const MEMBER_ROLES = ["owner", "admin", "editor", "viewer"] as const;
-export type MemberRole = (typeof MEMBER_ROLES)[number];
+export {
+  MEMBER_ROLES,
+  type MemberRole,
+  PROJECT_ACTIONS,
+  type ProjectAction,
+} from "@yunpu/genealogy-core";
 
 /** 家族成员角色列表（owner / admin / editor / viewer）；owner / admin 通过成员管理升任。 */
 export const PROJECT_COLLABORATOR_ROLES = [
@@ -15,15 +19,6 @@ export type ProjectCollaboratorRole =
 /** 邀请只能授予 editor / viewer；owner 必须通过成员管理升任（ADR-0078）。 */
 export const PROJECT_INVITE_ROLES = ["editor", "viewer"] as const;
 export type ProjectInviteRole = (typeof PROJECT_INVITE_ROLES)[number];
-
-/** 显式四动作权限模型（ADR-0076）。 */
-export const PROJECT_ACTIONS = [
-  "read",
-  "write",
-  "manage_members",
-  "delete_project",
-] as const;
-export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
 
 /** 敏感字段常量（ADR-0076）：viewer 读路径一律剔除。 */
 export const SENSITIVE_FIELDS = [

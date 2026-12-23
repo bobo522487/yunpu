@@ -1,4 +1,4 @@
-const { authedGet, authedMutate } = require("../../lib/session");
+const { api } = require("../../lib/api-client");
 const { reportAppError } = require("../../lib/diagnostics");
 const { requestWechatSubscribeAuth } = require("../../lib/wechat-subscribe");
 
@@ -186,9 +186,7 @@ Component({
   methods: {
     async _syncSubscriptionState(projectId, personId) {
       try {
-        const res = await authedGet(
-          `/api/v1/projects/${projectId}/person-subscriptions`,
-        );
+        const res = await api.listPersonSubscriptions({ projectId });
         const items = Array.isArray(res && res.items) ? res.items : [];
         this._subTemplates = (res && res.templates) || null;
         const subscribed = items.some((it) => it.personId === personId);
@@ -213,17 +211,11 @@ Component({
       this.setData({ personSubscribing: true });
       try {
         if (currentlySubscribed) {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${projectId}/person-subscriptions/${personId}`,
-          );
+          await api.unsubscribePerson({ projectId, personId });
           this.setData({ personSubscribed: false, personSubscribing: false });
           wx.showToast({ title: "已取消订阅", icon: "none" });
         } else {
-          await authedMutate(
-            "POST",
-            `/api/v1/projects/${projectId}/person-subscriptions/${personId}`,
-          );
+          await api.subscribePerson({ projectId, personId });
           this.setData({ personSubscribed: true, personSubscribing: false });
           wx.showToast({ title: "已订阅提醒", icon: "success" });
           if (this._subTemplates) {

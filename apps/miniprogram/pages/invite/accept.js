@@ -1,17 +1,14 @@
-const { createYunpuClient } = require("../../lib/yunpu-client");
+const { api } = require("../../lib/api-client");
 const {
   ensureMiniProgramSession,
   getStoredSession,
   sendLoginSmsCode,
   loginWithSms,
-  authedMutate,
   setActiveProjectId,
   setActiveLineageId,
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { createSmsCooldown } = require("../../lib/sms-cooldown");
-
-const apiClient = createYunpuClient();
 
 // ADR-0153：性别枚举保留 male/female/unknown，界面仅展示「男 / 女」
 const SEX_OPTIONS = [
@@ -144,24 +141,10 @@ Page({
   },
 
   async fetchInvitePreview(token, bearerToken) {
-    const res = await apiClient.apiRequest({
-      method: "GET",
-      path: "/api/v1/invites/preview",
-      query: { token },
-      token: bearerToken || "",
-    });
-    if (
-      res.statusCode >= 200 &&
-      res.statusCode < 300 &&
-      res.data &&
-      res.data.ok
-    ) {
-      return res.data.data;
-    }
-    const msg =
-      (res.data && res.data.error && res.data.error.message) ||
-      "邀请链接无效或已失效";
-    throw new Error(msg);
+    return api.previewInvite(
+      { token },
+      bearerToken ? { token: bearerToken } : undefined,
+    );
   },
 
   async bootstrap(token) {
@@ -389,26 +372,22 @@ Page({
       errors: emptyErrors(),
     });
     try {
-      const result = await authedMutate(
-        "POST",
-        "/api/v1/invites/submit-profile",
-        {
-          token: this.data.token,
-          profile: {
-            displayName,
-            sex,
-            birthDate,
-            birthPlace: String(p.birthPlace || "").trim() || null,
-            alias: String(p.alias || "").trim() || null,
-            education: String(p.education || "").trim() || null,
-            occupation: String(p.occupation || "").trim() || null,
-            phone: String(p.phone || "").trim() || null,
-            email: String(p.email || "").trim() || null,
-            currentResidence: String(p.currentResidence || "").trim() || null,
-            biography: String(p.biography || "").trim() || null,
-          },
+      const result = await api.submitInviteProfile({
+        token: this.data.token,
+        profile: {
+          displayName,
+          sex,
+          birthDate,
+          birthPlace: String(p.birthPlace || "").trim() || null,
+          alias: String(p.alias || "").trim() || null,
+          education: String(p.education || "").trim() || null,
+          occupation: String(p.occupation || "").trim() || null,
+          phone: String(p.phone || "").trim() || null,
+          email: String(p.email || "").trim() || null,
+          currentResidence: String(p.currentResidence || "").trim() || null,
+          biography: String(p.biography || "").trim() || null,
         },
-      );
+      });
 
       if (result && result.status === "already_member") {
         this.setData({ step: "already_member" });
@@ -460,14 +439,10 @@ Page({
 
     this.setData({ verifySending: true, verifyError: "", verifyNotice: "" });
     try {
-      const res = await authedMutate(
-        "POST",
-        "/api/v1/invites/self-verify/sms/send",
-        {
-          token: this.data.token,
-          phone,
-        },
-      );
+      const res = await api.sendInviteSelfVerifySms({
+        token: this.data.token,
+        phone,
+      });
 
       if (!res || !res.matched) {
         this.setData({
@@ -507,15 +482,11 @@ Page({
 
     this.setData({ verifySubmitting: true, verifyError: "" });
     try {
-      const res = await authedMutate(
-        "POST",
-        "/api/v1/invites/self-verify/sms/verify",
-        {
-          token: this.data.token,
-          phone,
-          code,
-        },
-      );
+      const res = await api.verifyInviteSelfVerifySms({
+        token: this.data.token,
+        phone,
+        code,
+      });
       if (res && res.projectId) {
         setActiveProjectId(res.projectId);
       }

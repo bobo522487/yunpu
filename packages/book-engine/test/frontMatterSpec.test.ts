@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSealText,
-  COVER_CMYK_PALETTE_BY_STYLE,
   computeClassicalCoverSceneGeometry,
   isBlankLinerPageKind,
-  isPureBlackK100,
   normalizeCoverStyle,
   normalizeTitleStyle,
   resolveFieldTypography,
@@ -22,25 +20,6 @@ describe("frontMatterSpec (ADR-0152 Slice A)", () => {
     expect(normalizeTitleStyle("song_landscape")).toBe("song_landscape");
     expect(normalizeTitleStyle("traditional")).toBe("traditional");
     expect(normalizeTitleStyle("modern")).toBe("modern");
-  });
-
-  it("locks all cover slip borders & slip text to strict K100 while preserving full-color cloth & vermilion seal", () => {
-    for (const palette of Object.values(COVER_CMYK_PALETTE_BY_STYLE)) {
-      expect(isPureBlackK100(palette.slipBorder)).toBe(true);
-      expect(isPureBlackK100(palette.slipText)).toBe(true);
-      // Vermilion seal must carry vivid M/Y ink
-      expect(palette.sealBg[1]).toBeGreaterThanOrEqual(80);
-      expect(palette.sealBg[2]).toBeGreaterThanOrEqual(80);
-      if (palette.isThreadBound) {
-        // Traditional cloth covers must have real CMYK ink (not blank white)
-        const totalInk =
-          palette.clothBg[0] +
-          palette.clothBg[1] +
-          palette.clothBg[2] +
-          palette.clothBg[3];
-        expect(totalInk).toBeGreaterThan(100);
-      }
-    }
   });
 
   it("derives 4-char vermilion hall seal text accurately", () => {

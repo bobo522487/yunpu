@@ -23,32 +23,22 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
     titleStyle,
     visual,
     isModern,
-    payload,
+    background,
     title: titleText,
-    editor: editorText,
-    receiptNo,
     copyrightRows,
     qrSrc,
     footerNote,
     titleFontFamily,
     titleFontWeight,
   } = scene;
+  const customBgUrl =
+    background.kind === 'custom_image' ? background.url : undefined;
   const titleActive = isFieldHighlighted(highlightedField, [
     'title.title',
     'cover.title',
   ]);
 
-  const rows =
-    copyrightRows.length > 0
-      ? copyrightRows
-      : [
-          ...(editorText
-            ? [{ key: 'editor', label: '编者', value: editorText, fieldKey: 'title.editor' }]
-            : []),
-          ...(receiptNo
-            ? [{ key: 'receiptNo', label: '领谱字号', value: receiptNo, fieldKey: 'title.archiveCode' }]
-            : []),
-        ];
+  const rows = copyrightRows;
 
   const copyrightTitleFontStyle: React.CSSProperties = {
     fontFamily: getFrontMatterFontStack(titleFontFamily),
@@ -63,9 +53,9 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
         className="relative flex flex-1 flex-col overflow-hidden text-[#1C1917] select-none"
         style={{ backgroundColor: visual.copyrightPaperBg }}
       >
-        {payload.backgroundImageUrl ? (
+        {customBgUrl ? (
           <img
-            src={payload.backgroundImageUrl}
+            src={customBgUrl}
             alt=""
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
@@ -121,9 +111,9 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
       data-front-matter-style="modern"
       className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
     >
-      {payload.backgroundImageUrl && (
+      {customBgUrl && (
         <img
-          src={payload.backgroundImageUrl}
+          src={customBgUrl}
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"

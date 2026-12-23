@@ -7,6 +7,11 @@ import {
   type CoreStructuredPlace,
   EVENT_TYPE_LABELS,
 } from "./personDetail";
+import { resolveEventPlaceText } from "./personEventModel";
+import {
+  PERSON_NAME_KIND_LABELS,
+  resolvePersonNameLabel,
+} from "./personNameTaxonomy";
 
 /**
  * 跨端人物详情投影、表单字典与编辑期错误分类纯模块（ADR-0085 / ADR-0091 / ADR-0093 / P3-1）：
@@ -32,17 +37,9 @@ export const EDUCATION_LEVEL_OPTIONS: ReadonlyArray<string> = [
 ];
 
 export const SECONDARY_NAME_LABELS: Record<string, string> = {
-  common: "常用名",
-  aka: "别名",
+  ...PERSON_NAME_KIND_LABELS,
   zi: "字",
   hao: "号",
-  courtesy: "字",
-  art: "号",
-  former: "曾用名",
-  milk: "乳名",
-  genealogy: "谱名",
-  posthumous: "谥号",
-  other: "其他",
 };
 
 export interface InlineBasicInfoCategory {
@@ -68,6 +65,7 @@ export const INLINE_BASIC_INFO_CATEGORIES: ReadonlyArray<InlineBasicInfoCategory
     },
     { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
     { key: "name:art", label: "号", group: "name", code: "art" },
+    { key: "name:title", label: "封号", group: "name", code: "title" },
     {
       key: "name:posthumous",
       label: "谥号",
@@ -224,6 +222,7 @@ export interface EditorDateParts {
 export interface EditorEventLike {
   id?: string | null;
   type?: string | null;
+  place?: string | null;
   description?: string | null;
   sortDate?: string | null;
   structuredDate?:
@@ -268,16 +267,7 @@ export function extractEditorDateText(
 export function extractEditorPlaceText(
   ev: EditorEventLike | null | undefined,
 ): string {
-  if (!ev) return "";
-  const sp = ev.structuredPlace;
-  if (sp && typeof sp === "object") {
-    if (sp.originalText && String(sp.originalText).trim()) {
-      return String(sp.originalText).trim();
-    }
-    const parts = [sp.province, sp.city, sp.district].filter(Boolean);
-    if (parts.length > 0) return parts.join("");
-  }
-  return "";
+  return resolveEventPlaceText(ev);
 }
 
 export function emptyDetailVitals(): EditorDetailVitals {
@@ -422,7 +412,9 @@ export function buildUnifiedBasicInfoRows(
     const val = String(item.value || "").trim();
     if (!val) return;
     const nameKind = item.kind || item.type || "other";
-    const label = SECONDARY_NAME_LABELS[nameKind] || "称谓";
+    const label =
+      SECONDARY_NAME_LABELS[nameKind] ||
+      resolvePersonNameLabel(nameKind, item.label);
     rows.push({
       id: `name:${item.id || idx}`,
       rawId: item.id || "",

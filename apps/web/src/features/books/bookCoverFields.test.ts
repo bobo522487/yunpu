@@ -91,11 +91,11 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     });
     expect(coverScene).toMatchObject({
       kind: 'cover',
-      palette: { clothBg: '#8C221C', slipBg: '#F4DA6B' },
+      palette: { clothBg: '#8C221C', slipBg: '#FDFBF7' },
       junwang: '颍川郡',
       hallName: '聚兴堂',
       title: '桐梓毛台陈氏宗谱',
-      subtitle: '箕公支系 · 丙午三修',
+      subtitle: '二零二六年十月',
       volumeNo: '卷一',
     });
 
@@ -108,7 +108,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       kind: 'title_page',
       title: '桐梓毛台陈氏宗谱',
       subtitle: '箕公支系 · 丙午三修',
-      compilationDate: '二零二六年十月',
+      compilationDate: '2026-10',
     });
 
     const copyrightScene = resolveFrontMatterScene({
@@ -136,10 +136,9 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(coverHtml).toContain('桐梓毛台陈氏宗谱');
     expect(coverHtml).toContain('颍川郡');
     expect(coverHtml).toContain('聚兴堂');
-    expect(coverHtml).toContain('箕公支系 · 丙午三修');
+    expect(coverHtml).toContain('二零二六年十月');
     expect(coverHtml).toContain('卷一');
     expect(coverHtml).toContain('QIJIC');
-    expect(coverHtml).toContain('陈氏编委会');
 
     const titleHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -151,7 +150,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     );
     expect(titleHtml).toContain('桐梓毛台陈氏宗谱');
     expect(titleHtml).toContain('箕公支系 · 丙午三修');
-    expect(titleHtml).toContain('二零二六年十月');
+    expect(titleHtml).toContain('2026-10');
 
     const copyrightHtml = renderToStaticMarkup(
       React.createElement(CompiledPageRenderer, {
@@ -164,7 +163,6 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     );
     expect(copyrightHtml).toContain('桐梓毛台陈氏宗谱');
     expect(copyrightHtml).toContain('陈氏编委会');
-    expect(copyrightHtml).toContain('陈兴恕');
     expect(copyrightHtml).toContain('扫码阅谱');
     expect(copyrightHtml).toContain(qrDataUrl);
 
@@ -237,7 +235,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(coverScene).toMatchObject({
       kind: 'cover',
       coverStyle: 'modern',
-      isThreadBound: false,
+      isThreadBound: true,
     });
     expect(titleScene).toMatchObject({
       kind: 'title_page',

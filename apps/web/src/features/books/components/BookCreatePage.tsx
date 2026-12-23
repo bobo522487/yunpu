@@ -179,7 +179,7 @@ export const BookCreatePage: React.FC = () => {
     }
     return meta;
   }, [
-    project?.junwang,
+    project,
     volumeTitle,
     editionRound,
     coverYear,
@@ -221,8 +221,7 @@ export const BookCreatePage: React.FC = () => {
     }),
     [
       bookName,
-      project?.name,
-      project?.hallName,
+      project,
       volumeNo,
       editor,
       compilationDate,

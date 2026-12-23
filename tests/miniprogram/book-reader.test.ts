@@ -54,6 +54,7 @@ const { buildBookCoverModel } =
 describe("miniprogram book-pdf-preview", () => {
   it("gates wx.openDocument showMenu by project role", () => {
     expect(shouldAllowPdfMenu("owner")).toBe(true);
+    expect(shouldAllowPdfMenu("admin")).toBe(true);
     expect(shouldAllowPdfMenu("editor")).toBe(true);
     expect(shouldAllowPdfMenu("viewer")).toBe(false);
     expect(shouldAllowPdfMenu("")).toBe(false);

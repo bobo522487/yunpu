@@ -306,6 +306,17 @@ export async function replayDisplayListToPrintPdf(
               );
               hasCurrentPoint = true;
               break;
+            case "C":
+              doc.bezierCurveTo(
+                trimOx + cmd.cp1x,
+                trimOy + cmd.cp1y,
+                trimOx + cmd.cp2x,
+                trimOy + cmd.cp2y,
+                trimOx + cmd.x,
+                trimOy + cmd.y,
+              );
+              hasCurrentPoint = true;
+              break;
             case "A":
               appendArcToPdfPath(
                 doc,

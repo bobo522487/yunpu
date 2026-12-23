@@ -19,7 +19,7 @@ function createPersonInlineEditFlow(ctx) {
   const {
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     onToast,
     onLoadSubtree,
@@ -32,7 +32,9 @@ function createPersonInlineEditFlow(ctx) {
       Array.isArray(groups) && groups.length > 0
         ? groups
         : INLINE_EVENT_TYPE_GROUPS;
-    return list.flatMap((g) => (g && Array.isArray(g.options) ? g.options : []));
+    return list.flatMap((g) =>
+      g && Array.isArray(g.options) ? g.options : [],
+    );
   }
 
   async function openInlineEditor(mode, itemId) {
@@ -146,7 +148,9 @@ function createPersonInlineEditFlow(ctx) {
       const existing = itemId
         ? rawEvents.find((e) => e && e.id === itemId)
         : null;
-      eventTypeGroups = buildInlineEventTypeGroups(existing ? existing.type : null);
+      eventTypeGroups = buildInlineEventTypeGroups(
+        existing ? existing.type : null,
+      );
       const flatOptions = flattenEventTypeGroups(eventTypeGroups);
       if (existing) {
         title = "编辑事件";
@@ -274,9 +278,8 @@ function createPersonInlineEditFlow(ctx) {
           closeInlineEditor();
           return { aborted: true };
         }
-        await transport.mutate(
-          "PUT",
-          `/api/v1/projects/${project.id}/persons/${person.id}/aggregate`,
+        await api.updatePersonAggregate(
+          { projectId: project.id, personId: person.id },
           cmd.payload,
         );
         closeInlineEditor();

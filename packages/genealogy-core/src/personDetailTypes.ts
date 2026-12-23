@@ -354,6 +354,7 @@ export interface CorePersonEvent {
   relationId?: string | null;
   type: string;
   subType?: string | null;
+  place?: string | null;
   structuredDate?: CoreStructuredDate | null;
   structuredPlace?: CoreStructuredPlace | null;
   description?: string | null;

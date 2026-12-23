@@ -6,6 +6,8 @@ import {
   type GedcomUnknownTagSummary,
   type GenealogyDateInput,
   type GenealogyPlaceInput,
+  LABEL_TO_PERSON_NAME_KIND,
+  PERSON_NAME_KIND_LABELS,
   PERSON_NAME_KINDS,
   type PersonEventType,
   type PersonNameKind,
@@ -253,34 +255,11 @@ export const COUPLE_EVENT_SET = new Set<string>([
 export const NAME_KIND_SET = new Set<string>(PERSON_NAME_KINDS);
 export const RELATION_KIND_SET = new Set<string>(RELATION_KINDS);
 
-export const NAME_KIND_LABEL: Record<PersonNameKind, string> = {
-  formal: "本名",
-  common: "常用名",
-  aka: "别名",
-  courtesy: "字",
-  art: "号",
-  milk: "乳名",
-  genealogy: "谱名",
-  title: "封号",
-  posthumous: "谥号",
-  former: "曾用名",
-  other: "其他",
-};
+export const NAME_KIND_LABEL: Readonly<Record<PersonNameKind, string>> =
+  PERSON_NAME_KIND_LABELS;
 
-export const LABEL_TO_NAME_KIND = new Map<string, PersonNameKind>([
-  ...Object.entries(NAME_KIND_LABEL).map(
-    ([k, v]) => [v, k as PersonNameKind] as const,
-  ),
-  ["封爵", "title"],
-  ["爵号", "title"],
-  ["谥", "posthumous"],
-  ["小字", "milk"],
-  ["别名", "aka"],
-  ["别称", "aka"],
-  ["又名", "aka"],
-  ["常用名（身份证名）", "common"],
-  ["身份证名", "common"],
-]);
+export const LABEL_TO_NAME_KIND: ReadonlyMap<string, PersonNameKind> =
+  LABEL_TO_PERSON_NAME_KIND;
 
 export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 

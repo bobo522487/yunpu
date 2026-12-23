@@ -1,11 +1,10 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
+const {
+  formatRoleLabel,
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
 
 const VALID_POLICIES = new Set([
   "disabled",
@@ -79,22 +78,21 @@ Page({
     this.setData({ loading: true, errorMsg: "" });
     try {
       const [projRes, jrRes, invRes, memRes] = await Promise.all([
-        authedGet(`/api/v1/projects/${projectId}`),
-        authedGet(`/api/v1/projects/${projectId}/join-requests`).catch(() => ({
+        api.getProject({ projectId }),
+        api.listJoinRequests({ projectId }).catch(() => ({
           items: [],
         })),
-        authedGet(`/api/v1/projects/${projectId}/invites?limit=50`).catch(
-          () => ({
-            items: [],
-          }),
-        ),
-        authedGet(`/api/v1/projects/${projectId}/members`).catch(() => ({
+        api.listInvites({ projectId }, { limit: 50 }).catch(() => ({
+          items: [],
+        })),
+        api.listProjectMembers({ projectId }).catch(() => ({
           items: [],
         })),
       ]);
 
       const project = (projRes && projRes.project) || {};
-      const isOwner = project.myRole === "owner";
+      const caps = resolveProjectCapabilities(project.myRole);
+      const isOwner = caps.canManageMembers;
 
       const rawRequests = Array.isArray(jrRes && jrRes.items)
         ? jrRes.items
@@ -102,14 +100,18 @@ Page({
       const pendingRequests = rawRequests
         .filter((r) => r && r.status === "pending")
         .map((r) => {
-          const profile = r.applicantProfile || {};
+          const profile = r.applicantProfile;
           const meta = [];
-          if (profile.birthDate) meta.push(`出生：${profile.birthDate}`);
-          if (profile.currentResidence) meta.push(profile.currentResidence);
+          if (profile && profile.birthDate) {
+            meta.push(`出生：${profile.birthDate}`);
+          }
+          if (profile && profile.currentResidence) {
+            meta.push(profile.currentResidence);
+          }
           return {
             id: r.id,
             applicantName:
-              profile.displayName ||
+              (profile && profile.displayName) ||
               r.userName ||
               r.userEmail ||
               "未命名申请人",
@@ -136,7 +138,7 @@ Page({
               ? `${inv.usedCount || 0}/${inv.maxUses}`
               : `${inv.usedCount || 0}/不限`,
           expiresLabel: formatShortDate(inv.expiresAt),
-          inviteUrl: inv.inviteUrl || "",
+          inviteUrl: "",
         }));
 
       const rawMembers = Array.isArray(memRes && memRes.items)
@@ -149,12 +151,14 @@ Page({
           displayName: m.name || m.email || "未命名成员",
           email: m.email || "",
           roleLabel: formatRoleLabel(m.role),
-          boundPersonName: m.boundPerson.displayName,
+          boundPersonName: (m.boundPerson && m.boundPerson.displayName) || "",
         }));
 
-      const policy = VALID_POLICIES.has(project.memberInvitePolicy)
-        ? project.memberInvitePolicy
-        : "disabled";
+      const policy =
+        project.memberInvitePolicy &&
+        VALID_POLICIES.has(project.memberInvitePolicy)
+          ? project.memberInvitePolicy
+          : "disabled";
 
       this.setData({
         loading: false,
@@ -175,7 +179,7 @@ Page({
 
   async onSelectPolicy(e) {
     if (!this.data.isOwner) {
-      wx.showToast({ title: "仅所有者可修改邀请策略", icon: "none" });
+      wx.showToast({ title: "仅所有者或管理者可修改邀请策略", icon: "none" });
       return;
     }
     const policy = e.currentTarget && e.currentTarget.dataset.policy;
@@ -186,15 +190,13 @@ Page({
       return;
     }
     try {
-      const res = await authedMutate(
-        "PATCH",
-        `/api/v1/projects/${this.data.projectId}`,
+      const res = await api.updateProject(
+        { projectId: this.data.projectId },
         {
           version: this.data.projectVersion,
           memberInvitePolicy: policy,
         },
       );
-      clearGetCache();
       const updated = (res && res.project) || {};
       this.setData({
         memberInvitePolicy: policy,
@@ -213,16 +215,14 @@ Page({
     if (!this.data.isOwner || this.data.creatingInvite) return;
     this.setData({ creatingInvite: true });
     try {
-      const res = await authedMutate(
-        "POST",
-        `/api/v1/projects/${this.data.projectId}/invites`,
+      const res = await api.createInvite(
+        { projectId: this.data.projectId },
         {
           kind: "link",
           role: "viewer",
           requireApproval: true,
         },
       );
-      clearGetCache();
       this.setData({
         creatingInvite: false,
         latestInviteUrl: (res && res.inviteUrl) || "",
@@ -260,11 +260,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyId: id });
         try {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${this.data.projectId}/invites/${id}`,
-          );
-          clearGetCache();
+          await api.revokeInvite({
+            projectId: this.data.projectId,
+            inviteId: id,
+          });
           wx.showToast({ title: "已撤销", icon: "success" });
           await this.loadAll();
         } catch (err) {
@@ -284,12 +283,10 @@ Page({
     if (!id || this.data.busyId) return;
     this.setData({ busyId: id });
     try {
-      await authedMutate(
-        "POST",
-        `/api/v1/projects/${this.data.projectId}/join-requests/${id}/approve`,
+      await api.approveJoinRequest(
+        { projectId: this.data.projectId, requestId: id },
         {},
       );
-      clearGetCache();
       wx.showToast({ title: "已通过申请", icon: "success" });
       await this.loadAll();
     } catch (err) {
@@ -313,12 +310,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyId: id });
         try {
-          await authedMutate(
-            "POST",
-            `/api/v1/projects/${this.data.projectId}/join-requests/${id}/reject`,
-            {},
-          );
-          clearGetCache();
+          await api.rejectJoinRequest({
+            projectId: this.data.projectId,
+            requestId: id,
+          });
           wx.showToast({ title: "已拒绝", icon: "success" });
           await this.loadAll();
         } catch (err) {
@@ -345,11 +340,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyId: userId });
         try {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${this.data.projectId}/members/${userId}/person-binding`,
-          );
-          clearGetCache();
+          await api.unbindMemberPerson({
+            projectId: this.data.projectId,
+            userId,
+          });
           wx.showToast({ title: "已解除绑定", icon: "success" });
           await this.loadAll();
         } catch (err) {

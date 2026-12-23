@@ -1,13 +1,14 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
+const {
+  canAssignMemberRole,
+  canManageTargetRole,
+  formatRoleLabel,
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
 
-const ROLE_ORDER = { owner: 0, editor: 1, viewer: 2 };
+const ROLE_ORDER = { owner: 0, admin: 1, editor: 2, viewer: 3 };
 
 Page({
   data: {
@@ -51,12 +52,13 @@ Page({
     this.setData({ loading: true, errorMsg: "" });
     try {
       const [projRes, memRes] = await Promise.all([
-        authedGet(`/api/v1/projects/${projectId}`),
-        authedGet(`/api/v1/projects/${projectId}/members`),
+        api.getProject({ projectId }),
+        api.listProjectMembers({ projectId }),
       ]);
       const project = (projRes && projRes.project) || {};
+      const caps = resolveProjectCapabilities(project.myRole);
       const rawMembers = Array.isArray(memRes && memRes.items)
-        ? memRes.members
+        ? memRes.items
         : [];
       const members = rawMembers
         .map((m) => ({
@@ -65,12 +67,15 @@ Page({
           email: m.email || "",
           role: m.role || "viewer",
           roleLabel: formatRoleLabel(m.role),
+          canManage: canManageTargetRole(project.myRole, m.role),
         }))
         .sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
 
       this.setData({
         loading: false,
-        isOwner: project.myRole === "owner",
+        isOwner: caps.isOwner,
+        canManageMembers: caps.canManageMembers,
+        actorRole: project.myRole || "viewer",
         members,
       });
     } catch (err) {
@@ -82,19 +87,17 @@ Page({
   },
 
   async onToggleRole(e) {
-    if (!this.data.isOwner || this.data.busyUserId) return;
+    if (!this.data.canManageMembers || this.data.busyUserId) return;
     const userId = e.currentTarget && e.currentTarget.dataset.userId;
     const nextRole = e.currentTarget && e.currentTarget.dataset.nextRole;
-    if (!userId || (nextRole !== "editor" && nextRole !== "viewer")) return;
+    if (!userId || !canAssignMemberRole(this.data.actorRole, nextRole)) return;
 
     this.setData({ busyUserId: userId });
     try {
-      await authedMutate(
-        "PATCH",
-        `/api/v1/projects/${this.data.projectId}/members/${userId}`,
+      await api.updateProjectMember(
+        { projectId: this.data.projectId, userId },
         { role: nextRole },
       );
-      clearGetCache();
       wx.showToast({
         title: `已设为${formatRoleLabel(nextRole)}`,
         icon: "success",
@@ -111,7 +114,7 @@ Page({
   },
 
   onRemoveMember(e) {
-    if (!this.data.isOwner || this.data.busyUserId) return;
+    if (!this.data.canManageMembers || this.data.busyUserId) return;
     const userId = e.currentTarget && e.currentTarget.dataset.userId;
     const name = (e.currentTarget && e.currentTarget.dataset.name) || "该成员";
     if (!userId) return;
@@ -123,11 +126,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyUserId: userId });
         try {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${this.data.projectId}/members/${userId}`,
-          );
-          clearGetCache();
+          await api.removeProjectMember({
+            projectId: this.data.projectId,
+            userId,
+          });
           wx.showToast({ title: "已移除成员", icon: "success" });
           await this.loadCollaborators();
         } catch (err) {

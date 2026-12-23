@@ -8,6 +8,7 @@ import type {
 import {
   COUPLE_EVENT_TYPES,
   LINEAGE_PARENT_RELATION_KINDS,
+  normalizeEventWritePatch,
 } from "@yunpu/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { conflict, notFound, validationError } from "../../lib/errors";
@@ -212,6 +213,10 @@ export async function createPersonEventMutation(
   const isCouple =
     (COUPLE_EVENT_TYPES as readonly string[]).includes(input.type) ||
     (input.type === "other" && Boolean(input.relationId));
+  const placePatch = normalizeEventWritePatch({
+    place: input.place,
+    structuredPlace: input.structuredPlace,
+  });
   if (isCouple) {
     if (!input.relationId) {
       throw validationError({
@@ -229,8 +234,10 @@ export async function createPersonEventMutation(
         subType: input.subType ?? null,
         structuredDate: input.structuredDate ?? null,
         sortDate: input.sortDate ?? null,
-        place: input.place ?? null,
-        structuredPlace: input.structuredPlace ?? null,
+        place: placePatch.hasPlace ? (placePatch.place ?? null) : null,
+        structuredPlace: placePatch.hasStructuredPlace
+          ? (placePatch.structuredPlace ?? null)
+          : null,
         cause: input.cause ?? null,
         agency: input.agency ?? null,
         source: input.source ?? null,
@@ -258,8 +265,10 @@ export async function createPersonEventMutation(
       subType: input.subType ?? null,
       structuredDate: input.structuredDate ?? null,
       sortDate: input.sortDate ?? null,
-      place: input.place ?? null,
-      structuredPlace: input.structuredPlace ?? null,
+      place: placePatch.hasPlace ? (placePatch.place ?? null) : null,
+      structuredPlace: placePatch.hasStructuredPlace
+        ? (placePatch.structuredPlace ?? null)
+        : null,
       cause: input.cause ?? null,
       agency: input.agency ?? null,
       source: input.source ?? null,
@@ -330,9 +339,14 @@ export async function updatePersonEventMutation(
   if (input.structuredDate !== undefined)
     set.structuredDate = input.structuredDate;
   if (input.sortDate !== undefined) set.sortDate = input.sortDate;
-  if (input.place !== undefined) set.place = input.place;
-  if (input.structuredPlace !== undefined)
-    set.structuredPlace = input.structuredPlace;
+  const placePatch = normalizeEventWritePatch({
+    place: input.place,
+    structuredPlace: input.structuredPlace,
+  });
+  if (placePatch.hasPlace) set.place = placePatch.place;
+  if (placePatch.hasStructuredPlace) {
+    set.structuredPlace = placePatch.structuredPlace;
+  }
   if (input.cause !== undefined) set.cause = input.cause;
   if (input.agency !== undefined) set.agency = input.agency;
   if (input.source !== undefined) set.source = input.source;

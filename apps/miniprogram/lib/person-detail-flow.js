@@ -12,6 +12,7 @@ const {
   buildUnifiedBasicInfoRows,
   canAddRelative,
   canEditPerson,
+  resolveProjectCapabilities,
   computeKinshipTitle,
   emptyDetailVitals,
   enrichEditorTimelineFacts,
@@ -36,7 +37,7 @@ function createPersonDetailFlow(ctx) {
   const {
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     resolveClanSurname,
     resolveMediaBaseUrl,
@@ -119,7 +120,8 @@ function createPersonDetailFlow(ctx) {
 
     const editable = canEditPerson(state.myRole, state.boundPerson, personId);
     const addable = canAddRelative(state.myRole);
-    const isSelfOnly = state.myRole === "viewer" && editable;
+    const isSelfOnly =
+      resolveProjectCapabilities(state.myRole).isViewer && editable;
     detailFullPerson = null;
     if (typeof onBeforeCloseDetail === "function") {
       onBeforeCloseDetail();
@@ -186,11 +188,11 @@ function createPersonDetailFlow(ctx) {
         state.detailPerson.id === personId &&
         state.detailPerson.privacyRestricted === "private";
       const [res, mediaRes] = await Promise.all([
-        transport.get(`/api/v1/projects/${project.id}/persons/${personId}`),
+        api.getPerson({ projectId: project.id, personId }),
         initiallyPrivate
           ? Promise.resolve(null)
-          : transport
-              .get(`/api/v1/projects/${project.id}/persons/${personId}/media`)
+          : api
+              .listPersonMedia({ projectId: project.id, personId })
               .catch(() => null),
       ]);
       if (seq !== detailExtrasSeq) return;
@@ -349,9 +351,10 @@ function createPersonDetailFlow(ctx) {
       return detailFullPerson;
     }
     try {
-      const res = await transport.get(
-        `/api/v1/projects/${project.id}/persons/${person.id}`,
-      );
+      const res = await api.getPerson({
+        projectId: project.id,
+        personId: person.id,
+      });
       if (res && res.person && res.person.id === person.id) {
         detailFullPerson = res.person;
         return detailFullPerson;

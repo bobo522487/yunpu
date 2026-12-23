@@ -49,7 +49,7 @@ describe('buildBookCoverThumbModel', () => {
     expect(coverPage.pageTemplate).toBe('indigo_gold');
     expect(coverPage.frontMatter?.title).toBe('陈氏重修总谱');
     expect(coverPage.frontMatter?.junwang).toBe('颍川郡');
-    expect(coverPage.frontMatter?.subtitle).toBe('丙午重修');
+    expect(coverPage.frontMatter?.subtitle).toBe('二零二六年十二月');
     expect(coverPage.frontMatter?.volumeNo).toBe('卷二');
   });
 

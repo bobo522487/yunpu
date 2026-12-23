@@ -1,3 +1,5 @@
+const { canExportBookPdf } = require("./generated/genealogy-core/index.js");
+const { urls } = require("./api-client");
 const defaultConfig = require("../config");
 const {
   createMiniProgramApiError,
@@ -10,12 +12,12 @@ const PDF_NOT_READY_MESSAGE =
   "该版本尚未生成移动端 PDF，请在 Web 端点击「补传 PDF」或重新发布";
 
 /**
- * 与 GLOSSARY.md 角色口径一致：owner/editor 可通过右上角菜单转发/保存，viewer 仅在线只读。
+ * 与 GLOSSARY.md 角色口径一致：owner/admin/editor 可通过右上角菜单转发/保存，viewer 仅在线只读。
  * @param {string | null | undefined} myRole
  * @returns {boolean}
  */
 function shouldAllowPdfMenu(myRole) {
-  return myRole === "owner" || myRole === "editor";
+  return canExportBookPdf(myRole);
 }
 
 /**
@@ -26,8 +28,7 @@ function shouldAllowPdfMenu(myRole) {
  * @returns {string}
  */
 function buildBookEditionPdfUrl(apiBaseUrl, projectId, bookId, editionId) {
-  const base = String(apiBaseUrl || "").replace(/\/+$/, "");
-  return `${base}/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(bookId)}/editions/${encodeURIComponent(editionId)}/pdf`;
+  return urls.bookEditionPdf(apiBaseUrl, { projectId, bookId, editionId });
 }
 
 /**

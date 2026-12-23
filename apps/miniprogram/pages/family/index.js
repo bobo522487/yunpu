@@ -1,9 +1,12 @@
 const {
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
+const { api } = require("../../lib/api-client");
+const {
   resolveActiveFamilyContext,
   setActiveProjectId,
   getActiveLineageId,
   setActiveLineageId,
-  authedGet,
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { reportAppError } = require("../../lib/diagnostics");
@@ -118,7 +121,7 @@ Page({
         projects: ctx.projects,
         projectIndex: ctx.projectIndex,
         activeProject: ctx.activeProject,
-        isOwner: ctx.activeProject.myRole === "owner",
+        isOwner: resolveProjectCapabilities(ctx.activeProject.myRole).isOwner,
         canInvite: canMemberInvite(
           ctx.activeProject,
           ctx.activeProject.myBoundPerson,
@@ -146,10 +149,10 @@ Page({
     try {
       const [dirResult, bindingResult, delegatedResult, remindersResult] =
         await Promise.allSettled([
-          authedGet(`/api/v1/projects/${projectId}/lineages`),
-          authedGet(`/api/v1/projects/${projectId}/person-binding`),
-          authedGet(`/api/v1/projects/${projectId}/delegated-approvals`),
-          authedGet(`/api/v1/projects/${projectId}/reminders?windowDays=15`),
+          api.listLineages({ projectId }),
+          api.getPersonBinding({ projectId }),
+          api.getDelegatedApprovals({ projectId }),
+          api.listReminders({ projectId }, { windowDays: 15 }),
         ]);
       if (seq !== this._overviewReqSeq) return;
 
@@ -249,7 +252,7 @@ Page({
     this.setData({
       projectIndex: idx,
       activeProject: project,
-      isOwner: project.myRole === "owner",
+      isOwner: resolveProjectCapabilities(project.myRole).isOwner,
       canInvite: canMemberInvite(project, project.myBoundPerson),
       canApprove: false,
       pendingApprovalCount: 0,

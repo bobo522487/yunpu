@@ -1,4 +1,9 @@
-import { ScaledBookSpreadFrame, useMeasuredStageSize } from './ScaledBookSpreadFrame';
+import {
+  computeBookSpreadStageMetrics,
+  computeSpreadDirectionSteps,
+  ScaledBookSpreadFrame,
+  useMeasuredStageSize,
+} from './ScaledBookSpreadFrame';
 import React, { useMemo, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import {
@@ -182,14 +187,19 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const activeSpread = spreads[safeSpreadIndex] ?? spreads[0]!;
 
   const paperMm = resolvePaperDimensionsMm(layout.paperSize);
-  const basePageH = Math.round(
-    BASE_PAGE_WIDTH * (paperMm.heightMm / paperMm.widthMm),
-  );
+  const { basePageH, fitScale } = computeBookSpreadStageMetrics({
+    stageWidth: stageSize.width,
+    stageHeight: stageSize.height,
+    basePageWidth: BASE_PAGE_WIDTH,
+    paperWidthMm: paperMm.widthMm,
+    paperHeightMm: paperMm.heightMm,
+    padding: 8,
+    maxScale: 0.96,
+  });
   const openDirection = resolved.openDirection;
   const isTongziCenter = resolved.headerStyle === 'tongzi_center';
 
-  const leftDelta: -1 | 1 = openDirection === 'right' ? 1 : -1;
-  const rightDelta: -1 | 1 = openDirection === 'right' ? -1 : 1;
+  const { leftDelta, rightDelta } = computeSpreadDirectionSteps(openDirection);
   const canGoLeft =
     safeSpreadIndex + leftDelta >= 0 &&
     safeSpreadIndex + leftDelta < spreads.length;
@@ -204,13 +214,6 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
       setSpreadIndex(next);
     }
   };
-
-  const availW = Math.max(280, stageSize.width - 8);
-  const availH = Math.max(240, stageSize.height - 8);
-  const fitScale = Math.max(
-    0.26,
-    Math.min(0.96, availW / (BASE_PAGE_WIDTH * 2 + 2), availH / basePageH),
-  );
 
   const handleSelectPreset = (preset: BookStylePreset) => {
     if (readOnly) return;

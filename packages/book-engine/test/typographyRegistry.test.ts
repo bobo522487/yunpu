@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CALIBRATED_COVER_SWATCHES,
-  COVER_CMYK_PALETTE_BY_STYLE,
   FRONT_MATTER_FIELD_KEYS,
   FRONT_MATTER_FONT_OPTIONS,
   PROSE_FONT_OPTIONS,
@@ -87,12 +86,12 @@ describe("typographyRegistry (single source of truth)", () => {
     ).toEqual({ fontFamily: "zhaohua" });
   });
 
-  it("shares identical CMYK tuples between COVER_CMYK_PALETTE_BY_STYLE and cssColorToPrintCmyk", () => {
+  it("uses CALIBRATED_COVER_SWATCHES for print CMYK conversion", () => {
     expect(cssColorToPrintCmyk("#132220").cmyk).toEqual(
-      COVER_CMYK_PALETTE_BY_STYLE.pine_gold.clothBg,
+      CALIBRATED_COVER_SWATCHES["#132220"],
     );
     expect(cssColorToPrintCmyk("#8c221c").cmyk).toEqual(
-      COVER_CMYK_PALETTE_BY_STYLE.cinnabar_gold.clothBg,
+      CALIBRATED_COVER_SWATCHES["#8c221c"],
     );
     expect(cssColorToPrintCmyk("#f4da6b").cmyk).toEqual(
       CALIBRATED_COVER_SWATCHES["#f4da6b"],

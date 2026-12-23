@@ -22,6 +22,7 @@ const {
   emptyEditForm,
   toEditForm,
 } = require("./generated/genealogy-core/index.js");
+const { createMiniProgramApi } = require("./generated/api-client");
 const { createPersonDetailFlow } = require("./person-detail-flow");
 const { createPersonInlineEditFlow } = require("./person-inline-edit-flow");
 const { createPersonModalFlows } = require("./person-modal-flows");
@@ -95,6 +96,10 @@ function createPersonEditorController(deps) {
   const state = deps.state;
   const patchState = deps.patchState;
   const transport = deps.transport;
+  const api =
+    deps.api ||
+    (transport && transport.api) ||
+    (transport ? createMiniProgramApi(transport) : null);
   const getGraph = deps.getGraph;
   const resolveClanSurname = deps.resolveClanSurname;
   const resolveMediaBaseUrl = deps.resolveMediaBaseUrl;
@@ -125,7 +130,7 @@ function createPersonEditorController(deps) {
   const detailFlow = createPersonDetailFlow({
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     resolveClanSurname,
     resolveMediaBaseUrl,
@@ -147,7 +152,7 @@ function createPersonEditorController(deps) {
   const inlineEditFlow = createPersonInlineEditFlow({
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     onToast,
     onLoadSubtree,
@@ -158,7 +163,7 @@ function createPersonEditorController(deps) {
   modalFlows = createPersonModalFlows({
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     resolveClanSurname,
     onToast,

@@ -807,9 +807,9 @@ export const BookLayoutSettingsPanel: React.FC<
         />
       </SettingsGroupCard>
 
-      {/* 3. 世系设置 */}
+      {/* 3. 谱系设置 */}
       <SettingsGroupCard
-        title="世系设置"
+        title="谱系设置"
         testId="layout-panel-lineage"
         onInteract={() => onSectionInteract?.('lineage')}
       >

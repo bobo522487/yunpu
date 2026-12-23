@@ -1,4 +1,5 @@
-const { authedGet, getActiveProjectId } = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 function toPercent(count, total) {
@@ -49,7 +50,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const stats = await authedGet(`/api/v1/projects/${projectId}/stats`);
+      const stats = await api.getProjectStats({ projectId });
       const lineages = Array.isArray(stats && stats.lineageDistribution)
         ? stats.lineageDistribution
         : [];

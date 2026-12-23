@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig } from '../types';
 import type { LineageTreePageScene } from './bookPageScene';
 import {
@@ -23,7 +24,7 @@ import {
 import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
 export function drawLineageTreePage(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   scene: LineageTreePageScene,
   layout: BookLayoutConfig,

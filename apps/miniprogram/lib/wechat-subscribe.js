@@ -1,4 +1,4 @@
-const { authedMutate } = require("./session");
+const { api } = require("./api-client");
 const { reportAppError } = require("./diagnostics");
 
 function wxLoginCode() {
@@ -55,9 +55,8 @@ async function requestWechatSubscribeAuth(projectId, templates) {
       return { acceptedCount: 0, ok: true };
     }
     const jsCode = await wxLoginCode();
-    await authedMutate(
-      "POST",
-      `/api/v1/projects/${projectId}/reminder-subscriptions`,
+    await api.updateReminderSubscriptions(
+      { projectId },
       {
         jsCode: jsCode || undefined,
         grants,

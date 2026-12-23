@@ -1,18 +1,27 @@
 import {
-  FONT_REGISTRY,
-  LEGACY_FONT_ID_ALIASES,
+  buildSealText,
+  DEFAULT_FRONT_MATTER_FIELD_STYLES,
   FRONT_MATTER_FONT_OPTIONS as REGISTRY_FRONT_MATTER_FONT_OPTIONS,
   getFontCssStack,
-  readFrontMatterFieldStyle,
-  resolveEffectiveFontId,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveFieldTypography,
+  type ResolvedFieldTypography,
 } from '@yunpu/book-engine';
 import type {
-  BookFrontMatterStyle,
   BookLayoutConfig,
   BookPublishingMeta,
-  FrontMatterFieldTypography,
   FrontMatterFontFamily,
 } from '../types';
+
+export {
+  buildSealText,
+  DEFAULT_FRONT_MATTER_FIELD_STYLES,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  resolveFieldTypography,
+  type ResolvedFieldTypography,
+};
 
 const HEAVENLY_STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'] as const;
 const EARTHLY_BRANCHES = [
@@ -356,111 +365,8 @@ export const COVER_PALETTE_BY_STYLE: Record<
 };
 
 /**
- * 归一化封面模板键：缺省或历史 `'traditional'` 统一映射为 `'cinnabar_gold'`（朱红鎏金）；
- * 已保存的 `'modern'` 仍原样保留，确保历史快照渲染兼容。
+ * 封面与扉页模板规范化、默认字号/字体与印章文案均已收口至 `@yunpu/book-engine`（候选 04）。
  */
-export function normalizeCoverStyle(
-  style?: BookFrontMatterStyle | null,
-): NormalizedCoverStyle {
-  if (style === 'cinnabar_gold') return 'cinnabar_gold';
-  if (style === 'pine_gold') return 'pine_gold';
-  if (style === 'indigo_gold') return 'indigo_gold';
-  if (style === 'ochre_ivory') return 'ochre_ivory';
-  if (style === 'modern') return 'modern';
-  return 'cinnabar_gold';
-}
-
-/**
- * 归一化扉页模板键：缺省或非扉页模板键统一映射为 `'palace_dragon'`（宫廷双龙）；
- * 已保存的 `'traditional'` 仍原样保留，确保历史快照渲染兼容。
- */
-export function normalizeTitleStyle(
-  style?: BookFrontMatterStyle | null,
-): NormalizedTitleStyle {
-  if (style === 'palace_dragon') return 'palace_dragon';
-  if (style === 'song_landscape') return 'song_landscape';
-  if (style === 'modern') return 'modern';
-  if (style === 'traditional') return 'traditional';
-  return 'palace_dragon';
-}
-
-export interface ResolvedFieldTypography {
-  fontFamily: FrontMatterFontFamily;
-  fontSize: number;
-  letterSpacing: number;
-}
-
-const MODERN_HEADING_FIELD_KEYS = new Set<string>([
-  'cover.title',
-  'title.title',
-]);
-
-export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
-  Record<string, ResolvedFieldTypography>
-> = {
-  'cover.title': { fontFamily: 'zhaohua', fontSize: 35, letterSpacing: 5 },
-  'cover.subtitle': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'cover.junwang': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'cover.hall': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'cover.volume': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 3 },
-  'title.title': { fontFamily: 'zhaohua', fontSize: 48, letterSpacing: 8 },
-  'title.subtitle': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'title.junwang': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'title.hall': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'title.volume': { fontFamily: 'zhaohua', fontSize: 14, letterSpacing: 2 },
-  'title.compilationDate': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 2 },
-  'title.editor': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 1 },
-  'title.responsibleEditor': { fontFamily: 'kinghwa', fontSize: 12, letterSpacing: 1 },
-};
-
-export function resolveFieldTypography(
-  fieldKey: string,
-  style: BookFrontMatterStyle,
-  overrides?: Record<string, FrontMatterFieldTypography>,
-): ResolvedFieldTypography {
-  const base = DEFAULT_FRONT_MATTER_FIELD_STYLES[fieldKey] ?? {
-    fontFamily: 'zhaohua' as const,
-    fontSize: 14,
-    letterSpacing: 2,
-  };
-  const defaultFont: FrontMatterFontFamily =
-    style === 'modern'
-      ? MODERN_HEADING_FIELD_KEYS.has(fieldKey)
-        ? 'hei'
-        : 'song'
-      : base.fontFamily;
-  const custom = readFrontMatterFieldStyle(overrides, fieldKey);
-  const resolvedFont: FrontMatterFontFamily =
-    typeof custom?.fontFamily === 'string' &&
-    (Object.hasOwn(FONT_REGISTRY, custom.fontFamily) ||
-      Object.hasOwn(LEGACY_FONT_ID_ALIASES, custom.fontFamily))
-      ? resolveEffectiveFontId(custom.fontFamily)
-      : defaultFont;
-  return {
-    fontFamily: resolvedFont,
-    fontSize:
-      typeof custom?.fontSize === 'number' && Number.isFinite(custom.fontSize)
-        ? Math.min(72, Math.max(8, custom.fontSize))
-        : base.fontSize,
-    letterSpacing:
-      typeof custom?.letterSpacing === 'number' &&
-      Number.isFinite(custom.letterSpacing)
-        ? Math.min(40, Math.max(-4, custom.letterSpacing))
-        : base.letterSpacing,
-  };
-}
-
-/**
- * 由堂号自动派生 4 字朱文印章文本（如 `聚兴堂` -> `聚兴堂印`，无堂号回退 `宗谱珍藏`）。
- */
-export function buildSealText(hallName?: string | null): string {
-  const clean = (hallName ?? '').trim().replace(/\s+/g, '');
-  if (!clean) return '宗谱珍藏';
-  if (clean.length === 1) return `${clean}氏珍藏`;
-  if (clean.length === 2) return `${clean}之印`;
-  if (clean.length === 3) return `${clean}印`;
-  return clean.slice(0, 4);
-}
 
 export interface BuildEyebrowOptions {
   showJunwang?: boolean;

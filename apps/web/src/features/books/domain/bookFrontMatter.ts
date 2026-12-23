@@ -1,3 +1,7 @@
+import {
+  FRONT_MATTER_COPYRIGHT_FOOTER,
+  FRONT_MATTER_CUSTODY_NOTE,
+} from '@yunpu/book-engine';
 import { resolveCoverVisibilityFlags } from '@yunpu/shared';
 import type {
   CoreFrontMatterCopyrightRow,
@@ -30,8 +34,7 @@ export type BlankLinerPageType =
   | 'back_cover_inside'
   | 'blank_spacer';
 
-export const FRONT_MATTER_CUSTODY_NOTE = '内部资料·妥善珍藏';
-export const FRONT_MATTER_COPYRIGHT_FOOTER = '内部资料 · 免费赠阅';
+export { FRONT_MATTER_COPYRIGHT_FOOTER, FRONT_MATTER_CUSTODY_NOTE };
 export const FRONT_MATTER_RECEIPT_NO_BLANK = '____字第____号';
 
 export interface BuildFrontMatterOptions {

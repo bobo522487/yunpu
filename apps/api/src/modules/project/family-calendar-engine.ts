@@ -84,7 +84,12 @@ function extractMonthDay(
   if (v2.calendar === "gregorian") {
     const parsed = parseGregorianIsoDate(v2.date);
     if (!parsed || !parsed.month || !parsed.day) return null;
-    if (parsed.month < 1 || parsed.month > 12 || parsed.day < 1 || parsed.day > 31) {
+    if (
+      parsed.month < 1 ||
+      parsed.month > 12 ||
+      parsed.day < 1 ||
+      parsed.day > 31
+    ) {
       return null;
     }
     return {

@@ -15,9 +15,9 @@ import {
 } from "@yunpu/book-engine";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { inspectPrintPdfBinary } from "./pdf-binary-inspector";
-import { createProjectMediaImageResolver } from "./project-media-resolver";
+import { inspectPrintPdfBinary } from "../../../../test/helpers/pdf-binary-inspector";
 import { replayDisplayListToPrintPdf } from "./display-list-replay";
+import { createProjectMediaImageResolver } from "./project-media-resolver";
 
 async function makeSamplePortraitPng(): Promise<Buffer> {
   return sharp({
@@ -754,6 +754,47 @@ describe("ADR-0152 Slice B, C & D: Dual-profile DisplayList replay, lossless ZIP
     });
 
     expect(result.fallbackGlyphs).toEqual([]);
+    expect(result.missingImages).toEqual([]);
+  });
+
+  it("replays cubic Bezier (C) path commands (e.g. pattern_3 cloud cover motif) cleanly", async () => {
+    const displayList: BookDisplayList = {
+      version: BOOK_DISPLAY_LIST_VERSION,
+      trimWidthMm: 185,
+      trimHeightMm: 290,
+      pages: [
+        {
+          pageNo: 1,
+          kind: "cover",
+          ops: [
+            {
+              op: "path",
+              stroke: "#ffffff",
+              lineWidth: 1,
+              cmds: [
+                { t: "M", x: 10, y: 40 },
+                {
+                  t: "C",
+                  cp1x: 20,
+                  cp1y: 10,
+                  cp2x: 40,
+                  cp2y: 10,
+                  x: 50,
+                  y: 40,
+                },
+                { t: "Q", cpx: 58, cpy: 50, x: 64, y: 38 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const result = await replayDisplayListToPrintPdf({
+      bookName: "云纹三次贝塞尔验证",
+      displayList,
+    });
+    expect(result.pdfBuffer.byteLength).toBeGreaterThan(500);
     expect(result.missingImages).toEqual([]);
   });
 });

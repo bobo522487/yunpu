@@ -107,7 +107,10 @@ export interface ResolvedBookProseTypography {
 /** 谱文默认排版体例（宋体四号 14pt 正文、黑体二/三/小三标题、1.5 倍行距） */
 export const DEFAULT_BOOK_PROSE_TYPOGRAPHY: Readonly<ResolvedBookProseTypography> =
   Object.freeze({
-    body: Object.freeze({ fontFamily: "song" as BookFontFamily, fontSizePt: 14 }),
+    body: Object.freeze({
+      fontFamily: "song" as BookFontFamily,
+      fontSizePt: 14,
+    }),
     h1: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 22 }),
     h2: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 16 }),
     h3: Object.freeze({ fontFamily: "hei" as BookFontFamily, fontSizePt: 15 }),
@@ -123,20 +126,30 @@ export function resolveBookProseTypography(
   const pt = layout?.proseTypography;
   return {
     body: {
-      fontFamily: pt?.body?.fontFamily ?? layout?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontFamily,
-      fontSizePt: pt?.body?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontSizePt,
+      fontFamily:
+        pt?.body?.fontFamily ??
+        layout?.fontFamily ??
+        DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontFamily,
+      fontSizePt:
+        pt?.body?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.body.fontSizePt,
     },
     h1: {
-      fontFamily: pt?.h1?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontFamily,
-      fontSizePt: pt?.h1?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontSizePt,
+      fontFamily:
+        pt?.h1?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontFamily,
+      fontSizePt:
+        pt?.h1?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h1.fontSizePt,
     },
     h2: {
-      fontFamily: pt?.h2?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontFamily,
-      fontSizePt: pt?.h2?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontSizePt,
+      fontFamily:
+        pt?.h2?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontFamily,
+      fontSizePt:
+        pt?.h2?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h2.fontSizePt,
     },
     h3: {
-      fontFamily: pt?.h3?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontFamily,
-      fontSizePt: pt?.h3?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontSizePt,
+      fontFamily:
+        pt?.h3?.fontFamily ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontFamily,
+      fontSizePt:
+        pt?.h3?.fontSizePt ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.h3.fontSizePt,
     },
     lineHeight: pt?.lineHeight ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.lineHeight,
   };
@@ -156,41 +169,66 @@ export const DEFAULT_FAMILY_LAYOUT: Readonly<FamilyLayoutConfigInput> =
     pageNumberStyle: "chinese",
   });
 
+/** 家族级封面与扉页公共版权默认文案的唯一权威键列表（与 FamilyFrontMatterDefaultsSchema 一一对应）。 */
+export const FAMILY_FRONT_MATTER_DEFAULT_KEYS = [
+  "showCoverPage",
+  "showTitlePage",
+  "bookName",
+  "coverSubtitle",
+  "editionRound",
+  "coverYear",
+  "compilationDate",
+  "editor",
+  "responsibleEditor",
+  "editorialBoard",
+  "publisher",
+  "summary",
+  "receiptNoMode",
+  "archiveCode",
+  "issueDate",
+  "coverInsideText",
+  "backCoverInsideText",
+  "bookFormat",
+  "printSheets",
+  "printRun",
+  "volumeTitle",
+  "customPageBgModes",
+  "customPageImages",
+  "showCopyrightQr",
+  "copyrightQrImageUrl",
+  "hiddenFields",
+] as const satisfies readonly (keyof FamilyFrontMatterDefaults)[];
+
+export type FamilyFrontMatterDefaultKey =
+  (typeof FAMILY_FRONT_MATTER_DEFAULT_KEYS)[number];
+
+const TRUTHY_STRING_FRONT_MATTER_DEFAULT_KEYS: ReadonlySet<FamilyFrontMatterDefaultKey> =
+  new Set([
+    "coverSubtitle",
+    "responsibleEditor",
+    "editorialBoard",
+    "publisher",
+  ]);
+
 function extractFrontMatterDefaultsFromMeta(
   meta: BookPublishingMeta | undefined,
 ): FamilyFrontMatterDefaults | undefined {
   if (!meta) return undefined;
-  const defaults: FamilyFrontMatterDefaults = {};
-  if (meta.showCoverPage !== undefined)
-    defaults.showCoverPage = meta.showCoverPage;
-  if (meta.showTitlePage !== undefined)
-    defaults.showTitlePage = meta.showTitlePage;
-  if (meta.coverSubtitle) defaults.coverSubtitle = meta.coverSubtitle;
-  if (meta.responsibleEditor)
-    defaults.responsibleEditor = meta.responsibleEditor;
-  if (meta.editorialBoard) defaults.editorialBoard = meta.editorialBoard;
-  if (meta.publisher) defaults.publisher = meta.publisher;
-  if (meta.summary !== undefined) defaults.summary = meta.summary;
-  if (meta.editionRound !== undefined) defaults.editionRound = meta.editionRound;
-  if (meta.coverYear !== undefined) defaults.coverYear = meta.coverYear;
-  if (meta.volumeTitle !== undefined) defaults.volumeTitle = meta.volumeTitle;
-  if (meta.archiveCode !== undefined) defaults.archiveCode = meta.archiveCode;
-  if (meta.issueDate !== undefined) defaults.issueDate = meta.issueDate;
-  if (meta.bookFormat !== undefined) defaults.bookFormat = meta.bookFormat;
-  if (meta.printSheets !== undefined) defaults.printSheets = meta.printSheets;
-  if (meta.printRun !== undefined) defaults.printRun = meta.printRun;
-  if (meta.showCopyrightQr !== undefined)
-    defaults.showCopyrightQr = meta.showCopyrightQr;
-  if (meta.copyrightQrImageUrl !== undefined)
-    defaults.copyrightQrImageUrl = meta.copyrightQrImageUrl;
-  if (meta.customPageBgModes !== undefined)
-    defaults.customPageBgModes = meta.customPageBgModes;
-  if (meta.customPageImages !== undefined)
-    defaults.customPageImages = meta.customPageImages;
-  if (meta.hiddenFields && meta.hiddenFields.length > 0) {
-    defaults.hiddenFields = meta.hiddenFields;
+  const source = meta as Record<string, unknown>;
+  const defaults: Record<string, unknown> = {};
+  for (const key of FAMILY_FRONT_MATTER_DEFAULT_KEYS) {
+    const value = source[key];
+    if (value === undefined) continue;
+    if (TRUTHY_STRING_FRONT_MATTER_DEFAULT_KEYS.has(key)) {
+      if (!value) continue;
+    } else if (key === "hiddenFields") {
+      if (!Array.isArray(value) || value.length === 0) continue;
+    }
+    defaults[key] = value;
   }
-  return Object.keys(defaults).length > 0 ? defaults : undefined;
+  return Object.keys(defaults).length > 0
+    ? (defaults as FamilyFrontMatterDefaults)
+    : undefined;
 }
 
 /** 从任意完整或部分 BookLayoutConfig 中剥离单本卷册字段，提取家族级成书体例与封面扉页配置（ADR-0154 / ADR-0155）。 */
@@ -589,7 +627,12 @@ export function composeBookLayoutConfig(
 /** 规范键深比较：忽略对象键插入顺序与值为 undefined 的缺省键。 */
 function canonicalEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  ) {
     return false;
   }
   if (Array.isArray(a) || Array.isArray(b)) {

@@ -218,6 +218,7 @@ export function buildEventMutationOps(
   if (existingId) {
     const updateItem: CorePersonEventUpdateInput = {
       id: existingId,
+      place: placeText || null,
       structuredDate,
       structuredPlace,
       description: descText || null,
@@ -229,6 +230,7 @@ export function buildEventMutationOps(
   }
   const createItem: CorePersonEventCreateInput = {
     type: eventType,
+    place: placeText || null,
     structuredDate,
     structuredPlace,
   };

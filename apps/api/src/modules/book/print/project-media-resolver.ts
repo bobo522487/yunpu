@@ -5,7 +5,9 @@
  */
 export function createProjectMediaImageResolver(
   projectId: string,
-  storage: { getObject: (key: string) => Promise<Uint8Array | null | undefined> },
+  storage: {
+    getObject: (key: string) => Promise<Uint8Array | null | undefined>;
+  },
 ): (url: string) => Promise<Buffer | null> {
   const projectPrefix = `projects/${projectId}/`;
   const articleAssetsPrefix = `article-assets/${projectId}/`;

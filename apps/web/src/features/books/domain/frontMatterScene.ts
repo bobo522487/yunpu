@@ -1,3 +1,8 @@
+import {
+  COVER_SPINE_LINE_X_RATIO,
+  COVER_STITCH_HOLE_RATIOS,
+  COVER_TITLE_SLIP_RATIOS,
+} from '@yunpu/book-engine';
 import type { CoreFrontMatterPayload } from '@yunpu/genealogy-core';
 import type {
   BookFrontMatterStyle,
@@ -35,19 +40,11 @@ import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
  * - 统一收敛封面/封底/扉页/版权页的模板规范化、空值保护与文案回退逻辑（ADR-0102 / ADR-0122）。
  */
 
-export const COVER_STITCH_HOLE_RATIOS = [0.16, 0.39, 0.61, 0.84] as const;
-
-export const COVER_SPINE_LINE_X_RATIO = {
-  left: 0.072,
-  right: 0.928,
-} as const;
-
-export const COVER_TITLE_SLIP_RATIOS = {
-  top: 0.075,
-  side: 0.095,
-  width: 0.295,
-  height: 0.585,
-} as const;
+export {
+  COVER_SPINE_LINE_X_RATIO,
+  COVER_STITCH_HOLE_RATIOS,
+  COVER_TITLE_SLIP_RATIOS,
+};
 
 export interface NormalizedRect {
   x: number;
@@ -91,10 +88,45 @@ export function computeClassicalCoverSceneGeometry(
   };
 }
 
+export function isLightColor(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 170;
+}
+
+export type FrontMatterBackground =
+  | { kind: 'custom_image'; url: string; fallbackColor: string }
+  | { kind: 'template_image'; url: string; fallbackColor: string }
+  | {
+      kind: 'cloth';
+      color: string;
+      pattern: CoverPatternId;
+      isLight: boolean;
+      patternInk: string;
+    }
+  | { kind: 'solid'; color: string; isLight: boolean };
+
+export interface ModernFrontMatterPalette {
+  ink: string;
+  subInk: string;
+  border: string;
+}
+
+export interface CoverInsideScene {
+  kind: 'cover_inside' | 'back_cover_inside';
+  payload: CoreFrontMatterPayload;
+  background: FrontMatterBackground;
+}
+
 export interface CoverScene {
   kind: 'cover';
   coverStyle: NormalizedCoverStyle;
   palette: CoverTemplatePalette;
+  modernPalette: ModernFrontMatterPalette;
+  background: FrontMatterBackground;
   isThreadBound: boolean;
   isThreadBinding: boolean;
   spineSide: 'left' | 'right';
@@ -118,6 +150,9 @@ export interface BackCoverScene {
   kind: 'back_cover';
   coverStyle: NormalizedCoverStyle;
   palette: CoverTemplatePalette;
+  modernPalette: ModernFrontMatterPalette;
+  custodyInk: string;
+  background: FrontMatterBackground;
   isThreadBound: boolean;
   isThreadBinding: boolean;
   spineSide: 'left' | 'right';
@@ -133,6 +168,7 @@ export interface TitlePageScene {
   titleStyle: NormalizedTitleStyle;
   visual: TitleTemplateVisual;
   isModern: boolean;
+  background: FrontMatterBackground;
   payload: CoreFrontMatterPayload;
   junwang: string;
   hallName: string;
@@ -150,6 +186,7 @@ export interface CopyrightPageScene {
   titleStyle: NormalizedTitleStyle;
   visual: TitleTemplateVisual;
   isModern: boolean;
+  background: FrontMatterBackground;
   payload: CoreFrontMatterPayload;
   title: string;
   editor: string;
@@ -168,9 +205,116 @@ export interface CopyrightPageScene {
 
 export type FrontMatterScene =
   | CoverScene
+  | CoverInsideScene
   | BackCoverScene
   | TitlePageScene
   | CopyrightPageScene;
+
+export type FrontMatterScenePageType = FrontMatterScene['kind'];
+
+export function isFrontMatterScenePageType(
+  type: CompiledPage['type'] | undefined,
+): type is FrontMatterScenePageType {
+  return (
+    type === 'cover' ||
+    type === 'cover_inside' ||
+    type === 'title_page' ||
+    type === 'copyright' ||
+    type === 'back_cover_inside' ||
+    type === 'back_cover'
+  );
+}
+
+function resolveCoverModernPalette(
+  isLight: boolean,
+  coverTitleSlipStyle: CoverTitleSlipStyle,
+): ModernFrontMatterPalette {
+  const isGoldSlip = coverTitleSlipStyle === 'gold';
+  return {
+    ink: isLight
+      ? isGoldSlip
+        ? '#8C6209'
+        : '#1F2933'
+      : isGoldSlip
+        ? '#F4DA6B'
+        : '#FDFBF7',
+    subInk: isLight
+      ? '#52606D'
+      : isGoldSlip
+        ? 'rgba(244,218,107,0.9)'
+        : 'rgba(253,251,247,0.82)',
+    border: isLight
+      ? isGoldSlip
+        ? '#B38528'
+        : 'rgba(31,41,51,0.65)'
+      : isGoldSlip
+        ? 'rgba(244,218,107,0.78)'
+        : 'rgba(253,251,247,0.5)',
+  };
+}
+
+function resolveBackCoverModernPalette(
+  isLight: boolean,
+  slipBg: string,
+): ModernFrontMatterPalette {
+  return {
+    ink: isLight ? '#1F2933' : slipBg,
+    subInk: isLight ? '#52606D' : 'rgba(250,245,235,0.82)',
+    border: isLight ? 'rgba(31,41,51,0.75)' : 'rgba(244,218,107,0.55)',
+  };
+}
+
+function resolveClothBackground(
+  color: string,
+  pattern: CoverPatternId,
+  customBgUrl?: string,
+): FrontMatterBackground {
+  if (customBgUrl) {
+    return { kind: 'custom_image', url: customBgUrl, fallbackColor: color };
+  }
+  const isLight = isLightColor(color);
+  return {
+    kind: 'cloth',
+    color,
+    pattern,
+    isLight,
+    patternInk: isLight ? '#1F2933' : '#FFFFFF',
+  };
+}
+
+function resolvePaperBackground(
+  fallbackColor: string,
+  customBgUrl?: string,
+  templateBgUrl?: string,
+): FrontMatterBackground {
+  if (customBgUrl) {
+    return { kind: 'custom_image', url: customBgUrl, fallbackColor };
+  }
+  if (templateBgUrl) {
+    return { kind: 'template_image', url: templateBgUrl, fallbackColor };
+  }
+  return {
+    kind: 'solid',
+    color: fallbackColor,
+    isLight: isLightColor(fallbackColor),
+  };
+}
+
+function resolveCopyrightQrSrc(
+  book: BookRecord,
+  candidate?: string,
+  fallback?: string,
+): string | undefined {
+  const pub = book.layoutConfig.publishingMeta;
+  if (pub?.showCopyrightQr === false) {
+    return undefined;
+  }
+  return (
+    sanitizeQrImageDataUrl(pub?.copyrightQrImageUrl) ??
+    sanitizeQrImageDataUrl(candidate) ??
+    sanitizeQrImageDataUrl(fallback)
+  );
+}
 
 function resolveMergedFrontMatterPayload(
   page: CompiledPage,
@@ -189,20 +333,15 @@ function resolveMergedFrontMatterPayload(
     map[page.type as FrontMatterPageType] ?? built.coverSpread[0];
   const fallbackPayload = fallbackPage.frontMatter ?? { style: 'pine_gold' };
 
-  const hideQr = book.layoutConfig.publishingMeta?.showCopyrightQr === false;
-  const customQrUrl = sanitizeQrImageDataUrl(
-    book.layoutConfig.publishingMeta?.copyrightQrImageUrl,
-  );
   if (!page.frontMatter) {
     return {
       payload: {
         ...fallbackPayload,
-        qrImageDataUrl: hideQr
-          ? undefined
-          : (customQrUrl ??
-            sanitizeQrImageDataUrl(
-              fallbackPayload.qrImageDataUrl ?? qrImageDataUrl,
-            )),
+        qrImageDataUrl: resolveCopyrightQrSrc(
+          book,
+          fallbackPayload.qrImageDataUrl,
+          qrImageDataUrl,
+        ),
       },
       style: page.pageTemplate ?? fallbackPage.pageTemplate ?? 'pine_gold',
     };
@@ -214,14 +353,11 @@ function resolveMergedFrontMatterPayload(
     ...fallbackPayload,
     ...raw,
     fieldStyles: raw.fieldStyles ?? fallbackPayload.fieldStyles,
-    qrImageDataUrl: hideQr
-      ? undefined
-      : (customQrUrl ??
-        sanitizeQrImageDataUrl(
-          raw.qrImageDataUrl !== undefined
-            ? raw.qrImageDataUrl
-            : (qrImageDataUrl ?? fallbackPayload.qrImageDataUrl),
-        )),
+    qrImageDataUrl: resolveCopyrightQrSrc(
+      book,
+      raw.qrImageDataUrl !== undefined ? raw.qrImageDataUrl : qrImageDataUrl,
+      fallbackPayload.qrImageDataUrl,
+    ),
   };
   return {
     payload: merged,
@@ -237,6 +373,19 @@ export function resolveFrontMatterScene(options: {
   qrImageDataUrl?: string;
 }): FrontMatterScene {
   const { page, book, resolvedHall, qrImageDataUrl } = options;
+
+  if (page.type === 'cover_inside' || page.type === 'back_cover_inside') {
+    const payload = page.frontMatter ?? { style: 'modern' };
+    return {
+      kind: page.type,
+      payload,
+      background: resolvePaperBackground(
+        '#FFFFFF',
+        payload.backgroundImageUrl,
+      ),
+    };
+  }
+
   const { payload, style } = resolveMergedFrontMatterPayload(
     page,
     book,
@@ -262,7 +411,11 @@ export function resolveFrontMatterScene(options: {
 
   if (page.type === 'cover') {
     const coverStyle = normalizeCoverStyle(style);
-    const palette = resolveCoverTitleSlipPalette(COVER_PALETTE_BY_STYLE[coverStyle], coverTitleSlipStyle);
+    const palette = resolveCoverTitleSlipPalette(
+      COVER_PALETTE_BY_STYLE[coverStyle],
+      coverTitleSlipStyle,
+    );
+    const isLight = isLightColor(palette.clothBg);
     const effectiveThreadBound =
       book.layoutConfig.lineageStyle !== undefined
         ? !isModernPreset
@@ -271,13 +424,19 @@ export function resolveFrontMatterScene(options: {
     const hallName = (payload.hallName ?? '').trim();
     const fallbackEyebrow =
       !junwang && !hallName ? (payload.eyebrow ?? '').trim() : '';
-    const eyebrowText = [junwang, hallName].filter(Boolean).join(
-      effectiveThreadBound ? '·' : ' · ',
-    );
+    const eyebrowText = [junwang, hallName]
+      .filter(Boolean)
+      .join(effectiveThreadBound ? '·' : ' · ');
     return {
       kind: 'cover',
       coverStyle,
       palette,
+      modernPalette: resolveCoverModernPalette(isLight, coverTitleSlipStyle),
+      background: resolveClothBackground(
+        palette.clothBg,
+        coverPattern,
+        payload.backgroundImageUrl,
+      ),
       isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'right' : 'left',
@@ -301,6 +460,7 @@ export function resolveFrontMatterScene(options: {
   if (page.type === 'back_cover') {
     const coverStyle = normalizeCoverStyle(style);
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const isLight = isLightColor(palette.clothBg);
     const effectiveThreadBound =
       book.layoutConfig.lineageStyle !== undefined
         ? !isModernPreset
@@ -309,6 +469,13 @@ export function resolveFrontMatterScene(options: {
       kind: 'back_cover',
       coverStyle,
       palette,
+      modernPalette: resolveBackCoverModernPalette(isLight, palette.slipBg),
+      custodyInk: isLight ? '#1F2933' : palette.slipBg,
+      background: resolveClothBackground(
+        palette.clothBg,
+        coverPattern,
+        payload.backgroundImageUrl,
+      ),
       isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'left' : 'right',
@@ -332,10 +499,17 @@ export function resolveFrontMatterScene(options: {
       titleStyle,
       visual,
       isModern,
+      background: resolvePaperBackground(
+        visual.titlePaperBg,
+        payload.backgroundImageUrl,
+        isModern ? undefined : visual.bgImageUrl,
+      ),
       payload,
       junwang,
       hallName,
-      eyebrowText: [junwang, hallName].filter(Boolean).join(isModern ? ' · ' : '·'),
+      eyebrowText: [junwang, hallName]
+        .filter(Boolean)
+        .join(isModern ? ' · ' : '·'),
       title: (payload.title ?? '').trim(),
       subtitle: (payload.subtitle ?? '').trim(),
       volumeNo: (payload.volumeNo ?? '').trim(),
@@ -346,31 +520,49 @@ export function resolveFrontMatterScene(options: {
   }
 
   const titleTypo = resolveFieldTypography('title.title', titleStyle, fieldStyles);
+  const editor = (payload.editor ?? '').trim();
+  const receiptNo = (payload.receiptNo ?? '').trim();
+  const rawRows = payload.copyrightRows ?? [];
+  const copyrightRows =
+    rawRows.length > 0
+      ? rawRows
+      : [
+          ...(editor
+            ? [{ key: 'editor', label: '编者', value: editor, fieldKey: 'title.editor' }]
+            : []),
+          ...(receiptNo
+            ? [{ key: 'receiptNo', label: '领谱字号', value: receiptNo, fieldKey: 'title.archiveCode' }]
+            : []),
+        ];
   return {
     kind: 'copyright',
     titleStyle,
     visual,
     isModern,
+    background: resolvePaperBackground(
+      isModern ? '#FFFFFF' : visual.copyrightPaperBg,
+      payload.backgroundImageUrl,
+    ),
     payload,
     title: (payload.title ?? '').trim(),
-    editor: (payload.editor ?? '').trim(),
+    editor,
     responsibleEditor: (payload.responsibleEditor ?? '').trim(),
     hallName: (payload.hallName ?? '').trim(),
     compilationDate: (payload.compilationDate ?? '').trim(),
-    receiptNo: (payload.receiptNo ?? '').trim(),
-    copyrightRows: payload.copyrightRows ?? [],
+    receiptNo,
+    copyrightRows,
     qrSrc:
-      book.layoutConfig.publishingMeta?.showCopyrightQr === false
+      resolveCopyrightQrSrc(book, payload.qrImageDataUrl) ??
+      (book.layoutConfig.publishingMeta?.showCopyrightQr === false
         ? undefined
-        : (sanitizeQrImageDataUrl(
-            book.layoutConfig.publishingMeta?.copyrightQrImageUrl,
-          ) ??
-          sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
-          BOOK_MINIPROGRAM_QR_DATA_URL),
+        : BOOK_MINIPROGRAM_QR_DATA_URL),
     custodyNote: payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE,
     footerNote: payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER,
     titleFontFamily: titleTypo.fontFamily,
-    titleFontWeight: titleTypo.fontFamily === 'qijic' || titleTypo.fontFamily === 'zhaohua' ? 400 : 600,
+    titleFontWeight:
+      titleTypo.fontFamily === 'qijic' || titleTypo.fontFamily === 'zhaohua'
+        ? 400
+        : 600,
     fieldStyles,
   };
 }

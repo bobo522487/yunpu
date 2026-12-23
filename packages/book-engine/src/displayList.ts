@@ -32,6 +32,15 @@ export type DisplayListPathCmd =
   | { t: "L"; x: number; y: number }
   | { t: "Q"; cpx: number; cpy: number; x: number; y: number }
   | {
+      t: "C";
+      cp1x: number;
+      cp1y: number;
+      cp2x: number;
+      cp2y: number;
+      x: number;
+      y: number;
+    }
+  | {
       t: "A";
       x: number;
       y: number;
@@ -43,6 +52,102 @@ export type DisplayListPathCmd =
   | { t: "R"; x: number; y: number; w: number; h: number }
   | { t: "RR"; x: number; y: number; w: number; h: number; r: number }
   | { t: "Z" };
+
+export interface BookDrawGradient {
+  addColorStop(offset: number, color: string): void;
+}
+
+/**
+ * Narrow, DOM-free draw context seam shared by Web Canvas 2D preview/proof
+ * rendering and DisplayList recording (ADR-0152 §2).
+ *
+ * Covers the exact 21 methods and 10 properties used by the 9 Web PDF renderers.
+ * Browser `CanvasRenderingContext2D` is a structural subtype when instantiated
+ * with `<CanvasImageSource, CanvasGradient, CanvasPattern>`.
+ */
+export interface BookDrawContext<
+  TImage = unknown,
+  TGradient extends BookDrawGradient = BookDrawGradient,
+  TPattern = unknown,
+> {
+  fillStyle: string | TGradient | TPattern;
+  strokeStyle: string | TGradient | TPattern;
+  font: string;
+  globalAlpha: number;
+  lineWidth: number;
+  shadowBlur: number;
+  shadowColor: string;
+  shadowOffsetY: number;
+  textAlign: DisplayListTextAlign | "start" | "end";
+  textBaseline: DisplayListTextBaseline;
+
+  save(): void;
+  restore(): void;
+  beginPath(): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
+  bezierCurveTo(
+    cp1x: number,
+    cp1y: number,
+    cp2x: number,
+    cp2y: number,
+    x: number,
+    y: number,
+  ): void;
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    counterclockwise?: boolean,
+  ): void;
+  rect(x: number, y: number, w: number, h: number): void;
+  roundRect(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii?: number | readonly number[],
+  ): void;
+  clip(): void;
+  fill(): void;
+  stroke(): void;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
+  measureText(text: string): { readonly width: number };
+  setLineDash(segments: number[]): void;
+  createRadialGradient(
+    x0: number,
+    y0: number,
+    r0: number,
+    x1: number,
+    y1: number,
+    r1: number,
+  ): TGradient;
+  drawImage(image: TImage, dx: number, dy: number): void;
+  drawImage(
+    image: TImage,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+  ): void;
+  drawImage(
+    image: TImage,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+  ): void;
+}
 
 export type DisplayListOp =
   | { op: "save" }
@@ -360,4 +465,97 @@ export function collectDisplayListImageRefs(
     }
   }
   return Array.from(refs);
+}
+
+const VALID_OP_TYPES = new Set([
+  "save",
+  "restore",
+  "rect",
+  "path",
+  "text",
+  "image",
+]);
+
+const VALID_PATH_CMDS = new Set(["M", "L", "Q", "C", "A", "R", "RR", "Z"]);
+
+function isFinitePositiveNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Shared structural validator for `BookDisplayList` (producer tests & API ingest).
+ */
+export function validateBookDisplayList(
+  input: unknown,
+): { ok: true; value: BookDisplayList } | { ok: false; reason: string } {
+  if (!input || typeof input !== "object") {
+    return { ok: false, reason: "DisplayList 必须为对象" };
+  }
+  const obj = input as Record<string, unknown>;
+  if (obj.version !== BOOK_DISPLAY_LIST_VERSION) {
+    return {
+      ok: false,
+      reason: `DisplayList version 不受支持：${String(obj.version)}`,
+    };
+  }
+  if (
+    !isFinitePositiveNumber(obj.trimWidthMm) ||
+    !isFinitePositiveNumber(obj.trimHeightMm)
+  ) {
+    return {
+      ok: false,
+      reason: "DisplayList trimWidthMm / trimHeightMm 必须为正有限数",
+    };
+  }
+  if (!Array.isArray(obj.pages)) {
+    return { ok: false, reason: "DisplayList pages 必须为数组" };
+  }
+
+  for (let i = 0; i < obj.pages.length; i += 1) {
+    const page = obj.pages[i] as Record<string, unknown> | null | undefined;
+    if (!page || typeof page !== "object") {
+      return { ok: false, reason: `DisplayList pages[${i}] 必须为对象` };
+    }
+    if (typeof page.pageNo !== "number" || !Number.isFinite(page.pageNo)) {
+      return { ok: false, reason: `DisplayList pages[${i}].pageNo 无效` };
+    }
+    if (typeof page.kind !== "string" || page.kind.length === 0) {
+      return { ok: false, reason: `DisplayList pages[${i}].kind 无效` };
+    }
+    if (!Array.isArray(page.ops)) {
+      return { ok: false, reason: `DisplayList pages[${i}].ops 必须为数组` };
+    }
+    for (let j = 0; j < page.ops.length; j += 1) {
+      const op = page.ops[j] as Record<string, unknown> | null | undefined;
+      if (!op || typeof op !== "object" || !VALID_OP_TYPES.has(String(op.op))) {
+        return {
+          ok: false,
+          reason: `DisplayList pages[${i}].ops[${j}] 指令无效`,
+        };
+      }
+      if (op.op === "path") {
+        if (!Array.isArray(op.cmds)) {
+          return {
+            ok: false,
+            reason: `DisplayList pages[${i}].ops[${j}].cmds 必须为数组`,
+          };
+        }
+        for (let k = 0; k < op.cmds.length; k += 1) {
+          const cmd = op.cmds[k] as Record<string, unknown> | null | undefined;
+          if (
+            !cmd ||
+            typeof cmd !== "object" ||
+            !VALID_PATH_CMDS.has(String(cmd.t))
+          ) {
+            return {
+              ok: false,
+              reason: `DisplayList pages[${i}].ops[${j}].cmds[${k}] 路径指令无效`,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  return { ok: true, value: input as BookDisplayList };
 }

@@ -17,7 +17,8 @@
     "config.js",
     "lib/*.js",
     "components/**/*.js",
-    "pages/**/*.js"
+    "pages/**/*.js",
+    "subpackages/**/*.js"
   ],
   "exclude": [
     "lib/generated",

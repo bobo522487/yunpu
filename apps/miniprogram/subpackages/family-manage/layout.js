@@ -1,9 +1,8 @@
 const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-} = require("../../lib/session");
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
   COVER_PALETTES,
@@ -156,12 +155,12 @@ Page({
     this.setData({ loading: true, errorMsg: "" });
     try {
       const [projectRes, layoutRes] = await Promise.all([
-        authedGet(`/api/v1/projects/${projectId}`),
-        authedGet(`/api/v1/projects/${projectId}/layout-config`),
+        api.getProject({ projectId }),
+        api.getProjectLayoutConfig({ projectId }),
       ]);
       const project = (projectRes && projectRes.project) || {};
-      const myRole = String(project.myRole || "");
-      const canEdit = myRole === "owner" || myRole === "admin";
+      const caps = resolveProjectCapabilities(project.myRole);
+      const canEdit = caps.canEditFamilyLayout;
       const cfg = (layoutRes && layoutRes.layoutConfig) || {};
       const templates = cfg.pageTemplates || {};
       this._layoutConfig = cfg;
@@ -183,7 +182,7 @@ Page({
 
   async _persistLayout(nextConfig, uiPatch) {
     if (!this.data.canEdit) {
-      wx.showToast({ title: "仅族长可修改", icon: "none" });
+      wx.showToast({ title: "仅所有者或管理者可修改", icon: "none" });
       return;
     }
     if (this.data.saving) return;
@@ -196,15 +195,13 @@ Page({
     this.setData({ ...uiPatch, saving: true });
 
     try {
-      const res = await authedMutate(
-        "PUT",
-        `/api/v1/projects/${this.data.projectId}/layout-config`,
+      const res = await api.updateProjectLayoutConfig(
+        { projectId: this.data.projectId },
         {
           version: this.data.version,
           layoutConfig: nextConfig,
         },
       );
-      clearGetCache();
       const updatedCfg = (res && res.layoutConfig) || nextConfig;
       const updatedTemplates = updatedCfg.pageTemplates || {};
       this._layoutConfig = updatedCfg;

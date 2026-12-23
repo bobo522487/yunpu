@@ -6,6 +6,7 @@
  * 并将人物编辑委托给 `person-editor-controller.js`，保持既有 API 100% 兼容。
  */
 
+const { createMiniProgramApi, urls } = require("./api-client");
 const { buildTreeLayout, buildHorizontalTreeLayout } = require("./tree-layout");
 const {
   canAddRelative,
@@ -32,6 +33,9 @@ const { createLineageFoldFlow } = require("./lineage-fold-flow");
 
 function createMiniProgramLineageSession(deps) {
   const transport = deps.transport;
+  const api =
+    (transport && transport.api) ||
+    (transport ? createMiniProgramApi(transport) : null);
   const storage = deps.storage;
   const clock = deps.clock || {
     now: () => Date.now(),
@@ -97,7 +101,9 @@ function createMiniProgramLineageSession(deps) {
     if (!apiBaseUrl || !state.activeProject || !state.activeProject.id) {
       return "";
     }
-    return `${apiBaseUrl.replace(/\/+$/, "")}/api/v1/projects/${state.activeProject.id}/media`;
+    return urls.projectMediaBase(apiBaseUrl, {
+      projectId: state.activeProject.id,
+    });
   }
 
   function getGraph() {
@@ -174,6 +180,7 @@ function createMiniProgramLineageSession(deps) {
   const loaderFlow = createLineageLoaderFlow({
     state,
     transport,
+    api,
     storage,
     patchState,
     onToast,
@@ -198,6 +205,7 @@ function createMiniProgramLineageSession(deps) {
     state,
     patchState,
     transport,
+    api,
     getGraph,
     resolveClanSurname,
     resolveMediaBaseUrl,
@@ -212,6 +220,7 @@ function createMiniProgramLineageSession(deps) {
   const searchFlow = createLineageSearchFlow({
     state,
     transport,
+    api,
     storage,
     clock,
     patchState,

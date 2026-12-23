@@ -1,4 +1,5 @@
-const { authedGet, resolveActiveFamilyContext } = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { resolveActiveFamilyContext } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
   PDF_NOT_READY_MESSAGE,
@@ -140,14 +141,10 @@ Page({
       for (let i = 0; i < candidateProjects.length; i += 1) {
         const proj = candidateProjects[i];
         try {
-          const encodedProjectId = encodeURIComponent(proj.id);
-          const encodedBookId = encodeURIComponent(bookId);
           const [bookPayload, editionsPayload] = await Promise.all([
-            authedGet(
-              `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}`,
-            ),
-            authedGet(
-              `/api/v1/projects/${encodedProjectId}/books/${encodedBookId}/editions`,
+            api.getBook({ projectId: proj.id, bookId }),
+            api.listBookEditions(
+              { projectId: proj.id, bookId },
               { publishedOnly: "true" },
             ),
           ]);

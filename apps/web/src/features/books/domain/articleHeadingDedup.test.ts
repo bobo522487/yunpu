@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   normalizeBookArticleHtml,
   shouldSuppressArticlePageTitle,
-} from './articleHeadingDedup';
+} from './bookTypesettingEngine';
 import { splitHtmlIntoPages } from '../bookCompiler';
 import {
   articleBlocksToHtml,

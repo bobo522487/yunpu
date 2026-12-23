@@ -1,6 +1,7 @@
 import {
   formatLifespanText,
   formatYear,
+  resolveEventPlaceText as coreResolveEventPlaceText,
   type LifespanEmptyFallback,
 } from '@yunpu/genealogy-core';
 import { parseGregorianIsoDate, PERSON_EVENT_TYPES, type PersonEventType } from '@yunpu/shared';
@@ -144,10 +145,7 @@ export function resolveEventPlaceText(
     | null
     | undefined,
 ): string {
-  const direct = ev?.place?.trim();
-  if (direct) return direct;
-  if (!ev?.structuredPlace) return '';
-  return formatGenealogyPlace(ev.structuredPlace).trim();
+  return coreResolveEventPlaceText(ev, formatGenealogyPlace);
 }
 
 export function getPersonPlaceDisplay(

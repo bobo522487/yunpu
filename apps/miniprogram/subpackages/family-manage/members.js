@@ -1,10 +1,14 @@
-const { authedGet, getActiveProjectId } = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
+const {
+  formatRoleLabel,
+} = require("../../lib/generated/genealogy-core/index.js");
 
 const ROLE_TABS = [
   { value: "all", label: "全部角色" },
   { value: "owner", label: "所有者" },
+  { value: "admin", label: "管理者" },
   { value: "editor", label: "编辑者" },
   { value: "viewer", label: "查看者" },
 ];
@@ -63,7 +67,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(`/api/v1/projects/${projectId}/members`);
+      const data = await api.listProjectMembers({ projectId });
       const rawList = Array.isArray(data && data.items) ? data.items : [];
       const members = rawList.map((m) => {
         const boundName = m.boundPerson && m.boundPerson.displayName;

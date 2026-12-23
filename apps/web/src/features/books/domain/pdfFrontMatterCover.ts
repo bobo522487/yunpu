@@ -1,27 +1,62 @@
-import type { BookRecord, CompiledPage } from '../types';
+import type { WebBookDrawContext } from './recordingDrawContext';
 import {
   computeClassicalCoverSceneGeometry,
-  resolveFrontMatterScene,
+  type CoverScene,
+  type FrontMatterBackground,
 } from './frontMatterScene';
 import {
   buildFieldCanvasFont,
+  drawImageCover,
   drawSpacedHorizontalText,
   drawVerticalColumn,
+  loadImage,
 } from './pdfCanvasPrimitives';
 
 import type { CoverPatternId } from './bookCover';
 
-export function isLightHex(hex: string): boolean {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return false;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return r * 0.299 + g * 0.587 + b * 0.114 > 170;
+export type FrontMatterImageLoader = (
+  url: string,
+) => Promise<HTMLImageElement | null>;
+
+export async function drawFrontMatterBackground(
+  ctx: WebBookDrawContext,
+  w: number,
+  h: number,
+  background: FrontMatterBackground,
+  scale: number,
+  imageLoader: FrontMatterImageLoader = loadImage,
+): Promise<{ hasImage: boolean; isCustomImage: boolean }> {
+  if (background.kind === 'custom_image' || background.kind === 'template_image') {
+    ctx.fillStyle = background.fallbackColor;
+    ctx.fillRect(0, 0, w, h);
+    const img = await imageLoader(background.url);
+    if (img) {
+      drawImageCover(ctx, img, 0, 0, w, h);
+      return {
+        hasImage: true,
+        isCustomImage: background.kind === 'custom_image',
+      };
+    }
+    return { hasImage: false, isCustomImage: false };
+  }
+
+  ctx.fillStyle = background.color;
+  ctx.fillRect(0, 0, w, h);
+  if (background.kind === 'cloth') {
+    drawCoverPatternOverlay(
+      ctx,
+      w,
+      h,
+      background.pattern,
+      background.patternInk,
+      scale,
+    );
+  }
+  return { hasImage: false, isCustomImage: false };
 }
 
 export function drawCoverPatternOverlay(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
   pattern: CoverPatternId | undefined,
@@ -89,7 +124,7 @@ export function drawCoverPatternOverlay(
 }
 
 export function drawSquareSeal(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   sealText: string,
   sealX: number,
   sealY: number,
@@ -116,21 +151,19 @@ export function drawSquareSeal(
   }
 }
 
-export function drawCoverPage(
-  ctx: CanvasRenderingContext2D,
+export async function drawCoverScene(
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
-  page: CompiledPage,
-  book: BookRecord,
-  resolvedHall: string,
+  scene: CoverScene,
   mode: 'proof' | 'print' = 'proof',
-): void {
-  const scene = resolveFrontMatterScene({ page, book, resolvedHall });
-  if (scene.kind !== 'cover') return;
-
+  imageLoader: FrontMatterImageLoader = loadImage,
+): Promise<void> {
   const {
     coverStyle,
     palette,
+    modernPalette,
+    background,
     isThreadBound,
     isThreadBinding,
     spineSide,
@@ -141,18 +174,22 @@ export function drawCoverPage(
     subtitle,
     volumeNo,
     sealText,
-    coverPattern,
     fieldStyles,
   } = scene;
   const scale = w / 560;
   const sealFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 
   if (isThreadBound) {
-    ctx.fillStyle = palette.clothBg;
-    ctx.fillRect(0, 0, w, h);
-    drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
+    const { isCustomImage } = await drawFrontMatterBackground(
+      ctx,
+      w,
+      h,
+      background,
+      scale,
+      imageLoader,
+    );
 
-    if (mode !== 'print') {
+    if (mode !== 'print' && !isCustomImage) {
       const grad = ctx.createRadialGradient(
         w * 0.68,
         h * 0.36,
@@ -376,11 +413,8 @@ export function drawCoverPage(
     return;
   }
 
-  ctx.fillStyle = palette.clothBg;
-  ctx.fillRect(0, 0, w, h);
-  const modernLight = isLightHex(palette.clothBg);
-  drawCoverPatternOverlay(ctx, w, h, coverPattern, modernLight ? '#1F2933' : '#FFFFFF', scale);
-  ctx.strokeStyle = 'rgba(31,41,51,0.75)';
+  await drawFrontMatterBackground(ctx, w, h, background, scale, imageLoader);
+  ctx.strokeStyle = modernPalette.border;
   ctx.lineWidth = Math.max(2, 1.5 * scale);
   ctx.strokeRect(w * 0.08, h * 0.06, w * 0.84, h * 0.88);
   ctx.lineWidth = Math.max(1, 0.8 * scale);
@@ -395,7 +429,7 @@ export function drawCoverPage(
       fieldStyles,
       scale,
     );
-    ctx.fillStyle = '#52606D';
+    ctx.fillStyle = modernPalette.subInk;
     ctx.font = ebTypo.fontCss;
     drawSpacedHorizontalText(
       ctx,
@@ -414,7 +448,7 @@ export function drawCoverPage(
       scale,
       { boldIfNonCalligraphy: true },
     );
-    ctx.fillStyle = '#1F2933';
+    ctx.fillStyle = modernPalette.ink;
     ctx.font = titleTypo.fontCss;
     drawSpacedHorizontalText(
       ctx,
@@ -432,7 +466,7 @@ export function drawCoverPage(
       fieldStyles,
       scale,
     );
-    ctx.fillStyle = '#52606D';
+    ctx.fillStyle = modernPalette.subInk;
     ctx.font = subTypo.fontCss;
     drawSpacedHorizontalText(
       ctx,
@@ -449,7 +483,7 @@ export function drawCoverPage(
       fieldStyles,
       scale,
     );
-    ctx.fillStyle = '#8b1e1e';
+    ctx.fillStyle = modernPalette.ink;
     ctx.font = volTypo.fontCss;
     drawSpacedHorizontalText(
       ctx,

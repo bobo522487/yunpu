@@ -65,7 +65,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(grpBioIdx).toBeGreaterThan(grpLineageIdx);
     expect(html).toContain('>样式设置<');
     expect(html).toContain('>字体设置<');
-    expect(html).toContain('>世系设置<');
+    expect(html).toContain('>谱系设置<');
     expect(html).toContain('>行传设置<');
 
     // Single-row text items & switches inside 谱系图 / 谱系录

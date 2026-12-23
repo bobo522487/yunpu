@@ -840,6 +840,7 @@ describe("miniprogram lineage-session", () => {
         create: [
           {
             type: "career",
+            place: "遵义",
             structuredDate: {
               schemaVersion: 2,
               kind: "date",

@@ -16,6 +16,8 @@ export * from "./permissions";
 export * from "./personCommands";
 export * from "./personDetail";
 export * from "./personEditor";
+export * from "./personEventModel";
+export * from "./personNameTaxonomy";
 export * from "./progressiveFolding";
 export * from "./projection";
 export * from "./relativeGraphCommands";

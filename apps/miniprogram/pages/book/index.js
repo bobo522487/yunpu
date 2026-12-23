@@ -1,4 +1,5 @@
-const { resolveActiveFamilyContext, authedGet } = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { resolveActiveFamilyContext } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
   PDF_NOT_READY_MESSAGE,
@@ -75,8 +76,8 @@ Page({
       }
 
       // 小程序只读视图仅展示已有已发布谱书版本的谱书（ADR-0099 / ADR-0150）。
-      const booksPayload = await authedGet(
-        `/api/v1/projects/${ctx.activeProject.id}/books`,
+      const booksPayload = await api.listBooks(
+        { projectId: ctx.activeProject.id },
         { publishedOnly: "true" },
       );
       const books = (booksPayload && booksPayload.books) || [];
@@ -151,8 +152,8 @@ Page({
         hasPdf: Boolean(book.latestPublishedHasPdf),
       };
     }
-    const listPayload = await authedGet(
-      `/api/v1/projects/${encodeURIComponent(projectId)}/books/${encodeURIComponent(book.id)}/editions`,
+    const listPayload = await api.listBookEditions(
+      { projectId, bookId: book.id },
       { publishedOnly: "true" },
     );
     const editions = (listPayload && listPayload.editions) || [];

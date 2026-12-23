@@ -7,9 +7,8 @@ import {
 } from '../domain/bookScriptConverter';
 import type { BanxinSide } from '../domain/bookFlipReaderModel';
 import {
-  isBlankLinerPageType,
-  isFrontMatterPageType,
-} from '../domain/bookFrontMatter';
+  isFrontMatterScenePageType,
+} from '../domain/frontMatterScene';
 import { buildPageRenderScene } from '../domain/bookPageScene';
 import {
   getBookFontStack,
@@ -78,27 +77,17 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   const effectiveResolvedHall =
     resolvedHall !== undefined ? convertScript(resolvedHall) : undefined;
 
-  if (isBlankLinerPageType(effectivePage.type)) {
-    const linerBgUrl = effectivePage.frontMatter?.backgroundImageUrl;
+  if (effectivePage.type === 'blank_spacer') {
     return (
       <div
-        data-blank-liner-type={effectivePage.type}
+        data-blank-liner-type="blank_spacer"
         aria-label={effectivePage.title || '空白内衬页'}
         className="relative h-full min-h-0 flex-1 overflow-hidden bg-white"
-      >
-        {linerBgUrl && (
-          <img
-            src={linerBgUrl}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-      </div>
+      />
     );
   }
 
-  if (isFrontMatterPageType(effectivePage.type)) {
+  if (isFrontMatterScenePageType(effectivePage.type)) {
     return (
       <FrontMatterPage
         page={effectivePage}

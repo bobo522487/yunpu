@@ -20,6 +20,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     titleStyle,
     visual,
     isModern,
+    background,
     payload,
     title: titleText,
     subtitle: subtitleText,
@@ -29,6 +30,10 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     compilationDate: dateText,
     receiptNo,
   } = scene;
+  const bgImageUrl =
+    background.kind === 'custom_image' || background.kind === 'template_image'
+      ? background.url
+      : undefined;
   const titleActive = isFieldHighlighted(highlightedField, [
     'title.title',
     'cover.title',
@@ -72,16 +77,9 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
         className="relative flex-1 overflow-hidden text-[#1E1C1A] select-none"
         style={{ backgroundColor: visual.titlePaperBg }}
       >
-        {payload.backgroundImageUrl ? (
+        {bgImageUrl ? (
           <img
-            src={payload.backgroundImageUrl}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-          />
-        ) : visual.bgImageUrl ? (
-          <img
-            src={visual.bgImageUrl}
+            src={bgImageUrl}
             alt=""
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
@@ -203,9 +201,9 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
       data-front-matter-style="modern"
       className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
     >
-      {payload.backgroundImageUrl && (
+      {bgImageUrl && (
         <img
-          src={payload.backgroundImageUrl}
+          src={bgImageUrl}
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"

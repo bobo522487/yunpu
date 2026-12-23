@@ -1,10 +1,8 @@
 const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-  setActiveProjectId,
-} = require("../../lib/session");
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId, setActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 Page({
@@ -49,11 +47,11 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(`/api/v1/projects/${projectId}`);
+      const data = await api.getProject({ projectId });
       const p = (data && data.project) || {};
       this.setData({
         loading: false,
-        isOwner: p.myRole === "owner",
+        isOwner: resolveProjectCapabilities(p.myRole).canDeleteProject,
         projectName: p.name || "",
       });
     } catch (err) {
@@ -84,11 +82,7 @@ Page({
         if (!res.confirm) return;
         this.setData({ deleting: true });
         try {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${this.data.projectId}`,
-          );
-          clearGetCache();
+          await api.deleteProject({ projectId: this.data.projectId });
           setActiveProjectId("");
           wx.showToast({ title: "家族已删除", icon: "success" });
           setTimeout(() => {

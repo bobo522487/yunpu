@@ -617,6 +617,23 @@ function createMiniProgramSession(deps) {
     return data;
   }
 
+  async function optionalGet(path, query, opts) {
+    const explicitToken =
+      opts && typeof opts.token === "string" ? opts.token : "";
+    const stored = getStoredSession();
+    const token = explicitToken || (stored && stored.token) || "";
+    const res = await client.apiRequest({
+      method: "GET",
+      path,
+      query,
+      token,
+    });
+    if (res.statusCode >= 400 || !res.data || !res.data.ok) {
+      throw createApiErrorFromResponse(res, "请求失败");
+    }
+    return res.data.data;
+  }
+
   async function authedMutate(method, path, body) {
     const data = await executeAuthedRequest({
       method,
@@ -660,6 +677,7 @@ function createMiniProgramSession(deps) {
     loginWithPassword,
     signOutMiniProgram,
     authedGet,
+    optionalGet,
     authedMutate,
     isGetCacheFresh,
     clearGetCache,
@@ -690,6 +708,7 @@ module.exports = {
   loginWithPassword: defaultSession.loginWithPassword,
   signOutMiniProgram: defaultSession.signOutMiniProgram,
   authedGet: defaultSession.authedGet,
+  optionalGet: defaultSession.optionalGet,
   authedMutate: defaultSession.authedMutate,
   isGetCacheFresh: defaultSession.isGetCacheFresh,
   clearGetCache: defaultSession.clearGetCache,

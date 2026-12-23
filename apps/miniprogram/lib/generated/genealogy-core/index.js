@@ -31,6 +31,8 @@ __exportStar(require("./permissions"), exports);
 __exportStar(require("./personCommands"), exports);
 __exportStar(require("./personDetail"), exports);
 __exportStar(require("./personEditor"), exports);
+__exportStar(require("./personEventModel"), exports);
+__exportStar(require("./personNameTaxonomy"), exports);
 __exportStar(require("./progressiveFolding"), exports);
 __exportStar(require("./projection"), exports);
 __exportStar(require("./relativeGraphCommands"), exports);

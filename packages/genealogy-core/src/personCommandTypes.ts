@@ -72,6 +72,7 @@ export interface CorePersonScalarPatch {
 export interface CorePersonNameCreateInput {
   kind: string;
   value: string;
+  label?: string;
   surname?: string;
   isPrimary?: boolean;
 }
@@ -80,11 +81,13 @@ export interface CorePersonNameUpdateInput {
   id: string;
   kind?: string;
   value?: string;
+  label?: string | null;
   surname?: string | null;
 }
 
 export interface CorePersonEventCreateInput {
   type: string;
+  place?: string | null;
   structuredDate?: CoreCommandStructuredDate | null;
   structuredPlace?: CoreCommandStructuredPlace | null;
   description?: string;
@@ -93,6 +96,7 @@ export interface CorePersonEventCreateInput {
 export interface CorePersonEventUpdateInput {
   id: string;
   type?: string;
+  place?: string | null;
   structuredDate?: CoreCommandStructuredDate | null;
   structuredPlace?: CoreCommandStructuredPlace | null;
   description?: string | null;

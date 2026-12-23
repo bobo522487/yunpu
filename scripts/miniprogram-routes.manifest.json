@@ -22,112 +22,282 @@
       "path": "/api/v1/auth/sms/send"
     }
   },
-  "allowedApiRoutes": [
+  "urlBuilders": [
     {
-      "method": "GET",
-      "path": "/api/v1/auth/session"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/auth/sign-out"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/lineages"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/lineages/{lineageId}/graph"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/subgraph"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/persons"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/projects/{projectId}/persons"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/persons/{personId}"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/projects/{projectId}/persons/{personId}/aggregate"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/persons/{personId}/media"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/person-binding"
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/projects/{projectId}/relatives"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/books"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/books/{bookId}"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/books/{bookId}/editions"
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}"
-    },
-    {
+      "name": "bookEditionPdf",
       "method": "GET",
       "path": "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/pdf"
     },
     {
+      "name": "projectMediaBase",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/media"
+    }
+  ],
+  "allowedApiRoutes": [
+    {
+      "name": "getAuthSession",
+      "method": "GET",
+      "path": "/api/v1/auth/session"
+    },
+    {
+      "name": "signOut",
+      "method": "POST",
+      "path": "/api/v1/auth/sign-out"
+    },
+    {
+      "name": "listProjects",
+      "method": "GET",
+      "path": "/api/v1/projects"
+    },
+    {
+      "name": "getProject",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}"
+    },
+    {
+      "name": "updateProject",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{projectId}"
+    },
+    {
+      "name": "deleteProject",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}"
+    },
+    {
+      "name": "getProjectStats",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/stats"
+    },
+    {
+      "name": "getProjectLayoutConfig",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/layout-config"
+    },
+    {
+      "name": "updateProjectLayoutConfig",
+      "method": "PUT",
+      "path": "/api/v1/projects/{projectId}/layout-config"
+    },
+    {
+      "name": "listProjectMembers",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/members"
+    },
+    {
+      "name": "updateProjectMember",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{projectId}/members/{userId}"
+    },
+    {
+      "name": "removeProjectMember",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/members/{userId}"
+    },
+    {
+      "name": "unbindMemberPerson",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/members/{userId}/person-binding"
+    },
+    {
+      "name": "listLineages",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/lineages"
+    },
+    {
+      "name": "getLineageGraph",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/lineages/{lineageId}/graph"
+    },
+    {
+      "name": "getSubgraph",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/subgraph"
+    },
+    {
+      "name": "listPersons",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/persons"
+    },
+    {
+      "name": "createPerson",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/persons"
+    },
+    {
+      "name": "getPerson",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/persons/{personId}"
+    },
+    {
+      "name": "updatePersonAggregate",
+      "method": "PUT",
+      "path": "/api/v1/projects/{projectId}/persons/{personId}/aggregate"
+    },
+    {
+      "name": "listPersonMedia",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/persons/{personId}/media"
+    },
+    {
+      "name": "getPersonBinding",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/person-binding"
+    },
+    {
+      "name": "createRelative",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/relatives"
+    },
+    {
+      "name": "listBooks",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/books"
+    },
+    {
+      "name": "getBook",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/books/{bookId}"
+    },
+    {
+      "name": "listBookEditions",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/books/{bookId}/editions"
+    },
+    {
+      "name": "getBookEdition",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}"
+    },
+    {
+      "name": "getBookEditionPdf",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/books/{bookId}/editions/{editionId}/pdf"
+    },
+    {
+      "name": "listInvites",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/invites"
+    },
+    {
+      "name": "createInvite",
       "method": "POST",
       "path": "/api/v1/projects/{projectId}/invites"
     },
     {
-      "method": "GET",
-      "path": "/api/v1/invites/preview"
+      "name": "revokeInvite",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/invites/{inviteId}"
     },
     {
+      "name": "listJoinRequests",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/join-requests"
+    },
+    {
+      "name": "approveJoinRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/join-requests/{requestId}/approve"
+    },
+    {
+      "name": "rejectJoinRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/join-requests/{requestId}/reject"
+    },
+    {
+      "name": "getDelegatedApprovals",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/delegated-approvals"
+    },
+    {
+      "name": "approveDelegatedRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/approve"
+    },
+    {
+      "name": "rejectDelegatedRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/delegated-approvals/{requestId}/reject"
+    },
+    {
+      "name": "listReminders",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/reminders"
+    },
+    {
+      "name": "updateReminderSubscriptions",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/reminder-subscriptions"
+    },
+    {
+      "name": "listPersonSubscriptions",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/person-subscriptions"
+    },
+    {
+      "name": "subscribePerson",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/person-subscriptions/{personId}"
+    },
+    {
+      "name": "unsubscribePerson",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/person-subscriptions/{personId}"
+    },
+    {
+      "name": "listAnnouncements",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/announcements"
+    },
+    {
+      "name": "createAnnouncement",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/announcements"
+    },
+    {
+      "name": "updateAnnouncement",
+      "method": "PATCH",
+      "path": "/api/v1/projects/{projectId}/announcements/{announcementId}"
+    },
+    {
+      "name": "deleteAnnouncement",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/announcements/{announcementId}"
+    },
+    {
+      "name": "previewInvite",
+      "method": "GET",
+      "path": "/api/v1/invites/preview",
+      "auth": "optional"
+    },
+    {
+      "name": "submitInviteProfile",
       "method": "POST",
       "path": "/api/v1/invites/submit-profile"
     },
     {
+      "name": "sendInviteSelfVerifySms",
       "method": "POST",
       "path": "/api/v1/invites/self-verify/sms/send"
     },
     {
+      "name": "verifyInviteSelfVerifySms",
       "method": "POST",
       "path": "/api/v1/invites/self-verify/sms/verify"
     },
     {
+      "name": "getAccount",
       "method": "GET",
       "path": "/api/v1/account"
     },
     {
+      "name": "updateAccount",
       "method": "PATCH",
       "path": "/api/v1/account"
     },
     {
+      "name": "updateAccountPrivacy",
       "method": "PATCH",
       "path": "/api/v1/account/privacy"
     }

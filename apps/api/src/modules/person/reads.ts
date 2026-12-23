@@ -605,38 +605,36 @@ export async function loadLineagePersonDirectoryInTx(
         inArray(personName.kind, ["courtesy", "art"]),
       ),
     );
-  const [attrRows, eventRows] = await Promise.all([
-    tx.db
-      .select({
-        personId: personAttribute.personId,
-        kind: personAttribute.kind,
-        valuePlain: personAttribute.valuePlain,
-      })
-      .from(personAttribute)
-      .where(
-        and(
-          eq(personAttribute.projectId, tx.projectId),
-          inArray(personAttribute.personId, personIds),
-          inArray(personAttribute.kind, ["phone", "address"]),
-        ),
-      )
-      .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt)),
-    tx.db
-      .select({
-        personId: personEvent.personId,
-        type: personEvent.type,
-        description: personEvent.description,
-      })
-      .from(personEvent)
-      .where(
-        and(
-          eq(personEvent.projectId, tx.projectId),
-          inArray(personEvent.personId, personIds),
-          inArray(personEvent.type, ["education", "career"]),
-        ),
-      )
-      .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt)),
-  ]);
+  const attrRows = await tx.db
+    .select({
+      personId: personAttribute.personId,
+      kind: personAttribute.kind,
+      valuePlain: personAttribute.valuePlain,
+    })
+    .from(personAttribute)
+    .where(
+      and(
+        eq(personAttribute.projectId, tx.projectId),
+        inArray(personAttribute.personId, personIds),
+        inArray(personAttribute.kind, ["phone", "address"]),
+      ),
+    )
+    .orderBy(asc(personAttribute.sortOrder), asc(personAttribute.createdAt));
+  const eventRows = await tx.db
+    .select({
+      personId: personEvent.personId,
+      type: personEvent.type,
+      description: personEvent.description,
+    })
+    .from(personEvent)
+    .where(
+      and(
+        eq(personEvent.projectId, tx.projectId),
+        inArray(personEvent.personId, personIds),
+        inArray(personEvent.type, ["education", "career"]),
+      ),
+    )
+    .orderBy(asc(personEvent.sortOrder), asc(personEvent.createdAt));
 
   const courtesyMap = new Map<string, string>();
   const artMap = new Map<string, string>();

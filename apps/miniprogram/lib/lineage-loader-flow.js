@@ -41,15 +41,13 @@ function createLineageLoaderFlow(ctx) {
 
   async function fetchLineagesAndBinding(projectId) {
     const [dirPayload, bindingPayload] = await Promise.all([
-      ctx.transport.get(`/api/v1/projects/${projectId}/lineages`),
-      ctx.transport
-        .get(`/api/v1/projects/${projectId}/person-binding`)
-        .catch((err) => {
-          if (!isUnauthorizedApiError(err)) {
-            reportAppError("lineage_binding", err);
-          }
-          return { boundPerson: null };
-        }),
+      ctx.api.listLineages({ projectId }),
+      ctx.api.getPersonBinding({ projectId }).catch((err) => {
+        if (!isUnauthorizedApiError(err)) {
+          reportAppError("lineage_binding", err);
+        }
+        return { boundPerson: null };
+      }),
     ]);
     return {
       lineages: (dirPayload && dirPayload.lineages) || [],
@@ -84,9 +82,10 @@ function createLineageLoaderFlow(ctx) {
       const graph =
         preloadedGraph !== undefined
           ? preloadedGraph
-          : await ctx.transport.get(
-              `/api/v1/projects/${projectId}/lineages/${lineage.id}/graph`,
-            );
+          : await ctx.api.getLineageGraph({
+              projectId,
+              lineageId: lineage.id,
+            });
       if (reqSeq !== subtreeLoadSeq) return;
       const persons = (graph && graph.persons) || [];
       const relations = (graph && graph.relations) || [];
@@ -241,12 +240,13 @@ function createLineageLoaderFlow(ctx) {
     const allFresh =
       Boolean(loadedLineageId) &&
       savedLineageId === loadedLineageId &&
-      typeof ctx.transport.isFresh === "function" &&
-      ctx.transport.isFresh(`/api/v1/projects/${projectId}/lineages`) &&
-      ctx.transport.isFresh(`/api/v1/projects/${projectId}/person-binding`) &&
-      ctx.transport.isFresh(
-        `/api/v1/projects/${projectId}/lineages/${loadedLineageId}/graph`,
-      );
+      Boolean(ctx.api && ctx.api.isFresh) &&
+      ctx.api.isFresh.listLineages({ projectId }) &&
+      ctx.api.isFresh.getPersonBinding({ projectId }) &&
+      ctx.api.isFresh.getLineageGraph({
+        projectId,
+        lineageId: loadedLineageId,
+      });
 
     // 命中短 TTL 缓存：不重新请求、不重置折叠/视口。
     if (allFresh) {
@@ -298,9 +298,10 @@ function createLineageLoaderFlow(ctx) {
         return;
       }
 
-      const graph = await ctx.transport.get(
-        `/api/v1/projects/${projectId}/lineages/${activeLineage.id}/graph`,
-      );
+      const graph = await ctx.api.getLineageGraph({
+        projectId,
+        lineageId: activeLineage.id,
+      });
       if (refreshSeq !== subtreeLoadSeq || ctx.getLoadedContext() === null) {
         return;
       }

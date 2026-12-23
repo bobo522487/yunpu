@@ -1,3 +1,7 @@
+import {
+  resolveEventPlaceText,
+  resolvePersonNameSemantics,
+} from '@yunpu/genealogy-core';
 import type {
   BookBiographyField,
   BookBiographyItemConfig,
@@ -15,7 +19,6 @@ import type { PersonDto, PersonEventDto } from '../../api';
 import type { PersonEventType } from '../../types';
 import { extractGregorianYear } from '../../utils/dateRange';
 import { formatGivenName } from '../../utils/nameUtils';
-import { getPersonAliasItems } from '../../utils/personAliases';
 import {
   getPersonGeneration,
   getPersonGivenName,
@@ -356,41 +359,28 @@ export function formatHeaderAliases(person: PersonDto): {
   titleAliases: string[];
   posthumousAliases: string[];
 } {
-  const items = getPersonAliasItems(person);
   const headerAliases: string[] = [];
   const titleAliases: string[] = [];
   const templeAliases: string[] = [];
   const posthumousOnly: string[] = [];
-  for (const item of items) {
-    const fullName = [item.surname?.trim(), item.name?.trim()]
-      .filter(Boolean)
-      .join('');
-    if (!fullName) continue;
-    const type = item.type?.trim();
-    if (
-      type === '字' ||
-      type === '号' ||
-      type === '常用名' ||
-      type === '曾用名' ||
-      type === '乳名' ||
-      type === '谱名'
-    ) {
-      headerAliases.push(
-        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
-      );
-    } else if (type === '封号' || type === '封爵' || type === '爵号') {
+  for (const rawName of person.names ?? []) {
+    if (rawName.isPrimary) continue;
+    const sem = resolvePersonNameSemantics(rawName);
+    if (!sem) continue;
+    const { fullName, displayType, bioSlot } = sem;
+    if (bioSlot === 'title') {
       titleAliases.push(fullName);
-    } else if (type === '庙号' || type === '尊号') {
-      templeAliases.push(
-        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
-      );
-    } else if (type === '谥号' || type === '谥') {
+    } else if (bioSlot === 'temple') {
+      templeAliases.push(sem.strippedValue);
+    } else if (bioSlot === 'posthumous') {
       posthumousOnly.push(
         fullName.startsWith('谥') ? fullName : `谥${fullName}`,
       );
-    } else if (type && type !== '其他' && type !== '别名') {
+    } else if (displayType && displayType !== '其他' && displayType !== '别名') {
       headerAliases.push(
-        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
+        fullName.startsWith(displayType)
+          ? fullName
+          : `${displayType}${fullName}`,
       );
     } else {
       headerAliases.push(fullName);
@@ -413,49 +403,25 @@ export function extractAliasBuckets(person: PersonDto): AliasBuckets {
     posthumous: [],
     otherNames: [],
   };
-  const items = getPersonAliasItems(person);
   const extraNames: string[] = [];
-  for (const item of items) {
-    const fullName = [item.surname?.trim(), item.name?.trim()]
-      .filter(Boolean)
-      .join('');
-    if (!fullName) continue;
-    const type = item.type?.trim() || '';
-    if (type === '字') {
-      buckets.zi.push(fullName.replace(/^字/, '').trim() || fullName);
-    } else if (type === '号') {
-      buckets.hao.push(fullName.replace(/^号/, '').trim() || fullName);
-    } else if (type === '常用名' || type === '常用名（身份证名）') {
-      const cleaned = fullName.replace(/^常用名[：:]?/, '').trim() || fullName;
-      buckets.commonNames.push(cleaned);
-    } else if (type === '封号' || type === '封爵' || type === '爵号') {
-      buckets.titles.push(fullName);
-    } else if (type === '庙号' || type === '尊号') {
-      buckets.templeNames.push(
-        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
-      );
-    } else if (type === '谥号' || type === '谥') {
-      buckets.posthumous.push(
-        fullName.replace(/^谥号?/, '').trim() || fullName,
-      );
-    } else if (
-      type === '曾用名' ||
-      type === '乳名' ||
-      type === '谱名' ||
-      type === '别名' ||
-      type === '又名'
-    ) {
-      const cleaned =
-        fullName
-          .replace(/^(?:曾用名|乳名|谱名|别名|又名)[：:]?/, '')
-          .trim() || fullName;
-      extraNames.push(cleaned);
-    } else if (type && type !== '其他') {
-      extraNames.push(
-        fullName.startsWith(type) ? fullName : `${type}${fullName}`,
-      );
+  for (const rawName of person.names ?? []) {
+    if (rawName.isPrimary) continue;
+    const sem = resolvePersonNameSemantics(rawName);
+    if (!sem) continue;
+    if (sem.kind === 'courtesy') {
+      buckets.zi.push(sem.strippedValue);
+    } else if (sem.kind === 'art') {
+      buckets.hao.push(sem.strippedValue);
+    } else if (sem.kind === 'common') {
+      buckets.commonNames.push(sem.strippedValue);
+    } else if (sem.bioSlot === 'title') {
+      buckets.titles.push(sem.strippedValue);
+    } else if (sem.bioSlot === 'temple') {
+      buckets.templeNames.push(sem.strippedValue);
+    } else if (sem.bioSlot === 'posthumous') {
+      buckets.posthumous.push(sem.strippedValue);
     } else {
-      extraNames.push(fullName);
+      extraNames.push(sem.strippedValue);
     }
   }
   buckets.otherNames = Array.from(
@@ -478,9 +444,7 @@ function collectLifeFactCandidates(
     const dateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate, { includeTime: false }).trim()
       : '';
-    const placeText =
-      ev.place?.trim() ||
-      (ev.structuredPlace ? formatGenealogyPlace(ev.structuredPlace).trim() : '');
+    const placeText = resolveEventPlaceText(ev, formatGenealogyPlace);
     const agencyText = ev.agency ? stripTrailingPunctuation(ev.agency) : '';
     const descText = ev.description
       ? stripTrailingPunctuation(ev.description)

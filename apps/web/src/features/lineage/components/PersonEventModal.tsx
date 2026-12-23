@@ -10,6 +10,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '../../../lib/utils';
 import { DateInput, type GenealogyDate } from '../../date-input';
+import { resolveEventPlaceText } from '@yunpu/genealogy-core';
 import { formatGenealogyPlace } from '../../place-input';
 import {
   createMediaLinkRequest,
@@ -145,9 +146,7 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     );
     setSubType(init.subType ?? '');
     setStructuredDate(init.structuredDate ?? null);
-    const initialPlace =
-      init.place?.trim() ||
-      (init.structuredPlace ? formatGenealogyPlace(init.structuredPlace).trim() : '');
+    const initialPlace = resolveEventPlaceText(init, formatGenealogyPlace);
     setPlace(initialPlace);
     setCause(init.cause ?? '');
     setAgency(init.agency ?? '');

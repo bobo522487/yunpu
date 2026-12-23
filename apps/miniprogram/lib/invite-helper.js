@@ -1,4 +1,7 @@
-const { authedMutate } = require("./session");
+const {
+  canMemberInvite,
+} = require("./generated/genealogy-core/index.js");
+const { api } = require("./api-client");
 
 function extractInviteTokenFromUrl(inviteUrl) {
   const raw = String(inviteUrl || "").trim();
@@ -17,9 +20,8 @@ async function createUnifiedFamilyInvite(projectId) {
   if (!projectId) {
     throw new Error("未找到当前家族");
   }
-  const result = await authedMutate(
-    "POST",
-    `/api/v1/projects/${projectId}/invites`,
+  const result = await api.createInvite(
+    { projectId },
     {
       kind: "link",
       role: "viewer",
@@ -38,21 +40,6 @@ async function createUnifiedFamilyInvite(projectId) {
     inviteUrl,
     sharePath: `/pages/invite/accept?token=${encodeURIComponent(token)}`,
   };
-}
-
-/**
- * 判断当前成员是否具备发起受限家族邀请的资格（ADR-0136）：
- * - owner 始终具备邀请权限；
- * - 非 owner 需家族策略不为 disabled 且本人已完成人物绑定。
- */
-function canMemberInvite(project, boundPerson) {
-  if (!project || !project.id) return false;
-  if (project.myRole === "owner") return true;
-  if (project.memberInvitePolicy === "disabled") return false;
-  return Boolean(
-    (boundPerson && (boundPerson.personId || boundPerson.id)) ||
-      (project.myBoundPerson && project.myBoundPerson.personId),
-  );
 }
 
 function buildInviteShareTitle(projectName, inviterName, targetPersonName) {

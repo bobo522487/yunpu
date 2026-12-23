@@ -3,6 +3,7 @@ import {
   isParentChildRelationKind,
   PARENT_CHILD_RELATION_LABELS,
   PARENT_CHILD_RELATION_OPTIONS,
+  resolveEventPlaceText,
   resolveParentChildRelationLabel,
   type CorePerson,
   type CorePersonEvent,
@@ -164,8 +165,10 @@ function buildRelationLifecycleSummary(
   const dateText = structuredDate
     ? formatGenealogyDate(structuredDate).trim()
     : '';
-  const placeText =
-    place || (structuredPlace ? formatGenealogyPlace(structuredPlace).trim() : '');
+  const placeText = resolveEventPlaceText(
+    { place, structuredPlace },
+    formatGenealogyPlace,
+  );
   const description = ev.description?.trim() || '';
   const parts = [
     dateText,

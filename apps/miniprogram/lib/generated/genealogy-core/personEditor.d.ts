@@ -97,6 +97,7 @@ export interface EditorDateParts {
 export interface EditorEventLike {
     id?: string | null;
     type?: string | null;
+    place?: string | null;
     description?: string | null;
     sortDate?: string | null;
     structuredDate?: (CoreStructuredDate & {

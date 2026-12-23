@@ -1,9 +1,5 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 
 function formatShortDate(iso) {
@@ -57,9 +53,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(
-        `/api/v1/projects/${projectId}/announcements`,
-      );
+      const data = await api.listAnnouncements({ projectId });
       const raw = Array.isArray(data && data.items) ? data.items : [];
       const items = raw.map((item) => ({
         id: item.id,
@@ -122,9 +116,11 @@ Page({
     this.setData({ submitting: true });
     try {
       if (this.data.editingId) {
-        await authedMutate(
-          "PATCH",
-          `/api/v1/projects/${this.data.projectId}/announcements/${this.data.editingId}`,
+        await api.updateAnnouncement(
+          {
+            projectId: this.data.projectId,
+            announcementId: this.data.editingId,
+          },
           {
             title,
             content,
@@ -132,9 +128,8 @@ Page({
           },
         );
       } else {
-        await authedMutate(
-          "POST",
-          `/api/v1/projects/${this.data.projectId}/announcements`,
+        await api.createAnnouncement(
+          { projectId: this.data.projectId },
           {
             title,
             content,
@@ -143,7 +138,6 @@ Page({
           },
         );
       }
-      clearGetCache();
       const wasEditing = Boolean(this.data.editingId);
       this.setData({
         submitting: false,
@@ -172,12 +166,10 @@ Page({
     if (!id || this.data.busyId) return;
     this.setData({ busyId: id });
     try {
-      await authedMutate(
-        "PATCH",
-        `/api/v1/projects/${this.data.projectId}/announcements/${id}`,
+      await api.updateAnnouncement(
+        { projectId: this.data.projectId, announcementId: id },
         { isPinned: !pinned },
       );
-      clearGetCache();
       wx.showToast({
         title: pinned ? "已取消置顶" : "已置顶",
         icon: "success",
@@ -206,11 +198,10 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyId: id });
         try {
-          await authedMutate(
-            "DELETE",
-            `/api/v1/projects/${this.data.projectId}/announcements/${id}`,
-          );
-          clearGetCache();
+          await api.deleteAnnouncement({
+            projectId: this.data.projectId,
+            announcementId: id,
+          });
           if (this.data.editingId === id) {
             this.onCancelEdit();
           }

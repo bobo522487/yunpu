@@ -1,10 +1,5 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getStoredSession,
-  saveSession,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getStoredSession, saveSession } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const {
   ACCOUNT_PROFILE_SEX_OPTIONS: SEX_OPTIONS,
@@ -102,7 +97,7 @@ Page({
   async loadProfile() {
     this.setData({ loading: true, loadError: "" });
     try {
-      const account = await authedGet("/api/v1/account");
+      const account = await api.getAccount();
       const form = buildFormFromAccount(account);
       const eduIdx = form.education
         ? EDUCATION_OPTIONS.indexOf(form.education) + 1
@@ -215,13 +210,13 @@ Page({
     this.setData({ saving: true, formError: "", errors: emptyErrors() });
     try {
       const payload = buildAccountProfilePayload(p);
-      const updated = await authedMutate("PATCH", "/api/v1/account", payload);
+      const updated = await api.updateAccount(payload);
 
       // 隐私段落与资料共用底部「保存资料」按钮：可见范围有变化时再顺序提交隐私接口
       const privacyLevel = normalizePrivacyLevel(this.data.selectedPrivacy);
       let savedPrivacy = normalizePrivacyLevel(this.data.savedPrivacy);
       if (privacyLevel !== savedPrivacy) {
-        await authedMutate("PATCH", "/api/v1/account/privacy", {
+        await api.updateAccountPrivacy({
           profilePrivacy: privacyLevel,
         });
         savedPrivacy = privacyLevel;
@@ -234,7 +229,6 @@ Page({
           name: (updated && updated.name) || payload.name,
         });
       }
-      clearGetCache();
 
       const form = buildFormFromAccount(updated);
       const eduIdx = form.education

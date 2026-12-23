@@ -1,11 +1,10 @@
-const {
-  authedGet,
-  authedMutate,
-  clearGetCache,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
+const {
+  formatRoleLabel,
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
 
 Page({
   data: {
@@ -14,6 +13,7 @@ Page({
     loading: true,
     errorMsg: "",
     saving: false,
+    canEdit: false,
     version: 1,
     roleLabel: "",
     name: "",
@@ -53,10 +53,12 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(`/api/v1/projects/${projectId}`);
+      const data = await api.getProject({ projectId });
       const p = (data && data.project) || {};
+      const caps = resolveProjectCapabilities(p.myRole);
       this.setData({
         loading: false,
+        canEdit: caps.canEditFamilyInfo,
         version: Number(p.version) || 1,
         roleLabel: formatRoleLabel(p.myRole),
         name: p.name || "",
@@ -80,6 +82,10 @@ Page({
   },
 
   async onSave() {
+    if (!this.data.canEdit) {
+      wx.showToast({ title: "仅所有者或管理者可修改", icon: "none" });
+      return;
+    }
     if (this.data.saving) return;
     const trimmedName = (this.data.name || "").trim();
     if (!trimmedName) {
@@ -88,9 +94,8 @@ Page({
     }
     this.setData({ saving: true });
     try {
-      const res = await authedMutate(
-        "PATCH",
-        `/api/v1/projects/${this.data.projectId}`,
+      const res = await api.updateProject(
+        { projectId: this.data.projectId },
         {
           version: this.data.version,
           name: trimmedName,
@@ -100,7 +105,6 @@ Page({
           description: (this.data.description || "").trim() || null,
         },
       );
-      clearGetCache();
       const updated = (res && res.project) || {};
       this.setData({
         saving: false,

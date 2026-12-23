@@ -283,7 +283,16 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                     ok: true,
                     payload: {
                         version,
-                        names: { update: [{ id: rawId, kind: code, value }] },
+                        names: {
+                            update: [
+                                {
+                                    id: rawId,
+                                    kind: code,
+                                    value,
+                                    ...(customLabel ? { label: customLabel } : {}),
+                                },
+                            ],
+                        },
                     },
                 };
             }
@@ -291,7 +300,16 @@ function buildInlinePersonAggregateCommand(fullPerson, mode, form, opts) {
                 ok: true,
                 payload: {
                     version,
-                    names: { create: [{ kind: code, value, isPrimary: false }] },
+                    names: {
+                        create: [
+                            {
+                                kind: code,
+                                value,
+                                ...(customLabel ? { label: customLabel } : {}),
+                                isPrimary: false,
+                            },
+                        ],
+                    },
                 },
             };
         }

@@ -1,8 +1,5 @@
-const {
-  authedGet,
-  authedMutate,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { reportAppError } = require("../../lib/diagnostics");
 const { requestWechatSubscribeAuth } = require("../../lib/wechat-subscribe");
@@ -68,9 +65,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(
-        `/api/v1/projects/${projectId}/person-subscriptions`,
-      );
+      const data = await api.listPersonSubscriptions({ projectId });
       const rawItems = Array.isArray(data && data.items) ? data.items : [];
       const items = rawItems.map((it) => ({
         ...it,
@@ -118,10 +113,10 @@ Page({
 
     this.setData({ removingId: personId });
     try {
-      await authedMutate(
-        "DELETE",
-        `/api/v1/projects/${this.data.projectId}/person-subscriptions/${personId}`,
-      );
+      await api.unsubscribePerson({
+        projectId: this.data.projectId,
+        personId,
+      });
       const nextItems = this.data.items.filter((i) => i.personId !== personId);
       this.setData({
         removingId: "",

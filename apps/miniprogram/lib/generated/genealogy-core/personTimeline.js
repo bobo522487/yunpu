@@ -5,6 +5,7 @@ exports.buildPersonDetailAttributes = buildPersonDetailAttributes;
 const display_1 = require("./display");
 const personDetailFormat_1 = require("./personDetailFormat");
 const personDetailTypes_1 = require("./personDetailTypes");
+const personEventModel_1 = require("./personEventModel");
 const topology_1 = require("./topology");
 function formatTimelineAgeLabel(birthYear, eventYear) {
     if (birthYear === null || eventYear === null)
@@ -13,16 +14,6 @@ function formatTimelineAgeLabel(birthYear, eventYear) {
     if (age < 0 || age > 130)
         return "";
     return `${age}岁`;
-}
-/** 与 Web `sortUnifiedFacts` 同序：出生 → 生前事件 → 去世 → 葬仪。 */
-function getTimelineLifecycleBand(fact) {
-    if (fact.id === "fact-birth" || fact.eventType === "birth")
-        return 0;
-    if (fact.id === "fact-death" || fact.eventType === "death")
-        return 2;
-    if (fact.eventType === "burial" || fact.eventType === "cremation")
-        return 3;
-    return 1;
 }
 /**
  * 构造人物详情「基本资料与生卒纪事」时间线：
@@ -46,7 +37,7 @@ function buildPersonTimelineFacts(person, context) {
     const birthYear = (_c = (0, personDetailFormat_1.extractDetailDateYear)(birthEvent === null || birthEvent === void 0 ? void 0 : birthEvent.structuredDate)) !== null && _c !== void 0 ? _c : (typeof person.birthYear === "number" ? person.birthYear : null);
     const rows = [];
     const birthDateText = formatDate(birthEvent === null || birthEvent === void 0 ? void 0 : birthEvent.structuredDate);
-    const birthPlaceText = formatPlace(birthEvent === null || birthEvent === void 0 ? void 0 : birthEvent.structuredPlace);
+    const birthPlaceText = (0, personEventModel_1.resolveEventPlaceText)(birthEvent, formatPlace);
     const birthSummary = String((birthEvent === null || birthEvent === void 0 ? void 0 : birthEvent.description) || "").trim();
     const birthYearText = birthYear !== null ? String(birthYear) : "—";
     rows.push({
@@ -99,7 +90,7 @@ function buildPersonTimelineFacts(person, context) {
             title: (0, personDetailTypes_1.resolveEventTitle)(ev.type, ev.subType),
             yearText: evYearText,
             dateText: dateText && dateText !== `${evYearText}年` ? dateText : "",
-            placeText: formatPlace(ev.structuredPlace),
+            placeText: (0, personEventModel_1.resolveEventPlaceText)(ev, formatPlace),
             detailText: String(ev.description || "").trim(),
             ageLabel: formatTimelineAgeLabel(birthYear, evYear),
             subLabel,
@@ -110,7 +101,7 @@ function buildPersonTimelineFacts(person, context) {
     }
     if (person.isLiving === false) {
         const deathDateText = formatDate(deathEvent === null || deathEvent === void 0 ? void 0 : deathEvent.structuredDate);
-        const deathPlaceText = formatPlace(deathEvent === null || deathEvent === void 0 ? void 0 : deathEvent.structuredPlace);
+        const deathPlaceText = (0, personEventModel_1.resolveEventPlaceText)(deathEvent, formatPlace);
         const deathSummary = String((deathEvent === null || deathEvent === void 0 ? void 0 : deathEvent.description) || "").trim();
         const deathYear = (_f = (0, personDetailFormat_1.extractDetailDateYear)(deathEvent === null || deathEvent === void 0 ? void 0 : deathEvent.structuredDate)) !== null && _f !== void 0 ? _f : (typeof person.deathYear === "number" ? person.deathYear : null);
         const deathYearText = deathYear !== null ? String(deathYear) : "—";
@@ -134,7 +125,7 @@ function buildPersonTimelineFacts(person, context) {
         row,
         idx,
         undatedRank: row.sortDateKey === null ? 1 : 0,
-        band: getTimelineLifecycleBand(row),
+        band: (0, personEventModel_1.getEventLifecycleBand)(row),
     }));
     withKeys.sort((a, b) => {
         if (a.band !== b.band)

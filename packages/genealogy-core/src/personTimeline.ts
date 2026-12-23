@@ -15,6 +15,10 @@ import {
   resolveAttributeLabel,
   resolveEventTitle,
 } from "./personDetailTypes";
+import {
+  getEventLifecycleBand,
+  resolveEventPlaceText,
+} from "./personEventModel";
 import { isAttachedSpouseNode, type Topology } from "./topology";
 import type { CorePerson, CoreRelation } from "./types";
 
@@ -49,17 +53,6 @@ function formatTimelineAgeLabel(
   const age = eventYear - birthYear;
   if (age < 0 || age > 130) return "";
   return `${age}岁`;
-}
-
-/** 与 Web `sortUnifiedFacts` 同序：出生 → 生前事件 → 去世 → 葬仪。 */
-function getTimelineLifecycleBand(fact: {
-  id: string;
-  eventType: string;
-}): number {
-  if (fact.id === "fact-birth" || fact.eventType === "birth") return 0;
-  if (fact.id === "fact-death" || fact.eventType === "death") return 2;
-  if (fact.eventType === "burial" || fact.eventType === "cremation") return 3;
-  return 1;
 }
 
 /**
@@ -98,7 +91,7 @@ export function buildPersonTimelineFacts(
   const rows: InternalRow[] = [];
 
   const birthDateText = formatDate(birthEvent?.structuredDate);
-  const birthPlaceText = formatPlace(birthEvent?.structuredPlace);
+  const birthPlaceText = resolveEventPlaceText(birthEvent, formatPlace);
   const birthSummary = String(birthEvent?.description || "").trim();
   const birthYearText = birthYear !== null ? String(birthYear) : "—";
   rows.push({
@@ -155,7 +148,7 @@ export function buildPersonTimelineFacts(
       title: resolveEventTitle(ev.type, ev.subType),
       yearText: evYearText,
       dateText: dateText && dateText !== `${evYearText}年` ? dateText : "",
-      placeText: formatPlace(ev.structuredPlace),
+      placeText: resolveEventPlaceText(ev, formatPlace),
       detailText: String(ev.description || "").trim(),
       ageLabel: formatTimelineAgeLabel(birthYear, evYear),
       subLabel,
@@ -168,7 +161,7 @@ export function buildPersonTimelineFacts(
 
   if (person.isLiving === false) {
     const deathDateText = formatDate(deathEvent?.structuredDate);
-    const deathPlaceText = formatPlace(deathEvent?.structuredPlace);
+    const deathPlaceText = resolveEventPlaceText(deathEvent, formatPlace);
     const deathSummary = String(deathEvent?.description || "").trim();
     const deathYear =
       extractDetailDateYear(deathEvent?.structuredDate) ??
@@ -197,7 +190,7 @@ export function buildPersonTimelineFacts(
     row,
     idx,
     undatedRank: row.sortDateKey === null ? 1 : 0,
-    band: getTimelineLifecycleBand(row),
+    band: getEventLifecycleBand(row),
   }));
 
   withKeys.sort((a, b) => {

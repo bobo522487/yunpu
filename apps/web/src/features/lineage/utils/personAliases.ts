@@ -1,3 +1,7 @@
+import {
+  resolvePersonNameKind,
+  resolvePersonNameLabel,
+} from '@yunpu/genealogy-core';
 import type { PersonNameKind, UpdatePersonAggregateInput } from '@yunpu/shared';
 import type { PersonDto } from '../api';
 import type { PersonAliasRecord, PersonAliasType } from '../types';
@@ -33,63 +37,14 @@ export const SURNAME_ELIGIBLE_ALIAS_TYPES = new Set<string>([
 ]);
 
 export function aliasTypeToPersonNameKind(type?: string): PersonNameKind {
-  switch (type?.trim()) {
-    case '常用名':
-    case '常用名（身份证名）':
-      return 'common';
-    case '别名':
-    case '别名（乳名、学名等）':
-      return 'aka';
-    case '字':
-      return 'courtesy';
-    case '号':
-      return 'art';
-    case '乳名':
-      return 'milk';
-    case '谱名':
-      return 'genealogy';
-    case '封号':
-    case '封爵':
-    case '爵号':
-      return 'title';
-    case '谥':
-    case '谥号':
-      return 'posthumous';
-    case '曾用名':
-      return 'former';
-    default:
-      return 'other';
-  }
+  return resolvePersonNameKind(type) as PersonNameKind;
 }
 
 export function personNameKindToAliasType(
   kind: PersonNameKind,
   label?: string | null,
 ): PersonAliasType | string {
-  if (label?.trim()) return label.trim();
-  switch (kind) {
-    case 'common':
-      return '常用名';
-    case 'aka':
-      return '别名';
-    case 'courtesy':
-      return '字';
-    case 'art':
-      return '号';
-    case 'milk':
-      return '乳名';
-    case 'genealogy':
-      return '谱名';
-    case 'title':
-      return '封号';
-    case 'posthumous':
-      return '谥号';
-    case 'former':
-      return '曾用名';
-    case 'other':
-    default:
-      return '其他';
-  }
+  return resolvePersonNameLabel(kind, label);
 }
 
 export function formatAliasItemDisplayName(

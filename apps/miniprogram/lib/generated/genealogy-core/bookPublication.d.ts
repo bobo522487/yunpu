@@ -49,6 +49,8 @@ export interface CoreFrontMatterPayload {
     title?: string;
     subtitle?: string;
     volumeNo?: string;
+    volumeTitle?: string;
+    backgroundImageUrl?: string;
     sealText?: string;
     editor?: string;
     responsibleEditor?: string;
@@ -57,6 +59,9 @@ export interface CoreFrontMatterPayload {
     summary?: string;
     custodyNote?: string;
     archiveCode?: string;
+    receiptNo?: string;
+    coverPattern?: 'none' | 'pattern_1' | 'pattern_2' | 'pattern_3' | 'pattern_4';
+    coverTitleSlipStyle?: 'white' | 'gold';
     qrImageDataUrl?: string;
     qrUrl?: string;
     copyrightRows?: CoreFrontMatterCopyrightRow[];

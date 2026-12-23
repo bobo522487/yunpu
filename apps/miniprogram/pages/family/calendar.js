@@ -1,8 +1,5 @@
-const {
-  authedGet,
-  getActiveProjectId,
-  setActiveLineageId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId, setActiveLineageId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { reportAppError } = require("../../lib/diagnostics");
 
@@ -80,9 +77,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(
-        `/api/v1/projects/${projectId}/reminders?windowDays=15`,
-      );
+      const data = await api.listReminders({ projectId }, { windowDays: 15 });
       const rawEvents = (data && data.calendarEvents) || [];
       const rawUpdates = (data && data.latestUpdates) || [];
 

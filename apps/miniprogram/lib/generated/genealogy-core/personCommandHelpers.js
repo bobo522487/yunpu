@@ -167,6 +167,7 @@ function buildEventMutationOps(eventType, existingId, dateText, placeText, descT
     if (existingId) {
         const updateItem = {
             id: existingId,
+            place: placeText || null,
             structuredDate,
             structuredPlace,
             description: descText || null,
@@ -178,6 +179,7 @@ function buildEventMutationOps(eventType, existingId, dateText, placeText, descT
     }
     const createItem = {
         type: eventType,
+        place: placeText || null,
         structuredDate,
         structuredPlace,
     };

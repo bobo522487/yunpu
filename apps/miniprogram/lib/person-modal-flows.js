@@ -19,7 +19,7 @@ function createPersonModalFlows(ctx) {
   const {
     state,
     patchState,
-    transport,
+    api,
     getGraph,
     resolveClanSurname,
     onToast,
@@ -54,9 +54,10 @@ function createPersonModalFlows(ctx) {
     });
 
     try {
-      const res = await transport.get(
-        `/api/v1/projects/${project.id}/persons/${person.id}`,
-      );
+      const res = await api.getPerson({
+        projectId: project.id,
+        personId: person.id,
+      });
       if (
         reqSeq !== editModalSeq ||
         !state.editModalVisible ||
@@ -176,9 +177,8 @@ function createPersonModalFlows(ctx) {
           onToast({ title: cmd.message, icon: "none" });
           return null;
         }
-        await transport.mutate(
-          "PUT",
-          `/api/v1/projects/${project.id}/persons/${detail.id}/aggregate`,
+        await api.updatePersonAggregate(
+          { projectId: project.id, personId: detail.id },
           cmd.payload,
         );
         patchState({ editModalVisible: false, editSubmitting: false });
@@ -290,9 +290,8 @@ function createPersonModalFlows(ctx) {
             onToast({ title: cmd.message, icon: "none" });
             return null;
           }
-          const res = await transport.mutate(
-            "POST",
-            `/api/v1/projects/${project.id}/persons`,
+          const res = await api.createPerson(
+            { projectId: project.id },
             cmd.payload,
           );
           focusId = (res && res.person && res.person.id) || focusId;
@@ -313,11 +312,7 @@ function createPersonModalFlows(ctx) {
             onToast({ title: cmd.message, icon: "none" });
             return null;
           }
-          await transport.mutate(
-            "POST",
-            `/api/v1/projects/${project.id}/relatives`,
-            cmd.payload,
-          );
+          await api.createRelative({ projectId: project.id }, cmd.payload);
           focusId = anchor.id;
         }
 

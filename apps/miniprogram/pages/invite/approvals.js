@@ -1,8 +1,5 @@
-const {
-  authedGet,
-  authedMutate,
-  getActiveProjectId,
-} = require("../../lib/session");
+const { api } = require("../../lib/api-client");
+const { getActiveProjectId } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
 const { reportAppError } = require("../../lib/diagnostics");
 
@@ -81,9 +78,7 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const data = await authedGet(
-        `/api/v1/projects/${projectId}/delegated-approvals`,
-      );
+      const data = await api.getDelegatedApprovals({ projectId });
       const pendingRequests = Array.isArray(data && data.pendingRequests)
         ? data.pendingRequests.map(mapPendingRequest)
         : [];
@@ -136,9 +131,8 @@ Page({
 
     this.setData({ busyRequestId: requestId });
     try {
-      const res = await authedMutate(
-        "POST",
-        `/api/v1/projects/${projectId}/delegated-approvals/${requestId}/approve`,
+      const res = await api.approveDelegatedRequest(
+        { projectId, requestId },
         { personId },
       );
       const name = (res && res.displayName) || "该族人";
@@ -168,11 +162,7 @@ Page({
         if (!res.confirm) return;
         this.setData({ busyRequestId: requestId });
         try {
-          await authedMutate(
-            "POST",
-            `/api/v1/projects/${projectId}/delegated-approvals/${requestId}/reject`,
-            {},
-          );
+          await api.rejectDelegatedRequest({ projectId, requestId });
           wx.showToast({ title: "已拒绝", icon: "success" });
           await this.loadOverview();
         } catch (err) {

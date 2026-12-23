@@ -1,7 +1,10 @@
 import {
   buildCoreEventTypeGroups,
   EVENT_TYPE_LABELS as CORE_EVENT_TYPE_LABELS,
+  getEventFieldVisibility as coreGetEventFieldVisibility,
+  getEventLifecycleBand as coreGetEventLifecycleBand,
   PERSONAL_TYPE_RANK as CORE_PERSONAL_TYPE_RANK,
+  resolveEventPlaceText as coreResolveEventPlaceText,
   resolveEventTitle,
 } from '@yunpu/genealogy-core';
 import {
@@ -150,38 +153,14 @@ export interface EventFieldVisibility {
   showDescription: boolean;
 }
 
-const CAUSE_EVENT_TYPES = new Set<PersonEventType>(['death', 'divorce']);
-const AGENCY_EVENT_TYPES = new Set<PersonEventType>([
-  'adoption',
-  'education',
-  'graduation',
-  'degree',
-  'career',
-  'military_service',
-  'retirement',
-  'other',
-]);
-const NO_DESCRIPTION_EVENT_TYPES = new Set<PersonEventType>(['birth', 'death']);
-
 /**
  * 13 类事件字段矩阵（ADR-0158）：
- * - birth：日期 + 地点
- * - death：日期 + 地点 + 原因
- * - burial / cremation / residence / engagement / marriage：日期 + 地点 + 说明
- * - adoption / education / career / retirement / other：日期 + 地点 + 机构 + 说明
- * - divorce：日期 + 地点 + 原因 + 说明
+ * 复用 @yunpu/genealogy-core 单一真相源。
  */
 export function getEventFieldVisibility(
   type: PersonEventType | '',
 ): EventFieldVisibility {
-  if (!type) {
-    return { showCause: false, showAgency: false, showDescription: false };
-  }
-  return {
-    showCause: CAUSE_EVENT_TYPES.has(type),
-    showAgency: AGENCY_EVENT_TYPES.has(type),
-    showDescription: !NO_DESCRIPTION_EVENT_TYPES.has(type),
-  };
+  return coreGetEventFieldVisibility(type);
 }
 
 export interface UnifiedEventSubmitPayload {
@@ -298,9 +277,7 @@ export function buildPersonalEvents(person: PersonDto): PersonalEventItem[] {
     const evDateText = ev.structuredDate
       ? formatGenealogyDate(ev.structuredDate).trim()
       : '';
-    const evPlaceText =
-      ev.place?.trim() ||
-      (ev.structuredPlace ? formatGenealogyPlace(ev.structuredPlace).trim() : '');
+    const evPlaceText = coreResolveEventPlaceText(ev, formatGenealogyPlace);
     const evYear = extractGregorianYear(ev.structuredDate);
     const title = resolveEventDisplayTitle(evType, ev.subType);
     const cause = ev.cause?.trim() || undefined;
@@ -531,24 +508,10 @@ export function getFactComparableDateKey(
   return year !== null ? year * 10000 : null;
 }
 
-function getFactLifecycleBand(fact: Pick<SortableUnifiedFact, 'id' | 'eventType'>): number {
-  if (fact.id === 'fact-birth' || fact.eventType === 'birth') return 0;
-  if (fact.id === 'fact-death' || fact.eventType === 'death') return 2;
-  if (fact.eventType === 'burial' || fact.eventType === 'cremation') return 3;
-  return 1;
-}
-
-/**
- * Sorts unified person facts in strict lifecycle + chronological order (ADR-0072):
- * 1. Birth always first (band 0)
- * 2. Pre-death life & family events (band 1): dated YYYYMMDD asc -> undated -> typeRank -> order
- * 3. Death (band 2)
- * 4. Post-mortem events (burial / cremation, band 3): dated YYYYMMDD asc -> undated -> typeRank -> order
- */
 export function sortUnifiedFacts<T extends SortableUnifiedFact>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
-    const bandA = getFactLifecycleBand(a);
-    const bandB = getFactLifecycleBand(b);
+    const bandA = coreGetEventLifecycleBand(a);
+    const bandB = coreGetEventLifecycleBand(b);
     if (bandA !== bandB) return bandA - bandB;
     if (a.undatedRank !== b.undatedRank) return a.undatedRank - b.undatedRank;
     if (a.sortDateKey !== b.sortDateKey) return a.sortDateKey - b.sortDateKey;

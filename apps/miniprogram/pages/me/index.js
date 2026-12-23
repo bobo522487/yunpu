@@ -1,4 +1,5 @@
 const { parseScanResult } = require("../../lib/yunpu-client");
+const { api } = require("../../lib/api-client");
 const {
   getStoredSession,
   resolveActiveFamilyContext,
@@ -7,10 +8,12 @@ const {
   loginWithPassword,
   signOutMiniProgram,
   setActiveProjectId,
-  authedGet,
 } = require("../../lib/session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
-const { formatRoleLabel } = require("../../lib/role-labels");
+const {
+  formatRoleLabel,
+  resolveProjectCapabilities,
+} = require("../../lib/generated/genealogy-core/index.js");
 const { createSmsCooldown } = require("../../lib/sms-cooldown");
 const { reportAppError } = require("../../lib/diagnostics");
 
@@ -122,14 +125,16 @@ Page({
       }
 
       const myRole = ctx.activeProject.myRole;
-      const isOwner = myRole === "owner";
-      const canManageFamily = myRole === "owner" || myRole === "editor";
+      const caps = resolveProjectCapabilities(myRole);
+      const isOwner = caps.isOwner;
+      const canManageFamily = caps.canAccessSettings;
 
+      /** @type {any} */
       let bindingPayload = { boundPerson: null };
       try {
-        bindingPayload = await authedGet(
-          `/api/v1/projects/${ctx.activeProject.id}/person-binding`,
-        );
+        bindingPayload = await api.getPersonBinding({
+          projectId: ctx.activeProject.id,
+        });
       } catch (err) {
         if (err && err.code === "UNAUTHORIZED") {
           throw err;
@@ -143,10 +148,10 @@ Page({
       let pendingRequestCount = 0;
       if (canManageFamily) {
         try {
-          const jr = await authedGet(
-            `/api/v1/projects/${ctx.activeProject.id}/join-requests`,
-          );
-          const list = Array.isArray(jr?.items) ? jr.requests : [];
+          const jr = await api.listJoinRequests({
+            projectId: ctx.activeProject.id,
+          });
+          const list = Array.isArray(jr?.items) ? jr.items : [];
           pendingRequestCount = list.filter(
             (r) => r && r.status === "pending",
           ).length;

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, ImagePlus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ImagePlus, Images, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   ModalBody,
@@ -49,6 +49,8 @@ interface PersonEventModalProps {
   personDisplayName: string;
   allPersons: PersonDto[];
   spouseOptions?: SpouseOption[];
+  personMediaItems?: PersonMediaLinkItem[];
+  onPersonMediaChanged?: () => void;
   errorMessage?: string | null;
   onClose: () => void;
   onSubmit: (
@@ -68,6 +70,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   context,
   allPersons,
   spouseOptions = [],
+  personMediaItems = [],
+  onPersonMediaChanged,
   errorMessage = null,
   onClose,
   onSubmit,
@@ -103,6 +107,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceUploading, setEvidenceUploading] = useState(false);
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
+  const [togglingAssetId, setTogglingAssetId] = useState<string | null>(null);
 
   const isLockedVital = Boolean(
     context &&
@@ -153,6 +159,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     setEvidenceExpanded(Boolean(init.source?.trim()));
     setEvidenceMedia([]);
     setEvidenceError(null);
+    setGalleryPickerOpen(false);
+    setTogglingAssetId(null);
   }, [context, spouseOptions]);
 
   const savedEventId =
@@ -291,7 +299,12 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
         targetId: savedEventId,
         role: eventType === 'burial' ? 'tombstone' : 'document',
       });
-      setEvidenceMedia((prev) => [...prev, { link, asset: uploaded.asset! }]);
+      setEvidenceMedia((prev) =>
+        prev.some((item) => item.link.id === link.id)
+          ? prev
+          : [...prev, { link, asset: uploaded.asset! }],
+      );
+      onPersonMediaChanged?.();
     } catch (err) {
       setEvidenceError(
         err instanceof Error && err.message ? err.message : '证据照片上传失败',
@@ -307,10 +320,61 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
     try {
       await deleteMediaLinkRequest(projectId, linkId);
       setEvidenceMedia((prev) => prev.filter((item) => item.link.id !== linkId));
+      onPersonMediaChanged?.();
     } catch (err) {
       setEvidenceError(
         err instanceof Error && err.message ? err.message : '移除证据照片失败',
       );
+    }
+  };
+
+  const uniqueGalleryItems = (() => {
+    const seen = new Set<string>();
+    const out: PersonMediaLinkItem[] = [];
+    for (const item of personMediaItems) {
+      if (seen.has(item.asset.id)) continue;
+      seen.add(item.asset.id);
+      out.push(item);
+    }
+    return out;
+  })();
+
+  const evidenceLinkByAssetId = new Map(
+    evidenceMedia.map((item) => [item.asset.id, item]),
+  );
+
+  const handleToggleGalleryAsset = async (galleryItem: PersonMediaLinkItem) => {
+    if (!projectId || !savedEventId || togglingAssetId) return;
+    const assetId = galleryItem.asset.id;
+    const existing = evidenceLinkByAssetId.get(assetId);
+    setTogglingAssetId(assetId);
+    setEvidenceError(null);
+    try {
+      if (existing) {
+        await deleteMediaLinkRequest(projectId, existing.link.id);
+        setEvidenceMedia((prev) =>
+          prev.filter((item) => item.link.id !== existing.link.id),
+        );
+      } else {
+        const { link } = await createMediaLinkRequest(projectId, {
+          assetId,
+          targetType: 'person_event',
+          targetId: savedEventId,
+          role: eventType === 'burial' ? 'tombstone' : 'document',
+        });
+        setEvidenceMedia((prev) =>
+          prev.some((item) => item.link.id === link.id)
+            ? prev
+            : [...prev, { link, asset: galleryItem.asset }],
+        );
+      }
+      onPersonMediaChanged?.();
+    } catch (err) {
+      setEvidenceError(
+        err instanceof Error && err.message ? err.message : '更新引用照片失败',
+      );
+    } finally {
+      setTogglingAssetId(null);
     }
   };
 
@@ -662,7 +726,8 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                                   </a>
                                   <button
                                     type="button"
-                                    aria-label="移除证据照片"
+                                    aria-label="取消引用"
+                                    title="仅取消此事件引用，保留个人照片"
                                     onClick={() =>
                                       void handleEvidenceRemove(item.link.id)
                                     }
@@ -676,15 +741,30 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
 
                             <button
                               type="button"
+                              disabled={evidenceLoading}
+                              onClick={() => setGalleryPickerOpen((v) => !v)}
+                              className={cn(
+                                'flex h-16 px-2.5 flex-col items-center justify-center gap-1 rounded-md border border-dashed text-[11px] transition-colors cursor-pointer disabled:opacity-50',
+                                galleryPickerOpen
+                                  ? 'border-primary bg-primary/5 text-primary'
+                                  : 'border-border bg-card text-muted-foreground hover:border-primary/60 hover:text-foreground',
+                              )}
+                            >
+                              <Images size={16} aria-hidden="true" />
+                              <span>从照片选择</span>
+                            </button>
+
+                            <button
+                              type="button"
                               disabled={evidenceUploading || evidenceLoading}
                               onClick={() =>
                                 evidenceFileInputRef.current?.click()
                               }
-                              className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-card text-[11px] text-muted-foreground hover:border-primary/60 hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              className="flex h-16 px-2.5 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-card text-[11px] text-muted-foreground hover:border-primary/60 hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <ImagePlus size={16} aria-hidden="true" />
                               <span>
-                                {evidenceUploading ? '上传中' : '上传'}
+                                {evidenceUploading ? '上传中' : '上传新照片'}
                               </span>
                             </button>
                             <input
@@ -695,6 +775,75 @@ export const PersonEventModal: React.FC<PersonEventModalProps> = ({
                               onChange={(e) => void handleEvidenceUpload(e)}
                             />
                           </div>
+
+                          {galleryPickerOpen && (
+                            <div className="rounded-md border border-border bg-card p-2.5 space-y-2">
+                              <div className="flex items-center justify-between text-[12px] text-muted-foreground">
+                                <span>选择个人照片栏中的照片引用到此事件</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setGalleryPickerOpen(false)}
+                                  className="text-muted-foreground hover:text-foreground cursor-pointer"
+                                >
+                                  收起
+                                </button>
+                              </div>
+                              {uniqueGalleryItems.length === 0 ? (
+                                <p className="text-[12px] text-placeholder py-1">
+                                  照片栏暂无照片，可直接点击右侧「上传新照片」
+                                </p>
+                              ) : (
+                                <div className="grid grid-cols-6 gap-1.5">
+                                  {uniqueGalleryItems.map((gItem) => {
+                                    const fileName =
+                                      gItem.asset.objectKey.split('/').pop() ??
+                                      gItem.asset.objectKey;
+                                    const thumbUrl = projectMediaUrl(
+                                      projectId,
+                                      fileName,
+                                    );
+                                    const selected = evidenceLinkByAssetId.has(
+                                      gItem.asset.id,
+                                    );
+                                    const busy =
+                                      togglingAssetId === gItem.asset.id;
+                                    return (
+                                      <button
+                                        key={gItem.asset.id}
+                                        type="button"
+                                        disabled={Boolean(togglingAssetId)}
+                                        onClick={() =>
+                                          void handleToggleGalleryAsset(gItem)
+                                        }
+                                        aria-pressed={selected}
+                                        className={cn(
+                                          'relative aspect-square rounded overflow-hidden border transition-all cursor-pointer disabled:opacity-60',
+                                          selected
+                                            ? 'border-primary ring-2 ring-primary/30'
+                                            : 'border-border hover:border-primary/60',
+                                        )}
+                                      >
+                                        <img
+                                          src={thumbUrl}
+                                          alt={gItem.asset.title || ''}
+                                          loading="lazy"
+                                          className="h-full w-full object-cover"
+                                        />
+                                        {selected && (
+                                          <span className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                            <Check size={10} aria-hidden="true" />
+                                          </span>
+                                        )}
+                                        {busy && (
+                                          <span className="absolute inset-0 bg-black/30" />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           {evidenceError && (
                             <p className="text-[12px] text-destructive">

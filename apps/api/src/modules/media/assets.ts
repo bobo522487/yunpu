@@ -19,7 +19,7 @@ import type {
   MemberRole,
   VisibilityLevel,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound, validationError } from "../../lib/errors";
 import { isoTimestamp as timestamp } from "../../lib/sql";
@@ -153,6 +153,112 @@ export async function upsertImageMediaAssetInTx(
   return { asset: rows[0], deduplicated: false };
 }
 
+async function resolveEventOwnerPersonIdsInTx(
+  tx: MediaTx,
+  eventId: string,
+): Promise<string[]> {
+  const evRows = await tx.db
+    .select({
+      personId: personEvent.personId,
+      relationId: personEvent.relationId,
+    })
+    .from(personEvent)
+    .where(
+      and(eq(personEvent.projectId, tx.projectId), eq(personEvent.id, eventId)),
+    )
+    .limit(1);
+  const ev = evRows[0];
+  if (!ev) return [];
+  if (ev.personId) return [ev.personId];
+  if (!ev.relationId) return [];
+
+  const relRows = await tx.db
+    .select({
+      fromPersonId: personRelation.fromPersonId,
+      toPersonId: personRelation.toPersonId,
+    })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        eq(personRelation.id, ev.relationId),
+      ),
+    )
+    .limit(1);
+  const rel = relRows[0];
+  if (!rel) return [];
+  return Array.from(new Set([rel.fromPersonId, rel.toPersonId]));
+}
+
+async function listPersonOwnedEventIdsInTx(
+  tx: MediaTx,
+  personId: string,
+): Promise<string[]> {
+  const relRows = await tx.db
+    .select({ id: personRelation.id })
+    .from(personRelation)
+    .where(
+      and(
+        eq(personRelation.projectId, tx.projectId),
+        or(
+          eq(personRelation.fromPersonId, personId),
+          eq(personRelation.toPersonId, personId),
+        ),
+      ),
+    );
+  const relationIds = relRows.map((r) => r.id);
+
+  const condition =
+    relationIds.length > 0
+      ? or(
+          eq(personEvent.personId, personId),
+          inArray(personEvent.relationId, relationIds),
+        )
+      : eq(personEvent.personId, personId);
+
+  const evRows = await tx.db
+    .select({ id: personEvent.id })
+    .from(personEvent)
+    .where(and(eq(personEvent.projectId, tx.projectId), condition));
+  return evRows.map((r) => r.id);
+}
+
+async function ensurePersonGalleryLinksForEventInTx(
+  tx: MediaTx,
+  assetId: string,
+  eventId: string,
+): Promise<void> {
+  const ownerIds = await resolveEventOwnerPersonIdsInTx(tx, eventId);
+  if (ownerIds.length === 0) return;
+
+  const existingRows = await tx.db
+    .select({ targetId: mediaLink.targetId })
+    .from(mediaLink)
+    .where(
+      and(
+        eq(mediaLink.projectId, tx.projectId),
+        eq(mediaLink.assetId, assetId),
+        eq(mediaLink.targetType, "person"),
+        inArray(mediaLink.targetId, ownerIds),
+      ),
+    );
+  const existingSet = new Set(existingRows.map((r) => r.targetId));
+  const missingOwnerIds = ownerIds.filter((id) => !existingSet.has(id));
+  if (missingOwnerIds.length === 0) return;
+
+  await tx.db.insert(mediaLink).values(
+    missingOwnerIds.map((ownerId) => ({
+      projectId: tx.projectId,
+      assetId,
+      targetType: "person" as const,
+      targetId: ownerId,
+      role: "gallery" as const,
+      cropRect: null,
+      sortOrder: 0,
+    })),
+  );
+}
+
 async function assertMediaTargetExistsInTx(
   tx: MediaTx,
   targetType: MediaLinkTargetType,
@@ -247,6 +353,29 @@ export async function createMediaLinkInTx(
       );
   }
 
+  if (input.targetType === "person_event") {
+    const existingEventLinks = await tx.db
+      .select(mediaLinkColumns)
+      .from(mediaLink)
+      .where(
+        and(
+          eq(mediaLink.projectId, tx.projectId),
+          eq(mediaLink.assetId, input.assetId),
+          eq(mediaLink.targetType, "person_event"),
+          eq(mediaLink.targetId, input.targetId),
+        ),
+      )
+      .limit(1);
+    if (existingEventLinks[0]) {
+      await ensurePersonGalleryLinksForEventInTx(
+        tx,
+        input.assetId,
+        input.targetId,
+      );
+      return { link: existingEventLinks[0] };
+    }
+  }
+
   const rows = await tx.db
     .insert(mediaLink)
     .values({
@@ -259,6 +388,14 @@ export async function createMediaLinkInTx(
       sortOrder: input.sortOrder ?? 0,
     })
     .returning(mediaLinkColumns);
+
+  if (input.targetType === "person_event") {
+    await ensurePersonGalleryLinksForEventInTx(
+      tx,
+      input.assetId,
+      input.targetId,
+    );
+  }
 
   let avatar: DerivedPersonAvatar | undefined;
   if (input.targetType === "person" && role === "avatar") {
@@ -323,6 +460,51 @@ export async function listMediaLinksForTargetInTx(
   return rows.filter((r) => visibleAssetIds.has(r.asset.id));
 }
 
+export async function listPersonMediaLinksWithEventsInTx(
+  tx: MediaTx,
+  personId: string,
+): Promise<
+  Array<{ link: MediaLinkDto; asset: MediaAssetDto; linkedEventIds?: string[] }>
+> {
+  const items = await listMediaLinksForTargetInTx(tx, "person", personId);
+  if (items.length === 0) return [];
+
+  const ownedEventIds = await listPersonOwnedEventIdsInTx(tx, personId);
+  if (ownedEventIds.length === 0) return items;
+
+  const assetIds = Array.from(new Set(items.map((item) => item.asset.id)));
+  const eventLinkRows = await tx.db
+    .select({
+      assetId: mediaLink.assetId,
+      targetId: mediaLink.targetId,
+    })
+    .from(mediaLink)
+    .where(
+      and(
+        eq(mediaLink.projectId, tx.projectId),
+        eq(mediaLink.targetType, "person_event"),
+        inArray(mediaLink.targetId, ownedEventIds),
+        inArray(mediaLink.assetId, assetIds),
+      ),
+    );
+
+  const eventIdsByAsset = new Map<string, string[]>();
+  for (const row of eventLinkRows) {
+    const list = eventIdsByAsset.get(row.assetId) ?? [];
+    if (!list.includes(row.targetId)) {
+      list.push(row.targetId);
+      eventIdsByAsset.set(row.assetId, list);
+    }
+  }
+
+  return items.map((item) => {
+    const linkedEventIds = eventIdsByAsset.get(item.asset.id);
+    return linkedEventIds && linkedEventIds.length > 0
+      ? { ...item, linkedEventIds }
+      : item;
+  });
+}
+
 export async function deleteMediaLinkInTx(
   tx: MediaTx,
   linkId: string,
@@ -332,12 +514,46 @@ export async function deleteMediaLinkInTx(
     .where(and(eq(mediaLink.projectId, tx.projectId), eq(mediaLink.id, linkId)))
     .returning({
       id: mediaLink.id,
+      assetId: mediaLink.assetId,
       targetType: mediaLink.targetType,
       targetId: mediaLink.targetId,
       role: mediaLink.role,
     });
   const deleted = rows[0];
   if (!deleted) throw notFound();
+
+  if (deleted.targetType === "person") {
+    const remainingPersonLinks = await tx.db
+      .select({ id: mediaLink.id })
+      .from(mediaLink)
+      .where(
+        and(
+          eq(mediaLink.projectId, tx.projectId),
+          eq(mediaLink.assetId, deleted.assetId),
+          eq(mediaLink.targetType, "person"),
+          eq(mediaLink.targetId, deleted.targetId),
+        ),
+      )
+      .limit(1);
+    if (remainingPersonLinks.length === 0) {
+      const ownedEventIds = await listPersonOwnedEventIdsInTx(
+        tx,
+        deleted.targetId,
+      );
+      if (ownedEventIds.length > 0) {
+        await tx.db
+          .delete(mediaLink)
+          .where(
+            and(
+              eq(mediaLink.projectId, tx.projectId),
+              eq(mediaLink.assetId, deleted.assetId),
+              eq(mediaLink.targetType, "person_event"),
+              inArray(mediaLink.targetId, ownedEventIds),
+            ),
+          );
+      }
+    }
+  }
 
   if (deleted.targetType === "person" && deleted.role === "avatar") {
     const updatedPersons = await tx.db

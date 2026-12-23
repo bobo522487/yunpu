@@ -1466,6 +1466,7 @@ export interface OpenApiComponents {
   MediaLinkItemSchema: {
     link: OpenApiComponents["MediaLinkSchema"];
     asset: OpenApiComponents["MediaAssetSchema"];
+    linkedEventIds?: Array<string>;
   };
   MediaLinkSchema: {
     id: OpenApiComponents["Uuid"];

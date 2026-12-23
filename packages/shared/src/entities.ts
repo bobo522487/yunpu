@@ -1070,6 +1070,7 @@ export type MediaUploadPayload = z.infer<typeof MediaUploadPayloadSchema>;
 export const MediaLinkItemSchema = z.object({
   link: MediaLinkSchema,
   asset: MediaAssetSchema,
+  linkedEventIds: z.array(z.string()).optional(),
 });
 export type MediaLinkItem = z.infer<typeof MediaLinkItemSchema>;
 

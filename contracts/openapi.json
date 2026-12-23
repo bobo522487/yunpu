@@ -7581,7 +7581,8 @@
         "type": "object",
         "properties": {
           "link": {"$ref":"#/components/schemas/MediaLinkSchema"},
-          "asset": {"$ref":"#/components/schemas/MediaAssetSchema"}
+          "asset": {"$ref":"#/components/schemas/MediaAssetSchema"},
+          "linkedEventIds": {"type":"array","items":{"type":"string"}}
         },
         "required": ["link","asset"]
       },

@@ -24,6 +24,7 @@ interface PersonGallerySectionProps {
   onUploadFile: (file: File) => Promise<unknown>;
   onSetAsAvatar: (item: PersonMediaLinkItem) => Promise<unknown>;
   onDeleteLink: (linkId: string) => Promise<{ ok: boolean } | boolean | unknown>;
+  eventLabelById?: ReadonlyMap<string, string>;
   readOnly?: boolean;
 }
 
@@ -40,6 +41,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   onUploadFile,
   onSetAsAvatar,
   onDeleteLink,
+  eventLabelById,
   readOnly = false,
 }) => {
   const lightboxTitleId = useId();
@@ -52,7 +54,29 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
   const [activeItem, setActiveItem] = useState<PersonMediaLinkItem | null>(
     null,
   );
+  const [confirmCascadeDelete, setConfirmCascadeDelete] = useState(false);
   const [acting, setActing] = useState(false);
+
+  const openLightbox = (item: PersonMediaLinkItem) => {
+    setConfirmCascadeDelete(false);
+    setActiveItem(item);
+  };
+
+  const closeLightbox = () => {
+    setConfirmCascadeDelete(false);
+    setActiveItem(null);
+  };
+
+  const activeLinkedEventLabels = (() => {
+    const ids = activeItem?.linkedEventIds ?? [];
+    if (ids.length === 0) return [];
+    const labels: string[] = [];
+    for (const id of ids) {
+      const label = eventLabelById?.get(id) ?? '相关事件';
+      if (!labels.includes(label)) labels.push(label);
+    }
+    return labels;
+  })();
 
   const openUploadModal = (files?: File[]) => {
     setInitialUploadFiles(files && files.length > 0 ? files : undefined);
@@ -85,8 +109,12 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
     }
   };
 
-  const handleRemove = async () => {
+  const handleRemove = async (confirmed = false) => {
     if (!activeItem || acting) return;
+    if (activeLinkedEventLabels.length > 0 && !confirmed) {
+      setConfirmCascadeDelete(true);
+      return;
+    }
     setActing(true);
     try {
       const result = await onDeleteLink(activeItem.link.id);
@@ -95,7 +123,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
           ? Boolean((result as { ok?: boolean }).ok)
           : result !== false && result !== null;
       if (ok) {
-        setActiveItem(null);
+        closeLightbox();
       }
     } catch {
       // Error state is handled by PersonDetail
@@ -219,7 +247,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                   <button
                     key={item.link.id}
                     type="button"
-                    onClick={() => setActiveItem(item)}
+                    onClick={() => openLightbox(item)}
                     aria-label="预览照片"
                     className="group relative aspect-square rounded-md overflow-hidden border border-border bg-[var(--surface-subtle)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
@@ -252,7 +280,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
 
       <ModalShell
         open={Boolean(activeItem)}
-        onClose={() => setActiveItem(null)}
+        onClose={closeLightbox}
         size="xl"
         zIndexClass="z-[98]"
         ariaLabelledBy={lightboxTitleId}
@@ -262,7 +290,7 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
             <ModalHeader
               titleId={lightboxTitleId}
               title={activeItem.asset.title || '照片'}
-              onClose={() => setActiveItem(null)}
+              onClose={closeLightbox}
             />
             <ModalBody className="flex flex-col items-center justify-center gap-3 bg-[var(--surface-subtle)]">
               <img
@@ -270,6 +298,27 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
                 alt={activeItem.asset.title || ''}
                 className="max-h-[60vh] max-w-full rounded object-contain"
               />
+              {activeLinkedEventLabels.length > 0 && (
+                <div className="w-full flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <span>关联事件：</span>
+                  {activeLinkedEventLabels.map((label) => (
+                    <span
+                      key={label}
+                      className="inline-flex items-center rounded-full border border-border bg-card px-2 py-0.5 text-[12px] text-foreground"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {confirmCascadeDelete && activeLinkedEventLabels.length > 0 && (
+                <div
+                  role="alert"
+                  className="w-full rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+                >
+                  该照片正被「{activeLinkedEventLabels.join('、')}」引用，删除后将一并移除事件引用。
+                </div>
+              )}
               {actionError && (
                 <div
                   role="alert"
@@ -282,24 +331,46 @@ export const PersonGallerySection: React.FC<PersonGallerySectionProps> = ({
             <ModalFooter
               className={readOnly ? 'justify-end' : 'justify-between'}
             >
-              {!readOnly && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={acting}
-                  onClick={() => void handleRemove()}
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                  <span>移除</span>
-                </Button>
-              )}
+              {!readOnly &&
+                (confirmCascadeDelete ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={acting}
+                      onClick={() => void handleRemove(true)}
+                    >
+                      确认删除
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={acting}
+                      onClick={() => setConfirmCascadeDelete(false)}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={acting}
+                    onClick={() => void handleRemove(false)}
+                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span>移除</span>
+                  </Button>
+                ))}
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setActiveItem(null)}
+                  onClick={closeLightbox}
                 >
                   关闭
                 </Button>

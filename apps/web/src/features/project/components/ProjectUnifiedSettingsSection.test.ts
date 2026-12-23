@@ -110,11 +110,11 @@ function renderUnified(
   );
 }
 
-describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload)', () => {
-  it('renders separated 家族信息 (single-column, no tabs/preview) and 家族设置 (2 tabs: 封面扉页 / 体例设置 + 50/50 preview + QR upload)', () => {
+describe('ProjectUnifiedSettingsSection (ADR-0181 minimal two-step settings)', () => {
+  it('renders separated 家族信息 (single-column) and 家族设置 (minimal two-step cover+layout picker + collapsed advanced drawer)', () => {
     const profileHtml = renderUnified(true, null, undefined, 'info');
 
-    // 家族信息 renders single-column基本信息 + 管理员 + 参与者 without tabs or preview
+    // 家族信息 renders single-column 基本信息 + 管理员 + 参与者 without tabs or preview
     expect(profileHtml).not.toContain('data-testid="unified-top-tabs"');
     expect(profileHtml).toContain('data-testid="unified-section-profile"');
     expect(profileHtml).toContain('data-testid="family-region-display"');
@@ -127,79 +127,40 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(profileHtml).toContain('修改即时生效');
     expect(profileHtml).not.toContain('保存更改');
 
-    // 家族设置 Tab 1: 封面扉页 enables 2-tab bar, 50/50 preview, 封一→封二→扉页→版权页→封三→封四, and 小程序码 image upload
-    const fmHtml = renderUnified(true, null, 'front_matter', 'settings');
-    expect(fmHtml).toContain('data-testid="unified-top-tabs"');
-    expect(fmHtml).not.toContain('data-testid="unified-top-tab-profile"');
-    expect(fmHtml).toContain('>封面扉页<');
-    expect(fmHtml).toContain('>体例设置<');
-    expect(fmHtml).toContain('data-testid="unified-split-handle"');
-    expect(fmHtml).toContain('aria-valuenow="50"');
-    expect(fmHtml).toContain('data-testid="unified-preview-stage"');
-    expect(fmHtml).toContain('data-testid="unified-section-front-matter"');
-    const idxF1 = fmHtml.indexOf('>封一<');
-    const idxF2 = fmHtml.indexOf('>封二<');
-    const idxTitle = fmHtml.indexOf('>扉页<');
-    const idxCopy = fmHtml.indexOf('>牌记<');
-    const idxF3 = fmHtml.indexOf('>封三<');
-    const idxF4 = fmHtml.indexOf('>封四<');
-    expect(idxF1).toBeGreaterThan(-1);
-    expect(idxF2).toBeGreaterThan(idxF1);
-    expect(idxTitle).toBeGreaterThan(idxF2);
-    expect(idxCopy).toBeGreaterThan(idxTitle);
-    expect(idxF3).toBeGreaterThan(idxCopy);
-    expect(idxF4).toBeGreaterThan(idxF3);
-    expect(fmHtml).toContain('>题签框<');
-    expect(fmHtml).toContain('>扉页内容<');
-    // 版权页小程序码改为上传图片方式（无开关）
-    expect(fmHtml).toContain('data-testid="fm-copyright-qr-upload"');
-    expect(fmHtml).toContain('>小程序码<');
-    expect(fmHtml).toContain('>上传图片<');
-    expect(fmHtml).not.toContain('id="fm-showCopyrightQr"');
-    // 封一年份独立于扉页编撰日期，封四包含郡望/堂号开关 (ADR-0170)
-    expect(fmHtml).toContain('id="family-fm-cover-year"');
-    expect(fmHtml).toContain('id="fm-showBackCoverJunwang"');
-    expect(fmHtml).toContain('id="fm-showBackCoverHallName"');
-    // 单册专属领谱字号不再出现在家族设置；牌记保留出版时间、页码（162页）、印数（100本）默认预览与编辑
-    expect(fmHtml).not.toContain('id="family-fm-archive-code"');
-    expect(fmHtml).toContain('>出版时间<');
-    expect(fmHtml).toContain('id="family-fm-print-sheets"');
-    expect(fmHtml).toContain('>页码<');
-    expect(fmHtml).toContain('value="162页"');
-    expect(fmHtml).toContain('id="family-fm-print-run"');
-    expect(fmHtml).toContain('>印数<');
-    expect(fmHtml).toContain('value="100本"');
-    // 藏青色值 #0F213A 与暗纹下拉控件
-    expect(fmHtml).toContain('background-color:#0F213A');
-    expect(fmHtml).toContain('aria-label="暗纹"');
-    // 年份排在修次之前，效果图左右翻页带键盘快捷键提示
-    expect(fmHtml.indexOf('id="family-fm-cover-year"')).toBeLessThan(
-      fmHtml.indexOf('id="family-fm-edition-round"'),
-    );
-    expect(fmHtml).toContain('(←)');
-    expect(fmHtml).toContain('(→)');
+    // 家族设置 renders the minimal two-step visual picker without persistent split preview
+    const settingsHtml = renderUnified(true, null, 'front_matter', 'settings');
+    expect(settingsHtml).toContain('data-testid="book-binding-and-style-picker"');
+    expect(settingsHtml).toContain('data-testid="settings-step-cover"');
+    expect(settingsHtml).toContain('data-testid="settings-step-layout"');
 
-    // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
-    const layoutHtml = renderUnified(true, null, 'layout', 'settings');
-    expect(layoutHtml).toContain('data-testid="unified-split-handle"');
-    expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
-    expect(layoutHtml).toContain('data-testid="unified-section-layout"');
-    expect(layoutHtml).toContain('data-testid="layout-preset-row-card"');
-    const idxGeneral = layoutHtml.indexOf('data-testid="layout-panel-general"');
-    const idxStyle = layoutHtml.indexOf('data-testid="layout-panel-style"');
-    const idxLineage = layoutHtml.indexOf('data-testid="layout-panel-lineage"');
-    const idxBio = layoutHtml.indexOf('data-testid="layout-panel-biography"');
-    expect(idxGeneral).toBeGreaterThan(-1);
-    expect(idxStyle).toBeGreaterThan(idxGeneral);
-    expect(idxLineage).toBeGreaterThan(idxStyle);
-    expect(idxBio).toBeGreaterThan(idxLineage);
-    expect(layoutHtml).toContain('>样式设置<');
-    expect(layoutHtml).toContain('>字体设置<');
-    expect(layoutHtml).toContain('>谱系设置<');
-    expect(layoutHtml).toContain('>行传设置<');
-    // ADR-0171: 起始页码与卷号均归属单册谱书，家族体例设置不再展示
-    expect(layoutHtml).not.toContain('data-testid="layout-volume-no-row"');
-    expect(layoutHtml).not.toContain('data-testid="layout-start-page-no-row"');
+    // Step 1: 古籍线装 (default) + 硬壳精装, with locked 185×290mm notice for thread binding
+    expect(settingsHtml).toContain('data-testid="binding-card-thread"');
+    expect(settingsHtml).toContain('data-testid="binding-card-hardcover"');
+    expect(settingsHtml).toContain('古籍线装');
+    expect(settingsHtml).toContain('硬壳精装');
+    expect(settingsHtml).toContain('data-testid="binding-size-locked-thread"');
+    expect(settingsHtml).toContain('185×290mm');
+
+    // Step 2: 欧式 / 苏式 / 现代式 thumbnails + zoom preview triggers
+    expect(settingsHtml).toContain('data-testid="layout-style-card-euler"');
+    expect(settingsHtml).toContain('data-testid="layout-style-card-su"');
+    expect(settingsHtml).toContain('data-testid="layout-style-card-modern_double"');
+    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-euler"');
+    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-su"');
+    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-modern_double"');
+    expect(settingsHtml).toContain('欧式');
+    expect(settingsHtml).toContain('苏式');
+    expect(settingsHtml).toContain('现代式');
+
+    // Persistent 50/50 split preview is removed in favor of inline thumbnails + zoom modal
+    expect(settingsHtml).not.toContain('data-testid="unified-split-handle"');
+    expect(settingsHtml).not.toContain('data-testid="unified-preview-stage"');
+
+    // Legacy 2-tab fine-grained editor is collapsed by default inside 高级自定义
+    expect(settingsHtml).toContain('data-testid="family-settings-advanced-toggle"');
+    expect(settingsHtml).toContain('aria-expanded="false"');
+    expect(settingsHtml).toContain('高级自定义');
+    expect(settingsHtml).not.toContain('data-testid="unified-top-tabs"');
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

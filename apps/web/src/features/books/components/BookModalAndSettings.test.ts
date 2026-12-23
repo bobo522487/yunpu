@@ -153,12 +153,14 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(modal).toContain('autoAssemble');
   });
 
-  it('structures BookSettingsPage into 1-click themes, quick controls, and collapsed advanced drawer', () => {
+  it('structures BookSettingsPage into the unified two-step cover+layout picker and collapsed advanced drawer (ADR-0181)', () => {
     const settings = readFileSync(resolve(__dirname, './BookSettingsPage.tsx'), 'utf-8');
-    expect(settings).toContain('book-settings-quick-themes');
-    expect(settings).toContain('book-settings-quick-controls');
+    expect(settings).toContain('BookBindingAndStylePicker');
+    expect(settings).toContain('resolveBindingChangePatch');
     expect(settings).toContain('book-settings-advanced-toggle');
     expect(settings).toContain('useState(false)');
+    expect(settings).not.toContain('book-settings-quick-themes');
+    expect(settings).not.toContain('book-settings-quick-controls');
   });
 
   it('keeps BookPublishModal focused on 1-click publish with collapsed pre-press editions', () => {

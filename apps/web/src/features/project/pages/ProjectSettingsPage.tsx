@@ -194,7 +194,7 @@ const ProjectSettingsPage: React.FC = () => {
 
   const meta = SECTION_META[activeSection];
 
-  const isUnifiedWorkbench = activeSection === 'settings';
+  const isUnifiedWorkbench = false;
 
   return (
     <div

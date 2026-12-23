@@ -30,6 +30,8 @@ describe('家族首页、切换家族弹窗与最新动态架构守护（ADR-017
     expect(homeSrc).toContain('family-home-primary-cta');
     expect(homeSrc).not.toContain('family-home-module-grid');
     expect(homeSrc).toContain('family-home-latest-updates');
+    expect(homeSrc).toContain('const HOME_LATEST_UPDATES_LIMIT = 5;');
+    expect(homeSrc).toContain('.slice(\n        0,\n        HOME_LATEST_UPDATES_LIMIT,\n      )');
     expect(homeSrc).toContain('useFamilyRemindersQuery');
     expect(homeSrc).toContain('family-home-invite-btn');
     expect(homeSrc).toContain('InviteLinkDialog');

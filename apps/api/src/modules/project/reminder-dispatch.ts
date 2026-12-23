@@ -124,27 +124,31 @@ export async function recordReminderSubscriptionGrants(
     }
   }
 
-  await withProjectAction(userId, projectId, "read", async ({ db }) => {
-    if (!resolvedOpenid) {
-      const existing = await db
-        .select({ wechatOpenid: reminderSubscription.wechatOpenid })
-        .from(reminderSubscription)
-        .where(
-          and(
-            eq(reminderSubscription.projectId, projectId),
-            eq(reminderSubscription.userId, userId),
-          ),
-        )
-        .limit(1);
-      resolvedOpenid = existing[0]?.wechatOpenid ?? `dev:${userId}`;
-    }
+  await withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      if (!resolvedOpenid) {
+        const existing = await db
+          .select({ wechatOpenid: reminderSubscription.wechatOpenid })
+          .from(reminderSubscription)
+          .where(
+            and(
+              eq(reminderSubscription.projectId, projectId),
+              eq(reminderSubscription.userId, userId),
+            ),
+          )
+          .limit(1);
+        resolvedOpenid = existing[0]?.wechatOpenid ?? `dev:${userId}`;
+      }
 
-    for (const grant of input.grants) {
-      if (!grant.accepted) continue;
-      const expectedTpl = templates[grant.channel];
-      if (!expectedTpl || expectedTpl !== grant.templateId) continue;
+      for (const grant of input.grants) {
+        if (!grant.accepted) continue;
+        const expectedTpl = templates[grant.channel];
+        if (!expectedTpl || expectedTpl !== grant.templateId) continue;
 
-      await db.execute(sql`
+        await db.execute(sql`
         INSERT INTO public.reminder_subscription (
           project_id, user_id, channel, template_id, wechat_openid, remaining_quota
         )
@@ -163,8 +167,10 @@ export async function recordReminderSubscriptionGrants(
           remaining_quota = public.reminder_subscription.remaining_quota + 1,
           updated_at = now()
       `);
-    }
-  });
+      }
+    },
+    { readOnly: false },
+  );
 
   return getReminderSubscriptionStatus(userId, projectId);
 }

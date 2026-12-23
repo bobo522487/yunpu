@@ -46,6 +46,8 @@ export interface FamilyHomePageProps {
   projectId: string;
 }
 
+const HOME_LATEST_UPDATES_LIMIT = 5;
+
 const UPDATE_TAG_BADGE_CLASS: Record<LatestUpdateItem['tag'], string> = {
   announcement:
     'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300',
@@ -139,7 +141,11 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
   const bookCount = stats?.bookCount ?? project?.bookCount ?? 0;
 
   const latestUpdates = useMemo(
-    () => remindersQuery.data?.latestUpdates ?? [],
+    () =>
+      (remindersQuery.data?.latestUpdates ?? []).slice(
+        0,
+        HOME_LATEST_UPDATES_LIMIT,
+      ),
     [remindersQuery.data?.latestUpdates],
   );
 
@@ -567,6 +573,15 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                   className="h-14 animate-pulse rounded-xl bg-muted/40"
                 />
               ))}
+            </div>
+          ) : remindersQuery.isError ? (
+            <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-6 text-center space-y-2">
+              <p className="text-sm font-medium text-destructive">
+                最新动态加载失败
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {errorMessage(remindersQuery.error)}
+              </p>
             </div>
           ) : latestUpdates.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-8 text-center space-y-1.5">

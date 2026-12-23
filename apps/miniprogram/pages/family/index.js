@@ -195,6 +195,9 @@ Page({
       /** @type {any} */
       const remindersPayload =
         remindersResult.status === "fulfilled" ? remindersResult.value : null;
+      if (remindersResult.status === "rejected") {
+        reportAppError("family_reminders", remindersResult.reason);
+      }
       const rawLatest = Array.isArray(
         remindersPayload && remindersPayload.latestUpdates,
       )

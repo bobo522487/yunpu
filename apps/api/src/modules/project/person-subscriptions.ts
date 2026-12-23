@@ -167,78 +167,84 @@ export async function listPersonSubscriptions(
   const templates = getConfiguredSubscribeTemplates();
   const wechatConfigured = Boolean(templates.calendar || templates.activity);
 
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    await ensureUserWufuSeededInTx(db, projectId, userId);
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      await ensureUserWufuSeededInTx(db, projectId, userId);
 
-    const rows = await db
-      .select({
-        personId: reminderPersonSubscription.personId,
-        lineageId: person.lineageId,
-        displayName: person.displayName,
-        generation: lineageProjection.generation,
-        isLiving: person.isLiving,
-        birthYear: person.birthYear,
-        deathYear: person.deathYear,
-        createdAt: isoTimestamp(reminderPersonSubscription.createdAt),
-      })
-      .from(reminderPersonSubscription)
-      .innerJoin(
-        person,
-        and(
-          eq(person.projectId, reminderPersonSubscription.projectId),
-          eq(person.id, reminderPersonSubscription.personId),
-        ),
-      )
-      .leftJoin(
-        lineageProjection,
-        and(
-          eq(lineageProjection.projectId, person.projectId),
-          eq(lineageProjection.personId, person.id),
-        ),
-      )
-      .where(
-        and(
-          eq(reminderPersonSubscription.projectId, projectId),
-          eq(reminderPersonSubscription.userId, userId),
-        ),
-      )
-      .orderBy(desc(reminderPersonSubscription.createdAt));
-
-    const items: SubscribedPersonItem[] = rows.map((r) => ({
-      personId: r.personId,
-      lineageId: r.lineageId,
-      displayName: r.displayName,
-      generation: r.generation,
-      isLiving: r.isLiving,
-      birthYear: r.birthYear,
-      deathYear: r.deathYear,
-      createdAt: r.createdAt,
-    }));
-
-    let calendarQuota = 0;
-    if (wechatConfigured && items.length > 0) {
-      const quotaRows = await db
-        .select({ remainingQuota: reminderSubscription.remainingQuota })
-        .from(reminderSubscription)
-        .where(
+      const rows = await db
+        .select({
+          personId: reminderPersonSubscription.personId,
+          lineageId: person.lineageId,
+          displayName: person.displayName,
+          generation: lineageProjection.generation,
+          isLiving: person.isLiving,
+          birthYear: person.birthYear,
+          deathYear: person.deathYear,
+          createdAt: isoTimestamp(reminderPersonSubscription.createdAt),
+        })
+        .from(reminderPersonSubscription)
+        .innerJoin(
+          person,
           and(
-            eq(reminderSubscription.projectId, projectId),
-            eq(reminderSubscription.userId, userId),
-            eq(reminderSubscription.channel, "calendar"),
+            eq(person.projectId, reminderPersonSubscription.projectId),
+            eq(person.id, reminderPersonSubscription.personId),
           ),
         )
-        .limit(1);
-      calendarQuota = quotaRows[0]?.remainingQuota ?? 0;
-    }
+        .leftJoin(
+          lineageProjection,
+          and(
+            eq(lineageProjection.projectId, person.projectId),
+            eq(lineageProjection.personId, person.id),
+          ),
+        )
+        .where(
+          and(
+            eq(reminderPersonSubscription.projectId, projectId),
+            eq(reminderPersonSubscription.userId, userId),
+          ),
+        )
+        .orderBy(desc(reminderPersonSubscription.createdAt));
 
-    return {
-      items,
-      wechatConfigured,
-      wechatNeedsAuth:
-        wechatConfigured && items.length > 0 && calendarQuota === 0,
-      templates,
-    };
-  });
+      const items: SubscribedPersonItem[] = rows.map((r) => ({
+        personId: r.personId,
+        lineageId: r.lineageId,
+        displayName: r.displayName,
+        generation: r.generation,
+        isLiving: r.isLiving,
+        birthYear: r.birthYear,
+        deathYear: r.deathYear,
+        createdAt: r.createdAt,
+      }));
+
+      let calendarQuota = 0;
+      if (wechatConfigured && items.length > 0) {
+        const quotaRows = await db
+          .select({ remainingQuota: reminderSubscription.remainingQuota })
+          .from(reminderSubscription)
+          .where(
+            and(
+              eq(reminderSubscription.projectId, projectId),
+              eq(reminderSubscription.userId, userId),
+              eq(reminderSubscription.channel, "calendar"),
+            ),
+          )
+          .limit(1);
+        calendarQuota = quotaRows[0]?.remainingQuota ?? 0;
+      }
+
+      return {
+        items,
+        wechatConfigured,
+        wechatNeedsAuth:
+          wechatConfigured && items.length > 0 && calendarQuota === 0,
+        templates,
+      };
+    },
+    { readOnly: false },
+  );
 }
 
 export async function subscribePerson(
@@ -246,26 +252,32 @@ export async function subscribePerson(
   projectId: string,
   personId: string,
 ): Promise<{ subscribed: true; personId: string }> {
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [target] = await db
-      .select({ id: person.id })
-      .from(person)
-      .where(and(eq(person.projectId, projectId), eq(person.id, personId)))
-      .limit(1);
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      const [target] = await db
+        .select({ id: person.id })
+        .from(person)
+        .where(and(eq(person.projectId, projectId), eq(person.id, personId)))
+        .limit(1);
 
-    if (!target) {
-      throw notFound();
-    }
+      if (!target) {
+        throw notFound();
+      }
 
-    await ensureUserWufuSeededInTx(db, projectId, userId);
+      await ensureUserWufuSeededInTx(db, projectId, userId);
 
-    await db
-      .insert(reminderPersonSubscription)
-      .values({ projectId, userId, personId })
-      .onConflictDoNothing();
+      await db
+        .insert(reminderPersonSubscription)
+        .values({ projectId, userId, personId })
+        .onConflictDoNothing();
 
-    return { subscribed: true as const, personId };
-  });
+      return { subscribed: true as const, personId };
+    },
+    { readOnly: false },
+  );
 }
 
 export async function unsubscribePerson(
@@ -273,19 +285,25 @@ export async function unsubscribePerson(
   projectId: string,
   personId: string,
 ): Promise<{ subscribed: false; personId: string }> {
-  return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    await ensureUserWufuSeededInTx(db, projectId, userId);
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db }) => {
+      await ensureUserWufuSeededInTx(db, projectId, userId);
 
-    await db
-      .delete(reminderPersonSubscription)
-      .where(
-        and(
-          eq(reminderPersonSubscription.projectId, projectId),
-          eq(reminderPersonSubscription.userId, userId),
-          eq(reminderPersonSubscription.personId, personId),
-        ),
-      );
+      await db
+        .delete(reminderPersonSubscription)
+        .where(
+          and(
+            eq(reminderPersonSubscription.projectId, projectId),
+            eq(reminderPersonSubscription.userId, userId),
+            eq(reminderPersonSubscription.personId, personId),
+          ),
+        );
 
-    return { subscribed: false as const, personId };
-  });
+      return { subscribed: false as const, personId };
+    },
+    { readOnly: false },
+  );
 }

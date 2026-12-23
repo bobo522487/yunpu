@@ -8,6 +8,7 @@ import {
 } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { dashboardKeys } from '@/features/dashboard/queries';
 import { errorMessage } from '@/lib/api';
 import { contractRequest } from '@/lib/contract-client';
 
@@ -33,6 +34,12 @@ export const ProjectAnnouncementsSection: React.FC<
 > = ({ projectId }) => {
   const queryClient = useQueryClient();
   const queryKey = ['project-announcements', projectId] as const;
+  const invalidateAnnouncements = () => {
+    void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({
+      queryKey: dashboardKeys.familyReminders(projectId),
+    });
+  };
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -122,7 +129,7 @@ export const ProjectAnnouncementsSection: React.FC<
     onSuccess: () => {
       toast.success(editingId ? '公告已更新' : '家族公告已发布');
       resetForm();
-      void queryClient.invalidateQueries({ queryKey });
+      invalidateAnnouncements();
     },
     onError: (err) => {
       toast.error(errorMessage(err));
@@ -141,7 +148,7 @@ export const ProjectAnnouncementsSection: React.FC<
       ),
     onSuccess: (_data, item) => {
       toast.success(item.isPinned ? '已取消置顶' : '已置顶公告');
-      void queryClient.invalidateQueries({ queryKey });
+      invalidateAnnouncements();
     },
     onError: (err) => {
       toast.error(errorMessage(err));
@@ -157,7 +164,7 @@ export const ProjectAnnouncementsSection: React.FC<
       ),
     onSuccess: () => {
       toast.success('公告已删除');
-      void queryClient.invalidateQueries({ queryKey });
+      invalidateAnnouncements();
     },
     onError: (err) => {
       toast.error(errorMessage(err));

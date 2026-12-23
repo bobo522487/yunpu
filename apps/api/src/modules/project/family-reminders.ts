@@ -341,214 +341,229 @@ export async function getFamilyRemindersOverview(
   );
   const referenceDate = getShanghaiTodayIso();
 
-  return withProjectAction(userId, projectId, "read", async ({ db, role }) => {
-    const [bindingRow] = await db
-      .select({ personId: projectPersonBinding.personId })
-      .from(projectPersonBinding)
-      .where(
-        and(
-          eq(projectPersonBinding.projectId, projectId),
-          eq(projectPersonBinding.userId, userId),
-        ),
-      )
-      .limit(1);
-
-    const selfPersonId = bindingRow?.personId ?? null;
-    let selfLineageId: string | null = null;
-
-    if (selfPersonId) {
-      const [selfPersonRow] = await db
-        .select({ lineageId: person.lineageId })
-        .from(person)
+  return withProjectAction(
+    userId,
+    projectId,
+    "read",
+    async ({ db, role }) => {
+      const [bindingRow] = await db
+        .select({ personId: projectPersonBinding.personId })
+        .from(projectPersonBinding)
         .where(
-          and(eq(person.projectId, projectId), eq(person.id, selfPersonId)),
+          and(
+            eq(projectPersonBinding.projectId, projectId),
+            eq(projectPersonBinding.userId, userId),
+          ),
         )
         .limit(1);
-      selfLineageId = selfPersonRow?.lineageId ?? null;
 
-      // 首次绑定/迁移时一次性默认订阅五服内亲属；之后完全遵循用户显式订阅名单
-      await ensureInitialWufuSubscriptions(db, projectId, userId, selfPersonId);
-    }
+      const selfPersonId = bindingRow?.personId ?? null;
+      let selfLineageId: string | null = null;
 
-    const subscribedPersonIds = await listSubscribedPersonIdsInTx(
-      db,
-      projectId,
-      userId,
-    );
+      if (selfPersonId) {
+        const [selfPersonRow] = await db
+          .select({ lineageId: person.lineageId })
+          .from(person)
+          .where(
+            and(eq(person.projectId, projectId), eq(person.id, selfPersonId)),
+          )
+          .limit(1);
+        selfLineageId = selfPersonRow?.lineageId ?? null;
 
-    let calendarPersons: CalendarPersonVitalInput[] = [];
-    if (subscribedPersonIds.length > 0) {
-      // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
-      const personRows = await db
-        .select({
-          id: person.id,
-          lineageId: person.lineageId,
-          displayName: person.displayName,
-          isLiving: person.isLiving,
-          birthYear: person.birthYear,
-          deathYear: person.deathYear,
-        })
-        .from(person)
-        .where(
-          and(
-            eq(person.projectId, projectId),
-            inArray(person.id, subscribedPersonIds),
-          ),
+        // 首次绑定/迁移时一次性默认订阅五服内亲属；之后完全遵循用户显式订阅名单
+        await ensureInitialWufuSubscriptions(
+          db,
+          projectId,
+          userId,
+          selfPersonId,
         );
-      const eventRows = await db
-        .select({
-          personId: personEvent.personId,
-          type: personEvent.type,
-          structuredDate: personEvent.structuredDate,
-        })
-        .from(personEvent)
-        .where(
-          and(
-            eq(personEvent.projectId, projectId),
-            inArray(personEvent.personId, subscribedPersonIds),
-            inArray(personEvent.type, ["birth", "death"]),
-          ),
-        );
-
-      const birthMap = new Map<string, GenealogyDateInput | null>();
-      const deathMap = new Map<string, GenealogyDateInput | null>();
-      for (const ev of eventRows) {
-        if (!ev.personId) continue;
-        if (ev.type === "birth") birthMap.set(ev.personId, ev.structuredDate);
-        if (ev.type === "death") deathMap.set(ev.personId, ev.structuredDate);
       }
 
-      const privacyMap = await fetchBoundAccountPrivacyMap(
-        { db, projectId, role, userId },
-        personRows.map((p) => p.id),
+      const subscribedPersonIds = await listSubscribedPersonIdsInTx(
+        db,
+        projectId,
+        userId,
       );
-      calendarPersons = personRows
-        .filter((p) => {
-          const entry = privacyMap.get(p.id);
-          if (!entry) return true;
-          return !shouldHidePersonBirthdayForViewer({
-            profilePrivacy: entry.profilePrivacy,
-            isSelf: entry.userId === userId,
-            role,
-          });
-        })
-        .map((p) => ({
-          personId: p.id,
-          lineageId: p.lineageId,
-          displayName: p.displayName,
-          isLiving: p.isLiving,
-          birthYear: p.birthYear,
-          deathYear: p.deathYear,
-          birthDate: birthMap.get(p.id) ?? null,
-          deathDate: deathMap.get(p.id) ?? null,
-        }));
-    }
 
-    const calendarEvents = computeUpcomingCalendarEvents({
-      referenceDate,
-      windowDays,
-      persons: calendarPersons,
-    });
+      let calendarPersons: CalendarPersonVitalInput[] = [];
+      if (subscribedPersonIds.length > 0) {
+        // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
+        const personRows = await db
+          .select({
+            id: person.id,
+            lineageId: person.lineageId,
+            displayName: person.displayName,
+            isLiving: person.isLiving,
+            birthYear: person.birthYear,
+            deathYear: person.deathYear,
+          })
+          .from(person)
+          .where(
+            and(
+              eq(person.projectId, projectId),
+              inArray(person.id, subscribedPersonIds),
+            ),
+          );
+        const eventRows = await db
+          .select({
+            personId: personEvent.personId,
+            type: personEvent.type,
+            structuredDate: personEvent.structuredDate,
+          })
+          .from(personEvent)
+          .where(
+            and(
+              eq(personEvent.projectId, projectId),
+              inArray(personEvent.personId, subscribedPersonIds),
+              inArray(personEvent.type, ["birth", "death"]),
+            ),
+          );
 
-    const cutoffDate = new Date(
-      Date.now() - ACTIVITY_LOOKBACK_DAYS * 86_400_000,
-    );
-    const lineageFilter =
-      role !== "owner" && role !== "admin" && role !== "editor" && selfLineageId
-        ? selfLineageId
-        : null;
+        const birthMap = new Map<string, GenealogyDateInput | null>();
+        const deathMap = new Map<string, GenealogyDateInput | null>();
+        for (const ev of eventRows) {
+          if (!ev.personId) continue;
+          if (ev.type === "birth") birthMap.set(ev.personId, ev.structuredDate);
+          if (ev.type === "death") deathMap.set(ev.personId, ev.structuredDate);
+        }
 
-    const lineageOrSubscribedConditions = [
-      inArray(familyActivity.type, [
-        "book_published",
-        "article_published",
-        "gedcom_imported",
-      ]),
-      ...(lineageFilter ? [eq(familyActivity.lineageId, lineageFilter)] : []),
-      ...(subscribedPersonIds.length > 0
-        ? [inArray(familyActivity.targetPersonId, subscribedPersonIds)]
-        : []),
-    ];
-    const activityWhere = lineageFilter
-      ? and(
-          eq(familyActivity.projectId, projectId),
-          gte(familyActivity.createdAt, cutoffDate),
-          or(...lineageOrSubscribedConditions),
-        )
-      : and(
-          eq(familyActivity.projectId, projectId),
-          gte(familyActivity.createdAt, cutoffDate),
+        const privacyMap = await fetchBoundAccountPrivacyMap(
+          { db, projectId, role, userId },
+          personRows.map((p) => p.id),
         );
+        calendarPersons = personRows
+          .filter((p) => {
+            const entry = privacyMap.get(p.id);
+            if (!entry) return true;
+            return !shouldHidePersonBirthdayForViewer({
+              profilePrivacy: entry.profilePrivacy,
+              isSelf: entry.userId === userId,
+              role,
+            });
+          })
+          .map((p) => ({
+            personId: p.id,
+            lineageId: p.lineageId,
+            displayName: p.displayName,
+            isLiving: p.isLiving,
+            birthYear: p.birthYear,
+            deathYear: p.deathYear,
+            birthDate: birthMap.get(p.id) ?? null,
+            deathDate: deathMap.get(p.id) ?? null,
+          }));
+      }
 
-    // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
-    const activityRows = await db
-      .select({
-        id: familyActivity.id,
-        projectId: familyActivity.projectId,
-        type: familyActivity.type,
-        lineageId: familyActivity.lineageId,
-        targetPersonId: familyActivity.targetPersonId,
-        targetBookId: familyActivity.targetBookId,
-        targetEditionId: familyActivity.targetEditionId,
-        title: familyActivity.title,
-        summary: familyActivity.summary,
-        createdAt: isoTimestamp(familyActivity.createdAt),
-      })
-      .from(familyActivity)
-      .where(activityWhere)
-      .orderBy(desc(familyActivity.createdAt))
-      .limit(ACTIVITY_LIMIT);
-    const announcementRows = await db
-      .select({
-        id: familyAnnouncement.id,
-        projectId: familyAnnouncement.projectId,
-        title: familyAnnouncement.title,
-        content: familyAnnouncement.content,
-        isPinned: familyAnnouncement.isPinned,
-        createdBy: familyAnnouncement.createdBy,
-        createdAt: isoTimestamp(familyAnnouncement.createdAt),
-        updatedAt: isoTimestamp(familyAnnouncement.updatedAt),
-      })
-      .from(familyAnnouncement)
-      .where(eq(familyAnnouncement.projectId, projectId))
-      .orderBy(
-        desc(familyAnnouncement.isPinned),
-        desc(familyAnnouncement.createdAt),
-      )
-      .limit(ANNOUNCEMENT_LIMIT);
+      const calendarEvents = computeUpcomingCalendarEvents({
+        referenceDate,
+        windowDays,
+        persons: calendarPersons,
+      });
 
-    const activities: FamilyActivity[] = activityRows.map((row) => ({
-      id: row.id,
-      projectId: row.projectId,
-      type: row.type,
-      lineageId: row.lineageId,
-      targetPersonId: row.targetPersonId,
-      targetBookId: row.targetBookId,
-      targetEditionId: row.targetEditionId,
-      title: row.title,
-      summary: row.summary,
-      createdAt: row.createdAt,
-    }));
+      const cutoffDate = new Date(
+        Date.now() - ACTIVITY_LOOKBACK_DAYS * 86_400_000,
+      );
+      const lineageFilter =
+        role !== "owner" &&
+        role !== "admin" &&
+        role !== "editor" &&
+        selfLineageId
+          ? selfLineageId
+          : null;
 
-    const announcements: FamilyAnnouncement[] = announcementRows;
+      const lineageOrSubscribedConditions = [
+        inArray(familyActivity.type, [
+          "book_published",
+          "article_published",
+          "gedcom_imported",
+        ]),
+        ...(lineageFilter ? [eq(familyActivity.lineageId, lineageFilter)] : []),
+        ...(subscribedPersonIds.length > 0
+          ? [inArray(familyActivity.targetPersonId, subscribedPersonIds)]
+          : []),
+      ];
+      const activityWhere = lineageFilter
+        ? and(
+            eq(familyActivity.projectId, projectId),
+            gte(familyActivity.createdAt, cutoffDate),
+            or(...lineageOrSubscribedConditions),
+          )
+        : and(
+            eq(familyActivity.projectId, projectId),
+            gte(familyActivity.createdAt, cutoffDate),
+          );
 
-    const latestUpdates = composeLatestUpdates({
-      referenceDate,
-      announcements,
-      calendarEvents,
-      activities,
-    });
+      // 单 pg.Client 事务内按序执行，避免 Promise.all 伪并发引发 25P02 连环中断
+      const activityRows = await db
+        .select({
+          id: familyActivity.id,
+          projectId: familyActivity.projectId,
+          type: familyActivity.type,
+          lineageId: familyActivity.lineageId,
+          targetPersonId: familyActivity.targetPersonId,
+          targetBookId: familyActivity.targetBookId,
+          targetEditionId: familyActivity.targetEditionId,
+          title: familyActivity.title,
+          summary: familyActivity.summary,
+          createdAt: isoTimestamp(familyActivity.createdAt),
+        })
+        .from(familyActivity)
+        .where(activityWhere)
+        .orderBy(desc(familyActivity.createdAt))
+        .limit(ACTIVITY_LIMIT);
+      const announcementRows = await db
+        .select({
+          id: familyAnnouncement.id,
+          projectId: familyAnnouncement.projectId,
+          title: familyAnnouncement.title,
+          content: familyAnnouncement.content,
+          isPinned: familyAnnouncement.isPinned,
+          createdBy: familyAnnouncement.createdBy,
+          createdAt: isoTimestamp(familyAnnouncement.createdAt),
+          updatedAt: isoTimestamp(familyAnnouncement.updatedAt),
+        })
+        .from(familyAnnouncement)
+        .where(eq(familyAnnouncement.projectId, projectId))
+        .orderBy(
+          desc(familyAnnouncement.isPinned),
+          desc(familyAnnouncement.createdAt),
+        )
+        .limit(ANNOUNCEMENT_LIMIT);
 
-    return {
-      windowDays,
-      referenceDate,
-      scope: subscribedPersonIds.length > 0 ? "subscribed" : "festival_only",
-      calendarEvents,
-      activities,
-      announcements,
-      latestUpdates,
-      subscribedPersonIds,
-      highlight: buildHighlight(calendarEvents, activities, announcements),
-    };
-  });
+      const activities: FamilyActivity[] = activityRows.map((row) => ({
+        id: row.id,
+        projectId: row.projectId,
+        type: row.type,
+        lineageId: row.lineageId,
+        targetPersonId: row.targetPersonId,
+        targetBookId: row.targetBookId,
+        targetEditionId: row.targetEditionId,
+        title: row.title,
+        summary: row.summary,
+        createdAt: row.createdAt,
+      }));
+
+      const announcements: FamilyAnnouncement[] = announcementRows;
+
+      const latestUpdates = composeLatestUpdates({
+        referenceDate,
+        announcements,
+        calendarEvents,
+        activities,
+      });
+
+      return {
+        windowDays,
+        referenceDate,
+        scope: subscribedPersonIds.length > 0 ? "subscribed" : "festival_only",
+        calendarEvents,
+        activities,
+        announcements,
+        latestUpdates,
+        subscribedPersonIds,
+        highlight: buildHighlight(calendarEvents, activities, announcements),
+      };
+    },
+    // 首次访问时需惰性写入五服默认订阅与初始化标记（ADR-0139），不可用只读事务
+    { readOnly: false },
+  );
 }

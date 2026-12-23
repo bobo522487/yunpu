@@ -348,6 +348,7 @@ export interface MergeLineageGraphMatchedPersonSpec {
   scalarPatch: UpdatePersonValues | null;
   namesToAdd: CreatePersonNameInput[];
   eventsToAdd: CreatePersonEventInput[];
+  attributesToAdd?: CreatePersonAttributeInput[];
 }
 
 export interface MergeLineageGraphRelationSpec {
@@ -459,6 +460,13 @@ export async function mergeLineageGraphMutation(
     for (const evInput of match.eventsToAdd) {
       await createPersonEventMutation(tx, match.existingPersonId, evInput);
       eventCount += 1;
+    }
+    for (const attrInput of match.attributesToAdd ?? []) {
+      await createPersonAttributeMutation(
+        tx,
+        match.existingPersonId,
+        attrInput,
+      );
     }
 
     processed += 1;

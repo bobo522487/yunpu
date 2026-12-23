@@ -3,6 +3,17 @@
  * 统一对外重导出类型定义、序列化器与解析器，内部按无环 DAG 拆分维护。
  */
 
+export {
+  canonicalAttributeKey,
+  canonicalEventKey,
+  canonicalJson,
+  canonicalNameKey,
+  projectExportEvent,
+  projectImportAttributeFields,
+  projectImportEventFields,
+  projectImportNameFields,
+  projectImportPersonSpec,
+} from "./gedcomCanonicalCodec";
 export { parseGedcomV7 } from "./gedcomParser";
 export { serializeGedcomV7 } from "./gedcomSerializer";
 export type {

@@ -1,7 +1,7 @@
 import type {
   ApiRelationKind,
+  CreatePersonAttributeInput,
   CreatePersonEventInput,
-  CreatePersonInput,
   CreatePersonNameInput,
   GedcomDiagnostic,
   GedcomMergeCandidate,
@@ -11,7 +11,6 @@ import type {
   GedcomMergePossibleDuplicate,
   GedcomMergePreview,
   GedcomProvenance,
-  GenealogyPlaceInput,
 } from "@yunpu/shared";
 import type {
   ReplaceLineageGraphCoupleEventSpec,
@@ -23,7 +22,17 @@ import type {
   PersonView,
   RelationView,
 } from "../person/person-views";
-import { formatPlaceToGedcom } from "./gedcomMappings";
+import {
+  canonicalAttributeKey,
+  canonicalJson,
+  canonicalEventKey as eventDedupKey,
+  canonicalNameKey as nameDedupKey,
+  normalizeGedcomNameToken as normalizeName,
+  projectImportAttributeFields,
+  projectImportEventFields,
+  projectImportNameFields,
+  projectImportPersonSpec as toPersonSpec,
+} from "./gedcomCanonicalCodec";
 import {
   extractGedcomProvenance,
   type GedcomImportPerson,
@@ -59,6 +68,7 @@ export interface MergeMatchedPersonPlan {
   scalarPatch: UpdatePersonValues | null;
   namesToAdd: CreatePersonNameInput[];
   eventsToAdd: CreatePersonEventInput[];
+  attributesToAdd: CreatePersonAttributeInput[];
 }
 
 export interface MergeRelationEndpoint {
@@ -95,61 +105,6 @@ export interface GedcomMergePlan {
   diagnostics: GedcomDiagnostic[];
   warningMessages: string[];
   preview: GedcomMergePreview;
-}
-
-function normalizeName(value: string | null | undefined): string {
-  return (value ?? "").trim().replace(/\s+/g, "");
-}
-
-function toPersonSpec(p: GedcomImportPerson): ReplaceLineageGraphPersonSpec {
-  return {
-    refKey: p.xref,
-    input: {
-      displayName: p.displayName.slice(0, 120),
-      surname: p.surname?.slice(0, 50),
-      sex: p.sex,
-      isLiving: p.isLiving,
-      generationWord: p.generationWord?.slice(0, 20),
-      relationTitle: p.relationTitle?.slice(0, 80),
-      biography: p.biography?.slice(0, 20000),
-      notes: p.notes?.slice(0, 10000),
-      birthYear: p.birthYear ?? undefined,
-      deathYear: p.deathYear ?? undefined,
-      ...(p.provenance ? { extras: { gedcom: p.provenance } } : {}),
-    } satisfies Omit<CreatePersonInput, "lineageId">,
-    names: p.names.map((alias) => ({
-      kind: alias.kind,
-      value: alias.value.slice(0, 120),
-      label: alias.label?.slice(0, 40),
-    })),
-    events: p.events.map((ev) => ({
-      type: ev.type,
-      subType: ev.subType?.slice(0, 120),
-      structuredDate: ev.structuredDate ?? undefined,
-      sortDate: ev.sortDate,
-      place: ev.place?.slice(0, 500),
-      structuredPlace: ev.structuredPlace ?? undefined,
-      cause: ev.cause?.slice(0, 500),
-      agency: ev.agency?.slice(0, 200),
-      source: ev.source?.slice(0, 500),
-      description: ev.description?.slice(0, 2000),
-      extras: ev.extras,
-      visibility: ev.visibility,
-      origin: "imported" as const,
-      sortOrder: ev.sortOrder,
-    })),
-    ...(p.attributes && p.attributes.length > 0
-      ? {
-          attributes: p.attributes.map((attr, idx) => ({
-            kind: attr.kind,
-            label: attr.label.slice(0, 80),
-            value: attr.value.slice(0, 500),
-            origin: "imported" as const,
-            sortOrder: idx,
-          })),
-        }
-      : {}),
-  };
 }
 
 function computeFillEmptyScalarPatch(
@@ -230,68 +185,6 @@ function computeFillEmptyScalarPatch(
   };
 }
 
-function canonicalJson(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) {
-    return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
-  }
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-}
-
-function resolveEventPlaceForDedup(ev: {
-  place?: string | null;
-  structuredPlace?: unknown;
-}): string {
-  const direct = (ev.place ?? "").trim();
-  if (direct) return direct;
-  if (ev.structuredPlace && typeof ev.structuredPlace === "object") {
-    return formatPlaceToGedcom(
-      ev.structuredPlace as GenealogyPlaceInput,
-    ).trim();
-  }
-  return "";
-}
-
-function nameDedupKey(n: {
-  kind: string;
-  value: string;
-  label?: string | null;
-}): string {
-  if (n.kind === "other") {
-    return `other::${normalizeName(n.label)}::${normalizeName(n.value)}`;
-  }
-  return `${n.kind}::${normalizeName(n.value)}`;
-}
-
-function eventDedupKey(ev: {
-  type: string;
-  subType?: string | null;
-  sortDate?: string | null;
-  structuredDate?: unknown;
-  place?: string | null;
-  structuredPlace?: unknown;
-  cause?: string | null;
-  agency?: string | null;
-  source?: string | null;
-  description?: string | null;
-}): string {
-  return [
-    ev.type,
-    (ev.subType ?? "").trim(),
-    (ev.sortDate ?? "").trim(),
-    canonicalJson(ev.structuredDate),
-    resolveEventPlaceForDedup(ev),
-    (ev.cause ?? "").trim(),
-    (ev.agency ?? "").trim(),
-    (ev.source ?? "").trim(),
-    (ev.description ?? "").trim(),
-  ].join("::");
-}
-
 function buildMatchedPersonPlan(
   ip: GedcomImportPerson,
   existing: PersonView,
@@ -311,11 +204,7 @@ function buildMatchedPersonPlan(
     const key = nameDedupKey(alias);
     if (!normalizeName(alias.value) || existingNameKeys.has(key)) continue;
     existingNameKeys.add(key);
-    namesToAdd.push({
-      kind: alias.kind,
-      value: alias.value.slice(0, 120),
-      label: alias.label?.slice(0, 40),
-    });
+    namesToAdd.push(projectImportNameFields(alias));
   }
 
   const existingSingletonTypes = new Set<string>();
@@ -340,22 +229,19 @@ function buildMatchedPersonPlan(
       existingSingletonTypes.add(ev.type);
     }
     existingEventKeys.add(key);
-    eventsToAdd.push({
-      type: ev.type,
-      subType: ev.subType?.slice(0, 120),
-      structuredDate: ev.structuredDate ?? undefined,
-      sortDate: ev.sortDate,
-      place: ev.place?.slice(0, 500),
-      structuredPlace: ev.structuredPlace ?? undefined,
-      cause: ev.cause?.slice(0, 500),
-      agency: ev.agency?.slice(0, 200),
-      source: ev.source?.slice(0, 500),
-      description: ev.description?.slice(0, 2000),
-      extras: ev.extras,
-      visibility: ev.visibility,
-      origin: "imported",
-      sortOrder: ev.sortOrder,
-    });
+    eventsToAdd.push(projectImportEventFields(ev, { origin: "imported" }));
+  }
+
+  const existingAttrKeys = new Set<string>();
+  for (const attr of existing.attributes ?? []) {
+    existingAttrKeys.add(canonicalAttributeKey(attr));
+  }
+  const attributesToAdd: CreatePersonAttributeInput[] = [];
+  for (const [idx, attr] of (ip.attributes ?? []).entries()) {
+    const key = canonicalAttributeKey(attr);
+    if (!attr.value.trim() || existingAttrKeys.has(key)) continue;
+    existingAttrKeys.add(key);
+    attributesToAdd.push(projectImportAttributeFields(attr, idx));
   }
 
   return {
@@ -366,6 +252,7 @@ function buildMatchedPersonPlan(
       scalarPatch,
       namesToAdd,
       eventsToAdd,
+      attributesToAdd,
     },
     fillFields,
   };
@@ -1003,37 +890,13 @@ export function planLineageGedcomMerge(
         husband: resolveEndpoint(cev.husbandXref),
         wife: resolveEndpoint(cev.wifeXref),
         existingRelationId: existingRelId,
-        type: cev.type,
-        subType: cev.subType?.slice(0, 120),
-        structuredDate: cev.structuredDate ?? undefined,
-        sortDate: cev.sortDate,
-        place: cev.place?.slice(0, 500),
-        structuredPlace: cev.structuredPlace ?? undefined,
-        cause: cev.cause?.slice(0, 500),
-        agency: cev.agency?.slice(0, 200),
-        source: cev.source?.slice(0, 500),
-        description: cev.description?.slice(0, 2000),
-        extras: cev.extras,
-        visibility: cev.visibility,
-        sortOrder: cev.sortOrder,
+        ...projectImportEventFields(cev),
       });
     } else if (plannedSpousePairKeys.has(pKey)) {
       coupleEventsToCreate.push({
         husband: resolveEndpoint(cev.husbandXref),
         wife: resolveEndpoint(cev.wifeXref),
-        type: cev.type,
-        subType: cev.subType?.slice(0, 120),
-        structuredDate: cev.structuredDate ?? undefined,
-        sortDate: cev.sortDate,
-        place: cev.place?.slice(0, 500),
-        structuredPlace: cev.structuredPlace ?? undefined,
-        cause: cev.cause?.slice(0, 500),
-        agency: cev.agency?.slice(0, 200),
-        source: cev.source?.slice(0, 500),
-        description: cev.description?.slice(0, 2000),
-        extras: cev.extras,
-        visibility: cev.visibility,
-        sortOrder: cev.sortOrder,
+        ...projectImportEventFields(cev),
       });
     }
   }

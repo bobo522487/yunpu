@@ -68,7 +68,14 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
         className="relative flex-1 overflow-hidden text-[#1E1C1A] select-none"
         style={{ backgroundColor: visual.titlePaperBg }}
       >
-        {visual.bgImageUrl ? (
+        {payload.backgroundImageUrl ? (
+          <img
+            src={payload.backgroundImageUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        ) : visual.bgImageUrl ? (
           <img
             src={visual.bgImageUrl}
             alt=""
@@ -176,9 +183,17 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     <div
       data-front-matter-type="title_page"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-white p-10 text-[#1F2933]"
+      className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
     >
-      <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
+      {payload.backgroundImageUrl && (
+        <img
+          src={payload.backgroundImageUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
         <div className="flex min-h-[20px] items-center justify-center gap-1.5 text-[#52606D]">
           {junwangText && (
             <span

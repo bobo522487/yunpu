@@ -1,7 +1,7 @@
 import { ScaledBookSpreadFrame, useMeasuredStageSize } from '../../books/components/ScaledBookSpreadFrame';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
@@ -10,12 +10,14 @@ import {
   type BookFrontMatterStyle,
   type FamilyFrontMatterDefaults,
   type FamilyLayoutConfigInput,
+  type FrontMatterBgPageKey,
   type ProjectRecord,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
 import { FormSelect } from '@/components/ui/form-select';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, errorMessage } from '../../../lib/api';
+import { uploadArticleAssetRequest } from '../../articles/api';
 import {
   formatGenealogyPlace,
   parsePlaceText,
@@ -254,6 +256,156 @@ const MiniTextareaRow: React.FC<{
  * - 左栏采用小程序式单行表单与紧凑分组，无保存按钮，所有修改 0ms 驱动右侧统一实时范例并防抖串行自动保存；
  * - 右栏共用同一古籍双页实时范例舞台（封面 / 扉页 / 目录检索 / 谱系图 / 谱系录 5 组对页自动联动 + 手动翻页）。
  */
+/** 页面背景切换与自定义图片上传行（默认 / 自定义，复用项目媒体上传接口） */
+const PageBgRow: React.FC<{
+  projectId: string;
+  pageKey: FrontMatterBgPageKey;
+  mode: 'default' | 'custom';
+  imageUrl?: string;
+  disabled?: boolean;
+  onModeChange: (mode: 'default' | 'custom') => void;
+  onImageChange: (url: string | undefined) => void;
+  onFocus?: () => void;
+}> = ({
+  projectId,
+  pageKey,
+  mode,
+  imageUrl,
+  disabled = false,
+  onModeChange,
+  onImageChange,
+  onFocus,
+}) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || disabled) return;
+    onFocus?.();
+    setUploading(true);
+    try {
+      const res = await uploadArticleAssetRequest(
+        projectId,
+        file,
+        file.type || 'image/png',
+        { title: `front-matter-${pageKey}` },
+      );
+      if (res.url) {
+        onImageChange(res.url);
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="divide-y divide-border/55">
+      <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+        <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+          背景
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="背景"
+          className="flex items-center gap-1.5"
+        >
+          {(
+            [
+              { id: 'default', label: '默认' },
+              { id: 'custom', label: '自定义' },
+            ] as const
+          ).map((opt) => {
+            const active = mode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={disabled}
+                data-testid={`fm-bg-${pageKey}-${opt.id}`}
+                onClick={() => {
+                  onFocus?.();
+                  onModeChange(opt.id);
+                }}
+                className={`inline-flex items-center justify-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                  active
+                    ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                    : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {mode === 'custom' && (
+        <div className="px-3.5 py-2 flex items-center justify-between gap-3">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            disabled={disabled || uploading}
+            onChange={handleFileChange}
+          />
+          {imageUrl ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src={imageUrl}
+                alt=""
+                className="h-9 w-7 rounded-[3px] border border-border object-cover shrink-0"
+              />
+              <span className="text-[12px] text-muted-foreground truncate">
+                已上传背景图
+              </span>
+            </div>
+          ) : (
+            <span className="text-[12px] text-muted-foreground">未上传图片</span>
+          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled || uploading}
+              onClick={() => inputRef.current?.click()}
+              className="h-7 px-2 text-[12px] gap-1"
+            >
+              {uploading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ImagePlus className="h-3.5 w-3.5" />
+              )}
+              <span>{imageUrl ? '更换' : '上传图片'}</span>
+            </Button>
+            {imageUrl && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={disabled || uploading}
+                aria-label="移除背景图"
+                onClick={() => {
+                  onFocus?.();
+                  onImageChange(undefined);
+                }}
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ProjectUnifiedSettingsSection: React.FC<
   ProjectUnifiedSettingsSectionProps
 > = ({ project, canEdit, readonlyReason, initialFocus, onRefreshProject }) => {
@@ -509,6 +661,33 @@ export const ProjectUnifiedSettingsSection: React.FC<
       ...patch,
     };
     handleLayoutPatch({ frontMatterDefaults: nextDefaults }, delayMs);
+  };
+
+  const handlePatchPageBgMode = (
+    pageKey: FrontMatterBgPageKey,
+    mode: 'default' | 'custom',
+  ) => {
+    handlePatchDefaults({
+      customPageBgModes: {
+        ...(defaults.customPageBgModes ?? {}),
+        [pageKey]: mode,
+      },
+    });
+  };
+
+  const handlePatchPageBgImage = (
+    pageKey: FrontMatterBgPageKey,
+    url: string | undefined,
+  ) => {
+    const nextImages = { ...(defaults.customPageImages ?? {}) };
+    if (url) {
+      nextImages[pageKey] = url;
+    } else {
+      delete nextImages[pageKey];
+    }
+    handlePatchDefaults({
+      customPageImages: nextImages,
+    });
   };
 
   const handleSelectPreset = (preset: BookStylePreset) => {
@@ -1068,6 +1247,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 />
 
                 <MiniInputRow
+                  id="family-fm-volume-title"
+                  label="卷名"
+                  disabled={!canEdit}
+                  maxLength={80}
+                  value={defaults.volumeTitle ?? ''}
+                  onChange={(v) => handlePatchDefaults({ volumeTitle: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <MiniInputRow
                   id="family-fm-edition-round"
                   label="修次"
                   disabled={!canEdit}
@@ -1251,6 +1441,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     />
                   </div>
                 ))}
+                <PageBgRow
+                  projectId={project.id}
+                  pageKey="cover"
+                  mode={defaults.customPageBgModes?.cover ?? 'default'}
+                  imageUrl={defaults.customPageImages?.cover}
+                  disabled={!canEdit}
+                  onModeChange={(m) => handlePatchPageBgMode('cover', m)}
+                  onImageChange={(u) => handlePatchPageBgImage('cover', u)}
+                  onFocus={() => setActiveSpreadId('cover')}
+                />
               </div>
             </div>
 
@@ -1263,16 +1463,15 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 封二
               </div>
               <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-                <MiniTextareaRow
-                  id="family-fm-cover-inside-text"
-                  label="内容"
+                <PageBgRow
+                  projectId={project.id}
+                  pageKey="cover_inside"
+                  mode={defaults.customPageBgModes?.cover_inside ?? 'default'}
+                  imageUrl={defaults.customPageImages?.cover_inside}
                   disabled={!canEdit}
-                  maxLength={600}
-                  rows={2}
-                  value={defaults.coverInsideText ?? ''}
-                  onChange={(v) => handlePatchDefaults({ coverInsideText: v })}
+                  onModeChange={(m) => handlePatchPageBgMode('cover_inside', m)}
+                  onImageChange={(u) => handlePatchPageBgImage('cover_inside', u)}
                   onFocus={() => setActiveSpreadId('cover')}
-                  onBlur={() => layoutAutoSave.flushNow()}
                 />
               </div>
             </div>
@@ -1286,18 +1485,15 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 封三
               </div>
               <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
-                <MiniTextareaRow
-                  id="family-fm-back-cover-inside-text"
-                  label="内容"
+                <PageBgRow
+                  projectId={project.id}
+                  pageKey="back_cover_inside"
+                  mode={defaults.customPageBgModes?.back_cover_inside ?? 'default'}
+                  imageUrl={defaults.customPageImages?.back_cover_inside}
                   disabled={!canEdit}
-                  maxLength={600}
-                  rows={2}
-                  value={defaults.backCoverInsideText ?? ''}
-                  onChange={(v) =>
-                    handlePatchDefaults({ backCoverInsideText: v })
-                  }
+                  onModeChange={(m) => handlePatchPageBgMode('back_cover_inside', m)}
+                  onImageChange={(u) => handlePatchPageBgImage('back_cover_inside', u)}
                   onFocus={() => setActiveSpreadId('cover')}
-                  onBlur={() => layoutAutoSave.flushNow()}
                 />
               </div>
             </div>
@@ -1379,6 +1575,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
                         onBlur={() => layoutAutoSave.flushNow()}
                       />
                     )}
+                    <PageBgRow
+                      projectId={project.id}
+                      pageKey="back_cover"
+                      mode={defaults.customPageBgModes?.back_cover ?? 'default'}
+                      imageUrl={defaults.customPageImages?.back_cover}
+                      disabled={!canEdit}
+                      onModeChange={(m) => handlePatchPageBgMode('back_cover', m)}
+                      onImageChange={(u) => handlePatchPageBgImage('back_cover', u)}
+                      onFocus={() => setActiveSpreadId('cover')}
+                    />
                   </div>
                 </div>
               );
@@ -1488,6 +1694,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                 )}
+                <PageBgRow
+                  projectId={project.id}
+                  pageKey="title_page"
+                  mode={defaults.customPageBgModes?.title_page ?? 'default'}
+                  imageUrl={defaults.customPageImages?.title_page}
+                  disabled={!canEdit}
+                  onModeChange={(m) => handlePatchPageBgMode('title_page', m)}
+                  onImageChange={(u) => handlePatchPageBgImage('title_page', u)}
+                  onFocus={() => setActiveSpreadId('title')}
+                />
               </div>
             </div>
 
@@ -1569,6 +1785,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onChange={(v) => handlePatchDefaults({ printRun: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <PageBgRow
+                  projectId={project.id}
+                  pageKey="copyright"
+                  mode={defaults.customPageBgModes?.copyright ?? 'default'}
+                  imageUrl={defaults.customPageImages?.copyright}
+                  disabled={!canEdit}
+                  onModeChange={(m) => handlePatchPageBgMode('copyright', m)}
+                  onImageChange={(u) => handlePatchPageBgImage('copyright', u)}
+                  onFocus={() => setActiveSpreadId('title')}
                 />
               </div>
             </div>

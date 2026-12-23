@@ -5938,6 +5938,9 @@
           "receiptNoMode": {"type":"string","enum":["hidden","blank","manual"]},
           "coverPattern": {"$ref":"#/components/schemas/BookCoverPatternSchema"},
           "coverTitleSlipStyle": {"$ref":"#/components/schemas/BookCoverTitleSlipStyleSchema"},
+          "volumeTitle": {"type":"string","maxLength":80},
+          "customPageBgModes": {"$ref":"#/components/schemas/FrontMatterBgModesSchema"},
+          "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
           "coverInsideText": {"type":"string","maxLength":600},
           "backCoverInsideText": {"type":"string","maxLength":600},
           "bookFormat": {"type":"string","maxLength":60},
@@ -6943,6 +6946,9 @@
           "bookFormat": {"type":"string","maxLength":60},
           "printSheets": {"type":"string","maxLength":40},
           "printRun": {"type":"string","maxLength":40},
+          "volumeTitle": {"type":"string","maxLength":80},
+          "customPageBgModes": {"$ref":"#/components/schemas/FrontMatterBgModesSchema"},
+          "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}}
         }
       },
@@ -7069,6 +7075,29 @@
         },
         "required": ["id","projectId","kind","name","seq","createdAt","updatedAt"]
       },
+      "FrontMatterBgImagesSchema": {
+        "type": "object",
+        "properties": {
+          "cover": {"type":"string","maxLength":1000},
+          "cover_inside": {"type":"string","maxLength":1000},
+          "back_cover_inside": {"type":"string","maxLength":1000},
+          "back_cover": {"type":"string","maxLength":1000},
+          "title_page": {"type":"string","maxLength":1000},
+          "copyright": {"type":"string","maxLength":1000}
+        }
+      },
+      "FrontMatterBgModesSchema": {
+        "type": "object",
+        "properties": {
+          "cover": {"type":"string","enum":["default","custom"]},
+          "cover_inside": {"type":"string","enum":["default","custom"]},
+          "back_cover_inside": {"type":"string","enum":["default","custom"]},
+          "back_cover": {"type":"string","enum":["default","custom"]},
+          "title_page": {"type":"string","enum":["default","custom"]},
+          "copyright": {"type":"string","enum":["default","custom"]}
+        }
+      },
+      "FrontMatterBgPageKeySchema": {"type":"string","enum":["cover","cover_inside","back_cover_inside","back_cover","title_page","copyright"]},
       "FrontMatterFieldTypographySchema": {
         "type": "object",
         "properties": {

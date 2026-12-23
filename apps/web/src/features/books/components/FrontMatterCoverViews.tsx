@@ -6,6 +6,17 @@ import {
   type CoverScene,
 } from '../domain/frontMatterScene';
 
+function renderVerticalDotPair(text: string): React.ReactNode {
+  const parts = text.split('·').filter(Boolean);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) => (
+    <React.Fragment key={`${part}-${idx}`}>
+      {idx > 0 && <span className="my-1 opacity-85">·</span>}
+      <span>{part}</span>
+    </React.Fragment>
+  ));
+}
+
 function isLightClothBg(hex: string): boolean {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return false;
@@ -47,6 +58,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     coverPattern,
     coverTitleSlipStyle,
   } = scene;
+  const customBgUrl = payload.backgroundImageUrl;
   const lightCloth = isLightClothBg(palette.clothBg);
   const patternUrl = getCoverPatternCssUrl(
     coverPattern,
@@ -75,15 +87,19 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         data-cover-pattern={coverPattern}
         style={{
           backgroundColor: palette.clothBg,
-          backgroundImage: [
-            patternUrl,
-            spineSide === 'right'
-              ? 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
-              : 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
-          ]
-            .filter(Boolean)
-            .join(', '),
-          backgroundRepeat: patternUrl ? 'repeat, no-repeat' : 'no-repeat',
+          backgroundImage: customBgUrl
+            ? `url("${customBgUrl}")`
+            : [
+                patternUrl,
+                spineSide === 'right'
+                  ? 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
+                  : 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+              ]
+                .filter(Boolean)
+                .join(', '),
+          backgroundSize: customBgUrl ? 'cover' : undefined,
+          backgroundPosition: customBgUrl ? 'center' : undefined,
+          backgroundRepeat: customBgUrl ? 'no-repeat' : patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
         {isThreadBinding ? (
@@ -169,7 +185,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
                 {volumeText ? (
                   <div
                     data-field="cover.volume"
-                    className={`whitespace-nowrap px-0.5 ${highlightClass(volumeActive)}`}
+                    className={`flex flex-row items-center whitespace-nowrap px-0.5 ${highlightClass(volumeActive)}`}
                     style={{
                       ...fieldTextStyle(
                         'cover.volume',
@@ -180,7 +196,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
                       lineHeight: 1.15,
                     }}
                   >
-                    {volumeText}
+                    {renderVerticalDotPair(volumeText)}
                   </div>
                 ) : (
                   <div />
@@ -210,7 +226,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
                 {subtitleText && (
                   <p
                     data-field="cover.subtitle"
-                    className={`whitespace-nowrap px-0.5 opacity-90 ${highlightClass(subtitleActive)}`}
+                    className={`flex flex-row items-center whitespace-nowrap px-0.5 opacity-90 ${highlightClass(subtitleActive)}`}
                     style={{
                       ...fieldTextStyle(
                         'cover.subtitle',
@@ -221,7 +237,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
                       lineHeight: 1.15,
                     }}
                   >
-                    {subtitleText}
+                    {renderVerticalDotPair(subtitleText)}
                   </p>
                 )}
                 <VermilionSeal
@@ -242,12 +258,12 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
   // 现代精装封面（支持 4 色底色 + 暗纹 + 题签框白色/鎏金联动）
   const isGoldSlip = coverTitleSlipStyle === 'gold';
   const modernInk = lightCloth
-    ? isGoldSlip ? '#6E5015' : '#1F2933'
-    : isGoldSlip ? '#F5E4B3' : '#FDFBF7';
-  const modernSubInk = lightCloth ? '#52606D' : isGoldSlip ? 'rgba(245,228,179,0.84)' : 'rgba(253,251,247,0.82)';
+    ? isGoldSlip ? '#8C6209' : '#1F2933'
+    : isGoldSlip ? '#F4DA6B' : '#FDFBF7';
+  const modernSubInk = lightCloth ? '#52606D' : isGoldSlip ? 'rgba(244,218,107,0.9)' : 'rgba(253,251,247,0.82)';
   const modernBorder = lightCloth
-    ? isGoldSlip ? 'rgba(179,133,40,0.75)' : 'rgba(31,41,51,0.65)'
-    : isGoldSlip ? 'rgba(218,178,92,0.7)' : 'rgba(253,251,247,0.5)';
+    ? isGoldSlip ? '#B38528' : 'rgba(31,41,51,0.65)'
+    : isGoldSlip ? 'rgba(244,218,107,0.78)' : 'rgba(253,251,247,0.5)';
   return (
     <div
       data-front-matter-type="cover"
@@ -257,8 +273,10 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
       className="flex flex-1 flex-col p-9"
       style={{
         backgroundColor: palette.clothBg,
-        backgroundImage: patternUrl,
-        backgroundRepeat: patternUrl ? 'repeat' : undefined,
+        backgroundImage: customBgUrl ? `url("${customBgUrl}")` : patternUrl,
+        backgroundSize: customBgUrl ? 'cover' : undefined,
+        backgroundPosition: customBgUrl ? 'center' : undefined,
+        backgroundRepeat: customBgUrl ? 'no-repeat' : patternUrl ? 'repeat' : undefined,
         color: modernInk,
       }}
     >
@@ -349,11 +367,13 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
     isThreadBound,
     isThreadBinding,
     spineSide,
+    payload,
     eyebrow,
     custodyNote: custody,
     sealText,
     coverPattern,
   } = scene;
+  const customBackBgUrl = payload.backgroundImageUrl;
   const lightCloth = isLightClothBg(palette.clothBg);
   const patternUrl = getCoverPatternCssUrl(
     coverPattern,
@@ -370,15 +390,19 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         className="relative flex-1 overflow-hidden select-none"
         style={{
           backgroundColor: palette.clothBg,
-          backgroundImage: [
-            patternUrl,
-            spineSide === 'left'
-              ? 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
-              : 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
-          ]
-            .filter(Boolean)
-            .join(', '),
-          backgroundRepeat: patternUrl ? 'repeat, no-repeat' : 'no-repeat',
+          backgroundImage: customBackBgUrl
+            ? `url("${customBackBgUrl}")`
+            : [
+                patternUrl,
+                spineSide === 'left'
+                  ? 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
+                  : 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+              ]
+                .filter(Boolean)
+                .join(', '),
+          backgroundSize: customBackBgUrl ? 'cover' : undefined,
+          backgroundPosition: customBackBgUrl ? 'center' : undefined,
+          backgroundRepeat: customBackBgUrl ? 'no-repeat' : patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
         {isThreadBinding ? (
@@ -434,8 +458,10 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
       className="flex flex-1 flex-col p-9"
       style={{
         backgroundColor: palette.clothBg,
-        backgroundImage: patternUrl,
-        backgroundRepeat: patternUrl ? 'repeat' : undefined,
+        backgroundImage: customBackBgUrl ? `url("${customBackBgUrl}")` : patternUrl,
+        backgroundSize: customBackBgUrl ? 'cover' : undefined,
+        backgroundPosition: customBackBgUrl ? 'center' : undefined,
+        backgroundRepeat: customBackBgUrl ? 'no-repeat' : patternUrl ? 'repeat' : undefined,
         color: modernInk,
       }}
     >

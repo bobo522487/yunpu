@@ -101,6 +101,7 @@ export function buildFrontMatterPages(
   const hallName = (rawHall ?? '').trim();
   const junwang = (pub?.junwang ?? '').trim();
   const volumeNo = (book.volumeNo ?? '').trim();
+  const volumeTitle = (pub?.volumeTitle ?? '').trim();
   const subtitle = resolveCoverSubtitle(pub, book.compilationDate);
   const editionRound = (pub?.editionRound ?? '').trim();
   const editor = (book.editor ?? '').trim();
@@ -109,7 +110,7 @@ export function buildFrontMatterPages(
   const compilationDateText = formatChineseYearMonth(compilationDateRaw);
   const coverEditionDateText = [editionRound, compilationDateText]
     .filter(Boolean)
-    .join(' · ');
+    .join('·');
   const eyebrow = buildEyebrow(junwang, hallName);
   const proseTypo = layout.proseTypography;
   const derivedCoverFieldStyles = proseTypo
@@ -136,6 +137,18 @@ export function buildFrontMatterPages(
   const coverPattern = pub?.coverPattern ?? layout.coverPattern ?? 'none';
   const coverTitleSlipStyle: CoverTitleSlipStyle =
     pub?.coverTitleSlipStyle ?? layout.coverTitleSlipStyle ?? 'white';
+  const resolveBgUrl = (key: 'cover' | 'cover_inside' | 'back_cover_inside' | 'back_cover' | 'title_page' | 'copyright') => {
+    const mode = pub?.customPageBgModes?.[key] ?? 'default';
+    if (mode !== 'custom') return undefined;
+    const raw = (pub?.customPageImages?.[key] ?? '').trim();
+    return raw || undefined;
+  };
+  const coverBgUrl = resolveBgUrl('cover');
+  const coverInsideBgUrl = resolveBgUrl('cover_inside');
+  const backCoverInsideBgUrl = resolveBgUrl('back_cover_inside');
+  const backCoverBgUrl = resolveBgUrl('back_cover');
+  const titlePageBgUrl = resolveBgUrl('title_page');
+  const copyrightBgUrl = resolveBgUrl('copyright');
 
   // 封面显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
   const {
@@ -151,6 +164,8 @@ export function buildFrontMatterPages(
   const coverHallName = showCoverHallName ? hallName : '';
   const coverEyebrow = buildEyebrow(coverJunwang, coverHallName);
   const coverVolumeNo = showCoverVolume ? volumeNo : '';
+  const coverVolumeTitle = showCoverVolume ? volumeTitle : '';
+  const coverVolumeDisplay = [coverVolumeNo, coverVolumeTitle].filter(Boolean).join('·');
   const coverEditor = showCoverEditor ? editor : '';
   const coverCompilationDate = showCoverCompilationDate
     ? compilationDateText
@@ -165,7 +180,9 @@ export function buildFrontMatterPages(
     hallName: coverHallName || undefined,
     title: bookName || undefined,
     subtitle: coverEditionDateText || undefined,
-    volumeNo: coverVolumeNo || undefined,
+    volumeNo: coverVolumeDisplay || undefined,
+    volumeTitle: coverVolumeTitle || undefined,
+    backgroundImageUrl: coverBgUrl,
     editor: coverEditor || undefined,
     compilationDate: coverCompilationDate || undefined,
     sealText: coverSealText,
@@ -217,6 +234,7 @@ export function buildFrontMatterPages(
     sealText: backSealText,
     coverPattern,
     coverTitleSlipStyle,
+    backgroundImageUrl: backCoverBgUrl,
     visibleFields: [
       ...(resolvedCustodyNote ? ['back.custodyNote'] : []),
       ...(backSealText ? ['back.seal'] : []),
@@ -245,6 +263,7 @@ export function buildFrontMatterPages(
     subtitle: subtitle || undefined,
     volumeNo: volumeNo || undefined,
     compilationDate: compilationDateText || undefined,
+    backgroundImageUrl: titlePageBgUrl,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['title.title'] : []),
@@ -360,6 +379,7 @@ export function buildFrontMatterPages(
     qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,
+    backgroundImageUrl: copyrightBgUrl,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['title.title'] : []),
@@ -382,8 +402,6 @@ export function buildFrontMatterPages(
   };
 
   // 封二与封三：默认纯素净空白内衬页，填写内容后居中留白排版（ADR-0135 / ADR-0165）
-  const coverInsideText = (pub?.coverInsideText ?? '').trim();
-  const backCoverInsideText = (pub?.backCoverInsideText ?? '').trim();
   const coverInsidePage: CompiledPage = {
     pageNo: 2,
     type: 'cover_inside',
@@ -392,7 +410,14 @@ export function buildFrontMatterPages(
     eyebrowTitle: '',
     hallName,
     title: '封二',
-    ...(coverInsideText ? { content: coverInsideText } : {}),
+    ...(coverInsideBgUrl
+      ? {
+          frontMatter: {
+            style: coverStyle,
+            backgroundImageUrl: coverInsideBgUrl,
+          },
+        }
+      : {}),
   };
 
   const backCoverInsidePage: CompiledPage = {
@@ -403,7 +428,14 @@ export function buildFrontMatterPages(
     eyebrowTitle: '',
     hallName,
     title: '封三',
-    ...(backCoverInsideText ? { content: backCoverInsideText } : {}),
+    ...(backCoverInsideBgUrl
+      ? {
+          frontMatter: {
+            style: coverStyle,
+            backgroundImageUrl: backCoverInsideBgUrl,
+          },
+        }
+      : {}),
   };
 
   const frontPages: CompiledPage[] = [];

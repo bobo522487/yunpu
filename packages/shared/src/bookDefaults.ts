@@ -363,6 +363,15 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.printRun !== undefined
       ? { printRun: frontMatterDefaults.printRun }
       : {}),
+    ...(frontMatterDefaults?.volumeTitle !== undefined
+      ? { volumeTitle: frontMatterDefaults.volumeTitle }
+      : {}),
+    ...(frontMatterDefaults?.customPageBgModes !== undefined
+      ? { customPageBgModes: frontMatterDefaults.customPageBgModes }
+      : {}),
+    ...(frontMatterDefaults?.customPageImages !== undefined
+      ? { customPageImages: frontMatterDefaults.customPageImages }
+      : {}),
     ...(frontMatterDefaults?.hiddenFields
       ? { hiddenFields: frontMatterDefaults.hiddenFields }
       : {}),

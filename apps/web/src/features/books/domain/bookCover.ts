@@ -280,9 +280,9 @@ export function resolveCoverTitleSlipPalette(
   if (titleSlipStyle === 'gold') {
     return {
       ...palette,
-      slipBg: '#F5E4B3',
-      slipBorder: '#B38528',
-      slipText: '#2A1D0D',
+      slipBg: '#F4DA6B',
+      slipBorder: '#161412',
+      slipText: '#141210',
     };
   }
   return {

@@ -106,7 +106,7 @@ export function deriveFamilyProgress(
         : '欢迎来到家族空间，先看看家族谱系',
       description: hasBooks
         ? `当前家族已收录 ${personCount} 位族人、${bookCount} 本谱书，可直接在线翻阅已发布版本。`
-        : `当前家族已收录 ${personCount} 位族人、${lineageCount} 条支系，您可以先查看家族世系脉络。`,
+        : `当前家族已收录 ${personCount} 位族人、${lineageCount} 条支系，您可以先查看家族谱系脉络。`,
       primaryAction: hasBooks
         ? {
             label: '翻阅家族谱书',
@@ -133,7 +133,7 @@ export function deriveFamilyProgress(
       totalSteps: 3,
       percent,
       badgeText: '第 1 步 · 起步录入',
-      headline: '先录入第一位始祖，家族世系就立起来了',
+      headline: '先录入第一位始祖，家族谱系就立起来了',
       description:
         '不需要一次录完所有人：先填上始祖姓名，或者直接生成微信采丁码发到家族群，让族人自己填报信息。',
       primaryAction: {

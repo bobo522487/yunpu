@@ -364,7 +364,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={volumeTitle}
                 maxLength={80}
                 disabled={submitting}
-                placeholder="如：总谱 / 世系卷"
+                placeholder="如：总谱 / 谱系卷"
                 onChange={(e) => setVolumeTitle(e.target.value)}
               />
             </div>

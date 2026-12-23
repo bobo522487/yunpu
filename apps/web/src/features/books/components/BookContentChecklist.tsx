@@ -308,8 +308,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           {node.nodeType === 'lineage' && (
             <button
               type="button"
-              aria-label="世系范围设置"
-              title="世系范围设置"
+              aria-label="谱系范围设置"
+              title="谱系范围设置"
               onClick={() => setSettingsNode(node)}
               className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
             >

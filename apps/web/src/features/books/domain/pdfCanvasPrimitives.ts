@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BiographyTextSpan } from './bookBiographyHighlight';
 import {
   getFrontMatterFontStack,
@@ -64,7 +65,7 @@ export async function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export function drawImageCover(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   img: HTMLImageElement,
   dx: number,
   dy: number,
@@ -122,7 +123,7 @@ export function buildFieldCanvasFont(
 }
 
 export function drawSpacedHorizontalText(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   text: string,
   centerX: number,
   y: number,
@@ -149,7 +150,7 @@ export function drawSpacedHorizontalText(
 }
 
 export function drawVerticalColumn(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   text: string,
   centerX: number,
   startY: number,
@@ -167,7 +168,7 @@ export function drawVerticalColumn(
 }
 
 export function drawSingleVerticalColumnFit(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   text: string,
   centerX: number,
   topY: number,
@@ -207,7 +208,7 @@ export function drawSingleVerticalColumnFit(
 }
 
 export function drawVerticalTextBlock(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   text: string,
   rect: { x: number; y: number; w: number; h: number },
   fontSize: number,
@@ -252,7 +253,7 @@ export function drawVerticalTextBlock(
 }
 
 export function wrapHorizontalLines(
-  ctx: Pick<CanvasRenderingContext2D, 'measureText'>,
+  ctx: Pick<WebBookDrawContext, 'measureText'>,
   text: string,
   maxWidth: number,
 ): string[] {
@@ -277,7 +278,7 @@ export function wrapHorizontalLines(
 }
 
 export function drawWrappedRichHorizontalLines(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   spans: readonly BiographyTextSpan[],
   startX: number,
   startY: number,
@@ -342,7 +343,7 @@ export function drawWrappedRichHorizontalLines(
 }
 
 export function drawVerticalRichTextBlock(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   spans: readonly BiographyTextSpan[],
   rect: { x: number; y: number; w: number; h: number },
   fontSize: number,
@@ -394,7 +395,7 @@ export function drawVerticalRichTextBlock(
 }
 
 export function drawHorizontalParagraphs(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   paragraphs: string[],
   rect: { x: number; y: number; w: number; h: number },
   fontSize: number,
@@ -429,7 +430,7 @@ export function drawHorizontalParagraphs(
 }
 
 export function drawFishtail(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   x: number,
   y: number,
   w: number,
@@ -464,7 +465,7 @@ export function drawFishtail(
 }
 
 export function drawChamferedPlaque(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   x: number,
   y: number,
   w: number,

@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig } from '../types';
 import type { BiographyTextSpan } from './bookBiographyHighlight';
 import {
@@ -26,7 +27,7 @@ export { drawLineageTreePage } from './pdfLineageTreeRenderer';
 /** Canvas PDF 谱系三页（族人检索表、横竖吊线图、现代/古籍谱系表）绘制器（消费 `PageRenderScene` IR）。 */
 
 export function drawLineageIndexPage(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   scene: LineageIndexPageScene,
   layout: BookLayoutConfig,
@@ -176,7 +177,7 @@ export function drawLineageIndexPage(
 }
 
 export function drawLineageTablePage(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   scene: LineageTablePageScene,
   layout: BookLayoutConfig,

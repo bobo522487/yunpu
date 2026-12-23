@@ -6,6 +6,47 @@ export interface MeasuredStageSize {
   height: number;
 }
 
+/** 根据翻书方向（right=右翻/线装, left=左翻/现代）计算左右箭头对应的对页步进。 */
+export function computeSpreadDirectionSteps(openDirection: 'right' | 'left'): {
+  leftDelta: -1 | 1;
+  rightDelta: -1 | 1;
+} {
+  return {
+    leftDelta: openDirection === 'right' ? 1 : -1,
+    rightDelta: openDirection === 'right' ? -1 : 1,
+  };
+}
+
+/** 统一计算预览画布中双页展开的自适应缩放比例（BookLayoutStep 与 ProjectUnifiedSettingsSection 共用）。 */
+export function computeBookSpreadStageMetrics(params: {
+  stageWidth: number;
+  stageHeight: number;
+  basePageWidth: number;
+  paperWidthMm: number;
+  paperHeightMm: number;
+  padding?: number;
+  minScale?: number;
+  maxScale?: number;
+}): { basePageH: number; fitScale: number } {
+  const padding = params.padding ?? 8;
+  const minScale = params.minScale ?? 0.26;
+  const maxScale = params.maxScale ?? 0.96;
+  const basePageH = Math.round(
+    params.basePageWidth * (params.paperHeightMm / params.paperWidthMm),
+  );
+  const availW = Math.max(280, params.stageWidth - padding);
+  const availH = Math.max(240, params.stageHeight - padding);
+  const fitScale = Math.max(
+    minScale,
+    Math.min(
+      maxScale,
+      availW / (params.basePageWidth * 2 + 2),
+      availH / basePageH,
+    ),
+  );
+  return { basePageH, fitScale };
+}
+
 /**
  * Tracks the rendered bounding box of a preview stage container via ResizeObserver.
  * Shared across BookLayoutStep and ProjectUnifiedSettingsSection so both preview

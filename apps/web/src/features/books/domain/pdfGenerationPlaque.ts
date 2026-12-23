@@ -1,7 +1,8 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookGenerationTitleBorderStyle } from '@yunpu/shared';
 
 function drawVerticalChars(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   text: string,
   cx: number,
   cy: number,
@@ -20,7 +21,7 @@ function drawVerticalChars(
 }
 
 function drawRoundedRectPath(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   x: number,
   y: number,
   w: number,
@@ -46,7 +47,7 @@ function drawRoundedRectPath(
  * 与 Web 端 `GenerationTitlePlaque` 保持同源视觉（ADR-0125）。
  */
 export function drawPdfGenerationTitlePlaque(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   opts: {
     styleId: BookGenerationTitleBorderStyle;
     label: string;

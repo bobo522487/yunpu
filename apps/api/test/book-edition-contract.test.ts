@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildBookEditionPdfObjectKey, isValidPdfBytes } from "../src/modules/book/pdf-asset";
+import { buildBookEditionPdfObjectKey, isValidPdfBytes } from "../src/modules/book/edition-pdf";
 import {
   BOOK_FRONT_MATTER_STYLES,
   BookEditionSummarySchema,

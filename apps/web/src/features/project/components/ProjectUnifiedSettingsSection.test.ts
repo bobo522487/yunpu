@@ -195,7 +195,7 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(idxBio).toBeGreaterThan(idxLineage);
     expect(layoutHtml).toContain('>样式设置<');
     expect(layoutHtml).toContain('>字体设置<');
-    expect(layoutHtml).toContain('>世系设置<');
+    expect(layoutHtml).toContain('>谱系设置<');
     expect(layoutHtml).toContain('>行传设置<');
     // ADR-0171: 起始页码与卷号均归属单册谱书，家族体例设置不再展示
     expect(layoutHtml).not.toContain('data-testid="layout-volume-no-row"');

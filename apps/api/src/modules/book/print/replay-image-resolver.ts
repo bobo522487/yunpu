@@ -137,21 +137,25 @@ export class ReplayImageResolver {
     }
   }
 
-  async resolvePrintFlateImage(
+  private async resolveCachedImage<T>(
+    cache: Map<string, { image: T | null; reason?: string }>,
     imageRef: string,
     targetWpt: number,
     targetHpt: number,
-    crop?: ImageCropRect,
-  ): Promise<{ image: PrintCmykFlateImageResult | null; reason?: string }> {
+    dpi: number,
+    crop: ImageCropRect | undefined,
+    convert: (
+      rawBytes: Buffer,
+      dims: {
+        targetWidthPx: number;
+        targetHeightPx: number;
+        extract?: ConvertPrintCmykImageOptions["extract"];
+      },
+    ) => Promise<{ image: T; byteLength: number }>,
+  ): Promise<{ image: T | null; reason?: string }> {
     const { cacheKey, targetWidthPx, targetHeightPx, extract } =
-      computeImageCacheKey(
-        imageRef,
-        targetWpt,
-        targetHpt,
-        PRINT_OUTPUT_INTENT.targetImageDpi,
-        crop,
-      );
-    const cached = this.printCache.get(cacheKey);
+      computeImageCacheKey(imageRef, targetWpt, targetHpt, dpi, crop);
+    const cached = cache.get(cacheKey);
     if (cached) return cached;
 
     const loaded = await this.loadRawImageBytes(imageRef);
@@ -160,29 +164,56 @@ export class ReplayImageResolver {
         image: null,
         reason: loaded.reason ?? "not_found_or_empty",
       };
-      this.printCache.set(cacheKey, miss);
+      cache.set(cacheKey, miss);
       return miss;
     }
 
     try {
-      const converted = await convertImageToPrintCmykFlate(loaded.bytes, {
+      const { image, byteLength } = await convert(loaded.bytes, {
         targetWidthPx,
         targetHeightPx,
-        iccProfilePath: this.options.iccProfilePath,
-        fontsDir: this.options.fontsDir,
         extract,
       });
-      const hit = { image: converted };
+      const hit = { image };
       // 2C1G safety: only cache small repeated assets (seals/QR); release large photos immediately after embed.
-      if (converted.flateBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-        this.printCache.set(cacheKey, hit);
+      if (byteLength <= MAX_CACHED_IMAGE_BYTES) {
+        cache.set(cacheKey, hit);
       }
       return hit;
     } catch {
       const miss = { image: null, reason: "image_decode_or_convert_failed" };
-      this.printCache.set(cacheKey, miss);
+      cache.set(cacheKey, miss);
       return miss;
     }
+  }
+
+  async resolvePrintFlateImage(
+    imageRef: string,
+    targetWpt: number,
+    targetHpt: number,
+    crop?: ImageCropRect,
+  ): Promise<{ image: PrintCmykFlateImageResult | null; reason?: string }> {
+    return this.resolveCachedImage(
+      this.printCache,
+      imageRef,
+      targetWpt,
+      targetHpt,
+      PRINT_OUTPUT_INTENT.targetImageDpi,
+      crop,
+      async (rawBytes, { targetWidthPx, targetHeightPx, extract }) => {
+        const converted = await convertImageToPrintCmykFlate(rawBytes, {
+          targetWidthPx,
+          targetHeightPx,
+          iccProfilePath: this.options.iccProfilePath,
+          fontsDir: this.options.fontsDir,
+          extract,
+        });
+        return {
+          image: converted,
+          byteLength: converted.flateBuffer.byteLength,
+        };
+      },
+    );
   }
 
   async resolveDigitalRgbImage(
@@ -191,42 +222,24 @@ export class ReplayImageResolver {
     targetHpt: number,
     crop?: ImageCropRect,
   ): Promise<{ image: Buffer | null; reason?: string }> {
-    const { cacheKey, targetWidthPx, targetHeightPx, extract } =
-      computeImageCacheKey(
-        imageRef,
-        targetWpt,
-        targetHpt,
-        PRINT_OUTPUT_INTENT.digitalImageDpi,
-        crop,
-      );
-    const cached = this.digitalCache.get(cacheKey);
-    if (cached) return cached;
-
-    const loaded = await this.loadRawImageBytes(imageRef);
-    if (!loaded.bytes) {
-      const miss = {
-        image: null,
-        reason: loaded.reason ?? "not_found_or_empty",
-      };
-      this.digitalCache.set(cacheKey, miss);
-      return miss;
-    }
-
-    try {
-      const converted = await convertImageToDigitalRgbJpeg(loaded.bytes, {
-        targetWidthPx,
-        targetHeightPx,
-        extract,
-      });
-      const hit = { image: converted.jpegBuffer };
-      if (converted.jpegBuffer.byteLength <= MAX_CACHED_IMAGE_BYTES) {
-        this.digitalCache.set(cacheKey, hit);
-      }
-      return hit;
-    } catch {
-      const miss = { image: null, reason: "image_decode_or_convert_failed" };
-      this.digitalCache.set(cacheKey, miss);
-      return miss;
-    }
+    return this.resolveCachedImage(
+      this.digitalCache,
+      imageRef,
+      targetWpt,
+      targetHpt,
+      PRINT_OUTPUT_INTENT.digitalImageDpi,
+      crop,
+      async (rawBytes, { targetWidthPx, targetHeightPx, extract }) => {
+        const converted = await convertImageToDigitalRgbJpeg(rawBytes, {
+          targetWidthPx,
+          targetHeightPx,
+          extract,
+        });
+        return {
+          image: converted.jpegBuffer,
+          byteLength: converted.jpegBuffer.byteLength,
+        };
+      },
+    );
   }
 }

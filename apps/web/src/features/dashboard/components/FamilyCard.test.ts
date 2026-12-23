@@ -34,7 +34,7 @@ describe('buildFamilyCoverPreview', () => {
     expect(coverPage.frontMatter?.title).toBe('桐梓毛台陈氏');
     expect(coverPage.frontMatter?.junwang).toBe('颍川郡');
     expect(coverPage.frontMatter?.hallName).toBe('聚兴堂');
-    expect(coverPage.frontMatter?.subtitle).toBe('箕公支系');
+    expect(coverPage.frontMatter?.subtitle).toBeUndefined();
     expect(coverPage.frontMatter?.volumeNo).toBeUndefined();
     expect(coverPage.frontMatter?.sealText).toBe('聚兴堂印');
   });
@@ -50,7 +50,7 @@ describe('buildFamilyCoverPreview', () => {
       },
     });
     expect(coverPage.pageTemplate).toBe('indigo_gold');
-    expect(coverPage.frontMatter?.subtitle).toBe('新建默认副题');
+    expect(coverPage.frontMatter?.subtitle).toBeUndefined();
   });
 
   it('inherits latest custom book cover style, typography, and metadata while stripping volumeNo', () => {
@@ -80,7 +80,7 @@ describe('buildFamilyCoverPreview', () => {
 
     expect(coverPage.pageTemplate).toBe('indigo_gold');
     expect(coverPage.frontMatter?.title).toBe('桐梓毛台陈氏宗谱');
-    expect(coverPage.frontMatter?.subtitle).toBe('丙午三修');
+    expect(coverPage.frontMatter?.subtitle).toBe('二零二六年十月');
     expect(coverPage.frontMatter?.volumeNo).toBeUndefined();
     expect(coverPage.frontMatter?.fieldStyles?.['cover.title']?.fontFamily).toBe(
       'song',

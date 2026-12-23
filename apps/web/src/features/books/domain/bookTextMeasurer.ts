@@ -51,7 +51,7 @@ export function createDeterministicTextMeasurer(
 }
 
 export function createCanvasTextMeasurer(
-  ctx: CanvasRenderingContext2D,
+  ctx: { font: string; measureText(text: string): { readonly width: number } },
 ): TextMeasurer {
   return {
     setFont(fontSpec: string) {

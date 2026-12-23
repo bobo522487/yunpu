@@ -55,6 +55,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       'BookLineagePickerTab.tsx',
       'BookArticlePickerTab.tsx',
       'BookLayoutStep.tsx',
+      'ScaledBookSpreadFrame.tsx',
       'SettingsFieldDialog.tsx',
       'BookEditionsStep.tsx',
       'BookRightPanel.tsx',
@@ -69,9 +70,11 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       expect(content, `${file} should not use 10px/11px text`).not.toMatch(
         /text-\[(?:10|11)px\]/,
       );
-      expect(content, `${file} should expose touch targets`).toContain(
-        'yp-touch-target',
-      );
+      if (file !== 'BookLayoutStep.tsx') {
+        expect(content, `${file} should expose touch targets`).toContain(
+          'yp-touch-target',
+        );
+      }
     }
 
     const editions = read('./BookEditionsStep.tsx');

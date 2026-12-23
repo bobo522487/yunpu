@@ -1,25 +1,34 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookRecord, CompiledPage } from '../types';
 import {
   getFrontMatterFontStack,
   resolveFieldTypography,
 } from './bookCover';
 import {
+  type BackCoverScene,
   computeClassicalCoverSceneGeometry,
+  type CopyrightPageScene,
+  type FrontMatterScene,
   resolveFrontMatterScene,
+  type TitlePageScene,
 } from './frontMatterScene';
 import {
   buildFieldCanvasFont,
-  drawImageCover,
   drawSpacedHorizontalText,
   drawVerticalColumn,
   loadImage,
   wrapHorizontalLines,
 } from './pdfCanvasPrimitives';
+import {
+  drawCoverScene,
+  drawFrontMatterBackground,
+  drawSquareSeal,
+  type FrontMatterImageLoader,
+} from './pdfFrontMatterCover';
 
-import { drawCoverPatternOverlay, drawSquareSeal, isLightHex } from './pdfFrontMatterCover';
-export { drawCoverPage } from './pdfFrontMatterCover';
+export type { FrontMatterImageLoader };
 
-/** Canvas PDF 封面、封底、扉页正面与版权页绘制器（消费统一 `FrontMatterScene` IR）。 */
+/** Canvas PDF 6 页前页统一渲染适配器（消费单一 `FrontMatterScene` IR，ADR-0152 / ADR-0167）。 */
 
 export async function warmFrontMatterFonts(
   book: BookRecord,
@@ -116,21 +125,18 @@ export async function warmFrontMatterFonts(
   ]);
 }
 
-export async function drawTitlePage(
-  ctx: CanvasRenderingContext2D,
+async function drawTitleScene(
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
-  page: CompiledPage,
-  book: BookRecord,
-  resolvedHall: string,
+  scene: TitlePageScene,
+  imageLoader: FrontMatterImageLoader,
 ): Promise<void> {
-  const scene = resolveFrontMatterScene({ page, book, resolvedHall });
-  if (scene.kind !== 'title_page') return;
-
   const {
     titleStyle,
     visual,
     isModern,
+    background,
     junwang,
     hallName: hall,
     eyebrowText: sceneEyebrowText,
@@ -138,20 +144,21 @@ export async function drawTitlePage(
     subtitle,
     volumeNo,
     compilationDate: dateStr,
+    receiptNo,
     fieldStyles,
   } = scene;
   const scale = w / 560;
 
   if (!isModern) {
-    ctx.fillStyle = visual.titlePaperBg;
-    ctx.fillRect(0, 0, w, h);
-
-    if (visual.bgImageUrl) {
-      const bgImg = await loadImage(visual.bgImageUrl);
-      if (bgImg) {
-        drawImageCover(ctx, bgImg, 0, 0, w, h);
-      }
-    } else {
+    const { hasImage } = await drawFrontMatterBackground(
+      ctx,
+      w,
+      h,
+      background,
+      scale,
+      imageLoader,
+    );
+    if (!hasImage) {
       ctx.strokeStyle = '#3b332c';
       ctx.lineWidth = Math.max(3, 2.5 * scale);
       ctx.strokeRect(w * 0.065, h * 0.05, w * 0.87, h * 0.9);
@@ -219,11 +226,9 @@ export async function drawTitlePage(
       );
     }
 
-    const rightMetaParts = [
-      sceneEyebrowText,
-      volumeNo,
-    ].filter(Boolean);
-    if (rightMetaParts.length > 0 || Boolean(dateStr)) {
+    const rightMetaParts = [sceneEyebrowText, volumeNo].filter(Boolean);
+    const receiptStr = receiptNo ? `领谱字号：${receiptNo}` : '';
+    if (rightMetaParts.length > 0 || Boolean(dateStr) || Boolean(receiptStr)) {
       const baseLeftX = visual.insetFrame ? w * 0.115 : w * 0.095;
       const baseBotY = visual.insetFrame ? h * (1 - 0.1) : h * (1 - 0.075);
       const colGap = Math.round(24 * scale);
@@ -240,25 +245,38 @@ export async function drawTitlePage(
         fieldStyles,
         scale,
       );
+      const receiptTypo = buildFieldCanvasFont(
+        'title.archiveCode',
+        titleStyle,
+        fieldStyles,
+        scale,
+        { maxFontPx: Math.round(12 * scale) },
+      );
 
       const metaStr = rightMetaParts.join('\u3000');
-      const metaStep =
-        metaTypo.fontSize + Math.max(1.5 * scale, metaTypo.letterSpacing);
-      const dateStep =
-        dateTypo.fontSize + Math.max(1.5 * scale, dateTypo.letterSpacing);
-      const metaH = Array.from(metaStr).length * metaStep;
-      const dateH = Array.from(dateStr).length * dateStep;
-      const maxColH = Math.max(metaH, dateH);
+      const cols: Array<{ text: string; fontCss: string; step: number; colH: number }> = [];
+      if (receiptStr) {
+        const step = receiptTypo.fontSize + Math.max(1.5 * scale, receiptTypo.letterSpacing);
+        cols.push({ text: receiptStr, fontCss: receiptTypo.fontCss, step, colH: Array.from(receiptStr).length * step });
+      }
+      if (dateStr) {
+        const step = dateTypo.fontSize + Math.max(1.5 * scale, dateTypo.letterSpacing);
+        cols.push({ text: dateStr, fontCss: dateTypo.fontCss, step, colH: Array.from(dateStr).length * step });
+      }
+      if (metaStr) {
+        const step = metaTypo.fontSize + Math.max(1.5 * scale, metaTypo.letterSpacing);
+        cols.push({ text: metaStr, fontCss: metaTypo.fontCss, step, colH: Array.from(metaStr).length * step });
+      }
+
+      const maxColH = Math.max(...cols.map((c) => c.colH));
+      const maxColFont = Math.max(metaTypo.fontSize, dateTypo.fontSize, receiptTypo.fontSize);
 
       if (visual.insetFrame) {
         const bgPad = Math.round(8 * scale);
-        const colsW =
-          (metaStr && dateStr ? colGap : 0) +
-          Math.max(metaTypo.fontSize, dateTypo.fontSize) +
-          bgPad * 2;
+        const colsW = (cols.length - 1) * colGap + maxColFont + bgPad * 2;
         ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
         ctx.fillRect(
-          baseLeftX - Math.max(metaTypo.fontSize, dateTypo.fontSize) / 2 - bgPad,
+          baseLeftX - maxColFont / 2 - bgPad,
           baseBotY - maxColH - bgPad,
           colsW,
           maxColH + bgPad * 2,
@@ -267,35 +285,22 @@ export async function drawTitlePage(
 
       ctx.fillStyle = '#2E2A26';
       ctx.textAlign = 'center';
-      if (dateStr) {
-        ctx.font = dateTypo.fontCss;
+      cols.forEach((col, idx) => {
+        ctx.font = col.fontCss;
         drawVerticalColumn(
           ctx,
-          dateStr,
-          baseLeftX,
-          baseBotY - dateH + dateTypo.fontSize * 0.88,
-          dateStep,
+          col.text,
+          baseLeftX + idx * colGap,
+          baseBotY - col.colH + receiptTypo.fontSize * 0.88,
+          col.step,
           baseBotY + 4,
         );
-      }
-      if (metaStr) {
-        const rightMetaX = dateStr ? baseLeftX + colGap : baseLeftX;
-        ctx.font = metaTypo.fontCss;
-        drawVerticalColumn(
-          ctx,
-          metaStr,
-          rightMetaX,
-          baseBotY - metaH + metaTypo.fontSize * 0.88,
-          metaStep,
-          baseBotY + 4,
-        );
-      }
+      });
     }
     return;
   }
 
-  ctx.fillStyle = visual.titlePaperBg;
-  ctx.fillRect(0, 0, w, h);
+  await drawFrontMatterBackground(ctx, w, h, background, scale, imageLoader);
 
   const padX = Math.round(w * 0.09);
   const topLineY = Math.round(h * 0.08);
@@ -394,49 +399,58 @@ export async function drawTitlePage(
       ctx,
       dateStr,
       w / 2,
-      botLineY - 28 * scale,
+      receiptNo ? botLineY - 40 * scale : botLineY - 28 * scale,
       dtTypo.letterSpacing,
+    );
+  }
+  if (receiptNo) {
+    const rcTypo = buildFieldCanvasFont(
+      'title.archiveCode',
+      'modern',
+      fieldStyles,
+      scale,
+      { maxFontPx: Math.round(12 * scale) },
+    );
+    ctx.fillStyle = '#52606D';
+    ctx.font = rcTypo.fontCss;
+    drawSpacedHorizontalText(
+      ctx,
+      `领谱字号：${receiptNo}`,
+      w / 2,
+      botLineY - 18 * scale,
+      rcTypo.letterSpacing,
     );
   }
 }
 
-export async function drawCopyrightPage(
-  ctx: CanvasRenderingContext2D,
+async function drawCopyrightScene(
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
-  page: CompiledPage,
-  book: BookRecord,
-  resolvedHall: string,
+  scene: CopyrightPageScene,
+  imageLoader: FrontMatterImageLoader,
 ): Promise<void> {
-  const scene = resolveFrontMatterScene({ page, book, resolvedHall });
-  if (scene.kind !== 'copyright') return;
-
   const {
     titleStyle,
-    visual,
     isModern,
+    background,
     title: titleText,
-    editor,
-    responsibleEditor: respEditor,
-    hallName: hall,
-    compilationDate: dateStr,
+    copyrightRows,
     qrSrc,
-    custodyNote,
     footerNote,
     fieldStyles,
   } = scene;
   const scale = w / 560;
   const bodyFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 
-  ctx.fillStyle = visual.copyrightPaperBg;
-  ctx.fillRect(0, 0, w, h);
+  await drawFrontMatterBackground(ctx, w, h, background, scale, imageLoader);
 
   ctx.strokeStyle = isModern ? 'rgba(31,41,51,0.4)' : '#5c4b3c';
   ctx.lineWidth = Math.max(1.8, 1.4 * scale);
   ctx.strokeRect(w * 0.085, h * 0.065, w * 0.83, h * 0.87);
 
   if (qrSrc) {
-    const qrImg = await loadImage(qrSrc);
+    const qrImg = await imageLoader(qrSrc);
     const qrSize = Math.round(w * 0.24);
     const qrX = (w - qrSize) / 2;
     const qrY = h * 0.2;
@@ -488,26 +502,22 @@ export async function drawCopyrightPage(
   ctx.lineTo(w * 0.78, h * 0.585);
   ctx.stroke();
 
-  const rows: Array<[string, string]> =
-    scene.copyrightRows.length > 0
-      ? scene.copyrightRows.map((row) => [row.label, row.value])
-      : [
-          ...(hall ? [['堂\u3000\u3000号', hall] as [string, string]] : []),
-          ...(editor ? [['编\u3000\u3000纂', editor] as [string, string]] : []),
-          ...(respEditor ? [['责任编辑', respEditor] as [string, string]] : []),
-          ...(dateStr ? [['出版时间', dateStr] as [string, string]] : []),
-          ['典藏说明', custodyNote],
-        ];
-
+  const editorTypo = buildFieldCanvasFont(
+    'title.editor',
+    titleStyle,
+    fieldStyles,
+    scale,
+    { maxFontPx: Math.round(w * 0.022) },
+  );
+  ctx.font = editorTypo.fontCss;
   const rowFontSize = Math.round(w * 0.022);
-  ctx.font = `400 ${rowFontSize}px ${bodyFont}`;
   ctx.textAlign = 'left';
   let y = h * 0.635;
-  for (const [label, value] of rows) {
+  for (const row of copyrightRows) {
     ctx.fillStyle = '#6b635b';
-    ctx.fillText(`${label}：`, w * 0.2, y);
+    ctx.fillText(`${row.label}：`, w * 0.2, y);
     ctx.fillStyle = '#1f1a17';
-    const wrapped = wrapHorizontalLines(ctx, value, w * 0.46);
+    const wrapped = wrapHorizontalLines(ctx, row.value, w * 0.46);
     for (const line of wrapped) {
       ctx.fillText(line, w * 0.36, y);
       y += rowFontSize * 1.65;
@@ -521,32 +531,30 @@ export async function drawCopyrightPage(
   ctx.fillText(footerNote, w / 2, h * 0.89);
 }
 
-export function drawBackCoverPage(
-  ctx: CanvasRenderingContext2D,
+async function drawBackCoverScene(
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
-  page: CompiledPage,
-  book: BookRecord,
-): void {
-  const scene = resolveFrontMatterScene({ page, book });
-  if (scene.kind !== 'back_cover') return;
-
+  scene: BackCoverScene,
+  imageLoader: FrontMatterImageLoader,
+): Promise<void> {
   const {
     palette,
+    modernPalette,
+    custodyInk,
+    background,
     isThreadBound,
     isThreadBinding,
     spineSide,
     eyebrow,
     custodyNote,
     sealText,
-    coverPattern,
   } = scene;
   const scale = w / 560;
   const bodyFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
+  await drawFrontMatterBackground(ctx, w, h, background, scale, imageLoader);
+
   if (isThreadBound) {
-    ctx.fillStyle = palette.clothBg;
-    ctx.fillRect(0, 0, w, h);
-    drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
     const backScene = computeClassicalCoverSceneGeometry(w, h, spineSide);
     const backSpineOnLeft = spineSide === 'left';
     if (isThreadBinding) {
@@ -576,7 +584,7 @@ export function drawBackCoverPage(
     if (eyebrow) {
       ctx.save();
       ctx.globalAlpha = 0.86;
-      ctx.fillStyle = isLightHex(palette.clothBg) ? '#1F2933' : palette.slipBg;
+      ctx.fillStyle = custodyInk;
       ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
@@ -590,7 +598,7 @@ export function drawBackCoverPage(
     if (custodyNote) {
       ctx.save();
       ctx.globalAlpha = 0.78;
-      ctx.fillStyle = isLightHex(palette.clothBg) ? '#1F2933' : palette.slipBg;
+      ctx.fillStyle = custodyInk;
       ctx.font = `400 ${Math.round(11 * scale)}px ${bodyFont}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
@@ -599,10 +607,8 @@ export function drawBackCoverPage(
     }
     return;
   }
-  ctx.fillStyle = palette.clothBg;
-  ctx.fillRect(0, 0, w, h);
-  drawCoverPatternOverlay(ctx, w, h, coverPattern, isLightHex(palette.clothBg) ? '#1F2933' : '#FFFFFF', scale);
-  ctx.strokeStyle = 'rgba(31,41,51,0.75)';
+
+  ctx.strokeStyle = modernPalette.border;
   ctx.lineWidth = Math.max(1.5, 1.2 * scale);
   ctx.beginPath();
   ctx.moveTo(w * 0.1, h * 0.1);
@@ -611,7 +617,7 @@ export function drawBackCoverPage(
   ctx.lineTo(w * 0.9, h * 0.9);
   ctx.stroke();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#52606D';
+  ctx.fillStyle = modernPalette.subInk;
   ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
   if (eyebrow) {
     drawSpacedHorizontalText(ctx, eyebrow, w / 2, h * 0.2, 2.8 * scale);
@@ -623,9 +629,50 @@ export function drawBackCoverPage(
   if (custodyNote) {
     ctx.save();
     ctx.globalAlpha = 0.78;
-    ctx.fillStyle = isLightHex(palette.clothBg) ? '#52606D' : 'rgba(253,251,247,0.82)';
+    ctx.fillStyle = modernPalette.subInk;
     ctx.font = `400 ${Math.round(11 * scale)}px ${bodyFont}`;
     drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.92, 2.8 * scale);
     ctx.restore();
+  }
+}
+
+export async function renderFrontMatterPageToCanvas(
+  ctx: WebBookDrawContext,
+  w: number,
+  h: number,
+  scene: FrontMatterScene,
+  options: {
+    mode?: 'proof' | 'print';
+    loadImage?: FrontMatterImageLoader;
+  } = {},
+): Promise<void> {
+  const mode = options.mode ?? 'proof';
+  const imageLoader = options.loadImage ?? loadImage;
+  const scale = w / 560;
+
+  switch (scene.kind) {
+    case 'cover_inside':
+    case 'back_cover_inside':
+      await drawFrontMatterBackground(
+        ctx,
+        w,
+        h,
+        scene.background,
+        scale,
+        imageLoader,
+      );
+      return;
+    case 'cover':
+      await drawCoverScene(ctx, w, h, scene, mode, imageLoader);
+      return;
+    case 'title_page':
+      await drawTitleScene(ctx, w, h, scene, imageLoader);
+      return;
+    case 'copyright':
+      await drawCopyrightScene(ctx, w, h, scene, imageLoader);
+      return;
+    case 'back_cover':
+      await drawBackCoverScene(ctx, w, h, scene, imageLoader);
+      return;
   }
 }

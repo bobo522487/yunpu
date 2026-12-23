@@ -17,14 +17,6 @@ function renderVerticalDotPair(text: string): React.ReactNode {
   ));
 }
 
-function isLightClothBg(hex: string): boolean {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return false;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return r * 0.299 + g * 0.587 + b * 0.114 > 170;
-}
 import { ThreadBindingSpine, VermilionSeal } from './FrontMatterArtwork';
 import {
   fieldTextStyle,
@@ -44,6 +36,8 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
   const {
     coverStyle,
     palette,
+    modernPalette,
+    background,
     isThreadBound,
     isThreadBinding,
     spineSide,
@@ -56,14 +50,13 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     volumeNo: volumeText,
     sealText,
     coverPattern,
-    coverTitleSlipStyle,
   } = scene;
-  const customBgUrl = payload.backgroundImageUrl;
-  const lightCloth = isLightClothBg(palette.clothBg);
-  const patternUrl = getCoverPatternCssUrl(
-    coverPattern,
-    lightCloth ? '#1F2933' : '#FFFFFF',
-  );
+  const customBgUrl =
+    background.kind === 'custom_image' ? background.url : undefined;
+  const patternUrl =
+    background.kind === 'cloth'
+      ? getCoverPatternCssUrl(background.pattern, background.patternInk)
+      : undefined;
   const titleActive = isFieldHighlighted(highlightedField, [
     'cover.title',
     'bookName',
@@ -261,15 +254,12 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     );
   }
 
-  // 现代精装封面（支持 4 色底色 + 暗纹 + 题签框白色/鎏金联动）
-  const isGoldSlip = coverTitleSlipStyle === 'gold';
-  const modernInk = lightCloth
-    ? isGoldSlip ? '#8C6209' : '#1F2933'
-    : isGoldSlip ? '#F4DA6B' : '#FDFBF7';
-  const modernSubInk = lightCloth ? '#52606D' : isGoldSlip ? 'rgba(244,218,107,0.9)' : 'rgba(253,251,247,0.82)';
-  const modernBorder = lightCloth
-    ? isGoldSlip ? '#B38528' : 'rgba(31,41,51,0.65)'
-    : isGoldSlip ? 'rgba(244,218,107,0.78)' : 'rgba(253,251,247,0.5)';
+  // 现代精装封面（消费场景 IR 解析的 modernPalette，确保 DOM 与 PDF 严格同色）
+  const {
+    ink: modernInk,
+    subInk: modernSubInk,
+    border: modernBorder,
+  } = modernPalette;
   return (
     <div
       data-front-matter-type="cover"
@@ -376,21 +366,23 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
   const {
     coverStyle,
     palette,
+    modernPalette,
+    custodyInk,
+    background,
     isThreadBound,
     isThreadBinding,
     spineSide,
-    payload,
     eyebrow,
     custodyNote: custody,
     sealText,
     coverPattern,
   } = scene;
-  const customBackBgUrl = payload.backgroundImageUrl;
-  const lightCloth = isLightClothBg(palette.clothBg);
-  const patternUrl = getCoverPatternCssUrl(
-    coverPattern,
-    lightCloth ? '#1F2933' : '#FFFFFF',
-  );
+  const customBackBgUrl =
+    background.kind === 'custom_image' ? background.url : undefined;
+  const patternUrl =
+    background.kind === 'cloth'
+      ? getCoverPatternCssUrl(background.pattern, background.patternInk)
+      : undefined;
 
   if (isThreadBound) {
     return (
@@ -442,7 +434,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
           >
             <span
               className="text-[12px] tracking-[0.28em] text-center opacity-[0.86]"
-              style={{ color: lightCloth ? '#1F2933' : palette.slipBg }}
+              style={{ color: custodyInk }}
             >
               {eyebrow}
             </span>
@@ -467,7 +459,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
           >
             <span
               className="text-[11px] tracking-[0.24em] text-center opacity-[0.78]"
-              style={{ color: lightCloth ? '#1F2933' : palette.slipBg }}
+              style={{ color: custodyInk }}
             >
               {custody}
             </span>
@@ -477,9 +469,11 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
     );
   }
 
-  const modernInk = lightCloth ? '#1F2933' : palette.slipBg;
-  const modernSubInk = lightCloth ? '#52606D' : 'rgba(250,245,235,0.82)';
-  const modernBorder = lightCloth ? 'rgba(31,41,51,0.75)' : 'rgba(244,218,107,0.55)';
+  const {
+    ink: modernInk,
+    subInk: modernSubInk,
+    border: modernBorder,
+  } = modernPalette;
   return (
     <div
       data-front-matter-type="back_cover"

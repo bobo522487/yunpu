@@ -9,7 +9,8 @@ async function sourceFiles(root: string): Promise<string[]> {
       const path = join(dir, entry);
       const info = await stat(path);
       if (info.isDirectory()) await walk(path);
-      else if (path.endsWith(".ts")) found.push(path);
+      else if (path.endsWith(".ts") && !path.endsWith(".test.ts"))
+        found.push(path);
     }
   }
   await walk(root);

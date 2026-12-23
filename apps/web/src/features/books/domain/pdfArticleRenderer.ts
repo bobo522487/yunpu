@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import type { ArticlePageScene } from './bookPageScene';
 import {
@@ -29,7 +30,7 @@ import {
 /** Canvas PDF 谱文页绘制及基于 Canvas `measureText` 的文章二次校准（目录绘制已独立至 `pdfTocRenderer.ts`）。 */
 
 export function splitArticleBlocksToFitCanvas(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   pageTitle: string,
   pageAuthor: string,
@@ -53,7 +54,7 @@ export function splitArticleBlocksToFitCanvas(
 }
 
 export function paginateArticlePagesForPdf(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   pages: CompiledPage[],
   layout: BookLayoutConfig,
   w: number,
@@ -151,7 +152,7 @@ export async function warmArticleFonts(
 }
 
 function drawArticleTable(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   rows: ArticleTableRow[],
   rect: { x: number; y: number; w: number; maxY: number },
   bodyFont: number,
@@ -243,7 +244,7 @@ function drawArticleTable(
 }
 
 async function drawArticleImageBlock(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   block: Extract<PdfArticleBlock, { kind: 'image' }>,
   rect: { x: number; y: number; w: number; maxY: number },
   bodyFont: number,
@@ -319,7 +320,7 @@ async function drawArticleImageBlock(
 }
 
 function drawRichHorizontalTextBlock(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   params: {
     runs: ArticleTextRun[];
     x: number;
@@ -549,7 +550,7 @@ function drawRichHorizontalTextBlock(
 }
 
 function drawRichVerticalTextBlock(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   params: {
     runs: ArticleTextRun[];
     box: { x: number; y: number; w: number; h: number };
@@ -620,7 +621,7 @@ function drawRichVerticalTextBlock(
 }
 
 export async function drawArticlePage(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   scene: ArticlePageScene,
   layout: BookLayoutConfig,

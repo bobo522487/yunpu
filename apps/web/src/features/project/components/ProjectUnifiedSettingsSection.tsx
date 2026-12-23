@@ -1,4 +1,26 @@
-import { ScaledBookSpreadFrame, useMeasuredStageSize } from '../../books/components/ScaledBookSpreadFrame';
+import {
+  computeBookSpreadStageMetrics,
+  ScaledBookSpreadFrame,
+  useMeasuredStageSize,
+} from '../../books/components/ScaledBookSpreadFrame';
+import {
+  applyBookStylePreset,
+  applyFamilyLayoutPatch,
+  applyFrontMatterDefaultsPatch,
+  applyPageBgImage,
+  applyPageBgMode,
+  clampSplitPercent,
+  DEFAULT_SPLIT_PERCENT,
+  formatDefaultBookFormatLabel,
+  MAX_SPLIT_PERCENT,
+  MIN_SPLIT_PERCENT,
+  PREVIEW_SPREAD_IDS,
+  readSavedSplitPercent,
+  resolveLayoutSectionInteractSpread,
+  resolveTopTabChangeSpread,
+  type UnifiedPreviewSpreadId,
+  writeSavedSplitPercent,
+} from '../domain/familySettingsController';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ImagePlus, Loader2, Trash2 } from 'lucide-react';
@@ -74,58 +96,7 @@ import {
 } from './FamilyProfileFields';
 import { useAutoSaveQueue } from '../hooks/useAutoSaveQueue';
 
-export type UnifiedPreviewSpreadId =
-  | 'cover'
-  | 'cover_inside_title'
-  | 'copyright_toc'
-  | 'lineage_tree'
-  | 'lineage_table'
-  | 'back_cover_inside'
-  | 'back_cover';
-
-const PREVIEW_SPREAD_IDS: readonly UnifiedPreviewSpreadId[] = [
-  'cover',
-  'cover_inside_title',
-  'copyright_toc',
-  'lineage_tree',
-  'lineage_table',
-  'back_cover_inside',
-  'back_cover',
-];
-
-const SPLIT_RATIO_STORAGE_KEY = 'yunpu:unified-settings-split-ratio';
-const DEFAULT_SPLIT_PERCENT = 50;
-const MIN_SPLIT_PERCENT = 30;
-const MAX_SPLIT_PERCENT = 70;
-
-function clampSplitPercent(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_SPLIT_PERCENT;
-  return Math.min(MAX_SPLIT_PERCENT, Math.max(MIN_SPLIT_PERCENT, value));
-}
-
-function readSavedSplitPercent(): number {
-  if (typeof window === 'undefined') return DEFAULT_SPLIT_PERCENT;
-  try {
-    const raw = window.localStorage.getItem(SPLIT_RATIO_STORAGE_KEY);
-    if (!raw) return DEFAULT_SPLIT_PERCENT;
-    const parsed = Number.parseFloat(raw);
-    return clampSplitPercent(parsed);
-  } catch {
-    return DEFAULT_SPLIT_PERCENT;
-  }
-}
-
-function writeSavedSplitPercent(percent: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      SPLIT_RATIO_STORAGE_KEY,
-      String(Math.round(percent * 10) / 10),
-    );
-  } catch {
-    // ignore storage quota / privacy mode errors
-  }
-}
+export type { UnifiedPreviewSpreadId };
 
 const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
@@ -669,10 +640,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
     delayMs = DISCRETE_DEBOUNCE_MS,
   ) => {
     if (!canEdit) return;
-    const merged = extractFamilyLayoutConfig({
-      ...currentLayoutRef.current,
-      ...patch,
-    });
+    const merged = applyFamilyLayoutPatch(currentLayoutRef.current, patch);
     currentLayoutRef.current = merged;
     setLayoutDraft({ projectId, layout: merged });
     layoutAutoSave.schedule(merged, delayMs);
@@ -682,101 +650,60 @@ export const ProjectUnifiedSettingsSection: React.FC<
     patch: Partial<FamilyFrontMatterDefaults>,
     delayMs = TEXT_DEBOUNCE_MS,
   ) => {
-    const nextDefaults: FamilyFrontMatterDefaults = {
-      ...(currentLayoutRef.current.frontMatterDefaults ?? {}),
-      ...patch,
-    };
-    handleLayoutPatch({ frontMatterDefaults: nextDefaults }, delayMs);
+    if (!canEdit) return;
+    const merged = applyFrontMatterDefaultsPatch(
+      currentLayoutRef.current,
+      patch,
+    );
+    currentLayoutRef.current = merged;
+    setLayoutDraft({ projectId, layout: merged });
+    layoutAutoSave.schedule(merged, delayMs);
   };
 
   const handlePatchPageBgMode = (
     pageKey: FrontMatterBgPageKey,
     mode: 'default' | 'custom',
   ) => {
-    const latestDefaults = currentLayoutRef.current.frontMatterDefaults ?? {};
-    handlePatchDefaults(
-      {
-        customPageBgModes: {
-          ...(latestDefaults.customPageBgModes ?? {}),
-          [pageKey]: mode,
-        },
-      },
-      0,
-    );
+    if (!canEdit) return;
+    const merged = applyPageBgMode(currentLayoutRef.current, pageKey, mode);
+    currentLayoutRef.current = merged;
+    setLayoutDraft({ projectId, layout: merged });
+    layoutAutoSave.schedule(merged, 0);
   };
 
   const handlePatchPageBgImage = (
     pageKey: FrontMatterBgPageKey,
     url: string | undefined,
   ) => {
-    const latestDefaults = currentLayoutRef.current.frontMatterDefaults ?? {};
-    const nextImages = { ...(latestDefaults.customPageImages ?? {}) };
-    const nextModes = { ...(latestDefaults.customPageBgModes ?? {}) };
-    if (url) {
-      nextImages[pageKey] = url;
-      nextModes[pageKey] = 'custom';
-    } else {
-      delete nextImages[pageKey];
-    }
-    handlePatchDefaults(
-      {
-        customPageImages: nextImages,
-        customPageBgModes: nextModes,
-      },
-      0,
-    );
+    if (!canEdit) return;
+    const merged = applyPageBgImage(currentLayoutRef.current, pageKey, url);
+    currentLayoutRef.current = merged;
+    setLayoutDraft({ projectId, layout: merged });
+    layoutAutoSave.schedule(merged, 0);
   };
 
   const handleSelectPreset = (preset: BookStylePreset) => {
     if (!canEdit) return;
-    const keepCustomBio = currentLayout.biographyTemplate?.customized === true;
-    const isModernPreset = preset.id === 'modern_double';
-    const nextDefaults = {
-      ...(currentLayout.frontMatterDefaults ?? {}),
-      ...(isModernPreset && currentLayout.frontMatterDefaults?.summary === undefined
-        ? { summary: FRONT_MATTER_CUSTODY_NOTE }
-        : {}),
-    };
-    handleLayoutPatch(
-      {
-        ...preset.layoutPatch,
-        showBackCoverJunwang: isModernPreset,
-        showBackCoverHallName: isModernPreset,
-        showBackCoverCustodyNote: isModernPreset,
-        frontMatterDefaults: nextDefaults,
-        biographyTemplate: keepCustomBio
-          ? currentLayout.biographyTemplate
-          : undefined,
-      },
-      DISCRETE_DEBOUNCE_MS,
+    const merged = applyBookStylePreset(
+      currentLayoutRef.current,
+      preset,
+      FRONT_MATTER_CUSTODY_NOTE,
     );
+    currentLayoutRef.current = merged;
+    setLayoutDraft({ projectId, layout: merged });
+    layoutAutoSave.schedule(merged, DISCRETE_DEBOUNCE_MS);
     setActiveSpreadId('cover');
   };
 
   const handleTopTabChange = (nextTab: 'front_matter' | 'layout') => {
     setActiveTopTab(nextTab);
-    if (nextTab === 'front_matter') {
-      setActiveSpreadId('cover');
-    } else if (
-      activeSpreadId === 'cover' ||
-      activeSpreadId === 'cover_inside_title'
-    ) {
-      setActiveSpreadId('lineage_tree');
-    }
+    setActiveSpreadId(resolveTopTabChangeSpread(nextTab, activeSpreadId));
   };
 
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
-    if (section === 'general') {
-      setActiveSpreadId('copyright_toc');
-    } else if (section === 'style') {
-      if (activeSpreadId === 'cover' || activeSpreadId === 'cover_inside_title') {
-        setActiveSpreadId('copyright_toc');
-      }
-    } else if (section === 'header' || section === 'lineage') {
-      setActiveSpreadId('lineage_tree');
-    } else if (section === 'biography') {
-      setActiveSpreadId('lineage_table');
-    }
+    setActiveSpreadId(
+      resolveLayoutSectionInteractSpread(section, activeSpreadId),
+    );
   };
 
   const handleRefreshLatest = () => {
@@ -876,16 +803,10 @@ export const ProjectUnifiedSettingsSection: React.FC<
     const now = new Date();
     return `${now.getFullYear()}年`;
   }, []);
-  const defaultPreviewBookFormat = useMemo(() => {
-    const map: Record<string, string> = {
-      a4: 'A4（210×297mm）',
-      b5: 'B5（176×250mm）',
-      '16k': '16开',
-      '32k': '32开',
-      thread_standard: '标准线装开本',
-    };
-    return map[currentLayout.paperSize ?? ''] ?? '16开';
-  }, [currentLayout.paperSize]);
+  const defaultPreviewBookFormat = useMemo(
+    () => formatDefaultBookFormatLabel(currentLayout.paperSize),
+    [currentLayout.paperSize],
+  );
 
   const isModernPreset = currentLayout.lineageStyle === 'modern_double';
   const showBackJunwang =
@@ -1015,17 +936,16 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const fontFamilyCss = getBookFontStack(currentLayout.fontFamily);
 
   const paperMm = resolvePaperDimensionsMm(composedLayout.paperSize);
-  const basePageH = Math.round(
-    BASE_PAGE_WIDTH * (paperMm.heightMm / paperMm.widthMm),
-  );
-  const interiorFitScale = Math.max(
-    0.26,
-    Math.min(
-      0.92,
-      Math.max(280, stageSize.width - 24) / (BASE_PAGE_WIDTH * 2 + 2),
-      Math.max(240, stageSize.height - 24) / basePageH,
-    ),
-  );
+  const { basePageH, fitScale: interiorFitScale } =
+    computeBookSpreadStageMetrics({
+      stageWidth: stageSize.width,
+      stageHeight: stageSize.height,
+      basePageWidth: BASE_PAGE_WIDTH,
+      paperWidthMm: paperMm.widthMm,
+      paperHeightMm: paperMm.heightMm,
+      padding: 24,
+      maxScale: 0.92,
+    });
 
   const activeSpreadIdx = PREVIEW_SPREAD_IDS.indexOf(activeSpreadId);
   const leftDelta = resolveDirectionStep('left', resolvedLayout.openDirection);

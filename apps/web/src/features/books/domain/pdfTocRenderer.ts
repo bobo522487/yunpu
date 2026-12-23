@@ -1,3 +1,4 @@
+import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig } from '../types';
 import type { TocPageScene } from './bookPageScene';
 import {
@@ -13,7 +14,7 @@ import {
 
 /** Canvas PDF 目录页绘制器（独立于谱文富文本渲染，高 locality）。 */
 export function drawTocPage(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   box: ContentBox,
   scene: TocPageScene,
   layout: BookLayoutConfig,

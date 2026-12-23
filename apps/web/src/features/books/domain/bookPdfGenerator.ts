@@ -40,6 +40,7 @@ import { drawTocPage } from './pdfTocRenderer';
 import {
   compressDisplayListToBase64,
   RecordingDrawContext,
+  type WebBookDrawContext,
 } from './recordingDrawContext';
 import {
   buildPdfDocument,
@@ -51,10 +52,11 @@ import {
 import { toChineseGenerationLabel } from './pdfCanvasPrimitives';
 import { drawPageChrome } from './pdfChromeRenderer';
 import {
-  drawBackCoverPage,
-  drawCopyrightPage,
-  drawCoverPage,
-  drawTitlePage,
+  isFrontMatterScenePageType,
+  resolveFrontMatterScene,
+} from './frontMatterScene';
+import {
+  renderFrontMatterPageToCanvas,
   warmFrontMatterFonts,
 } from './pdfFrontMatterRenderer';
 import {
@@ -96,7 +98,7 @@ export interface BookPdfGenerationResult {
 }
 
 export async function renderCompiledPageToContext(
-  ctx: CanvasRenderingContext2D,
+  ctx: WebBookDrawContext,
   w: number,
   h: number,
   page: CompiledPage,
@@ -109,29 +111,18 @@ export async function renderCompiledPageToContext(
 ): Promise<void> {
   const paperBg = '#ffffff';
 
-  if (
-    page.type === 'cover_inside' ||
-    page.type === 'back_cover_inside' ||
-    page.type === 'blank_spacer'
-  ) {
+  if (page.type === 'blank_spacer') {
     ctx.fillStyle = paperBg;
     ctx.fillRect(0, 0, w, h);
     return;
   }
-  if (page.type === 'cover') {
-    drawCoverPage(ctx, w, h, page, book, resolvedHall, mode);
-    return;
-  }
-  if (page.type === 'title_page') {
-    await drawTitlePage(ctx, w, h, page, book, resolvedHall);
-    return;
-  }
-  if (page.type === 'copyright') {
-    await drawCopyrightPage(ctx, w, h, page, book, resolvedHall);
-    return;
-  }
-  if (page.type === 'back_cover') {
-    drawBackCoverPage(ctx, w, h, page, book);
+  if (isFrontMatterScenePageType(page.type)) {
+    const frontMatterScene = resolveFrontMatterScene({
+      page,
+      book,
+      resolvedHall,
+    });
+    await renderFrontMatterPageToCanvas(ctx, w, h, frontMatterScene, { mode });
     return;
   }
 
@@ -197,7 +188,7 @@ interface CompileAndRenderParams {
     pixelWidth: number;
     pixelHeight: number;
     widthPt: number;
-    draw: (targetCtx: CanvasRenderingContext2D) => Promise<void>;
+    draw: (targetCtx: WebBookDrawContext) => Promise<void>;
   }) => Promise<void>;
 }
 
@@ -469,7 +460,7 @@ export async function recordCompiledBookDisplayList(
         widthPt,
         allowFullBleed,
       );
-      await draw(recorder as unknown as CanvasRenderingContext2D);
+      await draw(recorder);
       recordedPages.push({
         pageNo: page.pageNo ?? pageIndex + 1,
         kind: page.type ?? 'article',

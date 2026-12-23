@@ -221,9 +221,9 @@ describe('frontMatterScene', () => {
       expect(scene.qrSrc).toBeUndefined();
       expect(scene.copyrightRows.map((r) => [r.label, r.value])).toEqual([
         ['编者', '陈氏编委会'],
-        ['印制日期', '2026年12月'],
+        ['出版时间', '2026年12月'],
         ['开本', '16开'],
-        ['印张', '12印张'],
+        ['页码', '12印张'],
         ['印数', '500册'],
         ['领谱字号', '天字第壹号'],
       ]);

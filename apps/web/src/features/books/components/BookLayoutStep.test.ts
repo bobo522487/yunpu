@@ -50,26 +50,23 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
       }),
     );
 
-    // Single-row preset picker (no nested preset tabs) + 5 grouped cards: 通用 / 样式 / 边框 / 谱系图 / 谱系录
+    // Preset card grid (现代 / 欧式 / 苏式) + 4 grouped cards: 样式设置 / 字体设置 / 世系设置 / 行传设置 (ADR-0168)
     expect(html).toContain('data-testid="book-layout-detail-column"');
     expect(html).toContain('data-testid="book-layout-minimal-settings"');
     expect(html).toContain('data-testid="layout-preset-row"');
     expect(html).toContain('欧式');
     const grpGeneralIdx = html.indexOf('data-testid="layout-panel-general"');
     const grpStyleIdx = html.indexOf('data-testid="layout-panel-style"');
-    const grpHeaderIdx = html.indexOf('data-testid="layout-panel-header"');
     const grpLineageIdx = html.indexOf('data-testid="layout-panel-lineage"');
     const grpBioIdx = html.indexOf('data-testid="layout-panel-biography"');
     expect(grpGeneralIdx).toBeGreaterThan(-1);
     expect(grpStyleIdx).toBeGreaterThan(grpGeneralIdx);
-    expect(grpHeaderIdx).toBeGreaterThan(grpStyleIdx);
-    expect(grpLineageIdx).toBeGreaterThan(grpHeaderIdx);
+    expect(grpLineageIdx).toBeGreaterThan(grpStyleIdx);
     expect(grpBioIdx).toBeGreaterThan(grpLineageIdx);
-    expect(html).toContain('>通用<');
-    expect(html).toContain('>样式<');
-    expect(html).toContain('>边框<');
-    expect(html).toContain('>谱系图<');
-    expect(html).toContain('>谱系录<');
+    expect(html).toContain('>样式设置<');
+    expect(html).toContain('>字体设置<');
+    expect(html).toContain('>世系设置<');
+    expect(html).toContain('>行传设置<');
 
     // Single-row text items & switches inside 谱系图 / 谱系录
     expect(html).toContain('显示谱系图');
@@ -88,7 +85,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('data-testid="preview-preset-description"');
   });
 
-  it('renders 5-row 边框 tab (页眉样式 + 显示堂号 + 世数边框 + 页面边框 + 页码样式) with all 7 header styles in approved order (ADR-0157)', () => {
+  it('renders 5-row 页眉/边框 controls inside 样式设置 (页眉样式 + 显示堂号 + 世数边框 + 页面边框 + 页码样式) with all 7 header styles in approved order (ADR-0157/ADR-0168)', () => {
     const headerHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -97,7 +94,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(headerHtml).toContain('data-testid="layout-panel-header"');
+    expect(headerHtml).toContain('data-testid="layout-panel-general"');
     expect(headerHtml).toContain('页眉样式');
     expect(headerHtml).toContain('data-testid="header-style-group"');
     expect(headerHtml).toContain('显示堂号');
@@ -117,7 +114,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     ]);
   });
 
-  it('renders 通用 (with 卷号 before 起始页码), 样式 (正文/标题1-3/行距), and 检索表 sub-group inside 谱系录 (ADR-0157)', () => {
+  it('renders 样式设置 (with 起始页码, without duplicate 卷号), 字体设置 (正文/标题1-3/行距), and 检索表 sub-group inside 行传设置 (ADR-0168)', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -134,11 +131,8 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('data-testid="paper-size-group"');
     expect(html).toContain('简繁转换');
     expect(html).toContain('目录样式');
-    const volIdx = html.indexOf('data-testid="layout-volume-no-row"');
-    const startIdx = html.indexOf('data-testid="layout-start-page-no-row"');
-    expect(volIdx).toBeGreaterThan(-1);
-    expect(startIdx).toBeGreaterThan(volIdx);
-    expect(html).toContain('卷一');
+    expect(html).not.toContain('data-testid="layout-volume-no-row"');
+    expect(html).toContain('data-testid="layout-start-page-no-row"');
 
     expect(html).toContain('data-testid="layout-panel-style"');
     expect(html).toContain('data-testid="prose-typo-body"');
@@ -708,7 +702,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(shixiOnHtml).toContain('aria-label="谱系录"');
+    expect(shixiOnHtml).toContain('aria-label="行传设置"');
     expect(shixiOnHtml).toContain('显示谱系录');
     expect(shixiOnHtml).toContain('显示照片');
     expect(shixiOnHtml).toContain('手工传记');

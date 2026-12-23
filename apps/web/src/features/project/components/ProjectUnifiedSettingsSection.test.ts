@@ -10,6 +10,8 @@ vi.mock('../../dashboard/queries', async () => {
     dashboardKeys: {
       project: (id: string) => ['dashboard', 'project', id],
       familyLayoutConfig: (id: string) => ['dashboard', 'familyLayout', id],
+      projectMembers: (id: string) => ['dashboard', 'projectMembers', id],
+      projectInvites: (id: string) => ['dashboard', 'projectInvites', id],
     },
     invalidateVisibleProjects: vi.fn().mockResolvedValue(undefined),
     useFamilyLayoutConfigQuery: () => ({
@@ -22,6 +24,36 @@ vi.mock('../../dashboard/queries', async () => {
       isError: false,
       error: null,
       refetch: vi.fn(),
+    }),
+    useProjectMembersQuery: () => ({
+      data: {
+        myRole: 'owner',
+        items: [
+          {
+            userId: 'u1',
+            name: '张族长',
+            email: 'owner@example.com',
+            phoneNumber: '13800138000',
+            role: 'owner',
+          },
+          {
+            userId: 'u2',
+            name: '张编委',
+            email: 'editor@example.com',
+            phoneNumber: null,
+            role: 'editor',
+          },
+        ],
+      },
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
+    useProjectInvitesQuery: () => ({
+      data: { items: [] },
+      isPending: false,
+      isError: false,
+      error: null,
     }),
   };
 });
@@ -76,32 +108,35 @@ function renderUnified(
   );
 }
 
-describe('ProjectUnifiedSettingsSection (ADR-0157 two-level tabs)', () => {
-  it('renders only 3 top-level tabs (家族信息 / 封面扉页 / 版式设置), shared 50/50 preview, and zero save button', () => {
+describe('ProjectUnifiedSettingsSection (ADR-0157 / ADR-0168 IA refactor)', () => {
+  it('renders 3 top-level tabs (信息设置 / 封面扉页 / 体例设置), single-column info with admins & participants, and 50/50 preview for front_matter & layout', () => {
     const profileHtml = renderUnified(true, null, 'profile');
 
-    // Top-level 3 tabs only
+    // Top-level 3 tabs
     expect(profileHtml).toContain('data-testid="unified-top-tabs"');
     expect(profileHtml).toContain('data-testid="unified-top-tab-profile"');
-    expect(profileHtml).toContain('data-testid="unified-top-tab-front_matter"');
-    expect(profileHtml).toContain('data-testid="unified-top-tab-layout"');
+    expect(profileHtml).toContain('>信息设置<');
+    expect(profileHtml).toContain('>封面扉页<');
+    expect(profileHtml).toContain('>体例设置<');
     expect(profileHtml).toContain('data-testid="unified-section-profile"');
     expect(profileHtml).toContain('data-testid="family-region-display"');
+    expect(profileHtml).toContain('data-testid="info-section-admins"');
+    expect(profileHtml).toContain('data-testid="info-section-participants"');
+    expect(profileHtml).toContain('张族长');
+    expect(profileHtml).toContain('张编委');
 
-    // 50/50 draggable splitter & pure preview
-    expect(profileHtml).toContain('data-testid="unified-split-handle"');
-    expect(profileHtml).toContain('aria-valuenow="50"');
-    expect(profileHtml).toContain('data-testid="unified-preview-stage"');
-    expect(profileHtml).not.toContain('data-testid="preview-spread-tab-cover"');
-    expect(profileHtml).not.toContain('data-testid="unified-preview-caption"');
+    // 信息设置 uses spacious single-column layout without preview stage
+    expect(profileHtml).not.toContain('data-testid="unified-split-handle"');
+    expect(profileHtml).not.toContain('data-testid="unified-preview-stage"');
     expect(profileHtml).toContain('修改即时生效');
     expect(profileHtml).not.toContain('保存更改');
 
-    // Tab 2: 封面扉页 renders grouped 封面 + 扉页 cards with zero nested tabs
+    // Tab 2: 封面扉页 enables 50/50 preview and renders 封一→封二→扉页→版权页→封三→封四
     const fmHtml = renderUnified(true, null, 'front_matter');
+    expect(fmHtml).toContain('data-testid="unified-split-handle"');
+    expect(fmHtml).toContain('aria-valuenow="50"');
+    expect(fmHtml).toContain('data-testid="unified-preview-stage"');
     expect(fmHtml).toContain('data-testid="unified-section-front-matter"');
-    expect(fmHtml).not.toContain('data-testid="family-fm-tab-cover"');
-    expect(fmHtml).not.toContain('data-testid="family-fm-tab-title"');
     const idxF1 = fmHtml.indexOf('>封一<');
     const idxF2 = fmHtml.indexOf('>封二<');
     const idxTitle = fmHtml.indexOf('>扉页<');
@@ -117,28 +152,29 @@ describe('ProjectUnifiedSettingsSection (ADR-0157 two-level tabs)', () => {
     expect(fmHtml).toContain('>题签框<');
     expect(fmHtml).toContain('>扉页内容<');
 
-    // Tab 3: 版式设置 renders single-row 版式预设 + 5 grouped cards with zero nested tabs
+    // Tab 3: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
     const layoutHtml = renderUnified(true, null, 'layout');
+    expect(layoutHtml).toContain('data-testid="unified-split-handle"');
+    expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
     expect(layoutHtml).toContain('data-testid="unified-section-layout"');
-    expect(layoutHtml).toContain('data-testid="layout-preset-row"');
-    expect(layoutHtml).not.toContain('data-testid="unified-layout-preset-tabs"');
-    expect(layoutHtml).not.toContain('data-testid="layout-detail-tab-general"');
+    expect(layoutHtml).toContain('data-testid="layout-preset-row-card"');
     const idxGeneral = layoutHtml.indexOf('data-testid="layout-panel-general"');
     const idxStyle = layoutHtml.indexOf('data-testid="layout-panel-style"');
-    const idxHeader = layoutHtml.indexOf('data-testid="layout-panel-header"');
     const idxLineage = layoutHtml.indexOf('data-testid="layout-panel-lineage"');
     const idxBio = layoutHtml.indexOf('data-testid="layout-panel-biography"');
     expect(idxGeneral).toBeGreaterThan(-1);
     expect(idxStyle).toBeGreaterThan(idxGeneral);
-    expect(idxHeader).toBeGreaterThan(idxStyle);
-    expect(idxLineage).toBeGreaterThan(idxHeader);
+    expect(idxLineage).toBeGreaterThan(idxStyle);
     expect(idxBio).toBeGreaterThan(idxLineage);
-
-    // 卷号 restored right before 起始页码 in 通用
-    const idxVol = layoutHtml.indexOf('data-testid="layout-volume-no-row"');
+    expect(layoutHtml).toContain('>样式设置<');
+    expect(layoutHtml).toContain('>字体设置<');
+    expect(layoutHtml).toContain('>世系设置<');
+    expect(layoutHtml).toContain('>行传设置<');
+    // 起始页码 lives under 样式设置; duplicate 卷号 removed from 样式设置
+    expect(layoutHtml).not.toContain('data-testid="layout-volume-no-row"');
     const idxStart = layoutHtml.indexOf('data-testid="layout-start-page-no-row"');
-    expect(idxVol).toBeGreaterThan(idxGeneral);
-    expect(idxStart).toBeGreaterThan(idxVol);
+    expect(idxStart).toBeGreaterThan(idxGeneral);
+    expect(idxStart).toBeLessThan(idxStyle);
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

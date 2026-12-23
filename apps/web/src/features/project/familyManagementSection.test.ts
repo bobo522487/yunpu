@@ -7,16 +7,16 @@ import {
 } from './familyManagementSection';
 
 describe('familyManagementSection (ADR-0143 / ADR-0157)', () => {
-  it('supports 7 canonical sections and maps legacy front_matter/layout/clan sections cleanly', () => {
+  it('supports 6 canonical sections and maps legacy front_matter/layout/collaborators/clan sections cleanly', () => {
     expect(parseFamilyManagementSection('info')).toBe('info');
     expect(parseFamilyManagementSection('members')).toBe('members');
     expect(parseFamilyManagementSection('requests')).toBe('requests');
-    expect(parseFamilyManagementSection('collaborators')).toBe('collaborators');
     expect(parseFamilyManagementSection('announcements')).toBe('announcements');
     expect(parseFamilyManagementSection('stats')).toBe('stats');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
 
-    // Legacy compatibility (ADR-0157: front_matter & layout merged into unified info workbench)
+    // Legacy compatibility (ADR-0157 / ADR-0168: front_matter, layout & collaborators merged into info)
+    expect(parseFamilyManagementSection('collaborators')).toBe('info');
     expect(parseFamilyManagementSection('front_matter')).toBe('info');
     expect(parseFamilyManagementSection('layout')).toBe('info');
     expect(parseFamilyManagementSection('clan')).toBe('requests');
@@ -72,7 +72,6 @@ describe('familyManagementSection (ADR-0143 / ADR-0157)', () => {
     expect(isWideFamilyManagementSection('danger')).toBe(false);
     expect(isWideFamilyManagementSection('members')).toBe(true);
     expect(isWideFamilyManagementSection('requests')).toBe(true);
-    expect(isWideFamilyManagementSection('collaborators')).toBe(true);
     expect(isWideFamilyManagementSection('announcements')).toBe(true);
     expect(isWideFamilyManagementSection('stats')).toBe(true);
   });

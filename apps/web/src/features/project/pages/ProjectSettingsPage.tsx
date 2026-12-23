@@ -17,7 +17,6 @@ import {
 } from '../../dashboard/queries';
 import { errorMessage } from '../../../lib/api';
 import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsSection';
-import { ProjectCollaboratorsSection } from '../components/ProjectCollaboratorsSection';
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
@@ -35,8 +34,8 @@ const SECTION_META: Record<
   { title: string; subtitle: string }
 > = {
   info: {
-    title: '家族与版式',
-    subtitle: '统一维护家族档案、封面扉页与全族成书版式，修改即时生效并同步预览。',
+    title: '家族设置',
+    subtitle: '统一维护家族信息与权限、封面扉页与全族体例设置，修改即时生效。',
   },
   members: {
     title: '家族成员',
@@ -45,10 +44,6 @@ const SECTION_META: Record<
   requests: {
     title: '申请管理',
     subtitle: '统一处理入族待审批、发起邀请与邀请策略、以及族人身份绑定。',
-  },
-  collaborators: {
-    title: '协作管理',
-    subtitle: '管理家族编委权限，分配编辑者或查看者角色。',
   },
   announcements: {
     title: '家族公告',
@@ -227,11 +222,12 @@ const ProjectSettingsPage: React.FC = () => {
           </header>
         )}
 
-        {/* 分区 1：家族与版式统一设置（ADR-0157） */}
+        {/* 分区 1：家族设置工作台（信息设置 / 封面扉页 / 体例设置，ADR-0157 / ADR-0168） */}
         {activeSection === 'info' && (
           <ProjectUnifiedSettingsSection
             project={activeProject}
             canEdit={canEdit}
+            canManageMembers={canManageMembers}
             readonlyReason={readonlyReason}
             initialFocus={parsedSearch.focus}
             onRefreshProject={() => void projectQuery.refetch()}
@@ -253,15 +249,6 @@ const ProjectSettingsPage: React.FC = () => {
             canManageMembers={canManageMembers}
             activeTab={activeRequestsTab}
             onTabChange={handleRequestsTabChange}
-          />
-        )}
-
-        {/* 分区 4：协作管理 */}
-        {activeSection === 'collaborators' && (
-          <ProjectCollaboratorsSection
-            projectId={activeProjectId}
-            projectName={activeProject.name}
-            canManageMembers={canManageMembers}
           />
         )}
 

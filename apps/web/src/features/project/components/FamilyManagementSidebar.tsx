@@ -8,7 +8,6 @@ import {
   Lock,
   Megaphone,
   Palette,
-  ShieldCheck,
   Trash2,
   User,
   Users,
@@ -139,7 +138,7 @@ export const FamilyManagementSidebar: React.FC<
     {
       label: '基础与成员',
       items: [
-        { key: 'info', label: '家族与版式', icon: BookOpen },
+        { key: 'info', label: '家族设置', icon: BookOpen },
         {
           key: 'members',
           label: '家族成员',
@@ -149,7 +148,7 @@ export const FamilyManagementSidebar: React.FC<
       ],
     },
     {
-      label: '入族与协作',
+      label: '入族与审批',
       items: [
         {
           key: 'requests',
@@ -157,7 +156,6 @@ export const FamilyManagementSidebar: React.FC<
           icon: Inbox,
           badge: pendingJoinCount > 0 ? pendingJoinCount : undefined,
         },
-        { key: 'collaborators', label: '协作管理', icon: ShieldCheck },
       ],
     },
     {

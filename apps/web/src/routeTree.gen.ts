@@ -34,12 +34,12 @@ import { Route as AuthenticatedProjectsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedProjectsProjectIdRouteRouteImport } from './routes/_authenticated/projects/$projectId/route'
 import { Route as AuthenticatedProjectsProjectIdIndexRouteImport } from './routes/_authenticated/projects/$projectId/index'
 import { Route as AuthenticatedProjectsProjectIdArticlesRouteImport } from './routes/_authenticated/projects/$projectId/articles'
-import { Route as AuthenticatedProjectsProjectIdBooksRouteImport } from './routes/_authenticated/projects/$projectId/books'
 import { Route as AuthenticatedProjectsProjectIdCensusRouteImport } from './routes/_authenticated/projects/$projectId/census'
 import { Route as AuthenticatedProjectsProjectIdLineageRouteImport } from './routes/_authenticated/projects/$projectId/lineage'
 import { Route as AuthenticatedProjectsProjectIdSettingsRouteImport } from './routes/_authenticated/projects/$projectId/settings'
 import { Route as BookReaderProjectIdBookIdEditionIdRouteImport } from './routes/book-reader/$projectId.$bookId.$editionId'
-import { Route as AuthenticatedProjectsProjectIdBooksNewRouteImport } from './routes/_authenticated/projects/$projectId/books.new'
+import { Route as AuthenticatedProjectsProjectIdBooksIndexRouteImport } from './routes/_authenticated/projects/$projectId/books.index'
+import { Route as AuthenticatedProjectsProjectIdBooksBookIdSettingsRouteImport } from './routes/_authenticated/projects/$projectId/books.$bookId.settings'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -175,12 +175,6 @@ const AuthenticatedProjectsProjectIdArticlesRoute =
     path: '/articles',
     getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
   } as any)
-const AuthenticatedProjectsProjectIdBooksRoute =
-  AuthenticatedProjectsProjectIdBooksRouteImport.update({
-    id: '/books',
-    path: '/books',
-    getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
-  } as any)
 const AuthenticatedProjectsProjectIdCensusRoute =
   AuthenticatedProjectsProjectIdCensusRouteImport.update({
     id: '/census',
@@ -205,11 +199,17 @@ const BookReaderProjectIdBookIdEditionIdRoute =
     path: '/book-reader/$projectId/$bookId/$editionId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const AuthenticatedProjectsProjectIdBooksNewRoute =
-  AuthenticatedProjectsProjectIdBooksNewRouteImport.update({
-    id: '/new',
-    path: '/new',
-    getParentRoute: () => AuthenticatedProjectsProjectIdBooksRoute,
+const AuthenticatedProjectsProjectIdBooksIndexRoute =
+  AuthenticatedProjectsProjectIdBooksIndexRouteImport.update({
+    id: '/books/',
+    path: '/books/',
+    getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
+  } as any)
+const AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute =
+  AuthenticatedProjectsProjectIdBooksBookIdSettingsRouteImport.update({
+    id: '/books/$bookId/settings',
+    path: '/books/$bookId/settings',
+    getParentRoute: () => AuthenticatedProjectsProjectIdRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -236,13 +236,13 @@ export interface FileRoutesByFullPath {
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/projects/': typeof AuthenticatedProjectsIndexRoute
   '/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
-  '/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRouteWithChildren
   '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
-  '/projects/$projectId/books/new': typeof AuthenticatedProjectsProjectIdBooksNewRoute
+  '/projects/$projectId/books/': typeof AuthenticatedProjectsProjectIdBooksIndexRoute
+  '/projects/$projectId/books/$bookId/settings': typeof AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
@@ -266,13 +266,13 @@ export interface FileRoutesByTo {
   '/account': typeof AuthenticatedAccountIndexRoute
   '/projects': typeof AuthenticatedProjectsIndexRoute
   '/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
-  '/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRouteWithChildren
   '/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdIndexRoute
-  '/projects/$projectId/books/new': typeof AuthenticatedProjectsProjectIdBooksNewRoute
+  '/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksIndexRoute
+  '/projects/$projectId/books/$bookId/settings': typeof AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -300,13 +300,13 @@ export interface FileRoutesById {
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/projects/': typeof AuthenticatedProjectsIndexRoute
   '/_authenticated/projects/$projectId/articles': typeof AuthenticatedProjectsProjectIdArticlesRoute
-  '/_authenticated/projects/$projectId/books': typeof AuthenticatedProjectsProjectIdBooksRouteWithChildren
   '/_authenticated/projects/$projectId/census': typeof AuthenticatedProjectsProjectIdCensusRoute
   '/_authenticated/projects/$projectId/lineage': typeof AuthenticatedProjectsProjectIdLineageRoute
   '/_authenticated/projects/$projectId/settings': typeof AuthenticatedProjectsProjectIdSettingsRoute
   '/book-reader/$projectId/$bookId/$editionId': typeof BookReaderProjectIdBookIdEditionIdRoute
   '/_authenticated/projects/$projectId/': typeof AuthenticatedProjectsProjectIdIndexRoute
-  '/_authenticated/projects/$projectId/books/new': typeof AuthenticatedProjectsProjectIdBooksNewRoute
+  '/_authenticated/projects/$projectId/books/': typeof AuthenticatedProjectsProjectIdBooksIndexRoute
+  '/_authenticated/projects/$projectId/books/$bookId/settings': typeof AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -334,13 +334,13 @@ export interface FileRouteTypes {
     | '/account/'
     | '/projects/'
     | '/projects/$projectId/articles'
-    | '/projects/$projectId/books'
     | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
     | '/book-reader/$projectId/$bookId/$editionId'
     | '/projects/$projectId/'
-    | '/projects/$projectId/books/new'
+    | '/projects/$projectId/books/'
+    | '/projects/$projectId/books/$bookId/settings'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/$'
@@ -364,13 +364,13 @@ export interface FileRouteTypes {
     | '/account'
     | '/projects'
     | '/projects/$projectId/articles'
-    | '/projects/$projectId/books'
     | '/projects/$projectId/census'
     | '/projects/$projectId/lineage'
     | '/projects/$projectId/settings'
     | '/book-reader/$projectId/$bookId/$editionId'
     | '/projects/$projectId'
-    | '/projects/$projectId/books/new'
+    | '/projects/$projectId/books'
+    | '/projects/$projectId/books/$bookId/settings'
   id:
     | '__root__'
     | '/_authenticated'
@@ -397,13 +397,13 @@ export interface FileRouteTypes {
     | '/_authenticated/account/'
     | '/_authenticated/projects/'
     | '/_authenticated/projects/$projectId/articles'
-    | '/_authenticated/projects/$projectId/books'
     | '/_authenticated/projects/$projectId/census'
     | '/_authenticated/projects/$projectId/lineage'
     | '/_authenticated/projects/$projectId/settings'
     | '/book-reader/$projectId/$bookId/$editionId'
     | '/_authenticated/projects/$projectId/'
-    | '/_authenticated/projects/$projectId/books/new'
+    | '/_authenticated/projects/$projectId/books/'
+    | '/_authenticated/projects/$projectId/books/$bookId/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -601,13 +601,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsProjectIdArticlesRouteImport
       parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
     }
-    '/_authenticated/projects/$projectId/books': {
-      id: '/_authenticated/projects/$projectId/books'
-      path: '/books'
-      fullPath: '/projects/$projectId/books'
-      preLoaderRoute: typeof AuthenticatedProjectsProjectIdBooksRouteImport
-      parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
-    }
     '/_authenticated/projects/$projectId/census': {
       id: '/_authenticated/projects/$projectId/census'
       path: '/census'
@@ -636,12 +629,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BookReaderProjectIdBookIdEditionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/projects/$projectId/books/new': {
-      id: '/_authenticated/projects/$projectId/books/new'
-      path: '/new'
-      fullPath: '/projects/$projectId/books/new'
-      preLoaderRoute: typeof AuthenticatedProjectsProjectIdBooksNewRouteImport
-      parentRoute: typeof AuthenticatedProjectsProjectIdBooksRoute
+    '/_authenticated/projects/$projectId/books/': {
+      id: '/_authenticated/projects/$projectId/books/'
+      path: '/books'
+      fullPath: '/projects/$projectId/books/'
+      preLoaderRoute: typeof AuthenticatedProjectsProjectIdBooksIndexRouteImport
+      parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
+    }
+    '/_authenticated/projects/$projectId/books/$bookId/settings': {
+      id: '/_authenticated/projects/$projectId/books/$bookId/settings'
+      path: '/books/$bookId/settings'
+      fullPath: '/projects/$projectId/books/$bookId/settings'
+      preLoaderRoute: typeof AuthenticatedProjectsProjectIdBooksBookIdSettingsRouteImport
+      parentRoute: typeof AuthenticatedProjectsProjectIdRouteRoute
     }
   }
 }
@@ -668,36 +668,20 @@ const AuthenticatedAccountRouteRouteWithChildren =
     AuthenticatedAccountRouteRouteChildren,
   )
 
-interface AuthenticatedProjectsProjectIdBooksRouteChildren {
-  AuthenticatedProjectsProjectIdBooksNewRoute: typeof AuthenticatedProjectsProjectIdBooksNewRoute
-}
-
-const AuthenticatedProjectsProjectIdBooksRouteChildren: AuthenticatedProjectsProjectIdBooksRouteChildren =
-  {
-    AuthenticatedProjectsProjectIdBooksNewRoute:
-      AuthenticatedProjectsProjectIdBooksNewRoute,
-  }
-
-const AuthenticatedProjectsProjectIdBooksRouteWithChildren =
-  AuthenticatedProjectsProjectIdBooksRoute._addFileChildren(
-    AuthenticatedProjectsProjectIdBooksRouteChildren,
-  )
-
 interface AuthenticatedProjectsProjectIdRouteRouteChildren {
   AuthenticatedProjectsProjectIdArticlesRoute: typeof AuthenticatedProjectsProjectIdArticlesRoute
-  AuthenticatedProjectsProjectIdBooksRoute: typeof AuthenticatedProjectsProjectIdBooksRouteWithChildren
   AuthenticatedProjectsProjectIdCensusRoute: typeof AuthenticatedProjectsProjectIdCensusRoute
   AuthenticatedProjectsProjectIdLineageRoute: typeof AuthenticatedProjectsProjectIdLineageRoute
   AuthenticatedProjectsProjectIdSettingsRoute: typeof AuthenticatedProjectsProjectIdSettingsRoute
   AuthenticatedProjectsProjectIdIndexRoute: typeof AuthenticatedProjectsProjectIdIndexRoute
+  AuthenticatedProjectsProjectIdBooksIndexRoute: typeof AuthenticatedProjectsProjectIdBooksIndexRoute
+  AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute: typeof AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute
 }
 
 const AuthenticatedProjectsProjectIdRouteRouteChildren: AuthenticatedProjectsProjectIdRouteRouteChildren =
   {
     AuthenticatedProjectsProjectIdArticlesRoute:
       AuthenticatedProjectsProjectIdArticlesRoute,
-    AuthenticatedProjectsProjectIdBooksRoute:
-      AuthenticatedProjectsProjectIdBooksRouteWithChildren,
     AuthenticatedProjectsProjectIdCensusRoute:
       AuthenticatedProjectsProjectIdCensusRoute,
     AuthenticatedProjectsProjectIdLineageRoute:
@@ -706,6 +690,10 @@ const AuthenticatedProjectsProjectIdRouteRouteChildren: AuthenticatedProjectsPro
       AuthenticatedProjectsProjectIdSettingsRoute,
     AuthenticatedProjectsProjectIdIndexRoute:
       AuthenticatedProjectsProjectIdIndexRoute,
+    AuthenticatedProjectsProjectIdBooksIndexRoute:
+      AuthenticatedProjectsProjectIdBooksIndexRoute,
+    AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute:
+      AuthenticatedProjectsProjectIdBooksBookIdSettingsRoute,
   }
 
 const AuthenticatedProjectsProjectIdRouteRouteWithChildren =

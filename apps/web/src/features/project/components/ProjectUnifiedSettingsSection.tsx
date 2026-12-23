@@ -23,7 +23,9 @@ import {
 } from '../domain/familySettingsController';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { Check, ImagePlus, Info, Loader2, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { AssetEditorModal, type AssetEditorSubmitValues } from '../../dashboard/components/AssetEditorModal';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
@@ -475,6 +477,39 @@ export const ProjectUnifiedSettingsSection: React.FC<
     initialFocus === 'layout' ? 'lineage_tree' : 'cover',
   );
   const [saveError, setSaveError] = useState<SaveErrorState | null>(null);
+  const [editFamilyInfoOpen, setEditFamilyInfoOpen] = useState(false);
+  const [savingFamilyModal, setSavingFamilyModal] = useState(false);
+  const [familyModalError, setFamilyModalError] = useState<string | null>(null);
+
+  const handleFamilyModalSubmit = async (values: AssetEditorSubmitValues) => {
+    setSavingFamilyModal(true);
+    setFamilyModalError(null);
+    try {
+      await updateProject(project.id, {
+        name: values.name,
+        surname: values.surname ?? '',
+        ancestor: values.ancestor ?? '',
+        junwang: values.junwang ?? '',
+        hallName: values.hallName ?? '',
+        originText: values.originText ?? '',
+        description: values.description ?? '',
+        version: project.version,
+      });
+      await Promise.all([
+        invalidateVisibleProjects(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: dashboardKeys.project(project.id),
+        }),
+      ]);
+      onRefreshProject();
+      setEditFamilyInfoOpen(false);
+      toast.success(`已更新家族「${values.name}」基本信息`);
+    } catch (err) {
+      setFamilyModalError(errorMessage(err));
+    } finally {
+      setSavingFamilyModal(false);
+    }
+  };
 
   const frontMatterSectionRef = useRef<HTMLDivElement | null>(null);
   const layoutSectionRef = useRef<HTMLDivElement | null>(null);
@@ -1164,7 +1199,23 @@ export const ProjectUnifiedSettingsSection: React.FC<
               })}
             </div>
           )}
-          <div className="px-1 flex items-center justify-end">
+          <div className="px-1 flex items-center justify-between gap-2">
+            {!isInfoMode && canEdit ? (
+              <button
+                type="button"
+                data-testid="family-settings-edit-info-btn"
+                onClick={() => {
+                  setFamilyModalError(null);
+                  setEditFamilyInfoOpen(true);
+                }}
+                className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+              >
+                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>编辑家族信息</span>
+              </button>
+            ) : (
+              <span />
+            )}
             <div
               role="status"
               aria-live="polite"
@@ -2371,6 +2422,32 @@ export const ProjectUnifiedSettingsSection: React.FC<
         </div>
       </main>
         </>
+      )}
+
+      {!isInfoMode && canEdit && (
+        <AssetEditorModal
+          open={editFamilyInfoOpen}
+          mode="edit"
+          kind="project"
+          initialValue={{
+            id: project.id,
+            name: project.name,
+            description: project.description ?? '',
+            surname: project.surname ?? '',
+            ancestor: project.ancestor ?? '',
+            junwang: project.junwang ?? '',
+            hallName: project.hallName ?? '',
+            originText: project.originText ?? '',
+            status: project.status,
+            projectLevel: project.projectLevel,
+          }}
+          submitting={savingFamilyModal}
+          error={familyModalError}
+          onClose={() => {
+            if (!savingFamilyModal) setEditFamilyInfoOpen(false);
+          }}
+          onSubmit={(values) => void handleFamilyModalSubmit(values)}
+        />
       )}
     </div>
   );

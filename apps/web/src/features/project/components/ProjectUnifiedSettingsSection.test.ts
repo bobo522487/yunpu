@@ -102,14 +102,20 @@ describe('ProjectUnifiedSettingsSection (ADR-0157 two-level tabs)', () => {
     expect(fmHtml).toContain('data-testid="unified-section-front-matter"');
     expect(fmHtml).not.toContain('data-testid="family-fm-tab-cover"');
     expect(fmHtml).not.toContain('data-testid="family-fm-tab-title"');
-    expect(fmHtml).toContain('>封一<');
-    expect(fmHtml).toContain('>封二<');
-    expect(fmHtml).toContain('>封三<');
-    expect(fmHtml).toContain('>封四<');
-    expect(fmHtml).toContain('>版权页<');
+    const idxF1 = fmHtml.indexOf('>封一<');
+    const idxF2 = fmHtml.indexOf('>封二<');
+    const idxTitle = fmHtml.indexOf('>扉页<');
+    const idxCopy = fmHtml.indexOf('>版权页<');
+    const idxF3 = fmHtml.indexOf('>封三<');
+    const idxF4 = fmHtml.indexOf('>封四<');
+    expect(idxF1).toBeGreaterThan(-1);
+    expect(idxF2).toBeGreaterThan(idxF1);
+    expect(idxTitle).toBeGreaterThan(idxF2);
+    expect(idxCopy).toBeGreaterThan(idxTitle);
+    expect(idxF3).toBeGreaterThan(idxCopy);
+    expect(idxF4).toBeGreaterThan(idxF3);
     expect(fmHtml).toContain('>题签框<');
     expect(fmHtml).toContain('>扉页内容<');
-    expect(fmHtml).toContain('>扉页<');
 
     // Tab 3: 版式设置 renders single-row 版式预设 + 5 grouped cards with zero nested tabs
     const layoutHtml = renderUnified(true, null, 'layout');

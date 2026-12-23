@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('家族首页与零门槛修谱引导架构守护（ADR-0174）', () => {
+describe('家族首页、切换家族弹窗与最新动态架构守护（ADR-0174 / ADR-0180）', () => {
   it('将 /projects/$projectId/ 挂载为 FamilyHomePage，不再直接重定向到谱系画布', () => {
     const routeSrc = readFileSync(
       resolve(__dirname, '../../../routes/_authenticated/projects/$projectId/index.tsx'),
@@ -21,21 +21,38 @@ describe('家族首页与零门槛修谱引导架构守护（ADR-0174）', () =>
     expect(landingSrc).not.toContain("to: '/projects/$projectId/lineage'");
   });
 
-  it('FamilyHomePage 提供动态下一步引导卡、4 大模块卡及右上角 2×2 对称家族信息/设置按钮', () => {
+  it('FamilyHomePage 移除常用功能直达，恢复最新动态、提供邀请族人弹窗与切换家族弹窗', () => {
     const homeSrc = readFileSync(
       resolve(__dirname, './FamilyHomePage.tsx'),
       'utf-8',
     );
     expect(homeSrc).toContain('family-home-next-step-card');
     expect(homeSrc).toContain('family-home-primary-cta');
-    expect(homeSrc).toContain('family-home-module-grid');
+    expect(homeSrc).not.toContain('family-home-module-grid');
+    expect(homeSrc).toContain('family-home-latest-updates');
+    expect(homeSrc).toContain('useFamilyRemindersQuery');
+    expect(homeSrc).toContain('family-home-invite-btn');
+    expect(homeSrc).toContain('InviteLinkDialog');
+    expect(homeSrc).toContain('family-home-switch-btn');
+    expect(homeSrc).toContain('FamilySwitcherModal');
     expect(homeSrc).toContain('family-home-info-btn');
     expect(homeSrc).toContain('family-home-settings-btn');
     expect(homeSrc).toContain('AssetEditorModal');
     expect(homeSrc).toContain("search={{ section: 'settings' }}");
+    expect(homeSrc).toContain("search={{ section: 'census' }}");
   });
 
-  it('DashboardPage 提供 0 家族 3 步引导与当前家族继续修谱条，新建后直达单家族首页', () => {
+  it('ProjectMiniRail 顶部当前家族图标唤起 FamilySwitcherModal 且移除独立「家族」与「采丁」导航', () => {
+    const railSrc = readFileSync(
+      resolve(__dirname, '../../../components/layout/project-mini-rail.tsx'),
+      'utf-8',
+    );
+    expect(railSrc).toContain('FamilySwitcherModal');
+    expect(railSrc).toContain('setSwitcherOpen(true)');
+    expect(railSrc).not.toContain("to='/projects'");
+  });
+
+  it('DashboardPage 保留 0 家族 3 步引导与当前家族继续修谱条，新建后直达单家族首页', () => {
     const dashSrc = readFileSync(
       resolve(__dirname, './DashboardPage.tsx'),
       'utf-8',

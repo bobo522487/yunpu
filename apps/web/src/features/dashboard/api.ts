@@ -321,3 +321,17 @@ export const fetchProjectStats = (projectId: string): Promise<ProjectStats> =>
   contractRequest('GET', '/api/v1/projects/{projectId}/stats', {
     params: { projectId },
   });
+
+export const fetchFamilyRemindersOverview = (
+  projectId: string,
+  windowDays?: number,
+) =>
+  contractRequest('GET', '/api/v1/projects/{projectId}/reminders', {
+    params: { projectId },
+    query: windowDays !== undefined ? { windowDays } : {},
+  });
+
+export type FamilyRemindersOverview = Awaited<
+  ReturnType<typeof fetchFamilyRemindersOverview>
+>;
+export type LatestUpdateItem = FamilyRemindersOverview['latestUpdates'][number];

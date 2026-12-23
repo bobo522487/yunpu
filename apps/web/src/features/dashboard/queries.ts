@@ -4,6 +4,7 @@ import {
   fetchAccount,
   fetchMyPendingInvites,
   fetchFamilyLayoutConfig,
+  fetchFamilyRemindersOverview,
   fetchProject,
   fetchProjectInvites,
   fetchProjectJoinRequests,
@@ -18,6 +19,7 @@ export const dashboardKeys = {
   visibleProjects: ['projects', 'visible'] as const,
   project: (projectId: string) => ['project', projectId] as const,
   projectStats: (projectId: string) => ['project-stats', projectId] as const,
+  familyReminders: (projectId: string) => ['family-reminders', projectId] as const,
   familyLayoutConfig: (projectId: string) =>
     ['family-layout-config', projectId] as const,
   projectMembers: (projectId: string) => ['project-members', projectId] as const,
@@ -153,6 +155,18 @@ export function useAccountQuery(options?: { enabled?: boolean }) {
     queryKey: dashboardKeys.account(),
     queryFn: () => fetchAccount(),
     enabled: options?.enabled ?? true,
+    staleTime: 30_000,
+  });
+}
+
+export function useFamilyRemindersQuery(
+  projectId: string | null | undefined,
+  options?: { enabled?: boolean; windowDays?: number },
+) {
+  return useQuery({
+    queryKey: dashboardKeys.familyReminders(projectId ?? ''),
+    queryFn: () => fetchFamilyRemindersOverview(projectId!, options?.windowDays),
+    enabled: Boolean(projectId) && (options?.enabled ?? true),
     staleTime: 30_000,
   });
 }

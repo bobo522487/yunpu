@@ -20,6 +20,7 @@ import { ProjectAnnouncementsSection } from '../components/ProjectAnnouncementsS
 import { ProjectMembersDirectorySection } from '../components/ProjectMembersDirectorySection';
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
+import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage';
 import { ProjectUnifiedSettingsSection } from '../components/ProjectUnifiedSettingsSection';
 import {
   isWideFamilyManagementSection,
@@ -46,6 +47,10 @@ const SECTION_META: Record<
   requests: {
     title: '申请管理',
     subtitle: '统一处理入族待审批、发起邀请与邀请策略、以及族人身份绑定。',
+  },
+  census: {
+    title: '采丁管理',
+    subtitle: '面向族人微信扫码登记家庭成员信息，发起采丁任务并审核申报一键入谱。',
   },
   announcements: {
     title: '家族公告',
@@ -268,6 +273,9 @@ const ProjectSettingsPage: React.FC = () => {
             onTabChange={handleRequestsTabChange}
           />
         )}
+
+        {/* 分区 4：采丁管理（ADR-0180 归口至家族管理） */}
+        {activeSection === 'census' && <CensusWorkspacePage embedded />}
 
         {/* 分区 5：家族公告（owner & editor 均可管理，ADR-0143 §4） */}
         {activeSection === 'announcements' && (

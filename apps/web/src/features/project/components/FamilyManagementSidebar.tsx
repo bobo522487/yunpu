@@ -9,12 +9,14 @@ import {
   Lock,
   Megaphone,
   Palette,
+  QrCode,
   Trash2,
   User,
   Users,
 } from 'lucide-react';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { cn } from '@/lib/utils';
+import { useCensusPendingCountQuery } from '@/features/census/queries';
 import {
   useProjectJoinRequestsQuery,
   useProjectMembersQuery,
@@ -61,10 +63,10 @@ const PERSONAL_NAV_ITEMS: readonly PersonalNavItem[] = [
 ];
 
 /**
- * 统一「我的设置」业务侧边栏（ADR-0143、ADR-0157）：
+ * 统一「我的设置」业务侧边栏（ADR-0143、ADR-0157、ADR-0180）：
  * - 上段固定展示「个人设置」，无家族时亦可用；
  * - 下段在存在可管理家族（owner/editor）时展示「家族管理」三语义分组 + 底部危险区（仅 owner 可见）；
- * - 原「家族信息」「封面与扉页」「版式设置」已合并为单一入口「家族与版式」。
+ * - 采丁管理（ADR-0180）归口至「入族与审批」分组下，与申请管理并列。
  */
 export const FamilyManagementSidebar: React.FC<
   FamilyManagementSidebarProps
@@ -111,11 +113,16 @@ export const FamilyManagementSidebar: React.FC<
   const joinRequestsQuery = useProjectJoinRequestsQuery(targetProjectId, {
     enabled: Boolean(targetProjectId) && canManageMembers,
   });
+  const censusPendingQuery = useCensusPendingCountQuery(
+    targetProjectId,
+    Boolean(targetProjectId) && canAccessSettings,
+  );
 
   const memberCount = membersQuery.data?.items?.length;
   const pendingJoinCount = canManageMembers
     ? (joinRequestsQuery.data?.items?.length ?? 0)
     : 0;
+  const pendingCensusCount = censusPendingQuery.data?.pendingCount ?? 0;
 
   const isProjectSettingsRoute =
     Boolean(targetProjectId) &&
@@ -157,6 +164,12 @@ export const FamilyManagementSidebar: React.FC<
           label: '申请管理',
           icon: Inbox,
           badge: pendingJoinCount > 0 ? pendingJoinCount : undefined,
+        },
+        {
+          key: 'census',
+          label: '采丁管理',
+          icon: QrCode,
+          badge: pendingCensusCount > 0 ? pendingCensusCount : undefined,
         },
       ],
     },
@@ -246,7 +259,7 @@ export const FamilyManagementSidebar: React.FC<
                         <span
                           className={cn(
                             'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                            item.key === 'requests'
+                            item.key === 'requests' || item.key === 'census'
                               ? 'bg-primary text-primary-foreground'
                               : 'bg-muted text-muted-foreground',
                           )}

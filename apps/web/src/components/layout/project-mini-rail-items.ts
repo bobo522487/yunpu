@@ -1,21 +1,11 @@
 import {
   BookOpenText,
-  FolderKanban,
   GitBranch,
   Home,
   LibraryBig,
-  QrCode,
 } from 'lucide-react';
 
 export const railItems = [
-  {
-    key: 'projects',
-    label: '家族',
-    accessibleLabel: '家族',
-    to: '/projects',
-    icon: FolderKanban,
-    requiresProject: false,
-  },
   {
     key: 'home',
     label: '首页',
@@ -46,14 +36,6 @@ export const railItems = [
     accessibleLabel: '谱书',
     to: '/projects/:projectId/books',
     icon: LibraryBig,
-    requiresProject: true,
-  },
-  {
-    key: 'census',
-    label: '采丁',
-    accessibleLabel: '采丁',
-    to: '/projects/:projectId/census',
-    icon: QrCode,
     requiresProject: true,
   },
 ] as const;

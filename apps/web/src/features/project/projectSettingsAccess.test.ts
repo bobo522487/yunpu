@@ -138,7 +138,7 @@ describe('ADR-0078 / ADR-0154: @yunpu/shared projectAccessPolicy 全栈四角色
     const files = [
       'hooks/useActiveProject.ts',
       'features/project/pages/ProjectSettingsPage.tsx',
-      'components/layout/project-mini-rail.tsx',
+      'features/dashboard/pages/FamilyHomePage.tsx',
     ];
     for (const rel of files) {
       const content = readFileSync(resolve(SRC_ROOT, rel), 'utf-8');

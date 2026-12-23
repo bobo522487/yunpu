@@ -36,10 +36,12 @@ import PageSkeleton from '@/features/dashboard/components/PageSkeleton';
 import { useProjectQuery } from '@/features/dashboard/queries';
 import { useProjectId } from '@/hooks/useProjectId';
 import { errorMessage } from '@/lib/api';
+import { useLineageDirectoryQuery } from '@/features/lineage/queries';
 import {
   type CensusSubmissionStatus,
   type CensusTaskDto,
   type CensusTaskQrDto,
+  createCensusTask,
   updateCensusTask,
 } from '../api';
 import {
@@ -125,6 +127,48 @@ const CensusWorkspacePage: React.FC = () => {
     passcodePlain?: string | null;
   } | null>(null);
   const [mutatingTaskId, setMutatingTaskId] = useState<string | null>(null);
+  const [quickCreating, setQuickCreating] = useState(false);
+
+  const lineageDirQuery = useLineageDirectoryQuery(
+    Boolean(activeProject) && canManageCensus ? projectId : '',
+  );
+  const lineages = useMemo(
+    () => lineageDirQuery.data?.lineages ?? [],
+    [lineageDirQuery.data],
+  );
+  const defaultLineage = lineages[0] ?? null;
+
+  const handleOneClickCreate = async () => {
+    if (!defaultLineage) {
+      void navigate({
+        to: '/projects/$projectId/lineage',
+        params: { projectId },
+      });
+      return;
+    }
+    setQuickCreating(true);
+    try {
+      const result = await createCensusTask(projectId, {
+        lineageId: defaultLineage.id,
+        anchorPersonId: null,
+        title: `${defaultLineage.name} 采丁收集`,
+        expiresAt: null,
+        passcode: null,
+        fieldConfig: { collectIdCard: false },
+      });
+      await invalidateCensusTasks(queryClient, projectId);
+      toast.success('采丁码已生成，可直接下载海报发微信群');
+      setPosterState({
+        task: result.task,
+        initialQr: result.qr,
+        passcodePlain: null,
+      });
+    } catch (err) {
+      toast.error(errorMessage(err) || '一键生成采丁码失败');
+    } finally {
+      setQuickCreating(false);
+    }
+  };
 
   const tasks = useMemo(() => tasksQuery.data ?? [], [tasksQuery.data]);
   const submissions = useMemo(
@@ -266,29 +310,81 @@ const CensusWorkspacePage: React.FC = () => {
         <TabsContent value='tasks' className='mt-4 space-y-3'>
           {tasks.length === 0 ? (
             <Card>
-              <CardContent className='flex flex-col items-center justify-center gap-3 py-14 text-center'>
+              <CardContent className='flex flex-col items-center justify-center gap-4 py-12 text-center'>
                 <div className='flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary'>
                   <QrCode className='h-6 w-6' />
                 </div>
-                <div className='space-y-1'>
-                  <h2 className='text-base font-medium text-foreground'>
-                    还没有采丁任务
+                <div className='space-y-1.5'>
+                  <h2 className='text-base font-semibold text-foreground'>
+                    发微信采丁码，让族亲自己填资料
                   </h2>
-                  <p className='max-w-md text-sm text-muted-foreground'>
-                    创建一个采丁任务并下载专属微信小程序码海报，发至家族微信群即可收集各房头族人的整户信息。
+                  <p className='max-w-lg text-sm text-muted-foreground'>
+                    {defaultLineage
+                      ? `默认关联「${defaultLineage.name}」，生成海报发到家族微信群，族亲扫码即可登记整户成员，经您审核后自动入谱。`
+                      : '当前家族还没有谱系图。先去谱系页一键创建始祖，再回来生成微信采丁码。'}
                   </p>
                 </div>
-                <Button
-                  type='button'
-                  onClick={() => {
-                    setEditingTask(null);
-                    setCreateOpen(true);
-                  }}
-                  className='mt-1 gap-1.5'
+                <div
+                  className='grid w-full max-w-xl grid-cols-1 gap-2.5 text-left sm:grid-cols-3'
+                  data-testid='census-onboarding-steps'
                 >
-                  <Plus className='h-4 w-4' />
-                  创建首个采丁任务
-                </Button>
+                  <div className='rounded-lg border border-border bg-muted/30 px-3 py-2.5'>
+                    <div className='text-xs font-semibold text-primary'>第 1 步</div>
+                    <div className='mt-0.5 text-xs text-foreground'>一键生成采丁码海报</div>
+                  </div>
+                  <div className='rounded-lg border border-border bg-muted/30 px-3 py-2.5'>
+                    <div className='text-xs font-semibold text-primary'>第 2 步</div>
+                    <div className='mt-0.5 text-xs text-foreground'>发家族微信群扫码填报</div>
+                  </div>
+                  <div className='rounded-lg border border-border bg-muted/30 px-3 py-2.5'>
+                    <div className='text-xs font-semibold text-primary'>第 3 步</div>
+                    <div className='mt-0.5 text-xs text-foreground'>在「待审申报」一键入谱</div>
+                  </div>
+                </div>
+                <div className='mt-1 flex flex-wrap items-center justify-center gap-2.5'>
+                  {defaultLineage ? (
+                    <>
+                      <Button
+                        type='button'
+                        onClick={() => void handleOneClickCreate()}
+                        disabled={quickCreating}
+                        className='gap-1.5'
+                        data-testid='census-one-click-create-btn'
+                      >
+                        <QrCode className='h-4 w-4' />
+                        {quickCreating ? '正在生成采丁码…' : '一键生成家族采丁码'}
+                      </Button>
+                      <Button
+                        type='button'
+                        variant='outline'
+                        onClick={() => {
+                          setEditingTask(null);
+                          setCreateOpen(true);
+                        }}
+                        disabled={quickCreating}
+                        className='gap-1.5'
+                      >
+                        <Plus className='h-4 w-4' />
+                        自定义任务参数
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type='button'
+                      onClick={() =>
+                        void navigate({
+                          to: '/projects/$projectId/lineage',
+                          params: { projectId },
+                        })
+                      }
+                      className='gap-1.5'
+                      data-testid='census-go-create-lineage-btn'
+                    >
+                      <GitBranch className='h-4 w-4' />
+                      先去谱系页创建始祖
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ) : (

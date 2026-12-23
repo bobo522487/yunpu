@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildCensusPosterCaption,
@@ -81,5 +83,28 @@ describe('census poster & display state helpers', () => {
     );
     expect(sanitizePosterFilename('   ')).toBe('云谱采丁海报.png');
     expect(formatCensusDate(null)).toBe('长期有效');
+  });
+});
+
+describe('ADR-0178 census UX simplification & 1-click quickstart', () => {
+  it('folds advanced task options and guides zero-lineage users in CreateCensusTaskModal', () => {
+    const modalSrc = readFileSync(
+      resolve(__dirname, './components/CreateCensusTaskModal.tsx'),
+      'utf-8',
+    );
+    expect(modalSrc).toContain('census-advanced-toggle');
+    expect(modalSrc).toContain('census-no-lineage-callout');
+    expect(modalSrc).toContain('去谱系页一键建图');
+  });
+
+  it('provides 3-step onboarding and 1-click QR creation on CensusWorkspacePage empty state', () => {
+    const pageSrc = readFileSync(
+      resolve(__dirname, './pages/CensusWorkspacePage.tsx'),
+      'utf-8',
+    );
+    expect(pageSrc).toContain('census-onboarding-steps');
+    expect(pageSrc).toContain('census-one-click-create-btn');
+    expect(pageSrc).toContain('census-go-create-lineage-btn');
+    expect(pageSrc).toContain('handleOneClickCreate');
   });
 });

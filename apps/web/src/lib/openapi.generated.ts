@@ -344,6 +344,7 @@ export interface OpenApiComponents {
     editorialBoard?: string;
     publisher?: string;
     archiveCode?: string;
+    receiptNoMode?: "hidden" | "blank" | "manual";
     issueDate?: string;
     hiddenFields?: Array<string>;
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];

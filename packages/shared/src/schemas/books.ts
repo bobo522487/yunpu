@@ -283,6 +283,7 @@ export const BookPublishingMetaSchema = z.object({
   editorialBoard: z.string().max(1200).optional(),
   publisher: z.string().max(200).optional(),
   archiveCode: z.string().max(120).optional(),
+  receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
   issueDate: z.string().max(60).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
   pageTemplates: BookPageTemplatesSchema.optional(),

@@ -13,6 +13,7 @@ import {
   buildFrontMatterPages,
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
+  FRONT_MATTER_RECEIPT_NO_BLANK,
 } from './bookFrontMatter';
 
 function makeBook(overrides?: Partial<BookRecord>): BookRecord {
@@ -115,8 +116,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(cover.frontMatter?.volumeNo).toBeUndefined();
     expect(cover.frontMatter?.sealText).toBe('宗谱珍藏');
 
-    // 封底保管语默认输出「珍贵族谱 · 妥为珍藏」（清空 summary="" 时留空）
-    expect(back.frontMatter?.custodyNote).toBe(FRONT_MATTER_CUSTODY_NOTE);
+    // 传统线装封底默认留白（ADR-0161）；现代精装默认输出「内部资料 · 妥善珍藏」
+    expect(back.frontMatter?.custodyNote).toBeUndefined();
     expect(back.frontMatter?.summary).toBeUndefined();
     expect(back.frontMatter?.archiveCode).toBeUndefined();
 
@@ -314,7 +315,22 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(allOff.coverSpread[0].frontMatter?.sealText).toBe('宗谱珍藏');
   });
 
-  it('defaults back cover custodyNote to FRONT_MATTER_CUSTODY_NOTE, overrides with summary, and stays blank when cleared', () => {
+  it('keeps thread-bound back cover blank by default, defaults modern back cover to custody note, and honors explicit summary (ADR-0161)', () => {
+    const threadDefault = buildFrontMatterPages(makeBook());
+    expect(threadDefault.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
+
+    const modernDefault = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: { pageTemplates: { cover: 'modern' } },
+        },
+      }),
+    );
+    expect(modernDefault.coverSpread[1].frontMatter?.custodyNote).toBe(
+      FRONT_MATTER_CUSTODY_NOTE,
+    );
+
     const custom = buildFrontMatterPages(
       makeBook({
         layoutConfig: {
@@ -329,10 +345,88 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       makeBook({
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
-          publishingMeta: { summary: '' },
+          publishingMeta: {
+            pageTemplates: { cover: 'modern' },
+            summary: '',
+          },
         },
       }),
     );
     expect(cleared.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
+  });
+
+  it('supports receiptNoMode hidden / blank / manual on copyright page without adding a receipt table (ADR-0161)', () => {
+    const hidden = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            receiptNoMode: 'hidden',
+            archiveCode: '天字第捌号',
+          },
+        },
+      }),
+    );
+    expect(hidden.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
+    expect(
+      hidden.titleSpread[1].frontMatter?.copyrightRows?.some((r) => r.key === 'receiptNo'),
+    ).toBe(false);
+
+    const blank = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            receiptNoMode: 'blank',
+            archiveCode: '天字第捌号',
+          },
+        },
+      }),
+    );
+    expect(blank.titleSpread[1].frontMatter?.receiptNo).toBe(FRONT_MATTER_RECEIPT_NO_BLANK);
+    expect(blank.titleSpread[1].frontMatter?.copyrightRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'receiptNo',
+          label: '领谱字号',
+          value: FRONT_MATTER_RECEIPT_NO_BLANK,
+        }),
+      ]),
+    );
+
+    const manual = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            receiptNoMode: 'manual',
+            archiveCode: '天字第捌号',
+          },
+        },
+      }),
+    );
+    expect(manual.titleSpread[1].frontMatter?.receiptNo).toBe('天字第捌号');
+    expect(manual.titleSpread[1].frontMatter?.copyrightRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'receiptNo',
+          label: '领谱字号',
+          value: '天字第捌号',
+        }),
+      ]),
+    );
+
+    const manualEmpty = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            receiptNoMode: 'manual',
+            archiveCode: '',
+          },
+        },
+      }),
+    );
+    expect(manualEmpty.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
   });
 });

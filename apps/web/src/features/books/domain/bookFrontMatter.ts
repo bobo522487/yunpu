@@ -8,6 +8,7 @@ import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildEyebrow,
   buildSealText,
+  COVER_PALETTE_BY_STYLE,
   formatChineseYearMonth,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -28,8 +29,9 @@ export type BlankLinerPageType =
   | 'back_cover_inside'
   | 'blank_spacer';
 
-export const FRONT_MATTER_CUSTODY_NOTE = '珍贵族谱 · 妥为珍藏';
+export const FRONT_MATTER_CUSTODY_NOTE = '内部资料 · 妥善珍藏';
 export const FRONT_MATTER_COPYRIGHT_FOOTER = '内部资料 · 免费赠阅';
+export const FRONT_MATTER_RECEIPT_NO_BLANK = '____字第____号';
 
 export interface BuildFrontMatterOptions {
   /** 仅在 book.hallName 未显式设置（undefined）时作为家族堂号兜底；若用户清空为 ""，保持隐藏 */
@@ -160,11 +162,14 @@ export function buildFrontMatterPages(
     frontMatter: coverPayload,
   };
 
-  // 2. 封底（封四）：保管语默认「珍贵族谱 · 妥为珍藏」，若显式清空（""）则留空；全模板同步生效
+  // 2. 封底（封四）：用户显式填写/清空 summary 时以其为准；否则传统线装默认留白，现代精装默认「内部资料 · 妥善珍藏」
+  const isThreadCover = COVER_PALETTE_BY_STYLE[coverStyle].isThreadBound;
   const resolvedCustodyNote =
     pub?.summary !== undefined
       ? pub.summary.trim() || undefined
-      : FRONT_MATTER_CUSTODY_NOTE;
+      : isThreadCover
+        ? undefined
+        : FRONT_MATTER_CUSTODY_NOTE;
   const backPayload: CoreFrontMatterPayload = {
     style: coverStyle,
     eyebrow: coverStyle === 'modern' && coverEyebrow ? coverEyebrow : undefined,
@@ -236,12 +241,29 @@ export function buildFrontMatterPages(
     });
   }
 
+  const receiptNoMode = pub?.receiptNoMode ?? 'hidden';
+  const receiptNoText =
+    receiptNoMode === 'blank'
+      ? FRONT_MATTER_RECEIPT_NO_BLANK
+      : receiptNoMode === 'manual'
+        ? pub?.archiveCode?.trim() || undefined
+        : undefined;
+  if (receiptNoText) {
+    copyrightRows.push({
+      key: 'receiptNo',
+      label: '领谱字号',
+      value: receiptNoText,
+      fieldKey: 'title.archiveCode',
+    });
+  }
+
   const copyrightPayload: CoreFrontMatterPayload = {
     style: titleStyle,
     title: bookName || undefined,
     editor: editor || undefined,
     responsibleEditor: responsibleEditor || undefined,
     compilationDate: compilationDateText || undefined,
+    receiptNo: receiptNoText,
     qrImageDataUrl: options?.qrImageDataUrl ?? BOOK_MINIPROGRAM_QR_DATA_URL,
     qrUrl: options?.qrUrl,
     copyrightRows,
@@ -251,6 +273,7 @@ export function buildFrontMatterPages(
       ...(bookName ? ['title.title'] : []),
       ...(editor ? ['title.editor'] : []),
       ...(responsibleEditor ? ['title.responsibleEditor'] : []),
+      ...(receiptNoText ? ['title.archiveCode'] : []),
     ],
   };
 

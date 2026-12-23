@@ -19,7 +19,8 @@ export const dashboardKeys = {
   visibleProjects: ['projects', 'visible'] as const,
   project: (projectId: string) => ['project', projectId] as const,
   projectStats: (projectId: string) => ['project-stats', projectId] as const,
-  familyReminders: (projectId: string) => ['family-reminders', projectId] as const,
+  familyReminders: (projectId: string, windowDays?: number) =>
+    ['family-reminders', projectId, windowDays ?? null] as const,
   familyLayoutConfig: (projectId: string) =>
     ['family-layout-config', projectId] as const,
   projectMembers: (projectId: string) => ['project-members', projectId] as const,
@@ -164,7 +165,7 @@ export function useFamilyRemindersQuery(
   options?: { enabled?: boolean; windowDays?: number },
 ) {
   return useQuery({
-    queryKey: dashboardKeys.familyReminders(projectId ?? ''),
+    queryKey: dashboardKeys.familyReminders(projectId ?? '', options?.windowDays),
     queryFn: () => fetchFamilyRemindersOverview(projectId!, options?.windowDays),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
     staleTime: 30_000,

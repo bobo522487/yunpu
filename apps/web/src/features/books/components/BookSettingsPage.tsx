@@ -554,7 +554,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   }, [
     book,
     bookId,
-    project?.name,
+    project,
     localBookName,
     localVolumeNo,
     localEditor,

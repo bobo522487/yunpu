@@ -115,7 +115,7 @@ export function buildFrontMatterPages(
     pub?.coverYear !== undefined
       ? pub.coverYear.trim()
       : compilationDateText;
-  const coverEditionDateText = [editionRound, coverYearText]
+  const coverEditionDateText = [coverYearText, editionRound]
     .filter(Boolean)
     .join('·');
   const eyebrow = buildEyebrow(junwang, hallName);

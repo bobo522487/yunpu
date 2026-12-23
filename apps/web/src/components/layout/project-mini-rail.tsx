@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import { railItems } from './project-mini-rail-items'
 import { useFamilyLayoutConfigQuery, useProjectQuery } from '@/features/dashboard/queries'
-import { FamilySwitcherModal } from '@/features/dashboard/components/FamilySwitcherModal'
 import { FamilyIcon } from '@/components/common/FamilyIcon'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { useSlidingIndicator } from '@/hooks/useSlidingIndicator'
@@ -22,7 +21,6 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const pathname = useLocation({ select: (location) => location.pathname })
   const { data: activeProject } = useProjectQuery(projectId || null)
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(projectId || null)
-  const [switcherOpen, setSwitcherOpen] = useState(false)
   const iconProject = activeProject
     ? {
         ...activeProject,
@@ -112,23 +110,23 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
       <div className='flex h-12 w-full shrink-0 items-center justify-center border-b border-border md:h-14'>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
-              type='button'
-              onClick={() => setSwitcherOpen(true)}
+            <Link
+              to={projectId ? '/projects/$projectId' : '/projects'}
+              params={projectId ? { projectId } : undefined}
               aria-label={
                 activeProject?.name
-                  ? `当前家族：${activeProject.name}，点击切换`
+                  ? `当前家族：${activeProject.name}，点击返回家族首页切换`
                   : '云谱 · 选择或创建家族'
               }
               data-testid='nc-mini-sidebar-current-family'
               className='flex h-10 w-10 items-center justify-center rounded-lg border border-transparent transition-colors duration-150 cursor-pointer hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
             >
               <FamilyIcon project={iconProject} size='md' />
-            </button>
+            </Link>
           </TooltipTrigger>
           <TooltipContent side='right' sideOffset={8}>
             {activeProject?.name
-              ? `当前家族：${activeProject.name}（点击切换）`
+              ? `当前家族：${activeProject.name}（点击回首页切换）`
               : '选择或创建家族'}
           </TooltipContent>
         </Tooltip>
@@ -169,14 +167,6 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
       <div className='flex w-full shrink-0 items-center justify-center border-t border-border py-2.5'>
         <ProfileDropdown />
       </div>
-
-      {switcherOpen && (
-        <FamilySwitcherModal
-          open={switcherOpen}
-          onClose={() => setSwitcherOpen(false)}
-          currentProjectId={projectId}
-        />
-      )}
     </aside>
   )
 }

@@ -1,11 +1,9 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Check, Plus, Search, Ticket } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   ModalBody,
   ModalFooter,
@@ -16,7 +14,7 @@ import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
-import { acceptInvite, createProject, type ProjectRecord } from '../api';
+import { createProject, type ProjectRecord } from '../api';
 import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
@@ -128,9 +126,8 @@ const FamilySwitcherCoverCard: React.FC<FamilySwitcherCoverCardProps> = ({
 };
 
 /**
- * 切换家族弹窗（ADR-0180）：
- * - 复用原家族全出血书封卡片网格（无统计栏、无管理按钮），当前项以 primary 描边与徽章高亮，点击即切换；
- * - 支持搜索家族，底部提供「新建家族」与「邀请码加入家族」入口。
+ * 精简切换家族弹窗（ADR-0180 2026-12-24 修订）：
+ * - 移除搜索框与邀请码加入，保留纯净全出血书封网格与「新建家族」。
  */
 export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
   open,
@@ -147,37 +144,16 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
     [projectsQuery.data?.items],
   );
 
-  const [keyword, setKeyword] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const [joinOpen, setJoinOpen] = useState(false);
-  const [inviteToken, setInviteToken] = useState('');
-  const [joining, setJoining] = useState(false);
-  const [joinError, setJoinError] = useState<string | null>(null);
-
-  const filteredItems = useMemo(() => {
-    const sorted = [...items].sort((a, b) => {
+  const sortedItems = useMemo(() => {
+    return [...items].sort((a, b) => {
       const cmp = b.createdAt.localeCompare(a.createdAt);
       return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
     });
-    const q = keyword.trim().toLowerCase();
-    if (!q) return sorted;
-    return sorted.filter((p) => {
-      const haystack = [
-        p.name,
-        p.surname,
-        p.hallName,
-        p.junwang,
-        p.originText,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [items, keyword]);
+  }, [items]);
 
   const handleSelectProject = (project: ProjectRecord) => {
     setActiveProjectId(project.id);
@@ -209,45 +185,6 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
     }
   };
 
-  const handleAcceptInvite = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = inviteToken.trim();
-    if (!trimmed) {
-      setJoinError('请输入邀请码或粘贴邀请链接');
-      return;
-    }
-    const token = trimmed.includes('/invite/')
-      ? (trimmed.split('/invite/').pop()?.split(/[?#]/)[0] ?? trimmed)
-      : trimmed;
-
-    setJoining(true);
-    setJoinError(null);
-    try {
-      const res = await acceptInvite(token);
-      await invalidateVisibleProjects(queryClient);
-      setJoinOpen(false);
-      setInviteToken('');
-      if (res.status === 'pending_approval') {
-        toast.info('已提交加入申请，请等待家族所有者审批');
-        onClose();
-        return;
-      }
-      setActiveProjectId(res.projectId);
-      toast.success(
-        res.projectName ? `已加入家族「${res.projectName}」` : '已加入家族',
-      );
-      onClose();
-      void navigate({
-        to: '/projects/$projectId',
-        params: { projectId: res.projectId },
-      });
-    } catch (err) {
-      setJoinError(errorMessage(err));
-    } finally {
-      setJoining(false);
-    }
-  };
-
   return (
     <>
       <ModalShell
@@ -259,27 +196,10 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
       >
         <ModalHeader
           title="切换家族"
-          subtitle="点击族谱封面即可切换，或新建 / 加入家族"
+          subtitle="点击族谱封面即可切换，或新建家族"
           onClose={onClose}
         />
         <ModalBody className="space-y-4" data-testid="family-switcher-modal">
-          {items.length > 3 && (
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索家族名称、姓氏、堂号或祖籍…"
-                aria-label="搜索家族"
-                data-testid="family-switcher-search"
-                className="pl-9"
-              />
-            </div>
-          )}
-
           {projectsQuery.isLoading ? (
             <div className="grid grid-cols-2 gap-4 py-1 sm:grid-cols-3">
               {[1, 2, 3].map((i) => (
@@ -292,18 +212,16 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
                 />
               ))}
             </div>
-          ) : filteredItems.length === 0 ? (
+          ) : sortedItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-              {items.length === 0
-                ? '暂无家族，点击下方「新建家族」或「邀请码加入」开始'
-                : '未找到匹配的家族'}
+              暂无家族，点击下方「新建家族」开始
             </div>
           ) : (
             <div
               className="grid max-h-[460px] grid-cols-2 gap-4 overflow-y-auto p-1.5 sm:grid-cols-3"
               data-testid="family-switcher-list"
             >
-              {filteredItems.map((project) => (
+              {sortedItems.map((project) => (
                 <FamilySwitcherCoverCard
                   key={project.id}
                   project={project}
@@ -313,85 +231,21 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
               ))}
             </div>
           )}
-
-          {joinOpen && (
-            <form
-              onSubmit={(e) => void handleAcceptInvite(e)}
-              data-testid="family-switcher-join-form"
-              className="space-y-2.5 rounded-xl border border-border bg-muted/30 p-3.5"
-            >
-              <Label
-                htmlFor="family-switcher-invite-token"
-                className="text-xs font-medium"
-              >
-                输入邀请码或粘贴邀请链接
-              </Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="family-switcher-invite-token"
-                  value={inviteToken}
-                  onChange={(e) => {
-                    setInviteToken(e.target.value);
-                    if (joinError) setJoinError(null);
-                  }}
-                  placeholder="粘贴完整邀请链接或令牌"
-                  disabled={joining}
-                  className="h-8 text-xs"
-                />
-                <Button type="submit" size="sm" disabled={joining}>
-                  {joining ? '加入中…' : '加入'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={joining}
-                  onClick={() => {
-                    setJoinOpen(false);
-                    setJoinError(null);
-                  }}
-                >
-                  取消
-                </Button>
-              </div>
-              {joinError && (
-                <p role="alert" className="text-xs text-destructive">
-                  {joinError}
-                </p>
-              )}
-            </form>
-          )}
         </ModalBody>
-        <ModalFooter className="justify-between">
+        <ModalFooter className="justify-end">
           <Button
             type="button"
-            variant="outline"
             size="sm"
-            data-testid="family-switcher-join-btn"
+            data-testid="family-switcher-create-btn"
             onClick={() => {
-              setJoinError(null);
-              setJoinOpen((prev) => !prev);
+              setCreateError(null);
+              setCreateOpen(true);
             }}
             className="gap-1.5"
           >
-            <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>邀请码加入</span>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>新建家族</span>
           </Button>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              data-testid="family-switcher-create-btn"
-              onClick={() => {
-                setCreateError(null);
-                setCreateOpen(true);
-              }}
-              className="gap-1.5"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>新建家族</span>
-            </Button>
-          </div>
         </ModalFooter>
       </ModalShell>
 

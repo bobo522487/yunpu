@@ -2,37 +2,42 @@ import { resolveProjectCapabilities } from '@yunpu/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
-  ArrowLeftRight,
   ArrowRight,
   Bell,
+  BookOpen,
   CheckCircle2,
+  FileText,
+  GitFork,
   Info,
   Megaphone,
   Pin,
   QrCode,
   Settings,
-  Sparkles,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { FamilyIcon } from '@/components/common/FamilyIcon';
 import { Button } from '@/components/ui/button';
 import { useCensusPendingCountQuery } from '@/features/census/queries';
 import { errorMessage } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
+  createProject,
   createProjectInvite,
   updateProject,
   type LatestUpdateItem,
+  type ProjectRecord,
 } from '../api';
 import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from '../components/AssetEditorModal';
-import { FamilySwitcherModal } from '../components/FamilySwitcherModal';
+import { FamilyCoverCarousel } from '../components/FamilyCoverCarousel';
 import InviteLinkDialog from '../components/InviteLinkDialog';
-import { deriveFamilyProgress } from '../domain/familyProgress';
+import { deriveFamilyProgress, type FamilyProgressStep } from '../domain/familyProgress';
+import { toCreateProjectPayload } from '../projectPayload';
 import {
   dashboardKeys,
   invalidateVisibleProjects,
@@ -40,6 +45,7 @@ import {
   useFamilyRemindersQuery,
   useProjectQuery,
   useProjectStatsQuery,
+  useVisibleProjectsQuery,
 } from '../queries';
 
 export interface FamilyHomePageProps {
@@ -47,6 +53,12 @@ export interface FamilyHomePageProps {
 }
 
 const HOME_LATEST_UPDATES_LIMIT = 5;
+
+const STEP_ICONS: Record<FamilyProgressStep['id'], React.ComponentType<{ className?: string }>> = {
+  lineage: GitFork,
+  articles: FileText,
+  books: BookOpen,
+};
 
 const UPDATE_TAG_BADGE_CLASS: Record<LatestUpdateItem['tag'], string> = {
   announcement:
@@ -88,16 +100,18 @@ function formatUpdateTime(item: LatestUpdateItem): string {
 }
 
 /**
- * 单家族首页（修谱总览工作台，ADR-0174 / ADR-0180）：
- * - 顶部家族名片 + 右上角「切换家族（弹窗）/ 邀请族人（弹窗）/ 家族信息（弹窗）/ 家族设置（独立页）」；
- * - 中部「3 步修谱进度条 + 动态唯一主按钮」让新手一眼知道下一步点哪；
- * - 下方主区展示「最新动态」（公告、新增/更新动态、生辰忌日与节庆提醒，支持点击直达）。
+ * 单家族首页（画廊书封切换舞台 + 手机 OS 主题底座风格，ADR-0174 / ADR-0180）：
+ * - 首屏居中呈现小程序同款横向书封画廊（左侧「+ 新建家族」槽位，默认居中当前家族）；
+ * - 书封正下方为随当前家族联动的信息底座（标题/堂号 + 家族信息 / 家族设置 / 邀请族人）；
+ * - 紧接「录族人 / 写谱文 / 编成书」三步卡片（融合推荐下一步高亮与完成态统计）；
+ * - 向下滚动自然呈现「最新动态」（最多 5 条，支持点击直达）。
  */
 export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
   projectId,
 }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const setActiveProjectId = useWorkspaceStore((s) => s.setActiveProjectId);
 
   const {
     data: project,
@@ -105,6 +119,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     isError: projectError,
     error: projectErrObj,
   } = useProjectQuery(projectId);
+  const visibleProjectsQuery = useVisibleProjectsQuery();
   const { data: stats } = useProjectStatsQuery(projectId, {
     enabled: Boolean(projectId),
   });
@@ -127,7 +142,10 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
   const pendingCensusCount = censusPending?.pendingCount ?? 0;
   const pendingJoinRequestCount = stats?.pendingJoinRequestCount ?? 0;
 
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [createProjectError, setCreateProjectError] = useState<string | null>(null);
+
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [savingInfo, setSavingInfo] = useState(false);
   const [saveInfoError, setSaveInfoError] = useState<string | null>(null);
@@ -139,6 +157,15 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
   const lineageCount = stats?.lineageCount ?? project?.lineageCount ?? 0;
   const articleCount = stats?.articleCount ?? project?.articleCount ?? 0;
   const bookCount = stats?.bookCount ?? project?.bookCount ?? 0;
+
+  const carouselProjects = useMemo(() => {
+    const items = visibleProjectsQuery.data?.items ?? [];
+    if (!project) return items;
+    if (items.some((item) => item.id === project.id)) {
+      return items;
+    }
+    return [project, ...items];
+  }, [visibleProjectsQuery.data?.items, project]);
 
   const latestUpdates = useMemo(
     () =>
@@ -169,15 +196,50 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     ],
   );
 
-  const iconProject = useMemo(() => {
-    if (!project) return null;
-    return {
-      ...project,
-      ...(familyLayoutRecord?.layoutConfig
-        ? { defaultLayoutConfig: familyLayoutRecord.layoutConfig }
-        : {}),
-    };
-  }, [project, familyLayoutRecord]);
+  const recommendedStepId: FamilyProgressStep['id'] = useMemo(() => {
+    if (!canWrite) {
+      return bookCount > 0 ? 'books' : 'lineage';
+    }
+    if (personCount === 0) return 'lineage';
+    return 'books';
+  }, [canWrite, bookCount, personCount]);
+
+  const handleSelectProject = (target: ProjectRecord) => {
+    if (target.id === project?.id) return;
+    setActiveProjectId(target.id);
+    void navigate({
+      to: '/projects/$projectId',
+      params: { projectId: target.id },
+    });
+  };
+
+  const handleOpenActiveCover = () => {
+    if (!project) return;
+    void navigate({
+      to: progress.primaryAction.to,
+      params: { projectId: project.id },
+    });
+  };
+
+  const handleCreateProject = async (values: AssetEditorSubmitValues) => {
+    setCreatingProject(true);
+    setCreateProjectError(null);
+    try {
+      const created = await createProject(toCreateProjectPayload(values));
+      await invalidateVisibleProjects(queryClient);
+      setActiveProjectId(created.id);
+      setCreateModalOpen(false);
+      toast.success(`已创建家族「${created.name}」`);
+      void navigate({
+        to: '/projects/$projectId',
+        params: { projectId: created.id },
+      });
+    } catch (err) {
+      setCreateProjectError(errorMessage(err));
+    } finally {
+      setCreatingProject(false);
+    }
+  };
 
   const handleSaveBasicInfo = async (values: AssetEditorSubmitValues) => {
     if (!project) return;
@@ -267,10 +329,17 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
 
   if (projectLoading && !project) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-6 py-8 space-y-6">
-        <div className="h-16 animate-pulse rounded-2xl bg-muted/50" />
-        <div className="h-52 animate-pulse rounded-2xl bg-muted/40" />
-        <div className="h-64 animate-pulse rounded-2xl bg-muted/40" />
+      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-6 py-10">
+        <div className="h-[298px] w-[212px] animate-pulse rounded-[6px] bg-muted/50" />
+        <div className="h-10 w-64 animate-pulse rounded-full bg-muted/40" />
+        <div className="grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
+          {[1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="h-24 animate-pulse rounded-2xl bg-muted/40"
+            />
+          ))}
+        </div>
       </div>
     );
   }
@@ -300,21 +369,70 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     project.originText || '',
   ].filter(Boolean);
 
+  const hasPendingReminders =
+    canWrite &&
+    canAccessSettings &&
+    (pendingCensusCount > 0 || pendingJoinRequestCount > 0);
+
   return (
     <div
       data-testid="family-home-page"
       className="h-full overflow-y-auto bg-background"
     >
-      <div className="mx-auto w-full max-w-5xl px-5 sm:px-8 py-6 sm:py-8 space-y-6">
-        {/* 顶部家族名片 + 右上角操作区 */}
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="shrink-0">
-              <FamilyIcon project={iconProject} size="lg" />
+      <div className="mx-auto w-full max-w-4xl px-5 sm:px-8 pt-5 pb-10 space-y-8">
+        {/* 首屏：一屏一卷书封画廊 + 手机 OS 主题风格操作底座 + 3 步修谱 */}
+        <section
+          data-testid="family-home-gallery-stage"
+          className="flex flex-col items-center space-y-5"
+        >
+          {/* 顶部条件提醒胶囊（仅存在待审采丁或入族申请时浮现） */}
+          {hasPendingReminders && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {pendingCensusCount > 0 && (
+                <Link
+                  to="/projects/$projectId/settings"
+                  params={{ projectId: project.id }}
+                  search={{ section: 'census' }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/15"
+                >
+                  <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>有 {pendingCensusCount} 条采丁待审核</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              )}
+              {pendingJoinRequestCount > 0 && (
+                <Link
+                  to="/projects/$projectId/settings"
+                  params={{ projectId: project.id }}
+                  search={{ section: 'requests' }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200 transition-colors hover:bg-amber-500/15"
+                >
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>有 {pendingJoinRequestCount} 条入族申请待审批</span>
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              )}
             </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+          )}
+
+          {/* 中央横向书封画廊轮播（左侧「+ 新建家族」，默认居中当前家族） */}
+          <FamilyCoverCarousel
+            projects={carouselProjects}
+            currentProjectId={project.id}
+            activeFamilyLayoutConfig={familyLayoutRecord?.layoutConfig}
+            onSelectProject={handleSelectProject}
+            onOpenActiveCover={handleOpenActiveCover}
+            onCreateFamily={() => {
+              setCreateProjectError(null);
+              setCreateModalOpen(true);
+            }}
+          />
+
+          {/* 随书封联动的家族名片与主题底座操作胶囊 */}
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                   {project.name}
                 </h1>
                 {!canWrite && (
@@ -323,222 +441,149 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                   </span>
                 )}
               </div>
-              {metaTags.length > 0 ? (
-                <p className="text-sm text-muted-foreground truncate">
+              {metaTags.length > 0 && (
+                <p className="text-sm text-muted-foreground">
                   {metaTags.join(' · ')}
                 </p>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  家族修谱总览 · 随时从这里接着修谱
-                </p>
               )}
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-testid="family-home-switch-btn"
-              onClick={() => setSwitcherOpen(true)}
-              className="gap-1.5"
-            >
-              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-              <span>切换家族</span>
-            </Button>
-            {canManageMembers && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={creatingInvite}
-                data-testid="family-home-invite-btn"
-                onClick={() => void handleQuickInvite()}
-                className="gap-1.5"
+            {(canAccessSettings || canManageMembers) && (
+              <div
+                data-testid="family-home-action-dock"
+                className="flex flex-wrap items-center justify-center gap-2"
               >
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>{creatingInvite ? '生成中…' : '邀请族人'}</span>
-              </Button>
-            )}
-            {canAccessSettings && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  data-testid="family-home-info-btn"
-                  onClick={() => {
-                    setSaveInfoError(null);
-                    setInfoModalOpen(true);
-                  }}
-                  className="gap-1.5"
-                >
-                  <Info className="h-4 w-4" aria-hidden="true" />
-                  <span>家族信息</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  asChild
-                  className="gap-1.5"
-                >
-                  <Link
-                    to="/projects/$projectId/settings"
-                    params={{ projectId: project.id }}
-                    search={{ section: 'settings' }}
-                    data-testid="family-home-settings-btn"
+                {canAccessSettings && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-testid="family-home-info-btn"
+                      onClick={() => {
+                        setSaveInfoError(null);
+                        setInfoModalOpen(true);
+                      }}
+                      className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
+                    >
+                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>家族信息</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                      className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
+                    >
+                      <Link
+                        to="/projects/$projectId/settings"
+                        params={{ projectId: project.id }}
+                        search={{ section: 'settings' }}
+                        data-testid="family-home-settings-btn"
+                      >
+                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>家族设置</span>
+                      </Link>
+                    </Button>
+                  </>
+                )}
+                {canManageMembers && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={creatingInvite}
+                    data-testid="family-home-invite-btn"
+                    onClick={() => void handleQuickInvite()}
+                    className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
                   >
-                    <Settings className="h-4 w-4" aria-hidden="true" />
-                    <span>家族设置</span>
-                  </Link>
-                </Button>
-              </>
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{creatingInvite ? '生成中…' : '邀请族人'}</span>
+                  </Button>
+                )}
+              </div>
             )}
           </div>
-        </header>
 
-        {/* 核心「下一步」傻瓜式引导卡 */}
-        <section
-          data-testid="family-home-next-step-card"
-          className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] via-card to-card p-5 sm:p-6 shadow-xs space-y-5"
-        >
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{progress.badgeText}</span>
-              </div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
-                {progress.headline}
-              </h2>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {progress.description}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Button
-                size="lg"
-                data-testid="family-home-primary-cta"
-                onClick={() =>
-                  void navigate({
-                    to: progress.primaryAction.to,
-                    params: { projectId: project.id },
-                  })
-                }
-                className="gap-1.5 font-semibold"
-              >
-                <span>{progress.primaryAction.label}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-              {progress.secondaryAction && (
-                <Button
-                  variant="outline"
-                  size="lg"
-                  data-testid="family-home-secondary-cta"
-                  onClick={() =>
-                    void navigate({
-                      to: progress.secondaryAction!.to,
-                      params: { projectId: project.id },
-                    })
-                  }
-                >
-                  {progress.secondaryAction.label}
-                </Button>
-              )}
-            </div>
-          </div>
-
-          {/* 3 步修谱进度条 */}
-          <div className="pt-4 border-t border-border/70">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-medium text-muted-foreground">
-                修谱 3 步进度
-              </span>
-              <span className="text-xs font-semibold tabular-nums text-primary">
-                已完成 {progress.completedSteps} / {progress.totalSteps} 步
-              </span>
-            </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {progress.steps.map((step) => (
+          {/* 录族人 / 写谱文 / 编成书 三步卡片（融合推荐下一步高亮） */}
+          <div
+            data-testid="family-home-steps-grid"
+            className="grid w-full max-w-3xl grid-cols-1 gap-3 pt-1 sm:grid-cols-3"
+          >
+            {progress.steps.map((step) => {
+              const Icon = STEP_ICONS[step.id];
+              const isRecommended = step.id === recommendedStepId;
+              return (
                 <Link
                   key={step.id}
                   to={step.to}
                   params={{ projectId: project.id }}
                   data-testid={`family-home-step-${step.id}`}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
-                    step.done
-                      ? 'border-primary/25 bg-primary/[0.04] hover:bg-primary/[0.08]'
-                      : 'border-border/80 bg-background/80 hover:border-primary/35 hover:bg-muted/40'
-                  }`}
+                  className={cn(
+                    'group relative flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-[border-color,background-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+                    isRecommended
+                      ? 'border-primary/45 bg-primary/[0.04] ring-1 ring-primary/15 shadow-xs hover:bg-primary/[0.07]'
+                      : 'border-border/80 bg-card hover:border-primary/35 hover:bg-muted/30',
+                  )}
                 >
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                      step.done
-                        ? 'bg-primary text-primary-foreground'
-                        : 'border border-border bg-card text-muted-foreground'
-                    }`}
-                  >
-                    {step.done ? (
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      step.stepNo
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-foreground">
-                      {step.title}
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        'flex h-9 w-9 items-center justify-center rounded-xl transition-colors',
+                        isRecommended
+                          ? 'bg-primary text-primary-foreground shadow-xs'
+                          : step.done
+                            ? 'bg-primary/10 text-primary'
+                            : 'bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary',
+                      )}
+                    >
+                      <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {step.summary}
-                    </span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
 
-          {/* 待办轻量提醒（有待审采丁或入族申请时才显示） */}
-          {canWrite &&
-            (pendingCensusCount > 0 || pendingJoinRequestCount > 0) && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {pendingCensusCount > 0 && canAccessSettings && (
-                  <Link
-                    to="/projects/$projectId/settings"
-                    params={{ projectId: project.id }}
-                    search={{ section: 'census' }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/15"
-                  >
-                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      有 {pendingCensusCount} 条族人采丁信息待审核
-                    </span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </Link>
-                )}
-                {pendingJoinRequestCount > 0 && canAccessSettings && (
-                  <Link
-                    to="/projects/$projectId/settings"
-                    params={{ projectId: project.id }}
-                    search={{ section: 'requests' }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/15"
-                  >
-                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      有 {pendingJoinRequestCount} 条族人加入申请待审批
-                    </span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </Link>
-                )}
-              </div>
-            )}
+                    <div className="flex items-center gap-1.5">
+                      {isRecommended && (
+                        <span className="inline-flex items-center rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          {canWrite ? '下一步' : '推荐'}
+                        </span>
+                      )}
+                      {step.done && (
+                        <CheckCircle2
+                          className="h-4 w-4 text-primary"
+                          aria-label="已完成"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="block text-[15px] font-semibold text-foreground">
+                        {step.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {step.summary}
+                      </span>
+                    </div>
+                    <ArrowRight
+                      className={cn(
+                        'h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5',
+                        isRecommended
+                          ? 'text-primary'
+                          : 'text-muted-foreground/60 group-hover:text-primary',
+                      )}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </section>
 
-        {/* 最新动态（ADR-0139 / ADR-0180） */}
+        {/* 首屏下方：最新动态（与小程序一致，向下滚动查看，最多 5 条） */}
         <section
           data-testid="family-home-latest-updates"
-          className="rounded-2xl border border-border/80 bg-card p-5 sm:p-6 space-y-4"
+          className="mx-auto w-full max-w-3xl rounded-2xl border border-border/80 bg-card p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -666,12 +711,18 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         </section>
       </div>
 
-      {/* 切换家族弹窗（ADR-0180） */}
-      {switcherOpen && (
-        <FamilySwitcherModal
-          open={switcherOpen}
-          onClose={() => setSwitcherOpen(false)}
-          currentProjectId={project.id}
+      {/* 新建家族弹窗（由轮播最左侧「+ 新建家族」触发） */}
+      {createModalOpen && (
+        <AssetEditorModal
+          open={createModalOpen}
+          mode="create"
+          kind="project"
+          submitting={creatingProject}
+          error={createProjectError}
+          onClose={() => {
+            if (!creatingProject) setCreateModalOpen(false);
+          }}
+          onSubmit={(values) => void handleCreateProject(values)}
         />
       )}
 

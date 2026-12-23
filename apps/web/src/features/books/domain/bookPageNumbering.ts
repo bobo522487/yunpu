@@ -28,11 +28,26 @@ const UNNUMBERED_FRONT_BACK_PAGE_TYPES = new Set<CompiledPage['type']>([
   'blank_spacer',
 ]);
 
-/** 封面、扉页、版权页、封底不计入内页印刷页码，也不随 startPageNo 偏移。 */
+/** 封面、扉页、版权页、封底与空白补白页不计入内页印刷页码，也不随 startPageNo 偏移。 */
 export function isUnnumberedFrontBackPage(
   type: CompiledPage['type'],
 ): boolean {
   return UNNUMBERED_FRONT_BACK_PAGE_TYPES.has(type);
+}
+
+/**
+ * 不计入正文印刷页码的全部书页（装帧页 + 空白补白 + 卷首 + 谱书总目）：
+ * - 不消耗正文连续页码（正文严格从 startPageNo 起编，默认第 1 页）；
+ * - 版心/页脚不印刷页码；
+ * - 仍保留正整数物理占位 pageNo 以兼容版本快照与跳页索引。
+ */
+export function isUnnumberedBookPage(
+  page: Pick<CompiledPage, 'type' | 'sectionCode'>,
+): boolean {
+  if (UNNUMBERED_FRONT_BACK_PAGE_TYPES.has(page.type)) return true;
+  if (page.type === 'toc' || page.sectionCode === 'toc') return true;
+  if (page.sectionCode === 'preface') return true;
+  return false;
 }
 
 /**
@@ -51,7 +66,7 @@ export function remapBookCrossReferences(
   let nextInteriorPageNo = normalizeStartPageNo(startPageNo);
 
   return pages.map((pg, idx) => {
-    const resolvedPageNo = isUnnumberedFrontBackPage(pg.type)
+    const resolvedPageNo = isUnnumberedBookPage(pg)
       ? idx + 1
       : nextInteriorPageNo++;
     return {
@@ -119,9 +134,9 @@ export function remapBookCrossReferences(
 }
 
 /**
- * 将编译后的所有编号内页（卷首/目录/正文/检索表/吊线图/谱系表/附录）从 `startPageNo`
+ * 将编译后的正文编号内页（正文/检索表/吊线图/谱系表/附录）从 `startPageNo`
  * 开始连续编号，并同步重映射目录页码与全书跨页引用（Pxx / ↘ / ↖ / 索引）。
- * 封面、扉页、版权页、封底不印刷页码，仅保留正整数占位以满足版本快照校验。
+ * 封面、扉页、版权页、卷首、谱书总目、封底与空白补白页不计入印刷页码，仅保留正整数物理占位。
  */
 export function applyBookStartPageNumbering(
   pages: CompiledPage[],
@@ -133,7 +148,7 @@ export function applyBookStartPageNumbering(
   let nextInteriorPageNo = baseStart;
 
   for (const pg of pages) {
-    if (!isUnnumberedFrontBackPage(pg.type)) {
+    if (!isUnnumberedBookPage(pg)) {
       oldToNew.set(pg.pageNo, nextInteriorPageNo++);
     }
   }

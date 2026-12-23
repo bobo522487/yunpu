@@ -23,7 +23,7 @@ import {
 import {
   articleBlocksToHtml,
   htmlToArticleBlocks,
-  isUnnumberedFrontBackPage,
+  isUnnumberedBookPage,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
   resolvePaperDimensionsMm,
@@ -354,7 +354,7 @@ export async function generateCompiledPagesPdfBlob(
   const outlines: PdfOutlineItem[] = [];
   const pageIndexByNo = new Map<number, number>();
   pages.forEach((pg, idx) => {
-    if (!isUnnumberedFrontBackPage(pg.type) || !pageIndexByNo.has(pg.pageNo)) {
+    if (!isUnnumberedBookPage(pg) || !pageIndexByNo.has(pg.pageNo)) {
       pageIndexByNo.set(pg.pageNo, idx);
     }
   });

@@ -185,24 +185,35 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     expect(readerSrc).not.toContain('[targetPageNumber, targetPageSeq, jumpToPageIndex]');
   });
 
-  it('displays 6 fixed front/back binding pages in BookContentChecklist and supports bidirectional active sync', () => {
+  it('displays 6 fixed front/back binding pages in BookContentChecklist with 封面/封底 labels, chapter & DnD sorting, and fixed move_node', () => {
     const checklistSrc = readFileSync(
       resolve(__dirname, './BookContentChecklist.tsx'),
       'utf-8',
     );
+    const volumeSrc = readFileSync(
+      resolve(__dirname, './BookContentChecklistVolume.tsx'),
+      'utf-8',
+    );
     expect(checklistSrc).toContain('book-checklist-front-matter');
     expect(checklistSrc).toContain('book-checklist-back-matter');
-    expect(checklistSrc).toContain('封面与扉页');
-    expect(checklistSrc).toContain('封底');
-    expect(checklistSrc).toContain('封一（封面）');
-    expect(checklistSrc).toContain('封二（封面内页）');
+    expect(checklistSrc).toContain('封面（封一）');
+    expect(checklistSrc).toContain('内页（封二）');
     expect(checklistSrc).toContain('扉页（正面）');
-    expect(checklistSrc).toContain('扉页反面（牌记）');
-    expect(checklistSrc).toContain('封三（封底内页）');
-    expect(checklistSrc).toContain('封四（封底）');
+    expect(checklistSrc).toContain('扉页（反面）');
+    expect(checklistSrc).toContain('内页（封三）');
+    expect(checklistSrc).toContain('封底（封四）');
+    expect(checklistSrc).not.toContain('封面与扉页');
+    expect(checklistSrc).not.toContain('第{item.physicalPage}页');
     expect(checklistSrc).toContain('改样式');
+    expect(checklistSrc).toContain('DndContext');
+    expect(checklistSrc).toContain('resolveCatalogDropCommand');
     expect(checklistSrc).toContain('physicalPageRanges');
     expect(checklistSrc).toContain('activePreviewPages');
+    // Volume checklist supports adding/renaming chapters and passes volumeId + parentChapterId to move_node
+    expect(volumeSrc).toContain("type: 'add_chapter'");
+    expect(volumeSrc).toContain("type: 'rename_chapter'");
+    expect(volumeSrc).toContain('volumeId: volume.id');
+    expect(volumeSrc).toContain('parentChapterId');
   });
 
   it('maps sourceNodeId to 1-based physical page indices and syncs activePreviewPages in BookWorkspace', () => {

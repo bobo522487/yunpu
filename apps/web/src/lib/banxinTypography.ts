@@ -83,13 +83,15 @@ export function formatBanxinText(options: {
   showHeaderName?: boolean;
   showHallName?: boolean;
   pageNumberStyle?: BanxinPageNumberStyle;
+  omitPageNo?: boolean;
 }): string {
   const bookPart =
     options.showHeaderName === false ? '' : (options.bookName ?? '').trim();
   const volPart =
     options.showHeaderName === false ? '' : (options.volumeNo ?? '').trim();
-  const pagePart =
-    options.pageNumberStyle === 'arabic'
+  const pagePart = options.omitPageNo
+    ? ''
+    : options.pageNumberStyle === 'arabic'
       ? String(Math.max(1, Math.floor(options.pageNo || 1))).padStart(3, '0')
       : formatBanxinPageNumber(options.pageNo);
   const hallPart =

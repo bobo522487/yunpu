@@ -1,4 +1,4 @@
-import { computePageContentBox } from './banxinChromeModel';
+import { computePageContentBox, resolvePageChromeSpec } from './banxinChromeModel';
 import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import {
@@ -14,6 +14,7 @@ import {
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
   applyBookStartPageNumbering,
+  isUnnumberedBookPage,
   remapBookCrossReferences,
   resolveDensityToken,
   resolvePaperDimensionsMm,
@@ -212,8 +213,9 @@ describe('bookTypesettingEngine', () => {
     expect(result.length).toBeGreaterThan(pages.length);
     const indexPage = result.find((p) => p.type === 'lineage_index');
     expect(indexPage).toBeDefined();
-    expect(indexPage!.indexRows![0].pageRef).toBe(result.length);
-    expect(result[0].tocEntries![0].pageNo).toBe(2);
+    // TOC at index 0 is unnumbered, so body starts at page 1 and indexPage gets pageNo = result.length - 1
+    expect(indexPage!.indexRows![0].pageRef).toBe(result.length - 1);
+    expect(result[0].tocEntries![0].pageNo).toBe(1);
 
     const remapped = remapBookCrossReferences(pages, new Map([[3, 5]]));
     expect(remapped[2].indexRows![0].pageRef).toBe(5);
@@ -320,9 +322,88 @@ describe('bookTypesettingEngine', () => {
     ];
 
     const shifted = applyBookStartPageNumbering(pages, 121);
-    expect(shifted.map((p) => p.pageNo)).toEqual([1, 2, 121, 122, 123, 6]);
-    expect(shifted[2].tocEntries!.map((e) => e.pageNo)).toEqual([122, 123]);
-    expect(shifted[4].indexRows![0].pageRef).toBe(123);
+    // Cover(1), Title(2), TOC(3) are unnumbered; body starts cleanly at 121
+    expect(shifted.map((p) => p.pageNo)).toEqual([1, 2, 3, 121, 122, 6]);
+    expect(shifted[2].tocEntries!.map((e) => e.pageNo)).toEqual([121, 122]);
+    expect(shifted[4].indexRows![0].pageRef).toBe(122);
+  });
+
+  it('excludes preface (卷首) and toc (谱书总目) from printed page numbering and omits chrome page codes', () => {
+    const pages: CompiledPage[] = [
+      {
+        pageNo: 1,
+        type: 'cover',
+        sectionCode: 'cover',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '封面',
+        hallName: '聚兴堂',
+      },
+      {
+        pageNo: 2,
+        type: 'article',
+        sectionCode: 'preface',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '卷首',
+        hallName: '聚兴堂',
+        title: '重修序',
+        contentHtml: '<p>序言正文</p>',
+      },
+      {
+        pageNo: 3,
+        type: 'toc',
+        sectionCode: 'toc',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '目录',
+        hallName: '聚兴堂',
+        tocEntries: [{ title: '源流考', sectionLabel: '正文', pageNo: 4, level: 2 }],
+      },
+      {
+        pageNo: 4,
+        type: 'article',
+        sectionCode: 'body',
+        headerTitle: '测试宗谱',
+        eyebrowTitle: '正文',
+        hallName: '聚兴堂',
+        title: '源流考',
+        contentHtml: '<p>正文首篇</p>',
+      },
+    ];
+
+    const numbered = applyBookStartPageNumbering(pages, 1);
+    expect(isUnnumberedBookPage(numbered[1])).toBe(true);
+    expect(isUnnumberedBookPage(numbered[2])).toBe(true);
+    expect(isUnnumberedBookPage(numbered[3])).toBe(false);
+    // Body starts cleanly at page 1, TOC points to 1
+    expect(numbered[3].pageNo).toBe(1);
+    expect(numbered[2].tocEntries![0].pageNo).toBe(1);
+
+    const mockBook = {
+      id: 'b1',
+      bookName: '测试宗谱',
+      headerName: '测试宗谱',
+      hallName: '聚兴堂',
+    } as never;
+    const prefaceChrome = resolvePageChromeSpec({
+      page: numbered[1],
+      book: mockBook,
+      layout: BASE_LAYOUT,
+    });
+    const tocChrome = resolvePageChromeSpec({
+      page: numbered[2],
+      book: mockBook,
+      layout: BASE_LAYOUT,
+    });
+    const bodyChrome = resolvePageChromeSpec({
+      page: numbered[3],
+      book: mockBook,
+      layout: BASE_LAYOUT,
+    });
+    expect(prefaceChrome.pageCode).toBe('');
+    expect(prefaceChrome.pageNumberLabel).toBe('');
+    expect(tocChrome.pageCode).toBe('');
+    expect(tocChrome.pageNumberLabel).toBe('');
+    expect(bodyChrome.pageCode).not.toBe('');
+    expect(bodyChrome.pageNumberLabel).not.toBe('');
   });
 });
 

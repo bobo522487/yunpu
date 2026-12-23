@@ -156,7 +156,8 @@ export interface CopyrightPageScene {
   hallName: string;
   compilationDate: string;
   receiptNo: string;
-  qrSrc: string;
+  copyrightRows: NonNullable<CoreFrontMatterPayload['copyrightRows']>;
+  qrSrc?: string;
   custodyNote: string;
   footerNote: string;
   titleFontFamily: ReturnType<typeof resolveFieldTypography>['fontFamily'];
@@ -187,13 +188,16 @@ function resolveMergedFrontMatterPayload(
     map[page.type as FrontMatterPageType] ?? built.coverSpread[0];
   const fallbackPayload = fallbackPage.frontMatter ?? { style: 'pine_gold' };
 
+  const hideQr = book.layoutConfig.publishingMeta?.showCopyrightQr === false;
   if (!page.frontMatter) {
     return {
       payload: {
         ...fallbackPayload,
-        qrImageDataUrl: sanitizeQrImageDataUrl(
-          fallbackPayload.qrImageDataUrl ?? qrImageDataUrl,
-        ),
+        qrImageDataUrl: hideQr
+          ? undefined
+          : sanitizeQrImageDataUrl(
+              fallbackPayload.qrImageDataUrl ?? qrImageDataUrl,
+            ),
       },
       style: page.pageTemplate ?? fallbackPage.pageTemplate ?? 'pine_gold',
     };
@@ -205,11 +209,13 @@ function resolveMergedFrontMatterPayload(
     ...fallbackPayload,
     ...raw,
     fieldStyles: raw.fieldStyles ?? fallbackPayload.fieldStyles,
-    qrImageDataUrl: sanitizeQrImageDataUrl(
-      raw.qrImageDataUrl !== undefined
-        ? raw.qrImageDataUrl
-        : (qrImageDataUrl ?? fallbackPayload.qrImageDataUrl),
-    ),
+    qrImageDataUrl: hideQr
+      ? undefined
+      : sanitizeQrImageDataUrl(
+          raw.qrImageDataUrl !== undefined
+            ? raw.qrImageDataUrl
+            : (qrImageDataUrl ?? fallbackPayload.qrImageDataUrl),
+        ),
   };
   return {
     payload: merged,
@@ -345,9 +351,12 @@ export function resolveFrontMatterScene(options: {
     hallName: (payload.hallName ?? '').trim(),
     compilationDate: (payload.compilationDate ?? '').trim(),
     receiptNo: (payload.receiptNo ?? '').trim(),
+    copyrightRows: payload.copyrightRows ?? [],
     qrSrc:
-      sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
-      BOOK_MINIPROGRAM_QR_DATA_URL,
+      book.layoutConfig.publishingMeta?.showCopyrightQr === false
+        ? undefined
+        : (sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
+          BOOK_MINIPROGRAM_QR_DATA_URL),
     custodyNote: payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE,
     footerNote: payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER,
     titleFontFamily: titleTypo.fontFamily,

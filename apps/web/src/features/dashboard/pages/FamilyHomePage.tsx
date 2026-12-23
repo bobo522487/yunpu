@@ -171,7 +171,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         ? { defaultLayoutConfig: familyLayoutRecord.layoutConfig }
         : {}),
     };
-  }, [project, familyLayoutRecord?.layoutConfig]);
+  }, [project, familyLayoutRecord]);
 
   const handleSaveBasicInfo = async (values: AssetEditorSubmitValues) => {
     if (!project) return;

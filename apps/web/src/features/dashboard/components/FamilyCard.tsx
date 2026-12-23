@@ -3,9 +3,16 @@ import { Info, Settings } from 'lucide-react';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
 import type { ProjectRecord } from '../api';
+import { formatFamilyProgressStats } from '../domain/familyProgress';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
 
-export type FamilyCardSubPath = '/lineage' | '/articles' | '/books' | '/info' | '/settings';
+export type FamilyCardSubPath =
+  | '/home'
+  | '/lineage'
+  | '/articles'
+  | '/books'
+  | '/info'
+  | '/settings';
 
 export interface FamilyCardProps {
   project: ProjectRecord;
@@ -21,12 +28,24 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
   isCurrent,
   onNavigate,
 }) => {
+  const personCount = project.personCount ?? 0;
   const lineageCount = project.lineageCount ?? 0;
   const articleCount = project.articleCount ?? 0;
   const bookCount = project.bookCount ?? 0;
   const canAccessSettings = resolveProjectCapabilities(
     project.myRole,
   ).canAccessSettings;
+
+  const progressSummary = useMemo(
+    () =>
+      formatFamilyProgressStats({
+        personCount,
+        lineageCount,
+        articleCount,
+        bookCount,
+      }),
+    [personCount, lineageCount, articleCount, bookCount],
+  );
 
   const coverBoxRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState<number>(0.46);
@@ -57,18 +76,21 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
     <article
       data-family-id={project.id}
       data-family-name={project.name}
+      data-person-count={personCount}
       data-lineage-count={lineageCount}
       data-document-count={articleCount}
       data-book-count={bookCount}
       data-is-current={String(isCurrent)}
-      className="family-card group relative overflow-hidden rounded-[3px] shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-shadow duration-200 hover:shadow-[0_12px_24px_-6px_rgba(0,0,0,0.3),0_4px_10px_-2px_rgba(0,0,0,0.16)] motion-reduce:transition-none"
+      className={`family-card group relative flex flex-col overflow-hidden rounded-[6px] bg-card shadow-[0_6px_18px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-shadow duration-200 hover:shadow-[0_12px_24px_-6px_rgba(0,0,0,0.3),0_4px_10px_-2px_rgba(0,0,0,0.16)] motion-reduce:transition-none ${
+        isCurrent ? 'ring-2 ring-primary/60' : 'ring-1 ring-border/70'
+      }`}
     >
-      {/* 100% 纯净谱书封面（零位移不抖动，不含卷号），点击直达谱系 */}
+      {/* 100% 纯净谱书封面（零位移不抖动，不含卷号），点击直达单家族首页（ADR-0174） */}
       <button
         type="button"
-        onClick={() => onNavigate(project, '/lineage')}
-        title={`进入「${project.name}」谱系`}
-        aria-label={`进入「${project.name}」谱系`}
+        onClick={() => onNavigate(project, '/home')}
+        title={`进入「${project.name}」家族首页`}
+        aria-label={`进入「${project.name}」家族首页`}
         className="relative block w-full cursor-pointer overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div
@@ -91,6 +113,21 @@ export const FamilyCard: React.FC<FamilyCardProps> = ({
               resolvedHall={project.hallName?.trim() || ''}
             />
           </div>
+        </div>
+
+        {/* 轻量底部进度条（不遮挡封面，一目了然看到当前人数与谱书数） */}
+        <div
+          data-testid="family-card-progress-footer"
+          className="flex items-center justify-between gap-2 border-t border-border/70 bg-card px-3 py-2"
+        >
+          <span className="truncate text-xs text-muted-foreground">
+            {progressSummary}
+          </span>
+          {isCurrent && (
+            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              当前
+            </span>
+          )}
         </div>
       </button>
 

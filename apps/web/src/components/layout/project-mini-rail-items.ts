@@ -2,6 +2,7 @@ import {
   BookOpenText,
   FolderKanban,
   GitBranch,
+  Home,
   LibraryBig,
   QrCode,
 } from 'lucide-react';
@@ -14,6 +15,14 @@ export const railItems = [
     to: '/projects',
     icon: FolderKanban,
     requiresProject: false,
+  },
+  {
+    key: 'home',
+    label: '首页',
+    accessibleLabel: '首页',
+    to: '/projects/:projectId',
+    icon: Home,
+    requiresProject: true,
   },
   {
     key: 'lineage',

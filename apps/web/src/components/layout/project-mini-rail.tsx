@@ -37,7 +37,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const segments = pathname.split('/').filter(Boolean)
   const isProjectsList = pathname === '/projects' || pathname === '/projects/'
   const section =
-    segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'lineage') : ''
+    segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'home') : ''
   const activeKey = isProjectsList ? 'projects' : section
 
   const indicator = useSlidingIndicator({

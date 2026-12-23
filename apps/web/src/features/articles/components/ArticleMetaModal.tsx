@@ -1,10 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, ScrollText, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pencil, ScrollText, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ARTICLE_TEMPLATES } from '../domain/articleTemplates';
 import type { ArticleMetaInput } from '../types';
+
+const PRIMARY_TEMPLATE_IDS = [
+  'preface',
+  'rules',
+  'origin',
+  'motto',
+  'biography',
+  'blank',
+] as const;
 
 export interface ArticleMetaModalProps {
   open: boolean;
@@ -23,11 +33,38 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [titleError, setTitleError] = useState('');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('preface');
+  const [autoFilledTitle, setAutoFilledTitle] = useState<string>('');
+  const [showMoreTemplates, setShowMoreTemplates] = useState(false);
+
+  const primaryTemplates = useMemo(() => {
+    const map = new Map(ARTICLE_TEMPLATES.map((t) => [t.id, t]));
+    return PRIMARY_TEMPLATE_IDS.map((id) => map.get(id)).filter(
+      (t): t is (typeof ARTICLE_TEMPLATES)[number] => Boolean(t),
+    );
+  }, []);
+
+  const moreTemplates = useMemo(() => {
+    const primarySet = new Set<string>(PRIMARY_TEMPLATE_IDS);
+    return ARTICLE_TEMPLATES.filter((t) => !primarySet.has(t.id));
+  }, []);
+
+  const selectedTemplate = useMemo(
+    () =>
+      ARTICLE_TEMPLATES.find((t) => t.id === selectedTemplateId) ??
+      ARTICLE_TEMPLATES[0],
+    [selectedTemplateId],
+  );
 
   useEffect(() => {
     if (!open) return;
     setTitleError('');
-    setTitle(initialValue?.title ?? '');
+    setShowMoreTemplates(false);
+    const defaultTplId = initialValue?.templateId ?? 'preface';
+    setSelectedTemplateId(defaultTplId);
+    const initialTitle = initialValue?.title ?? '';
+    setTitle(initialTitle);
+    setAutoFilledTitle('');
   }, [open, initialValue]);
 
   useEffect(() => {
@@ -41,6 +78,24 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
 
   if (!open) return null;
 
+  const handleSelectTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const tpl = ARTICLE_TEMPLATES.find((t) => t.id === templateId);
+    if (!tpl) return;
+    const shouldAutoFill =
+      !title.trim() || (autoFilledTitle !== '' && title === autoFilledTitle);
+    if (shouldAutoFill) {
+      if (tpl.id === 'blank') {
+        setTitle('');
+        setAutoFilledTitle('');
+      } else {
+        setTitle(tpl.name);
+        setAutoFilledTitle(tpl.name);
+      }
+      if (titleError) setTitleError('');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = title.trim();
@@ -52,8 +107,10 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
       title: trimmed,
       ...(mode === 'create'
         ? {
-            templateId: 'blank',
-            docType: 'custom',
+            templateId: selectedTemplate?.id ?? 'blank',
+            docType: selectedTemplate?.docType ?? 'custom',
+            subtitle:
+              selectedTemplate?.defaultSubtitle || initialValue?.subtitle || '',
           }
         : {}),
     });
@@ -70,7 +127,11 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
         className="fixed inset-0 bg-black/45 backdrop-blur-xs"
         onClick={onClose}
       />
-      <div className="relative z-10 w-full max-w-[420px] rounded-xl border border-border bg-card shadow-xl overflow-hidden">
+      <div
+        className={`relative z-10 w-full ${
+          mode === 'create' ? 'max-w-[520px]' : 'max-w-[420px]'
+        } rounded-xl border border-border bg-card shadow-xl overflow-hidden`}
+      >
         <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -98,6 +159,85 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          {mode === 'create' && (
+            <div className="space-y-2" data-testid="article-template-picker">
+              <Label className="text-[13px]">选择起稿模板</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {primaryTemplates.map((tpl) => {
+                  const active = selectedTemplateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      data-testid={`article-template-option-${tpl.id}`}
+                      onClick={() => handleSelectTemplate(tpl.id)}
+                      className={`text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer ${
+                        active
+                          ? 'border-primary bg-primary/5 text-foreground'
+                          : 'border-border bg-background hover:bg-muted/60 text-foreground'
+                      }`}
+                    >
+                      <div className="text-[13px] font-medium truncate">
+                        {tpl.name}
+                      </div>
+                      <div className="text-[12px] text-muted-foreground line-clamp-1 mt-0.5">
+                        {tpl.description}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {moreTemplates.length > 0 && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    data-testid="article-more-templates-toggle"
+                    onClick={() => setShowMoreTemplates((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    {showMoreTemplates ? (
+                      <ChevronUp size={13} />
+                    ) : (
+                      <ChevronDown size={13} />
+                    )}
+                    {showMoreTemplates
+                      ? '收起更多专业模板'
+                      : `更多专业模板（${moreTemplates.length} 套）`}
+                  </button>
+
+                  {showMoreTemplates && (
+                    <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-0.5">
+                      {moreTemplates.map((tpl) => {
+                        const active = selectedTemplateId === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            data-testid={`article-template-option-${tpl.id}`}
+                            onClick={() => handleSelectTemplate(tpl.id)}
+                            className={`text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer ${
+                              active
+                                ? 'border-primary bg-primary/5 text-foreground'
+                                : 'border-border bg-background hover:bg-muted/60 text-foreground'
+                            }`}
+                          >
+                            <div className="text-[13px] font-medium truncate">
+                              {tpl.name}
+                            </div>
+                            <div className="text-[12px] text-muted-foreground line-clamp-1 mt-0.5">
+                              {tpl.description}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <Label htmlFor="articleTitleInput" className="text-[13px]">
               谱文标题
@@ -105,11 +245,15 @@ export const ArticleMetaModal: React.FC<ArticleMetaModalProps> = ({
             <Input
               id="articleTitleInput"
               value={title}
+              placeholder={
+                mode === 'create' ? '例如：重修谱序、修谱凡例' : undefined
+              }
               onChange={(e) => {
                 setTitle(e.target.value);
+                if (autoFilledTitle) setAutoFilledTitle('');
                 if (titleError) setTitleError('');
               }}
-              autoFocus
+              autoFocus={mode === 'edit'}
               maxLength={100}
             />
             {titleError && (

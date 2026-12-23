@@ -30,6 +30,14 @@ import {
   findFirstArticleId,
 } from '../articleData';
 import { getArticleTemplate } from '../domain/articleTemplates';
+
+const QUICKSTART_TEMPLATES = [
+  { id: 'preface', label: '重修谱序' },
+  { id: 'rules', label: '修谱凡例' },
+  { id: 'origin', label: '姓氏源流' },
+  { id: 'motto', label: '祖训家规' },
+  { id: 'biography', label: '人物传略' },
+] as const;
 import { contentJsonToHtml } from '../domain/articleContentCodec';
 import {
   useArticleActions,
@@ -165,6 +173,27 @@ const ArticlesPage: React.FC = () => {
     activeBook?.publishingMeta,
     activeBook?.startPageNo,
   ]);
+
+  const handleQuickCreateFromTemplate = (templateId: string) => {
+    const template = getArticleTemplate(templateId);
+    if (!template) return;
+    const targetParentId =
+      selectedArticleNode?.type === 'folder'
+        ? String(selectedArticleNode.id)
+        : undefined;
+    void addArticle(targetParentId, {
+      title: template.name,
+      subtitle: template.defaultSubtitle,
+      author: activeProject?.hallName
+        ? `${activeProject.hallName}编委会`
+        : '家族编委会',
+      templateId: template.id,
+      docType: template.docType,
+      contentHtml: template.buildContent(seedContext),
+    }).catch((err) =>
+      toast.error(`创建谱文失败：${err instanceof Error ? err.message : '未知错误'}`),
+    );
+  };
 
   if (activeArticleDoc) {
     return (
@@ -329,14 +358,32 @@ const ArticlesPage: React.FC = () => {
                     : '该卷目下暂无谱文。'}
                 </p>
                 {canWrite && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setIsCreateArticleOpen(true)}
-                    className="h-8 gap-1.5 text-[13px]"
-                  >
-                    <Plus size={14} /> 新建谱文
-                  </Button>
+                  <div className="space-y-3 pt-1">
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-2"
+                      data-testid="article-folder-quickstart"
+                    >
+                      {QUICKSTART_TEMPLATES.map((tpl) => (
+                        <Button
+                          key={tpl.id}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleQuickCreateFromTemplate(tpl.id)}
+                          className="h-8 text-[12px]"
+                        >
+                          + {tpl.label}
+                        </Button>
+                      ))}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setIsCreateArticleOpen(true)}
+                      className="h-8 gap-1.5 text-[13px]"
+                    >
+                      <Plus size={14} /> 自定义新建谱文
+                    </Button>
+                  </div>
                 )}
               </div>
             )}
@@ -357,26 +404,44 @@ const ArticlesPage: React.FC = () => {
               </p>
             </div>
             {canWrite && (
-              <div className="flex items-center justify-center gap-2.5">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    void addArticleFolder().catch((err) =>
-                      toast.error(`新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`),
-                    );
-                  }}
-                  className="h-8 gap-1.5 text-[13px]"
+              <div className="space-y-3 pt-1">
+                <div
+                  className="flex flex-wrap items-center justify-center gap-2"
+                  data-testid="article-empty-quickstart"
                 >
-                  <FolderPlus size={14} /> 新建卷目
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setIsCreateArticleOpen(true)}
-                  className="h-8 gap-1.5 text-[13px]"
-                >
-                  <Plus size={14} /> 新建谱文
-                </Button>
+                  {QUICKSTART_TEMPLATES.map((tpl) => (
+                    <Button
+                      key={tpl.id}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleQuickCreateFromTemplate(tpl.id)}
+                      className="h-8 text-[12px]"
+                    >
+                      + {tpl.label}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex items-center justify-center gap-2.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      void addArticleFolder().catch((err) =>
+                        toast.error(`新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`),
+                      );
+                    }}
+                    className="h-8 gap-1.5 text-[13px]"
+                  >
+                    <FolderPlus size={14} /> 新建卷目
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setIsCreateArticleOpen(true)}
+                    className="h-8 gap-1.5 text-[13px]"
+                  >
+                    <Plus size={14} /> 新建谱文
+                  </Button>
+                </div>
               </div>
             )}
           </div>

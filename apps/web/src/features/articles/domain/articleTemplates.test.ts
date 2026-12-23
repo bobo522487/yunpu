@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import '../extensions/articleSchema.happy-dom.ts';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
@@ -32,4 +34,28 @@ test('种子谱文改为模板投影并带上文体', () => {
   assert.equal(preface.contentJson?.type, 'doc');
   assert.match(JSON.stringify(preface.contentJson), /修谱缘起/);
   assert.ok(preface.wordCount > 20);
+});
+test('ADR-0177 新建弹窗与空态接入常用模板快选与双入口内容生成', () => {
+  const modalSrc = readFileSync(
+    resolve(__dirname, '../components/ArticleMetaModal.tsx'),
+    'utf-8',
+  );
+  assert.match(modalSrc, /article-template-picker/);
+  assert.match(modalSrc, /article-more-templates-toggle/);
+  assert.match(modalSrc, /PRIMARY_TEMPLATE_IDS/);
+
+  const pageSrc = readFileSync(
+    resolve(__dirname, '../pages/ArticlesPage.tsx'),
+    'utf-8',
+  );
+  assert.match(pageSrc, /article-empty-quickstart/);
+  assert.match(pageSrc, /article-folder-quickstart/);
+  assert.match(pageSrc, /handleQuickCreateFromTemplate/);
+
+  const treeSrc = readFileSync(
+    resolve(__dirname, '../../project/components/ArticleTreePanel.tsx'),
+    'utf-8',
+  );
+  assert.match(treeSrc, /getArticleTemplate/);
+  assert.match(treeSrc, /buildContent\(seedContext\)/);
 });

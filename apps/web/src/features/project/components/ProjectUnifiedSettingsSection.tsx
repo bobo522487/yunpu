@@ -824,7 +824,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
   }, []);
   const defaultPreviewBookFormat = useMemo(() => {
     const map: Record<string, string> = {
-      a4: '大度16开',
+      a4: 'A4（210×297mm）',
+      b5: 'B5（176×250mm）',
       '16k': '16开',
       '32k': '32开',
       thread_standard: '标准线装开本',
@@ -832,12 +833,23 @@ export const ProjectUnifiedSettingsSection: React.FC<
     return map[currentLayout.paperSize ?? ''] ?? '16开';
   }, [currentLayout.paperSize]);
 
+  const isModernPreset = currentLayout.lineageStyle === 'modern_double';
+  const showBackCustody =
+    currentLayout.showBackCoverCustodyNote ?? isModernPreset;
+
   const composedLayout = useMemo<BookLayoutConfig>(
     () =>
       composeBookLayoutConfig(
         currentLayout,
         {
           junwang: liveJunwang || undefined,
+          showBackCoverCustodyNote: showBackCustody,
+          ...(defaults.volumeTitle === undefined
+            ? { volumeTitle: '总谱' }
+            : {}),
+          ...(defaults.editionRound === undefined
+            ? { editionRound: '初修' }
+            : {}),
           ...(defaults.issueDate === undefined
             ? { issueDate: defaultPreviewIssueDate }
             : {}),
@@ -850,6 +862,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
     [
       currentLayout,
       liveJunwang,
+      showBackCustody,
+      defaults.volumeTitle,
+      defaults.editionRound,
       defaults.issueDate,
       defaults.bookFormat,
       defaultPreviewIssueDate,
@@ -880,10 +895,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       hallName: liveHallName,
       volumeNo: effectiveVolumeNo,
       editor: defaultEditor,
-      compilationDate:
-        defaults.compilationDate !== undefined
-          ? defaults.compilationDate
-          : new Date().toISOString().slice(0, 7),
+      compilationDate: defaults.compilationDate ?? '',
       sections: createEmptyBookSections(),
       publishingMeta: composedLayout.publishingMeta,
       startPageNo: effectiveStartPageNo,
@@ -1263,20 +1275,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
 
         {/* Tab 2: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
         {activeTopTab === 'front_matter' && (() => {
-          const isModernPreset = currentLayout.lineageStyle === 'modern_double';
           const showBackSeal = currentLayout.showBackCoverSeal === true;
-          const showBackCustody =
-            currentLayout.showBackCoverCustodyNote ?? isModernPreset;
           const familyLabel = (profileValues.familyName ?? '').trim();
-          const paperFormatMap: Record<string, string> = {
-            a4: 'A4（210×297mm）',
-            b5: 'B5（176×250mm）',
-            '16k': '16开',
-            '32k': '32开',
-            thread_standard: '标准线装开本',
-          };
-          const derivedFormat =
-            paperFormatMap[currentLayout.paperSize ?? ''] ?? '16开';
+          const derivedFormat = defaultPreviewBookFormat;
           const nowDate = new Date();
           const defaultIssueDate = `${nowDate.getFullYear()}年${nowDate.getMonth() + 1}月`;
           const coverBgCustom = defaults.customPageBgModes?.cover === 'custom';

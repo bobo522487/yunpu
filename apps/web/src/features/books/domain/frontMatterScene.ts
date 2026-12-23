@@ -141,6 +141,7 @@ export interface TitlePageScene {
   subtitle: string;
   volumeNo: string;
   compilationDate: string;
+  receiptNo: string;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
 }
 
@@ -334,6 +335,7 @@ export function resolveFrontMatterScene(options: {
       subtitle: (payload.subtitle ?? '').trim(),
       volumeNo: (payload.volumeNo ?? '').trim(),
       compilationDate: (payload.compilationDate ?? '').trim(),
+      receiptNo: (payload.receiptNo ?? '').trim(),
       fieldStyles,
     };
   }

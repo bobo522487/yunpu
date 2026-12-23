@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -54,7 +54,8 @@ interface AddRelativeModalProps {
   onClose: () => void;
   onSubmit: (
     context: AddRelativeContext,
-    payload: AddRelativeSubmitPayload
+    payload: AddRelativeSubmitPayload,
+    options?: { keepOpen?: boolean },
   ) => void;
 }
 
@@ -153,6 +154,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const [marriagePlace, setMarriagePlace] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   const motherOptions = useMemo<MotherOption[]>(() => {
     if (!context || context.relation !== 'child') return [];
@@ -200,6 +202,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
     setMarriagePlace('');
     setNameError(null);
     setIsMaximized(false);
+    setShowMoreDetails(false);
 
     const timer = window.setTimeout(() => {
       if (initialDraft.surname) {
@@ -250,8 +253,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
   const isDeceased = status === 'deceased';
   const childRelationOptions = getChildRelationSelectOptions(gender);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWithOptions = (keepOpen: boolean) => {
     const result = buildAddRelativeSubmitPayload({
       context,
       surname,
@@ -274,7 +276,23 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
       givenNameRef.current?.focus();
       return;
     }
-    onSubmit(context, result.payload);
+    onSubmit(context, result.payload, { keepOpen });
+    if (keepOpen) {
+      setGivenName('');
+      setBirthDate(null);
+      setBirthPlace('');
+      setDeathDate(null);
+      setDeathPlace('');
+      setMarriageDate(null);
+      setMarriagePlace('');
+      setNameError(null);
+      requestAnimationFrame(() => givenNameRef.current?.focus());
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitWithOptions(false);
   };
 
   const labelClass = 'block text-[13px] font-medium text-foreground/90 mb-1.5';
@@ -430,35 +448,7 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
             </div>
           </div>
 
-          {/* Row 3: 出生日期 + 出生地点 (50% / 50%) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="min-w-0">
-              <label htmlFor={birthDateId} className={labelClass}>
-                出生日期
-              </label>
-              <DateInput
-                id={birthDateId}
-                label="出生日期"
-                value={birthDate}
-                onChange={setBirthDate}
-                enableTime
-                enableOriginal
-              />
-            </div>
-            <div className="min-w-0">
-              <label htmlFor={birthPlaceId} className={labelClass}>
-                出生地点
-              </label>
-              <ClanPlaceInput
-                id={birthPlaceId}
-                value={birthPlace}
-                onChange={setBirthPlace}
-                clanPersons={allPersons}
-              />
-            </div>
-          </div>
-
-          {/* Row 4: 状态 (存 / 殁) */}
+          {/* Row 3: 状态 (在世 / 已故) */}
           <div>
             <div className={labelClass}>状态</div>
             <div
@@ -470,115 +460,178 @@ export const AddRelativeModal: React.FC<AddRelativeModalProps> = ({
                 name="add-relative-status"
                 value="living"
                 checked={status === 'living'}
-                label="存"
+                label="在世"
                 onChange={() => setStatus('living')}
               />
               <BlueThemeRadio
                 name="add-relative-status"
                 value="deceased"
                 checked={status === 'deceased'}
-                label="殁"
+                label="已故"
                 onChange={() => setStatus('deceased')}
               />
             </div>
           </div>
 
-          {/* Row 5: 死亡信息（仅状态为「殁」时显示） */}
-          {isDeceased && (
-            <div className="pt-1 border-t border-border">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
-                <div className="min-w-0">
-                  <label htmlFor={deathDateId} className={labelClass}>
-                    死亡日期
-                  </label>
-                  <DateInput
-                    id={deathDateId}
-                    label="死亡日期"
-                    value={deathDate}
-                    onChange={setDeathDate}
-                    enableTime
-                    enableOriginal
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor={deathPlaceId} className={labelClass}>
-                    死亡地点
-                  </label>
-                  <ClanPlaceInput
-                    id={deathPlaceId}
-                    value={deathPlace}
-                    onChange={setDeathPlace}
-                    clanPersons={allPersons}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+          {/* 渐进式披露：生卒、婚配与父母细节默认折叠（ADR-0175） */}
+          <div className="pt-2 border-t border-border/80">
+            <button
+              type="button"
+              data-testid="add-relative-more-toggle"
+              aria-expanded={showMoreDetails}
+              onClick={() => setShowMoreDetails((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors cursor-pointer"
+            >
+              <span>补充生卒、婚配与亲属细节（选填）</span>
+              {showMoreDetails ? (
+                <ChevronDown size={15} aria-hidden="true" />
+              ) : (
+                <ChevronRight size={15} aria-hidden="true" />
+              )}
+            </button>
 
-          {isSpouseMode && (
-            <div className="pt-4 border-t border-border">
-              <div className="text-[13px] font-medium text-foreground mb-3">
-                结婚事件
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <label htmlFor={marriageDateId} className={labelClass}>
-                    结婚时间
-                  </label>
-                  <DateInput
-                    id={marriageDateId}
-                    label="结婚时间"
-                    value={marriageDate}
-                    onChange={setMarriageDate}
-                    enableTime
-                    enableOriginal
-                  />
+            {showMoreDetails && (
+              <div
+                data-testid="add-relative-more-fields"
+                className="mt-3 space-y-4 pt-1"
+              >
+                {/* 出生日期 + 出生地点 */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="min-w-0">
+                    <label htmlFor={birthDateId} className={labelClass}>
+                      出生日期
+                    </label>
+                    <DateInput
+                      id={birthDateId}
+                      label="出生日期"
+                      value={birthDate}
+                      onChange={setBirthDate}
+                      enableTime
+                      enableOriginal
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label htmlFor={birthPlaceId} className={labelClass}>
+                      出生地点
+                    </label>
+                    <ClanPlaceInput
+                      id={birthPlaceId}
+                      value={birthPlace}
+                      onChange={setBirthPlace}
+                      clanPersons={allPersons}
+                    />
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <label htmlFor={marriagePlaceId} className={labelClass}>
-                    结婚地点
-                  </label>
-                  <ClanPlaceInput
-                    id={marriagePlaceId}
-                    value={marriagePlace}
-                    onChange={setMarriagePlace}
-                    clanPersons={allPersons}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
 
-          {isChildMode && (
-            <AddRelativeParentsSection
-              projectId={projectId}
-              context={context}
-              allPersons={allPersons}
-              labelClass={labelClass}
-              fatherFieldId={fatherFieldId}
-              motherFieldId={motherFieldId}
-              fatherRelationFieldId={fatherRelationFieldId}
-              motherRelationFieldId={motherRelationFieldId}
-              fatherDisplayName={fatherDisplayName}
-              fatherRelationCategory={fatherRelationCategory}
-              motherRelationCategory={motherRelationCategory}
-              motherOptions={motherOptions}
-              selectedMotherOption={selectedMotherOption}
-              hasSpouseOptions={hasSpouseOptions}
-              isMotherLocked={isMotherLocked}
-              activeMotherDisplayName={activeMotherDisplayName}
-              childRelationOptions={childRelationOptions}
-              onChangeFatherRelation={setFatherRelationCategory}
-              onChangeMotherRelation={setMotherRelationCategory}
-              onSelectMotherKey={setSelectedMotherKey}
-            />
-          )}
+                {/* 逝世信息（仅状态为已故时显示） */}
+                {isDeceased && (
+                  <div className="pt-1 border-t border-border">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
+                      <div className="min-w-0">
+                        <label htmlFor={deathDateId} className={labelClass}>
+                          逝世日期
+                        </label>
+                        <DateInput
+                          id={deathDateId}
+                          label="逝世日期"
+                          value={deathDate}
+                          onChange={setDeathDate}
+                          enableTime
+                          enableOriginal
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor={deathPlaceId} className={labelClass}>
+                          逝世地点
+                        </label>
+                        <ClanPlaceInput
+                          id={deathPlaceId}
+                          value={deathPlace}
+                          onChange={setDeathPlace}
+                          clanPersons={allPersons}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isSpouseMode && (
+                  <div className="pt-4 border-t border-border">
+                    <div className="text-[13px] font-medium text-foreground mb-3">
+                      结婚事件
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="min-w-0">
+                        <label htmlFor={marriageDateId} className={labelClass}>
+                          结婚时间
+                        </label>
+                        <DateInput
+                          id={marriageDateId}
+                          label="结婚时间"
+                          value={marriageDate}
+                          onChange={setMarriageDate}
+                          enableTime
+                          enableOriginal
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor={marriagePlaceId} className={labelClass}>
+                          结婚地点
+                        </label>
+                        <ClanPlaceInput
+                          id={marriagePlaceId}
+                          value={marriagePlace}
+                          onChange={setMarriagePlace}
+                          clanPersons={allPersons}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isChildMode && (
+                  <AddRelativeParentsSection
+                    projectId={projectId}
+                    context={context}
+                    allPersons={allPersons}
+                    labelClass={labelClass}
+                    fatherFieldId={fatherFieldId}
+                    motherFieldId={motherFieldId}
+                    fatherRelationFieldId={fatherRelationFieldId}
+                    motherRelationFieldId={motherRelationFieldId}
+                    fatherDisplayName={fatherDisplayName}
+                    fatherRelationCategory={fatherRelationCategory}
+                    motherRelationCategory={motherRelationCategory}
+                    motherOptions={motherOptions}
+                    selectedMotherOption={selectedMotherOption}
+                    hasSpouseOptions={hasSpouseOptions}
+                    isMotherLocked={isMotherLocked}
+                    activeMotherDisplayName={activeMotherDisplayName}
+                    childRelationOptions={childRelationOptions}
+                    onChangeFatherRelation={setFatherRelationCategory}
+                    onChangeMotherRelation={setMotherRelationCategory}
+                    onSelectMotherKey={setSelectedMotherKey}
+                  />
+                )}
+              </div>
+            )}
+          </div>
         </ModalBody>
 
         <ModalFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             取消
           </Button>
+          {(context.relation === 'child' || context.relation === 'sibling') && (
+            <Button
+              type="button"
+              variant="secondary"
+              data-testid="add-relative-save-and-continue"
+              onClick={() => submitWithOptions(true)}
+            >
+              保存并继续添加
+            </Button>
+          )}
           <Button type="submit">保存并加入</Button>
         </ModalFooter>
       </form>

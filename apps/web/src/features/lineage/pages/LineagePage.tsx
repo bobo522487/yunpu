@@ -5,9 +5,13 @@ import {
   ArrowRight,
   FolderOpen,
   GitFork,
+  LibraryBig,
   Plus,
+  QrCode,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
@@ -75,6 +79,9 @@ const LineagePage: React.FC = () => {
   const [isCreateLineageOpen, setIsCreateLineageOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [dismissedStarterTips, setDismissedStarterTips] = useState<
+    Record<string, boolean>
+  >({});
 
   const { width: inspectorWidth, startResizing } = useResizable({
     initialWidth: 360,
@@ -327,12 +334,23 @@ const LineagePage: React.FC = () => {
   const handleConfirmAddRelative = async (
     context: AddRelativeContext,
     payload: AddRelativeSubmitPayload,
+    options?: { keepOpen?: boolean },
   ) => {
     if (!chartId) return;
     const wasInspectorOpen = Boolean(selectedPersonId);
     const created = await session.addRelative(context, payload);
     if (!created) return;
     setCanvasFocusRequest({ personId: created.selectId, nonce: Date.now() });
+    if (options?.keepOpen) {
+      setCanvasHighlightPersonId(created.selectId);
+      const addedName = (payload.name || '').trim();
+      toast.success(
+        addedName
+          ? `已添加「${addedName}」，可继续录入下一位`
+          : '已添加，可继续录入下一位',
+      );
+      return;
+    }
     if (wasInspectorOpen) {
       setCanvasHighlightPersonId(null);
       selectPersonStore(activeProjectId, chartId, created.selectId);
@@ -340,6 +358,28 @@ const LineagePage: React.FC = () => {
       setCanvasHighlightPersonId(created.selectId);
     }
     setAddRelativeContext(null);
+  };
+
+  const handleQuickCreateMainLineage = () => {
+    const defaultName = activeProject?.name
+      ? `${activeProject.name}主谱系`
+      : projectSurname
+        ? `${projectSurname}氏主谱系`
+        : '主谱系';
+    const defaultProgenitor =
+      activeProject?.ancestor?.trim() ||
+      (projectSurname ? `${projectSurname}始祖` : '始祖');
+    void handleCreateLineageSubmit(
+      {
+        name: defaultName,
+        surname: projectSurname,
+        hallName: activeProject?.hallName || '',
+        progenitor: defaultProgenitor,
+        startGeneration: 1,
+        region: null,
+      },
+      null,
+    );
   };
 
 
@@ -381,27 +421,74 @@ const LineagePage: React.FC = () => {
   if (lineageTree.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-background">
-        <div className="max-w-md w-full rounded-xl border border-dashed border-border bg-card p-8 text-center space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-[var(--surface-subtle)] border border-border mx-auto flex items-center justify-center text-primary">
+        <div
+          data-testid="lineage-empty-quick-start"
+          className="max-w-lg w-full rounded-2xl border border-dashed border-border bg-card p-8 text-center space-y-5"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 mx-auto flex items-center justify-center text-primary">
             <GitFork size={22} />
           </div>
-          <div className="space-y-1.5">
-            <h2 className="yp-h2 text-foreground">暂无谱系图谱</h2>
+          <div className="space-y-2">
+            <h2 className="text-lg font-bold text-foreground">
+              {canWrite ? '一键开启家族谱系' : '暂无谱系图谱'}
+            </h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
-              为当前家族新建一份谱系图以录入始迁祖及后裔脉络。
+              {canWrite
+                ? '不用填复杂参数：点一下自动建好主谱系并落好第一位始祖，进入画布就能接着添配偶与子女；也可以直接发微信采丁码让族人自己填。'
+                : '当前家族尚未创建谱系图。'}
             </p>
           </div>
-          <div className="flex items-center justify-center gap-2.5 pt-1">
-            <Button
-              size="sm"
-              onClick={() => {
-                setCreateError(null);
-                setIsCreateLineageOpen(true);
-              }}
-            >
-              <Plus size={14} /> 新建谱系图
-            </Button>
-          </div>
+          {createError && (
+            <p className="text-xs text-destructive">{createError}</p>
+          )}
+          {canWrite && (
+            <div className="flex flex-col items-center gap-2.5 pt-1">
+              <Button
+                size="lg"
+                disabled={createSaving}
+                data-testid="lineage-quick-start-btn"
+                onClick={handleQuickCreateMainLineage}
+                className="gap-1.5 font-semibold"
+              >
+                <Sparkles size={15} />
+                <span>
+                  {createSaving
+                    ? '正在创建主谱系…'
+                    : '一键创建主谱系并录入始祖'}
+                </span>
+              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="lineage-empty-census-btn"
+                  onClick={() =>
+                    void navigate({
+                      to: '/projects/$projectId/census',
+                      params: { projectId: activeProjectId },
+                    })
+                  }
+                  className="gap-1.5"
+                >
+                  <QrCode size={14} />
+                  <span>发微信采丁码让族人自己填</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="lineage-empty-custom-create-btn"
+                  onClick={() => {
+                    setCreateError(null);
+                    setIsCreateLineageOpen(true);
+                  }}
+                >
+                  自定义谱系图参数
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
       <LineageEditorModal
@@ -493,6 +580,74 @@ const LineagePage: React.FC = () => {
                   </div>
                 </div>
               )}
+            {/* 新手画布轻量指引条（1～3 位族人时展示，ADR-0175） */}
+            {canWrite &&
+              chartId &&
+              chartPersons.length > 0 &&
+              chartPersons.length <= 3 &&
+              !dismissedStarterTips[chartId] && (
+                <div
+                  data-testid="lineage-starter-tip-banner"
+                  className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-primary/20 bg-primary/[0.05] text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles
+                      size={14}
+                      className="text-primary shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="text-foreground/90 leading-snug">
+                      点击画布上任意族人卡片，即可改名字或添加配偶、子女与父母；想省事也可以发微信采丁码让族人自助填。
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void navigate({
+                          to: '/projects/$projectId/census',
+                          params: { projectId: activeProjectId },
+                        })
+                      }
+                      className="h-7 px-2.5 gap-1 bg-background text-xs"
+                    >
+                      <QrCode size={12} />
+                      <span>发采丁码</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void navigate({
+                          to: '/projects/$projectId/books',
+                          params: { projectId: activeProjectId },
+                        })
+                      }
+                      className="h-7 px-2.5 gap-1 bg-background text-xs"
+                    >
+                      <LibraryBig size={12} />
+                      <span>去生成谱书</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      onClick={() =>
+                        setDismissedStarterTips((prev) => ({
+                          ...prev,
+                          [chartId]: true,
+                        }))
+                      }
+                    >
+                      知道了
+                    </Button>
+                  </div>
+                </div>
+              )}
             {session.isPending && !session.graphData ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
                 加载中…
@@ -569,6 +724,9 @@ const LineagePage: React.FC = () => {
                 width={inspectorWidth}
                 onClose={() => handleSelectPerson(null)}
                 selfBinding={panelBinding}
+                onAddSpouse={canWrite ? handleOpenAddSpouse : undefined}
+                onAddChild={canWrite ? (pid) => handleOpenAddChild(pid, 'male') : undefined}
+                onAddParent={canWrite ? handleOpenAddParent : undefined}
               />
             </>
           )}
@@ -584,7 +742,7 @@ const LineagePage: React.FC = () => {
             clanSurname={effectiveSurname}
             graphIndex={session.graphIndex}
             onClose={() => setAddRelativeContext(null)}
-            onSubmit={(ctx, payload) => void handleConfirmAddRelative(ctx, payload)}
+            onSubmit={(ctx, payload, opts) => void handleConfirmAddRelative(ctx, payload, opts)}
           />
         )}
       </div>

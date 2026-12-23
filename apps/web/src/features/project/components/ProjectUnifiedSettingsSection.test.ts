@@ -140,6 +140,11 @@ describe('ProjectUnifiedSettingsSection (ADR-0181 minimal two-step settings)', (
     expect(settingsHtml).toContain('硬壳精装');
     expect(settingsHtml).toContain('data-testid="binding-size-locked-thread"');
     expect(settingsHtml).toContain('185×290mm');
+    expect(settingsHtml).not.toContain('binding-preview-zoom-');
+    expect(settingsHtml).toContain('data-front-matter-style="pine_gold"');
+    expect(settingsHtml).toContain('data-front-matter-style="cinnabar_gold"');
+    expect(settingsHtml).not.toContain('#d4a373');
+    expect(settingsHtml).not.toContain('#fdf6ec');
 
     // Step 2: 欧式 / 苏式 / 现代式 thumbnails + zoom preview triggers
     expect(settingsHtml).toContain('data-testid="layout-style-card-euler"');

@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, Plus, Search, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
-import { FamilyIcon } from '@/components/common/FamilyIcon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,13 +12,16 @@ import {
   ModalHeader,
   ModalShell,
 } from '@/components/ui/modal';
+import { FrontMatterPage } from '@/features/books/components/FrontMatterPage';
 import { errorMessage } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { acceptInvite, createProject, type ProjectRecord } from '../api';
 import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from './AssetEditorModal';
+import { buildFamilyCoverPreview } from './familyCoverPreview';
 import { toCreateProjectPayload } from '../projectPayload';
 import { invalidateVisibleProjects, useVisibleProjectsQuery } from '../queries';
 
@@ -29,10 +31,106 @@ export interface FamilySwitcherModalProps {
   currentProjectId: string;
 }
 
+const COVER_BASE_WIDTH = 518;
+const COVER_BASE_HEIGHT = 728;
+
+interface FamilySwitcherCoverCardProps {
+  project: ProjectRecord;
+  isCurrent: boolean;
+  onSelect: (project: ProjectRecord) => void;
+}
+
+/**
+ * 家族切换弹窗内的纯净全出血书封卡（ADR-0180 修订）：
+ * - 复用与原家族书架同源的 FrontMatterPage 真实书封渲染，去掉统计栏与管理悬停按钮；
+ * - 当前家族以系统语义色（primary）描边与右上角「当前」徽章标识，点击即刻切换。
+ */
+const FamilySwitcherCoverCard: React.FC<FamilySwitcherCoverCardProps> = ({
+  project,
+  isCurrent,
+  onSelect,
+}) => {
+  const coverBoxRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState<number>(0.36);
+
+  useLayoutEffect(() => {
+    const el = coverBoxRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        const next = Math.round((width / COVER_BASE_WIDTH) * 10000) / 10000;
+        setScale((prev) => (prev === next ? prev : next));
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const { book, coverPage } = useMemo(
+    () => buildFamilyCoverPreview(project),
+    [project],
+  );
+
+  return (
+    <button
+      type="button"
+      data-testid={`family-switcher-item-${project.id}`}
+      aria-current={isCurrent ? 'true' : undefined}
+      aria-label={
+        isCurrent ? `当前家族：${project.name}` : `切换到「${project.name}」家族`
+      }
+      title={project.name}
+      onClick={() => onSelect(project)}
+      className={cn(
+        'group relative block w-full cursor-pointer overflow-hidden rounded-[6px] bg-card text-left shadow-[0_6px_16px_-4px_rgba(0,0,0,0.22),0_2px_6px_-1px_rgba(0,0,0,0.12)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_24px_-6px_rgba(0,0,0,0.28),0_4px_10px_-2px_rgba(0,0,0,0.16)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none motion-reduce:hover:translate-y-0',
+        isCurrent
+          ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+          : 'ring-1 ring-border/70 hover:ring-primary/50',
+      )}
+    >
+      <div
+        ref={coverBoxRef}
+        className="relative w-full overflow-hidden"
+        style={{ aspectRatio: `${COVER_BASE_WIDTH} / ${COVER_BASE_HEIGHT}` }}
+      >
+        <div
+          className="pointer-events-none absolute top-0 left-0 flex will-change-transform"
+          style={{
+            width: `${COVER_BASE_WIDTH}px`,
+            height: `${COVER_BASE_HEIGHT}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+          }}
+        >
+          <FrontMatterPage
+            page={coverPage}
+            book={book}
+            resolvedHall={project.hallName?.trim() || ''}
+          />
+        </div>
+      </div>
+
+      {isCurrent && (
+        <span
+          data-testid="family-switcher-current-badge"
+          className="pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground shadow-sm"
+        >
+          <Check className="h-3 w-3" strokeWidth={2.75} aria-hidden="true" />
+          当前
+        </span>
+      )}
+    </button>
+  );
+};
+
 /**
  * 切换家族弹窗（ADR-0180）：
- * - 支持搜索家族、高亮当前激活家族、一键切换并进入目标家族首页；
- * - 底部提供「新建家族」与「邀请码加入家族」入口，替代侧边栏中的独立「家族」页跳转。
+ * - 复用原家族全出血书封卡片网格（无统计栏、无管理按钮），当前项以 primary 描边与徽章高亮，点击即切换；
+ * - 支持搜索家族，底部提供「新建家族」与「邀请码加入家族」入口。
  */
 export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
   open,
@@ -155,16 +253,16 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
       <ModalShell
         open={open}
         onClose={onClose}
-        size="md"
+        size="2xl"
         zIndexClass="z-[90]"
         ariaLabel="切换家族"
       >
         <ModalHeader
           title="切换家族"
-          subtitle="选择一个家族进入工作台，或新建 / 加入家族"
+          subtitle="点击族谱封面即可切换，或新建 / 加入家族"
           onClose={onClose}
         />
-        <ModalBody className="space-y-3" data-testid="family-switcher-modal">
+        <ModalBody className="space-y-4" data-testid="family-switcher-modal">
           {items.length > 3 && (
             <div className="relative">
               <Search
@@ -183,77 +281,36 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
           )}
 
           {projectsQuery.isLoading ? (
-            <div className="space-y-2 py-2">
+            <div className="grid grid-cols-2 gap-4 py-1 sm:grid-cols-3">
               {[1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-14 animate-pulse rounded-xl bg-muted/50"
+                  className="animate-pulse rounded-[6px] bg-muted/50"
+                  style={{
+                    aspectRatio: `${COVER_BASE_WIDTH} / ${COVER_BASE_HEIGHT}`,
+                  }}
                 />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
               {items.length === 0
                 ? '暂无家族，点击下方「新建家族」或「邀请码加入」开始'
                 : '未找到匹配的家族'}
             </div>
           ) : (
             <div
-              className="max-h-[340px] space-y-1.5 overflow-y-auto pr-1"
+              className="grid max-h-[460px] grid-cols-2 gap-4 overflow-y-auto p-1.5 sm:grid-cols-3"
               data-testid="family-switcher-list"
             >
-              {filteredItems.map((project) => {
-                const isCurrent = project.id === currentProjectId;
-                const meta = [
-                  project.surname ? `${project.surname}氏` : '',
-                  project.hallName || '',
-                  `${project.personCount ?? 0} 位族人`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ');
-
-                return (
-                  <button
-                    key={project.id}
-                    type="button"
-                    data-testid={`family-switcher-item-${project.id}`}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    onClick={() => handleSelectProject(project)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      isCurrent
-                        ? 'border-primary/40 bg-primary/[0.06]'
-                        : 'border-border/70 bg-card hover:border-primary/30 hover:bg-muted/40'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <FamilyIcon project={project} size="sm" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-foreground">
-                            {project.name}
-                          </span>
-                          {isCurrent && (
-                            <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
-                              当前
-                            </span>
-                          )}
-                        </div>
-                        {meta && (
-                          <p className="truncate text-xs text-muted-foreground">
-                            {meta}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {isCurrent && (
-                      <Check
-                        className="h-4 w-4 shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+              {filteredItems.map((project) => (
+                <FamilySwitcherCoverCard
+                  key={project.id}
+                  project={project}
+                  isCurrent={project.id === currentProjectId}
+                  onSelect={handleSelectProject}
+                />
+              ))}
             </div>
           )}
 

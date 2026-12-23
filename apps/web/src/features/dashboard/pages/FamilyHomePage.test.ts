@@ -42,6 +42,20 @@ describe('家族首页、切换家族弹窗与最新动态架构守护（ADR-017
     expect(homeSrc).toContain("search={{ section: 'census' }}");
   });
 
+  it('FamilySwitcherModal 复用全出血真实书封网格（无统计栏，当前项 primary 描边与徽章）', () => {
+    const modalSrc = readFileSync(
+      resolve(__dirname, '../components/FamilySwitcherModal.tsx'),
+      'utf-8',
+    );
+    expect(modalSrc).toContain('FrontMatterPage');
+    expect(modalSrc).toContain('buildFamilyCoverPreview');
+    expect(modalSrc).toContain('size="2xl"');
+    expect(modalSrc).toContain('ring-primary');
+    expect(modalSrc).toContain('family-switcher-current-badge');
+    expect(modalSrc).not.toContain('位族人');
+    expect(modalSrc).not.toContain('family-card-progress-footer');
+  });
+
   it('ProjectMiniRail 顶部当前家族图标唤起 FamilySwitcherModal 且移除独立「家族」与「采丁」导航', () => {
     const railSrc = readFileSync(
       resolve(__dirname, '../../../components/layout/project-mini-rail.tsx'),

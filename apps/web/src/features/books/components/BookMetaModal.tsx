@@ -22,7 +22,6 @@ import {
 import { toast } from 'sonner';
 import {
   COVER_PATTERN_OPTIONS,
-  normalizeCoverPattern,
   COVER_TITLE_SLIP_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -556,11 +555,9 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             const effectiveCoverStyle = normalizeCoverStyle(
               previewLayout.publishingMeta?.pageTemplates?.cover,
             );
-            const effectivePattern = normalizeCoverPattern(
-              (previewLayout.coverPattern ??
-                previewLayout.publishingMeta?.coverPattern ??
-                'none') as CoverPatternId,
-            );
+            const effectivePattern = (previewLayout.coverPattern ??
+              previewLayout.publishingMeta?.coverPattern ??
+              'none') as CoverPatternId;
             const effectiveSlip = (previewLayout.coverTitleSlipStyle ??
               previewLayout.publishingMeta?.coverTitleSlipStyle ??
               'white') as CoverTitleSlipStyle;

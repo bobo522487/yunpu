@@ -40,16 +40,22 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     );
 
     expect(COVER_TEMPLATE_PALETTES.map((p) => p.style)).toEqual([
-      'cinnabar_gold',
-      'pine_gold',
       'indigo_gold',
+      'cinnabar_gold',
       'ochre_ivory',
+      'pine_gold',
     ]);
-    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#8C221C');
-    expect(COVER_TEMPLATE_PALETTES[0].name).toBe('朱红鎏金');
-    expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#132220');
-    expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#0F213A');
-    expect(COVER_TEMPLATE_PALETTES[3].clothBg).toBe('#C9A735');
+    expect(COVER_TEMPLATE_PALETTES.map((p) => p.name)).toEqual([
+      '藏青',
+      '绛红',
+      '宣黄',
+      '墨绿',
+    ]);
+    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#0F213A');
+    expect(COVER_TEMPLATE_PALETTES[0].name).toBe('藏青');
+    expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#8C221C');
+    expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#C9A735');
+    expect(COVER_TEMPLATE_PALETTES[3].clothBg).toBe('#132220');
   });
 
   it('builds 4-char vermilion seal text from hallName with safe fallback', () => {

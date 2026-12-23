@@ -12,6 +12,7 @@ import {
   resolveFieldTypography,
   sanitizeQrImageDataUrl,
   TITLE_TEMPLATE_VISUALS,
+  type CoverPatternId,
   type CoverTemplatePalette,
   type NormalizedCoverStyle,
   type NormalizedTitleStyle,
@@ -106,6 +107,7 @@ export interface CoverScene {
   editor: string;
   compilationDate: string;
   sealText: string;
+  coverPattern: CoverPatternId;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
 }
 
@@ -119,6 +121,8 @@ export interface BackCoverScene {
   payload: CoreFrontMatterPayload;
   eyebrow: string;
   custodyNote: string;
+  sealText: string;
+  coverPattern: CoverPatternId;
 }
 
 export interface TitlePageScene {
@@ -229,21 +233,32 @@ export function resolveFrontMatterScene(options: {
   const fieldStyles =
     payload.fieldStyles ?? book.layoutConfig.publishingMeta?.fieldStyles;
 
+  const isModernPreset = book.layoutConfig.lineageStyle === 'modern_double';
+  const coverPattern: CoverPatternId =
+    payload.coverPattern ??
+    book.layoutConfig.publishingMeta?.coverPattern ??
+    book.layoutConfig.coverPattern ??
+    'none';
+
   if (page.type === 'cover') {
     const coverStyle = normalizeCoverStyle(style);
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const effectiveThreadBound =
+      book.layoutConfig.lineageStyle !== undefined
+        ? !isModernPreset
+        : palette.isThreadBound;
     const junwang = (payload.junwang ?? '').trim();
     const hallName = (payload.hallName ?? '').trim();
     const fallbackEyebrow =
       !junwang && !hallName ? (payload.eyebrow ?? '').trim() : '';
     const eyebrowText = [junwang, hallName].filter(Boolean).join(
-      palette.isThreadBound ? '·' : ' · ',
+      effectiveThreadBound ? '·' : ' · ',
     );
     return {
       kind: 'cover',
       coverStyle,
       palette,
-      isThreadBound: palette.isThreadBound,
+      isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'right' : 'left',
       payload,
@@ -257,6 +272,7 @@ export function resolveFrontMatterScene(options: {
       editor: (payload.editor ?? '').trim(),
       compilationDate: (payload.compilationDate ?? '').trim(),
       sealText: payload.sealText || buildSealText(hallName),
+      coverPattern,
       fieldStyles,
     };
   }
@@ -264,16 +280,22 @@ export function resolveFrontMatterScene(options: {
   if (page.type === 'back_cover') {
     const coverStyle = normalizeCoverStyle(style);
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const effectiveThreadBound =
+      book.layoutConfig.lineageStyle !== undefined
+        ? !isModernPreset
+        : palette.isThreadBound;
     return {
       kind: 'back_cover',
       coverStyle,
       palette,
-      isThreadBound: palette.isThreadBound,
+      isThreadBound: effectiveThreadBound,
       isThreadBinding,
       spineSide: openDirection === 'right' ? 'left' : 'right',
       payload,
       eyebrow: (payload.eyebrow ?? '').trim(),
       custodyNote: (payload.custodyNote ?? '').trim(),
+      sealText: (payload.sealText ?? '').trim(),
+      coverPattern,
     };
   }
 

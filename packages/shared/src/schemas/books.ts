@@ -269,6 +269,10 @@ export const BookPageTemplatesSchema = z.object({
 });
 export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
 
+export const BOOK_COVER_PATTERNS = ["none", "pattern_1", "pattern_2"] as const;
+export const BookCoverPatternSchema = z.enum(BOOK_COVER_PATTERNS);
+export type BookCoverPattern = z.infer<typeof BookCoverPatternSchema>;
+
 export const BookPublishingMetaSchema = z.object({
   showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
@@ -284,16 +288,20 @@ export const BookPublishingMetaSchema = z.object({
   publisher: z.string().max(200).optional(),
   archiveCode: z.string().max(120).optional(),
   receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
+  coverPattern: BookCoverPatternSchema.optional(),
   issueDate: z.string().max(60).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
   pageTemplates: BookPageTemplatesSchema.optional(),
   fieldStyles: z
     .record(z.string().max(40), FrontMatterFieldTypographySchema)
     .optional(),
+  showCoverJunwang: z.boolean().optional(),
   showCoverHallName: z.boolean().optional(),
   showCoverVolume: z.boolean().optional(),
   showCoverEditor: z.boolean().optional(),
   showCoverCompilationDate: z.boolean().optional(),
+  showBackCoverSeal: z.boolean().optional(),
+  showBackCoverCustodyNote: z.boolean().optional(),
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
@@ -376,10 +384,14 @@ export const BookLayoutConfigSchema = z.object({
   startPageNo: z.coerce.number().int().min(1).max(99999).optional(),
   // 封面字段级显示开关（ADR-0100）：缺省视为 true，兼容历史快照与已有草稿。
   // 仅影响封面页渲染，不改变 book 数据本身，保证预览与输出同源。
+  showCoverJunwang: z.boolean().optional(),
   showCoverHallName: z.boolean().optional(),
   showCoverVolume: z.boolean().optional(),
   showCoverEditor: z.boolean().optional(),
   showCoverCompilationDate: z.boolean().optional(),
+  showBackCoverSeal: z.boolean().optional(),
+  showBackCoverCustodyNote: z.boolean().optional(),
+  coverPattern: BookCoverPatternSchema.optional(),
   publishingMeta: BookPublishingMetaSchema.optional(),
   // 精细版式配置（ADR-0109）：全部可选，兼容历史草稿与已发布快照
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
@@ -422,7 +434,10 @@ export type BookLayoutConfigInput = z.infer<typeof BookLayoutConfigSchema>;
 export const FamilyFrontMatterDefaultsSchema = z.object({
   showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
+  bookName: z.string().max(200).optional(),
   coverSubtitle: z.string().max(80).optional(),
+  editionRound: z.string().max(60).optional(),
+  compilationDate: z.string().max(40).optional(),
   editor: z.string().max(120).optional(),
   responsibleEditor: z.string().max(60).optional(),
   editorialBoard: z.string().max(1200).optional(),

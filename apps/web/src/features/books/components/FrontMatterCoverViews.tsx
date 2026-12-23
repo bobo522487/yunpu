@@ -1,9 +1,19 @@
 import React from 'react';
+import { getCoverPatternCssUrl } from '../domain/bookCover';
 import {
   COVER_TITLE_SLIP_RATIOS,
   type BackCoverScene,
   type CoverScene,
 } from '../domain/frontMatterScene';
+
+function isLightClothBg(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 170;
+}
 import { ThreadBindingSpine, VermilionSeal } from './FrontMatterArtwork';
 import {
   fieldTextStyle,
@@ -36,7 +46,13 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     editor: editorText,
     compilationDate: compilationDateText,
     sealText,
+    coverPattern,
   } = scene;
+  const lightCloth = isLightClothBg(palette.clothBg);
+  const patternUrl = getCoverPatternCssUrl(
+    coverPattern,
+    lightCloth ? '#1F2933' : '#FFFFFF',
+  );
   const colophonParts = [editorText, compilationDateText].filter(Boolean);
   const colophonText = colophonParts.join(' · ');
   const titleActive = isFieldHighlighted(highlightedField, [
@@ -59,12 +75,18 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         data-front-matter-style={coverStyle}
         data-spine-side={spineSide}
         className="relative flex-1 overflow-hidden select-none"
+        data-cover-pattern={coverPattern}
         style={{
           backgroundColor: palette.clothBg,
-          backgroundImage:
+          backgroundImage: [
+            patternUrl,
             spineSide === 'right'
               ? 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
               : 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+          ]
+            .filter(Boolean)
+            .join(', '),
+          backgroundRepeat: patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
         {isThreadBinding ? (
@@ -233,15 +255,32 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     );
   }
 
-  // 现代素雅封面
+  // 现代精装封面（支持 4 色底色 + 暗纹）
+  const modernInk = lightCloth ? '#1F2933' : palette.slipBg;
+  const modernSubInk = lightCloth ? '#52606D' : 'rgba(250,245,235,0.82)';
+  const modernBorder = lightCloth ? 'rgba(31,41,51,0.75)' : 'rgba(244,218,107,0.55)';
   return (
     <div
       data-front-matter-type="cover"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-[#FAFAF8] p-9 text-[#1F2933]"
+      data-cover-color={coverStyle}
+      data-cover-pattern={coverPattern}
+      className="flex flex-1 flex-col p-9"
+      style={{
+        backgroundColor: palette.clothBg,
+        backgroundImage: patternUrl,
+        backgroundRepeat: patternUrl ? 'repeat' : undefined,
+        color: modernInk,
+      }}
     >
-      <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
-        <div className="flex min-h-[24px] items-center justify-center gap-1.5 text-[#52606D]">
+      <div
+        className="flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
+        style={{ borderColor: modernBorder }}
+      >
+        <div
+          className="flex min-h-[24px] items-center justify-center gap-1.5"
+          style={{ color: modernSubInk }}
+        >
           {junwangText && (
             <span
               data-field="cover.junwang"
@@ -276,8 +315,11 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
           {subtitleText && (
             <p
               data-field="cover.subtitle"
-              className={`text-[#52606D] px-2 py-0.5 ${highlightClass(subtitleActive)}`}
-              style={fieldTextStyle('cover.subtitle', 'modern', payload)}
+              className={`px-2 py-0.5 ${highlightClass(subtitleActive)}`}
+              style={{
+                ...fieldTextStyle('cover.subtitle', 'modern', payload),
+                color: modernSubInk,
+              }}
             >
               {subtitleText}
             </p>
@@ -288,8 +330,12 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
           {volumeText && (
             <div
               data-field="cover.volume"
-              className={`border-t border-[#1F2933]/25 px-4 pt-2 text-[#52606D] ${highlightClass(volumeActive)}`}
-              style={fieldTextStyle('cover.volume', 'modern', payload)}
+              className={`border-t px-4 pt-2 ${highlightClass(volumeActive)}`}
+              style={{
+                ...fieldTextStyle('cover.volume', 'modern', payload),
+                borderColor: modernBorder,
+                color: modernSubInk,
+              }}
             >
               {volumeText}
             </div>
@@ -297,7 +343,8 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
           {colophonText && (
             <div
               data-field="cover.colophon"
-              className="text-[12px] tracking-[0.16em] text-[#52606D]"
+              className="text-[12px] tracking-[0.16em]"
+              style={{ color: modernSubInk }}
             >
               {colophonText}
             </div>
@@ -323,21 +370,34 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
     spineSide,
     eyebrow,
     custodyNote: custody,
+    sealText,
+    coverPattern,
   } = scene;
+  const lightCloth = isLightClothBg(palette.clothBg);
+  const patternUrl = getCoverPatternCssUrl(
+    coverPattern,
+    lightCloth ? '#1F2933' : '#FFFFFF',
+  );
 
   if (isThreadBound) {
     return (
       <div
         data-front-matter-type="back_cover"
         data-front-matter-style={coverStyle}
+        data-cover-pattern={coverPattern}
         data-spine-side={spineSide}
         className="relative flex-1 overflow-hidden select-none"
         style={{
           backgroundColor: palette.clothBg,
-          backgroundImage:
+          backgroundImage: [
+            patternUrl,
             spineSide === 'left'
               ? 'radial-gradient(circle at 68% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)'
               : 'radial-gradient(circle at 32% 36%, rgba(255,255,255,0.045) 0%, rgba(0,0,0,0.14) 100%)',
+          ]
+            .filter(Boolean)
+            .join(', '),
+          backgroundRepeat: patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
         {isThreadBinding ? (
@@ -351,6 +411,18 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
                 : 'pointer-events-none absolute inset-y-0 right-[4%] w-px bg-black/20 shadow-[-1px_0_0_rgba(255,255,255,0.08)]'
             }
           />
+        )}
+        {sealText && (
+          <div
+            data-field="back.seal"
+            className="pointer-events-none absolute inset-x-0 bottom-[18%] flex justify-center"
+          >
+            <VermilionSeal
+              sealText={sealText}
+              size={30}
+              sealBg={palette.sealBg}
+            />
+          </div>
         )}
         {custody && (
           <div
@@ -369,23 +441,54 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
     );
   }
 
+  const modernInk = lightCloth ? '#1F2933' : palette.slipBg;
+  const modernSubInk = lightCloth ? '#52606D' : 'rgba(250,245,235,0.82)';
+  const modernBorder = lightCloth ? 'rgba(31,41,51,0.75)' : 'rgba(244,218,107,0.55)';
   return (
     <div
       data-front-matter-type="back_cover"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-[#FAFAF8] p-9 text-[#1F2933]"
+      data-cover-color={coverStyle}
+      data-cover-pattern={coverPattern}
+      className="flex flex-1 flex-col p-9"
+      style={{
+        backgroundColor: palette.clothBg,
+        backgroundImage: patternUrl,
+        backgroundRepeat: patternUrl ? 'repeat' : undefined,
+        color: modernInk,
+      }}
     >
-      <div className="flex flex-1 flex-col items-center justify-between border-y border-[#1F2933]/75 px-6 py-10 text-center">
-        <div className="min-h-[20px] text-[12px] tracking-[0.28em] text-[#52606D]">
+      <div
+        className="flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
+        style={{ borderColor: modernBorder }}
+      >
+        <div
+          className="min-h-[20px] text-[12px] tracking-[0.28em]"
+          style={{ color: modernSubInk }}
+        >
           {eyebrow}
         </div>
-        <div
-          aria-hidden="true"
-          className="w-10 border-t border-[#1F2933]/30 opacity-60"
-        />
+        <div className="flex flex-col items-center gap-4">
+          {sealText ? (
+            <div data-field="back.seal">
+              <VermilionSeal
+                sealText={sealText}
+                size={30}
+                sealBg={palette.sealBg}
+              />
+            </div>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="w-10 border-t opacity-60"
+              style={{ borderColor: modernBorder }}
+            />
+          )}
+        </div>
         <div
           data-field="back.custodyNote"
-          className="min-h-[18px] text-[12px] tracking-[0.28em] text-[#52606D]"
+          className="min-h-[18px] text-[12px] tracking-[0.28em]"
+          style={{ color: modernSubInk }}
         >
           {custody}
         </div>

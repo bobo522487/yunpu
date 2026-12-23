@@ -8,7 +8,6 @@ import { BOOK_MINIPROGRAM_QR_DATA_URL } from './bookMiniProgramQr';
 import {
   buildEyebrow,
   buildSealText,
-  COVER_PALETTE_BY_STYLE,
   formatChineseYearMonth,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -29,7 +28,7 @@ export type BlankLinerPageType =
   | 'back_cover_inside'
   | 'blank_spacer';
 
-export const FRONT_MATTER_CUSTODY_NOTE = '内部资料 · 妥善珍藏';
+export const FRONT_MATTER_CUSTODY_NOTE = '内部资料·妥善珍藏';
 export const FRONT_MATTER_COPYRIGHT_FOOTER = '内部资料 · 免费赠阅';
 export const FRONT_MATTER_RECEIPT_NO_BLANK = '____字第____号';
 
@@ -108,17 +107,21 @@ export function buildFrontMatterPages(
   const compilationDateText = formatChineseYearMonth(compilationDateRaw);
   const eyebrow = buildEyebrow(junwang, hallName);
   const fieldStyles = pub?.fieldStyles;
+  const coverPattern = pub?.coverPattern ?? layout.coverPattern ?? 'none';
 
-  // 封面 4 个显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
+  // 封面显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
   const {
     showCoverHallName,
     showCoverVolume,
     showCoverEditor,
     showCoverCompilationDate,
   } = resolveCoverVisibilityFlags(layout, pub);
+  const showCoverJunwang =
+    layout.showCoverJunwang ?? pub?.showCoverJunwang ?? true;
 
+  const coverJunwang = showCoverJunwang ? junwang : '';
   const coverHallName = showCoverHallName ? hallName : '';
-  const coverEyebrow = buildEyebrow(junwang, coverHallName);
+  const coverEyebrow = buildEyebrow(coverJunwang, coverHallName);
   const coverVolumeNo = showCoverVolume ? volumeNo : '';
   const coverEditor = showCoverEditor ? editor : '';
   const coverCompilationDate = showCoverCompilationDate
@@ -130,7 +133,7 @@ export function buildFrontMatterPages(
   const coverPayload: CoreFrontMatterPayload = {
     style: coverStyle,
     eyebrow: coverEyebrow || undefined,
-    junwang: junwang || undefined,
+    junwang: coverJunwang || undefined,
     hallName: coverHallName || undefined,
     title: bookName || undefined,
     subtitle: subtitle || undefined,
@@ -138,11 +141,12 @@ export function buildFrontMatterPages(
     editor: coverEditor || undefined,
     compilationDate: coverCompilationDate || undefined,
     sealText: coverSealText,
+    coverPattern,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['cover.title'] : []),
       ...(subtitle ? ['cover.subtitle'] : []),
-      ...(junwang ? ['cover.junwang'] : []),
+      ...(coverJunwang ? ['cover.junwang'] : []),
       ...(coverHallName ? ['cover.hall'] : []),
       ...(coverVolumeNo ? ['cover.volume'] : []),
       ...(coverEditor ? ['cover.editor'] : []),
@@ -162,19 +166,31 @@ export function buildFrontMatterPages(
     frontMatter: coverPayload,
   };
 
-  // 2. 封底（封四）：用户显式填写/清空 summary 时以其为准；否则传统线装默认留白，现代精装默认「内部资料 · 妥善珍藏」
-  const isThreadCover = COVER_PALETTE_BY_STYLE[coverStyle].isThreadBound;
-  const resolvedCustodyNote =
-    pub?.summary !== undefined
+  // 2. 封底（封四）：双字段控制保管语（开关 + 文本，现代默认开、欧/苏默认关），堂号印章仅在开启且有堂号时显示（ADR-0162）
+  const isModernPreset = layout.lineageStyle === 'modern_double';
+  const showBackCoverCustodyNote =
+    layout.showBackCoverCustodyNote ??
+    pub?.showBackCoverCustodyNote ??
+    (pub?.summary !== undefined ? Boolean(pub.summary.trim()) : isModernPreset);
+  const resolvedCustodyNote = showBackCoverCustodyNote
+    ? pub?.summary !== undefined
       ? pub.summary.trim() || undefined
-      : isThreadCover
-        ? undefined
-        : FRONT_MATTER_CUSTODY_NOTE;
+      : FRONT_MATTER_CUSTODY_NOTE
+    : undefined;
+  const showBackCoverSeal =
+    layout.showBackCoverSeal ?? pub?.showBackCoverSeal ?? false;
+  const backSealText =
+    showBackCoverSeal && hallName ? buildSealText(hallName) : undefined;
   const backPayload: CoreFrontMatterPayload = {
     style: coverStyle,
-    eyebrow: coverStyle === 'modern' && coverEyebrow ? coverEyebrow : undefined,
+    eyebrow: isModernPreset && coverEyebrow ? coverEyebrow : undefined,
     custodyNote: resolvedCustodyNote,
-    visibleFields: resolvedCustodyNote ? ['back.custodyNote'] : [],
+    sealText: backSealText,
+    coverPattern,
+    visibleFields: [
+      ...(resolvedCustodyNote ? ['back.custodyNote'] : []),
+      ...(backSealText ? ['back.seal'] : []),
+    ],
   };
 
   const backCoverPage: CompiledPage = {

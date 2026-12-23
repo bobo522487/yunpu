@@ -146,6 +146,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       makeBook({
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
+          lineageStyle: 'modern_double',
           publishingMeta: { pageTemplates: { cover: 'modern' } },
         },
       }),
@@ -323,13 +324,74 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       makeBook({
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
-          publishingMeta: { pageTemplates: { cover: 'modern' } },
+          lineageStyle: 'modern_double',
+          publishingMeta: { pageTemplates: { cover: 'indigo_gold' } },
         },
       }),
     );
     expect(modernDefault.coverSpread[1].frontMatter?.custodyNote).toBe(
       FRONT_MATTER_CUSTODY_NOTE,
     );
+
+    const threadManualCustody = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          lineageStyle: 'euler',
+          showBackCoverCustodyNote: true,
+        },
+      }),
+    );
+    expect(threadManualCustody.coverSpread[1].frontMatter?.custodyNote).toBe(
+      FRONT_MATTER_CUSTODY_NOTE,
+    );
+
+    const backSealOff = buildFrontMatterPages(
+      makeBook({
+        hallName: '聚兴堂',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverSeal: false,
+        },
+      }),
+    );
+    expect(backSealOff.coverSpread[1].frontMatter?.sealText).toBeUndefined();
+
+    const backSealOnWithHall = buildFrontMatterPages(
+      makeBook({
+        hallName: '聚兴堂',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverSeal: true,
+        },
+      }),
+    );
+    expect(backSealOnWithHall.coverSpread[1].frontMatter?.sealText).toBe('聚兴堂印');
+
+    const backSealOnNoHall = buildFrontMatterPages(
+      makeBook({
+        hallName: '',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverSeal: true,
+        },
+      }),
+    );
+    expect(backSealOnNoHall.coverSpread[1].frontMatter?.sealText).toBeUndefined();
+
+    const patternAndJunwang = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          coverPattern: 'pattern_1',
+          showCoverJunwang: false,
+          publishingMeta: { junwang: '颍川郡' },
+        },
+      }),
+    );
+    expect(patternAndJunwang.coverSpread[0].frontMatter?.coverPattern).toBe('pattern_1');
+    expect(patternAndJunwang.coverSpread[1].frontMatter?.coverPattern).toBe('pattern_1');
+    expect(patternAndJunwang.coverSpread[0].frontMatter?.junwang).toBeUndefined();
 
     const custom = buildFrontMatterPages(
       makeBook({

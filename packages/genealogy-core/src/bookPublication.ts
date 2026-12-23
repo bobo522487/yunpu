@@ -83,6 +83,7 @@ export interface CoreFrontMatterPayload {
   custodyNote?: string;
   archiveCode?: string;
   receiptNo?: string;
+  coverPattern?: 'none' | 'pattern_1' | 'pattern_2';
   qrImageDataUrl?: string;
   qrUrl?: string;
   copyrightRows?: CoreFrontMatterCopyrightRow[];

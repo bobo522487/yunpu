@@ -45,8 +45,10 @@ export interface FrontMatterBuildResult {
   titleStyle: NormalizedTitleStyle;
   showCoverPage: boolean;
   showTitlePage: boolean;
-  /** 始终返回 2 页（封面 + 封底），供配置器并排预览 */
+  /** 始终返回 2 页（封一 + 封四），供配置器并排预览 */
   coverSpread: [CompiledPage, CompiledPage];
+  /** 始终返回 2 页（封二 + 封三），供配置器并排预览 */
+  insideSpread: [CompiledPage, CompiledPage];
   /** 始终返回 2 页（扉页正面 + 扉页背面版权页），供配置器并排预览 */
   titleSpread: [CompiledPage, CompiledPage];
   /** 按开关过滤后的书首前置页（封面、封面内页、扉页正面、扉页背面） */
@@ -294,28 +296,13 @@ export function buildFrontMatterPages(
   const printSheets = (pub?.printSheets ?? '').trim();
   const printRun = (pub?.printRun ?? '').trim();
   const copyrightRows: CoreFrontMatterCopyrightRow[] = [];
-  if (publisher) {
-    copyrightRows.push({
-      key: 'publisher',
-      label: '编纂单位',
-      value: publisher,
-      fieldKey: 'title.publisher',
-    });
-  }
-  if (editor) {
+  const unifiedEditor = editor || publisher || responsibleEditor;
+  if (unifiedEditor) {
     copyrightRows.push({
       key: 'editor',
-      label: '主编',
-      value: editor,
+      label: '编者',
+      value: unifiedEditor,
       fieldKey: 'title.editor',
-    });
-  }
-  if (responsibleEditor) {
-    copyrightRows.push({
-      key: 'responsibleEditor',
-      label: '责任编辑',
-      value: responsibleEditor,
-      fieldKey: 'title.responsibleEditor',
     });
   }
   if (issueDate) {
@@ -352,12 +339,12 @@ export function buildFrontMatterPages(
   }
 
   const receiptNoMode = pub?.receiptNoMode ?? 'hidden';
-  const receiptNoText =
-    receiptNoMode === 'blank'
+  const rawArchiveCode = pub?.archiveCode?.trim();
+  const receiptNoText = rawArchiveCode
+    ? rawArchiveCode
+    : pub?.archiveCode === undefined && receiptNoMode === 'blank'
       ? FRONT_MATTER_RECEIPT_NO_BLANK
-      : receiptNoMode === 'manual'
-        ? pub?.archiveCode?.trim() || undefined
-        : undefined;
+      : undefined;
   if (receiptNoText) {
     copyrightRows.push({
       key: 'receiptNo',
@@ -375,7 +362,7 @@ export function buildFrontMatterPages(
     responsibleEditor: responsibleEditor || undefined,
     compilationDate: compilationDateText || undefined,
     receiptNo: receiptNoText,
-    qrImageDataUrl: options?.qrImageDataUrl ?? BOOK_MINIPROGRAM_QR_DATA_URL,
+    qrImageDataUrl: pub?.showCopyrightQr === false ? undefined : (options?.qrImageDataUrl ?? BOOK_MINIPROGRAM_QR_DATA_URL),
     qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,
@@ -459,6 +446,7 @@ export function buildFrontMatterPages(
     showCoverPage,
     showTitlePage,
     coverSpread: [coverPage, backCoverPage],
+    insideSpread: [coverInsidePage, backCoverInsidePage],
     titleSpread: [titlePage, copyrightPage],
     frontPages,
     backPages,

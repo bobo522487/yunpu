@@ -88,7 +88,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
         style={{
           backgroundColor: palette.clothBg,
           backgroundImage: customBgUrl
-            ? `url("${customBgUrl}")`
+            ? undefined
             : [
                 patternUrl,
                 spineSide === 'right'
@@ -97,11 +97,17 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
               ]
                 .filter(Boolean)
                 .join(', '),
-          backgroundSize: customBgUrl ? 'cover' : undefined,
-          backgroundPosition: customBgUrl ? 'center' : undefined,
-          backgroundRepeat: customBgUrl ? 'no-repeat' : patternUrl ? 'repeat, no-repeat' : 'no-repeat',
+          backgroundRepeat: !customBgUrl && patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
+        {customBgUrl && (
+          <img
+            src={customBgUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        )}
         {isThreadBinding ? (
           <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
         ) : (
@@ -270,18 +276,24 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
       data-front-matter-style="modern"
       data-cover-color={coverStyle}
       data-cover-pattern={coverPattern}
-      className="flex flex-1 flex-col p-9"
+      className="relative flex flex-1 flex-col overflow-hidden p-9"
       style={{
         backgroundColor: palette.clothBg,
-        backgroundImage: customBgUrl ? `url("${customBgUrl}")` : patternUrl,
-        backgroundSize: customBgUrl ? 'cover' : undefined,
-        backgroundPosition: customBgUrl ? 'center' : undefined,
-        backgroundRepeat: customBgUrl ? 'no-repeat' : patternUrl ? 'repeat' : undefined,
+        backgroundImage: customBgUrl ? undefined : patternUrl,
+        backgroundRepeat: !customBgUrl && patternUrl ? 'repeat' : undefined,
         color: modernInk,
       }}
     >
+      {customBgUrl && (
+        <img
+          src={customBgUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
       <div
-        className="flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
+        className="relative z-10 flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
         style={{ borderColor: modernBorder }}
       >
         <div
@@ -391,7 +403,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         style={{
           backgroundColor: palette.clothBg,
           backgroundImage: customBackBgUrl
-            ? `url("${customBackBgUrl}")`
+            ? undefined
             : [
                 patternUrl,
                 spineSide === 'left'
@@ -400,11 +412,17 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
               ]
                 .filter(Boolean)
                 .join(', '),
-          backgroundSize: customBackBgUrl ? 'cover' : undefined,
-          backgroundPosition: customBackBgUrl ? 'center' : undefined,
-          backgroundRepeat: customBackBgUrl ? 'no-repeat' : patternUrl ? 'repeat, no-repeat' : 'no-repeat',
+          backgroundRepeat: !customBackBgUrl && patternUrl ? 'repeat, no-repeat' : 'no-repeat',
         }}
       >
+        {customBackBgUrl && (
+          <img
+            src={customBackBgUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        )}
         {isThreadBinding ? (
           <ThreadBindingSpine side={spineSide} threadColor={palette.threadColor} />
         ) : (
@@ -455,18 +473,24 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
       data-front-matter-style="modern"
       data-cover-color={coverStyle}
       data-cover-pattern={coverPattern}
-      className="flex flex-1 flex-col p-9"
+      className="relative flex flex-1 flex-col overflow-hidden p-9"
       style={{
         backgroundColor: palette.clothBg,
-        backgroundImage: customBackBgUrl ? `url("${customBackBgUrl}")` : patternUrl,
-        backgroundSize: customBackBgUrl ? 'cover' : undefined,
-        backgroundPosition: customBackBgUrl ? 'center' : undefined,
-        backgroundRepeat: customBackBgUrl ? 'no-repeat' : patternUrl ? 'repeat' : undefined,
+        backgroundImage: customBackBgUrl ? undefined : patternUrl,
+        backgroundRepeat: !customBackBgUrl && patternUrl ? 'repeat' : undefined,
         color: modernInk,
       }}
     >
+      {customBackBgUrl && (
+        <img
+          src={customBackBgUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
       <div
-        className="relative flex flex-1 flex-col items-center border-y px-6 py-10 text-center"
+        className="relative z-10 flex flex-1 flex-col items-center border-y px-6 py-10 text-center"
         style={{ borderColor: modernBorder }}
       >
         <div

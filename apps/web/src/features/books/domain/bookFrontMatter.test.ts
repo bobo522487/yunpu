@@ -233,8 +233,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(copyright?.qrUrl).toBe('https://yunpu.example/book/book-1');
     const rows = copyright?.copyrightRows ?? [];
     expect(rows.map((r) => [r.label, r.value])).toEqual([
-      ['主编', '陈氏编委会'],
-      ['责任编辑', '陈兴恕'],
+      ['编者', '陈氏编委会'],
     ]);
   });
 
@@ -417,8 +416,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(cleared.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
   });
 
-  it('supports receiptNoMode hidden / blank / manual on copyright page without adding a receipt table (ADR-0161)', () => {
-    const hidden = buildFrontMatterPages(
+  it('treats archiveCode as a direct single text field on copyright page (ADR-0167)', () => {
+    const withCode = buildFrontMatterPages(
       makeBook({
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
@@ -429,46 +428,8 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
         },
       }),
     );
-    expect(hidden.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
-    expect(
-      hidden.titleSpread[1].frontMatter?.copyrightRows?.some((r) => r.key === 'receiptNo'),
-    ).toBe(false);
-
-    const blank = buildFrontMatterPages(
-      makeBook({
-        layoutConfig: {
-          ...DEFAULT_BOOK_LAYOUT,
-          publishingMeta: {
-            receiptNoMode: 'blank',
-            archiveCode: '天字第捌号',
-          },
-        },
-      }),
-    );
-    expect(blank.titleSpread[1].frontMatter?.receiptNo).toBe(FRONT_MATTER_RECEIPT_NO_BLANK);
-    expect(blank.titleSpread[1].frontMatter?.copyrightRows).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          key: 'receiptNo',
-          label: '领谱字号',
-          value: FRONT_MATTER_RECEIPT_NO_BLANK,
-        }),
-      ]),
-    );
-
-    const manual = buildFrontMatterPages(
-      makeBook({
-        layoutConfig: {
-          ...DEFAULT_BOOK_LAYOUT,
-          publishingMeta: {
-            receiptNoMode: 'manual',
-            archiveCode: '天字第捌号',
-          },
-        },
-      }),
-    );
-    expect(manual.titleSpread[1].frontMatter?.receiptNo).toBe('天字第捌号');
-    expect(manual.titleSpread[1].frontMatter?.copyrightRows).toEqual(
+    expect(withCode.titleSpread[1].frontMatter?.receiptNo).toBe('天字第捌号');
+    expect(withCode.titleSpread[1].frontMatter?.copyrightRows).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           key: 'receiptNo',
@@ -478,17 +439,56 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       ]),
     );
 
-    const manualEmpty = buildFrontMatterPages(
+    const legacyBlank = buildFrontMatterPages(
       makeBook({
         layoutConfig: {
           ...DEFAULT_BOOK_LAYOUT,
           publishingMeta: {
-            receiptNoMode: 'manual',
+            receiptNoMode: 'blank',
+          },
+        },
+      }),
+    );
+    expect(legacyBlank.titleSpread[1].frontMatter?.receiptNo).toBe(FRONT_MATTER_RECEIPT_NO_BLANK);
+
+    const emptyCode = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
             archiveCode: '',
           },
         },
       }),
     );
-    expect(manualEmpty.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
+    expect(emptyCode.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
+    expect(
+      emptyCode.titleSpread[1].frontMatter?.copyrightRows?.some((r) => r.key === 'receiptNo'),
+    ).toBe(false);
+  });
+
+  it('exposes insideSpread and honors showCopyrightQr false (ADR-0167)', () => {
+    const res = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            showCopyrightQr: false,
+            customPageBgModes: {
+              cover_inside: 'custom',
+              back_cover_inside: 'custom',
+            },
+            customPageImages: {
+              cover_inside: 'https://cdn.example/inside-front.png',
+              back_cover_inside: 'https://cdn.example/inside-back.png',
+            },
+          },
+        },
+      }),
+    );
+    expect(res.insideSpread).toHaveLength(2);
+    expect(res.insideSpread[0].frontMatter?.backgroundImageUrl).toBe('https://cdn.example/inside-front.png');
+    expect(res.insideSpread[1].frontMatter?.backgroundImageUrl).toBe('https://cdn.example/inside-back.png');
+    expect(res.titleSpread[1].frontMatter?.qrImageDataUrl).toBeUndefined();
   });
 });

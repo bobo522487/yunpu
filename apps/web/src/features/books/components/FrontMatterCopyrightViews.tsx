@@ -70,7 +70,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
 
         {/* 中央水墨圆环小程序码 */}
         <div className="relative z-10 flex flex-1 items-center justify-center pt-12 pb-6">
-          <CopyrightQrMedallion qrImageDataUrl={qrSrc} />
+          {qrSrc && <CopyrightQrMedallion qrImageDataUrl={qrSrc} />}
         </div>
 
         {/* 左下简洁横排版权块 */}

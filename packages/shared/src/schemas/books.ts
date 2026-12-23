@@ -343,6 +343,7 @@ export const BookPublishingMetaSchema = z.object({
   showCoverCompilationDate: z.boolean().optional(),
   showBackCoverSeal: z.boolean().optional(),
   showBackCoverCustodyNote: z.boolean().optional(),
+  showCopyrightQr: z.boolean().optional(),
 });
 export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
@@ -496,6 +497,7 @@ export const FamilyFrontMatterDefaultsSchema = z.object({
   volumeTitle: z.string().max(80).optional(),
   customPageBgModes: FrontMatterBgModesSchema.optional(),
   customPageImages: FrontMatterBgImagesSchema.optional(),
+  showCopyrightQr: z.boolean().optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
 });
 export type FamilyFrontMatterDefaults = z.infer<

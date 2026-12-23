@@ -41,9 +41,11 @@ import {
 } from '../../books/domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import {
+  BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../../books/domain/bookLayoutPresets';
+import { StylePresetCardGrid } from '../../books/components/StylePresetCardGrid';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../../books/domain/bookMiniProgramQr';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
@@ -1026,6 +1028,31 @@ export const ProjectUnifiedSettingsSection: React.FC<
               />
             </div>
           </section>
+        )}
+
+        {/* 家族信息底部：体例模板快捷切换（与版式设置 Tab 双向同步，ADR-0163） */}
+        {activeTopTab === 'profile' && (
+          <div
+            data-testid="family-info-style-preset-section"
+            className="mt-4 space-y-2"
+          >
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[12px] font-medium text-muted-foreground">
+                体例模板
+              </span>
+              <span className="text-[12px] text-muted-foreground tabular-nums">
+                当前可用：{BOOK_STYLE_PRESETS.length}/{BOOK_STYLE_PRESETS.length}
+              </span>
+            </div>
+            <StylePresetCardGrid
+              presets={BOOK_STYLE_PRESETS}
+              selectedId={currentLayout.lineageStyle ?? 'euler'}
+              disabled={!canEdit}
+              testIdPrefix="family-info-preset"
+              onSelect={handleSelectPreset}
+              onOpenAdvanced={() => handleTopTabChange('layout')}
+            />
+          </div>
         )}
 
         {/* Tab 2: 封面扉页（二层分组卡片：封面 + 扉页，无嵌套 Tab） */}

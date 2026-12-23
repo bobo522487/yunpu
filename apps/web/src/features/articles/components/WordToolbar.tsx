@@ -32,6 +32,7 @@ import {
   ListOrdered,
   Loader2,
   Minus,
+  MoreHorizontal,
   Palette,
   Quote,
   Redo2,
@@ -145,6 +146,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({
     rows: 3,
     cols: 3,
@@ -152,6 +154,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
 
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const tablePickerRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -166,6 +169,12 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
         !tablePickerRef.current.contains(e.target as Node)
       ) {
         setShowTablePicker(false);
+      }
+      if (
+        moreMenuRef.current &&
+        !moreMenuRef.current.contains(e.target as Node)
+      ) {
+        setShowMoreMenu(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -320,14 +329,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             >
               <Underline size={13.5} />
             </ToolbarButton>
-            <ToolbarButton
-              title="删除线"
-              active={editor?.isActive('strike')}
-              onClick={() => editor?.chain().focus().toggleStrike().run()}
-            >
-              <Strikethrough size={13.5} />
-            </ToolbarButton>
-
             {/* Text Color Picker */}
             <div ref={colorMenuRef} className="relative">
               <ToolbarButton
@@ -543,19 +544,6 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
             >
               <ListOrdered size={13.5} />
             </ToolbarButton>
-            <ToolbarButton
-              title="引用块"
-              active={editor?.isActive('blockquote')}
-              onClick={() => editor?.chain().focus().toggleBlockquote().run()}
-            >
-              <Quote size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="插入分割线"
-              onClick={() => editor?.chain().focus().setHorizontalRule().run()}
-            >
-              <Minus size={13.5} />
-            </ToolbarButton>
 
             <MiniDivider />
 
@@ -626,43 +614,132 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
               )}
             </div>
 
-            {onConvertScript && (
-              <>
-                <MiniDivider />
-                <ToolbarButton
-                  title="转为繁体中文（有选区转选区，否则转全文）"
-                  onClick={() => onConvertScript('traditional')}
-                >
-                  <span className="text-[12px] font-semibold px-0.5">繁</span>
-                </ToolbarButton>
-                <ToolbarButton
-                  title="转为简体中文（有选区转选区，否则转全文）"
-                  onClick={() => onConvertScript('simplified')}
-                >
-                  <span className="text-[12px] font-semibold px-0.5">简</span>
-                </ToolbarButton>
-              </>
-            )}
+            <MiniDivider />
 
-            {onChangeWritingMode && (
-              <>
-                <MiniDivider />
-                <ToolbarButton
-                  title="横排编辑（同步至 PDF 预览）"
-                  active={writingMode === 'horizontal'}
-                  onClick={() => onChangeWritingMode('horizontal')}
+            <div ref={moreMenuRef} className="relative">
+              <button
+                type="button"
+                title="更多排版与简繁工具"
+                aria-label="更多排版工具"
+                aria-expanded={showMoreMenu}
+                data-testid="word-toolbar-more-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setShowMoreMenu((v) => !v)}
+                className={`h-[26px] px-2 rounded-md flex items-center gap-1 text-[12px] transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
+                  showMoreMenu || writingMode === 'vertical'
+                    ? 'bg-[var(--surface-active)] text-accent-foreground font-semibold'
+                    : 'text-foreground/80 hover:text-foreground hover:bg-[var(--surface-hover)]'
+                }`}
+              >
+                <MoreHorizontal size={13.5} />
+                <span>{writingMode === 'vertical' ? '更多 · 竖排' : '更多'}</span>
+              </button>
+
+              {showMoreMenu && (
+                <div
+                  data-testid="word-toolbar-more-menu"
+                  className="absolute top-8 right-0 z-50 w-56 rounded-lg border border-border bg-popover p-2 shadow-[var(--shadow-popover)] space-y-2"
                 >
-                  <span className="text-[12px] font-medium px-0.5">横排</span>
-                </ToolbarButton>
-                <ToolbarButton
-                  title="古籍竖排编辑（同步至 PDF 预览）"
-                  active={writingMode === 'vertical'}
-                  onClick={() => onChangeWritingMode('vertical')}
-                >
-                  <span className="text-[12px] font-medium px-0.5">竖排</span>
-                </ToolbarButton>
-              </>
-            )}
+                  <div className="space-y-1">
+                    <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
+                      段落与装饰
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      <ToolbarButton
+                        title="删除线"
+                        active={editor?.isActive('strike')}
+                        onClick={() => {
+                          editor?.chain().focus().toggleStrike().run();
+                          setShowMoreMenu(false);
+                        }}
+                      >
+                        <Strikethrough size={13} />
+                        <span>删除线</span>
+                      </ToolbarButton>
+                      <ToolbarButton
+                        title="引用块"
+                        active={editor?.isActive('blockquote')}
+                        onClick={() => {
+                          editor?.chain().focus().toggleBlockquote().run();
+                          setShowMoreMenu(false);
+                        }}
+                      >
+                        <Quote size={13} />
+                        <span>引用</span>
+                      </ToolbarButton>
+                      <ToolbarButton
+                        title="插入分割线"
+                        onClick={() => {
+                          editor?.chain().focus().setHorizontalRule().run();
+                          setShowMoreMenu(false);
+                        }}
+                      >
+                        <Minus size={13} />
+                        <span>分割线</span>
+                      </ToolbarButton>
+                    </div>
+                  </div>
+
+                  {onConvertScript && (
+                    <div className="space-y-1 border-t border-border/70 pt-2">
+                      <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
+                        繁简转换（有选区转选区，否则转全文）
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <ToolbarButton
+                          title="转为繁体中文（有选区转选区，否则转全文）"
+                          onClick={() => {
+                            onConvertScript('traditional');
+                            setShowMoreMenu(false);
+                          }}
+                        >
+                          <span className="font-semibold">转为繁体</span>
+                        </ToolbarButton>
+                        <ToolbarButton
+                          title="转为简体中文（有选区转选区，否则转全文）"
+                          onClick={() => {
+                            onConvertScript('simplified');
+                            setShowMoreMenu(false);
+                          }}
+                        >
+                          <span className="font-semibold">转为简体</span>
+                        </ToolbarButton>
+                      </div>
+                    </div>
+                  )}
+
+                  {onChangeWritingMode && (
+                    <div className="space-y-1 border-t border-border/70 pt-2">
+                      <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
+                        排版方向（同步至 PDF 预览）
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        <ToolbarButton
+                          title="横排编辑（同步至 PDF 预览）"
+                          active={writingMode === 'horizontal'}
+                          onClick={() => {
+                            onChangeWritingMode('horizontal');
+                            setShowMoreMenu(false);
+                          }}
+                        >
+                          <span>现代横排</span>
+                        </ToolbarButton>
+                        <ToolbarButton
+                          title="古籍竖排编辑（同步至 PDF 预览）"
+                          active={writingMode === 'vertical'}
+                          onClick={() => {
+                            onChangeWritingMode('vertical');
+                            setShowMoreMenu(false);
+                          }}
+                        >
+                          <span>古籍竖排</span>
+                        </ToolbarButton>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -714,7 +791,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           data-testid="word-table-subbar"
           className="border-t border-border/70 bg-[var(--surface-subtle)]/80 px-3 py-1 flex items-center justify-center gap-1 overflow-x-auto no-scrollbar"
         >
-          <span className="text-[11px] font-medium text-muted-foreground mr-1 shrink-0">
+          <span className="text-[12px] font-medium text-muted-foreground mr-1 shrink-0">
             表格操作
           </span>
           <ToolbarButton

@@ -15,15 +15,16 @@ describe('谱系录入零门槛体验与个人详情菜单架构守护（ADR-017
     expect(src).toContain('lineage-empty-custom-create-btn');
   });
 
-  it('AddRelativeModal 默认折叠生卒婚配与父母细节，并提供保存并继续添加按钮', () => {
+  it('AddRelativeModal 直接平铺生卒婚配与父母细节（取消折叠），并提供保存并继续添加按钮', () => {
     const src = readFileSync(
       resolve(__dirname, './components/AddRelativeModal.tsx'),
       'utf-8',
     );
-    expect(src).toContain('add-relative-more-toggle');
-    expect(src).toContain('add-relative-more-fields');
+    expect(src).not.toContain('add-relative-more-toggle');
+    expect(src).not.toContain('add-relative-more-fields');
+    expect(src).not.toContain('showMoreDetails');
+    expect(src).not.toContain('补充生卒、婚配与亲属细节（选填）');
     expect(src).toContain('add-relative-save-and-continue');
-    expect(src).toContain('useState(false)');
   });
 
   it('LineagePage 在 1～3 人起步阶段渲染可关闭的新手指引条并联动采丁与谱书', () => {

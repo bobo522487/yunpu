@@ -196,7 +196,7 @@ export function buildFrontMatterPages(
       ...(coverEditionDateText ? ['cover.subtitle'] : []),
       ...(coverJunwang ? ['cover.junwang'] : []),
       ...(coverHallName ? ['cover.hall'] : []),
-      ...(coverVolumeNo ? ['cover.volume'] : []),
+      ...(coverVolumeDisplay ? ['cover.volume'] : []),
       ...(coverEditor ? ['cover.editor'] : []),
       ...(coverCompilationDate ? ['cover.compilationDate'] : []),
     ],
@@ -255,7 +255,15 @@ export function buildFrontMatterPages(
     frontMatter: backPayload,
   };
 
-  // 3. 扉页正面：共享标题、副标题、郡望、堂号、卷号 + 编修日期（中文年月）
+  const receiptNoMode = pub?.receiptNoMode ?? 'hidden';
+  const rawArchiveCode = pub?.archiveCode?.trim();
+  const receiptNoText = rawArchiveCode
+    ? rawArchiveCode
+    : pub?.archiveCode === undefined && receiptNoMode === 'blank'
+      ? FRONT_MATTER_RECEIPT_NO_BLANK
+      : undefined;
+
+  // 3. 扉页正面：共享标题、副标题、郡望、堂号、卷号 + 编撰日期（原样展示，空则隐藏）+ 领谱字号（空则隐藏）
   const titlePayload: CoreFrontMatterPayload = {
     style: titleStyle,
     eyebrow: eyebrow || undefined,
@@ -264,7 +272,8 @@ export function buildFrontMatterPages(
     title: bookName || undefined,
     subtitle: subtitle || undefined,
     volumeNo: volumeNo || undefined,
-    compilationDate: compilationDateText || undefined,
+    compilationDate: compilationDateRaw || undefined,
+    receiptNo: receiptNoText,
     backgroundImageUrl: titlePageBgUrl,
     fieldStyles,
     visibleFields: [
@@ -273,7 +282,8 @@ export function buildFrontMatterPages(
       ...(junwang ? ['title.junwang'] : []),
       ...(hallName ? ['title.hall'] : []),
       ...(volumeNo ? ['title.volume'] : []),
-      ...(compilationDateText ? ['title.compilationDate'] : []),
+      ...(compilationDateRaw ? ['title.compilationDate'] : []),
+      ...(receiptNoText ? ['title.archiveCode'] : []),
     ],
   };
 
@@ -338,13 +348,6 @@ export function buildFrontMatterPages(
     });
   }
 
-  const receiptNoMode = pub?.receiptNoMode ?? 'hidden';
-  const rawArchiveCode = pub?.archiveCode?.trim();
-  const receiptNoText = rawArchiveCode
-    ? rawArchiveCode
-    : pub?.archiveCode === undefined && receiptNoMode === 'blank'
-      ? FRONT_MATTER_RECEIPT_NO_BLANK
-      : undefined;
   if (receiptNoText) {
     copyrightRows.push({
       key: 'receiptNo',

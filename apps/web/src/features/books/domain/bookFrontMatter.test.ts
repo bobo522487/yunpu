@@ -226,7 +226,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
       letterSpacing: 4,
     });
 
-    expect(res.titleSpread[0].frontMatter?.compilationDate).toBe('二零二六年十月');
+    expect(res.titleSpread[0].frontMatter?.compilationDate).toBe('2026-10');
 
     const copyright = res.titleSpread[1].frontMatter;
     expect(copyright?.qrImageDataUrl).toBe('data:image/png;base64,ZmFrZQ==');
@@ -428,6 +428,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
         },
       }),
     );
+    expect(withCode.titleSpread[0].frontMatter?.receiptNo).toBe('天字第捌号');
     expect(withCode.titleSpread[1].frontMatter?.receiptNo).toBe('天字第捌号');
     expect(withCode.titleSpread[1].frontMatter?.copyrightRows).toEqual(
       expect.arrayContaining([
@@ -461,6 +462,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
         },
       }),
     );
+    expect(emptyCode.titleSpread[0].frontMatter?.receiptNo).toBeUndefined();
     expect(emptyCode.titleSpread[1].frontMatter?.receiptNo).toBeUndefined();
     expect(
       emptyCode.titleSpread[1].frontMatter?.copyrightRows?.some((r) => r.key === 'receiptNo'),
@@ -490,5 +492,25 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(res.insideSpread[0].frontMatter?.backgroundImageUrl).toBe('https://cdn.example/inside-front.png');
     expect(res.insideSpread[1].frontMatter?.backgroundImageUrl).toBe('https://cdn.example/inside-back.png');
     expect(res.titleSpread[1].frontMatter?.qrImageDataUrl).toBeUndefined();
+  });
+
+  it('combines cover volumeNo with volumeTitle and hides back-cover custody note when switch is false even if summary exists', () => {
+    const res = buildFrontMatterPages(
+      makeBook({
+        volumeNo: '卷一',
+        compilationDate: '',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverCustodyNote: false,
+          publishingMeta: {
+            volumeTitle: '总谱',
+            summary: '内部资料·妥善珍藏',
+          },
+        },
+      }),
+    );
+    expect(res.coverSpread[0].frontMatter?.volumeNo).toBe('卷一·总谱');
+    expect(res.titleSpread[0].frontMatter?.compilationDate).toBeUndefined();
+    expect(res.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
   });
 });

@@ -204,4 +204,29 @@ describe('frontMatterScene', () => {
       ]);
     }
   });
+
+  it('exposes archiveCode as receiptNo and verbatim compilationDate on title_page scene', () => {
+    const book = makeBook({
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        archiveCode: '天字第壹号',
+      },
+    });
+    const scene = resolveFrontMatterScene({
+      page: {
+        pageNo: 3,
+        type: 'title_page',
+        sectionCode: 'title_page',
+        headerTitle: '桐梓陈氏',
+        eyebrowTitle: '扉页',
+        hallName: '聚兴堂',
+      },
+      book,
+    });
+    expect(scene.kind).toBe('title_page');
+    if (scene.kind === 'title_page') {
+      expect(scene.receiptNo).toBe('天字第壹号');
+      expect(scene.compilationDate).toBe('2026-10');
+    }
+  });
 });

@@ -171,6 +171,19 @@ function extractFrontMatterDefaultsFromMeta(
   if (meta.editorialBoard) defaults.editorialBoard = meta.editorialBoard;
   if (meta.publisher) defaults.publisher = meta.publisher;
   if (meta.summary !== undefined) defaults.summary = meta.summary;
+  if (meta.editionRound !== undefined) defaults.editionRound = meta.editionRound;
+  if (meta.volumeTitle !== undefined) defaults.volumeTitle = meta.volumeTitle;
+  if (meta.archiveCode !== undefined) defaults.archiveCode = meta.archiveCode;
+  if (meta.issueDate !== undefined) defaults.issueDate = meta.issueDate;
+  if (meta.bookFormat !== undefined) defaults.bookFormat = meta.bookFormat;
+  if (meta.printSheets !== undefined) defaults.printSheets = meta.printSheets;
+  if (meta.printRun !== undefined) defaults.printRun = meta.printRun;
+  if (meta.showCopyrightQr !== undefined)
+    defaults.showCopyrightQr = meta.showCopyrightQr;
+  if (meta.customPageBgModes !== undefined)
+    defaults.customPageBgModes = meta.customPageBgModes;
+  if (meta.customPageImages !== undefined)
+    defaults.customPageImages = meta.customPageImages;
   if (meta.hiddenFields && meta.hiddenFields.length > 0) {
     defaults.hiddenFields = meta.hiddenFields;
   }

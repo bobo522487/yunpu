@@ -27,6 +27,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
     hallName: hallText,
     volumeNo: volumeText,
     compilationDate: dateText,
+    receiptNo,
   } = scene;
   const titleActive = isFieldHighlighted(highlightedField, [
     'title.title',
@@ -51,6 +52,9 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
   ]);
   const dateActive = isFieldHighlighted(highlightedField, [
     'title.compilationDate',
+  ]);
+  const archiveCodeActive = isFieldHighlighted(highlightedField, [
+    'title.archiveCode',
   ]);
 
   if (!isModern) {
@@ -110,8 +114,8 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
           )}
         </div>
 
-        {/* 左下双列竖排：右列「郡望·堂号 卷号」，左列「中文年月」 */}
-        {(junwangText || hallText || volumeText || dateText) && (
+        {/* 左下竖排元数据：右列「郡望·堂号 卷号」，中列「编撰日期」，左列「领谱字号」 */}
+        {(junwangText || hallText || volumeText || dateText || receiptNo) && (
           <div
             className={`absolute ${metaPosClass} z-10 flex flex-row-reverse items-start gap-2 text-[#2E2A26]`}
           >
@@ -170,6 +174,20 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
                 )}
               >
                 {dateText}
+              </div>
+            )}
+
+            {receiptNo && (
+              <div
+                data-field="title.archiveCode"
+                className={`whitespace-nowrap px-0.5 text-[12px] tracking-[0.08em] text-[#44403C] ${highlightClass(archiveCodeActive)}`}
+                style={{
+                  writingMode: 'vertical-rl',
+                  textOrientation: 'upright',
+                  lineHeight: 1.2,
+                }}
+              >
+                领谱字号：{receiptNo}
               </div>
             )}
           </div>
@@ -254,6 +272,14 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
               style={fieldTextStyle('title.compilationDate', 'modern', payload)}
             >
               {dateText}
+            </div>
+          )}
+          {receiptNo && (
+            <div
+              data-field="title.archiveCode"
+              className={`text-[12px] tracking-[0.08em] text-[#52606D] ${highlightClass(archiveCodeActive)}`}
+            >
+              领谱字号：{receiptNo}
             </div>
           )}
         </div>

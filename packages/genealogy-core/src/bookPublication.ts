@@ -74,6 +74,8 @@ export interface CoreFrontMatterPayload {
   title?: string;
   subtitle?: string;
   volumeNo?: string;
+  volumeTitle?: string;
+  backgroundImageUrl?: string;
   sealText?: string;
   editor?: string;
   responsibleEditor?: string;

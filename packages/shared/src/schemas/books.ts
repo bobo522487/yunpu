@@ -277,6 +277,34 @@ export const BOOK_COVER_TITLE_SLIP_STYLES = ["white", "gold"] as const;
 export const BookCoverTitleSlipStyleSchema = z.enum(BOOK_COVER_TITLE_SLIP_STYLES);
 export type BookCoverTitleSlipStyle = z.infer<typeof BookCoverTitleSlipStyleSchema>;
 
+export const FRONT_MATTER_BG_PAGE_KEYS = [
+  "cover",
+  "cover_inside",
+  "back_cover_inside",
+  "back_cover",
+  "title_page",
+  "copyright",
+] as const;
+export const FrontMatterBgPageKeySchema = z.enum(FRONT_MATTER_BG_PAGE_KEYS);
+export type FrontMatterBgPageKey = z.infer<typeof FrontMatterBgPageKeySchema>;
+
+export const FrontMatterBgModesSchema = z.object({
+  cover: z.enum(["default", "custom"]).optional(),
+  cover_inside: z.enum(["default", "custom"]).optional(),
+  back_cover_inside: z.enum(["default", "custom"]).optional(),
+  back_cover: z.enum(["default", "custom"]).optional(),
+  title_page: z.enum(["default", "custom"]).optional(),
+  copyright: z.enum(["default", "custom"]).optional(),
+});
+export const FrontMatterBgImagesSchema = z.object({
+  cover: z.string().max(1000).optional(),
+  cover_inside: z.string().max(1000).optional(),
+  back_cover_inside: z.string().max(1000).optional(),
+  back_cover: z.string().max(1000).optional(),
+  title_page: z.string().max(1000).optional(),
+  copyright: z.string().max(1000).optional(),
+});
+
 export const BookPublishingMetaSchema = z.object({
   showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
@@ -294,6 +322,9 @@ export const BookPublishingMetaSchema = z.object({
   receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
   coverPattern: BookCoverPatternSchema.optional(),
   coverTitleSlipStyle: BookCoverTitleSlipStyleSchema.optional(),
+  volumeTitle: z.string().max(80).optional(),
+  customPageBgModes: FrontMatterBgModesSchema.optional(),
+  customPageImages: FrontMatterBgImagesSchema.optional(),
   coverInsideText: z.string().max(600).optional(),
   backCoverInsideText: z.string().max(600).optional(),
   bookFormat: z.string().max(60).optional(),
@@ -462,6 +493,9 @@ export const FamilyFrontMatterDefaultsSchema = z.object({
   bookFormat: z.string().max(60).optional(),
   printSheets: z.string().max(40).optional(),
   printRun: z.string().max(40).optional(),
+  volumeTitle: z.string().max(80).optional(),
+  customPageBgModes: FrontMatterBgModesSchema.optional(),
+  customPageImages: FrontMatterBgImagesSchema.optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
 });
 export type FamilyFrontMatterDefaults = z.infer<

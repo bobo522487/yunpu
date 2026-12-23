@@ -57,7 +57,16 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
         className="relative flex flex-1 flex-col overflow-hidden text-[#1C1917] select-none"
         style={{ backgroundColor: visual.copyrightPaperBg }}
       >
-        <CopyrightBackdropArtwork />
+        {payload.backgroundImageUrl ? (
+          <img
+            src={payload.backgroundImageUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <CopyrightBackdropArtwork />
+        )}
 
         {/* 中央水墨圆环小程序码 */}
         <div className="relative z-10 flex flex-1 items-center justify-center pt-12 pb-6">
@@ -120,9 +129,17 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
     <div
       data-front-matter-type="copyright"
       data-front-matter-style="modern"
-      className="flex flex-1 flex-col bg-white p-10 text-[#1F2933]"
+      className="relative flex flex-1 flex-col overflow-hidden bg-white p-10 text-[#1F2933]"
     >
-      <div className="flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
+      {payload.backgroundImageUrl && (
+        <img
+          src={payload.backgroundImageUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      <div className="relative z-10 flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
         <div className="border-b border-[#1F2933]/25 pb-3 text-center text-[13px] font-semibold tracking-[0.35em] text-[#52606D]">
           版 权 信 息
         </div>

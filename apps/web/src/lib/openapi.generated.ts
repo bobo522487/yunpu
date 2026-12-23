@@ -354,6 +354,9 @@ export interface OpenApiComponents {
     receiptNoMode?: "hidden" | "blank" | "manual";
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
+    volumeTitle?: string;
+    customPageBgModes?: OpenApiComponents["FrontMatterBgModesSchema"];
+    customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
     coverInsideText?: string;
     backCoverInsideText?: string;
     bookFormat?: string;
@@ -1038,6 +1041,9 @@ export interface OpenApiComponents {
     bookFormat?: string;
     printSheets?: string;
     printRun?: string;
+    volumeTitle?: string;
+    customPageBgModes?: OpenApiComponents["FrontMatterBgModesSchema"];
+    customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
     hiddenFields?: Array<string>;
   };
   FamilyLayoutConfigRecordSchema: {
@@ -1128,6 +1134,23 @@ export interface OpenApiComponents {
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
   };
+  FrontMatterBgImagesSchema: {
+    cover?: string;
+    cover_inside?: string;
+    back_cover_inside?: string;
+    back_cover?: string;
+    title_page?: string;
+    copyright?: string;
+  };
+  FrontMatterBgModesSchema: {
+    cover?: "default" | "custom";
+    cover_inside?: "default" | "custom";
+    back_cover_inside?: "default" | "custom";
+    back_cover?: "default" | "custom";
+    title_page?: "default" | "custom";
+    copyright?: "default" | "custom";
+  };
+  FrontMatterBgPageKeySchema: "cover" | "cover_inside" | "back_cover_inside" | "back_cover" | "title_page" | "copyright";
   FrontMatterFieldTypographySchema: {
     fontFamily?: OpenApiComponents["FrontMatterFontFamilySchema"];
     fontSize?: number;

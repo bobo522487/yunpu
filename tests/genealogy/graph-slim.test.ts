@@ -106,7 +106,7 @@ describe("graph slimming, missing primary name leftJoin, and 1k windowed subgrap
                structured_date, structured_place, description, sort_order
              )
              SELECT $1::uuid, p.id, 'career',
-                    '{"schemaVersion":1,"kind":"date","calendar":"gregorian","qualifier":"exact","precision":"year","parts":{"year":1920}}'::jsonb,
+                    '{"schemaVersion":2,"kind":"date","calendar":"gregorian","qualifier":"exact","precision":"year","date":"1920"}'::jsonb,
                     '{"schemaVersion":1,"kind":"structured","country":"中国","province":"江西省","city":"九江市","originalText":"江西九江义门陈氏宗祠"}'::jsonb,
                     '第' || s.n::text || '条生平履历记录：勤勉治学，修葺谱牒，垂范后世。',
                     s.n - 1

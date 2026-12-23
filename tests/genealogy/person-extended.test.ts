@@ -85,7 +85,8 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
               precision: "year",
               date: "1966",
             },
-            metadata: { cause: "寿终正寝", manualAge: 68 },
+            cause: "寿终正寝",
+            extras: { manualAge: 68 },
           },
         ],
       },
@@ -106,7 +107,8 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       }>;
       events: Array<{
         type: string;
-        metadata: { cause?: string; manualAge?: number } | null;
+        cause: string | null;
+        extras: { manualAge?: number } | null;
       }>;
     };
     expect(loaded.birthYear).toBe(1898);
@@ -114,8 +116,11 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(loaded.names.length).toBe(1);
     expect(loaded.names[0]?.label).toBe("正名");
     expect(loaded.biography).toBe("幼习诗书，晚年编修乡里志。");
+    expect(loaded.events.find((e) => e.type === "death")?.cause).toBe(
+      "寿终正寝",
+    );
     expect(
-      loaded.events.find((e) => e.type === "death")?.metadata?.manualAge,
+      loaded.events.find((e) => e.type === "death")?.extras?.manualAge,
     ).toBe(68);
   });
 
@@ -487,16 +492,15 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
     expect(burialRes.status).toBe(200);
     version = (burialRes.data?.person as { version: number }).version;
 
+    // ADR-0148 (migration 0084): 仅锁 birth / death 单例唯一索引，允许同一人物多条 burial 记录
     const dupBurial = await updatePersonAggregate(cookie, projectId, personId, {
       version,
       events: {
-        create: [{ type: "burial", description: "重复葬事" }],
+        create: [{ type: "burial", description: "迁葬记录" }],
       },
     });
-    expect(dupBurial.status).toBe(409);
-    expect(dupBurial.json.ok).toBe(false);
-    expect(dupBurial.json.code).toBe("CONFLICT");
-    expect(typeof dupBurial.json.message).toBe("string");
+    expect(dupBurial.status).toBe(200);
+    version = (dupBurial.data?.person as { version: number }).version;
 
     const deathEvRes = await updatePersonAggregate(
       cookie,
@@ -516,7 +520,8 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
                 precision: "year",
                 date: "1052",
               },
-              metadata: { cause: "病逝", manualAge: 64 },
+              cause: "病逝",
+              extras: { manualAge: 64 },
             },
           ],
         },
@@ -528,11 +533,13 @@ describe("person extended fields, names, 7 relations & events (genealogy)", () =
       deathEvRes.data?.person as {
         events: Array<{
           type: string;
-          metadata: { cause?: string; manualAge?: number } | null;
+          cause: string | null;
+          extras: { manualAge?: number } | null;
         }>;
       }
     ).events.find((e) => e.type === "death");
-    expect(deathEv?.metadata).toEqual({ cause: "病逝", manualAge: 64 });
+    expect(deathEv?.cause).toBe("病逝");
+    expect(deathEv?.extras).toEqual({ manualAge: 64 });
 
     const delDivorce = await updatePersonAggregate(
       cookie,

@@ -181,7 +181,8 @@ describe("project CRUD (console)", () => {
         }),
       },
     );
-    expect(editorPatch.status).toBe(200);
+    expect(editorPatch.status).toBe(403);
+    expect(editorPatch.json.code).toBe("FORBIDDEN");
     const editorDelete = await call(
       `/api/v1/projects/${project.id}`,
       editorCookie,

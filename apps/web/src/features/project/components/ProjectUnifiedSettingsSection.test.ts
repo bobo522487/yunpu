@@ -102,7 +102,13 @@ describe('ProjectUnifiedSettingsSection (ADR-0157 two-level tabs)', () => {
     expect(fmHtml).toContain('data-testid="unified-section-front-matter"');
     expect(fmHtml).not.toContain('data-testid="family-fm-tab-cover"');
     expect(fmHtml).not.toContain('data-testid="family-fm-tab-title"');
-    expect(fmHtml).toContain('>封面<');
+    expect(fmHtml).toContain('>封一<');
+    expect(fmHtml).toContain('>封二<');
+    expect(fmHtml).toContain('>封三<');
+    expect(fmHtml).toContain('>封四<');
+    expect(fmHtml).toContain('>版权页<');
+    expect(fmHtml).toContain('>题签框<');
+    expect(fmHtml).toContain('>扉页内容<');
     expect(fmHtml).toContain('>扉页<');
 
     // Tab 3: 版式设置 renders single-row 版式预设 + 5 grouped cards with zero nested tabs

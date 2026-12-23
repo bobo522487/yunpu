@@ -24,9 +24,11 @@ import {
 import { invalidateBooksList } from '../../books/queries';
 import {
   COVER_PATTERN_OPTIONS,
+  COVER_TITLE_SLIP_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
   type CoverPatternId,
+  type CoverTitleSlipStyle,
 } from '../../books/domain/bookCover';
 import {
   buildFrontMatterPages,
@@ -530,9 +532,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       },
       DISCRETE_DEBOUNCE_MS,
     );
-    if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
-      setActiveSpreadId('lineage_tree');
-    }
+    setActiveSpreadId('cover');
   };
 
   const handleTopTabChange = (
@@ -1025,7 +1025,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         )}
 
-        {/* Tab 2: 封面扉页（二层分组卡片：封面 + 扉页，无嵌套 Tab） */}
+        {/* Tab 2: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
         {activeTopTab === 'front_matter' && (
           <section
             ref={frontMatterSectionRef}
@@ -1034,13 +1034,13 @@ export const ProjectUnifiedSettingsSection: React.FC<
             data-testid="unified-section-front-matter"
             className="space-y-4"
           >
-            {/* 分组 1：封面 */}
+            {/* 分组 1：封一 */}
             <div
               className="space-y-1.5"
               onPointerDown={() => setActiveSpreadId('cover')}
             >
               <div className="px-1 text-[12px] font-medium text-muted-foreground">
-                封面
+                封一
               </div>
               <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
                 <MiniInputRow
@@ -1089,82 +1089,130 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
 
-                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[13px] text-foreground shrink-0">
-                      颜色
-                    </span>
-                    <div
-                      role="radiogroup"
-                      aria-label="颜色"
-                      className="flex items-center gap-1"
-                    >
-                      {COVER_TEMPLATE_CARDS.map((card) => {
-                        const active = coverStyle === card.style;
-                        return (
-                          <button
-                            key={card.style}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            title={card.name}
-                            disabled={!canEdit}
-                            data-testid={`cover-tpl-${card.style}`}
-                            onClick={() => {
-                              setActiveSpreadId('cover');
-                              handleLayoutPatch({
-                                pageTemplates: {
-                                  ...(currentLayout.pageTemplates ?? {}),
-                                  cover: card.style as BookFrontMatterStyle,
-                                },
-                              });
-                            }}
-                            className={`shrink-0 inline-flex items-center gap-1 h-7 pl-1 pr-1.5 rounded-md border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                              active
-                                ? 'border-primary bg-primary/[0.08] text-primary font-medium'
-                                : 'border-border/75 bg-background text-foreground hover:border-primary/40'
-                            }`}
+                {/* 颜色（独立一行） */}
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                  <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+                    颜色
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="颜色"
+                    className="flex flex-1 flex-wrap items-center justify-end gap-1.5"
+                  >
+                    {COVER_TEMPLATE_CARDS.map((card) => {
+                      const active = coverStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          title={card.name}
+                          disabled={!canEdit}
+                          data-testid={`cover-tpl-${card.style}`}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            handleLayoutPatch({
+                              pageTemplates: {
+                                ...(currentLayout.pageTemplates ?? {}),
+                                cover: card.style as BookFrontMatterStyle,
+                              },
+                            });
+                          }}
+                          className={`shrink-0 inline-flex items-center gap-1.5 h-7 pl-1.5 pr-2 rounded-md border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-3 h-4 rounded-[2px] border border-black/15 shrink-0 inline-flex items-center justify-center"
+                            style={{ backgroundColor: card.clothBg }}
                           >
-                            <span
-                              aria-hidden="true"
-                              className="w-3 h-4 rounded-[2px] border border-black/15 shrink-0 inline-flex items-center justify-center"
-                              style={{ backgroundColor: card.clothBg }}
-                            >
-                              {active && (
-                                <Check
-                                  size={8}
-                                  style={{ color: card.slipBg }}
-                                />
-                              )}
-                            </span>
-                            <span className="whitespace-nowrap">{card.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            {active && (
+                              <Check
+                                size={8}
+                                style={{ color: card.slipBg }}
+                              />
+                            )}
+                          </span>
+                          <span className="whitespace-nowrap">{card.name}</span>
+                        </button>
+                      );
+                    })}
                   </div>
+                </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[13px] text-foreground shrink-0">
-                      暗纹
-                    </span>
-                    <div className="w-[88px]">
-                      <FormSelect
-                        size="sm"
-                        aria-label="暗纹"
-                        disabled={!canEdit}
-                        value={(currentLayout.coverPattern ?? 'none') as CoverPatternId}
-                        onValueChange={(v) => {
-                          setActiveSpreadId('cover');
-                          handleLayoutPatch({ coverPattern: v as CoverPatternId });
-                        }}
-                        className="w-full bg-background"
-                        options={COVER_PATTERN_OPTIONS.map((opt) => ({
-                          value: opt.id,
-                          label: opt.label,
-                        }))}
-                      />
-                    </div>
+                {/* 暗纹（独立一行） */}
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                  <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+                    暗纹
+                  </span>
+                  <div className="w-[120px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label="暗纹"
+                      disabled={!canEdit}
+                      value={(currentLayout.coverPattern ?? 'none') as CoverPatternId}
+                      onValueChange={(v) => {
+                        setActiveSpreadId('cover');
+                        handleLayoutPatch({ coverPattern: v as CoverPatternId });
+                      }}
+                      className="w-full bg-background"
+                      options={COVER_PATTERN_OPTIONS.map((opt) => ({
+                        value: opt.id,
+                        label: opt.label,
+                      }))}
+                    />
+                  </div>
+                </div>
+
+                {/* 题签框（白色 / 鎏金，独立一行） */}
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                  <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+                    题签框
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="题签框"
+                    className="flex items-center gap-1.5"
+                  >
+                    {COVER_TITLE_SLIP_OPTIONS.map((opt) => {
+                      const active =
+                        (currentLayout.coverTitleSlipStyle ?? 'white') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={!canEdit}
+                          data-testid={`cover-slip-${opt.id}`}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            handleLayoutPatch({
+                              coverTitleSlipStyle: opt.id as CoverTitleSlipStyle,
+                            });
+                          }}
+                          className={`inline-flex items-center gap-1.5 h-7 pl-1.5 pr-2.5 rounded-md border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-3 h-4 rounded-[2px] border shrink-0"
+                            style={{
+                              backgroundColor: opt.swatchBg,
+                              borderColor: opt.swatchBorder,
+                            }}
+                          />
+                          <span className="whitespace-nowrap">{opt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1206,7 +1254,55 @@ export const ProjectUnifiedSettingsSection: React.FC<
               </div>
             </div>
 
-            {/* 分组 2：封底 */}
+            {/* 分组 2：封二 */}
+            <div
+              className="space-y-1.5"
+              onPointerDown={() => setActiveSpreadId('cover')}
+            >
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                封二
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <MiniTextareaRow
+                  id="family-fm-cover-inside-text"
+                  label="内容"
+                  disabled={!canEdit}
+                  maxLength={600}
+                  rows={2}
+                  value={defaults.coverInsideText ?? ''}
+                  onChange={(v) => handlePatchDefaults({ coverInsideText: v })}
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+              </div>
+            </div>
+
+            {/* 分组 3：封三 */}
+            <div
+              className="space-y-1.5"
+              onPointerDown={() => setActiveSpreadId('cover')}
+            >
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                封三
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card overflow-hidden">
+                <MiniTextareaRow
+                  id="family-fm-back-cover-inside-text"
+                  label="内容"
+                  disabled={!canEdit}
+                  maxLength={600}
+                  rows={2}
+                  value={defaults.backCoverInsideText ?? ''}
+                  onChange={(v) =>
+                    handlePatchDefaults({ backCoverInsideText: v })
+                  }
+                  onFocus={() => setActiveSpreadId('cover')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+              </div>
+            </div>
+
+            {/* 分组 4：封四 */}
             {(() => {
               const isModernPreset = currentLayout.lineageStyle === 'modern_double';
               const showBackSeal = currentLayout.showBackCoverSeal === true;
@@ -1218,7 +1314,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onPointerDown={() => setActiveSpreadId('cover')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
-                    封底
+                    封四
                   </div>
                   <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
                     <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -1254,7 +1350,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                           setActiveSpreadId('cover');
                           handleLayoutPatch({
                             showBackCoverCustodyNote: checked,
-                            ...(checked && defaults.summary === undefined
+                            ...(checked
                               ? {
                                   frontMatterDefaults: {
                                     ...defaults,
@@ -1288,7 +1384,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               );
             })()}
 
-            {/* 分组 2：扉页 */}
+            {/* 分组 5：扉页 */}
             <div
               className="space-y-1.5"
               onPointerDown={() => setActiveSpreadId('title')}
@@ -1297,14 +1393,14 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 扉页
               </div>
               <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
-                <div className="px-3.5 py-2 space-y-1.5">
-                  <div className="text-[12px] text-muted-foreground">
-                    扉页模板
-                  </div>
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
+                  <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+                    扉页内容
+                  </span>
                   <div
                     role="radiogroup"
-                    aria-label="扉页模板"
-                    className="grid grid-cols-3 gap-1.5"
+                    aria-label="扉页内容"
+                    className="flex flex-1 items-center justify-end gap-1 min-w-0"
                   >
                     {TITLE_TEMPLATE_CARDS.map((card) => {
                       const active = titleStyle === card.style;
@@ -1325,7 +1421,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                               },
                             });
                           }}
-                          className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                          className={`inline-flex items-center justify-center gap-1 h-7 px-2 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
                             active
                               ? 'border-primary bg-primary/[0.08] text-primary font-medium'
                               : 'border-border/75 bg-background text-foreground hover:border-primary/40'
@@ -1333,16 +1429,87 @@ export const ProjectUnifiedSettingsSection: React.FC<
                         >
                           <span
                             aria-hidden="true"
-                            className="w-3 h-4 rounded-[2px] border border-black/15 shrink-0"
+                            className="w-2.5 h-3.5 rounded-[2px] border border-black/15 shrink-0"
                             style={{ backgroundColor: card.surfaceBg }}
                           />
-                          <span className="truncate">{card.name}</span>
+                          <span>{card.name}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
+                <MiniInputRow
+                  id="family-fm-title-compilation-date"
+                  label="编撰日期"
+                  disabled={!canEdit}
+                  maxLength={40}
+                  value={defaults.compilationDate ?? ''}
+                  onChange={(v) => handlePatchDefaults({ compilationDate: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
+                  <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+                    领谱字号
+                  </span>
+                  <div className="w-[120px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label="领谱字号"
+                      disabled={!canEdit}
+                      value={defaults.receiptNoMode ?? 'hidden'}
+                      onValueChange={(v) => {
+                        setActiveSpreadId('title');
+                        handlePatchDefaults({
+                          receiptNoMode: v as 'hidden' | 'blank' | 'manual',
+                        });
+                      }}
+                      className="w-full bg-background"
+                      options={[
+                        { value: 'hidden', label: '隐藏' },
+                        { value: 'blank', label: '手写留白' },
+                        { value: 'manual', label: '手动编号' },
+                      ]}
+                    />
+                  </div>
+                </div>
+
+                {defaults.receiptNoMode === 'manual' && (
+                  <MiniInputRow
+                    id="family-fm-archive-code"
+                    label="固定字号"
+                    disabled={!canEdit}
+                    maxLength={120}
+                    value={defaults.archiveCode ?? ''}
+                    onChange={(v) => handlePatchDefaults({ archiveCode: v })}
+                    onFocus={() => setActiveSpreadId('title')}
+                    onBlur={() => layoutAutoSave.flushNow()}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* 分组 6：版权页 */}
+            <div
+              className="space-y-1.5"
+              onPointerDown={() => setActiveSpreadId('title')}
+            >
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                版权页
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+                <MiniInputRow
+                  id="family-fm-cp-book-name"
+                  label="谱名"
+                  disabled={!canEdit}
+                  maxLength={200}
+                  value={defaults.bookName ?? ''}
+                  onChange={(v) => handlePatchDefaults({ bookName: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
                 <MiniInputRow
                   id="family-fm-publisher"
                   label="编纂单位"
@@ -1355,7 +1522,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 />
                 <MiniInputRow
                   id="family-fm-editor"
-                  label="默认主编"
+                  label="主编"
                   disabled={!canEdit}
                   maxLength={120}
                   value={defaults.editor ?? ''}
@@ -1364,25 +1531,42 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
                 <MiniInputRow
-                  id="family-fm-resp-editor"
-                  label="责任编辑"
+                  id="family-fm-issue-date"
+                  label="印制日期"
                   disabled={!canEdit}
                   maxLength={60}
-                  value={defaults.responsibleEditor ?? ''}
-                  onChange={(v) =>
-                    handlePatchDefaults({ responsibleEditor: v })
-                  }
+                  value={defaults.issueDate ?? ''}
+                  onChange={(v) => handlePatchDefaults({ issueDate: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
-                <MiniTextareaRow
-                  id="family-fm-board"
-                  label="编委会名单"
+                <MiniInputRow
+                  id="family-fm-book-format"
+                  label="开本"
                   disabled={!canEdit}
-                  maxLength={1200}
-                  rows={2}
-                  value={defaults.editorialBoard ?? ''}
-                  onChange={(v) => handlePatchDefaults({ editorialBoard: v })}
+                  maxLength={60}
+                  value={defaults.bookFormat ?? ''}
+                  onChange={(v) => handlePatchDefaults({ bookFormat: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <MiniInputRow
+                  id="family-fm-print-sheets"
+                  label="印张"
+                  disabled={!canEdit}
+                  maxLength={40}
+                  value={defaults.printSheets ?? ''}
+                  onChange={(v) => handlePatchDefaults({ printSheets: v })}
+                  onFocus={() => setActiveSpreadId('title')}
+                  onBlur={() => layoutAutoSave.flushNow()}
+                />
+                <MiniInputRow
+                  id="family-fm-print-run"
+                  label="印数"
+                  disabled={!canEdit}
+                  maxLength={40}
+                  value={defaults.printRun ?? ''}
+                  onChange={(v) => handlePatchDefaults({ printRun: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
                 />

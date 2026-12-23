@@ -273,6 +273,10 @@ export const BOOK_COVER_PATTERNS = ["none", "pattern_1", "pattern_2", "pattern_3
 export const BookCoverPatternSchema = z.enum(BOOK_COVER_PATTERNS);
 export type BookCoverPattern = z.infer<typeof BookCoverPatternSchema>;
 
+export const BOOK_COVER_TITLE_SLIP_STYLES = ["white", "gold"] as const;
+export const BookCoverTitleSlipStyleSchema = z.enum(BOOK_COVER_TITLE_SLIP_STYLES);
+export type BookCoverTitleSlipStyle = z.infer<typeof BookCoverTitleSlipStyleSchema>;
+
 export const BookPublishingMetaSchema = z.object({
   showCoverPage: z.boolean().optional(),
   showTitlePage: z.boolean().optional(),
@@ -289,6 +293,12 @@ export const BookPublishingMetaSchema = z.object({
   archiveCode: z.string().max(120).optional(),
   receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
   coverPattern: BookCoverPatternSchema.optional(),
+  coverTitleSlipStyle: BookCoverTitleSlipStyleSchema.optional(),
+  coverInsideText: z.string().max(600).optional(),
+  backCoverInsideText: z.string().max(600).optional(),
+  bookFormat: z.string().max(60).optional(),
+  printSheets: z.string().max(40).optional(),
+  printRun: z.string().max(40).optional(),
   issueDate: z.string().max(60).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
   pageTemplates: BookPageTemplatesSchema.optional(),
@@ -392,6 +402,7 @@ export const BookLayoutConfigSchema = z.object({
   showBackCoverSeal: z.boolean().optional(),
   showBackCoverCustodyNote: z.boolean().optional(),
   coverPattern: BookCoverPatternSchema.optional(),
+  coverTitleSlipStyle: BookCoverTitleSlipStyleSchema.optional(),
   publishingMeta: BookPublishingMetaSchema.optional(),
   // 精细版式配置（ADR-0109）：全部可选，兼容历史草稿与已发布快照
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
@@ -443,6 +454,14 @@ export const FamilyFrontMatterDefaultsSchema = z.object({
   editorialBoard: z.string().max(1200).optional(),
   publisher: z.string().max(200).optional(),
   summary: z.string().max(400).optional(),
+  receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
+  archiveCode: z.string().max(120).optional(),
+  issueDate: z.string().max(60).optional(),
+  coverInsideText: z.string().max(600).optional(),
+  backCoverInsideText: z.string().max(600).optional(),
+  bookFormat: z.string().max(60).optional(),
+  printSheets: z.string().max(40).optional(),
+  printRun: z.string().max(40).optional(),
   hiddenFields: z.array(z.string().max(40)).max(60).optional(),
 });
 export type FamilyFrontMatterDefaults = z.infer<

@@ -572,17 +572,17 @@ export function drawBackCoverPage(
       ctx.stroke();
     }
     if (sealText) {
-      const sealSize = Math.round(30 * scale);
-      drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.77, sealSize, palette.sealBg);
+      const sealSize = Math.round(34 * scale);
+      drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.8 - sealSize, sealSize, palette.sealBg);
     }
     if (custodyNote) {
       ctx.save();
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = palette.slipBg;
-      ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
+      ctx.globalAlpha = 0.78;
+      ctx.fillStyle = isLightHex(palette.clothBg) ? '#1F2933' : palette.slipBg;
+      ctx.font = `400 ${Math.round(11 * scale)}px ${bodyFont}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
-      drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.89, 2.4 * scale);
+      drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.91, 2.6 * scale);
       ctx.restore();
     }
     return;
@@ -605,10 +605,15 @@ export function drawBackCoverPage(
     drawSpacedHorizontalText(ctx, eyebrow, w / 2, h * 0.2, 2.8 * scale);
   }
   if (sealText) {
-    const sealSize = Math.round(30 * scale);
-    drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.68, sealSize, palette.sealBg);
+    const sealSize = Math.round(38 * scale);
+    drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.78 - sealSize, sealSize, palette.sealBg);
   }
   if (custodyNote) {
-    drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.82, 2.8 * scale);
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.fillStyle = isLightHex(palette.clothBg) ? '#52606D' : 'rgba(253,251,247,0.82)';
+    ctx.font = `400 ${Math.round(11 * scale)}px ${bodyFont}`;
+    drawSpacedHorizontalText(ctx, custodyNote, w / 2, h * 0.92, 2.8 * scale);
+    ctx.restore();
   }
 }

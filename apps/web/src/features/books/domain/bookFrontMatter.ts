@@ -12,6 +12,7 @@ import {
   normalizeCoverStyle,
   normalizeTitleStyle,
   resolveCoverSubtitle,
+  type CoverTitleSlipStyle,
   type NormalizedCoverStyle,
   type NormalizedTitleStyle,
 } from './bookCover';
@@ -133,6 +134,8 @@ export function buildFrontMatterPages(
     ...(pub?.fieldStyles ?? {}),
   };
   const coverPattern = pub?.coverPattern ?? layout.coverPattern ?? 'none';
+  const coverTitleSlipStyle: CoverTitleSlipStyle =
+    pub?.coverTitleSlipStyle ?? layout.coverTitleSlipStyle ?? 'white';
 
   // 封面显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
   const {
@@ -167,6 +170,7 @@ export function buildFrontMatterPages(
     compilationDate: coverCompilationDate || undefined,
     sealText: coverSealText,
     coverPattern,
+    coverTitleSlipStyle,
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['cover.title'] : []),
@@ -212,6 +216,7 @@ export function buildFrontMatterPages(
     custodyNote: resolvedCustodyNote,
     sealText: backSealText,
     coverPattern,
+    coverTitleSlipStyle,
     visibleFields: [
       ...(resolvedCustodyNote ? ['back.custodyNote'] : []),
       ...(backSealText ? ['back.seal'] : []),
@@ -263,8 +268,21 @@ export function buildFrontMatterPages(
     frontMatter: titlePayload,
   };
 
-  // 4. 扉页背面（版权页）：书名、主编、责任编辑 + 自动生成小程序码
+  // 4. 扉页背面（版权页）：谱名、编纂单位/主编、印制日期、开本、印张、印数 + 领谱字号 + 小程序码
+  const publisher = (pub?.publisher ?? '').trim();
+  const issueDate = (pub?.issueDate ?? '').trim();
+  const bookFormat = (pub?.bookFormat ?? '').trim();
+  const printSheets = (pub?.printSheets ?? '').trim();
+  const printRun = (pub?.printRun ?? '').trim();
   const copyrightRows: CoreFrontMatterCopyrightRow[] = [];
+  if (publisher) {
+    copyrightRows.push({
+      key: 'publisher',
+      label: '编纂单位',
+      value: publisher,
+      fieldKey: 'title.publisher',
+    });
+  }
   if (editor) {
     copyrightRows.push({
       key: 'editor',
@@ -279,6 +297,38 @@ export function buildFrontMatterPages(
       label: '责任编辑',
       value: responsibleEditor,
       fieldKey: 'title.responsibleEditor',
+    });
+  }
+  if (issueDate) {
+    copyrightRows.push({
+      key: 'issueDate',
+      label: '印制日期',
+      value: issueDate,
+      fieldKey: 'copyright.issueDate',
+    });
+  }
+  if (bookFormat) {
+    copyrightRows.push({
+      key: 'bookFormat',
+      label: '开本',
+      value: bookFormat,
+      fieldKey: 'copyright.bookFormat',
+    });
+  }
+  if (printSheets) {
+    copyrightRows.push({
+      key: 'printSheets',
+      label: '印张',
+      value: printSheets,
+      fieldKey: 'copyright.printSheets',
+    });
+  }
+  if (printRun) {
+    copyrightRows.push({
+      key: 'printRun',
+      label: '印数',
+      value: printRun,
+      fieldKey: 'copyright.printRun',
     });
   }
 
@@ -301,6 +351,7 @@ export function buildFrontMatterPages(
   const copyrightPayload: CoreFrontMatterPayload = {
     style: titleStyle,
     title: bookName || undefined,
+    publisher: publisher || undefined,
     editor: editor || undefined,
     responsibleEditor: responsibleEditor || undefined,
     compilationDate: compilationDateText || undefined,
@@ -330,7 +381,9 @@ export function buildFrontMatterPages(
     frontMatter: copyrightPayload,
   };
 
-  // 封面内页（封二）与封底内页（封三）：纯素净空白内衬页（ADR-0135）
+  // 封二与封三：默认纯素净空白内衬页，填写内容后居中留白排版（ADR-0135 / ADR-0165）
+  const coverInsideText = (pub?.coverInsideText ?? '').trim();
+  const backCoverInsideText = (pub?.backCoverInsideText ?? '').trim();
   const coverInsidePage: CompiledPage = {
     pageNo: 2,
     type: 'cover_inside',
@@ -338,7 +391,8 @@ export function buildFrontMatterPages(
     headerTitle,
     eyebrowTitle: '',
     hallName,
-    title: '封面内页',
+    title: '封二',
+    ...(coverInsideText ? { content: coverInsideText } : {}),
   };
 
   const backCoverInsidePage: CompiledPage = {
@@ -348,7 +402,8 @@ export function buildFrontMatterPages(
     headerTitle,
     eyebrowTitle: '',
     hallName,
-    title: '封底内页',
+    title: '封三',
+    ...(backCoverInsideText ? { content: backCoverInsideText } : {}),
   };
 
   const frontPages: CompiledPage[] = [];

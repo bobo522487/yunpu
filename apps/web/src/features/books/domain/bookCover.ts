@@ -249,6 +249,50 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
   PINE_GOLD_PALETTE,
 ] as const;
 
+export type CoverTitleSlipStyle = 'white' | 'gold';
+
+export interface CoverTitleSlipOption {
+  id: CoverTitleSlipStyle;
+  label: string;
+  swatchBg: string;
+  swatchBorder: string;
+}
+
+export const COVER_TITLE_SLIP_OPTIONS: readonly CoverTitleSlipOption[] = [
+  {
+    id: 'white',
+    label: '白色',
+    swatchBg: '#FDFBF7',
+    swatchBorder: '#8C7B65',
+  },
+  {
+    id: 'gold',
+    label: '鎏金',
+    swatchBg: '#F6E6B8',
+    swatchBorder: '#B88A2E',
+  },
+];
+
+export function resolveCoverTitleSlipPalette(
+  palette: CoverTemplatePalette,
+  titleSlipStyle?: CoverTitleSlipStyle | null,
+): CoverTemplatePalette {
+  if (titleSlipStyle === 'gold') {
+    return {
+      ...palette,
+      slipBg: '#F5E4B3',
+      slipBorder: '#B38528',
+      slipText: '#2A1D0D',
+    };
+  }
+  return {
+    ...palette,
+    slipBg: '#FDFBF7',
+    slipBorder: '#3E362E',
+    slipText: '#1F1B16',
+  };
+}
+
 export type CoverPatternId =
   | 'none'
   | 'pattern_1'

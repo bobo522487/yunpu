@@ -184,6 +184,7 @@ export interface OpenApiComponents {
     femaleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
   };
   BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2" | "pattern_3" | "pattern_4";
+  BookCoverTitleSlipStyleSchema: "white" | "gold";
   BookEditionIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
@@ -249,6 +250,7 @@ export interface OpenApiComponents {
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
+    coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     publishingMeta?: OpenApiComponents["BookPublishingMetaSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
@@ -351,6 +353,12 @@ export interface OpenApiComponents {
     archiveCode?: string;
     receiptNoMode?: "hidden" | "blank" | "manual";
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
+    coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
+    coverInsideText?: string;
+    backCoverInsideText?: string;
+    bookFormat?: string;
+    printSheets?: string;
+    printRun?: string;
     issueDate?: string;
     hiddenFields?: Array<string>;
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
@@ -1022,6 +1030,14 @@ export interface OpenApiComponents {
     editorialBoard?: string;
     publisher?: string;
     summary?: string;
+    receiptNoMode?: "hidden" | "blank" | "manual";
+    archiveCode?: string;
+    issueDate?: string;
+    coverInsideText?: string;
+    backCoverInsideText?: string;
+    bookFormat?: string;
+    printSheets?: string;
+    printRun?: string;
     hiddenFields?: Array<string>;
   };
   FamilyLayoutConfigRecordSchema: {
@@ -1049,6 +1065,7 @@ export interface OpenApiComponents {
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
+    coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
@@ -1665,6 +1682,7 @@ export interface OpenApiComponents {
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
+    coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";

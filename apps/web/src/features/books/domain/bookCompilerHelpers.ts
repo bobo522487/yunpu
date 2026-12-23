@@ -11,6 +11,7 @@ import type {
 } from '@yunpu/shared';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { buildBookLineagePlan } from './bookLineageOrdering';
+import { isUnnumberedBookPage } from './bookPageNumbering';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -359,7 +360,7 @@ export function computeCatalogPageRanges(
 ): Record<string, { start: number; end: number }> {
   const ranges: Record<string, { start: number; end: number }> = {};
   for (const page of pages) {
-    if (!page.sourceNodeId) continue;
+    if (!page.sourceNodeId || isUnnumberedBookPage(page)) continue;
     const prev = ranges[page.sourceNodeId];
     if (!prev) {
       ranges[page.sourceNodeId] = { start: page.pageNo, end: page.pageNo };

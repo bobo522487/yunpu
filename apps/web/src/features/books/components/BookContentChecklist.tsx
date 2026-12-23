@@ -1,19 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  ArrowDown,
-  ArrowUp,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import {
   BookOpen,
   ChevronDown,
   ChevronRight,
   FilePlus,
-  FileText,
   GitFork,
-  Plus,
   RefreshCw,
-  Settings2,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -26,20 +30,21 @@ import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
 import {
   getCatalogVolumes,
-  SECTION_META,
+  resolveCatalogDropCommand,
   type BookCatalogCommand,
+  type CatalogDragSource,
+  type CatalogDropTarget,
 } from '../domain/bookCatalog';
 import type {
   BookRecord,
-  CatalogLeafNode,
+  CatalogChapterNode,
   CatalogLineageNode,
-  CatalogNode,
-  CatalogSectionCode,
   CatalogVolume,
   CompiledPage,
 } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
+import { BookContentChecklistVolume } from './BookContentChecklistVolume';
 import { LineageSettingsModal } from './LineageSettingsModal';
 
 export interface BookContentChecklistProps {
@@ -63,28 +68,16 @@ export interface BookContentChecklistProps {
   onJumpToPage: (pageNo: number) => void;
 }
 
-function getLeafTitle(node: CatalogLeafNode): string {
-  if (node.nodeType === 'article') {
-    return node.displayTitle || node.sourceTitle || '未命名谱文';
-  }
-  if (node.nodeType === 'lineage') {
-    return node.totalTitle || node.eyebrowTitle || node.chartName || '未命名谱系';
-  }
-  return node.displayTitle || '系统页';
-}
-
-function formatPageRange(range?: { start: number; end: number }): string {
-  if (!range) return '';
-  return range.start === range.end
-    ? `P.${range.start}`
-    : `P.${range.start}-${range.end}`;
+interface ArticleModalTarget {
+  volume: CatalogVolume;
+  chapterId?: string;
+  chapterTitle?: string;
 }
 
 /**
- * 极简谱书内容清单（ADR-0173）：
- * - 替代原「目录工作台 + 右侧常驻素材池」双栏盲排；
- * - 一键同步全族谱系与谱文，点击任意条目联动右侧翻书预览跳页；
- * - 保留添加、上下排序、世系范围高级设置与移出能力。
+ * 一体化谱书内容编排清单（ADR-0173 / ADR-0176）：
+ * - 首尾固定展示「封面」（封面/内页/扉页正反）与「封底」（内页/封底），不计页码、点击直达预览；
+ * - 中段提供卷首/正文/谱系/附录编排，支持新建/重命名章节、拖拽排序、上下微调与双向高亮联动。
  */
 export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   projectId,
@@ -120,7 +113,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     Record<string, boolean>
   >({});
   const [articleModalTarget, setArticleModalTarget] =
-    useState<CatalogVolume | null>(null);
+    useState<ArticleModalTarget | null>(null);
   const [lineageModalTarget, setLineageModalTarget] =
     useState<CatalogVolume | null>(null);
   const [settingsNode, setSettingsNode] = useState<CatalogLineageNode | null>(
@@ -129,7 +122,13 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     title: string;
+    isChapter?: boolean;
   } | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const activePageSet = useMemo(
     () => new Set(activePreviewPages),
@@ -138,14 +137,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
   const { frontBindingItems, backBindingItems } = useMemo(() => {
     const frontLabels: Partial<Record<CompiledPage['type'], string>> = {
-      cover: '封一（封面）',
-      cover_inside: '封二（封面内页）',
+      cover: '封面（封一）',
+      cover_inside: '内页（封二）',
       title_page: '扉页（正面）',
-      copyright: '扉页反面（牌记）',
+      copyright: '扉页（反面）',
     };
     const backLabels: Partial<Record<CompiledPage['type'], string>> = {
-      back_cover_inside: '封三（封底内页）',
-      back_cover: '封四（封底）',
+      back_cover_inside: '内页（封三）',
+      back_cover: '封底（封四）',
     };
     const front: Array<{ key: string; label: string; physicalPage: number }> = [];
     const back: Array<{ key: string; label: string; physicalPage: number }> = [];
@@ -192,6 +191,25 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     }
   };
 
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over) return;
+    const activeData = active.data.current as
+      | Omit<CatalogDragSource, 'id'>
+      | undefined;
+    const overData = over.data.current as
+      | Omit<CatalogDropTarget, 'id'>
+      | undefined;
+    if (!activeData || !overData) return;
+
+    const command = resolveCatalogDropCommand(
+      book.sections,
+      { id: String(active.id), ...activeData },
+      { id: String(over.id), ...overData },
+    );
+    if (command) runCommand(command);
+  };
+
   const toggleSection = (id: string) => {
     setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -200,135 +218,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     volumes.find((v) => v.id === 'body') ?? volumes[0] ?? null;
   const defaultLineageVolume =
     volumes.find((v) => v.id === 'lineage') ?? volumes[0] ?? null;
-
-  const renderLeafRow = (
-    _volumeId: string,
-    node: CatalogLeafNode,
-    index: number,
-    total: number,
-    _parentChapterId?: string,
-  ) => {
-    const title = getLeafTitle(node);
-    const displayRange = pageRanges[node.id];
-    const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
-    const pageLabel = formatPageRange(displayRange);
-    const isActivePage =
-      Boolean(jumpRange) &&
-      activePreviewPages.some(
-        (pNo) => pNo >= jumpRange.start && pNo <= jumpRange.end,
-      );
-    const articleIssue =
-      node.nodeType === 'article'
-        ? issueByArticleId.get(node.sourceArticleId)
-        : undefined;
-
-    return (
-      <div
-        key={node.id}
-        data-testid={`book-checklist-item-${node.id}`}
-        className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
-          isActivePage
-            ? 'border-primary/40 bg-primary/5'
-            : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            if (jumpRange) onJumpToPage(jumpRange.start);
-          }}
-          disabled={!jumpRange}
-          title={
-            jumpRange
-              ? `点击跳转到第 ${displayRange?.start ?? jumpRange.start} 页预览`
-              : title
-          }
-          className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-        >
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-            {node.nodeType === 'lineage' ? (
-              <GitFork size={13} />
-            ) : node.nodeType === 'system' ? (
-              <Sparkles size={13} />
-            ) : (
-              <FileText size={13} />
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium text-foreground">
-              {title}
-            </span>
-            {articleIssue && (
-              <span className="block truncate text-[12px] text-amber-700 dark:text-amber-300">
-                原谱文已删除，请移除或重新关联
-              </span>
-            )}
-          </span>
-          {pageLabel && (
-            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
-              {pageLabel}
-            </span>
-          )}
-        </button>
-
-        {/* 悬停/聚焦显示的轻量操作 */}
-        <div className="flex items-center gap-0.5 shrink-0 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
-          <button
-            type="button"
-            disabled={index === 0}
-            aria-label="上移"
-            title="上移"
-            onClick={() =>
-              runCommand({
-                type: 'move_node',
-                nodeId: node.id,
-                direction: 'up',
-              })
-            }
-            className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <ArrowUp size={12} />
-          </button>
-          <button
-            type="button"
-            disabled={index === total - 1}
-            aria-label="下移"
-            title="下移"
-            onClick={() =>
-              runCommand({
-                type: 'move_node',
-                nodeId: node.id,
-                direction: 'down',
-              })
-            }
-            className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
-          >
-            <ArrowDown size={12} />
-          </button>
-          {node.nodeType === 'lineage' && (
-            <button
-              type="button"
-              aria-label="谱系范围设置"
-              title="谱系范围设置"
-              onClick={() => setSettingsNode(node)}
-              className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
-            >
-              <Settings2 size={12} />
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={`移出「${title}」`}
-            title="从本谱书移出（不影响原内容）"
-            onClick={() => setPendingDelete({ id: node.id, title })}
-            className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
-          >
-            <Trash2 size={12} />
-          </button>
-        </div>
-      </div>
-    );
-  };
 
   return (
     <aside
@@ -365,7 +254,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               variant="ghost"
               size="sm"
               data-testid="book-quick-add-article-btn"
-              onClick={() => setArticleModalTarget(defaultBodyVolume)}
+              onClick={() =>
+                setArticleModalTarget({ volume: defaultBodyVolume })
+              }
               title="添加谱文到目录"
               className="h-7 px-2 text-[12px] gap-1 text-muted-foreground hover:text-foreground"
             >
@@ -390,9 +281,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         </div>
       </div>
 
-      {/* 主体：空状态引导 或 四段极简清单 */}
+      {/* 主体：封面 + 编排四段（可拖拽/章节管理）+ 封底 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
-        {/* 固定装帧页：封一、封二、扉页正面、扉页反面（牌记）（ADR-0176） */}
+        {/* 固定装帧页：封面（封一）、内页（封二）、扉页（正面）、扉页（反面） */}
         {frontBindingItems.length > 0 && (
           <section
             data-testid="book-checklist-front-matter"
@@ -416,7 +307,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   />
                 )}
                 <span className="text-[12px] font-semibold text-foreground">
-                  封面与扉页
+                  封面
                 </span>
                 <span className="text-[12px] text-muted-foreground tabular-nums">
                   ({frontBindingItems.length})
@@ -451,9 +342,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       </span>
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                         {item.label}
-                      </span>
-                      <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
-                        第{item.physicalPage}页
                       </span>
                     </button>
                   );
@@ -525,108 +413,39 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             )}
           </div>
         ) : (
-          volumes.map((volume) => {
-            const isCollapsed = Boolean(collapsedSections[volume.id]);
-            const isLineageSection = volume.id === 'lineage';
-            const sectionLabel =
-              SECTION_META[volume.id as CatalogSectionCode]?.title ??
-              volume.title;
-            const itemCount = volume.items.reduce(
-              (s, n) => s + (n.nodeType === 'chapter' ? n.children.length : 1),
-              0,
-            );
-
-            return (
-              <section
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            {volumes.map((volume) => (
+              <BookContentChecklistVolume
                 key={volume.id}
-                data-testid={`book-checklist-section-${volume.id}`}
-                className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-              >
-                <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-                  <button
-                    type="button"
-                    onClick={() => toggleSection(volume.id)}
-                    className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-                  >
-                    {isCollapsed ? (
-                      <ChevronRight
-                        size={14}
-                        className="text-muted-foreground shrink-0"
-                      />
-                    ) : (
-                      <ChevronDown
-                        size={14}
-                        className="text-muted-foreground shrink-0"
-                      />
-                    )}
-                    <span className="text-[12px] font-semibold text-foreground">
-                      {sectionLabel}
-                    </span>
-                    <span className="text-[12px] text-muted-foreground tabular-nums">
-                      ({itemCount})
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      isLineageSection
-                        ? setLineageModalTarget(volume)
-                        : setArticleModalTarget(volume)
-                    }
-                    title={`向「${sectionLabel}」添加${isLineageSection ? '谱系' : '谱文'}`}
-                    className="h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors"
-                  >
-                    <Plus size={12} />
-                    <span>添加</span>
-                  </button>
-                </div>
-
-                {!isCollapsed && (
-                  <div className="p-1.5 space-y-0.5">
-                    {volume.items.length === 0 ? (
-                      <p className="px-2 py-2 text-[12px] text-muted-foreground/75">
-                        暂无内容，点击右上角「添加」收录
-                      </p>
-                    ) : (
-                      volume.items.map((node: CatalogNode, idx: number) => {
-                        if (node.nodeType === 'chapter') {
-                          return (
-                            <div
-                              key={node.id}
-                              className="rounded-lg bg-muted/25 p-1.5 space-y-0.5"
-                            >
-                              <div className="px-2 py-1 text-[12px] font-medium text-muted-foreground">
-                                {node.title}
-                              </div>
-                              {node.children.map((child, childIdx) =>
-                                renderLeafRow(
-                                  volume.id,
-                                  child,
-                                  childIdx,
-                                  node.children.length,
-                                  node.id,
-                                ),
-                              )}
-                            </div>
-                          );
-                        }
-                        return renderLeafRow(
-                          volume.id,
-                          node,
-                          idx,
-                          volume.items.length,
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })
+                volume={volume}
+                isCollapsed={Boolean(collapsedSections[volume.id])}
+                onToggleCollapse={() => toggleSection(volume.id)}
+                issueByArticleId={issueByArticleId}
+                pageRanges={pageRanges}
+                physicalPageRanges={physicalPageRanges}
+                activePreviewPages={activePreviewPages}
+                onRunCommand={runCommand}
+                onJumpToPage={onJumpToPage}
+                onRequestAddArticle={(vol, chapter?: CatalogChapterNode) =>
+                  setArticleModalTarget({
+                    volume: vol,
+                    chapterId: chapter?.id,
+                    chapterTitle: chapter?.title,
+                  })
+                }
+                onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
+                onOpenLineageSettings={setSettingsNode}
+                onRequestDelete={setPendingDelete}
+              />
+            ))}
+          </DndContext>
         )}
 
-        {/* 固定装帧页：封三、封四（ADR-0176） */}
+        {/* 固定装帧页：内页（封三）、封底（封四） */}
         {backBindingItems.length > 0 && (
           <section
             data-testid="book-checklist-back-matter"
@@ -679,9 +498,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                         {item.label}
                       </span>
-                      <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
-                        第{item.physicalPage}页
-                      </span>
                     </button>
                   );
                 })}
@@ -691,7 +507,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         )}
 
         <p className="px-1 pt-1 text-[12px] text-muted-foreground/80">
-          提示：点击任意条目即可在右侧翻到对应书页，也可按键盘 ← / → 翻页。
+          提示：点击条目跳转对应书页，拖拽左侧手柄或点上下箭头可编排顺序。
         </p>
       </div>
 
@@ -699,7 +515,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       <AddArticleModal
         open={Boolean(articleModalTarget)}
         projectId={projectId}
-        targetSectionTitle={articleModalTarget?.title ?? '正文'}
+        targetSectionTitle={
+          articleModalTarget?.chapterTitle
+            ? `${articleModalTarget.volume.title} · ${articleModalTarget.chapterTitle}`
+            : (articleModalTarget?.volume.title ?? '正文')
+        }
         book={book}
         articleTree={articleTree}
         articlesByKey={articlesByKey}
@@ -708,7 +528,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           if (!articleModalTarget || selectedArticles.length === 0) return;
           runCommand({
             type: 'add_articles',
-            volumeId: articleModalTarget.id,
+            volumeId: articleModalTarget.volume.id,
+            chapterId: articleModalTarget.chapterId,
             articles: selectedArticles,
           });
           setArticleModalTarget(null);
@@ -734,7 +555,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         }}
       />
 
-      {/* 高级：世系起止范围设置弹窗 */}
+      {/* 高级：谱系起止范围设置弹窗 */}
       <LineageSettingsModal
         open={Boolean(settingsNode)}
         node={settingsNode}
@@ -753,9 +574,17 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       {/* 移出确认弹窗 */}
       <ConfirmDialog
         open={Boolean(pendingDelete)}
-        title={`移出「${pendingDelete?.title ?? ''}」`}
-        description="仅从本谱书目录移出，不会删除原谱文或谱系数据。"
-        confirmLabel="确认移出"
+        title={
+          pendingDelete?.isChapter
+            ? `移除章节「${pendingDelete.title}」`
+            : `移出「${pendingDelete?.title ?? ''}」`
+        }
+        description={
+          pendingDelete?.isChapter
+            ? '仅移除本章节分组及其目录编排，不会删除原谱文数据。'
+            : '仅从本谱书目录移出，不会删除原谱文或谱系数据。'
+        }
+        confirmLabel={pendingDelete?.isChapter ? '确认移除' : '确认移出'}
         danger
         onConfirm={() => {
           if (pendingDelete) {

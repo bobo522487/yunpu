@@ -5,6 +5,7 @@ import { type ImageAspectRatioMap, splitArticleBlocksToFit } from './bookArticle
 import { resolvePageBanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
+  isUnnumberedBookPage,
   isUnnumberedFrontBackPage,
   paginateLineageTableEntries,
   remapBookCrossReferences,
@@ -48,13 +49,16 @@ export function paginateArticlePages(
 
   for (let i = 0; i < pages.length; i++) {
     const page = pages[i];
-    if (isUnnumberedFrontBackPage(page.type)) {
+    if (isUnnumberedFrontBackPage(page.type) || page.type === 'toc') {
       expanded.push(page);
       continue;
     }
 
-    const newStartPageNo = nextInteriorPageNo;
-    oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
+    const isUnnumbered = isUnnumberedBookPage(page);
+    const newStartPageNo = isUnnumbered ? expanded.length + 1 : nextInteriorPageNo;
+    if (!isUnnumbered) {
+      oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
+    }
 
     if (
       page.type === 'lineage_table' &&
@@ -86,14 +90,14 @@ export function paginateArticlePages(
 
     if (page.type !== 'article' || !page.contentHtml) {
       expanded.push(page);
-      nextInteriorPageNo += 1;
+      if (!isUnnumbered) nextInteriorPageNo += 1;
       continue;
     }
 
     const blocks = htmlToArticleBlocks(page.contentHtml);
     if (blocks.length === 0) {
       expanded.push(page);
-      nextInteriorPageNo += 1;
+      if (!isUnnumbered) nextInteriorPageNo += 1;
       continue;
     }
 
@@ -129,7 +133,7 @@ export function paginateArticlePages(
 
     if (chunks.length <= 1) {
       expanded.push(page);
-      nextInteriorPageNo += 1;
+      if (!isUnnumbered) nextInteriorPageNo += 1;
       continue;
     }
 
@@ -143,7 +147,7 @@ export function paginateArticlePages(
         contentHtml: articleBlocksToHtml(chunkBlocks),
       });
     });
-    nextInteriorPageNo += chunks.length;
+    if (!isUnnumbered) nextInteriorPageNo += chunks.length;
   }
 
   if (!anyExpanded) return pages;

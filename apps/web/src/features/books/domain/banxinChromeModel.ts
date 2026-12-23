@@ -8,6 +8,7 @@ import {
 } from '../bookFormat';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import type { BanxinSide } from './bookFlipReaderModel';
+import { isUnnumberedBookPage } from './bookPageNumbering';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   ptToPx,
@@ -324,17 +325,18 @@ export function resolvePageChromeSpec(
     rightNavTitle,
   });
 
-  const pageCode =
-    layout.pageNumberStyle === 'arabic'
+  const omitPageNo = isUnnumberedBookPage(page);
+  const pageCode = omitPageNo
+    ? ''
+    : layout.pageNumberStyle === 'arabic'
       ? kind.isModernBook
         ? String(page.pageNo)
         : String(page.pageNo).padStart(3, '0')
       : formatBanxinPageNumber(page.pageNo);
 
-  const pageNumberLabel = formatPageNumberLabel(
-    page.pageNo,
-    layout.pageNumberStyle,
-  );
+  const pageNumberLabel = omitPageNo
+    ? ''
+    : formatPageNumberLabel(page.pageNo, layout.pageNumberStyle);
 
   const banxinText = formatBanxinText({
     bookName: rawHeaderName,
@@ -344,6 +346,7 @@ export function resolvePageChromeSpec(
     showHeaderName,
     showHallName,
     pageNumberStyle: layout.pageNumberStyle,
+    omitPageNo,
   });
 
   return {

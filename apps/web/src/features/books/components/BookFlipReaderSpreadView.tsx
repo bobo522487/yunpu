@@ -5,7 +5,7 @@ import {
   type BookOpenDirection,
   type SpreadVisualSlots,
 } from '../domain/bookFlipReaderModel';
-import { isUnnumberedFrontBackPage } from '../domain/bookTypesettingEngine';
+import { isUnnumberedBookPage } from '../domain/bookTypesettingEngine';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
 
@@ -129,7 +129,7 @@ export const BookFlipReaderSpreadView: React.FC<
             onJumpToPage={(pageNo) => {
               const interiorIdx = pages.findIndex(
                 (item) =>
-                  !isUnnumberedFrontBackPage(item.type) &&
+                  !isUnnumberedBookPage(item) &&
                   item.pageNo === pageNo,
               );
               const targetIdx =

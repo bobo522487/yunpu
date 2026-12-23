@@ -305,52 +305,6 @@ export const FrontMatterBgImagesSchema = z.object({
   copyright: z.string().max(1000).optional(),
 });
 
-export const BookPublishingMetaSchema = z.object({
-  showCoverPage: z.boolean().optional(),
-  showTitlePage: z.boolean().optional(),
-  junwang: z.string().max(120).optional(),
-  coverSubtitle: z.string().max(80).optional(),
-  ancestorLine: z.string().max(60).optional(),
-  editionNo: z.coerce.number().int().min(1).max(99).optional(),
-  subtitleOverride: z.string().max(80).optional(),
-  editionRound: z.string().max(60).optional(),
-  summary: z.string().max(400).optional(),
-  responsibleEditor: z.string().max(60).optional(),
-  editorialBoard: z.string().max(1200).optional(),
-  publisher: z.string().max(200).optional(),
-  archiveCode: z.string().max(120).optional(),
-  receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
-  coverPattern: BookCoverPatternSchema.optional(),
-  coverTitleSlipStyle: BookCoverTitleSlipStyleSchema.optional(),
-  volumeTitle: z.string().max(80).optional(),
-  customPageBgModes: FrontMatterBgModesSchema.optional(),
-  customPageImages: FrontMatterBgImagesSchema.optional(),
-  coverInsideText: z.string().max(600).optional(),
-  backCoverInsideText: z.string().max(600).optional(),
-  bookFormat: z.string().max(60).optional(),
-  printSheets: z.string().max(40).optional(),
-  printRun: z.string().max(40).optional(),
-  issueDate: z.string().max(60).optional(),
-  hiddenFields: z.array(z.string().max(40)).max(60).optional(),
-  pageTemplates: BookPageTemplatesSchema.optional(),
-  fieldStyles: z
-    .record(z.string().max(40), FrontMatterFieldTypographySchema)
-    .optional(),
-  showCoverJunwang: z.boolean().optional(),
-  showCoverHallName: z.boolean().optional(),
-  showCoverVolume: z.boolean().optional(),
-  showCoverEditor: z.boolean().optional(),
-  showCoverCompilationDate: z.boolean().optional(),
-  coverYear: z.string().max(40).optional(),
-  showBackCoverJunwang: z.boolean().optional(),
-  showBackCoverHallName: z.boolean().optional(),
-  showBackCoverSeal: z.boolean().optional(),
-  showBackCoverCustodyNote: z.boolean().optional(),
-  showCopyrightQr: z.boolean().optional(),
-  copyrightQrImageUrl: z.string().max(1000).optional(),
-});
-export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
-
 export const BookBiographyItemFormatSchema = z.object({
   dateStyle: z.enum(BOOK_BIOGRAPHY_DATE_STYLES).optional(),
   includeTime: z.boolean().optional(),
@@ -414,6 +368,100 @@ export const BookProseTypographySchema = z.object({
   lineHeight: z.coerce.number().min(1).max(3).optional(),
 });
 export type BookProseTypography = z.infer<typeof BookProseTypographySchema>;
+
+/** 单册谱书可选体例/版式覆写（ADR-0171）：新建选不同谱例或单册微调时存入 publishingMeta，缺省继承家族默认母版。 */
+export const BookLayoutOverrideSchema = z.object({
+  bindingStyle: z.enum(BOOK_BINDING_STYLES).optional(),
+  lineageStyle: z.enum(BOOK_LINEAGE_STYLES).optional(),
+  paperSize: z.enum(BOOK_PAPER_SIZES).optional(),
+  borderStyle: z.enum(BOOK_BORDER_STYLES).optional(),
+  fontFamily: z.enum(BOOK_FONT_FAMILIES).optional(),
+  density: z.enum(BOOK_DENSITIES).optional(),
+  fishtailStyle: z.enum(BOOK_FISHTAIL_STYLES).optional(),
+  showHallName: z.boolean().optional(),
+  showHeaderName: z.boolean().optional(),
+  pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES).optional(),
+  openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
+  tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
+  showDiaoxian: z.boolean().optional(),
+  showShixi: z.boolean().optional(),
+  showIndexTable: z.boolean().optional(),
+  indexTableStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  indexTableColumns: z
+    .union([z.literal(3), z.literal(4), z.literal(5), z.literal(6)])
+    .optional(),
+  scriptConversion: z.enum(BOOK_SCRIPT_CONVERSIONS).optional(),
+  generationTitleBorderStyle: z
+    .enum(BOOK_GENERATION_TITLE_BORDER_STYLES)
+    .optional(),
+  lineageTreeStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
+  lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
+  showTreeSpouse: z.boolean().optional(),
+  showBiography: z.boolean().optional(),
+  biographyFields: z.array(z.enum(BOOK_BIOGRAPHY_FIELDS)).optional(),
+  biographyPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+  childrenPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
+  photoDisplayMode: z.enum(BOOK_PHOTO_DISPLAY_MODES).optional(),
+  emptyBiographyPolicy: z.enum(BOOK_EMPTY_BIO_POLICIES).optional(),
+  lineageEntryOrder: z.enum(BOOK_LINEAGE_ENTRY_ORDERS).optional(),
+  childrenOrderPolicy: z.enum(BOOK_CHILDREN_ORDER_POLICIES).optional(),
+  birthDateFormat: z.enum(BOOK_BIRTH_DATE_FORMATS).optional(),
+  deathDateFormat: z.enum(BOOK_DEATH_DATE_FORMATS).optional(),
+  biographyTemplate: BookBiographyTemplateSchema.optional(),
+  pageMarginsMm: BookPageMarginsSchema.optional(),
+  proseTypography: BookProseTypographySchema.optional(),
+});
+export type BookLayoutOverride = z.infer<typeof BookLayoutOverrideSchema>;
+
+export const BookPublishingMetaSchema = z.object({
+  showCoverPage: z.boolean().optional(),
+  showTitlePage: z.boolean().optional(),
+  junwang: z.string().max(120).optional(),
+  coverSubtitle: z.string().max(80).optional(),
+  ancestorLine: z.string().max(60).optional(),
+  editionNo: z.coerce.number().int().min(1).max(99).optional(),
+  subtitleOverride: z.string().max(80).optional(),
+  editionRound: z.string().max(60).optional(),
+  summary: z.string().max(400).optional(),
+  responsibleEditor: z.string().max(60).optional(),
+  editorialBoard: z.string().max(1200).optional(),
+  publisher: z.string().max(200).optional(),
+  archiveCode: z.string().max(120).optional(),
+  receiptNoMode: z.enum(["hidden", "blank", "manual"]).optional(),
+  coverPattern: BookCoverPatternSchema.optional(),
+  coverTitleSlipStyle: BookCoverTitleSlipStyleSchema.optional(),
+  volumeTitle: z.string().max(80).optional(),
+  customPageBgModes: FrontMatterBgModesSchema.optional(),
+  customPageImages: FrontMatterBgImagesSchema.optional(),
+  coverInsideText: z.string().max(600).optional(),
+  backCoverInsideText: z.string().max(600).optional(),
+  bookFormat: z.string().max(60).optional(),
+  printSheets: z.string().max(40).optional(),
+  printRun: z.string().max(40).optional(),
+  issueDate: z.string().max(60).optional(),
+  hiddenFields: z.array(z.string().max(40)).max(60).optional(),
+  pageTemplates: BookPageTemplatesSchema.optional(),
+  fieldStyles: z
+    .record(z.string().max(40), FrontMatterFieldTypographySchema)
+    .optional(),
+  showCoverJunwang: z.boolean().optional(),
+  showCoverHallName: z.boolean().optional(),
+  showCoverVolume: z.boolean().optional(),
+  showCoverEditor: z.boolean().optional(),
+  showCoverCompilationDate: z.boolean().optional(),
+  coverYear: z.string().max(40).optional(),
+  showBackCoverJunwang: z.boolean().optional(),
+  showBackCoverHallName: z.boolean().optional(),
+  showBackCoverSeal: z.boolean().optional(),
+  showBackCoverCustodyNote: z.boolean().optional(),
+  showCopyrightQr: z.boolean().optional(),
+  copyrightQrImageUrl: z.string().max(1000).optional(),
+  /** 单册可选体例/版式覆写（ADR-0171） */
+  layoutOverride: BookLayoutOverrideSchema.optional(),
+});
+export type BookPublishingMeta = z.infer<typeof BookPublishingMetaSchema>;
 
 export const BookLayoutConfigSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES),

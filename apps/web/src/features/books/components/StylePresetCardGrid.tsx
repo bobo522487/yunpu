@@ -20,7 +20,7 @@ const PRESET_ICON: Record<string, React.ReactNode> = {
   modern_double: <LayoutGrid className="h-4 w-4 shrink-0" />,
 };
 
-const PRESET_MINI_THUMBNAIL: Record<string, React.ReactNode> = {
+export const PRESET_MINI_THUMBNAIL: Record<string, React.ReactNode> = {
   euler: (
     <svg viewBox="0 0 180 92" className="h-full w-full" aria-hidden="true">
       <rect x="6" y="6" width="168" height="80" rx="2" fill="#fffdf8" stroke="#3b332c" strokeWidth="1.4" />

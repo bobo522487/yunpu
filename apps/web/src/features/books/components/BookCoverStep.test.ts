@@ -88,4 +88,24 @@ describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · ADR-0107 & ADR-01
     expect(editHtml).toContain('确定');
     expect(editHtml).toContain('取消');
   });
+
+  it('编辑模式支持本册封面样式覆写与「恢复默认」重置按钮（ADR-0171）', () => {
+    const htmlWithOverride = renderToStaticMarkup(
+      React.createElement(BookFrontMatterEditor, {
+        mode: 'edit',
+        titleId: 'book-front-matter-modal-title',
+        initialValue: makeInitialMeta(),
+        layoutConfig: DEFAULT_BOOK_LAYOUT,
+        rawPublishingMeta: {
+          pageTemplates: { cover: 'indigo_gold' },
+        },
+        resolvedHall: '聚兴堂',
+        onClose: vi.fn(),
+        onSubmit: vi.fn(),
+      }),
+    );
+    expect(htmlWithOverride).toContain('data-testid="book-cover-override-panel"');
+    expect(htmlWithOverride).toContain('data-testid="book-fm-reset-family-defaults"');
+    expect(htmlWithOverride).toContain('恢复默认');
+  });
 });

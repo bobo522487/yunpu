@@ -1,5 +1,6 @@
 import {
   type BookLayoutConfigInput,
+  type BookPublishingMeta,
   type BookPrintJobDto,
   type BookSectionsInput,
   type CreateBookEditionInput,
@@ -38,6 +39,8 @@ export interface BookPatchPayload {
   editor?: string;
   compilationDate?: string;
   sections?: BookRecord['sections'];
+  publishingMeta?: BookPublishingMeta;
+  startPageNo?: number;
   layoutConfig?: BookLayoutConfig;
 }
 
@@ -398,6 +401,12 @@ function buildUpdatePayload(
       : {}),
     ...(patch.sections !== undefined
       ? { sections: patch.sections as BookSectionsInput }
+      : {}),
+    ...(patch.publishingMeta !== undefined
+      ? { publishingMeta: patch.publishingMeta }
+      : {}),
+    ...(patch.startPageNo !== undefined
+      ? { startPageNo: patch.startPageNo }
       : {}),
     ...(patch.layoutConfig !== undefined
       ? { layoutConfig: patch.layoutConfig as BookLayoutConfigInput }

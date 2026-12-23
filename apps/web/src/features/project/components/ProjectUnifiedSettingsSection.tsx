@@ -1832,16 +1832,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
-                  <MiniInputRow
-                    id="family-fm-archive-code"
-                    label="领谱字号"
-                    disabled={!canEdit}
-                    maxLength={120}
-                    value={defaults.archiveCode ?? ''}
-                    onChange={(v) => handlePatchDefaults({ archiveCode: v })}
-                    onFocus={() => setActiveSpreadId('cover_inside_title')}
-                    onBlur={() => layoutAutoSave.flushNow()}
-                  />
                 </div>
               </div>
 
@@ -1942,26 +1932,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={60}
                     value={displayBookFormat}
                     onChange={(v) => handlePatchDefaults({ bookFormat: v })}
-                    onFocus={() => setActiveSpreadId('copyright_toc')}
-                    onBlur={() => layoutAutoSave.flushNow()}
-                  />
-                  <MiniInputRow
-                    id="family-fm-print-sheets"
-                    label="印张"
-                    disabled={!canEdit}
-                    maxLength={40}
-                    value={defaults.printSheets ?? ''}
-                    onChange={(v) => handlePatchDefaults({ printSheets: v })}
-                    onFocus={() => setActiveSpreadId('copyright_toc')}
-                    onBlur={() => layoutAutoSave.flushNow()}
-                  />
-                  <MiniInputRow
-                    id="family-fm-print-run"
-                    label="印数"
-                    disabled={!canEdit}
-                    maxLength={40}
-                    value={defaults.printRun ?? ''}
-                    onChange={(v) => handlePatchDefaults({ printRun: v })}
                     onFocus={() => setActiveSpreadId('copyright_toc')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />

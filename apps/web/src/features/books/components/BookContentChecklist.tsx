@@ -36,6 +36,7 @@ import type {
   CatalogNode,
   CatalogSectionCode,
   CatalogVolume,
+  CompiledPage,
 } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
@@ -45,8 +46,10 @@ export interface BookContentChecklistProps {
   projectId: string;
   book: BookRecord;
   auditIssues?: BookArticleAuditIssue[];
+  compiledPages?: CompiledPage[];
   pageRanges: Record<string, { start: number; end: number }>;
-  activePreviewPage?: number;
+  physicalPageRanges?: Record<string, { start: number; end: number }>;
+  activePreviewPages?: number[];
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
@@ -87,8 +90,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   projectId,
   book,
   auditIssues = [],
+  compiledPages = [],
   pageRanges,
-  activePreviewPage,
+  physicalPageRanges,
+  activePreviewPages = [],
   lineageTree,
   personsByChart,
   graphIndexByChart,
@@ -125,6 +130,46 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     id: string;
     title: string;
   } | null>(null);
+
+  const activePageSet = useMemo(
+    () => new Set(activePreviewPages),
+    [activePreviewPages],
+  );
+
+  const { frontBindingItems, backBindingItems } = useMemo(() => {
+    const frontLabels: Partial<Record<CompiledPage['type'], string>> = {
+      cover: '封一（封面）',
+      cover_inside: '封二（封面内页）',
+      title_page: '扉页（正面）',
+      copyright: '扉页反面（牌记）',
+    };
+    const backLabels: Partial<Record<CompiledPage['type'], string>> = {
+      back_cover_inside: '封三（封底内页）',
+      back_cover: '封四（封底）',
+    };
+    const front: Array<{ key: string; label: string; physicalPage: number }> = [];
+    const back: Array<{ key: string; label: string; physicalPage: number }> = [];
+    compiledPages.forEach((page, idx) => {
+      const physicalPage = idx + 1;
+      const frontLabel = frontLabels[page.type];
+      if (frontLabel) {
+        front.push({
+          key: `${page.type}-${physicalPage}`,
+          label: frontLabel,
+          physicalPage,
+        });
+      }
+      const backLabel = backLabels[page.type];
+      if (backLabel) {
+        back.push({
+          key: `${page.type}-${physicalPage}`,
+          label: backLabel,
+          physicalPage,
+        });
+      }
+    });
+    return { frontBindingItems: front, backBindingItems: back };
+  }, [compiledPages]);
 
   const totalItems = useMemo(
     () =>
@@ -164,13 +209,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     _parentChapterId?: string,
   ) => {
     const title = getLeafTitle(node);
-    const range = pageRanges[node.id];
-    const pageLabel = formatPageRange(range);
+    const displayRange = pageRanges[node.id];
+    const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
+    const pageLabel = formatPageRange(displayRange);
     const isActivePage =
-      Boolean(range) &&
-      typeof activePreviewPage === 'number' &&
-      activePreviewPage >= range.start &&
-      activePreviewPage <= range.end;
+      Boolean(jumpRange) &&
+      activePreviewPages.some(
+        (pNo) => pNo >= jumpRange.start && pNo <= jumpRange.end,
+      );
     const articleIssue =
       node.nodeType === 'article'
         ? issueByArticleId.get(node.sourceArticleId)
@@ -189,10 +235,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (range) onJumpToPage(range.start);
+            if (jumpRange) onJumpToPage(jumpRange.start);
           }}
-          disabled={!range}
-          title={range ? `点击跳转到第 ${range.start} 页预览` : title}
+          disabled={!jumpRange}
+          title={
+            jumpRange
+              ? `点击跳转到第 ${displayRange?.start ?? jumpRange.start} 页预览`
+              : title
+          }
           className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
           <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
@@ -342,6 +392,77 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
       {/* 主体：空状态引导 或 四段极简清单 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
+        {/* 固定装帧页：封一、封二、扉页正面、扉页反面（牌记）（ADR-0176） */}
+        {frontBindingItems.length > 0 && (
+          <section
+            data-testid="book-checklist-front-matter"
+            className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+          >
+            <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+              <button
+                type="button"
+                onClick={() => toggleSection('__front_matter__')}
+                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+              >
+                {collapsedSections.__front_matter__ ? (
+                  <ChevronRight
+                    size={14}
+                    className="text-muted-foreground shrink-0"
+                  />
+                ) : (
+                  <ChevronDown
+                    size={14}
+                    className="text-muted-foreground shrink-0"
+                  />
+                )}
+                <span className="text-[12px] font-semibold text-foreground">
+                  封面与扉页
+                </span>
+                <span className="text-[12px] text-muted-foreground tabular-nums">
+                  ({frontBindingItems.length})
+                </span>
+              </button>
+              <Link
+                to="/projects/$projectId/books/$bookId/settings"
+                params={{ projectId, bookId: book.id }}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
+              >
+                <span>改样式</span>
+              </Link>
+            </div>
+            {!collapsedSections.__front_matter__ && (
+              <div className="p-1.5 space-y-0.5">
+                {frontBindingItems.map((item) => {
+                  const isActive = activePageSet.has(item.physicalPage);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-testid={`book-checklist-binding-${item.key}`}
+                      onClick={() => onJumpToPage(item.physicalPage)}
+                      className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        isActive
+                          ? 'border-primary/40 bg-primary/5'
+                          : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                      }`}
+                    >
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                        <BookOpen size={13} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                        {item.label}
+                      </span>
+                      <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
+                        第{item.physicalPage}页
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
         {totalItems === 0 ? (
           <div
             data-testid="book-checklist-empty-guide"
@@ -503,6 +624,70 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               </section>
             );
           })
+        )}
+
+        {/* 固定装帧页：封三、封四（ADR-0176） */}
+        {backBindingItems.length > 0 && (
+          <section
+            data-testid="book-checklist-back-matter"
+            className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+          >
+            <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+              <button
+                type="button"
+                onClick={() => toggleSection('__back_matter__')}
+                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+              >
+                {collapsedSections.__back_matter__ ? (
+                  <ChevronRight
+                    size={14}
+                    className="text-muted-foreground shrink-0"
+                  />
+                ) : (
+                  <ChevronDown
+                    size={14}
+                    className="text-muted-foreground shrink-0"
+                  />
+                )}
+                <span className="text-[12px] font-semibold text-foreground">
+                  封底
+                </span>
+                <span className="text-[12px] text-muted-foreground tabular-nums">
+                  ({backBindingItems.length})
+                </span>
+              </button>
+            </div>
+            {!collapsedSections.__back_matter__ && (
+              <div className="p-1.5 space-y-0.5">
+                {backBindingItems.map((item) => {
+                  const isActive = activePageSet.has(item.physicalPage);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-testid={`book-checklist-binding-${item.key}`}
+                      onClick={() => onJumpToPage(item.physicalPage)}
+                      className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                        isActive
+                          ? 'border-primary/40 bg-primary/5'
+                          : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                      }`}
+                    >
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                        <BookOpen size={13} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                        {item.label}
+                      </span>
+                      <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
+                        第{item.physicalPage}页
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
 
         <p className="px-1 pt-1 text-[12px] text-muted-foreground/80">

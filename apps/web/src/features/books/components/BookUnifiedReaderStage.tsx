@@ -54,6 +54,8 @@ export interface BookUnifiedReaderStageProps {
   targetPageNumber?: number | null;
   /** 递增序号，用于同页重复点击也能触发跳转 */
   targetPageSeq?: number;
+  /** 右侧翻页时同步当前可见页的 1-based 物理页索引，用于左侧目录双向高亮 */
+  onActivePagesChange?: (activePages1Based: number[]) => void;
 }
 
 export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
@@ -70,6 +72,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   compactWorkbench = false,
   targetPageNumber = null,
   targetPageSeq = 0,
+  onActivePagesChange,
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
@@ -247,16 +250,29 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     [pages.length, spreads, safeSpreadIdx],
   );
 
+  const lastHandledTargetSeqRef = useRef(0);
+  const jumpToPageIndexRef = useRef(jumpToPageIndex);
+  jumpToPageIndexRef.current = jumpToPageIndex;
+
   useEffect(() => {
     if (
       typeof targetPageNumber === 'number' &&
       Number.isFinite(targetPageNumber) &&
       targetPageNumber >= 1 &&
-      targetPageSeq > 0
+      targetPageSeq > 0 &&
+      targetPageSeq !== lastHandledTargetSeqRef.current
     ) {
-      jumpToPageIndex(targetPageNumber - 1);
+      lastHandledTargetSeqRef.current = targetPageSeq;
+      jumpToPageIndexRef.current(targetPageNumber - 1);
     }
-  }, [targetPageNumber, targetPageSeq, jumpToPageIndex]);
+  }, [targetPageNumber, targetPageSeq]);
+
+  const onActivePagesChangeRef = useRef(onActivePagesChange);
+  onActivePagesChangeRef.current = onActivePagesChange;
+
+  useEffect(() => {
+    onActivePagesChangeRef.current?.(activePageIndices.map((idx) => idx + 1));
+  }, [activePageIndices]);
 
   const handleToggleSpreadMode = useCallback(() => {
     const anchorPage = activePageIndices[0] ?? 0;

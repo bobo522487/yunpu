@@ -168,3 +168,48 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(publishModal).toContain('BookEditionsStep');
   });
 });
+
+describe('ADR-0176 preview jump fix & front/back binding pages checklist', () => {
+  it('guards targetPageSeq jumps in BookUnifiedReaderStage so manual page flips never snap back', () => {
+    const readerSrc = readFileSync(
+      resolve(__dirname, './BookUnifiedReaderStage.tsx'),
+      'utf-8',
+    );
+    expect(readerSrc).toContain('lastHandledTargetSeqRef');
+    expect(readerSrc).toContain('jumpToPageIndexRef');
+    expect(readerSrc).toContain('onActivePagesChange?: (activePages1Based: number[]) => void');
+    expect(readerSrc).toContain('onActivePagesChangeRef');
+    // Ensure the jump effect depends only on [targetPageNumber, targetPageSeq], NOT jumpToPageIndex
+    expect(readerSrc).not.toContain('[targetPageNumber, targetPageSeq, jumpToPageIndex]');
+  });
+
+  it('displays 6 fixed front/back binding pages in BookContentChecklist and supports bidirectional active sync', () => {
+    const checklistSrc = readFileSync(
+      resolve(__dirname, './BookContentChecklist.tsx'),
+      'utf-8',
+    );
+    expect(checklistSrc).toContain('book-checklist-front-matter');
+    expect(checklistSrc).toContain('book-checklist-back-matter');
+    expect(checklistSrc).toContain('封面与扉页');
+    expect(checklistSrc).toContain('封底');
+    expect(checklistSrc).toContain('封一（封面）');
+    expect(checklistSrc).toContain('封二（封面内页）');
+    expect(checklistSrc).toContain('扉页（正面）');
+    expect(checklistSrc).toContain('扉页反面（牌记）');
+    expect(checklistSrc).toContain('封三（封底内页）');
+    expect(checklistSrc).toContain('封四（封底）');
+    expect(checklistSrc).toContain('改样式');
+    expect(checklistSrc).toContain('physicalPageRanges');
+    expect(checklistSrc).toContain('activePreviewPages');
+  });
+
+  it('maps sourceNodeId to 1-based physical page indices and syncs activePreviewPages in BookWorkspace', () => {
+    const workspaceSrc = readFileSync(
+      resolve(__dirname, './BookWorkspace.tsx'),
+      'utf-8',
+    );
+    expect(workspaceSrc).toContain('physicalPageRanges');
+    expect(workspaceSrc).toContain('activePreviewPages');
+    expect(workspaceSrc).toContain('onActivePagesChange={setActivePreviewPages}');
+  });
+});

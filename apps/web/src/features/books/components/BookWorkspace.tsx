@@ -17,6 +17,7 @@ import {
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { generateCompiledPagesPdfBlob } from '../domain/bookPdfGenerator';
+import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
 import {
   resolveBookWorkspaceStep,
   type BookWorkspaceSearch,
@@ -36,6 +37,7 @@ import type { BookEdition, BookMetaInput } from '../types';
 import { BookBasicInfoModal } from './BookBasicInfoModal';
 import { BookContentChecklist } from './BookContentChecklist';
 import { type GenerateEditionOptions } from './BookEditionsStep';
+import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookUnifiedReaderStage } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
@@ -235,6 +237,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     bookQrCode?.resolvedDataUrl,
     bookQrCode?.qrUrl,
   ]);
+
+  const {
+    splitContainerRef,
+    width: previewWidth,
+    bounds: previewBounds,
+    isResizing: isResizingPreview,
+    startResizing: startResizingPreview,
+    resetWidth: resetPreviewWidth,
+  } = useBookPreviewPaneWidth(
+    activeBookId,
+    liveEdition?.layoutSnapshot?.paperSize ??
+      activeBook?.layoutConfig?.paperSize,
+  );
 
   const pageRanges = useMemo(() => {
     if (!activeBook || !liveEdition) return {};
@@ -540,12 +555,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </button>
       </div>
 
-      {/* 主体：左 38% 内容清单 + 右 62% 实时翻书预览 */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      {/* 主体：左栏自适应谱书内容清单 + 可拖拽分割线 + 右栏刚好贴合双页展开的实时翻书预览 */}
+      <div
+        ref={splitContainerRef}
+        className="flex-1 min-h-0 flex overflow-hidden"
+      >
         <div
           className={`${
             mobilePane === 'checklist' ? 'flex w-full' : 'hidden'
-          } lg:flex lg:w-[340px] xl:w-[380px] shrink-0 h-full min-h-0 flex-col`}
+          } lg:flex flex-1 min-w-0 lg:min-w-[300px] h-full min-h-0 flex-col`}
         >
           <BookContentChecklist
             projectId={activeProjectId}
@@ -566,11 +584,25 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           />
         </div>
 
+        <BookPreviewResizeHandle
+          width={previewWidth}
+          minWidth={previewBounds.minWidth}
+          maxWidth={previewBounds.maxWidth}
+          isResizing={isResizingPreview}
+          onMouseDown={startResizingPreview}
+          onDoubleClick={resetPreviewWidth}
+        />
+
         <div
           data-testid="book-live-preview-pane"
+          style={
+            {
+              '--book-preview-width': `${previewWidth}px`,
+            } as React.CSSProperties
+          }
           className={`${
-            mobilePane === 'preview' ? 'flex' : 'hidden'
-          } lg:flex flex-1 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+            mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
+          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-preview-width)] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookUnifiedReaderStage
             key={activeBook.id}

@@ -5708,7 +5708,7 @@
           "femaleSpouse": {"type":"array","items":{"$ref":"#/components/schemas/BookBiographyItemConfigSchema"}}
         }
       },
-      "BookCoverPatternSchema": {"type":"string","enum":["none","pattern_1","pattern_2","pattern_3","pattern_4"]},
+      "BookCoverPatternSchema": {"type":"string","enum":["none","pattern_1","plum","round_dragon","pattern_2","pattern_3","pattern_4"]},
       "BookCoverTitleSlipStyleSchema": {"type":"string","enum":["white","gold"]},
       "BookEditionIdParamsSchema": {
         "type": "object",

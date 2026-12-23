@@ -41,7 +41,7 @@ describe('BookFrontMatterEditor（新建/编辑谱书弹窗 · ADR-0107 & ADR-01
     const html = render('create');
     expect(html).toContain('新建谱书');
     expect(html).toContain('封面 · 封底');
-    expect(html).toContain('扉页 · 版权');
+    expect(html).toContain('扉页 · 牌记');
     expect(html).toContain('data-testid="book-meta-family-inherited-notice"');
 
     expect(html).not.toContain('在书中显示封面与封底');

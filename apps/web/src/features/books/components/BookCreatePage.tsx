@@ -611,7 +611,7 @@ export const BookCreatePage: React.FC = () => {
                         htmlFor="book-create-print-sheets"
                         className="block text-[13px] font-medium text-foreground"
                       >
-                        印张
+                        页码
                       </label>
                       <input
                         id="book-create-print-sheets"

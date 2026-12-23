@@ -333,7 +333,7 @@ export function buildFrontMatterPages(
   if (issueDate) {
     copyrightRows.push({
       key: 'issueDate',
-      label: '印制日期',
+      label: '出版时间',
       value: issueDate,
       fieldKey: 'copyright.issueDate',
     });
@@ -349,7 +349,7 @@ export function buildFrontMatterPages(
   if (printSheets) {
     copyrightRows.push({
       key: 'printSheets',
-      label: '印张',
+      label: '页码',
       value: printSheets,
       fieldKey: 'copyright.printSheets',
     });
@@ -399,9 +399,9 @@ export function buildFrontMatterPages(
     type: 'copyright',
     sectionCode: 'copyright',
     headerTitle,
-    eyebrowTitle: '版权',
+    eyebrowTitle: '牌记',
     hallName,
-    title: '版权页',
+    title: '牌记',
     pageTemplate: titleStyle,
     frontMatter: copyrightPayload,
   };

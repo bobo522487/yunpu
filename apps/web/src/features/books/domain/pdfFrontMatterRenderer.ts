@@ -488,12 +488,16 @@ export async function drawCopyrightPage(
   ctx.lineTo(w * 0.78, h * 0.585);
   ctx.stroke();
 
-  const rows: Array<[string, string]> = [];
-  if (hall) rows.push(['堂\u3000\u3000号', hall]);
-  if (editor) rows.push(['编\u3000\u3000纂', editor]);
-  if (respEditor) rows.push(['责任编辑', respEditor]);
-  if (dateStr) rows.push(['编修时间', dateStr]);
-  rows.push(['典藏说明', custodyNote]);
+  const rows: Array<[string, string]> =
+    scene.copyrightRows.length > 0
+      ? scene.copyrightRows.map((row) => [row.label, row.value])
+      : [
+          ...(hall ? [['堂\u3000\u3000号', hall] as [string, string]] : []),
+          ...(editor ? [['编\u3000\u3000纂', editor] as [string, string]] : []),
+          ...(respEditor ? [['责任编辑', respEditor] as [string, string]] : []),
+          ...(dateStr ? [['出版时间', dateStr] as [string, string]] : []),
+          ['典藏说明', custodyNote],
+        ];
 
   const editorTypo = buildFieldCanvasFont(
     'title.editor',

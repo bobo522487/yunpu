@@ -22,6 +22,7 @@ import {
 import { toast } from 'sonner';
 import {
   COVER_PATTERN_OPTIONS,
+  normalizeCoverPattern,
   COVER_TITLE_SLIP_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -555,9 +556,11 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             const effectiveCoverStyle = normalizeCoverStyle(
               previewLayout.publishingMeta?.pageTemplates?.cover,
             );
-            const effectivePattern = (previewLayout.coverPattern ??
-              previewLayout.publishingMeta?.coverPattern ??
-              'none') as CoverPatternId;
+            const effectivePattern = normalizeCoverPattern(
+              (previewLayout.coverPattern ??
+                previewLayout.publishingMeta?.coverPattern ??
+                'none') as CoverPatternId,
+            );
             const effectiveSlip = (previewLayout.coverTitleSlipStyle ??
               previewLayout.publishingMeta?.coverTitleSlipStyle ??
               'white') as CoverTitleSlipStyle;
@@ -738,7 +741,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                 className="pt-3 border-t border-border/70 space-y-3"
               >
                 <div className="text-[12px] font-semibold text-foreground">
-                  本册扉页与印制信息
+                  本册扉页与牌记信息
                 </div>
 
                 <div className="space-y-1.5">
@@ -791,12 +794,13 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                       htmlFor="book-fm-print-sheets"
                       className="block text-[12px] text-muted-foreground"
                     >
-                      印张
+                      页码
                     </label>
                     <input
                       id="book-fm-print-sheets"
                       type="text"
                       maxLength={40}
+                      placeholder="如：162页"
                       value={pub.printSheets ?? ''}
                       onChange={(e) =>
                         patchPublishingMeta({ printSheets: e.target.value })
@@ -815,6 +819,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                       id="book-fm-print-run"
                       type="text"
                       maxLength={40}
+                      placeholder="如：100本"
                       value={pub.printRun ?? ''}
                       onChange={(e) =>
                         patchPublishingMeta({ printRun: e.target.value })

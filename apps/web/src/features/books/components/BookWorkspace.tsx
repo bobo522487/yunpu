@@ -107,6 +107,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     null,
   );
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
+  const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
 
   const lastUrlBookRef = useRef<string | undefined>(undefined);
 
@@ -239,6 +240,24 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     if (!activeBook || !liveEdition) return {};
     return computeCatalogPageRanges(liveEdition.pages, activeBook.sections);
   }, [activeBook, liveEdition]);
+
+  // 1-based 物理页索引映射（不受 startPageNo 偏移影响，确保点击左侧条目精准跳到右侧对应页）
+  const physicalPageRanges = useMemo(() => {
+    const pages = liveEdition?.pages ?? [];
+    const map: Record<string, { start: number; end: number }> = {};
+    pages.forEach((page, idx) => {
+      if (!page.sourceNodeId) return;
+      const physicalNo = idx + 1;
+      const prev = map[page.sourceNodeId];
+      if (!prev) {
+        map[page.sourceNodeId] = { start: physicalNo, end: physicalNo };
+      } else {
+        prev.start = Math.min(prev.start, physicalNo);
+        prev.end = Math.max(prev.end, physicalNo);
+      }
+    });
+    return map;
+  }, [liveEdition]);
 
   const handleGenerateEdition = async (
     options: GenerateEditionOptions,
@@ -532,8 +551,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             projectId={activeProjectId}
             book={activeBook}
             auditIssues={catalogAuditIssues}
+            compiledPages={liveEdition.pages ?? []}
             pageRanges={pageRanges}
-            activePreviewPage={previewTargetPage ?? undefined}
+            physicalPageRanges={physicalPageRanges}
+            activePreviewPages={activePreviewPages}
             lineageTree={lineageTree}
             personsByChart={personsByChart}
             graphIndexByChart={graphIndexByChart}
@@ -564,6 +585,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             defaultProofWatermark={false}
             targetPageNumber={previewTargetPage}
             targetPageSeq={previewTargetSeq}
+            onActivePagesChange={setActivePreviewPages}
           />
         </div>
       </div>

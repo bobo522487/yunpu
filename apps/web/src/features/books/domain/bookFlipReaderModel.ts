@@ -199,7 +199,7 @@ export function extractFlipReaderToc(pages: CompiledPage[]): FlipTocItem[] {
       continue;
     }
     if (page.type === 'copyright') {
-      items.push({ label: '版权页', pageIndex: i, pageNo: page.pageNo, kind: 'front' });
+      items.push({ label: '牌记', pageIndex: i, pageNo: page.pageNo, kind: 'front' });
       continue;
     }
     if (page.type === 'toc') {

@@ -26,6 +26,7 @@ import {
 import { invalidateBooksList } from '../../books/queries';
 import {
   COVER_PATTERN_OPTIONS,
+  normalizeCoverPattern,
   COVER_TITLE_SLIP_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -874,7 +875,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const effectiveStartPageNo = currentLayout.defaultStartPageNo ?? 1;
   const defaultPreviewIssueDate = useMemo(() => {
     const now = new Date();
-    return `${now.getFullYear()}年${now.getMonth() + 1}月`;
+    return `${now.getFullYear()}年`;
   }, []);
   const defaultPreviewBookFormat = useMemo(() => {
     const map: Record<string, string> = {
@@ -920,6 +921,12 @@ export const ProjectUnifiedSettingsSection: React.FC<
           ...(defaults.bookFormat === undefined
             ? { bookFormat: defaultPreviewBookFormat }
             : {}),
+          ...(defaults.printSheets === undefined
+            ? { printSheets: '162页' }
+            : {}),
+          ...(defaults.printRun === undefined
+            ? { printRun: '100本' }
+            : {}),
         },
         effectiveStartPageNo,
       ),
@@ -934,6 +941,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
       defaults.editionRound,
       defaults.issueDate,
       defaults.bookFormat,
+      defaults.printSheets,
+      defaults.printRun,
       defaultPreviewIssueDate,
       defaultPreviewBookFormat,
       effectiveStartPageNo,
@@ -1074,7 +1083,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       : activeSpreadId === 'copyright_toc'
         ? {
             id: 'toc_index' as const,
-            label: '版权页 · 目录',
+            label: '牌记 · 目录',
             pages: [
               frontMatterPages.titleSpread[1],
               interiorBundle.tocPage,
@@ -1354,7 +1363,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
           const familyLabel = (profileValues.familyName ?? '').trim();
           const derivedFormat = defaultPreviewBookFormat;
           const nowDate = new Date();
-          const defaultIssueDate = `${nowDate.getFullYear()}年${nowDate.getMonth() + 1}月`;
+          const defaultIssueDate = `${nowDate.getFullYear()}年`;
           const coverBgCustom = defaults.customPageBgModes?.cover === 'custom';
           const coverInsideBgCustom =
             defaults.customPageBgModes?.cover_inside === 'custom';
@@ -1396,6 +1405,14 @@ export const ProjectUnifiedSettingsSection: React.FC<
             defaults.bookFormat !== undefined
               ? defaults.bookFormat
               : derivedFormat;
+          const displayPrintSheets =
+            defaults.printSheets !== undefined
+              ? defaults.printSheets
+              : '162页';
+          const displayPrintRun =
+            defaults.printRun !== undefined
+              ? defaults.printRun
+              : '100本';
 
           return (
             <section
@@ -1564,7 +1581,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                           size="sm"
                           aria-label="暗纹"
                           disabled={!canEdit}
-                          value={(currentLayout.coverPattern ?? 'none') as CoverPatternId}
+                          value={normalizeCoverPattern(currentLayout.coverPattern)}
                           onValueChange={(v) => {
                             setActiveSpreadId('cover');
                             handleLayoutPatch({ coverPattern: v as CoverPatternId });
@@ -1841,7 +1858,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 onPointerDown={() => setActiveSpreadId('copyright_toc')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
-                  版权页
+                  牌记
                 </div>
                 <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
                   <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -1850,7 +1867,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     </span>
                     <div
                       role="radiogroup"
-                      aria-label="版权页背景"
+                      aria-label="牌记背景"
                       className="flex items-center gap-1.5"
                     >
                       {(
@@ -1917,7 +1934,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   />
                   <MiniInputRow
                     id="family-fm-issue-date"
-                    label="印制日期"
+                    label="出版时间"
+                    placeholder="如：2020年"
                     disabled={!canEdit}
                     maxLength={60}
                     value={displayIssueDate}
@@ -1932,6 +1950,28 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={60}
                     value={displayBookFormat}
                     onChange={(v) => handlePatchDefaults({ bookFormat: v })}
+                    onFocus={() => setActiveSpreadId('copyright_toc')}
+                    onBlur={() => layoutAutoSave.flushNow()}
+                  />
+                  <MiniInputRow
+                    id="family-fm-print-sheets"
+                    label="页码"
+                    placeholder="如：162页"
+                    disabled={!canEdit}
+                    maxLength={40}
+                    value={displayPrintSheets}
+                    onChange={(v) => handlePatchDefaults({ printSheets: v })}
+                    onFocus={() => setActiveSpreadId('copyright_toc')}
+                    onBlur={() => layoutAutoSave.flushNow()}
+                  />
+                  <MiniInputRow
+                    id="family-fm-print-run"
+                    label="印数"
+                    placeholder="如：100本"
+                    disabled={!canEdit}
+                    maxLength={40}
+                    value={displayPrintRun}
+                    onChange={(v) => handlePatchDefaults({ printRun: v })}
                     onFocus={() => setActiveSpreadId('copyright_toc')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />

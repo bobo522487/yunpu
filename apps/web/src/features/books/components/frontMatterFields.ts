@@ -24,9 +24,9 @@ export const FRONT_MATTER_TABS: readonly FrontMatterTabDef[] = [
   },
   {
     id: 'title',
-    label: '扉页 · 版权',
+    label: '扉页 · 牌记',
     leftPageLabel: '扉页',
-    rightPageLabel: '版权页',
+    rightPageLabel: '牌记',
   },
 ] as const;
 

@@ -163,7 +163,7 @@ function resolveSectionLabel(page: CompiledPage, pageIndex: number): string {
   if (page.type === 'cover') return '封面';
   if (page.type === 'cover_inside') return '封面内页';
   if (page.type === 'title_page') return '扉页';
-  if (page.type === 'copyright') return '版权页';
+  if (page.type === 'copyright') return '牌记';
   if (page.type === 'toc') return '谱书总目';
   if (page.type === 'back_cover_inside') return '封底内页';
   if (page.type === 'back_cover') return '封底';

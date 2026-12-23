@@ -137,7 +137,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
       )}
       <div className="relative z-10 flex flex-1 flex-col justify-between border-y border-[#1F2933]/75 px-8 py-9">
         <div className="border-b border-[#1F2933]/25 pb-3 text-center text-[13px] font-semibold tracking-[0.35em] text-[#52606D]">
-          版 权 信 息
+          牌 记
         </div>
 
         <div className="my-auto flex flex-col items-center gap-6 py-4">

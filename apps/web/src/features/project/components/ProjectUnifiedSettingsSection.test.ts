@@ -140,7 +140,7 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     const idxF1 = fmHtml.indexOf('>封一<');
     const idxF2 = fmHtml.indexOf('>封二<');
     const idxTitle = fmHtml.indexOf('>扉页<');
-    const idxCopy = fmHtml.indexOf('>版权页<');
+    const idxCopy = fmHtml.indexOf('>牌记<');
     const idxF3 = fmHtml.indexOf('>封三<');
     const idxF4 = fmHtml.indexOf('>封四<');
     expect(idxF1).toBeGreaterThan(-1);
@@ -160,10 +160,18 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(fmHtml).toContain('id="family-fm-cover-year"');
     expect(fmHtml).toContain('id="fm-showBackCoverJunwang"');
     expect(fmHtml).toContain('id="fm-showBackCoverHallName"');
-    // ADR-0171: 单册专属字段（领谱字号 / 印张 / 印数）不再出现在家族设置
+    // 单册专属领谱字号不再出现在家族设置；牌记保留出版时间、页码（162页）、印数（100本）默认预览与编辑
     expect(fmHtml).not.toContain('id="family-fm-archive-code"');
-    expect(fmHtml).not.toContain('id="family-fm-print-sheets"');
-    expect(fmHtml).not.toContain('id="family-fm-print-run"');
+    expect(fmHtml).toContain('>出版时间<');
+    expect(fmHtml).toContain('id="family-fm-print-sheets"');
+    expect(fmHtml).toContain('>页码<');
+    expect(fmHtml).toContain('value="162页"');
+    expect(fmHtml).toContain('id="family-fm-print-run"');
+    expect(fmHtml).toContain('>印数<');
+    expect(fmHtml).toContain('value="100本"');
+    // 藏青新色值 #2C5081 与暗纹下拉控件
+    expect(fmHtml).toContain('background-color:#2C5081');
+    expect(fmHtml).toContain('aria-label="暗纹"');
 
     // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
     const layoutHtml = renderUnified(true, null, 'layout', 'settings');

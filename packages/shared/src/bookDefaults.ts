@@ -372,6 +372,9 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.customPageImages !== undefined
       ? { customPageImages: frontMatterDefaults.customPageImages }
       : {}),
+    ...(frontMatterDefaults?.showCopyrightQr !== undefined
+      ? { showCopyrightQr: frontMatterDefaults.showCopyrightQr }
+      : {}),
     ...(frontMatterDefaults?.hiddenFields
       ? { hiddenFields: frontMatterDefaults.hiddenFields }
       : {}),

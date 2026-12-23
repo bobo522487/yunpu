@@ -5960,7 +5960,8 @@
           "showCoverEditor": {"type":"boolean"},
           "showCoverCompilationDate": {"type":"boolean"},
           "showBackCoverSeal": {"type":"boolean"},
-          "showBackCoverCustodyNote": {"type":"boolean"}
+          "showBackCoverCustodyNote": {"type":"boolean"},
+          "showCopyrightQr": {"type":"boolean"}
         }
       },
       "BookQrCodeResponseSchema": {
@@ -6949,6 +6950,7 @@
           "volumeTitle": {"type":"string","maxLength":80},
           "customPageBgModes": {"$ref":"#/components/schemas/FrontMatterBgModesSchema"},
           "customPageImages": {"$ref":"#/components/schemas/FrontMatterBgImagesSchema"},
+          "showCopyrightQr": {"type":"boolean"},
           "hiddenFields": {"maxItems":60,"type":"array","items":{"type":"string","maxLength":40}}
         }
       },

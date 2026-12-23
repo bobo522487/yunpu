@@ -217,7 +217,7 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     );
 
     expect(res.coverSpread[0].frontMatter?.eyebrow).toBe('颍川郡·聚兴堂');
-    expect(res.coverSpread[0].frontMatter?.subtitle).toBe('箕公支系 · 丙午三修');
+    expect(res.coverSpread[0].frontMatter?.subtitle).toBe('二零二六年十月');
     expect(res.coverSpread[0].frontMatter?.volumeNo).toBe('卷一');
     expect(res.coverSpread[0].frontMatter?.sealText).toBe('聚兴堂印');
     expect(res.coverSpread[0].frontMatter?.fieldStyles?.['cover.title']).toEqual({

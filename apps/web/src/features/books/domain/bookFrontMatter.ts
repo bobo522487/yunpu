@@ -101,12 +101,37 @@ export function buildFrontMatterPages(
   const junwang = (pub?.junwang ?? '').trim();
   const volumeNo = (book.volumeNo ?? '').trim();
   const subtitle = resolveCoverSubtitle(pub, book.compilationDate);
+  const editionRound = (pub?.editionRound ?? '').trim();
   const editor = (book.editor ?? '').trim();
   const responsibleEditor = (pub?.responsibleEditor ?? '').trim();
   const compilationDateRaw = (book.compilationDate ?? '').trim();
   const compilationDateText = formatChineseYearMonth(compilationDateRaw);
+  const coverEditionDateText = [editionRound, compilationDateText]
+    .filter(Boolean)
+    .join(' · ');
   const eyebrow = buildEyebrow(junwang, hallName);
-  const fieldStyles = pub?.fieldStyles;
+  const proseTypo = layout.proseTypography;
+  const derivedCoverFieldStyles = proseTypo
+    ? {
+        ...(proseTypo.h1?.fontFamily
+          ? { 'cover.title': { fontFamily: proseTypo.h1.fontFamily } }
+          : {}),
+        ...(proseTypo.h2?.fontFamily
+          ? {
+              'cover.junwang': { fontFamily: proseTypo.h2.fontFamily },
+              'cover.hall': { fontFamily: proseTypo.h2.fontFamily },
+              'cover.volume': { fontFamily: proseTypo.h2.fontFamily },
+            }
+          : {}),
+        ...(proseTypo.h3?.fontFamily
+          ? { 'cover.subtitle': { fontFamily: proseTypo.h3.fontFamily } }
+          : {}),
+      }
+    : {};
+  const fieldStyles = {
+    ...derivedCoverFieldStyles,
+    ...(pub?.fieldStyles ?? {}),
+  };
   const coverPattern = pub?.coverPattern ?? layout.coverPattern ?? 'none';
 
   // 封面显隐开关（复用家族级 SSOT 解析入口，默认全部开启，关闭即隐藏）
@@ -136,7 +161,7 @@ export function buildFrontMatterPages(
     junwang: coverJunwang || undefined,
     hallName: coverHallName || undefined,
     title: bookName || undefined,
-    subtitle: subtitle || undefined,
+    subtitle: coverEditionDateText || undefined,
     volumeNo: coverVolumeNo || undefined,
     editor: coverEditor || undefined,
     compilationDate: coverCompilationDate || undefined,
@@ -145,7 +170,7 @@ export function buildFrontMatterPages(
     fieldStyles,
     visibleFields: [
       ...(bookName ? ['cover.title'] : []),
-      ...(subtitle ? ['cover.subtitle'] : []),
+      ...(coverEditionDateText ? ['cover.subtitle'] : []),
       ...(coverJunwang ? ['cover.junwang'] : []),
       ...(coverHallName ? ['cover.hall'] : []),
       ...(coverVolumeNo ? ['cover.volume'] : []),

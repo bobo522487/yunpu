@@ -1,10 +1,4 @@
 import { ScaledBookSpreadFrame, useMeasuredStageSize } from '../../books/components/ScaledBookSpreadFrame';
-import {
-  FRONT_MATTER_FIELD_KEYS,
-  FRONT_MATTER_FONT_OPTIONS,
-  readFrontMatterFieldStyle,
-  resolveEffectiveFontId,
-} from '@yunpu/book-engine';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2 } from 'lucide-react';
@@ -16,7 +10,6 @@ import {
   type BookFrontMatterStyle,
   type FamilyFrontMatterDefaults,
   type FamilyLayoutConfigInput,
-  type FrontMatterFontFamily,
   type ProjectRecord,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
@@ -132,12 +125,6 @@ function writeSavedSplitPercent(percent: number): void {
   }
 }
 
-const FONT_OPTIONS: readonly { value: FrontMatterFontFamily; label: string }[] =
-  FRONT_MATTER_FONT_OPTIONS.map((opt) => ({
-    value: opt.value,
-    label: opt.shortLabel,
-  }));
-
 const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
 
@@ -173,7 +160,6 @@ const MiniInputRow: React.FC<{
   label,
   required = false,
   value,
-  placeholder,
   disabled = false,
   maxLength,
   error,
@@ -197,7 +183,6 @@ const MiniInputRow: React.FC<{
         disabled={disabled}
         maxLength={maxLength}
         value={value}
-        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         onFocus={onFocus}
@@ -233,7 +218,6 @@ const MiniTextareaRow: React.FC<{
   id,
   label,
   value,
-  placeholder,
   disabled = false,
   maxLength,
   rows = 2,
@@ -254,7 +238,6 @@ const MiniTextareaRow: React.FC<{
       disabled={disabled}
       maxLength={maxLength}
       value={value}
-      placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
       onFocus={onFocus}
@@ -664,13 +647,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const defaults = currentLayout.frontMatterDefaults ?? {};
   const coverStyle = normalizeCoverStyle(currentLayout.pageTemplates?.cover);
   const titleStyle = normalizeTitleStyle(currentLayout.pageTemplates?.title);
-  const coverTitleOverride = readFrontMatterFieldStyle(
-    currentLayout.frontMatterFieldStyles,
-    FRONT_MATTER_FIELD_KEYS.COVER_TITLE,
-  );
-  const coverTitleFont = resolveEffectiveFontId(
-    coverTitleOverride?.fontFamily ?? 'zhaohua',
-  );
 
   const effectiveVolumeNo =
     currentLayout.defaultVolumeNo !== undefined
@@ -923,7 +899,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 required
                 disabled={!canEdit}
                 value={profileValues.familyName}
-                placeholder="如：清河张氏"
                 error={profileErrors.familyName}
                 onChange={(v) => handleProfileChange({ familyName: v })}
                 onFocus={() => setActiveSpreadId('cover')}
@@ -935,7 +910,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 required
                 disabled={!canEdit}
                 value={profileValues.familySurname}
-                placeholder="如：张"
                 error={profileErrors.familySurname}
                 onChange={(v) => handleProfileChange({ familySurname: v })}
                 onFocus={() => setActiveSpreadId('cover')}
@@ -947,7 +921,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 required
                 disabled={!canEdit}
                 value={profileValues.ancestor}
-                placeholder="第一世始迁祖名讳"
                 error={profileErrors.ancestor}
                 onChange={(v) => handleProfileChange({ ancestor: v })}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -1001,7 +974,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 label="郡望"
                 disabled={!canEdit}
                 value={profileValues.junwang}
-                placeholder="如：清河郡"
                 onChange={(v) => handleProfileChange({ junwang: v })}
                 onFocus={() => setActiveSpreadId('cover')}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -1011,7 +983,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 label="堂号"
                 disabled={!canEdit}
                 value={profileValues.hallName}
-                placeholder="如：百忍堂"
                 onChange={(v) => handleProfileChange({ hallName: v })}
                 onFocus={() => setActiveSpreadId('cover')}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -1021,7 +992,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 label="家族简介"
                 disabled={!canEdit}
                 value={profileValues.description}
-                placeholder="简要记录家族源流与迁徙脉络（选填）"
                 rows={2}
                 onChange={(v) => handleProfileChange({ description: v })}
                 onBlur={() => profileAutoSave.flushNow()}
@@ -1079,9 +1049,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={200}
                   value={defaults.bookName ?? ''}
-                  placeholder={
-                    liveProjectName ? `${liveProjectName}家谱` : '如：桐梓毛台陈氏宗谱'
-                  }
                   onChange={(v) => handlePatchDefaults({ bookName: v })}
                   onFocus={() => setActiveSpreadId('cover')}
                   onBlur={() => layoutAutoSave.flushNow()}
@@ -1093,7 +1060,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={40}
                   value={currentLayout.defaultVolumeNo ?? ''}
-                  placeholder="如：卷一"
                   onChange={(v) =>
                     handleLayoutPatch({ defaultVolumeNo: v })
                   }
@@ -1107,7 +1073,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={60}
                   value={defaults.editionRound ?? ''}
-                  placeholder="如：丙午三修"
                   onChange={(v) => handlePatchDefaults({ editionRound: v })}
                   onFocus={() => setActiveSpreadId('cover')}
                   onBlur={() => layoutAutoSave.flushNow()}
@@ -1119,131 +1084,87 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={40}
                   value={defaults.compilationDate ?? ''}
-                  placeholder="如：丙午年 / 2026"
                   onChange={(v) => handlePatchDefaults({ compilationDate: v })}
                   onFocus={() => setActiveSpreadId('cover')}
                   onBlur={() => layoutAutoSave.flushNow()}
                 />
 
-                <div className="px-3.5 py-2 space-y-1.5">
-                  <div className="text-[12px] text-muted-foreground">
-                    颜色
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-label="颜色"
-                    className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
-                  >
-                    {COVER_TEMPLATE_CARDS.map((card) => {
-                      const active = coverStyle === card.style;
-                      return (
-                        <button
-                          key={card.style}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={!canEdit}
-                          data-testid={`cover-tpl-${card.style}`}
-                          onClick={() => {
-                            setActiveSpreadId('cover');
-                            handleLayoutPatch({
-                              pageTemplates: {
-                                ...(currentLayout.pageTemplates ?? {}),
-                                cover: card.style as BookFrontMatterStyle,
-                              },
-                            });
-                          }}
-                          className={`shrink-0 inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2.5 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                            active
-                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
-                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
-                          }`}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="w-3.5 h-5 rounded-[3px] border border-black/15 shrink-0 inline-flex items-center justify-center"
-                            style={{ backgroundColor: card.clothBg }}
+                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[13px] text-foreground shrink-0">
+                      颜色
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="颜色"
+                      className="flex items-center gap-1"
+                    >
+                      {COVER_TEMPLATE_CARDS.map((card) => {
+                        const active = coverStyle === card.style;
+                        return (
+                          <button
+                            key={card.style}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            title={card.name}
+                            disabled={!canEdit}
+                            data-testid={`cover-tpl-${card.style}`}
+                            onClick={() => {
+                              setActiveSpreadId('cover');
+                              handleLayoutPatch({
+                                pageTemplates: {
+                                  ...(currentLayout.pageTemplates ?? {}),
+                                  cover: card.style as BookFrontMatterStyle,
+                                },
+                              });
+                            }}
+                            className={`shrink-0 inline-flex items-center gap-1 h-7 pl-1 pr-1.5 rounded-md border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                              active
+                                ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                                : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                            }`}
                           >
-                            {active && (
-                              <Check
-                                size={9}
-                                style={{ color: card.slipBg }}
-                              />
-                            )}
-                          </span>
-                          <span className="whitespace-nowrap">{card.name}</span>
-                        </button>
-                      );
-                    })}
+                            <span
+                              aria-hidden="true"
+                              className="w-3 h-4 rounded-[2px] border border-black/15 shrink-0 inline-flex items-center justify-center"
+                              style={{ backgroundColor: card.clothBg }}
+                            >
+                              {active && (
+                                <Check
+                                  size={8}
+                                  style={{ color: card.slipBg }}
+                                />
+                              )}
+                            </span>
+                            <span className="whitespace-nowrap">{card.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
 
-                <div className="px-3.5 py-2 space-y-1.5">
-                  <div className="text-[12px] text-muted-foreground">
-                    暗纹
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-label="暗纹"
-                    className="grid grid-cols-3 gap-1.5"
-                  >
-                    {COVER_PATTERN_OPTIONS.map((opt) => {
-                      const currentPattern = (currentLayout.coverPattern ??
-                        'none') as CoverPatternId;
-                      const active = currentPattern === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={!canEdit}
-                          data-testid={`cover-pattern-${opt.id}`}
-                          onClick={() => {
-                            setActiveSpreadId('cover');
-                            handleLayoutPatch({ coverPattern: opt.id });
-                          }}
-                          className={`inline-flex items-center justify-center h-8 px-2 rounded-lg border text-[12px] transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                            active
-                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
-                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
-                  <span className="text-[13px] text-foreground shrink-0">
-                    标题字体
-                  </span>
-                  <div className="w-[176px]">
-                    <FormSelect
-                      size="sm"
-                      aria-label="封面主标题字体"
-                      disabled={!canEdit}
-                      value={coverTitleFont}
-                      onValueChange={(v) => {
-                        setActiveSpreadId('cover');
-                        handleLayoutPatch({
-                          frontMatterFieldStyles: {
-                            ...(currentLayout.frontMatterFieldStyles ?? {}),
-                            [FRONT_MATTER_FIELD_KEYS.COVER_TITLE]: {
-                              ...(coverTitleOverride ?? {}),
-                              fontFamily: v as FrontMatterFontFamily,
-                            },
-                          },
-                        });
-                      }}
-                      className="w-full bg-background"
-                      options={FONT_OPTIONS.map((o) => ({
-                        value: o.value,
-                        label: o.label,
-                      }))}
-                    />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[13px] text-foreground shrink-0">
+                      暗纹
+                    </span>
+                    <div className="w-[88px]">
+                      <FormSelect
+                        size="sm"
+                        aria-label="暗纹"
+                        disabled={!canEdit}
+                        value={(currentLayout.coverPattern ?? 'none') as CoverPatternId}
+                        onValueChange={(v) => {
+                          setActiveSpreadId('cover');
+                          handleLayoutPatch({ coverPattern: v as CoverPatternId });
+                        }}
+                        className="w-full bg-background"
+                        options={COVER_PATTERN_OPTIONS.map((opt) => ({
+                          value: opt.id,
+                          label: opt.label,
+                        }))}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1357,7 +1278,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                             ? defaults.summary
                             : FRONT_MATTER_CUSTODY_NOTE
                         }
-                        placeholder={FRONT_MATTER_CUSTODY_NOTE}
                         onChange={(v) => handlePatchDefaults({ summary: v })}
                         onFocus={() => setActiveSpreadId('cover')}
                         onBlur={() => layoutAutoSave.flushNow()}
@@ -1429,7 +1349,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={200}
                   value={defaults.publisher ?? ''}
-                  placeholder="如：颍川堂宗谱编纂委员会"
                   onChange={(v) => handlePatchDefaults({ publisher: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
@@ -1440,7 +1359,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={120}
                   value={defaults.editor ?? ''}
-                  placeholder="如：陈氏修谱编委会"
                   onChange={(v) => handlePatchDefaults({ editor: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}
@@ -1451,7 +1369,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   disabled={!canEdit}
                   maxLength={60}
                   value={defaults.responsibleEditor ?? ''}
-                  placeholder="选填"
                   onChange={(v) =>
                     handlePatchDefaults({ responsibleEditor: v })
                   }
@@ -1465,7 +1382,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   maxLength={1200}
                   rows={2}
                   value={defaults.editorialBoard ?? ''}
-                  placeholder="每行或空格分隔编委成员姓名"
                   onChange={(v) => handlePatchDefaults({ editorialBoard: v })}
                   onFocus={() => setActiveSpreadId('title')}
                   onBlur={() => layoutAutoSave.flushNow()}

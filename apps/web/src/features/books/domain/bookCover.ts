@@ -249,7 +249,12 @@ export const COVER_TEMPLATE_PALETTES: readonly CoverTemplatePalette[] = [
   PINE_GOLD_PALETTE,
 ] as const;
 
-export type CoverPatternId = 'none' | 'pattern_1' | 'pattern_2';
+export type CoverPatternId =
+  | 'none'
+  | 'pattern_1'
+  | 'pattern_2'
+  | 'pattern_3'
+  | 'pattern_4';
 
 export interface CoverPatternOption {
   id: CoverPatternId;
@@ -258,8 +263,10 @@ export interface CoverPatternOption {
 
 export const COVER_PATTERN_OPTIONS: readonly CoverPatternOption[] = [
   { id: 'none', label: '无' },
-  { id: 'pattern_1', label: '暗纹一' },
-  { id: 'pattern_2', label: '暗纹二' },
+  { id: 'pattern_1', label: '回纹' },
+  { id: 'pattern_2', label: '菱纹' },
+  { id: 'pattern_3', label: '云纹' },
+  { id: 'pattern_4', label: '龟背' },
 ] as const;
 
 /** 内置轻量化 SVG 无缝平铺暗纹（低对比度，正交叠加于封面与封底底色之上）。 */
@@ -270,12 +277,22 @@ export function getCoverPatternCssUrl(
   if (!pattern || pattern === 'none') return undefined;
   const stroke = encodeURIComponent(inkHex);
   if (pattern === 'pattern_1') {
-    // 暗纹一：回纹/云雷几何框格
+    // 回纹：几何方回纹
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none' stroke='${stroke}' stroke-opacity='0.09' stroke-width='1.1'><path d='M4 4h40v40H4zM10 10h28v28H10zM16 16h16v16H16z'/></svg>`;
     return `url("data:image/svg+xml,${svg}")`;
   }
-  // 暗纹二：素雅斜向菱格锦纹
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M20 0L40 20L20 40L0 20Z'/><circle cx='20' cy='20' r='3.2'/></svg>`;
+  if (pattern === 'pattern_2') {
+    // 菱纹：素雅斜向菱格锦纹
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M20 0L40 20L20 40L0 20Z'/><circle cx='20' cy='20' r='3.2'/></svg>`;
+    return `url("data:image/svg+xml,${svg}")`;
+  }
+  if (pattern === 'pattern_3') {
+    // 云纹：祥云波曲暗纹
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1.1'><path d='M0 24c8-10 16-10 24 0s16 10 24 0 12-8 16-4'/><path d='M12 14c4-4 10-4 14 0a6 6 0 0 1-10 4'/></svg>`;
+    return `url("data:image/svg+xml,${svg}")`;
+  }
+  // 龟背：传统六边龟甲锦
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='42' viewBox='0 0 48 42' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M12 1h24l12 20-12 20H12L0 21Z'/><path d='M24 14l8 7-8 7-8-7Z'/></svg>`;
   return `url("data:image/svg+xml,${svg}")`;
 }
 

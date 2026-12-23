@@ -43,7 +43,7 @@ export function drawCoverPatternOverlay(
         ctx.strokeRect(x + p1, y + p1, step - p1 * 2, step - p1 * 2);
         ctx.strokeRect(x + p2, y + p2, step - p2 * 2, step - p2 * 2);
         ctx.strokeRect(x + p3, y + p3, step - p3 * 2, step - p3 * 2);
-      } else {
+      } else if (pattern === 'pattern_2') {
         ctx.beginPath();
         ctx.moveTo(x + step / 2, y);
         ctx.lineTo(x + step, y + step / 2);
@@ -53,6 +53,34 @@ export function drawCoverPatternOverlay(
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(x + step / 2, y + step / 2, step * 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pattern === 'pattern_3') {
+        // 云纹：波曲祥云
+        ctx.beginPath();
+        ctx.moveTo(x, y + step * 0.6);
+        ctx.bezierCurveTo(
+          x + step * 0.25,
+          y + step * 0.25,
+          x + step * 0.5,
+          y + step * 0.25,
+          x + step * 0.75,
+          y + step * 0.6,
+        );
+        ctx.quadraticCurveTo(x + step * 0.9, y + step * 0.78, x + step, y + step * 0.55);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + step * 0.38, y + step * 0.38, step * 0.11, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 龟背：六边龟甲锦
+        ctx.beginPath();
+        ctx.moveTo(x + step * 0.25, y);
+        ctx.lineTo(x + step * 0.75, y);
+        ctx.lineTo(x + step, y + step * 0.5);
+        ctx.lineTo(x + step * 0.75, y + step);
+        ctx.lineTo(x + step * 0.25, y + step);
+        ctx.lineTo(x, y + step * 0.5);
+        ctx.closePath();
         ctx.stroke();
       }
     }
@@ -112,13 +140,10 @@ export function drawCoverPage(
     title,
     subtitle,
     volumeNo,
-    editor,
-    compilationDate,
     sealText,
     coverPattern,
     fieldStyles,
   } = scene;
-  const colophonText = [editor, compilationDate].filter(Boolean).join(' · ');
   const scale = w / 560;
   const sealFont = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
 
@@ -347,22 +372,7 @@ export function drawCoverPage(
         );
       }
     }
-    if (colophonText) {
-      ctx.save();
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = palette.slipBg;
-      ctx.font = `400 ${Math.round(12 * scale)}px ${sealFont}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      drawSpacedHorizontalText(
-        ctx,
-        colophonText,
-        w / 2,
-        h * 0.93,
-        2 * scale,
-      );
-      ctx.restore();
-    }
+
     return;
   }
 
@@ -449,9 +459,5 @@ export function drawCoverPage(
       volTypo.letterSpacing,
     );
   }
-  if (colophonText) {
-    ctx.fillStyle = '#52606D';
-    ctx.font = `400 ${Math.round(12 * scale)}px ${sealFont}`;
-    drawSpacedHorizontalText(ctx, colophonText, w / 2, h * 0.84, 1.8 * scale);
-  }
+
 }

@@ -269,7 +269,7 @@ export const BookPageTemplatesSchema = z.object({
 });
 export type BookPageTemplates = z.infer<typeof BookPageTemplatesSchema>;
 
-export const BOOK_COVER_PATTERNS = ["none", "pattern_1", "pattern_2"] as const;
+export const BOOK_COVER_PATTERNS = ["none", "pattern_1", "pattern_2", "pattern_3", "pattern_4"] as const;
 export const BookCoverPatternSchema = z.enum(BOOK_COVER_PATTERNS);
 export type BookCoverPattern = z.infer<typeof BookCoverPatternSchema>;
 

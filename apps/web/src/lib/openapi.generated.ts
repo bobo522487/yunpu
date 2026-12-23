@@ -183,7 +183,7 @@ export interface OpenApiComponents {
     maleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
     femaleSpouse?: Array<OpenApiComponents["BookBiographyItemConfigSchema"]>;
   };
-  BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2";
+  BookCoverPatternSchema: "none" | "pattern_1" | "pattern_2" | "pattern_3" | "pattern_4";
   BookEditionIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];

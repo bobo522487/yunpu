@@ -30,3 +30,7 @@
 ## 影响与验证
 - 新增单元测试 `bookBindingAndStyle.test.ts`，覆盖古籍线装/硬壳精装尺寸约束与两步正交解耦。
 - 更新 `ProjectUnifiedSettingsSection.test.ts` 与 `BookModalAndSettings.test.ts`，确保双侧一致且通过全量单测、FR-009 用词守护与生产构建。
+
+## 2026-12-23 修订：紧凑全出血书封卡与青灰 / 暖阳语义令牌统一
+- **步骤一封面卡片**：参考原 `FamilyCard` 去掉厚重留白外框与放大镜按钮，改用 `144px` 宽的紧凑型全出血书封卡片（`FrontMatterPage` 同源渲染 + 轻盈书本投影 + 底部紧凑标签条）；当家族/谱书未显式自定义封面色系时，古籍线装默认以墨青（`pine_gold`）展示、硬壳精装默认以绛红（`cinnabar_gold`）展示，提升双工艺辨识度。
+- **全组件配色收口**：彻底移除 `BookBindingAndStylePicker` 中所有硬编码 `#d4a373` / `#fdf6ec` / `amber-*` 色值与暖金斜角三角，全面改用系统语义令牌（`primary` / `card` / `border` / `muted`）与克制的 `primary` 圆形勾选徽章，自动适配「青灰 / 暖阳暮色 × 浅色 / 深色」。

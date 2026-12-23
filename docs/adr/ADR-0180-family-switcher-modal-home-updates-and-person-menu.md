@@ -31,3 +31,7 @@
 ## 影响与验证
 - 更新单元测试：`project-mini-rail.test.ts`、`familyManagementSection.test.ts`、`FamilyHomePage.test.ts`、`lineageUxSimplification.test.ts`。
 - 遵循 FR-009 用词规范（统一使用「谱系」），回归全量 `@yunpu/web` 单元测试、类型检查与生产构建。
+
+## 2026-12-23 修订：切换家族弹窗改为纯净全出血书封网格
+- `FamilySwitcherModal` 由单列文字行列表升级为 `2xl`（`780px`）弹窗内的 2~3 列全出血书封网格，直接复用与原 `FamilyCard` 同源的 `FrontMatterPage` 真实书封渲染。
+- 卡片仅展示纯净书封（移除底部统计栏与悬停管理按钮），当前激活家族以系统语义色 `ring-2 ring-primary` 与右上角「当前」主色徽章标识，点击封面即刻切换。

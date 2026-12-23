@@ -1,9 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Check,
-  Lock,
-  Maximize2,
-} from 'lucide-react';
+import { Check, Lock, Maximize2 } from 'lucide-react';
 import {
   type BookBindingStyle,
   type BookLineageStyle,
@@ -30,6 +26,7 @@ import {
 import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
+import { FrontMatterPage } from './FrontMatterPage';
 
 export interface BookBindingAndStylePickerProps {
   /** 用于实时渲染缩略图的虚拟/真实谱书对象（携带谱名、堂号、封面文案等） */
@@ -43,32 +40,29 @@ export interface BookBindingAndStylePickerProps {
   onSelectLineageStyle: (preset: BookStylePreset) => void;
 }
 
-type ZoomModalState =
-  | {
-      kind: 'binding';
-      binding: BookBindingStyle;
-      title: string;
-      subtitle: string;
-      page: CompiledPage;
-      layout: BookLayoutConfig;
-      book: BookRecord;
-    }
-  | {
-      kind: 'style';
-      preset: BookStylePreset;
-      title: string;
-      subtitle: string;
-      treePage: CompiledPage;
-      tablePage: CompiledPage;
-      layout: BookLayoutConfig;
-      book: BookRecord;
-    };
+interface ZoomStyleModalState {
+  preset: BookStylePreset;
+  title: string;
+  subtitle: string;
+  treePage: CompiledPage;
+  tablePage: CompiledPage;
+  layout: BookLayoutConfig;
+  book: BookRecord;
+}
+
+const COVER_BASE_WIDTH = 518;
+const COVER_BASE_HEIGHT = 728;
+const COVER_CARD_WIDTH = 144;
+const COVER_CARD_HEIGHT = Math.round(
+  (COVER_CARD_WIDTH * COVER_BASE_HEIGHT) / COVER_BASE_WIDTH,
+);
+const COVER_CARD_SCALE =
+  Math.round((COVER_CARD_WIDTH / COVER_BASE_WIDTH) * 10000) / 10000;
 
 const THUMB_BASE_WIDTH = 420;
-const COVER_THUMB_WIDTH = 168;
 const LAYOUT_THUMB_WIDTH = 196;
 
-/** 将 CompiledPage 按精确比例缩放到固定宽度的缩略图画框内，保持纸张比例且零文字溢出。 */
+/** 将内页 CompiledPage 按精确比例缩放到固定宽度的缩略图画框内，保持纸张比例且零文字溢出。 */
 const ScaledPageThumbnail: React.FC<{
   page: CompiledPage;
   book: BookRecord;
@@ -77,13 +71,15 @@ const ScaledPageThumbnail: React.FC<{
   targetWidth: number;
 }> = ({ page, book, layout, resolvedHall, targetWidth }) => {
   const paperMm = resolvePaperDimensionsMm(layout.paperSize);
-  const baseHeight = Math.round((THUMB_BASE_WIDTH * paperMm.heightMm) / paperMm.widthMm);
+  const baseHeight = Math.round(
+    (THUMB_BASE_WIDTH * paperMm.heightMm) / paperMm.widthMm,
+  );
   const scale = targetWidth / THUMB_BASE_WIDTH;
   const scaledHeight = Math.round(baseHeight * scale);
 
   return (
     <div
-      className="relative mx-auto overflow-hidden rounded-[4px] bg-white shadow-xs ring-1 ring-black/10 pointer-events-none select-none"
+      className="pointer-events-none relative mx-auto overflow-hidden rounded-[4px] bg-white shadow-xs ring-1 ring-black/10 select-none"
       style={{ width: targetWidth, height: scaledHeight }}
     >
       <div
@@ -106,27 +102,28 @@ const ScaledPageThumbnail: React.FC<{
   );
 };
 
-/** 选中态右下角暖金斜角对勾角标（贴合目标视觉） */
-const CornerCheckBadge: React.FC = () => (
+/** 遵循系统语义令牌（青灰 / 暖阳暮色 × 浅色 / 深色）的克制选中勾选徽章 */
+const SelectedCheckBadge: React.FC<{ className?: string }> = ({
+  className,
+}) => (
   <span
     aria-hidden="true"
-    className="pointer-events-none absolute right-0 bottom-0 h-9 w-9 overflow-hidden rounded-br-[11px]"
+    className={cn(
+      'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xs',
+      className,
+    )}
   >
-    <span
-      className="absolute right-0 bottom-0 h-0 w-0 border-b-[36px] border-l-[36px] border-b-[#d4a373] border-l-transparent dark:border-b-amber-600"
-    />
-    <Check
-      className="absolute right-1 bottom-1 h-3.5 w-3.5 text-white"
-      strokeWidth={3}
-    />
+    <Check className="h-3 w-3" strokeWidth={2.75} />
   </span>
 );
 
 /**
  * 极简两步式「选择封面 + 选择版式」共享选择器（ADR-0181）：
  * - 家族设置与谱书设置共用同一交互与视觉语言；
- * - 一、选择封面：古籍线装（锁定 185×290mm） / 硬壳精装（210×285mm / 185×260mm），默认古籍线装；
- * - 二、选择版式：欧式 / 苏式 / 现代式，真实排版引擎缩略图 + 右上角放大镜弹窗预览 + 两步正交解耦。
+ * - 一、选择封面：参考原家族卡片采用紧凑型全出血书封（144px 宽，无外框留白、无放大按钮），
+ *   古籍线装（锁定 185×290mm，未自定义色时默认墨青） / 硬壳精装（210×285mm / 185×260mm，未自定义色时默认绛红）；
+ * - 二、选择版式：欧式 / 苏式 / 现代式，真实排版引擎缩略图 + 右上角放大镜弹窗预览 + 两步正交解耦；
+ * - 全组件严格使用系统语义令牌（primary / card / border / muted），自动适配「青灰 / 暖阳暮色 × 浅色 / 深色」。
  */
 export const BookBindingAndStylePicker: React.FC<
   BookBindingAndStylePickerProps
@@ -139,23 +136,24 @@ export const BookBindingAndStylePicker: React.FC<
   onSelectPaperSize,
   onSelectLineageStyle,
 }) => {
-  const [zoomState, setZoomState] = useState<ZoomModalState | null>(null);
+  const [zoomState, setZoomState] = useState<ZoomStyleModalState | null>(null);
   const [zoomStyleTab, setZoomStyleTab] = useState<'tree' | 'table'>('tree');
 
   const activeBinding: BookBindingStyle =
     layout.bindingStyle === 'hardcover' ? 'hardcover' : 'thread';
   const activePaperSize: BookPaperSize =
-    layout.paperSize ?? (activeBinding === 'hardcover' ? 'd16_210x285' : 'thread_185x290');
-  const activeLineageStyle: BookLineageStyle =
-    layout.lineageStyle ?? 'euler';
+    layout.paperSize ??
+    (activeBinding === 'hardcover' ? 'd16_210x285' : 'thread_185x290');
+  const activeLineageStyle: BookLineageStyle = layout.lineageStyle ?? 'euler';
 
   const allowedPaperSizes = useMemo(
     () => getAllowedPaperSizesForBinding(activeBinding),
     [activeBinding],
   );
 
-  // 为 2 种封面装订生成实时封面缩略图
+  // 为 2 种封面装订生成实时全出血封面模型：若未显式自定义封面色，则按工艺默认区分（线装墨青 / 精装绛红）
   const coverPreviews = useMemo(() => {
+    const explicitCoverTemplate = layout.publishingMeta?.pageTemplates?.cover;
     return BINDING_OPTIONS.map((option) => {
       const cardPaperSize: BookPaperSize =
         option.id === 'thread'
@@ -163,11 +161,21 @@ export const BookBindingAndStylePicker: React.FC<
           : activeBinding === 'hardcover'
             ? activePaperSize
             : 'd16_210x285';
+      const cardCoverTemplate =
+        explicitCoverTemplate ||
+        (option.id === 'thread' ? 'pine_gold' : 'cinnabar_gold');
       const cardLayout: BookLayoutConfig = {
         ...layout,
         bindingStyle: option.id,
         openDirection: option.id === 'thread' ? 'right' : 'left',
         paperSize: cardPaperSize,
+        publishingMeta: {
+          ...(layout.publishingMeta ?? {}),
+          pageTemplates: {
+            ...(layout.publishingMeta?.pageTemplates ?? {}),
+            cover: cardCoverTemplate,
+          },
+        },
       };
       const cardBook: BookRecord = {
         ...previewBook,
@@ -204,7 +212,6 @@ export const BookBindingAndStylePicker: React.FC<
         layoutConfig: cardLayout,
       };
       const bundle = buildLiveLayoutPreviewPages(cardBook, cardLayout);
-      // 现代式以现代行传表为代表页，欧式/苏式以吊线谱系图为代表页（与参考截图一致）
       const thumbPage =
         preset.id === 'modern_double' ? bundle.tablePage : bundle.treePage;
       return {
@@ -219,10 +226,7 @@ export const BookBindingAndStylePicker: React.FC<
   }, [layout, previewBook, activeBinding, activePaperSize]);
 
   return (
-    <div
-      data-testid="book-binding-and-style-picker"
-      className="space-y-8"
-    >
+    <div data-testid="book-binding-and-style-picker" className="space-y-8">
       {/* 一、选择封面与装订尺寸 */}
       <section
         aria-labelledby="settings-step-cover-heading"
@@ -237,12 +241,16 @@ export const BookBindingAndStylePicker: React.FC<
             一、选择封面
           </h2>
           <span className="text-xs text-muted-foreground">
-            默认古籍线装，点选卡片即生效
+            默认古籍线装，点选封面即生效
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-xl">
-          {coverPreviews.map(({ option, layout: cardLayout, book: cardBook, coverPage }) => {
+        <div
+          role="radiogroup"
+          aria-label="选择封面"
+          className="flex flex-wrap items-start gap-5"
+        >
+          {coverPreviews.map(({ option, book: cardBook, coverPage }) => {
             const selected = activeBinding === option.id;
             return (
               <div
@@ -261,58 +269,61 @@ export const BookBindingAndStylePicker: React.FC<
                     onSelectBinding(option.id);
                   }
                 }}
+                style={{ width: COVER_CARD_WIDTH }}
                 className={cn(
-                  'group relative flex flex-col overflow-hidden rounded-xl border-2 transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  disabled ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer',
+                  'group relative flex flex-col overflow-hidden rounded-[6px] bg-card shadow-[0_6px_16px_-4px_rgba(0,0,0,0.2),0_2px_6px_-1px_rgba(0,0,0,0.1)] transition-[transform,box-shadow] duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                  disabled
+                    ? 'cursor-not-allowed opacity-70'
+                    : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-6px_rgba(0,0,0,0.26),0_4px_10px_-2px_rgba(0,0,0,0.14)] motion-reduce:hover:translate-y-0',
                   selected
-                    ? 'border-[#d4a373] bg-[#fdf6ec] shadow-sm dark:border-amber-600 dark:bg-amber-950/25'
-                    : 'border-border/80 bg-card hover:border-[#d4a373]/60 hover:shadow-xs',
+                    ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+                    : 'ring-1 ring-border/70 hover:ring-primary/50',
                 )}
               >
-                {/* 缩略图区域 */}
-                <div className="relative flex items-center justify-center px-4 pt-4 pb-3">
-                  <ScaledPageThumbnail
-                    page={coverPage}
-                    book={cardBook}
-                    layout={cardLayout}
-                    resolvedHall={resolvedHall}
-                    targetWidth={COVER_THUMB_WIDTH}
-                  />
-                  {/* 右上角放大预览按钮 */}
-                  <button
-                    type="button"
-                    data-testid={`binding-preview-zoom-${option.id}`}
-                    aria-label={`放大预览${option.label}封面`}
-                    title="放大预览"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setZoomState({
-                        kind: 'binding',
-                        binding: option.id,
-                        title: `${option.label} · 封面样张`,
-                        subtitle: option.subtitle,
-                        page: coverPage,
-                        layout: cardLayout,
-                        book: cardBook,
-                      });
+                {/* 全出血紧凑书封（与原家族书封 100% 同源，无多余留白外框） */}
+                <div
+                  className="pointer-events-none relative overflow-hidden"
+                  style={{
+                    width: COVER_CARD_WIDTH,
+                    height: COVER_CARD_HEIGHT,
+                  }}
+                >
+                  <div
+                    className="absolute top-0 left-0 flex will-change-transform"
+                    style={{
+                      width: `${COVER_BASE_WIDTH}px`,
+                      height: `${COVER_BASE_HEIGHT}px`,
+                      transform: `scale(${COVER_CARD_SCALE})`,
+                      transformOrigin: 'top left',
                     }}
-                    className="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-[2px] transition-transform duration-150 hover:scale-105 hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   >
-                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                {/* 底部名称 */}
-                <div className="px-3 pb-3.5 pt-1 text-center">
-                  <div className="text-[16px] font-semibold tracking-tight text-foreground">
-                    {option.label}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
-                    {option.id === 'thread' ? '185×290mm · 传统右开' : '16开可选 · 现代左开'}
+                    <FrontMatterPage
+                      page={coverPage}
+                      book={cardBook}
+                      resolvedHall={resolvedHall ?? cardBook.hallName}
+                    />
                   </div>
                 </div>
 
-                {selected && <CornerCheckBadge />}
+                {/* 底部紧凑标签条 */}
+                <div
+                  className={cn(
+                    'flex items-center justify-between gap-1.5 border-t border-border/70 px-2.5 py-2 transition-colors',
+                    selected ? 'bg-primary/[0.06]' : 'bg-card',
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-semibold leading-tight text-foreground">
+                      {option.label}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
+                      {option.id === 'thread'
+                        ? '185×290mm · 右开'
+                        : '16开可选 · 左开'}
+                    </div>
+                  </div>
+                  {selected && <SelectedCheckBadge />}
+                </div>
               </div>
             );
           })}
@@ -321,17 +332,20 @@ export const BookBindingAndStylePicker: React.FC<
         {/* 装订尺寸子选择条 */}
         <div
           data-testid="settings-binding-size-selector"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-3 max-w-xl"
+          className="flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-3"
         >
-          <span className="text-xs font-semibold text-foreground shrink-0">
+          <span className="shrink-0 text-xs font-semibold text-foreground">
             装订尺寸
           </span>
           {activeBinding === 'thread' ? (
             <div
               data-testid="binding-size-locked-thread"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d4a373]/50 bg-[#fdf6ec] px-3 py-1.5 text-xs font-medium text-foreground dark:border-amber-600/50 dark:bg-amber-950/30"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-1.5 text-xs font-medium text-foreground"
             >
-              <Lock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <Lock
+                className="h-3.5 w-3.5 text-primary"
+                aria-hidden="true"
+              />
               <span>185×290mm</span>
               <span className="text-muted-foreground">（古籍线装固定尺寸）</span>
             </div>
@@ -353,10 +367,10 @@ export const BookBindingAndStylePicker: React.FC<
                     data-testid={`binding-size-${size.id}`}
                     onClick={() => onSelectPaperSize(size.id)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 disabled:cursor-not-allowed',
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
                       selected
-                        ? 'border-[#d4a373] bg-[#fdf6ec] text-foreground shadow-2xs dark:border-amber-600 dark:bg-amber-950/35'
-                        : 'border-border bg-background text-muted-foreground hover:border-[#d4a373]/60 hover:text-foreground',
+                        ? 'border-primary bg-primary/[0.08] text-foreground shadow-2xs'
+                        : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
                     )}
                   >
                     <span>{size.label}</span>
@@ -364,7 +378,10 @@ export const BookBindingAndStylePicker: React.FC<
                       （{size.caption}）
                     </span>
                     {selected && (
-                      <Check className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+                      <Check
+                        className="h-3.5 w-3.5 text-primary"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 );
@@ -398,9 +415,17 @@ export const BookBindingAndStylePicker: React.FC<
           className="grid grid-cols-1 gap-4 sm:grid-cols-3"
         >
           {stylePreviews.map(
-            ({ preset, layout: cardLayout, book: cardBook, thumbPage, treePage, tablePage }) => {
+            ({
+              preset,
+              layout: cardLayout,
+              book: cardBook,
+              thumbPage,
+              treePage,
+              tablePage,
+            }) => {
               const selected = activeLineageStyle === preset.id;
-              const styleLabel = preset.id === 'modern_double' ? '现代式' : preset.name;
+              const styleLabel =
+                preset.id === 'modern_double' ? '现代式' : preset.name;
               return (
                 <div
                   key={preset.id}
@@ -419,11 +444,13 @@ export const BookBindingAndStylePicker: React.FC<
                     }
                   }}
                   className={cn(
-                    'group relative flex flex-col overflow-hidden rounded-xl border-2 transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    disabled ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer',
+                    'group relative flex flex-col overflow-hidden rounded-xl border transition-all duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                    disabled
+                      ? 'cursor-not-allowed opacity-70'
+                      : 'cursor-pointer',
                     selected
-                      ? 'border-[#d4a373] bg-[#fdf6ec] shadow-sm dark:border-amber-600 dark:bg-amber-950/25'
-                      : 'border-border/80 bg-card hover:border-[#d4a373]/60 hover:shadow-xs',
+                      ? 'border-primary bg-primary/[0.06] ring-1 ring-primary shadow-sm'
+                      : 'border-border/80 bg-card hover:border-primary/50 hover:shadow-xs',
                   )}
                 >
                   {/* 内页缩略图区域 */}
@@ -435,7 +462,7 @@ export const BookBindingAndStylePicker: React.FC<
                       resolvedHall={resolvedHall}
                       targetWidth={LAYOUT_THUMB_WIDTH}
                     />
-                    {/* 右上角放大预览按钮（贴合截图灰色圆形放大按钮） */}
+                    {/* 右上角放大预览按钮 */}
                     <button
                       type="button"
                       data-testid={`layout-preview-zoom-${preset.id}`}
@@ -447,7 +474,6 @@ export const BookBindingAndStylePicker: React.FC<
                           preset.id === 'modern_double' ? 'table' : 'tree',
                         );
                         setZoomState({
-                          kind: 'style',
                           preset,
                           title: `${styleLabel} · 版式样页`,
                           subtitle: preset.subtitle,
@@ -457,20 +483,21 @@ export const BookBindingAndStylePicker: React.FC<
                           book: cardBook,
                         });
                       }}
-                      className="absolute top-3 right-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-[2px] transition-transform duration-150 hover:scale-105 hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                      className="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-[2px] transition-transform duration-150 hover:scale-105 hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Maximize2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
 
                   {/* 底部版式名称 */}
-                  <div className="px-3 pb-3.5 pt-1 text-center">
-                    <div className="text-[17px] font-semibold tracking-tight text-foreground">
+                  <div className="relative flex items-center justify-center px-3 pt-1 pb-3.5 text-center">
+                    <div className="text-[16px] font-semibold tracking-tight text-foreground">
                       {preset.name}
                     </div>
+                    {selected && (
+                      <SelectedCheckBadge className="absolute right-3" />
+                    )}
                   </div>
-
-                  {selected && <CornerCheckBadge />}
                 </div>
               );
             },
@@ -478,7 +505,7 @@ export const BookBindingAndStylePicker: React.FC<
         </div>
       </section>
 
-      {/* 高清放大预览弹窗 */}
+      {/* 版式高清放大预览弹窗 */}
       {zoomState && (
         <ModalShell
           open
@@ -496,42 +523,38 @@ export const BookBindingAndStylePicker: React.FC<
             className="flex flex-col items-center gap-4 bg-muted/25 py-5"
             data-testid="settings-zoom-preview-modal"
           >
-            {zoomState.kind === 'style' && (
-              <div className="inline-flex rounded-lg border border-border bg-background p-1 gap-1">
-                <button
-                  type="button"
-                  onClick={() => setZoomStyleTab('tree')}
-                  className={cn(
-                    'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
-                    zoomStyleTab === 'tree'
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  谱系图样页
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoomStyleTab('table')}
-                  className={cn(
-                    'rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
-                    zoomStyleTab === 'table'
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  行传录样页
-                </button>
-              </div>
-            )}
+            <div className="inline-flex gap-1 rounded-lg border border-border bg-background p-1">
+              <button
+                type="button"
+                onClick={() => setZoomStyleTab('tree')}
+                className={cn(
+                  'cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                  zoomStyleTab === 'tree'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                谱系图样页
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomStyleTab('table')}
+                className={cn(
+                  'cursor-pointer rounded-md px-3 py-1 text-xs font-medium transition-colors',
+                  zoomStyleTab === 'table'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                行传录样页
+              </button>
+            </div>
 
             <ScaledPageThumbnail
               page={
-                zoomState.kind === 'binding'
-                  ? zoomState.page
-                  : zoomStyleTab === 'tree'
-                    ? zoomState.treePage
-                    : zoomState.tablePage
+                zoomStyleTab === 'tree'
+                  ? zoomState.treePage
+                  : zoomState.tablePage
               }
               book={zoomState.book}
               layout={zoomState.layout}
@@ -548,26 +571,18 @@ export const BookBindingAndStylePicker: React.FC<
             >
               关闭
             </Button>
-            {!disabled &&
-              ((zoomState.kind === 'binding' &&
-                activeBinding !== zoomState.binding) ||
-                (zoomState.kind === 'style' &&
-                  activeLineageStyle !== zoomState.preset.id)) && (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    if (zoomState.kind === 'binding') {
-                      onSelectBinding(zoomState.binding);
-                    } else {
-                      onSelectLineageStyle(zoomState.preset);
-                    }
-                    setZoomState(null);
-                  }}
-                >
-                  选择此样式
-                </Button>
-              )}
+            {!disabled && activeLineageStyle !== zoomState.preset.id && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  onSelectLineageStyle(zoomState.preset);
+                  setZoomState(null);
+                }}
+              >
+                选择此样式
+              </Button>
+            )}
           </ModalFooter>
         </ModalShell>
       )}

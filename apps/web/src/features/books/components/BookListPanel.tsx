@@ -17,7 +17,10 @@ import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
+import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
+import { useProjectLineageSnapshot } from '../../lineage/queries';
+import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import {
   useBookActions,
   useBooksQuery,
@@ -41,6 +44,10 @@ export const BookListPanel: React.FC = () => {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
+  const { articleTree, articlesByKey } =
+    useProjectArticlesSnapshot(activeProjectId);
+  const { lineageTree, personsByChart, graphIndexByChart } =
+    useProjectLineageSnapshot(activeProjectId, { includeDetails: false });
 
   const booksQuery = useBooksQuery(activeProjectId);
   const rawBooks = booksQuery.data ?? EMPTY_BOOKS;
@@ -153,10 +160,29 @@ export const BookListPanel: React.FC = () => {
     setModalError(null);
     try {
       if (modalState.mode === 'create') {
-        const createdId = await createBook(values);
+        const assembled =
+          values.autoAssemble !== false
+            ? buildAutoAssembledBookSections({
+                projectId: activeProjectId,
+                articleTree,
+                articlesByKey,
+                lineageTree,
+                personsByChart,
+                graphIndexByChart,
+              })
+            : null;
+        const createdId = await createBook(
+          assembled && assembled.totalAdded > 0
+            ? { ...values, sections: assembled.sections }
+            : values,
+        );
         if (createdId) {
           selectBook(activeProjectId, createdId);
-          toast.success(`已新建谱书「${values.bookName}」`);
+          toast.success(
+            assembled && assembled.totalAdded > 0
+              ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个谱系`
+              : `已新建谱书「${values.bookName}」`,
+          );
           if (isOnBookSettingsRoute) {
             void navigate({
               to: '/projects/$projectId/books',

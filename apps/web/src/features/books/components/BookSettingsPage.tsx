@@ -3,10 +3,14 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronRight,
   ImagePlus,
   Info,
   Loader2,
   RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -43,6 +47,7 @@ import {
 } from '../domain/bookFrontMatter';
 import { resolveDirectionStep } from '../domain/bookFlipReaderModel';
 import {
+  BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
@@ -93,6 +98,50 @@ const PREVIEW_SPREAD_IDS: readonly SpreadId[] = [
   'lineage_table',
   'back_cover_inside',
   'back_cover',
+];
+
+interface OneClickBookTheme {
+  id: string;
+  name: string;
+  subtitle: string;
+  swatchHex: string;
+  accentHex: string;
+  coverStyle: BookFrontMatterStyle;
+  coverPattern: CoverPatternId;
+  presetId: BookStylePreset['id'];
+}
+
+const ONE_CLICK_BOOK_THEMES: readonly OneClickBookTheme[] = [
+  {
+    id: 'classic_indigo_thread',
+    name: '经典藏青线装',
+    subtitle: '藏青回纹 · 欧式古籍',
+    swatchHex: '#0F213A',
+    accentHex: '#F3EDE0',
+    coverStyle: 'indigo_gold',
+    coverPattern: 'pattern_1',
+    presetId: 'euler',
+  },
+  {
+    id: 'cinnabar_heritage',
+    name: '朱砂古籍典藏',
+    subtitle: '朱砂回纹 · 苏式垂丝',
+    swatchHex: '#8E2925',
+    accentHex: '#F6EEDF',
+    coverStyle: 'cinnabar_gold',
+    coverPattern: 'pattern_1',
+    presetId: 'su',
+  },
+  {
+    id: 'modern_clean_hardcover',
+    name: '现代简约精装',
+    subtitle: '素面精装 · 横排易读',
+    swatchHex: '#1F3A5F',
+    accentHex: '#FFFFFF',
+    coverStyle: 'indigo_gold',
+    coverPattern: 'none',
+    presetId: 'modern_double',
+  },
 ];
 
 const SPLIT_RATIO_STORAGE_KEY = 'yunpu:book-settings-split-ratio';
@@ -350,6 +399,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     };
   }, []);
 
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
     'front_matter',
   );
@@ -845,6 +895,41 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   };
 
   const defaultIssueDate = `${new Date().getFullYear()}年`;
+  const applyOneClickTheme = (theme: OneClickBookTheme) => {
+    if (!canWrite) return;
+    const preset = BOOK_STYLE_PRESETS.find((item) => item.id === theme.presetId);
+    setActiveSpreadId('cover');
+    const nextMeta: BookPublishingMeta = {
+      ...latestDraftRef.current.publishingMeta,
+      pageTemplates: {
+        ...(latestDraftRef.current.publishingMeta.pageTemplates ?? {}),
+        cover: theme.coverStyle,
+      },
+      customPageBgModes: {
+        ...(latestDraftRef.current.publishingMeta.customPageBgModes ?? {}),
+        cover: 'default',
+      },
+      coverPattern: theme.coverPattern,
+      ...(preset
+        ? {
+            layoutOverride: {
+              ...(latestDraftRef.current.publishingMeta.layoutOverride ?? {}),
+              ...(preset.layoutPatch as BookLayoutOverride),
+            },
+          }
+        : {}),
+    };
+    setLocalMeta(nextMeta);
+    commitBookPatch(
+      {
+        ...latestDraftRef.current,
+        publishingMeta: nextMeta,
+      },
+      { immediate: true },
+    );
+    toast.success(`已切换为「${theme.name}」风格`);
+  };
+
   const displayBookFormat =
     effectiveMeta.bookFormat ?? formatPaperSizeBookFormat(composedLayout.paperSize);
 
@@ -900,45 +985,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 )}
               </div>
 
-              <div
-                role="tablist"
-                aria-label="谱书设置分类"
-                data-testid="book-settings-top-tabs"
-                className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
-              >
-                {(
-                  [
-                    { id: 'front_matter', label: '封面扉页' },
-                    { id: 'layout', label: '体例设置' },
-                  ] as const
-                ).map((tab) => {
-                  const active = activeTopTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`book-settings-tab-${tab.id}`}
-                      onClick={() => {
-                        setActiveTopTab(tab.id);
-                        if (tab.id === 'front_matter') {
-                          setActiveSpreadId('cover');
-                        } else {
-                          setActiveSpreadId('lineage_tree');
-                        }
-                      }}
-                      className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        active
-                          ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
-                          : 'text-muted-foreground hover:text-foreground border border-transparent'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
+
 
               <div className="px-1 flex items-center justify-between gap-2">
                 <div
@@ -978,6 +1025,347 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Tier 1: 一键风格精选预设（ADR-0173） */}
+            <section
+              aria-label="一键风格"
+              data-testid="book-settings-quick-themes"
+              className="space-y-2"
+            >
+              <div className="px-1 flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+                <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>一键风格（点一下整体生效）</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {ONE_CLICK_BOOK_THEMES.map((theme) => {
+                  const active =
+                    !coverBgCustom &&
+                    coverStyle === theme.coverStyle &&
+                    coverPattern === theme.coverPattern &&
+                    composedLayout.lineageStyle === theme.presetId;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      disabled={!canWrite}
+                      data-testid={`book-quick-theme-${theme.id}`}
+                      onClick={() => applyOneClickTheme(theme)}
+                      className={`rounded-xl border p-2.5 text-left transition-all cursor-pointer disabled:opacity-60 ${
+                        active
+                          ? 'border-primary bg-primary/[0.06] ring-1 ring-primary/30'
+                          : 'border-border/75 bg-card hover:border-primary/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-5 w-4 rounded-[3px] border border-black/15 inline-flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: theme.swatchHex }}
+                        >
+                          <span
+                            className="h-2.5 w-1.5 rounded-[1px]"
+                            style={{ backgroundColor: theme.accentHex }}
+                          />
+                        </span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+                        )}
+                      </div>
+                      <div className="mt-2 text-[13px] font-semibold text-foreground leading-tight">
+                        {theme.name}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground leading-snug">
+                        {theme.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Tier 2: 高频常用设置（封面外观 + 核心版式 + 牌记核心项） */}
+            <section
+              aria-label="常用外观与版式"
+              data-testid="book-settings-quick-controls"
+              className="space-y-1.5"
+            >
+              <div className="px-1 text-[12px] font-medium text-muted-foreground">
+                常用设置
+              </div>
+              <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+                {/* 封面颜色 */}
+                <div
+                  className="min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2"
+                  onPointerDown={() => setActiveSpreadId('cover')}
+                >
+                  <span className="w-[64px] shrink-0 text-[13px] text-foreground select-none">
+                    封面颜色
+                  </span>
+                  <div className="flex flex-1 flex-wrap items-center justify-end gap-1">
+                    {COVER_TEMPLATE_CARDS.map((card) => {
+                      const active = !coverBgCustom && coverStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          disabled={!canWrite}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            patchMeta(
+                              {
+                                pageTemplates: {
+                                  ...(localMeta.pageTemplates ?? {}),
+                                  cover: card.style as BookFrontMatterStyle,
+                                },
+                                customPageBgModes: {
+                                  ...(localMeta.customPageBgModes ?? {}),
+                                  cover: 'default',
+                                },
+                              },
+                              true,
+                            );
+                          }}
+                          className={`shrink-0 inline-flex items-center gap-1 h-7 pl-1 pr-1.5 rounded-md border text-[12px] transition-all cursor-pointer disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-2.5 h-3.5 rounded-[2px] border border-black/15 shrink-0 inline-flex items-center justify-center"
+                            style={{ backgroundColor: card.clothBg }}
+                          >
+                            {active && (
+                              <Check size={8} style={{ color: card.slipBg }} />
+                            )}
+                          </span>
+                          <span>{card.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 封面暗纹 */}
+                <div
+                  className="min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-2"
+                  onPointerDown={() => setActiveSpreadId('cover')}
+                >
+                  <span className="w-[64px] shrink-0 text-[13px] text-foreground select-none">
+                    封面暗纹
+                  </span>
+                  <div className="flex flex-1 flex-wrap items-center justify-end gap-1">
+                    {COVER_PATTERN_OPTIONS.map((opt) => {
+                      const active = coverPattern === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={!canWrite}
+                          onClick={() => {
+                            setActiveSpreadId('cover');
+                            patchMeta({ coverPattern: opt.id }, true);
+                          }}
+                          className={`h-7 px-2 rounded-md border text-[12px] transition-all cursor-pointer disabled:opacity-60 ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 装帧与阅读方向 */}
+                <div
+                  className="min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-3"
+                  onPointerDown={() => setActiveSpreadId('cover')}
+                >
+                  <label
+                    htmlFor="book-quick-binding"
+                    className="w-[64px] shrink-0 text-[13px] text-foreground select-none"
+                  >
+                    装帧方式
+                  </label>
+                  <FormSelect
+                    id="book-quick-binding"
+                    size="sm"
+                    disabled={!canWrite}
+                    value={composedLayout.bindingStyle}
+                    onValueChange={(value) => {
+                      const nextBinding =
+                        value as BookLayoutConfig['bindingStyle'];
+                      patchLayoutOverride({
+                        bindingStyle: nextBinding,
+                        openDirection: nextBinding === 'thread' ? 'right' : 'left',
+                      });
+                    }}
+                    options={[
+                      { value: 'thread', label: '古籍线装（右开）' },
+                      { value: 'hardcover', label: '现代精装（左开）' },
+                    ]}
+                    className="w-[180px]"
+                  />
+                </div>
+
+                {/* 纸张大小 */}
+                <div
+                  className="min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-3"
+                  onPointerDown={() => setActiveSpreadId('lineage_tree')}
+                >
+                  <label
+                    htmlFor="book-quick-paper"
+                    className="w-[64px] shrink-0 text-[13px] text-foreground select-none"
+                  >
+                    纸张尺寸
+                  </label>
+                  <FormSelect
+                    id="book-quick-paper"
+                    size="sm"
+                    disabled={!canWrite}
+                    value={composedLayout.paperSize}
+                    onValueChange={(value) =>
+                      patchLayoutOverride({
+                        paperSize: value as BookLayoutConfig['paperSize'],
+                      })
+                    }
+                    options={[
+                      { value: 'thread_185x290', label: '标准线装 185×290mm' },
+                      { value: 'k16_185x260', label: '正度16开 185×260mm' },
+                      { value: 'd16_210x285', label: '大度16开 210×285mm' },
+                    ]}
+                    className="w-[180px]"
+                  />
+                </div>
+
+                {/* 简繁体 */}
+                <div
+                  className="min-h-[42px] px-3.5 py-2 flex items-center justify-between gap-3"
+                  onPointerDown={() => setActiveSpreadId('lineage_tree')}
+                >
+                  <label
+                    htmlFor="book-quick-script"
+                    className="w-[64px] shrink-0 text-[13px] text-foreground select-none"
+                  >
+                    繁简文字
+                  </label>
+                  <FormSelect
+                    id="book-quick-script"
+                    size="sm"
+                    disabled={!canWrite}
+                    value={composedLayout.scriptConversion ?? 'none'}
+                    onValueChange={(value) =>
+                      patchLayoutOverride({
+                        scriptConversion:
+                          value as BookLayoutConfig['scriptConversion'],
+                      })
+                    }
+                    options={[
+                      { value: 'none', label: '保持原文（默认简体）' },
+                      { value: 'traditional', label: '全文转为繁体' },
+                      { value: 'simplified', label: '全文转为简体' },
+                    ]}
+                    className="w-[180px]"
+                  />
+                </div>
+
+                {/* 牌记核心项：出版时间 + 印数 */}
+                <MiniInputRow
+                  id="book-quick-issue-date"
+                  label="出版时间"
+                  disabled={!canWrite}
+                  maxLength={40}
+                  value={effectiveMeta.issueDate ?? defaultIssueDate}
+                  onChange={(v) => patchMeta({ issueDate: v })}
+                  onFocus={() => setActiveSpreadId('copyright_toc')}
+                  onBlur={flushPendingSave}
+                />
+                <MiniInputRow
+                  id="book-quick-print-run"
+                  label="印数"
+                  disabled={!canWrite}
+                  maxLength={40}
+                  value={effectiveMeta.printRun ?? ''}
+                  onChange={(v) => patchMeta({ printRun: v })}
+                  onFocus={() => setActiveSpreadId('copyright_toc')}
+                  onBlur={flushPendingSave}
+                />
+              </div>
+            </section>
+
+            {/* Tier 3: 折叠高级排版与封扉精调（默认收起，保留 100% 专业参数） */}
+            <div className="rounded-xl border border-border/80 bg-card/60 overflow-hidden mb-6">
+              <button
+                type="button"
+                data-testid="book-settings-advanced-toggle"
+                aria-expanded={showAdvancedSettings}
+                onClick={() => setShowAdvancedSettings((v) => !v)}
+                className="yp-touch-target w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <SlidersHorizontal
+                    className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[13px] font-medium text-foreground truncate">
+                    高级排版与封扉精调
+                  </span>
+                  <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                    （封扉背景图 / 鱼尾边栏 / 吊线图与传记细项）
+                  </span>
+                </div>
+                {showAdvancedSettings ? (
+                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                )}
+              </button>
+
+              {showAdvancedSettings && (
+                <div className="border-t border-border/60 p-3 space-y-4">
+                  <div
+                    role="tablist"
+                    aria-label="谱书设置分类"
+                    data-testid="book-settings-top-tabs"
+                    className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+                  >
+                    {(
+                      [
+                        { id: 'front_matter', label: '封面扉页精调' },
+                        { id: 'layout', label: '体例与排版精调' },
+                      ] as const
+                    ).map((tab) => {
+                      const active = activeTopTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          data-testid={`book-settings-tab-${tab.id}`}
+                          onClick={() => {
+                            setActiveTopTab(tab.id);
+                            if (tab.id === 'front_matter') {
+                              setActiveSpreadId('cover');
+                            } else {
+                              setActiveSpreadId('lineage_tree');
+                            }
+                          }}
+                          className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            active
+                              ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                              : 'text-muted-foreground hover:text-foreground border border-transparent'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
             {/* Tab 1: 封面扉页 */}
             {activeTopTab === 'front_matter' && (
@@ -1773,6 +2161,9 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 />
               </section>
             )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 中间可拖动分隔条 */}

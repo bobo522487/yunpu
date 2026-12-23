@@ -130,12 +130,14 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
   const [presetChoice, setPresetChoice] =
     useState<BookPresetChoice>('family_default');
   const [showMore, setShowMore] = useState(false);
+  const [autoAssemble, setAutoAssemble] = useState(true);
   const [bookNameError, setBookNameError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setBookNameError('');
     setShowMore(false);
+    setAutoAssemble(true);
 
     if (mode === 'edit' && book) {
       const meta = book.publishingMeta ?? book.layoutConfig?.publishingMeta ?? {};
@@ -275,6 +277,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
       compilationDate: compilationDate.trim(),
       publishingMeta: createPublishingMeta,
       startPageNo: normalizedStart,
+      autoAssemble,
     });
   };
 
@@ -548,6 +551,31 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
               </div>
             )}
           </div>
+
+          {isCreate && (
+            <label
+              htmlFor="book-basic-auto-assemble"
+              className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5 cursor-pointer select-none"
+            >
+              <input
+                id="book-basic-auto-assemble"
+                type="checkbox"
+                data-testid="book-basic-auto-assemble-checkbox"
+                checked={autoAssemble}
+                disabled={submitting}
+                onChange={(e) => setAutoAssemble(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-medium text-foreground">
+                  自动收入当前家族的全部谱系与谱文
+                </span>
+                <span className="block text-[12px] text-muted-foreground mt-0.5">
+                  创建后立刻生成可翻阅的谱书草稿，随时可以增删或调整顺序
+                </span>
+              </span>
+            </label>
+          )}
 
           {error && (
             <p

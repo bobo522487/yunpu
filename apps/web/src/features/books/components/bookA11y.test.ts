@@ -52,7 +52,7 @@ describe('book workflow accessibility (W12)', () => {
     expect(nav).toContain("key !== 'ArrowRight'");
     expect(nav).toContain('Home');
     expect(nav).toContain('End');
-    expect(read('./BookWorkspace.tsx')).toContain('BookStepNav');
+    expect(read('./BookWorkspace.tsx')).toContain('BookWorkspaceTopBar');
   });
 
   it('keeps catalog reorder controls visible with focus rings and labels', () => {

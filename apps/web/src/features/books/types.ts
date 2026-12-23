@@ -190,4 +190,8 @@ export interface BookMetaInput {
   openDirection?: BookLayoutConfig['openDirection'];
   paperSize?: BookLayoutConfig['paperSize'];
   startPageNo?: number;
+  /** 新建谱书时预装配的目录分节（ADR-0173 零空白自动装配） */
+  sections?: BookRecord['sections'];
+  /** 新建谱书弹窗勾选「自动收入全族谱系与谱文」标记（ADR-0173） */
+  autoAssemble?: boolean;
 }

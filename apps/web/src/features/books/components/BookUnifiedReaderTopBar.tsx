@@ -19,6 +19,8 @@ export interface BookUnifiedReaderTopBarProps {
   title: string;
   specSummary: BookLayoutSpecSummary;
   readOnlyViewer?: boolean;
+  /** 嵌入成书工作台右栏时的精简顶栏模式（隐藏与主顶栏重复的下载/打印按钮） */
+  compactWorkbench?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
 
@@ -61,6 +63,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   title,
   specSummary,
   readOnlyViewer = false,
+  compactWorkbench = false,
   sidebarOpen,
   onToggleSidebar,
   currentPageNumber,
@@ -142,7 +145,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   return (
     <header
       data-testid="unified-reader-topbar"
-      className="relative z-30 h-14 px-2.5 sm:px-3 bg-[#3c3c3c] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none"
+      className={`relative z-30 ${compactWorkbench ? "h-11" : "h-14"} px-2.5 sm:px-3 bg-[#3c3c3c] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none`}
     >
       {/* Left: Sidebar Menu Toggle + Document Title + Compact Layout Spec */}
       <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -323,7 +326,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           <Search size={17} />
         </button>
 
-        {!readOnlyViewer && (
+        {!readOnlyViewer && !compactWorkbench && (
           <>
             <button
               type="button"

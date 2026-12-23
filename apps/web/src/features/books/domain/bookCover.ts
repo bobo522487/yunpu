@@ -51,13 +51,17 @@ export const FRONT_MATTER_FONT_OPTIONS: readonly FrontMatterFontOption[] =
 
 const SAFE_QR_DATA_URL_RE =
   /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_QR_REMOTE_URL_RE = /^(?:https?:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]+)$/i;
 
 export function sanitizeQrImageDataUrl(
   url?: string | null,
 ): string | undefined {
   if (!url || typeof url !== 'string') return undefined;
   const trimmed = url.trim();
-  return SAFE_QR_DATA_URL_RE.test(trimmed) ? trimmed : undefined;
+  if (SAFE_QR_DATA_URL_RE.test(trimmed) || SAFE_QR_REMOTE_URL_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
 }
 
 export function getFrontMatterFontStack(

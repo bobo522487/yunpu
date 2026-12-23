@@ -31,11 +31,13 @@ import {
 
 const SECTION_META: Record<
   FamilyManagementSection,
-  { title: string; subtitle: string }
+  { title: string; subtitle?: string }
 > = {
   info: {
+    title: '家族信息',
+  },
+  settings: {
     title: '家族设置',
-    subtitle: '统一维护家族信息与权限、封面扉页与全族体例设置，修改即时生效。',
   },
   members: {
     title: '家族成员',
@@ -155,7 +157,7 @@ const ProjectSettingsPage: React.FC = () => {
   };
 
   const containerWidthClass =
-    activeSection === 'info'
+    activeSection === 'settings'
       ? 'max-w-none'
       : isWideFamilyManagementSection(activeSection)
         ? 'max-w-5xl'
@@ -187,7 +189,7 @@ const ProjectSettingsPage: React.FC = () => {
 
   const meta = SECTION_META[activeSection];
 
-  const isUnifiedWorkbench = activeSection === 'info';
+  const isUnifiedWorkbench = activeSection === 'settings';
 
   return (
     <div
@@ -216,15 +218,30 @@ const ProjectSettingsPage: React.FC = () => {
                 {activeProject.name}
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {meta.subtitle}
-            </p>
+            {meta.subtitle && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {meta.subtitle}
+              </p>
+            )}
           </header>
         )}
 
-        {/* 分区 1：家族设置工作台（信息设置 / 封面扉页 / 体例设置，ADR-0157 / ADR-0168） */}
+        {/* 分区 1：家族信息（基本信息 + 管理员 + 参与者） */}
         {activeSection === 'info' && (
           <ProjectUnifiedSettingsSection
+            mode="info"
+            project={activeProject}
+            canEdit={canEdit}
+            canManageMembers={canManageMembers}
+            readonlyReason={readonlyReason}
+            onRefreshProject={() => void projectQuery.refetch()}
+          />
+        )}
+
+        {/* 分区 2：家族设置工作台（封面扉页 / 体例设置 + 右侧实时双页预览） */}
+        {activeSection === 'settings' && (
+          <ProjectUnifiedSettingsSection
+            mode="settings"
             project={activeProject}
             canEdit={canEdit}
             canManageMembers={canManageMembers}

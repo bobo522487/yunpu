@@ -6,35 +6,42 @@ import {
   resolveVisibleFamilyManagementSection,
 } from './familyManagementSection';
 
-describe('familyManagementSection (ADR-0143 / ADR-0157)', () => {
-  it('supports 6 canonical sections and maps legacy front_matter/layout/collaborators/clan sections cleanly', () => {
+describe('familyManagementSection (ADR-0143 / ADR-0157 / ADR-0168)', () => {
+  it('supports 7 canonical sections (info & settings separated) and maps legacy sections cleanly', () => {
     expect(parseFamilyManagementSection('info')).toBe('info');
+    expect(parseFamilyManagementSection('settings')).toBe('settings');
     expect(parseFamilyManagementSection('members')).toBe('members');
     expect(parseFamilyManagementSection('requests')).toBe('requests');
     expect(parseFamilyManagementSection('announcements')).toBe('announcements');
     expect(parseFamilyManagementSection('stats')).toBe('stats');
     expect(parseFamilyManagementSection('danger')).toBe('danger');
 
-    // Legacy compatibility (ADR-0157 / ADR-0168: front_matter, layout & collaborators merged into info)
+    // Legacy compatibility: collaborators -> info; front_matter & layout -> settings
     expect(parseFamilyManagementSection('collaborators')).toBe('info');
-    expect(parseFamilyManagementSection('front_matter')).toBe('info');
-    expect(parseFamilyManagementSection('layout')).toBe('info');
+    expect(parseFamilyManagementSection('front_matter')).toBe('settings');
+    expect(parseFamilyManagementSection('layout')).toBe('settings');
     expect(parseFamilyManagementSection('clan')).toBe('requests');
     expect(parseFamilyManagementSection('clan-requests')).toBe('requests');
     expect(parseFamilyManagementSection('clan-bindings')).toBe('requests');
     expect(parseFamilyManagementSection('unknown')).toBe('info');
   });
 
-  it('normalizes search params including legacy front_matter/layout focus and requests workbench tabs', () => {
+  it('normalizes search params including settings focus and requests workbench tabs', () => {
     expect(parseFamilyManagementSearch({})).toEqual({});
     expect(parseFamilyManagementSearch({ section: 'info' })).toEqual({});
+    expect(parseFamilyManagementSearch({ section: 'settings' })).toEqual({
+      section: 'settings',
+    });
     expect(parseFamilyManagementSearch({ section: 'front_matter' })).toEqual({
+      section: 'settings',
       focus: 'front_matter',
     });
     expect(parseFamilyManagementSearch({ section: 'layout' })).toEqual({
+      section: 'settings',
       focus: 'layout',
     });
     expect(parseFamilyManagementSearch({ focus: 'layout' })).toEqual({
+      section: 'settings',
       focus: 'layout',
     });
     expect(parseFamilyManagementSearch({ section: 'stats' })).toEqual({
@@ -55,20 +62,24 @@ describe('familyManagementSection (ADR-0143 / ADR-0157)', () => {
     });
   });
 
-  it('restricts danger to owner while allowing info, announcements, and stats for editors', () => {
+  it('restricts danger to owner while allowing info, settings, announcements, and stats for editors', () => {
     expect(resolveVisibleFamilyManagementSection('danger', false)).toBe('info');
     expect(resolveVisibleFamilyManagementSection('danger', true)).toBe(
       'danger',
     );
     expect(resolveVisibleFamilyManagementSection('info', false)).toBe('info');
+    expect(resolveVisibleFamilyManagementSection('settings', false)).toBe(
+      'settings',
+    );
     expect(resolveVisibleFamilyManagementSection('announcements', false)).toBe(
       'announcements',
     );
     expect(resolveVisibleFamilyManagementSection('stats', false)).toBe('stats');
   });
 
-  it('uses wide container for unified info workbench/tables/dashboards and narrow container for danger', () => {
+  it('uses wide container for info/settings/tables/dashboards and narrow container for danger', () => {
     expect(isWideFamilyManagementSection('info')).toBe(true);
+    expect(isWideFamilyManagementSection('settings')).toBe(true);
     expect(isWideFamilyManagementSection('danger')).toBe(false);
     expect(isWideFamilyManagementSection('members')).toBe(true);
     expect(isWideFamilyManagementSection('requests')).toBe(true);

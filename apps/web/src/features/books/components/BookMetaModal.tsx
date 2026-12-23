@@ -117,7 +117,11 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   const baseLayout = layoutConfig ?? DEFAULT_BOOK_LAYOUT;
   const pub = draft.publishingMeta;
   const effectiveQrImageDataUrl =
-    qrImageDataUrl || BOOK_MINIPROGRAM_QR_DATA_URL;
+    pub?.showCopyrightQr === false
+      ? undefined
+      : (pub?.copyrightQrImageUrl?.trim() ||
+        qrImageDataUrl ||
+        BOOK_MINIPROGRAM_QR_DATA_URL);
 
   const previewBook = useMemo<BookRecord>(() => {
     return {

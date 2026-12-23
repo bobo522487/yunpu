@@ -91,6 +91,7 @@ function renderUnified(
   canEdit = true,
   readonlyReason?: string | null,
   initialFocus?: 'profile' | 'front_matter' | 'layout',
+  mode?: 'info' | 'settings',
 ) {
   const qc = new QueryClient();
   return renderToStaticMarkup(
@@ -98,6 +99,7 @@ function renderUnified(
       QueryClientProvider,
       { client: qc },
       React.createElement(ProjectUnifiedSettingsSection, {
+        mode,
         project: sampleProject,
         canEdit,
         readonlyReason,
@@ -108,31 +110,29 @@ function renderUnified(
   );
 }
 
-describe('ProjectUnifiedSettingsSection (ADR-0157 / ADR-0168 IA refactor)', () => {
-  it('renders 3 top-level tabs (信息设置 / 封面扉页 / 体例设置), single-column info with admins & participants, and 50/50 preview for front_matter & layout', () => {
-    const profileHtml = renderUnified(true, null, 'profile');
+describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload)', () => {
+  it('renders separated 家族信息 (single-column, no tabs/preview) and 家族设置 (2 tabs: 封面扉页 / 体例设置 + 50/50 preview + QR upload)', () => {
+    const profileHtml = renderUnified(true, null, undefined, 'info');
 
-    // Top-level 3 tabs
-    expect(profileHtml).toContain('data-testid="unified-top-tabs"');
-    expect(profileHtml).toContain('data-testid="unified-top-tab-profile"');
-    expect(profileHtml).toContain('>信息设置<');
-    expect(profileHtml).toContain('>封面扉页<');
-    expect(profileHtml).toContain('>体例设置<');
+    // 家族信息 renders single-column基本信息 + 管理员 + 参与者 without tabs or preview
+    expect(profileHtml).not.toContain('data-testid="unified-top-tabs"');
     expect(profileHtml).toContain('data-testid="unified-section-profile"');
     expect(profileHtml).toContain('data-testid="family-region-display"');
     expect(profileHtml).toContain('data-testid="info-section-admins"');
     expect(profileHtml).toContain('data-testid="info-section-participants"');
     expect(profileHtml).toContain('张族长');
     expect(profileHtml).toContain('张编委');
-
-    // 信息设置 uses spacious single-column layout without preview stage
     expect(profileHtml).not.toContain('data-testid="unified-split-handle"');
     expect(profileHtml).not.toContain('data-testid="unified-preview-stage"');
     expect(profileHtml).toContain('修改即时生效');
     expect(profileHtml).not.toContain('保存更改');
 
-    // Tab 2: 封面扉页 enables 50/50 preview and renders 封一→封二→扉页→版权页→封三→封四
-    const fmHtml = renderUnified(true, null, 'front_matter');
+    // 家族设置 Tab 1: 封面扉页 enables 2-tab bar, 50/50 preview, 封一→封二→扉页→版权页→封三→封四, and 小程序码 image upload
+    const fmHtml = renderUnified(true, null, 'front_matter', 'settings');
+    expect(fmHtml).toContain('data-testid="unified-top-tabs"');
+    expect(fmHtml).not.toContain('data-testid="unified-top-tab-profile"');
+    expect(fmHtml).toContain('>封面扉页<');
+    expect(fmHtml).toContain('>体例设置<');
     expect(fmHtml).toContain('data-testid="unified-split-handle"');
     expect(fmHtml).toContain('aria-valuenow="50"');
     expect(fmHtml).toContain('data-testid="unified-preview-stage"');
@@ -151,9 +151,14 @@ describe('ProjectUnifiedSettingsSection (ADR-0157 / ADR-0168 IA refactor)', () =
     expect(idxF4).toBeGreaterThan(idxF3);
     expect(fmHtml).toContain('>题签框<');
     expect(fmHtml).toContain('>扉页内容<');
+    // 版权页小程序码改为上传图片方式（无开关）
+    expect(fmHtml).toContain('data-testid="fm-copyright-qr-upload"');
+    expect(fmHtml).toContain('>小程序码<');
+    expect(fmHtml).toContain('>上传图片<');
+    expect(fmHtml).not.toContain('id="fm-showCopyrightQr"');
 
-    // Tab 3: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
-    const layoutHtml = renderUnified(true, null, 'layout');
+    // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
+    const layoutHtml = renderUnified(true, null, 'layout', 'settings');
     expect(layoutHtml).toContain('data-testid="unified-split-handle"');
     expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
     expect(layoutHtml).toContain('data-testid="unified-section-layout"');

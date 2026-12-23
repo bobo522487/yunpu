@@ -183,6 +183,8 @@ export interface BookMetaInput {
   editor: string;
   compilationDate: string;
   publishingMeta?: BookPublishingMeta;
+  /** 为 true 时整体替换单册 publishingMeta（用于「恢复跟随家族默认」清除覆写键） */
+  replacePublishingMeta?: boolean;
   /** 物理装订参数与起始页码（单一真相源收口至「谱书设置」弹窗） */
   bindingStyle?: BookLayoutConfig['bindingStyle'];
   openDirection?: BookLayoutConfig['openDirection'];

@@ -66,6 +66,15 @@ vi.mock('../dashboard/components/ConfirmDialog', () => ({
 vi.mock('sonner', () => ({
   toast: { error: mocks.toastError },
 }));
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  useLocation: () => '/projects/p1/books',
+}));
+vi.mock('../features/dashboard/queries', () => ({
+  useFamilyLayoutConfigQuery: () => ({ data: undefined }),
+  invalidateVisibleProjects: vi.fn(),
+  syncVisibleProjectLatestBookCover: vi.fn(),
+}));
 
 const makeBooks = (): BookRecord[] =>
   ['甲谱', '乙谱', '丙谱'].map((name, index) =>

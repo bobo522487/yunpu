@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clearBookFrontMatterOverrides,
   composeBookLayoutConfig,
   CreateProjectSchema,
   DEFAULT_FAMILY_LAYOUT,
   extractBookPublishingPayload,
   extractFamilyLayoutConfig,
+  hasBookFrontMatterOverride,
   isEditionLayoutStale,
 } from '@yunpu/shared';
 
@@ -183,5 +185,84 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
       cover: 'ochre_ivory',
       title: 'modern',
     });
+  });
+
+  it('supports per-book layoutOverride and front-matter visual overrides with one-click reset (ADR-0171)', () => {
+    const familyLayout = {
+      ...DEFAULT_FAMILY_LAYOUT,
+      lineageStyle: 'euler' as const,
+      bindingStyle: 'thread' as const,
+      paperSize: 'thread_185x290' as const,
+      coverPattern: 'pattern_2' as const,
+      pageTemplates: { cover: 'pine_gold' as const, title: 'palace_dragon' as const },
+      showBackCoverSeal: false,
+    };
+
+    // 选择现代谱例覆写时，保留家族封面视觉底色与暗纹
+    const withPresetOverride = composeBookLayoutConfig(
+      familyLayout,
+      {
+        volumeTitle: '普及本',
+        printSheets: '12',
+        printRun: '500',
+        archiveCode: 'TZ-001',
+        layoutOverride: {
+          lineageStyle: 'modern_double',
+          bindingStyle: 'hardcover',
+          openDirection: 'left',
+          paperSize: 'd16_210x285',
+        },
+      },
+      3,
+    );
+    expect(withPresetOverride.lineageStyle).toBe('modern_double');
+    expect(withPresetOverride.bindingStyle).toBe('hardcover');
+    expect(withPresetOverride.openDirection).toBe('left');
+    expect(withPresetOverride.paperSize).toBe('d16_210x285');
+    expect(withPresetOverride.coverPattern).toBe('pattern_2');
+    expect(withPresetOverride.publishingMeta?.pageTemplates).toEqual({
+      cover: 'pine_gold',
+      title: 'palace_dragon',
+    });
+    expect(hasBookFrontMatterOverride(withPresetOverride.publishingMeta && {
+      volumeTitle: '普及本',
+      printSheets: '12',
+      layoutOverride: { lineageStyle: 'modern_double' },
+    })).toBe(false);
+
+    // 单册封面视觉覆写优先于家族默认，且按页浅合并保留家族扉页模板
+    const bookMetaWithVisualOverride = {
+      volumeTitle: '普及本',
+      archiveCode: 'TZ-001',
+      printSheets: '12',
+      printRun: '500',
+      pageTemplates: { cover: 'indigo_gold' as const },
+      showBackCoverSeal: true,
+    };
+    expect(hasBookFrontMatterOverride(bookMetaWithVisualOverride)).toBe(true);
+    const overridden = composeBookLayoutConfig(
+      familyLayout,
+      bookMetaWithVisualOverride,
+      1,
+    );
+    expect(overridden.publishingMeta?.pageTemplates).toEqual({
+      cover: 'indigo_gold',
+      title: 'palace_dragon',
+    });
+    expect(overridden.showBackCoverSeal).toBe(true);
+
+    // 一键恢复跟随家族默认：清除视觉覆写键，保留单册事实字段
+    const cleared = clearBookFrontMatterOverrides(bookMetaWithVisualOverride);
+    expect(hasBookFrontMatterOverride(cleared)).toBe(false);
+    expect(cleared.volumeTitle).toBe('普及本');
+    expect(cleared.archiveCode).toBe('TZ-001');
+    expect(cleared.printSheets).toBe('12');
+    expect(cleared.printRun).toBe('500');
+    const restored = composeBookLayoutConfig(familyLayout, cleared, 1);
+    expect(restored.publishingMeta?.pageTemplates).toEqual({
+      cover: 'pine_gold',
+      title: 'palace_dragon',
+    });
+    expect(restored.showBackCoverSeal).toBe(false);
   });
 });

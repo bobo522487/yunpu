@@ -1,5 +1,6 @@
 import { useImeInputProps } from '@/lib/ime';
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
   ArrowUp,
@@ -15,6 +16,7 @@ import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useBookStore } from '../../../store/useBookStore';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
+import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import {
   useBookActions,
   useBooksQuery,
@@ -30,6 +32,7 @@ interface BookModalState {
   bookId?: string;
   initialValue?: Partial<BookMetaInput>;
   layoutConfig?: BookLayoutConfig;
+  rawPublishingMeta?: BookRecord['publishingMeta'];
 }
 
 const EMPTY_BOOKS: BookRecord[] = [];
@@ -37,6 +40,9 @@ const EMPTY_BOOKS: BookRecord[] = [];
 export const BookListPanel: React.FC = () => {
   const { projectId: activeProjectId, project: activeProject, canWrite } =
     useActiveProject();
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (loc) => loc.pathname });
+  const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
 
   const booksQuery = useBooksQuery(activeProjectId);
   const rawBooks = booksQuery.data ?? EMPTY_BOOKS;
@@ -100,19 +106,23 @@ export const BookListPanel: React.FC = () => {
   }, [books, trimmedQuery]);
 
   const openCreateModal = () => {
-    setModalState({
-      open: true,
-      mode: 'create',
-      initialValue: {
-        bookName: activeProject?.name
-          ? `${activeProject.name}家谱`
-          : '家族谱书',
-        hallName: activeProject?.hallName || '',
-        ...(activeProject?.junwang
-          ? { publishingMeta: { junwang: activeProject.junwang } }
-          : {}),
-      },
+    if (!activeProjectId) return;
+    void navigate({
+      to: '/projects/$projectId/books/new',
+      params: { projectId: activeProjectId },
     });
+  };
+
+  const handleSelectBookCard = (bookId: string) => {
+    if (!activeProjectId) return;
+    selectBook(activeProjectId, bookId);
+    if (pathname.endsWith('/books/new')) {
+      void navigate({
+        to: '/projects/$projectId/books',
+        params: { projectId: activeProjectId },
+        search: { book: bookId },
+      });
+    }
   };
 
   const openEditModal = (book: BookRecord) => {
@@ -121,6 +131,7 @@ export const BookListPanel: React.FC = () => {
       mode: 'edit',
       bookId: book.id,
       layoutConfig: book.layoutConfig,
+      rawPublishingMeta: book.publishingMeta,
       initialValue: {
         bookName: book.bookName,
         headerName: book.headerName,
@@ -301,13 +312,11 @@ export const BookListPanel: React.FC = () => {
                 key={book.id}
                 role="button"
                 tabIndex={0}
-                onClick={() =>
-                  activeProjectId && selectBook(activeProjectId, book.id)
-                }
+                onClick={() => handleSelectBookCard(book.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    if (activeProjectId) selectBook(activeProjectId, book.id);
+                    handleSelectBookCard(book.id);
                   }
                 }}
                 className={`group relative flex items-start gap-2.5 p-2 rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -385,6 +394,8 @@ export const BookListPanel: React.FC = () => {
         mode={modalState.mode}
         initialValue={modalState.initialValue}
         layoutConfig={modalState.layoutConfig}
+        rawPublishingMeta={modalState.rawPublishingMeta}
+        familyLayout={familyLayoutRecord?.layoutConfig}
         resolvedHall={activeProject?.hallName || ''}
         onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
         onSubmit={(values) => handleModalSubmit(values)}

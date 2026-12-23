@@ -303,9 +303,88 @@ export function extractBookPublishingPayload(input: {
   return { publishingMeta: baseMeta, startPageNo };
 }
 
+/** 单册封面扉页视觉覆写键列表（ADR-0171）：一键「恢复跟随家族默认」时仅清除这些键，保留单册事实字段。 */
+export const FRONT_MATTER_OVERRIDE_KEYS = [
+  "pageTemplates",
+  "fieldStyles",
+  "coverPattern",
+  "coverTitleSlipStyle",
+  "showCoverJunwang",
+  "showCoverHallName",
+  "showCoverVolume",
+  "showCoverEditor",
+  "showCoverCompilationDate",
+  "showBackCoverJunwang",
+  "showBackCoverHallName",
+  "showBackCoverSeal",
+  "showBackCoverCustodyNote",
+  "customPageBgModes",
+  "customPageImages",
+  "showCopyrightQr",
+  "copyrightQrImageUrl",
+  "hiddenFields",
+  "showCoverPage",
+  "showTitlePage",
+] as const;
+
+export type FrontMatterOverrideKey =
+  (typeof FRONT_MATTER_OVERRIDE_KEYS)[number];
+
+/** 判断单本谱书是否存在封面扉页视觉覆写（不含卷册事实字段与体例覆写）。 */
+export function hasBookFrontMatterOverride(
+  meta: BookPublishingMeta | null | undefined,
+): boolean {
+  if (!meta) return false;
+  for (const key of FRONT_MATTER_OVERRIDE_KEYS) {
+    const val = meta[key];
+    if (val === undefined) continue;
+    if (Array.isArray(val)) {
+      if (val.length > 0) return true;
+      continue;
+    }
+    if (typeof val === "object" && val !== null) {
+      if (Object.values(val).some((v) => v !== undefined)) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** 清除单本谱书的封面扉页视觉覆写，保留单册卷名、印张、印数、领谱字号等事实字段（ADR-0171）。 */
+export function clearBookFrontMatterOverrides(
+  meta: BookPublishingMeta | null | undefined,
+): BookPublishingMeta {
+  if (!meta) return {};
+  const next: BookPublishingMeta = { ...meta };
+  for (const key of FRONT_MATTER_OVERRIDE_KEYS) {
+    delete next[key];
+  }
+  return next;
+}
+
+function mergeDefinedRecord<T extends Record<string, unknown>>(
+  base: T | undefined,
+  override: T | undefined,
+): T | undefined {
+  if (!base && !override) return undefined;
+  const merged: Record<string, unknown> = {};
+  if (base) {
+    for (const [k, v] of Object.entries(base)) {
+      if (v !== undefined) merged[k] = v;
+    }
+  }
+  if (override) {
+    for (const [k, v] of Object.entries(override)) {
+      if (v !== undefined) merged[k] = v;
+    }
+  }
+  return Object.keys(merged).length > 0 ? (merged as T) : undefined;
+}
+
 /**
- * 将家族唯一版式配置与单本谱书出版元数据/起始页码合成为运行时完整的 BookLayoutConfig（ADR-0154）。
- * 家族版式字段始终以 familyLayout 为唯一真源，单本仅提供 publishingMeta / showCover* / startPageNo。
+ * 将家族默认母版与单本谱书事实字段/覆写合成为运行时完整的 BookLayoutConfig（ADR-0154 / ADR-0171）。
+ * 优先级：单册显式覆写（publishingMeta / layoutOverride）> 家族默认母版（familyLayout）> 系统默认。
  */
 export function composeBookLayoutConfig(
   familyLayout: FamilyLayoutConfigInput | null | undefined,
@@ -332,6 +411,36 @@ export function composeBookLayoutConfig(
     ...familyFields
   } = base;
   const bookMeta = publishingMeta ?? {};
+  const mergedPageTemplates = mergeDefinedRecord(
+    pageTemplates,
+    bookMeta.pageTemplates,
+  );
+  const mergedFieldStyles = mergeDefinedRecord(
+    frontMatterFieldStyles,
+    bookMeta.fieldStyles,
+  );
+  const mergedCustomPageBgModes = mergeDefinedRecord(
+    frontMatterDefaults?.customPageBgModes,
+    bookMeta.customPageBgModes,
+  );
+  const mergedCustomPageImages = mergeDefinedRecord(
+    frontMatterDefaults?.customPageImages,
+    bookMeta.customPageImages,
+  );
+  const effectiveCoverPattern = bookMeta.coverPattern ?? familyCoverPattern;
+  const effectiveCoverTitleSlipStyle =
+    bookMeta.coverTitleSlipStyle ?? familyCoverTitleSlipStyle;
+  const effectiveShowCoverJunwang =
+    bookMeta.showCoverJunwang ?? familyShowCoverJunwang;
+  const effectiveShowBackCoverJunwang =
+    bookMeta.showBackCoverJunwang ?? familyShowBackCoverJunwang;
+  const effectiveShowBackCoverHallName =
+    bookMeta.showBackCoverHallName ?? familyShowBackCoverHallName;
+  const effectiveShowBackCoverSeal =
+    bookMeta.showBackCoverSeal ?? familyShowBackCoverSeal;
+  const effectiveShowBackCoverCustodyNote =
+    bookMeta.showBackCoverCustodyNote ?? familyShowBackCoverCustodyNote;
+
   const meta: BookPublishingMeta = {
     ...(frontMatterDefaults?.showCoverPage !== undefined
       ? { showCoverPage: frontMatterDefaults.showCoverPage }
@@ -387,12 +496,6 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.volumeTitle !== undefined
       ? { volumeTitle: frontMatterDefaults.volumeTitle }
       : {}),
-    ...(frontMatterDefaults?.customPageBgModes !== undefined
-      ? { customPageBgModes: frontMatterDefaults.customPageBgModes }
-      : {}),
-    ...(frontMatterDefaults?.customPageImages !== undefined
-      ? { customPageImages: frontMatterDefaults.customPageImages }
-      : {}),
     ...(frontMatterDefaults?.showCopyrightQr !== undefined
       ? { showCopyrightQr: frontMatterDefaults.showCopyrightQr }
       : {}),
@@ -403,35 +506,42 @@ export function composeBookLayoutConfig(
       ? { hiddenFields: frontMatterDefaults.hiddenFields }
       : {}),
     ...bookMeta,
-    // 家族级封面/扉页视觉模板、字段级排版与显隐开关为全族唯一真源（ADR-0155）
-    ...(pageTemplates ? { pageTemplates } : {}),
-    ...(frontMatterFieldStyles ? { fieldStyles: frontMatterFieldStyles } : {}),
-    ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
-    ...(familyCoverTitleSlipStyle
-      ? { coverTitleSlipStyle: familyCoverTitleSlipStyle }
+    ...(mergedCustomPageBgModes
+      ? { customPageBgModes: mergedCustomPageBgModes }
       : {}),
-    ...(familyShowCoverJunwang !== undefined
-      ? { showCoverJunwang: familyShowCoverJunwang }
+    ...(mergedCustomPageImages
+      ? { customPageImages: mergedCustomPageImages }
       : {}),
-    ...(familyShowBackCoverJunwang !== undefined
-      ? { showBackCoverJunwang: familyShowBackCoverJunwang }
+    ...(mergedPageTemplates ? { pageTemplates: mergedPageTemplates } : {}),
+    ...(mergedFieldStyles ? { fieldStyles: mergedFieldStyles } : {}),
+    ...(effectiveCoverPattern ? { coverPattern: effectiveCoverPattern } : {}),
+    ...(effectiveCoverTitleSlipStyle
+      ? { coverTitleSlipStyle: effectiveCoverTitleSlipStyle }
       : {}),
-    ...(familyShowBackCoverHallName !== undefined
-      ? { showBackCoverHallName: familyShowBackCoverHallName }
+    ...(effectiveShowCoverJunwang !== undefined
+      ? { showCoverJunwang: effectiveShowCoverJunwang }
       : {}),
-    ...(familyShowBackCoverSeal !== undefined
-      ? { showBackCoverSeal: familyShowBackCoverSeal }
+    ...(effectiveShowBackCoverJunwang !== undefined
+      ? { showBackCoverJunwang: effectiveShowBackCoverJunwang }
       : {}),
-    ...(familyShowBackCoverCustodyNote !== undefined
-      ? { showBackCoverCustodyNote: familyShowBackCoverCustodyNote }
+    ...(effectiveShowBackCoverHallName !== undefined
+      ? { showBackCoverHallName: effectiveShowBackCoverHallName }
+      : {}),
+    ...(effectiveShowBackCoverSeal !== undefined
+      ? { showBackCoverSeal: effectiveShowBackCoverSeal }
+      : {}),
+    ...(effectiveShowBackCoverCustodyNote !== undefined
+      ? { showBackCoverCustodyNote: effectiveShowBackCoverCustodyNote }
       : {}),
   };
+  // 单册显式封面显隐开关优先于家族默认（ADR-0171）
   const coverVisibility = resolveCoverVisibilityFlags(
     {
-      showCoverHallName: familyShowCoverHallName,
-      showCoverVolume: familyShowCoverVolume,
-      showCoverEditor: familyShowCoverEditor,
-      showCoverCompilationDate: familyShowCoverCompilationDate,
+      showCoverHallName: bookMeta.showCoverHallName ?? familyShowCoverHallName,
+      showCoverVolume: bookMeta.showCoverVolume ?? familyShowCoverVolume,
+      showCoverEditor: bookMeta.showCoverEditor ?? familyShowCoverEditor,
+      showCoverCompilationDate:
+        bookMeta.showCoverCompilationDate ?? familyShowCoverCompilationDate,
     },
     bookMeta,
   );
@@ -450,26 +560,27 @@ export function composeBookLayoutConfig(
 
   return {
     ...familyFields,
+    ...(bookMeta.layoutOverride ?? {}),
     startPageNo: effectiveStartPageNo,
     ...coverVisibility,
-    ...(familyShowCoverJunwang !== undefined
-      ? { showCoverJunwang: familyShowCoverJunwang }
+    ...(effectiveShowCoverJunwang !== undefined
+      ? { showCoverJunwang: effectiveShowCoverJunwang }
       : {}),
-    ...(familyShowBackCoverJunwang !== undefined
-      ? { showBackCoverJunwang: familyShowBackCoverJunwang }
+    ...(effectiveShowBackCoverJunwang !== undefined
+      ? { showBackCoverJunwang: effectiveShowBackCoverJunwang }
       : {}),
-    ...(familyShowBackCoverHallName !== undefined
-      ? { showBackCoverHallName: familyShowBackCoverHallName }
+    ...(effectiveShowBackCoverHallName !== undefined
+      ? { showBackCoverHallName: effectiveShowBackCoverHallName }
       : {}),
-    ...(familyShowBackCoverSeal !== undefined
-      ? { showBackCoverSeal: familyShowBackCoverSeal }
+    ...(effectiveShowBackCoverSeal !== undefined
+      ? { showBackCoverSeal: effectiveShowBackCoverSeal }
       : {}),
-    ...(familyShowBackCoverCustodyNote !== undefined
-      ? { showBackCoverCustodyNote: familyShowBackCoverCustodyNote }
+    ...(effectiveShowBackCoverCustodyNote !== undefined
+      ? { showBackCoverCustodyNote: effectiveShowBackCoverCustodyNote }
       : {}),
-    ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
-    ...(familyCoverTitleSlipStyle
-      ? { coverTitleSlipStyle: familyCoverTitleSlipStyle }
+    ...(effectiveCoverPattern ? { coverPattern: effectiveCoverPattern } : {}),
+    ...(effectiveCoverTitleSlipStyle
+      ? { coverTitleSlipStyle: effectiveCoverTitleSlipStyle }
       : {}),
     publishingMeta: meta,
   };

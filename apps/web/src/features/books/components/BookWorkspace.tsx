@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, LayoutTemplate, Plus, RotateCw } from 'lucide-react';
+import { BookMarked, BookOpen, LayoutTemplate, Plus, RotateCw } from 'lucide-react';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -78,14 +78,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const {
     dispatchCatalogCommand,
     generateEdition,
-    createBook,
+    updateBookMeta,
   } = useBookActions(activeProjectId);
   const { data: familyLayoutRecord } = useFamilyLayoutConfigQuery(activeProjectId);
   const canAccessSettings = resolveProjectCapabilities(
     activeProject?.myRole,
   ).canAccessSettings;
 
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isFrontMatterModalOpen, setIsFrontMatterModalOpen] = useState(false);
 
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
@@ -283,43 +283,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             )}
           </div>
           {canWrite && (
-            <>
-              <Button
-                onClick={() => setIsCreateModalOpen(true)}
-                className="yp-touch-target gap-1.5"
+            <Button asChild className="yp-touch-target gap-1.5">
+              <Link
+                to="/projects/$projectId/books/new"
+                params={{ projectId: activeProjectId }}
+                data-testid="empty-create-book-link"
               >
                 <Plus size={15} /> 新建谱书
-              </Button>
-              <BookMetaModal
-                open={isCreateModalOpen}
-                mode="create"
-                resolvedHall={resolvedHall}
-                initialValue={{
-                  bookName: activeProject?.name
-                    ? `${activeProject.name}家谱`
-                    : '家族谱书',
-                  hallName: activeProject?.hallName || '',
-                  ...(activeProject?.junwang
-                    ? { publishingMeta: { junwang: activeProject.junwang } }
-                    : {}),
-                }}
-                onClose={() => setIsCreateModalOpen(false)}
-                onSubmit={async (values) => {
-                  try {
-                    const createdId = await createBook(values);
-                    setIsCreateModalOpen(false);
-                    if (createdId) {
-                      onSearchChange(
-                        { step: 'catalog', book: createdId },
-                        { replace: true },
-                      );
-                    }
-                  } catch (err) {
-                    toast.error(`新建谱书失败：${errorMessage(err)}`);
-                  }
-                }}
-              />
-            </>
+              </Link>
+            </Button>
           )}
         </div>
       </div>
@@ -436,6 +408,15 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onSelectStep={handleStepChange}
         rightSlot={
           <>
+            <button
+              type="button"
+              onClick={() => setIsFrontMatterModalOpen(true)}
+              data-testid="book-front-matter-shortcut"
+              className="yp-touch-target h-7 px-2 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <BookMarked size={13} aria-hidden="true" />
+              <span>封面扉页</span>
+            </button>
             {canAccessSettings && (
               <Link
                 to="/projects/$projectId/settings"
@@ -483,6 +464,37 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           onPrevStep={handleGoPrev}
         />
       )}
+
+      <BookMetaModal
+        open={isFrontMatterModalOpen}
+        mode="edit"
+        initialValue={{
+          bookName: activeBook.bookName,
+          headerName: activeBook.headerName,
+          hallName: activeBook.hallName,
+          volumeNo: activeBook.volumeNo,
+          editor: activeBook.editor,
+          compilationDate: activeBook.compilationDate,
+          startPageNo: activeBook.startPageNo,
+          publishingMeta: activeBook.layoutConfig.publishingMeta,
+        }}
+        layoutConfig={activeBook.layoutConfig}
+        rawPublishingMeta={activeBook.publishingMeta}
+        familyLayout={familyLayoutRecord?.layoutConfig}
+        resolvedHall={resolvedHall}
+        qrImageDataUrl={bookQrCode?.resolvedDataUrl}
+        qrUrl={bookQrCode?.qrUrl}
+        onClose={() => setIsFrontMatterModalOpen(false)}
+        onSubmit={async (values) => {
+          try {
+            await updateBookMeta(activeBook.id, values);
+            toast.success('已更新本册封面扉页与卷册信息');
+            setIsFrontMatterModalOpen(false);
+          } catch (err) {
+            toast.error(`保存失败：${errorMessage(err)}`);
+          }
+        }}
+      />
 
     </div>
   );

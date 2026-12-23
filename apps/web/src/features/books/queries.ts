@@ -8,7 +8,6 @@ import {
 import {
   type BookPrintJobDto,
   createEmptyBookSections as createEmptySections,
-  DEFAULT_BOOK_LAYOUT,
   type FolderDto,
   type ProjectLatestBookCover,
 } from '@yunpu/shared';
@@ -413,24 +412,8 @@ export function useBookActions(projectId: string) {
           compilationDate:
             meta.compilationDate || new Date().toISOString().slice(0, 10),
           sections: createEmptySections(),
-          layoutConfig: {
-            ...DEFAULT_BOOK_LAYOUT,
-            ...(meta.bindingStyle !== undefined
-              ? { bindingStyle: meta.bindingStyle }
-              : {}),
-            ...(meta.openDirection !== undefined
-              ? { openDirection: meta.openDirection }
-              : {}),
-            ...(meta.paperSize !== undefined
-              ? { paperSize: meta.paperSize }
-              : {}),
-            ...(meta.startPageNo !== undefined
-              ? { startPageNo: meta.startPageNo }
-              : {}),
-            ...(meta.publishingMeta
-              ? { publishingMeta: meta.publishingMeta }
-              : {}),
-          },
+          publishingMeta: meta.publishingMeta ?? {},
+          startPageNo: meta.startPageNo ?? 1,
           seq: list.length,
         },
       );
@@ -468,6 +451,19 @@ export function useBookActions(projectId: string) {
         ...(meta.compilationDate !== undefined
           ? { compilationDate: meta.compilationDate }
           : {}),
+        ...(meta.publishingMeta !== undefined
+          ? {
+              publishingMeta: meta.replacePublishingMeta
+                ? meta.publishingMeta
+                : {
+                    ...(b.publishingMeta ?? {}),
+                    ...meta.publishingMeta,
+                  },
+            }
+          : {}),
+        ...(meta.startPageNo !== undefined
+          ? { startPageNo: meta.startPageNo }
+          : {}),
         ...(meta.publishingMeta !== undefined ||
         meta.bindingStyle !== undefined ||
         meta.openDirection !== undefined ||
@@ -490,10 +486,12 @@ export function useBookActions(projectId: string) {
                   : {}),
                 ...(meta.publishingMeta !== undefined
                   ? {
-                      publishingMeta: {
-                        ...(b.layoutConfig.publishingMeta ?? {}),
-                        ...meta.publishingMeta,
-                      },
+                      publishingMeta: meta.replacePublishingMeta
+                        ? meta.publishingMeta
+                        : {
+                            ...(b.layoutConfig.publishingMeta ?? {}),
+                            ...meta.publishingMeta,
+                          },
                     }
                   : {}),
               },

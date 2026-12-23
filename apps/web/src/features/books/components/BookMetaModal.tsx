@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BookMarked, BookOpen, Download, Eye, Loader2, RotateCcw, X } from 'lucide-react';
-import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { BookMarked, BookOpen, Check, Download, Eye, Loader2, RotateCcw, X } from 'lucide-react';
+import {
+  clearBookFrontMatterOverrides,
+  composeBookLayoutConfig,
+  createEmptyBookSections,
+  DEFAULT_BOOK_LAYOUT,
+  hasBookFrontMatterOverride,
+  type FamilyLayoutConfigInput,
+} from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import { FormSelect } from '@/components/ui/form-select';
+import { Switch } from '@/components/ui/switch';
 import { ModalShell } from '@/components/ui/modal';
 import { PAPER_SIZE_SHORT_LABELS, sanitizeVolumeNo } from '../bookFormat';
 import { resolveCoverSubtitle } from '../domain/bookCover';
@@ -11,6 +20,14 @@ import {
   type FrontMatterDraftState as DraftState,
 } from '../domain/frontMatterDraft';
 import { toast } from 'sonner';
+import {
+  COVER_PATTERN_OPTIONS,
+  COVER_TITLE_SLIP_OPTIONS,
+  normalizeCoverStyle,
+  normalizeTitleStyle,
+  type CoverPatternId,
+  type CoverTitleSlipStyle,
+} from '../domain/bookCover';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import {
   compileTypesetSlice,
@@ -29,7 +46,9 @@ import type {
 import { BookMetaFieldsSection } from './BookMetaFieldsSection';
 import { getBookFontStack } from './CompiledPageRenderer';
 import {
+  COVER_TEMPLATE_CARDS,
   FRONT_MATTER_TABS,
+  TITLE_TEMPLATE_CARDS,
   type FrontMatterTabId,
 } from './frontMatterFields';
 import {
@@ -43,6 +62,8 @@ export interface BookMetaModalProps {
   mode?: 'create' | 'edit';
   initialValue?: Partial<BookMetaInput>;
   layoutConfig?: BookLayoutConfig;
+  rawPublishingMeta?: BookPublishingMeta;
+  familyLayout?: FamilyLayoutConfigInput;
   resolvedHall?: string;
   qrImageDataUrl?: string;
   qrUrl?: string;
@@ -55,6 +76,8 @@ export interface BookFrontMatterEditorProps {
   titleId: string;
   initialValue?: Partial<BookMetaInput>;
   layoutConfig?: BookLayoutConfig;
+  rawPublishingMeta?: BookPublishingMeta;
+  familyLayout?: FamilyLayoutConfigInput;
   resolvedHall?: string;
   qrImageDataUrl?: string;
   qrUrl?: string;
@@ -73,6 +96,8 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   titleId,
   initialValue,
   layoutConfig,
+  rawPublishingMeta,
+  familyLayout,
   resolvedHall = '',
   qrImageDataUrl,
   qrUrl,
@@ -80,8 +105,15 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   onSubmit,
 }) => {
   const [draft, setDraft] = useState<DraftState>(() =>
-    buildInitialDraft(mode, initialValue, layoutConfig),
+    buildInitialDraft(
+      mode,
+      rawPublishingMeta !== undefined
+        ? { ...initialValue, publishingMeta: rawPublishingMeta }
+        : initialValue,
+      layoutConfig,
+    ),
   );
+  const [didResetOverrides, setDidResetOverrides] = useState(false);
   const [activeTab, setActiveTab] = useState<FrontMatterTabId>('cover');
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -123,6 +155,24 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
         qrImageDataUrl ||
         BOOK_MINIPROGRAM_QR_DATA_URL);
 
+  const previewLayout: BookLayoutConfig = useMemo(() => {
+    if (familyLayout) {
+      return composeBookLayoutConfig(
+        familyLayout,
+        pub,
+        normalizeStartPageNo(draft.startPageNo),
+      );
+    }
+    return {
+      ...baseLayout,
+      bindingStyle: draft.bindingStyle,
+      openDirection: draft.openDirection,
+      paperSize: draft.paperSize,
+      startPageNo: draft.startPageNo,
+      publishingMeta: pub,
+    };
+  }, [familyLayout, baseLayout, draft.bindingStyle, draft.openDirection, draft.paperSize, draft.startPageNo, pub]);
+
   const previewBook = useMemo<BookRecord>(() => {
     return {
       id: '__draft__',
@@ -133,17 +183,12 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
       editor: draft.editor,
       compilationDate: draft.compilationDate,
       sections: createEmptyBookSections(),
-      layoutConfig: {
-        ...baseLayout,
-        bindingStyle: draft.bindingStyle,
-        openDirection: draft.openDirection,
-        paperSize: draft.paperSize,
-        startPageNo: draft.startPageNo,
-        publishingMeta: pub,
-      },
+      publishingMeta: pub,
+      startPageNo: normalizeStartPageNo(draft.startPageNo),
+      layoutConfig: previewLayout,
       updatedAt: '',
     };
-  }, [baseLayout, draft, pub]);
+  }, [draft, pub, previewLayout]);
 
   const frontMatter = useMemo(
     () =>
@@ -237,6 +282,18 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
   const hasCustomTypography = Boolean(
     pub.fieldStyles && Object.keys(pub.fieldStyles).length > 0,
   );
+  const hasVisualOverride = useMemo(
+    () => hasBookFrontMatterOverride(pub),
+    [pub],
+  );
+  const handleResetFamilyDefaults = useCallback(() => {
+    setDraft((prev) => ({
+      ...prev,
+      publishingMeta: clearBookFrontMatterOverrides(prev.publishingMeta),
+    }));
+    setDidResetOverrides(true);
+    setExpandedTypographyField(null);
+  }, []);
 
   const currentTabDef =
     FRONT_MATTER_TABS.find((t) => t.id === activeTab) ?? FRONT_MATTER_TABS[0];
@@ -321,6 +378,7 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           ? { fieldStyles: undefined }
           : {}),
       },
+      replacePublishingMeta: didResetOverrides || rawPublishingMeta !== undefined,
     };
 
     setSubmitting(true);
@@ -448,12 +506,31 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
           aria-labelledby={`tab-fm-${activeTab}`}
           className="w-full lg:w-[300px] shrink-0 lg:border-r border-b lg:border-b-0 border-border bg-background lg:overflow-y-auto p-4 space-y-4"
         >
-          {/* ADR-0155：封面/扉页模板与装订版式已上收至「管理 → 封面与扉页 / 版式设置」 */}
+          {/* ADR-0171：默认继承家族母版，支持单册独立覆写与一键恢复 */}
           <div
             data-testid="book-meta-family-inherited-notice"
-            className="rounded-lg bg-muted/60 px-3 py-2 text-[12px] text-muted-foreground"
+            className={`rounded-lg px-3 py-2 text-[12px] flex items-center justify-between gap-2 ${
+              hasVisualOverride
+                ? 'bg-primary/[0.06] border border-primary/25 text-foreground'
+                : 'bg-muted/60 text-muted-foreground'
+            }`}
           >
-            封面模板与装订版式继承自家族管理，本册仅维护卷册信息
+            <span>
+              {hasVisualOverride
+                ? '已单册自定义封面扉页'
+                : '跟随家族默认母版，调整样式即存为本册覆写'}
+            </span>
+            {hasVisualOverride && (
+              <button
+                type="button"
+                onClick={handleResetFamilyDefaults}
+                data-testid="book-fm-reset-family-defaults"
+                className="yp-touch-target shrink-0 inline-flex items-center gap-1 h-7 px-2 rounded-md border border-primary/35 bg-background text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+                <span>恢复默认</span>
+              </button>
+            )}
           </div>
 
           <BookMetaFieldsSection
@@ -473,6 +550,282 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
             onPatchPublishingMeta={patchPublishingMeta}
             onClearTitleError={clearTitleError}
           />
+
+          {mode === 'edit' && activeTab === 'cover' && (() => {
+            const effectiveCoverStyle = normalizeCoverStyle(
+              previewLayout.publishingMeta?.pageTemplates?.cover,
+            );
+            const effectivePattern = (previewLayout.coverPattern ??
+              previewLayout.publishingMeta?.coverPattern ??
+              'none') as CoverPatternId;
+            const effectiveSlip = (previewLayout.coverTitleSlipStyle ??
+              previewLayout.publishingMeta?.coverTitleSlipStyle ??
+              'white') as CoverTitleSlipStyle;
+            return (
+              <div
+                data-testid="book-cover-override-panel"
+                className="pt-3 border-t border-border/70 space-y-3"
+              >
+                <div className="text-[12px] font-semibold text-foreground">
+                  本册封面样式（单册覆写）
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[12px] text-muted-foreground">
+                    封面底色
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="本册封面底色"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {COVER_TEMPLATE_CARDS.map((card) => {
+                      const active = effectiveCoverStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-testid={`book-cover-tpl-${card.style}`}
+                          onClick={() =>
+                            patchPublishingMeta({
+                              pageTemplates: {
+                                ...(pub.pageTemplates ?? {}),
+                                cover: card.style as BookFrontMatterStyle,
+                              },
+                            })
+                          }
+                          className={`yp-touch-target inline-flex items-center gap-1 h-7 pl-1.5 pr-2 rounded-md border text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-2.5 h-3.5 rounded-[2px] border border-black/15 shrink-0 inline-flex items-center justify-center"
+                            style={{ backgroundColor: card.clothBg }}
+                          >
+                            {active && (
+                              <Check size={8} style={{ color: card.slipBg }} />
+                            )}
+                          </span>
+                          <span>{card.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] text-muted-foreground">暗纹</span>
+                  <div className="w-[140px]">
+                    <FormSelect
+                      size="sm"
+                      aria-label="本册封面暗纹"
+                      value={effectivePattern}
+                      onValueChange={(v) =>
+                        patchPublishingMeta({ coverPattern: v as CoverPatternId })
+                      }
+                      options={COVER_PATTERN_OPTIONS.map((opt) => ({
+                        value: opt.id,
+                        label: opt.label,
+                      }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] text-muted-foreground">题签框</span>
+                  <div
+                    role="radiogroup"
+                    aria-label="本册题签框"
+                    className="flex items-center gap-1.5"
+                  >
+                    {COVER_TITLE_SLIP_OPTIONS.map((opt) => {
+                      const active = effectiveSlip === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            patchPublishingMeta({
+                              coverTitleSlipStyle: opt.id as CoverTitleSlipStyle,
+                            })
+                          }
+                          className={`yp-touch-target inline-flex items-center gap-1 h-7 px-2 rounded-md border text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  {(
+                    [
+                      {
+                        key: 'showCoverJunwang',
+                        label: '封一郡望',
+                        checked: previewLayout.showCoverJunwang !== false,
+                      },
+                      {
+                        key: 'showCoverHallName',
+                        label: '封一堂号',
+                        checked: previewLayout.showCoverHallName !== false,
+                      },
+                      {
+                        key: 'showBackCoverJunwang',
+                        label: '封底郡望',
+                        checked: previewLayout.showBackCoverJunwang === true,
+                      },
+                      {
+                        key: 'showBackCoverHallName',
+                        label: '封底堂号',
+                        checked: previewLayout.showBackCoverHallName === true,
+                      },
+                      {
+                        key: 'showBackCoverSeal',
+                        label: '封底堂号印章',
+                        checked: previewLayout.showBackCoverSeal === true,
+                      },
+                      {
+                        key: 'showBackCoverCustodyNote',
+                        label: '封底保管语',
+                        checked: previewLayout.showBackCoverCustodyNote === true,
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <label
+                        htmlFor={`book-fm-${item.key}`}
+                        className="text-[12px] text-foreground cursor-pointer select-none"
+                      >
+                        {item.label}
+                      </label>
+                      <Switch
+                        id={`book-fm-${item.key}`}
+                        checked={item.checked}
+                        onCheckedChange={(checked) =>
+                          patchPublishingMeta({ [item.key]: checked })
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {mode === 'edit' && activeTab === 'title' && (() => {
+            const effectiveTitleStyle = normalizeTitleStyle(
+              previewLayout.publishingMeta?.pageTemplates?.title,
+            );
+            return (
+              <div
+                data-testid="book-title-override-panel"
+                className="pt-3 border-t border-border/70 space-y-3"
+              >
+                <div className="text-[12px] font-semibold text-foreground">
+                  本册扉页与印制信息
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[12px] text-muted-foreground">
+                    扉页模板
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="本册扉页模板"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {TITLE_TEMPLATE_CARDS.map((card) => {
+                      const active = effectiveTitleStyle === card.style;
+                      return (
+                        <button
+                          key={card.style}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-testid={`book-title-tpl-${card.style}`}
+                          onClick={() =>
+                            patchPublishingMeta({
+                              pageTemplates: {
+                                ...(pub.pageTemplates ?? {}),
+                                title: card.style as BookFrontMatterStyle,
+                              },
+                            })
+                          }
+                          className={`yp-touch-target inline-flex items-center gap-1 h-7 px-2 rounded-md border text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                              : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-2.5 h-3.5 rounded-[2px] border border-black/15 shrink-0"
+                            style={{ backgroundColor: card.surfaceBg }}
+                          />
+                          <span>{card.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="book-fm-print-sheets"
+                      className="block text-[12px] text-muted-foreground"
+                    >
+                      印张
+                    </label>
+                    <input
+                      id="book-fm-print-sheets"
+                      type="text"
+                      maxLength={40}
+                      value={pub.printSheets ?? ''}
+                      onChange={(e) =>
+                        patchPublishingMeta({ printSheets: e.target.value })
+                      }
+                      className="w-full h-8 px-2.5 rounded-md border border-border bg-background text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="book-fm-print-run"
+                      className="block text-[12px] text-muted-foreground"
+                    >
+                      印数
+                    </label>
+                    <input
+                      id="book-fm-print-run"
+                      type="text"
+                      maxLength={40}
+                      value={pub.printRun ?? ''}
+                      onChange={(e) =>
+                        patchPublishingMeta({ printRun: e.target.value })
+                      }
+                      className="w-full h-8 px-2.5 rounded-md border border-border bg-background text-[12px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
 
         </aside>
@@ -584,6 +937,8 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
   mode = 'create',
   initialValue,
   layoutConfig,
+  rawPublishingMeta,
+  familyLayout,
   resolvedHall = '',
   qrImageDataUrl,
   qrUrl,
@@ -607,6 +962,8 @@ export const BookMetaModal: React.FC<BookMetaModalProps> = ({
           titleId={titleId}
           initialValue={initialValue}
           layoutConfig={layoutConfig}
+          rawPublishingMeta={rawPublishingMeta}
+          familyLayout={familyLayout}
           resolvedHall={resolvedHall}
           qrImageDataUrl={qrImageDataUrl}
           qrUrl={qrUrl}

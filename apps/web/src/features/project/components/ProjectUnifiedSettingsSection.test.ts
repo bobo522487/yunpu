@@ -160,6 +160,10 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(fmHtml).toContain('id="family-fm-cover-year"');
     expect(fmHtml).toContain('id="fm-showBackCoverJunwang"');
     expect(fmHtml).toContain('id="fm-showBackCoverHallName"');
+    // ADR-0171: 单册专属字段（领谱字号 / 印张 / 印数）不再出现在家族设置
+    expect(fmHtml).not.toContain('id="family-fm-archive-code"');
+    expect(fmHtml).not.toContain('id="family-fm-print-sheets"');
+    expect(fmHtml).not.toContain('id="family-fm-print-run"');
 
     // 家族设置 Tab 2: 体例设置 enables 50/50 preview + preset cards + 4 generation parameter cards
     const layoutHtml = renderUnified(true, null, 'layout', 'settings');
@@ -179,11 +183,9 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(layoutHtml).toContain('>字体设置<');
     expect(layoutHtml).toContain('>世系设置<');
     expect(layoutHtml).toContain('>行传设置<');
-    // 起始页码 lives under 样式设置; duplicate 卷号 removed from 样式设置
+    // ADR-0171: 起始页码与卷号均归属单册谱书，家族体例设置不再展示
     expect(layoutHtml).not.toContain('data-testid="layout-volume-no-row"');
-    const idxStart = layoutHtml.indexOf('data-testid="layout-start-page-no-row"');
-    expect(idxStart).toBeGreaterThan(idxGeneral);
-    expect(idxStart).toBeLessThan(idxStyle);
+    expect(layoutHtml).not.toContain('data-testid="layout-start-page-no-row"');
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

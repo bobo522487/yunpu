@@ -717,13 +717,15 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="toc-style-group"
           onClick={() => setActiveDialog({ kind: 'tocStyle' })}
         />
-        <SettingsValueRow
-          label="起始页码"
-          valueText={String(effectiveStartPageNo)}
-          disabled={disabled}
-          testId="layout-start-page-no-row"
-          onClick={() => setActiveDialog({ kind: 'startPageNo' })}
-        />
+        {!embedded && (
+          <SettingsValueRow
+            label="起始页码"
+            valueText={String(effectiveStartPageNo)}
+            disabled={disabled}
+            testId="layout-start-page-no-row"
+            onClick={() => setActiveDialog({ kind: 'startPageNo' })}
+          />
+        )}
         <SettingsValueRow
           label="页眉样式"
           valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}

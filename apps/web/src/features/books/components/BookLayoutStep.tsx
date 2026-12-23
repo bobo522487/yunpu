@@ -42,6 +42,8 @@ export interface DualPageBookSpreadProps {
   scale: number;
   baseWidth: number;
   baseHeight: number;
+  resolvedHall?: string;
+  qrImageDataUrl?: string;
 }
 
 export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
@@ -55,6 +57,8 @@ export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
   scale,
   baseWidth,
   baseHeight,
+  resolvedHall,
+  qrImageDataUrl,
 }) => {
   // 线装右开本（right）：右侧为先（低页码），左侧为后（高页码）；现代左开本（left）相反
   const [firstPage, secondPage] = spread.pages;
@@ -99,6 +103,8 @@ export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
               layout={layout}
               allPages={allPages}
               banxinSide={side}
+              resolvedHall={resolvedHall}
+              qrImageDataUrl={qrImageDataUrl}
             />
           </div>
         )}

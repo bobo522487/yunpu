@@ -45,17 +45,12 @@ import {
 import { StylePresetCardGrid } from '../../books/components/StylePresetCardGrid';
 import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../../books/domain/bookMiniProgramQr';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
-import type { BookLayoutConfig, BookRecord } from '../../books/types';
-import { getBookFontStack } from '../../books/components/CompiledPageRenderer';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
+import { CompiledPageRenderer, getBookFontStack } from '../../books/components/CompiledPageRenderer';
 import {
   COVER_TEMPLATE_CARDS,
   TITLE_TEMPLATE_CARDS,
 } from '../../books/components/frontMatterFields';
-import {
-  resolveFrontMatterPreviewGeometry,
-  ScaledPageCard,
-  SPREAD_GAP_PX,
-} from '../../books/components/FrontMatterTemplateSelectors';
 import {
   BASE_PAGE_WIDTH,
   DualPageBookSpread,
@@ -82,19 +77,21 @@ import { useAutoSaveQueue } from '../hooks/useAutoSaveQueue';
 
 export type UnifiedPreviewSpreadId =
   | 'cover'
-  | 'cover_inside'
-  | 'title'
-  | 'toc_index'
+  | 'cover_inside_title'
+  | 'copyright_toc'
   | 'lineage_tree'
-  | 'lineage_table';
+  | 'lineage_table'
+  | 'back_cover_inside'
+  | 'back_cover';
 
 const PREVIEW_SPREAD_IDS: readonly UnifiedPreviewSpreadId[] = [
   'cover',
-  'cover_inside',
-  'title',
-  'toc_index',
+  'cover_inside_title',
+  'copyright_toc',
   'lineage_tree',
   'lineage_table',
+  'back_cover_inside',
+  'back_cover',
 ];
 
 const SPLIT_RATIO_STORAGE_KEY = 'yunpu:unified-settings-split-ratio';
@@ -276,6 +273,12 @@ const CustomBgUploadRow: React.FC<{
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -283,6 +286,7 @@ const CustomBgUploadRow: React.FC<{
     if (!file || disabled) return;
     onFocus?.();
     setUploading(true);
+    setUploadError(null);
     try {
       const res = await uploadArticleAssetRequest(
         projectId,
@@ -292,14 +296,19 @@ const CustomBgUploadRow: React.FC<{
       );
       if (res.url) {
         onImageChange(res.url);
+      } else {
+        setUploadError('上传未返回图片地址');
       }
+    } catch (err) {
+      setUploadError(errorMessage(err));
     } finally {
       setUploading(false);
     }
   };
 
   return (
-    <div className="px-3.5 py-2 flex items-center justify-between gap-3">
+    <div className="px-3.5 py-2 flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-3">
       <input
         ref={inputRef}
         type="file"
@@ -313,10 +322,11 @@ const CustomBgUploadRow: React.FC<{
           <img
             src={imageUrl}
             alt=""
+            onError={() => setImgError(true)}
             className="h-9 w-7 rounded-[3px] border border-border object-cover shrink-0"
           />
-          <span className="text-[12px] text-muted-foreground truncate">
-            已上传背景图
+          <span className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {imgError ? '图片加载失败' : '已上传背景图'}
           </span>
         </div>
       ) : (
@@ -347,6 +357,7 @@ const CustomBgUploadRow: React.FC<{
             aria-label="移除背景图"
             onClick={() => {
               onFocus?.();
+              setUploadError(null);
               onImageChange(undefined);
             }}
             className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
@@ -355,6 +366,12 @@ const CustomBgUploadRow: React.FC<{
           </Button>
         )}
       </div>
+      </div>
+      {uploadError && (
+        <span className="text-[11px] text-destructive" role="alert">
+          {uploadError}
+        </span>
+      )}
     </div>
   );
 };
@@ -592,15 +609,19 @@ export const ProjectUnifiedSettingsSection: React.FC<
     profileAutoSave.schedule(next, delayMs);
   };
 
+  const currentLayoutRef = useRef<FamilyLayoutConfigInput>(currentLayout);
+  currentLayoutRef.current = currentLayout;
+
   const handleLayoutPatch = (
     patch: Partial<FamilyLayoutConfigInput>,
     delayMs = DISCRETE_DEBOUNCE_MS,
   ) => {
     if (!canEdit) return;
     const merged = extractFamilyLayoutConfig({
-      ...currentLayout,
+      ...currentLayoutRef.current,
       ...patch,
     });
+    currentLayoutRef.current = merged;
     setLayoutDraft({ projectId, layout: merged });
     layoutAutoSave.schedule(merged, delayMs);
   };
@@ -610,7 +631,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
     delayMs = TEXT_DEBOUNCE_MS,
   ) => {
     const nextDefaults: FamilyFrontMatterDefaults = {
-      ...(currentLayout.frontMatterDefaults ?? {}),
+      ...(currentLayoutRef.current.frontMatterDefaults ?? {}),
       ...patch,
     };
     handleLayoutPatch({ frontMatterDefaults: nextDefaults }, delayMs);
@@ -620,10 +641,11 @@ export const ProjectUnifiedSettingsSection: React.FC<
     pageKey: FrontMatterBgPageKey,
     mode: 'default' | 'custom',
   ) => {
+    const latestDefaults = currentLayoutRef.current.frontMatterDefaults ?? {};
     handlePatchDefaults(
       {
         customPageBgModes: {
-          ...(defaults.customPageBgModes ?? {}),
+          ...(latestDefaults.customPageBgModes ?? {}),
           [pageKey]: mode,
         },
       },
@@ -635,15 +657,19 @@ export const ProjectUnifiedSettingsSection: React.FC<
     pageKey: FrontMatterBgPageKey,
     url: string | undefined,
   ) => {
-    const nextImages = { ...(defaults.customPageImages ?? {}) };
+    const latestDefaults = currentLayoutRef.current.frontMatterDefaults ?? {};
+    const nextImages = { ...(latestDefaults.customPageImages ?? {}) };
+    const nextModes = { ...(latestDefaults.customPageBgModes ?? {}) };
     if (url) {
       nextImages[pageKey] = url;
+      nextModes[pageKey] = 'custom';
     } else {
       delete nextImages[pageKey];
     }
     handlePatchDefaults(
       {
         customPageImages: nextImages,
+        customPageBgModes: nextModes,
       },
       0,
     );
@@ -679,17 +705,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
     setActiveTopTab(nextTab);
     if (nextTab === 'profile' || nextTab === 'front_matter') {
       setActiveSpreadId('cover');
-    } else if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
+    } else if (activeSpreadId === 'cover' || activeSpreadId === 'cover_inside_title') {
       setActiveSpreadId('lineage_tree');
     }
   };
 
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
     if (section === 'general') {
-      setActiveSpreadId('toc_index');
+      setActiveSpreadId('copyright_toc');
     } else if (section === 'style') {
-      if (activeSpreadId === 'cover' || activeSpreadId === 'title') {
-        setActiveSpreadId('toc_index');
+      if (activeSpreadId === 'cover' || activeSpreadId === 'cover_inside_title') {
+        setActiveSpreadId('copyright_toc');
       }
     } else if (section === 'header' || section === 'lineage') {
       setActiveSpreadId('lineage_tree');
@@ -857,11 +883,6 @@ export const ProjectUnifiedSettingsSection: React.FC<
   );
 
 
-  const frontMatterGeometry = useMemo(
-    () =>
-      resolveFrontMatterPreviewGeometry(currentLayout.paperSize, stageSize),
-    [stageSize, currentLayout.paperSize],
-  );
   const fontFamilyCss = getBookFontStack(currentLayout.fontFamily);
 
   const paperMm = resolvePaperDimensionsMm(composedLayout.paperSize);
@@ -907,18 +928,45 @@ export const ProjectUnifiedSettingsSection: React.FC<
     );
   }
 
-  const fmSpread =
-    activeSpreadId === 'title'
-      ? frontMatterPages.titleSpread
-      : activeSpreadId === 'cover_inside'
-        ? frontMatterPages.insideSpread
-        : frontMatterPages.coverSpread;
-  const activeInteriorSpread =
-    activeSpreadId === 'toc_index'
-      ? interiorBundle.spreads[0]
-      : activeSpreadId === 'lineage_tree'
-        ? interiorBundle.spreads[1]
-        : interiorBundle.spreads[2];
+  const singleCoverPage =
+    activeSpreadId === 'cover'
+      ? frontMatterPages.coverSpread[0]
+      : activeSpreadId === 'back_cover'
+        ? frontMatterPages.coverSpread[1]
+        : null;
+  const bookSpread =
+    activeSpreadId === 'cover_inside_title'
+      ? {
+          id: 'toc_index' as const,
+          label: '封二 · 扉页',
+          pages: [
+            frontMatterPages.insideSpread[0],
+            frontMatterPages.titleSpread[0],
+          ] as [CompiledPage, CompiledPage],
+        }
+      : activeSpreadId === 'copyright_toc'
+        ? {
+            id: 'toc_index' as const,
+            label: '版权页 · 目录',
+            pages: [
+              frontMatterPages.titleSpread[1],
+              interiorBundle.tocPage,
+            ] as [CompiledPage, CompiledPage],
+          }
+        : activeSpreadId === 'lineage_tree'
+          ? interiorBundle.spreads[1]
+          : activeSpreadId === 'lineage_table'
+            ? interiorBundle.spreads[2]
+            : activeSpreadId === 'back_cover_inside'
+              ? {
+                  id: 'lineage_table' as const,
+                  label: '正文末页 · 封三',
+                  pages: [
+                    interiorBundle.tablePage2,
+                    frontMatterPages.insideSpread[1],
+                  ] as [CompiledPage, CompiledPage],
+                }
+              : null;
 
   return (
     <div
@@ -1498,7 +1546,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {/* 分组 2：封二（白色 / 自定义） */}
               <div
                 className="space-y-1.5"
-                onPointerDown={() => setActiveSpreadId('cover_inside')}
+                onPointerDown={() => setActiveSpreadId('cover_inside_title')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
                   封二
@@ -1530,7 +1578,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                             disabled={!canEdit}
                             data-testid={`fm-bg-cover_inside-${opt.id}`}
                             onClick={() => {
-                              setActiveSpreadId('cover_inside');
+                              setActiveSpreadId('cover_inside_title');
                               handlePatchPageBgMode('cover_inside', opt.id);
                             }}
                             className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -1552,7 +1600,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       imageUrl={defaults.customPageImages?.cover_inside}
                       disabled={!canEdit}
                       onImageChange={(u) => handlePatchPageBgImage('cover_inside', u)}
-                      onFocus={() => setActiveSpreadId('cover_inside')}
+                      onFocus={() => setActiveSpreadId('cover_inside_title')}
                     />
                   )}
                 </div>
@@ -1561,7 +1609,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {/* 分组 3：封三（白色 / 自定义） */}
               <div
                 className="space-y-1.5"
-                onPointerDown={() => setActiveSpreadId('cover_inside')}
+                onPointerDown={() => setActiveSpreadId('back_cover_inside')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
                   封三
@@ -1593,7 +1641,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                             disabled={!canEdit}
                             data-testid={`fm-bg-back_cover_inside-${opt.id}`}
                             onClick={() => {
-                              setActiveSpreadId('cover_inside');
+                              setActiveSpreadId('back_cover_inside');
                               handlePatchPageBgMode('back_cover_inside', opt.id);
                             }}
                             className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -1617,7 +1665,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       onImageChange={(u) =>
                         handlePatchPageBgImage('back_cover_inside', u)
                       }
-                      onFocus={() => setActiveSpreadId('cover_inside')}
+                      onFocus={() => setActiveSpreadId('back_cover_inside')}
                     />
                   )}
                 </div>
@@ -1626,7 +1674,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {/* 分组 4：封四（颜色 + 自定义互斥） */}
               <div
                 className="space-y-1.5"
-                onPointerDown={() => setActiveSpreadId('cover')}
+                onPointerDown={() => setActiveSpreadId('back_cover')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
                   封四
@@ -1693,7 +1741,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                         disabled={!canEdit}
                         data-testid="fm-bg-back_cover-custom"
                         onClick={() => {
-                          setActiveSpreadId('cover');
+                          setActiveSpreadId('back_cover');
                           handlePatchPageBgMode('back_cover', 'custom');
                         }}
                         className={`shrink-0 inline-flex items-center h-7 px-2 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -1713,7 +1761,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       imageUrl={defaults.customPageImages?.back_cover}
                       disabled={!canEdit}
                       onImageChange={(u) => handlePatchPageBgImage('back_cover', u)}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => setActiveSpreadId('back_cover')}
                     />
                   )}
                   <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -1782,7 +1830,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {/* 分组 5：扉页（宫廷双龙 / 宋韵远山 / 现代素雅 / 自定义） */}
               <div
                 className="space-y-1.5"
-                onPointerDown={() => setActiveSpreadId('title')}
+                onPointerDown={() => setActiveSpreadId('cover_inside_title')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
                   扉页
@@ -1808,7 +1856,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                             disabled={!canEdit}
                             data-testid={`title-tpl-${card.style}`}
                             onClick={() => {
-                              setActiveSpreadId('title');
+                              setActiveSpreadId('cover_inside_title');
                               handleLayoutPatch(
                                 {
                                   pageTemplates: {
@@ -1848,7 +1896,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                         disabled={!canEdit}
                         data-testid="fm-bg-title_page-custom"
                         onClick={() => {
-                          setActiveSpreadId('title');
+                          setActiveSpreadId('cover_inside_title');
                           handlePatchPageBgMode('title_page', 'custom');
                         }}
                         className={`inline-flex items-center h-7 px-2 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -1868,7 +1916,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       imageUrl={defaults.customPageImages?.title_page}
                       disabled={!canEdit}
                       onImageChange={(u) => handlePatchPageBgImage('title_page', u)}
-                      onFocus={() => setActiveSpreadId('title')}
+                      onFocus={() => setActiveSpreadId('cover_inside_title')}
                     />
                   )}
                   <MiniInputRow
@@ -1878,7 +1926,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={40}
                     value={defaults.compilationDate ?? ''}
                     onChange={(v) => handlePatchDefaults({ compilationDate: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -1888,7 +1936,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={120}
                     value={defaults.archiveCode ?? ''}
                     onChange={(v) => handlePatchDefaults({ archiveCode: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                 </div>
@@ -1897,7 +1945,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
               {/* 分组 6：版权页（白色 / 自定义 + 单一编者 + 小程序码开关） */}
               <div
                 className="space-y-1.5"
-                onPointerDown={() => setActiveSpreadId('title')}
+                onPointerDown={() => setActiveSpreadId('copyright_toc')}
               >
                 <div className="px-1 text-[12px] font-medium text-muted-foreground">
                   版权页
@@ -1929,7 +1977,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                             disabled={!canEdit}
                             data-testid={`fm-bg-copyright-${opt.id}`}
                             onClick={() => {
-                              setActiveSpreadId('title');
+                              setActiveSpreadId('copyright_toc');
                               handlePatchPageBgMode('copyright', opt.id);
                             }}
                             className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -1951,7 +1999,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       imageUrl={defaults.customPageImages?.copyright}
                       disabled={!canEdit}
                       onImageChange={(u) => handlePatchPageBgImage('copyright', u)}
-                      onFocus={() => setActiveSpreadId('title')}
+                      onFocus={() => setActiveSpreadId('copyright_toc')}
                     />
                   )}
                   <MiniInputRow
@@ -1961,7 +2009,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={200}
                     value={displayBookName}
                     onChange={(v) => handlePatchDefaults({ bookName: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -1971,7 +2019,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={120}
                     value={displayEditor}
                     onChange={(v) => handlePatchDefaults({ editor: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -1981,7 +2029,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={60}
                     value={displayIssueDate}
                     onChange={(v) => handlePatchDefaults({ issueDate: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -1991,7 +2039,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={60}
                     value={displayBookFormat}
                     onChange={(v) => handlePatchDefaults({ bookFormat: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -2001,7 +2049,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={40}
                     value={defaults.printSheets ?? ''}
                     onChange={(v) => handlePatchDefaults({ printSheets: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <MiniInputRow
@@ -2011,7 +2059,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     maxLength={40}
                     value={defaults.printRun ?? ''}
                     onChange={(v) => handlePatchDefaults({ printRun: v })}
-                    onFocus={() => setActiveSpreadId('title')}
+                    onFocus={() => setActiveSpreadId('cover_inside_title')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
                   <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -2026,7 +2074,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       disabled={!canEdit}
                       checked={defaults.showCopyrightQr !== false}
                       onCheckedChange={(checked) => {
-                        setActiveSpreadId('title');
+                        setActiveSpreadId('cover_inside_title');
                         handlePatchDefaults({ showCopyrightQr: checked }, 0);
                       }}
                     />
@@ -2063,7 +2111,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     : {}),
                 });
               }}
-              onIndexInteract={() => setActiveSpreadId('toc_index')}
+              onIndexInteract={() => setActiveSpreadId('copyright_toc')}
               disabled={!canEdit}
             />
           </section>
@@ -2122,46 +2170,47 @@ export const ProjectUnifiedSettingsSection: React.FC<
             iconSize={18}
           >
 
-          {activeSpreadId === 'cover' || activeSpreadId === 'cover_inside' || activeSpreadId === 'title' ? (
+          {singleCoverPage ? (
             <div
               data-testid="unified-preview-front-matter"
-              className="flex items-start justify-center"
-              style={{ gap: `${SPREAD_GAP_PX}px` }}
+              className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,0.16)]"
             >
-              {fmSpread[0] && (
-                <ScaledPageCard
-                  page={fmSpread[0]}
-                  label=""
-                  book={previewBook}
-                  resolvedHall={liveHallName}
-                  highlightedField={null}
-                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
-                  scale={frontMatterGeometry.scale}
-                  pageWidth={frontMatterGeometry.virtualWidth}
-                  pageHeight={frontMatterGeometry.virtualHeight}
-                  fontFamilyCss={fontFamilyCss}
-                />
-              )}
-              {fmSpread[1] && (
-                <ScaledPageCard
-                  page={fmSpread[1]}
-                  label=""
-                  book={previewBook}
-                  resolvedHall={liveHallName}
-                  highlightedField={null}
-                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
-                  scale={frontMatterGeometry.scale}
-                  pageWidth={frontMatterGeometry.virtualWidth}
-                  pageHeight={frontMatterGeometry.virtualHeight}
-                  fontFamilyCss={fontFamilyCss}
-                />
-              )}
+              <div
+                style={{
+                  width: `${Math.round(BASE_PAGE_WIDTH * interiorFitScale)}px`,
+                  height: `${Math.round(basePageH * interiorFitScale)}px`,
+                }}
+                className="relative shrink-0 overflow-hidden bg-white"
+              >
+                <div
+                  style={{
+                    width: `${BASE_PAGE_WIDTH}px`,
+                    height: `${basePageH}px`,
+                    transform: `scale(${interiorFitScale})`,
+                    transformOrigin: 'top left',
+                    fontFamily: fontFamilyCss,
+                  }}
+                  className="h-full min-h-0 flex flex-col overflow-hidden"
+                >
+                  <CompiledPageRenderer
+                    page={singleCoverPage}
+                    book={previewBook}
+                    layout={composedLayout}
+                    resolvedHall={liveHallName}
+                    highlightedField={null}
+                    qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
+                  />
+                </div>
+              </div>
             </div>
           ) : (
-            activeInteriorSpread && (
-              <div className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden">
+            bookSpread && (
+              <div
+                data-testid="unified-preview-front-matter"
+                className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,0.16)]"
+              >
                 <DualPageBookSpread
-                  spread={activeInteriorSpread}
+                  spread={bookSpread}
                   allPages={interiorBundle.allPages}
                   book={previewBook}
                   layout={composedLayout}
@@ -2173,6 +2222,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   scale={interiorFitScale}
                   baseWidth={BASE_PAGE_WIDTH}
                   baseHeight={basePageH}
+                  resolvedHall={liveHallName}
+                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
                 />
               </div>
             )

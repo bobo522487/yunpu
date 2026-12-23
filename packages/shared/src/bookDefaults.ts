@@ -310,6 +310,7 @@ export function composeBookLayoutConfig(
     showBackCoverSeal: familyShowBackCoverSeal,
     showBackCoverCustodyNote: familyShowBackCoverCustodyNote,
     coverPattern: familyCoverPattern,
+    coverTitleSlipStyle: familyCoverTitleSlipStyle,
     ...familyFields
   } = base;
   const bookMeta = publishingMeta ?? {};
@@ -338,6 +339,30 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.summary !== undefined
       ? { summary: frontMatterDefaults.summary }
       : {}),
+    ...(frontMatterDefaults?.receiptNoMode !== undefined
+      ? { receiptNoMode: frontMatterDefaults.receiptNoMode }
+      : {}),
+    ...(frontMatterDefaults?.archiveCode !== undefined
+      ? { archiveCode: frontMatterDefaults.archiveCode }
+      : {}),
+    ...(frontMatterDefaults?.issueDate !== undefined
+      ? { issueDate: frontMatterDefaults.issueDate }
+      : {}),
+    ...(frontMatterDefaults?.coverInsideText !== undefined
+      ? { coverInsideText: frontMatterDefaults.coverInsideText }
+      : {}),
+    ...(frontMatterDefaults?.backCoverInsideText !== undefined
+      ? { backCoverInsideText: frontMatterDefaults.backCoverInsideText }
+      : {}),
+    ...(frontMatterDefaults?.bookFormat !== undefined
+      ? { bookFormat: frontMatterDefaults.bookFormat }
+      : {}),
+    ...(frontMatterDefaults?.printSheets !== undefined
+      ? { printSheets: frontMatterDefaults.printSheets }
+      : {}),
+    ...(frontMatterDefaults?.printRun !== undefined
+      ? { printRun: frontMatterDefaults.printRun }
+      : {}),
     ...(frontMatterDefaults?.hiddenFields
       ? { hiddenFields: frontMatterDefaults.hiddenFields }
       : {}),
@@ -346,6 +371,9 @@ export function composeBookLayoutConfig(
     ...(pageTemplates ? { pageTemplates } : {}),
     ...(frontMatterFieldStyles ? { fieldStyles: frontMatterFieldStyles } : {}),
     ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
+    ...(familyCoverTitleSlipStyle
+      ? { coverTitleSlipStyle: familyCoverTitleSlipStyle }
+      : {}),
     ...(familyShowCoverJunwang !== undefined
       ? { showCoverJunwang: familyShowCoverJunwang }
       : {}),
@@ -392,6 +420,9 @@ export function composeBookLayoutConfig(
       ? { showBackCoverCustodyNote: familyShowBackCoverCustodyNote }
       : {}),
     ...(familyCoverPattern ? { coverPattern: familyCoverPattern } : {}),
+    ...(familyCoverTitleSlipStyle
+      ? { coverTitleSlipStyle: familyCoverTitleSlipStyle }
+      : {}),
     publishingMeta: meta,
   };
 }

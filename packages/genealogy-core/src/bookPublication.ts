@@ -84,6 +84,7 @@ export interface CoreFrontMatterPayload {
   archiveCode?: string;
   receiptNo?: string;
   coverPattern?: 'none' | 'pattern_1' | 'pattern_2' | 'pattern_3' | 'pattern_4';
+  coverTitleSlipStyle?: 'white' | 'gold';
   qrImageDataUrl?: string;
   qrUrl?: string;
   copyrightRows?: CoreFrontMatterCopyrightRow[];

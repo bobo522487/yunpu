@@ -6,6 +6,8 @@ import type {
 } from '../types';
 import {
   buildSealText,
+  resolveCoverTitleSlipPalette,
+  type CoverTitleSlipStyle,
   COVER_PALETTE_BY_STYLE,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -108,6 +110,7 @@ export interface CoverScene {
   compilationDate: string;
   sealText: string;
   coverPattern: CoverPatternId;
+  coverTitleSlipStyle: CoverTitleSlipStyle;
   fieldStyles: CoreFrontMatterPayload['fieldStyles'];
 }
 
@@ -239,10 +242,15 @@ export function resolveFrontMatterScene(options: {
     book.layoutConfig.publishingMeta?.coverPattern ??
     book.layoutConfig.coverPattern ??
     'none';
+  const coverTitleSlipStyle: CoverTitleSlipStyle =
+    payload.coverTitleSlipStyle ??
+    book.layoutConfig.publishingMeta?.coverTitleSlipStyle ??
+    book.layoutConfig.coverTitleSlipStyle ??
+    'white';
 
   if (page.type === 'cover') {
     const coverStyle = normalizeCoverStyle(style);
-    const palette = COVER_PALETTE_BY_STYLE[coverStyle];
+    const palette = resolveCoverTitleSlipPalette(COVER_PALETTE_BY_STYLE[coverStyle], coverTitleSlipStyle);
     const effectiveThreadBound =
       book.layoutConfig.lineageStyle !== undefined
         ? !isModernPreset
@@ -273,6 +281,7 @@ export function resolveFrontMatterScene(options: {
       compilationDate: (payload.compilationDate ?? '').trim(),
       sealText: payload.sealText || buildSealText(hallName),
       coverPattern,
+      coverTitleSlipStyle,
       fieldStyles,
     };
   }

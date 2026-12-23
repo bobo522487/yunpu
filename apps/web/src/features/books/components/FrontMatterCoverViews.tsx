@@ -45,6 +45,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     volumeNo: volumeText,
     sealText,
     coverPattern,
+    coverTitleSlipStyle,
   } = scene;
   const lightCloth = isLightClothBg(palette.clothBg);
   const patternUrl = getCoverPatternCssUrl(
@@ -238,10 +239,15 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
     );
   }
 
-  // 现代精装封面（支持 4 色底色 + 暗纹）
-  const modernInk = lightCloth ? '#1F2933' : palette.slipBg;
-  const modernSubInk = lightCloth ? '#52606D' : 'rgba(250,245,235,0.82)';
-  const modernBorder = lightCloth ? 'rgba(31,41,51,0.75)' : 'rgba(244,218,107,0.55)';
+  // 现代精装封面（支持 4 色底色 + 暗纹 + 题签框白色/鎏金联动）
+  const isGoldSlip = coverTitleSlipStyle === 'gold';
+  const modernInk = lightCloth
+    ? isGoldSlip ? '#6E5015' : '#1F2933'
+    : isGoldSlip ? '#F5E4B3' : '#FDFBF7';
+  const modernSubInk = lightCloth ? '#52606D' : isGoldSlip ? 'rgba(245,228,179,0.84)' : 'rgba(253,251,247,0.82)';
+  const modernBorder = lightCloth
+    ? isGoldSlip ? 'rgba(179,133,40,0.75)' : 'rgba(31,41,51,0.65)'
+    : isGoldSlip ? 'rgba(218,178,92,0.7)' : 'rgba(253,251,247,0.5)';
   return (
     <div
       data-front-matter-type="cover"
@@ -390,11 +396,11 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         {sealText && (
           <div
             data-field="back.seal"
-            className="pointer-events-none absolute inset-x-0 bottom-[18%] flex justify-center"
+            className="pointer-events-none absolute inset-x-0 bottom-[20%] flex justify-center"
           >
             <VermilionSeal
               sealText={sealText}
-              size={30}
+              size={34}
               sealBg={palette.sealBg}
             />
           </div>
@@ -402,11 +408,11 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         {custody && (
           <div
             data-field="back.custodyNote"
-            className="pointer-events-none absolute inset-x-0 bottom-[10%] flex justify-center px-8"
+            className="pointer-events-none absolute inset-x-0 bottom-[9%] flex justify-center px-8"
           >
             <span
-              className="text-[12px] tracking-[0.22em] text-center opacity-80"
-              style={{ color: palette.slipBg }}
+              className="text-[11px] tracking-[0.24em] text-center opacity-[0.78]"
+              style={{ color: lightCloth ? '#1F2933' : palette.slipBg }}
             >
               {custody}
             </span>
@@ -434,7 +440,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
       }}
     >
       <div
-        className="flex flex-1 flex-col items-center justify-between border-y px-6 py-10 text-center"
+        className="relative flex flex-1 flex-col items-center border-y px-6 py-10 text-center"
         style={{ borderColor: modernBorder }}
       >
         <div
@@ -443,30 +449,27 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
         >
           {eyebrow}
         </div>
-        <div className="flex flex-col items-center gap-4">
-          {sealText ? (
-            <div data-field="back.seal">
-              <VermilionSeal
-                sealText={sealText}
-                size={30}
-                sealBg={palette.sealBg}
-              />
-            </div>
-          ) : (
-            <div
-              aria-hidden="true"
-              className="w-10 border-t opacity-60"
-              style={{ borderColor: modernBorder }}
+        {sealText && (
+          <div
+            data-field="back.seal"
+            className="pointer-events-none absolute inset-x-0 bottom-[22%] flex justify-center"
+          >
+            <VermilionSeal
+              sealText={sealText}
+              size={38}
+              sealBg={palette.sealBg}
             />
-          )}
-        </div>
-        <div
-          data-field="back.custodyNote"
-          className="min-h-[18px] text-[12px] tracking-[0.28em]"
-          style={{ color: modernSubInk }}
-        >
-          {custody}
-        </div>
+          </div>
+        )}
+        {custody && (
+          <div
+            data-field="back.custodyNote"
+            className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center px-6 text-[11px] tracking-[0.26em] opacity-[0.78]"
+            style={{ color: modernSubInk }}
+          >
+            {custody}
+          </div>
+        )}
       </div>
     </div>
   );

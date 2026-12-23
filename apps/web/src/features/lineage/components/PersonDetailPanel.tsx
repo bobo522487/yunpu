@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import React, { useMemo, useState } from 'react';
 import {
@@ -5,6 +6,7 @@ import {
   Crosshair,
   Lock,
   MoreHorizontal,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Trash2,
@@ -85,6 +87,9 @@ interface PersonDetailPanelProps {
   onClose?: () => void;
   selfBinding?: PersonSelfBindingBadge;
   readOnly?: boolean;
+  onAddSpouse?: (personId: string) => void;
+  onAddChild?: (personId: string) => void;
+  onAddParent?: (personId: string) => void;
 }
 
 /**
@@ -111,6 +116,9 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onClose,
   selfBinding,
   readOnly = false,
+  onAddSpouse,
+  onAddChild,
+  onAddParent,
 }) => {
   const {
     effectiveGraphIndex,
@@ -428,6 +436,54 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <span>已设置部分可见，敏感信息已隐藏</span>
               </div>
             )}
+
+        {/* 快捷添加亲属操作条（ADR-0175） */}
+        {!readOnly && (onAddSpouse || onAddChild || onAddParent) && (
+          <div
+            data-testid="person-detail-quick-add-bar"
+            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-muted/35 p-2"
+          >
+            {onAddSpouse && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="person-detail-add-spouse-btn"
+                onClick={() => onAddSpouse(person.id)}
+                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
+              >
+                <Plus size={12} aria-hidden="true" />
+                <span>配偶</span>
+              </Button>
+            )}
+            {onAddChild && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="person-detail-add-child-btn"
+                onClick={() => onAddChild(person.id)}
+                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
+              >
+                <Plus size={12} aria-hidden="true" />
+                <span>子女</span>
+              </Button>
+            )}
+            {onAddParent && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="person-detail-add-parent-btn"
+                onClick={() => onAddParent(person.id)}
+                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
+              >
+                <Plus size={12} aria-hidden="true" />
+                <span>父母</span>
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* 1. 基本资料 */}
         <PersonVitalsSection

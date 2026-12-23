@@ -343,9 +343,7 @@ export const CALIBRATED_COVER_SWATCHES = {
   "#132220": [78, 35, 58, 76] as CmykColor,
   "#0b1615": [80, 35, 58, 85] as CmykColor,
   "#f3f4f2": [2, 1, 2, 2] as CmykColor,
-  // indigo_gold（对齐实拍古籍藏蓝 #2C5081 / #1E3A63，保留历史键兼容旧快照）
-  "#2c5081": [86, 60, 15, 18] as CmykColor,
-  "#1e3a63": [92, 68, 22, 42] as CmykColor,
+  // indigo_gold
   "#0f213a": [92, 68, 22, 65] as CmykColor,
   "#091527": [94, 70, 24, 78] as CmykColor,
   "#f3f4f6": [2, 1, 0, 2] as CmykColor,

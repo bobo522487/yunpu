@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSealText,
   CHINESE_FONT_SIZE_OPTIONS,
-  COVER_PATTERN_OPTIONS,
   COVER_TEMPLATE_PALETTES,
-  getCoverPatternCssUrl,
-  normalizeCoverPattern,
   formatChineseFontSizeLabel,
   formatChineseYearMonth,
   FRONT_MATTER_FONT_OPTIONS,
@@ -54,8 +51,7 @@ describe('bookCover domain helpers (ADR-0103)', () => {
       '宣黄',
       '墨绿',
     ]);
-    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#2C5081');
-    expect(COVER_TEMPLATE_PALETTES[0].clothBorder).toBe('#1E3A63');
+    expect(COVER_TEMPLATE_PALETTES[0].clothBg).toBe('#0F213A');
     expect(COVER_TEMPLATE_PALETTES[0].name).toBe('藏青');
     expect(COVER_TEMPLATE_PALETTES[1].clothBg).toBe('#8C221C');
     expect(COVER_TEMPLATE_PALETTES[2].clothBg).toBe('#C9A735');
@@ -165,23 +161,5 @@ describe('bookCover domain helpers (ADR-0103)', () => {
     // 历史保存的 38px 吸附至最接近的一号(35px)
     expect(snapToChineseFontSize(38)).toBe(35);
     expect(formatChineseFontSizeLabel(38)).toBe('一号');
-  });
-
-  it('exposes only 无/回纹/梅花/团龙 patterns and silently falls back legacy pattern_2~4 to none', () => {
-    expect(COVER_PATTERN_OPTIONS.map((o) => [o.id, o.label])).toEqual([
-      ['none', '无'],
-      ['pattern_1', '回纹'],
-      ['plum', '梅花'],
-      ['round_dragon', '团龙'],
-    ]);
-    expect(normalizeCoverPattern('pattern_1')).toBe('pattern_1');
-    expect(normalizeCoverPattern('plum')).toBe('plum');
-    expect(normalizeCoverPattern('round_dragon')).toBe('round_dragon');
-    expect(normalizeCoverPattern('pattern_2')).toBe('none');
-    expect(normalizeCoverPattern('pattern_3')).toBe('none');
-    expect(normalizeCoverPattern('pattern_4')).toBe('none');
-    expect(getCoverPatternCssUrl('plum')).toContain('data:image/svg+xml');
-    expect(getCoverPatternCssUrl('round_dragon')).toContain('data:image/svg+xml');
-    expect(getCoverPatternCssUrl('pattern_2')).toBeUndefined();
   });
 });

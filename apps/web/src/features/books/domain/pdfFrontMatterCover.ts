@@ -9,7 +9,7 @@ import {
   drawVerticalColumn,
 } from './pdfCanvasPrimitives';
 
-import { type CoverPatternId, normalizeCoverPattern } from './bookCover';
+import type { CoverPatternId } from './bookCover';
 
 export function isLightHex(hex: string): boolean {
   const clean = hex.replace('#', '');
@@ -20,74 +20,6 @@ export function isLightHex(hex: string): boolean {
   return r * 0.299 + g * 0.587 + b * 0.114 > 170;
 }
 
-function drawCanvasPlumBlossom(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  rotDeg: number,
-): void {
-  for (let i = 0; i < 5; i += 1) {
-    const a = ((rotDeg + i * 72) * Math.PI) / 180;
-    const px = cx + Math.cos(a) * r * 0.62;
-    const py = cy + Math.sin(a) * r * 0.62;
-    ctx.beginPath();
-    ctx.arc(px, py, r * 0.44, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
-  ctx.stroke();
-}
-
-function drawCanvasRoundDragonMedallion(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  unit: number,
-): void {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(unit, unit);
-  // 双环外框
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 26, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.lineWidth = 0.75;
-  ctx.beginPath();
-  ctx.arc(0, 0, 23.2, 0, Math.PI * 2);
-  ctx.stroke();
-  // 盘曲龙身
-  ctx.lineWidth = 3.0;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-4, -17);
-  ctx.bezierCurveTo(8, -19, 19, -11, 18, 1);
-  ctx.bezierCurveTo(17, 12, 8, 18, -3, 17);
-  ctx.bezierCurveTo(-14, 16, -19, 7, -15, -3);
-  ctx.bezierCurveTo(-12, -10, -4, -12, 3, -8);
-  ctx.bezierCurveTo(9, -5, 10, 3, 5, 7);
-  ctx.bezierCurveTo(1, 10, -5, 8, -6, 3);
-  ctx.stroke();
-  // 中心火珠与龙角爪饰
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(-4, -17);
-  ctx.lineTo(-10, -15);
-  ctx.lineTo(-13, -11);
-  ctx.lineTo(-7, -10);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
-
 export function drawCoverPatternOverlay(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -96,92 +28,61 @@ export function drawCoverPatternOverlay(
   inkHex: string,
   scale: number,
 ): void {
-  const normalized = normalizeCoverPattern(pattern);
-  if (normalized === 'none') return;
+  if (!pattern || pattern === 'none') return;
   ctx.save();
   ctx.strokeStyle = inkHex;
-  ctx.fillStyle = inkHex;
-
-  if (normalized === 'pattern_1') {
-    ctx.globalAlpha = 0.09;
-    ctx.lineWidth = Math.max(0.8, 1.1 * scale);
-    const step = Math.round(48 * scale);
-    for (let y = 0; y < h; y += step) {
-      for (let x = 0; x < w; x += step) {
+  ctx.globalAlpha = pattern === 'pattern_1' ? 0.085 : 0.095;
+  ctx.lineWidth = Math.max(0.8, 1 * scale);
+  const step = Math.round((pattern === 'pattern_1' ? 48 : 40) * scale);
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      if (pattern === 'pattern_1') {
         const p1 = step * 0.08;
         const p2 = step * 0.21;
         const p3 = step * 0.34;
         ctx.strokeRect(x + p1, y + p1, step - p1 * 2, step - p1 * 2);
         ctx.strokeRect(x + p2, y + p2, step - p2 * 2, step - p2 * 2);
         ctx.strokeRect(x + p3, y + p3, step - p3 * 2, step - p3 * 2);
-      }
-    }
-    ctx.restore();
-    return;
-  }
-
-  if (normalized === 'plum') {
-    // 梅花：古籍冰梅暗花织锦（与 SVG 平铺同源布局）
-    const tile = Math.round(120 * scale);
-    const u = tile / 120;
-    const blossoms: Array<[number, number, number, number]> = [
-      [22, 24, 11.5, 12],
-      [78, 18, 9, 36],
-      [104, 52, 12, 22],
-      [54, 64, 13, 8],
-      [18, 86, 9.5, 48],
-      [84, 98, 11.5, 18],
-    ];
-    for (let y = 0; y < h; y += tile) {
-      for (let x = 0; x < w; x += tile) {
-        // 冰裂织锦底纹
-        ctx.globalAlpha = 0.06;
-        ctx.lineWidth = Math.max(0.6, 0.8 * u);
+      } else if (pattern === 'pattern_2') {
         ctx.beginPath();
-        ctx.moveTo(x, y + 32 * u);
-        ctx.lineTo(x + 36 * u, y + 12 * u);
-        ctx.lineTo(x + 68 * u, y + 38 * u);
-        ctx.lineTo(x + 120 * u, y + 20 * u);
-        ctx.moveTo(x, y + 88 * u);
-        ctx.lineTo(x + 40 * u, y + 62 * u);
-        ctx.lineTo(x + 76 * u, y + 86 * u);
-        ctx.lineTo(x + 120 * u, y + 72 * u);
+        ctx.moveTo(x + step / 2, y);
+        ctx.lineTo(x + step, y + step / 2);
+        ctx.lineTo(x + step / 2, y + step);
+        ctx.lineTo(x, y + step / 2);
+        ctx.closePath();
         ctx.stroke();
-
-        // 错落五瓣梅花
-        ctx.globalAlpha = 0.085;
-        ctx.lineWidth = Math.max(0.6, 0.8 * u);
-        for (const [bx, by, br, rot] of blossoms) {
-          drawCanvasPlumBlossom(ctx, x + bx * u, y + by * u, br * u, rot);
-        }
+        ctx.beginPath();
+        ctx.arc(x + step / 2, y + step / 2, step * 0.08, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pattern === 'pattern_3') {
+        // 云纹：波曲祥云
+        ctx.beginPath();
+        ctx.moveTo(x, y + step * 0.6);
+        ctx.bezierCurveTo(
+          x + step * 0.25,
+          y + step * 0.25,
+          x + step * 0.5,
+          y + step * 0.25,
+          x + step * 0.75,
+          y + step * 0.6,
+        );
+        ctx.quadraticCurveTo(x + step * 0.9, y + step * 0.78, x + step, y + step * 0.55);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + step * 0.38, y + step * 0.38, step * 0.11, Math.PI, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // 龟背：六边龟甲锦
+        ctx.beginPath();
+        ctx.moveTo(x + step * 0.25, y);
+        ctx.lineTo(x + step * 0.75, y);
+        ctx.lineTo(x + step, y + step * 0.5);
+        ctx.lineTo(x + step * 0.75, y + step);
+        ctx.lineTo(x + step * 0.25, y + step);
+        ctx.lineTo(x, y + step * 0.5);
+        ctx.closePath();
+        ctx.stroke();
       }
-    }
-    ctx.restore();
-    return;
-  }
-
-  // 团龙：细密菱格锦地 + 错位双环团龙圆章
-  const meshStep = Math.max(6, Math.round(12 * scale));
-  ctx.globalAlpha = 0.065;
-  ctx.lineWidth = Math.max(0.5, 0.7 * scale);
-  for (let y = 0; y < h; y += meshStep) {
-    for (let x = 0; x < w; x += meshStep) {
-      ctx.beginPath();
-      ctx.moveTo(x + meshStep / 2, y);
-      ctx.lineTo(x + meshStep, y + meshStep / 2);
-      ctx.lineTo(x + meshStep / 2, y + meshStep);
-      ctx.lineTo(x, y + meshStep / 2);
-      ctx.closePath();
-      ctx.stroke();
-    }
-  }
-  const tile = Math.round(144 * scale);
-  const u = tile / 144;
-  ctx.globalAlpha = 0.125;
-  for (let y = 0; y < h + tile; y += tile) {
-    for (let x = 0; x < w + tile; x += tile) {
-      drawCanvasRoundDragonMedallion(ctx, x + 36 * u, y + 36 * u, u);
-      drawCanvasRoundDragonMedallion(ctx, x + 108 * u, y + 108 * u, u);
     }
   }
   ctx.restore();

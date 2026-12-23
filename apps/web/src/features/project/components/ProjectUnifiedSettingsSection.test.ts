@@ -169,8 +169,8 @@ describe('ProjectUnifiedSettingsSection (split info & settings + QR image upload
     expect(fmHtml).toContain('id="family-fm-print-run"');
     expect(fmHtml).toContain('>印数<');
     expect(fmHtml).toContain('value="100本"');
-    // 藏青新色值 #2C5081 与暗纹下拉控件
-    expect(fmHtml).toContain('background-color:#2C5081');
+    // 藏青色值 #0F213A 与暗纹下拉控件
+    expect(fmHtml).toContain('background-color:#0F213A');
     expect(fmHtml).toContain('aria-label="暗纹"');
     // 年份排在修次之前，效果图左右翻页带键盘快捷键提示
     expect(fmHtml.indexOf('id="family-fm-cover-year"')).toBeLessThan(

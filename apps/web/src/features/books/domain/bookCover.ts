@@ -208,8 +208,8 @@ const PINE_GOLD_PALETTE: CoverTemplatePalette = {
 const INDIGO_GOLD_PALETTE: CoverTemplatePalette = {
   style: 'indigo_gold',
   name: '藏青',
-  clothBg: '#2C5081',
-  clothBorder: '#1E3A63',
+  clothBg: '#0F213A',
+  clothBorder: '#091527',
   threadColor: '#F3F4F6',
   slipBg: '#F4DA6B',
   slipBorder: '#161412',
@@ -297,127 +297,50 @@ export function resolveCoverTitleSlipPalette(
   };
 }
 
-export type ActiveCoverPatternId =
+export type CoverPatternId =
   | 'none'
   | 'pattern_1'
-  | 'plum'
-  | 'round_dragon';
-
-export type CoverPatternId =
-  | ActiveCoverPatternId
   | 'pattern_2'
   | 'pattern_3'
   | 'pattern_4';
 
 export interface CoverPatternOption {
-  id: ActiveCoverPatternId;
+  id: CoverPatternId;
   label: string;
 }
 
 export const COVER_PATTERN_OPTIONS: readonly CoverPatternOption[] = [
   { id: 'none', label: '无' },
   { id: 'pattern_1', label: '回纹' },
-  { id: 'plum', label: '梅花' },
-  { id: 'round_dragon', label: '团龙' },
+  { id: 'pattern_2', label: '菱纹' },
+  { id: 'pattern_3', label: '云纹' },
+  { id: 'pattern_4', label: '龟背' },
 ] as const;
-
-/** 归一化暗纹枚举：历史已下线的菱纹/云纹/龟背（pattern_2~4）静默回退为无。 */
-export function normalizeCoverPattern(
-  pattern?: CoverPatternId | null,
-): ActiveCoverPatternId {
-  if (pattern === 'pattern_1' || pattern === 'plum' || pattern === 'round_dragon') {
-    return pattern;
-  }
-  return 'none';
-}
-
-/** 构造单朵五瓣梅花 SVG 片段（用于梅花织锦暗纹无缝平铺）。 */
-function buildPlumBlossomSvg(cx: number, cy: number, r: number, rotDeg: number): string {
-  const petals: string[] = [];
-  for (let i = 0; i < 5; i += 1) {
-    const a = ((rotDeg + i * 72) * Math.PI) / 180;
-    const px = (cx + Math.cos(a) * r * 0.62).toFixed(1);
-    const py = (cy + Math.sin(a) * r * 0.62).toFixed(1);
-    petals.push(`<circle cx='${px}' cy='${py}' r='${(r * 0.44).toFixed(1)}'/>`);
-  }
-  return `<g>${petals.join('')}<circle cx='${cx}' cy='${cy}' r='${(r * 0.22).toFixed(1)}' fill='none'/></g>`;
-}
-
-/** 构造单枚双环团龙圆章 SVG 片段（用于团龙织锦暗纹错位平铺）。 */
-function buildRoundDragonMedallionSvg(cx: number, cy: number): string {
-  return [
-    `<g transform='translate(${cx},${cy})'>`,
-    // 外双环锦框
-    `<circle cx='0' cy='0' r='26' fill='none' stroke-width='1.2'/>`,
-    `<circle cx='0' cy='0' r='23.2' fill='none' stroke-width='0.7' stroke-dasharray='2.4 1.6'/>`,
-    // 盘曲龙身（S 形首尾回抱，环绕中心火珠）
-    `<path d='M-4 -17 C8 -19 19 -11 18 1 C17 12 8 18 -3 17 C-14 16 -19 7 -15 -3 C-12 -10 -4 -12 3 -8 C9 -5 10 3 5 7 C1 10 -5 8 -6 3' fill='none' stroke-width='3.2' stroke-linecap='round'/>`,
-    `<path d='M-4 -17 C8 -19 19 -11 18 1 C17 12 8 18 -3 17 C-14 16 -19 7 -15 -3 C-12 -10 -4 -12 3 -8 C9 -5 10 3 5 7 C1 10 -5 8 -6 3' fill='none' stroke-width='1.1' stroke-dasharray='1.6 2.2' stroke-linecap='round'/>`,
-    // 龙头、龙角与龙须
-    `<path d='M-4 -17 L-10 -15 L-13 -11 L-7 -10 Z' stroke-width='0.9'/>`,
-    `<path d='M-7 -17 C-9 -21 -6 -22 -3 -20 M-10 -14 C-14 -16 -16 -13 -13 -11 M-13 -10 C-17 -8 -16 -5 -12 -6' fill='none' stroke-width='0.85' stroke-linecap='round'/>`,
-    // 龙爪与云气
-    `<path d='M13 -9 L18 -11 M16 -8 L19 -6 M12 12 L16 15 M10 14 L12 18 M-14 7 L-19 9 M-12 10 L-16 14' fill='none' stroke-width='0.95' stroke-linecap='round'/>`,
-    `<path d='M-2 -2 C1 -4 4 -1 2 2 C0 4 -3 2 -2 -2 Z' stroke-width='0.9'/>`,
-    `<circle cx='0' cy='0' r='2.1' stroke-width='0.8'/>`,
-    `</g>`,
-  ].join('');
-}
 
 /** 内置轻量化 SVG 无缝平铺暗纹（低对比度，正交叠加于封面与封底底色之上）。 */
 export function getCoverPatternCssUrl(
   pattern?: CoverPatternId | null,
   inkHex = '#ffffff',
 ): string | undefined {
-  const normalized = normalizeCoverPattern(pattern);
-  if (normalized === 'none') return undefined;
-  const ink = encodeURIComponent(inkHex);
-  if (normalized === 'pattern_1') {
-    // 回纹：传统几何方回纹
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none' stroke='${ink}' stroke-opacity='0.095' stroke-width='1.1'><path d='M4 4h40v40H4zM10 10h28v28H10zM16 16h16v16H16z'/></svg>`;
+  if (!pattern || pattern === 'none') return undefined;
+  const stroke = encodeURIComponent(inkHex);
+  if (pattern === 'pattern_1') {
+    // 回纹：几何方回纹
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none' stroke='${stroke}' stroke-opacity='0.09' stroke-width='1.1'><path d='M4 4h40v40H4zM10 10h28v28H10zM16 16h16v16H16z'/></svg>`;
     return `url("data:image/svg+xml,${svg}")`;
   }
-  if (normalized === 'plum') {
-    // 梅花：古籍冰梅暗花织锦（错落五瓣梅花 + 细枝花蕾 + 冰裂锦地）
-    const blossoms = [
-      buildPlumBlossomSvg(22, 24, 11.5, 12),
-      buildPlumBlossomSvg(78, 18, 9, 36),
-      buildPlumBlossomSvg(104, 52, 12, 22),
-      buildPlumBlossomSvg(54, 64, 13, 8),
-      buildPlumBlossomSvg(18, 86, 9.5, 48),
-      buildPlumBlossomSvg(84, 98, 11.5, 18),
-    ].join('');
-    const svg =
-      `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>` +
-      // 冰裂织锦底纹
-      `<g fill='none' stroke='${ink}' stroke-opacity='0.065' stroke-width='0.8'>` +
-      `<path d='M0 32 L36 12 L68 38 L120 20 M0 88 L40 62 L76 86 L120 72 M28 0 L36 12 L24 54 L40 62 L30 120 M84 0 L68 38 L94 64 L76 86 L88 120'/>` +
-      `</g>` +
-      // 细枝与花蕾
-      `<g fill='none' stroke='${ink}' stroke-opacity='0.095' stroke-width='0.95' stroke-linecap='round'>` +
-      `<path d='M0 44 Q24 34 46 48 T98 42 T120 44 M10 108 Q36 92 64 102 T120 108 M44 0 Q54 28 48 56 T58 120'/>` +
-      `</g>` +
-      // 错落五瓣梅花
-      `<g fill='${ink}' fill-opacity='0.065' stroke='${ink}' stroke-opacity='0.115' stroke-width='0.8'>` +
-      blossoms +
-      `</g>` +
-      `<g fill='${ink}' fill-opacity='0.11'>` +
-      `<circle cx='42' cy='38' r='1.8'/><circle cx='92' cy='32' r='1.6'/><circle cx='34' cy='72' r='1.7'/><circle cx='106' cy='82' r='1.6'/><circle cx='66' cy='112' r='1.8'/>` +
-      `</g></svg>`;
+  if (pattern === 'pattern_2') {
+    // 菱纹：素雅斜向菱格锦纹
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M20 0L40 20L20 40L0 20Z'/><circle cx='20' cy='20' r='3.2'/></svg>`;
     return `url("data:image/svg+xml,${svg}")`;
   }
-  // 团龙：传统双环圆框团龙 + 细密锦地网格（错位砖形平铺）
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='144' height='144' viewBox='0 0 144 144'>` +
-    `<defs><pattern id='bg' width='12' height='12' patternUnits='userSpaceOnUse'>` +
-    `<path d='M6 0L12 6L6 12L0 6Z' fill='none' stroke='${ink}' stroke-opacity='0.075' stroke-width='0.7'/>` +
-    `<circle cx='6' cy='6' r='1.2' fill='${ink}' fill-opacity='0.055'/>` +
-    `</pattern></defs>` +
-    `<rect width='144' height='144' fill='url(%23bg)'/>` +
-    `<g fill='${ink}' fill-opacity='0.055' stroke='${ink}' stroke-opacity='0.145'>` +
-    buildRoundDragonMedallionSvg(36, 36) +
-    buildRoundDragonMedallionSvg(108, 108) +
-    `</g></svg>`;
+  if (pattern === 'pattern_3') {
+    // 云纹：祥云波曲暗纹
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='40' viewBox='0 0 64 40' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1.1'><path d='M0 24c8-10 16-10 24 0s16 10 24 0 12-8 16-4'/><path d='M12 14c4-4 10-4 14 0a6 6 0 0 1-10 4'/></svg>`;
+    return `url("data:image/svg+xml,${svg}")`;
+  }
+  // 龟背：传统六边龟甲锦
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='48' height='42' viewBox='0 0 48 42' fill='none' stroke='${stroke}' stroke-opacity='0.1' stroke-width='1'><path d='M12 1h24l12 20-12 20H12L0 21Z'/><path d='M24 14l8 7-8 7-8-7Z'/></svg>`;
   return `url("data:image/svg+xml,${svg}")`;
 }
 

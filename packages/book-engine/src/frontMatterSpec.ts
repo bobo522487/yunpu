@@ -153,8 +153,8 @@ export const COVER_CMYK_PALETTE_BY_STYLE: Record<
   indigo_gold: {
     style: "indigo_gold",
     name: "藏青绀蓝",
-    clothBg: CALIBRATED_COVER_SWATCHES["#2c5081"],
-    clothBorder: CALIBRATED_COVER_SWATCHES["#1e3a63"],
+    clothBg: CALIBRATED_COVER_SWATCHES["#0f213a"],
+    clothBorder: CALIBRATED_COVER_SWATCHES["#091527"],
     threadColor: CALIBRATED_COVER_SWATCHES["#f3f4f6"],
     slipBg: CALIBRATED_COVER_SWATCHES["#f4da6b"],
     slipBorder: PRINT_CMYK_PALETTE.inkBlack,

@@ -26,7 +26,6 @@ import {
 import { invalidateBooksList } from '../../books/queries';
 import {
   COVER_PATTERN_OPTIONS,
-  normalizeCoverPattern,
   COVER_TITLE_SLIP_OPTIONS,
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -1623,7 +1622,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                           size="sm"
                           aria-label="暗纹"
                           disabled={!canEdit}
-                          value={normalizeCoverPattern(currentLayout.coverPattern)}
+                          value={(currentLayout.coverPattern ?? 'none') as CoverPatternId}
                           onValueChange={(v) => {
                             setActiveSpreadId('cover');
                             handleLayoutPatch({ coverPattern: v as CoverPatternId });

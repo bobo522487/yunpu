@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('谱系录入零门槛体验架构守护（ADR-0175）', () => {
+describe('谱系录入零门槛体验与个人详情菜单架构守护（ADR-0175 / ADR-0180）', () => {
   it('0 谱系图空态提供一键创建主谱系并录入始祖、发微信采丁码和自定义入口', () => {
     const src = readFileSync(
       resolve(__dirname, './pages/LineagePage.tsx'),
@@ -35,14 +35,16 @@ describe('谱系录入零门槛体验架构守护（ADR-0175）', () => {
     expect(src).toContain('chartPersons.length <= 3');
   });
 
-  it('PersonDetailPanel 在可编辑态提供顶部 +配偶 / +子女 / +父母 快捷添加条', () => {
+  it('PersonDetailPanel 移除快捷添加卡片条，将添加配偶/子女/父母以纯文字菜单项放入右上角更多下拉菜单', () => {
     const src = readFileSync(
       resolve(__dirname, './components/PersonDetailPanel.tsx'),
       'utf-8',
     );
-    expect(src).toContain('person-detail-quick-add-bar');
-    expect(src).toContain('person-detail-add-spouse-btn');
-    expect(src).toContain('person-detail-add-child-btn');
-    expect(src).toContain('person-detail-add-parent-btn');
+    expect(src).not.toContain('person-detail-quick-add-bar');
+    expect(src).toContain('person-drawer-more-trigger');
+    expect(src).toContain('person-drawer-add-spouse-item');
+    expect(src).toContain('person-drawer-add-child-item');
+    expect(src).toContain('person-drawer-add-parent-item');
+    expect(src).toContain('DropdownMenuSeparator');
   });
 });

@@ -1,4 +1,3 @@
-import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import React, { useMemo, useState } from 'react';
 import {
@@ -6,7 +5,6 @@ import {
   Crosshair,
   Lock,
   MoreHorizontal,
-  Plus,
   RefreshCw,
   ShieldAlert,
   Trash2,
@@ -17,6 +15,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '../../../lib/utils';
@@ -251,16 +250,45 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-40">
                   {!readOnly && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabled={header.isRoot}
-                      onSelect={() => deleteDialog.setOpen(true)}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                      <span>
-                        {header.isRoot ? '始祖不可删除' : '删除此人'}
-                      </span>
-                    </DropdownMenuItem>
+                    <>
+                      {onAddSpouse && (
+                        <DropdownMenuItem
+                          data-testid="person-drawer-add-spouse-item"
+                          onSelect={() => onAddSpouse(person.id)}
+                        >
+                          添加配偶
+                        </DropdownMenuItem>
+                      )}
+                      {onAddChild && (
+                        <DropdownMenuItem
+                          data-testid="person-drawer-add-child-item"
+                          onSelect={() => onAddChild(person.id)}
+                        >
+                          添加子女
+                        </DropdownMenuItem>
+                      )}
+                      {onAddParent && (
+                        <DropdownMenuItem
+                          data-testid="person-drawer-add-parent-item"
+                          onSelect={() => onAddParent(person.id)}
+                        >
+                          添加父母
+                        </DropdownMenuItem>
+                      )}
+                      {(onAddSpouse || onAddChild || onAddParent) && (
+                        <DropdownMenuSeparator />
+                      )}
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={header.isRoot}
+                        onSelect={() => deleteDialog.setOpen(true)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>
+                          {header.isRoot ? '始祖不可删除' : '删除此人'}
+                        </span>
+                      </DropdownMenuItem>
+                    </>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -436,54 +464,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <span>已设置部分可见，敏感信息已隐藏</span>
               </div>
             )}
-
-        {/* 快捷添加亲属操作条（ADR-0175） */}
-        {!readOnly && (onAddSpouse || onAddChild || onAddParent) && (
-          <div
-            data-testid="person-detail-quick-add-bar"
-            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-muted/35 p-2"
-          >
-            {onAddSpouse && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="person-detail-add-spouse-btn"
-                onClick={() => onAddSpouse(person.id)}
-                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
-              >
-                <Plus size={12} aria-hidden="true" />
-                <span>配偶</span>
-              </Button>
-            )}
-            {onAddChild && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="person-detail-add-child-btn"
-                onClick={() => onAddChild(person.id)}
-                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
-              >
-                <Plus size={12} aria-hidden="true" />
-                <span>子女</span>
-              </Button>
-            )}
-            {onAddParent && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="person-detail-add-parent-btn"
-                onClick={() => onAddParent(person.id)}
-                className="h-7 flex-1 min-w-[76px] gap-1 bg-background text-xs"
-              >
-                <Plus size={12} aria-hidden="true" />
-                <span>父母</span>
-              </Button>
-            )}
-          </div>
-        )}
 
         {/* 1. 基本资料 */}
         <PersonVitalsSection

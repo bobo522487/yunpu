@@ -66,7 +66,11 @@ const SUBMISSION_STATUS_LABELS: Record<CensusSubmissionStatus, string> = {
   withdrawn: '已撤回',
 };
 
-const CensusWorkspacePage: React.FC = () => {
+export interface CensusWorkspacePageProps {
+  embedded?: boolean;
+}
+
+const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = false }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projectId = useProjectId();
@@ -232,29 +236,52 @@ const CensusWorkspacePage: React.FC = () => {
   }
 
   return (
-    <div className='mx-auto flex h-full w-full max-w-5xl flex-col gap-6 overflow-y-auto px-6 py-6'>
-      <header className='flex flex-wrap items-start justify-between gap-4'>
-        <div className='space-y-1'>
-          <h1 className='text-2xl font-semibold tracking-tight text-foreground'>
-            采丁工作台
-          </h1>
-          <p className='text-sm text-muted-foreground'>
-            面向族人微信扫码登记家庭成员信息。支持按谱系图或指定锚点人物发起采丁任务，所有申报经修谱人审核后入谱。
-          </p>
+    <div
+      className={
+        embedded
+          ? 'flex w-full flex-col gap-6'
+          : 'mx-auto flex h-full w-full max-w-5xl flex-col gap-6 overflow-y-auto px-6 py-6'
+      }
+    >
+      {embedded ? (
+        <div className='flex items-center justify-end'>
+          <Button
+            type='button'
+            onClick={() => {
+              setEditingTask(null);
+              setCreateOpen(true);
+            }}
+            className='gap-1.5'
+            data-testid='census-create-task-btn'
+          >
+            <Plus className='h-4 w-4' />
+            新建采丁任务
+          </Button>
         </div>
-        <Button
-          type='button'
-          onClick={() => {
-            setEditingTask(null);
-            setCreateOpen(true);
-          }}
-          className='gap-1.5'
-          data-testid='census-create-task-btn'
-        >
-          <Plus className='h-4 w-4' />
-          新建采丁任务
-        </Button>
-      </header>
+      ) : (
+        <header className='flex flex-wrap items-start justify-between gap-4'>
+          <div className='space-y-1'>
+            <h1 className='text-2xl font-semibold tracking-tight text-foreground'>
+              采丁工作台
+            </h1>
+            <p className='text-sm text-muted-foreground'>
+              面向族人微信扫码登记家庭成员信息。支持按谱系图或指定锚点人物发起采丁任务，所有申报经修谱人审核后入谱。
+            </p>
+          </div>
+          <Button
+            type='button'
+            onClick={() => {
+              setEditingTask(null);
+              setCreateOpen(true);
+            }}
+            className='gap-1.5'
+            data-testid='census-create-task-btn'
+          >
+            <Plus className='h-4 w-4' />
+            新建采丁任务
+          </Button>
+        </header>
+      )}
 
       <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
         <Card>

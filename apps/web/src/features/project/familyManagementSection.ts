@@ -3,6 +3,7 @@ export type FamilyManagementSection =
   | 'settings'
   | 'members'
   | 'requests'
+  | 'census'
   | 'announcements'
   | 'stats'
   | 'danger';
@@ -51,6 +52,7 @@ export function parseFamilyManagementSection(
     raw === 'settings' ||
     raw === 'members' ||
     raw === 'requests' ||
+    raw === 'census' ||
     raw === 'announcements' ||
     raw === 'stats' ||
     raw === 'danger'

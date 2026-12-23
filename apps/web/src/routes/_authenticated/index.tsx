@@ -8,9 +8,9 @@ export const Route = createFileRoute('/_authenticated/')({
 })
 
 /**
- * 登录后默认直达业务工作台（ADR-0078）：
- * - 有可见家族：优先恢复上次的「当前家族」，否则选中首个可见家族，直达其谱系工作台；
- * - 0 家族：落到「家族」空态页（可直接新建家族或输入邀请码加入）。
+ * 登录后默认直达业务工作台（ADR-0078 / ADR-0174）：
+ * - 有可见家族：优先恢复上次的「当前家族」，否则选中首个可见家族，直达其单家族首页（修谱总览）；
+ * - 0 家族：落到「家族」空态引导页（可直接新建家族或输入邀请码加入）。
  */
 function WorkspaceLandingRedirect() {
   const navigate = useNavigate()
@@ -32,7 +32,7 @@ function WorkspaceLandingRedirect() {
       setActiveProjectId(target)
     }
     void navigate({
-      to: '/projects/$projectId/lineage',
+      to: '/projects/$projectId',
       params: { projectId: target },
       replace: true,
     })
@@ -46,7 +46,7 @@ function WorkspaceLandingRedirect() {
 
   return (
     <div className='flex h-full items-center justify-center text-sm text-muted-foreground'>
-      正在进入业务工作台...
+      正在进入家族首页...
     </div>
   )
 }

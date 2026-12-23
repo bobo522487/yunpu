@@ -181,7 +181,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           viewportHeight: el.clientHeight,
           contentWidth: neededW,
           contentHeight: neededH,
-          paddingX: 136,
+          paddingX: compactWorkbench ? 96 : 136,
           paddingY: 40,
           minUsableWidth: 320,
           minUsableHeight: 320,
@@ -189,7 +189,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         }),
       );
     },
-    [spreadMode, rotationDeg, basePageHeight],
+    [spreadMode, rotationDeg, basePageHeight, compactWorkbench],
   );
 
   useEffect(() => {

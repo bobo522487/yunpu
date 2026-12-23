@@ -29,14 +29,18 @@ import {
   type BookStylePreset,
 } from '../../books/domain/bookLayoutPresets';
 import {
+  COVER_PATTERN_OPTIONS,
   COVER_TEMPLATE_PALETTES,
   normalizeCoverStyle,
   normalizeTitleStyle,
+  type CoverPatternId,
 } from '../../books/domain/bookCover';
+import { FRONT_MATTER_CUSTODY_NOTE } from '../../books/domain/bookFrontMatter';
 import {
   CoverTemplateSelector,
   TitleTemplateSelector,
 } from '../../books/components/FrontMatterTemplateSelectors';
+import { StylePresetCardGrid } from '../../books/components/StylePresetCardGrid';
 import type { ProjectStatus } from '../api';
 import {
   FamilyProfileFields,
@@ -87,10 +91,19 @@ export interface AssetEditorModalProps {
 
 type CreateWizardStep = 1 | 2 | 3;
 
+type DetailTabId = 'general' | 'front_matter' | 'lineage_tree' | 'lineage_table';
+
 const WIZARD_STEPS: readonly { step: CreateWizardStep; label: string }[] = [
   { step: 1, label: '家族信息' },
-  { step: 2, label: '封面与扉页' },
-  { step: 3, label: '成书体例' },
+  { step: 2, label: '体例模板' },
+  { step: 3, label: '详细参数设置' },
+];
+
+const DETAIL_TABS: readonly { id: DetailTabId; label: string }[] = [
+  { id: 'general', label: '通用' },
+  { id: 'front_matter', label: '封面扉页' },
+  { id: 'lineage_tree', label: '谱系图' },
+  { id: 'lineage_table', label: '谱系录' },
 ];
 
 export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
@@ -128,9 +141,17 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
   const [titleStyle, setTitleStyle] = useState<BookFrontMatterStyle>(
     normalizeTitleStyle(undefined),
   );
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(
-    BOOK_STYLE_PRESETS[0]?.id ?? 'euler',
-  );
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('modern_double');
+  const [coverPattern, setCoverPattern] = useState<CoverPatternId>('none');
+  const [detailTab, setDetailTab] = useState<DetailTabId>('general');
+  const [showBackCoverCustodyNote, setShowBackCoverCustodyNote] = useState(true);
+  const [paperSizeOverride, setPaperSizeOverride] = useState<string | undefined>(undefined);
+  const [openDirectionOverride, setOpenDirectionOverride] = useState<string | undefined>(undefined);
+  const [lineageTreeStyleOverride, setLineageTreeStyleOverride] = useState<string | undefined>(undefined);
+  const [lineageTreeGenerationsOverride, setLineageTreeGenerationsOverride] = useState<number | undefined>(undefined);
+  const [showTreeSpouseOverride, setShowTreeSpouseOverride] = useState<boolean | undefined>(undefined);
+  const [showBiographyOverride, setShowBiographyOverride] = useState<boolean | undefined>(undefined);
+  const [showIndexTableOverride, setShowIndexTableOverride] = useState<boolean | undefined>(undefined);
   const [customizedVisuals, setCustomizedVisuals] = useState(false);
 
   const [errors, setErrors] = useState<FamilyFieldErrors>({});
@@ -142,7 +163,17 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
     setWizardStep(1);
     setCoverStyle(normalizeCoverStyle(undefined));
     setTitleStyle(normalizeTitleStyle(undefined));
-    setSelectedPresetId(BOOK_STYLE_PRESETS[0]?.id ?? 'euler');
+    setSelectedPresetId('modern_double');
+    setCoverPattern('none');
+    setDetailTab('general');
+    setShowBackCoverCustodyNote(true);
+    setPaperSizeOverride(undefined);
+    setOpenDirectionOverride(undefined);
+    setLineageTreeStyleOverride(undefined);
+    setLineageTreeGenerationsOverride(undefined);
+    setShowTreeSpouseOverride(undefined);
+    setShowBiographyOverride(undefined);
+    setShowIndexTableOverride(undefined);
     setCustomizedVisuals(false);
 
     if (kind === 'app') {
@@ -289,21 +320,41 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
     return true;
   };
 
-  const buildInitialLayoutConfig = ():
-    | PartialFamilyLayoutConfigInput
-    | undefined => {
-    if (!isCreateWizard || !customizedVisuals) return undefined;
+  const composeCreateLayoutConfig = (): PartialFamilyLayoutConfigInput => {
     const preset: BookStylePreset | undefined = BOOK_STYLE_PRESETS.find(
       (p) => p.id === selectedPresetId,
     );
+    const isModern = selectedPresetId === 'modern_double';
     return {
       ...DEFAULT_FAMILY_LAYOUT,
       ...(preset?.layoutPatch ?? {}),
+      ...(paperSizeOverride ? { paperSize: paperSizeOverride as PartialFamilyLayoutConfigInput['paperSize'] } : {}),
+      ...(openDirectionOverride ? { openDirection: openDirectionOverride as PartialFamilyLayoutConfigInput['openDirection'] } : {}),
+      ...(lineageTreeStyleOverride ? { lineageTreeStyle: lineageTreeStyleOverride as PartialFamilyLayoutConfigInput['lineageTreeStyle'] } : {}),
+      ...(lineageTreeGenerationsOverride !== undefined ? { lineageTreeGenerations: lineageTreeGenerationsOverride } : {}),
+      ...(showTreeSpouseOverride !== undefined ? { showTreeSpouse: showTreeSpouseOverride } : {}),
+      ...(showBiographyOverride !== undefined ? { showBiography: showBiographyOverride } : {}),
+      ...(showIndexTableOverride !== undefined ? { showIndexTable: showIndexTableOverride } : {}),
+      coverPattern,
+      showBackCoverCustodyNote,
       pageTemplates: {
         cover: coverStyle,
         title: titleStyle,
       },
+      frontMatterDefaults: {
+        ...(DEFAULT_FAMILY_LAYOUT.frontMatterDefaults ?? {}),
+        ...(isModern || showBackCoverCustodyNote
+          ? { summary: FRONT_MATTER_CUSTODY_NOTE }
+          : {}),
+      },
     };
+  };
+
+  const buildInitialLayoutConfig = ():
+    | PartialFamilyLayoutConfigInput
+    | undefined => {
+    if (!isCreateWizard) return undefined;
+    return composeCreateLayoutConfig();
   };
 
   const submitFamily = (forceIncludeCustomLayout: boolean) => {
@@ -311,19 +362,9 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
       setWizardStep(1);
       return;
     }
-    const preset: BookStylePreset | undefined = BOOK_STYLE_PRESETS.find(
-      (p) => p.id === selectedPresetId,
-    );
     const initialLayoutConfig: PartialFamilyLayoutConfigInput | undefined =
-      isCreateWizard && (forceIncludeCustomLayout || customizedVisuals)
-        ? {
-            ...DEFAULT_FAMILY_LAYOUT,
-            ...(preset?.layoutPatch ?? {}),
-            pageTemplates: {
-              cover: coverStyle,
-              title: titleStyle,
-            },
-          }
+      isCreateWizard && (forceIncludeCustomLayout || customizedVisuals || selectedPresetId === 'modern_double')
+        ? composeCreateLayoutConfig()
         : buildInitialLayoutConfig();
 
     onSubmit({
@@ -473,125 +514,289 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
 
           {isCreateWizard && wizardStep === 2 && (
             <div
-              data-testid="create-family-step-front-matter"
-              className="grid grid-cols-1 md:grid-cols-[1fr_188px] gap-5 items-start"
+              data-testid="create-family-step-layout"
+              className="space-y-3"
             >
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="text-[13px] font-medium text-muted-foreground">
-                    封面视觉模板
-                  </div>
-                  <CoverTemplateSelector
-                    activeStyle={coverStyle}
-                    onSelectStyle={(style) => {
-                      setCoverStyle(style);
-                      setCustomizedVisuals(true);
-                    }}
-                    compact
-                  />
+              <div className="flex items-center justify-between">
+                <div className="text-[13px] font-medium text-muted-foreground">
+                  确认体例模板（默认现代，后续可在家族管理中随时切换）
                 </div>
-                <div className="space-y-2">
-                  <div className="text-[13px] font-medium text-muted-foreground">
-                    扉页视觉模板
-                  </div>
-                  <TitleTemplateSelector
-                    activeStyle={titleStyle}
-                    onSelectStyle={(style) => {
-                      setTitleStyle(style);
-                      setCustomizedVisuals(true);
-                    }}
-                    compact
-                  />
-                </div>
-              </div>
-
-              {/* 实时迷你古籍封面预览（专属纸张令牌豁免） */}
-              <div className="flex flex-col items-center gap-2">
-                <div
-                  className="w-[160px] aspect-[518/728] rounded-md p-3 flex flex-col justify-between relative overflow-hidden border border-border/50"
-                  style={{
-                    backgroundColor: activeCoverPalette.clothBg,
-                    color: activeCoverPalette.threadColor,
-                  }}
-                >
-                  <div className="flex justify-end">
-                    <div
-                      className="rounded-sm px-2.5 py-3 text-center leading-tight font-serif border"
-                      style={{
-                        backgroundColor: activeCoverPalette.slipBg,
-                        borderColor: activeCoverPalette.slipBorder,
-                        color: activeCoverPalette.slipText,
-                        writingMode: 'vertical-rl',
-                      }}
-                    >
-                      <span className="text-[15px] font-semibold tracking-widest">
-                        {familyName.trim() || '家族宗谱'}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-end justify-between text-[11px] opacity-85">
-                    <span>{junwang.trim() || ''}</span>
-                    {hallName.trim() && (
-                      <span
-                        className="px-1.5 py-0.5 rounded-[2px] text-[10px] font-medium"
-                        style={{
-                          backgroundColor: '#b91c1c',
-                          color: '#fff8ef',
-                        }}
-                      >
-                        {hallName.trim()}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className="text-[12px] text-muted-foreground">
-                  {activeCoverPalette.name}
+                <span className="text-[12px] text-muted-foreground tabular-nums">
+                  {BOOK_STYLE_PRESETS.length}/{BOOK_STYLE_PRESETS.length}
                 </span>
               </div>
+              <StylePresetCardGrid
+                presets={BOOK_STYLE_PRESETS}
+                selectedId={selectedPresetId}
+                testIdPrefix="create-family-preset"
+                onSelect={(preset) => {
+                  setSelectedPresetId(preset.id);
+                  setShowBackCoverCustodyNote(preset.id === 'modern_double');
+                  setPaperSizeOverride(undefined);
+                  setOpenDirectionOverride(undefined);
+                  setLineageTreeStyleOverride(undefined);
+                  setLineageTreeGenerationsOverride(undefined);
+                  setShowTreeSpouseOverride(undefined);
+                  setShowBiographyOverride(undefined);
+                  setShowIndexTableOverride(undefined);
+                  setCustomizedVisuals(true);
+                }}
+              />
             </div>
           )}
 
           {isCreateWizard && wizardStep === 3 && (
             <div
-              data-testid="create-family-step-layout"
-              className="space-y-3"
+              data-testid="create-family-step-detail"
+              className="space-y-4"
             >
-              <div className="text-[13px] font-medium text-muted-foreground">
-                选择成书体例预设
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {BOOK_STYLE_PRESETS.map((preset) => {
-                  const selected = selectedPresetId === preset.id;
+              <div
+                role="tablist"
+                aria-label="详细参数设置分组"
+                className="flex items-center gap-1 rounded-lg border border-border/70 bg-muted/40 p-1"
+              >
+                {DETAIL_TABS.map((tab) => {
+                  const active = detailTab === tab.id;
                   return (
                     <button
-                      key={preset.id}
+                      key={tab.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedPresetId(preset.id);
-                        setCustomizedVisuals(true);
-                      }}
-                      data-testid={`create-family-preset-${preset.id}`}
-                      className={`min-h-[88px] rounded-xl p-3.5 text-left transition-colors cursor-pointer border ${
-                        selected
-                          ? 'border-primary bg-primary/8'
-                          : 'border-border/70 bg-card hover:border-border'
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`create-family-detail-tab-${tab.id}`}
+                      onClick={() => setDetailTab(tab.id)}
+                      className={`flex-1 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[14px] font-semibold text-foreground">
-                          {preset.name}
-                        </span>
-                        {selected && (
-                          <Check className="h-4 w-4 text-primary shrink-0" />
-                        )}
-                      </div>
-                      <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-                        {preset.subtitle}
-                      </p>
+                      {tab.label}
                     </button>
                   );
                 })}
               </div>
+
+              {detailTab === 'general' && (() => {
+                const preset = BOOK_STYLE_PRESETS.find((p) => p.id === selectedPresetId);
+                const effPaper = paperSizeOverride ?? preset?.layoutPatch.paperSize ?? 'd16_210x285';
+                const effOpen = openDirectionOverride ?? preset?.layoutPatch.openDirection ?? 'left';
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-card p-3.5">
+                    <label className="space-y-1.5">
+                      <span className="block text-[12px] text-muted-foreground">纸张开本</span>
+                      <select
+                        value={effPaper}
+                        onChange={(e) => {
+                          setPaperSizeOverride(e.target.value);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground"
+                      >
+                        <option value="d16_210x285">大度16开 (210×285mm)</option>
+                        <option value="k16_185x260">正度16开 (185×260mm)</option>
+                        <option value="thread_185x290">标准线装 (185×290mm)</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="block text-[12px] text-muted-foreground">翻页方向</span>
+                      <select
+                        value={effOpen}
+                        onChange={(e) => {
+                          setOpenDirectionOverride(e.target.value);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground"
+                      >
+                        <option value="left">左翻（现代横排）</option>
+                        <option value="right">右翻（传统竖排）</option>
+                      </select>
+                    </label>
+                  </div>
+                );
+              })()}
+
+              {detailTab === 'front_matter' && (
+                <div className="grid grid-cols-1 md:grid-cols-[1fr_168px] gap-4 items-start">
+                  <div className="space-y-3.5">
+                    <div className="space-y-1.5">
+                      <div className="text-[12px] font-medium text-muted-foreground">
+                        封面颜色
+                      </div>
+                      <CoverTemplateSelector
+                        activeStyle={coverStyle}
+                        onSelectStyle={(style) => {
+                          setCoverStyle(style);
+                          setCustomizedVisuals(true);
+                        }}
+                        compact
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="text-[12px] font-medium text-muted-foreground">
+                        封面暗纹
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {COVER_PATTERN_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setCoverPattern(opt.id);
+                              setCustomizedVisuals(true);
+                            }}
+                            className={`h-8 rounded-lg border text-[12px] transition-colors cursor-pointer ${
+                              coverPattern === opt.id
+                                ? 'border-primary bg-primary/[0.08] text-primary font-medium'
+                                : 'border-border/75 bg-background text-foreground hover:border-primary/40'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="text-[12px] font-medium text-muted-foreground">
+                        扉页模板
+                      </div>
+                      <TitleTemplateSelector
+                        activeStyle={titleStyle}
+                        onSelectStyle={(style) => {
+                          setTitleStyle(style);
+                          setCustomizedVisuals(true);
+                        }}
+                        compact
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-center gap-2">
+                    <div
+                      className="w-[144px] aspect-[518/728] rounded-md p-3 flex flex-col justify-between relative overflow-hidden border border-border/50"
+                      style={{
+                        backgroundColor: activeCoverPalette.clothBg,
+                        color: activeCoverPalette.threadColor,
+                      }}
+                    >
+                      <div className="flex justify-end">
+                        <div
+                          className="rounded-sm px-2 py-2.5 text-center leading-tight font-serif border"
+                          style={{
+                            backgroundColor: activeCoverPalette.slipBg,
+                            borderColor: activeCoverPalette.slipBorder,
+                            color: activeCoverPalette.slipText,
+                            writingMode: 'vertical-rl',
+                          }}
+                        >
+                          <span className="text-[14px] font-semibold tracking-widest">
+                            {familyName.trim() || '家族宗谱'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-end justify-between text-[10px] opacity-85">
+                        <span>{junwang.trim() || ''}</span>
+                        {hallName.trim() && (
+                          <span
+                            className="px-1 py-0.5 rounded-[2px] text-[10px] font-medium"
+                            style={{ backgroundColor: '#b91c1c', color: '#fff8ef' }}
+                          >
+                            {hallName.trim()}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-[12px] text-muted-foreground">
+                      {activeCoverPalette.name}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {detailTab === 'lineage_tree' && (() => {
+                const preset = BOOK_STYLE_PRESETS.find((p) => p.id === selectedPresetId);
+                const effDir = lineageTreeStyleOverride ?? preset?.layoutPatch.lineageTreeStyle ?? 'horizontal';
+                const effGen = lineageTreeGenerationsOverride ?? preset?.layoutPatch.lineageTreeGenerations ?? 5;
+                const effSpouse = showTreeSpouseOverride ?? preset?.layoutPatch.showTreeSpouse ?? false;
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border/70 bg-card p-3.5">
+                    <label className="space-y-1.5">
+                      <span className="block text-[12px] text-muted-foreground">吊线图方向</span>
+                      <select
+                        value={effDir}
+                        onChange={(e) => {
+                          setLineageTreeStyleOverride(e.target.value);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground"
+                      >
+                        <option value="horizontal">横排</option>
+                        <option value="vertical">竖排</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1.5">
+                      <span className="block text-[12px] text-muted-foreground">每屏代数</span>
+                      <select
+                        value={effGen}
+                        onChange={(e) => {
+                          setLineageTreeGenerationsOverride(Number(e.target.value));
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground"
+                      >
+                        {[5, 6, 7, 8, 9, 10].map((g) => (
+                          <option key={g} value={g}>{g} 世</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center justify-between gap-2 sm:col-span-2 pt-1 text-[13px] text-foreground cursor-pointer">
+                      <span>吊线图显示配偶</span>
+                      <input
+                        type="checkbox"
+                        checked={effSpouse}
+                        onChange={(e) => {
+                          setShowTreeSpouseOverride(e.target.checked);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-4 w-4 accent-primary"
+                      />
+                    </label>
+                  </div>
+                );
+              })()}
+
+              {detailTab === 'lineage_table' && (() => {
+                const preset = BOOK_STYLE_PRESETS.find((p) => p.id === selectedPresetId);
+                const effBio = showBiographyOverride ?? preset?.layoutPatch.showBiography ?? true;
+                const effIndex = showIndexTableOverride ?? preset?.layoutPatch.showIndexTable ?? true;
+                return (
+                  <div className="space-y-3 rounded-xl border border-border/70 bg-card p-3.5">
+                    <label className="flex items-center justify-between gap-2 text-[13px] text-foreground cursor-pointer">
+                      <span>显示族丁生平传记</span>
+                      <input
+                        type="checkbox"
+                        checked={effBio}
+                        onChange={(e) => {
+                          setShowBiographyOverride(e.target.checked);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-4 w-4 accent-primary"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 text-[13px] text-foreground cursor-pointer">
+                      <span>显示族丁检索表</span>
+                      <input
+                        type="checkbox"
+                        checked={effIndex}
+                        onChange={(e) => {
+                          setShowIndexTableOverride(e.target.checked);
+                          setCustomizedVisuals(true);
+                        }}
+                        className="h-4 w-4 accent-primary"
+                      />
+                    </label>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -653,7 +858,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
                   }}
                   className="yp-touch-target gap-1.5"
                 >
-                  <span>定制封面与版式</span>
+                  <span>下一步：选体例</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
                 <Button
@@ -678,7 +883,7 @@ export const AssetEditorModal: React.FC<AssetEditorModalProps> = ({
                   onClick={() => setWizardStep(3)}
                   className="yp-touch-target gap-1.5"
                 >
-                  <span>下一步：选版式</span>
+                  <span>详细参数设置</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
                 <Button

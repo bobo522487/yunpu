@@ -12,6 +12,7 @@ import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { useArticleStore } from '../../../store/useArticleStore';
 import { findFirstArticleId } from '../../articles/articleData';
+import { getArticleTemplate } from '../../articles/domain/articleTemplates';
 import { updateArticleRequest } from '../../articles/api';
 import {
   invalidateArticlesDirectory,
@@ -34,7 +35,12 @@ const EMPTY_COLLAPSED: Record<string, boolean> = {};
 
 export const ArticleTreePanel: React.FC = () => {
   const queryClient = useQueryClient();
-  const { projectId: activeProjectId, project: activeProject, canWrite } =
+  const {
+    projectId: activeProjectId,
+    project: activeProject,
+    articleSeedContext: seedContext,
+    canWrite,
+  } =
     useActiveProject();
 
   const selectedNodeIdByProject = useArticleStore(
@@ -115,7 +121,16 @@ export const ArticleTreePanel: React.FC = () => {
     setActionError(null);
     try {
       if (modalState.mode === 'create') {
-        await addArticle(modalState.parentId, values);
+        const template = values.templateId
+          ? getArticleTemplate(values.templateId)
+          : undefined;
+        await addArticle(modalState.parentId, {
+          ...values,
+          docType: template?.docType ?? values.docType ?? 'custom',
+          contentHtml: template
+            ? template.buildContent(seedContext)
+            : values.contentHtml,
+        });
       } else if (modalState.articleId) {
         await updateArticleMeta(modalState.articleId, values);
       }

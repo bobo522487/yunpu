@@ -48,6 +48,12 @@ export interface BookUnifiedReaderStageProps {
   embedded?: boolean;
   /** True for read-only viewer role: hides download, print, and layout switcher */
   readOnlyViewer?: boolean;
+  /** 嵌入成书工作台右栏模式：默认收起阅读器内侧边栏、精简顶栏 */
+  compactWorkbench?: boolean;
+  /** 外部联动跳页（1-based 页码），配合 targetPageSeq 触发 */
+  targetPageNumber?: number | null;
+  /** 递增序号，用于同页重复点击也能触发跳转 */
+  targetPageSeq?: number;
 }
 
 export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
@@ -61,6 +67,9 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   defaultProofWatermark = false,
   embedded = false,
   readOnlyViewer = false,
+  compactWorkbench = false,
+  targetPageNumber = null,
+  targetPageSeq = 0,
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
@@ -73,7 +82,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     [layout],
   );
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(!compactWorkbench);
   const [sidebarTab, setSidebarTab] =
     useState<UnifiedReaderSidebarTab>('outline');
   const [spreadMode, setSpreadMode] = useState(true);
@@ -238,6 +247,17 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     [pages.length, spreads, safeSpreadIdx],
   );
 
+  useEffect(() => {
+    if (
+      typeof targetPageNumber === 'number' &&
+      Number.isFinite(targetPageNumber) &&
+      targetPageNumber >= 1 &&
+      targetPageSeq > 0
+    ) {
+      jumpToPageIndex(targetPageNumber - 1);
+    }
+  }, [targetPageNumber, targetPageSeq, jumpToPageIndex]);
+
   const handleToggleSpreadMode = useCallback(() => {
     const anchorPage = activePageIndices[0] ?? 0;
     const nextSpreadMode = !spreadMode;
@@ -368,6 +388,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         title={title}
         specSummary={specSummary}
         readOnlyViewer={readOnlyViewer}
+        compactWorkbench={compactWorkbench}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         currentPageNumber={currentPageNumber}

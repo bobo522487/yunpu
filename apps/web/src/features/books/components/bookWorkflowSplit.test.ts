@@ -34,8 +34,9 @@ describe('book workflow component split (W14)', () => {
 
   it('keeps catalog step state and command hook cohesive inside BookCatalogStep', () => {
     const workspace = read('BookWorkspace.tsx');
-    expect(workspace).toContain("from './BookStepNav'");
-    expect(workspace).toContain("from './BookCatalogStep'");
+    expect(workspace).toContain("from './BookContentChecklist'");
+    expect(workspace).toContain("from './BookPublishModal'");
+    expect(workspace).toContain("from './BookUnifiedReaderStage'");
     expect(workspace).not.toContain('useBookCatalogInteractions');
     expect(workspace).not.toContain("from './BookCatalogWorkbench'");
     expect(workspace).not.toContain('const handlePickLineageMember:');

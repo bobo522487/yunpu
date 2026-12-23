@@ -126,10 +126,10 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     expect(bookListSrc).toContain('/projects/$projectId/books/$bookId/settings');
     expect(bookListSrc).not.toContain('/books/new');
 
-    const workspaceSrc = readFileSync(
-      resolve(__dirname, './BookWorkspace.tsx'),
-      'utf-8',
-    );
+    const workspaceSrc =
+      readFileSync(resolve(__dirname, './BookWorkspace.tsx'), 'utf-8') +
+      '\n' +
+      readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
     expect(workspaceSrc).toContain('book-settings-shortcut');
     expect(workspaceSrc).toContain('/projects/$projectId/books/$bookId/settings');
     expect(workspaceSrc).not.toContain('/books/new');
@@ -142,5 +142,29 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     expect(bookSettingsSrc).toContain('book-settings-edit-info-btn');
     expect(bookSettingsSrc).toContain('book-settings-reset-family-defaults-btn');
     expect(bookSettingsSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
+  });
+});
+
+describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
+  it('defaults BookBasicInfoModal create mode to auto-assembling family content', () => {
+    const modal = readFileSync(resolve(__dirname, './BookBasicInfoModal.tsx'), 'utf-8');
+    expect(modal).toContain('book-basic-auto-assemble-checkbox');
+    expect(modal).toContain('useState(true)');
+    expect(modal).toContain('autoAssemble');
+  });
+
+  it('structures BookSettingsPage into 1-click themes, quick controls, and collapsed advanced drawer', () => {
+    const settings = readFileSync(resolve(__dirname, './BookSettingsPage.tsx'), 'utf-8');
+    expect(settings).toContain('book-settings-quick-themes');
+    expect(settings).toContain('book-settings-quick-controls');
+    expect(settings).toContain('book-settings-advanced-toggle');
+    expect(settings).toContain('useState(false)');
+  });
+
+  it('keeps BookPublishModal focused on 1-click publish with collapsed pre-press editions', () => {
+    const publishModal = readFileSync(resolve(__dirname, './BookPublishModal.tsx'), 'utf-8');
+    expect(publishModal).toContain('book-one-click-publish-btn');
+    expect(publishModal).toContain('book-publish-advanced-toggle');
+    expect(publishModal).toContain('BookEditionsStep');
   });
 });

@@ -25,7 +25,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
     expect(step).toContain('AddLineageModal');
     expect(step).toContain('LineageMemberPickerModal');
     expect(step).not.toContain('设置版式');
-    expect(read('./BookWorkspace.tsx')).toContain('BookCatalogStep');
+    expect(read('./BookWorkspace.tsx')).toContain('BookContentChecklist');
 
     const picker = read('./BookAssetPickerPanel.tsx');
     expect(picker).toContain('className?: string;');
@@ -43,6 +43,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
   it('uses at least 12px workflow chrome text and touch classes across step controls', () => {
     const files = [
       'BookWorkspace.tsx',
+      'BookContentChecklist.tsx',
+      'BookPublishModal.tsx',
       'BookStepNav.tsx',
       'FrontMatterTemplateSelectors.tsx',
       'CatalogSection.tsx',

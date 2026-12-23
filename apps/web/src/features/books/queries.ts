@@ -411,7 +411,7 @@ export function useBookActions(projectId: string) {
           editor: meta.editor.trim(),
           compilationDate:
             meta.compilationDate || new Date().toISOString().slice(0, 10),
-          sections: createEmptySections(),
+          sections: meta.sections ?? createEmptySections(),
           publishingMeta: meta.publishingMeta ?? {},
           startPageNo: meta.startPageNo ?? 1,
           seq: list.length,
@@ -547,6 +547,13 @@ export function useBookActions(projectId: string) {
   /**
    * 谱书目录持久化接缝：所有目录编排命令经纯领域模块 `applyBookCatalogCommand` 校验与归约后再落库。
    */
+  const replaceBookSections = useCallback(
+    (bookId: string, sections: BookRecord['sections']) => {
+      patchBook(bookId, () => ({ sections }));
+    },
+    [patchBook],
+  );
+
   const dispatchCatalogCommand = useCallback(
     (
       bookId: string,
@@ -826,6 +833,7 @@ export function useBookActions(projectId: string) {
     updateBookMeta,
     duplicateBook,
     deleteBook,
+    replaceBookSections,
     dispatchCatalogCommand,
     toggleTitlePage,
     updateLayoutConfig,

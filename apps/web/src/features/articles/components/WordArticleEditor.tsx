@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { useEditor } from '@tiptap/react';
+import { ChevronDown } from 'lucide-react';
 import '../styles/puwen-prose.css';
 import {
   BINDING_LABELS,
@@ -147,6 +148,21 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<ArticleContextMenuState | null>(null);
   const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+  const [toolbarCollapsed, setToolbarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('yunpu:article-toolbar-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleToolbarCollapsed = useCallback((collapsed: boolean) => {
+    setToolbarCollapsed(collapsed);
+    try {
+      window.localStorage.setItem('yunpu:article-toolbar-collapsed', collapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors in restricted environments
+    }
+  }, []);
   const hasPendingSaveRef = useRef(false);
 
   const activeProjectId = useProjectId();
@@ -559,8 +575,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       }
       data-testid="word-article-editor"
     >
-{/* Top Word Formatting Toolbar (Edit mode only) */}
-      {!readOnly && (
+{/* Top Word Formatting Toolbar (Edit mode only, collapsible for distraction-free writing) */}
+      {!readOnly && !toolbarCollapsed && (
       <WordToolbar
         editor={editor}
         isPreview={isPreview}
@@ -571,14 +587,28 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
         onPreviewTypeset={handleOpenSlicePreview}
         onPrint={handlePrint}
+        onCollapseToolbar={() => handleToggleToolbarCollapsed(true)}
         pdfExporting={pdfExporting}
       />
       )}
 
-
-
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {!readOnly && !isPreview && toolbarCollapsed && (
+          <button
+            type="button"
+            data-no-print="true"
+            data-testid="word-toolbar-expand-btn"
+            title="展开工具栏"
+            aria-label="展开工具栏"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleToggleToolbarCollapsed(false)}
+            className="absolute top-2.5 right-4 z-20 h-7 px-2.5 rounded-full border border-border/90 bg-card/90 backdrop-blur-sm text-foreground/85 hover:text-foreground hover:bg-card shadow-sm flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer select-none"
+          >
+            <ChevronDown size={14} />
+            <span>展开工具栏</span>
+          </button>
+        )}
         <WordEditorStage
           editor={editor}
           scrollContainerRef={scrollContainerRef}

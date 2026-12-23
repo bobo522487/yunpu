@@ -212,20 +212,29 @@ describe('articleFormatting helpers', () => {
   });
 });
 
-describe('ADR-0179 WordToolbar progressive disclosure', () => {
-  test('groups low-frequency formatting, script conversion, and writing mode under the More popover while preserving core controls', () => {
+describe('WordToolbar flat layout, Portal popovers, and collapse toggle (ADR-0179 reverted)', () => {
+  test('exposes all formatting, script conversion, and writing mode controls directly, uses Portal Popover, and supports toolbar collapse/expand', () => {
     const toolbarSrc = readFileSync(
       resolve(__dirname, '../components/WordToolbar.tsx'),
       'utf-8',
     );
-    expect(toolbarSrc).toContain('word-toolbar-more-btn');
-    expect(toolbarSrc).toContain('word-toolbar-more-menu');
-    expect(toolbarSrc).toContain('更多 · 竖排');
-    expect(toolbarSrc).toContain('aria-label="字体"');
-    expect(toolbarSrc).toContain('aria-label="字号"');
-    expect(toolbarSrc).toContain('aria-label="行距"');
-    expect(toolbarSrc).toContain('aria-label="首行缩进"');
-    expect(toolbarSrc).toContain('title="清除格式"');
+    const editorSrc = readFileSync(
+      resolve(__dirname, '../components/WordArticleEditor.tsx'),
+      'utf-8',
+    );
+    expect(toolbarSrc).not.toContain('word-toolbar-more-btn');
+    expect(toolbarSrc).not.toContain('word-toolbar-more-menu');
+    expect(toolbarSrc).toContain('title="删除线"');
+    expect(toolbarSrc).toContain('title="引用块"');
+    expect(toolbarSrc).toContain('title="插入分割线"');
+    expect(toolbarSrc).toContain('title="转为繁体中文（有选区转选区，否则转全文）"');
+    expect(toolbarSrc).toContain('title="古籍竖排编辑（同步至 PDF 预览）"');
+    expect(toolbarSrc).toContain('PopoverContent');
+    expect(toolbarSrc).toContain('word-toolbar-color-popover');
+    expect(toolbarSrc).toContain('word-toolbar-table-popover');
+    expect(toolbarSrc).toContain('word-toolbar-collapse-btn');
+    expect(editorSrc).toContain('word-toolbar-expand-btn');
+    expect(editorSrc).toContain('yunpu:article-toolbar-collapsed');
     expect(toolbarSrc).not.toContain('text-[11px]');
   });
 });

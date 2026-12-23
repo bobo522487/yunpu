@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { FormSelect } from '@/components/ui/form-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { Editor } from '@tiptap/react';
 import {
   applyBlockStyle,
@@ -24,6 +25,7 @@ import {
   AlignRight,
   Bold,
   BookOpen,
+  ChevronUp,
   Columns3,
   Download,
   ImagePlus,
@@ -32,7 +34,6 @@ import {
   ListOrdered,
   Loader2,
   Minus,
-  MoreHorizontal,
   Palette,
   Quote,
   Redo2,
@@ -55,6 +56,7 @@ interface WordToolbarProps {
   onOpenImageLibrary?: () => void;
   onPreviewTypeset?: () => void;
   onPrint?: () => void;
+  onCollapseToolbar?: () => void;
   pdfExporting?: boolean;
 }
 
@@ -62,36 +64,35 @@ interface ToolbarButtonProps {
   active?: boolean;
   disabled?: boolean;
   title: string;
-  onClick: () => void;
+  onClick?: () => void;
   children: React.ReactNode;
 }
 
-const ToolbarButton: React.FC<ToolbarButtonProps> = ({
-  active,
-  disabled,
-  title,
-  onClick,
-  children,
-}) => (
-  <button
-    type="button"
-    title={title}
-    aria-label={title}
-    aria-pressed={active}
-    disabled={disabled}
-    onMouseDown={(e) => e.preventDefault()}
-    onClick={onClick}
-    className={`h-[26px] min-w-[26px] px-1.5 rounded-md flex items-center justify-center gap-1 text-[12px] transition-colors shrink-0 whitespace-nowrap ${
-      disabled
-        ? 'opacity-40 cursor-not-allowed text-muted-foreground'
-        : active
-          ? 'bg-[var(--surface-active)] text-accent-foreground font-semibold'
-          : 'text-foreground/80 hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer'
-    }`}
-  >
-    {children}
-  </button>
+const ToolbarButton = React.forwardRef<HTMLButtonElement, ToolbarButtonProps>(
+  ({ active, disabled, title, onClick, children, ...rest }, ref) => (
+    <button
+      ref={ref}
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`h-[26px] min-w-[26px] px-1.5 rounded-md flex items-center justify-center gap-1 text-[12px] transition-colors shrink-0 whitespace-nowrap ${
+        disabled
+          ? 'opacity-40 cursor-not-allowed text-muted-foreground'
+          : active
+            ? 'bg-[var(--surface-active)] text-accent-foreground font-semibold'
+            : 'text-foreground/80 hover:text-foreground hover:bg-[var(--surface-hover)] cursor-pointer'
+      }`}
+      {...rest}
+    >
+      {children}
+    </button>
+  ),
 );
+ToolbarButton.displayName = 'ToolbarButton';
 
 const MiniDivider: React.FC = () => (
   <div className="h-3.5 w-px bg-border/80 mx-0.5 shrink-0" aria-hidden="true" />
@@ -142,44 +143,15 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onOpenImageLibrary,
   onPreviewTypeset,
   onPrint,
+  onCollapseToolbar,
   pdfExporting = false,
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
   const [showTablePicker, setShowTablePicker] = useState(false);
-  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({
     rows: 3,
     cols: 3,
   });
-
-  const colorMenuRef = useRef<HTMLDivElement>(null);
-  const tablePickerRef = useRef<HTMLDivElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        colorMenuRef.current &&
-        !colorMenuRef.current.contains(e.target as Node)
-      ) {
-        setShowColorMenu(false);
-      }
-      if (
-        tablePickerRef.current &&
-        !tablePickerRef.current.contains(e.target as Node)
-      ) {
-        setShowTablePicker(false);
-      }
-      if (
-        moreMenuRef.current &&
-        !moreMenuRef.current.contains(e.target as Node)
-      ) {
-        setShowMoreMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   if (isPreview) {
     return null;
@@ -278,75 +250,88 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
       data-testid="word-editor-toolbar"
       className="border-b border-border bg-[var(--article-chrome-bg)] shrink-0 z-20 select-none"
     >
-      {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF */}
+      {/* Main 4-Zone Hybrid Ribbon: Centered Editing Cluster (Left 2-Row | Center 1-Tall-Row Styles | Right 2-Row) + Far-Right Preview/PDF & Collapse */}
       <div className="px-3 py-1.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar">
         <div
           data-testid="word-toolbar-center-cluster"
           className="mx-auto flex items-center gap-2.5 shrink-0"
         >
-        {/* Zone 1 (Left, 2 stacked rows): Font Family + Size / Character Formatting */}
-        <div className="flex flex-col gap-1 shrink-0">
-          <div className="flex items-center gap-1">
-            <FormSelect
-              aria-label="字体"
-              title="字体"
-              size="xs"
-              value={currentFontFamily}
-              onValueChange={handleFontFamilyChange}
-              className="w-[126px] h-[26px] bg-background font-medium"
-              options={fontFamilyOptions}
-            />
-            <FormSelect
-              aria-label="字号"
-              title="字号"
-              size="xs"
-              value={currentFontSize}
-              onValueChange={handleFontSizeChange}
-              className="w-[104px] h-[26px] bg-background font-medium tabular-nums"
-              options={fontSizeOptions}
-            />
-          </div>
+          {/* Zone 1 (Left, 2 stacked rows): Font Family + Size / Character Formatting */}
+          <div className="flex flex-col gap-1 shrink-0">
+            <div className="flex items-center gap-1">
+              <FormSelect
+                aria-label="字体"
+                title="字体"
+                size="xs"
+                value={currentFontFamily}
+                onValueChange={handleFontFamilyChange}
+                className="w-[126px] h-[26px] bg-background font-medium"
+                options={fontFamilyOptions}
+              />
+              <FormSelect
+                aria-label="字号"
+                title="字号"
+                size="xs"
+                value={currentFontSize}
+                onValueChange={handleFontSizeChange}
+                className="w-[104px] h-[26px] bg-background font-medium tabular-nums"
+                options={fontSizeOptions}
+              />
+            </div>
 
-          <div className="flex items-center gap-0.5">
-            <ToolbarButton
-              title="加粗 (Ctrl+B)"
-              active={editor?.isActive('bold')}
-              onClick={() => editor?.chain().focus().toggleBold().run()}
-            >
-              <Bold size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="斜体 (Ctrl+I)"
-              active={editor?.isActive('italic')}
-              onClick={() => editor?.chain().focus().toggleItalic().run()}
-            >
-              <Italic size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="下划线 (Ctrl+U)"
-              active={editor?.isActive('underline')}
-              onClick={() => editor?.chain().focus().toggleUnderline().run()}
-            >
-              <Underline size={13.5} />
-            </ToolbarButton>
-            {/* Text Color Picker */}
-            <div ref={colorMenuRef} className="relative">
+            <div className="flex items-center gap-0.5">
               <ToolbarButton
-                title="文字颜色"
-                active={showColorMenu || Boolean(currentColor)}
-                onClick={() => setShowColorMenu((v) => !v)}
+                title="加粗 (Ctrl+B)"
+                active={editor?.isActive('bold')}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
               >
-                <Palette size={13.5} />
-                <span
-                  className="w-2.5 h-2.5 rounded-xs border border-border shrink-0"
-                  style={{
-                    backgroundColor: currentColor || 'currentColor',
-                  }}
-                />
+                <Bold size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="斜体 (Ctrl+I)"
+                active={editor?.isActive('italic')}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
+              >
+                <Italic size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="下划线 (Ctrl+U)"
+                active={editor?.isActive('underline')}
+                onClick={() => editor?.chain().focus().toggleUnderline().run()}
+              >
+                <Underline size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="删除线"
+                active={editor?.isActive('strike')}
+                onClick={() => editor?.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough size={13.5} />
               </ToolbarButton>
 
-              {showColorMenu && (
-                <div className="absolute top-8 left-0 z-50 w-44 rounded-lg border border-border bg-popover p-2 shadow-[var(--shadow-popover)]">
+              {/* Text Color Picker (Radix Portal Popover avoids overflow-x-auto clipping) */}
+              <Popover open={showColorMenu} onOpenChange={setShowColorMenu}>
+                <PopoverTrigger asChild>
+                  <ToolbarButton
+                    title="文字颜色"
+                    active={showColorMenu || Boolean(currentColor)}
+                  >
+                    <Palette size={13.5} />
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs border border-border shrink-0"
+                      style={{
+                        backgroundColor: currentColor || 'currentColor',
+                      }}
+                    />
+                  </ToolbarButton>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  sideOffset={6}
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                  data-testid="word-toolbar-color-popover"
+                  className="w-44 p-2 rounded-lg border-border shadow-[var(--shadow-popover)]"
+                >
                   <div className="text-[12px] font-medium text-muted-foreground px-1 pb-1.5">
                     文字墨色
                   </div>
@@ -384,190 +369,207 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                       );
                     })}
                   </div>
-                </div>
-              )}
+                </PopoverContent>
+              </Popover>
+
+              <ToolbarButton
+                title="清除格式"
+                onClick={() => {
+                  if (editor) clearEditorFormatting(editor);
+                }}
+              >
+                <RemoveFormatting size={13.5} />
+              </ToolbarButton>
+            </div>
+          </div>
+
+          <ZoneDivider />
+
+          {/* Zone 2 (Center, 1 tall row): Tactile Block Style Cards (正文 / 标题 1 / 标题 2 / 标题 3) */}
+          <div
+            role="radiogroup"
+            aria-label="段落样式"
+            data-testid="word-style-gallery"
+            className="h-[56px] rounded-lg bg-transparent py-1 flex items-stretch gap-1 shrink-0"
+          >
+            {BLOCK_STYLE_CARDS.map((card) => {
+              const isActive = currentHeadingValue === card.value;
+              return (
+                <button
+                  key={card.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  aria-label={card.label}
+                  data-testid={`word-style-card-${card.value}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleHeadingChange(card.value)}
+                  className={`min-w-[66px] px-2.5 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-card border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
+                      : 'bg-transparent border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
+                  }`}
+                >
+                  <span className={card.sampleClassName}>{card.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <ZoneDivider />
+
+          {/* Zone 3 (Right, 2 stacked rows): History/Align/Paragraph + Lists/Insert/Script/WritingMode */}
+          <div className="flex flex-col gap-1 shrink-0">
+            {/* Row 1: Undo/Redo | Alignment | Indent & Line Height */}
+            <div className="flex items-center gap-0.5">
+              <ToolbarButton
+                title="撤销 (Ctrl+Z)"
+                disabled={!editor?.can().undo()}
+                onClick={() => editor?.chain().focus().undo().run()}
+              >
+                <Undo2 size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="重做 (Ctrl+Y)"
+                disabled={!editor?.can().redo()}
+                onClick={() => editor?.chain().focus().redo().run()}
+              >
+                <Redo2 size={13.5} />
+              </ToolbarButton>
+
+              <MiniDivider />
+
+              <ToolbarButton
+                title="左对齐"
+                active={editor?.isActive({ textAlign: 'left' })}
+                onClick={() => editor?.chain().focus().setTextAlign('left').run()}
+              >
+                <AlignLeft size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="居中对齐"
+                active={editor?.isActive({ textAlign: 'center' })}
+                onClick={() => editor?.chain().focus().setTextAlign('center').run()}
+              >
+                <AlignCenter size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="右对齐"
+                active={editor?.isActive({ textAlign: 'right' })}
+                onClick={() => editor?.chain().focus().setTextAlign('right').run()}
+              >
+                <AlignRight size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="两端对齐"
+                active={editor?.isActive({ textAlign: 'justify' })}
+                onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
+              >
+                <AlignJustify size={13.5} />
+              </ToolbarButton>
+
+              <MiniDivider />
+
+              <FormSelect
+                aria-label="首行缩进"
+                title="首行缩进"
+                size="xs"
+                value={resolveBlockTextIndent(editor)}
+                onValueChange={(val) => {
+                  if (!editor) return;
+                  editor
+                    .chain()
+                    .focus()
+                    .setTextIndent((val || '0') as '0' | '2em')
+                    .run();
+                }}
+                className="w-[84px] h-[26px] bg-background font-medium"
+                options={[
+                  { value: '0', label: '无缩进' },
+                  { value: '2em', label: '首行 2 字' },
+                ]}
+              />
+              <FormSelect
+                aria-label="行距"
+                title={
+                  selectionLineHeight.kind === 'mixed'
+                    ? '行距（选区含多种行距，选择任意档位统一刷新）'
+                    : '行距'
+                }
+                size="xs"
+                value={currentLineHeightValue}
+                placeholder="多行距"
+                onValueChange={(val) => {
+                  if (!editor) return;
+                  editor
+                    .chain()
+                    .focus()
+                    .setLineHeight(val === 'default' ? null : val)
+                    .run();
+                }}
+                className="ml-0.5 w-[108px] h-[26px] bg-background font-medium tabular-nums"
+                options={lineHeightOptions}
+              />
             </div>
 
-            <ToolbarButton
-              title="清除格式"
-              onClick={() => {
-                if (editor) clearEditorFormatting(editor);
-              }}
-            >
-              <RemoveFormatting size={13.5} />
-            </ToolbarButton>
-          </div>
-        </div>
-
-        <ZoneDivider />
-
-        {/* Zone 2 (Center, 1 tall row): Tactile Block Style Cards (正文 / 标题 1 / 标题 2 / 标题 3) */}
-        <div
-          role="radiogroup"
-          aria-label="段落样式"
-          data-testid="word-style-gallery"
-          className="h-[56px] rounded-lg bg-transparent py-1 flex items-stretch gap-1 shrink-0"
-        >
-          {BLOCK_STYLE_CARDS.map((card) => {
-            const isActive = currentHeadingValue === card.value;
-            return (
-              <button
-                key={card.value}
-                type="button"
-                role="radio"
-                aria-checked={isActive}
-                aria-label={card.label}
-                data-testid={`word-style-card-${card.value}`}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => handleHeadingChange(card.value)}
-                className={`min-w-[66px] px-2.5 rounded-md border flex items-center justify-center transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'bg-card border-primary text-primary shadow-[var(--shadow-control)] ring-1 ring-primary/15'
-                    : 'bg-transparent border-transparent text-foreground/80 hover:bg-[var(--surface-hover)] hover:text-foreground'
-                }`}
-              >
-                <span className={card.sampleClassName}>{card.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <ZoneDivider />
-
-        {/* Zone 3 (Right, 2 stacked rows): History/Align/Paragraph + Lists/Insert/Script/WritingMode */}
-        <div className="flex flex-col gap-1 shrink-0">
-          {/* Row 1: Undo/Redo | Alignment | Indent & Line Height */}
-          <div className="flex items-center gap-0.5">
-            <ToolbarButton
-              title="撤销 (Ctrl+Z)"
-              disabled={!editor?.can().undo()}
-              onClick={() => editor?.chain().focus().undo().run()}
-            >
-              <Undo2 size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="重做 (Ctrl+Y)"
-              disabled={!editor?.can().redo()}
-              onClick={() => editor?.chain().focus().redo().run()}
-            >
-              <Redo2 size={13.5} />
-            </ToolbarButton>
-
-            <MiniDivider />
-
-            <ToolbarButton
-              title="左对齐"
-              active={editor?.isActive({ textAlign: 'left' })}
-              onClick={() => editor?.chain().focus().setTextAlign('left').run()}
-            >
-              <AlignLeft size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="居中对齐"
-              active={editor?.isActive({ textAlign: 'center' })}
-              onClick={() => editor?.chain().focus().setTextAlign('center').run()}
-            >
-              <AlignCenter size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="右对齐"
-              active={editor?.isActive({ textAlign: 'right' })}
-              onClick={() => editor?.chain().focus().setTextAlign('right').run()}
-            >
-              <AlignRight size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="两端对齐"
-              active={editor?.isActive({ textAlign: 'justify' })}
-              onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
-            >
-              <AlignJustify size={13.5} />
-            </ToolbarButton>
-
-            <MiniDivider />
-
-            <FormSelect
-              aria-label="首行缩进"
-              title="首行缩进"
-              size="xs"
-              value={resolveBlockTextIndent(editor)}
-              onValueChange={(val) => {
-                if (!editor) return;
-                editor
-                  .chain()
-                  .focus()
-                  .setTextIndent((val || '0') as '0' | '2em')
-                  .run();
-              }}
-              className="w-[84px] h-[26px] bg-background font-medium"
-              options={[
-                { value: '0', label: '无缩进' },
-                { value: '2em', label: '首行 2 字' },
-              ]}
-            />
-            <FormSelect
-              aria-label="行距"
-              title={
-                selectionLineHeight.kind === 'mixed'
-                  ? '行距（选区含多种行距，选择任意档位统一刷新）'
-                  : '行距'
-              }
-              size="xs"
-              value={currentLineHeightValue}
-              placeholder="多行距"
-              onValueChange={(val) => {
-                if (!editor) return;
-                editor
-                  .chain()
-                  .focus()
-                  .setLineHeight(val === 'default' ? null : val)
-                  .run();
-              }}
-              className="ml-0.5 w-[108px] h-[26px] bg-background font-medium tabular-nums"
-              options={lineHeightOptions}
-            />
-          </div>
-
-          {/* Row 2: Lists/Quote/HR | Image/Table | Script | Writing Mode */}
-          <div className="flex items-center gap-0.5">
-            <ToolbarButton
-              title="无序列表"
-              active={editor?.isActive('bulletList')}
-              onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            >
-              <List size={13.5} />
-            </ToolbarButton>
-            <ToolbarButton
-              title="有序列表"
-              active={editor?.isActive('orderedList')}
-              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            >
-              <ListOrdered size={13.5} />
-            </ToolbarButton>
-
-            <MiniDivider />
-
-            {onOpenImageLibrary && (
+            {/* Row 2: Lists/Quote/HR | Image/Table | Script | Writing Mode */}
+            <div className="flex items-center gap-0.5">
               <ToolbarButton
-                title="打开谱文图片库（支持分组管理与拖拽上传）"
-                onClick={onOpenImageLibrary}
+                title="无序列表"
+                active={editor?.isActive('bulletList')}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
               >
-                <ImagePlus size={13.5} />
+                <List size={13.5} />
               </ToolbarButton>
-            )}
-
-            {/* Table Grid Picker */}
-            <div ref={tablePickerRef} className="relative">
               <ToolbarButton
-                title="插入表格"
-                active={showTablePicker || isInTable}
-                onClick={() => setShowTablePicker((v) => !v)}
+                title="有序列表"
+                active={editor?.isActive('orderedList')}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
               >
-                <TableIcon size={13.5} />
+                <ListOrdered size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="引用块"
+                active={editor?.isActive('blockquote')}
+                onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+              >
+                <Quote size={13.5} />
+              </ToolbarButton>
+              <ToolbarButton
+                title="插入分割线"
+                onClick={() => editor?.chain().focus().setHorizontalRule().run()}
+              >
+                <Minus size={13.5} />
               </ToolbarButton>
 
-              {showTablePicker && (
-                <div className="absolute top-8 left-0 z-50 rounded-lg border border-border bg-popover p-2.5 shadow-[var(--shadow-popover)] w-44">
+              <MiniDivider />
+
+              {onOpenImageLibrary && (
+                <ToolbarButton
+                  title="打开谱文图片库（支持分组管理与拖拽上传）"
+                  onClick={onOpenImageLibrary}
+                >
+                  <ImagePlus size={13.5} />
+                </ToolbarButton>
+              )}
+
+              {/* Table Grid Picker (Radix Portal Popover avoids overflow-x-auto clipping) */}
+              <Popover open={showTablePicker} onOpenChange={setShowTablePicker}>
+                <PopoverTrigger asChild>
+                  <ToolbarButton
+                    title="插入表格"
+                    active={showTablePicker || isInTable}
+                  >
+                    <TableIcon size={13.5} />
+                  </ToolbarButton>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  sideOffset={6}
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                  data-testid="word-toolbar-table-popover"
+                  className="w-44 p-2.5 rounded-lg border-border shadow-[var(--shadow-popover)]"
+                >
                   <div className="flex items-center justify-between text-[12px] font-medium text-muted-foreground pb-2">
                     <span>插入表格</span>
                     <span className="tabular-nums text-foreground">
@@ -610,143 +612,52 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                       }),
                     )}
                   </div>
-                </div>
+                </PopoverContent>
+              </Popover>
+
+              {onConvertScript && (
+                <>
+                  <MiniDivider />
+                  <ToolbarButton
+                    title="转为繁体中文（有选区转选区，否则转全文）"
+                    onClick={() => onConvertScript('traditional')}
+                  >
+                    <span className="text-[12px] font-semibold px-0.5">繁</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    title="转为简体中文（有选区转选区，否则转全文）"
+                    onClick={() => onConvertScript('simplified')}
+                  >
+                    <span className="text-[12px] font-semibold px-0.5">简</span>
+                  </ToolbarButton>
+                </>
               )}
-            </div>
 
-            <MiniDivider />
-
-            <div ref={moreMenuRef} className="relative">
-              <button
-                type="button"
-                title="更多排版与简繁工具"
-                aria-label="更多排版工具"
-                aria-expanded={showMoreMenu}
-                data-testid="word-toolbar-more-btn"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setShowMoreMenu((v) => !v)}
-                className={`h-[26px] px-2 rounded-md flex items-center gap-1 text-[12px] transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
-                  showMoreMenu || writingMode === 'vertical'
-                    ? 'bg-[var(--surface-active)] text-accent-foreground font-semibold'
-                    : 'text-foreground/80 hover:text-foreground hover:bg-[var(--surface-hover)]'
-                }`}
-              >
-                <MoreHorizontal size={13.5} />
-                <span>{writingMode === 'vertical' ? '更多 · 竖排' : '更多'}</span>
-              </button>
-
-              {showMoreMenu && (
-                <div
-                  data-testid="word-toolbar-more-menu"
-                  className="absolute top-8 right-0 z-50 w-56 rounded-lg border border-border bg-popover p-2 shadow-[var(--shadow-popover)] space-y-2"
-                >
-                  <div className="space-y-1">
-                    <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
-                      段落与装饰
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      <ToolbarButton
-                        title="删除线"
-                        active={editor?.isActive('strike')}
-                        onClick={() => {
-                          editor?.chain().focus().toggleStrike().run();
-                          setShowMoreMenu(false);
-                        }}
-                      >
-                        <Strikethrough size={13} />
-                        <span>删除线</span>
-                      </ToolbarButton>
-                      <ToolbarButton
-                        title="引用块"
-                        active={editor?.isActive('blockquote')}
-                        onClick={() => {
-                          editor?.chain().focus().toggleBlockquote().run();
-                          setShowMoreMenu(false);
-                        }}
-                      >
-                        <Quote size={13} />
-                        <span>引用</span>
-                      </ToolbarButton>
-                      <ToolbarButton
-                        title="插入分割线"
-                        onClick={() => {
-                          editor?.chain().focus().setHorizontalRule().run();
-                          setShowMoreMenu(false);
-                        }}
-                      >
-                        <Minus size={13} />
-                        <span>分割线</span>
-                      </ToolbarButton>
-                    </div>
-                  </div>
-
-                  {onConvertScript && (
-                    <div className="space-y-1 border-t border-border/70 pt-2">
-                      <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
-                        繁简转换（有选区转选区，否则转全文）
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        <ToolbarButton
-                          title="转为繁体中文（有选区转选区，否则转全文）"
-                          onClick={() => {
-                            onConvertScript('traditional');
-                            setShowMoreMenu(false);
-                          }}
-                        >
-                          <span className="font-semibold">转为繁体</span>
-                        </ToolbarButton>
-                        <ToolbarButton
-                          title="转为简体中文（有选区转选区，否则转全文）"
-                          onClick={() => {
-                            onConvertScript('simplified');
-                            setShowMoreMenu(false);
-                          }}
-                        >
-                          <span className="font-semibold">转为简体</span>
-                        </ToolbarButton>
-                      </div>
-                    </div>
-                  )}
-
-                  {onChangeWritingMode && (
-                    <div className="space-y-1 border-t border-border/70 pt-2">
-                      <div className="px-1.5 text-[12px] font-medium text-muted-foreground">
-                        排版方向（同步至 PDF 预览）
-                      </div>
-                      <div className="grid grid-cols-2 gap-1">
-                        <ToolbarButton
-                          title="横排编辑（同步至 PDF 预览）"
-                          active={writingMode === 'horizontal'}
-                          onClick={() => {
-                            onChangeWritingMode('horizontal');
-                            setShowMoreMenu(false);
-                          }}
-                        >
-                          <span>现代横排</span>
-                        </ToolbarButton>
-                        <ToolbarButton
-                          title="古籍竖排编辑（同步至 PDF 预览）"
-                          active={writingMode === 'vertical'}
-                          onClick={() => {
-                            onChangeWritingMode('vertical');
-                            setShowMoreMenu(false);
-                          }}
-                        >
-                          <span>古籍竖排</span>
-                        </ToolbarButton>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              {onChangeWritingMode && (
+                <>
+                  <MiniDivider />
+                  <ToolbarButton
+                    title="横排编辑（同步至 PDF 预览）"
+                    active={writingMode === 'horizontal'}
+                    onClick={() => onChangeWritingMode('horizontal')}
+                  >
+                    <span className="text-[12px] font-medium px-0.5">横排</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    title="古籍竖排编辑（同步至 PDF 预览）"
+                    active={writingMode === 'vertical'}
+                    onClick={() => onChangeWritingMode('vertical')}
+                  >
+                    <span className="text-[12px] font-medium px-0.5">竖排</span>
+                  </ToolbarButton>
+                </>
               )}
             </div>
           </div>
         </div>
 
-        </div>
-
-        {/* Zone 4 (Far Right): Preview & PDF */}
-        {(onPreviewTypeset || onPrint) && (
+        {/* Zone 4 (Far Right): Preview & PDF + Collapse Toolbar */}
+        {(onPreviewTypeset || onPrint || onCollapseToolbar) && (
           <div className="pl-2.5 border-l border-border/80 flex items-center gap-2 shrink-0">
             {onPreviewTypeset && (
               <button
@@ -779,6 +690,19 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                   <Download size={14} />
                 )}
                 <span>{pdfExporting ? '导出中…' : 'PDF'}</span>
+              </button>
+            )}
+            {onCollapseToolbar && (
+              <button
+                type="button"
+                title="收起工具栏"
+                aria-label="收起工具栏"
+                data-testid="word-toolbar-collapse-btn"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onCollapseToolbar}
+                className="h-8 w-8 rounded-lg border border-border/80 bg-background/70 text-muted-foreground hover:text-foreground hover:bg-[var(--surface-hover)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <ChevronUp size={15} />
               </button>
             )}
           </div>

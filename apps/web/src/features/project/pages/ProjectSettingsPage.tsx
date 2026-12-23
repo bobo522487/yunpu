@@ -31,15 +31,13 @@ import {
 
 const SECTION_META: Record<
   FamilyManagementSection,
-  { title: string; subtitle: string }
+  { title: string; subtitle?: string }
 > = {
   info: {
     title: '家族信息',
-    subtitle: '维护家族基本信息、管理员与参与者协作成员，修改即时生效。',
   },
   settings: {
     title: '家族设置',
-    subtitle: '统一配置封面扉页与全族体例设置，右侧实时双页预览。',
   },
   members: {
     title: '家族成员',
@@ -220,9 +218,11 @@ const ProjectSettingsPage: React.FC = () => {
                 {activeProject.name}
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {meta.subtitle}
-            </p>
+            {meta.subtitle && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {meta.subtitle}
+              </p>
+            )}
           </header>
         )}
 

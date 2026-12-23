@@ -374,6 +374,7 @@ export interface OpenApiComponents {
     showBackCoverSeal?: boolean;
     showBackCoverCustodyNote?: boolean;
     showCopyrightQr?: boolean;
+    copyrightQrImageUrl?: string;
   };
   BookQrCodeResponseSchema: {
     code: string;
@@ -1046,6 +1047,7 @@ export interface OpenApiComponents {
     customPageBgModes?: OpenApiComponents["FrontMatterBgModesSchema"];
     customPageImages?: OpenApiComponents["FrontMatterBgImagesSchema"];
     showCopyrightQr?: boolean;
+    copyrightQrImageUrl?: string;
     hiddenFields?: Array<string>;
   };
   FamilyLayoutConfigRecordSchema: {

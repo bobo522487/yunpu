@@ -1214,7 +1214,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
         {isInfoMode && (
           <section
             role="tabpanel"
-            aria-label="信息设置"
+            aria-label="家族信息"
             data-testid="unified-section-profile"
             className="space-y-4"
           >

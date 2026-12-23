@@ -180,6 +180,8 @@ function extractFrontMatterDefaultsFromMeta(
   if (meta.printRun !== undefined) defaults.printRun = meta.printRun;
   if (meta.showCopyrightQr !== undefined)
     defaults.showCopyrightQr = meta.showCopyrightQr;
+  if (meta.copyrightQrImageUrl !== undefined)
+    defaults.copyrightQrImageUrl = meta.copyrightQrImageUrl;
   if (meta.customPageBgModes !== undefined)
     defaults.customPageBgModes = meta.customPageBgModes;
   if (meta.customPageImages !== undefined)
@@ -387,6 +389,9 @@ export function composeBookLayoutConfig(
       : {}),
     ...(frontMatterDefaults?.showCopyrightQr !== undefined
       ? { showCopyrightQr: frontMatterDefaults.showCopyrightQr }
+      : {}),
+    ...(frontMatterDefaults?.copyrightQrImageUrl !== undefined
+      ? { copyrightQrImageUrl: frontMatterDefaults.copyrightQrImageUrl }
       : {}),
     ...(frontMatterDefaults?.hiddenFields
       ? { hiddenFields: frontMatterDefaults.hiddenFields }

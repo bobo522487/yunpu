@@ -167,6 +167,31 @@ describe('frontMatterScene', () => {
     }
   });
 
+  it('uses uploaded copyrightQrImageUrl (relative /api or https URL) on copyright scene', () => {
+    const book = makeBook({
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        showCopyrightQr: true,
+        copyrightQrImageUrl: '/api/v1/assets/custom-qr.png',
+      },
+    });
+    const scene = resolveFrontMatterScene({
+      page: {
+        pageNo: 4,
+        type: 'copyright',
+        sectionCode: 'copyright',
+        headerTitle: '桐梓陈氏',
+        eyebrowTitle: '版权',
+        hallName: '聚兴堂',
+      },
+      book,
+    });
+    expect(scene.kind).toBe('copyright');
+    if (scene.kind === 'copyright') {
+      expect(scene.qrSrc).toBe('/api/v1/assets/custom-qr.png');
+    }
+  });
+
   it('hides qrSrc when showCopyrightQr is false and forwards copyrightRows', () => {
     const book = makeBook({
       publishingMeta: {

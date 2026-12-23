@@ -365,7 +365,7 @@ export function buildFrontMatterPages(
     responsibleEditor: responsibleEditor || undefined,
     compilationDate: compilationDateText || undefined,
     receiptNo: receiptNoText,
-    qrImageDataUrl: pub?.showCopyrightQr === false ? undefined : (options?.qrImageDataUrl ?? BOOK_MINIPROGRAM_QR_DATA_URL),
+    qrImageDataUrl: pub?.showCopyrightQr === false ? undefined : ((pub?.copyrightQrImageUrl ?? '').trim() || options?.qrImageDataUrl || BOOK_MINIPROGRAM_QR_DATA_URL),
     qrUrl: options?.qrUrl,
     copyrightRows,
     footerNote: FRONT_MATTER_COPYRIGHT_FOOTER,

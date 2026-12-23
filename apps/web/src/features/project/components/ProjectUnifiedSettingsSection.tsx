@@ -43,7 +43,6 @@ import {
   type BookStylePreset,
 } from '../../books/domain/bookLayoutPresets';
 import { ProjectCollaboratorsSection } from './ProjectCollaboratorsSection';
-import { BOOK_MINIPROGRAM_QR_DATA_URL } from '../../books/domain/bookMiniProgramQr';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
 import { CompiledPageRenderer, getBookFontStack } from '../../books/components/CompiledPageRenderer';
@@ -132,6 +131,8 @@ const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
 
 export interface ProjectUnifiedSettingsSectionProps {
+  /** info = 家族信息（基本信息+管理员+参与者单栏）；settings = 家族设置（封面扉页+体例设置分栏预览） */
+  mode?: 'info' | 'settings';
   project: ProjectRecord;
   canEdit: boolean;
   /** 是否拥有成员与权限管理权限（所有者/管理者，默认回退至 canEdit） */
@@ -257,17 +258,27 @@ const MiniTextareaRow: React.FC<{
  * - 左栏采用小程序式单行表单与紧凑分组，无保存按钮，所有修改 0ms 驱动右侧统一实时范例并防抖串行自动保存；
  * - 右栏共用同一古籍双页实时范例舞台（封面 / 扉页 / 目录检索 / 谱系图 / 谱系录 5 组对页自动联动 + 手动翻页）。
  */
-/** 仅在背景选为「自定义」时展开的图片上传行 */
-const CustomBgUploadRow: React.FC<{
+/** 通用图片上传行（复用于各页自定义背景与版权页小程序码上传） */
+const AssetImageUploadRow: React.FC<{
   projectId: string;
-  pageKey: FrontMatterBgPageKey;
+  assetTitle: string;
+  label?: string;
+  uploadedText: string;
+  removeAriaLabel: string;
+  thumbnailClassName?: string;
+  testId?: string;
   imageUrl?: string;
   disabled?: boolean;
   onImageChange: (url: string | undefined) => void;
   onFocus?: () => void;
 }> = ({
   projectId,
-  pageKey,
+  assetTitle,
+  label,
+  uploadedText,
+  removeAriaLabel,
+  thumbnailClassName = 'h-9 w-7 rounded-[3px] border border-border object-cover shrink-0',
+  testId,
   imageUrl,
   disabled = false,
   onImageChange,
@@ -294,7 +305,7 @@ const CustomBgUploadRow: React.FC<{
         projectId,
         file,
         file.type || 'image/png',
-        { title: `front-matter-${pageKey}` },
+        { title: assetTitle },
       );
       if (res.url) {
         onImageChange(res.url);
@@ -309,65 +320,74 @@ const CustomBgUploadRow: React.FC<{
   };
 
   return (
-    <div className="px-3.5 py-2 flex flex-col gap-1.5">
+    <div data-testid={testId} className="px-3.5 py-2 flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-3">
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        disabled={disabled || uploading}
-        onChange={handleFileChange}
-      />
-      {imageUrl ? (
-        <div className="flex items-center gap-2 min-w-0">
-          <img
-            src={imageUrl}
-            alt=""
-            onError={() => setImgError(true)}
-            className="h-9 w-7 rounded-[3px] border border-border object-cover shrink-0"
-          />
-          <span className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {imgError ? '图片加载失败' : '已上传背景图'}
-          </span>
-        </div>
-      ) : (
-        <span className="text-[12px] text-muted-foreground">未上传图片</span>
-      )}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
           disabled={disabled || uploading}
-          onClick={() => inputRef.current?.click()}
-          className="h-7 px-2 text-[12px] gap-1"
-        >
-          {uploading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <ImagePlus className="h-3.5 w-3.5" />
+          onChange={handleFileChange}
+        />
+        <div className="flex items-center gap-3 min-w-0">
+          {label && (
+            <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
+              {label}
+            </span>
           )}
-          <span>{imageUrl ? '更换' : '上传图片'}</span>
-        </Button>
-        {imageUrl && (
+          {imageUrl ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src={imageUrl}
+                alt=""
+                onError={() => setImgError(true)}
+                className={thumbnailClassName}
+              />
+              <span
+                className={`text-[12px] truncate ${imgError ? 'text-destructive' : 'text-muted-foreground'}`}
+              >
+                {imgError ? '图片加载失败' : uploadedText}
+              </span>
+            </div>
+          ) : (
+            <span className="text-[12px] text-muted-foreground">未上传图片</span>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
           <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={disabled || uploading}
-            aria-label="移除背景图"
-            onClick={() => {
-              onFocus?.();
-              setUploadError(null);
-              onImageChange(undefined);
-            }}
-            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+            onClick={() => inputRef.current?.click()}
+            className="h-7 px-2 text-[12px] gap-1"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ImagePlus className="h-3.5 w-3.5" />
+            )}
+            <span>{imageUrl ? '更换' : '上传图片'}</span>
           </Button>
-        )}
-      </div>
+          {imageUrl && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={disabled || uploading}
+              aria-label={removeAriaLabel}
+              onClick={() => {
+                onFocus?.();
+                setUploadError(null);
+                onImageChange(undefined);
+              }}
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
       {uploadError && (
         <span className="text-[11px] text-destructive" role="alert">
@@ -378,9 +398,31 @@ const CustomBgUploadRow: React.FC<{
   );
 };
 
+/** 仅在背景选为「自定义」时展开的图片上传行 */
+const CustomBgUploadRow: React.FC<{
+  projectId: string;
+  pageKey: FrontMatterBgPageKey;
+  imageUrl?: string;
+  disabled?: boolean;
+  onImageChange: (url: string | undefined) => void;
+  onFocus?: () => void;
+}> = ({ projectId, pageKey, imageUrl, disabled, onImageChange, onFocus }) => (
+  <AssetImageUploadRow
+    projectId={projectId}
+    assetTitle={`front-matter-${pageKey}`}
+    uploadedText="已上传背景图"
+    removeAriaLabel="移除背景图"
+    imageUrl={imageUrl}
+    disabled={disabled}
+    onImageChange={onImageChange}
+    onFocus={onFocus}
+  />
+);
+
 export const ProjectUnifiedSettingsSection: React.FC<
   ProjectUnifiedSettingsSectionProps
 > = ({
+  mode,
   project,
   canEdit,
   canManageMembers,
@@ -388,6 +430,12 @@ export const ProjectUnifiedSettingsSection: React.FC<
   initialFocus,
   onRefreshProject,
 }) => {
+  const resolvedMode: 'info' | 'settings' =
+    mode ??
+    (initialFocus === 'front_matter' || initialFocus === 'layout'
+      ? 'settings'
+      : 'info');
+  const isInfoMode = resolvedMode === 'info';
   const effectiveCanManageMembers = canManageMembers ?? canEdit;
   const projectId = project.id;
   const queryClient = useQueryClient();
@@ -448,15 +496,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
     }
   }, [layoutRecord?.version]);
 
-  // ── 3. UI 交互与联动预览状态（仅顶层 3 Tab，其余全部为二层分组卡片） ──
-  const [activeTopTab, setActiveTopTab] = useState<
-    'profile' | 'front_matter' | 'layout'
-  >(
-    initialFocus === 'layout'
-      ? 'layout'
-      : initialFocus === 'front_matter'
-        ? 'front_matter'
-        : 'profile',
+  // ── 3. UI 交互与联动预览状态（家族设置工作台顶层 2 Tab：封面扉页 / 体例设置） ──
+  const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
+    initialFocus === 'layout' ? 'layout' : 'front_matter',
   );
   const [activeSpreadId, setActiveSpreadId] = useState<UnifiedPreviewSpreadId>(
     initialFocus === 'layout' ? 'lineage_tree' : 'cover',
@@ -709,13 +751,14 @@ export const ProjectUnifiedSettingsSection: React.FC<
     setActiveSpreadId('cover');
   };
 
-  const handleTopTabChange = (
-    nextTab: 'profile' | 'front_matter' | 'layout',
-  ) => {
+  const handleTopTabChange = (nextTab: 'front_matter' | 'layout') => {
     setActiveTopTab(nextTab);
-    if (nextTab === 'profile' || nextTab === 'front_matter') {
+    if (nextTab === 'front_matter') {
       setActiveSpreadId('cover');
-    } else if (activeSpreadId === 'cover' || activeSpreadId === 'cover_inside_title') {
+    } else if (
+      activeSpreadId === 'cover' ||
+      activeSpreadId === 'cover_inside_title'
+    ) {
       setActiveSpreadId('lineage_tree');
     }
   };
@@ -845,6 +888,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
   const isModernPreset = currentLayout.lineageStyle === 'modern_double';
   const showBackCustody =
     currentLayout.showBackCoverCustodyNote ?? isModernPreset;
+  const uploadedCopyrightQrUrl =
+    (defaults.copyrightQrImageUrl ?? '').trim() || undefined;
 
   const composedLayout = useMemo<BookLayoutConfig>(
     () =>
@@ -853,6 +898,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
         {
           junwang: liveJunwang || undefined,
           showBackCoverCustodyNote: showBackCustody,
+          showCopyrightQr: Boolean(uploadedCopyrightQrUrl),
+          copyrightQrImageUrl: uploadedCopyrightQrUrl,
           ...(defaults.volumeTitle === undefined
             ? { volumeTitle: '总谱' }
             : {}),
@@ -872,6 +919,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
       currentLayout,
       liveJunwang,
       showBackCustody,
+      uploadedCopyrightQrUrl,
       defaults.volumeTitle,
       defaults.editionRound,
       defaults.issueDate,
@@ -930,9 +978,9 @@ export const ProjectUnifiedSettingsSection: React.FC<
     () =>
       buildFrontMatterPages(previewBook, {
         resolvedHall: liveHallName,
-        qrImageDataUrl: BOOK_MINIPROGRAM_QR_DATA_URL,
+        qrImageDataUrl: uploadedCopyrightQrUrl,
       }),
-    [previewBook, liveHallName],
+    [previewBook, liveHallName, uploadedCopyrightQrUrl],
   );
 
   const interiorBundle = useMemo(
@@ -1037,7 +1085,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                 }
               : null;
 
-  const showPreviewStage = activeTopTab !== 'profile';
+  const showPreviewStage = !isInfoMode;
 
   return (
     <div
@@ -1094,41 +1142,48 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         )}
 
-        {/* 顶层 3 Tab 导航（信息设置 / 封面扉页 / 体例设置，ADR-0168） */}
-        <div className="sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-1.5">
-          <div
-            role="tablist"
-            aria-label="家族设置分类"
-            data-testid="unified-top-tabs"
-            className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
-          >
-            {(
-              [
-                { id: 'profile', label: '信息设置' },
-                { id: 'front_matter', label: '封面扉页' },
-                { id: 'layout', label: '体例设置' },
-              ] as const
-            ).map((tab) => {
-              const active = activeTopTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`unified-top-tab-${tab.id}`}
-                  onClick={() => handleTopTabChange(tab.id)}
-                  className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
-                      : 'text-muted-foreground hover:text-foreground border border-transparent'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* 顶层导航：家族设置展示 2 Tab（封面扉页 / 体例设置），家族信息仅展示保存状态 */}
+        <div
+          className={
+            isInfoMode
+              ? 'flex items-center justify-end'
+              : 'sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-1.5'
+          }
+        >
+          {!isInfoMode && (
+            <div
+              role="tablist"
+              aria-label="家族设置分类"
+              data-testid="unified-top-tabs"
+              className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+            >
+              {(
+                [
+                  { id: 'front_matter', label: '封面扉页' },
+                  { id: 'layout', label: '体例设置' },
+                ] as const
+              ).map((tab) => {
+                const active = activeTopTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`unified-top-tab-${tab.id}`}
+                    onClick={() => handleTopTabChange(tab.id)}
+                    className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="px-1 flex items-center justify-end">
             <div
               role="status"
@@ -1155,8 +1210,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </div>
         </div>
 
-        {/* Tab 1: 信息设置（基本信息 + 管理员 + 参与者，居中单栏无右侧预览，ADR-0168） */}
-        {activeTopTab === 'profile' && (
+        {/* 家族信息：基本信息 + 管理员 + 参与者（独立菜单，单栏无右侧预览） */}
+        {isInfoMode && (
           <section
             role="tabpanel"
             aria-label="信息设置"
@@ -1283,8 +1338,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </section>
         )}
 
-        {/* Tab 2: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
-        {activeTopTab === 'front_matter' && (() => {
+        {/* Tab 1: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
+        {!isInfoMode && activeTopTab === 'front_matter' && (() => {
           const showBackSeal = currentLayout.showBackCoverSeal === true;
           const familyLabel = (profileValues.familyName ?? '').trim();
           const derivedFormat = defaultPreviewBookFormat;
@@ -1900,23 +1955,28 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     onFocus={() => setActiveSpreadId('copyright_toc')}
                     onBlur={() => layoutAutoSave.flushNow()}
                   />
-                  <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
-                    <label
-                      htmlFor="fm-showCopyrightQr"
-                      className="text-[13px] text-foreground cursor-pointer select-none"
-                    >
-                      小程序码
-                    </label>
-                    <Switch
-                      id="fm-showCopyrightQr"
-                      disabled={!canEdit}
-                      checked={defaults.showCopyrightQr !== false}
-                      onCheckedChange={(checked) => {
-                        setActiveSpreadId('copyright_toc');
-                        handlePatchDefaults({ showCopyrightQr: checked }, 0);
-                      }}
-                    />
-                  </div>
+                  <AssetImageUploadRow
+                    projectId={project.id}
+                    assetTitle="front-matter-copyright-qr"
+                    label="小程序码"
+                    uploadedText="已上传小程序码"
+                    removeAriaLabel="移除小程序码"
+                    thumbnailClassName="h-9 w-9 rounded-[4px] border border-border object-contain bg-white p-0.5 shrink-0"
+                    testId="fm-copyright-qr-upload"
+                    imageUrl={defaults.copyrightQrImageUrl}
+                    disabled={!canEdit}
+                    onImageChange={(u) => {
+                      setActiveSpreadId('copyright_toc');
+                      handlePatchDefaults(
+                        {
+                          copyrightQrImageUrl: u,
+                          showCopyrightQr: Boolean(u),
+                        },
+                        0,
+                      );
+                    }}
+                    onFocus={() => setActiveSpreadId('copyright_toc')}
+                  />
                 </div>
               </div>
               {/* 分组 5：封三（白色 / 自定义） */}
@@ -2145,7 +2205,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
         })()}
 
         {/* Tab 3: 体例设置（体例预设 + 样式 / 字体 / 世系 / 行传 4 组生成参数，ADR-0168） */}
-        {activeTopTab === 'layout' && (
+        {!isInfoMode && activeTopTab === 'layout' && (
           <section
             ref={layoutSectionRef}
             role="tabpanel"
@@ -2259,7 +2319,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                     layout={composedLayout}
                     resolvedHall={liveHallName}
                     highlightedField={null}
-                    qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
+                    qrImageDataUrl={uploadedCopyrightQrUrl}
                   />
                 </div>
               </div>
@@ -2284,7 +2344,7 @@ export const ProjectUnifiedSettingsSection: React.FC<
                   baseWidth={BASE_PAGE_WIDTH}
                   baseHeight={basePageH}
                   resolvedHall={liveHallName}
-                  qrImageDataUrl={BOOK_MINIPROGRAM_QR_DATA_URL}
+                  qrImageDataUrl={uploadedCopyrightQrUrl}
                 />
               </div>
             )

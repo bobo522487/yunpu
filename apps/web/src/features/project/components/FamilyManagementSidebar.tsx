@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   BarChart3,
   BookOpen,
+  FileText,
   Inbox,
   KeyRound,
   Lock,
@@ -138,7 +139,8 @@ export const FamilyManagementSidebar: React.FC<
     {
       label: '基础与成员',
       items: [
-        { key: 'info', label: '家族设置', icon: BookOpen },
+        { key: 'info', label: '家族信息', icon: FileText },
+        { key: 'settings', label: '家族设置', icon: BookOpen },
         {
           key: 'members',
           label: '家族成员',

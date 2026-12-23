@@ -190,15 +190,19 @@ function resolveMergedFrontMatterPayload(
   const fallbackPayload = fallbackPage.frontMatter ?? { style: 'pine_gold' };
 
   const hideQr = book.layoutConfig.publishingMeta?.showCopyrightQr === false;
+  const customQrUrl = sanitizeQrImageDataUrl(
+    book.layoutConfig.publishingMeta?.copyrightQrImageUrl,
+  );
   if (!page.frontMatter) {
     return {
       payload: {
         ...fallbackPayload,
         qrImageDataUrl: hideQr
           ? undefined
-          : sanitizeQrImageDataUrl(
+          : (customQrUrl ??
+            sanitizeQrImageDataUrl(
               fallbackPayload.qrImageDataUrl ?? qrImageDataUrl,
-            ),
+            )),
       },
       style: page.pageTemplate ?? fallbackPage.pageTemplate ?? 'pine_gold',
     };
@@ -212,11 +216,12 @@ function resolveMergedFrontMatterPayload(
     fieldStyles: raw.fieldStyles ?? fallbackPayload.fieldStyles,
     qrImageDataUrl: hideQr
       ? undefined
-      : sanitizeQrImageDataUrl(
+      : (customQrUrl ??
+        sanitizeQrImageDataUrl(
           raw.qrImageDataUrl !== undefined
             ? raw.qrImageDataUrl
             : (qrImageDataUrl ?? fallbackPayload.qrImageDataUrl),
-        ),
+        )),
   };
   return {
     payload: merged,
@@ -357,7 +362,10 @@ export function resolveFrontMatterScene(options: {
     qrSrc:
       book.layoutConfig.publishingMeta?.showCopyrightQr === false
         ? undefined
-        : (sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
+        : (sanitizeQrImageDataUrl(
+            book.layoutConfig.publishingMeta?.copyrightQrImageUrl,
+          ) ??
+          sanitizeQrImageDataUrl(payload.qrImageDataUrl) ??
           BOOK_MINIPROGRAM_QR_DATA_URL),
     custodyNote: payload.custodyNote || FRONT_MATTER_CUSTODY_NOTE,
     footerNote: payload.footerNote || FRONT_MATTER_COPYRIGHT_FOOTER,

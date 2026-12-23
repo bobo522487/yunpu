@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   clampContextMenuPosition,
@@ -207,5 +209,23 @@ describe('articleFormatting helpers', () => {
         ]),
       ),
     ).toEqual({ kind: 'explicit', value: '2.0' });
+  });
+});
+
+describe('ADR-0179 WordToolbar progressive disclosure', () => {
+  test('groups low-frequency formatting, script conversion, and writing mode under the More popover while preserving core controls', () => {
+    const toolbarSrc = readFileSync(
+      resolve(__dirname, '../components/WordToolbar.tsx'),
+      'utf-8',
+    );
+    expect(toolbarSrc).toContain('word-toolbar-more-btn');
+    expect(toolbarSrc).toContain('word-toolbar-more-menu');
+    expect(toolbarSrc).toContain('更多 · 竖排');
+    expect(toolbarSrc).toContain('aria-label="字体"');
+    expect(toolbarSrc).toContain('aria-label="字号"');
+    expect(toolbarSrc).toContain('aria-label="行距"');
+    expect(toolbarSrc).toContain('aria-label="首行缩进"');
+    expect(toolbarSrc).toContain('title="清除格式"');
+    expect(toolbarSrc).not.toContain('text-[11px]');
   });
 });

@@ -15,6 +15,7 @@ import {
   deleteMediaLinkInTx,
   deleteProjectMediaAssetInTx,
   listMediaLinksForTargetInTx,
+  listPersonMediaLinksWithEventsInTx,
   listProjectMediaLibraryInTx,
   updateProjectMediaAssetInTx,
   upsertImageMediaAssetInTx,
@@ -195,12 +196,14 @@ export function listPersonMediaLinksForProject(
   userId: string,
   projectId: string,
   personId: string,
-): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
+): Promise<
+  Array<{ link: MediaLinkDto; asset: MediaAssetDto; linkedEventIds?: string[] }>
+> {
   return withProjectAction(userId, projectId, "read", async (tx) => {
     if (await isPersonMediaHiddenByAccountPrivacy(tx, personId)) {
       return [];
     }
-    return listMediaLinksForTargetInTx(tx, "person", personId);
+    return listPersonMediaLinksWithEventsInTx(tx, personId);
   });
 }
 
@@ -209,13 +212,15 @@ export function listTargetMediaLinksForProject(
   projectId: string,
   targetType: "person" | "person_event" | "person_relation",
   targetId: string,
-): Promise<Array<{ link: MediaLinkDto; asset: MediaAssetDto }>> {
+): Promise<
+  Array<{ link: MediaLinkDto; asset: MediaAssetDto; linkedEventIds?: string[] }>
+> {
   return withProjectAction(userId, projectId, "read", async (tx) => {
-    if (
-      targetType === "person" &&
-      (await isPersonMediaHiddenByAccountPrivacy(tx, targetId))
-    ) {
-      return [];
+    if (targetType === "person") {
+      if (await isPersonMediaHiddenByAccountPrivacy(tx, targetId)) {
+        return [];
+      }
+      return listPersonMediaLinksWithEventsInTx(tx, targetId);
     }
     return listMediaLinksForTargetInTx(tx, targetType, targetId);
   });

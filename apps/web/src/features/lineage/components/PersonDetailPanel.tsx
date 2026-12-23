@@ -37,6 +37,7 @@ import {
 } from './PersonEditableItem';
 import { PersonEventModal } from './PersonEventModal';
 import { PersonFamilySection } from './PersonFamilySection';
+import { resolveEventDisplayTitle } from '../utils/personEvents';
 import { PersonGallerySection } from './PersonGallerySection';
 import { PersonBasicInfoSection } from './PersonBasicInfoSection';
 import { PersonEventsSection } from './PersonEventsSection';
@@ -599,6 +600,19 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             projectId={projectId}
             personName={header.displayName}
             items={personDetail.mediaItems}
+            eventLabelById={
+              new Map<string, string>([
+                ...(person.events ?? []).map(
+                  (ev): [string, string] => [
+                    ev.id,
+                    resolveEventDisplayTitle(ev.type, ev.subType),
+                  ],
+                ),
+                ...detailSections.events.map(
+                  (ev): [string, string] => [ev.id, ev.title],
+                ),
+              ])
+            }
             loading={personDetail.mediaStatus === 'loading'}
             errorMessage={personDetail.mediaError}
             actionError={personDetail.actionError}
@@ -655,6 +669,8 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
             personDisplayName={events.targetDisplayName}
             allPersons={allPersons}
             spouseOptions={events.spouseOptions}
+            personMediaItems={personDetail.mediaItems}
+            onPersonMediaChanged={() => void personDetail.retryMedia()}
             errorMessage={mutationError}
             onClose={events.closeEdit}
             onSubmit={async (ctx, payload) => {

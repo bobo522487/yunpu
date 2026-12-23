@@ -575,6 +575,16 @@ export function drawBackCoverPage(
       ctx.lineTo(creaseX, h);
       ctx.stroke();
     }
+    if (eyebrow) {
+      ctx.save();
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = isLightHex(palette.clothBg) ? '#1F2933' : palette.slipBg;
+      ctx.font = `400 ${Math.round(12 * scale)}px ${bodyFont}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      drawSpacedHorizontalText(ctx, eyebrow, w / 2, h * 0.11, 2.8 * scale);
+      ctx.restore();
+    }
     if (sealText) {
       const sealSize = Math.round(34 * scale);
       drawSquareSeal(ctx, sealText, (w - sealSize) / 2, h * 0.8 - sealSize, sealSize, palette.sealBg);

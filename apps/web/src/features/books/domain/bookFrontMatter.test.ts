@@ -513,4 +513,44 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     expect(res.titleSpread[0].frontMatter?.compilationDate).toBeUndefined();
     expect(res.coverSpread[1].frontMatter?.custodyNote).toBeUndefined();
   });
+
+  it('decouples coverYear from title-page compilationDate and honors back-cover junwang/hallName switches (ADR-0170)', () => {
+    const res = buildFrontMatterPages(
+      makeBook({
+        hallName: '百忍堂',
+        compilationDate: '公元二零二六年仲春',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverJunwang: true,
+          showBackCoverHallName: true,
+          publishingMeta: {
+            junwang: '清河郡',
+            editionRound: '五修',
+            coverYear: '丙午年',
+          },
+        },
+      }),
+    );
+    expect(res.coverSpread[0].frontMatter?.compilationDate).toBe('丙午年');
+    expect(res.coverSpread[0].frontMatter?.subtitle).toBe('五修·丙午年');
+    expect(res.titleSpread[0].frontMatter?.compilationDate).toBe('公元二零二六年仲春');
+    expect(res.coverSpread[1].frontMatter?.eyebrow).toBe('清河郡 · 百忍堂');
+
+    const hallOnly = buildFrontMatterPages(
+      makeBook({
+        hallName: '百忍堂',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showBackCoverJunwang: false,
+          showBackCoverHallName: true,
+          publishingMeta: {
+            junwang: '清河郡',
+            coverYear: '',
+          },
+        },
+      }),
+    );
+    expect(hallOnly.coverSpread[0].frontMatter?.compilationDate).toBeUndefined();
+    expect(hallOnly.coverSpread[1].frontMatter?.eyebrow).toBe('百忍堂');
+  });
 });

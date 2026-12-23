@@ -172,6 +172,7 @@ function extractFrontMatterDefaultsFromMeta(
   if (meta.publisher) defaults.publisher = meta.publisher;
   if (meta.summary !== undefined) defaults.summary = meta.summary;
   if (meta.editionRound !== undefined) defaults.editionRound = meta.editionRound;
+  if (meta.coverYear !== undefined) defaults.coverYear = meta.coverYear;
   if (meta.volumeTitle !== undefined) defaults.volumeTitle = meta.volumeTitle;
   if (meta.archiveCode !== undefined) defaults.archiveCode = meta.archiveCode;
   if (meta.issueDate !== undefined) defaults.issueDate = meta.issueDate;
@@ -322,6 +323,8 @@ export function composeBookLayoutConfig(
     showCoverVolume: familyShowCoverVolume,
     showCoverEditor: familyShowCoverEditor,
     showCoverCompilationDate: familyShowCoverCompilationDate,
+    showBackCoverJunwang: familyShowBackCoverJunwang,
+    showBackCoverHallName: familyShowBackCoverHallName,
     showBackCoverSeal: familyShowBackCoverSeal,
     showBackCoverCustodyNote: familyShowBackCoverCustodyNote,
     coverPattern: familyCoverPattern,
@@ -341,6 +344,9 @@ export function composeBookLayoutConfig(
       : {}),
     ...(frontMatterDefaults?.editionRound
       ? { editionRound: frontMatterDefaults.editionRound }
+      : {}),
+    ...(frontMatterDefaults?.coverYear !== undefined
+      ? { coverYear: frontMatterDefaults.coverYear }
       : {}),
     ...(frontMatterDefaults?.responsibleEditor
       ? { responsibleEditor: frontMatterDefaults.responsibleEditor }
@@ -407,6 +413,12 @@ export function composeBookLayoutConfig(
     ...(familyShowCoverJunwang !== undefined
       ? { showCoverJunwang: familyShowCoverJunwang }
       : {}),
+    ...(familyShowBackCoverJunwang !== undefined
+      ? { showBackCoverJunwang: familyShowBackCoverJunwang }
+      : {}),
+    ...(familyShowBackCoverHallName !== undefined
+      ? { showBackCoverHallName: familyShowBackCoverHallName }
+      : {}),
     ...(familyShowBackCoverSeal !== undefined
       ? { showBackCoverSeal: familyShowBackCoverSeal }
       : {}),
@@ -442,6 +454,12 @@ export function composeBookLayoutConfig(
     ...coverVisibility,
     ...(familyShowCoverJunwang !== undefined
       ? { showCoverJunwang: familyShowCoverJunwang }
+      : {}),
+    ...(familyShowBackCoverJunwang !== undefined
+      ? { showBackCoverJunwang: familyShowBackCoverJunwang }
+      : {}),
+    ...(familyShowBackCoverHallName !== undefined
+      ? { showBackCoverHallName: familyShowBackCoverHallName }
       : {}),
     ...(familyShowBackCoverSeal !== undefined
       ? { showBackCoverSeal: familyShowBackCoverSeal }

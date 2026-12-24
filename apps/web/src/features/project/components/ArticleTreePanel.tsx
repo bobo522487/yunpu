@@ -85,7 +85,7 @@ export const ArticleTreePanel: React.FC = () => {
     description: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const { data: books = [] } = useBooksQuery(activeProjectId);
+  const { data: books = [] } = useBooksQuery(canWrite ? activeProjectId : '');
 
   const activeNodeId =
     selectedNodeIdByProject[activeProjectId] ??

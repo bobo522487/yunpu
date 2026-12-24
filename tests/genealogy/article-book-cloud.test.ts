@@ -1334,6 +1334,45 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(bookRes.status).toBe(201);
     const book0 = bookRes.data?.book as { id: string; version: number };
 
+    // Create a snapshot before deleting source entities to verify edition immutability.
+    const edRes = await call(
+      `/api/v1/projects/${projectId}/books/${book0.id}/editions`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          pageCount: 1,
+          memberCount: 2,
+          wordCount: 10,
+          layoutSnapshot: {
+            bindingStyle: "thread",
+            lineageStyle: "euler",
+            paperSize: "thread_185x290",
+            borderStyle: "double",
+            fontFamily: "song",
+            density: "standard",
+            fishtailStyle: "black",
+            showHallName: true,
+            showHeaderName: true,
+            pageNumberStyle: "chinese",
+          },
+          pages: [
+            {
+              pageNo: 1,
+              type: "article",
+              sectionCode: "body",
+              headerTitle: "级联测试谱",
+              eyebrowTitle: "正文",
+              hallName: "测试堂",
+              title: "待删谱文",
+            },
+          ],
+        }),
+      },
+    );
+    expect(edRes.status).toBe(201);
+    const editionId = (edRes.data?.edition as { id: string }).id;
+
     // Delete article -> removed from chapter (chapter retained) and version incremented
     expect(
       (
@@ -1371,10 +1410,15 @@ describe("article, book, folder kind & asset cloud persistence", () => {
           lineage: {
             items: Array<{
               id: string;
+              startMemberId: string;
               descendantScope: string;
               endMemberId?: string;
             }>;
           };
+          volumes?: Array<{
+            id: string;
+            items: unknown[];
+          }>;
         };
       }>
     ).find((b) => b.id === book0.id);
@@ -1383,7 +1427,25 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(bookAfter?.sections.body.items[0]?.children).toHaveLength(0);
     expect(bookAfter?.sections.lineage.items).toHaveLength(1);
     expect(bookAfter?.sections.lineage.items[0]?.id).toBe("n-lin-keep");
+    expect(bookAfter?.sections.lineage.items[0]?.startMemberId).toBe(p1Id);
     expect(bookAfter?.sections.lineage.items[0]?.descendantScope).toBe("all");
     expect(bookAfter?.sections.lineage.items[0]?.endMemberId).toBeUndefined();
+    if (bookAfter?.sections.volumes) {
+      const volLineage = bookAfter.sections.volumes.find(
+        (v) => v.id === "lineage",
+      );
+      expect(volLineage?.items).toEqual(bookAfter.sections.lineage.items);
+    }
+
+    // Historical BookEdition snapshot remains immutable after source deletions.
+    const edAfter = await call(
+      `/api/v1/projects/${projectId}/books/${book0.id}/editions/${editionId}`,
+      cookie,
+    );
+    expect(edAfter.status).toBe(200);
+    expect(
+      (edAfter.data?.edition as { pages: Array<{ title?: string }> }).pages[0]
+        ?.title,
+    ).toBe("待删谱文");
   });
 });

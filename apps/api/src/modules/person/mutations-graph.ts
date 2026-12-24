@@ -15,6 +15,7 @@ import type {
   GenealogyDateInput,
 } from "@yunpu/shared";
 import { and, eq, inArray, or } from "drizzle-orm";
+import { cascadePruneBookSectionsInTx } from "../book/service";
 import { createPersonAttributeMutation } from "./attributes";
 import {
   casUpdatePersonCore,
@@ -171,6 +172,9 @@ export async function replaceLineageGraphMutation(
           eq(person.lineageId, lineageId),
         ),
       );
+    await cascadePruneBookSectionsInTx(tx.db, tx.projectId, {
+      personIds: existingIds,
+    });
     emit?.({
       phase: "clearing",
       status: "completed",

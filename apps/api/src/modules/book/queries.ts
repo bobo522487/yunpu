@@ -473,6 +473,7 @@ export async function cascadePruneBookSectionsInTx(
     .select({ id: book.id, sections: book.sections })
     .from(book)
     .where(eq(book.projectId, projectId))
+    .orderBy(asc(book.id))
     .for("update");
 
   let updatedCount = 0;

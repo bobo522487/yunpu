@@ -355,4 +355,20 @@ describe('bookLineageOrdering (ADR-0141)', () => {
     );
     expect(appendNoHeirNoteIfNeeded('', true)).toBe('无传。');
   });
+
+  it('returns empty plan instead of silently falling back when startMemberId is missing', () => {
+    const persons = [
+      makePerson('root', '始祖', { birthYear: 1900 }),
+      makePerson('b1', '大房', { birthYear: 1920 }),
+    ];
+    const relations: IndexRelation[] = [makeRel('r1', 'root', 'b1')];
+    const graphIndex = buildLineageGraphIndex({ persons, relations });
+    const plan = buildBookLineagePlan({
+      allPersons: persons,
+      node: { ...BASE_NODE, startMemberId: 'deleted-person-id' },
+      graphIndex,
+    });
+    expect(plan.orderedPersons).toEqual([]);
+    expect(plan.dfsPersons).toEqual([]);
+  });
 });

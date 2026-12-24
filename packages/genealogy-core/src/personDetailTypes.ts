@@ -92,6 +92,7 @@ export type CorePersonEventType =
   | "birth"
   | "death"
   | "burial"
+  | "reburial"
   | "cremation"
   | "adoption"
   | "education"
@@ -120,6 +121,7 @@ export const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>> =
     birth: "出生",
     death: "去世",
     burial: "安葬",
+    reburial: "迁葬",
     cremation: "火葬",
     adoption: "收养",
     education: "教育",
@@ -128,7 +130,7 @@ export const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>> =
     career: "职业",
     military_service: "兵役",
     retirement: "退休",
-    residence: "居住",
+    residence: "迁居",
     emigration: "迁出",
     immigration: "迁入",
     engagement: "订婚",
@@ -159,6 +161,7 @@ export const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType> = new Set([
 
 const LIFECYCLE_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
   "burial",
+  "reburial",
   "cremation",
   "adoption",
 ];
@@ -185,7 +188,7 @@ const FAMILY_PICKER_TYPES: ReadonlyArray<CorePersonEventType> = [
 /**
  * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
  * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
- * - 个人经历：教育、职业、退休、居住、其他（编辑存量兼容类型时原地显式回显）
+ * - 个人经历：教育、职业、退休、迁居、其他（编辑存量兼容类型时原地显式回显）
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 export function buildCoreEventTypeGroups(params: {
@@ -266,6 +269,7 @@ export const PERSONAL_TYPE_RANK: Readonly<Record<CorePersonEventType, number>> =
     other: 50,
     death: 80,
     burial: 90,
+    reburial: 92,
     cremation: 95,
   };
 
@@ -281,6 +285,7 @@ export const PERSONAL_TIMELINE_TYPES: ReadonlySet<string> = new Set([
   "emigration",
   "immigration",
   "burial",
+  "reburial",
   "cremation",
   "other",
 ]);

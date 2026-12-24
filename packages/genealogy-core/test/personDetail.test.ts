@@ -254,7 +254,8 @@ describe("genealogy-core personDetail", () => {
     expect(EVENT_TYPE_LABELS.burial).toBe("安葬");
     expect(EVENT_TYPE_LABELS.cremation).toBe("火葬");
     expect(EVENT_TYPE_LABELS.education).toBe("教育");
-    expect(EVENT_TYPE_LABELS.residence).toBe("居住");
+    expect(EVENT_TYPE_LABELS.residence).toBe("迁居");
+    expect(EVENT_TYPE_LABELS.reburial).toBe("迁葬");
     for (const label of Object.values(EVENT_TYPE_LABELS)) {
       expect(label.length).toBe(2);
     }
@@ -271,6 +272,7 @@ describe("genealogy-core personDetail", () => {
     ]);
     expect(createGroups[0]?.options.map((o) => [o.value, o.label])).toEqual([
       ["burial", "安葬"],
+      ["reburial", "迁葬"],
       ["cremation", "火葬"],
       ["adoption", "收养"],
     ]);
@@ -278,7 +280,7 @@ describe("genealogy-core personDetail", () => {
       ["education", "教育"],
       ["career", "职业"],
       ["retirement", "退休"],
-      ["residence", "居住"],
+      ["residence", "迁居"],
       ["other", "其他"],
     ]);
     expect(createGroups[2]?.options.map((o) => [o.value, o.label])).toEqual([

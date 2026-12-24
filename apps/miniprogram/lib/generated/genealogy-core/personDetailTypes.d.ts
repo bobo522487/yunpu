@@ -14,7 +14,7 @@ export declare function resolveParentChildRelationLabel(kind: string, toRoleLabe
 /** 将中文关系词（含 13 项标准词与历史别名）映射为底层 `CoreRelationKind`。 */
 export declare function resolveRelationKindFromChineseLabel(label?: string | null): CoreRelationKind;
 /** 事件类型 2 字标签（6 组 19 种，ADR-0086）。 */
-export type CorePersonEventType = "birth" | "death" | "burial" | "cremation" | "adoption" | "education" | "graduation" | "degree" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "engagement" | "marriage" | "divorce" | "other";
+export type CorePersonEventType = "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "education" | "graduation" | "degree" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "engagement" | "marriage" | "divorce" | "other";
 export type CorePersonAttributeKind = "phone" | "wechat" | "email" | "address" | "custom";
 export declare const EVENT_TYPE_LABELS: Readonly<Record<CorePersonEventType, string>>;
 export interface CoreEventTypeOption {
@@ -31,7 +31,7 @@ export declare const COMPAT_EVENT_TYPES: ReadonlySet<CorePersonEventType>;
 /**
  * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
  * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
- * - 个人经历：教育、职业、退休、居住、其他（编辑存量兼容类型时原地显式回显）
+ * - 个人经历：教育、职业、退休、迁居、其他（编辑存量兼容类型时原地显式回显）
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 export declare function buildCoreEventTypeGroups(params: {

@@ -46,6 +46,7 @@ export const LIFE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'birth', label: '出生' },
   { value: 'death', label: '去世' },
   { value: 'burial', label: '安葬' },
+  { value: 'reburial', label: '迁葬' },
   { value: 'cremation', label: '火葬' },
   { value: 'adoption', label: '收养' },
 ];
@@ -76,7 +77,7 @@ export const CAREER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
 
 /** 兼容导出：居住事件词表 */
 export const RESIDENCE_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
-  { value: 'residence', label: '居住' },
+  { value: 'residence', label: '迁居' },
   { value: 'emigration', label: '迁出' },
   { value: 'immigration', label: '迁入' },
 ];
@@ -90,7 +91,7 @@ export const OTHER_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
 export const PERSONAL_EVENT_TYPE_OPTIONS: ReadonlyArray<EventTypeOption> = [
   { value: 'education', label: '教育' },
   { value: 'career', label: '职业' },
-  { value: 'residence', label: '居住' },
+  { value: 'residence', label: '迁居' },
   { value: 'other', label: '其他' },
 ];
 
@@ -231,6 +232,7 @@ const PERSONAL_REPEATABLE_TYPES = new Set<PersonEventType>([
   'emigration',
   'immigration',
   'burial',
+  'reburial',
   'cremation',
   'other',
 ]);

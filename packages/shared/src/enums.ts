@@ -170,6 +170,7 @@ export const PERSON_EVENT_TYPES = [
   "birth",
   "death",
   "burial",
+  "reburial",
   "cremation",
   "adoption",
   "engagement",
@@ -188,11 +189,12 @@ export const PERSON_EVENT_TYPES = [
 ] as const;
 export type PersonEventType = (typeof PERSON_EVENT_TYPES)[number];
 
-/** ADR-0147：UI 新建选择器展示的 10 个个人核心事件。 */
+/** ADR-0147 / ADR-0158：UI 新建选择器展示的 11 个个人核心事件（含迁葬）。 */
 export const PRIMARY_PERSON_EVENT_TYPES = [
   "birth",
   "death",
   "burial",
+  "reburial",
   "cremation",
   "adoption",
   "career",

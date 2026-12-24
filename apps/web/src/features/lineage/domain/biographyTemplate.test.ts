@@ -294,7 +294,7 @@ describe('biographyTemplate', () => {
     assert.ok(classicalBio.includes('生于贵州省遵义市桐梓县毛台村祖宅'), classicalBio);
     assert.ok(classicalBio.includes('贵阳师范学院中文系'), classicalBio);
     assert.ok(classicalBio.includes('任桐梓中学教务主任'), classicalBio);
-    assert.ok(classicalBio.includes('居住贵州省贵阳市南明区'), classicalBio);
+    assert.ok(classicalBio.includes('迁居贵州省贵阳市南明区'), classicalBio);
     assert.ok(classicalBio.includes('2016年10月8日殁'), classicalBio);
     assert.ok(!classicalBio.includes('谥端敏'), 'posthumous should be hidden by default');
     assert.ok(classicalBio.includes('配李秀兰'), classicalBio);

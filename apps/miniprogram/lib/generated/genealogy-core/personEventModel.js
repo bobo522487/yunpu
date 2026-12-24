@@ -40,7 +40,9 @@ function getEventLifecycleBand(fact) {
         return 0;
     if (fact.id === "fact-death" || fact.eventType === "death")
         return 2;
-    if (fact.eventType === "burial" || fact.eventType === "cremation")
+    if (fact.eventType === "burial" ||
+        fact.eventType === "reburial" ||
+        fact.eventType === "cremation")
         return 3;
     return 1;
 }

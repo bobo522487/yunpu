@@ -69,6 +69,7 @@ exports.EVENT_TYPE_LABELS = {
     birth: "出生",
     death: "去世",
     burial: "安葬",
+    reburial: "迁葬",
     cremation: "火葬",
     adoption: "收养",
     education: "教育",
@@ -77,7 +78,7 @@ exports.EVENT_TYPE_LABELS = {
     career: "职业",
     military_service: "兵役",
     retirement: "退休",
-    residence: "居住",
+    residence: "迁居",
     emigration: "迁出",
     immigration: "迁入",
     engagement: "订婚",
@@ -95,6 +96,7 @@ exports.COMPAT_EVENT_TYPES = new Set([
 ]);
 const LIFECYCLE_PICKER_TYPES = [
     "burial",
+    "reburial",
     "cremation",
     "adoption",
 ];
@@ -118,7 +120,7 @@ const FAMILY_PICKER_TYPES = [
 /**
  * 构建个人详情页事件分类（ADR-0148 统一三大分类与纯 2 字词表）：
  * - 生命周期：安葬、火葬、收养（出生/去世统一在「重要资料」维护，不重复列出）
- * - 个人经历：教育、职业、退休、居住、其他（编辑存量兼容类型时原地显式回显）
+ * - 个人经历：教育、职业、退休、迁居、其他（编辑存量兼容类型时原地显式回显）
  * - 家庭事件：订婚、结婚、离婚（无配偶时置灰；编辑非伴侣个人事件时不露出）
  */
 function buildCoreEventTypeGroups(params) {
@@ -178,6 +180,7 @@ exports.PERSONAL_TYPE_RANK = {
     other: 50,
     death: 80,
     burial: 90,
+    reburial: 92,
     cremation: 95,
 };
 exports.PERSONAL_TIMELINE_TYPES = new Set([
@@ -192,6 +195,7 @@ exports.PERSONAL_TIMELINE_TYPES = new Set([
     "emigration",
     "immigration",
     "burial",
+    "reburial",
     "cremation",
     "other",
 ]);

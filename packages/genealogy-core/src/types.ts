@@ -1,5 +1,5 @@
 /**
- * 双端共享谱系核心的最小结构类型（ADR-0085）。
+ * 双端共享世系核心的最小结构类型（ADR-0085）。
  *
  * 这里只声明「布局 / 世次 / 文案」真正需要的字段：
  * 端侧可以传入完整的 PersonDto / RelationDto，本包不会引用 React、DOM、wx 或数据库类型。
@@ -17,7 +17,7 @@ export type CoreRelationKind =
   | "spouse"
   | "partner";
 
-/** 谱系核心最小人物视图。 */
+/** 世系核心最小人物视图。 */
 export interface CorePerson {
   id: string;
   displayName?: string;
@@ -32,7 +32,7 @@ export interface CorePerson {
   relationTitle?: string | null;
 }
 
-/** 谱系核心最小关系视图（亲子 + 配偶/伴侣）。 */
+/** 世系核心最小关系视图（亲子 + 配偶/伴侣）。 */
 export interface CoreRelation {
   id?: string;
   fromPersonId: string;

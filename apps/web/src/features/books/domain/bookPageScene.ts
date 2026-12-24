@@ -1,4 +1,5 @@
 import type {
+  BookEulerChartMode,
   BookGenerationTitleBorderStyle,
   BookIndexColumnCount,
 } from '@yunpu/shared';
@@ -29,6 +30,11 @@ import {
   type ResolvedBookLayoutOptions,
 } from './bookLayoutPresets';
 import {
+  getLineageStyleStrategy,
+  type ChartGeometryKind,
+  type RegisterLayoutKind,
+} from './lineageStyleStrategy';
+import {
   type DiaoxianSpouseItem,
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
@@ -52,7 +58,7 @@ export type SpouseFallbackLine = NonNullable<
 /**
  * 谱书内页统一无像素渲染场景 IR（ADR-0122）：
  * 消除 `CompiledPageRenderer`（DOM）与 `bookPdfGenerator`（Canvas PDF）之间重复的
- * 页型分支、目录回退、标头去重、检索分组、吊线排向与谱系表世次分块计算。
+ * 页型分支、目录回退、标头去重、检索分组、吊线排向与世系表世次分块计算。
  */
 
 const CN_COUNT_DIGITS = [
@@ -129,6 +135,8 @@ export interface LineageTreePageScene {
   title: string;
   direction: 'horizontal' | 'vertical';
   variant: BookLineageTreeVariant;
+  chartGeometry: ChartGeometryKind;
+  eulerChartMode: BookEulerChartMode;
   generationTitleBorderStyle?: BookGenerationTitleBorderStyle;
   generationsPerPage: number;
   showSpouse: boolean;
@@ -177,7 +185,7 @@ export interface LineageTableGenerationGroup {
 export interface LineageTablePageScene {
   kind: 'lineage_table';
   generationTitleBorderStyle?: BookGenerationTitleBorderStyle;
-  variant: 'modern_biography' | 'classical_grid';
+  variant: RegisterLayoutKind;
   title: string;
   genRangeLabel: string;
   showBiography: boolean;
@@ -352,9 +360,11 @@ export function buildPageRenderScene(options: {
     const direction = resolved.lineageTreeStyle;
     body = {
       kind: 'lineage_tree',
-      title: showLineageHeading ? (page.title ?? '吊线图').trim() : '',
+      title: showLineageHeading ? (page.title ?? '世系图').trim() : '',
       direction,
       variant: resolved.lineageTreeVariant,
+      chartGeometry: page.chartGeometry ?? resolved.chartGeometry,
+      eulerChartMode: page.eulerChartMode ?? resolved.eulerChartMode,
       generationTitleBorderStyle: resolved.generationTitleBorderStyle,
       generationsPerPage:
         resolved.lineageTreeGenerations || (direction === 'horizontal' ? 6 : 5),
@@ -363,10 +373,12 @@ export function buildPageRenderScene(options: {
     };
   } else if (vm.type === 'lineage_table') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;
-    const isModernBiography =
-      effectiveStyle === 'modern_double' ||
-      resolved.headerStyle === 'style_3' ||
-      resolved.headerStyle === 'none';
+    const styleStrategy = getLineageStyleStrategy(effectiveStyle);
+    const registerVariant = styleStrategy.resolveRegisterLayout(
+      resolved.registerDirection,
+      resolved.headerStyle,
+    );
+    const isModernBiography = registerVariant === 'modern_horizontal_flow';
     const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
 
     const memberScenes: LineageTableMemberScene[] = rawEntries.map(
@@ -472,9 +484,9 @@ export function buildPageRenderScene(options: {
     body = {
       kind: 'lineage_table',
       generationTitleBorderStyle: resolved.generationTitleBorderStyle,
-      variant: isModernBiography ? 'modern_biography' : 'classical_grid',
+      variant: registerVariant,
       title: showLineageHeading
-        ? page.title || (isModernBiography ? '' : '谱系表')
+        ? page.title || (isModernBiography ? '' : '世系表')
         : '',
       genRangeLabel: showLineageHeading ? genRangeLabel : '',
       showBiography: resolved.showBiography,

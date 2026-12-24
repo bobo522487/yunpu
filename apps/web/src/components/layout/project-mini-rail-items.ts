@@ -16,8 +16,8 @@ export const railItems = [
   },
   {
     key: 'lineage',
-    label: '谱系',
-    accessibleLabel: '谱系',
+    label: '世系',
+    accessibleLabel: '世系',
     to: '/projects/:projectId/lineage',
     icon: GitBranch,
     requiresProject: true,

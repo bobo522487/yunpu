@@ -77,7 +77,7 @@ const REQUIRED_ASSETS = [
 // Optional classical typography fonts (auto-fallback to SourceHanSerifSC when not mounted)
 const OPTIONAL_ASSETS = [
   {
-    fileName: "ZhaohuaMinA-Regular.otf",
+    fileName: "ZhaohuaMinA.ttf",
     role: "zhaohua",
     license: "Free Commercial (特里王)",
     sha256Env: "YUNPU_FONT_SHA256_ZHAOHUA",
@@ -89,7 +89,6 @@ const OPTIONAL_ASSETS = [
     sha256Env: "YUNPU_FONT_SHA256_KINGHWA",
   },
 ];
-void OPTIONAL_ASSETS;
 
 function parseArgs(argv) {
   let dir = process.env.YUNPU_PRINT_FONTS_DIR || "/var/lib/yunpu/print-fonts";
@@ -165,6 +164,105 @@ async function downloadStreamingWithHash(url, tempPath) {
   }
 }
 
+async function processAsset(
+  asset,
+  { optional, dir, baseUrl, checkOnly, requireChecksums },
+) {
+  const targetPath = join(dir, asset.fileName);
+  const expectedSha = (process.env[asset.sha256Env] || "")
+    .trim()
+    .toLowerCase();
+  const exists = existsSync(targetPath);
+
+  if (requireChecksums && !expectedSha && (!optional || exists)) {
+    console.error(
+      `[FAIL] ${asset.fileName}: missing required checksum env ${asset.sha256Env}`,
+    );
+    return 1;
+  }
+
+  if (exists) {
+    const actualSha = sha256Buffer(readFileSync(targetPath));
+    if (expectedSha && actualSha !== expectedSha) {
+      console.error(
+        `[FAIL] ${asset.fileName}: SHA-256 mismatch (expected ${expectedSha}, got ${actualSha})`,
+      );
+      return 1;
+    }
+    const tags = [expectedSha ? "verified" : "unpinned"];
+    if (optional) tags.push("optional");
+    console.log(
+      `[OK] ${asset.fileName} (${actualSha.slice(0, 12)}…, ${tags.join(", ")})`,
+    );
+    return 0;
+  }
+
+  if (checkOnly) {
+    if (optional) {
+      console.warn(
+        `[OPTIONAL MISSING] ${asset.fileName} not found in ${dir} (print PDF falls back to SourceHanSerifSC)`,
+      );
+      return 0;
+    }
+    console.warn(`[MISSING] ${asset.fileName} not found in ${dir}`);
+    return 1;
+  }
+
+  if (!baseUrl) {
+    if (optional) {
+      console.warn(
+        `[OPTIONAL MISSING] ${asset.fileName} not found in ${dir} (print PDF falls back to SourceHanSerifSC)`,
+      );
+      return 0;
+    }
+    console.error(
+      `[ERROR] Cannot download ${asset.fileName}: YUNPU_PRINT_FONTS_BASE_URL is not set.`,
+    );
+    return 1;
+  }
+
+  if (requireChecksums && !expectedSha) {
+    console.error(
+      `[FAIL] ${asset.fileName}: missing required checksum env ${asset.sha256Env}`,
+    );
+    return 1;
+  }
+
+  const url = `${baseUrl}/${asset.fileName}`;
+  const tempPath = `${targetPath}.tmp`;
+  console.log(
+    `[FETCH] ${url} -> ${targetPath}${optional ? " (optional)" : ""}`,
+  );
+  try {
+    const { sha256: actualSha, totalBytes } = await downloadStreamingWithHash(
+      url,
+      tempPath,
+    );
+    if (expectedSha && actualSha !== expectedSha) {
+      if (existsSync(tempPath)) unlinkSync(tempPath);
+      console.error(
+        `[FAIL] ${asset.fileName}: downloaded SHA-256 mismatch (expected ${expectedSha}, got ${actualSha})`,
+      );
+      return 1;
+    }
+    renameSync(tempPath, targetPath);
+    console.log(
+      `[SAVED] ${asset.fileName} (${totalBytes} bytes, ${actualSha.slice(0, 12)}…${optional ? ", optional" : ""})`,
+    );
+    return 0;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (optional) {
+      console.warn(
+        `[OPTIONAL SKIP] ${asset.fileName}: ${message} (print PDF falls back to SourceHanSerifSC)`,
+      );
+      return 0;
+    }
+    console.error(`[FAIL] ${asset.fileName}: ${message}`);
+    return 1;
+  }
+}
+
 async function main() {
   const { dir, checkOnly, requireChecksums } = parseArgs(process.argv.slice(2));
   const rawBaseUrl = (process.env.YUNPU_PRINT_FONTS_BASE_URL || "").trim();
@@ -177,73 +275,23 @@ async function main() {
   let missingOrInvalid = 0;
 
   for (const asset of REQUIRED_ASSETS) {
-    const targetPath = join(dir, asset.fileName);
-    const expectedSha = (process.env[asset.sha256Env] || "")
-      .trim()
-      .toLowerCase();
+    missingOrInvalid += await processAsset(asset, {
+      optional: false,
+      dir,
+      baseUrl,
+      checkOnly,
+      requireChecksums,
+    });
+  }
 
-    if (requireChecksums && !expectedSha) {
-      console.error(
-        `[FAIL] ${asset.fileName}: missing required checksum env ${asset.sha256Env}`,
-      );
-      missingOrInvalid += 1;
-      continue;
-    }
-
-    if (existsSync(targetPath)) {
-      const actualSha = sha256Buffer(readFileSync(targetPath));
-      if (expectedSha && actualSha !== expectedSha) {
-        console.error(
-          `[FAIL] ${asset.fileName}: SHA-256 mismatch (expected ${expectedSha}, got ${actualSha})`,
-        );
-        missingOrInvalid += 1;
-      } else {
-        const note = expectedSha ? "verified" : "unpinned";
-        console.log(
-          `[OK] ${asset.fileName} (${actualSha.slice(0, 12)}…, ${note})`,
-        );
-      }
-      continue;
-    }
-
-    if (checkOnly) {
-      console.warn(`[MISSING] ${asset.fileName} not found in ${dir}`);
-      missingOrInvalid += 1;
-      continue;
-    }
-
-    if (!baseUrl) {
-      console.error(
-        `[ERROR] Cannot download ${asset.fileName}: YUNPU_PRINT_FONTS_BASE_URL is not set.`,
-      );
-      missingOrInvalid += 1;
-      continue;
-    }
-
-    const url = `${baseUrl}/${asset.fileName}`;
-    const tempPath = `${targetPath}.tmp`;
-    console.log(`[FETCH] ${url} -> ${targetPath}`);
-    try {
-      const { sha256: actualSha, totalBytes } = await downloadStreamingWithHash(
-        url,
-        tempPath,
-      );
-      if (expectedSha && actualSha !== expectedSha) {
-        if (existsSync(tempPath)) unlinkSync(tempPath);
-        console.error(
-          `[FAIL] ${asset.fileName}: downloaded SHA-256 mismatch (expected ${expectedSha}, got ${actualSha})`,
-        );
-        missingOrInvalid += 1;
-        continue;
-      }
-      renameSync(tempPath, targetPath);
-      console.log(
-        `[SAVED] ${asset.fileName} (${totalBytes} bytes, ${actualSha.slice(0, 12)}…)`,
-      );
-    } catch (err) {
-      console.error(`[FAIL] ${asset.fileName}: ${err.message}`);
-      missingOrInvalid += 1;
-    }
+  for (const asset of OPTIONAL_ASSETS) {
+    missingOrInvalid += await processAsset(asset, {
+      optional: true,
+      dir,
+      baseUrl,
+      checkOnly,
+      requireChecksums,
+    });
   }
 
   if (missingOrInvalid > 0) {

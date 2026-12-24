@@ -15,7 +15,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 /**
- * 谱系人物详情、家庭分组、事件时间线与属性跨端深模块（ADR-0085 / ADR-0086 / ADR-0087）。
+ * 世系人物详情、家庭分组、事件时间线与属性跨端深模块（ADR-0085 / ADR-0086 / ADR-0087）。
  *
  * 纯 TypeScript、零外部运行时依赖；此文件仅作无环子模块的统一门面重导出。
  */

@@ -67,7 +67,7 @@ export interface BiographyFormatOptions {
   deathDateFormat?: BookDeathDateFormat;
   /** 享年统一口径（ADR-0120）：默认 virtual（虚岁 = 卒年 - 生年 + 1），可选 actual（周岁）。 */
   ageConvention?: BiographyAgeConvention;
-  /** 成书谱系表已由世标与标题行展示世次和谱名时，省略正文首句重复的「第X世」与「谱名」（ADR-0120）。 */
+  /** 成书世系表已由世标与标题行展示世次和谱名时，省略正文首句重复的「第X世」与「谱名」（ADR-0120）。 */
   omitHeaderIdentity?: boolean;
 }
 

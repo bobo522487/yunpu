@@ -47,7 +47,7 @@ export interface SliceBookFallbackMeta {
 }
 
 /**
- * 构建无谱书时的内存默认谱书壳，使封面/谱文/谱系在项目尚未建书时也可直接套用默认版式预览与导出 PDF（ADR-0135）。
+ * 构建无谱书时的内存默认谱书壳，使封面/谱文/世系在项目尚未建书时也可直接套用默认版式预览与导出 PDF（ADR-0135）。
  */
 export function buildSyntheticDefaultBook(
   meta: SliceBookFallbackMeta,
@@ -73,7 +73,7 @@ export function buildSyntheticDefaultBook(
 
 /**
  * 共享四级谱书/版式解析器（ADR-0135）：
- * 1. 引用该谱文/谱系的谱书（若多本则优先 selectedBookId）；
+ * 1. 引用该谱文/世系的谱书（若多本则优先 selectedBookId）；
  * 2. 当前选中的谱书（selectedBookId）；
  * 3. 项目首部谱书；
  * 4. 内存默认谱书（不强制用户先建书）。
@@ -156,7 +156,7 @@ function pickRootMemberForChart(
 
 /**
  * 统一排印切片编译器（ADR-0135）：
- * 封面（固定 6 页：封一/封二/扉页正/扉页版权/封三/封四）、单篇谱文、单棵谱系均走与全书同源的编译引擎，
+ * 封面（固定 6 页：封一/封二/扉页正/扉页版权/封三/封四）、单篇谱文、单棵世系均走与全书同源的编译引擎，
  * 独立切片页码始终从第 1 页起编、不持久化、不占用 `BookEdition` 配额。
  */
 export function compileTypesetSlice(
@@ -240,7 +240,7 @@ export function compileTypesetSlice(
   const pages: CompiledPage[] = [];
   const tocEntries: CompiledTocEntry[] = [];
   const uniqueMemberIds = new Set<string>();
-  const chartTitle = input.chartName?.trim() || '谱系';
+  const chartTitle = input.chartName?.trim() || '世系';
 
   if (rootMember) {
     const virtualLeaf: CatalogLineageNode = {
@@ -255,7 +255,7 @@ export function compileTypesetSlice(
       descendantScope: 'all',
       indexConfig: { enabled: true, tocTitle: '族丁检索表', inToc: true },
       diaoxianConfig: { enabled: true, tocTitle: '吊线图', inToc: true },
-      shixiConfig: { enabled: true, tocTitle: '谱系表', inToc: true },
+      shixiConfig: { enabled: true, tocTitle: '世系表', inToc: true },
     };
 
     appendLineagePages({
@@ -271,7 +271,7 @@ export function compileTypesetSlice(
       tocEntries,
       uniqueMemberIds,
       sectionCode: 'lineage',
-      volumeTitle: '谱系',
+      volumeTitle: '世系',
       leaf: virtualLeaf,
     });
   }
@@ -280,7 +280,7 @@ export function compileTypesetSlice(
   return {
     kind: 'lineage',
     title: chartTitle,
-    fileName: `${sanitizePdfFilename(`${chartTitle}-谱系`)}.pdf`,
+    fileName: `${sanitizePdfFilename(`${chartTitle}-世系`)}.pdf`,
     book: input.book,
     resolvedHall,
     pages: numbered,

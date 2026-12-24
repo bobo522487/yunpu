@@ -42,12 +42,12 @@ export interface CanonicalBookSectionDefinition {
   hint: string;
 }
 
-/** 固定四段谱书目录骨架（ADR-0108）：卷首 / 正文 / 谱系 / 附录。 */
+/** 固定四段谱书目录骨架（ADR-0108）：卷首 / 正文 / 世系 / 附录。 */
 export const CANONICAL_BOOK_SECTIONS: readonly CanonicalBookSectionDefinition[] =
   [
     { code: "preface", title: "卷首", hint: "显示在目录之前的内容" },
     { code: "body", title: "正文", hint: "建议放源流、字辈、碑文等" },
-    { code: "lineage", title: "谱系", hint: "族丁检索表、吊线图、谱系表" },
+    { code: "lineage", title: "世系", hint: "族丁检索表、吊线图、世系表" },
     { code: "appendix", title: "附录", hint: "" },
   ] as const;
 
@@ -60,7 +60,7 @@ export function createDefaultCatalogVolumes(): CatalogVolume[] {
   }));
 }
 
-/** 创建空谱书目录结构（固定四段：卷首 / 正文 / 谱系 / 附录，并同步写入 volumes）。 */
+/** 创建空谱书目录结构（固定四段：卷首 / 正文 / 世系 / 附录，并同步写入 volumes）。 */
 export function createEmptyBookSections(): BookSectionsInput {
   return {
     preface: {
@@ -79,8 +79,8 @@ export function createEmptyBookSections(): BookSectionsInput {
     },
     lineage: {
       code: "lineage",
-      label: "谱系",
-      hint: "族丁检索表、吊线图、谱系表",
+      label: "世系",
+      hint: "族丁检索表、吊线图、世系表",
       collapsed: false,
       items: [],
     },

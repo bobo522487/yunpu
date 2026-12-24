@@ -35,7 +35,7 @@ function appendToMap(map, key, value) {
     else
         map.set(key, [value]);
 }
-/** 构建拓扑索引：同一谱系图内只保留两端人物都存在的关系。 */
+/** 构建拓扑索引：同一世系图内只保留两端人物都存在的关系。 */
 function buildTopology(input) {
     var _a, _b, _c, _d, _e;
     const personById = new Map(input.persons.map((person) => [person.id, person]));

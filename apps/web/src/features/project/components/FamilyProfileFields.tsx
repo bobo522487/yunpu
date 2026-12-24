@@ -26,11 +26,11 @@ export const FAMILY_HELP_CONTENT: Record<
   },
   'family-surname': {
     title: '家族姓氏说明',
-    body: '填写本谱核心主姓氏（如「张」「陈」），用于谱系节点名讳排版与宗族档案归类。',
+    body: '填写本谱核心主姓氏（如「张」「陈」），用于世系节点名讳排版与宗族档案归类。',
   },
   'family-founder': {
     title: '始迁祖',
-    body: '将作为谱系第一世根节点自动生成。',
+    body: '将作为世系第一世根节点自动生成。',
   },
   'family-junwang': {
     title: '郡望',

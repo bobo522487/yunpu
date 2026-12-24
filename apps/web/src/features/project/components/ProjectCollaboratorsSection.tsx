@@ -284,7 +284,7 @@ function ProjectInviteFormDialog(props: {
             onValueChange={(value) => setRole(value as ProjectInviteRole)}
             disabled={saving}
             options={[
-              { value: 'editor', label: '编辑者（推荐 · 可编辑谱系与文章）' },
+              { value: 'editor', label: '编辑者（推荐 · 可编辑世系与文章）' },
               { value: 'viewer', label: '查看者（仅浏览）' },
             ]}
           />
@@ -580,7 +580,7 @@ export const ProjectCollaboratorsSection: React.FC<{
               参与者（{participantMembers.length}）
             </span>
             <span className="text-[11px] text-muted-foreground">
-              可协作编修谱系与文章；普通族人请在「家族成员」查看
+              可协作编修世系与文章；普通族人请在「家族成员」查看
             </span>
           </div>
           <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">

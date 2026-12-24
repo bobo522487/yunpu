@@ -11,7 +11,7 @@ export interface PhoneMatchCandidate {
 }
 
 /**
- * 规范化手机号用于谱系预留手机号与账号手机号比对（ADR-0077）：
+ * 规范化手机号用于世系预留手机号与账号手机号比对（ADR-0077）：
  * - 去除空格、连字符、括号、点号
  * - 将中国大陆 +86 / 0086 / 86 前缀的 11 位手机号统一归一化为 11 位数字
  * - 非中国大陆号码保留数字与可选 + 前缀（至少 7 位数字）
@@ -68,7 +68,7 @@ export function canDirectBindSelf(role: MemberRole): boolean {
   return role === "owner" || role === "admin" || role === "editor";
 }
 
-/** ADR-0077：viewer 仅对「自己已生效绑定的谱系人物」放开敏感字段与 reveal，其余一律脱敏/403。 */
+/** ADR-0077：viewer 仅对「自己已生效绑定的世系人物」放开敏感字段与 reveal，其余一律脱敏/403。 */
 export function canReadPersonSensitiveFields(
   role: MemberRole,
   boundPersonId: string | null | undefined,

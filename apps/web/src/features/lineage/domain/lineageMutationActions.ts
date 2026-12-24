@@ -42,7 +42,7 @@ import {
 } from './personBiographyGenerator';
 
 /**
- * 谱系人物写变更与自动传记级联编排器：
+ * 世系人物写变更与自动传记级联编排器：
  * 通过 `@yunpu/genealogy-core` 生成新增亲属与改换父母载荷，
  * 保持 `runMutation` 错误状态、乐观锁冲突识别与 ADR-0080 自动传记同步。
  */

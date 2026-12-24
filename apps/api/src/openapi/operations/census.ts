@@ -127,7 +127,7 @@ export const CENSUS_OPERATIONS = [
     route: "/projects/:projectId/census/submissions/:submissionId",
     path: "/api/v1/projects/{projectId}/census/submissions/{submissionId}",
     source: census,
-    summary: "获取采丁申报审核详情及同谱系图疑似重复候选",
+    summary: "获取采丁申报审核详情及同世系图疑似重复候选",
     params: CensusSubmissionIdParamsSchema,
     successStatus: 200,
     success: okDataSchema(

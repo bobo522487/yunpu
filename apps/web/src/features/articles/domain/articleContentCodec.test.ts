@@ -139,7 +139,7 @@ test('htmlToContentJson 与 contentJsonToHtml 往返投影保留标题与正文'
   assert.match(html, /吾族迁居/);
 });
 
-test('mapContentJsonPersonMentionsForOutput 与 contentJsonToOutputHtml 用最新谱系姓名替换兜底名', () => {
+test('mapContentJsonPersonMentionsForOutput 与 contentJsonToOutputHtml 用最新世系姓名替换兜底名', () => {
   const personsByChart: Record<string, PersonDto[]> = {
     'proj-1::c1': [
       {

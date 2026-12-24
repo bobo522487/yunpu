@@ -557,7 +557,7 @@ describe("person aggregate & atomic relative endpoints (genealogy)", () => {
   test("PUT /persons/:personId/aggregate 修改生卒与葬地事件并同步派生的 birthYear/deathYear", async () => {
     const { cookie, projectId } = await seedOwnerProject("agg-vital-edit");
 
-    // 创建带始祖的谱系
+    // 创建带始祖的世系
     const lineageRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       cookie,

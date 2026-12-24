@@ -256,7 +256,7 @@ export async function importLineageGedcom(
     durationMs: Date.now() - parseStart,
   });
 
-  const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
+  const lineageName = (input.name?.trim() || "导入世系").slice(0, 120);
   const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
     capDiagnostics(parsed.diagnostics);
 
@@ -352,7 +352,7 @@ function validateMergeDecisions(
     seenXrefs.add(dec.xref);
     if (dec.action !== "merge") continue;
     if (!dec.targetPersonId || !existingIds.has(dec.targetPersonId)) {
-      errors.push(`人物 ${dec.xref} 指定的合并目标不存在于当前目标谱系`);
+      errors.push(`人物 ${dec.xref} 指定的合并目标不存在于当前目标世系`);
       continue;
     }
     const prevXref = seenTargets.get(dec.targetPersonId);

@@ -89,7 +89,7 @@ function stripHtmlTags(html: string): string {
 }
 
 /**
- * 提取单个编译页的所有可检索纯文本（章节标题、谱文正文、检索表、吊线图与谱系表人名/行传）。
+ * 提取单个编译页的所有可检索纯文本（章节标题、谱文正文、检索表、吊线图与世系表人名/行传）。
  */
 export function extractPageSearchableText(page: CompiledPage): string {
   const parts: string[] = [];

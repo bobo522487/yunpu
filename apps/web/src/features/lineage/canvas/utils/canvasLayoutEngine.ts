@@ -35,7 +35,7 @@ import { buildVerticalGraph } from './canvasVerticalLayout';
 import { buildVisibleFamilyTree } from './canvasVisibleTree';
 
 /**
- * 谱系画布布局引擎统一门面（ADR-0085 / P4-1）：
+ * 世系画布布局引擎统一门面（ADR-0085 / P4-1）：
  * 保留既有全部常量、契约类型与渲染函数导出，内部按无环 DAG 拆分为
  * `canvasLayoutTypes`、`canvasVisibleTree`、`canvasVerticalLayout`、
  * `canvasHorizontalLayout` 与 `canvasHighlightAndPatch`。
@@ -73,7 +73,7 @@ export {
 };
 
 /**
- * 构建谱系画布图（统一竖向与横向双视图入口）。
+ * 构建世系画布图（统一竖向与横向双视图入口）。
  */
 export function buildCanvasGraph(
   persons: PersonDto[],

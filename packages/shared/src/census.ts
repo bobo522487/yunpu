@@ -426,7 +426,7 @@ export const CensusMemberReviewDecisionSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["targetPersonId"],
-        message: "选择合并时必须指定目标谱系人物",
+        message: "选择合并时必须指定目标世系人物",
       });
     }
   });

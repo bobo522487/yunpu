@@ -215,7 +215,7 @@ describe('ProjectShellLayout business sidebar toggle', () => {
   })
 
   it.each([
-    { path: '/projects/p1/lineage', title: '谱系导航' },
+    { path: '/projects/p1/lineage', title: '世系导航' },
     { path: '/projects/p1/articles', title: '谱文目录' },
     { path: '/projects/p1/books', title: '谱书目录' },
     { path: '/projects/p1/settings', title: '我的设置' },

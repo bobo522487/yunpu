@@ -45,7 +45,7 @@ function BookSliceReaderRoute() {
       <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#282828] px-6 text-center text-[#F1F3F4]">
         <p className="text-base font-semibold">即时排印预览已失效</p>
         <p className="max-w-md text-xs text-[#DADCE0]">
-          封面、谱文与谱系切片预览为即时生成，请返回原编辑页面重新点击「预览」。
+          封面、谱文与世系切片预览为即时生成，请返回原编辑页面重新点击「预览」。
         </p>
         <Button
           type="button"

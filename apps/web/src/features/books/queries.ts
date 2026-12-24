@@ -347,6 +347,51 @@ function toLatestBookCover(book: BookRecord): ProjectLatestBookCover {
   };
 }
 
+/** 合并单册元数据变更至乐观 `layoutConfig`（同步展开 `layoutOverride`，避免左右栏失同步；清空覆写时由服务端按家族母版回填）。 */
+export function buildOptimisticBookLayoutConfig(
+  current: BookLayoutConfig,
+  meta: Pick<
+    Partial<BookMetaInput>,
+    | 'publishingMeta'
+    | 'replacePublishingMeta'
+    | 'bindingStyle'
+    | 'openDirection'
+    | 'paperSize'
+    | 'startPageNo'
+  >,
+): BookLayoutConfig {
+  const nextPublishingMeta =
+    meta.publishingMeta !== undefined
+      ? meta.replacePublishingMeta
+        ? meta.publishingMeta
+        : {
+            ...(current.publishingMeta ?? {}),
+            ...meta.publishingMeta,
+          }
+      : undefined;
+  const layoutOverride =
+    nextPublishingMeta !== undefined
+      ? nextPublishingMeta.layoutOverride
+      : current.publishingMeta?.layoutOverride;
+  return {
+    ...current,
+    ...(layoutOverride ?? {}),
+    ...(meta.bindingStyle !== undefined
+      ? { bindingStyle: meta.bindingStyle }
+      : {}),
+    ...(meta.openDirection !== undefined
+      ? { openDirection: meta.openDirection }
+      : {}),
+    ...(meta.paperSize !== undefined ? { paperSize: meta.paperSize } : {}),
+    ...(meta.startPageNo !== undefined
+      ? { startPageNo: meta.startPageNo }
+      : {}),
+    ...(nextPublishingMeta !== undefined
+      ? { publishingMeta: nextPublishingMeta }
+      : {}),
+  };
+}
+
 export function useBookActions(projectId: string) {
   const queryClient = useQueryClient();
   const selectBook = useBookStore((s) => s.selectBook);
@@ -470,31 +515,10 @@ export function useBookActions(projectId: string) {
         meta.paperSize !== undefined ||
         meta.startPageNo !== undefined
           ? {
-              layoutConfig: {
-                ...b.layoutConfig,
-                ...(meta.bindingStyle !== undefined
-                  ? { bindingStyle: meta.bindingStyle }
-                  : {}),
-                ...(meta.openDirection !== undefined
-                  ? { openDirection: meta.openDirection }
-                  : {}),
-                ...(meta.paperSize !== undefined
-                  ? { paperSize: meta.paperSize }
-                  : {}),
-                ...(meta.startPageNo !== undefined
-                  ? { startPageNo: meta.startPageNo }
-                  : {}),
-                ...(meta.publishingMeta !== undefined
-                  ? {
-                      publishingMeta: meta.replacePublishingMeta
-                        ? meta.publishingMeta
-                        : {
-                            ...(b.layoutConfig.publishingMeta ?? {}),
-                            ...meta.publishingMeta,
-                          },
-                    }
-                  : {}),
-              },
+              layoutConfig: buildOptimisticBookLayoutConfig(
+                b.layoutConfig,
+                meta,
+              ),
             }
           : {}),
       })),
@@ -794,23 +818,6 @@ export function useBookActions(projectId: string) {
     [projectId],
   );
 
-  const downloadEditionDigitalPdf = useCallback(
-    async (bookId: string, editionId: string): Promise<Blob> => {
-      if (!projectId) {
-        throw new Error('缺少项目参数');
-      }
-      const downloader =
-        getBookPersistence().transport.downloadBookEditionDigitalPdf;
-      if (!downloader) {
-        throw new Error('当前环境不支持下载电子版 PDF');
-      }
-      const blob = await downloader(projectId, bookId, editionId);
-      await invalidateBookEditions(queryClient, projectId, bookId);
-      return blob;
-    },
-    [projectId, queryClient],
-  );
-
   const downloadEditionPrintPdf = useCallback(
     async (bookId: string, editionId: string): Promise<Blob> => {
       if (!projectId) {
@@ -842,7 +849,6 @@ export function useBookActions(projectId: string) {
     uploadEditionPdf,
     createEditionPrintJob,
     fetchEditionPrintJob,
-    downloadEditionDigitalPdf,
     downloadEditionPrintPdf,
     deleteEdition,
     finalizeEditionPrint,

@@ -156,7 +156,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
   const visibleRootId = foldState.visibleRootId;
   const [openMenuPersonId, setOpenMenuPersonId] = useState<string | null>(null);
 
-  // ADR-0092 / ADR-0093：当切换谱系图、图谱首次就绪或本人绑定态变化时，0ms 本地重算初始折叠预设
+  // ADR-0092 / ADR-0093：当切换世系图、图谱首次就绪或本人绑定态变化时，0ms 本地重算初始折叠预设
   const foldPresetSyncRef = useRef<{
     chartKey: string;
     hasPersons: boolean;
@@ -518,7 +518,7 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
         className="touch-none fs-card-tree-stage"
       />
 
-      {/* 左下角统一谱系画布工具栏（ADR-0036 / ADR-0037） */}
+      {/* 左下角统一世系画布工具栏（ADR-0036 / ADR-0037） */}
       <div className="absolute bottom-3 left-3 z-30 pointer-events-none">
         <div className="pointer-events-auto flex items-center gap-2">
           <CanvasToolbar

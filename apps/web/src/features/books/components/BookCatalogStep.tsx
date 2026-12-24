@@ -49,7 +49,7 @@ interface MemberPickerTarget {
 
 /**
  * 第一步「目录编排」步骤模块（ADR-0099 / ADR-0108）：
- * 固定「卷首 / 正文 / 谱系 / 附录」四段结构，挂载添加谱文 / 添加谱系 / 族人选择弹窗与右侧素材池。
+ * 固定「卷首 / 正文 / 世系 / 附录」四段结构，挂载添加谱文 / 添加世系 / 族人选择弹窗与右侧素材池。
  */
 export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
   projectId,
@@ -214,7 +214,7 @@ export const BookCatalogStep: React.FC<BookCatalogStepProps> = ({
             volumeId: targetId,
             payload,
           });
-          toast.success(`已将「${payload.totalTitle}」加入谱系`);
+          toast.success(`已将「${payload.totalTitle}」加入世系`);
         }}
       />
 

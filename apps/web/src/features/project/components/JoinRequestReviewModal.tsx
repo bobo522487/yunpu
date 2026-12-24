@@ -120,7 +120,7 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
     };
   }, [open, mode, projectId, query]);
 
-  // create_person 模式：加载家族谱系列表
+  // create_person 模式：加载家族世系列表
   useEffect(() => {
     if (!open || mode !== 'create_person') return;
     let cancelled = false;
@@ -182,7 +182,7 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
       return;
     }
     if (mode === 'create_person' && !selectedLineageId) {
-      toast.error('请先选择归属谱系');
+      toast.error('请先选择归属世系');
       return;
     }
 
@@ -328,7 +328,7 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
               <div className="space-y-3">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-foreground">
-                    归属谱系 *
+                    归属世系 *
                   </label>
                   {loadingLineages ? (
                     <div className="text-xs text-muted-foreground">

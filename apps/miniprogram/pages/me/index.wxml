@@ -38,7 +38,7 @@
         </view>
         <view class="stat-item">
           <text class="stat-num">{{activeProject.lineageCount || 0}}</text>
-          <text class="stat-label">谱系</text>
+          <text class="stat-label">世系</text>
         </view>
         <view class="stat-item">
           <text class="stat-num">{{activeProject.bookCount || 0}}</text>

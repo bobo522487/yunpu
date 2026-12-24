@@ -473,7 +473,7 @@ function buildCreateRelativeCommand(input) {
         },
     };
 }
-/** 构造空谱系创建始祖 POST /persons 请求体。 */
+/** 构造空世系创建始祖 POST /persons 请求体。 */
 function buildCreateProgenitorCommand(input) {
     return (0, personCommandHelpers_1.buildCreatePersonBody)(input.form, "male", input.lineageId);
 }

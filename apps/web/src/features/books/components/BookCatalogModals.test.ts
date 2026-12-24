@@ -162,12 +162,12 @@ describe('AddArticleModal & AddLineageModal (ADR-0108)', () => {
     });
 
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain('添加谱系');
+    expect(dialog.textContent).toContain('添加世系');
     expect(dialog.textContent).toContain('起始族丁');
     expect(dialog.textContent).toContain('支派后裔范围');
     expect(dialog.textContent).toContain('支系名称');
     expect(dialog.textContent).not.toContain('总谱||分谱标题');
-    expect(dialog.textContent).not.toContain('谱系谱眉名');
+    expect(dialog.textContent).not.toContain('世系谱眉名');
     expect(dialog.textContent).not.toContain('排版位置演示');
     expect(dialog.textContent).not.toContain('世系');
 

@@ -14,10 +14,10 @@ import type { LineageViewDirection } from '../components/CanvasToolbar';
 import type { GenealogyFlowEdge, GenealogyFlowNode } from '../types';
 
 /**
- * 谱系画布布局几何常量、契约接口、配偶总线路径与拓扑签名（P4-1）。
+ * 世系画布布局几何常量、契约接口、配偶总线路径与拓扑签名（P4-1）。
  */
 
-// 竖向谱系图几何常量（约 80% 紧凑卡片尺寸 + 紧凑间距）
+// 竖向世系图几何常量（约 80% 紧凑卡片尺寸 + 紧凑间距）
 export const FS_CARD_W = 108;
 export const FS_CARD_H = 156;
 export const FS_SPOUSE_GAP = 10;
@@ -27,7 +27,7 @@ export const FS_SIBLING_STEP_X = FS_CARD_W + FS_SIBLING_GAP; // 124px
 export const FS_BRANCH_GAP = 32;
 export const FS_GEN_STEP_Y = 236;
 
-// 横向谱系图几何常量（供 GenerationRuler 与测试共享水平步距）
+// 横向世系图几何常量（供 GenerationRuler 与测试共享水平步距）
 export const H_CARD_W = 260;
 export const H_CARD_H = 44;
 export const H_SPOUSE_GAP_X = 16;
@@ -45,7 +45,7 @@ export const H_ORIGIN_X = 56;
 export const H_ORIGIN_Y = 56;
 
 /**
- * 构建横向谱系图「丈夫 → 齐头依附配偶」左侧独立婚姻总线路径（`[` / 多配偶 `╠` 梳状）：
+ * 构建横向世系图「丈夫 → 齐头依附配偶」左侧独立婚姻总线路径（`[` / 多配偶 `╠` 梳状）：
  * 从丈夫左侧偏下出口左移 busOffsetX 避开卡片与子女干线，垂直下探至配偶左侧中点后右折入卡。
  */
 export function buildHorizontalSpouseBusPath(
@@ -140,7 +140,7 @@ export interface VisibleFamilyTree extends CanvasTreeTopology {
 }
 
 /**
- * 解析视口内人物的最小绝对世次（不低于谱系起始世次）。
+ * 解析视口内人物的最小绝对世次（不低于世系起始世次）。
  */
 export function resolveMinGeneration(
   persons: readonly PersonDto[],

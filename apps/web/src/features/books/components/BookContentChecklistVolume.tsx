@@ -45,7 +45,7 @@ function getLeafTitle(node: CatalogLeafNode): string {
     return node.displayTitle || node.sourceTitle || '未命名谱文';
   }
   if (node.nodeType === 'lineage') {
-    return node.totalTitle || node.eyebrowTitle || node.chartName || '未命名谱系';
+    return node.totalTitle || node.eyebrowTitle || node.chartName || '未命名世系';
   }
   return node.displayTitle || '系统页';
 }
@@ -155,7 +155,7 @@ export const BookContentChecklistVolume: React.FC<
     const issueLabel = articleIssue
       ? '原谱文已删除'
       : lineageIssue?.reason === 'lineage_missing'
-        ? '原谱系已删除'
+        ? '原世系已删除'
         : lineageIssue?.reason === 'start_member_missing'
           ? '起始族人已删除'
           : lineageIssue?.reason === 'end_member_missing'
@@ -274,8 +274,8 @@ export const BookContentChecklistVolume: React.FC<
               {node.nodeType === 'lineage' && (
                 <button
                   type="button"
-                  aria-label="谱系范围设置"
-                  title="谱系范围设置"
+                  aria-label="世系范围设置"
+                  title="世系范围设置"
                   onClick={() => onOpenLineageSettings(node)}
                   className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
                 >
@@ -530,7 +530,7 @@ export const BookContentChecklistVolume: React.FC<
                 ? onRequestAddLineage(volume)
                 : onRequestAddArticle(volume)
             }
-            title={`向「${sectionLabel}」添加${isLineageSection ? '谱系' : '谱文'}`}
+            title={`向「${sectionLabel}」添加${isLineageSection ? '世系' : '谱文'}`}
             className="h-6 px-1.5 rounded text-[12px] text-muted-foreground hover:bg-background hover:text-foreground inline-flex items-center gap-0.5 cursor-pointer transition-colors"
           >
             <Plus size={12} />

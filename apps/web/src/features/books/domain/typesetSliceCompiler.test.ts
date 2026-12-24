@@ -90,7 +90,7 @@ describe('typesetSliceCompiler & ADR-0135', () => {
             {
               id: 'ln-1',
               nodeType: 'lineage',
-              totalTitle: '文祥房谱系',
+              totalTitle: '文祥房世系',
               eyebrowTitle: '文祥房',
               chartId: 'chart-target',
               chartName: '文祥房',
@@ -99,7 +99,7 @@ describe('typesetSliceCompiler & ADR-0135', () => {
               descendantScope: 'all',
               indexConfig: { enabled: true, tocTitle: '检索表', inToc: true },
               diaoxianConfig: { enabled: true, tocTitle: '吊线图', inToc: true },
-              shixiConfig: { enabled: true, tocTitle: '谱系表', inToc: true },
+              shixiConfig: { enabled: true, tocTitle: '世系表', inToc: true },
             },
           ],
         },

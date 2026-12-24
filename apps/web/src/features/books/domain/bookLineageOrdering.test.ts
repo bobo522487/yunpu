@@ -102,7 +102,7 @@ const BASE_NODE: CatalogLineageNode = {
   descendantScope: 'all',
   indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
   diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-  shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+  shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
 };
 
 describe('bookLineageOrdering (ADR-0141)', () => {

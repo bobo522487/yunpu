@@ -884,7 +884,7 @@ describe("miniprogram lineage-session", () => {
     expect(firstLayoutCount).toBe(1);
     expect(firstGraphCalls).toHaveLength(1);
 
-    // 用户在谱系页折叠某个分支后切到其它 tab 再回来
+    // 用户在世系页折叠某个分支后切到其它 tab 再回来
     h.session.toggleCollapse("p1");
     expect(h.session.getState().viewScope).toBe("custom");
     const layoutCountAfterFold = h.layouts.length;

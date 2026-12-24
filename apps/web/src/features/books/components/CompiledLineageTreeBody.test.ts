@@ -128,6 +128,18 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     );
     expect(vStyle7Html).toContain('viewBox="0 0 36 120"');
     expect(vStyle7Html).toContain('min-w-[24px]');
+    expect(vStyle7Html).toContain('min-h-[64px]');
     expect(vStyle7Html).toContain('leading-[1.2]');
+
+    const vShortHtml = renderToStaticMarkup(
+      React.createElement(GenerationTitlePlaque, {
+        styleId: 'style_1',
+        label: '一世',
+        orientation: 'vertical',
+        size: 'xs',
+      }),
+    );
+    expect(vShortHtml).toContain('min-h-[64px]');
+    expect(vShortHtml).toContain('justify-center');
   });
 });

@@ -204,7 +204,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
         onOpenChange(false);
       } else {
         if (!lineageId) {
-          setFormError('请先在「谱系」页创建谱系图');
+          setFormError('请先在「世系」页创建世系图');
           setSubmitting(false);
           return;
         }
@@ -241,7 +241,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
           <DialogTitle>{isEdit ? '编辑采丁任务' : '新建采丁任务'}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? '修改任务名称、有效期、口令保护或采集字段配置。归属谱系图与锚点人物创建后不可变更。'
+              ? '修改任务名称、有效期、口令保护或采集字段配置。归属世系图与锚点人物创建后不可变更。'
               : '生成专属微信小程序码海报，发至家族微信群，族人无需注册即可扫码登记整户信息。'}
           </DialogDescription>
         </DialogHeader>
@@ -254,10 +254,10 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
                 data-testid='census-no-lineage-callout'
               >
                 <p className='text-sm text-foreground font-medium'>
-                  当前家族还没有谱系图
+                  当前家族还没有世系图
                 </p>
                 <p className='text-xs text-muted-foreground'>
-                  采丁申报需要挂接到谱系图上。先去「谱系」页一键创建始祖，再回来发微信采丁码。
+                  采丁申报需要挂接到世系图上。先去「世系」页一键创建始祖，再回来发微信采丁码。
                 </p>
                 <Button
                   type='button'
@@ -273,13 +273,13 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
                   }}
                 >
                   <GitBranch className='h-3.5 w-3.5' />
-                  去谱系页一键建图
+                  去世系页一键建图
                 </Button>
               </div>
             ) : (
               <div className='space-y-1.5'>
                 <Label htmlFor='census-lineage-select'>
-                  归属谱系图 <span className='text-destructive'>*</span>
+                  归属世系图 <span className='text-destructive'>*</span>
                 </Label>
                 <select
                   id='census-lineage-select'
@@ -300,7 +300,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
             editingTask && (
               <div className='rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground space-y-1'>
                 <div>
-                  归属谱系图：
+                  归属世系图：
                   <span className='font-medium text-foreground'>
                     {editingTask.lineageName}
                   </span>
@@ -310,7 +310,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
                   <span className='font-medium text-foreground'>
                     {editingTask.anchorPersonName
                       ? `锚点人物：${editingTask.anchorPersonName}`
-                      : '谱系图级（不限支脉）'}
+                      : '世系图级（不限支脉）'}
                   </span>
                 </div>
               </div>
@@ -364,7 +364,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
                           <Input
                             value={anchorSearch}
                             onChange={(e) => setAnchorSearch(e.target.value)}
-                            placeholder='按姓名或世代筛选谱系人物…'
+                            placeholder='按姓名或世代筛选世系人物…'
                             disabled={submitting}
                             className='h-8 text-xs'
                           />
@@ -377,7 +377,7 @@ export const CreateCensusTaskModal: React.FC<CreateCensusTaskModalProps> = ({
                           className='flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50'
                         >
                           <option value=''>
-                            不指定锚点（全谱系通用 · 审核入谱时再挂接）
+                            不指定锚点（全世系通用 · 审核入谱时再挂接）
                           </option>
                           {filteredPersons.map((p) => (
                             <option key={p.id} value={p.id}>

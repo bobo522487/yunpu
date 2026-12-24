@@ -1,6 +1,6 @@
 # ADR-0152: 谱书印刷级 CMYK 矢量 PDF 输出架构
 
-- **状态**: Accepted（2026-12-22 再修订：升级为单源 DisplayList 双档服务端重放架构——明确拆分【导出电子版/分享版】可搜索 RGB 120 DPI 与【导出印刷级 PDF/X-4】300 DPI 无损 ZIP FlateDecode CMYK + 裁切标记与套印准星）
+- **状态**: Accepted（2026-12-23 修订：电子版 PDF 统一收口为单一套前端快速导出管线 `generateBookPdfBlob` / `generateCompiledPagesPdfBlob`；服务端 DisplayList 重放引擎专供【导出印刷级 PDF/X-4】300 DPI 无损 ZIP CMYK + 裁切标记与套印准星）
 - **日期**: 2026-12-22
 - **关联**: ADR-0110（内嵌 PDF 谱书生成）、ADR-0122（谱书渲染场景 IR）、ADR-0127/0128（物理页边距与书脊镜像）、ADR-0135（统一排印切片预览与 PDF）、ADR-0150（小程序谱书在线预览）、ADR-0154（家族级 1:1 版式设置与谱书实例）
 
@@ -95,3 +95,4 @@ CI 自动化测试直接解析生成的印刷级 PDF 二进制结构，断言：
   4. **Slice B（DisplayList 全链路切换 + 删旧代码 + 2C1G 内存硬化）**：在 `@yunpu/book-engine` 定义 `BookDisplayList` 与 `BookDrawContext` → 前端接入 `RecordingDrawContext` 实时 gzip 上传 → 服务端实现逐页流式 CMYK 重放（单黑自动分流、`imageRef` 300 DPI 拉取、出血平移、逐字形回退、`qiji.ttf` 轻量化与 Worker `resourceLimits`）并彻底删除旧版内文占位渲染器；
   5. **Slice C（已完成，PR #480）**：在导出任务结果与前端版本页暴露缺字回退审计清单，补齐 3 mm 出血公差、奇偶页版心齐栏、全页型与缺字回退回归门禁；
   6. **Slice D（双入口电子版可搜索 PDF + 无损 ZIP 印刷图 + 套印准星）**：服务端重放引擎扩展 `profile: "digital" | "print"` 双档输出（电子版 RGB 120 DPI 可搜索文字层与小程序发布共用 `pdf_object_key`）；印刷档位切换为 300 DPI CMYK 无损 ZIP（`FlateDecode`）图像并在标记区补齐四边中点套印准星（Registration Marks）；前端版本页收口为「导出电子版」与「导出印刷级 PDF」两个明确入口。
+  7. **2026-12-23 修订（电子版导出收口单一快速管线）**：将版本页「导出电子版」与「发布到小程序」统一收口至与在线预览页「下载 PDF」完全一致的浏览器本地管线 `generateBookPdfBlob` / `generateCompiledPagesPdfBlob`（`mode: 'print'`，约 178 DPI JPEG、带书签目录 `outlines`、零 2C1G 排队压力、直用浏览器 WebFont 避免 `QIJIC` 常见标点回退告警）；服务端 `print-jobs` 的 `profile: "digital"` 接口保持向后兼容但不再由前端默认触发，服务端矢量重放引擎聚焦服务「导出印刷级 PDF（PDF/X-4）」。

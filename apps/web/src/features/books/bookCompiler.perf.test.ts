@@ -188,7 +188,7 @@ export function buildBookBenchFixture(
     articles: [0, 1, 2, 3].map(articleRef),
   });
 
-  // 正文三章：8 篇 + 4 篇 + 10 篇，含 2 个谱系引用
+  // 正文三章：8 篇 + 4 篇 + 10 篇，含 2 个世系引用
   const bodyChapter1 = addChapter('body', '卷一 谱序与凡例');
   apply({
     type: 'add_articles',
@@ -217,7 +217,7 @@ export function buildBookBenchFixture(
       eyebrowTitle: '清河张氏总谱 · 总谱',
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     },
   });
   apply({
@@ -235,7 +235,7 @@ export function buildBookBenchFixture(
       eyebrowTitle: '清河张氏总谱 · 长房',
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     },
   });
   const bodyChapter3 = addChapter('body', '卷三 人物传记');

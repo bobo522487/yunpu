@@ -1,5 +1,5 @@
 /**
- * 云谱小程序谱系会话纯工具、初始状态与派生辅助函数（P4-3B / ADR-0085）。
+ * 云谱小程序世系会话纯工具、初始状态与派生辅助函数（P4-3B / ADR-0085）。
  */
 
 const {
@@ -14,7 +14,7 @@ const EMPTY_TREE_VIEW_PATCH = Object.freeze({
   horizontalRuler: [],
 });
 
-/** 判断已绑定人物是否属于当前谱系且可定位。 */
+/** 判断已绑定人物是否属于当前世系且可定位。 */
 function canLocateSelfInLineage(boundPerson, activeLineage) {
   return Boolean(
     boundPerson &&
@@ -109,7 +109,7 @@ function deriveServerGenerations(graph, startGen) {
   return map;
 }
 
-/** 按「上次选中 → 绑定本人所在谱系 → 首条」顺序选择当前激活谱系。 */
+/** 按「上次选中 → 绑定本人所在世系 → 首条」顺序选择当前激活世系。 */
 function resolveActiveLineageSelection(lineages, savedLineageId, boundPerson) {
   let lineageIndex = lineages.findIndex((l) => l.id === savedLineageId);
   if (lineageIndex < 0 && boundPerson && boundPerson.lineageId) {

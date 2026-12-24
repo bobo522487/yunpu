@@ -62,7 +62,7 @@ describe('bookTemplates', () => {
     expect(k16.description).toContain('十六开');
   });
 
-  it('模板说明中的谱系排法关键词与 layoutPatch.lineageStyle 一致（ADR-0100）', () => {
+  it('模板说明中的世系排法关键词与 layoutPatch.lineageStyle 一致（ADR-0100）', () => {
     const byId = new Map(BUILTIN_BOOK_TEMPLATES.map((t) => [t.id, t]));
     expect(byId.get('builtin-lineage-euler')!.layoutPatch.lineageStyle).toBe('euler');
     expect(byId.get('builtin-lineage-euler')!.description).toContain('欧阳修');

@@ -53,7 +53,7 @@ describe('bookReaderSearch', () => {
       {
         pageNo: 3,
         type: 'lineage_table',
-        banxinTitle: '陈箕支系 · 谱系表',
+        banxinTitle: '陈箕支系 · 世系表',
         lineageEntries: [
           {
             id: 'p1',
@@ -75,7 +75,7 @@ describe('bookReaderSearch', () => {
     const hits2 = searchCompiledPages(pages, '陈振纲');
     expect(hits2).toHaveLength(1);
     expect(hits2[0].pageIndex).toBe(2);
-    expect(hits2[0].sectionLabel).toBe('陈箕支系 · 谱系表');
+    expect(hits2[0].sectionLabel).toBe('陈箕支系 · 世系表');
 
     expect(searchCompiledPages(pages, '   ')).toHaveLength(0);
   });

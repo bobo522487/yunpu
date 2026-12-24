@@ -4,9 +4,11 @@ import {
   type BookBiographyField,
   type BookBirthDateFormat,
   type BookBorderStyle,
+  type BookChartMemberScope,
   type BookDeathDateFormat,
   type BookChildrenOrderPolicy,
   type BookEmptyBioPolicy,
+  type BookEulerChartMode,
   type BookLineageEntryOrder,
   type BookGenerationTitleBorderStyle,
   type BookHeaderStyle,
@@ -17,6 +19,7 @@ import {
   type BookOpenDirection,
   type BookPhotoDisplayMode,
   type BookPunctuationStyle,
+  type BookRegisterDirection,
   type BookWritingDirection,
 } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
@@ -24,6 +27,11 @@ import {
   resolveBiographyTemplate,
   type ResolvedBiographyTemplate,
 } from '../../lineage/domain/biographyTemplate';
+import {
+  getLineageStyleStrategy,
+  type ChartGeometryKind,
+  type LineageStyleCapabilities,
+} from './lineageStyleStrategy';
 
 export interface BookStylePreset {
   id: BookLineageStyle;
@@ -133,7 +141,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
     subtitle: '横排吊线 · 行传不分栏 · 古典一页眉',
     badge: '现代书籍',
     description:
-      '以现代书籍阅读习惯及设计风格，对谱系、传记进行排版设计；符合现代人从左至右的阅读习惯。',
+      '以现代书籍阅读习惯及设计风格，对世系、传记进行排版设计；符合现代人从左至右的阅读习惯。',
     layoutPatch: {
       lineageStyle: 'modern_double',
       bindingStyle: 'hardcover',
@@ -186,6 +194,11 @@ export interface ResolvedBookLayoutOptions {
   lineageTreeStyle: BookWritingDirection;
   lineageTreeVariant: BookLineageTreeVariant;
   lineageTreeGenerations: number;
+  chartGeometry: ChartGeometryKind;
+  chartMemberScope: BookChartMemberScope;
+  registerDirection: BookRegisterDirection;
+  eulerChartMode: BookEulerChartMode;
+  styleCapabilities: LineageStyleCapabilities;
   showTreeSpouse: boolean;
   showBiography: boolean;
   biographyFields: BookBiographyField[];
@@ -216,6 +229,8 @@ export function resolveBookLayoutOptions(
   layout: BookLayoutConfig,
 ): ResolvedBookLayoutOptions {
   const isModern = layout.lineageStyle === 'modern_double';
+  const strategy = getLineageStyleStrategy(layout.lineageStyle);
+  const normalizedStyle = strategy.normalizeLayout(layout);
   const defaultHeader: BookHeaderStyle = isModern
     ? 'style_1'
     : layout.bindingStyle === 'hardcover'
@@ -232,21 +247,43 @@ export function resolveBookLayoutOptions(
       layout.tocStyle ??
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
     headerStyle: layout.headerStyle ?? defaultHeader,
-    showDiaoxian: layout.showDiaoxian ?? true,
+    showDiaoxian: strategy.hasChart ? (layout.showDiaoxian ?? true) : false,
     showShixi: layout.showShixi ?? true,
-    showIndexTable: layout.showIndexTable ?? true,
+    showIndexTable: strategy.forceIndexTable
+      ? true
+      : (layout.showIndexTable ?? true),
     indexTableStyle:
       layout.indexTableStyle ??
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
     indexTableColumns: layout.indexTableColumns ?? 4,
-    lineageTreeStyle:
-      layout.lineageTreeStyle ?? (isModern ? 'horizontal' : 'vertical'),
+    lineageTreeStyle: normalizedStyle.chartDirection,
     lineageTreeVariant:
       layout.lineageTreeVariant ??
       (layout.lineageStyle === 'su' ? 'style_2' : 'style_1'),
-    lineageTreeGenerations: layout.lineageTreeGenerations ?? (isModern ? 6 : 5),
+    lineageTreeGenerations: normalizedStyle.generationsPerPage,
+    chartGeometry: normalizedStyle.chartGeometry,
+    chartMemberScope: normalizedStyle.chartMemberScope,
+    registerDirection: normalizedStyle.registerDirection,
+    eulerChartMode: normalizedStyle.eulerChartMode,
+    styleCapabilities: {
+      id: strategy.id,
+      label: strategy.label,
+      implemented: strategy.implemented,
+      hasChart: strategy.hasChart,
+      bindingMode: strategy.bindingMode,
+      chartGeometry: strategy.chartGeometry,
+      defaultChartDirection: strategy.defaultChartDirection,
+      allowedChartDirections: strategy.allowedChartDirections,
+      defaultGenerationsPerPage: strategy.defaultGenerationsPerPage,
+      allowedGenerationsPerPage: strategy.allowedGenerationsPerPage,
+      defaultRegisterDirection: strategy.defaultRegisterDirection,
+      allowedRegisterDirections: strategy.allowedRegisterDirections,
+      supportsEulerInlineBrief: strategy.supportsEulerInlineBrief,
+      supportsIndependentSpouseRows: strategy.supportsIndependentSpouseRows,
+      forceIndexTable: strategy.forceIndexTable,
+    },
     showTreeSpouse: layout.showTreeSpouse ?? false,
-    // 谱系表已收敛为由 showShixi 唯一控制，开启谱系表时始终按行传模板输出传记（保留 schema 字段仅兼容历史 JSON）
+    // 世系表已收敛为由 showShixi 唯一控制，开启世系表时始终按行传模板输出传记（保留 schema 字段仅兼容历史 JSON）
     showBiography: true,
     biographyFields:
       layout.biographyFields !== undefined
@@ -492,7 +529,7 @@ export const LINEAGE_TREE_VARIANT_MATRIX: Record<
       label: '样式一 · 右标居中垂丝',
       shortLabel: '样式一',
       desc: '右侧世标，从右向左排布，父节点居中垂丝，首世大字',
-      allowedGenerations: [5, 6],
+      allowedGenerations: [5, 6, 7, 8],
       defaultGenerations: 5,
     },
     {
@@ -500,7 +537,7 @@ export const LINEAGE_TREE_VARIANT_MATRIX: Record<
       label: '样式二 · 右标长子直下',
       shortLabel: '样式二',
       desc: '右侧世标，从右向左排布，父与长子同列直下',
-      allowedGenerations: [5, 6],
+      allowedGenerations: [5, 6, 7, 8],
       defaultGenerations: 5,
     },
     {
@@ -508,7 +545,7 @@ export const LINEAGE_TREE_VARIANT_MATRIX: Record<
       label: '样式三 · 左标侧注排行',
       shortLabel: '样式三',
       desc: '左侧世标，从左向右排布，父与长子同列直下，名上排行、名右侧注配偶',
-      allowedGenerations: [5, 6],
+      allowedGenerations: [5, 6, 7, 8],
       defaultGenerations: 5,
     },
   ],
@@ -577,4 +614,28 @@ export const CHILDREN_ORDER_POLICY_OPTIONS: ReadonlyArray<{
 }> = [
   { value: 'sons_first', label: '先子后女' },
   { value: 'birth_mixed', label: '男女混排' },
+];
+
+export const CHART_MEMBER_SCOPE_OPTIONS: ReadonlyArray<{
+  value: BookChartMemberScope;
+  label: string;
+}> = [
+  { value: 'all_members', label: '男女同入' },
+  { value: 'male_only_in_chart', label: '仅男丁入图' },
+];
+
+export const REGISTER_DIRECTION_OPTIONS: ReadonlyArray<{
+  value: BookRegisterDirection;
+  label: string;
+}> = [
+  { value: 'vertical', label: '竖排' },
+  { value: 'horizontal', label: '横排' },
+];
+
+export const EULER_CHART_MODE_OPTIONS: ReadonlyArray<{
+  value: BookEulerChartMode;
+  label: string;
+}> = [
+  { value: 'split', label: '图录分篇' },
+  { value: 'inline_brief', label: '格内简传' },
 ];

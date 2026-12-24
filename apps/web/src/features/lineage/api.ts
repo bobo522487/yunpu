@@ -81,7 +81,7 @@ export function projectMediaUrl(projectId: string, avatarKey: string): string {
   return `/api/v1/projects/${projectId}/media/${encodeURIComponent(avatarKey)}`;
 }
 
-// ---- 平铺分组 & 谱系图 ----
+// ---- 平铺分组 & 世系图 ----
 
 export const fetchLineageDirectory = (projectId: string) =>
   contractRequest('GET', '/api/v1/projects/{projectId}/lineages', {
@@ -281,7 +281,7 @@ export const uploadProjectMediaRequest = (
     contentType,
   );
 
-// ---- 谱系 GEDCOM 7.0 导出与导入 ----
+// ---- 世系 GEDCOM 7.0 导出与导入 ----
 
 export interface GedcomImportStreamStageEvent {
   phase:

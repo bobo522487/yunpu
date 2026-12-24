@@ -47,7 +47,7 @@ export const BookWorkspaceEmptyState: React.FC<
         </h2>
         <p className="text-[13px] text-muted-foreground leading-relaxed">
           {canWrite
-            ? '点击下方按钮创建第一本谱书，系统会自动装入家族已有的谱系与谱文，几秒即可预览成书。'
+            ? '点击下方按钮创建第一本谱书，系统会自动装入家族已有的世系与谱文，几秒即可预览成书。'
             : '暂无已发布的谱书版本。'}
         </p>
       </div>

@@ -159,8 +159,8 @@ export async function recordNewbornAddedActivity(
       ? `喜添新丁：${cleanName} 入谱`
       : `新增族人：${cleanName} 入谱`;
     const summary = isNewborn
-      ? `${input.birthYear} 年生，已录入本支谱系档案。`
-      : "已录入本支谱系档案。";
+      ? `${input.birthYear} 年生，已录入本支世系档案。`
+      : "已录入本支世系档案。";
 
     const [inserted] = await db
       .insert(familyActivity)
@@ -253,9 +253,9 @@ export async function recordGedcomImportedActivity(
 ): Promise<void> {
   if (input.personCount <= 0) return;
   try {
-    const cleanLineage = input.lineageName.trim() || "本支谱系";
+    const cleanLineage = input.lineageName.trim() || "本支世系";
     const title = `批量导入 ${input.personCount} 位族人`;
-    const summary = `已导入「${cleanLineage}」谱系数据。`;
+    const summary = `已导入「${cleanLineage}」世系数据。`;
     await db.insert(familyActivity).values({
       projectId: input.projectId,
       type: "gedcom_imported",

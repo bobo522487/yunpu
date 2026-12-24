@@ -13,11 +13,13 @@ import {
   BOOK_BIOGRAPHY_SEPARATORS,
   BOOK_BIRTH_DATE_FORMATS,
   BOOK_BORDER_STYLES,
+  BOOK_CHART_MEMBER_SCOPES,
   BOOK_CHILDREN_ORDER_POLICIES,
   BOOK_DEATH_DATE_FORMATS,
   BOOK_DENSITIES,
   BOOK_EDITION_PRINT_STATUSES,
   BOOK_EMPTY_BIO_POLICIES,
+  BOOK_EULER_CHART_MODES,
   BOOK_FISHTAIL_STYLES,
   BOOK_FONT_FAMILIES,
   BOOK_GENERATION_TITLE_BORDER_STYLES,
@@ -30,6 +32,7 @@ import {
   BOOK_PAPER_SIZES,
   BOOK_PHOTO_DISPLAY_MODES,
   BOOK_PUNCTUATION_STYLES,
+  BOOK_REGISTER_DIRECTIONS,
   BOOK_SCRIPT_CONVERSIONS,
   BOOK_WRITING_DIRECTIONS,
 } from "../enums.ts";
@@ -409,6 +412,9 @@ export const BookLayoutOverrideSchema = z.object({
   lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showTreeSpouse: z.boolean().optional(),
+  chartMemberScope: z.enum(BOOK_CHART_MEMBER_SCOPES).optional(),
+  registerDirection: z.enum(BOOK_REGISTER_DIRECTIONS).optional(),
+  eulerChartMode: z.enum(BOOK_EULER_CHART_MODES).optional(),
   showBiography: z.boolean().optional(),
   biographyFields: z.array(z.enum(BOOK_BIOGRAPHY_FIELDS)).optional(),
   biographyPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
@@ -529,6 +535,9 @@ export const BookLayoutConfigSchema = z.object({
   lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showTreeSpouse: z.boolean().optional(),
+  chartMemberScope: z.enum(BOOK_CHART_MEMBER_SCOPES).optional(),
+  registerDirection: z.enum(BOOK_REGISTER_DIRECTIONS).optional(),
+  eulerChartMode: z.enum(BOOK_EULER_CHART_MODES).optional(),
   showBiography: z.boolean().optional(),
   biographyFields: z.array(z.enum(BOOK_BIOGRAPHY_FIELDS)).optional(),
   biographyPunctuation: z.enum(BOOK_PUNCTUATION_STYLES).optional(),
@@ -779,7 +788,7 @@ export const PreviewGedcomSchema = z.object({
 export type PreviewGedcomInput = z.infer<typeof PreviewGedcomSchema>;
 
 export const ImportGedcomSchema = z.object({
-  name: z.string().trim().min(1, "谱系名称不能为空").max(120).optional(),
+  name: z.string().trim().min(1, "世系名称不能为空").max(120).optional(),
   folderId: z.uuid().nullable().optional(),
   gedcomText: z
     .string()

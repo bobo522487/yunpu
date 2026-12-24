@@ -187,7 +187,7 @@ export function useLineageSession({
     uploadGalleryImage: async (file) =>
       session
         ? session.uploadGalleryImage(file)
-        : { item: null, error: '当前谱系未就绪' },
+        : { item: null, error: '当前世系未就绪' },
     uploadAndSetAvatar: async (blob, contentType) =>
       session ? session.uploadAndSetAvatar(blob, contentType) : null,
     setGalleryItemAsAvatar: async (item) =>

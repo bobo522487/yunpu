@@ -2,7 +2,7 @@
 /**
  * 统一渐进式本地折叠引擎（ADR-0092）：
  * - 以单一全量 `/graph` 拓扑为真相源，通过 `visibleRootId`（可见树顶）+ `collapsedPersonIds` 联合裁剪；
- * - 「五服视角」与「全谱视角」均为同一棵谱系树的初始折叠预设；
+ * - 「五服视角」与「全谱视角」均为同一棵世系树的初始折叠预设；
  * - 支持向上 +1 代逐级展开（旁系自动折叠）与搜索/定位最小路径自动展开。
  */
 Object.defineProperty(exports, "__esModule", { value: true });

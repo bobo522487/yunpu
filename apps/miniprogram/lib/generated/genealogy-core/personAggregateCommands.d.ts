@@ -21,5 +21,5 @@ export declare function buildEditPersonAggregateCommand(personDetail: CorePerson
  * 默认支持 5 基础角色映射，并支持可选 `kind` / `toRoleLabel` 兼容 Web 13 亲属称谓。
  */
 export declare function buildCreateRelativeCommand(input: BuildCreateRelativeCommandInput): PersonCommandResult<CoreCreateRelativePayload>;
-/** 构造空谱系创建始祖 POST /persons 请求体。 */
+/** 构造空世系创建始祖 POST /persons 请求体。 */
 export declare function buildCreateProgenitorCommand(input: BuildCreateProgenitorCommandInput): PersonCommandResult<CoreCreatePersonPayload>;

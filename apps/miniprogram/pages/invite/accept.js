@@ -449,7 +449,7 @@ Page({
           verifyMatched: false,
           verifyNotice:
             (res && res.message) ||
-            "谱系中未找到该手机号对应的族人，请等待家族管理员人工审核",
+            "世系中未找到该手机号对应的族人，请等待家族管理员人工审核",
         });
         return;
       }

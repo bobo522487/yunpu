@@ -63,7 +63,7 @@ function withLineageLeaf(book: BookRecord, chartId: string): BookRecord {
           {
             id: `node-${chartId}`,
             nodeType: 'lineage',
-            totalTitle: '主脉谱系',
+            totalTitle: '主脉世系',
             eyebrowTitle: '主脉',
             chartId,
             chartName: '主脉',
@@ -72,7 +72,7 @@ function withLineageLeaf(book: BookRecord, chartId: string): BookRecord {
             descendantScope: 'all',
             indexConfig: { enabled: true, tocTitle: '检索表', inToc: true },
             diaoxianConfig: { enabled: true, tocTitle: '吊线图', inToc: true },
-            shixiConfig: { enabled: true, tocTitle: '谱系表', inToc: true },
+            shixiConfig: { enabled: true, tocTitle: '世系表', inToc: true },
           },
         ],
       },

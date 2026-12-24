@@ -43,12 +43,12 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
               云谱
             </div>
             <div className="text-[12px] text-muted-foreground">
-              家族谱系与典籍协作台
+              家族世系与典籍协作台
             </div>
           </div>
         </div>
 
-        {/* 中央极简谱系脉络母题与宣言 */}
+        {/* 中央极简世系脉络母题与宣言 */}
         <div className="relative z-10 max-w-[360px] space-y-8 my-auto py-8">
           <svg
             aria-hidden="true"
@@ -146,7 +146,7 @@ const AuthLayout: React.FC<AuthLayoutProps> = ({
               修谱有据，脉络长存
             </h2>
             <p className="text-[14px] leading-relaxed text-muted-foreground">
-              以结构化谱系图谱、人物纪事与典籍编排，陪伴宗亲共同整理、考证与传承每一代家族记忆。
+              以结构化世系图、人物纪事与典籍编排，陪伴宗亲共同整理、考证与传承每一代家族记忆。
             </p>
           </div>
         </div>

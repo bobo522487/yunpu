@@ -27,7 +27,7 @@ export interface SubgraphProjectionInput {
     CoreRelation,
     "fromPersonId" | "toPersonId" | "kind"
   >[];
-  /** 谱系起始世次（绝对世次基准，默认 1）。 */
+  /** 世系起始世次（绝对世次基准，默认 1）。 */
   startGeneration?: number | null | undefined;
   /** 服务端返回的权威绝对世次映射（1 起）；缺失或部分缺失时按拓扑相对层对齐。 */
   serverGenerations?: Readonly<Record<string, number>> | null | undefined;

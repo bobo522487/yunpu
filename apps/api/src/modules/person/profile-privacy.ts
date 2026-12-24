@@ -88,7 +88,7 @@ export function filterCoupleEventsByRestrictedPersons<
  * - `owner` / `editor` / 本人 / `public`：原样返回，不影响后台编修与谱书整理；
  * - `partial`（部分可见）：保留姓名、性别、代数、字辈、字/号/功名/别名（`names`）、排行、头像与亲属关系；
  *   隐藏出生日期等生命事件、地址/职业/学历/联系方式等扩展属性、生平传记与备注；
- * - `private`（仅本人和管理员可见）：仅保留谱系树骨架（姓名、性别、代数与连线），
+ * - `private`（仅本人和管理员可见）：仅保留世系树骨架（姓名、性别、代数与连线），
  *   清空别名、头像、生命事件、扩展属性、传记与备注，并标记 `privacyRestricted: "private"`。
  */
 export function redactPersonForAccountPrivacy(

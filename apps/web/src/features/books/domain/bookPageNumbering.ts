@@ -8,6 +8,7 @@ import {
   normalizeStartPageNo,
   resolveBookLayoutOptions,
 } from './bookLayoutPresets';
+import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import {
   PDF_TYPOGRAPHY_PT,
   ptToPx,
@@ -134,7 +135,7 @@ export function remapBookCrossReferences(
 }
 
 /**
- * 将编译后的正文编号内页（正文/检索表/吊线图/谱系表/附录）从 `startPageNo`
+ * 将编译后的正文编号内页（正文/检索表/吊线图/世系表/附录）从 `startPageNo`
  * 开始连续编号，并同步重映射目录页码与全书跨页引用（Pxx / ↘ / ↖ / 索引）。
  * 封面、扉页、版权页、卷首、谱书总目、封底与空白补白页不计入印刷页码，仅保留正整数物理占位。
  */
@@ -179,7 +180,7 @@ function countWrappedBioLines(text: string, charsPerLine: number): number {
 }
 
 /**
- * Height-aware pagination for `lineage_table` (谱系表) entries so neither PDF
+ * Height-aware pagination for `lineage_table` (世系表) entries so neither PDF
  * Canvas rendering nor fixed-aspect DOM online preview clips overflowing rows.
  * Uses a conservative 0.84 vertical budget factor to accommodate both print pt
  * metrics and web preview px line-height.
@@ -196,7 +197,13 @@ export function paginateLineageTableEntries(
   // 不得在分页阶段二次按世次重排。
   const orderedEntries = entries;
 
-  const isModern = layout.lineageStyle === 'modern_double';
+  const resolved = resolveBookLayoutOptions(layout);
+  const strategy = getLineageStyleStrategy(layout.lineageStyle);
+  const registerVariant = strategy.resolveRegisterLayout(
+    resolved.registerDirection,
+    resolved.headerStyle,
+  );
+  const isModern = registerVariant === 'modern_horizontal_flow';
   const pxPerMm = 4;
   const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
   const w = Math.round(widthMm * pxPerMm);
@@ -210,47 +217,99 @@ export function paginateLineageTableEntries(
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
   const titleReserveH = hasPageTitle ? Math.round(titleFont * 1.9) : 0;
 
-  if (!isModern) {
-    const resolved = resolveBookLayoutOptions(layout);
-    const tierCount = Math.min(
-      10,
-      Math.max(5, resolved.lineageTreeGenerations || 5),
-    );
+  // 苏式无横格流式右起竖排分页（ADR-0182）：按全高竖列总宽度切页，不按五世硬截断
+  if (registerVariant === 'su_vertical_flow') {
     const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
     const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
-    const charsPerLine = Math.max(16, Math.floor((box.w * 0.86) / bodyFont));
+    const colGap = Math.max(3, Math.round(bodyFont * 0.42));
+    const usableW = Math.max(120, Math.floor(box.w * 0.9));
+    const usableColH = Math.max(100, box.h - titleReserveH - 24);
+    const charsPerCol = Math.max(8, Math.floor(usableColH / (bodyFont * 1.2)));
+    const plaqueColW = Math.round((nameFont + colGap) * 1.65);
 
     const pages: CompiledLineageEntry[][] = [];
     let current: CompiledLineageEntry[] = [];
-    let currentY = titleReserveH;
+    let usedW = 0;
+    let prevGen: number | null = null;
+
+    for (const entry of orderedEntries) {
+      const needsPlaque = Boolean(entry.branchHeader) || prevGen !== entry.generation;
+      const text =
+        showBiography && entry.summaryText
+          ? entry.summaryText
+          : entry.spousesText ?? '';
+      const bioCols = text
+        ? Math.max(1, Math.ceil(estimateWeightedChars(text) / charsPerCol))
+        : 0;
+      const entryW = Math.round(
+        (nameFont + colGap + bioCols * (bodyFont + colGap) + bodyFont * 1.2) *
+          densityFactor,
+      );
+      const addW = (needsPlaque ? plaqueColW : 0) + entryW;
+
+      if (current.length > 0 && usedW + addW > usableW) {
+        pages.push(current);
+        current = [entry];
+        prevGen = entry.generation;
+        usedW = plaqueColW + entryW;
+      } else {
+        current.push(entry);
+        prevGen = entry.generation;
+        usedW += addW;
+      }
+    }
+    if (current.length > 0) pages.push(current);
+    return pages;
+  }
+
+  // 欧式五世横格竖排分页（ADR-0182）：同时约束「每页最多 tierCount 世」与「单世横栏竖列总宽不溢出」
+  if (!isModern) {
+    const tierCount = Math.min(
+      6,
+      Math.max(5, resolved.lineageTreeGenerations || 5),
+    );
+    const badgeW = Math.round(box.w * 0.082);
+    const tierTextW = Math.max(80, Math.floor((box.w - badgeW - 18) * 0.92));
+    const tierH = Math.max(60, (box.h - titleReserveH) / tierCount);
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
+    const colGap = Math.max(3, Math.round(bodyFont * 0.42));
+    const charsPerCol = Math.max(4, Math.floor((tierH - 22) / (bodyFont * 1.2)));
+
+    const pages: CompiledLineageEntry[][] = [];
+    let current: CompiledLineageEntry[] = [];
+    const usedWByGen = new Map<number, number>();
     let minGen = Infinity;
     let maxGen = -Infinity;
 
     for (const entry of orderedEntries) {
-      const bioLines =
+      const text =
         showBiography && entry.summaryText
-          ? countWrappedBioLines(entry.summaryText, charsPerLine)
-          : entry.spousesText
-            ? 1
-            : 0;
-      const entryH = Math.round(
-        (nameFont * 1.65 + bioLines * bodyFont * 1.6 + bodyFont * 1.1) *
+          ? entry.summaryText
+          : entry.spousesText ?? '';
+      const bioCols = text
+        ? Math.max(1, Math.ceil(estimateWeightedChars(text) / charsPerCol))
+        : 0;
+      const entryW = Math.round(
+        (nameFont + colGap + bioCols * (bodyFont + colGap) + bodyFont * 0.9) *
           densityFactor,
       );
       const nextMin = Math.min(minGen, entry.generation);
       const nextMax = Math.max(maxGen, entry.generation);
       const exceedsTier = current.length > 0 && nextMax - nextMin >= tierCount;
-      const exceedsHeight = current.length > 0 && currentY + entryH > usableH;
+      const prevGenW = usedWByGen.get(entry.generation) ?? 0;
+      const exceedsRowWidth = current.length > 0 && prevGenW + entryW > tierTextW;
 
-      if (exceedsTier || exceedsHeight) {
+      if (exceedsTier || exceedsRowWidth) {
         pages.push(current);
         current = [entry];
-        currentY = titleReserveH + entryH;
+        usedWByGen.clear();
+        usedWByGen.set(entry.generation, entryW);
         minGen = entry.generation;
         maxGen = entry.generation;
       } else {
         current.push(entry);
-        currentY += entryH;
+        usedWByGen.set(entry.generation, prevGenW + entryW);
         minGen = nextMin;
         maxGen = nextMax;
       }

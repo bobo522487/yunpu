@@ -121,7 +121,7 @@ export async function updateLineageForProject(
 
     const existing = await getLineage(db, projectId, lineageId);
     if (existing) {
-      throw versionConflict("谱系图已被他人修改，请刷新后重试");
+      throw versionConflict("世系图已被他人修改，请刷新后重试");
     }
     throw notFound();
   });

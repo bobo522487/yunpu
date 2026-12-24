@@ -1,7 +1,7 @@
 import { pinyin } from 'pinyin-pro';
 
 /**
- * 谱系人物卡片姓名的解析规则（ADR-0071 / ADR-0085）。
+ * 世系人物卡片姓名的解析规则（ADR-0071 / ADR-0085）。
  *
  * 实现已收敛到 `@yunpu/genealogy-core`：Web 与小程序的卡片名口径只此一份，
  * 此文件仅做 re-export，保持既有调用点（`PersonNode`、`HorizontalPersonNode`、

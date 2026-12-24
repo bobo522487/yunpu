@@ -187,7 +187,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
             {statusBadge}
           </div>
           <SheetDescription>
-            核对整户成员信息与疑似重复族人，确认挂接父节点后一键原子写入谱系图。
+            核对整户成员信息与疑似重复族人，确认挂接父节点后一键原子写入世系图。
           </SheetDescription>
         </SheetHeader>
 
@@ -195,7 +195,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
           {detailQuery.isPending && (
             <div className='flex items-center justify-center py-16 text-sm text-muted-foreground'>
               <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-              正在加载申报详情与同谱系图查重结果...
+              正在加载申报详情与同世系图查重结果...
             </div>
           )}
 
@@ -224,7 +224,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                 <div className='flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground'>
                   <span className='inline-flex items-center gap-1'>
                     <GitBranch className='h-3.5 w-3.5' />
-                    谱系图：{detail.lineageName}
+                    世系图：{detail.lineageName}
                   </span>
                   {detail.anchorPersonName && (
                     <span>锚点人物：{detail.anchorPersonName}</span>
@@ -263,7 +263,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                   <AlertDescription>
                     已锁定只读，共入谱映射{' '}
                     {Object.keys(detail.resolvedPersonMap).length}{' '}
-                    位谱系人物，不可重复审核。
+                    位世系人物，不可重复审核。
                   </AlertDescription>
                 </Alert>
               )}
@@ -278,7 +278,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                   <div className='grid grid-cols-1 gap-3 sm:grid-cols-3'>
                     <div className='sm:col-span-2 space-y-1.5'>
                       <Label className='text-xs text-muted-foreground'>
-                        挂接至谱系人物（可留空独立入谱）
+                        挂接至世系人物（可留空独立入谱）
                       </Label>
                       <Select
                         value={session.attachParentId}
@@ -476,7 +476,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                           <div className='flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300'>
                             <Sparkles className='h-3.5 w-3.5' />
                             检测到 {member.duplicateCandidates.length}{' '}
-                            位同谱系图疑似已有族人：
+                            位同世系图疑似已有族人：
                           </div>
                           <div className='flex flex-wrap gap-2'>
                             {member.duplicateCandidates.map((cand) => (
@@ -548,7 +548,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                         <div className='space-y-3 rounded-md border border-border/80 bg-muted/20 p-3'>
                           <div className='space-y-1.5'>
                             <Label className='text-xs text-muted-foreground'>
-                              合并目标谱系人物（默认空白补全优先，冲突字段需手动勾选覆盖）
+                              合并目标世系人物（默认空白补全优先，冲突字段需手动勾选覆盖）
                             </Label>
                             <Select
                               value={decision.targetPersonId ?? ''}
@@ -669,7 +669,7 @@ export const CensusSubmissionReviewDrawer: React.FC<
                     id='census-reject-reason'
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder='例如：请补充本人出生年份，或确认父亲姓名是否与谱系一致'
+                    placeholder='例如：请补充本人出生年份，或确认父亲姓名是否与世系一致'
                     rows={3}
                     maxLength={500}
                   />

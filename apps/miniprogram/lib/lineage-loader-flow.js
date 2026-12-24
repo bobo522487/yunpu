@@ -1,5 +1,5 @@
 /**
- * 云谱小程序谱系上下文加载、静默刷新与单图建图流程模块（P4-3B / ADR-0092）。
+ * 云谱小程序世系上下文加载、静默刷新与单图建图流程模块（P4-3B / ADR-0092）。
  */
 
 const { resolveActiveFamilyContextWithDeps } = require("./session");
@@ -23,7 +23,7 @@ const {
 } = require("./lineage-session-utils");
 
 /**
- * 创建谱系加载与刷新流程控制器。
+ * 创建世系加载与刷新流程控制器。
  * @param {Record<string, any>} ctx
  */
 function createLineageLoaderFlow(ctx) {
@@ -161,7 +161,7 @@ function createLineageLoaderFlow(ctx) {
       }
       ctx.patchState({
         loadingTree: false,
-        errorMsg: (err && err.message) || "加载谱系树失败",
+        errorMsg: (err && err.message) || "加载世系树失败",
       });
     }
   }
@@ -227,7 +227,7 @@ function createLineageLoaderFlow(ctx) {
       }
       ctx.patchState({
         loadingTree: false,
-        errorMsg: (err && err.message) || "加载谱系失败",
+        errorMsg: (err && err.message) || "加载世系失败",
       });
     }
   }
@@ -355,7 +355,7 @@ function createLineageLoaderFlow(ctx) {
       }
       ctx.patchState({ loadingTree: false });
       ctx.onToast({
-        title: (err && err.message) || "刷新谱系数据失败，请稍后重试",
+        title: (err && err.message) || "刷新世系数据失败，请稍后重试",
         icon: "none",
       });
     }

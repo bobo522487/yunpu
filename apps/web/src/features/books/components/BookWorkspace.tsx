@@ -330,7 +330,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         selectBook(activeProjectId, createdId);
         toast.success(
           assembled && assembled.totalAdded > 0
-            ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个谱系`
+            ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个世系`
             : `已新建谱书「${values.bookName}」`,
         );
         setCreateModalOpen(false);
@@ -356,12 +356,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       existingSections: activeBook.sections,
     });
     if (res.totalAdded === 0) {
-      toast.info('当前谱书已包含家族全部谱文与谱系');
+      toast.info('当前谱书已包含家族全部谱文与世系');
       return;
     }
     replaceBookSections(activeBook.id, res.sections);
     toast.success(
-      `已同步新增 ${res.addedArticlesCount} 篇谱文、${res.addedLineagesCount} 个谱系`,
+      `已同步新增 ${res.addedArticlesCount} 篇谱文、${res.addedLineagesCount} 个世系`,
     );
   };
 

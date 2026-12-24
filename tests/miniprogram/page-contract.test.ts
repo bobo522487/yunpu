@@ -179,7 +179,7 @@ describe("miniprogram page assembly contract", () => {
     },
   );
 
-  it("谱系页子组件上抛的 action 名称在 tree Page 上都有对应处理器", () => {
+  it("世系页子组件上抛的 action 名称在 tree Page 上都有对应处理器", () => {
     const def = loadPageDefinition("pages/lineage/tree.js");
     for (const componentPath of TREE_SHEET_COMPONENTS) {
       const source = readFileSync(resolve(ROOT, `${componentPath}.js`), "utf8");

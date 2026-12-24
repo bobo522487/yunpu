@@ -31,7 +31,7 @@ function collectCharts(
     if (item.type === 'chart') {
       acc.push({
         id: String(item.id),
-        name: String(item.data?.name ?? '未命名谱系'),
+        name: String(item.data?.name ?? '未命名世系'),
       });
     }
     if (item.children?.length) {
@@ -213,7 +213,7 @@ export const BookLineagePickerTab: React.FC<BookLineagePickerTabProps> = ({
     return roots.length > 0 ? roots : mainPersons.slice(0, 1);
   }, [mainPersons, chartGraphIndex]);
 
-  // 默认展开当前谱系根节点，方便一眼看到前两代（用 signature 避免切换 Tab 重挂载时覆盖手动展开态）
+  // 默认展开当前世系根节点，方便一眼看到前两代（用 signature 避免切换 Tab 重挂载时覆盖手动展开态）
   const rootSig = `${effectiveChartId}::${rootPersons.map((p) => p.id).join(',')}`;
   useEffect(() => {
     if (rootPersons.length === 0 || expandedRootSig === rootSig) return;
@@ -298,7 +298,7 @@ export const BookLineagePickerTab: React.FC<BookLineagePickerTabProps> = ({
               options={
                 chartOptions.length > 0
                   ? chartOptions.map((c) => ({ value: c.id, label: c.name }))
-                  : [{ value: '', label: '暂无谱系' }]
+                  : [{ value: '', label: '暂无世系' }]
               }
             />
           </div>
@@ -342,7 +342,7 @@ export const BookLineagePickerTab: React.FC<BookLineagePickerTabProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5">
         {!activeChart || !chartGraphIndex || mainPersons.length === 0 ? (
           <div className="py-12 text-center text-[12px] text-muted-foreground">
-            当前谱系暂无可选族人
+            当前世系暂无可选族人
           </div>
         ) : isFilteredListMode ? (
           filteredMembers.length === 0 ? (

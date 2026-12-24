@@ -25,7 +25,7 @@ describe("bookPublication", () => {
   it("uses 卷末 as the authoritative label for appendix section", () => {
     expect(BOOK_SECTION_LABELS.preface).toBe("卷首");
     expect(BOOK_SECTION_LABELS.body).toBe("正文");
-    expect(BOOK_SECTION_LABELS.lineage).toBe("谱系");
+    expect(BOOK_SECTION_LABELS.lineage).toBe("世系");
     expect(BOOK_SECTION_LABELS.appendix).toBe("卷末");
   });
 

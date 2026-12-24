@@ -68,7 +68,7 @@ export interface FamilyTableRow {
   avatarUrl?: string;
   gender: PersonGender;
   genderLabel: string;
-  /** 表格「关系」列文案：父母为 13 项传统谱系词，兄妹/儿女为排行（长子/次子/长女…），配偶为「结婚」/「离婚」 */
+  /** 表格「关系」列文案：父母为 13 项传统世系词，兄妹/儿女为排行（长子/次子/长女…），配偶为「结婚」/「离婚」 */
   relationLabel: string;
   /** 仅父母行携带，用于悬停行内编辑关系类型 */
   editableRelation?: {

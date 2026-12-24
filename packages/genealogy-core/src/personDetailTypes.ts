@@ -14,7 +14,7 @@ export interface ParentChildRelationOption {
   readonly kind: CoreParentChildRelationKind;
 }
 
-/** 父母 / 儿女展示与维护的 13 项传统谱系关系词表（ADR-0087 单一真相源）。 */
+/** 父母 / 儿女展示与维护的 13 项传统世系关系词表（ADR-0087 单一真相源）。 */
 export const PARENT_CHILD_RELATION_OPTIONS: ReadonlyArray<ParentChildRelationOption> =
   [
     { label: "生子", kind: "biological_parent" },

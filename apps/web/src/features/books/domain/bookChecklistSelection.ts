@@ -51,7 +51,7 @@ export function resolveSingleActiveChecklistKey(params: {
 
 /**
  * 解析拖拽或上下移命令后应跟随聚焦与预览跳转的叶子节点 ID：
- * - 移动叶子节点（谱文/谱系/系统页）时直接跟随该节点；
+ * - 移动叶子节点（谱文/世系/系统页）时直接跟随该节点；
  * - 移动章节时跟随其首个子节点，以便右侧预览直达重排后的章节首篇。
  */
 export function resolveFollowLeafNodeId(

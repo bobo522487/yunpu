@@ -28,7 +28,7 @@
 
       <view wx:if="{{items.length === 0}}" class="group-card sub-empty">
         <text class="sub-empty-title">暂无已订阅人物</text>
-        <text class="sub-empty-desc">可在谱系图点击任意亲属打开详情页，点击「订阅」加入提醒名单</text>
+        <text class="sub-empty-desc">可在世系图点击任意亲属打开详情页，点击「订阅」加入提醒名单</text>
       </view>
 
       <view wx:else class="group-card">

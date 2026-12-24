@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('谱系录入零门槛体验与个人详情菜单架构守护（ADR-0175 / ADR-0180）', () => {
-  it('0 谱系图空态提供一键创建主谱系并录入始祖、发微信采丁码和自定义入口', () => {
+describe('世系表入零门槛体验与个人详情菜单架构守护（ADR-0175 / ADR-0180）', () => {
+  it('0 世系图空态提供一键创建主世系并录入始祖、发微信采丁码和自定义入口', () => {
     const src = readFileSync(
       resolve(__dirname, './pages/LineagePage.tsx'),
       'utf-8',

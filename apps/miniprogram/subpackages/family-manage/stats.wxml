@@ -31,7 +31,7 @@
 
     <view class="fm-section-row">
       <text class="fm-section-label">支系分布</text>
-      <text class="fm-section-meta">{{stats.lineageCount}} 个谱系</text>
+      <text class="fm-section-meta">{{stats.lineageCount}} 个世系</text>
     </view>
     <view class="fm-card">
       <view wx:if="{{lineageBars.length === 0}}" class="empty-state">

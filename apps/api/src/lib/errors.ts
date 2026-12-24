@@ -116,7 +116,7 @@ export function tryMapDatabaseError(error: unknown): AppError | null {
     case "GX013":
       return new AppError("CONFLICT", "不能修改所有者角色");
     case "GX014":
-      return new AppError("CONFLICT", "不能跨越不同谱系图建立人物关系", 409, {
+      return new AppError("CONFLICT", "不能跨越不同世系图建立人物关系", 409, {
         sqlstate: dbError.code,
       });
     case "GX001":

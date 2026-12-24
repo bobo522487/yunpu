@@ -43,7 +43,7 @@ const LINEAGE: LineageDto = {
   id: UUID_LINEAGE,
   projectId: UUID_PROJECT,
   folderId: null,
-  name: '义门陈氏主谱系',
+  name: '义门陈氏主世系',
   surname: '陈',
   hallName: null,
   progenitor: '陈旺',

@@ -80,7 +80,7 @@ describe('banxinChromeModel', () => {
         eyebrowTitle: '陈国世系',
         banxinTitle: '陈国世系',
         hallName: '聚兴堂',
-        title: '陈国世系 · 谱系表',
+        title: '陈国世系 · 世系表',
         lineageEntries: [
           { id: '1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
           { id: '2', name: '湣', generation: 14, summaryText: '', childrenNames: [] },

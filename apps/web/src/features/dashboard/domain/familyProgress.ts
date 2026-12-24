@@ -103,22 +103,22 @@ export function deriveFamilyProgress(
       badgeText: hasBooks ? '可在线翻阅' : '族人阅览模式',
       headline: hasBooks
         ? '家族谱书已就绪，点击即可翻阅'
-        : '欢迎来到家族空间，先看看家族谱系',
+        : '欢迎来到家族空间，先看看家族世系',
       description: hasBooks
         ? `当前家族已收录 ${personCount} 位族人、${bookCount} 本谱书，可直接在线翻阅已发布版本。`
-        : `当前家族已收录 ${personCount} 位族人、${lineageCount} 条支系，您可以先查看家族谱系脉络。`,
+        : `当前家族已收录 ${personCount} 位族人、${lineageCount} 条支系，您可以先查看家族世系脉络。`,
       primaryAction: hasBooks
         ? {
             label: '翻阅家族谱书',
             to: '/projects/$projectId/books',
           }
         : {
-            label: '查看家族谱系',
+            label: '查看家族世系',
             to: '/projects/$projectId/lineage',
           },
       secondaryAction: hasBooks
         ? {
-            label: '查看家族谱系',
+            label: '查看家族世系',
             to: '/projects/$projectId/lineage',
           }
         : null,
@@ -133,7 +133,7 @@ export function deriveFamilyProgress(
       totalSteps: 3,
       percent,
       badgeText: '第 1 步 · 起步录入',
-      headline: '先录入第一位始祖，家族谱系就立起来了',
+      headline: '先录入第一位始祖，家族世系就立起来了',
       description:
         '不需要一次录完所有人：先填上始祖姓名，或者直接生成微信采丁码发到家族群，让族人自己填报信息。',
       primaryAction: {
@@ -161,7 +161,7 @@ export function deriveFamilyProgress(
       headline: `已有 ${personCount} 位族人，现在就能一键生成第一本谱书`,
       description: hasArticles
         ? `系统会自动把这 ${personCount} 位族人和 ${articleCount} 篇谱文排成古籍版式，几秒钟就能翻书预览。`
-        : '不用等资料全部完美：现在建书会自动装入全部谱系，随时可以再补写序言或家训。',
+        : '不用等资料全部完美：现在建书会自动装入全部世系，随时可以再补写序言或家训。',
       primaryAction: {
         label: '一键生成第一本谱书',
         to: '/projects/$projectId/books',

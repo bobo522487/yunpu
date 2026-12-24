@@ -89,7 +89,7 @@ export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
               检索表已设为不显示
             </div>
             <div className="text-[12px] mt-1 opacity-75">
-              在左侧「谱系录 → 检索表」开启后即可实时预览
+              在左侧「世系表 → 检索表」开启后即可实时预览
             </div>
           </div>
         ) : (
@@ -158,7 +158,7 @@ export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
 
 /**
  * 版式设置双栏工作台（ADR-0157 精简版）：
- * 左栏：顶部「欧式 / 苏式 / 现代」三 Tab + 下方「通用 / 页眉 / 谱系图 / 谱系录」小程序单行表单
+ * 左栏：顶部「欧式 / 苏式 / 现代」三 Tab + 下方「通用 / 页眉 / 世系图 / 世系表」小程序单行表单
  * 右栏：实时「版式范例」双页预览
  */
 export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
@@ -236,7 +236,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-[var(--surface-subtle)]">
-      {/* 左栏：单行版式预设 + 通用 / 样式 / 边框 / 谱系图 / 谱系录 五分组卡片 */}
+      {/* 左栏：单行版式预设 + 通用 / 样式 / 边框 / 世系图 / 世系表 五分组卡片 */}
       <section
         aria-label="版式详细设置"
         data-testid="book-layout-detail-column"

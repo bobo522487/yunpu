@@ -402,23 +402,350 @@ export interface VerticalDiaoxianNode {
   centerRatio: number;
 }
 
+export interface VerticalDiaoxianLayoutOptions {
+  /** Reserve asymmetric right-side column width for upright spouse annotations (1–2 cols). */
+  showSpouse?: boolean;
+  /** Hard ceiling on leaf columns per vertical diaoxian page for generous whitespace (default 10). */
+  maxLeavesPerPage?: number;
+}
+
 export interface VerticalDiaoxianLayout {
   generations: number[];
   nodes: VerticalDiaoxianNode[];
   edges: Array<{ parentId: string; childId: string }>;
   nodeById: Map<string, VerticalDiaoxianNode>;
+  /** Total horizontal span in normalized single-person column units. */
+  totalUnits: number;
+}
+
+function computeVerticalNodeExtents(
+  p: DiaoxianPerson,
+  showSpouse: boolean,
+): { leftExtent: number; rightExtent: number } {
+  const digits = p.shixiPageRef ? String(p.shixiPageRef).length : 0;
+  // Reserve symmetric horizontal half-width for centered bottom page refs (e.g. 105页 / 下接105页)
+  // so adjacent vertical columns never overlap even at 3–4 digit page numbers or 承前启后 labels.
+  const hasCont = Boolean(p.continuationPageRef || p.continuationFromPageRef);
+  const captionHalf = hasCont
+    ? 1.08
+    : digits >= 4
+      ? 0.96
+      : digits === 3
+        ? 0.84
+        : digits >= 1
+          ? 0.72
+          : 0.62;
+  const spouseCount = showSpouse
+    ? Math.min(2, resolveDiaoxianSpouseItems(p, true).length)
+    : 0;
+  const inlineBriefCols = p.inlineBriefBio
+    ? Math.min(2, Math.max(1, Math.ceil(Array.from(p.inlineBriefBio).length / 10)))
+    : 0;
+  const briefExtra = inlineBriefCols > 0 ? inlineBriefCols * 0.66 : 0;
+  return {
+    leftExtent: Math.max(captionHalf, 0.62 + briefExtra),
+    rightExtent: Math.max(captionHalf, 0.62 + spouseCount * 0.68),
+  };
+}
+
+export interface VerticalDiaoxianWindowSlice {
+  startGen: number;
+  endGen: number;
+  persons: DiaoxianPerson[];
+  isHorizontalContinuation: boolean;
+  isWidthSplitContinuation: boolean;
+}
+
+/**
+ * Partition persons for vertical diaoxian trees by:
+ * 1. Overlapping generation windows (e.g. 1–8, 8–15), AND
+ * 2. Horizontal column-width budget (`maxUnitsPerPage`) inside each generation window.
+ * Every width-split page preserves the full in-window ancestor chain of its leaves so
+ * zero nodes lose their parent connector line and every column stays readable.
+ */
+export function buildVerticalDiaoxianWindows(
+  persons: DiaoxianPerson[],
+  genCount = 5,
+  maxUnitsPerPage = 16,
+  mode: VerticalDiaoxianMode = 'rtl_center',
+  options?: VerticalDiaoxianLayoutOptions,
+): VerticalDiaoxianWindowSlice[] {
+  if (persons.length === 0) return [];
+  const safeGens = Math.min(10, Math.max(2, genCount || 5));
+  const safeBudget = Math.max(4, maxUnitsPerPage || 16);
+  const safeMaxLeaves = Math.max(1, options?.maxLeavesPerPage ?? 10);
+  const showSpouse = Boolean(options?.showSpouse);
+  const step = Math.max(1, safeGens - 1);
+  const minGen = Math.min(...persons.map((p) => p.generation));
+  const maxGen = Math.max(...persons.map((p) => p.generation));
+
+  const byIdAll = new Map(persons.map((p) => [p.id, p]));
+  const kidsAll = new Map<string, DiaoxianPerson[]>();
+  for (const p of persons) {
+    if (p.fatherId) {
+      const list = kidsAll.get(p.fatherId) ?? [];
+      list.push(p);
+      kidsAll.set(p.fatherId, list);
+    }
+  }
+
+  const hasDescendantBeyond = (id: string, genLimit: number): boolean => {
+    const stack = [...(kidsAll.get(id) ?? [])];
+    const visited = new Set<string>();
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (visited.has(cur.id)) continue;
+      visited.add(cur.id);
+      if (cur.generation > genLimit) return true;
+      for (const kid of kidsAll.get(cur.id) ?? []) {
+        stack.push(kid);
+      }
+    }
+    return false;
+  };
+
+  const isRtl = mode !== 'ltr_left';
+  const slices: VerticalDiaoxianWindowSlice[] = [];
+  let genWinIdx = 0;
+
+  for (let startGen = minGen; startGen <= maxGen; startGen += step) {
+    const endGen = startGen + safeGens - 1;
+    const isHorizontalContinuation = genWinIdx > 0;
+
+    let windowPersons: DiaoxianPerson[];
+    if (!isHorizontalContinuation) {
+      windowPersons = persons.filter(
+        (p) => p.generation >= startGen && p.generation <= endGen,
+      );
+    } else {
+      const descendants = persons.filter(
+        (p) => p.generation > startGen && p.generation <= endGen,
+      );
+      if (descendants.length === 0) break;
+
+      const anchorIds = new Set<string>();
+      for (const p of persons) {
+        if (p.generation === startGen && hasDescendantBeyond(p.id, startGen)) {
+          anchorIds.add(p.id);
+        }
+      }
+      const anchors = persons.filter((p) => anchorIds.has(p.id));
+      const normalizedDescendants = descendants.map((d) => {
+        if (d.fatherId && !anchorIds.has(d.fatherId)) {
+          const father = byIdAll.get(d.fatherId);
+          if (father && father.generation < startGen) {
+            return {
+              ...d,
+              parentOnPrevPage: true,
+              parentContinuationName: `承前页·${father.name}下`,
+            };
+          }
+        }
+        return d;
+      });
+      windowPersons = [...anchors, ...normalizedDescendants];
+    }
+
+    if (windowPersons.length > 0) {
+      const fullLayout = computeVerticalDiaoxianLayout(windowPersons, mode, {
+        showSpouse,
+      });
+      const winParentIds = new Set(
+        windowPersons
+          .map((p) => p.fatherId)
+          .filter((fid): fid is string => Boolean(fid)),
+      );
+      const totalWinLeaves = windowPersons.filter(
+        (p) => !winParentIds.has(p.id),
+      ).length;
+      if (
+        fullLayout.totalUnits <= safeBudget &&
+        totalWinLeaves <= safeMaxLeaves
+      ) {
+        slices.push({
+          startGen,
+          endGen,
+          persons: windowPersons,
+          isHorizontalContinuation,
+          isWidthSplitContinuation: false,
+        });
+      } else {
+        // Order leaves in visual left-to-right DFS order and pack them into pages
+        // while keeping each leaf's in-window ancestor chain so zero edges break.
+        const winById = new Map(windowPersons.map((p) => [p.id, p]));
+        const winKids = new Map<string, DiaoxianPerson[]>();
+        const winRoots: DiaoxianPerson[] = [];
+        for (const p of windowPersons) {
+          if (p.fatherId && winById.has(p.fatherId)) {
+            const list = winKids.get(p.fatherId) ?? [];
+            list.push(p);
+            winKids.set(p.fatherId, list);
+          } else {
+            winRoots.push(p);
+          }
+        }
+        const orderedRoots = isRtl ? [...winRoots].reverse() : winRoots;
+        const collectWithAncestors = (leaves: DiaoxianPerson[]): DiaoxianPerson[] => {
+          const keep = new Set<string>();
+          for (const leaf of leaves) {
+            let cur: DiaoxianPerson | undefined = leaf;
+            while (cur && !keep.has(cur.id)) {
+              keep.add(cur.id);
+              cur = cur.fatherId ? winById.get(cur.fatherId) : undefined;
+            }
+          }
+          return windowPersons.filter((p) => keep.has(p.id));
+        };
+
+        const collectSubtreeLeaves = (root: DiaoxianPerson): DiaoxianPerson[] => {
+          const out: DiaoxianPerson[] = [];
+          const seenSub = new Set<string>();
+          const walkSub = (p: DiaoxianPerson) => {
+            if (seenSub.has(p.id)) return;
+            seenSub.add(p.id);
+            const kids = winKids.get(p.id) ?? [];
+            if (kids.length === 0) {
+              out.push(p);
+              return;
+            }
+            const nextKids = isRtl ? [...kids].reverse() : kids;
+            for (const k of nextKids) walkSub(k);
+          };
+          walkSub(root);
+          return out;
+        };
+
+        const fitsChunk = (leaves: DiaoxianPerson[]): boolean => {
+          if (leaves.length === 0) return true;
+          if (leaves.length > safeMaxLeaves) return false;
+          const candidatePersons = collectWithAncestors(leaves);
+          return (
+            computeVerticalDiaoxianLayout(candidatePersons, mode, {
+              showSpouse,
+            }).totalUnits <= safeBudget
+          );
+        };
+
+        let chunkLeaves: DiaoxianPerson[] = [];
+        let widthIdx = 0;
+        const seenParentIdsInPriorChunks = new Set<string>();
+        const flushChunk = () => {
+          if (chunkLeaves.length === 0) return;
+          const chunkPersons = collectWithAncestors(chunkLeaves);
+          const chunkIdSet = new Set(chunkPersons.map((cp) => cp.id));
+          const annotatedPersons = chunkPersons.map((cp) => {
+            if (
+              widthIdx > 0 &&
+              !cp.parentContinuationName &&
+              cp.fatherId &&
+              seenParentIdsInPriorChunks.has(cp.fatherId) &&
+              !chunkIdSet.has(cp.fatherId)
+            ) {
+              const father = winById.get(cp.fatherId);
+              return {
+                ...cp,
+                parentOnPrevPage: true,
+                parentContinuationName: father
+                  ? `承前页·${father.name}下`
+                  : '承前页',
+              };
+            }
+            if (
+              widthIdx > 0 &&
+              !cp.parentContinuationName &&
+              seenParentIdsInPriorChunks.has(cp.id) &&
+              winKids.has(cp.id)
+            ) {
+              return {
+                ...cp,
+                parentContinuationName: `承前页·${cp.name}下`,
+              };
+            }
+            return cp;
+          });
+          for (const cp of chunkPersons) {
+            if (winKids.has(cp.id)) {
+              seenParentIdsInPriorChunks.add(cp.id);
+            }
+          }
+          slices.push({
+            startGen,
+            endGen,
+            persons: annotatedPersons,
+            isHorizontalContinuation,
+            isWidthSplitContinuation: widthIdx > 0,
+          });
+          chunkLeaves = [];
+          widthIdx += 1;
+        };
+
+        // Pack whole sibling subtrees atomically so a single family (e.g. a father
+        // with 4 children) is never split across two pages unless that subtree alone
+        // exceeds the single-page leaf or width budget.
+        const packedLeafIds = new Set<string>();
+        const packNode = (node: DiaoxianPerson) => {
+          const subLeaves = collectSubtreeLeaves(node).filter(
+            (l) => !packedLeafIds.has(l.id),
+          );
+          if (subLeaves.length === 0) return;
+
+          if (fitsChunk([...chunkLeaves, ...subLeaves])) {
+            chunkLeaves.push(...subLeaves);
+            for (const l of subLeaves) packedLeafIds.add(l.id);
+            return;
+          }
+
+          if (chunkLeaves.length > 0) {
+            flushChunk();
+            if (fitsChunk(subLeaves)) {
+              chunkLeaves.push(...subLeaves);
+              for (const l of subLeaves) packedLeafIds.add(l.id);
+              return;
+            }
+          }
+
+          const kids = winKids.get(node.id) ?? [];
+          if (kids.length === 0) {
+            chunkLeaves.push(node);
+            packedLeafIds.add(node.id);
+            return;
+          }
+          const nextKids = isRtl ? [...kids].reverse() : kids;
+          for (const k of nextKids) packNode(k);
+        };
+
+        for (const r of orderedRoots) packNode(r);
+        for (const p of windowPersons) {
+          if (!packedLeafIds.has(p.id) && (winKids.get(p.id) ?? []).length === 0) {
+            packNode(p);
+          }
+        }
+        flushChunk();
+      }
+    }
+
+    genWinIdx += 1;
+    if (endGen >= maxGen) break;
+  }
+
+  return slices;
 }
 
 /**
  * Compute normalized tier-by-tier layout for classical top-to-bottom diaoxian trees.
+ * When `options.showSpouse` is true, reserves asymmetric right-side width for each
+ * node's visible spouse columns (max 2) and runs same-tier collision relaxation so
+ * spouse annotations never overlap neighboring nodes or clip past the right edge.
  */
 export function computeVerticalDiaoxianLayout(
   persons: DiaoxianPerson[],
   mode: VerticalDiaoxianMode = 'rtl_center',
+  options?: VerticalDiaoxianLayoutOptions,
 ): VerticalDiaoxianLayout {
   if (persons.length === 0) {
-    return { generations: [], nodes: [], edges: [], nodeById: new Map() };
+    return { generations: [], nodes: [], edges: [], nodeById: new Map(), totalUnits: 0 };
   }
+  const showSpouse = Boolean(options?.showSpouse);
   const generations = Array.from(new Set(persons.map((p) => p.generation))).sort(
     (a, b) => a - b,
   );
@@ -437,45 +764,121 @@ export function computeVerticalDiaoxianLayout(
     }
   }
 
-  const colById = new Map<string, number>();
-  let nextCol = 0;
+  const leftExtentById = new Map<string, number>();
+  const rightExtentById = new Map<string, number>();
+  for (const p of persons) {
+    const ext = computeVerticalNodeExtents(p, showSpouse);
+    leftExtentById.set(p.id, ext.leftExtent);
+    rightExtentById.set(p.id, ext.rightExtent);
+  }
 
-  const assignCols = (p: DiaoxianPerson): number => {
-    const existing = colById.get(p.id);
-    if (existing !== undefined) return existing;
+  // Work directly in visual left-to-right X space so asymmetric right-side spouse extents
+  // never invert under RTL reading modes.
+  const isRtl = mode !== 'ltr_left';
+  const visualKids = (p: DiaoxianPerson): DiaoxianPerson[] => {
     const kids = kidsOf.get(p.id) ?? [];
+    return isRtl ? [...kids].reverse() : kids;
+  };
+  const visualRoots = isRtl ? [...roots].reverse() : roots;
+
+  const xById = new Map<string, number>();
+  let cursorX = 0;
+
+  const assignX = (p: DiaoxianPerson): number => {
+    const existing = xById.get(p.id);
+    if (existing !== undefined) return existing;
+    const kids = visualKids(p);
     if (kids.length === 0) {
-      const col = nextCol++;
-      colById.set(p.id, col);
-      return col;
+      const leftExt = leftExtentById.get(p.id) ?? 0.5;
+      const rightExt = rightExtentById.get(p.id) ?? 0.5;
+      const x = cursorX + leftExt;
+      cursorX = x + rightExt;
+      xById.set(p.id, x);
+      return x;
     }
-    const kidCols = kids.map((k) => assignCols(k));
-    const col =
+    const kidXs = kids.map((k) => assignX(k));
+    const x =
       mode === 'rtl_center'
-        ? (kidCols[0]! + kidCols[kidCols.length - 1]!) / 2
-        : kidCols[0]!;
-    colById.set(p.id, col);
-    return col;
+        ? (kidXs[0]! + kidXs[kidXs.length - 1]!) / 2
+        : mode === 'rtl_right'
+          ? kidXs[kidXs.length - 1]!
+          : kidXs[0]!;
+    xById.set(p.id, x);
+    return x;
   };
 
-  for (const root of roots) {
-    assignCols(root);
+  for (const root of visualRoots) {
+    assignX(root);
   }
   for (const p of persons) {
-    if (!colById.has(p.id)) {
-      assignCols(p);
+    if (!xById.has(p.id)) {
+      assignX(p);
     }
   }
 
-  const totalCols = Math.max(1, nextCol);
-  const isRtl = mode !== 'ltr_left';
+  // Always run same-tier collision relaxation so neither spouse annotations nor
+  // 3–4 digit page labels (e.g. 105页 / 106页) overlap neighboring columns.
+  {
+    const shiftSubtree = (rootId: string, delta: number, visited = new Set<string>()) => {
+      if (visited.has(rootId)) return;
+      visited.add(rootId);
+      const cur = xById.get(rootId);
+      if (cur !== undefined) {
+        xById.set(rootId, cur + delta);
+      }
+      const rootPerson = byId.get(rootId);
+      if (!rootPerson) return;
+      for (const kid of kidsOf.get(rootId) ?? []) {
+        shiftSubtree(kid.id, delta, visited);
+      }
+    };
+
+    const nodesByTier = new Map<number, DiaoxianPerson[]>();
+    for (const p of persons) {
+      const tier = tierIdxByGen.get(p.generation) ?? 0;
+      const list = nodesByTier.get(tier) ?? [];
+      list.push(p);
+      nodesByTier.set(tier, list);
+    }
+    const sortedTiers = Array.from(nodesByTier.keys()).sort((a, b) => a - b);
+
+    for (let pass = 0; pass < 6; pass++) {
+      let moved = false;
+      for (const tier of sortedTiers) {
+        const tierList = (nodesByTier.get(tier) ?? []).slice().sort(
+          (a, b) => (xById.get(a.id) ?? 0) - (xById.get(b.id) ?? 0),
+        );
+        for (let i = 1; i < tierList.length; i++) {
+          const prev = tierList[i - 1]!;
+          const curr = tierList[i]!;
+          const prevRight = (xById.get(prev.id) ?? 0) + (rightExtentById.get(prev.id) ?? 0.5);
+          const currLeft = (xById.get(curr.id) ?? 0) - (leftExtentById.get(curr.id) ?? 0.5);
+          const deficit = prevRight - currLeft;
+          if (deficit > 1e-4) {
+            shiftSubtree(curr.id, deficit);
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
+  let minLeft = Number.POSITIVE_INFINITY;
+  let maxRight = Number.NEGATIVE_INFINITY;
+  for (const p of persons) {
+    const x = xById.get(p.id) ?? 0;
+    minLeft = Math.min(minLeft, x - (leftExtentById.get(p.id) ?? 0.5));
+    maxRight = Math.max(maxRight, x + (rightExtentById.get(p.id) ?? 0.5));
+  }
+  const totalUnits = Math.max(1, maxRight - minLeft);
+
   const nodes: VerticalDiaoxianNode[] = persons.map((person) => {
-    const col = colById.get(person.id) ?? 0;
-    const rawRatio = (col + 0.5) / totalCols;
+    const x = xById.get(person.id) ?? 0;
     return {
       person,
       tierIdx: tierIdxByGen.get(person.generation) ?? 0,
-      centerRatio: isRtl ? 1 - rawRatio : rawRatio,
+      centerRatio: (x - minLeft) / totalUnits,
     };
   });
 
@@ -487,7 +890,7 @@ export function computeVerticalDiaoxianLayout(
     }
   }
 
-  return { generations, nodes, edges, nodeById };
+  return { generations, nodes, edges, nodeById, totalUnits };
 }
 
 export interface DiaoxianLineSegment {
@@ -857,6 +1260,11 @@ export interface DiaoxianNodeCaptions {
   topCaption: string | null;
   bottomCaption: string | null;
   lifespanCaption: string | null;
+  inlineBriefBio: string | null;
+  kinshipNote: string | null;
+  isMissingPlaceholder: boolean;
+  isSecondaryRef: boolean;
+  parentContinuationName: string | null;
   spouseItems: Array<{ prefix: string; name: string }>;
   continuationForward: { pageNo: number; label: string } | null;
   continuationBack: { pageNo: number; label: string } | null;
@@ -881,28 +1289,38 @@ export function resolveDiaoxianNodeCaptions(params: {
     showSpouse,
   } = params;
   const isSpouse = Boolean(person.isSpouse);
-  const pageRefStr = person.shixiPageRef
-    ? formatCompactPageNo(person.shixiPageRef, pageNumberStyle)
-    : null;
+  const isMissingPlaceholder = Boolean(person.isMissingPlaceholder);
+  const isSecondaryRef = Boolean(person.isDualHeirRef || person.isAdoptedOutRef);
+  const kinshipNote = person.kinshipNote?.trim() || null;
+  const inlineBriefBio =
+    !isMissingPlaceholder && person.inlineBriefBio?.trim()
+      ? person.inlineBriefBio.trim()
+      : null;
+  const parentContinuationName = person.parentContinuationName?.trim() || null;
+  const pageRefStr =
+    !isMissingPlaceholder && person.shixiPageRef
+      ? formatCompactPageNo(person.shixiPageRef, pageNumberStyle)
+      : null;
 
   if (direction === 'horizontal') {
     const topCaption =
-      !isSpouse && variant === 'style_1' && pageRefStr
+      !isSpouse && !isMissingPlaceholder && variant === 'style_1' && pageRefStr
         ? `${pageRefStr}页`
         : !isSpouse && variant === 'style_3' && person.rank
           ? person.rank
           : null;
     const bottomCaption =
-      !isSpouse && variant === 'style_2' && pageRefStr
+      !isSpouse && !isMissingPlaceholder && variant === 'style_2' && pageRefStr
         ? `${pageRefStr}页`
         : null;
     const lifespanCaption =
-      !isSpouse && variant === 'style_3' && person.briefBio
+      !isSpouse && !isMissingPlaceholder && variant === 'style_3' && person.briefBio
         ? person.briefBio
         : null;
-    const spouseItems = !isSpouse
-      ? resolveDiaoxianSpouseItems(person, showSpouse)
-      : [];
+    const spouseItems =
+      !isSpouse && !isMissingPlaceholder && !isSecondaryRef
+        ? resolveDiaoxianSpouseItems(person, showSpouse)
+        : [];
     const continuationForward = person.continuationPageRef
       ? {
           pageNo: person.continuationPageRef,
@@ -920,22 +1338,48 @@ export function resolveDiaoxianNodeCaptions(params: {
       topCaption,
       bottomCaption,
       lifespanCaption,
+      inlineBriefBio: null,
+      kinshipNote,
+      isMissingPlaceholder,
+      isSecondaryRef,
+      parentContinuationName,
       spouseItems,
       continuationForward,
       continuationBack,
     };
   }
 
+  // ADR-0182 / 标准 8.8.5: 竖排世系图必须完整输出「上承/下接」双向页码指示
+  const continuationForward = person.continuationPageRef
+    ? {
+        pageNo: person.continuationPageRef,
+        label: `下接${formatCompactPageNo(person.continuationPageRef, pageNumberStyle)}页`,
+      }
+    : null;
+  const continuationBack = person.continuationFromPageRef
+    ? {
+        pageNo: person.continuationFromPageRef,
+        label: `上承${formatCompactPageNo(person.continuationFromPageRef, pageNumberStyle)}页`,
+      }
+    : null;
+
   return {
-    topCaption: variant === 'style_3' && person.rank ? person.rank : null,
-    bottomCaption: pageRefStr
-      ? variant === 'style_3'
-        ? `（转${pageRefStr}页）`
-        : `${pageRefStr}页`
-      : null,
+    topCaption:
+      !isMissingPlaceholder && variant === 'style_3' && person.rank
+        ? person.rank
+        : null,
+    bottomCaption: pageRefStr ? `${pageRefStr}页` : null,
     lifespanCaption: null,
-    spouseItems: resolveDiaoxianSpouseItems(person, showSpouse),
-    continuationForward: null,
-    continuationBack: null,
+    inlineBriefBio,
+    kinshipNote,
+    isMissingPlaceholder,
+    isSecondaryRef,
+    parentContinuationName,
+    spouseItems:
+      !isMissingPlaceholder && !isSecondaryRef
+        ? resolveDiaoxianSpouseItems(person, showSpouse)
+        : [],
+    continuationForward,
+    continuationBack,
   };
 }

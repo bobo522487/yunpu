@@ -277,7 +277,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
                       }
                       className="h-3.5 w-3.5 accent-primary cursor-pointer"
                     />
-                    <span>谱系表</span>
+                    <span>世系表</span>
                   </label>
                 </div>
 
@@ -297,8 +297,8 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
             <CatalogItemActions
               index={index}
               total={total}
-              moveUpLabel="上移谱系条目"
-              moveDownLabel="下移谱系条目"
+              moveUpLabel="上移世系条目"
+              moveDownLabel="下移世系条目"
               deleteLabel={`删除 ${branchTitle}`}
               deleteTitle="删除"
               onMoveUp={() =>

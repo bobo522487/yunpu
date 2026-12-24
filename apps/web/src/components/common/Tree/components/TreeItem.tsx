@@ -1,9 +1,10 @@
 
-import React, { forwardRef, useState, useEffect, useRef } from 'react';
+import React, { forwardRef, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { isImeComposingEvent } from '../../../../lib/ime';
 import { cn } from '../../../../lib/utils';
 import { Pencil, SquarePen, Trash2, File, Folder, FolderOpen, Plus, MoreVertical, Copy } from 'lucide-react';
+import { computeTreeMenuPosition, type TreeMenuPosition } from '../treeMenuPosition';
 import { type FlattenedItem } from '../types';
 
 export interface TreeExtraMenuItem {
@@ -99,11 +100,25 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
     };
     const inputRef = useRef<HTMLInputElement>(null);
     
+const DEFAULT_TREE_MENU_WIDTH = 144;
+
     // Menu State
     const [showMenu, setShowMenu] = useState(false);
-    const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+    const [menuPos, setMenuPos] = useState<TreeMenuPosition>({
+        top: 0,
+        left: 0,
+        maxHeight: 320,
+        side: 'bottom',
+    });
     const menuTriggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
+    const menuItemCount =
+        Number(Boolean(onEdit)) +
+        Number(Boolean(onRename)) +
+        (extraMenuItems?.length ?? 0) +
+        Number(Boolean(onDuplicate)) +
+        Number(Boolean(onRemove));
+    const estimatedMenuHeight = Math.max(40, menuItemCount * 32 + 10);
 
     useEffect(() => {
         if (isEditing && inputRef.current) {
@@ -125,19 +140,26 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
             }
         };
 
-        const handleScroll = () => {
+        const handleScroll = (event: Event) => {
+            if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
+                return;
+            }
+            if (showMenu) setShowMenu(false);
+        };
+
+        const handleResize = () => {
             if (showMenu) setShowMenu(false);
         };
 
         if (showMenu) {
             document.addEventListener('mousedown', handleClickOutside);
             window.addEventListener('scroll', handleScroll, true);
-            window.addEventListener('resize', handleScroll);
+            window.addEventListener('resize', handleResize);
         }
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
             window.removeEventListener('scroll', handleScroll, true);
-            window.removeEventListener('resize', handleScroll);
+            window.removeEventListener('resize', handleResize);
         };
     }, [showMenu]);
 
@@ -167,14 +189,45 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
         }
     };
 
+    useLayoutEffect(() => {
+        if (!showMenu || !menuTriggerRef.current || !menuRef.current) return;
+        const menuEl = menuRef.current;
+        const triggerRect = menuTriggerRef.current.getBoundingClientRect();
+        const menuRect = menuEl.getBoundingClientRect();
+        const measuredHeight = Math.max(menuEl.scrollHeight, menuRect.height);
+        const nextPos = computeTreeMenuPosition({
+            triggerRect,
+            menuWidth: menuRect.width || DEFAULT_TREE_MENU_WIDTH,
+            menuHeight: measuredHeight || estimatedMenuHeight,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+        });
+        setMenuPos((prev) =>
+            prev.left === nextPos.left &&
+            prev.top === nextPos.top &&
+            prev.bottom === nextPos.bottom &&
+            prev.maxHeight === nextPos.maxHeight &&
+            prev.side === nextPos.side
+                ? prev
+                : nextPos
+        );
+    }, [showMenu, estimatedMenuHeight]);
+
     const handleMenuOpen = (e: React.MouseEvent) => {
         e.stopPropagation();
         if (menuTriggerRef.current) {
-            const rect = menuTriggerRef.current.getBoundingClientRect();
-            setMenuPos({ 
-                top: rect.bottom + 4, 
-                left: rect.left // Align with the left edge of the icon as requested
-            });
+            if (!showMenu) {
+                const triggerRect = menuTriggerRef.current.getBoundingClientRect();
+                setMenuPos(
+                    computeTreeMenuPosition({
+                        triggerRect,
+                        menuWidth: DEFAULT_TREE_MENU_WIDTH,
+                        menuHeight: estimatedMenuHeight,
+                        viewportWidth: window.innerWidth,
+                        viewportHeight: window.innerHeight,
+                    })
+                );
+            }
             setShowMenu(!showMenu);
         }
     };
@@ -357,8 +410,17 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                                     {showMenu && createPortal(
                                         <div 
                                             ref={menuRef}
-                                            className="fixed z-[9999] w-36 bg-popover text-popover-foreground border border-border rounded-lg shadow-[var(--shadow-popover)] p-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col"
-                                            style={{ top: menuPos.top, left: menuPos.left }}
+                                            data-side={menuPos.side}
+                                            className={cn(
+                                                "fixed z-[9999] w-36 overflow-y-auto bg-popover text-popover-foreground border border-border rounded-lg shadow-[var(--shadow-popover)] p-1 animate-in fade-in zoom-in-95 duration-100 flex flex-col",
+                                                menuPos.side === 'top' ? 'origin-bottom-left' : 'origin-top-left'
+                                            )}
+                                            style={{
+                                                left: menuPos.left,
+                                                maxHeight: menuPos.maxHeight,
+                                                ...(menuPos.top !== undefined ? { top: menuPos.top } : {}),
+                                                ...(menuPos.bottom !== undefined ? { bottom: menuPos.bottom } : {}),
+                                            }}
                                             onMouseDown={(e) => e.stopPropagation()} // Prevent drag/click outside during interaction
                                         >
                                             {onEdit && (
@@ -371,7 +433,7 @@ export const TreeItem = forwardRef<HTMLLIElement, TreeItemProps>(
                                                     }}
                                                 >
                                                     <SquarePen size={12} className="text-muted-foreground" />
-                                                    {editLabel || '编辑谱系'}
+                                                    {editLabel || '编辑世系'}
                                                 </button>
                                             )}
                                             {onRename && (

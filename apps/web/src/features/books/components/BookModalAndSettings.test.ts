@@ -189,7 +189,7 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(picker).toContain('装订方式');
     expect(picker).toContain('装订尺寸');
     expect(picker).not.toContain('默认古籍线装，点选封面即生效');
-    expect(picker).not.toContain('仅切换内页谱系与正文体例');
+    expect(picker).not.toContain('仅切换内页世系与正文体例');
   });
 
   it('structures BookPublishModal as 制作谱书 center with 制作新草稿, 制作并发布, and expanded edition list', () => {

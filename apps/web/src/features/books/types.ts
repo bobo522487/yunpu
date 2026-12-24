@@ -9,9 +9,11 @@ import type {
   BookFrontMatterStyle,
   BookPageTemplates,
   BookBorderStyle,
+  BookChartMemberScope,
   BookDensity,
   BookDto,
   BookEditionDto,
+  BookEulerChartMode,
   BookFishtailStyle,
   BookFontFamily,
   BookLayoutConfigInput,
@@ -23,6 +25,7 @@ import type {
   BookPaperSize,
   BookPublishingMeta,
   BookQrCodeResponse,
+  BookRegisterDirection,
   FrontMatterFieldTypography,
   FrontMatterFontFamily,
   CatalogArticleNode,
@@ -51,7 +54,9 @@ export type {
   CoreFrontMatterPayload,
   CoreFrontMatterStyle,
   BookBorderStyle,
+  BookChartMemberScope,
   BookDensity,
+  BookEulerChartMode,
   BookFishtailStyle,
   BookFontFamily,
   BookChildrenOrderPolicy,
@@ -62,6 +67,7 @@ export type {
   BookPaperSize,
   BookPublishingMeta,
   BookQrCodeResponse,
+  BookRegisterDirection,
   FrontMatterFieldTypography,
   FrontMatterFontFamily,
   CatalogArticleNode,
@@ -137,7 +143,7 @@ export type CompiledPage = SharedCompiledPage & {
     generation: number;
     fatherId: string | null;
     rank?: string;
-    /** 紧凑生卒年龄（横排样式三名下内嵌使用，与谱系卡片 formatLifespan 同源，ADR-0124 Rev 2） */
+    /** 紧凑生卒年龄（横排样式三名下内嵌使用，与世系卡片 formatLifespan 同源，ADR-0124 Rev 2） */
     briefBio?: string;
     spousesText?: string;
     /** Structured spouse annotations driven by biography spouses.prefix (ADR-0123 v2) */
@@ -150,9 +156,32 @@ export type CompiledPage = SharedCompiledPage & {
     continuationPageRef?: number;
     continuationFromPageRef?: number;
     parentOnPrevPage?: boolean;
+    /** 缺世断层自动补齐的「失考」占位节点（ADR-0182） */
+    isMissingPlaceholder?: boolean;
+    /** 兼祧次房保留的终端虚线挂线节点（ADR-0182） */
+    isDualHeirRef?: boolean;
+    /** 出嗣/出继在原生父名下保留的终端注记节点（ADR-0182） */
+    isAdoptedOutRef?: boolean;
+    /** 宗法关系注记（如 养子 / 继子 / 出嗣某 / 兼祧） */
+    kinshipNote?: string;
+    /** 同窗超宽/超长拆页次页的承前父名标记（如 承前页·某某下） */
+    parentContinuationName?: string;
+    /** 正统欧式 inline_brief 模式格内简传 */
+    inlineBriefBio?: string;
+    /** 字辈预留槽位（ADR-0182） */
+    generationWord?: string;
   }>;
   lineageEntries?: CompiledLineageEntry[];
   lineageStyle?: BookLineageStyle;
+  /** 世系图几何骨架标识（ADR-0182） */
+  chartGeometry?:
+    | 'euler_grid'
+    | 'su_beads'
+    | 'modern_horizontal'
+    | 'pagoda_pyramid'
+    | 'none';
+  /** 欧式图录模式（图录分篇 / 格内简传） */
+  eulerChartMode?: BookEulerChartMode;
 };
 
 export type BookEdition = Omit<
@@ -192,6 +221,6 @@ export interface BookMetaInput {
   startPageNo?: number;
   /** 新建谱书时预装配的目录分节（ADR-0173 零空白自动装配） */
   sections?: BookRecord['sections'];
-  /** 新建谱书弹窗勾选「自动收入全族谱系与谱文」标记（ADR-0173） */
+  /** 新建谱书弹窗勾选「自动收入全族世系与谱文」标记（ADR-0173） */
   autoAssemble?: boolean;
 }

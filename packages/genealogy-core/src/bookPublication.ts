@@ -194,7 +194,7 @@ export const BOOK_SECTION_LABELS: Readonly<Record<string, string>> = {
   toc: "目录",
   preface: "卷首",
   body: "正文",
-  lineage: "谱系",
+  lineage: "世系",
   appendix: "卷末",
 };
 

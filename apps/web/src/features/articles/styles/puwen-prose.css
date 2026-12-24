@@ -296,10 +296,11 @@
   display: none !important;
 }
 
-/* Override tiptap-pagination-plus's `display: table; width: 100%` rules on empty
-   blocks and hard-break spacers. Combined with ADR-0134 Rev 3's non-zero Banxin
-   float gutters, a 100%-wide table BFC cannot fit beside the float and gets pushed
-   below `.breaker`, turning a blank article into 9 empty pages (MAX_REFLOWS_PER_DOC). */
+/* Override tiptap-pagination-plus / tiptap-image-plus `width: 100%` rules on BFC
+   blocks (empty blocks, hard-break spacers, imagePlus flex wrappers, table-row-group,
+   and grid table rows). Combined with ADR-0134 Rev 3's non-zero Banxin float gutters,
+   a 100%-wide BFC cannot fit beside the float and gets pushed below every `.breaker`,
+   expanding into 9–21 blank pages and pushing trailing content past the last Banxin. */
 .puwen-paginated-stage .rm-with-pagination *:has(> br.ProseMirror-trailingBreak:only-child) {
   display: block;
   width: auto;
@@ -311,6 +312,14 @@
   height: 0;
 }
 
+.puwen-paginated-stage .rm-with-pagination .table-row-group {
+  width: auto;
+}
+
+.puwen-paginated-stage .rm-with-pagination table > tr {
+  min-width: 0;
+}
+
 /* Isolate block elements with visible borders/backgrounds as independent BFCs so they
    respect per-page odd/even float gutter spacers cleanly without bleeding under floats (ADR-0134 Rev 3). */
 .puwen-paginated-stage .rm-with-pagination blockquote,
@@ -320,8 +329,12 @@
 
 /* Clamp tiptap-image-plus inside paginated sheets so tall portrait/large images
    never overflow --rm-max-content-child-height and trigger PaginationPlus float
-   oscillation loops (ADR-0133). Preserves stored width% while fitting height. */
+   oscillation loops (ADR-0133). Preserves stored width% while fitting height.
+   Override tiptap-image-plus's inline `width: 100%` so the flex BFC shrinks cleanly
+   beside per-page Banxin float gutters (ADR-0134 Rev 3). */
 .puwen-paginated-stage .rm-with-pagination .image-plus-wrapper {
+  width: auto !important;
+  min-width: 0;
   max-height: calc(var(--rm-max-content-child-height, 640px) - 24px) !important;
   overflow: hidden !important;
   margin: 0.65em 0;

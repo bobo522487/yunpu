@@ -60,7 +60,7 @@ Page({
       );
       const lineageBars = lineages.map((x) => ({
         lineageId: x.lineageId,
-        name: x.name || "未命名谱系",
+        name: x.name || "未命名世系",
         count: Number(x.count) || 0,
         percent: toPercent(Number(x.count) || 0, maxLineage),
       }));

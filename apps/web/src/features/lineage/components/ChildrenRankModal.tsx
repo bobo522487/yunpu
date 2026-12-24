@@ -114,7 +114,7 @@ export const ChildrenRankForm: React.FC<ChildrenRankFormProps> = ({
     >
       <ModalBody className="space-y-3">
         <p className="text-[12.5px] text-muted-foreground leading-relaxed">
-          拖拽条目或点击上下按钮调整长幼次序。已记录出生年份的成员须保持早生在前；保存后将同步更新儿女与兄妹排行、共同父母名下顺序及谱系树排布。
+          拖拽条目或点击上下按钮调整长幼次序。已记录出生年份的成员须保持早生在前；保存后将同步更新儿女与兄妹排行、共同父母名下顺序及世系树排布。
         </p>
 
         {birthConflict && (
@@ -282,7 +282,7 @@ export const ChildrenRankForm: React.FC<ChildrenRankFormProps> = ({
  * 调整儿女/兄妹排行轻量弹窗：
  * 支持拖拽与上移/下移按钮重排，实时预览重排后的排行（长子/次子/长女…），
  * 并实时校验已记录出生年份的成员不可逆序；保存后原子写入亲子关系 sort_order
- * 并同步共同父母、兄妹列表与谱系树顺序。
+ * 并同步共同父母、兄妹列表与世系树顺序。
  */
 export const ChildrenRankModal: React.FC<ChildrenRankModalProps> = ({
   open,

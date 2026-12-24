@@ -1,5 +1,5 @@
 /**
- * 云谱小程序谱系视图切换、渐进折叠与成员定位流程模块（P4-3B / ADR-0092）。
+ * 云谱小程序世系视图切换、渐进折叠与成员定位流程模块（P4-3B / ADR-0092）。
  */
 
 const {
@@ -12,7 +12,7 @@ const {
 const { canLocateSelfInLineage } = require("./lineage-session-utils");
 
 /**
- * 创建谱系折叠与视口导航流程控制器。
+ * 创建世系折叠与视口导航流程控制器。
  * @param {any} ctx
  */
 function createLineageFoldFlow(ctx) {
@@ -44,7 +44,7 @@ function createLineageFoldFlow(ctx) {
       return;
     }
     const graph = ctx.getGraph();
-    // ADR-0092：同谱系内 0ms 按最小路径展开并聚焦本人，保留用户已展开的分支
+    // ADR-0092：同世系内 0ms 按最小路径展开并聚焦本人，保留用户已展开的分支
     if (graph.personMap[bound.personId] && graph.topology) {
       ctx.revealPerson(bound.personId);
       ctx.applyLayout(bound.personId, false, false);

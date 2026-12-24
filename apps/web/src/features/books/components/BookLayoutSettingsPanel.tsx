@@ -3,7 +3,9 @@ import {
   resolveBookProseTypography,
   type BookBindingStyle,
   type BookBorderStyle,
+  type BookChartMemberScope,
   type BookChildrenOrderPolicy,
+  type BookEulerChartMode,
   type BookFontFamily,
   type BookGenerationTitleBorderStyle,
   type BookLineageEntryOrder,
@@ -12,12 +14,15 @@ import {
   type BookPaperSize,
   type BookPhotoDisplayMode,
   type BookProseTypography,
+  type BookRegisterDirection,
   type BookScriptConversion,
   type BookWritingDirection,
 } from '@yunpu/shared';
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
   BOOK_STYLE_PRESETS,
+  CHART_MEMBER_SCOPE_OPTIONS,
+  EULER_CHART_MODE_OPTIONS,
   FONT_OPTIONS as PRESET_PROSE_FONT_OPTIONS,
   HEADER_STYLE_OPTIONS as PRESET_HEADER_STYLE_OPTIONS,
   CHILDREN_ORDER_POLICY_OPTIONS,
@@ -29,6 +34,7 @@ import {
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
+  REGISTER_DIRECTION_OPTIONS,
   resolveBookLayoutOptions,
   resolveGenerationsForTreeStyle,
   SCRIPT_CONVERSION_OPTIONS,
@@ -159,8 +165,8 @@ export const DETAIL_TABS: ReadonlyArray<{
   { id: 'general', label: '通用' },
   { id: 'style', label: '样式' },
   { id: 'header', label: '边框' },
-  { id: 'lineage', label: '谱系图' },
-  { id: 'biography', label: '谱系录' },
+  { id: 'lineage', label: '世系图' },
+  { id: 'biography', label: '世系表' },
 ];
 
 type ActiveDialog =
@@ -182,6 +188,9 @@ type ActiveDialog =
   | { kind: 'lineageDirection' }
   | { kind: 'lineageVariant' }
   | { kind: 'lineageGenerations' }
+  | { kind: 'chartMemberScope' }
+  | { kind: 'eulerChartMode' }
+  | { kind: 'registerDirection' }
   | { kind: 'lineageEntryOrder' }
   | { kind: 'childrenOrderPolicy' }
   | { kind: 'photoDisplayMode' }
@@ -217,7 +226,7 @@ function formatProseLevelSummary(
 
 /**
  * 版式设置面板（ADR-0157 二层分组卡片 + 单行纯文本 + 弹窗编辑重构）：
- * 顶部单行「版式预设（欧式 / 苏式 / 现代）」+ 5 个扁平分组卡片（通用 / 样式 / 边框 / 谱系图 / 谱系录），
+ * 顶部单行「版式预设（欧式 / 苏式 / 现代）」+ 5 个扁平分组卡片（通用 / 样式 / 边框 / 世系图 / 世系表），
  * 全部选择/输入类字段采用左标签 + 右纯文本，点击弹出系统主题弹窗编辑；布尔开关保留行内直触。
  */
 export const BookLayoutSettingsPanel: React.FC<
@@ -277,16 +286,32 @@ export const BookLayoutSettingsPanel: React.FC<
 
   const currentDirection: BookWritingDirection = resolved.lineageTreeStyle;
   const currentVariant: BookLineageTreeVariant = resolved.lineageTreeVariant;
+  const styleCaps = resolved.styleCapabilities;
   const variantList = LINEAGE_TREE_VARIANT_MATRIX[currentDirection];
   const currentVariantSpec = getLineageTreeVariantSpec(
     currentDirection,
     currentVariant,
   );
-  const effectiveGenerations = resolveGenerationsForTreeStyle(
-    currentDirection,
-    currentVariant,
+  const allowedGenerationsForStyle =
+    styleCaps.allowedGenerationsPerPage.length > 0
+      ? currentVariantSpec.allowedGenerations.filter((g) =>
+          styleCaps.allowedGenerationsPerPage.includes(g),
+        )
+      : currentVariantSpec.allowedGenerations;
+  const safeAllowedGenerations =
+    allowedGenerationsForStyle.length > 0
+      ? allowedGenerationsForStyle
+      : styleCaps.allowedGenerationsPerPage;
+  const effectiveGenerations = safeAllowedGenerations.includes(
     resolved.lineageTreeGenerations,
-  );
+  )
+    ? resolved.lineageTreeGenerations
+    : (safeAllowedGenerations[0] ??
+      resolveGenerationsForTreeStyle(
+        currentDirection,
+        currentVariant,
+        resolved.lineageTreeGenerations,
+      ));
   const currentGenBorderStyle: BookGenerationTitleBorderStyle =
     resolved.generationTitleBorderStyle ??
     (currentDirection === 'horizontal' && currentVariant === 'style_1'
@@ -502,11 +527,34 @@ export const BookLayoutSettingsPanel: React.FC<
       lineageGenerations: {
         title: '每页世数',
         value: String(effectiveGenerations),
-        options: currentVariantSpec.allowedGenerations.map((g) => ({
+        options: safeAllowedGenerations.map((g) => ({
           value: String(g),
           label: GEN_NUM_LABELS[g] ?? `${g}世`,
         })),
         onSelect: (v) => onLayoutPatch({ lineageTreeGenerations: Number(v) }),
+      },
+      chartMemberScope: {
+        title: '收录范围',
+        value: resolved.chartMemberScope,
+        options: CHART_MEMBER_SCOPE_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ chartMemberScope: v as BookChartMemberScope }),
+      },
+      eulerChartMode: {
+        title: '图录形态',
+        value: resolved.eulerChartMode,
+        options: EULER_CHART_MODE_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ eulerChartMode: v as BookEulerChartMode }),
+      },
+      registerDirection: {
+        title: '正文排向',
+        value: resolved.registerDirection,
+        options: REGISTER_DIRECTION_OPTIONS.filter((o) =>
+          styleCaps.allowedRegisterDirections.includes(o.value),
+        ),
+        onSelect: (v) =>
+          onLayoutPatch({ registerDirection: v as BookRegisterDirection }),
       },
       lineageEntryOrder: {
         title: '行传排序',
@@ -807,24 +855,28 @@ export const BookLayoutSettingsPanel: React.FC<
         />
       </SettingsGroupCard>
 
-      {/* 3. 谱系设置 */}
+      {/* 3. 世系设置 */}
       <SettingsGroupCard
-        title="谱系设置"
+        title="世系设置"
         testId="layout-panel-lineage"
         onInteract={() => onSectionInteract?.('lineage')}
       >
         <SettingsSwitchRow
           id="layout-show-diaoxian"
-          label="显示谱系图"
+          label="显示世系图"
           testId="show-diaoxian-group"
-          disabled={disabled}
+          disabled={disabled || !styleCaps.hasChart}
           checked={resolved.showDiaoxian}
           onCheckedChange={(checked) => onLayoutPatch({ showDiaoxian: checked })}
         />
         <SettingsValueRow
           label="排布方向"
           valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
-          disabled={disabled || !resolved.showDiaoxian}
+          disabled={
+            disabled ||
+            !resolved.showDiaoxian ||
+            styleCaps.allowedChartDirections.length <= 1
+          }
           testId="lineage-tree-direction-group"
           onClick={() => setActiveDialog({ kind: 'lineageDirection' })}
         />
@@ -844,6 +896,28 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="lineage-tree-generations-group"
           onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
         />
+        <SettingsValueRow
+          label="收录范围"
+          valueText={lookupLabel(
+            CHART_MEMBER_SCOPE_OPTIONS,
+            resolved.chartMemberScope,
+          )}
+          disabled={disabled || !resolved.showDiaoxian}
+          testId="chart-member-scope-group"
+          onClick={() => setActiveDialog({ kind: 'chartMemberScope' })}
+        />
+        {styleCaps.supportsEulerInlineBrief && (
+          <SettingsValueRow
+            label="图录形态"
+            valueText={lookupLabel(
+              EULER_CHART_MODE_OPTIONS,
+              resolved.eulerChartMode,
+            )}
+            disabled={disabled || !resolved.showDiaoxian}
+            testId="euler-chart-mode-group"
+            onClick={() => setActiveDialog({ kind: 'eulerChartMode' })}
+          />
+        )}
         <SettingsSwitchRow
           id="layout-show-tree-spouse"
           label="显示配偶"
@@ -863,7 +937,7 @@ export const BookLayoutSettingsPanel: React.FC<
       >
         <SettingsSwitchRow
           id="layout-show-shixi"
-          label="显示谱系录"
+          label="显示世系表"
           testId="show-shixi-group"
           disabled={disabled}
           checked={resolved.showShixi}
@@ -899,6 +973,18 @@ export const BookLayoutSettingsPanel: React.FC<
 
         {resolved.showShixi && (
           <>
+            {styleCaps.allowedRegisterDirections.length > 1 && (
+              <SettingsValueRow
+                label="正文排向"
+                valueText={lookupLabel(
+                  REGISTER_DIRECTION_OPTIONS,
+                  resolved.registerDirection,
+                )}
+                disabled={disabled}
+                testId="register-direction-group"
+                onClick={() => setActiveDialog({ kind: 'registerDirection' })}
+              />
+            )}
             <SettingsValueRow
               label="显示照片"
               valueText={lookupLabel(
@@ -943,7 +1029,7 @@ export const BookLayoutSettingsPanel: React.FC<
             id="layout-show-index-table"
             label="显示检索表"
             testId="show-index-table-group"
-            disabled={disabled}
+            disabled={disabled || styleCaps.forceIndexTable}
             checked={resolved.showIndexTable}
             onCheckedChange={(checked) => {
               onIndexInteract?.();

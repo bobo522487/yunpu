@@ -486,7 +486,7 @@ export const LineageGedcomImportModal: React.FC<
     >
       <DialogContent className="sm:max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>导入 GEDCOM 谱系工作台</DialogTitle>
+          <DialogTitle>导入 GEDCOM 世系工作台</DialogTitle>
           <DialogDescription className="sr-only">
             GEDCOM 预检与导入工作台
           </DialogDescription>
@@ -593,7 +593,7 @@ export const LineageGedcomImportModal: React.FC<
                       点击选择或拖拽 .ged 文件至此
                     </span>
                     <span className="text-[12px] text-muted-foreground">
-                      自动识别 UTF-8 / GB18030(GBK) / UTF-16，最大 10MB；预检后可选择新建、合并或覆盖谱系
+                      自动识别 UTF-8 / GB18030(GBK) / UTF-16，最大 10MB；预检后可选择新建、合并或覆盖世系
                     </span>
                   </>
                 )}
@@ -614,7 +614,7 @@ export const LineageGedcomImportModal: React.FC<
           {/* STEP 2: 预检与目标配置 */}
           {step === 'preflight' && preview && decoded && (
             <div className="space-y-4">
-              {/* 顶部：导入目标三模式切换与目标谱系选择 */}
+              {/* 顶部：导入目标三模式切换与目标世系选择 */}
               <div className="space-y-3 rounded-lg border border-border bg-card p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label className="text-[12px] font-medium text-foreground">
@@ -650,9 +650,9 @@ export const LineageGedcomImportModal: React.FC<
                       className={`mt-0.5 shrink-0 ${isCreate ? 'text-primary' : 'text-muted-foreground'}`}
                     />
                     <div className="min-w-0">
-                      <div className="text-[13px] font-medium">新建谱系</div>
+                      <div className="text-[13px] font-medium">新建世系</div>
                       <div className="text-[11px] text-muted-foreground">
-                        创建独立新谱系，不影响既有数据
+                        创建独立新世系，不影响既有数据
                       </div>
                     </div>
                   </button>
@@ -665,7 +665,7 @@ export const LineageGedcomImportModal: React.FC<
                     title={
                       hasExistingLineages
                         ? '保留既有族人与绑定，增量合入新分支'
-                        : '当前家族暂无已有谱系'
+                        : '当前家族暂无已有世系'
                     }
                     onClick={() => void handleTargetModeChange('merge')}
                     className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
@@ -682,7 +682,7 @@ export const LineageGedcomImportModal: React.FC<
                     />
                     <div className="min-w-0">
                       <div className="text-[13px] font-medium">
-                        追加合并到已有谱系
+                        追加合并到已有世系
                       </div>
                       <div className="text-[11px] text-muted-foreground">
                         高置信度自动复用，只补空不覆盖
@@ -697,8 +697,8 @@ export const LineageGedcomImportModal: React.FC<
                     disabled={preflightLoading || !hasExistingLineages}
                     title={
                       hasExistingLineages
-                        ? '清空所选谱系并替换为本次导入内容'
-                        : '当前家族暂无已有谱系'
+                        ? '清空所选世系并替换为本次导入内容'
+                        : '当前家族暂无已有世系'
                     }
                     onClick={() => void handleTargetModeChange('replace')}
                     className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors ${
@@ -714,19 +714,19 @@ export const LineageGedcomImportModal: React.FC<
                       className={`mt-0.5 shrink-0 ${isReplace ? 'text-destructive' : 'text-muted-foreground'}`}
                     />
                     <div className="min-w-0">
-                      <div className="text-[13px] font-medium">覆盖已有谱系</div>
+                      <div className="text-[13px] font-medium">覆盖已有世系</div>
                       <div className="text-[11px] text-muted-foreground">
-                        清空所选谱系旧数据并整谱替换
+                        清空所选世系旧数据并整谱替换
                       </div>
                     </div>
                   </button>
                 </div>
 
-                {/* 目标谱系输入或选择 */}
+                {/* 目标世系输入或选择 */}
                 {isCreate ? (
                   <div className="space-y-1.5">
                     <Label htmlFor="lineage-gedcom-name" className="text-[12px]">
-                      新建谱系名称
+                      新建世系名称
                     </Label>
                     <Input
                       id="lineage-gedcom-name"
@@ -742,7 +742,7 @@ export const LineageGedcomImportModal: React.FC<
                       htmlFor="lineage-gedcom-target-select"
                       className="text-[12px]"
                     >
-                      目标已有谱系
+                      目标已有世系
                     </Label>
                     <select
                       id="lineage-gedcom-target-select"
@@ -855,7 +855,7 @@ export const LineageGedcomImportModal: React.FC<
                       <GitMerge size={15} className="text-primary shrink-0" />
                       <span>
                         合并对比已就绪 · 目标「
-                        {selectedTargetLineage?.name ?? '目标谱系'}」
+                        {selectedTargetLineage?.name ?? '目标世系'}」
                       </span>
                     </div>
                     <span className="text-[11px] text-muted-foreground">
@@ -909,13 +909,13 @@ export const LineageGedcomImportModal: React.FC<
                       <div>
                         <p className="font-medium">
                           覆盖范围：将清空「
-                          {selectedTargetLineage?.name ?? '目标谱系'}」全部旧数据
+                          {selectedTargetLineage?.name ?? '目标世系'}」全部旧数据
                           {typeof preview.targetLineagePersonCount === 'number'
                             ? `（现有 ${preview.targetLineagePersonCount} 人 → 导入后 ${preview.stats.personCount} 人）`
                             : `（导入后 ${preview.stats.personCount} 人）`}
                         </p>
                         <p className="opacity-85">
-                          建议先导出当前谱系备份，确认下方抽样人名无乱码后再执行覆盖。
+                          建议先导出当前世系备份，确认下方抽样人名无乱码后再执行覆盖。
                         </p>
                       </div>
                     </div>
@@ -933,7 +933,7 @@ export const LineageGedcomImportModal: React.FC<
                         ) : (
                           <Download size={13} className="mr-1" />
                         )}
-                        {backedUp ? '已导出备份' : '先备份当前谱系 .ged'}
+                        {backedUp ? '已导出备份' : '先备份当前世系 .ged'}
                       </Button>
                     )}
                   </div>
@@ -947,7 +947,7 @@ export const LineageGedcomImportModal: React.FC<
                     />
                     <span>
                       我已核对预检数据与编码，确认清空「
-                      {selectedTargetLineage?.name ?? '目标谱系'}
+                      {selectedTargetLineage?.name ?? '目标世系'}
                       」并替换为本次导入内容
                     </span>
                   </label>
@@ -1113,7 +1113,7 @@ export const LineageGedcomImportModal: React.FC<
             preview?.mergePreview &&
             mergePlanSummary && (
               <GedcomMergePlanReview
-                targetLineageName={selectedTargetLineage?.name ?? '目标谱系'}
+                targetLineageName={selectedTargetLineage?.name ?? '目标世系'}
                 preview={preview.mergePreview}
                 decisions={mergeDecisions}
                 summary={mergePlanSummary}
@@ -1132,7 +1132,7 @@ export const LineageGedcomImportModal: React.FC<
                     size={18}
                     className="animate-spin text-primary shrink-0"
                   />
-                  <span>正在单事务写入数据库并重建谱系投影，请勿关闭窗口…</span>
+                  <span>正在单事务写入数据库并重建世系投影，请勿关闭窗口…</span>
                 </div>
               ) : importError ? (
                 <div className="flex items-start gap-2.5 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[13px] text-destructive">
@@ -1154,7 +1154,7 @@ export const LineageGedcomImportModal: React.FC<
                         ? '合并导入完成'
                         : isReplace
                           ? '覆盖导入完成'
-                          : '新谱系导入完成'}
+                          : '新世系导入完成'}
                       ：「{importResult.lineage.name}」
                     </p>
                     <p className="mt-0.5 text-[12px] text-muted-foreground">
@@ -1336,7 +1336,7 @@ export const LineageGedcomImportModal: React.FC<
                   type="button"
                   onClick={() => onFinishAndView(importResult)}
                 >
-                  完成并查看谱系
+                  完成并查看世系
                 </Button>
               ) : (
                 <Button

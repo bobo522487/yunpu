@@ -31,7 +31,7 @@ function composeDisplayName(surname, name) {
     return cleanName || cleanSurname || "未命名";
 }
 /**
- * 谱系人物卡片展示名（ADR-0071）：
+ * 世系人物卡片展示名（ADR-0071）：
  * - 依附配偶：保留自身姓氏 + 名，不补宗族姓氏，无姓名时回退「配偶」；
  * - 主脉人物：与宗族同姓（或未单独填姓）时仅展示名，异姓时保留自身姓氏。
  */

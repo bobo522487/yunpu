@@ -23,11 +23,11 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
       "viewer",
     );
 
-    // 创建两条不同谱系，故意放入同名人物「张明」验证多谱系重名消歧
+    // 创建两条不同世系，故意放入同名人物「张明」验证多世系重名消歧
     const linARes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       ownerCookie,
-      { method: "POST", body: JSON.stringify({ name: "东支谱系" }) },
+      { method: "POST", body: JSON.stringify({ name: "东支世系" }) },
     );
     expect(linARes.status).toBe(201);
     const linAId = (linARes.data?.lineage as { id: string }).id;
@@ -35,7 +35,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     const linBRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       ownerCookie,
-      { method: "POST", body: JSON.stringify({ name: "西支谱系" }) },
+      { method: "POST", body: JSON.stringify({ name: "西支世系" }) },
     );
     expect(linBRes.status).toBe(201);
     const linBId = (linBRes.data?.lineage as { id: string }).id;
@@ -96,8 +96,8 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
       lineageName: string | null;
     }>;
     expect(matched.map((p) => p.lineageName).sort()).toEqual([
-      "东支谱系",
-      "西支谱系",
+      "东支世系",
+      "西支世系",
     ]);
 
     // 2. editor 一键直绑成功并返回 lineageName；已故人物拒绝
@@ -116,7 +116,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     expect(editorSelfBind.status).toBe(200);
     expect(
       (editorSelfBind.data?.boundPerson as { lineageName: string }).lineageName,
-    ).toBe("东支谱系");
+    ).toBe("东支世系");
 
     // 3. viewer 禁止零核验直接自绑（403）
     const viewerDirect = await call(
@@ -145,7 +145,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
       id: string;
       lineageName: string;
     };
-    expect(req1Data.lineageName).toBe("西支谱系");
+    expect(req1Data.lineageName).toBe("西支世系");
 
     // viewer1 无权查管理员审批列表
     const viewerList = await call(
@@ -180,7 +180,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     expect(
       (viewerState.data?.pendingRequest as { lineageName: string })
         ?.lineageName,
-    ).toBe("西支谱系");
+    ).toBe("西支世系");
     expect(viewerState.data?.boundPersonIds as string[]).toEqual([pAId]);
 
     const adminList = await call(
@@ -194,7 +194,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     }>;
     expect(items).toHaveLength(1);
     expect(items[0]?.id).toBe(req2Id);
-    expect(items[0]?.lineageName).toBe("西支谱系");
+    expect(items[0]?.lineageName).toBe("西支世系");
 
     // viewer2 也提交同人申请，然后 owner 通过 viewer1 -> viewer2 再通过应 409
     const reqV2 = await call(
@@ -213,7 +213,7 @@ describe("person binding self-bind, approval workflow, and multi-lineage disambi
     expect(approved.status).toBe(200);
     expect(
       (approved.data?.boundPerson as { lineageName: string }).lineageName,
-    ).toBe("西支谱系");
+    ).toBe("西支世系");
 
     const conflictApprove = await call(
       `/api/v1/projects/${projectId}/person-binding-requests/${reqV2Id}/approve`,

@@ -38,7 +38,7 @@ function makeLineageNode(overrides: Record<string, unknown> = {}) {
     totalTitle: '长房支系',
     eyebrowTitle: '长房支系',
     chartId: 'chart-1',
-    chartName: '主谱系',
+    chartName: '主世系',
     startMemberId: 'p-1',
     startMemberName: '始祖',
     descendantScope: 'member_inclusive' as const,
@@ -90,7 +90,7 @@ test('谱书巡检仅校验已删谱文，不再将草稿或待校状态标为�
   ]);
 });
 
-test('谱书谱系巡检检测原谱系已删、起始族人已删与结束族人已删', () => {
+test('谱书世系巡检检测原世系已删、起始族人已删与结束族人已删', () => {
   const book = {
     id: 'b1',
     bookName: '陈氏族谱',
@@ -100,7 +100,7 @@ test('谱书谱系巡检检测原谱系已删、起始族人已删与结束族�
       body: { code: 'body', label: '正文', hint: '', collapsed: false, items: [] },
       lineage: {
         code: 'lineage',
-        label: '谱系',
+        label: '世系',
         hint: '',
         collapsed: false,
         items: [
@@ -151,7 +151,7 @@ test('pruneDeletedBookSectionRefs 同步清理 volumes 与四段镜像、保留�
     },
     lineage: {
       code: 'lineage' as const,
-      label: '谱系',
+      label: '世系',
       hint: '',
       collapsed: false,
       items: [
@@ -166,7 +166,7 @@ test('pruneDeletedBookSectionRefs 同步清理 volumes 与四段镜像、保留�
     volumes: [
       { id: 'preface', title: '卷首', collapsed: false, items: [] },
       { id: 'body', title: '正文', collapsed: false, items: sections.body.items },
-      { id: 'lineage', title: '谱系', collapsed: false, items: sections.lineage.items },
+      { id: 'lineage', title: '世系', collapsed: false, items: sections.lineage.items },
       { id: 'appendix', title: '附录', collapsed: false, items: [] },
     ],
   };
@@ -198,7 +198,7 @@ test('pruneDeletedBookSectionRefs 同步清理 volumes 与四段镜像、保留�
   );
 });
 
-test('反查谱书（含谱系）和人物及警告文案', () => {
+test('反查谱书（含世系）和人物及警告文案', () => {
   const book = {
     id: 'b1',
     bookName: '陈氏族谱',

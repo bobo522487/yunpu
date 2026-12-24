@@ -265,11 +265,27 @@ export const CompiledLineageTreeBody: React.FC<{
       );
     };
 
+    const secondaryNodeIds = new Set(
+      rawPersons
+        .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
+        .map((p) => p.id),
+    );
+    const isSecondaryStub = (seg: { x2: number; y2: number }) => {
+      for (const id of secondaryNodeIds) {
+        const a = anchors.get(id);
+        if (a && Math.abs(seg.x2 - a.dotX) < 1 && Math.abs(seg.y2 - a.y) < 1) {
+          return true;
+        }
+      }
+      return false;
+    };
+    // Horizontal diaoxian (modern_horizontal)
     return (
       <div
         className="h-full flex flex-col"
         data-diaoxian-direction="horizontal"
         data-diaoxian-variant={variant}
+        data-chart-geometry={body.chartGeometry}
       >
         {treeTitleText && (
           <h2 className="text-[16px] font-bold text-center mb-2">
@@ -315,23 +331,27 @@ export const CompiledLineageTreeBody: React.FC<{
                 aria-hidden="true"
                 data-testid="diaoxian-connectors-horizontal"
               >
-                {connectorSegments.map((seg, idx) => (
-                  <line
-                    key={`${seg.kind}-${idx}`}
-                    x1={seg.x1}
-                    y1={seg.y1}
-                    x2={seg.x2}
-                    y2={seg.y2}
-                    stroke="#c81e1e"
-                    strokeWidth="1.2"
-                    vectorEffect="non-scaling-stroke"
-                    data-testid={
-                      seg.kind === 'spouse_bus'
-                        ? 'diaoxian-spouse-bus'
-                        : undefined
-                    }
-                  />
-                ))}
+                {connectorSegments.map((seg, idx) => {
+                  const dashed = isSecondaryStub(seg);
+                  return (
+                    <line
+                      key={`${seg.kind}-${idx}`}
+                      x1={seg.x1}
+                      y1={seg.y1}
+                      x2={seg.x2}
+                      y2={seg.y2}
+                      stroke={dashed ? '#7a2e22' : '#c81e1e'}
+                      strokeWidth="1.2"
+                      strokeDasharray={dashed ? '4 3' : undefined}
+                      vectorEffect="non-scaling-stroke"
+                      data-testid={
+                        seg.kind === 'spouse_bus'
+                          ? 'diaoxian-spouse-bus'
+                          : undefined
+                      }
+                    />
+                  );
+                })}
               </svg>
               {nodes.map(({ person: p, colIdx, rowIdx }) => {
                 const isFemale = p.sex === 'female';
@@ -353,10 +373,14 @@ export const CompiledLineageTreeBody: React.FC<{
                 return (
                   <React.Fragment key={p.id}>
                     <span
-                      className={`absolute rounded-full -translate-x-1/2 -translate-y-1/2 ${
-                        isFemale
-                          ? 'bg-white border-[1.5px] border-[#c81e1e]'
-                          : 'bg-[#c81e1e]'
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                        captions.isMissingPlaceholder
+                          ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
+                          : `rounded-full ${
+                              isFemale
+                                ? 'bg-white border-[1.5px] border-[#c81e1e]'
+                                : 'bg-[#c81e1e]'
+                            }`
                       }`}
                       style={{
                         left: toPct(dotCenterX),
@@ -373,6 +397,11 @@ export const CompiledLineageTreeBody: React.FC<{
                         width: toPct(NAME_BOX_W),
                       }}
                     >
+                      {captions.parentContinuationName && (
+                        <div className="text-[7.5px] leading-[9px] text-[#7a2e22] whitespace-nowrap">
+                          {captions.parentContinuationName}
+                        </div>
+                      )}
                       {captions.topCaption && (
                         <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
                           {captions.topCaption}
@@ -380,15 +409,28 @@ export const CompiledLineageTreeBody: React.FC<{
                       )}
                       <div
                         className={
-                          p.isSpouse
-                            ? 'italic font-normal text-[11px] leading-[16px] text-[#4a423b] truncate'
-                            : 'font-bold text-[12px] leading-[16px] text-[#1c1815] truncate'
+                          captions.isMissingPlaceholder
+                            ? 'text-[10.5px] leading-[15px] text-[#7c746a] border border-dashed border-[#9c9288] rounded-[2px] px-0.5'
+                            : p.isSpouse
+                              ? 'italic font-normal text-[11px] leading-[16px] text-[#4a423b] truncate'
+                              : 'font-bold text-[12px] leading-[16px] text-[#1c1815] truncate'
                         }
                         style={{ fontFamily: SERIF_FONT }}
                         data-diaoxian-spouse={p.isSpouse ? 'true' : undefined}
+                        data-diaoxian-missing={
+                          captions.isMissingPlaceholder ? 'true' : undefined
+                        }
                       >
                         {p.name}
                       </div>
+                      {captions.kinshipNote && (
+                        <div
+                          className="text-[8px] leading-[10px] text-[#7a2e22] whitespace-nowrap"
+                          data-testid="diaoxian-kinship-note"
+                        >
+                          {captions.kinshipNote}
+                        </div>
+                      )}
                       {captions.bottomCaption && (
                         <div className="text-[8.5px] leading-[10px] text-[#6b635b] tabular-nums">
                           {captions.bottomCaption}
@@ -479,12 +521,23 @@ export const CompiledLineageTreeBody: React.FC<{
     );
   }
 
-  // Vertical diaoxian (styles 1, 2, 3)
+  // Vertical diaoxian: euler_grid (横格分世) vs su_beads (无横格垂珠体)
+  const isEulerGrid = body.chartGeometry === 'euler_grid';
+  const secondaryVerticalIds = new Set(
+    rawPersons
+      .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
+      .map((p) => p.id),
+  );
   const isLeftBadge = variantSpec.isLeftBadge;
   const vLayout = computeVerticalDiaoxianLayout(
     rawPersons,
     variantSpec.verticalMode,
+    { showSpouse: body.showSpouse },
   );
+  const SVG_W = 1000;
+  const BADGE_PCT = 12;
+  const TREE_PCT = 100 - BADGE_PCT;
+  const TREE_OFFSET_PCT = isLeftBadge ? BADGE_PCT : 0;
   const captionsByPersonId = new Map<
     string,
     ReturnType<typeof resolveDiaoxianNodeCaptions>
@@ -522,10 +575,6 @@ export const CompiledLineageTreeBody: React.FC<{
     availableHeightPx: viewportHeight,
   });
   const TIER_H = vFit.stepPx;
-  const SVG_W = 1000;
-  const BADGE_PCT = 12;
-  const TREE_PCT = 100 - BADGE_PCT;
-  const TREE_OFFSET_PCT = isLeftBadge ? BADGE_PCT : 0;
   const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
   const toSvgX = (ratio: number) =>
@@ -576,9 +625,10 @@ export const CompiledLineageTreeBody: React.FC<{
     if (variantSpec.isDetailed) {
       return (
         <div
-          className="px-1 py-1.5 border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] bg-[#fdfaf7] text-[#3a2520] text-[10px] font-bold leading-[1.15] tracking-widest rounded-[1px]"
+          className="min-w-[24px] min-h-[64px] flex items-center justify-center px-1.5 py-2 border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] bg-[#fdfaf7] text-[#3a2520] text-[10px] font-bold leading-[1.2] tracking-widest rounded-[1px]"
           style={{
             writingMode: 'vertical-rl',
+            textOrientation: 'upright',
             fontFamily: SERIF_FONT,
           }}
         >
@@ -588,9 +638,10 @@ export const CompiledLineageTreeBody: React.FC<{
     }
     return (
       <div
-        className="px-1.5 py-1.5 bg-[#1c1815] text-white border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 text-[10px] font-bold leading-[1.15] tracking-widest rounded-[5px]"
+        className="min-w-[24px] min-h-[64px] flex items-center justify-center px-1.5 py-2 bg-[#1c1815] text-white border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 text-[10px] font-bold leading-[1.2] tracking-widest rounded-[5px]"
         style={{
           writingMode: 'vertical-rl',
+          textOrientation: 'upright',
           fontFamily: SERIF_FONT,
         }}
       >
@@ -604,6 +655,7 @@ export const CompiledLineageTreeBody: React.FC<{
       className="h-full flex flex-col"
       data-diaoxian-direction="vertical"
       data-diaoxian-variant={variant}
+      data-chart-geometry={body.chartGeometry}
     >
       {body.title && (
         <h2 className="text-[16px] font-bold text-center mb-2">
@@ -612,7 +664,9 @@ export const CompiledLineageTreeBody: React.FC<{
       )}
       <div
         ref={viewportRef}
-        className="flex-1 min-h-0 overflow-hidden"
+        className={`flex-1 min-h-0 overflow-hidden ${
+          isEulerGrid ? 'border border-[#1c1815]' : ''
+        }`}
         data-testid="diaoxian-viewport-vertical"
       >
         <div
@@ -627,6 +681,18 @@ export const CompiledLineageTreeBody: React.FC<{
               : {}),
           }}
         >
+          {/* 欧式横格分世实体横隔线；苏式垂珠体严格不绘制世代横隔线（ADR-0182） */}
+          {isEulerGrid &&
+            vLayout.generations.map((gen, tierIdx) =>
+              tierIdx > 0 ? (
+                <div
+                  key={`euler-divider-${gen}`}
+                  className="absolute left-0 right-0 border-t-[1.2px] border-[#1c1815] pointer-events-none"
+                  style={{ top: `${tierIdx * TIER_H}px` }}
+                  data-testid="euler-tier-divider"
+                />
+              ) : null,
+            )}
           <svg
             className="absolute inset-0 w-full pointer-events-none"
             height={svgH}
@@ -635,16 +701,43 @@ export const CompiledLineageTreeBody: React.FC<{
             aria-hidden="true"
             data-testid="diaoxian-connectors-vertical"
           >
-            {verticalConnectors.map((conn) => (
-              <path
-                key={`${conn.parentId}-${conn.childId}`}
-                d={`M ${conn.x1} ${conn.y1} L ${conn.x1} ${conn.midY} L ${conn.x2} ${conn.midY} L ${conn.x2} ${conn.y2}`}
-                stroke="#c81e1e"
-                strokeWidth="1.25"
-                fill="none"
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
+            {verticalConnectors.map((conn) => {
+              const isSecondaryEdge = secondaryVerticalIds.has(conn.childId);
+              return (
+                <path
+                  key={`${conn.parentId}-${conn.childId}`}
+                  d={`M ${conn.x1} ${conn.y1} L ${conn.x1} ${conn.midY} L ${conn.x2} ${conn.midY} L ${conn.x2} ${conn.y2}`}
+                  stroke={isSecondaryEdge ? '#7a2e22' : '#c81e1e'}
+                  strokeWidth="1.25"
+                  strokeDasharray={isSecondaryEdge ? '4 3' : undefined}
+                  fill="none"
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+            {vLayout.nodes
+              .filter(
+                (n) =>
+                  Boolean(n.person.parentOnPrevPage) &&
+                  (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId)),
+              )
+              .map((n) => {
+                const metrics = verticalAnchorsById.get(n.person.id);
+                if (!metrics) return null;
+                const x = toSvgX(n.centerRatio);
+                return (
+                  <line
+                    key={`cont-${n.person.id}`}
+                    x1={x}
+                    y1={0}
+                    x2={x}
+                    y2={metrics.dotCenterY}
+                    stroke="#c81e1e"
+                    strokeWidth="1.25"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
           </svg>
           {vLayout.generations.map((gen, tierIdx) => (
             <div
@@ -677,29 +770,79 @@ export const CompiledLineageTreeBody: React.FC<{
                           top: '2px',
                         }}
                       >
+                        {captions.continuationBack && (
+                          <div
+                            className="text-[7.5px] leading-[9px] text-[#7a2e22] whitespace-nowrap"
+                            data-testid="diaoxian-continuation-back"
+                          >
+                            {onJumpToPage ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onJumpToPage(captions.continuationBack!.pageNo)
+                                }
+                                className="hover:text-primary cursor-pointer"
+                              >
+                                {captions.continuationBack.label}
+                              </button>
+                            ) : (
+                              captions.continuationBack.label
+                            )}
+                          </div>
+                        )}
+                        {!captions.continuationBack &&
+                          captions.parentContinuationName && (
+                            <div className="text-[7.5px] leading-[9px] text-[#7a2e22] whitespace-nowrap">
+                              {captions.parentContinuationName}
+                            </div>
+                          )}
                         {captions.topCaption && (
                           <div className="text-[8.5px] leading-[10px] text-[#6b635b] mb-0.5 whitespace-nowrap">
                             {captions.topCaption}
                           </div>
                         )}
                         <span
-                          className={`rounded-full shrink-0 mb-0.5 ${
-                            isFemale
-                              ? 'bg-white border-[1.5px] border-[#c81e1e]'
-                              : 'bg-[#c81e1e]'
+                          className={`shrink-0 mb-0.5 ${
+                            captions.isMissingPlaceholder
+                              ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
+                              : `rounded-full ${
+                                  isFemale
+                                    ? 'bg-white border-[1.5px] border-[#c81e1e]'
+                                    : 'bg-[#c81e1e]'
+                                }`
                           }`}
                           style={{ width: '6px', height: '6px' }}
                         />
                         <div className="relative flex flex-col items-center">
+                          {captions.inlineBriefBio && (
+                            <div
+                              className="absolute right-full top-0 mr-[3px] text-[7.5px] leading-[1.15] text-[#5c544d] max-h-[58px] overflow-hidden"
+                              style={{
+                                writingMode: 'vertical-rl',
+                                textOrientation: 'mixed',
+                                fontFamily: SERIF_FONT,
+                              }}
+                              data-testid="diaoxian-inline-brief"
+                            >
+                              {captions.inlineBriefBio}
+                            </div>
+                          )}
                           <div
-                            className={`font-bold text-[#1c1815] leading-[1.06] tracking-[0.06em] ${
-                              isFirstTier ? 'text-[15px]' : 'text-[13px]'
+                            className={`leading-[1.06] tracking-[0.06em] ${
+                              captions.isMissingPlaceholder
+                                ? 'text-[11px] text-[#7c746a] border border-dashed border-[#9c9288] px-0.5 py-0.5 rounded-[2px]'
+                                : `font-bold text-[#1c1815] ${
+                                    isFirstTier ? 'text-[15px]' : 'text-[13px]'
+                                  }`
                             }`}
                             style={{
                               writingMode: 'vertical-rl',
                               textOrientation: 'upright',
                               fontFamily: SERIF_FONT,
                             }}
+                            data-diaoxian-missing={
+                              captions.isMissingPlaceholder ? 'true' : undefined
+                            }
                           >
                             {n.person.name}
                           </div>
@@ -727,9 +870,39 @@ export const CompiledLineageTreeBody: React.FC<{
                             </div>
                           )}
                         </div>
+                        {captions.kinshipNote && (
+                          <div
+                            className="text-[7.5px] leading-[9.5px] text-[#7a2e22] mt-0.5 whitespace-nowrap"
+                            data-testid="diaoxian-kinship-note"
+                          >
+                            {captions.kinshipNote}
+                          </div>
+                        )}
                         {captions.bottomCaption && (
                           <div className="text-[8px] leading-[10px] text-[#6b635b] mt-0.5 tabular-nums whitespace-nowrap">
                             {captions.bottomCaption}
+                          </div>
+                        )}
+                        {captions.continuationForward && (
+                          <div
+                            className="text-[7.5px] leading-[9.5px] text-[#7a2e22] tabular-nums whitespace-nowrap"
+                            data-testid="diaoxian-continuation-forward"
+                          >
+                            {onJumpToPage ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onJumpToPage(
+                                    captions.continuationForward!.pageNo,
+                                  )
+                                }
+                                className="hover:text-primary cursor-pointer"
+                              >
+                                {captions.continuationForward.label}
+                              </button>
+                            ) : (
+                              captions.continuationForward.label
+                            )}
                           </div>
                         )}
                       </div>

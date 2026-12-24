@@ -90,7 +90,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
       aria-label="谱书素材池"
       className={`bg-card flex flex-col min-h-0 select-none ${className || 'w-[320px] shrink-0 border-l border-border'}`}
     >
-      {/* 双 Tab 头部：谱系分支 | 谱文 */}
+      {/* 双 Tab 头部：世系分支 | 谱文 */}
       <div className="flex border-b border-border shrink-0">
         <button
           type="button"
@@ -103,7 +103,7 @@ export const BookAssetPickerPanel: React.FC<BookAssetPickerPanelProps> = ({
           }`}
         >
           <GitFork size={14} />
-          <span>谱系分支</span>
+          <span>世系分支</span>
         </button>
         <button
           type="button"

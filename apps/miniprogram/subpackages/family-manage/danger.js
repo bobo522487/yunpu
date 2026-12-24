@@ -76,7 +76,7 @@ Page({
     }
     wx.showModal({
       title: "最后确认",
-      content: `确定永久删除「${this.data.projectName}」及其全部谱系数据吗？此操作无法撤销。`,
+      content: `确定永久删除「${this.data.projectName}」及其全部世系数据吗？此操作无法撤销。`,
       confirmText: "永久删除",
       success: async (res) => {
         if (!res.confirm) return;

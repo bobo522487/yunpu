@@ -197,7 +197,7 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
         '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#d6d3d1"/></svg>',
       );
 
-    const paragraphs = Array.from({ length: 14 }, (_, i) => ({
+    const paragraphs = Array.from({ length: 22 }, (_, i) => ({
       type: 'paragraph',
       content: [
         {
@@ -231,9 +231,17 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
     );
     await waitForPagination();
 
+    const stage = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+    const stageRect = stage.getBoundingClientRect();
     const prose = container.querySelector('.article-word-prose') as HTMLElement;
+    const banxin = Array.from(container.querySelectorAll('[data-banxin-page]')) as HTMLElement[];
     const stableBreakCount = container.querySelectorAll('.rm-page-break').length;
     expect(stableBreakCount).toBeGreaterThanOrEqual(2);
+    expect(stableBreakCount).toBeLessThanOrEqual(3);
+    expect(banxin.length).toBe(stableBreakCount);
+    expect(Math.round(prose.getBoundingClientRect().height / 1.25)).toBeLessThanOrEqual(
+      Math.round((banxin[banxin.length - 1].getBoundingClientRect().bottom - stageRect.top) / 1.25) + 2,
+    );
 
     // Watch for any pagination DOM rebuilds over 350ms after settling
     let paginationMutations = 0;
@@ -309,4 +317,122 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
       unmount();
     });
   }
+
+  describe('BFC blocks beside non-zero Banxin float gutters (hardcover d16_210x285 style_1)', () => {
+    const hardcoverSpec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      paperSize: 'd16_210x285',
+      headerStyle: 'style_1',
+    });
+    const oddBox = hardcoverSpec.chromeGeometryBySide.left.contentBox;
+    const svg = (w: number, h: number) =>
+      'data:image/svg+xml,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#d6d3d1"/></svg>`,
+      );
+
+    for (const [label, zoom, width, src] of [
+      ['imagePlus 47.5% at 100% zoom', 1, '47.5155%', svg(800, 600)],
+      ['imagePlus 47.5% at 125% zoom', 1.25, '47.5155%', svg(800, 600)],
+      ['imagePlus 100% width', 1, '100%', svg(800, 600)],
+      ['imagePlus auto width wide image', 1, '', svg(1600, 900)],
+      ['imagePlus broken image url', 1, '47.5155%', '/nonexistent-pagination-test.png'],
+    ] as const) {
+      it(`keeps ${label} inside page 1 Banxin without blank expansion`, async () => {
+        const { container, unmount } = await render(
+          <EditorStageHarness
+            sheetSpec={hardcoverSpec}
+            zoom={zoom}
+            content={{
+              type: 'doc',
+              content: [
+                { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: '祠  堂' }] },
+                { type: 'paragraph', content: [{ type: 'text', text: '图前正文段落。' }] },
+                {
+                  type: 'imagePlus',
+                  attrs: { src, alt: '测试图', caption: '测试图', width, alignment: 'center' },
+                },
+                { type: 'paragraph', content: [{ type: 'text', text: '图后正文段落。' }] },
+                { type: 'paragraph' },
+              ],
+            }}
+          />,
+        );
+        await waitForPagination();
+
+        const stage = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+        const stageRect = stage.getBoundingClientRect();
+        const breaks = container.querySelectorAll('.rm-page-break');
+        const banxin = Array.from(container.querySelectorAll('[data-banxin-page]')) as HTMLElement[];
+        const prose = container.querySelector('.article-word-prose') as HTMLElement;
+        const imgWrap = container.querySelector('.image-plus-wrapper') as HTMLElement;
+        const imgRect = imgWrap.getBoundingClientRect();
+
+        expect(breaks.length).toBe(1);
+        expect(banxin.length).toBe(1);
+        expect(Math.round((prose.getBoundingClientRect().bottom - stageRect.top) / zoom)).toBeLessThanOrEqual(
+          Math.round((banxin[0].getBoundingClientRect().bottom - stageRect.top) / zoom) + 2,
+        );
+        expect(Math.round((imgRect.left - stageRect.left) / zoom)).toBe(oddBox.x);
+        expect(Math.round(imgRect.width / zoom)).toBe(oddBox.w);
+
+        unmount();
+      });
+    }
+
+    it('keeps tablePlus with empty cell inside page 1 Banxin at full contentBox width', async () => {
+      const { container, unmount } = await render(
+        <EditorStageHarness
+          sheetSpec={hardcoverSpec}
+          zoom={1}
+          content={{
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: '表前段落' }] },
+              {
+                type: 'table',
+                content: [
+                  {
+                    type: 'tableRow',
+                    content: [
+                      { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: '列一' }] }] },
+                      { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: '列二' }] }] },
+                    ],
+                  },
+                  {
+                    type: 'tableRow',
+                    content: [
+                      { type: 'tableCell', content: [{ type: 'paragraph' }] },
+                      { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '乙' }] }] },
+                    ],
+                  },
+                ],
+              },
+              { type: 'paragraph', content: [{ type: 'text', text: '表后段落' }] },
+            ],
+          }}
+        />,
+      );
+      await waitForPagination();
+
+      const stage = container.querySelector('[data-article-paper="true"]') as HTMLElement;
+      const stageRect = stage.getBoundingClientRect();
+      const breaks = container.querySelectorAll('.rm-page-break');
+      const banxin = Array.from(container.querySelectorAll('[data-banxin-page]')) as HTMLElement[];
+      const prose = container.querySelector('.article-word-prose') as HTMLElement;
+      const row = container.querySelector('.table-plus tr') as HTMLElement;
+      const rowRect = row.getBoundingClientRect();
+
+      expect(breaks.length).toBe(1);
+      expect(banxin.length).toBe(1);
+      expect(Math.round(prose.getBoundingClientRect().bottom - stageRect.top)).toBeLessThanOrEqual(
+        Math.round(banxin[0].getBoundingClientRect().bottom - stageRect.top) + 2,
+      );
+      expect(Math.round(rowRect.left - stageRect.left)).toBe(oddBox.x);
+      expect(Math.round(rowRect.width)).toBe(oddBox.w);
+
+      unmount();
+    });
+  });
 });

@@ -14,7 +14,7 @@ describe("miniprogram page header standard", () => {
     tabBar: { list: Array<{ pagePath: string }> };
   };
 
-  it("仅谱系页使用自定义顶栏，其余页面沿用微信原生导航（居中标题 + 二级页原生返回）", () => {
+  it("仅世系页使用自定义顶栏，其余页面沿用微信原生导航（居中标题 + 二级页原生返回）", () => {
     const tabPages = new Set(appJson.tabBar.list.map((item) => item.pagePath));
     expect(tabPages.has("pages/lineage/tree")).toBe(true);
     expect(tabPages.has("pages/family/index")).toBe(true);
@@ -42,7 +42,7 @@ describe("miniprogram page header standard", () => {
     }
   });
 
-  it("谱系页按一级 tab 处理：无返回按钮，标题以屏幕全宽中心居中且可点击切换谱系", () => {
+  it("世系页按一级 tab 处理：无返回按钮，标题以屏幕全宽中心居中且可点击切换世系", () => {
     const wxml = read("pages/lineage/tree.wxml");
     const treeJs = read("pages/lineage/tree.js");
     const treeWxss = read("pages/lineage/tree.wxss");
@@ -54,11 +54,11 @@ describe("miniprogram page header standard", () => {
     expect(treeJs).not.toContain("onBackToFamily");
     expect(treeWxss).not.toContain(".nav-back-btn");
 
-    // 居中容器内是当前谱系名标题，点击仍打开谱系选择器
+    // 居中容器内是当前世系名标题，点击仍打开世系选择器
     expect(wxml).toMatch(/<view class="nav-center">\s*<picker/);
     expect(wxml).toContain('bindchange="onLineageChange"');
     expect(wxml).toContain("chevron-down");
-    expect(wxml).toContain("{{activeLineage.name || '选择谱系'}}");
+    expect(wxml).toContain("{{activeLineage.name || '选择世系'}}");
 
     // 左右对称预留胶囊安全区 => 内容盒中心 = 屏幕全宽中心
     expect(treeJs).toContain("navSidePadPx");

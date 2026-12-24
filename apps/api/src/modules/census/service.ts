@@ -174,7 +174,7 @@ export async function createCensusTask(
       if (!targetLineage) {
         throw new AppError(
           "VALIDATION",
-          "所选谱系图不存在或不属于当前家族",
+          "所选世系图不存在或不属于当前家族",
           400,
         );
       }
@@ -197,7 +197,7 @@ export async function createCensusTask(
         if (!anchor) {
           throw new AppError(
             "VALIDATION",
-            "所选锚点谱系人物不存在或不属于目标谱系图",
+            "所选锚点世系人物不存在或不属于目标世系图",
             400,
           );
         }

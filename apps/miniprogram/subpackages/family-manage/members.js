@@ -81,7 +81,7 @@ Page({
           isBound: Boolean(boundName),
           boundLabel: boundName
             ? `已绑定族人：${boundName}`
-            : "尚未绑定谱系人物",
+            : "尚未绑定世系人物",
         };
       });
       const boundCount = members.filter((m) => m.isBound).length;

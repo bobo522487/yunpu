@@ -164,7 +164,7 @@ export function scoreDuplicateCandidates(
     const exactNameMatch = candName === incomingName;
     if (exactNameMatch) {
       score += 100;
-      reasons.push("同谱系图同名");
+      reasons.push("同世系图同名");
     } else if (
       incomingName.length >= 2 &&
       (normalizeText(candidate.courtesyName) === incomingName ||

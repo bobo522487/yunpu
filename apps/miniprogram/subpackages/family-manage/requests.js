@@ -517,7 +517,7 @@ Page({
     if (!userId || !this.data.isOwner || this.data.busyId) return;
     wx.showModal({
       title: "解除人物绑定",
-      content: `确定解除「${name}」与谱系人物的绑定关系吗？`,
+      content: `确定解除「${name}」与世系人物的绑定关系吗？`,
       confirmText: "确定解绑",
       success: async (res) => {
         if (!res.confirm) return;

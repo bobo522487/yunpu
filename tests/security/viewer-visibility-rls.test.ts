@@ -244,7 +244,7 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       },
       lineage: {
         code: "lineage",
-        label: "谱系",
+        label: "世系",
         hint: "",
         collapsed: false,
         items: [],
@@ -450,7 +450,7 @@ describe("ADR-0116 viewer visibility RLS & media download guard", () => {
       {
         method: "POST",
         body: JSON.stringify({
-          name: "长房谱系",
+          name: "长房世系",
           surname: "张",
           seq: 0,
         }),

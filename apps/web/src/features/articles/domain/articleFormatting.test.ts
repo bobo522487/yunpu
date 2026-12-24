@@ -70,7 +70,10 @@ describe('articleFormatting helpers', () => {
   });
 
   test('font/size label lookup and stepFontSize clamp within preset bounds', () => {
-    expect(FONT_FAMILIES).toHaveLength(10);
+    expect(FONT_FAMILIES).toHaveLength(9);
+    expect(FONT_FAMILIES.some((f) => /QIJIC|齐伋/i.test(`${f.label}${f.value}`))).toBe(
+      false,
+    );
     expect(FONT_FAMILIES[0].label).toBe('思源宋体');
     expect(FONT_FAMILIES[0].shortLabel).toBe('思源宋体');
     expect(FONT_FAMILIES[2].value).toContain('ZhaohuaMinA Bold');
@@ -96,8 +99,8 @@ describe('articleFormatting helpers', () => {
     expect(getFontFamilyShortLabel(FONT_FAMILIES[3].value)).toBe('京华老宋');
     expect(getFontFamilyShortLabel(FONT_FAMILIES[4].value)).toBe('汇文明朝');
     expect(getFontFamilyShortLabel(FONT_FAMILIES[5].value)).toBe('朱雀仿宋');
-    expect(getFontFamilyShortLabel(FONT_FAMILIES[6].value)).toBe('齐伋复刻体');
-    expect(getFontFamilyShortLabel(FONT_FAMILIES[7].value)).toBe('霞鹜文楷');
+    expect(getFontFamilyShortLabel(FONT_FAMILIES[6].value)).toBe('霞鹜文楷');
+    // Historical articles using QIJIC keep read-only short label compatibility
     expect(getFontFamilyShortLabel('"QIJIC", serif')).toBe('齐伋复刻体');
     expect(getFontFamilyShortLabel('"ZhaohuaMinA", serif')).toBe('朝华标题体');
     expect(getFontFamilyShortLabel('')).toBe('思源宋体');

@@ -119,7 +119,7 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
             data: {
               ok: false,
               code: "VALIDATION",
-              message: "该手机号与谱系中预留手机号不匹配",
+              message: "该手机号与世系中预留手机号不匹配",
               details: { field: "phone" },
             },
           });
@@ -166,7 +166,7 @@ describe("Candidate 04 deep miniprogram client session (zero global wx)", () => 
       statusCode: 400,
       details: { field: "phone" },
       requestId: "srv-bind-400",
-      message: "该手机号与谱系中预留手机号不匹配",
+      message: "该手机号与世系中预留手机号不匹配",
     });
 
     await expect(

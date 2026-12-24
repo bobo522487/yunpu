@@ -26,7 +26,7 @@ export interface LineageMemberPickerModalProps {
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
   initialChartId?: string;
-  /** 仅允许在指定谱系图内选人（用于选择结束族人） */
+  /** 仅允许在指定世系图内选人（用于选择结束族人） */
   restrictChartId?: string;
   /** 排除的族人 ID（例如选结束族人时排除起始族人） */
   excludePersonId?: string;
@@ -49,7 +49,7 @@ function collectCharts(
     if (item.type === 'chart') {
       acc.push({
         id: String(item.id),
-        name: String(item.data?.name ?? '未命名谱系'),
+        name: String(item.data?.name ?? '未命名世系'),
       });
     }
     if (item.children?.length) {
@@ -60,7 +60,7 @@ function collectCharts(
 }
 
 /**
- * 轻量族人选择弹窗：供谱系卡片直接更换起始族人或选择结束族人，点选即生效。
+ * 轻量族人选择弹窗：供世系卡片直接更换起始族人或选择结束族人，点选即生效。
  */
 export const LineageMemberPickerModal: React.FC<
   LineageMemberPickerModalProps
@@ -155,7 +155,7 @@ export const LineageMemberPickerModal: React.FC<
             value={activeChartId}
             onValueChange={(nextId) => setSelectedChartId(nextId)}
             options={charts.map((c) => ({ value: c.id, label: c.name }))}
-            aria-label="选择谱系图"
+            aria-label="选择世系图"
             className="h-8 text-[12px]"
           />
         )}
@@ -189,7 +189,7 @@ export const LineageMemberPickerModal: React.FC<
           {filteredPersons.length === 0 ? (
             <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
               {selectablePersons.length === 0
-                ? '当前谱系暂无可选族人'
+                ? '当前世系暂无可选族人'
                 : '未找到匹配的族人'}
             </div>
           ) : (

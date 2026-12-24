@@ -54,7 +54,7 @@ describe('census poster & display state helpers', () => {
       },
     });
     expect(lineageCaption.familyHeading).toBe('张氏家族 · 清河堂');
-    expect(lineageCaption.scopeLine).toBe('归属谱系图：清河张氏总谱');
+    expect(lineageCaption.scopeLine).toBe('归属世系图：清河张氏总谱');
     expect(lineageCaption.anchorHint).toBeNull();
     expect(lineageCaption.passcodeLine).toContain('无需口令');
     expect(lineageCaption.expiryLine).toBe('有效期：长期有效');
@@ -94,7 +94,7 @@ describe('ADR-0178 census UX simplification & 1-click quickstart', () => {
     );
     expect(modalSrc).toContain('census-advanced-toggle');
     expect(modalSrc).toContain('census-no-lineage-callout');
-    expect(modalSrc).toContain('去谱系页一键建图');
+    expect(modalSrc).toContain('去世系页一键建图');
   });
 
   it('provides 3-step onboarding and 1-click QR creation on CensusWorkspacePage empty state', () => {

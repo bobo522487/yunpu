@@ -391,7 +391,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       ? { transform: 'perspective(1800px) rotateY(-4deg) scale(0.992)', opacity: 0.9 }
       : flipAnim === 'prev'
         ? { transform: 'perspective(1800px) rotateY(4deg) scale(0.992)', opacity: 0.9 }
-        : { transform: 'perspective(1800px) rotateY(0deg) scale(1)', opacity: 1 };
+        : {};
 
   return (
     <div
@@ -488,6 +488,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               openDirection={openDirection}
               slots={slots}
               flipTransformStyle={flipTransformStyle}
+              isFlipping={flipAnim !== 'none'}
               canGoLeft={canGoLeft}
               canGoRight={canGoRight}
               leftDelta={leftDelta}
@@ -545,7 +546,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
                 <dd>{specSummary.bindingLabel}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground shrink-0">谱系体例</dt>
+                <dt className="text-muted-foreground shrink-0">世系体例</dt>
                 <dd>{specSummary.styleLabel}</dd>
               </div>
               <div className="flex justify-between gap-4">

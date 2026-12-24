@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   alignSpouseGroupDotX,
   buildHorizontalDiaoxianWindows,
+  buildVerticalDiaoxianWindows,
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
   resolveDiaoxianNodeCaptions,
   resolveDiaoxianVariantSpec,
+  type DiaoxianPerson,
 } from './diaoxianLayout';
 
 describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
@@ -140,6 +142,154 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     expect(layout.edges).toHaveLength(5);
     expect(layout.nodeById.get('p4')?.tierIdx).toBe(3);
     expect(layout.nodeById.get('p5')?.centerRatio).toBeCloseTo(0.5, 4);
+  });
+
+  it('expands horizontal spacing for visible spouses and prevents same-tier overlap (ADR-0125 Rev 2026-12-24)', () => {
+    const densePersons: DiaoxianPerson[] = [
+      { id: 'r', name: '祈远', generation: 1, fatherId: null },
+      {
+        id: 'a',
+        name: '世兴',
+        generation: 2,
+        fatherId: 'r',
+        spouses: [{ prefix: '配', name: '王氏' }],
+      },
+      {
+        id: 'b',
+        name: '世钦',
+        generation: 2,
+        fatherId: 'r',
+        spouses: [
+          { prefix: '配', name: '王氏' },
+          { prefix: '继配', name: '章氏' },
+        ],
+      },
+      { id: 'c', name: '德友', generation: 3, fatherId: 'a' },
+    ];
+
+    const withoutSpouse = computeVerticalDiaoxianLayout(densePersons, 'rtl_center', {
+      showSpouse: false,
+    });
+    const withSpouse = computeVerticalDiaoxianLayout(densePersons, 'rtl_center', {
+      showSpouse: true,
+    });
+
+    expect(withSpouse.totalUnits).toBeGreaterThan(withoutSpouse.totalUnits);
+    const aPos = withSpouse.nodeById.get('a')!.centerRatio * withSpouse.totalUnits;
+    const bPos = withSpouse.nodeById.get('b')!.centerRatio * withSpouse.totalUnits;
+    const [leftPos, rightPos, leftSpouses] =
+      aPos < bPos ? [aPos, bPos, 1] : [bPos, aPos, 2];
+    expect(rightPos - leftPos).toBeGreaterThanOrEqual(1.24 + leftSpouses * 0.68 - 1e-4);
+    // Rightmost node's spouses stay inside [0, 1]
+    const rightmost = aPos > bPos ? { pos: aPos, sp: 1 } : { pos: bPos, sp: 2 };
+    expect(rightmost.pos + 0.62 + rightmost.sp * 0.68).toBeLessThanOrEqual(
+      withSpouse.totalUnits + 1e-4,
+    );
+
+    const rtlRight = computeVerticalDiaoxianLayout(densePersons, 'rtl_right', {
+      showSpouse: true,
+    });
+    expect(rtlRight.nodeById.get('r')!.centerRatio).toBeCloseTo(
+      rtlRight.nodeById.get('a')!.centerRatio,
+      4,
+    );
+    const ltrLeft = computeVerticalDiaoxianLayout(densePersons, 'ltr_left', {
+      showSpouse: true,
+    });
+    expect(ltrLeft.nodeById.get('r')!.centerRatio).toBeCloseTo(
+      ltrLeft.nodeById.get('a')!.centerRatio,
+      4,
+    );
+  });
+
+  it('splits wide vertical diaoxian trees across pages by unit budget while repeating ancestor chains', () => {
+    const widePersons: DiaoxianPerson[] = [
+      { id: 'root', name: '文祥', generation: 1, fatherId: null },
+      ...Array.from({ length: 18 }, (_, i) => ({
+        id: `c-${i}`,
+        name: `子${i}`,
+        generation: 2,
+        fatherId: 'root',
+        spouses: [{ prefix: '配', name: '王氏' }],
+      })),
+    ];
+
+    const windows = buildVerticalDiaoxianWindows(widePersons, 5, 16, 'rtl_center', {
+      showSpouse: true,
+      maxLeavesPerPage: 10,
+    });
+    expect(windows.length).toBeGreaterThan(1);
+    for (const win of windows) {
+      const ids = new Set(win.persons.map((p) => p.id));
+      expect(ids.has('root')).toBe(true);
+      const leafCount = win.persons.filter((p) => p.generation === 2).length;
+      expect(leafCount).toBeLessThanOrEqual(10);
+      for (const p of win.persons) {
+        if (p.fatherId) {
+          expect(ids.has(p.fatherId)).toBe(true);
+        }
+      }
+    }
+
+    const plainTwelve = Array.from({ length: 12 }, (_, i) => ({
+      id: `p-${i}`,
+      name: `甲${i}`,
+      generation: 2,
+      fatherId: 'root',
+    }));
+    const capped = buildVerticalDiaoxianWindows(
+      [{ id: 'root', name: '祖', generation: 1, fatherId: null }, ...plainTwelve],
+      5,
+      30,
+      'rtl_center',
+      { showSpouse: false, maxLeavesPerPage: 10 },
+    );
+    expect(capped).toHaveLength(2);
+    expect(capped[0]!.persons.filter((p) => p.generation === 2)).toHaveLength(10);
+    expect(capped[1]!.persons.filter((p) => p.generation === 2)).toHaveLength(2);
+  });
+
+  it('keeps a sibling family (e.g. 德钟 and 4 children) whole on the next page instead of splitting it', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'anc', name: '世松', generation: 1, fatherId: null },
+      { id: 'f1', name: '长房', generation: 2, fatherId: 'anc' },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        id: `f1-${i}`,
+        name: `甲${i}`,
+        generation: 3,
+        fatherId: 'f1',
+      })),
+      { id: 'dz', name: '德钟', generation: 2, fatherId: 'anc' },
+      { id: 'dz-1', name: '兴兰', generation: 3, fatherId: 'dz' },
+      { id: 'dz-2', name: '兴国', generation: 3, fatherId: 'dz' },
+      { id: 'dz-3', name: '兴明', generation: 3, fatherId: 'dz' },
+      { id: 'dz-4', name: '兴恕', generation: 3, fatherId: 'dz' },
+    ];
+    const wins = buildVerticalDiaoxianWindows(persons, 5, 30, 'rtl_center', {
+      showSpouse: false,
+      maxLeavesPerPage: 10,
+    });
+    expect(wins).toHaveLength(2);
+    // All 4 children of 德钟 must stay together on the same page
+    const pageWithDzKids = wins.find((w) => w.persons.some((p) => p.id === 'dz-1'))!;
+    const ids = new Set(pageWithDzKids.persons.map((p) => p.id));
+    expect(['dz', 'dz-1', 'dz-2', 'dz-3', 'dz-4'].every((id) => ids.has(id))).toBe(true);
+    const otherPage = wins.find((w) => w !== pageWithDzKids)!;
+    expect(otherPage.persons.some((p) => p.id.startsWith('dz-'))).toBe(false);
+  });
+
+  it('guarantees minimum column spacing for 3-digit page numbers (e.g. 105页 / 106页) even without spouses', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'r', name: '父', generation: 1, fatherId: null, shixiPageRef: 100 },
+      { id: 'c1', name: '甲', generation: 2, fatherId: 'r', shixiPageRef: 105 },
+      { id: 'c2', name: '乙', generation: 2, fatherId: 'r', shixiPageRef: 106 },
+    ];
+    const layout = computeVerticalDiaoxianLayout(persons, 'rtl_center', {
+      showSpouse: false,
+    });
+    const x1 = layout.nodeById.get('c1')!.centerRatio * layout.totalUnits;
+    const x2 = layout.nodeById.get('c2')!.centerRatio * layout.totalUnits;
+    expect(Math.abs(x1 - x2)).toBeGreaterThanOrEqual(1.68 - 1e-4);
   });
 });
 
@@ -444,6 +594,25 @@ describe('deepened diaoxian geometry IR helpers', () => {
       showSpouse: false,
     });
     expect(v3.topCaption).toBe('长子');
-    expect(v3.bottomCaption).toBe('（转12页）');
+    expect(v3.bottomCaption).toBe('12页');
+  });
+
+  it('emits classical 上承/下接 continuation labels for vertical charts (ADR-0182 / 8.8.5)', () => {
+    const vCont = resolveDiaoxianNodeCaptions({
+      person: {
+        id: 'p-v',
+        name: '承继子',
+        generation: 5,
+        fatherId: 'p-4',
+        continuationFromPageRef: 3,
+        continuationPageRef: 7,
+      },
+      direction: 'vertical',
+      variant: 'style_1',
+      pageNumberStyle: 'arabic',
+      showSpouse: false,
+    });
+    expect(vCont.continuationBack).toEqual({ pageNo: 3, label: '上承3页' });
+    expect(vCont.continuationForward).toEqual({ pageNo: 7, label: '下接7页' });
   });
 });

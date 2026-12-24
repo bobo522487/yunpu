@@ -8,9 +8,9 @@ describe('项目内图标导航条入口（Seam B / ADR-0174 / ADR-0180）', () 
     expect(railItems[0].to).toBe('/projects/:projectId')
   })
 
-  it('第二项为「谱系」且目标是 /projects/:projectId/lineage', () => {
+  it('第二项为「世系」且目标是 /projects/:projectId/lineage', () => {
     expect(railItems[1].key).toBe('lineage')
-    expect(railItems[1].label).toBe('谱系')
+    expect(railItems[1].label).toBe('世系')
     expect(railItems[1].to).toBe('/projects/:projectId/lineage')
     expect(railItems[2].key).toBe('articles')
   })
@@ -22,10 +22,10 @@ describe('项目内图标导航条入口（Seam B / ADR-0174 / ADR-0180）', () 
     expect(last.to).toBe('/projects/:projectId/books')
   })
 
-  it('入口顺序为首页、谱系、谱文、谱书且均为两汉字（ADR-0180）', () => {
+  it('入口顺序为首页、世系、谱文、谱书且均为两汉字（ADR-0180）', () => {
     expect(railItems.map((item) => item.label)).toEqual([
       '首页',
-      '谱系',
+      '世系',
       '谱文',
       '谱书',
     ])

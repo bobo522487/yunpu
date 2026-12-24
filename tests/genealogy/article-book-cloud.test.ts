@@ -366,7 +366,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
   test("article person & lineage refs sync from contentJson, support reverse lookup, and cascade on delete (OPT-06)", async () => {
     const { cookie, projectId } = await seedOwnerProject("art-ref-fk");
 
-    // 创建谱系与人物
+    // 创建世系与人物
     const linRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       cookie,
@@ -997,7 +997,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       },
       lineage: {
         code: "lineage",
-        label: "谱系",
+        label: "世系",
         hint: "",
         collapsed: false,
         items: [],
@@ -1211,14 +1211,14 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     const linRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       cookie,
-      { method: "POST", body: JSON.stringify({ name: "待删谱系" }) },
+      { method: "POST", body: JSON.stringify({ name: "待删世系" }) },
     );
     const linDelId = (linRes.data?.lineage as { id: string }).id;
 
     const keepLinRes = await call(
       `/api/v1/projects/${projectId}/lineages`,
       cookie,
-      { method: "POST", body: JSON.stringify({ name: "保留谱系" }) },
+      { method: "POST", body: JSON.stringify({ name: "保留世系" }) },
     );
     const linKeepId = (keepLinRes.data?.lineage as { id: string }).id;
 
@@ -1285,7 +1285,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
           },
           lineage: {
             code: "lineage",
-            label: "谱系",
+            label: "世系",
             hint: "",
             collapsed: false,
             items: [
@@ -1295,7 +1295,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
                 totalTitle: "待删支系",
                 eyebrowTitle: "待删支系",
                 chartId: linDelId,
-                chartName: "待删谱系",
+                chartName: "待删世系",
                 startMemberId: p1Id,
                 startMemberName: "林甲",
                 descendantScope: "all",
@@ -1309,7 +1309,7 @@ describe("article, book, folder kind & asset cloud persistence", () => {
                 totalTitle: "保留支系",
                 eyebrowTitle: "保留支系",
                 chartId: linKeepId,
-                chartName: "保留谱系",
+                chartName: "保留世系",
                 startMemberId: p1Id,
                 startMemberName: "林甲",
                 descendantScope: "member_inclusive",

@@ -34,3 +34,7 @@
 ## 2026-12-23 修订：紧凑全出血书封卡与青灰 / 暖阳语义令牌统一
 - **步骤一封面卡片**：参考原 `FamilyCard` 去掉厚重留白外框与放大镜按钮，改用 `144px` 宽的紧凑型全出血书封卡片（`FrontMatterPage` 同源渲染 + 轻盈书本投影 + 底部紧凑标签条）；当家族/谱书未显式自定义封面色系时，古籍线装默认以墨青（`pine_gold`）展示、硬壳精装默认以绛红（`cinnabar_gold`）展示，提升双工艺辨识度。
 - **全组件配色收口**：彻底移除 `BookBindingAndStylePicker` 中所有硬编码 `#d4a373` / `#fdf6ec` / `amber-*` 色值与暖金斜角三角，全面改用系统语义令牌（`primary` / `card` / `border` / `muted`）与克制的 `primary` 圆形勾选徽章，自动适配「青灰 / 暖阳暮色 × 浅色 / 深色」。
+
+## 2026-12-24 修订：封面装订形态完全由 bindingStyle 驱动 + 单册封面覆写提示
+- **封面与版式彻底正交**：`resolveFrontMatterScene` 中封一/封四的 `isThreadBound` 改为严格由 `bindingStyle` 决定（`thread` 始终渲染四眼线装与竖排题签，`hardcover` 始终渲染现代精装居中构图，无四眼订线），不再被 `lineageStyle === 'modern_double'` 覆盖，同步生效于 Web 预览、选择器卡片与 PDF 导出。
+- **保留单册覆写优先级并显性提示**：谱书单册显式覆写家族封面颜色/暗纹/题签/装订时，`BookSettingsPage` 在「一、选择封面」右上角显示「已覆盖家族默认」与一键「恢复默认」（仅清除封面相关覆写键，不误清卷册文案）。

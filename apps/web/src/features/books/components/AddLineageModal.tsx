@@ -36,7 +36,7 @@ function collectCharts(
     if (item.type === 'chart') {
       acc.push({
         id: String(item.id),
-        name: String(item.data?.name ?? '未命名谱系'),
+        name: String(item.data?.name ?? '未命名世系'),
       });
     }
     if (item.children?.length) {
@@ -55,7 +55,7 @@ const SCOPE_OPTIONS: ReadonlyArray<{ value: DescendantScope; label: string }> =
   ];
 
 /**
- * 添加谱系弹窗（ADR-0108）：单栏精简表单，聚焦起始族丁、支派后裔范围与支系名称。
+ * 添加世系弹窗（ADR-0108）：单栏精简表单，聚焦起始族丁、支派后裔范围与支系名称。
  */
 export const AddLineageModal: React.FC<AddLineageModalProps> = ({
   open,
@@ -170,7 +170,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
       eyebrowTitle: resolvedTitle,
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     });
     handleClose();
   };
@@ -181,10 +181,10 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
       onClose={handleClose}
       size="md"
       zIndexClass="z-[95]"
-      ariaLabel="添加谱系"
+      ariaLabel="添加世系"
       className="max-h-[88vh] flex flex-col"
     >
-      <ModalHeader title="添加谱系" onClose={handleClose} />
+      <ModalHeader title="添加世系" onClose={handleClose} />
 
       <form
         onSubmit={handleSubmit}
@@ -247,7 +247,7 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
             <div className="max-h-40 overflow-y-auto rounded-lg border border-border bg-background divide-y divide-border/50">
               {!activeChart || selectablePersons.length === 0 ? (
                 <div className="py-6 text-center text-[12px] text-muted-foreground">
-                  当前谱系暂无可选族人
+                  当前世系暂无可选族人
                 </div>
               ) : filteredStartPersons.length === 0 ? (
                 <div className="py-6 text-center text-[12px] text-muted-foreground">

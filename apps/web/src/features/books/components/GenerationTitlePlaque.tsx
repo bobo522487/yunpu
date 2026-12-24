@@ -43,10 +43,10 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
       ? 'px-4 py-1.5 min-h-[34px] w-full'
       : size === 'xs'
         ? isVertical
-          ? 'min-w-[24px] px-[7px] py-[8px]'
+          ? 'min-w-[24px] min-h-[64px] px-[7px] py-[8px]'
           : 'h-[20px] px-2'
         : isVertical
-          ? 'min-w-[26px] px-[8px] py-[10px]'
+          ? 'min-w-[26px] min-h-[72px] px-[8px] py-[10px]'
           : 'min-h-[24px] px-3.5 py-0.5';
 
   const labelLeadingClass = isVertical ? 'leading-[1.2]' : 'leading-none';

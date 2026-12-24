@@ -120,7 +120,7 @@ Page({
     if (!userId) return;
     wx.showModal({
       title: "移除家族成员",
-      content: `确定将「${name}」移出当前家族吗？移除后将无法继续访问谱系。`,
+      content: `确定将「${name}」移出当前家族吗？移除后将无法继续访问世系。`,
       confirmText: "确定移除",
       success: async (res) => {
         if (!res.confirm) return;

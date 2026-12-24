@@ -225,7 +225,7 @@ function InviteAcceptRoute() {
         setSmsSent(false);
         setVerifyHint(
           res.message ||
-            '谱系中暂未匹配到您的预留手机号，您的资料已提交给家族管理员，请等待人工审核与绑定。',
+            '世系中暂未匹配到您的预留手机号，您的资料已提交给家族管理员，请等待人工审核与绑定。',
         );
       }
     } catch (err) {
@@ -322,7 +322,7 @@ function InviteAcceptRoute() {
                   }
                 }}
               >
-                进入谱系
+                进入世系
               </Button>
             </div>
           </div>
@@ -618,7 +618,7 @@ function InviteAcceptRoute() {
                   }
                 }}
               >
-                进入谱系
+                进入世系
               </Button>
             </div>
           </div>

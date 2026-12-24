@@ -6,7 +6,7 @@ const {
 const { requestWechatSubscribeAuth } = require("../../lib/wechat-subscribe");
 
 /**
- * 谱系页子组件（自 pages/lineage/tree.wxml 拆出）。
+ * 世系页子组件（自 pages/lineage/tree.wxml 拆出）。
  * 仅负责模板渲染与把交互事件以 { name, event } 形式上抛给页面，
  * 会话状态与业务动作仍由 pages/lineage/tree.js 持有。
  */

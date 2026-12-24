@@ -858,7 +858,7 @@ describe('CanvasLayoutEngine — 双视图构图、防环与原地属性更新',
     expect(vRoot?.type === 'person' && vRoot.data.isFirstAncestor).toBe(true);
   });
 
-  it('五服子图顶层高祖父世次大于谱系 startGeneration 时不误标为「始祖」，且主根优先选择含后代的主干节点', () => {
+  it('五服子图顶层高祖父世次大于世系 startGeneration 时不误标为「始祖」，且主根优先选择含后代的主干节点', () => {
     const ancestor = makePerson({ id: 'p-11', displayName: '陈高祖', sex: 'male' });
     const child = makePerson({ id: 'p-12', displayName: '陈曾祖', sex: 'male' });
     const stray = makePerson({ id: 'a-stray', displayName: '游离节点', sex: 'female' });

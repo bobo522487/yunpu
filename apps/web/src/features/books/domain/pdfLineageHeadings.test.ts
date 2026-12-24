@@ -92,6 +92,9 @@ describe('PDF lineage heading omission and top-space reclamation (ADR-0114 Rev 2
         title: '陈国世系 · 吊线图',
         direction,
         variant: 'style_1',
+        chartGeometry:
+          direction === 'horizontal' ? 'modern_horizontal' : 'euler_grid',
+        eulerChartMode: 'split',
         generationsPerPage: 5,
         showSpouse: false,
         persons: [

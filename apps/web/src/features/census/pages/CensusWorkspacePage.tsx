@@ -265,7 +265,7 @@ const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = fa
               采丁工作台
             </h1>
             <p className='text-sm text-muted-foreground'>
-              面向族人微信扫码登记家庭成员信息。支持按谱系图或指定锚点人物发起采丁任务，所有申报经修谱人审核后入谱。
+              面向族人微信扫码登记家庭成员信息。支持按世系图或指定锚点人物发起采丁任务，所有申报经修谱人审核后入谱。
             </p>
           </div>
           <Button
@@ -348,7 +348,7 @@ const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = fa
                   <p className='max-w-lg text-sm text-muted-foreground'>
                     {defaultLineage
                       ? `默认关联「${defaultLineage.name}」，生成海报发到家族微信群，族亲扫码即可登记整户成员，经您审核后自动入谱。`
-                      : '当前家族还没有谱系图。先去谱系页一键创建始祖，再回来生成微信采丁码。'}
+                      : '当前家族还没有世系图。先去世系页一键创建始祖，再回来生成微信采丁码。'}
                   </p>
                 </div>
                 <div
@@ -408,7 +408,7 @@ const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = fa
                       data-testid='census-go-create-lineage-btn'
                     >
                       <GitBranch className='h-4 w-4' />
-                      先去谱系页创建始祖
+                      先去世系页创建始祖
                     </Button>
                   )}
                 </div>
@@ -441,7 +441,7 @@ const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = fa
                             </Badge>
                           ) : (
                             <Badge variant='outline' className='gap-1 font-normal'>
-                              谱系图级
+                              世系图级
                             </Badge>
                           )}
                           {task.hasPasscode && (
@@ -618,7 +618,7 @@ const CensusWorkspacePage: React.FC<CensusWorkspacePageProps> = ({ embedded = fa
                   当前筛选条件下暂无采丁申报
                 </h2>
                 <p className='max-w-md text-sm text-muted-foreground'>
-                  族人通过微信小程序扫码提交整户信息后，将在此集中展示疑似重复提示与字段级对比，由修谱人审核后正式写入谱系图。
+                  族人通过微信小程序扫码提交整户信息后，将在此集中展示疑似重复提示与字段级对比，由修谱人审核后正式写入世系图。
                 </p>
               </CardContent>
             </Card>

@@ -39,7 +39,7 @@ function makeTestBook(): BookRecord {
       eyebrowTitle: '张挥公支系',
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     },
   ];
 
@@ -94,14 +94,14 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('显示在目录之前的内容');
     expect(html).toContain('正文');
     expect(html).toContain('建议放源流、字辈、碑文等');
-    expect(html).toContain('谱系');
-    expect(html).toContain('族丁检索表、吊线图、谱系表');
+    expect(html).toContain('世系');
+    expect(html).toContain('族丁检索表、吊线图、世系表');
     expect(html).toContain('附录');
 
     expect(html).toContain('添加章节');
     expect(html).toContain('添加谱文');
-    expect(html).toContain('添加谱系');
-    expect(html.match(/添加谱系/g)?.length).toBe(1);
+    expect(html).toContain('添加世系');
+    expect(html.match(/添加世系/g)?.length).toBe(1);
 
     expect(html).toContain('谱文标题：');
     expect(html).toContain('引用谱文：');
@@ -109,14 +109,14 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('已删');
 
     expect(html).toContain('支系名称：');
-    expect(html).not.toContain('谱系标题：');
+    expect(html).not.toContain('世系标题：');
     expect(html).not.toContain('支目标题：');
     expect(html).toContain('起始族人：');
     expect(html).toContain('后代显示：');
     expect(html).toContain('张挥公支系');
     expect(html).toContain('检索表');
     expect(html).toContain('吊线图');
-    expect(html).toContain('谱系表');
+    expect(html).toContain('世系表');
     expect(html).toContain('更多设置');
 
     expect(html).not.toContain('世系');
@@ -228,9 +228,9 @@ describe('CompiledPageRenderer', () => {
         pageNo: 4,
         type: 'lineage_table', sectionCode: 'lineage',
         headerTitle: '清河张氏',
-        eyebrowTitle: '谱系表',
+        eyebrowTitle: '世系表',
         hallName: '百忍堂',
-        title: '谱系表',
+        title: '世系表',
         lineageEntries: [
           {
             id: 'p1',

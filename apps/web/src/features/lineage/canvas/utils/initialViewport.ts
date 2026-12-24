@@ -33,9 +33,9 @@ export type ExplicitFocusResolution =
   | { type: 'focus_person'; personId: string; nonce: number };
 
 /**
- * 判定进入 / 切换谱系视图时的初始化视口动作（ADR-0088）：
+ * 判定进入 / 切换世系视图时的初始化视口动作（ADR-0088）：
  * - 若已有显式聚焦请求（新增/搜索）占用当前视口，或用户已手动交互，则跳过；
- * - 首次进入当前 `viewportKey` 时，若当前谱系存在已绑定本人节点，以 100% 缩放居中本人；否则以 100% 缩放复位始祖；
+ * - 首次进入当前 `viewportKey` 时，若当前世系存在已绑定本人节点，以 100% 缩放居中本人；否则以 100% 缩放复位始祖；
  * - 若绑定本人信息在首帧后异步到达，且用户尚未手动操作当前视口，则补执行一次 100% 缩放居中本人。
  */
 export function resolveInitialViewportAction(
@@ -111,7 +111,7 @@ export function collectCollapsedAncestorsToExpand(
 }
 
 export interface LineageViewportController {
-  /** 进入或切换谱系/视角/方向时重置视口周期状态（避免 A→B→A 切回残留）。 */
+  /** 进入或切换世系/视角/方向时重置视口周期状态（避免 A→B→A 切回残留）。 */
   enterViewport: (viewportKey: string) => void;
   /** 标记用户在当前视口进行了手动交互（平移/缩放/点选/复位），阻止后续延迟自动定位。 */
   markUserInteracted: () => void;
@@ -138,7 +138,7 @@ export interface LineageViewportController {
 }
 
 /**
- * 谱系画布视口与本人聚焦状态机（ADR-0088 / ADR-0072）：
+ * 世系画布视口与本人聚焦状态机（ADR-0088 / ADR-0072）：
  * 内部封装 5 个视口生命周期标记与折叠祖先展开判定，对外暴露窄事件接口。
  */
 export function createLineageViewportController(

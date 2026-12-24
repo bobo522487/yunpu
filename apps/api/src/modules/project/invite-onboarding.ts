@@ -204,7 +204,7 @@ function mapPreviewRow(row: PreviewRow): InvitePreviewPayload {
   };
 }
 
-/** 预览邀请链接（支持匿名与已登录用户，不泄露任何谱系人物数据）。 */
+/** 预览邀请链接（支持匿名与已登录用户，不泄露任何世系人物数据）。 */
 export async function previewInvite(
   userId: string | null,
   token: string,
@@ -378,7 +378,7 @@ const MATCH_FAILURE_MESSAGES: Record<
   string
 > = {
   not_found:
-    "谱系中未找到该手机号对应的族人，您的资料已提交，请等待家族管理员人工审核",
+    "世系中未找到该手机号对应的族人，您的资料已提交，请等待家族管理员人工审核",
   already_bound: "该手机号对应的族人已绑定账号，请等待家族管理员人工审核处理",
   multiple: "该手机号匹配到多位族人，为确保身份准确，请等待家族管理员人工审核",
 };
@@ -693,7 +693,7 @@ export async function applyJoinRequestApprovalActionInTx(
   // mode === "create_person"
   const targetLineageId = params.options?.lineageId;
   if (!targetLineageId) {
-    throw new AppError("VALIDATION", "请选择新族人归属的谱系");
+    throw new AppError("VALIDATION", "请选择新族人归属的世系");
   }
 
   const [lineageRow] = await tx.db
@@ -704,7 +704,7 @@ export async function applyJoinRequestApprovalActionInTx(
     )
     .limit(1);
   if (!lineageRow) {
-    throw new AppError("NOT_FOUND", "所选谱系不存在");
+    throw new AppError("NOT_FOUND", "所选世系不存在");
   }
 
   const displayName =

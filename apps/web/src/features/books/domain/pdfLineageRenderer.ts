@@ -24,7 +24,7 @@ import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
 export { drawLineageTreePage } from './pdfLineageTreeRenderer';
 
-/** Canvas PDF 谱系三页（族人检索表、横竖吊线图、现代/古籍谱系表）绘制器（消费 `PageRenderScene` IR）。 */
+/** Canvas PDF 世系三页（族人检索表、横竖吊线图、现代/古籍世系表）绘制器（消费 `PageRenderScene` IR）。 */
 
 export function drawLineageIndexPage(
   ctx: WebBookDrawContext,
@@ -191,7 +191,7 @@ export function drawLineageTablePage(
   const ink = '#1c1815';
   const muted = '#5c544d';
 
-  if (scene.variant === 'modern_biography') {
+  if (scene.variant === 'modern_horizontal_flow') {
     let y = box.y + 4;
     const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
     const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
@@ -421,10 +421,123 @@ export function drawLineageTablePage(
     return;
   }
 
-  const tierCount = scene.classicalTierCount;
+  // 苏式无横格流式右起竖排（ADR-0182，与 Web CompiledPageBody 同源）
+  if (scene.variant === 'su_vertical_flow') {
+    const topY = scene.title
+      ? box.y + ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm) + 18
+      : box.y + 8;
+    if (scene.title) {
+      const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont);
+    }
+    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+    const bioFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
+    const colGap = Math.max(3, Math.round(bioFont * 0.42));
+    const badgeW = Math.round(nameFont * 1.45);
+    const colH = Math.max(40, box.y + box.h - topY - 12);
+    let cursorRightX = box.x + box.w - 6;
+
+    for (const group of scene.groups) {
+      if (cursorRightX < box.x + badgeW) break;
+      const badgeX = cursorRightX - badgeW;
+      const badgeText = `第${group.chineseGenerationLabel}`;
+      const badgeH = Math.min(colH * 0.42, Math.max(48, Array.from(badgeText).length * nameFont * 1.25));
+      if (scene.generationTitleBorderStyle) {
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: scene.generationTitleBorderStyle,
+          label: badgeText,
+          x: badgeX,
+          y: topY,
+          w: badgeW,
+          h: badgeH,
+          orientation: 'vertical',
+          fontFamily: PDF_HEADING_FONT_STACK,
+          fontSize: Math.round(nameFont * 0.86),
+        });
+      } else {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(badgeX, topY, badgeW, badgeH);
+        ctx.fillStyle = ink;
+        ctx.font = `700 ${Math.round(nameFont * 0.86)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'center';
+        drawVerticalColumn(
+          ctx,
+          badgeText,
+          badgeX + badgeW / 2,
+          topY + nameFont,
+          nameFont * 1.15,
+          topY + badgeH - 4,
+        );
+      }
+      cursorRightX -= badgeW + colGap + 6;
+
+      for (const entry of group.entries) {
+        if (cursorRightX < box.x + bioFont * 2) break;
+        ctx.fillStyle = ink;
+        ctx.font = `700 ${nameFont}px ${font}`;
+        ctx.textAlign = 'center';
+        drawVerticalColumn(
+          ctx,
+          entry.name,
+          cursorRightX - nameFont * 0.55,
+          topY + nameFont,
+          nameFont * 1.18,
+          topY + colH,
+        );
+        cursorRightX -= nameFont + colGap + 4;
+
+        const bioSpans: BiographyTextSpan[] = [];
+        if (entry.hasRenderedBio) {
+          bioSpans.push(...entry.bioSpans);
+        } else if (entry.spouseFallback) {
+          bioSpans.push(
+            { text: `${entry.spouseFallback.prefix} `, bold: false },
+            { text: entry.spouseFallback.names, bold: true },
+          );
+        }
+        if (bioSpans.length > 0 && cursorRightX > box.x + bioFont) {
+          const colsUsed = drawVerticalRichTextBlock(
+            ctx,
+            bioSpans,
+            {
+              x: box.x + 6,
+              y: topY,
+              w: Math.max(20, cursorRightX - box.x - 6),
+              h: colH,
+            },
+            bioFont,
+            colGap,
+            1.2,
+            true,
+            Math.max(2, Math.floor((cursorRightX - box.x) / (bioFont + colGap))),
+            `400 ${bioFont}px ${font}`,
+            `700 ${bioFont}px ${font}`,
+            muted,
+            ink,
+          );
+          cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.9;
+        }
+      }
+      cursorRightX -= Math.round(bioFont * 0.8);
+    }
+    return;
+  }
+
+  const tierCount = Math.min(6, Math.max(5, scene.classicalTierCount || 5));
   const minGen = scene.minGen;
   const tierH = box.h / tierCount;
   const badgeW = Math.round(box.w * 0.082);
+
+  // 欧式五世横格外框（ADR-0182，与 Web CompiledPageBody border border-[#1c1815] 同源）
+  ctx.save();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(box.x, box.y, box.w, box.h);
+  ctx.restore();
 
   for (let i = 0; i < tierCount; i++) {
     const gen = minGen + i;

@@ -304,7 +304,7 @@ describe('bookTypesettingEngine', () => {
         hallName: '聚兴堂',
         tocEntries: [
           { title: '源流考', sectionLabel: '正文', pageNo: 4, level: 2 },
-          { title: '谱系表', sectionLabel: '谱系', pageNo: 5, level: 2 },
+          { title: '世系表', sectionLabel: '世系', pageNo: 5, level: 2 },
         ],
       },
       {
@@ -322,7 +322,7 @@ describe('bookTypesettingEngine', () => {
         type: 'lineage_index',
         sectionCode: 'lineage',
         headerTitle: '桐梓毛台陈氏宗谱',
-        eyebrowTitle: '谱系',
+        eyebrowTitle: '世系',
         hallName: '聚兴堂',
         indexRows: [{ name: '陈文祥', generation: 1, fatherName: '', pageRef: 5 }],
       },

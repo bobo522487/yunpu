@@ -53,7 +53,7 @@
       },
       {
         "pagePath": "pages/lineage/tree",
-        "text": "谱系",
+        "text": "世系",
         "iconPath": "@tabIconLineage",
         "selectedIconPath": "@tabIconLineageActive"
       },

@@ -480,7 +480,7 @@ export async function lockBookForUpdate(
 }
 
 /**
- * 事务内锁定并级联清理本家族所有谱书 `sections` 中对已删除谱文、谱系或结束族人的悬空引用，
+ * 事务内锁定并级联清理本家族所有谱书 `sections` 中对已删除谱文、世系或结束族人的悬空引用，
  * 变更时同步递增 `book.version`，确保不破坏 CAS 并发语义。
  */
 export async function cascadePruneBookSectionsInTx(

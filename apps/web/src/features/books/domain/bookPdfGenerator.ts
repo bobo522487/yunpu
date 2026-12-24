@@ -300,7 +300,7 @@ async function compileAndRenderBookPages(
 
 /**
  * 统一排印切片 PDF 出口（ADR-0135）：
- * 封面、谱文、谱系与整本谱书均将 `CompiledPage[]` 传入此函数生成标准多页 `.pdf`。
+ * 封面、谱文、世系与整本谱书均将 `CompiledPage[]` 传入此函数生成标准多页 `.pdf`。
  */
 export async function generateCompiledPagesPdfBlob(
   book: BookRecord,

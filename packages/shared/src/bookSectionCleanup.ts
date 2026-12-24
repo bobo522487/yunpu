@@ -93,7 +93,7 @@ function pruneNodeList(
 
 /**
  * 级联清理谱书 `sections`（同步覆盖 `volumes` 与四段旧镜像，保留空章节）中
- * 已删除谱文、谱系或结束族人的悬空引用。
+ * 已删除谱文、世系或结束族人的悬空引用。
  * 注意：`startMemberId` 在 Schema 中为必填，故不在数据库层清空，由巡检告警且编译期禁止静默回退。
  */
 export function pruneDeletedBookSectionRefs(

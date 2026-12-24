@@ -99,7 +99,7 @@ export function resolveTargetPreviewPageForSettingsFocus(
 }
 
 /**
- * 判断当前预览页是否全部落在封扉/封底（非内页正文/谱系）区域；
+ * 判断当前预览页是否全部落在封扉/封底（非内页正文/世系）区域；
  * 用于切入「设置版式」时决定是否自动跳到首个内页，避免停在封面上看不到版式变化。
  */
 export function isPreviewOnCoverOrBackMatter(

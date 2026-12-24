@@ -37,7 +37,7 @@ export const CatalogSystemCard: React.FC<CatalogSystemCardProps> = ({
     node.kind === 'zibei'
       ? generationWords.length > 0
         ? `已同步 ${generationWords.length} 个字辈：${generationWords.slice(0, 8).join(' ')}${generationWords.length > 8 ? '…' : ''}`
-        : '尚未配置字辈，可在「谱系」页设置后自动同步'
+        : '尚未配置字辈，可在「世系」页设置后自动同步'
       : meta.description;
 
   return (

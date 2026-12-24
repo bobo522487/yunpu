@@ -377,10 +377,10 @@ const LineagePage: React.FC = () => {
 
   const handleQuickCreateMainLineage = () => {
     const defaultName = activeProject?.name
-      ? `${activeProject.name}主谱系`
+      ? `${activeProject.name}主世系`
       : projectSurname
-        ? `${projectSurname}氏主谱系`
-        : '主谱系';
+        ? `${projectSurname}氏主世系`
+        : '主世系';
     const defaultProgenitor =
       activeProject?.ancestor?.trim() ||
       (projectSurname ? `${projectSurname}始祖` : '始祖');
@@ -428,7 +428,7 @@ const LineagePage: React.FC = () => {
   if (directoryQuery.isPending) {
     return (
       <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
-        正在加载谱系工作区...
+        正在加载世系工作区...
       </div>
     );
   }
@@ -445,12 +445,12 @@ const LineagePage: React.FC = () => {
           </div>
           <div className="space-y-2">
             <h2 className="text-lg font-bold text-foreground">
-              {canWrite ? '一键开启家族谱系' : '暂无谱系图谱'}
+              {canWrite ? '一键开启家族世系' : '暂无世系图'}
             </h2>
             <p className="text-[13px] text-muted-foreground leading-relaxed">
               {canWrite
-                ? '不用填复杂参数：点一下自动建好主谱系并落好第一位始祖，进入画布就能接着添配偶与子女；也可以直接发微信采丁码让族人自己填。'
-                : '当前家族尚未创建谱系图。'}
+                ? '不用填复杂参数：点一下自动建好主世系并落好第一位始祖，进入画布就能接着添配偶与子女；也可以直接发微信采丁码让族人自己填。'
+                : '当前家族尚未创建世系图。'}
             </p>
           </div>
           {createError && (
@@ -468,8 +468,8 @@ const LineagePage: React.FC = () => {
                 <Sparkles size={15} />
                 <span>
                   {createSaving
-                    ? '正在创建主谱系…'
-                    : '一键创建主谱系并录入始祖'}
+                    ? '正在创建主世系…'
+                    : '一键创建主世系并录入始祖'}
                 </span>
               </Button>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -499,7 +499,7 @@ const LineagePage: React.FC = () => {
                     setIsCreateLineageOpen(true);
                   }}
                 >
-                  自定义谱系图参数
+                  自定义世系图参数
                 </Button>
               </div>
             </div>
@@ -813,7 +813,7 @@ const LineagePage: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <h1 className="yp-h2 text-foreground truncate">
-                  {selectedLineageNode.data?.name || '谱系'}
+                  {selectedLineageNode.data?.name || '世系'}
                 </h1>
                 <span className="text-[12px] text-muted-foreground truncate">
                   {activeProject?.hallName || activeProject?.name}
@@ -845,7 +845,7 @@ const LineagePage: React.FC = () => {
               <FolderOpen size={16} className="text-primary" />
               <span>{selectedLineageNode.data?.name}</span>
               <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                ({selectedLineageNode.children?.length || 0} 份谱系图)
+                ({selectedLineageNode.children?.length || 0} 份世系图)
               </span>
             </div>
 {canWrite && (
@@ -858,7 +858,7 @@ const LineagePage: React.FC = () => {
               }}
               className="h-8 gap-1.5 text-[13px]"
             >
-              <Plus size={14} /> 新增谱系图
+              <Plus size={14} /> 新增世系图
             </Button>
             )}
           </div>
@@ -890,7 +890,7 @@ const LineagePage: React.FC = () => {
           ) : (
             <div className="rounded-xl border border-dashed border-border bg-card/50 py-12 px-6 text-center space-y-3">
               <p className="text-[13px] text-muted-foreground">
-                暂无谱系图
+                暂无世系图
               </p>
             </div>
           )}

@@ -107,7 +107,7 @@ export function buildBookLineagePlan(
   };
   if (!allPersons.length) return empty;
 
-  // 禁止在起始族人被删除后静默回退到 allPersons[0] 导致整棵谱系错编（见 ADR-0108 2026-12-24 修订）。
+  // 禁止在起始族人被删除后静默回退到 allPersons[0] 导致整棵世系错编（见 ADR-0108 2026-12-24 修订）。
   const startPerson = allPersons.find((p) => p.id === node.startMemberId);
   if (!startPerson) return empty;
 

@@ -87,7 +87,7 @@ interface ArticleModalTarget {
 /**
  * 一体化谱书内容编排清单（ADR-0173 / ADR-0176）：
  * - 首尾固定展示「封面」（封面/内页/扉页正反）与「封底」（内页/封底），不计页码、点击直达预览；
- * - 中段提供卷首/正文/谱系/附录编排，支持新建/重命名章节、拖拽排序、上下微调与双向高亮联动。
+ * - 中段提供卷首/正文/世系/附录编排，支持新建/重命名章节、拖拽排序、上下微调与双向高亮联动。
  */
 export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   projectId,
@@ -342,7 +342,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             size="sm"
             data-testid="book-sync-all-content-btn"
             onClick={onSyncAllFamilyContent}
-            title="把家族里新增的谱文与谱系自动收入目录"
+            title="把家族里新增的谱文与世系自动收入目录"
             className="h-7 px-2 text-[12px] gap-1"
           >
             <RefreshCw size={12} />
@@ -371,11 +371,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               size="sm"
               data-testid="book-quick-add-lineage-btn"
               onClick={() => setLineageModalTarget(defaultLineageVolume)}
-              title="添加谱系到目录"
+              title="添加世系到目录"
               className="h-7 px-2 text-[12px] gap-1 text-muted-foreground hover:text-foreground"
             >
               <GitFork size={12} />
-              <span>谱系</span>
+              <span>世系</span>
             </Button>
           )}
         </div>
@@ -480,7 +480,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   </p>
                   <p className="text-[12px] text-muted-foreground leading-relaxed">
                     检测到家族已有 {familyCounts.articleCount} 篇谱文、
-                    {familyCounts.chartCount} 个谱系，点一下立刻排成完整谱书。
+                    {familyCounts.chartCount} 个世系，点一下立刻排成完整谱书。
                   </p>
                 </div>
                 <Button
@@ -501,7 +501,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     先录入族人或谱文，再自动成书
                   </p>
                   <p className="text-[12px] text-muted-foreground leading-relaxed">
-                    当前家族还没有录入谱系和谱文。录好后回到这里，点一下就能生成精美家谱。
+                    当前家族还没有录入世系和谱文。录好后回到这里，点一下就能生成精美家谱。
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -511,7 +511,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     className="yp-touch-target inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
                   >
                     <GitFork size={13} />
-                    <span>去录入谱系</span>
+                    <span>去录入世系</span>
                   </Link>
                   <Link
                     to="/projects/$projectId/articles"
@@ -654,7 +654,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         }}
       />
 
-      {/* 添加谱系弹窗 */}
+      {/* 添加世系弹窗 */}
       <AddLineageModal
         open={Boolean(lineageModalTarget)}
         projectId={projectId}
@@ -673,7 +673,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         }}
       />
 
-      {/* 高级：谱系起止范围设置弹窗 */}
+      {/* 高级：世系起止范围设置弹窗 */}
       <LineageSettingsModal
         open={Boolean(settingsNode)}
         node={settingsNode}
@@ -700,7 +700,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         description={
           pendingDelete?.isChapter
             ? '仅移除本章节分组及其目录编排，不会删除原谱文数据。'
-            : '仅从本谱书目录移出，不会删除原谱文或谱系数据。'
+            : '仅从本谱书目录移出，不会删除原谱文或世系数据。'
         }
         confirmLabel={pendingDelete?.isChapter ? '确认移除' : '确认移出'}
         danger

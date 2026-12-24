@@ -38,11 +38,6 @@ export const FONT_FAMILIES = [
     value: "'Zhuque Fangsong', 'Noto Serif SC', 'Songti SC', serif",
   },
   {
-    label: '黄令东齐伋复刻体',
-    shortLabel: '齐伋复刻体',
-    value: "'QIJIC', 'QIJIFALLBACK', 'Noto Serif SC', 'Songti SC', serif",
-  },
-  {
     label: '霞鹜文楷',
     shortLabel: '霞鹜文楷',
     value: "'LXGW WenKai GB', 'Kaiti SC', 'KaiTi', 'STKaiti', 'Noto Serif SC', serif",

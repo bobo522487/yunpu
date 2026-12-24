@@ -172,7 +172,7 @@ export interface CensusSubmissionMediaGcRecord {
 /**
  * 判断一条采丁申报是否仍应保护其暂存头像免被 GC 回收：
  * - 仅 `pending` 状态且在保留窗口内（默认 30 天）的申报需要保护；
- * - `approved` 状态的头像已通过 `media_link` 正式挂载到谱系人物，不再依赖暂存保护；
+ * - `approved` 状态的头像已通过 `media_link` 正式挂载到世系人物，不再依赖暂存保护；
  * - `rejected` / `withdrawn` / 超期未审的 `pending` 申报均返回 false，纳入回收范围。
  */
 export function isCensusSubmissionRetainingStagingMedia(

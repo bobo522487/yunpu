@@ -112,7 +112,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
         targetBookId: null,
         targetEditionId: null,
         title: "批量导入 18 位族人",
-        summary: "已导入文祥房谱系。",
+        summary: "已导入文祥房世系。",
         createdAt: "2026-12-18T00:00:00.000Z",
       },
     ];
@@ -217,7 +217,7 @@ describe("composeLatestUpdates (ADR-0139)", () => {
         targetBookId: null,
         targetEditionId: null,
         title: "新入谱族人：陈小花",
-        summary: "已录入本支谱系。",
+        summary: "已录入本支世系。",
         createdAt: "2026-12-19T04:00:00.000Z", // 2 days ago
       },
     ];

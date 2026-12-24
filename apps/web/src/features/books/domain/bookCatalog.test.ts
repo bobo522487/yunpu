@@ -52,12 +52,12 @@ describe('bookCatalog deep module', () => {
     expect(sections.volumes?.map((v) => ({ id: v.id, title: v.title }))).toEqual([
       { id: 'preface', title: '卷首' },
       { id: 'body', title: '正文' },
-      { id: 'lineage', title: '谱系' },
+      { id: 'lineage', title: '世系' },
       { id: 'appendix', title: '附录' },
     ]);
     expect(SECTION_META.preface.tips).toBe('显示在目录之前的内容');
     expect(SECTION_META.body.tips).toBe('建议放源流、字辈、碑文等');
-    expect(SECTION_META.lineage.tips).toBe('族丁检索表、吊线图、谱系表');
+    expect(SECTION_META.lineage.tips).toBe('族丁检索表、吊线图、世系表');
     expect(SECTION_META.appendix.tips).toBe('');
   });
 
@@ -76,7 +76,7 @@ describe('bookCatalog deep module', () => {
         eyebrowTitle: '陈始祖支系',
         indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
         diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-        shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+        shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
       },
     ];
 
@@ -295,7 +295,7 @@ describe('bookCatalog deep module', () => {
 
     expect(SECTION_META.preface.title).toBe('卷首');
     expect(SECTION_META.body.title).toBe('正文');
-    expect(SECTION_META.lineage.title).toBe('谱系');
+    expect(SECTION_META.lineage.title).toBe('世系');
     expect(SECTION_META.appendix.title).toBe('附录');
 
     // 1. Self-drop is a no-op
@@ -390,7 +390,7 @@ describe('bookCatalog deep module', () => {
         eyebrowTitle: '始祖支系',
         indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
         diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-        shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+        shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
       },
     ];
 
@@ -398,7 +398,7 @@ describe('bookCatalog deep module', () => {
     expect(normalized.volumes?.map((v) => v.title)).toEqual([
       '卷首',
       '正文',
-      '谱系',
+      '世系',
       '附录',
     ]);
     expect(normalized.volumes?.[0].items.map((i) => i.id)).toEqual([
@@ -440,7 +440,7 @@ describe('bookCatalog deep module', () => {
       },
       {
         id: 'vol-3',
-        title: '卷三 谱系图',
+        title: '卷三 世系图',
         collapsed: false,
         items: [
           {
@@ -455,7 +455,7 @@ describe('bookCatalog deep module', () => {
             eyebrowTitle: '文祥公支系',
             indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
             diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-            shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+            shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
           },
         ],
       },

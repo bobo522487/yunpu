@@ -34,7 +34,7 @@ export interface ProjectMembersDirectorySectionProps {
 
 /**
  * 家族成员名录（ADR-0143 §2）：
- * 展示全体已入族账号（头像/姓名、角色徽章、已绑定谱系节点、加入时间），支持关键词搜索与角色/绑定状态筛选。
+ * 展示全体已入族账号（头像/姓名、角色徽章、已绑定世系节点、加入时间），支持关键词搜索与角色/绑定状态筛选。
  */
 export const ProjectMembersDirectorySection: React.FC<
   ProjectMembersDirectorySectionProps
@@ -92,7 +92,7 @@ export const ProjectMembersDirectorySection: React.FC<
           </div>
         </div>
         <div className="rounded-xl border border-border bg-card px-4 py-3.5">
-          <div className="text-xs text-muted-foreground">已绑定谱系本人</div>
+          <div className="text-xs text-muted-foreground">已绑定世系本人</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
             {summary.bound}
           </div>
@@ -197,7 +197,7 @@ export const ProjectMembersDirectorySection: React.FC<
                 <tr>
                   <th className="px-4 py-3 font-medium">成员</th>
                   <th className="px-4 py-3 font-medium">角色</th>
-                  <th className="px-4 py-3 font-medium">绑定谱系节点</th>
+                  <th className="px-4 py-3 font-medium">绑定世系节点</th>
                   <th className="px-4 py-3 text-right font-medium">加入时间</th>
                 </tr>
               </thead>

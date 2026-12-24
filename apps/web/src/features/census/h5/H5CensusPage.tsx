@@ -347,7 +347,7 @@ export const H5CensusPage: React.FC<H5CensusPageProps> = ({ code }) => {
             {/* 任务摘要卡 */}
             <section className='rounded-2xl border border-[#8b5e3c]/15 bg-white p-4 text-sm shadow-xs space-y-1.5'>
               <div className='flex items-center justify-between text-xs text-[#6b4e3d]'>
-                <span>归属谱系图：{task.lineageName}</span>
+                <span>归属世系图：{task.lineageName}</span>
                 <span className='font-mono text-[#8b5e3c]'>#{task.code}</span>
               </div>
               {task.anchorPersonSummary && (

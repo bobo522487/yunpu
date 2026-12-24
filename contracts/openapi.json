@@ -1409,11 +1409,11 @@
     "/api/v1/projects/{projectId}/person-binding-requests": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_person_binding_requests",
-        "summary": "管理员查询家族待审批绑定申请（含所属谱系名称）",
+        "summary": "管理员查询家族待审批绑定申请（含所属世系名称）",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
-            "description": "管理员查询家族待审批绑定申请（含所属谱系名称）",
+            "description": "管理员查询家族待审批绑定申请（含所属世系名称）",
             "content": {
               "application/json": {
                 "schema": {
@@ -1440,11 +1440,11 @@
       },
       "post": {
         "operationId": "post_api_v1_projects_projectId_person_binding_requests",
-        "summary": "成员申请绑定在世未绑定谱系人物",
+        "summary": "成员申请绑定在世未绑定世系人物",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "201": {
-            "description": "成员申请绑定在世未绑定谱系人物",
+            "description": "成员申请绑定在世未绑定世系人物",
             "content": {
               "application/json": {
                 "schema": {
@@ -1581,14 +1581,14 @@
     "/api/v1/projects/{projectId}/members/{userId}/person-binding": {
       "put": {
         "operationId": "put_api_v1_projects_projectId_members_userId_person_binding",
-        "summary": "管理员为家族成员指定或改绑谱系人物",
+        "summary": "管理员为家族成员指定或改绑世系人物",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "管理员为家族成员指定或改绑谱系人物",
+            "description": "管理员为家族成员指定或改绑世系人物",
             "content": {
               "application/json": {
                 "schema": {
@@ -1619,14 +1619,14 @@
       },
       "delete": {
         "operationId": "delete_api_v1_projects_projectId_members_userId_person_binding",
-        "summary": "管理员解绑家族成员的谱系人物",
+        "summary": "管理员解绑家族成员的世系人物",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"userId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "管理员解绑家族成员的谱系人物",
+            "description": "管理员解绑家族成员的世系人物",
             "content": {
               "application/json": {
                 "schema": {
@@ -2700,11 +2700,11 @@
     "/api/v1/projects/{projectId}/lineages": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_lineages",
-        "summary": "列出项目谱系目录",
+        "summary": "列出项目世系目录",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "200": {
-            "description": "列出项目谱系目录",
+            "description": "列出项目世系目录",
             "content": {
               "application/json": {
                 "schema": {
@@ -2727,11 +2727,11 @@
       },
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages",
-        "summary": "创建谱系图（可选初始化始祖）",
+        "summary": "创建世系图（可选初始化始祖）",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "201": {
-            "description": "创建谱系图（可选初始化始祖）",
+            "description": "创建世系图（可选初始化始祖）",
             "content": {
               "application/json": {
                 "schema": {
@@ -2767,14 +2767,14 @@
     "/api/v1/projects/{projectId}/lineages/{lineageId}": {
       "patch": {
         "operationId": "patch_api_v1_projects_projectId_lineages_lineageId",
-        "summary": "按版本号更新谱系图",
+        "summary": "按版本号更新世系图",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "按版本号更新谱系图",
+            "description": "按版本号更新世系图",
             "content": {
               "application/json": {
                 "schema": {
@@ -2805,14 +2805,14 @@
       },
       "delete": {
         "operationId": "delete_api_v1_projects_projectId_lineages_lineageId",
-        "summary": "删除谱系图（级联人物与关系）",
+        "summary": "删除世系图（级联人物与关系）",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "删除谱系图（级联人物与关系）",
+            "description": "删除世系图（级联人物与关系）",
             "content": {
               "application/json": {
                 "schema": {
@@ -2837,7 +2837,7 @@
     "/api/v1/projects/{projectId}/lineages/{lineageId}/graph": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_lineages_lineageId_graph",
-        "summary": "读取指定谱系图全量节点与关系",
+        "summary": "读取指定世系图全量节点与关系",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
@@ -2850,7 +2850,7 @@
         ],
         "responses": {
           "200": {
-            "description": "读取指定谱系图全量节点与关系",
+            "description": "读取指定世系图全量节点与关系",
             "content": {
               "application/json": {
                 "schema": {
@@ -2875,14 +2875,14 @@
     "/api/v1/projects/{projectId}/lineages/{lineageId}/gedcom": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_lineages_lineageId_gedcom",
-        "summary": "导出单张谱系为 GEDCOM 7.0 文件",
+        "summary": "导出单张世系为 GEDCOM 7.0 文件",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "导出单张谱系为 GEDCOM 7.0 文件",
+            "description": "导出单张世系为 GEDCOM 7.0 文件",
             "content": {"text/vnd.familysearch.gedcom; charset=utf-8":{"schema":{"type":"string"}}}
           },
           "400": {
@@ -2929,11 +2929,11 @@
     "/api/v1/projects/{projectId}/lineages/import-gedcom": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages_import_gedcom",
-        "summary": "导入 GEDCOM 7.0 文件并新建谱系",
+        "summary": "导入 GEDCOM 7.0 文件并新建世系",
         "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
         "responses": {
           "201": {
-            "description": "导入 GEDCOM 7.0 文件并新建谱系",
+            "description": "导入 GEDCOM 7.0 文件并新建世系",
             "content": {
               "application/json": {
                 "schema": {
@@ -2962,14 +2962,14 @@
     "/api/v1/projects/{projectId}/lineages/{lineageId}/import-gedcom": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages_lineageId_import_gedcom",
-        "summary": "导入 GEDCOM 7.0 文件并替换指定谱系内容",
+        "summary": "导入 GEDCOM 7.0 文件并替换指定世系内容",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "导入 GEDCOM 7.0 文件并替换指定谱系内容",
+            "description": "导入 GEDCOM 7.0 文件并替换指定世系内容",
             "content": {
               "application/json": {
                 "schema": {
@@ -2998,14 +2998,14 @@
     "/api/v1/projects/{projectId}/lineages/{lineageId}/merge-gedcom": {
       "post": {
         "operationId": "post_api_v1_projects_projectId_lineages_lineageId_merge_gedcom",
-        "summary": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定谱系",
+        "summary": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定世系",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"lineageId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定谱系",
+            "description": "按确认方案将 GEDCOM 7.0 文件安全追加合并至指定世系",
             "content": {
               "application/json": {
                 "schema": {
@@ -5155,14 +5155,14 @@
     "/api/v1/projects/{projectId}/census/submissions/{submissionId}": {
       "get": {
         "operationId": "get_api_v1_projects_projectId_census_submissions_submissionId",
-        "summary": "获取采丁申报审核详情及同谱系图疑似重复候选",
+        "summary": "获取采丁申报审核详情及同世系图疑似重复候选",
         "parameters": [
           {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
           {"name":"submissionId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
         ],
         "responses": {
           "200": {
-            "description": "获取采丁申报审核详情及同谱系图疑似重复候选",
+            "description": "获取采丁申报审核详情及同世系图疑似重复候选",
             "content": {
               "application/json": {
                 "schema": {
@@ -6033,6 +6033,9 @@
           "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
+          "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
+          "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
           "biographyFields": {
             "type": "array",
@@ -6086,6 +6089,9 @@
           "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
+          "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
+          "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
           "biographyFields": {
             "type": "array",
@@ -7299,6 +7305,9 @@
           "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
+          "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
+          "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
           "biographyFields": {
             "type": "array",
@@ -8259,6 +8268,9 @@
           "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
+          "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
+          "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
           "biographyFields": {
             "type": "array",

@@ -375,7 +375,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
               className="yp-touch-target inline-flex items-center gap-1 px-2.5 h-7 rounded-md border border-primary/45 bg-primary/[0.06] text-[12px] font-medium text-primary hover:bg-primary/12 transition-colors cursor-pointer"
             >
               <GitFork size={12} />
-              <span>添加谱系</span>
+              <span>添加世系</span>
             </button>
           )}
 
@@ -414,7 +414,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             {sectionItems.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border/80 bg-[var(--surface-subtle)]/40 py-5 px-4 text-center text-[12px] text-muted-foreground">
                 {isLineageSection
-                  ? '暂无条目，可点击「添加谱系」「添加谱文」或从右侧加入'
+                  ? '暂无条目，可点击「添加世系」「添加谱文」或从右侧加入'
                   : '暂无条目，可点击「添加章节」「添加谱文」或从右侧加入'}
               </div>
             ) : (

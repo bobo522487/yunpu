@@ -482,7 +482,7 @@ export async function replaceLineageGraphMutation(
     emit?.({
       phase: "clearing",
       status: "started",
-      message: `正在清空原谱系数据（${existingIds.length} 位人物及相关关系/事件）…`,
+      message: `正在清空原世系数据（${existingIds.length} 位人物及相关关系/事件）…`,
     });
     const existingRelRows = await tx.db
       .select({ id: personRelation.id })
@@ -556,7 +556,7 @@ export async function replaceLineageGraphMutation(
     emit?.({
       phase: "clearing",
       status: "completed",
-      message: `原谱系旧数据清空完成（${existingIds.length} 位人物）`,
+      message: `原世系旧数据清空完成（${existingIds.length} 位人物）`,
       durationMs: Date.now() - clearStart,
     });
   }
@@ -600,7 +600,7 @@ export async function replaceLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "started",
-    message: `正在写入亲属关系并重建谱系投影（共 ${totalRelations} 条）…`,
+    message: `正在写入亲属关系并重建世系投影（共 ${totalRelations} 条）…`,
     current: 0,
     total: totalRelations,
   });
@@ -628,7 +628,7 @@ export async function replaceLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "completed",
-    message: `亲属关系与谱系投影重建完成（${relationCount} 条关系）`,
+    message: `亲属关系与世系投影重建完成（${relationCount} 条关系）`,
     current: relationCount,
     total: totalRelations,
     durationMs: Date.now() - relationsStart,
@@ -927,7 +927,7 @@ export async function mergeLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "started",
-    message: `正在增量写入亲属关系并同步谱系投影（新增 ${totalRelations} 条）…`,
+    message: `正在增量写入亲属关系并同步世系投影（新增 ${totalRelations} 条）…`,
     current: 0,
     total: totalRelations,
   });
@@ -955,7 +955,7 @@ export async function mergeLineageGraphMutation(
   emit?.({
     phase: "relations",
     status: "completed",
-    message: `亲属关系与谱系投影同步完成（新增 ${relationCount} 条关系）`,
+    message: `亲属关系与世系投影同步完成（新增 ${relationCount} 条关系）`,
     current: relationCount,
     total: totalRelations,
     durationMs: Date.now() - relationsStart,

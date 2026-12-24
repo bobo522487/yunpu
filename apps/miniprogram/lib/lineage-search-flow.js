@@ -1,5 +1,5 @@
 /**
- * 云谱小程序谱系搜索防抖、序列防竞态与结果定位流程模块（P4-3B / ADR-0092）。
+ * 云谱小程序世系搜索防抖、序列防竞态与结果定位流程模块（P4-3B / ADR-0092）。
  */
 
 const { reportAppError } = require("./diagnostics");
@@ -9,7 +9,7 @@ const {
 const { canLocateSelfInLineage } = require("./lineage-session-utils");
 
 /**
- * 创建谱系人物搜索流程控制器。
+ * 创建世系人物搜索流程控制器。
  * @param {any} ctx
  */
 function createLineageSearchFlow(ctx) {
@@ -106,7 +106,7 @@ function createLineageSearchFlow(ctx) {
     if (!lineage) return;
 
     ctx.patchState({ searchResults: [] });
-    // ADR-0092：同谱系内命中人物直接按最小路径本地 0ms 展开定位，不重拉网络
+    // ADR-0092：同世系内命中人物直接按最小路径本地 0ms 展开定位，不重拉网络
     const graph = ctx.getGraph();
     if (
       state.activeLineage &&

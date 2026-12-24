@@ -88,7 +88,7 @@
         </block>
       </view>
 
-      <!-- 底部紧凑操作栏：进入谱系 + 邀请亲友 -->
+      <!-- 底部紧凑操作栏：进入世系 + 邀请亲友 -->
       <view class="stage-dock">
         <button
           class="btn-primary dock-btn dock-btn-primary"
@@ -96,7 +96,7 @@
           bindtap="onOpenActiveFamily"
         >
           <yp-icon name="git-branch" size="16" unit="px" color="var(--primary-fg)" />
-          <text>进入谱系</text>
+          <text>进入世系</text>
         </button>
 
         <button

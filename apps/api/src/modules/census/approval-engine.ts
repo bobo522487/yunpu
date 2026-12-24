@@ -126,7 +126,7 @@ export async function executeCensusApproval(
     );
     if (!parentExists) {
       throw validationError({
-        attachParentPersonId: ["所选挂接父节点不存在或不属于该谱系图"],
+        attachParentPersonId: ["所选挂接父节点不存在或不属于该世系图"],
       });
     }
   }
@@ -206,7 +206,7 @@ export async function executeCensusApproval(
     if (!targetPersonId) {
       throw validationError({
         decisions: [
-          `成员「${member.roleLabel}」选择合并时必须指定目标谱系人物`,
+          `成员「${member.roleLabel}」选择合并时必须指定目标世系人物`,
         ],
       });
     }
@@ -214,7 +214,7 @@ export async function executeCensusApproval(
     if (!existingSnapshot) {
       throw validationError({
         decisions: [
-          `成员「${member.roleLabel}」指定的合并目标不存在或不属于该谱系图`,
+          `成员「${member.roleLabel}」指定的合并目标不存在或不属于该世系图`,
         ],
       });
     }

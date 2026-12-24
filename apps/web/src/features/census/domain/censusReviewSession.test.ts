@@ -78,7 +78,7 @@ function makeDetail(
     taskId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     taskTitle: '2026 春季采丁',
     lineageId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-    lineageName: '张氏总谱系图',
+    lineageName: '张氏总世系图',
     anchorPersonId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
     anchorPersonName: '张德厚',
     status: 'pending',

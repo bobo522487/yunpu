@@ -30,7 +30,7 @@ export interface AutoAssembleInput {
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart?: Record<string, LineageGraphIndex>;
-  /** 传入现有目录时执行增量同步（跳过已收录的谱文与谱系）；省略时从空目录构建 */
+  /** 传入现有目录时执行增量同步（跳过已收录的谱文与世系）；省略时从空目录构建 */
   existingSections?: BookCatalogSections;
 }
 
@@ -82,7 +82,7 @@ function collectChartCandidates(
     if (item.type === 'chart') {
       acc.push({
         id: String(item.id),
-        name: String(item.data?.name ?? '').trim() || '未命名谱系',
+        name: String(item.data?.name ?? '').trim() || '未命名世系',
       });
     }
     if (item.children?.length) {
@@ -154,10 +154,10 @@ export function countFamilyBookableAssets(input: {
 }
 
 /**
- * 自动装配/增量同步家族已有谱文与谱系至谱书目录（ADR-0173）：
+ * 自动装配/增量同步家族已有谱文与世系至谱书目录（ADR-0173）：
  * - 谱文按标题特征自动归入「卷首」或「正文」；
- * - 谱系按树序自动收入「谱系」，默认取最浅世代族人为起始族人、全部后代范围；
- * - 增量同步时自动跳过已收录的谱文与谱系表，保留用户已有的自定义排序与裁剪设置。
+ * - 世系按树序自动收入「世系」，默认取最浅世代族人为起始族人、全部后代范围；
+ * - 增量同步时自动跳过已收录的谱文与世系表，保留用户已有的自定义排序与裁剪设置。
  */
 export function buildAutoAssembledBookSections(
   input: AutoAssembleInput,
@@ -226,7 +226,7 @@ export function buildAutoAssembledBookSections(
       descendantScope: 'all',
       indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
-      shixiConfig: { enabled: true, inToc: true, tocTitle: '谱系表' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     });
   }
 

@@ -2,62 +2,71 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FamilyIcon } from './FamilyIcon';
-import {
-  hasFamilyCoverThumbnail,
-  resolveFamilySealChar,
-} from './familyIconUtils';
+import { resolveFamilySealText } from './familyIconUtils';
 
-describe('FamilyIcon 辅助函数与缩略图渲染 (ADR-0156)', () => {
-  it('resolveFamilySealChar 优先取姓氏首字并支持空白回退', () => {
-    expect(resolveFamilySealChar({ surname: '欧阳', name: '清河张氏' })).toBe(
-      '欧',
-    );
-    expect(resolveFamilySealChar({ surname: '   ', name: ' 清河张氏 ' })).toBe(
-      '清',
-    );
-    expect(resolveFamilySealChar({ surname: '', name: '' })).toBe('谱');
-    expect(resolveFamilySealChar(null)).toBe('谱');
+describe('FamilyIcon 堂号印章 LOGO 渲染', () => {
+  it('resolveFamilySealText 优先取家族堂号，其次最新谱书封面堂号，无堂号回退「宗谱珍藏」', () => {
+    expect(resolveFamilySealText({ hallName: '聚兴堂' })).toBe('聚兴堂印');
+    expect(resolveFamilySealText({ hallName: '百忍' })).toBe('百忍之印');
+    expect(resolveFamilySealText({ hallName: '颍川聚兴堂' })).toBe('颍川聚兴');
+    expect(resolveFamilySealText({ hallName: '聚' })).toBe('聚氏珍藏');
+    expect(
+      resolveFamilySealText({
+        hallName: '   ',
+        latestBookCover: {
+          bookName: '文祥宗谱',
+          hallName: '文祥堂',
+          compilationDate: '',
+          layoutConfig: {},
+        },
+      }),
+    ).toBe('文祥堂印');
+    expect(resolveFamilySealText({ hallName: '' })).toBe('宗谱珍藏');
+    expect(resolveFamilySealText(null)).toBe('宗谱珍藏');
   });
 
-  it('hasFamilyCoverThumbnail 在存在家族时返回 true，无家族时返回 false', () => {
-    expect(hasFamilyCoverThumbnail(null)).toBe(false);
-    expect(hasFamilyCoverThumbnail(undefined)).toBe(false);
-    expect(hasFamilyCoverThumbnail({ id: '', name: '   ' })).toBe(false);
-    expect(hasFamilyCoverThumbnail({ id: 'proj-1', name: '清河张氏' })).toBe(
-      true,
-    );
-    expect(hasFamilyCoverThumbnail({ name: '新建陈氏' })).toBe(true);
-  });
-
-  it('有家族时渲染古籍封面微缩图（cover），无家族时回退默认朱砂印章图标（seal）', () => {
-    const withFamily = renderToStaticMarkup(
+  it('有堂号时渲染封面同源朱文方印（如「聚兴堂印」），无堂号时回退默认「宗谱珍藏」方印', () => {
+    const withHall = renderToStaticMarkup(
       React.createElement(FamilyIcon, {
         project: {
           id: 'proj-1',
           name: '桐梓毛台陈氏',
           surname: '陈',
           hallName: '聚兴堂',
-          defaultLayoutConfig: {
-            publishingMeta: {
-              pageTemplates: { cover: 'indigo_gold' },
-            },
-          },
         },
         size: 'md',
       }),
     );
-    expect(withFamily).toContain('data-testid="family-icon"');
-    expect(withFamily).toContain('data-icon-kind="cover"');
-    expect(withFamily).toContain('桐梓毛台陈氏');
+    expect(withHall).toContain('data-testid="family-icon"');
+    expect(withHall).toContain('data-icon-kind="seal"');
+    expect(withHall).toContain('data-seal-text="聚兴堂印"');
+    expect(withHall).toContain('aria-label="聚兴堂印"');
+    expect(withHall).toContain('<svg');
+    expect(withHall).toContain('width="34"');
 
-    const withoutFamily = renderToStaticMarkup(
+    const withoutHall = renderToStaticMarkup(
+      React.createElement(FamilyIcon, {
+        project: {
+          id: 'proj-2',
+          name: '新建陈氏',
+          surname: '陈',
+          hallName: '',
+        },
+        size: 'lg',
+      }),
+    );
+    expect(withoutHall).toContain('data-testid="family-icon"');
+    expect(withoutHall).toContain('data-icon-kind="seal"');
+    expect(withoutHall).toContain('data-seal-text="宗谱珍藏"');
+    expect(withoutHall).toContain('aria-label="宗谱珍藏"');
+    expect(withoutHall).toContain('width="48"');
+
+    const emptyProject = renderToStaticMarkup(
       React.createElement(FamilyIcon, {
         project: null,
         size: 'md',
       }),
     );
-    expect(withoutFamily).toContain('data-testid="family-icon"');
-    expect(withoutFamily).toContain('data-icon-kind="seal"');
-    expect(withoutFamily).toContain('谱');
+    expect(emptyProject).toContain('data-seal-text="宗谱珍藏"');
   });
 });

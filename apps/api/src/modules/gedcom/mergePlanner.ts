@@ -372,7 +372,7 @@ function computeCandidateAnchors(
 }
 
 /**
- * 纯函数：为「追加合并到已有谱系」计算人物匹配、字段补齐、关系去重与跨图防环计划（ADR-0145）。
+ * 纯函数：为「追加合并到已有世系」计算人物匹配、字段补齐、关系去重与跨图防环计划（ADR-0145）。
  * 支持传入用户在「对比与合并方案」中确认或改判的 `decisions`（merge / create / skip）。
  * 不触碰数据库，可供预检（Dry-Run）与单事务合并写入复用。
  */
@@ -707,8 +707,8 @@ export function planLineageGedcomMerge(
           .join("、");
         const reason =
           strongMatches.length > 1
-            ? `目标谱系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并默认按新族人追加`
-            : `目标谱系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，默认按新族人追加`;
+            ? `目标世系存在 ${strongMatches.length} 位满足条件的同名族人（${candidateSummary}），为防误合并默认按新族人追加`
+            : `目标世系已有同名族人（${candidateSummary}），但缺少生卒年或父母谱名一致锚点，默认按新族人追加`;
         const msg = `疑似重名「${ip.displayName}」（${ip.xref}）：${reason}`;
         warningMessages.push(msg);
         diagnostics.push({
@@ -884,7 +884,7 @@ export function planLineageGedcomMerge(
           personName: fromName,
           message: msg,
           suggestion:
-            "导入的亲子边与目标谱系既有辈分方向相反，已跳过该边以保护谱系树结构。",
+            "导入的亲子边与目标世系既有辈分方向相反，已跳过该边以保护世系树结构。",
         });
         continue;
       }

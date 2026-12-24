@@ -12,8 +12,8 @@ import {
 } from "@yunpu/shared";
 
 export const DEMO_PROJECT_NAME = "眉山苏氏族谱（范例）";
-export const DEMO_LINEAGE_FOLDER_NAME = "总谱系与支系";
-export const DEMO_LINEAGE_NAME = "眉山苏氏总谱系";
+export const DEMO_LINEAGE_FOLDER_NAME = "总世系与支系";
+export const DEMO_LINEAGE_NAME = "眉山苏氏总世系";
 export const DEMO_PROGENITOR_NAME = "苏序";
 
 type StructuredPlace = {
@@ -1808,7 +1808,7 @@ export function buildDemoArticles(
     content: [
       heading(2, "一、体例说明（苏式五世图）"),
       paragraph(
-        "本范例取材北宋眉山苏氏真实五世谱系，采用苏洵首创之「苏式体」编排：自第一世 ",
+        "本范例取材北宋眉山苏氏真实五世世系，采用苏洵首创之「苏式体」编排：自第一世 ",
         m("suXu"),
         " 起，历第二世 ",
         m("suDan"),
@@ -1845,7 +1845,7 @@ export function buildDemoArticles(
         m("suZhou"),
         " 出继胞叔 ",
         m("suShi4"),
-        " 为嗣，谱系中以「本生父 / 嗣父」双线明晰标注。",
+        " 为嗣，世系中以「本生父 / 嗣父」双线明晰标注。",
       ),
       paragraph(
         "3. 女系与幼殇：女儿如 ",
@@ -1935,7 +1935,7 @@ export function buildDemoArticles(
       folderId,
       seq: 1,
       title: "眉山苏氏修谱凡例与字辈考",
-      subtitle: "五世谱系体例、多配偶、过继立嗣与竹字辈说明",
+      subtitle: "五世世系体例、多配偶、过继立嗣与竹字辈说明",
       author: "眉山苏氏编委会",
       docType: "rules",
       status: "approved",
@@ -2046,14 +2046,14 @@ export function buildDemoBookInput(params: {
     },
     lineage: {
       code: "lineage",
-      label: "谱系",
-      hint: "(族丁检索表、吊线图、谱系表)",
+      label: "世系",
+      hint: "(族丁检索表、吊线图、世系表)",
       collapsed: false,
       items: [
         {
           id: "cat-lineage-main",
           nodeType: "lineage",
-          totalTitle: "眉山苏氏五世总谱系",
+          totalTitle: "眉山苏氏五世总世系",
           eyebrowTitle: "眉山苏氏族谱",
           chartId: params.lineageId,
           chartName: DEMO_LINEAGE_NAME,
@@ -2066,7 +2066,7 @@ export function buildDemoBookInput(params: {
             inToc: true,
             tocTitle: "五世吊线图",
           },
-          shixiConfig: { enabled: true, inToc: true, tocTitle: "苏式谱系表" },
+          shixiConfig: { enabled: true, inToc: true, tocTitle: "苏式世系表" },
         },
       ],
     },

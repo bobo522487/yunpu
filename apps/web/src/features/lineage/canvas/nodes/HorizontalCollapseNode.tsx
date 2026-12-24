@@ -4,7 +4,7 @@ import { type HorizontalCollapseFlowNode } from '../types';
 import { CollapseToggleButton } from './CollapseToggleButton';
 
 /**
- * 横向谱系图当前人物行左侧入线上的折叠/展开节点（24×24）。
+ * 横向世系图当前人物行左侧入线上的折叠/展开节点（24×24）。
  * - 锚定在当前人物自己这一行的左侧入线上（不压卡片，且展开/折叠原地不跳动）；
  * - 纯本地折叠/展开（ADR-0084）；
  * - 打印态自动隐藏，避免纸面残留交互按钮。

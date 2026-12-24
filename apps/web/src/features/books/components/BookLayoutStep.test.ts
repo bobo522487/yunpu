@@ -41,7 +41,7 @@ function makeBook(overrides?: Partial<BookRecord>): BookRecord {
 }
 
 describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
-  it('renders compact 2-column workbench: 3 preset tabs + 4 detail tabs (通用/页眉/谱系图/谱系录) on left and live dual-page spread on right (ADR-0157)', () => {
+  it('renders compact 2-column workbench: 3 preset tabs + 4 detail tabs (通用/页眉/世系图/世系表) on left and live dual-page spread on right (ADR-0157)', () => {
     const html = renderToStaticMarkup(
       React.createElement(BookLayoutStep, {
         book: makeBook(),
@@ -65,16 +65,16 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(grpBioIdx).toBeGreaterThan(grpLineageIdx);
     expect(html).toContain('>样式设置<');
     expect(html).toContain('>字体设置<');
-    expect(html).toContain('>谱系设置<');
+    expect(html).toContain('>世系设置<');
     expect(html).toContain('>行传设置<');
 
-    // Single-row text items & switches inside 谱系图 / 谱系录
-    expect(html).toContain('显示谱系图');
+    // Single-row text items & switches inside 世系图 / 世系表
+    expect(html).toContain('显示世系图');
     expect(html).toContain('data-testid="lineage-tree-direction-group"');
     expect(html).toContain('data-testid="lineage-tree-variant-select"');
     expect(html).toContain('每页世数');
     expect(html).toContain('五世');
-    expect(html).toContain('显示谱系录');
+    expect(html).toContain('显示世系表');
 
     // Right: minimal「版式范例」dual-page spread with floating flip arrows & single-line preset description
     expect(html).toContain('data-testid="book-layout-preview-column"');
@@ -183,9 +183,11 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
     expect(modern.photoDisplayMode).toBe('standalone');
   });
 
-  it('enforces 5-8 generation bounds per diaoxian direction and variant (ADR-0124)', () => {
-    expect(resolveGenerationsForTreeStyle('vertical', 'style_1', 8)).toBe(5);
-    expect(resolveGenerationsForTreeStyle('vertical', 'style_2', 6)).toBe(6);
+  it('enforces 5-8 generation bounds per diaoxian direction and variant (ADR-0124 / ADR-0125 Rev 2026-12-24)', () => {
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_1', 7)).toBe(7);
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_1', 8)).toBe(8);
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_2', 8)).toBe(8);
+    expect(resolveGenerationsForTreeStyle('vertical', 'style_3', 8)).toBe(8);
     expect(resolveGenerationsForTreeStyle('horizontal', 'style_1', 8)).toBe(8);
     expect(resolveGenerationsForTreeStyle('horizontal', 'style_3', 8)).toBe(5);
     expect(resolveGenerationsForTreeStyle('horizontal', 'style_3', 6)).toBe(6);
@@ -338,7 +340,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_tree',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
           title: '陈氏家谱源流',
           treePersons: [
@@ -364,7 +366,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_table',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
           title: '陈氏家谱源流',
           lineageStyle: 'modern_double',
@@ -405,7 +407,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       type: 'lineage_tree' as const,
       sectionCode: 'lineage' as const,
       headerTitle: '陈氏家谱',
-      eyebrowTitle: '谱系',
+      eyebrowTitle: '世系',
       hallName: '聚兴堂',
       title: '吊线图',
       treePersons: [
@@ -506,9 +508,9 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_table',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
-          title: '谱系表',
+          title: '世系表',
           lineageStyle: 'euler',
           lineageEntries: [
             {
@@ -539,7 +541,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_tree',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
           title: '吊线图',
           treePersons: [
@@ -563,9 +565,9 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_table',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
-          title: '谱系表',
+          title: '世系表',
           lineageStyle: 'modern_double',
           lineageEntries: [
             {
@@ -604,9 +606,9 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_table',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
-          title: '谱系表',
+          title: '世系表',
           lineageStyle: 'modern_double',
           lineageEntries: [
             {
@@ -646,7 +648,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
           type: 'lineage_table',
           sectionCode: 'lineage',
           headerTitle: '陈氏家谱',
-          eyebrowTitle: '谱系',
+          eyebrowTitle: '世系',
           hallName: '聚兴堂',
           title: '陈氏家谱源流',
           lineageStyle: 'modern_double',
@@ -693,7 +695,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(index5Html).toContain('data-index-direction="horizontal"');
   });
 
-  it('places 显示谱系表 and 显示照片 in 谱系表 tab, removes 显示传记, and collapses sub-controls when showShixi is false', () => {
+  it('places 显示世系表 and 显示照片 in 世系表 tab, removes 显示传记, and collapses sub-controls when showShixi is false', () => {
     const shixiOnHtml = renderToStaticMarkup(
       React.createElement(BookLayoutSettingsPanel, {
         book: makeBook(),
@@ -703,7 +705,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       }),
     );
     expect(shixiOnHtml).toContain('aria-label="行传设置"');
-    expect(shixiOnHtml).toContain('显示谱系录');
+    expect(shixiOnHtml).toContain('显示世系表');
     expect(shixiOnHtml).toContain('显示照片');
     expect(shixiOnHtml).toContain('手工传记');
     expect(shixiOnHtml).toContain('open-biography-template-modal');
@@ -717,7 +719,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         onLayoutPatch: vi.fn(),
       }),
     );
-    expect(shixiOffHtml).toContain('显示谱系录');
+    expect(shixiOffHtml).toContain('显示世系表');
     expect(shixiOffHtml).not.toContain('显示照片');
     expect(shixiOffHtml).not.toContain('手工传记');
     expect(shixiOffHtml).not.toContain('open-biography-template-modal');
@@ -760,7 +762,7 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
         headerTitle: '陈氏家谱',
         eyebrowTitle: '陈国世系',
         hallName: '聚兴堂',
-        title: '陈国世系 · 谱系表',
+        title: '陈国世系 · 世系表',
         lineageEntries: [
           { id: 'p1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
         ],

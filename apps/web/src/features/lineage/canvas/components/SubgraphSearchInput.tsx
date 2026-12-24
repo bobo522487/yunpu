@@ -17,7 +17,7 @@ const POPOVER_SURFACE_CLASS =
 
 /**
  * 左下角画布工具栏内的「搜索族人」图标按钮与向上弹出检索面板（ADR-0084）。
- * 全量模式下直接本地检索当前谱系全部族人并高亮居中定位。
+ * 全量模式下直接本地检索当前世系全部族人并高亮居中定位。
  */
 export const SubgraphSearchInput: React.FC<SubgraphSearchInputProps> = ({
   onSearch,

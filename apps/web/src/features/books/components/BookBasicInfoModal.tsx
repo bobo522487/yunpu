@@ -364,7 +364,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 value={volumeTitle}
                 maxLength={80}
                 disabled={submitting}
-                placeholder="如：总谱 / 谱系卷"
+                placeholder="如：总谱 / 世系卷"
                 onChange={(e) => setVolumeTitle(e.target.value)}
               />
             </div>
@@ -568,7 +568,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
               />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium text-foreground">
-                  自动收入当前家族的全部谱系与谱文
+                  自动收入当前家族的全部世系与谱文
                 </span>
                 <span className="block text-[12px] text-muted-foreground mt-0.5">
                   创建后立刻生成可翻阅的谱书草稿，随时可以增删或调整顺序

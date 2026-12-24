@@ -82,7 +82,7 @@ export const ProjectStatsSection: React.FC<ProjectStatsSectionProps> = ({
 
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>支系谱系</span>
+            <span>支系世系</span>
             <GitBranch className="h-4 w-4 text-primary" aria-hidden="true" />
           </div>
           <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">

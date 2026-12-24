@@ -59,7 +59,7 @@ export function buildFlipSpreads(
     }));
   }
 
-  // 无封面独立切片（如谱文、谱系预览）：直接从索引 0 开始两两对开
+  // 无封面独立切片（如谱文、世系预览）：直接从索引 0 开始两两对开
   if (hasExplicitPages && !startsWithCover) {
     const spreads: FlipSpread[] = [];
     for (let i = 0; i < totalPages; i += 2) {

@@ -132,7 +132,7 @@ export const GedcomMergePlanReview: React.FC<GedcomMergePlanReviewProps> = ({
           <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
             <GitMerge size={15} className="shrink-0 text-primary" />
             <span>
-              合并方案 · 目标谱系「{targetLineageName}」
+              合并方案 · 目标世系「{targetLineageName}」
             </span>
           </div>
           {summary.overrideCount > 0 && (

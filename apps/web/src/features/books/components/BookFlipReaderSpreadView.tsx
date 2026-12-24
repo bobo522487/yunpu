@@ -22,6 +22,8 @@ export interface BookFlipReaderSpreadViewProps {
   openDirection: BookOpenDirection;
   slots: SpreadVisualSlots;
   flipTransformStyle: React.CSSProperties;
+  /** 仅在翻页动画期间挂载 3D 变换过渡，空闲态保持平面合成层避免分数倍缩放下封面重影 */
+  isFlipping?: boolean;
   canGoLeft: boolean;
   canGoRight: boolean;
   leftDelta: -1 | 1;
@@ -45,6 +47,7 @@ export const BookFlipReaderSpreadView: React.FC<
   openDirection,
   slots,
   flipTransformStyle,
+  isFlipping = false,
   canGoLeft,
   canGoRight,
   leftDelta,
@@ -173,6 +176,7 @@ export const BookFlipReaderSpreadView: React.FC<
         ? `${flipTransformStyle.transform ? `${flipTransformStyle.transform} ` : ''}rotate(${rotationDeg}deg)`
         : flipTransformStyle.transform,
   };
+  const spreadLayerKey = `${layout.bindingStyle}-${layout.paperSize}-${openDirection}`;
 
   return (
     <>
@@ -191,8 +195,13 @@ export const BookFlipReaderSpreadView: React.FC<
 
       {/* Book Spread Container */}
       <div
+        key={spreadLayerKey}
         data-testid="flip-reader-spread"
-        className="relative flex items-stretch shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.48)] ring-1 ring-black/10 dark:ring-black/25 transition-[transform,opacity] duration-250 ease-out motion-reduce:transition-none"
+        className={`relative flex items-stretch shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.48)] ring-1 ring-black/10 dark:ring-black/25 ${
+          isFlipping
+            ? 'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none'
+            : ''
+        }`}
         style={combinedStyle}
       >
         {slots.singleIndex !== undefined ? (

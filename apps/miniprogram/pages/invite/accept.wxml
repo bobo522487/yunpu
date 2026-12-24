@@ -70,7 +70,7 @@
     </view>
   </view>
 
-  <!-- 步骤 1：填写个人资料（与谱系详情在世人物结构一致） -->
+  <!-- 步骤 1：填写个人资料（与世系详情在世人物结构一致） -->
   <view wx:elif="{{step === 'profile'}}" class="step-wrap">
     <view class="hero-card">
       <view class="hero-tag">步骤 1 / 2 · 个人资料{{preview.inviterDisplayName ? ' · 由 ' + preview.inviterDisplayName + ' 邀请' : ''}}</view>

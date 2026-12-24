@@ -61,7 +61,7 @@ export function buildCensusPosterCaption(input: {
   const familyName = input.familyName.trim() || '云谱家族';
   const hall = input.hallName?.trim();
   const familyHeading = hall ? `${familyName} · ${hall}` : familyName;
-  const scopeLine = `归属谱系图：${input.task.lineageName || '未命名谱系图'}`;
+  const scopeLine = `归属世系图：${input.task.lineageName || '未命名世系图'}`;
   const anchorHint = input.task.anchorPersonName
     ? `支脉锚点：${input.task.anchorPersonName}（支下成员登记）`
     : null;
@@ -218,7 +218,7 @@ export async function renderCensusPosterDataUrl(input: {
     y += 36;
   }
 
-  // 谱系图 & 锚点说明卡片
+  // 世系图 & 锚点说明卡片
   const cardY = Math.max(y + 18, 295);
   const cardHeight = caption.anchorHint ? 112 : 76;
   ctx.fillStyle = '#F2EADF';

@@ -40,7 +40,7 @@ export const CompiledPageBody: React.FC<{
         ) : null}
         {entries.length === 0 ? (
           <p className="text-[13px] opacity-60">
-            在目录编排中添加谱文或谱系后，此处自动生成页码总目。
+            在目录编排中添加谱文或世系后，此处自动生成页码总目。
           </p>
         ) : isVertical ? (
           <div
@@ -394,7 +394,7 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'lineage_table') {
-    if (body.variant === 'modern_biography') {
+    if (body.variant === 'modern_horizontal_flow') {
       return (
         <div className="space-y-3">
           {body.title && (
@@ -521,74 +521,212 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
-    return (
-      <div>
-        {body.title && (
-          <h2 className="text-[16px] font-bold mb-3">{body.title}</h2>
-        )}
-        {body.generationTitleBorderStyle && body.groups.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 mb-2.5">
-            {body.groups.map((g) => (
-              <GenerationTitlePlaque
-                key={g.key}
-                styleId={body.generationTitleBorderStyle!}
-                label={`第${g.chineseGenerationLabel}`}
-                orientation="horizontal"
-                size="xs"
-              />
-            ))}
-          </div>
-        )}
-        <div className="space-y-2.5">
-          {body.classicalEntries.map((e) => (
-            <div
-              key={e.key}
-              className={`pb-2 border-b border-dashed border-current/20 ${
-                e.avatarUrl && body.photoDisplayMode === 'inline_euler'
-                  ? 'flex items-start gap-2.5'
-                  : ''
-              }`}
-            >
-              {e.avatarUrl && (
-                <img
-                  src={e.avatarUrl}
-                  alt={e.name}
-                  className={`rounded object-cover border border-current/20 shrink-0 ${
-                    body.photoDisplayMode === 'standalone'
-                      ? 'w-14 h-16 mb-1.5'
-                      : 'w-10 h-12 mt-0.5'
-                  }`}
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="font-bold text-[14px]">
-                  {e.bracketGenerationLabel} {e.name} {e.fatherText}
+    // 苏式无横格流式右起竖排（ADR-0182，与 PDF drawLineageTablePage 同源）
+    if (body.variant === 'su_vertical_flow') {
+      return (
+        <div
+          className="h-full flex flex-col"
+          data-register-variant="su_vertical_flow"
+        >
+          {body.title && (
+            <h2 className="text-[16px] font-bold text-center mb-2">
+              {body.title}
+            </h2>
+          )}
+          <div
+            className="flex-1 min-h-0 overflow-hidden flex flex-row-reverse items-stretch gap-2.5"
+            style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+          >
+            {body.groups.map((group) => (
+              <div
+                key={group.key}
+                className="flex flex-row-reverse items-start gap-1.5 h-full shrink-0"
+              >
+                <div className="flex flex-col items-center gap-1 pt-0.5 shrink-0">
+                  {group.branchHeader && (
+                    <div
+                      className="text-[10px] font-semibold tracking-widest text-[#7a2e22]"
+                      style={{
+                        writingMode: 'vertical-rl',
+                        textOrientation: 'upright',
+                      }}
+                    >
+                      {group.branchHeader}
+                    </div>
+                  )}
+                  <GenerationTitlePlaque
+                    styleId={body.generationTitleBorderStyle ?? 'style_1'}
+                    label={`第${group.chineseGenerationLabel}`}
+                    orientation="vertical"
+                    size="xs"
+                  />
                 </div>
-                {e.hasRenderedBio ? (
-                  <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed whitespace-pre-line">
-                    {e.bioSpans.map((seg, sIdx) =>
-                      seg.bold ? (
-                        <strong key={sIdx} className="font-bold">
-                          {seg.text}
-                        </strong>
-                      ) : (
-                        <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
-                      ),
+                {group.entries.map((e) => (
+                  <div
+                    key={e.key}
+                    className="flex flex-row-reverse items-start gap-1 h-full pr-1"
+                  >
+                    <div
+                      className="font-bold text-[13.5px] leading-[1.1] tracking-[0.06em] text-[#1c1815] shrink-0"
+                      style={{
+                        writingMode: 'vertical-rl',
+                        textOrientation: 'upright',
+                      }}
+                    >
+                      {e.name}
+                    </div>
+                    {e.hasRenderedBio ? (
+                      <div
+                        className="text-[10.5px] leading-[1.35] text-[#4a423b] h-full overflow-hidden whitespace-pre-line"
+                        style={{
+                          writingMode: 'vertical-rl',
+                          textOrientation: 'mixed',
+                        }}
+                      >
+                        {e.bioSpans.map((seg, sIdx) =>
+                          seg.bold ? (
+                            <strong
+                              key={sIdx}
+                              className="font-bold text-[#1c1815]"
+                            >
+                              {seg.text}
+                            </strong>
+                          ) : (
+                            <React.Fragment key={sIdx}>
+                              {seg.text}
+                            </React.Fragment>
+                          ),
+                        )}
+                      </div>
+                    ) : (
+                      e.spouseFallback && (
+                        <div
+                          className="text-[10.5px] leading-[1.35] text-[#4a423b]"
+                          style={{
+                            writingMode: 'vertical-rl',
+                            textOrientation: 'mixed',
+                          }}
+                        >
+                          {e.spouseFallback.prefix}{' '}
+                          <strong className="font-bold text-[#1c1815]">
+                            {e.spouseFallback.names}
+                          </strong>
+                        </div>
+                      )
                     )}
                   </div>
-                ) : (
-                  e.spouseFallback && (
-                    <div className="text-[13px] opacity-85 mt-0.5 leading-relaxed">
-                      {e.spouseFallback.prefix}{' '}
-                      <strong className="font-semibold">
-                        {e.spouseFallback.names}
-                      </strong>
-                    </div>
-                  )
-                )}
+                ))}
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // 欧式五世横格竖排（ADR-0182，与 PDF drawLineageTablePage 同源）
+    const tierCount = Math.min(6, Math.max(5, body.classicalTierCount || 5));
+    const tiers = Array.from({ length: tierCount }, (_, i) => body.minGen + i);
+    return (
+      <div
+        className="h-full flex flex-col"
+        data-register-variant="euler_vertical_grid"
+      >
+        {body.title && (
+          <h2 className="text-[16px] font-bold text-center mb-2">
+            {body.title}
+          </h2>
+        )}
+        <div
+          className="flex-1 min-h-0 flex flex-col border border-[#1c1815]"
+          style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+        >
+          {tiers.map((gen, idx) => {
+            const tierEntries = body.classicalEntries.filter(
+              (e) => e.generation === gen,
+            );
+            return (
+              <div
+                key={gen}
+                className={`flex-1 min-h-0 flex flex-row-reverse items-stretch ${
+                  idx > 0 ? 'border-t-[1.5px] border-[#1c1815]' : ''
+                }`}
+                data-euler-tier-gen={gen}
+              >
+                <div className="w-[9%] min-w-[26px] shrink-0 border-l border-[#1c1815] flex items-center justify-center p-0.5">
+                  <GenerationTitlePlaque
+                    styleId={body.generationTitleBorderStyle ?? 'style_1'}
+                    label={`第${gen}世`}
+                    orientation="vertical"
+                    size="xs"
+                  />
+                </div>
+                <div className="flex-1 min-w-0 flex flex-row-reverse items-start gap-2.5 px-2 py-1.5 overflow-hidden">
+                  {tierEntries.map((e) => (
+                    <div
+                      key={e.key}
+                      className="flex flex-row-reverse items-start gap-1 h-full min-w-0 shrink-0"
+                    >
+                      {e.avatarUrl && body.photoDisplayMode === 'inline_euler' && (
+                        <img
+                          src={e.avatarUrl}
+                          alt={e.name}
+                          className="w-8 h-10 rounded-[2px] object-cover border border-current/25 shrink-0"
+                        />
+                      )}
+                      <div
+                        className="font-bold text-[13px] leading-[1.08] tracking-[0.06em] text-[#1c1815] shrink-0"
+                        style={{
+                          writingMode: 'vertical-rl',
+                          textOrientation: 'upright',
+                        }}
+                      >
+                        {e.name}
+                      </div>
+                      {e.hasRenderedBio ? (
+                        <div
+                          className="text-[10px] leading-[1.3] text-[#4a423b] h-full overflow-hidden max-w-[140px]"
+                          style={{
+                            writingMode: 'vertical-rl',
+                            textOrientation: 'mixed',
+                          }}
+                        >
+                          {e.bioSpans.map((seg, sIdx) =>
+                            seg.bold ? (
+                              <strong
+                                key={sIdx}
+                                className="font-bold text-[#1c1815]"
+                              >
+                                {seg.text}
+                              </strong>
+                            ) : (
+                              <React.Fragment key={sIdx}>
+                                {seg.text}
+                              </React.Fragment>
+                            ),
+                          )}
+                        </div>
+                      ) : (
+                        e.spouseFallback && (
+                          <div
+                            className="text-[10px] leading-[1.3] text-[#4a423b]"
+                            style={{
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'mixed',
+                            }}
+                          >
+                            {e.spouseFallback.prefix}{' '}
+                            <strong className="font-bold text-[#1c1815]">
+                              {e.spouseFallback.names}
+                            </strong>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     );

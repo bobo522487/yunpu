@@ -42,7 +42,7 @@ const SECTION_META: Record<
   },
   members: {
     title: '家族成员',
-    subtitle: '查看全体已入族账号、角色与谱系本人绑定状态。',
+    subtitle: '查看全体已入族账号、角色与世系本人绑定状态。',
   },
   requests: {
     title: '申请管理',
@@ -62,7 +62,7 @@ const SECTION_META: Record<
   },
   danger: {
     title: '删除家族',
-    subtitle: '永久删除当前家族及其全部谱系、谱文与谱书数据。',
+    subtitle: '永久删除当前家族及其全部世系、谱文与谱书数据。',
   },
 };
 
@@ -310,7 +310,7 @@ const ProjectSettingsPage: React.FC = () => {
                     删除后将永久移除该家族项目及其下全部数据，且无法恢复：
                   </p>
                   <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-                    <li>全部谱系结构、族人档案、亲属关系与照片媒体</li>
+                    <li>全部世系结构、族人档案、亲属关系与照片媒体</li>
                     <li>全部谱文篇章、谱书编排与历史版本</li>
                     <li>全部协作成员权限、待处理邀请与族人绑定记录</li>
                   </ul>
@@ -339,7 +339,7 @@ const ProjectSettingsPage: React.FC = () => {
         <ConfirmDialog
           open={confirmDelete}
           title="删除家族"
-          description={`此操作将永久移除该家族项目及其下全部谱系、谱文与谱书且不可撤销，请输入家族名称「${activeProject.name}」确认。`}
+          description={`此操作将永久移除该家族项目及其下全部世系、谱文与谱书且不可撤销，请输入家族名称「${activeProject.name}」确认。`}
           confirmLabel="确认删除"
           danger
           pending={deleting}

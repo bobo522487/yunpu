@@ -180,7 +180,7 @@ export const BookListPanel: React.FC = () => {
           selectBook(activeProjectId, createdId);
           toast.success(
             assembled && assembled.totalAdded > 0
-              ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个谱系`
+              ? `已新建谱书「${values.bookName}」，自动收入 ${assembled.addedArticlesCount} 篇谱文、${assembled.addedLineagesCount} 个世系`
               : `已新建谱书「${values.bookName}」`,
           );
           if (isOnBookSettingsRoute) {
@@ -481,7 +481,7 @@ export const BookListPanel: React.FC = () => {
           <ConfirmDialog
             open={Boolean(deleteTarget)}
             title={`删除谱书「${deleteTarget?.bookName ?? ''}」`}
-            description="删除谱书只会移除编排目录与发行快照，不会影响家族内的原始谱系人物和谱文。"
+            description="删除谱书只会移除编排目录与发行快照，不会影响家族内的原始世系人物和谱文。"
             confirmLabel="确认删除"
             danger
             pending={deleting}

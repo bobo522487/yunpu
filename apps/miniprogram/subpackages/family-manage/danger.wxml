@@ -18,7 +18,7 @@
 
   <block wx:else>
     <view class="fm-notice-danger">
-      删除家族不可恢复，将永久清除该家族下的全部谱系、族人资料、谱文、谱书与成员关系。
+      删除家族不可恢复，将永久清除该家族下的全部世系、族人资料、谱文、谱书与成员关系。
     </view>
 
     <view class="group-section-title">确认删除「{{projectName}}」</view>

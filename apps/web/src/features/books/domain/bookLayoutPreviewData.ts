@@ -378,11 +378,11 @@ export function buildLiveLayoutPreviewPages(
     title: '谱书总目',
     tocEntries: [
       { title: '凡例与修谱纪要', sectionLabel: '卷首', level: 1, pageNo: 1 },
-      { title: '族丁笔画检索表', sectionLabel: '谱系', level: 1, pageNo: 2 },
-      { title: '谱系吊线图（一至六世）', sectionLabel: '谱系', level: 1, pageNo: 3 },
-      { title: '谱系吊线图（续页）', sectionLabel: '谱系', level: 2, pageNo: 4 },
-      { title: '谱系行传（十八世）', sectionLabel: '谱系', level: 1, pageNo: 5 },
-      { title: '谱系行传（十九世）', sectionLabel: '谱系', level: 2, pageNo: 6 },
+      { title: '族丁笔画检索表', sectionLabel: '世系', level: 1, pageNo: 2 },
+      { title: '世系吊线图（一至六世）', sectionLabel: '世系', level: 1, pageNo: 3 },
+      { title: '世系吊线图（续页）', sectionLabel: '世系', level: 2, pageNo: 4 },
+      { title: '世系行传（十八世）', sectionLabel: '世系', level: 1, pageNo: 5 },
+      { title: '世系行传（十九世）', sectionLabel: '世系', level: 2, pageNo: 6 },
       { title: '家训族规与字辈派语', sectionLabel: '附录', level: 1, pageNo: 12 },
     ],
   };
@@ -415,12 +415,12 @@ export function buildLiveLayoutPreviewPages(
     type: 'lineage_tree',
     sectionCode: 'lineage',
     headerTitle,
-    eyebrowTitle: '谱系吊线图',
+    eyebrowTitle: '世系吊线图',
     hallName,
     volumeTitle: '卷一',
-    chapterTitle: '谱系吊线图',
-    banxinTitle: '谱系吊线图',
-    title: '谱系吊线图',
+    chapterTitle: '世系吊线图',
+    banxinTitle: '世系吊线图',
+    title: '世系吊线图',
     lineageStyle: layout.lineageStyle,
     treePersons,
   };
@@ -440,12 +440,12 @@ export function buildLiveLayoutPreviewPages(
     type: 'lineage_tree',
     sectionCode: 'lineage',
     headerTitle,
-    eyebrowTitle: '谱系吊线图',
+    eyebrowTitle: '世系吊线图',
     hallName,
     volumeTitle: '卷一',
-    chapterTitle: '谱系吊线图（续）',
-    banxinTitle: '谱系吊线图',
-    title: '谱系吊线图（续）',
+    chapterTitle: '世系吊线图（续）',
+    banxinTitle: '世系吊线图',
+    title: '世系吊线图（续）',
     lineageStyle: layout.lineageStyle,
     treePersons: treePersonsPage2,
   };
@@ -499,11 +499,11 @@ export function buildLiveLayoutPreviewPages(
     type: 'lineage_table',
     sectionCode: 'lineage',
     headerTitle,
-    eyebrowTitle: '谱系行传',
+    eyebrowTitle: '世系行传',
     hallName,
-    chapterTitle: '谱系行传',
-    banxinTitle: '谱系行传',
-    title: '谱系行传',
+    chapterTitle: '世系行传',
+    banxinTitle: '世系行传',
+    title: '世系行传',
     lineageStyle: layout.lineageStyle,
     lineageEntries: [
       {
@@ -549,12 +549,12 @@ export function buildLiveLayoutPreviewPages(
     type: 'lineage_table',
     sectionCode: 'lineage',
     headerTitle,
-    eyebrowTitle: '谱系行传',
+    eyebrowTitle: '世系行传',
     hallName,
     volumeTitle: '卷一',
-    chapterTitle: '谱系行传',
-    banxinTitle: '谱系行传',
-    title: '谱系行传',
+    chapterTitle: '世系行传',
+    banxinTitle: '世系行传',
+    title: '世系行传',
     lineageStyle: layout.lineageStyle,
     lineageEntries: [
       {
@@ -604,7 +604,7 @@ export function buildLiveLayoutPreviewPages(
   const spreads: LivePreviewSpread[] = [
     { id: 'toc_index', label: '目录 · 检索表', pages: [tocPage, indexPage] },
     { id: 'lineage_tree', label: '吊线图双页', pages: [treePage, treePage2] },
-    { id: 'lineage_table', label: '谱系表双页', pages: [tablePage, tablePage2] },
+    { id: 'lineage_table', label: '世系表双页', pages: [tablePage, tablePage2] },
   ];
 
   return {

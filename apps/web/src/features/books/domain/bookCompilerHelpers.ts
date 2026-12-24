@@ -30,7 +30,7 @@ import {
 
 /**
  * 谱书编译辅助层（P4-3C）：
- * 负责图谱人物解析、谱系切片、HTML 分页、系统节点 HTML 生成、目录页码区间与总目跨页重映射。
+ * 负责图谱人物解析、世系切片、HTML 分页、系统节点 HTML 生成、目录页码区间与总目跨页重映射。
  */
 
 export function resolveChartPersons(
@@ -41,11 +41,11 @@ export function resolveChartPersons(
   _projectSurname?: string,
 ): { chartName: string; persons: PersonDto[] } {
   const node = findTreeNode(lineageTree, chartId);
-  const chartName = node?.data?.name || '谱系图谱';
+  const chartName = node?.data?.name || '世系图';
   const key = `${projectId}::${chartId}`;
   return {
     chartName,
-    persons: personsByChart[key] ?? [],
+    persons: personsByChart[key] ?? personsByChart[chartId] ?? [],
   };
 }
 
@@ -131,7 +131,7 @@ export function buildSystemNodeHtml(
   if (node.kind === 'zibei') {
     const cleanWords = generationWords.map((w) => w.trim()).filter(Boolean);
     if (cleanWords.length === 0) {
-      return '<p>当前家族尚未配置字辈，请在「谱系」页面设置字辈后自动同步至本页。</p>';
+      return '<p>当前家族尚未配置字辈，请在「世系」页面设置字辈后自动同步至本页。</p>';
     }
     const cells = cleanWords.map(
       (word, idx) =>

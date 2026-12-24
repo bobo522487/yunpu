@@ -177,7 +177,7 @@ export function useCanvasViewportActions({
     onInitialLocateSelfRef.current = onInitialLocateSelf;
   }, [onInitialLocateSelf]);
 
-  // 进入/切换谱系、视角或方向时重置浮层菜单与视口状态机（ADR-0088 / ADR-0092）
+  // 进入/切换世系、视角或方向时重置浮层菜单与视口状态机（ADR-0088 / ADR-0092）
   useEffect(() => {
     viewportControllerRef.current.enterViewport(viewportKey);
     setOpenMenuPersonId(null);

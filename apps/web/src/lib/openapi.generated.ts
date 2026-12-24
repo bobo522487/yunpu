@@ -277,6 +277,9 @@ export interface OpenApiComponents {
     lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
+    chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerDirection?: "vertical" | "horizontal";
+    eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
     biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
     biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
@@ -316,6 +319,9 @@ export interface OpenApiComponents {
     lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
+    chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerDirection?: "vertical" | "horizontal";
+    eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
     biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
     biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
@@ -1158,6 +1164,9 @@ export interface OpenApiComponents {
     lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
+    chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerDirection?: "vertical" | "horizontal";
+    eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
     biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
     biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";
@@ -1819,6 +1828,9 @@ export interface OpenApiComponents {
     lineageTreeVariant?: "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
+    chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerDirection?: "vertical" | "horizontal";
+    eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
     biographyFields?: Array<"aliases" | "rank" | "birth_date" | "birth_place" | "spouses" | "children" | "life_facts" | "death_date" | "age" | "burial_place">;
     biographyPunctuation?: "space" | "punctuation" | "punctuation_no_period" | "punctuation_ellipsis" | "none";

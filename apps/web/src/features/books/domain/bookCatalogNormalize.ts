@@ -37,8 +37,8 @@ export const SECTION_META: Record<
     tips: '建议放源流、字辈、碑文等',
   },
   lineage: {
-    title: '谱系',
-    tips: '族丁检索表、吊线图、谱系表',
+    title: '世系',
+    tips: '族丁检索表、吊线图、世系表',
   },
   appendix: {
     title: '附录',
@@ -162,7 +162,7 @@ export function syncLegacyMirror(
 
 /**
  * 唯一真相源（ADR-0108）：
- * 固定为「卷首 / 正文 / 谱系 / 附录」四段结构；
+ * 固定为「卷首 / 正文 / 世系 / 附录」四段结构；
  * 兼容历史自定义分卷（ADR-0106）与旧四段槽位数据，无损归一化至四段。
  */
 export function normalizeBookCatalogSections(

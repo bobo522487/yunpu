@@ -133,7 +133,7 @@ export async function resolveOrCreateDefaultLineageId(
     .insert(lineage)
     .values({
       projectId: tx.projectId,
-      name: "主谱系",
+      name: "主世系",
     })
     .returning({ id: lineage.id });
   return inserted[0].id;

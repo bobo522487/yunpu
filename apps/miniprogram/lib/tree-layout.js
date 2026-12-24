@@ -1,12 +1,12 @@
 /**
- * 云谱小程序谱系树纯逻辑模块（ADR-0082 / ADR-0081 / ADR-0077）。
+ * 云谱小程序世系树纯逻辑模块（ADR-0082 / ADR-0081 / ADR-0077）。
  * 无 wx API 依赖，可直接被 Vitest 单测覆盖：
  * - 世次中文格式化
  * - 竖版夫妻合框树形布局（手机竖屏）与横版树形大纲布局（手机横屏）
  * - 与 Web 端一致的性别语义色（无已故灰化）与公历生卒年格式化
  * - 人物详情直系亲属分组（父母 / 配偶 / 子女）
  * - 简明亲属称谓推算（基于当前子图 BFS）
- * - ADR-0077 同谱系「定位到我」可见性判定与横竖屏视图切换
+ * - ADR-0077 同世系「定位到我」可见性判定与横竖屏视图切换
  */
 
 const PARENT_KINDS = new Set([
@@ -39,7 +39,7 @@ const {
 const ZOOM_SCALE_MIN = 0.45;
 const ZOOM_SCALE_MAX = 1.8;
 
-// 共享谱系核心（ADR-0085）：由 `pnpm core:cjs:gen` 从 packages/genealogy-core/src 产出，
+// 共享世系核心（ADR-0085）：由 `pnpm core:cjs:gen` 从 packages/genealogy-core/src 产出，
 // 小程序只消费生成的零依赖 CJS，不再本地复制世次 / 姓名 / 生卒 / 色调规则。
 const {
   buildTopology,

@@ -43,5 +43,10 @@ ADR-0124 落地了三栏版式工作台与六套吊线图样式，但仍有三�
 ## 修订（2026-12-24）：横排与索引笔画框等高、竖排世标舒展与竖排吊线共轴对齐
 
 1. **横排世数边框与索引笔画框等高**：DOM 端 `GenerationTitlePlaque`（`size="xs"` 横排）与现代索引笔画框及兜底横排世标统一为 `h-[20px]` 垂直居中（`size="sm"` 行传世标保持 `min-h-[24px]` 区分层级）；PDF 端横排吊线图世数牌高度改为与索引笔画框同源的 `Math.max(18, Math.round(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm) * 1.65))`。
-2. **竖排世数边框防挤压**：`style_7` 竖排改用竖版 `viewBox="0 0 36 120"` 防止四角回纹被拉伸压扁；竖排统一增加 `min-w-[24px]`（`size="sm"` `min-w-[26px]`）、`px-[7px] py-[8px]`、`leading-[1.2]` 并收窄花纹外带 `frameInset`（PDF 同步约束 `band` 与 `bFont` 宽度上限）；竖排吊线图世标栏放宽至 `12%`（PDF `badgeW` 同步放宽），`minTierH` 按实际最高节点动态抬升（基线 `74–76px`），避免穿字/溢层。
+2. **竖排世数边框防挤压与 4 字基准高**：`style_7` 竖排改用竖版 `viewBox="0 0 36 120"` 防止四角回纹被拉伸压扁；竖排统一增加 `min-w-[24px]`（`size="sm"` `min-w-[26px]`）、**4 字最小基准高 `min-h-[64px]`**（`size="sm"` `min-h-[72px]`，2–4 字均垂直居中且等高，5+ 字顺势增高；兜底竖标同步 `min-h-[64px]`）、`px-[7px] py-[8px]`、`leading-[1.2]` 并收窄花纹外带 `frameInset`（PDF 同步按 4 字基准约束 `badgeH`、`band` 与 `bFont`）；竖排吊线图世标栏放宽至 `12%`（PDF `badgeW` 同步放宽），`minTierH` 按实际最高节点动态抬升（基线 `74–76px`），避免穿字/溢层。
 3. **竖排吊线图共轴对齐**：`CompiledLineageTreeBody` 通过 `computeVerticalNodeAnchorMetrics` 按实际 `topCaption`、`nameLength`、`bottomCaption` 动态计算红点圆心 `dotCenterY` 与出口 `bottomY`；配偶附注改为相对谱名右侧绝对定位（`absolute left-full top-0 ml-[2px]`），确保竖向连线、红点圆心与谱名严格位于同一垂直中轴线。
+4. **竖排每页世数放开至七世、八世**：按最小纸型正度16开线装净高（`~181mm / 684px`）核算，`64px` 竖标排 8 世单层仍有 `~85.5px`（`22.6mm`），PDF `badgeH` 收口至 `tierH * 0.82`（`~18.5mm`）留有 `4mm` 层缝，故竖排 `style_1..3` 的 `allowedGenerations` 均放开为 `[5, 6, 7, 8]`（横排 `style_3` 受列宽限制仍维持 `[5, 6]`）。
+5. **竖排吊线图配偶列宽占位、精简页码与按宽度自动分页**：
+   - `style_3` 竖排底部页码去掉括号与「转」字，统一精简为 `121页`（与样式一/二一致）；
+   - `computeVerticalDiaoxianLayout` 默认单节点左右占位 `0.62` 单位（`1.24` 宽），开启 `options.showSpouse` 时按可见配偶数（最多 2 列）在右侧追加 `0.68` 单位/列并执行同层防重叠松弛；
+   - `buildVerticalDiaoxianWindows` 强制每页最多 **`10` 列**（`maxLeavesPerPage: 10`），并叠加宽松物理宽预算（正度16开/标准线装 `16` 单位、大度16开 `18` 单位），**按子树（同父兄弟整组）优先打包**（仅当单一父节点子孙超过单页上限时才下钻拆分），避免把小家庭（如 `德钟` 4 子女）拆到两页；每页自动重复页内祖先链，确保**全书字号统一不缩放**、版面疏朗留白、零重叠且零断线。横排吊线图逻辑不受影响。

@@ -253,7 +253,7 @@ export const ApproveJoinRequestSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["lineageId"],
-        message: "请选择新族人归属的谱系",
+        message: "请选择新族人归属的世系",
       });
     }
     if (val.relativePersonId && !val.relativeRole) {

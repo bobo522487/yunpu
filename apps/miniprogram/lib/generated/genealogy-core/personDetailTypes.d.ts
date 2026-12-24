@@ -5,7 +5,7 @@ export interface ParentChildRelationOption {
     readonly label: string;
     readonly kind: CoreParentChildRelationKind;
 }
-/** 父母 / 儿女展示与维护的 13 项传统谱系关系词表（ADR-0087 单一真相源）。 */
+/** 父母 / 儿女展示与维护的 13 项传统世系关系词表（ADR-0087 单一真相源）。 */
 export declare const PARENT_CHILD_RELATION_OPTIONS: ReadonlyArray<ParentChildRelationOption>;
 export declare const PARENT_CHILD_RELATION_LABELS: Readonly<Record<CoreParentChildRelationKind, string>>;
 export declare function isParentChildRelationKind(kind: string): kind is CoreParentChildRelationKind;

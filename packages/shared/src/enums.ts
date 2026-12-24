@@ -43,7 +43,7 @@ export const AUDIT_ACTIONS = [
   "census.submission.reject",
 ] as const;
 
-/** 账号绑定谱系人物核验方式（ADR-0077）。 */
+/** 账号绑定世系人物核验方式（ADR-0077）。 */
 export const PERSON_BINDING_VERIFICATION_METHODS = [
   "direct",
   "sms_phone",
@@ -332,6 +332,18 @@ export type BookOpenDirection = (typeof BOOK_OPEN_DIRECTIONS)[number];
 
 export const BOOK_WRITING_DIRECTIONS = ["vertical", "horizontal"] as const;
 export type BookWritingDirection = (typeof BOOK_WRITING_DIRECTIONS)[number];
+
+export const BOOK_CHART_MEMBER_SCOPES = [
+  "all_members",
+  "male_only_in_chart",
+] as const;
+export type BookChartMemberScope = (typeof BOOK_CHART_MEMBER_SCOPES)[number];
+
+export const BOOK_REGISTER_DIRECTIONS = ["vertical", "horizontal"] as const;
+export type BookRegisterDirection = (typeof BOOK_REGISTER_DIRECTIONS)[number];
+
+export const BOOK_EULER_CHART_MODES = ["split", "inline_brief"] as const;
+export type BookEulerChartMode = (typeof BOOK_EULER_CHART_MODES)[number];
 
 export const BOOK_LINEAGE_TREE_VARIANTS = [
   "style_1",

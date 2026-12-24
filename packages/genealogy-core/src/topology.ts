@@ -1,5 +1,5 @@
 /**
- * 谱系拓扑索引：把人物、亲子关系、配偶关系、世系投影整理为 O(1) 邻接结构，
+ * 世系拓扑索引：把人物、亲子关系、配偶关系、世系投影整理为 O(1) 邻接结构，
  * 并给出「依附配偶（入嫁/入赘）」「根节点」「折叠后可见家族树」的共享判定。
  *
  * 与 Web 端 `lineageGraphIndex` / `canvasLayoutEngine.buildVisibleFamilyTree`
@@ -46,7 +46,7 @@ export interface SpouseEdge {
 }
 
 export interface Topology {
-  /** 谱系起始世次（绝对世次基准）。 */
+  /** 世系起始世次（绝对世次基准）。 */
   readonly startGeneration: number;
   readonly personById: ReadonlyMap<string, CorePerson>;
   readonly parentsByChild: ReadonlyMap<string, readonly ParentEdge[]>;
@@ -69,7 +69,7 @@ function appendToMap<T>(map: Map<string, T[]>, key: string, value: T): void {
   else map.set(key, [value]);
 }
 
-/** 构建拓扑索引：同一谱系图内只保留两端人物都存在的关系。 */
+/** 构建拓扑索引：同一世系图内只保留两端人物都存在的关系。 */
 export function buildTopology(input: TopologyInput): Topology {
   const personById = new Map(
     input.persons.map((person) => [person.id, person]),

@@ -31,7 +31,7 @@ function buildHorizontalOrthogonalPath(
 }
 
 /**
- * 构建竖向谱系图「父/配偶 → 子女」单条连续 6px 微圆角正交折线路径：
+ * 构建竖向世系图「父/配偶 → 子女」单条连续 6px 微圆角正交折线路径：
  * 彻底消除中间 UnionNode 拼接断口，并按 busOffsetY 为不同配偶分层错开水平总线，防止多配偶连线重叠。
  */
 function buildVerticalBusPath(
@@ -79,7 +79,7 @@ function buildVerticalBusPath(
 }
 
 /**
- * 构建竖向谱系图「父 → 配偶」底部 6px 微圆角 U 型婚姻连线（走在卡片下方 16px 处，与下方子女总线严格分层）。
+ * 构建竖向世系图「父 → 配偶」底部 6px 微圆角 U 型婚姻连线（走在卡片下方 16px 处，与下方子女总线严格分层）。
  */
 function buildMarriageBracketPath(
   sourceX: number,

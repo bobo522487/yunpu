@@ -358,7 +358,7 @@ export const ProjectClanBindingsSection: React.FC<ClanSectionProps> = ({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          维护「{projectName}」成员账号与谱系人物的一对一绑定关系。
+          维护「{projectName}」成员账号与世系人物的一对一绑定关系。
         </p>
         {members.length > 0 && (
           <span className="text-xs tabular-nums text-muted-foreground">
@@ -418,7 +418,7 @@ export const ProjectClanBindingsSection: React.FC<ClanSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => setBindTarget(member)}
-                        title="点击改绑或解绑谱系人物"
+                        title="点击改绑或解绑世系人物"
                         className="cursor-pointer rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
                       >
                         {member.boundPerson.lineageName
@@ -470,7 +470,7 @@ export const ProjectClanBindingsSection: React.FC<ClanSectionProps> = ({
           }
           onClose={() => setBindTarget(null)}
           onChanged={() => {
-            toast.success('已更新族人的谱系人物绑定');
+            toast.success('已更新族人的世系人物绑定');
             void queryClient.invalidateQueries({
               queryKey: dashboardKeys.projectMembers(projectId),
             });

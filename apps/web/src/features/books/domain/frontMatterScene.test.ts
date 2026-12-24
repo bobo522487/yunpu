@@ -230,6 +230,61 @@ describe('frontMatterScene', () => {
     }
   });
 
+  it('decouples cover and back_cover thread-bound appearance strictly from lineageStyle', () => {
+    const threadWithModernLayout = makeBook({
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      lineageStyle: 'modern_double',
+    });
+    const coverPage: CompiledPage = {
+      pageNo: 1,
+      type: 'cover',
+      sectionCode: 'cover',
+      headerTitle: '桐梓陈氏',
+      eyebrowTitle: '',
+      hallName: '聚兴堂',
+      title: '桐梓毛台陈氏宗谱',
+      frontMatter: { style: 'indigo_gold' },
+    };
+    const backPage: CompiledPage = {
+      pageNo: 2,
+      type: 'back_cover',
+      sectionCode: 'back_cover',
+      headerTitle: '',
+      eyebrowTitle: '',
+      hallName: '聚兴堂',
+      frontMatter: { style: 'indigo_gold' },
+    };
+    const threadCover = resolveFrontMatterScene({
+      page: coverPage,
+      book: threadWithModernLayout,
+    });
+    const threadBack = resolveFrontMatterScene({
+      page: backPage,
+      book: threadWithModernLayout,
+    });
+    expect(threadCover.kind === 'cover' && threadCover.isThreadBound).toBe(true);
+    expect(threadCover.kind === 'cover' && threadCover.isThreadBinding).toBe(true);
+    expect(threadBack.kind === 'back_cover' && threadBack.isThreadBound).toBe(true);
+
+    const hardcoverWithEulerLayout = makeBook({
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      lineageStyle: 'euler',
+    });
+    const hcCover = resolveFrontMatterScene({
+      page: coverPage,
+      book: hardcoverWithEulerLayout,
+    });
+    const hcBack = resolveFrontMatterScene({
+      page: backPage,
+      book: hardcoverWithEulerLayout,
+    });
+    expect(hcCover.kind === 'cover' && hcCover.isThreadBound).toBe(false);
+    expect(hcCover.kind === 'cover' && hcCover.isThreadBinding).toBe(false);
+    expect(hcBack.kind === 'back_cover' && hcBack.isThreadBound).toBe(false);
+  });
+
   it('exposes archiveCode as receiptNo and verbatim compilationDate on title_page scene', () => {
     const book = makeBook({
       publishingMeta: {

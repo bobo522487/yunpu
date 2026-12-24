@@ -141,7 +141,7 @@ beforeEach(() => {
 });
 
 describe('ProjectSettingsPage 家族管理分区与权限门控', () => {
-  it('viewer 访问家族管理时自动跳转回谱系并提示', async () => {
+  it('viewer 访问家族管理时自动跳转回世系并提示', async () => {
     mocks.myRole = 'viewer';
     mocks.projectQuery.data = { ...baseProject, myRole: 'viewer' };
     await renderPage();

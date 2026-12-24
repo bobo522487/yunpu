@@ -56,8 +56,8 @@ export const BOOK_TEMPLATE_SAMPLES: Record<
   su: [
     {
       id: 'su-01',
-      title: '苏式垂丝谱系 · 样页一',
-      caption: '双边白鱼尾版心，纵横垂丝谱系与五世分栏示意',
+      title: '苏式垂丝世系 · 样页一',
+      caption: '双边白鱼尾版心，纵横垂丝世系与五世分栏示意',
       src: '/images/book-samples/su-01.svg',
     },
   ],

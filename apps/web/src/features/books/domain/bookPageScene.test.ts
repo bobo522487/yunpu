@@ -88,7 +88,7 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     }
   });
 
-  it('routes modern_double lineage_index to stroke+pinyin groups and resolves unified modern_biography vs classical_grid table scene', () => {
+  it('routes modern_double lineage_index to stroke+pinyin groups and resolves modern_horizontal_flow / euler_vertical_grid / su_vertical_flow table scenes', () => {
     const book = makeBook({
       lineageStyle: 'euler',
       headerStyle: 'style_3',
@@ -165,7 +165,7 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
 
     expect(tableScene.body.kind).toBe('lineage_table');
     if (tableScene.body.kind === 'lineage_table') {
-      expect(tableScene.body.variant).toBe('modern_biography');
+      expect(tableScene.body.variant).toBe('modern_horizontal_flow');
       expect(tableScene.body.title).toBe('');
       expect(tableScene.body.genRangeLabel).toBe('');
       // ADR-0141: preserves exact entry order without in-page generation re-sorting
@@ -250,7 +250,7 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
         headerTitle: '陈氏宗谱',
         eyebrowTitle: '文祥公支',
         hallName: '义门堂',
-        title: '文祥公支谱系表',
+        title: '文祥公支世系表',
         lineageEntries: [
           {
             id: 'b1',
@@ -319,7 +319,7 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
         headerTitle: '陈氏宗谱',
         eyebrowTitle: '陈国世系',
         hallName: '义门堂',
-        title: '陈国世系 · 谱系表',
+        title: '陈国世系 · 世系表',
         lineageEntries: [
           { id: '1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
           { id: '2', name: '完', generation: 12, summaryText: '', childrenNames: [] },
@@ -362,5 +362,62 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
         expect(shownNone.body.genRangeLabel).toBe('  第十一世—第十二世');
       }
     }
+  });
+
+  it('differentiates euler_vertical_grid vs su_vertical_flow vs horizontal override (ADR-0182)', () => {
+    const eulerBook = makeBook({
+      lineageStyle: 'euler',
+      headerStyle: 'style_1',
+      registerDirection: 'vertical',
+    });
+    const suBook = makeBook({
+      lineageStyle: 'su',
+      headerStyle: 'style_2',
+      registerDirection: 'vertical',
+    });
+    const eulerHorizontalBook = makeBook({
+      lineageStyle: 'euler',
+      headerStyle: 'style_1',
+      registerDirection: 'horizontal',
+    });
+
+    const treePage = {
+      pageNo: 3,
+      type: 'lineage_tree' as const,
+      sectionCode: 'lineage' as const,
+      headerTitle: '清河张氏',
+      eyebrowTitle: '',
+      hallName: '百忍堂',
+      title: '世系图',
+      treePersons: [{ id: 'p1', name: '张旺', generation: 1, fatherId: null }],
+    };
+    const tablePage = {
+      pageNo: 4,
+      type: 'lineage_table' as const,
+      sectionCode: 'lineage' as const,
+      headerTitle: '清河张氏',
+      eyebrowTitle: '',
+      hallName: '百忍堂',
+      title: '世系表',
+      lineageEntries: [
+        { id: 'p1', generation: 1, name: '张旺', summaryText: '', childrenNames: [] },
+      ],
+    };
+
+    const eulerTree = buildPageRenderScene({ page: treePage, book: eulerBook, layout: eulerBook.layoutConfig });
+    const suTree = buildPageRenderScene({ page: treePage, book: suBook, layout: suBook.layoutConfig });
+    expect(eulerTree.body.kind === 'lineage_tree' && eulerTree.body.chartGeometry).toBe('euler_grid');
+    expect(suTree.body.kind === 'lineage_tree' && suTree.body.chartGeometry).toBe('su_beads');
+
+    const eulerTable = buildPageRenderScene({ page: tablePage, book: eulerBook, layout: eulerBook.layoutConfig });
+    const suTable = buildPageRenderScene({ page: tablePage, book: suBook, layout: suBook.layoutConfig });
+    const eulerHorizTable = buildPageRenderScene({
+      page: tablePage,
+      book: eulerHorizontalBook,
+      layout: eulerHorizontalBook.layoutConfig,
+    });
+    expect(eulerTable.body.kind === 'lineage_table' && eulerTable.body.variant).toBe('euler_vertical_grid');
+    expect(suTable.body.kind === 'lineage_table' && suTable.body.variant).toBe('su_vertical_flow');
+    expect(eulerHorizTable.body.kind === 'lineage_table' && eulerHorizTable.body.variant).toBe('modern_horizontal_flow');
   });
 });

@@ -1,5 +1,5 @@
 <view class="tree-page {{themeClass}} {{isLandscape ? 'is-landscape' : ''}}">
-  <!-- 自定义顶栏（页面标准：一级 tab 标题居中、无返回按钮；点击居中谱系名切换谱系） -->
+  <!-- 自定义顶栏（页面标准：一级 tab 标题居中、无返回按钮；点击居中世系名切换世系） -->
   <view
     class="custom-nav"
     style="padding-top: {{navTopPx}}px; height: {{navHeightPx}}px; padding-left: {{navSidePadPx}}px; padding-right: {{navSidePadPx}}px;"
@@ -15,7 +15,7 @@
         bindchange="onLineageChange"
       >
         <view class="nav-lineage-trigger" hover-class="nav-lineage-trigger-hover">
-          <text class="nav-lineage-name">{{activeLineage.name || '选择谱系'}}</text>
+          <text class="nav-lineage-name">{{activeLineage.name || '选择世系'}}</text>
           <yp-icon
             wx:if="{{lineages.length > 1}}"
             name="chevron-down"
@@ -26,7 +26,7 @@
         </view>
       </picker>
       <view wx:else class="nav-title-fallback">
-        <text class="nav-lineage-name">谱系</text>
+        <text class="nav-lineage-name">世系</text>
       </view>
     </view>
   </view>
@@ -130,7 +130,7 @@
       </button>
     </view>
 
-    <!-- 谱系画布（竖版树形 / 横版树形大纲） -->
+    <!-- 世系画布（竖版树形 / 横版树形大纲） -->
     <view wx:else class="canvas-shell" bindtap="onCloseViewMenu">
       <movable-area class="canvas-area" scale-area>
         <movable-view
@@ -298,7 +298,7 @@
       </view>
 
       <!-- 右下侧 4 颗独立毛玻璃竖排快捷按钮（ADR-0093 §6 方案 B，触控热区 44px×44px） -->
-      <view class="canvas-fab-stack" catchtap="noop" aria-role="toolbar" aria-label="谱系画布快捷操作">
+      <view class="canvas-fab-stack" catchtap="noop" aria-role="toolbar" aria-label="世系画布快捷操作">
         <!-- 视图切换菜单（向左上方弹出，不遮挡按钮本身） -->
         <view wx:if="{{viewMenuOpen}}" class="view-menu-popover">
           <view
@@ -340,7 +340,7 @@
           class="canvas-fab-btn {{viewMenuOpen ? 'is-active' : ''}}"
           bindtap="onToggleViewMenu"
           aria-role="button"
-          aria-label="切换谱系视图"
+          aria-label="切换世系视图"
         >
           <yp-icon name="network" size="18" unit="px" />
         </view>
@@ -356,7 +356,7 @@
 
       <!-- 加载遮罩 -->
       <view wx:if="{{loadingTree}}" class="canvas-loading">
-        <text>正在加载谱系图谱数据…</text>
+        <text>正在加载世系图数据…</text>
       </view>
     </view>
   </block>

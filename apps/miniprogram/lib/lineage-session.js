@@ -1,5 +1,5 @@
 /**
- * 云谱小程序谱系折叠与导航深会话协调器（ADR-0082 / ADR-0085 / P4-3B）：
+ * 云谱小程序世系折叠与导航深会话协调器（ADR-0082 / ADR-0085 / P4-3B）：
  *
  * 零 wx 全局依赖：内部按无环 DAG 拆分为 `lineage-session-utils.js`、
  * `lineage-loader-flow.js`、`lineage-search-flow.js`、`lineage-fold-flow.js`，
@@ -257,7 +257,7 @@ function createMiniProgramLineageSession(deps) {
     getGeneration: (personId) => generationMap[personId] || null,
     dispose: searchFlow.clearTimers,
 
-    // 1) 谱系折叠与导航
+    // 1) 世系折叠与导航
     bootstrap: loaderFlow.bootstrap,
     loadProjectContext: loaderFlow.loadProjectContext,
     loadSubtreeForLineage: loaderFlow.loadSubtreeForLineage,

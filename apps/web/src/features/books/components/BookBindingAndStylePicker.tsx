@@ -570,7 +570,7 @@ export const BookBindingAndStylePicker: React.FC<
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
-                谱系图样页
+                世系图样页
               </button>
               <button
                 type="button"

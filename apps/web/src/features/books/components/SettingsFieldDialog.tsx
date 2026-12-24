@@ -390,7 +390,7 @@ export const SettingsProseStyleDialog: React.FC<
             }}
           >
             {title === '正文'
-              ? '谱系绵延，薪火相传'
+              ? '世系绵延，薪火相传'
               : `第一卷 · ${title}示例`}
           </div>
         </div>

@@ -588,7 +588,7 @@ export function buildCreateRelativeCommand(
   };
 }
 
-/** 构造空谱系创建始祖 POST /persons 请求体。 */
+/** 构造空世系创建始祖 POST /persons 请求体。 */
 export function buildCreateProgenitorCommand(
   input: BuildCreateProgenitorCommandInput,
 ): PersonCommandResult<CoreCreatePersonPayload> {

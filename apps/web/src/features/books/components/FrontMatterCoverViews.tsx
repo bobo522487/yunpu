@@ -73,6 +73,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
   if (isThreadBound) {
     return (
       <div
+        key="thread"
         data-front-matter-type="cover"
         data-front-matter-style={coverStyle}
         data-spine-side={spineSide}
@@ -262,6 +263,7 @@ export const CoverPageView: React.FC<CoverPageViewProps> = ({
   } = modernPalette;
   return (
     <div
+      key="modern"
       data-front-matter-type="cover"
       data-front-matter-style="modern"
       data-cover-color={coverStyle}
@@ -387,6 +389,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
   if (isThreadBound) {
     return (
       <div
+        key="thread"
         data-front-matter-type="back_cover"
         data-front-matter-style={coverStyle}
         data-cover-pattern={coverPattern}
@@ -476,6 +479,7 @@ export const BackCoverPageView: React.FC<BackCoverPageViewProps> = ({
   } = modernPalette;
   return (
     <div
+      key="modern"
       data-front-matter-type="back_cover"
       data-front-matter-style="modern"
       data-cover-color={coverStyle}

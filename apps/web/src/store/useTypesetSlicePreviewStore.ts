@@ -146,7 +146,7 @@ export function openTypesetSliceInNewTab(
 
 /**
  * 排印切片预览 Store（ADR-0135 / ADR-0138）：
- * 承载封面 / 谱文 / 谱系即时切片进入新标签页 `/book-reader/slice?key=...`，
+ * 承载封面 / 谱文 / 世系即时切片进入新标签页 `/book-reader/slice?key=...`，
  * 不落库、不占用 BookEdition 配额。
  */
 export const useTypesetSlicePreviewStore =

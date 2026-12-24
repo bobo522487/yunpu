@@ -56,7 +56,7 @@ async function loadTargetPersonForBind(
     throw new AppError("VALIDATION", "该人物已合并，无法绑定");
   }
   if (!row.isLiving) {
-    throw new AppError("VALIDATION", "仅允许绑定在世的谱系人物");
+    throw new AppError("VALIDATION", "仅允许绑定在世的世系人物");
   }
   return row;
 }
@@ -79,7 +79,7 @@ async function assertPersonUnboundForUser(
     .limit(1);
 
   if (existing && existing.userId !== targetUserId) {
-    throw conflict("该谱系人物已被其他账号绑定");
+    throw conflict("该世系人物已被其他账号绑定");
   }
 }
 
@@ -383,7 +383,7 @@ export async function createPersonBindingRequest(
         )
         .limit(1);
       if (existingSelfBinding) {
-        throw conflict("您已绑定谱系人物");
+        throw conflict("您已绑定世系人物");
       }
 
       const target = await loadTargetPersonForBind(db, projectId, personId);
@@ -454,7 +454,7 @@ export async function withdrawPersonBindingRequest(
   );
 }
 
-/** 管理员查询待审批绑定申请（含所属谱系名称，消除多谱系重名歧义）。 */
+/** 管理员查询待审批绑定申请（含所属世系名称，消除多世系重名歧义）。 */
 export async function listPendingPersonBindingRequests(
   actorUserId: string,
   projectId: string,

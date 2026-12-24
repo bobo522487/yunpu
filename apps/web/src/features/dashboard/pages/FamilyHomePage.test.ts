@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 describe('家族首页画廊切换、封面浮动图标组与最新动态架构守护（ADR-0174 / ADR-0180）', () => {
-  it('将 /projects/$projectId/ 挂载为 FamilyHomePage，不再直接重定向到谱系画布', () => {
+  it('将 /projects/$projectId/ 挂载为 FamilyHomePage，不再直接重定向到世系画布', () => {
     const routeSrc = readFileSync(
       resolve(__dirname, '../../../routes/_authenticated/projects/$projectId/index.tsx'),
       'utf-8',

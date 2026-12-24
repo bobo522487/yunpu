@@ -1,5 +1,5 @@
 /**
- * 家族四角色权限与谱系自绑定纯谓词单一真相源（ADR-0077 / ADR-0078 / ADR-0085 / ADR-0136 / ADR-0154）。
+ * 家族四角色权限与世系自绑定纯谓词单一真相源（ADR-0077 / ADR-0078 / ADR-0085 / ADR-0136 / ADR-0154）。
  * 零外部运行时依赖：API / Web（经 `@yunpu/shared` 复用）与微信小程序（经 `pnpm core:cjs:gen` 派生）
  * 执行同一份实现，杜绝双端角色口径漂移。
  */
@@ -166,7 +166,7 @@ export interface CoreBoundPersonRef {
 }
 
 /**
- * ADR-0077：仅当已绑定「我」且位于当前激活谱系内时允许展示「定位到我」。
+ * ADR-0077：仅当已绑定「我」且位于当前激活世系内时允许展示「定位到我」。
  */
 export function canLocateSelfInLineage(
   boundPerson: CoreBoundPersonRef | null | undefined,

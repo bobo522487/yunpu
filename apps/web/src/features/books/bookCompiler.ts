@@ -40,7 +40,7 @@ import type {
 /**
  * 谱书编译协调器与统一门面（P4-3C）：
  * 内部拆分为 `domain/bookCompilerHelpers.ts`（辅助/系统节点/总目展开）与
- * `domain/bookLineagePages.ts`（检索表/吊线图/谱系表），保留全部既有公开导出契约。
+ * `domain/bookLineagePages.ts`（检索表/吊线图/世系表），保留全部既有公开导出契约。
  */
 
 export {
@@ -239,7 +239,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   };
 
   const volumes = getCatalogVolumes(book.sections);
-  // 1. 卷首排在总目之前（ADR-0108：封面/扉页/版权 → 卷首 → 谱书总目 → 正文 → 谱系 → 附录 → 封底）
+  // 1. 卷首排在总目之前（ADR-0108：封面/扉页/版权 → 卷首 → 谱书总目 → 正文 → 世系 → 附录 → 封底）
   for (const vol of volumes) {
     if (vol.id === 'preface') compileVolume(vol);
   }
@@ -257,7 +257,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     tocEntries: [],
   });
 
-  // 3. 正文 / 谱系 / 附录排在总目之后
+  // 3. 正文 / 世系 / 附录排在总目之后
   for (const vol of volumes) {
     if (vol.id !== 'preface') compileVolume(vol);
   }

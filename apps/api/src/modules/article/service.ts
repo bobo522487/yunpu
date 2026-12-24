@@ -34,7 +34,7 @@ export type { ArticleRecord, ArticleRevisionRecord };
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** 从谱文 AST（content_json）提取合法的人物与谱系 UUID 引用，作为关联表唯一真源。 */
+/** 从谱文 AST（content_json）提取合法的人物与世系 UUID 引用，作为关联表唯一真源。 */
 function extractArticleRefIds(contentJson: ArticleContentJson | undefined): {
   personIds: string[];
   lineageIds: string[];

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * 人物详情 6 段式分区卡片、统一基本资料弹窗、家庭悬浮阴影与谱系卡片三项加人菜单守护
+ * 人物详情 6 段式分区卡片、统一基本资料弹窗、家庭悬浮阴影与世系卡片三项加人菜单守护
  * （ADR-0089 / ADR-0091 / GLOSSARY「界面用词规范」）：
  * ① 基本资料 → ② 详细资料（空态默认折叠，名号/属性平铺）→ ③ 事件（空态默认折叠）
  * → ④ 家庭成员（默认折叠）→ ⑤ 传记 → ⑥ 照片。
@@ -176,7 +176,7 @@ describe('人物详情六段式分区卡片与交互规范（ADR-0091）', () =>
     expect(attrModalSrc).toContain('data-testid="attribute-kind-tiles"');
   });
 
-  it('谱系人物卡片加人菜单缩减为 加入配偶 / 加入儿女 / 加入兄妹，弹窗标题对齐', () => {
+  it('世系人物卡片加人菜单缩减为 加入配偶 / 加入儿女 / 加入兄妹，弹窗标题对齐', () => {
     expect(personNodeSrc).toContain('加入配偶');
     expect(personNodeSrc).toContain('加入儿女');
     expect(personNodeSrc).toContain('加入兄妹');

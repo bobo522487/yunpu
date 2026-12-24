@@ -1,3 +1,4 @@
+import { buildSealText } from '@/features/books/domain/bookCover';
 import type { BookLayoutConfig } from '@/features/books/types';
 import type { ProjectRecord } from '@/features/dashboard/api';
 
@@ -13,19 +14,16 @@ export type FamilyIconProject = {
   latestBookCover?: ProjectRecord['latestBookCover'];
 };
 
-export function resolveFamilySealChar(
-  project?: Pick<FamilyIconProject, 'surname' | 'name'> | null,
-): string {
-  const candidate = project?.surname?.trim() || project?.name?.trim() || '';
-  return Array.from(candidate)[0] || '谱';
-}
-
 /**
- * 判断是否应渲染家族封面微缩图（存在有效家族名称或家族 ID 时展示封面缩略图，
- * 无家族时回退默认朱砂印章图标，ADR-0156）。
+ * 复用封面印章推导规则（buildSealText）：
+ * 优先取家族堂号，其次取最新谱书封面堂号；无堂号时统一回退封面默认四字印章「宗谱珍藏」。
  */
-export function hasFamilyCoverThumbnail(
-  project?: FamilyIconProject | null,
-): project is FamilyIconProject & { name: string } {
-  return Boolean(project && (project.id?.trim() || project.name?.trim()));
+export function resolveFamilySealText(
+  project?: Pick<FamilyIconProject, 'hallName' | 'latestBookCover'> | null,
+): string {
+  const hallName =
+    project?.hallName?.trim() ||
+    project?.latestBookCover?.hallName?.trim() ||
+    '';
+  return buildSealText(hallName);
 }

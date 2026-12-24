@@ -65,7 +65,7 @@ export function collectExistingChartIds(
 }
 
 /**
- * 谱书引用谱系巡检：检测原谱系已删、起始族人已删、结束族人已删三类断链，避免静默跳过或错编。
+ * 谱书引用世系巡检：检测原世系已删、起始族人已删、结束族人已删三类断链，避免静默跳过或错编。
  */
 export function auditBookLineages(
   projectId: string,
@@ -77,7 +77,7 @@ export function auditBookLineages(
   iterCatalogLeaves(book.sections, (leaf) => {
     if (leaf.nodeType !== 'lineage' || !leaf.chartId.trim()) return;
     const displayTitle =
-      leaf.totalTitle || leaf.eyebrowTitle || leaf.chartName || '未命名谱系';
+      leaf.totalTitle || leaf.eyebrowTitle || leaf.chartName || '未命名世系';
     if (!existingChartIds.has(leaf.chartId)) {
       issues.push({
         nodeId: leaf.id,

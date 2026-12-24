@@ -110,7 +110,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
     <div
       data-no-print="true"
       role="toolbar"
-      aria-label="谱系画布工具栏"
+      aria-label="世系画布工具栏"
       className="flex items-center gap-2 select-none"
     >
       {/* 1. 缩放组合卡（- | 100% | +），外层 h-10 与其余单元严格等高 40px */}
@@ -171,7 +171,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         <Home size={16} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {/* 3. 定位到我（仅当前谱系包含已绑定本人时展示，与其余图标按钮严格等高统一） */}
+      {/* 3. 定位到我（仅当前世系包含已绑定本人时展示，与其余图标按钮严格等高统一） */}
       {onLocateMe && (
         <button
           type="button"
@@ -208,7 +208,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         />
       )}
 
-      {/* 6. 谱系视图切换菜单（竖向 / 横向） */}
+      {/* 6. 世系视图切换菜单（竖向 / 横向） */}
       <div ref={menuContainerRef} className="relative">
         <button
           ref={triggerRef}
@@ -245,7 +245,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
           <div
             id={menuId}
             role="menu"
-            aria-label="切换谱系图视图"
+            aria-label="切换世系图视图"
             className={cn(
               SURFACE_CLASS,
               'absolute bottom-full left-0 mb-2 min-w-[120px] p-1 z-40'

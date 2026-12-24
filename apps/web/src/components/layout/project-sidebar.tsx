@@ -18,7 +18,7 @@ type ProjectSidebarProps = {
 }
 
 const sectionTitles: Record<string, string> = {
-  lineage: '谱系导航',
+  lineage: '世系导航',
   articles: '谱文目录',
   books: '谱书目录',
   settings: '我的设置',

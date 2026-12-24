@@ -1,13 +1,13 @@
 /**
  * 统一渐进式本地折叠引擎（ADR-0092）：
  * - 以单一全量 `/graph` 拓扑为真相源，通过 `visibleRootId`（可见树顶）+ `collapsedPersonIds` 联合裁剪；
- * - 「五服视角」与「全谱视角」均为同一棵谱系树的初始折叠预设；
+ * - 「五服视角」与「全谱视角」均为同一棵世系树的初始折叠预设；
  * - 支持向上 +1 代逐级展开（旁系自动折叠）与搜索/定位最小路径自动展开。
  */
 import { type Topology } from "./topology";
 export type ProgressiveFoldPreset = "wufu" | "full" | "custom";
 export interface ProgressiveFoldState {
-    /** 当前局部可见树顶（null 表示从谱系顶层始祖/全谱根开始展示）。 */
+    /** 当前局部可见树顶（null 表示从世系顶层始祖/全谱根开始展示）。 */
     readonly visibleRootId: string | null;
     /** 被折叠隐藏后代的人物 ID 集合（主脉父辈或依附配偶）。 */
     readonly collapsedPersonIds: ReadonlySet<string>;

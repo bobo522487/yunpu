@@ -397,7 +397,6 @@ export function resolveFrontMatterScene(options: {
   const fieldStyles =
     payload.fieldStyles ?? book.layoutConfig.publishingMeta?.fieldStyles;
 
-  const isModernPreset = book.layoutConfig.lineageStyle === 'modern_double';
   const coverPattern: CoverPatternId =
     payload.coverPattern ??
     book.layoutConfig.publishingMeta?.coverPattern ??
@@ -417,8 +416,8 @@ export function resolveFrontMatterScene(options: {
     );
     const isLight = isLightColor(palette.clothBg);
     const effectiveThreadBound =
-      book.layoutConfig.lineageStyle !== undefined
-        ? !isModernPreset
+      book.layoutConfig.bindingStyle !== undefined
+        ? isThreadBinding
         : palette.isThreadBound;
     const junwang = (payload.junwang ?? '').trim();
     const hallName = (payload.hallName ?? '').trim();
@@ -462,8 +461,8 @@ export function resolveFrontMatterScene(options: {
     const palette = COVER_PALETTE_BY_STYLE[coverStyle];
     const isLight = isLightColor(palette.clothBg);
     const effectiveThreadBound =
-      book.layoutConfig.lineageStyle !== undefined
-        ? !isModernPreset
+      book.layoutConfig.bindingStyle !== undefined
+        ? isThreadBinding
         : palette.isThreadBound;
     return {
       kind: 'back_cover',

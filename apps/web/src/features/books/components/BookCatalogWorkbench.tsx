@@ -116,7 +116,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
   const handleRequestDeleteNode = (id: string, title: string) => {
     setPendingConfirm({
       title: `移出「${title}」`,
-      description: '仅从目录移出，不影响原谱文与谱系。',
+      description: '仅从目录移出，不影响原谱文与世系。',
       confirmLabel: '确认移除',
       command: { type: 'remove_node', nodeId: id },
     });

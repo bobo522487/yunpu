@@ -3,10 +3,10 @@ import { Link } from '@tanstack/react-router';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
-import { useActiveProject } from '../../project/useActiveProject';
+import { useActiveProject } from '../../../hooks/useActiveProject';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
 import { uploadArticleAssetRequest } from '../../articles/api';
-import { useBookStore } from '../store';
+import { useBookStore } from '../../../store/useBookStore';
 import {
   useBookActions,
   useBookQrCodeQuery,

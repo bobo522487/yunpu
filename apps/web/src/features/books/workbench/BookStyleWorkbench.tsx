@@ -3,7 +3,6 @@ import { Check, Loader2, RotateCcw } from 'lucide-react';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
-  type BookLayoutConfig,
   type BookPaperSize,
   type BookPublishingMeta,
   type FamilyFrontMatterDefaults,
@@ -34,7 +33,7 @@ import {
   type LayoutSettingsTab,
 } from '../components/BookLayoutSettingsPanel';
 import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
-import type { BookRecord, CompiledPage } from '../types';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
   applyBookOverrideLayoutPatch,
@@ -114,7 +113,7 @@ export interface BookStyleWorkbenchProps {
   canEdit: boolean;
   readonlyReason?: string | null;
   saveError?: WorkbenchSaveError | null;
-  externalSaveStatus?: 'idle' | 'saving' | 'saved';
+  externalSaveStatus?: 'idle' | 'saving' | 'saved' | 'error';
   onRefreshLatest?: () => void;
   uploadAsset: WorkbenchAssetUploader;
   embeddedPanel?: 'cover' | 'layout';
@@ -728,8 +727,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         const metaPatch: Partial<BookPublishingMeta> = {};
 
         if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
-          layoutPatch.pageTemplates = {
-            ...(prev.publishingMeta.layoutOverride?.pageTemplates ?? {}),
+          metaPatch.pageTemplates = {
+            ...(prev.publishingMeta.pageTemplates ?? {}),
             ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
             ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
           };

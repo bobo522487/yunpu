@@ -6,7 +6,6 @@ import {
   hasBookFrontMatterOverride,
   type BookBindingStyle,
   type BookFrontMatterStyle,
-  type BookLayoutConfig,
   type BookLayoutOverride,
   type BookPaperSize,
   type BookPublishingMeta,
@@ -15,6 +14,7 @@ import {
   type FrontMatterBgPageKey,
 } from '@yunpu/shared';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
+import type { BookLayoutConfig } from '../types';
 import type { LayoutSettingsTab } from '../components/BookLayoutSettingsPanel';
 import { FRONT_MATTER_CUSTODY_NOTE } from '../domain/bookFrontMatter';
 import {
@@ -606,11 +606,11 @@ export function resolveBookFrontMatterFormValues(
       meta.summary !== undefined
         ? meta.summary
         : (familyDefaults.summary ?? FRONT_MATTER_CUSTODY_NOTE),
-    coverStyle: normalizeCoverStyle(composedLayout.pageTemplates?.cover),
+    coverStyle: normalizeCoverStyle(effectiveMeta.pageTemplates?.cover ?? composedLayout.pageTemplates?.cover),
     coverPattern: (composedLayout.coverPattern ?? 'none') as CoverPatternId,
     coverTitleSlipStyle: (composedLayout.coverTitleSlipStyle ??
       'white') as CoverTitleSlipStyle,
-    titleStyle: normalizeTitleStyle(composedLayout.pageTemplates?.title),
+    titleStyle: normalizeTitleStyle(effectiveMeta.pageTemplates?.title ?? composedLayout.pageTemplates?.title),
     customPageBgModes: effectiveMeta.customPageBgModes ?? {},
     customPageImages: effectiveMeta.customPageImages ?? {},
     showCoverJunwang: composedLayout.showCoverJunwang !== false,

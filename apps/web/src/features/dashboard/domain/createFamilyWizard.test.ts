@@ -174,5 +174,8 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(src).toMatch(
       /data-testid="wizard-live-interior-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
     );
+    expect(src).toContain('grid flex-1 grid-cols-3 gap-2');
+    expect(src).toContain('data-step-state=');
+    expect(src).toContain('grid grid-cols-3 gap-2');
   });
 });

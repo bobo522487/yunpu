@@ -7448,7 +7448,31 @@
           "lastXref": {"type":"string","minLength":1,"maxLength":64},
           "lastChan": {"type":"string","minLength":1,"maxLength":64},
           "namePrefix": {"type":"string","minLength":1,"maxLength":64},
-          "nameSuffix": {"type":"string","minLength":1,"maxLength":64}
+          "nameSuffix": {"type":"string","minLength":1,"maxLength":64},
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {"type":"string","minLength":1,"maxLength":500},
+                "page": {"type":"string","minLength":1,"maxLength":500},
+                "text": {"type":"string","minLength":1,"maxLength":10000}
+              },
+              "required": ["source"]
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {"type":"string","minLength":1,"maxLength":64},
+                "value": {"type":"string","maxLength":2000},
+                "uri": {"type":"string","minLength":1,"maxLength":500}
+              },
+              "required": ["tag","value"]
+            }
+          }
         }
       },
       "GedcomUnknownTagSummarySchema": {

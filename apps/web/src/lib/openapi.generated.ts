@@ -1252,6 +1252,16 @@ export interface OpenApiComponents {
     lastChan?: string;
     namePrefix?: string;
     nameSuffix?: string;
+    citations?: Array<{
+      source: string;
+      page?: string;
+      text?: string;
+    }>;
+    extensions?: Array<{
+      tag: string;
+      value: string;
+      uri?: string;
+    }>;
   };
   GedcomUnknownTagSummarySchema: {
     tag: string;

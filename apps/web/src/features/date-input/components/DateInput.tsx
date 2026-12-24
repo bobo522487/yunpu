@@ -28,6 +28,7 @@ export interface DateInputProps {
   calendars?: CalendarType[];
   enableTime?: boolean;
   enableOriginal?: boolean;
+  allowRange?: boolean;
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
@@ -56,6 +57,7 @@ export const DateInput: React.FC<DateInputProps> = ({
   onChange,
   calendars = DEFAULT_CALENDARS,
   enableOriginal = true,
+  allowRange = true,
   required = false,
   disabled = false,
   readOnly = false,
@@ -109,6 +111,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     return generateDateSuggestions(draftText, {
       calendars,
       enableOriginal,
+      allowRange,
       minYear,
       maxYear,
     });
@@ -120,6 +123,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     draftText,
     calendars,
     enableOriginal,
+    allowRange,
     minYear,
     maxYear,
   ]);
@@ -251,6 +255,7 @@ export const DateInput: React.FC<DateInputProps> = ({
     const res = parseQuickDateInput(draftText, {
       calendars,
       enableOriginal,
+      allowRange,
       minYear,
       maxYear,
     });
@@ -585,6 +590,7 @@ export const DateInput: React.FC<DateInputProps> = ({
         value={value}
         onChange={handlePopoverChange}
         onClose={handleCloseDialog}
+        allowRange={allowRange}
         minYear={minYear}
         maxYear={maxYear}
       />

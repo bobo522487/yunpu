@@ -23,6 +23,7 @@ import { formatLunarDayLabel, formatLunarMonthLabel } from '../date-format';
 
 export type PickerMode = CalendarType;
 export type PickerStep = 'y' | 'm' | 'd' | 's';
+export type RangeSlot = 'start' | 'end';
 type LunarYearInfoResult = ReturnType<typeof getLunarYearInfo>;
 
 export interface CalendarTab {
@@ -45,6 +46,8 @@ export const QUALIFIER_OPTIONS: ReadonlyArray<{
   { id: 'before', label: '以前' },
   { id: 'after', label: '以后' },
 ];
+
+export const RANGE_QUALIFIER_LABEL = '范围';
 
 export interface GridOption {
   key: string;
@@ -70,6 +73,15 @@ export function deriveInitialStep(value: GenealogyDate | null): PickerStep {
   return 'y';
 }
 
+export function deriveInitialPointStep(
+  point: CalendarDatePoint | null,
+): 'y' | 'm' | 'd' {
+  if (!point) return 'y';
+  if (point.precision === 'year') return 'm';
+  if (point.precision === 'month') return 'd';
+  return 'y';
+}
+
 export function toCalendarDatePoint(value: GenealogyDate): CalendarDatePoint | null {
   if (value.kind !== 'date') return null;
   if (value.calendar === 'lunar') {
@@ -84,6 +96,57 @@ export function toCalendarDatePoint(value: GenealogyDate): CalendarDatePoint | n
     calendar: 'gregorian',
     precision: value.precision,
     date: value.date,
+  };
+}
+
+export function buildCalendarDatePointFromSelection(input: {
+  targetMode: PickerMode;
+  year: number | null;
+  month: number | null;
+  isLeapMonth?: boolean;
+  day: number | null;
+}): CalendarDatePoint | null {
+  if (input.year === null) return null;
+
+  const precision: DatePrecision =
+    input.month !== null && input.day !== null
+      ? 'day'
+      : input.month !== null
+        ? 'month'
+        : 'year';
+
+  if (input.targetMode === 'gregorian') {
+    const safeDay =
+      precision === 'day' && input.day !== null
+        ? Math.min(
+            input.day,
+            input.month !== null
+              ? getGregorianDayOptions(input.year, input.month).length || 31
+              : 31,
+          )
+        : undefined;
+    return {
+      calendar: 'gregorian',
+      precision,
+      date: formatGregorianIsoDate(input.year, input.month, safeDay, precision),
+    };
+  }
+
+  const lunar = {
+    year: input.year,
+    ...(input.month !== null
+      ? { month: input.month, isLeapMonth: Boolean(input.isLeapMonth) }
+      : {}),
+    ...(precision === 'day' && input.day !== null
+      ? { day: Math.min(input.day, 30) }
+      : {}),
+  };
+  const gregIso = resolveLunarGregorianCoordinate(lunar, precision);
+  return {
+    calendar: 'lunar',
+    precision,
+    ...(gregIso ? { date: gregIso } : {}),
+    lunar,
   };
 }
 
@@ -342,6 +405,50 @@ export function buildCrumbLabels(params: {
         : '时';
 
   return { yearCrumbLabel, monthCrumbLabel, dayCrumbLabel, hourCrumbLabel };
+}
+
+export function extractPointSelectedFields(
+  point: CalendarDatePoint | null,
+): {
+  year: number | null;
+  month: number | null;
+  isLeap: boolean;
+  day: number | null;
+} {
+  if (!point) {
+    return { year: null, month: null, isLeap: false, day: null };
+  }
+  if (point.calendar === 'lunar') {
+    const l = point.lunar;
+    return {
+      year: Number.isInteger(l.year) ? l.year : null,
+      month:
+        point.precision !== 'year' &&
+        typeof l.month === 'number' &&
+        l.month >= 1 &&
+        l.month <= 12
+          ? l.month
+          : null,
+      isLeap: Boolean(l.isLeapMonth),
+      day:
+        point.precision === 'day' &&
+        typeof l.day === 'number' &&
+        l.day >= 1 &&
+        l.day <= 30
+          ? l.day
+          : null,
+    };
+  }
+  const parsed = parseGregorianIsoDate(point.date);
+  if (!parsed) {
+    return { year: null, month: null, isLeap: false, day: null };
+  }
+  return {
+    year: parsed.year,
+    month: point.precision !== 'year' && parsed.month ? parsed.month : null,
+    isLeap: false,
+    day: point.precision === 'day' && parsed.day ? parsed.day : null,
+  };
 }
 
 export function extractSelectedFields(

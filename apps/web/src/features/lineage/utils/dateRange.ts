@@ -112,7 +112,9 @@ export function getComparableDateRange(
 
   if (structuredDate.kind === 'range') {
     const startRange = pointToSortableRange(structuredDate.start);
-    const endRange = pointToSortableRange(structuredDate.end);
+    const endRange = structuredDate.end
+      ? pointToSortableRange(structuredDate.end)
+      : null;
     if (startRange && endRange) {
       return { start: startRange.start, end: endRange.end };
     }

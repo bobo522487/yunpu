@@ -7291,11 +7291,11 @@
               "schemaVersion": {"type":"number","const":2},
               "kind": {"type":"string","const":"range"},
               "start": {"$ref":"#/components/schemas/CalendarDatePointSchema"},
-              "end": {"$ref":"#/components/schemas/CalendarDatePointSchema"},
+              "end": {"anyOf":[{"$ref":"#/components/schemas/CalendarDatePointSchema"},{"type":"null"}]},
               "phrase": {"anyOf":[{"type":"string","maxLength":500},{"type":"null"}]},
               "time": {"anyOf":[{"$ref":"#/components/schemas/DateTimeValueSchema"},{"type":"null"}]}
             },
-            "required": ["schemaVersion","kind","start","end"]
+            "required": ["schemaVersion","kind","start"]
           },
           {
             "type": "object",

@@ -434,6 +434,15 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
   }
   if (date.kind === "range") {
     const startParts = parseGregorianIsoDate(date.start.date);
+    if (!date.end) {
+      if (startParts) {
+        return {
+          value: `FROM ${formatGregorianParts(startParts)}`,
+          phrase: date.phrase ?? undefined,
+        };
+      }
+      return { phrase: date.phrase ?? undefined };
+    }
     const endParts = parseGregorianIsoDate(date.end.date);
     if (startParts && endParts) {
       const startStr = formatGregorianParts(startParts);
@@ -542,6 +551,67 @@ export function parseGedcomDateToStructured(
     return cleanPhrase
       ? { schemaVersion: 2, kind: "phrase", phrase: cleanPhrase }
       : null;
+  }
+
+  // FROM <d1> TO <d2>
+  const fromToMatch = trimmed.match(/^FROM\s+(.+?)\s+TO\s+(.+)$/i);
+  if (fromToMatch) {
+    const start = parseSingleGedcomDate(fromToMatch[1] ?? "");
+    const end = parseSingleGedcomDate(fromToMatch[2] ?? "");
+    if (start && end) {
+      const startPrecision = start.day ? "day" : start.month ? "month" : "year";
+      const endPrecision = end.day ? "day" : end.month ? "month" : "year";
+      return {
+        schemaVersion: 2,
+        kind: "range",
+        start: {
+          calendar: "gregorian",
+          precision: startPrecision,
+          date: formatGregorianIsoDate(
+            start.year,
+            start.month,
+            start.day,
+            startPrecision,
+          ),
+        },
+        end: {
+          calendar: "gregorian",
+          precision: endPrecision,
+          date: formatGregorianIsoDate(
+            end.year,
+            end.month,
+            end.day,
+            endPrecision,
+          ),
+        },
+        phrase: cleanPhrase || trimmed,
+      };
+    }
+  }
+
+  // FROM <d1> (open-ended range: 至今)
+  const fromOnlyMatch = trimmed.match(/^FROM\s+(.+)$/i);
+  if (fromOnlyMatch) {
+    const start = parseSingleGedcomDate(fromOnlyMatch[1] ?? "");
+    if (start) {
+      const startPrecision = start.day ? "day" : start.month ? "month" : "year";
+      return {
+        schemaVersion: 2,
+        kind: "range",
+        start: {
+          calendar: "gregorian",
+          precision: startPrecision,
+          date: formatGregorianIsoDate(
+            start.year,
+            start.month,
+            start.day,
+            startPrecision,
+          ),
+        },
+        end: null,
+        phrase: cleanPhrase || trimmed,
+      };
+    }
   }
 
   // BET <d1> AND <d2>

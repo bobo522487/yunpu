@@ -1280,7 +1280,7 @@ export interface OpenApiComponents {
     schemaVersion: 2;
     kind: "range";
     start: OpenApiComponents["CalendarDatePointSchema"];
-    end: OpenApiComponents["CalendarDatePointSchema"];
+    end?: OpenApiComponents["CalendarDatePointSchema"] | null;
     phrase?: string | null;
     time?: OpenApiComponents["DateTimeValueSchema"] | null;
   } | {

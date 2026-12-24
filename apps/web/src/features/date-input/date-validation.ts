@@ -153,13 +153,15 @@ export function validateGenealogyDate(
 
   if (date.kind === 'range') {
     validateCalendarDatePoint(date.start, '开始日期：', errors, warnings);
-    validateCalendarDatePoint(date.end, '结束日期：', errors, warnings);
-    if (errors.length === 0) {
-      const cmp = compareDatePoints(date.start, date.end);
-      if (cmp !== null && cmp > 0) {
-        errors.push('开始日期不能晚于结束日期。');
-      } else if (cmp === null) {
-        warnings.push('部分历史区间端点的公历日期尚无法精确对比，将保留用户输入的起止顺序。');
+    if (date.end) {
+      validateCalendarDatePoint(date.end, '结束日期：', errors, warnings);
+      if (errors.length === 0) {
+        const cmp = compareDatePoints(date.start, date.end);
+        if (cmp !== null && cmp > 0) {
+          errors.push('开始日期不能晚于结束日期。');
+        } else if (cmp === null) {
+          warnings.push('部分历史区间端点的公历日期尚无法精确对比，将保留用户输入的起止顺序。');
+        }
       }
     }
     return { valid: errors.length === 0, errors, warnings };

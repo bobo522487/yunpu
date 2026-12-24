@@ -1,5 +1,6 @@
 import {
   formatGregorianIsoDate,
+  type CalendarDatePoint,
   type CalendarType,
   type DateQualifier,
   type DateTimeValue,
@@ -26,6 +27,7 @@ import { findEraById, findEraByName, REIGN_ERAS } from './era-data';
 export interface QuickParseOptions {
   calendars?: CalendarType[];
   enableOriginal?: boolean;
+  allowRange?: boolean;
   minYear?: number;
   maxYear?: number;
 }
@@ -411,6 +413,201 @@ function extractTrailingTimeAndCleanThreeEra(core: string): {
   return { cleanedCore, time };
 }
 
+function parseSingleCalendarPoint(
+  core: string,
+  options: { calendars: CalendarType[]; minYear: number; maxYear: number },
+):
+  | { matched: false }
+  | { matched: true; ok: true; point: CalendarDatePoint }
+  | { matched: true; ok: false; error: string } {
+  const { calendars, minYear, maxYear } = options;
+  const trimmed = core.trim();
+  if (!trimmed) return { matched: false };
+
+  if (calendars.includes('gregorian')) {
+    const greg = tryParseGregorian(trimmed, minYear, maxYear);
+    if (greg.matched) {
+      if (!greg.ok) {
+        return {
+          matched: true,
+          ok: false,
+          error: 'error' in greg ? greg.error : '公历日期格式无效。',
+        };
+      }
+      const precision = derivePrecisionFromParts(greg.parts.month, greg.parts.day);
+      return {
+        matched: true,
+        ok: true,
+        point: {
+          calendar: 'gregorian',
+          precision,
+          date: formatGregorianIsoDate(greg.parts.year, greg.parts.month, greg.parts.day, precision),
+        },
+      };
+    }
+  }
+
+  if (calendars.includes('lunar')) {
+    const lunar = tryParseExplicitLunar(trimmed, minYear, maxYear);
+    if (lunar.matched) {
+      if (!lunar.ok) {
+        return {
+          matched: true,
+          ok: false,
+          error: 'error' in lunar ? lunar.error : '农历日期格式无效。',
+        };
+      }
+      const precision = derivePrecisionFromParts(lunar.parts.month, lunar.parts.day);
+      return {
+        matched: true,
+        ok: true,
+        point: {
+          calendar: 'lunar',
+          precision,
+          date: resolveLunarGregorianCoordinate(lunar.parts, precision),
+          lunar: lunar.parts,
+        },
+      };
+    }
+
+    const regnal = tryParseRegnal(trimmed);
+    if (regnal.matched) {
+      if (!regnal.ok) {
+        return {
+          matched: true,
+          ok: false,
+          error: 'error' in regnal ? regnal.error : '年号日期格式无效。',
+        };
+      }
+      const era = findEraById(regnal.parts.eraId) || findEraByName(regnal.parts.eraName);
+      if (era) {
+        const lunarYear = computeRegnalGregorianYear(era, regnal.parts.yearInEra);
+        const precision = derivePrecisionFromParts(regnal.parts.month, regnal.parts.day);
+        const lunarParts: LunarParts = {
+          year: lunarYear,
+          ...(regnal.parts.month != null ? { month: regnal.parts.month } : {}),
+          ...(regnal.parts.isLeapMonth ? { isLeapMonth: true } : {}),
+          ...(regnal.parts.day != null ? { day: regnal.parts.day } : {}),
+        };
+        return {
+          matched: true,
+          ok: true,
+          point: {
+            calendar: 'lunar',
+            precision,
+            date: resolveLunarGregorianCoordinate(lunarParts, precision),
+            lunar: lunarParts,
+          },
+        };
+      }
+    }
+  }
+
+  return { matched: false };
+}
+
+function splitClosedRangeParts(text: string): [string, string] | null {
+  // 1. Explicit range connectors: 至 / 到 / ~ / ～
+  const explicitParts = text.split(/\s*(?:至|到|[~～])\s*/);
+  if (explicitParts.length === 2 && explicitParts[0].trim() && explicitParts[1].trim()) {
+    return [explicitParts[0].trim(), explicitParts[1].trim()];
+  }
+
+  // 2. Spaced dash or double dash: "2018-09 - 2022-06" / "2018-09--2022-06"
+  const spacedDash = text.split(/\s+-\s+|\s*--\s*/);
+  if (spacedDash.length === 2 && spacedDash[0].trim() && spacedDash[1].trim()) {
+    return [spacedDash[0].trim(), spacedDash[1].trim()];
+  }
+
+  // 3. Two 4-digit years joined by dash: "2018-2022"
+  const twoYears = text.match(/^(\d{4})-(\d{4})$/);
+  if (twoYears) {
+    return [twoYears[1], twoYears[2]];
+  }
+
+  // 4. Single dash between non-hyphen date expressions: "2018.9-2022.6" / "2018年9月-2022年6月"
+  if (!text.startsWith('-')) {
+    const dashParts = text.split('-');
+    if (
+      dashParts.length === 2 &&
+      dashParts[0].trim() &&
+      dashParts[1].trim() &&
+      (/[./年月]/.test(dashParts[0]) || /[./年月]/.test(dashParts[1]))
+    ) {
+      return [dashParts[0].trim(), dashParts[1].trim()];
+    }
+  }
+
+  return null;
+}
+
+export function tryParseRangeInput(
+  normalized: string,
+  options: { calendars: CalendarType[]; minYear: number; maxYear: number },
+):
+  | { matched: false }
+  | { matched: true; ok: true; value: Extract<GenealogyDate, { kind: 'range' }> }
+  | { matched: true; ok: false; error: string } {
+  // Open-ended range ("2018年至今" / "2018.9至今" / "2018-至今" / "2018~至今")
+  const openMatch = normalized.match(/^(.+?)\s*(?:[-~～]\s*)?(?:至今|至现在|到现在)$/);
+  if (openMatch && openMatch[1]?.trim()) {
+    const startRes = parseSingleCalendarPoint(openMatch[1].trim(), options);
+    if (startRes.matched) {
+      if (!startRes.ok) {
+        return { matched: true, ok: false, error: startRes.error };
+      }
+      const draft: Extract<GenealogyDate, { kind: 'range' }> = {
+        schemaVersion: 2,
+        kind: 'range',
+        start: startRes.point,
+        end: null,
+      };
+      const check = validateGenealogyDate(draft);
+      if (!check.valid) {
+        return { matched: true, ok: false, error: check.errors[0] || '日期范围无效。' };
+      }
+      return {
+        matched: true,
+        ok: true,
+        value: finalizeGenealogyDate(draft) as Extract<GenealogyDate, { kind: 'range' }>,
+      };
+    }
+  }
+
+  // Closed range ("2018-2022" / "2018.9~2022.6" / "2018年至2022年")
+  const parts = splitClosedRangeParts(normalized);
+  if (!parts) return { matched: false };
+
+  const [startRaw, endRaw] = parts;
+  const startRes = parseSingleCalendarPoint(startRaw, options);
+  const endRes = parseSingleCalendarPoint(endRaw, options);
+  if (!startRes.matched || !endRes.matched) {
+    return { matched: false };
+  }
+  if (!startRes.ok) {
+    return { matched: true, ok: false, error: `开始日期：${startRes.error}` };
+  }
+  if (!endRes.ok) {
+    return { matched: true, ok: false, error: `结束日期：${endRes.error}` };
+  }
+
+  const draft: Extract<GenealogyDate, { kind: 'range' }> = {
+    schemaVersion: 2,
+    kind: 'range',
+    start: startRes.point,
+    end: endRes.point,
+  };
+  const check = validateGenealogyDate(draft);
+  if (!check.valid) {
+    return { matched: true, ok: false, error: check.errors[0] || '日期范围无效。' };
+  }
+  return {
+    matched: true,
+    ok: true,
+    value: finalizeGenealogyDate(draft) as Extract<GenealogyDate, { kind: 'range' }>,
+  };
+}
+
 export function parseQuickDateInput(
   raw: string,
   options: QuickParseOptions = {}
@@ -418,6 +615,7 @@ export function parseQuickDateInput(
   const {
     calendars = ['gregorian', 'lunar'],
     enableOriginal = true,
+    allowRange = true,
     minYear = -3000,
     maxYear = 9999,
   } = options;
@@ -425,6 +623,17 @@ export function parseQuickDateInput(
   const normalized = normalizeFullWidth(raw);
   if (!normalized) {
     return { ok: true, value: null };
+  }
+
+  // 0. Date range fast path (e.g. 2018-2022 / 2018.9~2022.6 / 2018年至2022年 / 2018年至今)
+  if (allowRange) {
+    const rangeRes = tryParseRangeInput(normalized, { calendars, minYear, maxYear });
+    if (rangeRes.matched) {
+      if (!rangeRes.ok) {
+        return { ok: false, error: rangeRes.error };
+      }
+      return { ok: true, value: rangeRes.value };
+    }
   }
 
   const { qualifier, core: rawCore } = extractQualifier(normalized);

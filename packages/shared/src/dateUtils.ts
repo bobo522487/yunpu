@@ -251,8 +251,10 @@ export function coerceGenealogyDateToV2(raw: unknown): GenealogyDate | null {
     }
     if (rec.kind === "range") {
       const start = coerceLegacyPointToV2(rec.start);
-      const end = coerceLegacyPointToV2(rec.end);
-      if (!start || !end) return null;
+      if (!start) return null;
+      const hasExplicitEnd = rec.end !== undefined && rec.end !== null;
+      const end = hasExplicitEnd ? coerceLegacyPointToV2(rec.end) : null;
+      if (hasExplicitEnd && !end) return null;
       const phrase =
         typeof rec.phrase === "string" && rec.phrase.trim()
           ? rec.phrase.trim()
@@ -357,8 +359,9 @@ export function coerceGenealogyDateToV2(raw: unknown): GenealogyDate | null {
 
   if (rec.kind === "range") {
     const start = coerceLegacyPointToV2(rec.start);
-    const end = coerceLegacyPointToV2(rec.end);
-    if (start && end) {
+    const hasExplicitEnd = rec.end !== undefined && rec.end !== null;
+    const end = hasExplicitEnd ? coerceLegacyPointToV2(rec.end) : null;
+    if (start && (!hasExplicitEnd || end)) {
       return {
         schemaVersion: 2,
         kind: "range",

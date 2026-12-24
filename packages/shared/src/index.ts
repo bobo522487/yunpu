@@ -17,6 +17,7 @@ export {
 } from "@yunpu/genealogy-core";
 export * from "./bookDefaults";
 export * from "./bookEditionFingerprint";
+export * from "./bookSectionCleanup";
 export * from "./census";
 export * from "./childRankOrder";
 export * from "./dateUtils";

@@ -21,6 +21,12 @@ import {
 } from '../../articles/queries';
 import type { ArticleMetaInput } from '../../articles/types';
 import { ArticleMetaModal } from '../../articles/components/ArticleMetaModal';
+import {
+  findBooksReferencingArticle,
+  formatBookReferenceWarning,
+} from '../../books/domain/bookArticleAudit';
+import { useBooksQuery } from '../../books/queries';
+import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { updateFolderRequest } from '../../lineage/api';
 
 interface ArticleModalState {
@@ -73,6 +79,13 @@ export const ArticleTreePanel: React.FC = () => {
     open: false,
     mode: 'create',
   });
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { data: books = [] } = useBooksQuery(activeProjectId);
 
   const activeNodeId =
     selectedNodeIdByProject[activeProjectId] ??
@@ -266,9 +279,21 @@ export const ArticleTreePanel: React.FC = () => {
               } : undefined}
               onRemove={canWrite ? (id) => {
                 setActionError(null);
-                void removeNode(id).catch((err) =>
-                  setActionError(errorMessage(err)),
+                if (foldersById.has(id)) {
+                  void removeNode(id).catch((err) =>
+                    setActionError(errorMessage(err)),
+                  );
+                  return;
+                }
+                const title = articlesById.get(id)?.title || '该谱文';
+                const warning = formatBookReferenceWarning(
+                  findBooksReferencingArticle(id, books),
                 );
+                setPendingDelete({
+                  id,
+                  title,
+                  description: warning || '删除后不可恢复。',
+                });
               } : undefined}
               onAdd={canWrite ? (id) => openCreateModal(id) : undefined}
               onDuplicate={canWrite ? (id) => {
@@ -308,6 +333,30 @@ export const ArticleTreePanel: React.FC = () => {
           onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
           onSubmit={(values) => {
             void handleModalSubmit(values);
+          }}
+        />
+      )}
+
+      {canWrite && (
+        <ConfirmDialog
+          open={Boolean(pendingDelete)}
+          title={`删除「${pendingDelete?.title ?? ''}」`}
+          description={pendingDelete?.description ?? ''}
+          confirmLabel={deleting ? '删除中…' : '确认删除'}
+          danger
+          pending={deleting}
+          onCancel={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+          onConfirm={() => {
+            if (!pendingDelete || deleting) return;
+            setDeleting(true);
+            void removeNode(pendingDelete.id)
+              .catch((err) => setActionError(errorMessage(err)))
+              .finally(() => {
+                setDeleting(false);
+                setPendingDelete(null);
+              });
           }}
         />
       )}

@@ -7,6 +7,7 @@ import {
 import type { JSONContent } from '@tiptap/core';
 import type { CreateArticleInput } from '@yunpu/shared';
 import { errorMessage } from '../../lib/api';
+import { invalidateBooksList } from '../books/queries';
 import { useArticleStore } from '../../store/useArticleStore';
 import {
   createFolderRequest,
@@ -469,11 +470,15 @@ export function useArticleActions(projectId: string) {
       const isFolder = cached?.folders.some((f) => f.id === id);
       if (isFolder) {
         await deleteFolderRequest(projectId, id);
+        await invalidateArticlesDirectory(queryClient, projectId);
       } else {
         articleSync.invalidate(projectId, id);
         await deleteArticleRequest(projectId, id);
+        await Promise.all([
+          invalidateArticlesDirectory(queryClient, projectId),
+          invalidateBooksList(queryClient, projectId),
+        ]);
       }
-      await invalidateArticlesDirectory(queryClient, projectId);
     },
     [projectId, queryClient],
   );

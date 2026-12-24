@@ -131,15 +131,18 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     if (!leaf.sourceArticleId.trim()) return;
     const key = makeArticleStorageKey(projectId, leaf.sourceArticleId);
     const doc = articlesByKey[key];
-    const html = doc?.contentJson
+    // 原谱文已删除或不存在时直接跳过，避免生成虚假占位正文页（见 ADR-0108 2026-12-24 修订）。
+    if (!doc) return;
+    const html = doc.contentJson
       ? normalizeBookArticleHtml(
           contentJsonToOutputHtml(doc.contentJson, {
             projectId,
             personsByChart,
           }),
         )
-      : `<p>「${leaf.displayTitle}」引用自谱文《${leaf.sourceTitle}》，暂无正文内容。</p>`;
-    const docAuthor = doc?.author?.trim() || '';
+      : '';
+    if (!html.trim()) return;
+    const docAuthor = doc.author?.trim() || '';
     const bookEditor = book.editor?.trim() || '';
     const author = docAuthor && docAuthor !== bookEditor ? docAuthor : undefined;
     totalWords += appendHtmlDocumentPages({

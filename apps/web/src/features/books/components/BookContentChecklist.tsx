@@ -26,7 +26,11 @@ import type { ArticleDocument } from '../../articles/types';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import type { PersonDto } from '../../lineage/api';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
-import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
+import {
+  auditBookLineages,
+  collectExistingChartIds,
+  type BookArticleAuditIssue,
+} from '../domain/bookArticleAudit';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
 import {
   resolveFollowLeafNodeId,
@@ -115,6 +119,16 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     () => new Map(auditIssues.map((i) => [i.sourceArticleId, i])),
     [auditIssues],
   );
+  const lineageIssueByNodeId = useMemo(() => {
+    const existingChartIds = collectExistingChartIds(lineageTree);
+    const issues = auditBookLineages(
+      projectId,
+      book,
+      existingChartIds,
+      personsByChart,
+    );
+    return new Map(issues.map((i) => [i.nodeId, i]));
+  }, [projectId, book, lineageTree, personsByChart]);
 
   const [collapsedSections, setCollapsedSections] = useState<
     Record<string, boolean>
@@ -524,6 +538,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 isCollapsed={Boolean(collapsedSections[volume.id])}
                 onToggleCollapse={() => toggleSection(volume.id)}
                 issueByArticleId={issueByArticleId}
+                lineageIssueByNodeId={lineageIssueByNodeId}
                 pageRanges={pageRanges}
                 physicalPageRanges={physicalPageRanges}
                 activeItemKey={activeItemKey}

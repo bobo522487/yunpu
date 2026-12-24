@@ -24,6 +24,7 @@ import {
   type LineageViewScope,
   type PersonAggregateMutation,
 } from '../domain/lineageSession';
+import { invalidateBooksList } from '../../books/queries';
 import { invalidateLineageGraph, lineageKeys } from '../queries';
 
 export interface LineageFocusedPersonDetail extends FocusedPersonDetailSnapshot {
@@ -250,7 +251,11 @@ export function useLineageSession({
     },
     deletePerson: async (personId) => {
       if (!session) return false;
-      return session.deletePerson(personId);
+      const ok = await session.deletePerson(personId);
+      if (ok && projectId) {
+        void invalidateBooksList(queryClient, projectId);
+      }
+      return ok;
     },
   };
 }

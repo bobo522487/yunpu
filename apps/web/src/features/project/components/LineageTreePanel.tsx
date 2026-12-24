@@ -16,6 +16,13 @@ import {
   type LineageChartMeta,
   useLineageStore,
 } from '../../../store/useLineageStore';
+import { invalidateArticlesDirectory } from '../../articles/queries';
+import {
+  findBooksReferencingLineage,
+  formatBookReferenceWarning,
+} from '../../books/domain/bookArticleAudit';
+import { invalidateBooksList, useBooksQuery } from '../../books/queries';
+import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { directoryToTreeItems } from '../../lineage/domain/lineageDtoAdapters';
 import {
   createFolderRequest,
@@ -88,6 +95,13 @@ export const LineageTreePanel: React.FC = () => {
   const [modalSaving, setModalSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { data: books = [] } = useBooksQuery(activeProjectId);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [gedcomModalOpen, setGedcomModalOpen] = useState(false);
 
@@ -301,19 +315,41 @@ export const LineageTreePanel: React.FC = () => {
     setGedcomModalOpen(false);
   };
 
-  const handleRemoveNode = async (id: string) => {
+  const executeRemoveNode = async (id: string) => {
     if (!activeProjectId) return;
     setActionError(null);
     try {
       if (folderById.has(id)) {
         await deleteFolderRequest(activeProjectId, id);
+        await invalidateLineageDirectory(queryClient, activeProjectId);
       } else {
         await deleteLineageRequest(activeProjectId, id);
+        await Promise.all([
+          invalidateLineageDirectory(queryClient, activeProjectId),
+          invalidateBooksList(queryClient, activeProjectId),
+          invalidateArticlesDirectory(queryClient, activeProjectId),
+        ]);
       }
-      await invalidateLineageDirectory(queryClient, activeProjectId);
     } catch (err) {
       setActionError(errorMessage(err));
     }
+  };
+
+  const handleRemoveNode = (id: string) => {
+    if (!activeProjectId) return;
+    if (folderById.has(id)) {
+      void executeRemoveNode(id);
+      return;
+    }
+    const title = lineageById.get(id)?.name || '该谱系';
+    const warning = formatBookReferenceWarning(
+      findBooksReferencingLineage(id, books),
+    );
+    setPendingDelete({
+      id,
+      title,
+      description: warning || '删除后不可恢复。',
+    });
   };
 
   const handleTreeChange = async (nextItems: TreeItem[]) => {
@@ -531,6 +567,28 @@ export const LineageTreePanel: React.FC = () => {
         onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
         onSubmit={handleModalSubmit}
       />
+
+      {canWrite && (
+        <ConfirmDialog
+          open={Boolean(pendingDelete)}
+          title={`删除「${pendingDelete?.title ?? ''}」`}
+          description={pendingDelete?.description ?? ''}
+          confirmLabel={deleting ? '删除中…' : '确认删除'}
+          danger
+          pending={deleting}
+          onCancel={() => {
+            if (!deleting) setPendingDelete(null);
+          }}
+          onConfirm={() => {
+            if (!pendingDelete || deleting) return;
+            setDeleting(true);
+            void executeRemoveNode(pendingDelete.id).finally(() => {
+              setDeleting(false);
+              setPendingDelete(null);
+            });
+          }}
+        />
+      )}
     </>
   );
 };

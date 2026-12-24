@@ -1186,4 +1186,204 @@ describe("article, book, folder kind & asset cloud persistence", () => {
     expect(viewerItemA?.bookCount).toBe(0);
     expect(viewerItemA?.latestBookCover?.bookName).toBe("cover-a-谱");
   });
+
+  test("deleting article, lineage, or endMember person cascades cleanup into book.sections and bumps book.version", async () => {
+    const { cookie, projectId } = await seedOwnerProject("cascade-book");
+
+    const artRes = await call(
+      `/api/v1/projects/${projectId}/articles`,
+      cookie,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: "待删谱文",
+          contentJson: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "正文" }] },
+            ],
+          },
+        }),
+      },
+    );
+    const artId = (artRes.data?.article as { id: string }).id;
+
+    const linRes = await call(
+      `/api/v1/projects/${projectId}/lineages`,
+      cookie,
+      { method: "POST", body: JSON.stringify({ name: "待删谱系" }) },
+    );
+    const linDelId = (linRes.data?.lineage as { id: string }).id;
+
+    const keepLinRes = await call(
+      `/api/v1/projects/${projectId}/lineages`,
+      cookie,
+      { method: "POST", body: JSON.stringify({ name: "保留谱系" }) },
+    );
+    const linKeepId = (keepLinRes.data?.lineage as { id: string }).id;
+
+    const p1Res = await call(`/api/v1/projects/${projectId}/persons`, cookie, {
+      method: "POST",
+      body: JSON.stringify({
+        lineageId: linKeepId,
+        displayName: "林甲",
+        sex: "male",
+      }),
+    });
+    expect(p1Res.status).toBe(201);
+    const p1Id = (p1Res.data?.person as { id: string }).id;
+
+    const p2Res = await call(`/api/v1/projects/${projectId}/persons`, cookie, {
+      method: "POST",
+      body: JSON.stringify({
+        lineageId: linKeepId,
+        displayName: "林乙",
+        sex: "male",
+      }),
+    });
+    expect(p2Res.status).toBe(201);
+    const p2Id = (p2Res.data?.person as { id: string }).id;
+
+    const bookRes = await call(`/api/v1/projects/${projectId}/books`, cookie, {
+      method: "POST",
+      body: JSON.stringify({
+        bookName: "级联测试谱",
+        headerName: "级联测试谱",
+        hallName: "测试堂",
+        volumeNo: "卷一",
+        editor: "编委会",
+        compilationDate: "2026",
+        sections: {
+          preface: {
+            code: "preface",
+            label: "卷首",
+            hint: "",
+            collapsed: false,
+            items: [],
+          },
+          body: {
+            code: "body",
+            label: "正文",
+            hint: "",
+            collapsed: false,
+            items: [
+              {
+                id: "ch-1",
+                nodeType: "chapter",
+                title: "保留章",
+                children: [
+                  {
+                    id: "n-art",
+                    nodeType: "article",
+                    sourceArticleId: artId,
+                    sourceTitle: "待删谱文",
+                    displayTitle: "待删谱文",
+                  },
+                ],
+              },
+            ],
+          },
+          lineage: {
+            code: "lineage",
+            label: "谱系",
+            hint: "",
+            collapsed: false,
+            items: [
+              {
+                id: "n-lin-del",
+                nodeType: "lineage",
+                totalTitle: "待删支系",
+                eyebrowTitle: "待删支系",
+                chartId: linDelId,
+                chartName: "待删谱系",
+                startMemberId: p1Id,
+                startMemberName: "林甲",
+                descendantScope: "all",
+                indexConfig: { enabled: true, inToc: true, tocTitle: "" },
+                diaoxianConfig: { enabled: true, inToc: true, tocTitle: "" },
+                shixiConfig: { enabled: true, inToc: true, tocTitle: "" },
+              },
+              {
+                id: "n-lin-keep",
+                nodeType: "lineage",
+                totalTitle: "保留支系",
+                eyebrowTitle: "保留支系",
+                chartId: linKeepId,
+                chartName: "保留谱系",
+                startMemberId: p1Id,
+                startMemberName: "林甲",
+                descendantScope: "member_inclusive",
+                endMemberId: p2Id,
+                endMemberName: "林乙",
+                indexConfig: { enabled: true, inToc: true, tocTitle: "" },
+                diaoxianConfig: { enabled: true, inToc: true, tocTitle: "" },
+                shixiConfig: { enabled: true, inToc: true, tocTitle: "" },
+              },
+            ],
+          },
+          appendix: {
+            code: "appendix",
+            label: "附录",
+            hint: "",
+            collapsed: false,
+            items: [],
+          },
+        },
+      }),
+    });
+    expect(bookRes.status).toBe(201);
+    const book0 = bookRes.data?.book as { id: string; version: number };
+
+    // Delete article -> removed from chapter (chapter retained) and version incremented
+    expect(
+      (
+        await call(`/api/v1/projects/${projectId}/articles/${artId}`, cookie, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(200);
+    // Delete lineage -> removed from lineage section and version incremented
+    expect(
+      (
+        await call(
+          `/api/v1/projects/${projectId}/lineages/${linDelId}`,
+          cookie,
+          { method: "DELETE" },
+        )
+      ).status,
+    ).toBe(200);
+    // Delete endMember person -> endMemberId cleared, scope reverted to 'all', version incremented
+    expect(
+      (
+        await call(`/api/v1/projects/${projectId}/persons/${p2Id}`, cookie, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(200);
+
+    const afterList = await call(`/api/v1/projects/${projectId}/books`, cookie);
+    const bookAfter = (
+      afterList.data?.books as Array<{
+        id: string;
+        version: number;
+        sections: {
+          body: { items: Array<{ children: unknown[] }> };
+          lineage: {
+            items: Array<{
+              id: string;
+              descendantScope: string;
+              endMemberId?: string;
+            }>;
+          };
+        };
+      }>
+    ).find((b) => b.id === book0.id);
+    expect(bookAfter?.version).toBe(book0.version + 3);
+    expect(bookAfter?.sections.body.items).toHaveLength(1);
+    expect(bookAfter?.sections.body.items[0]?.children).toHaveLength(0);
+    expect(bookAfter?.sections.lineage.items).toHaveLength(1);
+    expect(bookAfter?.sections.lineage.items[0]?.id).toBe("n-lin-keep");
+    expect(bookAfter?.sections.lineage.items[0]?.descendantScope).toBe("all");
+    expect(bookAfter?.sections.lineage.items[0]?.endMemberId).toBeUndefined();
+  });
 });

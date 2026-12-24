@@ -26,6 +26,7 @@ import {
   type BookEditionRecord,
   type BookEditionSummaryRecord,
   type BookRecord,
+  cascadePruneBookSectionsInTx,
   casUpdateBook,
   countBookEditions,
   deleteBook,
@@ -42,6 +43,8 @@ import {
   updateBookEdition,
   updateBookSeq,
 } from "./queries";
+
+export { cascadePruneBookSectionsInTx };
 
 export type { BookEditionRecord, BookEditionSummaryRecord, BookRecord };
 

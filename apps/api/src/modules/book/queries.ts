@@ -12,6 +12,8 @@ import {
   DEFAULT_BOOK_LAYOUT,
   extractBookPublishingPayload,
   type FamilyLayoutConfigInput,
+  type PruneBookSectionRefsTarget,
+  pruneDeletedBookSectionRefs,
   type UpdateBookInput,
 } from "@yunpu/shared";
 import {
@@ -456,6 +458,37 @@ export async function lockBookForUpdate(
     .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
     .for("update");
   return rows.length > 0;
+}
+
+/**
+ * 事务内锁定并级联清理本家族所有谱书 `sections` 中对已删除谱文、谱系或结束族人的悬空引用，
+ * 变更时同步递增 `book.version`，确保不破坏 CAS 并发语义。
+ */
+export async function cascadePruneBookSectionsInTx(
+  db: TxDatabase,
+  projectId: string,
+  target: PruneBookSectionRefsTarget,
+): Promise<number> {
+  const rows = await db
+    .select({ id: book.id, sections: book.sections })
+    .from(book)
+    .where(eq(book.projectId, projectId))
+    .for("update");
+
+  let updatedCount = 0;
+  for (const row of rows) {
+    const pruned = pruneDeletedBookSectionRefs(row.sections, target);
+    if (!pruned.changed) continue;
+    await db
+      .update(book)
+      .set({
+        sections: pruned.sections,
+        version: sql`${book.version} + 1`,
+      })
+      .where(and(eq(book.projectId, projectId), eq(book.id, row.id)));
+    updatedCount += 1;
+  }
+  return updatedCount;
 }
 
 export async function countBookEditions(

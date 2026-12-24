@@ -319,7 +319,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           )}
           {auditIssues.length > 0 && (
             <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
-              {auditIssues.length} 篇未定稿
+              {auditIssues.length} 处断链
             </span>
           )}
           {actionToast && (

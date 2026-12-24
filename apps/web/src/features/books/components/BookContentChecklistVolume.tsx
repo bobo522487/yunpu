@@ -17,7 +17,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
+import type {
+  BookArticleAuditIssue,
+  BookLineageAuditIssue,
+} from '../domain/bookArticleAudit';
 import {
   SECTION_META,
   type BookCatalogCommand,
@@ -59,6 +62,7 @@ export interface BookContentChecklistVolumeProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   issueByArticleId: Map<string, BookArticleAuditIssue>;
+  lineageIssueByNodeId?: Map<string, BookLineageAuditIssue>;
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
   activeItemKey: string | null;
@@ -77,6 +81,7 @@ export const BookContentChecklistVolume: React.FC<
   isCollapsed,
   onToggleCollapse,
   issueByArticleId,
+  lineageIssueByNodeId,
   pageRanges,
   physicalPageRanges,
   activeItemKey,
@@ -143,6 +148,19 @@ export const BookContentChecklistVolume: React.FC<
       node.nodeType === 'article'
         ? issueByArticleId.get(node.sourceArticleId)
         : undefined;
+    const lineageIssue =
+      node.nodeType === 'lineage'
+        ? lineageIssueByNodeId?.get(node.id)
+        : undefined;
+    const issueLabel = articleIssue
+      ? '原谱文已删除'
+      : lineageIssue?.reason === 'lineage_missing'
+        ? '原谱系已删除'
+        : lineageIssue?.reason === 'start_member_missing'
+          ? '起始族人已删除'
+          : lineageIssue?.reason === 'end_member_missing'
+            ? '结束族人已删除'
+            : '';
 
     return (
       <SortableRow
@@ -203,9 +221,9 @@ export const BookContentChecklistVolume: React.FC<
                 <span className="block truncate text-[13px] font-medium text-foreground">
                   {title}
                 </span>
-                {articleIssue && (
+                {issueLabel && (
                   <span className="block truncate text-[12px] text-amber-700 dark:text-amber-300">
-                    原谱文已删除，请移除或重新关联
+                    {issueLabel}
                   </span>
                 )}
               </span>

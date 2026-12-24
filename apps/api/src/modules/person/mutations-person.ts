@@ -12,6 +12,7 @@ import {
   validationError,
   versionConflict,
 } from "../../lib/errors";
+import { cascadePruneBookSectionsInTx } from "../book/service";
 import { recordNewbornAddedActivity } from "../project/family-reminders";
 import {
   clearPrimaryPersonName,
@@ -262,6 +263,7 @@ export async function deletePersonMutation(
         eq(mediaLink.targetId, personId),
       ),
     );
+  await cascadePruneBookSectionsInTx(tx.db, tx.projectId, { personId });
 }
 
 // ---- PersonName mutations ----

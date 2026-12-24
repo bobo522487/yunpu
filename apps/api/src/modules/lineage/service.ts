@@ -2,6 +2,7 @@ import type { CreateLineageInput, UpdateLineageInput } from "@yunpu/shared";
 import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { notFound, versionConflict } from "../../lib/errors";
+import { cascadePruneBookSectionsInTx } from "../book/service";
 import {
   type FolderRecord,
   folderExistsInTx,
@@ -134,6 +135,7 @@ export async function deleteLineageForProject(
   await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteLineage(db, projectId, lineageId);
     if (!deleted) throw notFound();
+    await cascadePruneBookSectionsInTx(db, projectId, { lineageId });
   });
 }
 

@@ -9,6 +9,7 @@ import type {
 import { withProjectAction } from "../../access";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { AppError, notFound } from "../../lib/errors";
+import { cascadePruneBookSectionsInTx } from "../book/service";
 import {
   type FolderRecord,
   folderExistsInTx,
@@ -220,6 +221,7 @@ export async function deleteArticleForProject(
   await withProjectAction(userId, projectId, "write", async ({ db }) => {
     const deleted = await deleteArticle(db, projectId, articleId);
     if (!deleted) throw notFound();
+    await cascadePruneBookSectionsInTx(db, projectId, { articleId });
   });
 }
 

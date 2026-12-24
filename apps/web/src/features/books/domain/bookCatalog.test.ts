@@ -176,14 +176,46 @@ describe('bookCatalog deep module', () => {
       articles: [{ sourceArticleId: 'art-post', sourceTitle: '编后记' }],
     }).sections;
 
-    // Missing articles are detected via unified iterCatalogLeaves
+    // Missing articles are detected via unified iterCatalogLeaves and skipped when compiling (no fake placeholder page).
     const issues = auditBookArticles('proj-1', book, {});
     expect(issues).toHaveLength(3);
+
+    const missingEdition = compileBookEdition({
+      projectId: 'proj-1',
+      book,
+      articlesByKey: {},
+      lineageTree: [],
+      personsByChart: {},
+      graphIndexByChart: {},
+    });
+    expect(missingEdition.pages.some((p) => p.type === 'article')).toBe(false);
+
+    const makeDoc = (id: string, title: string) => ({
+      id,
+      title,
+      docType: 'custom' as const,
+      status: 'draft' as const,
+      privacy: 'clan' as const,
+      linkedPersonIds: [],
+      linkedChartIds: [],
+      citations: [],
+      version: 1,
+      wordCount: 4,
+      contentJson: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: `${title}正文` }] }],
+      },
+      updatedAt: '2026-12-17T00:00:00Z',
+    });
 
     const withTitlePage = compileBookEdition({
       projectId: 'proj-1',
       book,
-      articlesByKey: {},
+      articlesByKey: {
+        'proj-1::art-pre': makeDoc('art-pre', '修谱凡例'),
+        'proj-1::art-body': makeDoc('art-body', '源流考'),
+        'proj-1::art-post': makeDoc('art-post', '编后记'),
+      },
       lineageTree: [],
       personsByChart: {},
       graphIndexByChart: {},
@@ -223,7 +255,11 @@ describe('bookCatalog deep module', () => {
           },
         },
       },
-      articlesByKey: {},
+      articlesByKey: {
+        'proj-1::art-pre': makeDoc('art-pre', '修谱凡例'),
+        'proj-1::art-body': makeDoc('art-body', '源流考'),
+        'proj-1::art-post': makeDoc('art-post', '编后记'),
+      },
       lineageTree: [],
       personsByChart: {},
       graphIndexByChart: {},
@@ -519,10 +555,33 @@ describe('bookCatalog deep module', () => {
       articles,
     }).sections;
 
+    const bodyDocs = Object.fromEntries(
+      articles.map((a) => [
+        `p1::${a.sourceArticleId}`,
+        {
+          id: a.sourceArticleId,
+          title: a.sourceTitle,
+          docType: 'custom' as const,
+          status: 'draft' as const,
+          privacy: 'clan' as const,
+          linkedPersonIds: [],
+          linkedChartIds: [],
+          citations: [],
+          version: 1,
+          wordCount: 4,
+          contentJson: {
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: `${a.sourceTitle}正文` }] }],
+          },
+          updatedAt: '2026-12-17T00:00:00Z',
+        },
+      ]),
+    );
+
     const edition = compileBookEdition({
       projectId: 'p1',
       book: { ...makeBook(), sections },
-      articlesByKey: {},
+      articlesByKey: bodyDocs,
       lineageTree: [],
       personsByChart: {},
       graphIndexByChart: {},

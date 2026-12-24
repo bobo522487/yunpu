@@ -42,3 +42,13 @@ ADR-0106 引入的「套用模板」（传统八卷宗谱 / 精简三卷本）�
 - 移除目录区内的 `CatalogFrontMatter` 卡片，封面与扉页默认全部显示、统一由左侧谱书列表编辑，目录区直接从四段开始。
 - 移除所有「进总目 / 不进目」及「列入目录」开关，编译器固定执行「卷首不入总目，正文 / 谱系 / 附录全部入总目」。
 - 修复分区容器点击冒泡清空选人状态的问题，并新增 `LineageMemberPickerModal`，支持在谱系卡片上直接点击弹窗选择起始族人与结束族人。
+
+## 2026-12-24 修订：删除级联清理、禁止静默回退与删除前影响提示
+
+- 删除谱文、谱系或族人时，服务端同一事务内通过 `pruneDeletedBookSectionRefs` 级联清理本家族所有谱书 `book.sections`（同步维护 `volumes` 与四段镜像、保留空章节、递增 `book.version`）：
+  - 删谱文：移除引用该谱文的 `article` 节点。
+  - 删谱系：移除引用该谱系的 `lineage` 节点。
+  - 删族人：若命中 `endMemberId`，清空 `endMemberId`/`endMemberName` 并将 `descendantScope` 回退为 `'all'`；`startMemberId` 保持原值以维持 Schema 合法。
+- 历史 `book_edition` 快照保持不可变，不随源内容删除被篡改。
+- 前端删除谱文 / 谱系 / 族人后同步失效 `booksKeys`（删谱系同步失效 `articlesKeys`）；删除谱文 / 谱系前通过 `ConfirmDialog` 提示被引用的谱书名称。
+- 编译与巡检兜底：`bookCompiler.ts` 对缺失谱文直接跳过（不再输出虚假占位正文页）；`bookLineageOrdering.ts` 找不到 `startMemberId` 时返回空结果（禁止静默回退到 `allPersons[0]`）；`bookArticleAudit.ts` 扩展巡检 `lineage_missing` / `start_member_missing` / `end_member_missing`。

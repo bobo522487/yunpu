@@ -477,6 +477,7 @@ function parsePersonEvents(
   xref: string,
   snoteMap: Map<string, string>,
   sourCtx: SourParseContext,
+  schmaMap: Map<string, string>,
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
 ): {
@@ -496,7 +497,7 @@ function parsePersonEvents(
   for (const child of node.children) {
     const evType = mapGedcomTagToPersonEventType(child.tag);
     if (!evType) {
-      if (!KNOWN_INDI_CHILD_TAGS.has(child.tag)) {
+      if (!KNOWN_INDI_CHILD_TAGS.has(child.tag) && !schmaMap.has(child.tag)) {
         unknownTags.record(`INDI.${child.tag}`, child.lineNumber);
       }
       continue;
@@ -740,6 +741,7 @@ function parseIndiRecords(
         xref,
         snoteMap,
         sourCtx,
+        schmaMap,
         diagnostics,
         unknownTags,
       );
@@ -1256,6 +1258,45 @@ function computeGraphTopology(
   return { rootCount, estimatedGenerations: maxGen };
 }
 
+const SHIXI_EXTENSION_URI = "https://gedcom-cn.org/terms/shixi";
+
+function extractShixiGeneration(
+  person: GedcomImportPerson,
+): number | undefined {
+  const extensions = person.provenance?.extensions;
+  if (!extensions || extensions.length === 0) return undefined;
+  for (const ext of extensions) {
+    if (ext.tag !== "_SHIXI" && ext.uri !== SHIXI_EXTENSION_URI) continue;
+    const trimmed = ext.value.trim();
+    if (!/^[1-9]\d{0,2}$/.test(trimmed)) continue;
+    const parsed = Number.parseInt(trimmed, 10);
+    if (parsed >= 1 && parsed <= 999) return parsed;
+  }
+  return undefined;
+}
+
+function inferStartGenerationFromRoots(
+  persons: GedcomImportPerson[],
+  relations: GedcomImportRelation[],
+): number | undefined {
+  if (persons.length === 0) return undefined;
+  const hasParent = new Set<string>();
+  for (const rel of relations) {
+    if (PARENT_RELATION_SET.has(rel.kind)) {
+      hasParent.add(rel.toXref);
+    }
+  }
+  let minRootGen: number | undefined;
+  for (const p of persons) {
+    if (hasParent.has(p.xref)) continue;
+    const gen = extractShixiGeneration(p);
+    if (gen !== undefined && (minRootGen === undefined || gen < minRootGen)) {
+      minRootGen = gen;
+    }
+  }
+  return minRootGen;
+}
+
 /**
  * 解析 GEDCOM 7.0（及兼容 5.5.1）文本为导入中间模型与结构化诊断日志。
  */
@@ -1460,6 +1501,10 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     persons,
     relations,
   );
+  const inferredStartGeneration = inferStartGenerationFromRoots(
+    persons,
+    relations,
+  );
 
   const warnings = diagnostics
     .filter((d) => d.severity === "warning" || d.severity === "error")
@@ -1479,5 +1524,8 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
     lineCount,
     rootCount,
     estimatedGenerations,
+    ...(inferredStartGeneration !== undefined
+      ? { inferredStartGeneration }
+      : {}),
   };
 }

@@ -282,6 +282,9 @@ export async function importLineageGedcom(
         name: lineageName,
         folderId: input.folderId ?? null,
         surname: parsed.surname?.slice(0, 50),
+        ...(parsed.inferredStartGeneration !== undefined
+          ? { startGeneration: parsed.inferredStartGeneration }
+          : {}),
       },
       { skipStarterProgenitor: true },
     );

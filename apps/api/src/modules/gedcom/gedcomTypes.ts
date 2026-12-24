@@ -176,6 +176,7 @@ export interface GedcomImportResult {
   lineCount: number;
   rootCount: number;
   estimatedGenerations: number;
+  inferredStartGeneration?: number;
 }
 
 export interface GedcomImportStageEvent {

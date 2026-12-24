@@ -70,6 +70,71 @@ describe('banxinChromeModel', () => {
     expect(right.middleBodyText).toBe('源流考');
   });
 
+  it('shows fine-grained location on spread left page for lineage_table, lineage_tree, and lineage_index (ADR-0114 Rev 2026-12-24)', () => {
+    const tableLeft = resolvePageChromeSpec({
+      page: {
+        pageNo: 21,
+        type: 'lineage_table',
+        sectionCode: 'lineage',
+        headerTitle: '桐梓毛台陈氏家谱',
+        eyebrowTitle: '陈国世系',
+        banxinTitle: '陈国世系',
+        hallName: '聚兴堂',
+        title: '陈国世系 · 谱系表',
+        lineageEntries: [
+          { id: '1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
+          { id: '2', name: '湣', generation: 14, summaryText: '', childrenNames: [] },
+        ],
+      },
+      book: { ...BOOK, volumeNo: '' },
+      layout: MODERN_LAYOUT,
+      banxinSide: 'left',
+    });
+    expect(tableLeft.middleBodyText).toBe('陈国世系·十一至十四世');
+
+    const treeLeft = resolvePageChromeSpec({
+      page: {
+        pageNo: 11,
+        type: 'lineage_tree',
+        sectionCode: 'lineage',
+        headerTitle: '桐梓毛台陈氏家谱',
+        eyebrowTitle: '陈国世系',
+        banxinTitle: '陈国世系',
+        hallName: '聚兴堂',
+        title: '陈国世系 · 吊线图',
+        treePersons: [
+          { id: '1', name: '箕', generation: 1, fatherId: null },
+          { id: '9', name: '昌', generation: 9, fatherId: '1' },
+        ],
+      },
+      book: { ...BOOK, volumeNo: '' },
+      layout: { ...MODERN_LAYOUT, headerStyle: 'style_3' },
+      banxinSide: 'left',
+    });
+    expect(treeLeft.middleCombinedText).toBe('陈国世系·一至九世');
+
+    const indexLeft = resolvePageChromeSpec({
+      page: {
+        pageNo: 5,
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: '桐梓毛台陈氏家谱',
+        eyebrowTitle: '索引',
+        banxinTitle: '索引',
+        hallName: '聚兴堂',
+        title: '族丁检索表',
+        indexRows: [
+          { name: '王启元', generation: 5, fatherName: '肖云', pageRef: 6 },
+          { name: '陈箕', generation: 1, fatherName: '—', pageRef: 6 },
+        ],
+      },
+      book: { ...BOOK, volumeNo: '' },
+      layout: MODERN_LAYOUT,
+      banxinSide: 'left',
+    });
+    expect(indexLeft.middleBodyText).toBe('索引·四画至七画');
+  });
+
   it('resolves classical style_2 double black fishtail and borderless style_3 specs cleanly (ADR-0126)', () => {
     const classical = resolvePageChromeSpec({
       page: ARTICLE_PAGE,
@@ -89,7 +154,7 @@ describe('banxinChromeModel', () => {
     expect(classical.isWhiteFishtail).toBe(false);
     expect(classical.hallNameText).toBe('');
     expect(classical.pageCode).toBe('〇〇七');
-    expect(classical.middleCombinedText).toBe('卷一 · 卷首 · 源流考');
+    expect(classical.middleCombinedText).toBe('卷一·卷首·源流考');
 
     const borderless = resolvePageChromeSpec({
       page: ARTICLE_PAGE,
@@ -193,7 +258,7 @@ describe('banxinChromeModel', () => {
     expect(editorTongziCenter.isSplitTongzi).toBe(true);
     expect(editorTongziCenter.railOnLeft).toBe(true);
     expect(editorTongziCenter.pageCode).toBe('〇〇三');
-    expect(editorTongziCenter.middleCombinedText).toBe('卷一 · 重修谱序');
+    expect(editorTongziCenter.middleCombinedText).toBe('卷一·重修谱序');
   });
 
   it('computes unified physical geometry for banxin, style_3, and none matching computePageContentBox', () => {

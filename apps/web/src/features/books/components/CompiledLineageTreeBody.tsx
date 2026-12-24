@@ -531,9 +531,11 @@ export const CompiledLineageTreeBody: React.FC<{
       data-diaoxian-direction="vertical"
       data-diaoxian-variant={variant}
     >
-      <h2 className="text-[16px] font-bold text-center mb-2">
-        {body.title || '吊线图'}
-      </h2>
+      {body.title && (
+        <h2 className="text-[16px] font-bold text-center mb-2">
+          {body.title}
+        </h2>
+      )}
       <div
         ref={viewportRef}
         className="flex-1 min-h-0 overflow-hidden"

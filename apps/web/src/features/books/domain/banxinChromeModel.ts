@@ -292,7 +292,7 @@ export function resolvePageChromeSpec(
       middleBodyText: articleTitle,
       middleCombinedText: [resolvedVolume, articleTitle]
         .filter(Boolean)
-        .join(' · '),
+        .join('·'),
       pageCode,
       pageNumberLabel,
       rightNavTitle: articleTitle,
@@ -314,6 +314,10 @@ export function resolvePageChromeSpec(
   ).trim();
   const resolvedVolume = (book.volumeNo ?? '').trim();
   const rightNavTitle = derivePageBanxinNavTitle(page);
+  const alwaysShowDetail =
+    page.type === 'lineage_table' ||
+    page.type === 'lineage_tree' ||
+    page.type === 'lineage_index';
 
   const midParts = formatBanxinMiddleParts({
     railOnLeft:
@@ -323,6 +327,7 @@ export function resolvePageChromeSpec(
     chapterTitle: page.eyebrowTitle || page.chapterTitle,
     articleTitle: page.banxinTitle || page.title,
     rightNavTitle,
+    alwaysShowDetail,
   });
 
   const omitPageNo = isUnnumberedBookPage(page);
@@ -368,7 +373,7 @@ export function resolvePageChromeSpec(
     middleBodyText: midParts.bodyText,
     middleCombinedText: [midParts.volumeNo, midParts.bodyText]
       .filter(Boolean)
-      .join(' · '),
+      .join('·'),
     pageCode,
     pageNumberLabel,
     rightNavTitle,

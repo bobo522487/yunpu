@@ -241,6 +241,21 @@ describe('bookTypesettingEngine', () => {
     const chunks = paginateLineageTableEntries(entries, BASE_LAYOUT, true, true);
     expect(chunks.length).toBeGreaterThan(2);
     expect(chunks.flat().map((e) => e.id)).toEqual(entries.map((e) => e.id));
+
+    const compactBio = '字子敬，生于1938年，配李氏，生一子志强。';
+    const fitEntries = Array.from({ length: 12 }, (_, idx) => ({
+      id: `fit-${idx + 1}`,
+      name: `族人${idx + 1}`,
+      generation: 19,
+      fatherName: '陈德明',
+      rank: '长子',
+      summaryText: compactBio,
+      childrenNames: ['志强'],
+    }));
+    const withTitleChunks = paginateLineageTableEntries(fitEntries, BASE_LAYOUT, true, true);
+    const withoutTitleChunks = paginateLineageTableEntries(fitEntries, BASE_LAYOUT, true, false);
+    expect(withoutTitleChunks[0]!.length).toBeGreaterThanOrEqual(withTitleChunks[0]!.length);
+    expect(withoutTitleChunks.length).toBeLessThanOrEqual(withTitleChunks.length);
   });
 
   it('preserves incoming by_branch DFS order without re-sorting by generation (ADR-0141)', () => {

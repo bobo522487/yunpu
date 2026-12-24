@@ -277,6 +277,7 @@ export function buildPageRenderScene(options: {
   const pageNumberStyle = layout.pageNumberStyle;
   const vm = normalizeCompiledPage(page, Math.max(0, (page.pageNo || 1) - 1));
   const isModernMode = chrome.isModernBook;
+  const showLineageHeading = resolved.headerStyle === 'none';
 
   let body: PageBodyRenderScene;
 
@@ -319,7 +320,9 @@ export function buildPageRenderScene(options: {
     const rawRows = page.indexRows ?? [];
     body = {
       kind: 'lineage_index',
-      title: page.title || (isModernStrokeLayout ? '索引' : '族丁检索表'),
+      title: showLineageHeading
+        ? page.title || (isModernStrokeLayout ? '索引' : '族丁检索表')
+        : '',
       isModernStrokeLayout,
       columns: resolved.indexTableColumns,
       tableDirection: resolved.indexTableStyle,
@@ -349,7 +352,7 @@ export function buildPageRenderScene(options: {
     const direction = resolved.lineageTreeStyle;
     body = {
       kind: 'lineage_tree',
-      title: (page.title ?? '吊线图').trim(),
+      title: showLineageHeading ? (page.title ?? '吊线图').trim() : '',
       direction,
       variant: resolved.lineageTreeVariant,
       generationTitleBorderStyle: resolved.generationTitleBorderStyle,
@@ -470,8 +473,10 @@ export function buildPageRenderScene(options: {
       kind: 'lineage_table',
       generationTitleBorderStyle: resolved.generationTitleBorderStyle,
       variant: isModernBiography ? 'modern_biography' : 'classical_grid',
-      title: page.title || (isModernBiography ? '' : '谱系表'),
-      genRangeLabel,
+      title: showLineageHeading
+        ? page.title || (isModernBiography ? '' : '谱系表')
+        : '',
+      genRangeLabel: showLineageHeading ? genRangeLabel : '',
       showBiography: resolved.showBiography,
       photoDisplayMode: resolved.photoDisplayMode,
       minGen: gens.length > 0 ? gens[0] : 1,

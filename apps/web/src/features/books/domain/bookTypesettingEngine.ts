@@ -69,7 +69,7 @@ export function paginateArticlePages(
         page.lineageEntries,
         layout,
         resolvedOpts.showBiography,
-        Boolean(page.title),
+        resolvedOpts.headerStyle === 'none',
       );
       if (chunks.length > 1) {
         anyExpanded = true;

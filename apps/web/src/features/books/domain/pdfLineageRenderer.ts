@@ -38,12 +38,16 @@ export function drawLineageIndexPage(
   const colW = box.w / cols;
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.index.title, pxPerMm);
-  ctx.fillStyle = '#1c1815';
-  ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont + 4);
+  if (scene.title) {
+    ctx.fillStyle = '#1c1815';
+    ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont + 4);
+  }
 
-  const startY = box.y + titleFont + Math.round(titleFont * 0.9);
+  const startY = scene.title
+    ? box.y + titleFont + Math.round(titleFont * 0.9)
+    : box.y + Math.round(pxPerMm * 1.5);
   const availH = box.h - (startY - box.y);
 
   if (scene.isModernStrokeLayout) {

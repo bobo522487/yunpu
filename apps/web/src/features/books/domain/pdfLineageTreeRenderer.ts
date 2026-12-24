@@ -46,7 +46,9 @@ export function drawLineageTreePage(
 
   if (persons.length === 0) return;
 
-  const startY = box.y + titleFont + Math.round(titleFont * 0.95);
+  const startY = title
+    ? box.y + titleFont + Math.round(titleFont * 0.95)
+    : box.y + Math.round(pxPerMm * 1.5);
 
   if (direction === 'horizontal') {
     const hLayout = computeHorizontalDiaoxianLayout(
@@ -70,8 +72,7 @@ export function drawLineageTreePage(
       Math.round(box.w * 0.014),
     );
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
-    const hasTitle = Boolean(title);
-    const plaqueTopY = hasTitle ? startY : box.y + Math.round(pxPerMm * 1.5);
+    const plaqueTopY = startY;
 
     const plaqueH = Math.max(22, Math.round(pxPerMm * 6.8));
     const plaqueFont = Math.max(

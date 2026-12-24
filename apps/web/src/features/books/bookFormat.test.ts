@@ -62,7 +62,7 @@ describe('bookFormat Banxin helpers', () => {
           { id: '9', name: '昌', generation: 9, fatherId: '8' },
         ],
       }),
-    ).toBe('陈氏源流世系 · 一至九世');
+    ).toBe('陈氏源流世系·一至九世');
 
     expect(
       derivePageBanxinNavTitle({
@@ -78,7 +78,7 @@ describe('bookFormat Banxin helpers', () => {
           },
         ],
       }),
-    ).toBe('陈氏源流世系 · 第七世');
+    ).toBe('陈氏源流世系·第七世');
 
     expect(
       derivePageBanxinNavTitle({
@@ -88,7 +88,7 @@ describe('bookFormat Banxin helpers', () => {
           { name: '陈箕', generation: 1, fatherName: '—', pageRef: 6 },
         ],
       }),
-    ).toBe('索引 · 四画至七画');
+    ).toBe('索引·四画至七画');
 
     expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('目录');
   });
@@ -101,11 +101,26 @@ describe('bookFormat Banxin helpers', () => {
         mode: 'spread',
         volumeNo: '卷一',
         chapterTitle: '世系',
-        rightNavTitle: '陈氏源流世系 · 一至九世',
+        rightNavTitle: '陈氏源流世系·一至九世',
       }),
     ).toEqual({
       volumeNo: '卷一',
       bodyText: '世系',
+    });
+
+    // Spread left page on lineage pages (alwaysShowDetail): bold volumeNo + fine-grained location
+    expect(
+      formatBanxinMiddleParts({
+        railOnLeft: true,
+        mode: 'spread',
+        volumeNo: '卷一',
+        chapterTitle: '陈国世系',
+        rightNavTitle: '陈国世系·十一至十四世',
+        alwaysShowDetail: true,
+      }),
+    ).toEqual({
+      volumeNo: '卷一',
+      bodyText: '陈国世系·十一至十四世',
     });
 
     // Spread right page: fine-grained page locator (no static subtitle)
@@ -115,11 +130,11 @@ describe('bookFormat Banxin helpers', () => {
         mode: 'spread',
         volumeNo: '卷一',
         chapterTitle: '世系',
-        rightNavTitle: '陈氏源流世系 · 一至九世',
+        rightNavTitle: '陈氏源流世系·一至九世',
       }),
     ).toEqual({
       volumeNo: '',
-      bodyText: '陈氏源流世系 · 一至九世',
+      bodyText: '陈氏源流世系·一至九世',
     });
 
     // Single-side / classical mode: bold volumeNo + deduplicated chapter · detail

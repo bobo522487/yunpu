@@ -316,7 +316,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     entries,
     layout,
     resolvedLayout.showBiography,
-    true,
+    resolvedLayout.headerStyle === 'none',
   );
   const shixiPageByPersonId = new Map<string, number>();
   shixiPageChunks.forEach((chunk, pageIdx) => {

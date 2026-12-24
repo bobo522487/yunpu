@@ -83,8 +83,8 @@ export function formatGenerationRangeText(generations: number[]): string {
  * Derive fine-grained page-level navigation title for right-page banxin (recto)
  * based on page content type (ADR-0114):
  * - article: article title (persisted across continuation pages via banxinTitle)
- * - lineage_tree / lineage_table: "支系/世系名 · 世代范围" (e.g. "陈氏源流世系 · 一至九世")
- * - lineage_index: "索引 · 四画至十四画"
+ * - lineage_tree / lineage_table: "支系/世系名·世代范围" (e.g. "陈氏源流世系·一至九世")
+ * - lineage_index: "索引·四画至十四画"
  * - toc: "目录"
  */
 export function derivePageBanxinNavTitle(
@@ -105,7 +105,7 @@ export function derivePageBanxinNavTitle(
     const range = formatGenerationRangeText(
       (page.treePersons ?? []).map((p) => p.generation),
     );
-    if (rawBase && range) return `${rawBase} · ${range}`;
+    if (rawBase && range) return `${rawBase}·${range}`;
     return range || rawBase || '吊线图';
   }
 
@@ -113,7 +113,7 @@ export function derivePageBanxinNavTitle(
     const range = formatGenerationRangeText(
       (page.lineageEntries ?? []).map((e) => e.generation),
     );
-    if (rawBase && range) return `${rawBase} · ${range}`;
+    if (rawBase && range) return `${rawBase}·${range}`;
     return range || rawBase || '谱系表';
   }
 
@@ -122,10 +122,10 @@ export function derivePageBanxinNavTitle(
     if (rows.length > 0) {
       const groups = groupIndexRowsByStrokeAndPinyin(rows);
       if (groups.length === 1) {
-        return `索引 · ${groups[0].strokeLabel}`;
+        return `索引·${groups[0].strokeLabel}`;
       }
       if (groups.length > 1) {
-        return `索引 · ${groups[0].strokeLabel}至${groups[groups.length - 1].strokeLabel}`;
+        return `索引·${groups[0].strokeLabel}至${groups[groups.length - 1].strokeLabel}`;
       }
     }
     return rawBase || '索引';
@@ -146,7 +146,7 @@ function joinDedupNav(chapter: string, detail: string): string {
     if (chapter.endsWith(detail)) {
       return chapter;
     }
-    return `${chapter} · ${detail}`;
+    return `${chapter}·${detail}`;
   }
   return chapter || detail;
 }
@@ -155,7 +155,7 @@ function joinDedupNav(chapter: string, detail: string): string {
  * Resolve banxin middle rail content using publishing "left-macro / right-detail" hierarchy (ADR-0114):
  * - Spread left page (verso): optional bold Songti volumeNo + top-level chapter name
  * - Spread right page (recto): fine-grained current-page locator (article title / branch + gen range / stroke range)
- * - Single-side / classical mode: optional bold Songti volumeNo + deduplicated "chapter · detail"
+ * - Single-side / classical mode: optional bold Songti volumeNo + deduplicated "chapter·detail"
  */
 export function formatBanxinMiddleParts(opts: {
   railOnLeft: boolean;
@@ -164,6 +164,8 @@ export function formatBanxinMiddleParts(opts: {
   chapterTitle?: string;
   articleTitle?: string;
   rightNavTitle?: string;
+  /** True on lineage pages (table/tree/index) whose in-page titles are hidden so left pages also show fine-grained location. */
+  alwaysShowDetail?: boolean;
 }): BanxinMiddleParts {
   const vol = (opts.volumeNo ?? '').trim();
   const chapter = (opts.chapterTitle ?? '').trim();
@@ -179,7 +181,7 @@ export function formatBanxinMiddleParts(opts: {
   if (opts.railOnLeft) {
     return {
       volumeNo: vol,
-      bodyText: chapter || detail,
+      bodyText: opts.alwaysShowDetail ? detail || chapter : chapter || detail,
     };
   }
 

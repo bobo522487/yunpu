@@ -730,4 +730,75 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       }).showBiography,
     ).toBe(true);
   });
+
+  it('omits in-page <h2> titles for lineage_table, lineage_tree, and lineage_index when headerStyle !== none, and keeps them under none', () => {
+    const lineagePages = [
+      {
+        pageNo: 5,
+        type: 'lineage_index' as const,
+        sectionCode: 'lineage' as const,
+        headerTitle: '陈氏家谱',
+        eyebrowTitle: '索引',
+        hallName: '聚兴堂',
+        title: '族丁检索表',
+        indexRows: [{ name: '陈箕', generation: 1, fatherName: '—', pageRef: 8 }],
+      },
+      {
+        pageNo: 6,
+        type: 'lineage_tree' as const,
+        sectionCode: 'lineage' as const,
+        headerTitle: '陈氏家谱',
+        eyebrowTitle: '陈国世系',
+        hallName: '聚兴堂',
+        title: '陈国世系 · 吊线图',
+        treePersons: [{ id: 'p1', name: '箕', sex: 'male' as const, generation: 1, fatherId: null }],
+      },
+      {
+        pageNo: 8,
+        type: 'lineage_table' as const,
+        sectionCode: 'lineage' as const,
+        headerTitle: '陈氏家谱',
+        eyebrowTitle: '陈国世系',
+        hallName: '聚兴堂',
+        title: '陈国世系 · 谱系表',
+        lineageEntries: [
+          { id: 'p1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
+        ],
+      },
+    ];
+
+    for (const page of lineagePages) {
+      for (const layout of [
+        { ...DEFAULT_BOOK_LAYOUT, lineageStyle: 'modern_double' as const, headerStyle: 'style_1' as const, lineageTreeStyle: 'horizontal' as const },
+        { ...DEFAULT_BOOK_LAYOUT, lineageStyle: 'euler' as const, headerStyle: 'style_1' as const, lineageTreeStyle: 'vertical' as const },
+      ]) {
+        const html = renderToStaticMarkup(
+          React.createElement(CompiledPageRenderer, {
+            book: makeBook({ layoutConfig: layout }),
+            layout,
+            banxinSide: 'left',
+            page,
+          }),
+        );
+        expect(html).not.toContain('<h2');
+      }
+
+      const noneLayout = {
+        ...DEFAULT_BOOK_LAYOUT,
+        lineageStyle: 'modern_double' as const,
+        headerStyle: 'none' as const,
+        borderStyle: 'none' as const,
+      };
+      const noneHtml = renderToStaticMarkup(
+        React.createElement(CompiledPageRenderer, {
+          book: makeBook({ layoutConfig: noneLayout }),
+          layout: noneLayout,
+          banxinSide: 'left',
+          page,
+        }),
+      );
+      expect(noneHtml).toContain('<h2');
+      expect(noneHtml).toContain(page.title);
+    }
+  });
 });

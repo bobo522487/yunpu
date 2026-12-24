@@ -166,7 +166,8 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     expect(tableScene.body.kind).toBe('lineage_table');
     if (tableScene.body.kind === 'lineage_table') {
       expect(tableScene.body.variant).toBe('modern_biography');
-      expect(tableScene.body.genRangeLabel).toBe('  第一世—第二世');
+      expect(tableScene.body.title).toBe('');
+      expect(tableScene.body.genRangeLabel).toBe('');
       // ADR-0141: preserves exact entry order without in-page generation re-sorting
       expect(tableScene.body.groups.map((g) => g.generation)).toEqual([2, 1]);
       const p2 = tableScene.body.groups[0]?.entries[0];
@@ -286,6 +287,80 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
       expect(scene.body.groups[0]?.key).not.toBe(scene.body.groups[1]?.key);
       expect(scene.body.groups[0]?.entries[0]?.sons[0]?.annotation).toBe('出嗣二房公');
       expect(scene.body.groups[1]?.entries[0]?.sons[0]?.annotation).toBe('兼祧，见第5页');
+    }
+  });
+
+  it('hides in-page titles for lineage_table, lineage_tree, and lineage_index when headerStyle !== none, and keeps them when headerStyle === none', () => {
+    const pages: CompiledPage[] = [
+      {
+        pageNo: 5,
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: '陈氏宗谱',
+        eyebrowTitle: '索引',
+        hallName: '义门堂',
+        title: '族丁检索表',
+        indexRows: [{ name: '陈箕', generation: 1, fatherName: '—', pageRef: 8 }],
+      },
+      {
+        pageNo: 6,
+        type: 'lineage_tree',
+        sectionCode: 'lineage',
+        headerTitle: '陈氏宗谱',
+        eyebrowTitle: '陈国世系',
+        hallName: '义门堂',
+        title: '陈国世系 · 吊线图',
+        treePersons: [{ id: '1', name: '箕', generation: 1, fatherId: null }],
+      },
+      {
+        pageNo: 8,
+        type: 'lineage_table',
+        sectionCode: 'lineage',
+        headerTitle: '陈氏宗谱',
+        eyebrowTitle: '陈国世系',
+        hallName: '义门堂',
+        title: '陈国世系 · 谱系表',
+        lineageEntries: [
+          { id: '1', name: '跃', generation: 11, summaryText: '', childrenNames: [] },
+          { id: '2', name: '完', generation: 12, summaryText: '', childrenNames: [] },
+        ],
+      },
+    ];
+
+    const banxinBook = makeBook({ lineageStyle: 'modern_double', headerStyle: 'style_1' });
+    const style3Book = makeBook({ lineageStyle: 'modern_double', headerStyle: 'style_3' });
+    const classicalBook = makeBook({ lineageStyle: 'euler', headerStyle: 'style_1' });
+    const noneBook = makeBook({ lineageStyle: 'modern_double', headerStyle: 'none' });
+
+    for (const p of pages) {
+      const hiddenModern = buildPageRenderScene({ page: p, book: banxinBook, layout: banxinBook.layoutConfig });
+      if (hiddenModern.body.kind === 'lineage_index' || hiddenModern.body.kind === 'lineage_tree' || hiddenModern.body.kind === 'lineage_table') {
+        expect(hiddenModern.body.title).toBe('');
+      }
+      if (hiddenModern.body.kind === 'lineage_table') {
+        expect(hiddenModern.body.genRangeLabel).toBe('');
+      }
+
+      const hiddenStyle3 = buildPageRenderScene({ page: p, book: style3Book, layout: style3Book.layoutConfig });
+      if (hiddenStyle3.body.kind === 'lineage_index' || hiddenStyle3.body.kind === 'lineage_tree' || hiddenStyle3.body.kind === 'lineage_table') {
+        expect(hiddenStyle3.body.title).toBe('');
+      }
+      if (hiddenStyle3.body.kind === 'lineage_table') {
+        expect(hiddenStyle3.body.genRangeLabel).toBe('');
+      }
+
+      const hiddenClassical = buildPageRenderScene({ page: p, book: classicalBook, layout: classicalBook.layoutConfig });
+      if (hiddenClassical.body.kind === 'lineage_index' || hiddenClassical.body.kind === 'lineage_tree' || hiddenClassical.body.kind === 'lineage_table') {
+        expect(hiddenClassical.body.title).toBe('');
+      }
+
+      const shownNone = buildPageRenderScene({ page: p, book: noneBook, layout: noneBook.layoutConfig });
+      if (shownNone.body.kind === 'lineage_index' || shownNone.body.kind === 'lineage_tree' || shownNone.body.kind === 'lineage_table') {
+        expect(shownNone.body.title).toBe(p.title);
+      }
+      if (shownNone.body.kind === 'lineage_table') {
+        expect(shownNone.body.genRangeLabel).toBe('  第十一世—第十二世');
+      }
     }
   });
 });

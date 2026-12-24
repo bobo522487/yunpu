@@ -225,9 +225,11 @@ export const CompiledPageBody: React.FC<{
           data-index-direction={body.tableDirection}
           data-index-columns={colCount}
         >
-          <h2 className="text-[17px] font-bold text-center mb-3">
-            {body.title}
-          </h2>
+          {body.title && (
+            <h2 className="text-[17px] font-bold text-center mb-3">
+              {body.title}
+            </h2>
+          )}
           {isVerticalIndex ? (
             <div
               className="flex-1 overflow-x-auto flex gap-2.5 text-[11px] py-1"
@@ -314,7 +316,9 @@ export const CompiledPageBody: React.FC<{
         data-index-direction={body.tableDirection}
         data-index-columns={colCount}
       >
-        <h2 className="text-[16px] font-bold mb-3 text-center">{body.title}</h2>
+        {body.title && (
+          <h2 className="text-[16px] font-bold mb-3 text-center">{body.title}</h2>
+        )}
         {isVerticalIndex ? (
           <div
             className="flex-1 overflow-hidden grid gap-1.5 text-[11.5px]"
@@ -519,7 +523,9 @@ export const CompiledPageBody: React.FC<{
 
     return (
       <div>
-        <h2 className="text-[16px] font-bold mb-3">{body.title || '谱系表'}</h2>
+        {body.title && (
+          <h2 className="text-[16px] font-bold mb-3">{body.title}</h2>
+        )}
         {body.generationTitleBorderStyle && body.groups.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 mb-2.5">
             {body.groups.map((g) => (

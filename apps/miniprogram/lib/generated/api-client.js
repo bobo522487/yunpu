@@ -61,6 +61,9 @@ function createMiniProgramApi(transport) {
     listProjectMembers: function listProjectMembers(params) {
       return typeof transport.isFresh === "function" ? transport.isFresh(buildPath("/api/v1/projects/{projectId}/members", params)) : false;
     },
+    listPersonBindingRequests: function listPersonBindingRequests(params) {
+      return typeof transport.isFresh === "function" ? transport.isFresh(buildPath("/api/v1/projects/{projectId}/person-binding-requests", params)) : false;
+    },
     listLineages: function listLineages(params) {
       return typeof transport.isFresh === "function" ? transport.isFresh(buildPath("/api/v1/projects/{projectId}/lineages", params)) : false;
     },
@@ -157,8 +160,29 @@ function createMiniProgramApi(transport) {
     removeProjectMember: function removeProjectMember(params) {
       return transport.mutate("DELETE", buildPath("/api/v1/projects/{projectId}/members/{userId}", params));
     },
+    bindMemberPerson: function bindMemberPerson(params, body) {
+      return transport.mutate("PUT", buildPath("/api/v1/projects/{projectId}/members/{userId}/person-binding", params), body);
+    },
     unbindMemberPerson: function unbindMemberPerson(params) {
       return transport.mutate("DELETE", buildPath("/api/v1/projects/{projectId}/members/{userId}/person-binding", params));
+    },
+    selfBindPerson: function selfBindPerson(params, body) {
+      return transport.mutate("PUT", buildPath("/api/v1/projects/{projectId}/person-binding/self", params), body);
+    },
+    listPersonBindingRequests: function listPersonBindingRequests(params, opts) {
+      return transport.get(buildPath("/api/v1/projects/{projectId}/person-binding-requests", params), undefined, opts);
+    },
+    createPersonBindingRequest: function createPersonBindingRequest(params, body) {
+      return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests", params), body);
+    },
+    withdrawPersonBindingRequest: function withdrawPersonBindingRequest(params) {
+      return transport.mutate("DELETE", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}", params));
+    },
+    approvePersonBindingRequest: function approvePersonBindingRequest(params) {
+      return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve", params));
+    },
+    rejectPersonBindingRequest: function rejectPersonBindingRequest(params) {
+      return transport.mutate("POST", buildPath("/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject", params));
     },
     listLineages: function listLineages(params, opts) {
       return transport.get(buildPath("/api/v1/projects/{projectId}/lineages", params), undefined, opts);

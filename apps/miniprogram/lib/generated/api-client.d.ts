@@ -60,6 +60,9 @@ export interface ApiComponents {
     profile?: ApiComponents["AccountProfileSchema"] | null;
     profilePrivacy?: "public" | "partial" | "private";
   };
+  AdminBindMemberPersonSchema: {
+    personId: ApiComponents["Uuid"];
+  };
   ApproveJoinRequestSchema: {
     mode?: "approve_only" | "bind_existing" | "create_person";
     personId?: ApiComponents["Uuid"];
@@ -325,6 +328,7 @@ export interface ApiComponents {
   BoundPersonSummarySchema: {
     personId: ApiComponents["Uuid"];
     lineageId: ApiComponents["Uuid"];
+    lineageName?: string | null;
     displayName: string;
     verificationMethod?: "direct" | "sms_phone";
   };
@@ -1014,9 +1018,19 @@ export interface ApiComponents {
     createdAt: ApiComponents["IsoDateTime"];
     updatedAt: ApiComponents["IsoDateTime"];
   };
+  MyPendingPersonBindingRequestSchema: {
+    id: ApiComponents["Uuid"];
+    personId: ApiComponents["Uuid"];
+    personName: string;
+    lineageId: ApiComponents["Uuid"];
+    lineageName?: string | null;
+    createdAt: ApiComponents["IsoDateTime"];
+  };
   MyPersonBindingPayloadSchema: {
     boundPerson: ApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson: ApiComponents["BoundPersonSummarySchema"] | null;
+    pendingRequest?: ApiComponents["MyPendingPersonBindingRequestSchema"] | null;
+    boundPersonIds?: Array<ApiComponents["Uuid"]>;
   };
   PersonAggregateAttributeUpdateSchema: {
     id: ApiComponents["Uuid"];
@@ -1082,6 +1096,22 @@ export interface ApiComponents {
     createdAt: ApiComponents["IsoDateTime"];
     updatedAt: ApiComponents["IsoDateTime"];
   };
+  PersonBindingRequestSchema: {
+    id: ApiComponents["Uuid"];
+    projectId: ApiComponents["Uuid"];
+    userId: ApiComponents["Uuid"];
+    userName: string;
+    userEmail: string;
+    userPhone?: string | null;
+    personId: ApiComponents["Uuid"];
+    personName: string;
+    lineageId: ApiComponents["Uuid"];
+    lineageName?: string | null;
+    birthYear?: number | null;
+    generationWord?: string | null;
+    status: "pending" | "approved" | "rejected";
+    createdAt: ApiComponents["IsoDateTime"];
+  };
   PersonEventSchema: {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];
@@ -1134,6 +1164,7 @@ export interface ApiComponents {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];
     lineageId: ApiComponents["Uuid"];
+    lineageName?: string | null;
     displayName: string;
     sex: "male" | "female" | "unknown" | "other";
     surname: string | null;
@@ -1404,6 +1435,9 @@ export interface MiniProgramApiIsFresh {
   listProjectMembers(params: {
     projectId: ApiComponents["Uuid"];
   }): boolean;
+  listPersonBindingRequests(params: {
+    projectId: ApiComponents["Uuid"];
+  }): boolean;
   listLineages(params: {
     projectId: ApiComponents["Uuid"];
   }): boolean;
@@ -1539,11 +1573,50 @@ export interface MiniProgramApi {
   }): Promise<{
         removed: true;
       }>;
+  bindMemberPerson(params: {
+    projectId: ApiComponents["Uuid"];
+    userId: ApiComponents["Uuid"];
+  }, body: ApiComponents["AdminBindMemberPersonSchema"]): Promise<{
+        boundPerson: ApiComponents["BoundPersonSummarySchema"];
+      }>;
   unbindMemberPerson(params: {
     projectId: ApiComponents["Uuid"];
     userId: ApiComponents["Uuid"];
   }): Promise<{
         unbound: true;
+      }>;
+  selfBindPerson(params: {
+    projectId: ApiComponents["Uuid"];
+  }, body: ApiComponents["AdminBindMemberPersonSchema"]): Promise<{
+        boundPerson: ApiComponents["BoundPersonSummarySchema"];
+      }>;
+  listPersonBindingRequests(params: {
+    projectId: ApiComponents["Uuid"];
+  }, opts?: MiniProgramGetOptions): Promise<{
+        items: Array<ApiComponents["PersonBindingRequestSchema"]>;
+      }>;
+  createPersonBindingRequest(params: {
+    projectId: ApiComponents["Uuid"];
+  }, body: ApiComponents["AdminBindMemberPersonSchema"]): Promise<{
+        request: ApiComponents["MyPendingPersonBindingRequestSchema"];
+      }>;
+  withdrawPersonBindingRequest(params: {
+    projectId: ApiComponents["Uuid"];
+    requestId: ApiComponents["Uuid"];
+  }): Promise<{
+        withdrawn: true;
+      }>;
+  approvePersonBindingRequest(params: {
+    projectId: ApiComponents["Uuid"];
+    requestId: ApiComponents["Uuid"];
+  }): Promise<{
+        boundPerson: ApiComponents["BoundPersonSummarySchema"];
+      }>;
+  rejectPersonBindingRequest(params: {
+    projectId: ApiComponents["Uuid"];
+    requestId: ApiComponents["Uuid"];
+  }): Promise<{
+        rejected: true;
       }>;
   listLineages(params: {
     projectId: ApiComponents["Uuid"];

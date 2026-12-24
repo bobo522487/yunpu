@@ -399,6 +399,7 @@
     my-role="{{myRole}}"
     can-invite="{{myRole === 'owner' || (activeProject.memberInvitePolicy !== 'disabled' && !!(boundPerson && boundPerson.personId))}}"
     bind:action="onSheetAction"
+    bind:bindingchange="onBindingChange"
   />
 
   <!-- 邀请加入分享面板（从人物详情「邀请」触发，状态由 invite-sheet 组件持有） -->

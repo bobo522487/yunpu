@@ -89,6 +89,14 @@ interface PersonDetailPanelProps {
   onAddSpouse?: (personId: string) => void;
   onAddChild?: (personId: string) => void;
   onAddParent?: (personId: string) => void;
+  canSelfBindDirect?: boolean;
+  canRequestBind?: boolean;
+  pendingBindRequest?: { id: string; isThisPerson: boolean } | null;
+  bindingBusy?: boolean;
+  onSelfBind?: (personId: string) => void;
+  onRequestBind?: (personId: string) => void;
+  onWithdrawBindRequest?: (requestId: string) => void;
+  onAdminBindMember?: (personId: string) => void;
 }
 
 /**
@@ -118,6 +126,14 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   onAddSpouse,
   onAddChild,
   onAddParent,
+  canSelfBindDirect = false,
+  canRequestBind = false,
+  pendingBindRequest = null,
+  bindingBusy = false,
+  onSelfBind,
+  onRequestBind,
+  onWithdrawBindRequest,
+  onAdminBindMember,
 }) => {
   const {
     effectiveGraphIndex,
@@ -207,7 +223,7 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
   const topErrorMessage = mutationError || personDetail.actionError;
 
   const isSelfBound = Boolean(selfBinding?.isSelfBound);
-  const hasMoreMenuActions = !readOnly;
+  const hasMoreMenuActions = !readOnly || Boolean(onAdminBindMember);
 
   return (
     <aside
@@ -277,6 +293,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       )}
                       {(onAddSpouse || onAddChild || onAddParent) && (
                         <DropdownMenuSeparator />
+                      )}
+                      {onAdminBindMember && (
+                        <>
+                          <DropdownMenuItem
+                            data-testid="person-drawer-admin-bind-item"
+                            onSelect={() => onAdminBindMember(person.id)}
+                          >
+                            绑定成员
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
                       )}
                       <DropdownMenuItem
                         variant="destructive"
@@ -392,7 +419,46 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                 <span className="text-[12px] text-muted-foreground tabular-nums leading-none">
                   {lifespanText}
                 </span>
-
+                {pendingBindRequest?.isThisPerson ? (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] leading-none">
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                      审批中
+                    </span>
+                    {onWithdrawBindRequest && (
+                      <button
+                        type="button"
+                        disabled={bindingBusy}
+                        data-testid="person-drawer-withdraw-bind-btn"
+                        onClick={() =>
+                          onWithdrawBindRequest(pendingBindRequest.id)
+                        }
+                        className="text-muted-foreground hover:text-destructive underline-offset-2 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        撤回
+                      </button>
+                    )}
+                  </span>
+                ) : canSelfBindDirect && onSelfBind ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    data-testid="person-drawer-self-bind-btn"
+                    onClick={() => onSelfBind(person.id)}
+                    className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
+                  >
+                    绑定为我
+                  </button>
+                ) : canRequestBind && onRequestBind ? (
+                  <button
+                    type="button"
+                    disabled={bindingBusy}
+                    data-testid="person-drawer-request-bind-btn"
+                    onClick={() => onRequestBind(person.id)}
+                    className="text-[12px] font-medium text-primary hover:underline underline-offset-2 leading-none cursor-pointer disabled:opacity-50"
+                  >
+                    申请绑定
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>

@@ -51,8 +51,39 @@ const ALLOWED_API_ROUTE_SPECS = Object.freeze([
     template: "/api/v1/projects/{projectId}/members/{userId}",
   }),
   Object.freeze({
+    method: "PUT",
+    template: "/api/v1/projects/{projectId}/members/{userId}/person-binding",
+  }),
+  Object.freeze({
     method: "DELETE",
     template: "/api/v1/projects/{projectId}/members/{userId}/person-binding",
+  }),
+  Object.freeze({
+    method: "PUT",
+    template: "/api/v1/projects/{projectId}/person-binding/self",
+  }),
+  Object.freeze({
+    method: "GET",
+    template: "/api/v1/projects/{projectId}/person-binding-requests",
+  }),
+  Object.freeze({
+    method: "POST",
+    template: "/api/v1/projects/{projectId}/person-binding-requests",
+  }),
+  Object.freeze({
+    method: "DELETE",
+    template:
+      "/api/v1/projects/{projectId}/person-binding-requests/{requestId}",
+  }),
+  Object.freeze({
+    method: "POST",
+    template:
+      "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve",
+  }),
+  Object.freeze({
+    method: "POST",
+    template:
+      "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject",
   }),
   Object.freeze({
     method: "GET",

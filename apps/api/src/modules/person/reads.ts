@@ -118,14 +118,33 @@ export async function listPersons(
     tx,
     page.items.map((item) => item.avatarAssetId),
   );
-  const redactedPersons = await applyAccountPrivacyToPersons(
-    tx,
-    applyPrimaryDisplayNames(
-      page.items.map(mapPersonRow),
-      primaryNames,
-      avatarMap,
-    ),
-  );
+  const lineageIds = [...new Set(page.items.map((item) => item.lineageId))];
+  const lineageRows =
+    lineageIds.length > 0
+      ? await tx.db
+          .select({ id: lineage.id, name: lineage.name })
+          .from(lineage)
+          .where(
+            and(
+              eq(lineage.projectId, tx.projectId),
+              inArray(lineage.id, lineageIds),
+            ),
+          )
+      : [];
+  const lineageNameMap = new Map(lineageRows.map((row) => [row.id, row.name]));
+  const redactedPersons = (
+    await applyAccountPrivacyToPersons(
+      tx,
+      applyPrimaryDisplayNames(
+        page.items.map(mapPersonRow),
+        primaryNames,
+        avatarMap,
+      ),
+    )
+  ).map((item) => ({
+    ...item,
+    lineageName: lineageNameMap.get(item.lineageId) ?? null,
+  }));
   const persons = keyword
     ? redactedPersons.filter((item) =>
         matchesVisiblePersonKeyword(item, keyword),

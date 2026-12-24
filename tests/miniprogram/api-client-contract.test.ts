@@ -198,8 +198,8 @@ describe("Mini Program contract-driven api-client (ADR-0169)", () => {
     ).toBe(`https://yunpu.example.com/api/v1/projects/${PID}/media`);
   });
 
-  it("keeps all 53 routes allowed while continuing to block person deletion and book/article writes", () => {
-    expect(ALLOWED_API_ROUTE_SPECS).toHaveLength(53);
+  it("keeps all 60 routes allowed while continuing to block person deletion and book/article writes", () => {
+    expect(ALLOWED_API_ROUTE_SPECS).toHaveLength(60);
 
     expect(
       isAllowedMiniProgramApiPath("GET", `/api/v1/projects/${PID}/reminders`),

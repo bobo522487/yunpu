@@ -1369,6 +1369,215 @@
         "x-source": "apps/api/src/modules/person-binding/router.ts"
       }
     },
+    "/api/v1/projects/{projectId}/person-binding/self": {
+      "put": {
+        "operationId": "put_api_v1_projects_projectId_person_binding_self",
+        "summary": "协作者（owner/admin/editor）将当前在世未绑定人物绑定为本人",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "协作者（owner/admin/editor）将当前在世未绑定人物绑定为本人",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AdminBindMemberPersonSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests": {
+      "get": {
+        "operationId": "get_api_v1_projects_projectId_person_binding_requests",
+        "summary": "管理员查询家族待审批绑定申请（含所属谱系名称）",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {
+            "description": "管理员查询家族待审批绑定申请（含所属谱系名称）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"items":{"type":"array","items":{"$ref":"#/components/schemas/PersonBindingRequestSchema"}}},
+                      "required": ["items"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      },
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_requests",
+        "summary": "成员申请绑定在世未绑定谱系人物",
+        "parameters": [{"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}],
+        "responses": {
+          "201": {
+            "description": "成员申请绑定在世未绑定谱系人物",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"request":{"$ref":"#/components/schemas/MyPendingPersonBindingRequestSchema"}},
+                      "required": ["request"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json":{"schema":{"$ref":"#/components/schemas/AdminBindMemberPersonSchema"}}}
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests/{requestId}": {
+      "delete": {
+        "operationId": "delete_api_v1_projects_projectId_person_binding_requests_requestId",
+        "summary": "申请人撤回待审批的绑定申请",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "申请人撤回待审批的绑定申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"withdrawn":{"type":"boolean","const":true}},
+                      "required": ["withdrawn"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_requests_requestId_approve",
+        "summary": "管理员通过绑定申请",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "管理员通过绑定申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {
+                      "type": "object",
+                      "properties": {"boundPerson":{"$ref":"#/components/schemas/BoundPersonSummarySchema"}},
+                      "required": ["boundPerson"]
+                    }
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
+    "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "post_api_v1_projects_projectId_person_binding_requests_requestId_reject",
+        "summary": "管理员拒绝绑定申请",
+        "parameters": [
+          {"name":"projectId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}},
+          {"name":"requestId","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Uuid"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "管理员拒绝绑定申请",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {"type":"boolean","const":true},
+                    "data": {"type":"object","properties":{"rejected":{"type":"boolean","const":true}},"required":["rejected"]}
+                  },
+                  "required": ["ok","data"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "校验或业务错误",
+            "content": {"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponseSchema"}}}
+          }
+        },
+        "x-source": "apps/api/src/modules/person-binding/router.ts"
+      }
+    },
     "/api/v1/projects/{projectId}/members/{userId}/person-binding": {
       "put": {
         "operationId": "put_api_v1_projects_projectId_members_userId_person_binding",
@@ -6079,6 +6288,7 @@
         "properties": {
           "personId": {"$ref":"#/components/schemas/Uuid"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
           "displayName": {"type":"string"},
           "verificationMethod": {"type":"string","enum":["direct","sms_phone"]}
         },
@@ -7934,11 +8144,25 @@
         },
         "required": ["id","projectId","projectName","email","phone","role","expiresAt","createdAt"]
       },
+      "MyPendingPersonBindingRequestSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "personName": {"type":"string"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["id","personId","personName","lineageId","createdAt"]
+      },
       "MyPersonBindingPayloadSchema": {
         "type": "object",
         "properties": {
           "boundPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
-          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]}
+          "suggestedBindPerson": {"anyOf":[{"$ref":"#/components/schemas/BoundPersonSummarySchema"},{"type":"null"}]},
+          "pendingRequest": {"anyOf":[{"$ref":"#/components/schemas/MyPendingPersonBindingRequestSchema"},{"type":"null"}]},
+          "boundPersonIds": {"type":"array","items":{"$ref":"#/components/schemas/Uuid"}}
         },
         "required": ["boundPerson","suggestedBindPerson"]
       },
@@ -8122,6 +8346,33 @@
         },
         "required": ["id","projectId","personId","kind","label","valuePlain","visibility","origin","validPeriod","metadata","sortOrder","createdAt","updatedAt"]
       },
+      "PersonBindingRequestIdParamsSchema": {
+        "type": "object",
+        "properties": {"projectId":{"$ref":"#/components/schemas/Uuid"},"requestId":{"$ref":"#/components/schemas/Uuid"}},
+        "required": ["projectId","requestId"]
+      },
+      "PersonBindingRequestSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"$ref":"#/components/schemas/Uuid"},
+          "projectId": {"$ref":"#/components/schemas/Uuid"},
+          "userId": {"$ref":"#/components/schemas/Uuid"},
+          "userName": {"type":"string"},
+          "userEmail": {"type":"string"},
+          "userPhone": {"type":["string","null"]},
+          "personId": {"$ref":"#/components/schemas/Uuid"},
+          "personName": {"type":"string"},
+          "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
+          "birthYear": {
+            "anyOf": [{"type":"integer","minimum":-9007199254740991,"maximum":9007199254740991},{"type":"null"}]
+          },
+          "generationWord": {"type":["string","null"]},
+          "status": {"type":"string","enum":["pending","approved","rejected"]},
+          "createdAt": {"$ref":"#/components/schemas/IsoDateTime"}
+        },
+        "required": ["id","projectId","userId","userName","userEmail","personId","personName","lineageId","status","createdAt"]
+      },
       "PersonEventIdParamsSchema": {
         "type": "object",
         "properties": {
@@ -8223,6 +8474,7 @@
           "id": {"$ref":"#/components/schemas/Uuid"},
           "projectId": {"$ref":"#/components/schemas/Uuid"},
           "lineageId": {"$ref":"#/components/schemas/Uuid"},
+          "lineageName": {"type":["string","null"]},
           "displayName": {"type":"string"},
           "sex": {"type":"string","enum":["male","female","unknown","other"]},
           "surname": {"type":["string","null"]},

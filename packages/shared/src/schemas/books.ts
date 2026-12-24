@@ -824,6 +824,11 @@ export type AdminBindMemberPersonInput = z.infer<
   typeof AdminBindMemberPersonSchema
 >;
 
+export const PersonBindingRequestIdParamsSchema = z.object({
+  projectId: z.uuid(),
+  requestId: z.uuid(),
+});
+
 // ---- OpenAPI Codegen Type Helpers (ADR-0120) ----
 
 export type SchemaOutput<S extends z.ZodType> = z.output<S>;

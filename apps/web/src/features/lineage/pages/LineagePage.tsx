@@ -48,7 +48,11 @@ import {
 } from '../domain/addRelativeForm';
 import { LineageEditorModal } from '../../project/components/LineageEditorModal';
 import { resolveProjectCapabilities } from '@yunpu/shared';
-import { useMyPersonBinding } from '../../person-binding/useMyPersonBinding';
+import { AdminBindMemberToPersonModal } from '../../person-binding/AdminBindMemberToPersonModal';
+import {
+  useMyPersonBinding,
+  usePersonBindingMutations,
+} from '../../person-binding/useMyPersonBinding';
 import { computeKinshipTitle } from '../domain/kinship';
 
 const EMPTY_COLLAPSED: Record<string, boolean> = {};
@@ -141,8 +145,22 @@ const LineagePage: React.FC = () => {
   );
 
   const myBindingQuery = useMyPersonBinding(activeProjectId);
+  const {
+    selfBindMutation,
+    requestBindMutation,
+    withdrawRequestMutation,
+  } = usePersonBindingMutations(activeProjectId);
   const myBoundPerson =
     myBindingQuery.data?.boundPerson ?? activeProject?.myBoundPerson ?? null;
+  const myPendingBindRequest = myBindingQuery.data?.pendingRequest ?? null;
+  const boundPersonIdsSet = useMemo(
+    () => new Set(myBindingQuery.data?.boundPersonIds ?? []),
+    [myBindingQuery.data?.boundPersonIds],
+  );
+  const [adminBindPersonTarget, setAdminBindPersonTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const selfBoundPersonId = myBoundPerson?.personId ?? null;
   const isBoundInCurrentChart = Boolean(
     myBoundPerson && chartId && myBoundPerson.lineageId === chartId,
@@ -545,24 +563,29 @@ const LineagePage: React.FC = () => {
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
             {activeProjectId &&
               !myBoundPerson &&
-              canManageMembers &&
               !dismissedFindBannerIds[activeProjectId] && (
                 <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-primary/5 border-b border-primary/15 text-[13px]">
-                  <span className="text-foreground">未绑定本人</span>
+                  <span className="text-foreground truncate">
+                    {myPendingBindRequest
+                      ? `绑定审批中：${myPendingBindRequest.lineageName ? `${myPendingBindRequest.lineageName} · ` : ''}${myPendingBindRequest.personName}`
+                      : '未绑定本人'}
+                  </span>
                   <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-7 px-2.5 text-xs"
-                      onClick={() =>
-                        void navigate({
-                          to: '/projects/$projectId/settings',
-                          params: { projectId: activeProjectId },
-                        })
-                      }
-                    >
-                      去绑定
-                    </Button>
+                    {canManageMembers && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() =>
+                          void navigate({
+                            to: '/projects/$projectId/settings',
+                            params: { projectId: activeProjectId },
+                          })
+                        }
+                      >
+                        去绑定
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -727,10 +750,85 @@ const LineagePage: React.FC = () => {
                 onAddSpouse={canWrite ? handleOpenAddSpouse : undefined}
                 onAddChild={canWrite ? (pid) => handleOpenAddChild(pid, 'male') : undefined}
                 onAddParent={canWrite ? handleOpenAddParent : undefined}
+                canSelfBindDirect={Boolean(
+                  canWrite &&
+                    !myBoundPerson &&
+                    panelPerson?.isLiving &&
+                    !panelPerson.mergedIntoId &&
+                    !boundPersonIdsSet.has(panelPerson.id),
+                )}
+                canRequestBind={Boolean(
+                  !canWrite &&
+                    !myBoundPerson &&
+                    panelPerson?.isLiving &&
+                    !panelPerson.mergedIntoId &&
+                    !boundPersonIdsSet.has(panelPerson.id),
+                )}
+                pendingBindRequest={
+                  myPendingBindRequest
+                    ? {
+                        id: myPendingBindRequest.id,
+                        isThisPerson:
+                          myPendingBindRequest.personId === panelPerson?.id,
+                      }
+                    : null
+                }
+                bindingBusy={
+                  selfBindMutation.isPending ||
+                  requestBindMutation.isPending ||
+                  withdrawRequestMutation.isPending
+                }
+                onSelfBind={(pid) => {
+                  void selfBindMutation
+                    .mutateAsync(pid)
+                    .catch((err) => {
+                      toast.error(errorMessage(err));
+                    });
+                }}
+                onRequestBind={(pid) => {
+                  void requestBindMutation
+                    .mutateAsync(pid)
+                    .then(() => toast.success('已申请'))
+                    .catch((err) => {
+                      toast.error(errorMessage(err));
+                    });
+                }}
+                onWithdrawBindRequest={(reqId) => {
+                  void withdrawRequestMutation
+                    .mutateAsync(reqId)
+                    .then(() => toast.success('已撤回'))
+                    .catch((err) => {
+                      toast.error(errorMessage(err));
+                    });
+                }}
+                onAdminBindMember={
+                  canManageMembers &&
+                  panelPerson?.isLiving &&
+                  !panelPerson.mergedIntoId
+                    ? (pid) =>
+                        setAdminBindPersonTarget({
+                          id: pid,
+                          name: panelPerson.displayName || '未命名',
+                        })
+                    : undefined
+                }
               />
             </>
           )}
         </div>
+
+        {canManageMembers && adminBindPersonTarget && (
+          <AdminBindMemberToPersonModal
+            open
+            projectId={activeProjectId}
+            personId={adminBindPersonTarget.id}
+            personName={adminBindPersonTarget.name}
+            lineageName={activeLineage?.name ?? null}
+            onOpenChange={(open) => {
+              if (!open) setAdminBindPersonTarget(null);
+            }}
+          />
+        )}
 
 
 

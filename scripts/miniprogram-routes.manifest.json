@@ -96,9 +96,44 @@
       "path": "/api/v1/projects/{projectId}/members/{userId}"
     },
     {
+      "name": "bindMemberPerson",
+      "method": "PUT",
+      "path": "/api/v1/projects/{projectId}/members/{userId}/person-binding"
+    },
+    {
       "name": "unbindMemberPerson",
       "method": "DELETE",
       "path": "/api/v1/projects/{projectId}/members/{userId}/person-binding"
+    },
+    {
+      "name": "selfBindPerson",
+      "method": "PUT",
+      "path": "/api/v1/projects/{projectId}/person-binding/self"
+    },
+    {
+      "name": "listPersonBindingRequests",
+      "method": "GET",
+      "path": "/api/v1/projects/{projectId}/person-binding-requests"
+    },
+    {
+      "name": "createPersonBindingRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/person-binding-requests"
+    },
+    {
+      "name": "withdrawPersonBindingRequest",
+      "method": "DELETE",
+      "path": "/api/v1/projects/{projectId}/person-binding-requests/{requestId}"
+    },
+    {
+      "name": "approvePersonBindingRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve"
+    },
+    {
+      "name": "rejectPersonBindingRequest",
+      "method": "POST",
+      "path": "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject"
     },
     {
       "name": "listLineages",

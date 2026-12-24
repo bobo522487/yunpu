@@ -463,6 +463,7 @@ export interface OpenApiComponents {
   BoundPersonSummarySchema: {
     personId: OpenApiComponents["Uuid"];
     lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
     displayName: string;
     verificationMethod?: "direct" | "sms_phone";
   };
@@ -1734,9 +1735,19 @@ export interface OpenApiComponents {
     expiresAt: OpenApiComponents["IsoDateTime"];
     createdAt: OpenApiComponents["IsoDateTime"];
   };
+  MyPendingPersonBindingRequestSchema: {
+    id: OpenApiComponents["Uuid"];
+    personId: OpenApiComponents["Uuid"];
+    personName: string;
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
   MyPersonBindingPayloadSchema: {
     boundPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
     suggestedBindPerson: OpenApiComponents["BoundPersonSummarySchema"] | null;
+    pendingRequest?: OpenApiComponents["MyPendingPersonBindingRequestSchema"] | null;
+    boundPersonIds?: Array<OpenApiComponents["Uuid"]>;
   };
   PageQuerySchema: {
     cursor?: string;
@@ -1866,6 +1877,26 @@ export interface OpenApiComponents {
     createdAt: OpenApiComponents["IsoDateTime"];
     updatedAt: OpenApiComponents["IsoDateTime"];
   };
+  PersonBindingRequestIdParamsSchema: {
+    projectId: OpenApiComponents["Uuid"];
+    requestId: OpenApiComponents["Uuid"];
+  };
+  PersonBindingRequestSchema: {
+    id: OpenApiComponents["Uuid"];
+    projectId: OpenApiComponents["Uuid"];
+    userId: OpenApiComponents["Uuid"];
+    userName: string;
+    userEmail: string;
+    userPhone?: string | null;
+    personId: OpenApiComponents["Uuid"];
+    personName: string;
+    lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
+    birthYear?: number | null;
+    generationWord?: string | null;
+    status: "pending" | "approved" | "rejected";
+    createdAt: OpenApiComponents["IsoDateTime"];
+  };
   PersonEventIdParamsSchema: {
     projectId: OpenApiComponents["Uuid"];
     personId: OpenApiComponents["Uuid"];
@@ -1936,6 +1967,7 @@ export interface OpenApiComponents {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
     lineageId: OpenApiComponents["Uuid"];
+    lineageName?: string | null;
     displayName: string;
     sex: "male" | "female" | "unknown" | "other";
     surname: string | null;
@@ -2955,6 +2987,79 @@ export interface OpenApiOperations {
       query: undefined;
       body: undefined;
       response: Shared.SchemaOutput<typeof Shared.MyPersonBindingPayloadSchema>;
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding/self": {
+    PUT: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["AdminBindMemberPersonSchema"];
+      response: {
+        boundPerson: Shared.SchemaOutput<typeof Shared.BoundPersonSummarySchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests": {
+    GET: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        items: Array<Shared.SchemaOutput<typeof Shared.PersonBindingRequestSchema>>;
+      };
+    };
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: OpenApiComponents["AdminBindMemberPersonSchema"];
+      response: {
+        request: Shared.SchemaOutput<typeof Shared.MyPendingPersonBindingRequestSchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests/{requestId}": {
+    DELETE: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        withdrawn: true;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/approve": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        boundPerson: Shared.SchemaOutput<typeof Shared.BoundPersonSummarySchema>;
+      };
+    };
+  };
+  "/api/v1/projects/{projectId}/person-binding-requests/{requestId}/reject": {
+    POST: {
+      params: {
+        projectId: OpenApiComponents["Uuid"];
+        requestId: OpenApiComponents["Uuid"];
+      };
+      query: undefined;
+      body: undefined;
+      response: {
+        rejected: true;
+      };
     };
   };
   "/api/v1/projects/{projectId}/members/{userId}/person-binding": {

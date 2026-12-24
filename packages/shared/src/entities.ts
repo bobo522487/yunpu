@@ -103,14 +103,55 @@ export type AccountRecord = z.infer<typeof AccountSchema>;
 export const BoundPersonSummarySchema = z.object({
   personId: id,
   lineageId: id,
+  lineageName: z.string().nullable().optional(),
   displayName: z.string(),
   verificationMethod: z.enum(PERSON_BINDING_VERIFICATION_METHODS).optional(),
 });
 export type BoundPersonSummary = z.infer<typeof BoundPersonSummarySchema>;
 
+export const PERSON_BINDING_REQUEST_STATUS_VALUES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const;
+
+export const PersonBindingRequestSchema = z.object({
+  id,
+  projectId: id,
+  userId: id,
+  userName: z.string(),
+  userEmail: z.string(),
+  userPhone: z.string().nullable().optional(),
+  personId: id,
+  personName: z.string(),
+  lineageId: id,
+  lineageName: z.string().nullable().optional(),
+  birthYear: z.number().int().nullable().optional(),
+  generationWord: z.string().nullable().optional(),
+  status: z.enum(PERSON_BINDING_REQUEST_STATUS_VALUES),
+  createdAt: timestamp,
+});
+export type PersonBindingRequestRecord = z.infer<
+  typeof PersonBindingRequestSchema
+>;
+
+export const MyPendingPersonBindingRequestSchema = z.object({
+  id,
+  personId: id,
+  personName: z.string(),
+  lineageId: id,
+  lineageName: z.string().nullable().optional(),
+  createdAt: timestamp,
+});
+export type MyPendingPersonBindingRequest = z.infer<
+  typeof MyPendingPersonBindingRequestSchema
+>;
+
 export const MyPersonBindingPayloadSchema = z.object({
   boundPerson: BoundPersonSummarySchema.nullable(),
   suggestedBindPerson: BoundPersonSummarySchema.nullable(),
+  pendingRequest: MyPendingPersonBindingRequestSchema.nullable().optional(),
+  boundPersonIds: z.array(id).optional(),
 });
 export type MyPersonBindingPayload = z.infer<
   typeof MyPersonBindingPayloadSchema
@@ -744,6 +785,7 @@ export const PersonSchema = z.object({
   id,
   projectId: id,
   lineageId: id,
+  lineageName: z.string().nullable().optional(),
   displayName: z.string(),
   sex: z.enum(PERSON_SEXES),
   surname: nullableText,

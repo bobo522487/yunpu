@@ -193,11 +193,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   };
 
   const handleOpenFlipReader = (edition: BookEditionSummary) => {
-    window.open(
-      buildBookEditionReaderUrl(activeProjectId, book.id, edition.id),
-      '_blank',
-      'noopener,noreferrer',
-    );
+    const readerUrl = buildBookEditionReaderUrl(activeProjectId, book.id, edition.id);
+    window.open(readerUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleDownloadDigitalPdf = async (

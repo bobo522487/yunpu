@@ -180,7 +180,7 @@ export const GenealogyDateSchema = z.union([
     schemaVersion: z.literal(2),
     kind: z.literal("range"),
     start: CalendarDatePointSchema,
-    end: CalendarDatePointSchema,
+    end: CalendarDatePointSchema.nullable().optional(),
     phrase: z.string().max(500).nullable().optional(),
     time: DateTimeValueSchema.nullable().optional(),
   }),

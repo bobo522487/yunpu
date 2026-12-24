@@ -34,7 +34,7 @@ export function finalizeGenealogyDate(draft: GenealogyDate): GenealogyDate {
       schemaVersion: 2,
       kind: 'range',
       start: stripPrecisionParts(draft.start),
-      end: stripPrecisionParts(draft.end),
+      end: draft.end ? stripPrecisionParts(draft.end) : null,
       ...(phrase ? { phrase } : {}),
       ...(draft.time ? { time: draft.time } : {}),
     };

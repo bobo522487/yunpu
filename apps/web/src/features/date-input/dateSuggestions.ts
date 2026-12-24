@@ -25,6 +25,7 @@ import {
   type QuickParseOptions,
   tryParseExplicitLunar,
   tryParseGregorian,
+  tryParseRangeInput,
   tryParseRegnal,
 } from './dateQuickParser';
 import {
@@ -142,6 +143,7 @@ export function generateDateSuggestions(
   const {
     calendars = ['gregorian', 'lunar'],
     enableOriginal = true,
+    allowRange = true,
     minYear = -3000,
     maxYear = 9999,
   } = options;
@@ -154,6 +156,16 @@ export function generateDateSuggestions(
   const suggestions: DateSuggestionItem[] = [];
   const seen = new Set<string>();
   let explicitInvalidCalendarDate = false;
+
+  // 0. Date range suggestion (e.g. 2018-2022 / 2018.9~2022.6 / 2018年至2022年 / 2018年至今)
+  if (allowRange) {
+    const rangeRes = tryParseRangeInput(normalized, { calendars, minYear, maxYear });
+    if (rangeRes.matched && rangeRes.ok) {
+      const meta = rangeRes.value.end ? '日期范围' : '日期范围 · 至今';
+      addCandidate(suggestions, seen, rangeRes.value, meta);
+      return suggestions;
+    }
+  }
 
   // 1. Gregorian exact & mid-typing prefix recognition
   if (calendars.includes('gregorian') && core) {

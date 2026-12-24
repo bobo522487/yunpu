@@ -784,7 +784,7 @@ export interface ApiComponents {
     schemaVersion: 2;
     kind: "range";
     start: ApiComponents["CalendarDatePointSchema"];
-    end: ApiComponents["CalendarDatePointSchema"];
+    end?: ApiComponents["CalendarDatePointSchema"] | null;
     phrase?: string | null;
     time?: ApiComponents["DateTimeValueSchema"] | null;
   } | {

@@ -7,6 +7,10 @@ import {
   toReplaceLineageGraphInput,
 } from "../src/modules/gedcom/adapter";
 import { parseGedcomV7, serializeGedcomV7 } from "../src/modules/gedcom/codec";
+import {
+  formatDateToGedcom,
+  parseGedcomDateToStructured,
+} from "../src/modules/gedcom/gedcomMappings";
 import type {
   PersonEventView,
   PersonView,
@@ -173,5 +177,26 @@ describe("GEDCOM adapter seam (Candidate 01)", () => {
     assert.equal(replaceInput.coupleEvents[0]?.type, "marriage");
     assert.equal(replaceInput.coupleEvents[0]?.place, "眉州");
     assert.equal(replaceInput.coupleEvents[0]?.structuredPlace, undefined);
+  });
+
+  it("exports open-ended range as FROM <date> and round-trips FROM / FROM..TO", () => {
+    const exported = formatDateToGedcom({
+      schemaVersion: 2,
+      kind: "range",
+      start: { calendar: "gregorian", precision: "year", date: "2018" },
+      end: null,
+    });
+    assert.equal(exported.value, "FROM 2018");
+
+    const parsedOpen = parseGedcomDateToStructured("FROM 2018");
+    assert.ok(parsedOpen && parsedOpen.kind === "range");
+    assert.equal(parsedOpen.start.date, "2018");
+    assert.equal(parsedOpen.end, null);
+
+    const parsedClosed = parseGedcomDateToStructured("FROM SEP 2018 TO JUN 2022");
+    assert.ok(parsedClosed && parsedClosed.kind === "range");
+    assert.equal(parsedClosed.start.date, "2018-09");
+    assert.ok(parsedClosed.end);
+    assert.equal(parsedClosed.end.date, "2022-06");
   });
 });

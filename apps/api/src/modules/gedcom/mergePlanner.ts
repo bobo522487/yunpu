@@ -165,7 +165,11 @@ function computeFillEmptyScalarPatch(
       seenExidKeys.add(exKey);
       mergedExids.push(ex);
     }
-    const mergedCitations: Array<{ source: string; page?: string; text?: string }> = [];
+    const mergedCitations: Array<{
+      source: string;
+      page?: string;
+      text?: string;
+    }> = [];
     const seenCitationKeys = new Set<string>();
     for (const c of [
       ...(existingProv?.citations ?? []),
@@ -176,7 +180,11 @@ function computeFillEmptyScalarPatch(
       seenCitationKeys.add(cKey);
       mergedCitations.push(c);
     }
-    const mergedExtensions: Array<{ tag: string; value: string; uri?: string }> = [];
+    const mergedExtensions: Array<{
+      tag: string;
+      value: string;
+      uri?: string;
+    }> = [];
     const seenExtKeys = new Set<string>();
     for (const ext of [
       ...(existingProv?.extensions ?? []),

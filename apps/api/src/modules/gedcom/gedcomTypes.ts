@@ -318,7 +318,8 @@ export function extractGedcomProvenance(
         };
       })
       .filter(
-        (x): x is { source: string; page?: string; text?: string } => x !== null,
+        (x): x is { source: string; page?: string; text?: string } =>
+          x !== null,
       );
     if (validCitations.length > 0) out.citations = validCitations;
   }

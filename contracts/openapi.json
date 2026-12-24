@@ -8582,7 +8582,7 @@
                     },
                     "matchedAnchors": {
                       "type": "array",
-                      "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","sourceXref"]}
+                      "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","exid","sourceXref"]}
                     },
                     "fillFields": {"type":"array","items":{"type":"string"}},
                     "addedNameCount": {"type":"integer","minimum":0,"maximum":9007199254740991},
@@ -8627,7 +8627,7 @@
                           "parentNames": {"type":"array","items":{"type":"string"}},
                           "matchedAnchors": {
                             "type": "array",
-                            "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","sourceXref"]}
+                            "items": {"type":"string","enum":["birthYear","deathYear","parentName","uid","exid","sourceXref"]}
                           }
                         },
                         "required": ["existingPersonId","displayName","sex","parentNames","matchedAnchors"]

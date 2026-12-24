@@ -345,7 +345,9 @@ function parseEventNode(
     const rawVal = sourNode.value.trim();
     const pageVal = findChild(sourNode, "PAGE")?.value.trim();
     const dataNode = findChild(sourNode, "DATA");
-    const dataText = dataNode ? findChild(dataNode, "TEXT")?.value.trim() : undefined;
+    const dataText = dataNode
+      ? findChild(dataNode, "TEXT")?.value.trim()
+      : undefined;
     const formatPart = (base: string): string => {
       const head = pageVal ? `${base} ${pageVal}` : base;
       return dataText ? `${head}（${dataText}）` : head;
@@ -787,7 +789,8 @@ function parseIndiRecords(
       : undefined;
 
     // 人物级出处（INDI.SOUR + PAGE + DATA.TEXT）
-    const citations: Array<{ source: string; page?: string; text?: string }> = [];
+    const citations: Array<{ source: string; page?: string; text?: string }> =
+      [];
     for (const sourNode of findChildren(node, "SOUR")) {
       const rawVal = sourNode.value.trim();
       const pageVal = findChild(sourNode, "PAGE")?.value.trim();
@@ -823,7 +826,9 @@ function parseIndiRecords(
       extensions.push({
         tag: child.tag.slice(0, 64),
         value: child.value.slice(0, 2000),
-        ...(schmaMap.get(child.tag) ? { uri: schmaMap.get(child.tag)!.slice(0, 500) } : {}),
+        ...(schmaMap.get(child.tag)
+          ? { uri: schmaMap.get(child.tag)!.slice(0, 500) }
+          : {}),
       });
     }
 

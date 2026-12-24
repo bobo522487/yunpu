@@ -510,11 +510,6 @@ Page({
     }
   },
 
-  onExpandAll() {
-    this.setData({ viewMenuOpen: false });
-    this._ensureSession().expandAll();
-  },
-
   onAvatarError(e) {
     const id =
       e &&

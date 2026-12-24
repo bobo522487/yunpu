@@ -19,7 +19,6 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
-  computeFullPreset,
   computeInitialFoldState,
   expandUpwardOneGeneration,
   type ProgressiveFoldState,
@@ -427,13 +426,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
     setResetNonce((n) => n + 1);
   }, [markUserInteracted, graphIndex.topology, selfBoundPersonId]);
 
-  const handleExpandAll = useCallback(() => {
-    markUserInteracted();
-    setFoldState(
-      computeFullPreset(graphIndex.topology, { expandAll: true }),
-    );
-  }, [markUserInteracted, graphIndex.topology]);
-
   const activeGeneration = useMemo(() => {
     if (!selectedPersonId) return null;
     if (viewDirection === 'horizontal') {
@@ -534,7 +526,6 @@ const CardTreeCanvasView: React.FC<CardTreeCanvasViewProps> = ({
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
             viewDirection={viewDirection}
-            onExpandAll={persons.length > 0 ? handleExpandAll : undefined}
             onZoomIn={() => {
               markUserInteracted();
               reactFlow.zoomIn({ duration: 150 });

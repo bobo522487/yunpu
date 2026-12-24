@@ -299,14 +299,14 @@
 
       <!-- 右下侧 4 颗独立毛玻璃竖排快捷按钮（ADR-0093 §6 方案 B，触控热区 44px×44px） -->
       <view class="canvas-fab-stack" catchtap="noop" aria-role="toolbar" aria-label="谱系画布快捷操作">
-        <!-- 视图与展开全谱菜单（向左上方弹出，不遮挡按钮本身） -->
+        <!-- 视图切换菜单（向左上方弹出，不遮挡按钮本身） -->
         <view wx:if="{{viewMenuOpen}}" class="view-menu-popover">
           <view
             class="view-menu-item {{viewMode === 'vertical' ? 'is-active' : ''}}"
             data-mode="vertical"
             bindtap="onSelectViewMode"
           >
-            <text>竖向谱系图</text>
+            <text>竖向</text>
             <yp-icon wx:if="{{viewMode === 'vertical'}}" name="check" size="15" unit="px" color="var(--primary)" />
           </view>
           <view
@@ -314,13 +314,8 @@
             data-mode="horizontal"
             bindtap="onSelectViewMode"
           >
-            <text>横向谱系图</text>
+            <text>横向</text>
             <yp-icon wx:if="{{viewMode === 'horizontal'}}" name="check" size="15" unit="px" color="var(--primary)" />
-          </view>
-          <view class="view-menu-divider"></view>
-          <view class="view-menu-item" bindtap="onExpandAll">
-            <text>展开全谱</text>
-            <yp-icon name="maximize-2" size="14" unit="px" color="var(--muted-fg)" />
           </view>
         </view>
 
@@ -345,7 +340,7 @@
           class="canvas-fab-btn {{viewMenuOpen ? 'is-active' : ''}}"
           bindtap="onToggleViewMenu"
           aria-role="button"
-          aria-label="切换谱系视图与展开全谱"
+          aria-label="切换谱系视图"
         >
           <yp-icon name="network" size="18" unit="px" />
         </view>

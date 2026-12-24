@@ -316,8 +316,11 @@ describe("miniprogram tree.wxml detail section order (ADR-0091 / ADR-0093)", () 
     expect(bio).toBeGreaterThan(family);
     expect(photos).toBeGreaterThan(bio);
     expect(wxml).toContain('bindtap="onTapFamilyMember"');
-    expect(wxml).toContain('bindtap="onExpandAll"');
+    expect(wxml).not.toContain('bindtap="onExpandAll"');
+    expect(wxml).not.toContain('展开全谱');
     expect(wxml).not.toContain("onToggleViewScope");
+    expect(wxml).toContain('<text>竖向</text>');
+    expect(wxml).toContain('<text>横向</text>');
 
     const gParents = wxml.indexOf(
       '<text class="family-group-title">父母</text>',

@@ -87,7 +87,7 @@ test.describe('Lineage Workspace End-to-End Persistence', () => {
     // 5. Switch back to 眉山苏氏总谱系, switch to vertical view, select 苏序, add child + alias + event
     await page.getByText('眉山苏氏总谱系').first().click();
     await page.getByTestId('lineage-view-menu-button').click();
-    await page.getByRole('menuitemradio', { name: '竖向谱系图' }).click();
+    await page.getByRole('menuitemradio', { name: '竖向' }).click();
     const suXuNode = page.locator('[role="group"][aria-label*="苏序"]');
     await expect(suXuNode).toBeVisible({ timeout: 15_000 });
     await suXuNode.click();

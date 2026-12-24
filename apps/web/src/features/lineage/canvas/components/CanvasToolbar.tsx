@@ -4,7 +4,6 @@ import {
   ChevronDown,
   Home,
   LocateFixed,
-  Maximize2,
   Minus,
   Network,
   Plus,
@@ -23,8 +22,8 @@ export interface LineageViewOption {
 }
 
 export const LINEAGE_VIEW_OPTIONS: readonly LineageViewOption[] = [
-  { value: 'vertical', label: '竖向谱系图' },
-  { value: 'horizontal', label: '横向谱系图' },
+  { value: 'vertical', label: '竖向' },
+  { value: 'horizontal', label: '横向' },
 ];
 
 export interface CanvasToolbarProps {
@@ -32,7 +31,6 @@ export interface CanvasToolbarProps {
   minZoom?: number;
   maxZoom?: number;
   viewDirection?: LineageViewDirection;
-  onExpandAll?: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onZoomReset?: () => void;
@@ -59,7 +57,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   minZoom = 0.2,
   maxZoom = 2.8,
   viewDirection = 'horizontal',
-  onExpandAll,
   onZoomIn,
   onZoomOut,
   onZoomReset,
@@ -211,7 +208,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
         />
       )}
 
-      {/* 6. 谱系视图切换菜单（竖向谱系图 / 横向谱系图） */}
+      {/* 6. 谱系视图切换菜单（竖向 / 横向） */}
       <div ref={menuContainerRef} className="relative">
         <button
           ref={triggerRef}
@@ -251,7 +248,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
             aria-label="切换谱系图视图"
             className={cn(
               SURFACE_CLASS,
-              'absolute bottom-full left-0 mb-2 min-w-[168px] p-1 z-40'
+              'absolute bottom-full left-0 mb-2 min-w-[120px] p-1 z-40'
             )}
           >
             {LINEAGE_VIEW_OPTIONS.map((option) => {
@@ -285,32 +282,6 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
                 </button>
               );
             })}
-            {onExpandAll && (
-              <>
-                <div
-                  role="separator"
-                  className="my-1 h-px bg-border/80"
-                />
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="expand-all-lineage-button"
-                  onClick={() => {
-                    onExpandAll();
-                    setMenuOpen(false);
-                  }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-md text-[13px] text-left text-foreground hover:bg-[var(--surface-hover)] transition-colors duration-[var(--motion-fast)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="truncate">展开全谱</span>
-                  <Maximize2
-                    size={13}
-                    strokeWidth={2}
-                    className="text-muted-foreground shrink-0"
-                    aria-hidden="true"
-                  />
-                </button>
-              </>
-            )}
           </div>
         )}
       </div>

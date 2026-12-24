@@ -27,7 +27,9 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
     expect(html).toContain('data-testid="print-lineage-button"');
     expect(html).toContain('aria-label="打印"');
     expect(html).toContain('data-testid="lineage-view-menu-button"');
-    expect(html).toContain('横向谱系图');
+    expect(html).toContain('横向');
+    expect(html).not.toContain('横向谱系图');
+    expect(html).not.toContain('竖向谱系图');
     // 严格遵守 GLOSSARY.md，不出现「世系」或「pedigree」文案/标识
     expect(html).not.toContain('世系');
     expect(html).not.toContain('pedigree');
@@ -80,10 +82,10 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
     expect(atMin).toContain('20%');
   });
 
-  it('解锁横向谱系图后视图选项均可用，且按钮文案随 viewDirection 切换', () => {
+  it('视图选项精简为竖向/横向且均可用，按钮文案随 viewDirection 切换', () => {
     expect(LINEAGE_VIEW_OPTIONS).toEqual([
-      { value: 'vertical', label: '竖向谱系图' },
-      { value: 'horizontal', label: '横向谱系图' },
+      { value: 'vertical', label: '竖向' },
+      { value: 'horizontal', label: '横向' },
     ]);
 
     const horizontalHtml = renderToStaticMarkup(
@@ -96,7 +98,8 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
         onPrint: () => {},
       })
     );
-    expect(horizontalHtml).toContain('横向谱系图');
+    expect(horizontalHtml).toContain('横向');
+    expect(horizontalHtml).not.toContain('横向谱系图');
     expect(horizontalHtml).toContain('100%');
   });
 
@@ -185,7 +188,7 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
     expect(html).not.toContain('data-testid="print-lineage-button"');
   });
 
-  it('ADR-0093：工具栏不再渲染「五服 | 全谱」分段开关，支持通过视图菜单传入 onExpandAll', () => {
+  it('ADR-0093（2026-12-24 修订）：工具栏不再渲染「五服 | 全谱」分段开关或「展开全谱」入口', () => {
     const html = renderToStaticMarkup(
       React.createElement(CanvasToolbar, {
         zoom: 1,
@@ -194,11 +197,12 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
         onResetView: () => {},
         onLocateMe: () => {},
         onPrint: () => {},
-        onExpandAll: () => {},
       })
     );
     expect(html).not.toContain('data-testid="view-scope-wufu"');
     expect(html).not.toContain('data-testid="view-scope-full"');
+    expect(html).not.toContain('data-testid="expand-all-lineage-button"');
+    expect(html).not.toContain('展开全谱');
     expect(html).not.toContain('aria-label="谱系视角"');
     expect(html).toContain('重置视图（恢复初始预设与 100% 缩放）');
   });

@@ -5,7 +5,10 @@ import type {
   GenealogyDateInput,
   PersonSex,
 } from "@yunpu/shared";
-import { formatGregorianIsoDate } from "@yunpu/shared";
+import {
+  extractYearFromPhrase,
+  formatGregorianIsoDate,
+} from "@yunpu/shared";
 
 export interface IncomingCensusMember {
   displayName: string;
@@ -62,13 +65,7 @@ function normalizeText(value: string | null | undefined): string {
 export function extractYearFromCensusDateText(
   text: string | null | undefined,
 ): number | null {
-  const raw = normalizeText(text);
-  if (!raw) return null;
-  const match = /(?<!\d)(\d{4})(?!\d)/.exec(raw);
-  if (!match) return null;
-  const yr = Number.parseInt(match[1], 10);
-  if (!Number.isInteger(yr) || yr < 1 || yr > 2200) return null;
-  return yr;
+  return extractYearFromPhrase(text, { min: 1, max: 2200 });
 }
 
 export function buildGenealogyDateFromCensusText(

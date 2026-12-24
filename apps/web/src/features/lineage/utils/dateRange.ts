@@ -1,6 +1,7 @@
 import {
   coerceGenealogyDateToV2,
   extractGregorianYearFromDate,
+  extractYearFromPhrase,
   parseGregorianIsoDate,
   type CalendarDatePoint,
   type GenealogyDate,
@@ -122,9 +123,8 @@ export function getComparableDateRange(
   }
 
   if (structuredDate.kind === 'phrase') {
-    const m = structuredDate.phrase.match(/(?<!\d)(-?\d{4})(?!\d)/);
-    if (m) {
-      const y = parseInt(m[1], 10);
+    const y = extractYearFromPhrase(structuredDate.phrase);
+    if (y !== null) {
       return { start: y * 10000 + 101, end: y * 10000 + 1231 };
     }
   }

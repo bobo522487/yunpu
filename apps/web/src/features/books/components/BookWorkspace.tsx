@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Eye, ListChecks, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
 import { downloadBlob } from '../../../lib/browserFileActions';
@@ -19,7 +17,14 @@ import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { generateCompiledPagesPdfBlob } from '../domain/bookPdfGenerator';
 import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
 import {
+  isPreviewOnCoverOrBackMatter,
+  resolveTargetPreviewPageForSettingsFocus,
+  type BookSettingsPreviewFocus,
+} from '../domain/bookSettingsPreviewJump';
+import {
+  resolveBookWorkspacePanel,
   resolveBookWorkspaceStep,
+  type BookWorkspacePanel,
   type BookWorkspaceSearch,
 } from '../domain/bookWorkspaceStep';
 import {
@@ -34,14 +39,15 @@ import {
   useBooksQuery,
 } from '../queries';
 import type { BookEdition, BookMetaInput } from '../types';
-import { BookBasicInfoModal } from './BookBasicInfoModal';
+import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
 import { type GenerateEditionOptions } from './BookEditionsStep';
 import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
+import { BookSettingsPage } from './BookSettingsPage';
 import { BookUnifiedReaderStage } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
-import { BookWorkspaceTopBar } from './BookWorkspaceTopBar';
+import { BookWorkspaceMobileBar, BookWorkspaceTopBar } from './BookWorkspaceTopBar';
 
 export interface BookWorkspaceProps {
   search: BookWorkspaceSearch;
@@ -53,7 +59,7 @@ export interface BookWorkspaceProps {
 
 /**
  * 一体化谱书成书工作台（ADR-0173）：
- * - 顶栏收口为 3 个清晰入口：外观与排版 / 下载 PDF / 发布给族人；
+ * - 顶栏正中常驻「选择封面 | 编辑内容 | 设置版式」三段切换条，右侧收口为「下载 PDF / 发布给族人」；
  * - 左栏极简内容清单（一键同步全族内容 + 点击联动跳页）+ 右栏实时翻书预览；
  * - 聚焦式「发布给族人」弹窗收纳历史版本与印前检查。
  */
@@ -82,6 +88,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const queryClient = useQueryClient();
 
   const activeStep = resolveBookWorkspaceStep(search.step);
+  const activePanel = resolveBookWorkspacePanel(search.panel);
 
   const {
     createBook,
@@ -362,10 +369,51 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     );
   };
 
-  const handleJumpToPage = (pageNo: number) => {
+  const jumpPreviewSilently = (pageNo: number) => {
     setPreviewTargetPage(pageNo);
     setPreviewTargetSeq((s) => s + 1);
+  };
+
+  const handleJumpToPage = (pageNo: number) => {
+    jumpPreviewSilently(pageNo);
     setMobilePane('preview');
+  };
+
+  const handleSettingsPreviewFocus = (focus: BookSettingsPreviewFocus) => {
+    const targetPage = resolveTargetPreviewPageForSettingsFocus(
+      liveEdition?.pages ?? [],
+      focus,
+    );
+    if (targetPage !== null) {
+      jumpPreviewSilently(targetPage);
+    }
+  };
+
+  const handlePanelChange = (nextPanel: BookWorkspacePanel) => {
+    if (activeBook) {
+      onSearchChange(
+        {
+          book: activeBook.id,
+          panel: nextPanel === 'content' ? undefined : nextPanel,
+        },
+        { replace: true },
+      );
+    }
+    setMobilePane('checklist');
+    const pages = liveEdition?.pages ?? [];
+    if (nextPanel === 'cover') {
+      const target = resolveTargetPreviewPageForSettingsFocus(pages, 'cover');
+      if (target !== null) jumpPreviewSilently(target);
+    } else if (
+      nextPanel === 'layout' &&
+      isPreviewOnCoverOrBackMatter(pages, activePreviewPages)
+    ) {
+      const target = resolveTargetPreviewPageForSettingsFocus(
+        pages,
+        'lineage_tree',
+      );
+      if (target !== null) jumpPreviewSilently(target);
+    }
   };
 
   const handleQuickDownloadDigitalPdf = async () => {
@@ -411,92 +459,45 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   if (!activeBook || !liveEdition) {
     return (
-      <div className="flex-1 flex items-center justify-center p-6 bg-background">
-        <div className="max-w-md text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-primary">
-            <BookOpen size={22} />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-[18px] font-bold text-foreground">
-              {canWrite ? '还没有创建谱书' : '暂无可阅览谱书版本'}
-            </h2>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
-              {canWrite
-                ? '点击下方按钮创建第一本谱书，系统会自动装入家族已有的谱系与谱文，几秒即可预览成书。'
-                : '暂无已发布的谱书版本。'}
-            </p>
-          </div>
-          {canWrite && (
-            <Button
-              type="button"
-              data-testid="empty-create-book-btn"
-              onClick={() => {
-                setCreateBookError(null);
-                setCreateModalOpen(true);
-              }}
-              className="yp-touch-target gap-1.5"
-            >
-              <Plus size={15} /> 新建谱书
-            </Button>
-          )}
-        </div>
-
-        {canWrite && (
-          <BookBasicInfoModal
-            open={createModalOpen}
-            mode="create"
-            familyName={activeProject?.name ?? ''}
-            familyHallName={activeProject?.hallName ?? ''}
-            familyJunwang={activeProject?.junwang ?? ''}
-            familyLayout={familyLayoutRecord?.layoutConfig}
-            existingBookCount={books.length}
-            submitting={creatingBook}
-            error={createBookError}
-            onClose={() => {
-              if (!creatingBook) setCreateModalOpen(false);
-            }}
-            onSubmit={handleEmptyCreateBook}
-          />
-        )}
-      </div>
+      <BookWorkspaceEmptyState
+        canWrite={canWrite}
+        familyName={activeProject?.name ?? ''}
+        familyHallName={activeProject?.hallName ?? ''}
+        familyJunwang={activeProject?.junwang ?? ''}
+        familyLayout={familyLayoutRecord?.layoutConfig}
+        existingBookCount={books.length}
+        createModalOpen={createModalOpen}
+        creatingBook={creatingBook}
+        createBookError={createBookError}
+        onOpenCreateModal={() => {
+          setCreateBookError(null);
+          setCreateModalOpen(true);
+        }}
+        onCloseCreateModal={() => {
+          if (!creatingBook) setCreateModalOpen(false);
+        }}
+        onSubmitCreate={handleEmptyCreateBook}
+      />
     );
   }
 
   const totalPages = liveEdition.pages?.length ?? 0;
 
   if (!canWrite) {
-    if (
-      editionsLoading ||
-      (Boolean(latestPublishedEditionId) && publishedEditionLoading)
-    ) {
-      return (
-        <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">
-          正在加载谱书内容…
-        </div>
-      );
+    if (editionsLoading || (Boolean(latestPublishedEditionId) && publishedEditionLoading)) {
+      return <div className="flex-1 flex items-center justify-center p-6 bg-background text-[13px] text-muted-foreground">正在加载谱书内容…</div>;
     }
     if (!publishedEditionDetail) {
       return (
         <div className="flex-1 flex items-center justify-center p-6 bg-background">
           <div className="max-w-md text-center space-y-2">
-            <h2 className="text-[18px] font-bold text-foreground">
-              暂无可阅览谱书版本
-            </h2>
-            <p className="text-[13px] text-muted-foreground leading-relaxed">
-              当前谱书尚未发布可供只读查看的谱书版本。
-            </p>
+            <h2 className="text-[18px] font-bold text-foreground">暂无可阅览谱书版本</h2>
+            <p className="text-[13px] text-muted-foreground leading-relaxed">当前谱书尚未发布可供只读查看的谱书版本。</p>
           </div>
         </div>
       );
     }
-    return (
-      <BookViewerReader
-        key={publishedEditionDetail.id}
-        book={activeBook}
-        edition={publishedEditionDetail}
-        resolvedHall={resolvedHall}
-      />
-    );
+    return <BookViewerReader key={publishedEditionDetail.id} book={activeBook} edition={publishedEditionDetail} resolvedHall={resolvedHall} />;
   }
 
   const readerTitle = activeBook.volumeNo
@@ -509,11 +510,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
     >
       <BookWorkspaceTopBar
-        projectId={activeProjectId}
-        bookId={activeBook.id}
         bookName={activeBook.bookName}
         volumeNo={activeBook.volumeNo}
         totalPages={totalPages}
+        activePanel={activePanel}
+        onPanelChange={handlePanelChange}
         saveState={saveState}
         hasPublishedEdition={hasPublishedEdition}
         downloadingPdf={downloadingPdf}
@@ -527,61 +528,52 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onOpenPublishModal={openPublishModal}
       />
 
-      {/* 小屏双视图切换条 */}
-      <div className="lg:hidden flex items-center gap-1 px-3 py-1.5 border-b border-border/70 bg-[var(--surface-subtle)] shrink-0">
-        <button
-          type="button"
-          onClick={() => setMobilePane('checklist')}
-          className={`flex-1 h-8 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobilePane === 'checklist'
-              ? 'bg-card text-primary shadow-2xs border border-primary/25'
-              : 'text-muted-foreground'
-          }`}
-        >
-          <ListChecks size={13} />
-          <span>谱书内容</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobilePane('preview')}
-          className={`flex-1 h-8 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobilePane === 'preview'
-              ? 'bg-card text-primary shadow-2xs border border-primary/25'
-              : 'text-muted-foreground'
-          }`}
-        >
-          <Eye size={13} />
-          <span>翻书预览（{totalPages}页）</span>
-        </button>
-      </div>
+      <BookWorkspaceMobileBar
+        activePanel={activePanel}
+        mobilePane={mobilePane}
+        totalPages={totalPages}
+        onSelectPanel={handlePanelChange}
+        onSelectPreview={() => setMobilePane('preview')}
+      />
 
-      {/* 主体：左栏自适应谱书内容清单 + 可拖拽分割线 + 右栏刚好贴合双页展开的实时翻书预览 */}
+      {/* 主体：左栏按顶部模式切换「选择封面 / 编辑内容 / 设置版式」+ 可拖拽分割线 + 右栏实时翻书预览 */}
       <div
         ref={splitContainerRef}
         className="flex-1 min-h-0 flex overflow-hidden"
       >
         <div
+          data-testid={`book-workspace-left-pane-${activePanel}`}
           className={`${
             mobilePane === 'checklist' ? 'flex w-full' : 'hidden'
           } lg:flex flex-1 min-w-0 lg:min-w-[300px] h-full min-h-0 flex-col`}
         >
-          <BookContentChecklist
-            projectId={activeProjectId}
-            book={activeBook}
-            auditIssues={catalogAuditIssues}
-            compiledPages={liveEdition.pages ?? []}
-            pageRanges={pageRanges}
-            physicalPageRanges={physicalPageRanges}
-            activePreviewPages={activePreviewPages}
-            lineageTree={lineageTree}
-            personsByChart={personsByChart}
-            graphIndexByChart={graphIndexByChart}
-            articleTree={articleTree}
-            articlesByKey={articlesByKey}
-            dispatchCatalogCommand={dispatchCatalogCommand}
-            onSyncAllFamilyContent={handleSyncAllFamilyContent}
-            onJumpToPage={handleJumpToPage}
-          />
+          {activePanel === 'content' ? (
+            <BookContentChecklist
+              projectId={activeProjectId}
+              book={activeBook}
+              auditIssues={catalogAuditIssues}
+              compiledPages={liveEdition.pages ?? []}
+              pageRanges={pageRanges}
+              physicalPageRanges={physicalPageRanges}
+              activePreviewPages={activePreviewPages}
+              lineageTree={lineageTree}
+              personsByChart={personsByChart}
+              graphIndexByChart={graphIndexByChart}
+              articleTree={articleTree}
+              articlesByKey={articlesByKey}
+              dispatchCatalogCommand={dispatchCatalogCommand}
+              onSyncAllFamilyContent={handleSyncAllFamilyContent}
+              onJumpToPage={handleJumpToPage}
+              onOpenCoverSettings={() => handlePanelChange('cover')}
+            />
+          ) : (
+            <BookSettingsPage
+              key={`${activeBook.id}-${activePanel}`}
+              bookId={activeBook.id}
+              embeddedPanel={activePanel}
+              onPreviewFocus={handleSettingsPreviewFocus}
+            />
+          )}
         </div>
 
         <BookPreviewResizeHandle

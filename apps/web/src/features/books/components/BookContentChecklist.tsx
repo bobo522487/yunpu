@@ -71,6 +71,7 @@ export interface BookContentChecklistProps {
   ) => { blockedReason?: string };
   onSyncAllFamilyContent: () => void;
   onJumpToPage: (pageNo: number) => void;
+  onOpenCoverSettings?: () => void;
 }
 
 interface ArticleModalTarget {
@@ -100,6 +101,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   dispatchCatalogCommand,
   onSyncAllFamilyContent,
   onJumpToPage,
+  onOpenCoverSettings,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -397,13 +399,24 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   ({frontBindingItems.length})
                 </span>
               </button>
-              <Link
-                to="/projects/$projectId/books/$bookId/settings"
-                params={{ projectId, bookId: book.id }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
-              >
-                <span>改样式</span>
-              </Link>
+              {onOpenCoverSettings ? (
+                <button
+                  type="button"
+                  data-testid="book-checklist-change-cover-style-btn"
+                  onClick={onOpenCoverSettings}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
+                >
+                  <span>改样式</span>
+                </button>
+              ) : (
+                <Link
+                  to="/projects/$projectId/books/$bookId/settings"
+                  params={{ projectId, bookId: book.id }}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
+                >
+                  <span>改样式</span>
+                </Link>
+              )}
             </div>
             {!collapsedSections.__front_matter__ && (
               <div className="p-1.5 space-y-0.5">

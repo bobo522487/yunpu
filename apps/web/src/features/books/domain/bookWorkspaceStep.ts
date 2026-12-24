@@ -5,9 +5,18 @@ export const BOOK_WORKSPACE_STEPS = [
 
 export type BookWorkspaceStep = (typeof BOOK_WORKSPACE_STEPS)[number];
 
+export const BOOK_WORKSPACE_PANELS = [
+  'cover',
+  'content',
+  'layout',
+] as const;
+
+export type BookWorkspacePanel = (typeof BOOK_WORKSPACE_PANELS)[number];
+
 export interface BookWorkspaceSearch {
   step?: BookWorkspaceStep;
   book?: string;
+  panel?: BookWorkspacePanel;
 }
 
 export const BOOK_STEP_META: Record<
@@ -43,9 +52,24 @@ export function resolveBookWorkspaceStep(
   return isBookWorkspaceStep(value) ? value : 'catalog';
 }
 
+export function isBookWorkspacePanel(
+  value: unknown,
+): value is BookWorkspacePanel {
+  return (
+    typeof value === 'string' &&
+    (BOOK_WORKSPACE_PANELS as readonly string[]).includes(value)
+  );
+}
+
+export function resolveBookWorkspacePanel(
+  value: unknown,
+): BookWorkspacePanel {
+  return isBookWorkspacePanel(value) ? value : 'content';
+}
+
 /**
  * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107）。
- * 仅保留白名单步骤与谱书标识；历史 `?step=cover` 静默回落到默认第一步 `catalog`。
+ * 仅保留白名单步骤、面板模式与谱书标识；历史 `?step=cover` 静默回落到默认第一步 `catalog`。
  */
 export function parseBookWorkspaceSearch(
   search: Record<string, unknown>,
@@ -56,6 +80,9 @@ export function parseBookWorkspaceSearch(
   }
   if (typeof search.book === 'string' && search.book.trim().length > 0) {
     result.book = search.book.trim();
+  }
+  if (isBookWorkspacePanel(search.panel)) {
+    result.panel = search.panel;
   }
   return result;
 }

@@ -1,24 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import {
+  BookImage,
   CheckCircle2,
   ChevronDown,
   Download,
+  Eye,
+  ListChecks,
   Loader2,
-  Palette,
   Printer,
   RotateCw,
   Share2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { BookWorkspacePanel } from '../domain/bookWorkspaceStep';
 import type { BookSaveEntry } from '../queries';
 
 export interface BookWorkspaceTopBarProps {
-  projectId: string;
-  bookId: string;
   bookName: string;
   volumeNo?: string;
   totalPages: number;
+  activePanel: BookWorkspacePanel;
+  onPanelChange: (panel: BookWorkspacePanel) => void;
   saveState: BookSaveEntry;
   hasPublishedEdition: boolean;
   downloadingPdf: boolean;
@@ -29,17 +32,28 @@ export interface BookWorkspaceTopBarProps {
   onOpenPublishModal: (advanced?: boolean) => void;
 }
 
+const WORKSPACE_PANEL_OPTIONS: ReadonlyArray<{
+  id: BookWorkspacePanel;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>;
+}> = [
+  { id: 'cover', label: '选择封面', icon: BookImage },
+  { id: 'content', label: '编辑内容', icon: ListChecks },
+  { id: 'layout', label: '设置版式', icon: SlidersHorizontal },
+];
+
 /**
- * 极简 3 动作谱书顶栏（ADR-0173）：
- * 左侧仅展示谱书名、卷号、页数与自动保存微状态；
- * 右侧收口为 3 个清晰入口：外观与排版 / 下载 PDF / 发布给族人。
+ * 一体化谱书工作台顶栏：
+ * - 左侧：谱书名、卷号、页数与自动保存微状态；
+ * - 正中：常驻「选择封面 | 编辑内容 | 设置版式」三段 Segmented 切换条，原地切换左栏且共享右侧实时预览；
+ * - 右侧：下载 PDF / 发布给族人。
  */
 export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
-  projectId,
-  bookId,
   bookName,
   volumeNo,
   totalPages,
+  activePanel,
+  onPanelChange,
   saveState,
   hasPublishedEdition,
   downloadingPdf,
@@ -76,7 +90,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   const renderSaveStatus = () => {
     if (saveState.status === 'idle') {
       return (
-        <span className="text-[12px] text-muted-foreground hidden sm:inline">
+        <span className="text-[12px] text-muted-foreground hidden xl:inline">
           已自动保存
         </span>
       );
@@ -100,7 +114,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
           title={saveState.error}
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-destructive"
         >
-          <span className="max-w-[180px] truncate">保存失败</span>
+          <span className="max-w-[140px] truncate">保存失败</span>
           <button
             type="button"
             onClick={onRetrySave}
@@ -122,7 +136,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
       <span
         role="status"
         aria-live="polite"
-        className="text-[12px] text-emerald-700 dark:text-emerald-400 hidden sm:inline"
+        className="text-[12px] text-emerald-700 dark:text-emerald-400 hidden xl:inline"
       >
         已保存 {saveState.savedAt}
       </span>
@@ -132,8 +146,9 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   return (
     <header
       data-testid="book-workspace-topbar"
-      className="h-12 px-3 sm:px-4 border-b border-border/80 bg-card/80 backdrop-blur-xs flex items-center justify-between gap-2 shrink-0"
+      className="h-12 px-3 sm:px-4 border-b border-border/80 bg-card/80 backdrop-blur-xs flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 shrink-0"
     >
+      {/* 左侧：谱书信息与保存状态 */}
       <div className="flex items-center gap-2 min-w-0">
         <h1 className="text-[14px] font-semibold text-foreground truncate">
           {bookName}
@@ -143,7 +158,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
             {volumeNo}
           </span>
         )}
-        <span className="text-[12px] text-muted-foreground tabular-nums hidden md:inline shrink-0">
+        <span className="text-[12px] text-muted-foreground tabular-nums hidden xl:inline shrink-0">
           · 共 {totalPages} 页
         </span>
         <div data-testid="book-save-status" className="shrink-0">
@@ -151,23 +166,44 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
         </div>
       </div>
 
-      {/* 右侧仅 3 个清晰入口：外观与排版 / 下载 PDF / 发布给族人 */}
-      <div className="flex items-center gap-2 shrink-0">
-        <Link
-          to="/projects/$projectId/books/$bookId/settings"
-          params={{ projectId, bookId }}
-          data-testid="book-settings-shortcut"
-          className="yp-touch-target h-8 px-2.5 rounded-md border border-border/80 bg-background hover:bg-accent text-[12px] font-medium text-foreground inline-flex items-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      {/* 顶部正中：常驻「选择封面 | 编辑内容 | 设置版式」Segmented 切换条 */}
+      <nav
+        aria-label="谱书工作台模式"
+        className="hidden lg:flex items-center justify-center"
+      >
+        <div
+          role="tablist"
+          aria-label="谱书编辑模式"
+          data-testid="book-workspace-mode-switcher"
+          className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--surface-subtle)] border border-border/70"
         >
-          <Palette
-            size={14}
-            className="text-muted-foreground"
-            aria-hidden="true"
-          />
-          <span className="hidden sm:inline">外观与排版</span>
-          <span className="sm:hidden">外观</span>
-        </Link>
+          {WORKSPACE_PANEL_OPTIONS.map((option) => {
+            const Icon = option.icon;
+            const active = activePanel === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`book-workspace-panel-${option.id}`}
+                onClick={() => onPanelChange(option.id)}
+                className={`yp-touch-target h-7 px-3 rounded-md text-[12px] font-medium transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  active
+                    ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                    : 'text-muted-foreground hover:text-foreground border border-transparent'
+                }`}
+              >
+                <Icon size={13} aria-hidden />
+                <span>{option.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
+      {/* 右侧：下载 PDF / 发布给族人 */}
+      <div className="flex items-center justify-end gap-2 shrink-0">
         {/* 下载 PDF 组合按钮 */}
         <div ref={downloadMenuRef} className="relative inline-flex items-center">
           <button
@@ -268,3 +304,53 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
     </header>
   );
 };
+
+export interface BookWorkspaceMobileBarProps {
+  activePanel: BookWorkspacePanel;
+  mobilePane: 'checklist' | 'preview';
+  totalPages: number;
+  onSelectPanel: (panel: BookWorkspacePanel) => void;
+  onSelectPreview: () => void;
+}
+
+export const BookWorkspaceMobileBar: React.FC<BookWorkspaceMobileBarProps> = ({
+  activePanel,
+  mobilePane,
+  totalPages,
+  onSelectPanel,
+  onSelectPreview,
+}) => (
+  <div className="lg:hidden flex items-center gap-1 px-2.5 py-1.5 border-b border-border/70 bg-[var(--surface-subtle)] shrink-0">
+    {WORKSPACE_PANEL_OPTIONS.map((tab) => {
+      const Icon = tab.icon;
+      const active = mobilePane === 'checklist' && activePanel === tab.id;
+      return (
+        <button
+          key={tab.id}
+          type="button"
+          onClick={() => onSelectPanel(tab.id)}
+          className={`yp-touch-target flex-1 h-8 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+            active
+              ? 'bg-card text-primary shadow-2xs border border-primary/25'
+              : 'text-muted-foreground'
+          }`}
+        >
+          <Icon size={13} aria-hidden />
+          <span>{tab.label.slice(-2)}</span>
+        </button>
+      );
+    })}
+    <button
+      type="button"
+      onClick={onSelectPreview}
+      className={`yp-touch-target flex-1 h-8 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+        mobilePane === 'preview'
+          ? 'bg-card text-primary shadow-2xs border border-primary/25'
+          : 'text-muted-foreground'
+      }`}
+    >
+      <Eye size={13} aria-hidden />
+      <span>预览({totalPages})</span>
+    </button>
+  </div>
+);

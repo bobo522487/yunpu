@@ -43,6 +43,8 @@ describe('book workflow responsive & touch baseline (W13)', () => {
   it('uses at least 12px workflow chrome text and touch classes across step controls', () => {
     const files = [
       'BookWorkspace.tsx',
+      'BookWorkspaceTopBar.tsx',
+      'BookWorkspaceEmptyState.tsx',
       'BookContentChecklist.tsx',
       'BookPublishModal.tsx',
       'BookStepNav.tsx',
@@ -72,7 +74,7 @@ describe('book workflow responsive & touch baseline (W13)', () => {
       expect(content, `${file} should not use 10px/11px text`).not.toMatch(
         /text-\[(?:10|11)px\]/,
       );
-      if (file !== 'BookLayoutStep.tsx') {
+      if (file !== 'BookLayoutStep.tsx' && file !== 'BookWorkspace.tsx') {
         expect(content, `${file} should expose touch targets`).toContain(
           'yp-touch-target',
         );

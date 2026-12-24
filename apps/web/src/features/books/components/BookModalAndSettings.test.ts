@@ -130,9 +130,23 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       readFileSync(resolve(__dirname, './BookWorkspace.tsx'), 'utf-8') +
       '\n' +
       readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
-    expect(workspaceSrc).toContain('book-settings-shortcut');
-    expect(workspaceSrc).toContain('/projects/$projectId/books/$bookId/settings');
+    expect(workspaceSrc).toContain('book-workspace-mode-switcher');
+    expect(workspaceSrc).toContain('选择封面');
+    expect(workspaceSrc).toContain('编辑内容');
+    expect(workspaceSrc).toContain('设置版式');
+    expect(workspaceSrc).not.toContain('book-settings-shortcut');
+    expect(workspaceSrc).not.toContain('外观与排版');
     expect(workspaceSrc).not.toContain('/books/new');
+
+    const settingsRouteSrc = readFileSync(
+      resolve(
+        __dirname,
+        '../../../routes/_authenticated/projects/$projectId/books.$bookId.settings.tsx',
+      ),
+      'utf-8',
+    );
+    expect(settingsRouteSrc).toContain('redirect(');
+    expect(settingsRouteSrc).toContain("panel: 'layout'");
 
     const bookSettingsSrc = readFileSync(
       resolve(__dirname, './BookSettingsPage.tsx'),
@@ -153,12 +167,16 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(modal).toContain('autoAssemble');
   });
 
-  it('structures BookSettingsPage into the unified two-step cover+layout picker and collapsed advanced drawer (ADR-0181)', () => {
+  it('structures BookSettingsPage with mutually exclusive simple/detailed mode toggle and embedded in-place panels', () => {
     const settings = readFileSync(resolve(__dirname, './BookSettingsPage.tsx'), 'utf-8');
     expect(settings).toContain('BookBindingAndStylePicker');
     expect(settings).toContain('resolveBindingChangePatch');
-    expect(settings).toContain('book-settings-advanced-toggle');
-    expect(settings).toContain('useState(false)');
+    expect(settings).toContain('book-settings-mode-toggle');
+    expect(settings).toContain('精简模式');
+    expect(settings).toContain('详细模式');
+    expect(settings).toContain("embeddedPanel?: 'cover' | 'layout'");
+    expect(settings).toContain('onPreviewFocus');
+    expect(settings).not.toContain('book-settings-advanced-toggle');
     expect(settings).not.toContain('book-settings-quick-themes');
     expect(settings).not.toContain('book-settings-quick-controls');
   });

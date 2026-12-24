@@ -35,6 +35,10 @@ export interface BookBindingAndStylePickerProps {
   layout: BookLayoutConfig;
   resolvedHall?: string;
   disabled?: boolean;
+  /** 仅展示指定分节（默认 all，供家族设置保持两步完整展示；谱书工作台可拆分为 cover / layout） */
+  visibleSections?: 'all' | 'cover' | 'layout';
+  /** 窄左栏紧凑模式（去掉步骤编号前缀，适配 300px–420px 侧栏宽度） */
+  compact?: boolean;
   onSelectBinding: (binding: BookBindingStyle) => void;
   onSelectPaperSize: (paperSize: BookPaperSize) => void;
   onSelectLineageStyle: (preset: BookStylePreset) => void;
@@ -132,10 +136,14 @@ export const BookBindingAndStylePicker: React.FC<
   layout,
   resolvedHall,
   disabled = false,
+  visibleSections = 'all',
+  compact = false,
   onSelectBinding,
   onSelectPaperSize,
   onSelectLineageStyle,
 }) => {
+  const showCoverSection = visibleSections === 'all' || visibleSections === 'cover';
+  const showLayoutSection = visibleSections === 'all' || visibleSections === 'layout';
   const [zoomState, setZoomState] = useState<ZoomStyleModalState | null>(null);
   const [zoomStyleTab, setZoomStyleTab] = useState<'tree' | 'table'>('tree');
 
@@ -226,8 +234,12 @@ export const BookBindingAndStylePicker: React.FC<
   }, [layout, previewBook, activeBinding, activePaperSize]);
 
   return (
-    <div data-testid="book-binding-and-style-picker" className="space-y-8">
+    <div
+      data-testid="book-binding-and-style-picker"
+      className={compact ? 'space-y-5' : 'space-y-8'}
+    >
       {/* 一、选择封面与装订尺寸 */}
+      {showCoverSection && (
       <section
         aria-labelledby="settings-step-cover-heading"
         data-testid="settings-step-cover"
@@ -236,9 +248,9 @@ export const BookBindingAndStylePicker: React.FC<
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2
             id="settings-step-cover-heading"
-            className="text-lg font-bold tracking-tight text-foreground"
+            className={compact ? 'text-[14px] font-semibold tracking-tight text-foreground' : 'text-lg font-bold tracking-tight text-foreground'}
           >
-            一、选择封面
+            {compact ? '装订与封面工艺' : '一、选择封面'}
           </h2>
           <span className="text-xs text-muted-foreground">
             默认古籍线装，点选封面即生效
@@ -390,8 +402,10 @@ export const BookBindingAndStylePicker: React.FC<
           )}
         </div>
       </section>
+      )}
 
       {/* 二、选择版式（欧式 / 苏式 / 现代式） */}
+      {showLayoutSection && (
       <section
         aria-labelledby="settings-step-layout-heading"
         data-testid="settings-step-layout"
@@ -400,9 +414,9 @@ export const BookBindingAndStylePicker: React.FC<
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2
             id="settings-step-layout-heading"
-            className="text-lg font-bold tracking-tight text-foreground"
+            className={compact ? 'text-[14px] font-semibold tracking-tight text-foreground' : 'text-lg font-bold tracking-tight text-foreground'}
           >
-            二、选择版式
+            {compact ? '经典版式预设' : '二、选择版式'}
           </h2>
           <span className="text-xs text-muted-foreground">
             仅切换内页谱系与正文体例，不影响已选封面与装订尺寸
@@ -412,7 +426,11 @@ export const BookBindingAndStylePicker: React.FC<
         <div
           role="radiogroup"
           aria-label="选择版式"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+          className={
+            compact
+              ? 'grid grid-cols-1 gap-3 2xl:grid-cols-2'
+              : 'grid grid-cols-1 gap-4 sm:grid-cols-3'
+          }
         >
           {stylePreviews.map(
             ({
@@ -460,7 +478,7 @@ export const BookBindingAndStylePicker: React.FC<
                       book={cardBook}
                       layout={cardLayout}
                       resolvedHall={resolvedHall}
-                      targetWidth={LAYOUT_THUMB_WIDTH}
+                      targetWidth={compact ? 168 : LAYOUT_THUMB_WIDTH}
                     />
                     {/* 右上角放大预览按钮 */}
                     <button
@@ -504,6 +522,7 @@ export const BookBindingAndStylePicker: React.FC<
           )}
         </div>
       </section>
+      )}
 
       {/* 版式高清放大预览弹窗 */}
       {zoomState && (

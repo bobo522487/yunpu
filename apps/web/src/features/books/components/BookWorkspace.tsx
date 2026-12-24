@@ -39,7 +39,7 @@ import {
 import type { BookEdition, BookMetaInput } from '../types';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
-import { resolveEditionSeq, type GenerateEditionOptions } from './BookEditionsStep';
+import { resolvePublishedEdition, type GenerateEditionOptions } from '../editions';
 import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookSettingsPage } from './BookSettingsPage';
@@ -147,11 +147,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
   const saveState = useBookSaveState(activeProjectId, activeBookId);
 
-  const publishedEditionSeq = useMemo(() => {
-    const idx = bookEditions.findIndex((e) => Boolean(e.publishedAt));
-    if (idx < 0) return null;
-    return resolveEditionSeq(bookEditions[idx], bookEditions.length - idx);
-  }, [bookEditions]);
+  const publishedEditionSeq = useMemo(
+    () => resolvePublishedEdition(bookEditions)?.seq ?? null,
+    [bookEditions],
+  );
 
   // 兼容旧链接 ?step=editions：自动打开「发布给族人」弹窗
   useEffect(() => {

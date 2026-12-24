@@ -28,7 +28,8 @@ vi.mock('../queries', () => ({
   }),
 }));
 
-import { BookEditionsStep, buildBookEditionReaderUrl } from './BookEditionsStep';
+import { buildBookEditionReaderUrl } from '../editions';
+import { BookEditionsStep } from './BookEditionsStep';
 
 function makeBook(): BookRecord {
   return {

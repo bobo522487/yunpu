@@ -1,12 +1,9 @@
 import { getFontLabel } from '@yunpu/book-engine';
 import {
-  isEditionLayoutStale,
   MAX_EDITIONS_PER_BOOK,
-  type BookPrintFallbackGlyphDto,
-  type BookPrintMissingImageDto,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -32,12 +29,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useProjectId } from '../../../hooks/useProjectId';
-import { errorMessage } from '../../../lib/api';
-import { downloadBlob } from '../../../lib/browserFileActions';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import { formatEditionTimestamp } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import { useBookEditionExport } from '../hooks/useBookEditionExport';
+import {
+  buildBookEditionReaderUrl,
+  resolveEditionSeq,
+  useBookEditionWorkflow,
+  type GenerateEditionOptions,
+} from '../editions';
 import { useBookActions, useBookEditionsQuery } from '../queries';
 import type {
   BookEdition,
@@ -52,30 +52,12 @@ function formatPrintFontRole(role: string): string {
   return getFontLabel(role);
 }
 
-export function resolveEditionSeq(
-  edition: Pick<BookEditionSummary, 'editionSeq'>,
-  fallbackSeq: number,
-): number {
-  return typeof edition.editionSeq === 'number' && edition.editionSeq > 0
-    ? edition.editionSeq
-    : Math.max(1, fallbackSeq);
-}
-
-export function buildBookEditionReaderUrl(
-  projectId: string,
-  bookId: string,
-  editionId: string,
-): string {
-  return `/book-reader/${encodeURIComponent(projectId)}/${encodeURIComponent(bookId)}/${encodeURIComponent(editionId)}`;
-}
-
-export interface GenerateEditionOptions {
-  publishToMobile: boolean;
-}
-
 interface BookEditionsStepProps {
   book: BookRecord;
   resolvedHall?: string;
+  livePageCount?: number;
+  livePages?: readonly unknown[];
+  liveContentHash?: string;
   currentBookLayout?: BookLayoutConfig;
   currentFamilyLayout?: FamilyLayoutConfigInput;
   auditIssues?: BookArticleAuditIssue[];
@@ -87,14 +69,15 @@ interface BookEditionsStepProps {
 }
 
 /**
- * 谱书草稿与版本列表：
- * - 每份版本展示固定递增编号（#editionSeq），删除旧草稿后编号不漂移；
- * - 清晰区分「已发布 · 族人可见」（全书唯一）与「草稿」（仅编纂者可见）；
- * - 草稿行直接外露「预览」与「发布」按钮，电子版 PDF / 印刷级 PDF / 删除收口于更多菜单。
+ * 谱书草稿与版本列表（薄视图层）：
+ * 编号解析、新鲜度判定、发布切换与 PDF 导出编排统一收口在 `books/editions` 深模块。
  */
 export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   book,
   resolvedHall,
+  livePageCount,
+  livePages,
+  liveContentHash,
   currentBookLayout,
   currentFamilyLayout,
   auditIssues = [],
@@ -102,15 +85,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   onGenerateNewEdition,
 }) => {
   const activeProjectId = useProjectId();
-  const {
-    deleteEdition,
-    setEditionPublished,
-    uploadEditionPdf,
-    createEditionPrintJob,
-    fetchEditionPrintJob,
-    downloadEditionPrintPdf,
-    loadEditionDetail,
-  } = useBookActions(activeProjectId);
+  const actions = useBookActions(activeProjectId);
   const { data: editions = EMPTY_EDITIONS } = useBookEditionsQuery(
     activeProjectId,
     book.id,
@@ -120,25 +95,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     edition: BookEditionSummary;
     seq: number;
   } | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
-  const [publishingStage, setPublishingStage] = useState<string>('');
-  const [syncingPdfId, setSyncingPdfId] = useState<string | null>(null);
-  const [syncingPdfStage, setSyncingPdfStage] = useState<string>('');
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadingStage, setDownloadingStage] = useState<string>('');
-  const [exportingPrintId, setExportingPrintId] = useState<string | null>(null);
-  const [exportingPrintStage, setExportingPrintStage] = useState<string>('');
-  const [actionToast, setActionToast] = useState<string>('');
-  const [fallbackAudit, setFallbackAudit] = useState<{
-    editionLabel: string;
-    glyphs: BookPrintFallbackGlyphDto[];
-  } | null>(null);
-  const [missingImagesAudit, setMissingImagesAudit] = useState<{
-    editionLabel: string;
-    images: BookPrintMissingImageDto[];
-  } | null>(null);
+  const [actionToast, setActionToast] = useState('');
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
 
@@ -150,21 +107,6 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     };
   }, []);
 
-  const {
-    invalidatePdfCache,
-    ensureLocalDigitalPdfBlob,
-    runServerPdfExportJob,
-    ensureSharedDigitalPdfForMobile,
-  } = useBookEditionExport({
-    book,
-    resolvedHall,
-    includeCropMarks: false,
-    loadEditionDetail,
-    createEditionPrintJob,
-    fetchEditionPrintJob,
-    uploadEditionPdf,
-  });
-
   const notify = useCallback((message: string) => {
     if (!mountedRef.current) return;
     setActionToast(message);
@@ -174,26 +116,63 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }, 3600);
   }, []);
 
-  const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
-  const effectiveLayout = currentBookLayout ?? currentFamilyLayout;
-  const currentPublished = editions.find((e) => Boolean(e.publishedAt)) ?? null;
+  const liveContext = useMemo(
+    () => ({
+      liveContentHash,
+      livePages,
+      livePageCount,
+      currentBookLayout,
+      currentFamilyLayout,
+    }),
+    [
+      liveContentHash,
+      livePages,
+      livePageCount,
+      currentBookLayout,
+      currentFamilyLayout,
+    ],
+  );
+
+  const workflow = useBookEditionWorkflow({
+    book,
+    editions,
+    resolvedHall,
+    liveContext,
+    onGenerateNewEdition,
+    actions,
+  });
+
+  const {
+    atLimit,
+    creatingDraft: generating,
+    publishingId,
+    publishingStage,
+    syncingPdfId,
+    syncingPdfStage,
+    downloadingId,
+    downloadingStage,
+    exportingPrintId,
+    exportingPrintStage,
+    deleting,
+    fallbackAudit,
+    clearFallbackAudit,
+    missingImagesAudit,
+    clearMissingImagesAudit,
+    getEditionFreshness,
+  } = workflow;
 
   const handleGenerate = async () => {
-    if (generating || atLimit) return;
-    setGenerating(true);
-    try {
-      const created = await onGenerateNewEdition({ publishToMobile: false });
-      if (created) {
-        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
-        notify(`已生成草稿${seqLabel}`);
-      }
-    } finally {
-      if (mountedRef.current) setGenerating(false);
-    }
+    const result = await workflow.createDraft(false);
+    if (result.ok && result.message) notify(result.message);
+    else if (result.error) notify(result.error);
   };
 
   const handleOpenFlipReader = (edition: BookEditionSummary) => {
-    const readerUrl = buildBookEditionReaderUrl(activeProjectId, book.id, edition.id);
+    const readerUrl = buildBookEditionReaderUrl(
+      activeProjectId,
+      book.id,
+      edition.id,
+    );
     window.open(readerUrl, '_blank', 'noopener,noreferrer');
   };
 
@@ -201,152 +180,46 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     edition: BookEditionSummary,
     seq: number,
   ) => {
-    if (downloadingId) return;
-    setDownloadingId(edition.id);
-    setDownloadingStage('准备中…');
-    try {
-      const blob = await ensureLocalDigitalPdfBlob(
-        edition,
-        (current, total) => {
-          if (mountedRef.current) {
-            setDownloadingStage(`生成中 ${current}/${total}`);
-          }
-        },
-      );
-      if (!blob || !mountedRef.current) return;
-      downloadBlob(blob, `${book.bookName}-电子版-#${seq}.pdf`);
-      notify(`已开始下载 #${seq} 电子版`);
-    } catch (err) {
-      if (mountedRef.current) {
-        notify(`下载失败：${errorMessage(err)}`);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setDownloadingId(null);
-        setDownloadingStage('');
-      }
-    }
+    const result = await workflow.downloadDigitalPdf(edition, seq);
+    if (result.ok && result.message) notify(result.message);
+    else if (result.error) notify(result.error);
   };
 
   const handleExportPrintPdf = async (
     edition: BookEditionSummary,
     seq: number,
   ) => {
-    if (exportingPrintId) return;
-    setExportingPrintId(edition.id);
-    setExportingPrintStage('准备印刷稿…');
-    try {
-      const result = await runServerPdfExportJob(
-        edition,
-        'print',
-        setExportingPrintStage,
-      );
-      if (!result || !mountedRef.current) return;
-      const editionLabel = `#${seq}`;
-      if (result.fallbackGlyphs && result.fallbackGlyphs.length > 0) {
-        setFallbackAudit({
-          editionLabel,
-          glyphs: result.fallbackGlyphs,
-        });
-      }
-      if (result.missingImages && result.missingImages.length > 0) {
-        setMissingImagesAudit({
-          editionLabel,
-          images: result.missingImages,
-        });
-      }
-      setExportingPrintStage('下载中…');
-      const blob = await downloadEditionPrintPdf(book.id, edition.id);
-      if (!blob || !mountedRef.current) return;
-      downloadBlob(blob, `${book.bookName}-印刷版-#${seq}.pdf`);
-      notify(`已开始下载 #${seq} 印刷级 PDF`);
-    } catch (err) {
-      if (mountedRef.current) {
-        notify(`导出印刷级 PDF 失败：${errorMessage(err)}`);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setExportingPrintId(null);
-        setExportingPrintStage('');
-      }
-    }
+    const result = await workflow.exportPrintPdf(edition, seq);
+    if (result.ok && result.message) notify(result.message);
+    else if (result.error) notify(result.error);
   };
 
   const handleTogglePublish = async (
     edition: BookEditionSummary,
     seq: number,
   ) => {
-    if (publishingId || syncingPdfId) return;
-    const nextPublished = !edition.publishedAt;
-    const prevPublishedSeq =
-      nextPublished && currentPublished && currentPublished.id !== edition.id
-        ? resolveEditionSeq(currentPublished, 1)
-        : null;
-
-    setPublishingId(edition.id);
-    setPublishingStage(
-      nextPublished && !edition.hasPdf ? '生成电子谱…' : '处理中…',
-    );
-    try {
-      if (nextPublished && !edition.hasPdf) {
-        const ready = await ensureSharedDigitalPdfForMobile(
-          edition,
-          setPublishingStage,
-        );
-        if (!ready || !mountedRef.current) return;
-      }
-      setPublishingStage('处理中…');
-      await setEditionPublished(book.id, edition.id, nextPublished);
-      if (nextPublished) {
-        notify(
-          prevPublishedSeq != null
-            ? `已发布 #${seq}，原 #${prevPublishedSeq} 已转为草稿`
-            : `已发布 #${seq}，族人现可查阅`,
-        );
-      } else {
-        notify(`已取消发布 #${seq}，现已转为草稿`);
-      }
-    } catch (err) {
-      notify(`更新发布状态失败：${errorMessage(err)}`);
-    } finally {
-      setPublishingId(null);
-      setPublishingStage('');
-    }
+    const result = await workflow.togglePublish(edition, seq);
+    if (result.ok && result.message) notify(result.message);
+    else if (result.error) notify(result.error);
   };
 
   const handleSyncPdf = async (edition: BookEditionSummary, seq: number) => {
-    if (publishingId || syncingPdfId) return;
-    setSyncingPdfId(edition.id);
-    setSyncingPdfStage('生成电子谱…');
-    try {
-      const ready = await ensureSharedDigitalPdfForMobile(
-        edition,
-        setSyncingPdfStage,
-      );
-      if (!ready || !mountedRef.current) return;
-      notify(`已补传 #${seq} 电子版`);
-    } catch (err) {
-      notify(`补传 PDF 失败：${errorMessage(err)}`);
-    } finally {
-      setSyncingPdfId(null);
-      setSyncingPdfStage('');
-    }
+    const result = await workflow.syncPublishedPdf(edition, seq);
+    if (result.ok && result.message) notify(result.message);
+    else if (result.error) notify(result.error);
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
-    try {
-      const removedId = deleteTarget.edition.id;
-      const removedSeq = deleteTarget.seq;
-      await deleteEdition(book.id, removedId);
-      invalidatePdfCache(removedId);
-      notify(`已删除 #${removedSeq}`);
+    if (!deleteTarget) return;
+    const result = await workflow.deleteEditionById(
+      deleteTarget.edition,
+      deleteTarget.seq,
+    );
+    if (result.ok) {
+      if (result.message) notify(result.message);
       setDeleteTarget(null);
-    } catch (err) {
-      notify(`删除失败：${errorMessage(err)}`);
-    } finally {
-      setDeleting(false);
+    } else if (result.error) {
+      notify(result.error);
     }
   };
 
@@ -423,7 +296,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setFallbackAudit(null)}
+              onClick={clearFallbackAudit}
               aria-label="关闭缺字回退提示"
               className="text-amber-700/80 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100 p-0.5 rounded"
             >
@@ -476,7 +349,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setMissingImagesAudit(null)}
+              onClick={clearMissingImagesAudit}
               aria-label="关闭缺图提示"
               className="text-amber-700/80 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100 p-0.5 rounded"
             >
@@ -527,9 +400,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                   : isExportingPrint
                     ? exportingPrintStage || '渲染中…'
                     : '';
-            const staleLayout =
-              effectiveLayout &&
-              isEditionLayoutStale(edition.layoutSnapshot, effectiveLayout);
+            const freshness = getEditionFreshness(edition);
             const formattedTime = formatEditionTimestamp(edition.createdAt);
 
             return (
@@ -572,12 +443,12 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                         <span>已备印刷稿</span>
                       </span>
                     )}
-                    {staleLayout && (
+                    {freshness.isOutdated && freshness.badgeLabel && (
                       <span
                         data-testid={`edition-stale-layout-badge-${edition.id}`}
                         className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300"
                       >
-                        版式已更新
+                        {freshness.badgeLabel}
                       </span>
                     )}
                   </div>

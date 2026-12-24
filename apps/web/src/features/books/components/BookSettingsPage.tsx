@@ -3,13 +3,10 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowLeft,
   Check,
-  ChevronDown,
-  ChevronRight,
   ImagePlus,
   Info,
   Loader2,
   RotateCcw,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import {
@@ -52,6 +49,7 @@ import {
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
 import { resolveBindingChangePatch } from '../domain/bookBindingAndStyle';
+import type { BookSettingsPreviewFocus } from '../domain/bookSettingsPreviewJump';
 import { BookBindingAndStylePicker } from './BookBindingAndStylePicker';
 import {
   useBookActions,
@@ -264,6 +262,10 @@ const CustomBgUploadRow: React.FC<{
 
 export interface BookSettingsPageProps {
   bookId: string;
+  /** 嵌入谱书工作台左栏时指定当前面板（cover: 选择封面 / layout: 设置版式）；省略则为独立页模式 */
+  embeddedPanel?: 'cover' | 'layout';
+  /** 操作封面扉页或体例分组时通知外部将右侧真实成书预览智能翻至对应页 */
+  onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
 }
 
 /**
@@ -275,6 +277,8 @@ export interface BookSettingsPageProps {
  */
 export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   bookId,
+  embeddedPanel,
+  onPreviewFocus,
 }) => {
   const { projectId, project, canWrite } = useActiveProject();
   const navigate = useNavigate();
@@ -355,11 +359,24 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     };
   }, []);
 
-  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-  const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
-    'front_matter',
+  const [settingsMode, setSettingsMode] = useState<'simple' | 'detailed'>(
+    'simple',
   );
-  const [activeSpreadId, setActiveSpreadId] = useState<SpreadId>('cover');
+  const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
+    embeddedPanel === 'layout' ? 'layout' : 'front_matter',
+  );
+  const [activeSpreadId, setActiveSpreadId] = useState<SpreadId>(
+    embeddedPanel === 'layout' ? 'lineage_tree' : 'cover',
+  );
+  const focusPreviewSpread = useCallback(
+    (focus: BookSettingsPreviewFocus) => {
+      if (focus !== 'prose') {
+        setActiveSpreadId(focus);
+      }
+      onPreviewFocus?.(focus);
+    },
+    [onPreviewFocus],
+  );
   const [editInfoOpen, setEditInfoOpen] = useState(false);
   const [savingBasicInfo, setSavingBasicInfo] = useState(false);
   const [basicInfoError, setBasicInfoError] = useState<string | null>(null);
@@ -606,8 +623,9 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     });
   }, []);
 
-  // 左右方向键翻页快捷键（与家族设置一致，输入控件聚焦时不拦截）
+  // 左右方向键翻页快捷键（独立页模式生效；嵌入谱书工作台时由右侧统一翻书器接管）
   useEffect(() => {
+    if (embeddedPanel) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -634,7 +652,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canGoLeft, canGoRight, leftDelta, rightDelta, stepSpread]);
+  }, [embeddedPanel, canGoLeft, canGoRight, leftDelta, rightDelta, stepSpread]);
 
   // 单页/双页预览尺寸自适应
   const { stageRef, stageSize } = useMeasuredStageSize();
@@ -745,11 +763,13 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
 
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
     if (section === 'lineage') {
-      setActiveSpreadId('lineage_tree');
+      focusPreviewSpread('lineage_tree');
     } else if (section === 'biography') {
-      setActiveSpreadId('lineage_table');
-    } else if (section === 'header' || section === 'style') {
-      setActiveSpreadId('lineage_table');
+      focusPreviewSpread('lineage_table');
+    } else if (section === 'style') {
+      focusPreviewSpread('prose');
+    } else if (section === 'header') {
+      focusPreviewSpread('lineage_table');
     }
   };
 
@@ -862,39 +882,124 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   const displayBookFormat =
     effectiveMeta.bookFormat ?? formatPaperSizeBookFormat(composedLayout.paperSize);
 
+  const isEmbedded = Boolean(embeddedPanel);
+  const showFrontMatterDetailed =
+    settingsMode === 'detailed' &&
+    (embeddedPanel === 'cover' ||
+      (!embeddedPanel && activeTopTab === 'front_matter'));
+  const showLayoutDetailed =
+    settingsMode === 'detailed' &&
+    (embeddedPanel === 'layout' ||
+      (!embeddedPanel && activeTopTab === 'layout'));
+
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
-      <div className="mx-auto w-full max-w-4xl px-5 py-6 md:px-8 md:py-8">
+      <div
+        className={
+          isEmbedded
+            ? 'w-full px-3.5 py-3'
+            : 'mx-auto w-full max-w-4xl px-5 py-6 md:px-8 md:py-8'
+        }
+      >
         <div
           ref={containerRef}
           data-testid="book-settings-page"
           className="flex flex-col min-h-0"
         >
-          <div className="w-full space-y-6 min-h-0">
-            {/* 粘性顶栏：返回编排 + 谱书名 + 编辑基本信息 + 2 Tab + 自动保存 / 恢复家族默认 */}
-            <div className="sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Link
-                    to="/projects/$projectId/books"
-                    params={{ projectId }}
-                    search={{ book: book.id }}
-                    data-testid="book-settings-back-link"
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>返回编排</span>
-                  </Link>
-                  <h1 className="truncate text-[14px] font-semibold text-foreground">
-                    {localBookName || book.bookName}
-                  </h1>
-                  {localVolumeNo && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
-                      {localVolumeNo}
-                    </span>
-                  )}
-                </div>
-                {canWrite && (
+          <div className={isEmbedded ? 'w-full space-y-4 min-h-0' : 'w-full space-y-6 min-h-0'}>
+            {/* 粘性顶栏：嵌入模式下仅保留「精简模式 | 详细模式」与轻量操作，复用工作台总顶栏 */}
+            <div
+              className={
+                isEmbedded
+                  ? 'sticky top-0 z-10 -mx-3.5 px-3.5 pt-0.5 pb-2.5 bg-background/95 backdrop-blur-xs border-b border-border/60 flex flex-wrap items-center justify-between gap-2'
+                  : 'sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2.5 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-2'
+              }
+            >
+              {!isEmbedded && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Link
+                        to="/projects/$projectId/books"
+                        params={{ projectId }}
+                        search={{ book: book.id }}
+                        data-testid="book-settings-back-link"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>返回编排</span>
+                      </Link>
+                      <h1 className="truncate text-[14px] font-semibold text-foreground">
+                        {localBookName || book.bookName}
+                      </h1>
+                      {localVolumeNo && (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
+                          {localVolumeNo}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      data-testid="book-settings-autosave-status"
+                      className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+                    >
+                      {!canWrite ? (
+                        <span>只读预览</span>
+                      ) : saveState.status === 'saving' ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                          <span>保存中…</span>
+                        </>
+                      ) : saveState.status === 'saved' ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>已自动保存</span>
+                        </>
+                      ) : (
+                        <span>修改即时生效</span>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* 精简模式 / 详细模式：严格二选一 Segmented Control */}
+              <div
+                role="tablist"
+                aria-label="版式设置模式"
+                data-testid="book-settings-mode-toggle"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--surface-subtle)] border border-border/70 shrink-0"
+              >
+                {(
+                  [
+                    { id: 'simple', label: '精简模式' },
+                    { id: 'detailed', label: '详细模式' },
+                  ] as const
+                ).map((modeOpt) => {
+                  const active = settingsMode === modeOpt.id;
+                  return (
+                    <button
+                      key={modeOpt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`book-settings-mode-${modeOpt.id}`}
+                      onClick={() => setSettingsMode(modeOpt.id)}
+                      className={`yp-touch-target h-7 px-2.5 rounded-md text-[12px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        active
+                          ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                          : 'text-muted-foreground hover:text-foreground border border-transparent'
+                      }`}
+                    >
+                      {modeOpt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {canWrite && (
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     data-testid="book-settings-edit-info-btn"
@@ -905,103 +1010,55 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                     className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0"
                   >
                     <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>编辑谱书信息</span>
+                    <span>谱书信息</span>
                   </button>
-                )}
-              </div>
-
-
-
-              <div className="px-1 flex items-center justify-between gap-2">
-                <div
-                  role="status"
-                  aria-live="polite"
-                  data-testid="book-settings-autosave-status"
-                  className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
-                >
-                  {!canWrite ? (
-                    <span>只读预览</span>
-                  ) : saveState.status === 'saving' ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                      <span>保存中…</span>
-                    </>
-                  ) : saveState.status === 'saved' ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>已自动保存</span>
-                    </>
-                  ) : (
-                    <span>修改即时生效</span>
-                  )}
-                </div>
-
-                {canWrite && (
                   <button
                     type="button"
                     disabled={!hasOverrides}
                     data-testid="book-settings-reset-family-defaults-btn"
                     onClick={handleResetToFamilyDefaults}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer"
+                    title="恢复跟随家族默认设置"
+                    className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    <span>恢复家族默认</span>
+                    <span className="hidden sm:inline">恢复默认</span>
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
-            {/* 极简两步式：一、选择封面与装订尺寸；二、选择版式（与家族设置完全统一，ADR-0181） */}
-            <BookBindingAndStylePicker
-              previewBook={previewBook}
-              layout={composedLayout}
-              resolvedHall={liveHallName}
-              disabled={!canWrite}
-              onSelectBinding={(binding) => {
-                const patch = resolveBindingChangePatch(
-                  binding,
-                  composedLayout.paperSize,
-                );
-                patchLayoutOverride(patch);
-              }}
-              onSelectPaperSize={(paperSize) => {
-                patchLayoutOverride({ paperSize });
-              }}
-              onSelectLineageStyle={(preset) => {
-                handleSelectPreset(preset);
-              }}
-            />
+            {/* 精简模式：仅展示对应分节（封面装订 或 经典版式预设），与详细模式严格互斥 */}
+            {settingsMode === 'simple' && (
+              <BookBindingAndStylePicker
+                previewBook={previewBook}
+                layout={composedLayout}
+                resolvedHall={liveHallName}
+                disabled={!canWrite}
+                visibleSections={embeddedPanel ?? 'all'}
+                compact={isEmbedded}
+                onSelectBinding={(binding) => {
+                  const patch = resolveBindingChangePatch(
+                    binding,
+                    composedLayout.paperSize,
+                  );
+                  patchLayoutOverride(patch);
+                  focusPreviewSpread('cover');
+                }}
+                onSelectPaperSize={(paperSize) => {
+                  patchLayoutOverride({ paperSize });
+                  focusPreviewSpread('cover');
+                }}
+                onSelectLineageStyle={(preset) => {
+                  handleSelectPreset(preset);
+                  focusPreviewSpread('lineage_tree');
+                }}
+              />
+            )}
 
-            {/* Tier 3: 折叠高级排版与封扉精调（默认收起，保留 100% 专业参数） */}
-            <div className="rounded-xl border border-border/80 bg-card/60 overflow-hidden mb-6">
-              <button
-                type="button"
-                data-testid="book-settings-advanced-toggle"
-                aria-expanded={showAdvancedSettings}
-                onClick={() => setShowAdvancedSettings((v) => !v)}
-                className="yp-touch-target w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <SlidersHorizontal
-                    className="h-3.5 w-3.5 text-muted-foreground shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span className="text-[13px] font-medium text-foreground truncate">
-                    高级排版与封扉精调
-                  </span>
-                  <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                    （封扉背景图 / 鱼尾边栏 / 吊线图与传记细项）
-                  </span>
-                </div>
-                {showAdvancedSettings ? (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                )}
-              </button>
-
-              {showAdvancedSettings && (
-                <div className="border-t border-border/60 p-3 space-y-4">
+            {/* 详细模式：释放整栏空间用于封面扉页精调或体例排版专业参数 */}
+            {settingsMode === 'detailed' && (
+              <div className="space-y-4">
+                {!isEmbedded && (
                   <div
                     role="tablist"
                     aria-label="谱书设置分类"
@@ -1025,9 +1082,9 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           onClick={() => {
                             setActiveTopTab(tab.id);
                             if (tab.id === 'front_matter') {
-                              setActiveSpreadId('cover');
+                              focusPreviewSpread('cover');
                             } else {
-                              setActiveSpreadId('lineage_tree');
+                              focusPreviewSpread('lineage_tree');
                             }
                           }}
                           className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -1041,9 +1098,10 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       );
                     })}
                   </div>
+                )}
 
             {/* Tab 1: 封面扉页 */}
-            {activeTopTab === 'front_matter' && (
+            {showFrontMatterDetailed && (
               <section
                 role="tabpanel"
                 aria-label="封面扉页"
@@ -1053,7 +1111,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 封一 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('cover')}
+                  onPointerDown={() => focusPreviewSpread('cover')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     封一
@@ -1072,7 +1130,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           bookName: v,
                         });
                       }}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => focusPreviewSpread('cover')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1088,7 +1146,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           volumeNo: v,
                         });
                       }}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => focusPreviewSpread('cover')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1098,7 +1156,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={80}
                       value={effectiveMeta.volumeTitle ?? ''}
                       onChange={(v) => patchMeta({ volumeTitle: v })}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => focusPreviewSpread('cover')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1108,7 +1166,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={40}
                       value={effectiveMeta.coverYear ?? ''}
                       onChange={(v) => patchMeta({ coverYear: v })}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => focusPreviewSpread('cover')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1118,7 +1176,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={60}
                       value={effectiveMeta.editionRound ?? ''}
                       onChange={(v) => patchMeta({ editionRound: v })}
-                      onFocus={() => setActiveSpreadId('cover')}
+                      onFocus={() => focusPreviewSpread('cover')}
                       onBlur={flushPendingSave}
                     />
 
@@ -1143,7 +1201,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               disabled={!canWrite}
                               data-testid={`book-cover-tpl-${card.style}`}
                               onClick={() => {
-                                setActiveSpreadId('cover');
+                                focusPreviewSpread('cover');
                                 patchMeta(
                                   {
                                     pageTemplates: {
@@ -1183,7 +1241,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           aria-checked={coverBgCustom}
                           disabled={!canWrite}
                           onClick={() => {
-                            setActiveSpreadId('cover');
+                            focusPreviewSpread('cover');
                             patchPageBgMode('cover', 'custom');
                           }}
                           className={`shrink-0 inline-flex items-center h-7 px-2 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1203,7 +1261,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         imageUrl={effectiveMeta.customPageImages?.cover}
                         disabled={!canWrite}
                         onImageChange={(u) => patchPageBgImage('cover', u)}
-                        onFocus={() => setActiveSpreadId('cover')}
+                        onFocus={() => focusPreviewSpread('cover')}
                       />
                     )}
 
@@ -1219,7 +1277,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           disabled={!canWrite}
                           value={coverPattern}
                           onValueChange={(v) => {
-                            setActiveSpreadId('cover');
+                            focusPreviewSpread('cover');
                             patchMeta(
                               { coverPattern: v as CoverPatternId },
                               true,
@@ -1254,7 +1312,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               aria-checked={active}
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('cover');
+                                focusPreviewSpread('cover');
                                 patchMeta(
                                   { coverTitleSlipStyle: opt.id },
                                   true,
@@ -1286,7 +1344,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         disabled={!canWrite}
                         checked={showCoverJunwang}
                         onCheckedChange={(checked) => {
-                          setActiveSpreadId('cover');
+                          focusPreviewSpread('cover');
                           patchMeta({ showCoverJunwang: checked }, true);
                         }}
                       />
@@ -1297,7 +1355,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 封二 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('cover_inside_title')}
+                  onPointerDown={() => focusPreviewSpread('cover_inside_title')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     封二
@@ -1322,7 +1380,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               type="button"
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('cover_inside_title');
+                                focusPreviewSpread('cover_inside_title');
                                 patchPageBgMode('cover_inside', opt.id);
                               }}
                               className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1344,7 +1402,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         imageUrl={effectiveMeta.customPageImages?.cover_inside}
                         disabled={!canWrite}
                         onImageChange={(u) => patchPageBgImage('cover_inside', u)}
-                        onFocus={() => setActiveSpreadId('cover_inside_title')}
+                        onFocus={() => focusPreviewSpread('cover_inside_title')}
                       />
                     )}
                   </div>
@@ -1353,7 +1411,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 扉页 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('cover_inside_title')}
+                  onPointerDown={() => focusPreviewSpread('cover_inside_title')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     扉页
@@ -1372,7 +1430,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               type="button"
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('cover_inside_title');
+                                focusPreviewSpread('cover_inside_title');
                                 patchMeta(
                                   {
                                     pageTemplates: {
@@ -1406,7 +1464,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           type="button"
                           disabled={!canWrite}
                           onClick={() => {
-                            setActiveSpreadId('cover_inside_title');
+                            focusPreviewSpread('cover_inside_title');
                             patchPageBgMode('title_page', 'custom');
                           }}
                           className={`inline-flex items-center h-7 px-2 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1426,7 +1484,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         imageUrl={effectiveMeta.customPageImages?.title_page}
                         disabled={!canWrite}
                         onImageChange={(u) => patchPageBgImage('title_page', u)}
-                        onFocus={() => setActiveSpreadId('cover_inside_title')}
+                        onFocus={() => focusPreviewSpread('cover_inside_title')}
                       />
                     )}
                     <MiniInputRow
@@ -1442,7 +1500,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           compilationDate: v,
                         });
                       }}
-                      onFocus={() => setActiveSpreadId('cover_inside_title')}
+                      onFocus={() => focusPreviewSpread('cover_inside_title')}
                       onBlur={flushPendingSave}
                     />
                   </div>
@@ -1451,7 +1509,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 牌记 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('copyright_toc')}
+                  onPointerDown={() => focusPreviewSpread('copyright_toc')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     牌记
@@ -1476,7 +1534,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               type="button"
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('copyright_toc');
+                                focusPreviewSpread('copyright_toc');
                                 patchPageBgMode('copyright', opt.id);
                               }}
                               className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1498,7 +1556,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         imageUrl={effectiveMeta.customPageImages?.copyright}
                         disabled={!canWrite}
                         onImageChange={(u) => patchPageBgImage('copyright', u)}
-                        onFocus={() => setActiveSpreadId('copyright_toc')}
+                        onFocus={() => focusPreviewSpread('copyright_toc')}
                       />
                     )}
                     <MiniInputRow
@@ -1514,7 +1572,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           editor: v,
                         });
                       }}
-                      onFocus={() => setActiveSpreadId('copyright_toc')}
+                      onFocus={() => focusPreviewSpread('copyright_toc')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1524,7 +1582,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={60}
                       value={effectiveMeta.issueDate ?? defaultIssueDate}
                       onChange={(v) => patchMeta({ issueDate: v })}
-                      onFocus={() => setActiveSpreadId('copyright_toc')}
+                      onFocus={() => focusPreviewSpread('copyright_toc')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1534,7 +1592,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={60}
                       value={displayBookFormat}
                       onChange={(v) => patchMeta({ bookFormat: v })}
-                      onFocus={() => setActiveSpreadId('copyright_toc')}
+                      onFocus={() => focusPreviewSpread('copyright_toc')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1544,7 +1602,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={40}
                       value={effectiveMeta.printSheets ?? '162页'}
                       onChange={(v) => patchMeta({ printSheets: v })}
-                      onFocus={() => setActiveSpreadId('copyright_toc')}
+                      onFocus={() => focusPreviewSpread('copyright_toc')}
                       onBlur={flushPendingSave}
                     />
                     <MiniInputRow
@@ -1554,7 +1612,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                       maxLength={40}
                       value={effectiveMeta.printRun ?? '100本'}
                       onChange={(v) => patchMeta({ printRun: v })}
-                      onFocus={() => setActiveSpreadId('copyright_toc')}
+                      onFocus={() => focusPreviewSpread('copyright_toc')}
                       onBlur={flushPendingSave}
                     />
                     <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -1591,7 +1649,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           disabled={!canWrite}
                           checked={showCopyrightQr}
                           onCheckedChange={(checked) => {
-                            setActiveSpreadId('copyright_toc');
+                            focusPreviewSpread('copyright_toc');
                             patchMeta({ showCopyrightQr: checked }, true);
                           }}
                         />
@@ -1603,7 +1661,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 封三 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('back_cover_inside')}
+                  onPointerDown={() => focusPreviewSpread('back_cover_inside')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     封三
@@ -1629,7 +1687,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               type="button"
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('back_cover_inside');
+                                focusPreviewSpread('back_cover_inside');
                                 patchPageBgMode('back_cover_inside', opt.id);
                               }}
                               className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1655,7 +1713,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         onImageChange={(u) =>
                           patchPageBgImage('back_cover_inside', u)
                         }
-                        onFocus={() => setActiveSpreadId('back_cover_inside')}
+                        onFocus={() => focusPreviewSpread('back_cover_inside')}
                       />
                     )}
                   </div>
@@ -1664,7 +1722,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 {/* 封底 */}
                 <div
                   className="space-y-1.5"
-                  onPointerDown={() => setActiveSpreadId('back_cover')}
+                  onPointerDown={() => focusPreviewSpread('back_cover')}
                 >
                   <div className="px-1 text-[12px] font-medium text-muted-foreground">
                     封底
@@ -1689,7 +1747,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                               type="button"
                               disabled={!canWrite}
                               onClick={() => {
-                                setActiveSpreadId('back_cover');
+                                focusPreviewSpread('back_cover');
                                 patchPageBgMode('back_cover', opt.id);
                               }}
                               className={`inline-flex items-center h-7 px-2.5 rounded-md border text-[12px] whitespace-nowrap transition-all cursor-pointer disabled:opacity-60 ${
@@ -1711,7 +1769,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         imageUrl={effectiveMeta.customPageImages?.back_cover}
                         disabled={!canWrite}
                         onImageChange={(u) => patchPageBgImage('back_cover', u)}
-                        onFocus={() => setActiveSpreadId('back_cover')}
+                        onFocus={() => focusPreviewSpread('back_cover')}
                       />
                     )}
                     <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
@@ -1726,7 +1784,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         disabled={!canWrite}
                         checked={showBackJunwang}
                         onCheckedChange={(checked) => {
-                          setActiveSpreadId('back_cover');
+                          focusPreviewSpread('back_cover');
                           patchMeta({ showBackCoverJunwang: checked }, true);
                         }}
                       />
@@ -1743,7 +1801,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         disabled={!canWrite}
                         checked={showBackHallName}
                         onCheckedChange={(checked) => {
-                          setActiveSpreadId('back_cover');
+                          focusPreviewSpread('back_cover');
                           patchMeta({ showBackCoverHallName: checked }, true);
                         }}
                       />
@@ -1760,7 +1818,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         disabled={!canWrite}
                         checked={showBackSeal}
                         onCheckedChange={(checked) => {
-                          setActiveSpreadId('back_cover');
+                          focusPreviewSpread('back_cover');
                           patchMeta({ showBackCoverSeal: checked }, true);
                         }}
                       />
@@ -1777,7 +1835,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         disabled={!canWrite}
                         checked={showBackCustody}
                         onCheckedChange={(checked) => {
-                          setActiveSpreadId('back_cover');
+                          focusPreviewSpread('back_cover');
                           patchMeta(
                             {
                               showBackCoverCustodyNote: checked,
@@ -1800,7 +1858,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                           effectiveMeta.summary ?? FRONT_MATTER_CUSTODY_NOTE
                         }
                         onChange={(v) => patchMeta({ summary: v })}
-                        onFocus={() => setActiveSpreadId('back_cover')}
+                        onFocus={() => focusPreviewSpread('back_cover')}
                         onBlur={flushPendingSave}
                       />
                     )}
@@ -1810,7 +1868,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
             )}
 
             {/* Tab 2: 体例设置 */}
-            {activeTopTab === 'layout' && (
+            {showLayoutDetailed && (
               <section
                 role="tabpanel"
                 aria-label="体例设置"
@@ -1831,14 +1889,13 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                   }}
                   onSectionInteract={handleLayoutSectionInteract}
                   onLayoutPatch={patchLayoutOverride}
-                  onIndexInteract={() => setActiveSpreadId('copyright_toc')}
+                  onIndexInteract={() => focusPreviewSpread('copyright_toc')}
                   disabled={!canWrite}
                 />
               </section>
             )}
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
           {showSplitPreviewStage && (

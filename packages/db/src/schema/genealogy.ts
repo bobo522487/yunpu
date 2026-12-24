@@ -717,3 +717,56 @@ export const projectPersonBinding = pgTable(
     index("idx_project_person_binding_user").on(table.userId),
   ],
 );
+
+/**
+ * 成员绑定申请表（ADR-0104 2026-12-24 修订）：
+ * 已入族查看者申请绑定在世未绑定人物，同一家族同一用户至多保留 1 条 pending 记录。
+ */
+export const PERSON_BINDING_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+] as const;
+
+export const personBindingRequest = pgTable(
+  "person_binding_request",
+  {
+    id: uuid("id").primaryKey().default(sql`uuidv7()`),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").notNull(),
+    status: text("status", { enum: PERSON_BINDING_REQUEST_STATUSES })
+      .notNull()
+      .default("pending"),
+    reviewedBy: uuid("reviewed_by").references(() => authUser.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt,
+    updatedAt,
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.projectId, table.personId],
+      foreignColumns: [person.projectId, person.id],
+      name: "fk_person_binding_request_person",
+    }).onDelete("cascade"),
+    check(
+      "ck_person_binding_request_status",
+      sql`${table.status} IN ('pending', 'approved', 'rejected')`,
+    ),
+    uniqueIndex("uq_person_binding_request_pending")
+      .on(table.projectId, table.userId)
+      .where(sql`status = 'pending'`),
+    index("idx_person_binding_request_project_status").on(
+      table.projectId,
+      table.status,
+      table.createdAt,
+    ),
+    index("idx_person_binding_request_user").on(table.userId),
+  ],
+);

@@ -30,6 +30,22 @@
           </view>
           <view class="detail-sub-row">
             <text class="detail-life-line">{{detailLifespan || (detailVitals.isLiving ? '在世' : '已故')}}</text>
+            <text
+              wx:if="{{bindStatus === 'self'}}"
+              class="detail-bind-link"
+              bindtap="onBindAction"
+              aria-role="button"
+            >{{bindBusy ? '绑定中…' : '绑定为我'}}</text>
+            <text
+              wx:elif="{{bindStatus === 'request'}}"
+              class="detail-bind-link"
+              bindtap="onBindAction"
+              aria-role="button"
+            >{{bindBusy ? '提交中…' : '申请绑定'}}</text>
+            <view wx:elif="{{bindStatus === 'pending'}}" class="detail-bind-pending">
+              <text class="detail-tag">审批中</text>
+              <text class="detail-bind-withdraw" bindtap="onBindAction" aria-role="button">撤回</text>
+            </view>
           </view>
         </view>
         <view

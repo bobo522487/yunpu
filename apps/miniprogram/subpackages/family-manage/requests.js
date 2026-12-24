@@ -29,8 +29,16 @@ Page({
     projectVersion: 1,
     memberInvitePolicy: "disabled",
     pendingRequests: [],
+    pendingBindingRequests: [],
     invites: [],
     boundMembers: [],
+    unboundMembers: [],
+    bindModalVisible: false,
+    bindTargetUser: null,
+    bindQuery: "",
+    bindCandidates: [],
+    bindSearching: false,
+    boundPersonIdSet: {},
     latestInviteUrl: "",
     creatingInvite: false,
     busyId: "",
@@ -77,11 +85,17 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
-      const [projRes, jrRes, invRes, memRes] = await Promise.all([
+      /** @type {any} */
+      let bindingRequestErr = null;
+      const [projRes, jrRes, brRes, invRes, memRes] = await Promise.all([
         api.getProject({ projectId }),
         api.listJoinRequests({ projectId }).catch(() => ({
           items: [],
         })),
+        api.listPersonBindingRequests({ projectId }).catch((err) => {
+          bindingRequestErr = err;
+          return { items: [] };
+        }),
         api.listInvites({ projectId }, { limit: 50 }).catch(() => ({
           items: [],
         })),
@@ -93,6 +107,14 @@ Page({
       const project = (projRes && projRes.project) || {};
       const caps = resolveProjectCapabilities(project.myRole);
       const isOwner = caps.canManageMembers;
+      if (isOwner && bindingRequestErr) {
+        wx.showToast({
+          title:
+            (bindingRequestErr && bindingRequestErr.message) ||
+            "加载绑定申请失败",
+          icon: "none",
+        });
+      }
 
       const rawRequests = Array.isArray(jrRes && jrRes.items)
         ? jrRes.items
@@ -141,18 +163,48 @@ Page({
           inviteUrl: "",
         }));
 
+      const rawBindingRequests = Array.isArray(brRes && brRes.items)
+        ? brRes.items
+        : [];
+      const pendingBindingRequests = rawBindingRequests.map((r) => ({
+        id: r.id,
+        userName: r.userName || r.userPhone || r.userEmail || "未命名成员",
+        contact: r.userPhone || r.userEmail || "",
+        personName: r.personName || "未命名人物",
+        lineageName: r.lineageName || "",
+        meta: [
+          r.generationWord ? `${r.generationWord}字辈` : "",
+          r.birthYear ? `${r.birthYear}年生` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }));
+
       const rawMembers = Array.isArray(memRes && memRes.items)
         ? memRes.items
         : [];
-      const boundMembers = rawMembers
-        .filter((m) => m && m.boundPerson && m.boundPerson.displayName)
-        .map((m) => ({
+      const boundPersonIdSet = {};
+      const boundMembers = [];
+      const unboundMembers = [];
+      rawMembers.forEach((m) => {
+        if (!m) return;
+        const base = {
           userId: m.userId,
           displayName: m.name || m.email || "未命名成员",
-          email: m.email || "",
+          email: m.email || m.phoneNumber || "",
           roleLabel: formatRoleLabel(m.role),
-          boundPersonName: (m.boundPerson && m.boundPerson.displayName) || "",
-        }));
+        };
+        if (m.boundPerson && m.boundPerson.displayName) {
+          boundPersonIdSet[m.boundPerson.personId] = true;
+          boundMembers.push({
+            ...base,
+            boundPersonName: m.boundPerson.displayName,
+            lineageName: m.boundPerson.lineageName || "",
+          });
+        } else {
+          unboundMembers.push(base);
+        }
+      });
 
       const policy =
         project.memberInvitePolicy &&
@@ -166,8 +218,11 @@ Page({
         projectVersion: Number(project.version) || 1,
         memberInvitePolicy: policy,
         pendingRequests,
+        pendingBindingRequests,
         invites,
         boundMembers,
+        unboundMembers,
+        boundPersonIdSet,
       });
     } catch (err) {
       this.setData({
@@ -327,6 +382,134 @@ Page({
       },
     });
   },
+
+  async onApproveBindingRequest(e) {
+    const id = e.currentTarget && e.currentTarget.dataset.id;
+    if (!id || this.data.busyId) return;
+    this.setData({ busyId: id });
+    try {
+      await api.approvePersonBindingRequest({
+        projectId: this.data.projectId,
+        requestId: id,
+      });
+      wx.showToast({ title: "已通过", icon: "success" });
+      await this.loadAll();
+    } catch (err) {
+      wx.showToast({
+        title: (err && err.message) || "审批失败",
+        icon: "none",
+      });
+    } finally {
+      this.setData({ busyId: "" });
+    }
+  },
+
+  onRejectBindingRequest(e) {
+    const id = e.currentTarget && e.currentTarget.dataset.id;
+    if (!id || this.data.busyId) return;
+    this.setData({ busyId: id });
+    api
+      .rejectPersonBindingRequest({
+        projectId: this.data.projectId,
+        requestId: id,
+      })
+      .then(() => {
+        wx.showToast({ title: "已拒绝", icon: "success" });
+        return this.loadAll();
+      })
+      .catch((err) => {
+        wx.showToast({
+          title: (err && err.message) || "操作失败",
+          icon: "none",
+        });
+      })
+      .finally(() => {
+        this.setData({ busyId: "" });
+      });
+  },
+
+  onOpenBindModal(e) {
+    const ds = (e.currentTarget && e.currentTarget.dataset) || {};
+    if (!ds.userId || !this.data.isOwner) return;
+    this.setData({
+      bindModalVisible: true,
+      bindTargetUser: { userId: ds.userId, name: ds.name || "该成员" },
+      bindQuery: "",
+      bindCandidates: [],
+    });
+    this._searchBindCandidates("");
+  },
+
+  onCloseBindModal() {
+    this.setData({
+      bindModalVisible: false,
+      bindTargetUser: null,
+      bindQuery: "",
+      bindCandidates: [],
+    });
+  },
+
+  onBindQueryInput(e) {
+    const value = (e.detail && e.detail.value) || "";
+    this.setData({ bindQuery: value });
+    this._searchBindCandidates(value.trim());
+  },
+
+  async _searchBindCandidates(q) {
+    this.setData({ bindSearching: true });
+    try {
+      const params = { projectId: this.data.projectId };
+      const query = q ? { q, limit: 30 } : { limit: 30 };
+      const res = await api.listPersons(params, query);
+      const list = Array.isArray(res && res.persons) ? res.persons : [];
+      const taken = this.data.boundPersonIdSet || {};
+      const candidates = list
+        .filter((p) => p && p.isLiving && !p.mergedIntoId && !taken[p.id])
+        .map((p) => ({
+          id: p.id,
+          displayName: p.displayName || "未命名人物",
+          lineageName: p.lineageName || "",
+          meta: [
+            p.generationWord ? `${p.generationWord}字辈` : "",
+            p.birthYear ? `${p.birthYear}年生` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }));
+      this.setData({ bindCandidates: candidates, bindSearching: false });
+    } catch (err) {
+      this.setData({ bindCandidates: [], bindSearching: false });
+      wx.showToast({
+        title: (err && err.message) || "加载族人列表失败",
+        icon: "none",
+      });
+    }
+  },
+
+  async onSelectBindCandidate(e) {
+    const personId = e.currentTarget && e.currentTarget.dataset.id;
+    const target = this.data.bindTargetUser;
+    if (!personId || !target || this.data.busyId) return;
+    this.setData({ busyId: personId });
+    try {
+      await api.bindMemberPerson(
+        { projectId: this.data.projectId, userId: target.userId },
+        { personId },
+      );
+      wx.showToast({ title: "已绑定", icon: "success" });
+      this.onCloseBindModal();
+      await this.loadAll();
+    } catch (err) {
+      wx.showToast({
+        title: (err && err.message) || "绑定失败",
+        icon: "none",
+      });
+    } finally {
+      this.setData({ busyId: "" });
+    }
+  },
+
+  noop() {},
 
   onUnbindMember(e) {
     const userId = e.currentTarget && e.currentTarget.dataset.userId;

@@ -370,6 +370,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
 
   const myBoundPerson =
     myBindingQuery.data?.boundPerson ?? project.myBoundPerson ?? null;
+  const myPendingBindRequest = myBindingQuery.data?.pendingRequest ?? null;
   const showUnboundReminder =
     canManageMembers &&
     !myBindingQuery.isLoading &&
@@ -470,7 +471,11 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-l-full py-1 pl-3 pr-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>未绑定本人 · 去绑定</span>
+                    <span>
+                      {myPendingBindRequest
+                        ? `绑定审批中：${myPendingBindRequest.personName}`
+                        : '未绑定本人 · 去绑定'}
+                    </span>
                     <ArrowRight className="h-3 w-3" aria-hidden="true" />
                   </Link>
                   <button

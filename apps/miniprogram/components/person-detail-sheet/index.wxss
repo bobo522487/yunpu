@@ -91,6 +91,32 @@
   color: var(--muted-fg);
 }
 
+.detail-sub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.detail-bind-link {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--primary);
+}
+
+.detail-bind-pending {
+  margin-top: 6rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.detail-bind-withdraw {
+  font-size: 24rpx;
+  color: var(--muted-fg);
+}
+
 .detail-scroll {
   max-height: 48vh;
   margin: 18rpx 0;

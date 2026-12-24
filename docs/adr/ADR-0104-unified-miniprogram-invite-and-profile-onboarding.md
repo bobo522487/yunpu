@@ -55,3 +55,19 @@
 - **后端 API**：收口 `person-binding` 模块仅保留查询本人绑定态与管理员绑定/解绑；邀请入族全流程由 `project/invite-onboarding.ts` 承载；GEDCOM 编解码新增 `aka: "别名"` 双向映射。
 - **Web 端**：`/invite/$token` 采用「重要资料 / 基本资料 / 传记」三段式入族表单；「族人申请」展示别名、学历、职业、手机、邮箱、地址、传记；名号编辑器新增「别名」类型；全站「行传」统一更名为「传记」。
 - **微信小程序**：`pages/invite/accept` 采用与 Web 一致的三段式入族表单；人物编辑器名号列表新增「别名」；全站「行传」统一更名为「传记」。
+
+## 2026-12-24 修订：恢复人物详情就地绑定/申请绑定与多谱系重名消歧
+
+在不恢复旧「快速找己」三步向导与旧短信自绑接口的前提下，补齐「已入族但未绑定本人」用户的双端就地绑定体验，并在所有选人/审批绑定界面显式展示**谱系名称**（`lineageName`）以消除跨谱系重名歧义：
+
+1. **按角色分层授权（保留零越权底线）**：
+   - **`owner` / `admin` / `editor`**：本人未绑定且目标人物在世、未合并、未被他人绑定时，人物详情头部显示 **`绑定为我`**，一键直绑（`PUT /api/v1/projects/{projectId}/person-binding/self`）。
+   - **`viewer`**：本人未绑定且查看在世未绑定人物时，人物详情头部显示 **`申请绑定`**（`POST /api/v1/projects/{projectId}/person-binding-requests`）；待审态显示 **`审批中`** 并支持撤回；禁止零核验直接自绑他人节点。
+   - **`owner` / `admin`**：在人物详情 `···` 菜单新增 **`绑定成员`** 快捷入口（选择未绑定成员直接绑定当前人物）；在「待审批」列表中一键 **`通过` / `拒绝`** 绑定申请（事务内校验目标在世、未合并、未绑他人，冲突返回 409）。
+2. **独立轻量表 `person_binding_request`（迁移 `0098`）**：
+   - 与入族申请 `project_join_request` 解耦，包含 `project_id`、`user_id`、`person_id`、`status`（`pending | approved | rejected`）、`reviewed_by`、`reviewed_at`、部分唯一索引 `(project_id, user_id) WHERE status = 'pending'` 及严格租户 RLS。
+3. **多谱系重名消歧（统一返回并展示 `lineageName`）**：
+   - `GET /api/v1/projects/{projectId}/persons` 与绑定申请列表接口均返回可选 `lineageName`。
+   - Web `JoinRequestReviewModal`、`AdminBindPersonModal`、`ProjectClanMembersSection` 待审批与绑定列表、以及小程序 `family-manage/requests` 的待审批与「族人绑定」Tab（新增未绑定成员绑定入口）全部显式展示谱系名称。
+4. **提示与文案（ADR-0105）**：
+   - 谱系顶栏 `未绑定本人` 轻提示条对未绑定全角色可见（管理员引导 `去绑定`，普通成员精简提示点击本人卡片申请）；按钮收口为 `绑定为我` / `申请绑定` / `撤回` / `绑定成员` / `通过` / `拒绝`。

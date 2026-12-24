@@ -121,9 +121,14 @@ export function AdminBindPersonModal({
         <div className="space-y-3 py-1">
           {member.boundPerson ? (
             <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-              <span>
-                当前已绑定：
-                <strong className="ml-1 font-medium text-foreground">
+              <span className="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span>当前已绑定：</span>
+                {member.boundPerson.lineageName && (
+                  <span className="rounded bg-background border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    {member.boundPerson.lineageName}
+                  </span>
+                )}
+                <strong className="font-medium text-foreground">
                   {member.boundPerson.displayName}
                 </strong>
               </span>
@@ -175,8 +180,15 @@ export function AdminBindPersonModal({
                     className="flex items-center justify-between px-3 py-2 text-sm hover:bg-muted/30"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-medium text-foreground">
-                        {p.displayName || '未命名人物'}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="truncate font-medium text-foreground">
+                          {p.displayName || '未命名人物'}
+                        </span>
+                        {p.lineageName && (
+                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">
+                            {p.lineageName}
+                          </span>
+                        )}
                       </div>
                       {metaParts.length > 0 ? (
                         <div className="text-xs text-muted-foreground">

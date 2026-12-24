@@ -8,7 +8,7 @@
       bindtap="onSwitchTab"
     >
       <text>待审批</text>
-      <text wx:if="{{pendingRequests.length > 0}}" class="fm-tab-badge">{{pendingRequests.length}}</text>
+      <text wx:if="{{pendingRequests.length + pendingBindingRequests.length > 0}}" class="fm-tab-badge">{{pendingRequests.length + pendingBindingRequests.length}}</text>
     </view>
     <view
       class="fm-tab {{activeTab === 'invites' ? 'fm-tab-active' : ''}}"
@@ -26,7 +26,7 @@
       data-tab="bindings"
       bindtap="onSwitchTab"
     >
-      <text>已绑定</text>
+      <text>族人绑定</text>
     </view>
   </view>
 
@@ -41,12 +41,44 @@
   </view>
 
   <block wx:elif="{{activeTab === 'pending'}}">
-    <view wx:if="{{pendingRequests.length === 0}}" class="fm-card fm-card-gap">
+    <view wx:if="{{pendingBindingRequests.length > 0}}" class="fm-section-row">
+      <text class="fm-section-label">绑定申请</text>
+      <text class="fm-section-meta">{{pendingBindingRequests.length}} 条</text>
+    </view>
+    <view wx:if="{{pendingBindingRequests.length > 0}}" class="group-card">
+      <view
+        wx:for="{{pendingBindingRequests}}"
+        wx:key="id"
+        class="fm-list-item {{index < pendingBindingRequests.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.userName}} → {{item.personName}}</text>
+          <text wx:if="{{item.lineageName}}" class="fm-chip fm-chip-primary">{{item.lineageName}}</text>
+        </view>
+        <text wx:if="{{item.meta || item.contact}}" class="fm-item-meta">{{item.meta}}{{item.meta && item.contact ? ' · ' : ''}}{{item.contact}}</text>
+        <view class="fm-row-actions">
+          <button
+            class="btn-primary fm-btn-sm"
+            disabled="{{busyId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="onApproveBindingRequest"
+          >通过</button>
+          <button
+            class="fm-btn-danger-outline fm-btn-sm"
+            disabled="{{busyId === item.id}}"
+            data-id="{{item.id}}"
+            bindtap="onRejectBindingRequest"
+          >拒绝</button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{pendingRequests.length === 0 && pendingBindingRequests.length === 0}}" class="fm-card fm-card-gap">
       <view class="empty-state">
         <view class="empty-title">暂无待审批申请</view>
       </view>
     </view>
-    <view wx:else class="group-card fm-card-gap">
+    <view wx:elif="{{pendingRequests.length > 0}}" class="group-card fm-card-gap">
       <view
         wx:for="{{pendingRequests}}"
         wx:key="id"
@@ -180,13 +212,36 @@
   </block>
 
   <block wx:else>
+    <view wx:if="{{isOwner && unboundMembers.length > 0}}" class="fm-section-row">
+      <text class="fm-section-label">未绑定成员</text>
+      <text class="fm-section-meta">{{unboundMembers.length}} 人</text>
+    </view>
+    <view wx:if="{{isOwner && unboundMembers.length > 0}}" class="group-card">
+      <view
+        wx:for="{{unboundMembers}}"
+        wx:key="userId"
+        class="fm-list-item {{index < unboundMembers.length - 1 ? 'list-row-divider' : ''}}"
+      >
+        <view class="fm-row-between">
+          <text class="fm-item-title">{{item.displayName}}</text>
+          <button
+            class="btn-secondary fm-btn-sm"
+            data-user-id="{{item.userId}}"
+            data-name="{{item.displayName}}"
+            bindtap="onOpenBindModal"
+          >绑定</button>
+        </view>
+        <text class="fm-item-meta">{{item.roleLabel}}{{item.email ? ' · ' + item.email : ''}}</text>
+      </view>
+    </view>
+
     <view class="fm-section-row">
-      <text class="fm-section-label">已绑定族人账号</text>
+      <text class="fm-section-label">已绑定族人</text>
       <text class="fm-section-meta">{{boundMembers.length}} 人</text>
     </view>
     <view wx:if="{{boundMembers.length === 0}}" class="fm-card">
       <view class="empty-state">
-        <text class="empty-desc">暂无已绑定谱系人物的成员</text>
+        <text class="empty-desc">暂无已绑定成员</text>
       </view>
     </view>
     <view wx:else class="group-card">
@@ -197,9 +252,9 @@
       >
         <view class="fm-row-between">
           <text class="fm-item-title">{{item.displayName}}</text>
-          <text class="fm-chip fm-chip-primary">{{item.boundPersonName}}</text>
+          <text class="fm-chip fm-chip-primary">{{item.lineageName ? item.lineageName + ' · ' : ''}}{{item.boundPersonName}}</text>
         </view>
-        <text class="fm-item-meta">角色：{{item.roleLabel}}{{item.email ? ' · ' + item.email : ''}}</text>
+        <text class="fm-item-meta">{{item.roleLabel}}{{item.email ? ' · ' + item.email : ''}}</text>
         <view wx:if="{{isOwner}}" class="fm-row-actions">
           <button
             class="fm-btn-danger-outline fm-btn-sm"
@@ -207,9 +262,52 @@
             data-user-id="{{item.userId}}"
             data-name="{{item.displayName}}"
             bindtap="onUnbindMember"
-          >解除绑定</button>
+          >解绑</button>
         </view>
       </view>
     </view>
   </block>
+
+  <view wx:if="{{bindModalVisible}}" class="sheet-mask" bindtap="onCloseBindModal">
+    <view class="sheet-panel" catchtap="noop">
+      <view class="fm-row-between">
+        <text class="fm-item-title">绑定 · {{bindTargetUser.name}}</text>
+        <button class="btn-secondary fm-btn-sm" bindtap="onCloseBindModal">关闭</button>
+      </view>
+      <input
+        class="form-input fm-card-gap"
+        value="{{bindQuery}}"
+        placeholder="搜索族人"
+        placeholder-class="input-placeholder"
+        bindinput="onBindQueryInput"
+      />
+      <view wx:if="{{bindSearching}}" class="empty-state">
+        <text class="empty-desc">搜索中…</text>
+      </view>
+      <view wx:elif="{{bindCandidates.length === 0}}" class="empty-state">
+        <text class="empty-desc">暂无可绑定族人</text>
+      </view>
+      <scroll-view wx:else scroll-y style="max-height: 46vh;" class="fm-card-gap">
+        <view
+          wx:for="{{bindCandidates}}"
+          wx:key="id"
+          class="fm-list-item {{index < bindCandidates.length - 1 ? 'list-row-divider' : ''}}"
+        >
+          <view class="fm-row-between">
+            <view>
+              <text class="fm-item-title">{{item.displayName}}</text>
+              <text wx:if="{{item.lineageName}}" class="fm-chip fm-chip-primary">{{item.lineageName}}</text>
+              <text wx:if="{{item.meta}}" class="fm-item-meta">{{item.meta}}</text>
+            </view>
+            <button
+              class="btn-primary fm-btn-sm"
+              disabled="{{busyId === item.id}}"
+              data-id="{{item.id}}"
+              bindtap="onSelectBindCandidate"
+            >选择</button>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 </view>

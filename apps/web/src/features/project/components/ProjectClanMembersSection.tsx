@@ -6,6 +6,10 @@ import { Button } from '@/components/ui/button';
 import { errorMessage } from '../../../lib/api';
 import { useAuthStore } from '../../auth/useAuthStore';
 import { AdminBindPersonModal } from '../../person-binding/AdminBindPersonModal';
+import {
+  usePersonBindingMutations,
+  usePersonBindingRequestsQuery,
+} from '../../person-binding/useMyPersonBinding';
 import { JoinRequestReviewModal } from './JoinRequestReviewModal';
 import {
   rejectProjectJoinRequest,
@@ -41,13 +45,23 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
   const joinRequestsQuery = useProjectJoinRequestsQuery(projectId, {
     enabled: canManageMembers,
   });
+  const bindingRequestsQuery = usePersonBindingRequestsQuery(projectId, {
+    enabled: canManageMembers,
+  });
+  const { approveRequestMutation, rejectRequestMutation } =
+    usePersonBindingMutations(projectId);
   const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [busyBindingRequestId, setBusyBindingRequestId] = useState<string | null>(
+    null,
+  );
   const [reviewState, setReviewState] = useState<{
     mode: 'bind_existing' | 'create_person';
     request: JoinRequestRecord;
   } | null>(null);
 
   const joinRequests = joinRequestsQuery.data?.items ?? [];
+  const bindingRequests = bindingRequestsQuery.data?.items ?? [];
+  const totalPendingCount = joinRequests.length + bindingRequests.length;
 
   const invalidateClanQueries = async () => {
     await Promise.all([
@@ -73,32 +87,125 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
     }
   };
 
+  const handleApproveBindingRequest = async (requestId: string) => {
+    setBusyBindingRequestId(requestId);
+    try {
+      await approveRequestMutation.mutateAsync(requestId);
+      toast.success('已通过');
+      await invalidateClanQueries();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyBindingRequestId(null);
+    }
+  };
+
+  const handleRejectBindingRequest = async (requestId: string) => {
+    setBusyBindingRequestId(requestId);
+    try {
+      await rejectRequestMutation.mutateAsync(requestId);
+      toast.success('已拒绝');
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyBindingRequestId(null);
+    }
+  };
+
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           审批通过邀请链接提交的「{projectName}」族人加入申请。
         </p>
-        {canManageMembers && joinRequests.length > 0 && (
+        {canManageMembers && totalPendingCount > 0 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium tabular-nums text-amber-700 dark:text-amber-400">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            待审批 {joinRequests.length}
+            待审批 {totalPendingCount}
           </span>
         )}
       </div>
 
+      {canManageMembers && bindingRequests.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-foreground">
+            绑定申请（{bindingRequests.length}）
+          </div>
+          <div className="divide-y divide-border rounded-lg border border-border bg-card">
+            {bindingRequests.map((req) => (
+              <div
+                key={req.id}
+                data-testid={`binding-request-row-${req.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-medium text-foreground">
+                      {req.userName || req.userPhone || req.userEmail}
+                    </span>
+                    <span className="text-muted-foreground">→</span>
+                    <span className="font-medium text-foreground">
+                      {req.personName}
+                    </span>
+                    {req.lineageName && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {req.lineageName}
+                      </span>
+                    )}
+                    {req.generationWord && (
+                      <span className="text-muted-foreground">
+                        {req.generationWord}字辈
+                      </span>
+                    )}
+                    {req.birthYear && (
+                      <span className="text-muted-foreground">
+                        {req.birthYear}年生
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-muted-foreground">
+                    {req.userPhone || req.userEmail}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyBindingRequestId === req.id}
+                    onClick={() => void handleRejectBindingRequest(req.id)}
+                  >
+                    拒绝
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busyBindingRequestId === req.id}
+                    onClick={() => void handleApproveBindingRequest(req.id)}
+                  >
+                    通过
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {!canManageMembers ? (
         <p className="border-l-2 border-border pl-3 text-xs text-muted-foreground">
-          仅家族所有者可审批族人加入申请。
+          仅所有者与管理者可审批。
         </p>
       ) : joinRequestsQuery.isPending ? (
         <div className="border-y border-border py-10 text-center text-xs text-muted-foreground">
           正在加载族人申请...
         </div>
       ) : joinRequests.length === 0 ? (
-        <div className="border-y border-border py-10 text-center text-xs text-muted-foreground">
-          暂无待审批的族人加入申请
-        </div>
+        bindingRequests.length === 0 ? (
+          <div className="border-y border-border py-10 text-center text-xs text-muted-foreground">
+            暂无待审批申请
+          </div>
+        ) : null
       ) : (
         <div className="divide-y divide-border border-y border-border">
           {joinRequests.map((req) => {
@@ -314,10 +421,16 @@ export const ProjectClanBindingsSection: React.FC<ClanSectionProps> = ({
                         title="点击改绑或解绑谱系人物"
                         className="cursor-pointer rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
                       >
+                        {member.boundPerson.lineageName
+                          ? `${member.boundPerson.lineageName} · `
+                          : ''}
                         {member.boundPerson.displayName}
                       </button>
                     ) : (
                       <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        {member.boundPerson.lineageName
+                          ? `${member.boundPerson.lineageName} · `
+                          : ''}
                         {member.boundPerson.displayName}
                       </span>
                     )

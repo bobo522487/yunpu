@@ -303,9 +303,16 @@ export const JoinRequestReviewModal: React.FC<JoinRequestReviewModalProps> = ({
                               : 'hover:bg-muted/60 text-foreground'
                           }`}
                         >
-                          <span>
-                            {c.displayName}
-                            {c.generationWord ? `（${c.generationWord}字辈）` : ''}
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">
+                              {c.displayName}
+                              {c.generationWord ? `（${c.generationWord}字辈）` : ''}
+                            </span>
+                            {c.lineageName && (
+                              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">
+                                {c.lineageName}
+                              </span>
+                            )}
                           </span>
                           <span className="text-muted-foreground">
                             {SEX_LABELS[c.sex] ?? c.sex}

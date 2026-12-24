@@ -55,6 +55,14 @@ const treeFormHandlers = {
     this._ensureSession().closeDetail();
   },
 
+  onBindingChange() {
+    const projectId =
+      (this.data.activeProject && this.data.activeProject.id) || "";
+    if (projectId) {
+      this._ensureSession().selectProject(projectId);
+    }
+  },
+
   onRetryDetailExtras() {
     this._ensureSession().retryDetailExtras();
   },

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import {
   buildFrontMatterPages,
   FRONT_MATTER_CUSTODY_NOTE,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
 } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
@@ -683,6 +684,11 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         if (patch.showCoverHallName !== undefined) {
           nextLayoutPatch.showCoverHallName = patch.showCoverHallName;
         }
+        for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
+          if (patch[item.key] !== undefined) {
+            nextLayoutPatch[item.key] = patch[item.key];
+          }
+        }
         if (patch.showBackCoverJunwang !== undefined) {
           nextLayoutPatch.showBackCoverJunwang = patch.showBackCoverJunwang;
         }
@@ -744,6 +750,11 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         }
         if (patch.showCoverHallName !== undefined) {
           layoutPatch.showCoverHallName = patch.showCoverHallName;
+        }
+        for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
+          if (patch[item.key] !== undefined) {
+            metaPatch[item.key] = patch[item.key];
+          }
         }
         if (patch.showBackCoverJunwang !== undefined) {
           metaPatch.showBackCoverJunwang = patch.showBackCoverJunwang;

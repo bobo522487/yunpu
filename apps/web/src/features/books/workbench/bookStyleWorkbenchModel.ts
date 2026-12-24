@@ -475,6 +475,11 @@ export interface FrontMatterFormValues {
   customPageImages: Partial<Record<FrontMatterBgPageKey, string>>;
   showCoverJunwang: boolean;
   showCoverHallName: boolean;
+  showTitlePageBookName: boolean;
+  showTitlePageVolumeTitle: boolean;
+  showTitlePageVolumeNo: boolean;
+  showTitlePageJunwang: boolean;
+  showTitlePageHallName: boolean;
   showCopyrightQr: boolean;
   copyrightQrImageUrl?: string;
   showBackCoverJunwang: boolean;
@@ -542,6 +547,11 @@ export function resolveFamilyFrontMatterFormValues(
     customPageImages: defaults.customPageImages ?? {},
     showCoverJunwang: currentLayout.showCoverJunwang !== false,
     showCoverHallName: currentLayout.showCoverHallName !== false,
+    showTitlePageBookName: currentLayout.showTitlePageBookName !== false,
+    showTitlePageVolumeTitle: currentLayout.showTitlePageVolumeTitle !== false,
+    showTitlePageVolumeNo: currentLayout.showTitlePageVolumeNo !== false,
+    showTitlePageJunwang: currentLayout.showTitlePageJunwang !== false,
+    showTitlePageHallName: currentLayout.showTitlePageHallName !== false,
     showCopyrightQr: Boolean(uploadedQr),
     copyrightQrImageUrl: uploadedQr,
     showBackCoverJunwang:
@@ -606,15 +616,20 @@ export function resolveBookFrontMatterFormValues(
       meta.summary !== undefined
         ? meta.summary
         : (familyDefaults.summary ?? FRONT_MATTER_CUSTODY_NOTE),
-    coverStyle: normalizeCoverStyle(effectiveMeta.pageTemplates?.cover ?? composedLayout.pageTemplates?.cover),
+    coverStyle: normalizeCoverStyle(effectiveMeta.pageTemplates?.cover ?? familyLayout.pageTemplates?.cover),
     coverPattern: (composedLayout.coverPattern ?? 'none') as CoverPatternId,
     coverTitleSlipStyle: (composedLayout.coverTitleSlipStyle ??
       'white') as CoverTitleSlipStyle,
-    titleStyle: normalizeTitleStyle(effectiveMeta.pageTemplates?.title ?? composedLayout.pageTemplates?.title),
+    titleStyle: normalizeTitleStyle(effectiveMeta.pageTemplates?.title ?? familyLayout.pageTemplates?.title),
     customPageBgModes: effectiveMeta.customPageBgModes ?? {},
     customPageImages: effectiveMeta.customPageImages ?? {},
     showCoverJunwang: composedLayout.showCoverJunwang !== false,
     showCoverHallName: composedLayout.showCoverHallName !== false,
+    showTitlePageBookName: composedLayout.showTitlePageBookName !== false,
+    showTitlePageVolumeTitle: composedLayout.showTitlePageVolumeTitle !== false,
+    showTitlePageVolumeNo: composedLayout.showTitlePageVolumeNo !== false,
+    showTitlePageJunwang: composedLayout.showTitlePageJunwang !== false,
+    showTitlePageHallName: composedLayout.showTitlePageHallName !== false,
     showCopyrightQr: effectiveMeta.showCopyrightQr !== false,
     copyrightQrImageUrl: uploadedQr,
     showBackCoverJunwang:

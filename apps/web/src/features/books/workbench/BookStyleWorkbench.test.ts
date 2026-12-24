@@ -39,6 +39,8 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     expect(coverHtml).toContain('data-testid="unified-preview-stage"');
     expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
     expect(coverHtml).toContain('线装（185×290mm）');
+    expect(coverHtml).toContain('family-fm-showTitlePageBookName');
+    expect(coverHtml).toContain('family-fm-showTitlePageHallName');
     expect(coverHtml).not.toContain('book-settings-reset-family-defaults-btn');
 
     const layoutHtml = renderToStaticMarkup(
@@ -86,6 +88,8 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
       'data-testid="book-settings-section-front-matter"',
     );
     expect(withoutOverrideHtml).toContain('线装（185×290mm）');
+    expect(withoutOverrideHtml).toContain('book-fm-showTitlePageBookName');
+    expect(withoutOverrideHtml).toContain('book-fm-showTitlePageHallName');
     expect(withoutOverrideHtml).not.toContain('170×260mm');
     expect(withoutOverrideHtml).not.toContain(
       'book-settings-reset-family-defaults-btn',

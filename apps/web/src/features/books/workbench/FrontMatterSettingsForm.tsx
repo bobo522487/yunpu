@@ -16,6 +16,7 @@ import {
   COVER_TEMPLATE_CARDS,
   TITLE_TEMPLATE_CARDS,
 } from '../components/frontMatterFields';
+import { TITLE_PAGE_VISIBILITY_OPTIONS } from '../domain/bookFrontMatter';
 import type {
   FrontMatterFormValues,
   UnifiedPreviewSpreadId,
@@ -49,6 +50,11 @@ export interface FrontMatterStylePatch {
   coverTitleSlipStyle?: CoverTitleSlipStyle;
   showCoverJunwang?: boolean;
   showCoverHallName?: boolean;
+  showTitlePageBookName?: boolean;
+  showTitlePageVolumeTitle?: boolean;
+  showTitlePageVolumeNo?: boolean;
+  showTitlePageJunwang?: boolean;
+  showTitlePageHallName?: boolean;
   showCopyrightQr?: boolean;
   copyrightQrImageUrl?: string | undefined;
   showBackCoverJunwang?: boolean;
@@ -518,6 +524,28 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onFocus={() => onFocusSpread('cover_inside_title')}
             />
           )}
+          {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
+            <div
+              key={item.key}
+              className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
+            >
+              <label
+                htmlFor={`${idPrefix}-fm-${item.key}`}
+                className="text-[13px] text-foreground cursor-pointer select-none"
+              >
+                {item.label}
+              </label>
+              <Switch
+                id={`${idPrefix}-fm-${item.key}`}
+                disabled={disabled}
+                checked={values[item.key]}
+                onCheckedChange={(checked) => {
+                  onFocusSpread('cover_inside_title');
+                  onChangeStyle({ [item.key]: checked }, true);
+                }}
+              />
+            </div>
+          ))}
           <MiniInputRow
             id={`${idPrefix}-fm-compilation-date`}
             label="编撰日期"

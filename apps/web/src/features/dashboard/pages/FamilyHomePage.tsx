@@ -100,10 +100,10 @@ function formatUpdateTime(item: LatestUpdateItem): string {
 }
 
 /**
- * 单家族首页（画廊书封切换舞台 + 手机 OS 主题底座风格，ADR-0174 / ADR-0180）：
+ * 单家族首页（画廊书封切换舞台 + 封面浮动毛玻璃图标操作组，ADR-0174 / ADR-0180）：
  * - 首屏居中呈现小程序同款横向书封画廊（左侧「+ 新建家族」槽位，默认居中当前家族）；
- * - 书封正下方为随当前家族联动的信息底座（标题/堂号 + 家族信息 / 家族设置 / 邀请族人）；
- * - 紧接「录族人 / 写谱文 / 编成书」三步卡片（融合推荐下一步高亮与完成态统计）；
+ * - 去掉封面下方重复标题/堂号文字，将「家族信息 / 家族设置 / 邀请族人」收束为当前书封底部的无文字浮动图标胶囊；
+ * - 指示条下方直接衔接「录族人 / 写谱文 / 编成书」三步卡片（融合推荐下一步高亮与完成态统计）；
  * - 向下滚动自然呈现「最新动态」（最多 5 条，支持点击直达）。
  */
 export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
@@ -331,7 +331,6 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     return (
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-6 py-10">
         <div className="h-[298px] w-[212px] animate-pulse rounded-[6px] bg-muted/50" />
-        <div className="h-10 w-64 animate-pulse rounded-full bg-muted/40" />
         <div className="grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
           {[1, 2, 3].map((idx) => (
             <div
@@ -362,17 +361,65 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     );
   }
 
-  const metaTags = [
-    project.surname ? `${project.surname}氏` : '',
-    project.hallName || '',
-    project.junwang || '',
-    project.originText || '',
-  ].filter(Boolean);
-
   const hasPendingReminders =
     canWrite &&
     canAccessSettings &&
     (pendingCensusCount > 0 || pendingJoinRequestCount > 0);
+
+  const activeCoverActions =
+    canAccessSettings || canManageMembers ? (
+      <div
+        data-testid="family-home-action-dock"
+        role="toolbar"
+        aria-label="家族快捷操作"
+        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 p-1 text-white shadow-lg backdrop-blur-md"
+      >
+        {canAccessSettings && (
+          <>
+            <button
+              type="button"
+              data-testid="family-home-info-btn"
+              aria-label="家族信息"
+              title="家族信息"
+              onClick={() => {
+                setSaveInfoError(null);
+                setInfoModalOpen(true);
+              }}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <Info className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link
+              to="/projects/$projectId/settings"
+              params={{ projectId: project.id }}
+              search={{ section: 'settings' }}
+              data-testid="family-home-settings-btn"
+              aria-label="家族设置"
+              title="家族设置"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </>
+        )}
+        {canManageMembers && (
+          <button
+            type="button"
+            disabled={creatingInvite}
+            data-testid="family-home-invite-btn"
+            aria-label="邀请族人"
+            title={creatingInvite ? '生成邀请链接中…' : '邀请族人'}
+            onClick={() => void handleQuickInvite()}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          >
+            <UserPlus
+              className={cn('h-4 w-4', creatingInvite && 'animate-pulse')}
+              aria-hidden="true"
+            />
+          </button>
+        )}
+      </div>
+    ) : undefined;
 
   return (
     <div
@@ -380,15 +427,23 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
       className="h-full overflow-y-auto bg-background"
     >
       <div className="mx-auto w-full max-w-4xl px-5 sm:px-8 pt-5 pb-10 space-y-8">
-        {/* 首屏：一屏一卷书封画廊 + 手机 OS 主题风格操作底座 + 3 步修谱 */}
+        {/* 首屏：一屏一卷书封画廊（封面内置浮动毛玻璃图标组）+ 3 步修谱 */}
         <section
           data-testid="family-home-gallery-stage"
           className="flex flex-col items-center space-y-5"
         >
-          {/* 顶部条件提醒胶囊（仅存在待审采丁或入族申请时浮现） */}
-          {hasPendingReminders && (
+          {/* 维持页面无障碍标题层级，视觉上直接由族谱书封呈现家族名与堂号 */}
+          <h1 className="sr-only">{project.name}</h1>
+
+          {/* 顶部条件状态胶囊（仅只读角色或存在待审采丁/入族申请时浮现） */}
+          {(hasPendingReminders || !canWrite) && (
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {pendingCensusCount > 0 && (
+              {!canWrite && (
+                <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  只读阅览
+                </span>
+              )}
+              {hasPendingReminders && pendingCensusCount > 0 && (
                 <Link
                   to="/projects/$projectId/settings"
                   params={{ projectId: project.id }}
@@ -400,7 +455,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               )}
-              {pendingJoinRequestCount > 0 && (
+              {hasPendingReminders && pendingJoinRequestCount > 0 && (
                 <Link
                   to="/projects/$projectId/settings"
                   params={{ projectId: project.id }}
@@ -415,11 +470,12 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
             </div>
           )}
 
-          {/* 中央横向书封画廊轮播（左侧「+ 新建家族」，默认居中当前家族） */}
+          {/* 中央横向书封画廊轮播（左侧「+ 新建家族」，默认居中当前家族，底部浮动毛玻璃图标组） */}
           <FamilyCoverCarousel
             projects={carouselProjects}
             currentProjectId={project.id}
             activeFamilyLayoutConfig={familyLayoutRecord?.layoutConfig}
+            activeCoverActions={activeCoverActions}
             onSelectProject={handleSelectProject}
             onOpenActiveCover={handleOpenActiveCover}
             onCreateFamily={() => {
@@ -427,83 +483,6 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
               setCreateModalOpen(true);
             }}
           />
-
-          {/* 随书封联动的家族名片与主题底座操作胶囊 */}
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                  {project.name}
-                </h1>
-                {!canWrite && (
-                  <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    只读阅览
-                  </span>
-                )}
-              </div>
-              {metaTags.length > 0 && (
-                <p className="text-sm text-muted-foreground">
-                  {metaTags.join(' · ')}
-                </p>
-              )}
-            </div>
-
-            {(canAccessSettings || canManageMembers) && (
-              <div
-                data-testid="family-home-action-dock"
-                className="flex flex-wrap items-center justify-center gap-2"
-              >
-                {canAccessSettings && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="family-home-info-btn"
-                      onClick={() => {
-                        setSaveInfoError(null);
-                        setInfoModalOpen(true);
-                      }}
-                      className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
-                    >
-                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>家族信息</span>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      asChild
-                      className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
-                    >
-                      <Link
-                        to="/projects/$projectId/settings"
-                        params={{ projectId: project.id }}
-                        search={{ section: 'settings' }}
-                        data-testid="family-home-settings-btn"
-                      >
-                        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>家族设置</span>
-                      </Link>
-                    </Button>
-                  </>
-                )}
-                {canManageMembers && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={creatingInvite}
-                    data-testid="family-home-invite-btn"
-                    onClick={() => void handleQuickInvite()}
-                    className="h-8 rounded-full px-3.5 gap-1.5 text-xs font-medium"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{creatingInvite ? '生成中…' : '邀请族人'}</span>
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
 
           {/* 录族人 / 写谱文 / 编成书 三步卡片（融合推荐下一步高亮） */}
           <div

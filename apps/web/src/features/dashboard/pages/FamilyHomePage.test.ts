@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('家族首页画廊切换、主题底座与最新动态架构守护（ADR-0174 / ADR-0180）', () => {
+describe('家族首页画廊切换、封面浮动图标组与最新动态架构守护（ADR-0174 / ADR-0180）', () => {
   it('将 /projects/$projectId/ 挂载为 FamilyHomePage，不再直接重定向到谱系画布', () => {
     const routeSrc = readFileSync(
       resolve(__dirname, '../../../routes/_authenticated/projects/$projectId/index.tsx'),
@@ -21,18 +21,27 @@ describe('家族首页画廊切换、主题底座与最新动态架构守护（A
     expect(landingSrc).not.toContain("to: '/projects/$projectId/lineage'");
   });
 
-  it('FamilyHomePage 采用画廊书封轮播 + 随书封联动的家族操作底座 + 三步修谱卡 + 下滚最新动态', () => {
+  it('FamilyHomePage 去掉封面下方重复信息，并将家族信息/设置/邀请作为无文字浮动图标传入书封', () => {
     const homeSrc = readFileSync(
       resolve(__dirname, './FamilyHomePage.tsx'),
       'utf-8',
     );
     expect(homeSrc).toContain('family-home-gallery-stage');
     expect(homeSrc).toContain('FamilyCoverCarousel');
+    expect(homeSrc).toContain('activeCoverActions={activeCoverActions}');
     expect(homeSrc).toContain('family-home-action-dock');
     expect(homeSrc).toContain('family-home-steps-grid');
     expect(homeSrc).toContain('family-home-info-btn');
     expect(homeSrc).toContain('family-home-settings-btn');
     expect(homeSrc).toContain('family-home-invite-btn');
+    expect(homeSrc).toContain('aria-label="家族信息"');
+    expect(homeSrc).toContain('aria-label="家族设置"');
+    expect(homeSrc).toContain('aria-label="邀请族人"');
+    expect(homeSrc).toContain('<h1 className="sr-only">{project.name}</h1>');
+    // 已移除封面下方重复的堂号/郡望/祖籍副标题与按钮文字标签
+    expect(homeSrc).not.toContain('metaTags');
+    expect(homeSrc).not.toContain('<span>家族信息</span>');
+    expect(homeSrc).not.toContain('<span>家族设置</span>');
     expect(homeSrc).toContain('InviteLinkDialog');
     expect(homeSrc).toContain('AssetEditorModal');
     expect(homeSrc).toContain('family-home-latest-updates');
@@ -45,7 +54,7 @@ describe('家族首页画廊切换、主题底座与最新动态架构守护（A
     expect(homeSrc).not.toContain('FamilySwitcherModal');
   });
 
-  it('FamilyCoverCarousel 左侧追加「+ 新建家族」槽位，默认聚焦当前家族，支持环境柔光与指示条', () => {
+  it('FamilyCoverCarousel 左侧追加「+ 新建家族」槽位，并在当前书封底部承载悬停/聚焦显现的浮动操作组', () => {
     const carouselSrc = readFileSync(
       resolve(__dirname, '../components/FamilyCoverCarousel.tsx'),
       'utf-8',
@@ -53,6 +62,9 @@ describe('家族首页画廊切换、主题底座与最新动态架构守护（A
     expect(carouselSrc).toContain('FrontMatterPage');
     expect(carouselSrc).toContain('buildFamilyCoverPreview');
     expect(carouselSrc).toContain('family-carousel-create-card');
+    expect(carouselSrc).toContain('family-carousel-active-overlay');
+    expect(carouselSrc).toContain('group-hover:opacity-100');
+    expect(carouselSrc).toContain('group-focus-within:opacity-100');
     expect(carouselSrc).toContain('family-carousel-dots');
     expect(carouselSrc).toContain('family-carousel-dot-create');
     expect(carouselSrc).toContain('activeProjectIndex + 1');

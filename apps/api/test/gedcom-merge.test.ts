@@ -719,6 +719,7 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
         },
       ],
       relations: [],
+      coupleEvents: [],
     };
     const incomingGed = [
       "0 HEAD",

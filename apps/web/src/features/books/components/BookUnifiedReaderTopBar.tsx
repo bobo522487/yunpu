@@ -145,7 +145,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   return (
     <header
       data-testid="unified-reader-topbar"
-      className={`relative z-30 ${compactWorkbench ? "h-11" : "h-14"} px-2.5 sm:px-3 bg-[#3c3c3c] text-[#F1F3F4] shadow-[0_2px_4px_rgba(0,0,0,0.34)] flex items-center justify-between gap-2 shrink-0 select-none`}
+      className={`relative z-30 ${compactWorkbench ? "h-11" : "h-14"} px-2.5 sm:px-3 bg-card/95 backdrop-blur-xs text-foreground border-b border-border/80 flex items-center justify-between gap-2 shrink-0 select-none`}
     >
       {/* Left: Sidebar Menu Toggle + Document Title + Compact Layout Spec */}
       <div className="flex items-center gap-1 min-w-0 flex-1">
@@ -157,14 +157,14 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           title={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
           aria-label={sidebarOpen ? '收起侧边栏' : '展开侧边栏'}
           aria-expanded={sidebarOpen}
-          className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+          className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Menu size={18} />
         </button>
 
         <h1
           title={title}
-          className="ml-1 text-[14px] font-medium text-[#F1F3F4] truncate"
+          className="ml-1 text-[14px] font-medium text-foreground truncate"
         >
           {title}
         </h1>
@@ -172,7 +172,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
         <div
           data-testid="unified-reader-spec-bar"
           title={specSummary.compactSummary}
-          className="hidden lg:flex items-center gap-3 ml-3 text-[12px] text-[#BDC1C6] shrink-0 whitespace-nowrap tabular-nums"
+          className="hidden lg:flex items-center gap-3 ml-3 text-[12px] text-muted-foreground shrink-0 whitespace-nowrap tabular-nums"
         >
           <span>
             {specSummary.bindingLabel} {specSummary.styleLabel}
@@ -199,14 +199,14 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             onChange={(e) => setPageDraft(e.target.value)}
             onBlur={commitPageDraft}
             onFocus={(e) => e.currentTarget.select()}
-            className="w-10 h-6 px-1 rounded-[2px] bg-[#1F2124] text-[#F1F3F4] text-center text-[13px] tabular-nums border border-transparent focus:border-[#8AB4F8] focus:outline-none"
+            className="w-10 h-6 px-1 rounded-md bg-[var(--surface-subtle)] text-foreground text-center text-[13px] tabular-nums border border-border/80 focus:border-primary focus:bg-background focus:outline-none"
           />
-          <span className="text-[#BDC1C6] tabular-nums">/ {totalPages}</span>
+          <span className="text-muted-foreground tabular-nums">/ {totalPages}</span>
         </form>
 
         <span
           aria-hidden="true"
-          className="hidden sm:inline-block h-4 w-px bg-white/15 mx-1.5"
+          className="hidden sm:inline-block h-4 w-px bg-border mx-1.5"
         />
 
         {/* Zoom controls */}
@@ -217,7 +217,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             disabled={zoomPct <= minZoom}
             title="缩小"
             aria-label="缩小"
-            className="h-8 w-8 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+            className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Minus size={15} />
           </button>
@@ -235,7 +235,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
               onChange={(e) => setZoomDraft(e.target.value)}
               onBlur={commitZoomDraft}
               onFocus={(e) => e.currentTarget.select()}
-              className="w-[52px] h-6 px-1 rounded-[2px] bg-[#1F2124] text-[#F1F3F4] text-center text-[13px] tabular-nums border border-transparent focus:border-[#8AB4F8] focus:outline-none"
+              className="w-[52px] h-6 px-1 rounded-md bg-[var(--surface-subtle)] text-foreground text-center text-[13px] tabular-nums border border-border/80 focus:border-primary focus:bg-background focus:outline-none"
             />
           </form>
 
@@ -245,7 +245,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             disabled={zoomPct >= maxZoom}
             title="放大"
             aria-label="放大"
-            className="h-8 w-8 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+            className="h-8 w-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Plus size={15} />
           </button>
@@ -253,7 +253,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
 
         <span
           aria-hidden="true"
-          className="hidden md:inline-block h-4 w-px bg-white/15 mx-1.5"
+          className="hidden md:inline-block h-4 w-px bg-border mx-1.5"
         />
 
         {/* Fit to page / Fit to width (Chrome native icon style) */}
@@ -262,7 +262,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           onClick={onToggleFitMode}
           title={fitMode === 'page' ? '适合页宽' : '适合整页'}
           aria-label={fitMode === 'page' ? '适合页宽' : '适合整页'}
-          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-[#E8EAED] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {fitMode === 'page' ? (
             <svg
@@ -307,7 +307,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           onClick={onRotateCcw}
           title="逆时针旋转"
           aria-label="逆时针旋转"
-          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-[#E8EAED] hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RotateCcw size={16} />
         </button>
@@ -321,7 +321,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           data-testid="unified-reader-search-btn"
           title="搜索全文 (Ctrl+F)"
           aria-label="搜索全文"
-          className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+          className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Search size={17} />
         </button>
@@ -339,10 +339,10 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                   : '下载 PDF'
               }
               aria-label="下载 PDF"
-              className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+              className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {downloadingPdf ? (
-                <Loader2 size={17} className="animate-spin text-[#8AB4F8]" />
+                <Loader2 size={17} className="animate-spin text-primary" />
               ) : (
                 <Download size={17} />
               )}
@@ -355,10 +355,10 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
               data-testid="unified-reader-print-btn"
               title={printingPdf ? '正在准备打印…' : '打印'}
               aria-label="打印"
-              className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+              className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {printingPdf ? (
-                <Loader2 size={17} className="animate-spin text-[#8AB4F8]" />
+                <Loader2 size={17} className="animate-spin text-primary" />
               ) : (
                 <Printer size={17} />
               )}
@@ -376,7 +376,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             aria-label="更多操作"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-[#E8EAED] hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+            className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <MoreVertical size={17} />
           </button>
@@ -385,7 +385,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             <div
               role="menu"
               data-testid="unified-reader-more-menu"
-              className="absolute right-0 mt-1.5 w-52 rounded-md bg-[#292A2D] border border-white/12 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.5)] text-[13px] text-[#E8EAED] z-50"
+              className="absolute right-0 mt-1.5 w-52 rounded-lg bg-popover border border-border py-1.5 shadow-[var(--shadow-popover)] text-[13px] text-popover-foreground z-50"
             >
               <button
                 type="button"
@@ -395,10 +395,10 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                   onToggleSpreadMode();
                   setMenuOpen(false);
                 }}
-                className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-white/10 transition-colors cursor-pointer text-left"
+                className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-accent transition-colors cursor-pointer text-left"
               >
                 <span>双页视图</span>
-                {spreadMode && <Check size={15} className="text-[#8AB4F8]" />}
+                {spreadMode && <Check size={15} className="text-primary" />}
               </button>
 
               <button
@@ -409,15 +409,15 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                   onToggleProofWatermark();
                   setMenuOpen(false);
                 }}
-                className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-white/10 transition-colors cursor-pointer text-left"
+                className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-accent transition-colors cursor-pointer text-left"
               >
                 <span>校对水印</span>
                 {showProofWatermark && (
-                  <Check size={15} className="text-[#8AB4F8]" />
+                  <Check size={15} className="text-primary" />
                 )}
               </button>
 
-              <div className="my-1 h-px bg-white/10" />
+              <div className="my-1 h-px bg-border/80" />
 
               <button
                 type="button"
@@ -426,9 +426,9 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                   onToggleFullscreen();
                   setMenuOpen(false);
                 }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 transition-colors cursor-pointer text-left"
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-accent transition-colors cursor-pointer text-left"
               >
-                <Maximize size={14} className="text-[#9AA0A6]" />
+                <Maximize size={14} className="text-muted-foreground" />
                 <span>演示 / 全屏模式</span>
               </button>
 
@@ -439,9 +439,9 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
                   onOpenProperties();
                   setMenuOpen(false);
                 }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 transition-colors cursor-pointer text-left"
+                className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-accent transition-colors cursor-pointer text-left"
               >
-                <Info size={14} className="text-[#9AA0A6]" />
+                <Info size={14} className="text-muted-foreground" />
                 <span>文档属性</span>
               </button>
             </div>

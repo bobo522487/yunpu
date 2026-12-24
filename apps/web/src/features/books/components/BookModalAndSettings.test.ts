@@ -153,7 +153,7 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       'utf-8',
     );
     expect(bookSettingsSrc).toContain('book-settings-back-link');
-    expect(bookSettingsSrc).toContain('book-settings-edit-info-btn');
+    expect(bookSettingsSrc).not.toContain('book-settings-edit-info-btn');
     expect(bookSettingsSrc).toContain('book-settings-reset-family-defaults-btn');
     expect(bookSettingsSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
   });
@@ -167,18 +167,29 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(modal).toContain('autoAssemble');
   });
 
-  it('structures BookSettingsPage with mutually exclusive simple/detailed mode toggle and embedded in-place panels', () => {
+  it('structures BookSettingsPage with direct embedded cover/layout panels and clean field-driven picker', () => {
     const settings = readFileSync(resolve(__dirname, './BookSettingsPage.tsx'), 'utf-8');
+    const picker = readFileSync(
+      resolve(__dirname, './BookBindingAndStylePicker.tsx'),
+      'utf-8',
+    );
     expect(settings).toContain('BookBindingAndStylePicker');
     expect(settings).toContain('resolveBindingChangePatch');
-    expect(settings).toContain('book-settings-mode-toggle');
-    expect(settings).toContain('精简模式');
-    expect(settings).toContain('详细模式');
     expect(settings).toContain("embeddedPanel?: 'cover' | 'layout'");
     expect(settings).toContain('onPreviewFocus');
+    expect(settings).not.toContain('book-settings-mode-toggle');
+    expect(settings).not.toContain('book-settings-edit-info-btn');
+    expect(settings).not.toContain('精简模式');
+    expect(settings).not.toContain('详细模式');
+    expect(settings).not.toContain('修改即时生效');
     expect(settings).not.toContain('book-settings-advanced-toggle');
     expect(settings).not.toContain('book-settings-quick-themes');
     expect(settings).not.toContain('book-settings-quick-controls');
+    expect(picker).toContain('settings-binding-style-selector');
+    expect(picker).toContain('装订方式');
+    expect(picker).toContain('装订尺寸');
+    expect(picker).not.toContain('默认古籍线装，点选封面即生效');
+    expect(picker).not.toContain('仅切换内页谱系与正文体例');
   });
 
   it('keeps BookPublishModal focused on 1-click publish with collapsed pre-press editions', () => {

@@ -397,7 +397,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     <div
       ref={rootRef}
       data-testid={embedded ? 'book-viewer-reader' : 'unified-pdf-reader'}
-      className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[#282828] text-[#F1F3F4] overflow-hidden select-none`}
+      className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[var(--lineage-canvas-bg)] text-foreground overflow-hidden select-none`}
     >
       {/* Top Toolbar (Chrome Native PDF Viewer) */}
       <BookUnifiedReaderTopBar
@@ -447,7 +447,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         onOpenProperties={() => setPropertiesOpen(true)}
       />
 
-      {/* Body: Left Dual-Column Sidebar + Right #525659 Stage */}
+      {/* Body: Left Dual-Column Sidebar + Right Theme-Adaptive Stage */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         <BookUnifiedReaderSidebar
           open={sidebarOpen}
@@ -470,10 +470,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         {/* Main Canvas Stage */}
         <main
           ref={stageRef}
-          className="relative flex-1 min-w-0 h-full overflow-auto bg-[#282828] flex items-center justify-center p-5 sm:p-7"
+          className="relative flex-1 min-w-0 h-full overflow-auto bg-[var(--lineage-canvas-bg)] flex items-center justify-center p-5 sm:p-7"
         >
           {pages.length === 0 ? (
-            <div className="text-sm text-[#DADCE0]">当前文档暂无可预览页面</div>
+            <div className="text-sm text-muted-foreground">当前文档暂无可预览页面</div>
           ) : (
             <BookFlipReaderSpreadView
               basePageWidth={BASE_PAGE_WIDTH}
@@ -501,7 +501,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           {toastMsg && (
             <div
               role="status"
-              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-md bg-[#202124]/95 border border-white/12 text-[13px] text-[#F1F3F4] shadow-lg"
+              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-md bg-popover/95 border border-border text-[13px] text-popover-foreground shadow-lg"
             >
               {toastMsg}
             </div>
@@ -515,56 +515,56 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="文档属性"
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setPropertiesOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-lg bg-[#292A2D] border border-white/12 text-[#E8EAED] shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-lg bg-popover border border-border text-popover-foreground shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-              <h2 className="text-[14px] font-medium text-[#F1F3F4]">
+            <div className="px-4 py-3 border-b border-border/80 flex items-center justify-between">
+              <h2 className="text-[14px] font-medium text-foreground">
                 文档属性
               </h2>
               <button
                 type="button"
                 onClick={() => setPropertiesOpen(false)}
                 aria-label="关闭文档属性"
-                className="h-7 w-7 rounded-full flex items-center justify-center text-[#9AA0A6] hover:bg-white/10 hover:text-white cursor-pointer"
+                className="h-7 w-7 rounded-full flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
             <dl className="px-4 py-3.5 space-y-2.5 text-[13px]">
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">文档标题</dt>
+                <dt className="text-muted-foreground shrink-0">文档标题</dt>
                 <dd className="text-right truncate">{title}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">装帧形式</dt>
+                <dt className="text-muted-foreground shrink-0">装帧形式</dt>
                 <dd>{specSummary.bindingLabel}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">谱系体例</dt>
+                <dt className="text-muted-foreground shrink-0">谱系体例</dt>
                 <dd>{specSummary.styleLabel}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">纸张规格</dt>
+                <dt className="text-muted-foreground shrink-0">纸张规格</dt>
                 <dd className="tabular-nums">
                   {specSummary.paperLabel} ({specSummary.dimensionsMm})
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">翻页方向</dt>
+                <dt className="text-muted-foreground shrink-0">翻页方向</dt>
                 <dd>{openDirection === 'right' ? '古籍右开（向左翻页）' : '现代左开（向右翻页）'}</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-[#9AA0A6] shrink-0">总页数</dt>
+                <dt className="text-muted-foreground shrink-0">总页数</dt>
                 <dd className="tabular-nums">{pages.length} 页</dd>
               </div>
               {resolvedHall && (
                 <div className="flex justify-between gap-4">
-                  <dt className="text-[#9AA0A6] shrink-0">堂号</dt>
+                  <dt className="text-muted-foreground shrink-0">堂号</dt>
                   <dd>{resolvedHall}</dd>
                 </div>
               )}

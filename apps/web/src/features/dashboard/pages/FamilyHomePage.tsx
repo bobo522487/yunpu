@@ -15,11 +15,14 @@ import {
   Settings,
   UserCheck,
   UserPlus,
+  UserRound,
+  X,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useCensusPendingCountQuery } from '@/features/census/queries';
+import { useMyPersonBinding } from '@/features/person-binding/useMyPersonBinding';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -139,8 +142,12 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     projectId,
     Boolean(projectId) && Boolean(project) && canWrite,
   );
+  const myBindingQuery = useMyPersonBinding(projectId);
   const pendingCensusCount = censusPending?.pendingCount ?? 0;
   const pendingJoinRequestCount = stats?.pendingJoinRequestCount ?? 0;
+  const [dismissedUnboundProjectIds, setDismissedUnboundProjectIds] = useState<
+    Record<string, boolean>
+  >({});
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [creatingProject, setCreatingProject] = useState(false);
@@ -361,6 +368,14 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     );
   }
 
+  const myBoundPerson =
+    myBindingQuery.data?.boundPerson ?? project.myBoundPerson ?? null;
+  const showUnboundReminder =
+    canManageMembers &&
+    !myBindingQuery.isLoading &&
+    !myBoundPerson &&
+    !dismissedUnboundProjectIds[project.id];
+
   const hasPendingReminders =
     canWrite &&
     canAccessSettings &&
@@ -435,12 +450,43 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
           {/* 维持页面无障碍标题层级，视觉上直接由族谱书封呈现家族名与堂号 */}
           <h1 className="sr-only">{project.name}</h1>
 
-          {/* 顶部条件状态胶囊（仅只读角色或存在待审采丁/入族申请时浮现） */}
-          {(hasPendingReminders || !canWrite) && (
+          {/* 顶部条件状态胶囊（仅只读角色、未绑定本人或存在待审采丁/入族申请时浮现） */}
+          {(hasPendingReminders || showUnboundReminder || !canWrite) && (
             <div className="flex flex-wrap items-center justify-center gap-2">
               {!canWrite && (
                 <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                   只读阅览
+                </span>
+              )}
+              {showUnboundReminder && (
+                <span
+                  data-testid="family-home-unbound-pill"
+                  className="inline-flex items-center rounded-full border border-primary/30 bg-primary/8 text-xs font-medium text-primary transition-colors hover:bg-primary/12"
+                >
+                  <Link
+                    to="/projects/$projectId/settings"
+                    params={{ projectId: project.id }}
+                    search={{ section: 'requests' }}
+                    className="inline-flex items-center gap-1.5 rounded-l-full py-1 pl-3 pr-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>未绑定本人 · 去绑定</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="收起未绑定本人提醒"
+                    title="收起提醒"
+                    onClick={() =>
+                      setDismissedUnboundProjectIds((prev) => ({
+                        ...prev,
+                        [project.id]: true,
+                      }))
+                    }
+                    className="mr-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary/70 transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
                 </span>
               )}
               {hasPendingReminders && pendingCensusCount > 0 && (

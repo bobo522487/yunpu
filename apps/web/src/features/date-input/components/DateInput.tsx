@@ -590,6 +590,7 @@ export const DateInput: React.FC<DateInputProps> = ({
         value={value}
         onChange={handlePopoverChange}
         onClose={handleCloseDialog}
+        calendars={calendars}
         allowRange={allowRange}
         minYear={minYear}
         maxYear={maxYear}

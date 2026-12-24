@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Check } from 'lucide-react';
 import {
   parseGregorianIsoDate,
   type CalendarDatePoint,
+  type CalendarType,
   type DateQualifier,
   type GenealogyDate,
   type TimeBranch,
 } from '@yunpu/shared';
+import { isImeComposingEvent } from '../../../lib/ime';
 import { cn } from '../../../lib/utils';
 import {
   compareDatePoints,
@@ -14,7 +17,12 @@ import {
   getLunarYearInfo,
 } from '../calendar-adapter';
 import { convertCalendarPoint, finalizeGenealogyDate } from '../date-core';
-import { formatGenealogyDate } from '../date-format';
+import { formatCalendarDatePoint, formatGenealogyDate } from '../date-format';
+import {
+  generateDateSuggestions,
+  parseQuickDateInput,
+  type DateSuggestionItem,
+} from '../date-parser';
 import {
   buildCalendarDatePointFromSelection,
   buildCrumbLabels,
@@ -42,10 +50,25 @@ export interface DatePickerPopoverProps {
   value: GenealogyDate | null;
   onChange: (value: GenealogyDate | null) => void;
   onClose: () => void;
+  calendars?: CalendarType[];
   allowRange?: boolean;
   minYear?: number;
   maxYear?: number;
 }
+
+type SlotSuggestionCandidate =
+  | { id: string; kind: 'ongoing'; primaryLabel: string; metaLabel: string }
+  | {
+      id: string;
+      kind: 'point';
+      primaryLabel: string;
+      metaLabel: string;
+      point: CalendarDatePoint;
+    };
+
+const DEFAULT_CALENDARS: CalendarType[] = ['gregorian', 'lunar'];
+const ONGOING_EXACT_RE = /^(?:至今|现在)$/;
+const ONGOING_PREFIX_RE = /^(?:至|至今|现|现在)$/;
 
 export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   open,
@@ -53,11 +76,15 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   value,
   onChange,
   onClose,
+  calendars = DEFAULT_CALENDARS,
   allowRange = true,
   minYear,
   maxYear,
 }) => {
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const startInputRef = useRef<HTMLInputElement | null>(null);
+  const endInputRef = useRef<HTMLInputElement | null>(null);
+  const isImeComposingRef = useRef(false);
   const wasOpenRef = useRef(false);
 
   const [mode, setMode] = useState<PickerMode>('gregorian');
@@ -71,6 +98,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const [rangeOngoing, setRangeOngoing] = useState(false);
   const [rangeOrderError, setRangeOrderError] = useState<string | null>(null);
 
+  const [startDraft, setStartDraft] = useState('');
+  const [endDraft, setEndDraft] = useState('');
+  const [dirtySlot, setDirtySlot] = useState<RangeSlot | null>(null);
+  const [slotInputError, setSlotInputError] = useState<string | null>(null);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(
     null,
   );
@@ -82,12 +115,18 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     if (!justOpened) return;
 
     setRangeOrderError(null);
+    setSlotInputError(null);
+    setDirtySlot(null);
+    setSuggestionIndex(0);
+
     if (allowRange && value?.kind === 'range') {
       setIsRangeMode(true);
       setRangeSlot('start');
       setRangeStart(value.start);
       setRangeEnd(value.end ?? null);
       setRangeOngoing(!value.end);
+      setStartDraft(formatCalendarDatePoint(value.start));
+      setEndDraft(value.end ? formatCalendarDatePoint(value.end) : '至今');
       setMode(value.start.calendar);
       setQualifier('exact');
       setActiveStep(deriveInitialPointStep(value.start));
@@ -99,6 +138,8 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     setRangeStart(null);
     setRangeEnd(null);
     setRangeOngoing(false);
+    setStartDraft('');
+    setEndDraft('');
     setMode(deriveInitialMode(value));
     setQualifier(value?.kind === 'date' ? value.qualifier : 'exact');
     setActiveStep(deriveInitialStep(value));
@@ -110,7 +151,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     const updatePosition = () => {
       const rect = anchorEl.getBoundingClientRect();
       const width = Math.min(Math.max(rect.width, 416), window.innerWidth - 24);
-      const estimatedHeight = isRangeMode ? 428 : 336;
+      const estimatedHeight = isRangeMode ? 436 : 336;
       const spaceBelow = window.innerHeight - rect.bottom - 12;
       const spaceAbove = rect.top - 12;
       const left = Math.max(
@@ -144,6 +185,8 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // 如果正在槽位输入草稿中，由输入框自身 Esc 优先退出联想并返回网格
+        if (dirtySlot !== null) return;
         e.stopPropagation();
         onClose();
       }
@@ -154,7 +197,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, anchorEl, onClose]);
+  }, [open, anchorEl, onClose, dirtySlot]);
 
   const activeDate =
     !isRangeMode && value?.kind === 'date' && value.calendar === mode ? value : null;
@@ -210,6 +253,55 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     return 30;
   }, [mode, selectedYear, selectedMonth, selectedIsLeap, lunarInfo]);
 
+  const activeSlotDraft = rangeSlot === 'start' ? startDraft : endDraft;
+
+  const slotSuggestions = useMemo<SlotSuggestionCandidate[]>(() => {
+    if (!isRangeMode || dirtySlot !== rangeSlot) return [];
+    const trimmed = activeSlotDraft.trim();
+    if (!trimmed) return [];
+
+    const out: SlotSuggestionCandidate[] = [];
+    if (rangeSlot === 'end' && ONGOING_PREFIX_RE.test(trimmed)) {
+      out.push({
+        id: 'slot-ongoing',
+        kind: 'ongoing',
+        primaryLabel: '至今',
+        metaLabel: '开放结束日期',
+      });
+    }
+
+    const rawSugs: DateSuggestionItem[] = generateDateSuggestions(trimmed, {
+      calendars,
+      enableOriginal: false,
+      allowRange: false,
+      minYear,
+      maxYear,
+    });
+    for (const item of rawSugs) {
+      if (item.kind !== 'structured' || item.value.kind !== 'date') continue;
+      const pt = toCalendarDatePoint(item.value);
+      if (!pt) continue;
+      out.push({
+        id: item.id,
+        kind: 'point',
+        primaryLabel: formatCalendarDatePoint(pt),
+        metaLabel: item.metaLabel,
+        point: pt,
+      });
+    }
+    return out;
+  }, [isRangeMode, dirtySlot, rangeSlot, activeSlotDraft, calendars, minYear, maxYear]);
+
+  const showSlotSuggestions =
+    isRangeMode && dirtySlot === rangeSlot && slotSuggestions.length > 0;
+
+  const focusSlotInput = (slot: RangeSlot) => {
+    requestAnimationFrame(() => {
+      const el = slot === 'start' ? startInputRef.current : endInputRef.current;
+      el?.focus();
+    });
+  };
+
   const emitDate = (next: {
     mode?: PickerMode;
     qualifier?: DateQualifier;
@@ -237,14 +329,18 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     nextStart: CalendarDatePoint | null,
     nextEnd: CalendarDatePoint | null,
     nextOngoing: boolean,
-  ) => {
+  ): boolean => {
     setRangeStart(nextStart);
     setRangeEnd(nextEnd);
     setRangeOngoing(nextOngoing);
+    setStartDraft(nextStart ? formatCalendarDatePoint(nextStart) : '');
+    setEndDraft(
+      nextOngoing ? '至今' : nextEnd ? formatCalendarDatePoint(nextEnd) : '',
+    );
 
     if (!nextStart) {
       setRangeOrderError(null);
-      return;
+      return false;
     }
 
     if (nextOngoing) {
@@ -257,14 +353,14 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           end: null,
         }),
       );
-      return;
+      return true;
     }
 
     if (nextEnd) {
       const cmp = compareDatePoints(nextStart, nextEnd);
       if (cmp !== null && cmp > 0) {
         setRangeOrderError('开始日期不能晚于结束日期');
-        return;
+        return false;
       }
       setRangeOrderError(null);
       onChange(
@@ -275,31 +371,40 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           end: nextEnd,
         }),
       );
-      return;
+      return true;
     }
 
     setRangeOrderError(null);
+    return false;
   };
 
   const handleSelectRangeMode = () => {
     if (!allowRange || isRangeMode) return;
     setIsRangeMode(true);
     setRangeOrderError(null);
+    setSlotInputError(null);
+    setDirtySlot(null);
     if (value?.kind === 'date') {
       const seededStart = toCalendarDatePoint(value);
       setRangeStart(seededStart);
       setRangeEnd(null);
       setRangeOngoing(false);
+      setStartDraft(seededStart ? formatCalendarDatePoint(seededStart) : '');
+      setEndDraft('');
       setRangeSlot('end');
       setMode(value.calendar);
       setActiveStep('y');
+      focusSlotInput('end');
       return;
     }
     setRangeStart(null);
     setRangeEnd(null);
     setRangeOngoing(false);
+    setStartDraft('');
+    setEndDraft('');
     setRangeSlot('start');
     setActiveStep('y');
+    focusSlotInput('start');
   };
 
   const handleQualifierChange = (nextQualifier: DateQualifier) => {
@@ -307,6 +412,8 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       setIsRangeMode(false);
       setQualifier(nextQualifier);
       setRangeOrderError(null);
+      setSlotInputError(null);
+      setDirtySlot(null);
       if (rangeStart) {
         const fields = extractPointSelectedFields(rangeStart);
         setMode(rangeStart.calendar);
@@ -338,8 +445,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     }
   };
 
-  const handleRangeSlotChange = (nextSlot: RangeSlot) => {
-    setRangeSlot(nextSlot);
+  const handleRangeSlotFocus = (nextSlot: RangeSlot) => {
+    if (rangeSlot !== nextSlot) {
+      setRangeSlot(nextSlot);
+      setSlotInputError(null);
+      setSuggestionIndex(0);
+    }
     const targetPoint = nextSlot === 'start' ? rangeStart : rangeEnd;
     const inheritedMode =
       nextSlot === 'end'
@@ -352,13 +463,212 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const handleToggleRangeOngoing = () => {
     const nextOngoing = !rangeOngoing;
     setRangeSlot('end');
+    setDirtySlot(null);
+    setSlotInputError(null);
     if (nextOngoing) {
       commitRangeDraft(rangeStart, null, true);
     } else {
       setRangeOngoing(false);
+      setEndDraft('');
       setRangeOrderError(null);
       setMode(rangeStart?.calendar ?? mode);
       setActiveStep('y');
+      focusSlotInput('end');
+    }
+  };
+
+  const applySlotCandidate = (
+    slot: RangeSlot,
+    candidate: SlotSuggestionCandidate,
+    options?: { fromKeyboardConfirm?: boolean },
+  ) => {
+    setDirtySlot(null);
+    setSlotInputError(null);
+    setSuggestionIndex(0);
+
+    if (candidate.kind === 'ongoing') {
+      const committed = commitRangeDraft(rangeStart, null, true);
+      if (committed && options?.fromKeyboardConfirm) {
+        onClose();
+      }
+      return;
+    }
+
+    const pt = candidate.point;
+    setMode(pt.calendar);
+    setActiveStep(deriveInitialPointStep(pt));
+
+    if (slot === 'start') {
+      const committed = commitRangeDraft(pt, rangeEnd, rangeOngoing);
+      if (!rangeEnd && !rangeOngoing) {
+        setRangeSlot('end');
+        setMode(pt.calendar);
+        setActiveStep('y');
+        focusSlotInput('end');
+      } else if (committed && options?.fromKeyboardConfirm) {
+        onClose();
+      }
+      return;
+    }
+
+    const committed = commitRangeDraft(rangeStart, pt, false);
+    if (committed && options?.fromKeyboardConfirm) {
+      onClose();
+    }
+  };
+
+  const commitSlotText = (
+    slot: RangeSlot,
+    options?: { fromKeyboardConfirm?: boolean },
+  ): boolean => {
+    if (dirtySlot !== slot) return true;
+    const rawText = (slot === 'start' ? startDraft : endDraft).trim();
+
+    if (!rawText) {
+      setDirtySlot(null);
+      setSlotInputError(null);
+      if (slot === 'start') {
+        setRangeStart(null);
+        setRangeOrderError(null);
+      } else {
+        setRangeEnd(null);
+        setRangeOngoing(false);
+        setRangeOrderError(null);
+      }
+      return true;
+    }
+
+    if (slot === 'end' && ONGOING_EXACT_RE.test(rawText)) {
+      applySlotCandidate(
+        'end',
+        { id: 'slot-ongoing', kind: 'ongoing', primaryLabel: '至今', metaLabel: '开放结束日期' },
+        options,
+      );
+      return true;
+    }
+
+    if (slotSuggestions.length > 0 && slot === rangeSlot) {
+      const chosen = slotSuggestions[suggestionIndex] ?? slotSuggestions[0];
+      if (chosen) {
+        applySlotCandidate(slot, chosen, options);
+        return true;
+      }
+    }
+
+    const res = parseQuickDateInput(rawText, {
+      calendars,
+      enableOriginal: false,
+      allowRange: false,
+      minYear,
+      maxYear,
+    });
+    if (!res.ok || !res.value || res.value.kind !== 'date') {
+      setSlotInputError(
+        !res.ok ? res.error : '请输入有效日期（如 2018、2018-09 或 农历2018年正月）。',
+      );
+      return false;
+    }
+
+    const pt = toCalendarDatePoint(res.value);
+    if (!pt) {
+      setSlotInputError('日期格式无效。');
+      return false;
+    }
+
+    applySlotCandidate(
+      slot,
+      {
+        id: 'parsed-point',
+        kind: 'point',
+        primaryLabel: formatCalendarDatePoint(pt),
+        metaLabel: '',
+        point: pt,
+      },
+      options,
+    );
+    return true;
+  };
+
+  const handleRangeInputChange = (slot: RangeSlot, nextText: string) => {
+    if (rangeSlot !== slot) {
+      setRangeSlot(slot);
+    }
+    if (slot === 'start') {
+      setStartDraft(nextText);
+    } else {
+      if (rangeOngoing) {
+        setRangeOngoing(false);
+      }
+      setEndDraft(nextText);
+    }
+    setDirtySlot(slot);
+    setSlotInputError(null);
+    setSuggestionIndex(0);
+  };
+
+  const handleRangeInputKeyDown = (
+    slot: RangeSlot,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (isImeComposingEvent(e, isImeComposingRef.current)) return;
+
+    if (e.key === 'ArrowDown' && showSlotSuggestions) {
+      e.preventDefault();
+      setSuggestionIndex((prev) => (prev + 1) % slotSuggestions.length);
+      return;
+    }
+    if (e.key === 'ArrowUp' && showSlotSuggestions) {
+      e.preventDefault();
+      setSuggestionIndex((prev) => (prev - 1 + slotSuggestions.length) % slotSuggestions.length);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (dirtySlot === slot) {
+        commitSlotText(slot, { fromKeyboardConfirm: true });
+      } else if (slot === 'start' && rangeStart && !rangeEnd && !rangeOngoing) {
+        setRangeSlot('end');
+        setMode(rangeStart.calendar);
+        setActiveStep('y');
+        focusSlotInput('end');
+      } else if (rangeStart && (rangeEnd || rangeOngoing) && !rangeOrderError) {
+        onClose();
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (dirtySlot === slot) {
+        e.preventDefault();
+        e.stopPropagation();
+        setDirtySlot(null);
+        setSlotInputError(null);
+        setStartDraft(rangeStart ? formatCalendarDatePoint(rangeStart) : '');
+        setEndDraft(
+          rangeOngoing ? '至今' : rangeEnd ? formatCalendarDatePoint(rangeEnd) : '',
+        );
+      }
+    }
+  };
+
+  const handleRangeInputBlur = (slot: RangeSlot) => {
+    if (dirtySlot === slot) {
+      commitSlotText(slot, { fromKeyboardConfirm: false });
+    }
+  };
+
+  const handleRangeInputClear = (slot: RangeSlot) => {
+    setDirtySlot(null);
+    setSlotInputError(null);
+    setRangeOrderError(null);
+    setRangeSlot(slot);
+    setActiveStep('y');
+    if (slot === 'start') {
+      setRangeStart(null);
+      setStartDraft('');
+    } else {
+      setRangeEnd(null);
+      setRangeOngoing(false);
+      setEndDraft('');
     }
   };
 
@@ -371,6 +681,8 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
       if (currentPoint) {
         const res = convertCalendarPoint(currentPoint, nextMode);
         if (res.carried) {
+          setDirtySlot(null);
+          setSlotInputError(null);
           if (rangeSlot === 'start') {
             commitRangeDraft(res.point, rangeEnd, rangeOngoing);
           } else {
@@ -477,6 +789,8 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
     isLeapMonth?: boolean;
     day: number | null;
   }) => {
+    setDirtySlot(null);
+    setSlotInputError(null);
     const point = buildCalendarDatePointFromSelection({
       targetMode: mode,
       year: next.year,
@@ -494,16 +808,21 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   const handleClearCurrentStep = () => {
     if (isRangeMode) {
+      setDirtySlot(null);
+      setSlotInputError(null);
       if (activeStep === 'y') {
         if (rangeSlot === 'end') {
           setRangeEnd(null);
           setRangeOngoing(false);
+          setEndDraft('');
           setRangeOrderError(null);
           return;
         }
         setRangeStart(null);
         setRangeEnd(null);
         setRangeOngoing(false);
+        setStartDraft('');
+        setEndDraft('');
         setRangeOrderError(null);
         onChange(null);
         return;
@@ -585,6 +904,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         setRangeSlot('end');
         setMode(nextPoint.calendar);
         setActiveStep('y');
+        focusSlotInput('end');
       }
       return;
     }
@@ -685,6 +1005,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
   const anchorWidth = anchorEl?.getBoundingClientRect().width ?? 416;
   const canConfirmRange =
     isRangeMode && Boolean(rangeStart) && (Boolean(rangeEnd) || rangeOngoing) && !rangeOrderError;
+  const combinedRangeError = slotInputError || rangeOrderError;
 
   return createPortal(
     <div
@@ -706,10 +1027,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         allowRange={allowRange}
         isRangeMode={isRangeMode}
         rangeSlot={rangeSlot}
-        rangeStart={rangeStart}
-        rangeEnd={rangeEnd}
+        startInputRef={startInputRef}
+        endInputRef={endInputRef}
+        startInputValue={startDraft}
+        endInputValue={endDraft}
         rangeOngoing={rangeOngoing}
-        rangeOrderError={rangeOrderError}
+        rangeError={combinedRangeError}
         activeStep={effectiveStep}
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
@@ -723,50 +1046,125 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         onSwitchMode={handleSwitchMode}
         onQualifierChange={handleQualifierChange}
         onSelectRangeMode={handleSelectRangeMode}
-        onRangeSlotChange={handleRangeSlotChange}
+        onRangeSlotFocus={handleRangeSlotFocus}
+        onRangeInputChange={handleRangeInputChange}
+        onRangeInputKeyDown={handleRangeInputKeyDown}
+        onRangeInputBlur={handleRangeInputBlur}
+        onRangeInputClear={handleRangeInputClear}
+        onRangeCompositionStart={() => {
+          isImeComposingRef.current = true;
+        }}
+        onRangeCompositionEnd={() => {
+          isImeComposingRef.current = false;
+        }}
         onToggleRangeOngoing={handleToggleRangeOngoing}
-        onActiveStepChange={setActiveStep}
+        onActiveStepChange={(step) => {
+          setDirtySlot(null);
+          setSlotInputError(null);
+          setActiveStep(step);
+        }}
         onClearCurrentStep={handleClearCurrentStep}
       />
 
-      {/* 3. 全宽平铺候选网格 */}
-      <div
-        className={cn(
-          'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
-          activeGridColsClass,
-        )}
-      >
-        {activeGridOptions.map((opt) => (
-          <button
-            key={opt.key}
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => handleSelectOption(opt)}
-            className={cn(
-              'flex flex-col items-center justify-center rounded-md px-1.5 py-1.5 transition-colors cursor-pointer tabular-nums',
-              opt.isSelected
-                ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
-                : opt.isLeap
-                  ? 'bg-primary/8 text-primary hover:bg-primary/15 font-medium'
-                  : 'text-foreground hover:bg-[var(--surface-hover)]',
-            )}
-          >
-            <span className="text-[13px] leading-tight">{opt.label}</span>
-            {opt.hint && (
-              <span
-                className={cn(
-                  'text-[11px] leading-tight mt-0.5',
-                  opt.isSelected
-                    ? 'text-primary-foreground/85'
-                    : 'text-muted-foreground',
-                )}
-              >
-                {opt.hint}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {/* 3. 输入联想候选列表（原地替换网格）或全宽平铺候选网格 */}
+      {showSlotSuggestions ? (
+        <div
+          role="listbox"
+          aria-label={rangeSlot === 'start' ? '开始日期备选列表' : '结束日期备选列表'}
+          className="rounded-md border border-border/70 overflow-hidden"
+        >
+          <div className="max-h-52 overflow-y-auto divide-y divide-border/50">
+            {slotSuggestions.map((item, idx) => {
+              const selected = idx === suggestionIndex;
+              return (
+                <div
+                  key={item.id}
+                  role="option"
+                  aria-selected={selected}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setSuggestionIndex(idx)}
+                  onClick={() =>
+                    applySlotCandidate(rangeSlot, item, {
+                      fromKeyboardConfirm: rangeSlot === 'end',
+                    })
+                  }
+                  className={cn(
+                    'px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer transition-colors text-[13px]',
+                    selected
+                      ? 'bg-[var(--surface-active)] text-foreground'
+                      : 'hover:bg-[var(--surface-hover)] text-foreground',
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={cn(
+                        'w-3.5 shrink-0 flex items-center justify-center',
+                        selected ? 'text-primary' : 'text-transparent',
+                      )}
+                      aria-hidden="true"
+                    >
+                      <Check size={13} strokeWidth={2.5} />
+                    </span>
+                    <span
+                      className={cn(
+                        'truncate tabular-nums',
+                        selected ? 'font-semibold' : 'font-medium',
+                      )}
+                    >
+                      {item.primaryLabel}
+                    </span>
+                  </div>
+                  <span className="text-[11.5px] text-muted-foreground whitespace-nowrap shrink-0">
+                    {item.metaLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="px-2.5 py-1 border-t border-border/60 bg-[var(--surface-subtle)] text-[11.5px] text-muted-foreground flex items-center justify-between gap-2">
+            <span>↑↓ 选择 · Enter 采纳</span>
+            <span>Esc 返回网格</span>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={cn(
+            'grid gap-1 max-h-60 overflow-y-auto pr-0.5',
+            activeGridColsClass,
+          )}
+        >
+          {activeGridOptions.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleSelectOption(opt)}
+              className={cn(
+                'flex flex-col items-center justify-center rounded-md px-1.5 py-1.5 transition-colors cursor-pointer tabular-nums',
+                opt.isSelected
+                  ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                  : opt.isLeap
+                    ? 'bg-primary/8 text-primary hover:bg-primary/15 font-medium'
+                    : 'text-foreground hover:bg-[var(--surface-hover)]',
+              )}
+            >
+              <span className="text-[13px] leading-tight">{opt.label}</span>
+              {opt.hint && (
+                <span
+                  className={cn(
+                    'text-[11px] leading-tight mt-0.5',
+                    opt.isSelected
+                      ? 'text-primary-foreground/85'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {opt.hint}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* 4. 实时展示预览条 */}
       {(previewText || canConfirmRange) && (

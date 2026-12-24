@@ -13,11 +13,11 @@ import { generateDateSuggestions } from './dateSuggestions';
 
 test('date range: quick parser parses closed gregorian ranges', () => {
   const cases: Array<[string, string, string, string]> = [
-    ['2018-2022', '2018', '2022', '2018年至2022年'],
-    ['2018.9~2022.6', '2018-09', '2022-06', '2018年9月至2022年6月'],
-    ['2018年至2022年', '2018', '2022', '2018年至2022年'],
-    ['2018年9月1日至2022年6月30日', '2018-09-01', '2022-06-30', '2018年9月1日至2022年6月30日'],
-    ['2018-09 - 2022-06', '2018-09', '2022-06', '2018年9月至2022年6月'],
+    ['2018-2022', '2018', '2022', '2018年-2022年'],
+    ['2018.9~2022.6', '2018-09', '2022-06', '2018年9月-2022年6月'],
+    ['2018年至2022年', '2018', '2022', '2018年-2022年'],
+    ['2018年9月1日至2022年6月30日', '2018-09-01', '2022-06-30', '2018年9月1日-2022年6月30日'],
+    ['2018-09 - 2022-06', '2018-09', '2022-06', '2018年9月-2022年6月'],
   ];
 
   for (const [input, startIso, endIso, expectedDisplay] of cases) {
@@ -34,7 +34,7 @@ test('date range: quick parser parses closed gregorian ranges', () => {
 });
 
 test('date range: quick parser parses open-ended 至今 ranges', () => {
-  for (const input of ['2018年至今', '2018至今', '2018-至今', '2018~至今']) {
+  for (const input of ['2018年至今', '2018年-至今', '2018至今', '2018-至今', '2018~至今']) {
     const res = parseQuickDateInput(input);
     assert.equal(res.ok, true, `Expected ok for ${input}`);
     if (!res.ok) continue;
@@ -42,7 +42,7 @@ test('date range: quick parser parses open-ended 至今 ranges', () => {
     assert.equal(res.value.start.calendar, 'gregorian');
     assert.equal(res.value.start.date, '2018');
     assert.equal(res.value.end, null);
-    assert.equal(formatGenealogyDate(res.value), '2018年至今');
+    assert.equal(formatGenealogyDate(res.value), '2018年-至今');
   }
 
   const ymRes = parseQuickDateInput('2018.9至今');
@@ -50,7 +50,7 @@ test('date range: quick parser parses open-ended 至今 ranges', () => {
   if (ymRes.ok && ymRes.value?.kind === 'range') {
     assert.equal(ymRes.value.start.date, '2018-09');
     assert.equal(ymRes.value.end, null);
-    assert.equal(formatGenealogyDate(ymRes.value), '2018年9月至今');
+    assert.equal(formatGenealogyDate(ymRes.value), '2018年9月-至今');
   }
 });
 
@@ -77,12 +77,12 @@ test('date range: suggestions surface closed and ongoing ranges first', () => {
   const closedSugs = generateDateSuggestions('2018.9~2022.6');
   assert.ok(closedSugs.length >= 1);
   assert.equal(closedSugs[0]?.value.kind, 'range');
-  assert.equal(closedSugs[0]?.primaryLabel, '2018年9月至2022年6月');
+  assert.equal(closedSugs[0]?.primaryLabel, '2018年9月-2022年6月');
 
   const ongoingSugs = generateDateSuggestions('2018年至今');
   assert.ok(ongoingSugs.length >= 1);
   assert.equal(ongoingSugs[0]?.value.kind, 'range');
-  assert.equal(ongoingSugs[0]?.primaryLabel, '2018年至今');
+  assert.equal(ongoingSugs[0]?.primaryLabel, '2018年-至今');
   assert.equal(ongoingSugs[0]?.metaLabel, '日期范围 · 至今');
 });
 
@@ -124,7 +124,7 @@ test('date range: supports mixed calendars and open-ended coercion/validation', 
     end: null,
   });
   assert.equal(validateGenealogyDate(openRange).valid, true);
-  assert.equal(formatGenealogyDate(openRange), '2018年9月至今');
+  assert.equal(formatGenealogyDate(openRange), '2018年9月-至今');
 
   const coerced = coerceGenealogyDateToV2(openRange);
   assert.ok(coerced && coerced.kind === 'range');

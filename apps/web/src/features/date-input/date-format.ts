@@ -225,8 +225,8 @@ export function formatGenealogyDate(
   if (value.kind === 'range') {
     const startText = formatCalendarDatePoint(value.start, { style });
     const rangeText = value.end
-      ? `${startText}至${formatCalendarDatePoint(value.end, { style })}`
-      : `${startText}至今`;
+      ? `${startText}-${formatCalendarDatePoint(value.end, { style })}`
+      : `${startText}-至今`;
     if (!timeText) return rangeText;
     return value.time?.type === 'clock' ? `${rangeText} ${timeText}` : `${rangeText}${timeText}`;
   }

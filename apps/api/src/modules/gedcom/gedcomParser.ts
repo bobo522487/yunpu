@@ -1260,7 +1260,9 @@ function computeGraphTopology(
 
 const SHIXI_EXTENSION_URI = "https://gedcom-cn.org/terms/shixi";
 
-function extractShixiGeneration(person: GedcomImportPerson): number | undefined {
+function extractShixiGeneration(
+  person: GedcomImportPerson,
+): number | undefined {
   const extensions = person.provenance?.extensions;
   if (!extensions || extensions.length === 0) return undefined;
   for (const ext of extensions) {

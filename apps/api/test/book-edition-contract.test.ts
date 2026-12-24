@@ -1,15 +1,19 @@
+import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { buildBookEditionPdfObjectKey, isValidPdfBytes } from "../src/modules/book/edition-pdf";
 import {
   BOOK_FRONT_MATTER_STYLES,
   BookEditionSummarySchema,
+  BookLayoutConfigSchema,
   BookPublishingMetaSchema,
   BookSchema,
   BookQrCodeResponseSchema,
+  computeBookEditionFingerprint,
   CreateBookEditionSchema,
   ERROR_STATUS,
   FRONT_MATTER_FONT_FAMILIES,
   PublishedOnlyQuerySchema,
+  sha256Hex,
   UpdateBookEditionSchema,
 } from "@yunpu/shared";
 
@@ -121,6 +125,35 @@ describe("book edition hosted PDF contract (ADR-0150)", () => {
     expect(isValidPdfBytes(short)).toBe(false);
   });
 
+  test("pure sha256Hex matches node:crypto and fingerprint survives schema parse round-trip", () => {
+    for (const sample of ["", "hello", "清河张氏宗谱·丙午续修", "a".repeat(120)]) {
+      const expected = createHash("sha256").update(sample, "utf8").digest("hex");
+      expect(sha256Hex(sample)).toBe(expected);
+    }
+
+    const layoutSnapshot = {
+      bindingStyle: "thread" as const,
+      lineageStyle: "euler" as const,
+      paperSize: "thread_185x290" as const,
+      borderStyle: "double" as const,
+      fontFamily: "song" as const,
+      density: "standard" as const,
+      fishtailStyle: "black" as const,
+      showHallName: true,
+      showHeaderName: true,
+      pageNumberStyle: "chinese" as const,
+      startPageNo: 1,
+      publishingMeta: { summary: "族谱序言", layoutOverride: { fontFamily: "kai" as const } },
+    };
+    const pages = [{ pageNo: 1, type: "article", title: "序", contentHtml: "<p>测试</p>" }];
+    const beforeParse = computeBookEditionFingerprint({ layoutSnapshot, pages });
+    const afterParse = computeBookEditionFingerprint({
+      layoutSnapshot: BookLayoutConfigSchema.parse(layoutSnapshot),
+      pages,
+    });
+    expect(beforeParse).toBe(afterParse);
+  });
+
   test("BookEditionSummarySchema and BookSchema accept hosted PDF metadata", () => {
     const ed = BookEditionSummarySchema.parse({
       id: "550e8400-e29b-41d4-a716-446655440001",
@@ -134,6 +167,7 @@ describe("book edition hosted PDF contract (ADR-0150)", () => {
       wordCount: 3000,
       printStatus: "none",
       publishedAt: "2026-12-21T00:00:00.000Z",
+      contentHash: "a".repeat(64),
       hasPdf: true,
       layoutSnapshot: {
         bindingStyle: "thread",
@@ -150,6 +184,7 @@ describe("book edition hosted PDF contract (ADR-0150)", () => {
       createdAt: "2026-12-21T00:00:00.000Z",
     });
     expect(ed.hasPdf).toBe(true);
+    expect(ed.contentHash).toBe("a".repeat(64));
 
     const parsedBook = BookSchema.safeParse({
       id: "550e8400-e29b-41d4-a716-446655440003",

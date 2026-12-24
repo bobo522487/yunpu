@@ -549,6 +549,7 @@ const bookEditionSummaryShape = {
   wordCount: z.number().int().nonnegative(),
   printStatus: z.enum(BOOK_EDITION_PRINT_STATUSES),
   publishedAt: timestamp.nullable(),
+  contentHash: z.string().nullable().optional(),
   hasPdf: z.boolean().optional(),
   hasPrintPdf: z.boolean().optional(),
   layoutSnapshot: BookLayoutConfigSchema,

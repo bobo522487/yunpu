@@ -202,6 +202,7 @@ export interface OpenApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    contentHash?: string | null;
     hasPdf?: boolean;
     hasPrintPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];
@@ -220,6 +221,7 @@ export interface OpenApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: OpenApiComponents["IsoDateTime"] | null;
+    contentHash?: string | null;
     hasPdf?: boolean;
     hasPrintPdf?: boolean;
     layoutSnapshot: OpenApiComponents["BookLayoutConfigSchema"];

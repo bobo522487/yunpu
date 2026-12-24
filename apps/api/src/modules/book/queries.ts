@@ -14,7 +14,17 @@ import {
   type FamilyLayoutConfigInput,
   type UpdateBookInput,
 } from "@yunpu/shared";
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { TxDatabase } from "../../db/with-tenant-transaction";
 import { nullableIsoTimestamp, isoTimestamp as timestamp } from "../../lib/sql";
 import { getFamilyLayoutConfigInTx } from "../project/layout-config";
@@ -92,6 +102,7 @@ const editionSummaryColumns = {
   wordCount: bookEdition.wordCount,
   printStatus: bookEdition.printStatus,
   publishedAt: nullableIsoTimestamp(bookEdition.publishedAt),
+  contentHash: bookEdition.contentHash,
   hasPdf: hasPdfSql,
   hasPrintPdf: hasPrintPdfSql,
   layoutSnapshot: bookEdition.layoutSnapshot,
@@ -392,6 +403,7 @@ export async function insertBookEdition(
   values: CreateBookEditionInput & {
     printStatus?: BookEditionPrintStatus;
     publishedAt?: Date | null;
+    contentHash?: string | null;
   },
 ): Promise<BookEditionSummaryRecord> {
   const rows = await db
@@ -404,11 +416,33 @@ export async function insertBookEdition(
       wordCount: values.wordCount,
       printStatus: values.printStatus ?? "none",
       publishedAt: values.publishedAt ?? null,
+      contentHash: values.contentHash ?? null,
       layoutSnapshot: values.layoutSnapshot,
       pages: values.pages,
     })
     .returning(editionSummaryColumns);
   return rows[0];
+}
+
+/** 同一本谱书仅保留单一线上已发布版本：将其他已发布版本的 publishedAt 置空。 */
+export async function unpublishOtherBookEditions(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+  excludeEditionId?: string,
+): Promise<void> {
+  const conditions = [
+    eq(bookEdition.projectId, projectId),
+    eq(bookEdition.bookId, bookId),
+    isNotNull(bookEdition.publishedAt),
+  ];
+  if (excludeEditionId) {
+    conditions.push(ne(bookEdition.id, excludeEditionId));
+  }
+  await db
+    .update(bookEdition)
+    .set({ publishedAt: null })
+    .where(and(...conditions));
 }
 
 export async function lockBookForUpdate(

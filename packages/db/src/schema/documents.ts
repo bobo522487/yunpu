@@ -26,6 +26,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { authUser } from "./auth";
@@ -283,6 +284,7 @@ export const bookEdition = pgTable(
       .notNull()
       .default("none"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
+    contentHash: text("content_hash"),
     pdfObjectKey: text("pdf_object_key"),
     printPdfObjectKey: text("print_pdf_object_key"),
     layoutSnapshot: jsonb("layout_snapshot")
@@ -347,6 +349,9 @@ export const bookEdition = pgTable(
       table.bookId,
       table.createdAt,
     ),
+    uniqueIndex("uq_book_edition_single_published")
+      .on(table.projectId, table.bookId)
+      .where(sql`${table.publishedAt} IS NOT NULL`),
   ],
 );
 

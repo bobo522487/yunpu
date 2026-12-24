@@ -43,3 +43,11 @@
 - 新增纯域模块 `bookPreviewPaneLayout.ts`：根据工作台高度与当前谱书纸张比例（如 `185×290mm` / `210×285mm`）动态计算「刚好包住双页展开 + 左右翻页箭头」的默认宽度（保底 `460px`，上限不超过工作区 `68%` 且确保左侧内容清单至少 `300px`），消除大屏下预览窗两侧的多余灰边；左侧 `BookContentChecklist` 改为 `flex-1` 自适应展开。
 - 在桌面端（`lg+`）左右栏之间增加可拖拽垂直分割线（复用 `useResizable`，`edge: 'right'`），拖拽时右侧双页实时平滑缩放，手动宽度持久化到 `localStorage`（`yunpu:book-preview-pane-width`），**双击分割线**一键复位回自动双页贴合宽度。
 - 在 `BookUnifiedReaderStage` 的 `compactWorkbench` 模式下将左右内边距从 `136px` 收紧至 `96px`，让双页书本更饱满紧凑。
+
+## 2026-12-24 修订：内容指纹判脏、单一线上版本与发布弹窗/历史版本列表重构
+- **准确判脏（根治误报与漏报）**：在 `book_edition` 新增可空 `content_hash` 列，由 `@yunpu/shared` 提供单一权威纯函数 `computeBookEditionFingerprint({ layout, pages })` 计算确定性规范化指纹；`BookPublishModal` 对比当前实时编译指纹与线上版本 `contentHash`（历史旧版 `contentHash` 为空时降级比对 `pageCount` 与本册实际生效版式 `activeBook.layoutConfig`）。同步修正 `isEditionLayoutStale` 剥离 `defaultStartPageNo` 等不对等字段，并按本册生效版式对比（徽标文案收口为「版式已更新」）。
+- **单一线上版本不变量**：同一本谱书同一时刻仅保留 1 个已发布版本（Postgres 部分唯一索引 `uq_book_edition_single_published` + 服务端事务内先下线旧版再上线新版，历史快照继续保留）。
+- **发布弹窗与历史版本列表极简重构（ADR-0105 / ui-ux-pro-max）**：
+  - 主区按 `ADR-0105` 清理长句与冗长按钮（`发布` / `更新发布` / `取消发布`），统一使用 `YYYY-MM-DD HH:mm` 可读时间。
+  - 折叠区移除「附带裁切标记与套印准星」复选框（印刷级 PDF 固定默认不带裁切标记）、冗余 `上一步` 按钮、重复大标题与每行重复封面缩略图；顶栏收口为 `历史版本 N / 9` + `存为快照`。
+  - 历史版本由厚重卡片改为紧凑列表行：左侧两行信息（`#N` + 必要状态徽标、`页数 · 人数 · 本地时间`），右侧收口为 `预览` + `⋯` 更多菜单（收纳 `设为线上` / `取消发布`、`下载电子版`、`印刷级 PDF`、`补传 PDF`、`删除`）。

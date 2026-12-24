@@ -111,6 +111,7 @@ export interface ApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: ApiComponents["IsoDateTime"] | null;
+    contentHash?: string | null;
     hasPdf?: boolean;
     hasPrintPdf?: boolean;
     layoutSnapshot: ApiComponents["BookLayoutConfigSchema"];
@@ -129,6 +130,7 @@ export interface ApiComponents {
     wordCount: number;
     printStatus: "none" | "finalized";
     publishedAt: ApiComponents["IsoDateTime"] | null;
+    contentHash?: string | null;
     hasPdf?: boolean;
     hasPrintPdf?: boolean;
     layoutSnapshot: ApiComponents["BookLayoutConfigSchema"];

@@ -41,6 +41,21 @@ export function sanitizeVolumeNo(raw: string): string {
   return chars.slice(0, 5).join('');
 }
 
+/**
+ * 将版本时间戳统一格式化为紧凑本地时间 `YYYY-MM-DD HH:mm`，避免原始 ISO 字符串撑乱列表。
+ */
+export function formatEditionTimestamp(raw?: string | null): string {
+  const value = (raw ?? '').trim();
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(value)) {
+    return value.slice(0, 16);
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export interface BanxinMiddleParts {
   /** Bold Songti volume label when book.volumeNo is set (e.g. "卷一") */
   volumeNo: string;

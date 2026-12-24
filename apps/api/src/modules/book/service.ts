@@ -1,6 +1,7 @@
 import {
   type CreateBookEditionInput,
   type CreateBookInput,
+  computeBookEditionFingerprint,
   MAX_EDITIONS_PER_BOOK,
   type UpdateBookEditionInput,
   type UpdateBookInput,
@@ -37,6 +38,7 @@ import {
   listBookEditionsWithPages,
   listBooks,
   lockBookForUpdate,
+  unpublishOtherBookEditions,
   updateBookEdition,
   updateBookSeq,
 } from "./queries";
@@ -200,6 +202,12 @@ export async function duplicateBookForProject(
         printStatus: edition.printStatus,
         // 复制谱书不继承移动端发布状态，新谱书需显式发布后才会出现在小程序。
         publishedAt: null,
+        contentHash:
+          edition.contentHash ??
+          computeBookEditionFingerprint({
+            layoutSnapshot: edition.layoutSnapshot,
+            pages: edition.pages,
+          }),
         layoutSnapshot: edition.layoutSnapshot,
         pages: edition.pages,
       });
@@ -301,6 +309,13 @@ export async function createBookEditionForProject(
       );
     }
 
+    const contentHash = computeBookEditionFingerprint({
+      layoutSnapshot: input.layoutSnapshot,
+      pages: input.pages,
+    });
+    if (input.publishToMobile) {
+      await unpublishOtherBookEditions(db, projectId, bookId);
+    }
     const edition = await insertBookEdition(db, projectId, bookId, {
       pageCount: input.pageCount,
       memberCount: input.memberCount,
@@ -308,6 +323,7 @@ export async function createBookEditionForProject(
       layoutSnapshot: input.layoutSnapshot,
       pages: input.pages,
       publishedAt: input.publishToMobile ? new Date() : null,
+      contentHash,
     });
     if (input.publishToMobile) {
       const bookRec = await getBook(db, projectId, bookId);
@@ -344,10 +360,20 @@ export async function updateBookEditionForProject(
     if (Object.keys(values).length === 0) {
       throw new AppError("VALIDATION", "至少提供一个要修改的字段", 400);
     }
+    if (input.publishToMobile === true) {
+      const locked = await lockBookForUpdate(db, projectId, bookId);
+      if (!locked) throw notFound();
+    }
     const existing =
       input.publishToMobile === true
         ? await getBookEdition(db, projectId, bookId, editionId)
         : null;
+    if (input.publishToMobile === true && !existing) {
+      throw notFound();
+    }
+    if (input.publishToMobile === true) {
+      await unpublishOtherBookEditions(db, projectId, bookId, editionId);
+    }
     const updated = await updateBookEdition(
       db,
       projectId,

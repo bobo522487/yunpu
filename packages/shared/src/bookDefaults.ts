@@ -656,13 +656,25 @@ function canonicalEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-/** 判断某份已固化谱书版本的版式快照是否已落后于当前家族版式设置（用于温和提示，不篡改历史版本）。 */
+/** 判断某份已固化谱书版本的版式快照是否已落后于当前生效版式（忽略不对等的家族默认起始页码/卷号字段）。 */
 export function isEditionLayoutStale(
   editionLayoutSnapshot: BookLayoutConfigInput | null | undefined,
-  currentFamilyLayout: FamilyLayoutConfigInput | null | undefined,
+  currentLayout:
+    | BookLayoutConfigInput
+    | FamilyLayoutConfigInput
+    | null
+    | undefined,
 ): boolean {
-  if (!editionLayoutSnapshot || !currentFamilyLayout) return false;
-  const a = extractFamilyLayoutConfig(editionLayoutSnapshot);
-  const b = extractFamilyLayoutConfig(currentFamilyLayout);
-  return !canonicalEqual(a, b);
+  if (!editionLayoutSnapshot || !currentLayout) return false;
+  const {
+    defaultStartPageNo: _aStart,
+    defaultVolumeNo: _aVol,
+    ...comparableA
+  } = extractFamilyLayoutConfig(editionLayoutSnapshot);
+  const {
+    defaultStartPageNo: _bStart,
+    defaultVolumeNo: _bVol,
+    ...comparableB
+  } = extractFamilyLayoutConfig(currentLayout);
+  return !canonicalEqual(comparableA, comparableB);
 }

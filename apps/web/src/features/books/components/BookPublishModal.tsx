@@ -11,7 +11,8 @@ import {
   Unlink,
 } from 'lucide-react';
 import {
-  isEditionLayoutStale,
+  computeBookEditionFingerprint,
+  isBookEditionOutdated,
   MAX_EDITIONS_PER_BOOK,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
@@ -20,22 +21,31 @@ import { Button } from '@/components/ui/button';
 import { ModalBody, ModalHeader, ModalShell } from '@/components/ui/modal';
 import { useProjectId } from '../../../hooks/useProjectId';
 import { errorMessage } from '../../../lib/api';
+import { formatEditionTimestamp } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
+import { useBookEditionExport } from '../hooks/useBookEditionExport';
 import {
   useBookActions,
   useBookEditionsQuery,
   type ResolvedBookQrCode,
 } from '../queries';
-import type { BookEdition, BookEditionSummary, BookRecord } from '../types';
+import type {
+  BookEdition,
+  BookEditionSummary,
+  BookLayoutConfig,
+  BookRecord,
+} from '../types';
 import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
-import { useBookEditionExport } from '../hooks/useBookEditionExport';
 
 export interface BookPublishModalProps {
   open: boolean;
   initialShowAdvanced?: boolean;
   book: BookRecord;
   livePageCount: number;
+  livePages?: readonly unknown[];
+  liveContentHash?: string;
   resolvedHall?: string;
+  currentBookLayout?: BookLayoutConfig;
   currentFamilyLayout?: FamilyLayoutConfigInput;
   auditIssues?: BookArticleAuditIssue[];
   bookQrCode?: ResolvedBookQrCode;
@@ -48,16 +58,20 @@ export interface BookPublishModalProps {
 const EMPTY_EDITIONS: BookEditionSummary[] = [];
 
 /**
- * 聚焦式「发布给族人」弹窗（ADR-0173）：
- * - 默认仅展示发布状态、一键发布给族人看、小程序扫码分享与取消发布；
- * - 历史版本管理、印刷级 CMYK PDF（裁切线/出血）、缺字与缺图印前检查折叠在底部「历史版本与印前检查」。
+ * 聚焦式「发布」弹窗（ADR-0173 / 2026-12-24 修订）：
+ * - 主区仅保留状态徽标、单行事实摘要、主按钮（发布/更新发布）、取消发布与扫码二维码；
+ * - 使用内容指纹精准判脏（旧版无指纹时降级比对页数与本册生效版式）；
+ * - 历史版本折叠为紧凑列表行，低频操作收进更多菜单。
  */
 export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   open,
   initialShowAdvanced = false,
   book,
   livePageCount,
+  livePages,
+  liveContentHash,
   resolvedHall,
+  currentBookLayout,
   currentFamilyLayout,
   auditIssues = [],
   bookQrCode,
@@ -112,16 +126,31 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   );
 
   const hasUpdatesSincePublish = useMemo(() => {
-    if (!publishedEdition) return false;
-    if (publishedEdition.pageCount !== livePageCount) return true;
-    if (
-      currentFamilyLayout &&
-      isEditionLayoutStale(publishedEdition.layoutSnapshot, currentFamilyLayout)
-    ) {
-      return true;
-    }
-    return false;
-  }, [publishedEdition, livePageCount, currentFamilyLayout]);
+    if (!open || !publishedEdition) return false;
+    const effectiveBookLayout = currentBookLayout ?? book.layoutConfig;
+    const effectiveHash =
+      liveContentHash ??
+      (livePages
+        ? computeBookEditionFingerprint({
+            layoutSnapshot: effectiveBookLayout,
+            pages: livePages,
+          })
+        : '');
+    return isBookEditionOutdated({
+      publishedEdition,
+      liveContentHash: effectiveHash,
+      livePageCount,
+      currentBookLayout: effectiveBookLayout,
+    });
+  }, [
+    open,
+    publishedEdition,
+    liveContentHash,
+    livePages,
+    livePageCount,
+    currentBookLayout,
+    book.layoutConfig,
+  ]);
 
   const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
 
@@ -130,27 +159,27 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     if (atLimit) {
       setShowAdvanced(true);
       toast.warning(
-        `已达 ${MAX_EDITIONS_PER_BOOK} 份历史版本上限，请先在下方清理一条旧版本后再发布`,
+        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先清理旧版本`,
       );
       return;
     }
     setPublishing(true);
-    setPublishStage('正在整理谱书内容…');
+    setPublishStage('整理内容…');
     try {
       const created = await onGenerateNewEdition({ publishToMobile: false });
       if (!created || !mountedRef.current) return;
-      setPublishStage('正在生成手机可看电子谱…');
+      setPublishStage('生成电子谱…');
       const ready = await ensureSharedDigitalPdfForMobile(
         created,
         (stage: string) => {
-          if (mountedRef.current) setPublishStage(stage || '正在生成电子谱…');
+          if (mountedRef.current) setPublishStage(stage || '生成电子谱…');
         },
       );
       if (!ready || !mountedRef.current) return;
-      setPublishStage('正在上线发布…');
+      setPublishStage('上线中…');
       await setEditionPublished(book.id, created.id, true);
       if (mountedRef.current) {
-        toast.success('发布成功！族人现在可以扫码在手机上翻阅这本谱书了');
+        toast.success('已发布');
       }
     } catch (err) {
       if (mountedRef.current) {
@@ -169,7 +198,7 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     setUnpublishing(true);
     try {
       await setEditionPublished(book.id, publishedEdition.id, false);
-      toast.success('已取消发布，族人小程序端将不再显示此谱书');
+      toast.success('已取消发布');
     } catch (err) {
       toast.error(`取消发布失败：${errorMessage(err)}`);
     } finally {
@@ -177,13 +206,19 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     }
   };
 
+  const publishedTimeLabel = publishedEdition
+    ? formatEditionTimestamp(
+        publishedEdition.publishedAt || publishedEdition.createdAt,
+      )
+    : '';
+
   return (
     <ModalShell
       open={open}
       onClose={() => {
         if (!publishing && !unpublishing) onClose();
       }}
-      size={showAdvanced ? 'xl' : 'md'}
+      size={showAdvanced ? 'lg' : 'md'}
       zIndexClass="z-[95]"
       closeOnBackdrop={!publishing && !unpublishing}
       closeOnEsc={!publishing && !unpublishing}
@@ -209,33 +244,34 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
           data-testid="book-publish-status-card"
           className="rounded-xl border border-border bg-card p-4 space-y-4"
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                {publishedEdition ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 size={13} />
-                    已发布给族人
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground">
-                    <Globe size={13} />
-                    尚未发布
-                  </span>
-                )}
-                {hasUpdatesSincePublish && (
-                  <span className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300">
-                    内容有更新，建议重新发布
-                  </span>
-                )}
-              </div>
-
-              <p className="text-[13px] text-muted-foreground leading-relaxed">
-                {publishedEdition
-                  ? `当前线上版本共 ${publishedEdition.pageCount} 页 · ${publishedEdition.memberCount} 位族人（更新于 ${publishedEdition.publishedAt || publishedEdition.createdAt}）。`
-                  : `当前草稿共 ${livePageCount} 页。点击下方按钮后，系统会自动整理成书并同步到手机端，族人扫码即可翻阅。`}
-              </p>
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              {publishedEdition ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 size={13} />
+                  已发布
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground">
+                  <Globe size={13} />
+                  未发布
+                </span>
+              )}
+              {hasUpdatesSincePublish && (
+                <span
+                  data-testid="book-publish-stale-badge"
+                  className="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300"
+                >
+                  内容已更新
+                </span>
+              )}
             </div>
+
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              {publishedEdition
+                ? `线上 ${publishedEdition.pageCount} 页 · ${publishedEdition.memberCount} 人 · ${publishedTimeLabel}`
+                : `草稿 ${livePageCount} 页`}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -253,10 +289,10 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
               )}
               <span>
                 {publishing
-                  ? publishStage || '正在发布…'
+                  ? publishStage || '发布中…'
                   : publishedEdition
-                    ? '更新已发布版本'
-                    : '一键发布给族人看'}
+                    ? '更新发布'
+                    : '发布'}
               </span>
             </Button>
 
@@ -280,27 +316,26 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
             )}
           </div>
 
-          {/* 已发布后展示扫码分享卡片 */}
           {publishedEdition && bookQrCode?.resolvedDataUrl && (
-            <div className="flex items-center gap-4 rounded-lg border border-border/70 bg-[var(--surface-subtle)] p-3">
+            <div className="flex items-center gap-3.5 rounded-lg border border-border/70 bg-[var(--surface-subtle)] p-3">
               <img
                 src={bookQrCode.resolvedDataUrl}
                 alt="谱书阅读二维码"
                 className="h-20 w-20 rounded-md border border-border bg-white p-1 shrink-0 object-contain"
               />
-              <div className="space-y-1 min-w-0">
+              <div className="space-y-0.5 min-w-0">
                 <p className="text-[13px] font-medium text-foreground">
-                  手机扫码阅读电子谱
+                  扫码阅读
                 </p>
-                <p className="text-[12px] text-muted-foreground leading-relaxed">
-                  把二维码截图发到家族微信群，族人长按识别就能在手机上翻阅这本《{book.bookName}》。
+                <p className="text-[12px] text-muted-foreground truncate">
+                  《{book.bookName}》
                 </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* 折叠区：历史版本与印前检查（完整保留 BookEditionsStep 专业能力） */}
+        {/* 折叠区：历史版本 */}
         <div className="rounded-xl border border-border/80 bg-background overflow-hidden">
           <button
             type="button"
@@ -311,11 +346,11 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
           >
             <div className="flex items-center gap-2 min-w-0">
               <Printer size={15} className="text-muted-foreground shrink-0" />
-              <span className="text-[13px] font-medium text-foreground truncate">
-                历史版本与印前检查
+              <span className="text-[13px] font-medium text-foreground">
+                历史版本
               </span>
-              <span className="text-[12px] text-muted-foreground hidden sm:inline">
-                （印刷级 CMYK PDF / 裁切线 / 历史快照 {editions.length} 份）
+              <span className="text-[12px] text-muted-foreground tabular-nums">
+                {editions.length} / {MAX_EDITIONS_PER_BOOK}
               </span>
             </div>
             {showAdvanced ? (
@@ -326,10 +361,11 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
           </button>
 
           {showAdvanced && (
-            <div className="border-t border-border/70 max-h-[55vh] overflow-y-auto">
+            <div className="border-t border-border/70 max-h-[52vh] overflow-y-auto">
               <BookEditionsStep
                 book={book}
                 resolvedHall={resolvedHall}
+                currentBookLayout={currentBookLayout ?? book.layoutConfig}
                 currentFamilyLayout={currentFamilyLayout}
                 auditIssues={auditIssues}
                 onGenerateNewEdition={onGenerateNewEdition}

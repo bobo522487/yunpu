@@ -24,7 +24,6 @@ vi.mock('../queries', () => ({
     createEditionPrintJob: vi.fn(),
     fetchEditionPrintJob: vi.fn(),
     downloadEditionPrintPdf: vi.fn(),
-    downloadEditionDigitalPdf: vi.fn(),
     loadEditionDetail: vi.fn(),
   }),
 }));
@@ -59,14 +58,18 @@ function makeEdition(index: number, published = true): BookEditionSummary {
     wordCount: index * 100,
     printStatus: 'none',
     publishedAt: published ? '2026-12-16T02:00:00.000Z' : null,
+    contentHash: null,
     layoutSnapshot: DEFAULT_BOOK_LAYOUT,
     createdAt: `2026-12-16 10:0${index}`,
   };
 }
 
-describe('BookEditionsStep (ADR-0110 & ADR-0152)', () => {
-  it('renders clean edition cards with preview, digital PDF export, print PDF export, and publish toggle', () => {
-    mocks.editions = [makeEdition(1, true), makeEdition(2, false)];
+describe('BookEditionsStep (ADR-0173 compact history list)', () => {
+  it('renders compact edition rows with preview, overflow actions trigger, and single online badge', () => {
+    mocks.editions = [
+      { ...makeEdition(2, true), hasPrintPdf: true, hasPdf: true },
+      { ...makeEdition(1, false), hasPrintPdf: false, hasPdf: false },
+    ];
     const html = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
         book: makeBook(),
@@ -74,25 +77,33 @@ describe('BookEditionsStep (ADR-0110 & ADR-0152)', () => {
         onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('谱书版本');
-    expect(html).toContain('生成新版本');
-    expect(html).toContain('在线预览');
-    expect(html).toContain('data-testid="edition-preview-pdf-button-ed-1"');
-    expect(html).toContain('data-testid="edition-download-pdf-button-ed-1"');
-    expect(html).toContain('data-testid="edition-publish-toggle-ed-1"');
-    expect(html).toContain('data-testid="edition-publish-toggle-ed-2"');
-    expect(html).toContain('导出电子版');
-    expect(html).toContain('已发布');
-    expect(html).toContain('未发布');
-    expect(html).not.toContain('同步到手机端');
-    expect(html).not.toContain('生成高清印刷 PDF');
-    expect(html).not.toContain('下载高清印刷 PDF');
-    expect(html).not.toContain('已定稿');
-    expect(html).not.toContain('data-testid="book-pdf-preview-pane"');
-    expect(html).not.toContain('下载校对稿');
-    expect(html).not.toContain('谱例');
-    expect(html).not.toContain('余额');
-    expect(html).not.toContain('微信支付');
+    expect(html).toContain('2 / 9 份快照');
+    expect(html).toContain('存为快照');
+    expect(html).toContain('当前线上');
+    expect(html).toContain('已备印刷稿');
+    expect(html).toContain('data-testid="edition-preview-pdf-button-ed-2"');
+    expect(html).toContain('data-testid="edition-actions-menu-ed-2"');
+    expect(html).toContain('data-testid="edition-actions-menu-ed-1"');
+    // Removed clutter: crop-marks toggle, back button, duplicate title, unused "未发布" pill, raw ISO timestamp
+    expect(html).not.toContain('附带裁切标记与套印准星');
+    expect(html).not.toContain('print-pdf-crop-marks-toggle');
+    expect(html).not.toContain('上一步');
+    expect(html).not.toContain('未发布');
+    expect(html).not.toContain('清河张氏宗谱 · 谱书版本');
+    expect(html).not.toContain('2026-12-16T02:00:00.000Z');
+  });
+
+  it('shows 缺 PDF badge only when published edition lacks hosted PDF', () => {
+    mocks.editions = [{ ...makeEdition(1, true), hasPdf: false }];
+    const html = renderToStaticMarkup(
+      React.createElement(BookEditionsStep, {
+        book: makeBook(),
+        onGenerateNewEdition: vi.fn(async () => null),
+        onPrevStep: vi.fn(),
+      }),
+    );
+    expect(html).toContain('当前线上');
+    expect(html).toContain('缺 PDF');
   });
 
   it('renders minimal empty state CTA when no editions exist', () => {
@@ -104,11 +115,11 @@ describe('BookEditionsStep (ADR-0110 & ADR-0152)', () => {
         onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('暂无谱书版本');
-    expect(html).toContain('生成第一个版本');
+    expect(html).toContain('暂无快照');
+    expect(html).toContain('存为快照');
   });
 
-  it('disables generation when the 9-version limit is reached', () => {
+  it('disables snapshot creation when the 9-version limit is reached', () => {
     mocks.editions = Array.from({ length: 9 }, (_, i) =>
       makeEdition(i + 1, false),
     );
@@ -120,37 +131,34 @@ describe('BookEditionsStep (ADR-0110 & ADR-0152)', () => {
       }),
     );
     expect(html).toContain('已达 9 份上限');
-    expect(html).toContain('未发布');
     const generateTag =
       html.match(
         /<button[^>]*data-testid="generate-edition-button"[^>]*>/,
       )?.[0] ?? '';
-    expect(generateTag).toContain('data-testid="generate-edition-button"');
     expect(generateTag).toContain('disabled');
   });
 
-  it('renders print-ready CMYK PDF export button, default-off trim+registration marks toggle, and ready badge (ADR-0152 Slice D)', () => {
-    mocks.editions = [
-      { ...makeEdition(1, true), hasPrintPdf: true },
-      { ...makeEdition(2, false), hasPrintPdf: false },
-    ];
-    const html = renderToStaticMarkup(
+  it('shows 版式已更新 badge only when effective layout differs from snapshot', () => {
+    mocks.editions = [makeEdition(1, true)];
+    const sameHtml = renderToStaticMarkup(
       React.createElement(BookEditionsStep, {
         book: makeBook(),
+        currentBookLayout: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: { summary: '' },
+        },
         onGenerateNewEdition: vi.fn(async () => null),
-        onPrevStep: vi.fn(),
       }),
     );
-    expect(html).toContain('附带裁切标记与套印准星');
-    expect(html).toContain('data-testid="print-pdf-crop-marks-toggle"');
-    const toggleTag =
-      html.match(
-        /<input[^>]*data-testid="print-pdf-crop-marks-toggle"[^>]*>/,
-      )?.[0] ?? '';
-    expect(toggleTag).not.toContain('checked');
-    expect(html).toContain('导出印刷级 PDF');
-    expect(html).toContain('data-testid="edition-export-print-pdf-button-ed-1"');
-    expect(html).toContain('data-testid="edition-export-print-pdf-button-ed-2"');
-    expect(html).toContain('已备印刷稿');
+    expect(sameHtml).toContain('edition-stale-layout-badge-ed-1');
+
+    const cleanHtml = renderToStaticMarkup(
+      React.createElement(BookEditionsStep, {
+        book: makeBook(),
+        currentBookLayout: DEFAULT_BOOK_LAYOUT,
+        onGenerateNewEdition: vi.fn(async () => null),
+      }),
+    );
+    expect(cleanHtml).not.toContain('edition-stale-layout-badge-ed-1');
   });
 });

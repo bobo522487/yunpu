@@ -16,6 +16,7 @@ export {
   resolvePersonNameSemantics,
 } from "@yunpu/genealogy-core";
 export * from "./bookDefaults";
+export * from "./bookEditionFingerprint";
 export * from "./census";
 export * from "./childRankOrder";
 export * from "./dateUtils";

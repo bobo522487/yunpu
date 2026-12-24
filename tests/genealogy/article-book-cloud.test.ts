@@ -656,11 +656,19 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       pageCount: number;
       printStatus: string;
       publishedAt: string | null;
+      contentHash?: string | null;
     }[];
     expect(editions.length).toBe(9);
     expect(editions[0]?.id).toBe(latestEditionId);
     expect(editions.some((e) => e.id === firstEditionId)).toBe(true);
     expect(editions.every((e) => !("pages" in e))).toBe(true);
+    expect(
+      editions.every(
+        (e) =>
+          typeof e.contentHash === "string" &&
+          /^[0-9a-f]{64}$/.test(e.contentHash),
+      ),
+    ).toBe(true);
 
     // Single edition detail endpoint returns full pages while list remains summary-only (ADR-0118).
     const latestDetail = await call(
@@ -696,6 +704,34 @@ describe("article, book, folder kind & asset cloud persistence", () => {
       id: string;
     }[];
     expect(publicEditions.map((e) => e.id)).toEqual([latestEditionId]);
+
+    // Single online edition invariant: publishing another edition automatically unpublishes the previous one.
+    const switchedToFirst = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${firstEditionId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ publishToMobile: true }),
+      },
+    );
+    expect(switchedToFirst.status).toBe(200);
+    const afterSwitch = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions?publishedOnly=1`,
+      cookie,
+    );
+    expect(
+      (afterSwitch.data?.editions as { id: string }[]).map((e) => e.id),
+    ).toEqual([firstEditionId]);
+    // Switch back to latestEditionId for subsequent assertions.
+    const switchedBack = await call(
+      `/api/v1/projects/${projectId}/books/${bookA.id}/editions/${latestEditionId}`,
+      cookie,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ publishToMobile: true }),
+      },
+    );
+    expect(switchedBack.status).toBe(200);
 
     // Finalize printStatus must not change publish visibility.
     const finalized = await call(

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   clearBookFrontMatterOverrides,
   composeBookLayoutConfig,
+  computeBookEditionFingerprint,
   CreateProjectSchema,
   DEFAULT_FAMILY_LAYOUT,
   extractBookPublishingPayload,
   extractFamilyLayoutConfig,
   hasBookFrontMatterOverride,
+  isBookEditionOutdated,
   isEditionLayoutStale,
 } from '@yunpu/shared';
 
@@ -167,6 +169,82 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
         },
       ),
     ).toBe(false);
+
+    // 家族默认起始页码与卷号属于不对等字段，不应导致已发布快照误报为过期
+    expect(
+      isEditionLayoutStale(snapshot, {
+        ...DEFAULT_FAMILY_LAYOUT,
+        paperSize: 'd16_210x285',
+        lineageStyle: 'euler',
+        defaultStartPageNo: 1,
+        defaultVolumeNo: '卷一',
+      }),
+    ).toBe(false);
+  });
+
+  it('computes deterministic content fingerprints and detects real edits without false positives', () => {
+    const layoutA = composeBookLayoutConfig(
+      {
+        ...DEFAULT_FAMILY_LAYOUT,
+        paperSize: 'd16_210x285',
+        defaultStartPageNo: 3,
+      },
+      {
+        summary: '清河堂谱',
+        volumeTitle: '卷一',
+        layoutOverride: { lineageStyle: 'su' },
+      },
+      3,
+    );
+    const pagesA = [{ pageNo: 1, type: 'article', title: '序', contentHtml: '<p>甲</p>' }];
+    const hashA = computeBookEditionFingerprint({ layoutSnapshot: layoutA, pages: pagesA });
+    const hashReordered = computeBookEditionFingerprint({
+      layoutSnapshot: { ...layoutA, startPageNo: 3, showHallName: true },
+      pages: [{ contentHtml: '<p>甲</p>', title: '序', type: 'article', pageNo: 1 }],
+    });
+    expect(hashA).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashA).toBe(hashReordered);
+
+    // 刚发布完（即使带单册覆写与家族 defaultStartPageNo）绝不误报
+    expect(
+      isBookEditionOutdated({
+        publishedEdition: { contentHash: hashA, pageCount: 1, layoutSnapshot: layoutA },
+        liveContentHash: hashA,
+        livePageCount: 1,
+        currentBookLayout: layoutA,
+      }),
+    ).toBe(false);
+
+    // 页数未变但文字改了一个字，必须准确识别为有更新
+    const pagesEdited = [{ pageNo: 1, type: 'article', title: '序', contentHtml: '<p>乙</p>' }];
+    const hashEdited = computeBookEditionFingerprint({ layoutSnapshot: layoutA, pages: pagesEdited });
+    expect(hashEdited).not.toBe(hashA);
+    expect(
+      isBookEditionOutdated({
+        publishedEdition: { contentHash: hashA, pageCount: 1, layoutSnapshot: layoutA },
+        liveContentHash: hashEdited,
+        livePageCount: 1,
+        currentBookLayout: layoutA,
+      }),
+    ).toBe(true);
+
+    // 历史旧版无 contentHash 时降级比对页数与本册实际生效版式（不误报单册覆写）
+    expect(
+      isBookEditionOutdated({
+        publishedEdition: { contentHash: null, pageCount: 1, layoutSnapshot: layoutA },
+        liveContentHash: hashEdited,
+        livePageCount: 1,
+        currentBookLayout: layoutA,
+      }),
+    ).toBe(false);
+    expect(
+      isBookEditionOutdated({
+        publishedEdition: { contentHash: null, pageCount: 1, layoutSnapshot: layoutA },
+        liveContentHash: hashEdited,
+        livePageCount: 2,
+        currentBookLayout: layoutA,
+      }),
+    ).toBe(true);
   });
 
   it('accepts optional initialLayoutConfig in CreateProjectSchema (ADR-0155)', () => {

@@ -61,9 +61,9 @@ export interface BookContentChecklistVolumeProps {
   issueByArticleId: Map<string, BookArticleAuditIssue>;
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
-  activePreviewPages: number[];
+  activeItemKey: string | null;
   onRunCommand: (command: BookCatalogCommand) => void;
-  onJumpToPage: (pageNo: number) => void;
+  onSelectLeaf: (nodeId: string, pageNo: number) => void;
   onRequestAddArticle: (volume: CatalogVolume, chapter?: CatalogChapterNode) => void;
   onRequestAddLineage: (volume: CatalogVolume) => void;
   onOpenLineageSettings: (node: CatalogLineageNode) => void;
@@ -79,9 +79,9 @@ export const BookContentChecklistVolume: React.FC<
   issueByArticleId,
   pageRanges,
   physicalPageRanges,
-  activePreviewPages,
+  activeItemKey,
   onRunCommand,
-  onJumpToPage,
+  onSelectLeaf,
   onRequestAddArticle,
   onRequestAddLineage,
   onOpenLineageSettings,
@@ -138,11 +138,7 @@ export const BookContentChecklistVolume: React.FC<
     const displayRange = pageRanges[node.id];
     const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
     const pageLabel = formatPageRange(displayRange);
-    const isActivePage =
-      Boolean(jumpRange) &&
-      activePreviewPages.some(
-        (pNo) => pNo >= jumpRange.start && pNo <= jumpRange.end,
-      );
+    const isActivePage = activeItemKey === `node:${node.id}`;
     const articleIssue =
       node.nodeType === 'article'
         ? issueByArticleId.get(node.sourceArticleId)
@@ -180,8 +176,9 @@ export const BookContentChecklistVolume: React.FC<
 
             <button
               type="button"
+              aria-current={isActivePage ? 'true' : undefined}
               onClick={() => {
-                if (jumpRange) onJumpToPage(jumpRange.start);
+                if (jumpRange) onSelectLeaf(node.id, jumpRange.start);
               }}
               disabled={!jumpRange}
               title={

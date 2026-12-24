@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
   DndContext,
@@ -28,6 +28,11 @@ import type { PersonDto } from '../../lineage/api';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
+import {
+  resolveFollowLeafNodeId,
+  resolveSingleActiveChecklistKey,
+  type ChecklistPageEntry,
+} from '../domain/bookChecklistSelection';
 import {
   getCatalogVolumes,
   resolveCatalogDropCommand,
@@ -130,10 +135,16 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const activePageSet = useMemo(
-    () => new Set(activePreviewPages),
-    [activePreviewPages],
-  );
+  const [selectedItemState, setSelectedItemState] = useState<{
+    bookId: string;
+    key: string;
+  } | null>(null);
+  const selectedItemKey =
+    selectedItemState?.bookId === book.id ? selectedItemState.key : null;
+  const pendingFollowRef = useRef<{
+    nodeId: string;
+    fromSections: BookRecord['sections'];
+  } | null>(null);
 
   const { frontBindingItems, backBindingItems } = useMemo(() => {
     const frontLabels: Partial<Record<CompiledPage['type'], string>> = {
@@ -170,6 +181,61 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     return { frontBindingItems: front, backBindingItems: back };
   }, [compiledPages]);
 
+  const checklistPageEntries = useMemo<ChecklistPageEntry[]>(() => {
+    const entries: ChecklistPageEntry[] = [];
+    for (const item of frontBindingItems) {
+      entries.push({
+        key: `binding:${item.key}`,
+        start: item.physicalPage,
+        end: item.physicalPage,
+      });
+    }
+    for (const volume of volumes) {
+      for (const item of volume.items) {
+        const leaves = item.nodeType === 'chapter' ? item.children : [item];
+        for (const leaf of leaves) {
+          const range = physicalPageRanges?.[leaf.id] ?? pageRanges[leaf.id];
+          if (range) {
+            entries.push({
+              key: `node:${leaf.id}`,
+              start: range.start,
+              end: range.end,
+            });
+          }
+        }
+      }
+    }
+    for (const item of backBindingItems) {
+      entries.push({
+        key: `binding:${item.key}`,
+        start: item.physicalPage,
+        end: item.physicalPage,
+      });
+    }
+    return entries;
+  }, [frontBindingItems, backBindingItems, volumes, physicalPageRanges, pageRanges]);
+
+  const activeItemKey = useMemo(
+    () =>
+      resolveSingleActiveChecklistKey({
+        selectedKey: selectedItemKey,
+        activePreviewPages,
+        entries: checklistPageEntries,
+      }),
+    [selectedItemKey, activePreviewPages, checklistPageEntries],
+  );
+
+  useEffect(() => {
+    const pending = pendingFollowRef.current;
+    if (!pending || pending.fromSections === book.sections) return;
+    pendingFollowRef.current = null;
+    const range =
+      physicalPageRanges?.[pending.nodeId] ?? pageRanges[pending.nodeId];
+    if (range) {
+      onJumpToPage(range.start);
+    }
+  }, [book.sections, physicalPageRanges, pageRanges, onJumpToPage]);
+
   const totalItems = useMemo(
     () =>
       volumes.reduce(
@@ -184,10 +250,28 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     [volumes],
   );
 
+  const selectAndJump = (itemKey: string, pageNo: number) => {
+    setSelectedItemState({ bookId: book.id, key: itemKey });
+    onJumpToPage(pageNo);
+  };
+
   const runCommand = (command: BookCatalogCommand) => {
     const res = dispatchCatalogCommand(book.id, command);
     if (res?.blockedReason) {
       toast.warning(res.blockedReason);
+      return;
+    }
+    if (command.type === 'move_node' || command.type === 'reorder_node') {
+      const movedId =
+        command.type === 'move_node' ? command.nodeId : command.sourceNodeId;
+      const followLeafId = resolveFollowLeafNodeId(volumes, movedId);
+      if (followLeafId) {
+        setSelectedItemState({ bookId: book.id, key: `node:${followLeafId}` });
+        pendingFollowRef.current = {
+          nodeId: followLeafId,
+          fromSections: book.sections,
+        };
+      }
     }
   };
 
@@ -324,13 +408,15 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             {!collapsedSections.__front_matter__ && (
               <div className="p-1.5 space-y-0.5">
                 {frontBindingItems.map((item) => {
-                  const isActive = activePageSet.has(item.physicalPage);
+                  const itemKey = `binding:${item.key}`;
+                  const isActive = activeItemKey === itemKey;
                   return (
                     <button
                       key={item.key}
                       type="button"
                       data-testid={`book-checklist-binding-${item.key}`}
-                      onClick={() => onJumpToPage(item.physicalPage)}
+                      aria-current={isActive ? 'true' : undefined}
+                      onClick={() => selectAndJump(itemKey, item.physicalPage)}
                       className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
                         isActive
                           ? 'border-primary/40 bg-primary/5'
@@ -427,9 +513,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 issueByArticleId={issueByArticleId}
                 pageRanges={pageRanges}
                 physicalPageRanges={physicalPageRanges}
-                activePreviewPages={activePreviewPages}
+                activeItemKey={activeItemKey}
                 onRunCommand={runCommand}
-                onJumpToPage={onJumpToPage}
+                onSelectLeaf={(nodeId, pageNo) =>
+                  selectAndJump(`node:${nodeId}`, pageNo)
+                }
                 onRequestAddArticle={(vol, chapter?: CatalogChapterNode) =>
                   setArticleModalTarget({
                     volume: vol,
@@ -479,13 +567,15 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             {!collapsedSections.__back_matter__ && (
               <div className="p-1.5 space-y-0.5">
                 {backBindingItems.map((item) => {
-                  const isActive = activePageSet.has(item.physicalPage);
+                  const itemKey = `binding:${item.key}`;
+                  const isActive = activeItemKey === itemKey;
                   return (
                     <button
                       key={item.key}
                       type="button"
                       data-testid={`book-checklist-binding-${item.key}`}
-                      onClick={() => onJumpToPage(item.physicalPage)}
+                      aria-current={isActive ? 'true' : undefined}
+                      onClick={() => selectAndJump(itemKey, item.physicalPage)}
                       className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
                         isActive
                           ? 'border-primary/40 bg-primary/5'

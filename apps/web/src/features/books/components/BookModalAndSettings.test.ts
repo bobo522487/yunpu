@@ -225,4 +225,22 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     expect(workspaceSrc).toContain('activePreviewPages');
     expect(workspaceSrc).toContain('onActivePagesChange={setActivePreviewPages}');
   });
+
+  it('enforces strict single-item highlight and follows moved nodes in BookContentChecklist', () => {
+    const checklistSrc = readFileSync(
+      resolve(__dirname, './BookContentChecklist.tsx'),
+      'utf-8',
+    );
+    const volumeSrc = readFileSync(
+      resolve(__dirname, './BookContentChecklistVolume.tsx'),
+      'utf-8',
+    );
+    expect(checklistSrc).toContain('resolveSingleActiveChecklistKey');
+    expect(checklistSrc).toContain('resolveFollowLeafNodeId');
+    expect(checklistSrc).toContain('pendingFollowRef');
+    expect(checklistSrc).toContain('activeItemKey={activeItemKey}');
+    expect(volumeSrc).toContain('activeItemKey === `node:${node.id}`');
+    expect(volumeSrc).toContain("aria-current={isActivePage ? 'true' : undefined}");
+    expect(volumeSrc).not.toContain('activePreviewPages.some');
+  });
 });

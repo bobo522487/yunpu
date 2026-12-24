@@ -321,47 +321,52 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
         >
           {/* 顶部：三步条 + 短标题 + Recap Chip */}
           <div className="flex-none space-y-4 px-6 pt-6 pb-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start gap-2">
               <ol
                 data-testid="create-family-wizard-stepper"
-                className="flex items-center gap-2"
+                className="grid flex-1 grid-cols-3 gap-2"
               >
                 {CREATE_FAMILY_STEPS.map((item) => {
                   const isCurrent = item.id === step;
                   const isCompleted = item.index < currentStepIndex;
+                  const isReached = isCurrent || isCompleted;
                   return (
-                    <li key={item.id} className="flex items-center gap-2">
+                    <li key={item.id} className="min-w-0">
                       <button
                         type="button"
                         data-testid={`create-family-step-${item.id}`}
+                        data-step-state={
+                          isCurrent
+                            ? 'current'
+                            : isCompleted
+                              ? 'completed'
+                              : 'upcoming'
+                        }
                         aria-current={isCurrent ? 'step' : undefined}
                         onClick={() => goToStep(item.id)}
-                        className={cn(
-                          'inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          isCurrent
-                            ? 'bg-primary/10 text-primary'
-                            : isCompleted
-                              ? 'text-foreground hover:bg-muted'
-                              : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground',
-                        )}
+                        className="group flex w-full flex-col items-start gap-1.5 py-0.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
                       >
                         <span
+                          aria-hidden="true"
                           className={cn(
-                            'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-colors',
+                            'h-[3px] w-full rounded-full transition-colors duration-200',
+                            isReached
+                              ? 'bg-primary'
+                              : 'bg-border group-hover:bg-muted-foreground/40',
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            'text-[12px] leading-tight transition-colors',
                             isCurrent
-                              ? 'bg-primary text-primary-foreground'
+                              ? 'font-semibold text-primary'
                               : isCompleted
-                                ? 'bg-primary/15 text-primary'
-                                : 'border border-border bg-background text-muted-foreground',
+                                ? 'font-medium text-foreground'
+                                : 'font-normal text-muted-foreground group-hover:text-foreground',
                           )}
                         >
-                          {isCompleted ? (
-                            <Check className="h-3 w-3" strokeWidth={2.5} />
-                          ) : (
-                            item.index
-                          )}
+                          {item.label}
                         </span>
-                        <span>{item.label}</span>
                       </button>
                     </li>
                   );
@@ -374,7 +379,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                   if (!submitting) onClose();
                 }}
                 aria-label="关闭"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -468,7 +473,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                     </div>
                   </div>
 
-                  {/* 颜色：NocoDB 圆形色板 */}
+                  {/* 颜色：NocoDB 紧凑双环圆形色板 */}
                   <div className="space-y-2">
                     <Label className="text-[13px] font-medium text-foreground">
                       颜色
@@ -476,10 +481,11 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                     <div
                       role="radiogroup"
                       aria-label="封面颜色"
-                      className="flex flex-wrap items-center gap-3 pt-0.5"
+                      className="flex flex-wrap items-center gap-2.5 pt-1 pl-0.5"
                     >
                       {COVER_TEMPLATE_PALETTES.map((palette) => {
                         const selected = state.coverStyle === palette.style;
+                        const isLightSwatch = palette.style === 'ochre_ivory';
                         return (
                           <button
                             key={palette.style}
@@ -495,17 +501,25 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                               )
                             }
                             className={cn(
-                              'inline-flex h-9 w-9 items-center justify-center rounded-full border border-black/15 transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                              selected
-                                ? 'scale-105 ring-2 ring-primary ring-offset-2 ring-offset-card'
-                                : 'hover:scale-105',
+                              'inline-flex h-7 w-7 items-center justify-center rounded-full transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card',
+                              selected ? 'scale-100' : 'hover:scale-105',
                             )}
-                            style={{ backgroundColor: palette.clothBg }}
+                            style={{
+                              backgroundColor: palette.clothBg,
+                              boxShadow: selected
+                                ? `0 0 0 2px var(--card), 0 0 0 3.5px ${palette.clothBg}`
+                                : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+                            }}
                           >
                             {selected && (
                               <Check
-                                className="h-4 w-4 text-white drop-shadow-xs"
-                                strokeWidth={2.75}
+                                className={cn(
+                                  'h-3.5 w-3.5',
+                                  isLightSwatch
+                                    ? 'text-[#2A1F04]'
+                                    : 'text-white drop-shadow-2xs',
+                                )}
+                                strokeWidth={3}
                                 aria-hidden="true"
                               />
                             )}
@@ -515,7 +529,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                     </div>
                   </div>
 
-                  {/* 暗纹 */}
+                  {/* 暗纹：参考 NocoDB Sidebar style 横向圆角按钮（左小方格 + 右标签） */}
                   <div className="space-y-2">
                     <Label className="text-[13px] font-medium text-foreground">
                       暗纹
@@ -523,7 +537,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                     <div
                       role="radiogroup"
                       aria-label="封面暗纹"
-                      className="grid grid-cols-5 gap-2"
+                      className="grid grid-cols-3 gap-2"
                     >
                       {COVER_PATTERN_OPTIONS.map((opt) => {
                         const selected = state.coverPattern === opt.id;
@@ -542,31 +556,29 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                               }))
                             }
                             className={cn(
-                              'flex flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              'flex min-h-[38px] items-center justify-center gap-2 rounded-lg border px-2.5 py-2 text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                               selected
-                                ? 'border-primary bg-primary/5 text-primary'
-                                : 'border-border bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground',
+                                ? 'border-primary bg-primary/[0.04] text-primary ring-1 ring-primary/20'
+                                : 'border-border bg-background text-foreground hover:border-foreground/25 hover:bg-muted/35',
                             )}
                           >
                             <span
                               aria-hidden="true"
-                              className="h-6 w-full rounded-md border border-black/10"
+                              className="h-4 w-4 shrink-0 rounded-[4px] border border-black/15"
                               style={{
                                 backgroundColor: recap.swatchHex,
                                 backgroundImage: patternBg,
-                                backgroundSize: '20px 20px',
+                                backgroundSize: '14px 14px',
                               }}
                             />
-                            <span className="text-[12px] font-medium">
-                              {opt.label}
-                            </span>
+                            <span className="truncate">{opt.label}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* 签条 */}
+                  {/* 签条：统一 Sidebar style 横向圆角按钮风格 */}
                   <div className="space-y-2">
                     <Label className="text-[13px] font-medium text-foreground">
                       签条
@@ -574,7 +586,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                     <div
                       role="radiogroup"
                       aria-label="封面签条"
-                      className="grid grid-cols-2 gap-2.5"
+                      className="grid grid-cols-2 gap-2"
                     >
                       {COVER_TITLE_SLIP_OPTIONS.map((opt) => {
                         const selected = state.coverTitleSlipStyle === opt.id;
@@ -592,15 +604,15 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                               }))
                             }
                             className={cn(
-                              'flex min-h-[42px] items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              'flex min-h-[38px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                               selected
-                                ? 'border-primary bg-primary/5 text-foreground'
-                                : 'border-border bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground',
+                                ? 'border-primary bg-primary/[0.04] text-primary ring-1 ring-primary/20'
+                                : 'border-border bg-background text-foreground hover:border-foreground/25 hover:bg-muted/35',
                             )}
                           >
                             <span
                               aria-hidden="true"
-                              className="h-5 w-3.5 shrink-0 rounded-[2px] border"
+                              className="h-4 w-3 shrink-0 rounded-[2px] border"
                               style={{
                                 backgroundColor: opt.swatchBg,
                                 borderColor: opt.swatchBorder,

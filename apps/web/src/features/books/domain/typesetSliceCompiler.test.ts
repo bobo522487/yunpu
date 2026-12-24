@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { ArticleDocument } from '../../articles/types';
@@ -58,6 +59,15 @@ function makeArticle(overrides: Partial<ArticleDocument> & { id: string; title: 
     privacy: 'public',
     linkedPersonIds: [],
     linkedChartIds: [],
+    contentJson: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: '正文内容。' }],
+        },
+      ],
+    },
     citations: [],
     wordCount: 10,
     version: 1,

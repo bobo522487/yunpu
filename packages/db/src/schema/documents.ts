@@ -49,7 +49,6 @@ export const article = pgTable(
       .notNull()
       .generatedAlwaysAs(sql`'article'`),
     folderId: uuid("folder_id"),
-    lastEditionSeq: integer("last_edition_seq").notNull().default(0),
     seq: integer("seq").notNull().default(0),
     title: text("title").notNull(),
     subtitle: text("subtitle").notNull().default(""),

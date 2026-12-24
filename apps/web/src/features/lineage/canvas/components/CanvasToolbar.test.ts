@@ -30,8 +30,8 @@ describe('CanvasToolbar (ADR-0036 / ADR-0037 / ADR-0081 §3.1)', () => {
     expect(html).toContain('横向');
     expect(html).not.toContain('横向世系图');
     expect(html).not.toContain('竖向世系图');
-    // 严格遵守 GLOSSARY.md，不出现「世系」或「pedigree」文案/标识
-    expect(html).not.toContain('世系');
+    // 严格遵守 GLOSSARY.md，不出现「谱系」或「pedigree」文案/标识
+    expect(html).not.toContain('谱系');
     expect(html).not.toContain('pedigree');
 
     // 验证 4 单元从左到右的 DOM 顺序：缩小 -> 百分比 -> 放大 -> 重置视图 -> 打印 -> 视图切换

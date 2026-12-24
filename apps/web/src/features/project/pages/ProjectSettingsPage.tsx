@@ -21,7 +21,8 @@ import { ProjectMembersDirectorySection } from '../components/ProjectMembersDire
 import { ProjectRequestsWorkbenchSection } from '../components/ProjectRequestsWorkbenchSection';
 import { ProjectStatsSection } from '../components/ProjectStatsSection';
 import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage';
-import { ProjectUnifiedSettingsSection } from '../components/ProjectUnifiedSettingsSection';
+import { FamilyInfoSettingsSection } from '../components/FamilyInfoSettingsSection';
+import { FamilyLayoutSettingsSection } from '../components/FamilyLayoutSettingsSection';
 import {
   isWideFamilyManagementSection,
   parseFamilyManagementSearch,
@@ -233,8 +234,7 @@ const ProjectSettingsPage: React.FC = () => {
 
         {/* 分区 1：家族信息（基本信息 + 管理员 + 参与者） */}
         {activeSection === 'info' && (
-          <ProjectUnifiedSettingsSection
-            mode="info"
+          <FamilyInfoSettingsSection
             project={activeProject}
             canEdit={canEdit}
             canManageMembers={canManageMembers}
@@ -245,11 +245,9 @@ const ProjectSettingsPage: React.FC = () => {
 
         {/* 分区 2：家族设置工作台（封面扉页 / 体例设置 + 右侧实时双页预览） */}
         {activeSection === 'settings' && (
-          <ProjectUnifiedSettingsSection
-            mode="settings"
+          <FamilyLayoutSettingsSection
             project={activeProject}
             canEdit={canEdit}
-            canManageMembers={canManageMembers}
             readonlyReason={readonlyReason}
             initialFocus={parsedSearch.focus}
             onRefreshProject={() => void projectQuery.refetch()}

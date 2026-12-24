@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import {
   BINDING_OPTIONS,
   getAllowedPaperSizesForBinding,
-} from '../domain/bookBindingAndStyle';
+} from '../workbench';
 import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import {

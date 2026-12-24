@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { parseGedcomV7 } from "../src/modules/gedcom/codec";
+import { parseGedcomV7 } from "../src/modules/gedcom/gedcomParser";
 import {
   type ExistingLineageGraphSnapshot,
   planLineageGedcomMerge,

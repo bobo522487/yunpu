@@ -6,11 +6,12 @@ import {
   toGedcomExportBundle,
   toReplaceLineageGraphInput,
 } from "../src/modules/gedcom/adapter";
-import { parseGedcomV7, serializeGedcomV7 } from "../src/modules/gedcom/codec";
 import {
   formatDateToGedcom,
   parseGedcomDateToStructured,
 } from "../src/modules/gedcom/gedcomMappings";
+import { parseGedcomV7 } from "../src/modules/gedcom/gedcomParser";
+import { serializeGedcomV7 } from "../src/modules/gedcom/gedcomSerializer";
 import type {
   PersonEventView,
   PersonView,

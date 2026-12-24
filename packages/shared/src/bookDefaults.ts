@@ -286,8 +286,9 @@ export function extractFamilyLayoutConfig(
     showTitlePageHallName:
       showTitlePageHallName ?? publishingMeta?.showTitlePageHallName,
   };
-  const explicitTitlePageFlags: Partial<Record<TitlePageVisibilityKey, boolean>> =
-    {};
+  const explicitTitlePageFlags: Partial<
+    Record<TitlePageVisibilityKey, boolean>
+  > = {};
   for (const key of TITLE_PAGE_VISIBILITY_KEYS) {
     if (titlePageFlags[key] !== undefined) {
       explicitTitlePageFlags[key] = titlePageFlags[key];

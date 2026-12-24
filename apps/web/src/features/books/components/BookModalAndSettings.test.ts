@@ -152,10 +152,14 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       resolve(__dirname, './BookSettingsPage.tsx'),
       'utf-8',
     );
+    const workbenchSrc = readFileSync(
+      resolve(__dirname, '../workbench/BookStyleWorkbench.tsx'),
+      'utf-8',
+    );
     expect(bookSettingsSrc).toContain('book-settings-back-link');
     expect(bookSettingsSrc).not.toContain('book-settings-edit-info-btn');
-    expect(bookSettingsSrc).toContain('book-settings-reset-family-defaults-btn');
-    expect(bookSettingsSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
+    expect(workbenchSrc).toContain('book-settings-reset-family-defaults-btn');
+    expect(workbenchSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
   });
 });
 
@@ -167,14 +171,19 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(modal).toContain('autoAssemble');
   });
 
-  it('structures BookSettingsPage with direct embedded cover/layout panels and clean field-driven picker', () => {
+  it('structures BookSettingsPage as thin adapter over BookStyleWorkbench with clean field-driven picker', () => {
     const settings = readFileSync(resolve(__dirname, './BookSettingsPage.tsx'), 'utf-8');
+    const workbench = readFileSync(
+      resolve(__dirname, '../workbench/BookStyleWorkbench.tsx'),
+      'utf-8',
+    );
     const picker = readFileSync(
       resolve(__dirname, './BookBindingAndStylePicker.tsx'),
       'utf-8',
     );
-    expect(settings).toContain('BookBindingAndStylePicker');
-    expect(settings).toContain('resolveBindingChangePatch');
+    expect(settings).toContain('BookStyleWorkbench');
+    expect(workbench).toContain('BookBindingAndStylePicker');
+    expect(workbench).toContain('resolveBindingChangePatch');
     expect(settings).toContain("embeddedPanel?: 'cover' | 'layout'");
     expect(settings).toContain('onPreviewFocus');
     expect(settings).not.toContain('book-settings-mode-toggle');

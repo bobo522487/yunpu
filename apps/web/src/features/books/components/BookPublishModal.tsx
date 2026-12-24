@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookCheck,
   CheckCircle2,
@@ -10,8 +10,6 @@ import {
   Unlink,
 } from 'lucide-react';
 import {
-  computeBookEditionFingerprint,
-  isBookEditionOutdated,
   MAX_EDITIONS_PER_BOOK,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
@@ -19,10 +17,12 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ModalBody, ModalHeader, ModalShell } from '@/components/ui/modal';
 import { useProjectId } from '../../../hooks/useProjectId';
-import { errorMessage } from '../../../lib/api';
 import { formatEditionTimestamp } from '../bookFormat';
 import type { BookArticleAuditIssue } from '../domain/bookArticleAudit';
-import { useBookEditionExport } from '../hooks/useBookEditionExport';
+import {
+  useBookEditionWorkflow,
+  type GenerateEditionOptions,
+} from '../editions';
 import {
   useBookActions,
   useBookEditionsQuery,
@@ -34,11 +34,7 @@ import type {
   BookLayoutConfig,
   BookRecord,
 } from '../types';
-import {
-  BookEditionsStep,
-  resolveEditionSeq,
-  type GenerateEditionOptions,
-} from './BookEditionsStep';
+import { BookEditionsStep } from './BookEditionsStep';
 
 export interface BookPublishModalProps {
   open: boolean;
@@ -60,10 +56,8 @@ export interface BookPublishModalProps {
 const EMPTY_EDITIONS: BookEditionSummary[] = [];
 
 /**
- * 谱书「制作与发布」中心：
- * - 顶部线上状态条：一眼区分「尚未发布 · 仅编纂者可见」与「已发布 #N · 族人可见」（全书唯一线上版），支持展开扫码与取消发布；
- * - 主操作条：主按钮「制作新草稿」（安全生成仅编纂者可见的不可变草稿）+ 次按钮「制作并发布」；
- * - 主体列表：默认直接平铺全部草稿与已发布版本（固定编号 #editionSeq），支持预览、单键发布、下载电子版/印刷级 PDF 与删除。
+ * 谱书「制作与发布」中心（薄视图壳）：
+ * 所有谱书版本状态解析、新鲜度判定与发布编排下沉至 `books/editions` 深模块。
  */
 export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   open,
@@ -84,27 +78,8 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     projectId,
     book.id,
   );
-  const {
-    setEditionPublished,
-    uploadEditionPdf,
-    createEditionPrintJob,
-    fetchEditionPrintJob,
-    loadEditionDetail,
-  } = useBookActions(projectId);
-
-  const [creatingDraft, setCreatingDraft] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const [publishStage, setPublishStage] = useState('');
-  const [unpublishing, setUnpublishing] = useState(false);
+  const actions = useBookActions(projectId);
   const [showQr, setShowQr] = useState(false);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -112,148 +87,73 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     }
   }, [open]);
 
-  const { ensureSharedDigitalPdfForMobile } = useBookEditionExport({
+  const liveContext = useMemo(
+    () => ({
+      liveContentHash,
+      livePages,
+      livePageCount,
+      currentBookLayout: currentBookLayout ?? book.layoutConfig,
+      currentFamilyLayout,
+      fallbackBookLayout: book.layoutConfig,
+    }),
+    [
+      liveContentHash,
+      livePages,
+      livePageCount,
+      currentBookLayout,
+      currentFamilyLayout,
+      book.layoutConfig,
+    ],
+  );
+
+  const workflow = useBookEditionWorkflow({
     book,
+    editions,
     resolvedHall,
-    includeCropMarks: false,
-    loadEditionDetail,
-    createEditionPrintJob,
-    fetchEditionPrintJob,
-    uploadEditionPdf,
+    liveContext,
+    freshnessEnabled: open,
+    onGenerateNewEdition,
+    actions,
   });
 
-  const publishedEdition = useMemo(
-    () => editions.find((e) => Boolean(e.publishedAt)) ?? null,
-    [editions],
-  );
-  const publishedIndex = useMemo(
-    () =>
-      publishedEdition
-        ? editions.findIndex((e) => e.id === publishedEdition.id)
-        : -1,
-    [editions, publishedEdition],
-  );
-  const publishedSeq = publishedEdition
-    ? resolveEditionSeq(
-        publishedEdition,
-        publishedIndex >= 0 ? editions.length - publishedIndex : 1,
-      )
-    : null;
-
-  const hasUpdatesSincePublish = useMemo(() => {
-    if (!open || !publishedEdition) return false;
-    const effectiveBookLayout = currentBookLayout ?? book.layoutConfig;
-    const effectiveHash =
-      liveContentHash ??
-      (livePages
-        ? computeBookEditionFingerprint({
-            layoutSnapshot: effectiveBookLayout,
-            pages: livePages,
-          })
-        : '');
-    return isBookEditionOutdated({
-      publishedEdition,
-      liveContentHash: effectiveHash,
-      livePageCount,
-      currentBookLayout: effectiveBookLayout,
-    });
-  }, [
-    open,
+  const {
     publishedEdition,
-    liveContentHash,
-    livePages,
-    livePageCount,
-    currentBookLayout,
-    book.layoutConfig,
-  ]);
-
-  const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
-  const busy = creatingDraft || publishing || unpublishing;
+    publishedSeq,
+    publishedFreshness,
+    atLimit,
+    creatingDraft,
+    publishing,
+    publishStage,
+    unpublishing,
+    busy,
+  } = workflow;
 
   const handleCreateDraft = async () => {
-    if (busy) return;
-    if (atLimit) {
-      toast.warning(
-        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧草稿后再制作`,
-      );
-      return;
-    }
-    setCreatingDraft(true);
-    try {
-      const created = await onGenerateNewEdition({ publishToMobile: false });
-      if (created && mountedRef.current) {
-        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
-        toast.success(`已制作草稿${seqLabel}（仅编纂者可见）`);
-      }
-    } catch (err) {
-      if (mountedRef.current) {
-        toast.error(`制作草稿失败：${errorMessage(err)}`);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setCreatingDraft(false);
-      }
+    const result = await workflow.createDraft(true);
+    if (result.ok && result.message) {
+      toast.success(result.message);
+    } else if (result.error) {
+      if (atLimit) toast.warning(result.error);
+      else toast.error(result.error);
     }
   };
 
   const handleBuildAndPublish = async () => {
-    if (busy) return;
-    if (atLimit) {
-      toast.warning(
-        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧草稿后再制作`,
-      );
-      return;
-    }
-    const prevSeq = publishedSeq;
-    setPublishing(true);
-    setPublishStage('制作草稿…');
-    try {
-      const created = await onGenerateNewEdition({ publishToMobile: false });
-      if (!created || !mountedRef.current) return;
-      setPublishStage('生成电子谱…');
-      const ready = await ensureSharedDigitalPdfForMobile(
-        created,
-        (stage: string) => {
-          if (mountedRef.current) setPublishStage(stage || '生成电子谱…');
-        },
-      );
-      if (!ready || !mountedRef.current) return;
-      setPublishStage('发布上线…');
-      await setEditionPublished(book.id, created.id, true);
-      if (mountedRef.current) {
-        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
-        toast.success(
-          prevSeq != null
-            ? `已制作并发布${seqLabel}，原 #${prevSeq} 已转为草稿`
-            : `已制作并发布${seqLabel}，族人现可查阅`,
-        );
-      }
-    } catch (err) {
-      if (mountedRef.current) {
-        toast.error(`制作并发布失败：${errorMessage(err)}`);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setPublishing(false);
-        setPublishStage('');
-      }
+    const result = await workflow.buildAndPublish();
+    if (result.ok && result.message) {
+      toast.success(result.message);
+    } else if (result.error) {
+      if (atLimit) toast.warning(result.error);
+      else toast.error(result.error);
     }
   };
 
   const handleUnpublish = async () => {
-    if (!publishedEdition || busy) return;
-    setUnpublishing(true);
-    try {
-      await setEditionPublished(book.id, publishedEdition.id, false);
-      toast.success(
-        publishedSeq != null
-          ? `已取消发布 #${publishedSeq}，现已转为草稿`
-          : '已取消发布',
-      );
-    } catch (err) {
-      toast.error(`取消发布失败：${errorMessage(err)}`);
-    } finally {
-      if (mountedRef.current) setUnpublishing(false);
+    const result = await workflow.unpublishCurrent();
+    if (result.ok && result.message) {
+      toast.success(result.message);
+    } else if (result.error) {
+      toast.error(result.error);
     }
   };
 
@@ -304,12 +204,12 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
                       <CheckCircle2 size={13} aria-hidden />
                       <span>已发布 #{publishedSeq} · 族人可见</span>
                     </span>
-                    {hasUpdatesSincePublish && (
+                    {publishedFreshness.isOutdated && (
                       <span
                         data-testid="book-publish-stale-badge"
                         className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300"
                       >
-                        内容已更新
+                        {publishedFreshness.badgeLabel ?? '内容已更新'}
                       </span>
                     )}
                   </>
@@ -442,6 +342,9 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
           <BookEditionsStep
             book={book}
             resolvedHall={resolvedHall}
+            livePageCount={livePageCount}
+            livePages={livePages}
+            liveContentHash={liveContentHash}
             currentBookLayout={currentBookLayout ?? book.layoutConfig}
             currentFamilyLayout={currentFamilyLayout}
             auditIssues={auditIssues}

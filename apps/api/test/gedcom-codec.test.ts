@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import {
-  type GedcomExportBundle,
-  parseGedcomV7,
-  serializeGedcomV7,
-} from "../src/modules/gedcom/codec";
+import { parseGedcomV7 } from "../src/modules/gedcom/gedcomParser";
+import { serializeGedcomV7 } from "../src/modules/gedcom/gedcomSerializer";
+import type { GedcomExportBundle } from "../src/modules/gedcom/gedcomTypes";
 
 describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
   it("serializes clean GEDCOM 7.0 without project/lineage wrapper tags and round-trips losslessly", () => {

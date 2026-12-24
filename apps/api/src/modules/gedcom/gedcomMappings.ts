@@ -2,7 +2,6 @@ import {
   type ApiRelationKind,
   type CoupleEventType,
   coerceGenealogyDateToV2,
-  extractGregorianYearFromDate,
   formatGregorianIsoDate,
   type GenealogyDateInput,
   GenealogyDateSchema,
@@ -739,12 +738,6 @@ export function parseGedcomDateToStructured(
         ...(clockTime ? { time: clockTime } : {}),
       }
     : null;
-}
-
-export function extractYearFromStructuredDate(
-  date: GenealogyDateInput | null | undefined,
-): number | null {
-  return extractGregorianYearFromDate(date);
 }
 
 export function formatPlaceToGedcom(place: GenealogyPlaceInput): string {

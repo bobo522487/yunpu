@@ -13,8 +13,7 @@ import type {
 } from "@yunpu/shared";
 import {
   COUPLE_EVENT_TYPES,
-  coerceGenealogyDateToV2,
-  parseGregorianIsoDate,
+  extractGregorianYearFromDate,
 } from "@yunpu/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { notFound, validationError } from "../../lib/errors";
@@ -41,28 +40,7 @@ export const ALL_PARENT_CHILD_RELATION_KINDS = [
 export function extractYearFromDate(
   date: GenealogyDateInput | null | undefined,
 ): number | null {
-  const v2 = coerceGenealogyDateToV2(date);
-  if (!v2) return null;
-  if (v2.kind === "date") {
-    const parsed = parseGregorianIsoDate(v2.date);
-    if (parsed) return parsed.year;
-    if (v2.calendar === "lunar") return v2.lunar.year;
-    return null;
-  }
-  if (v2.kind === "range") {
-    const parsed = parseGregorianIsoDate(v2.start.date);
-    if (parsed) return parsed.year;
-    if (v2.start.calendar === "lunar") return v2.start.lunar.year;
-    return null;
-  }
-  if (v2.kind === "phrase") {
-    const match = /(?<!\d)(-?\d{4})(?!\d)/.exec(v2.phrase);
-    if (match) {
-      const yr = Number.parseInt(match[1], 10);
-      if (Number.isInteger(yr)) return yr;
-    }
-  }
-  return null;
+  return extractGregorianYearFromDate(date, { includePhrase: true });
 }
 
 export function isSymmetricRelationKind(kind: ApiRelationKind): boolean {

@@ -21,6 +21,7 @@ const PUBLIC_TABLES = [
   "media_link",
   "person",
   "person_attribute",
+  "person_binding_request",
   "person_event",
   "person_name",
   "person_relation",

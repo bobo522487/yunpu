@@ -135,7 +135,7 @@ describe("miniprogram person detail extras", () => {
           parts: { year: 1911 },
         },
       }),
-    ).toBe("1900年–1911年");
+    ).toBe("1900年-1911年");
     expect(
       formatDetailDateText({
         schemaVersion: 1,

@@ -409,6 +409,7 @@ describe("person-editor-controller standalone tests (without full lineage graph)
       ),
     ).toEqual([
       ["burial", "安葬"],
+      ["reburial", "迁葬"],
       ["cremation", "火葬"],
       ["adoption", "收养"],
     ]);
@@ -420,7 +421,7 @@ describe("person-editor-controller standalone tests (without full lineage graph)
       ["education", "教育"],
       ["career", "职业"],
       ["retirement", "退休"],
-      ["residence", "居住"],
+      ["residence", "迁居"],
       ["other", "其他"],
     ]);
 

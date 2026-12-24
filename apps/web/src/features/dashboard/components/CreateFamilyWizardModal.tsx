@@ -50,13 +50,8 @@ export interface CreateFamilyWizardModalProps {
 }
 
 const COVER_BASE_WIDTH = 518;
-const COVER_BASE_HEIGHT = 728;
-const STAGE_COVER_WIDTH = 312;
-const STAGE_COVER_HEIGHT = Math.round(
-  (STAGE_COVER_WIDTH * COVER_BASE_HEIGHT) / COVER_BASE_WIDTH,
-);
-const STAGE_COVER_SCALE =
-  Math.round((STAGE_COVER_WIDTH / COVER_BASE_WIDTH) * 10000) / 10000;
+const MAX_STAGE_COVER_WIDTH = 328;
+const MAX_STAGE_COVER_HEIGHT = 480;
 
 const INTERIOR_BASE_WIDTH = 420;
 const STAGE_INTERIOR_WIDTH = 312;
@@ -228,6 +223,27 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
     () => buildLiveLayoutPreviewPages(previewBook, previewLayout),
     [previewBook, previewLayout],
   );
+
+  const coverGeometry = useMemo(() => {
+    const paperMm = resolvePaperDimensionsMm(previewLayout.paperSize);
+    const baseHeight = Math.round(
+      (COVER_BASE_WIDTH * paperMm.heightMm) / paperMm.widthMm,
+    );
+    const scale =
+      Math.round(
+        Math.min(
+          MAX_STAGE_COVER_WIDTH / COVER_BASE_WIDTH,
+          MAX_STAGE_COVER_HEIGHT / baseHeight,
+        ) * 10000,
+      ) / 10000;
+    return {
+      baseWidth: COVER_BASE_WIDTH,
+      baseHeight,
+      scale,
+      scaledWidth: Math.round(COVER_BASE_WIDTH * scale),
+      scaledHeight: Math.round(baseHeight * scale),
+    };
+  }, [previewLayout.paperSize]);
 
   const interiorGeometry = useMemo(() => {
     const paperMm = resolvePaperDimensionsMm(previewLayout.paperSize);
@@ -922,17 +938,20 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
             {previewTab === 'cover' ? (
               <div
                 data-testid="wizard-live-cover-preview"
-                className="pointer-events-none relative overflow-hidden rounded-[6px] shadow-[0_18px_40px_-14px_rgba(15,23,42,0.38)] ring-1 ring-black/15 select-none"
+                data-binding-style={state.bindingStyle}
+                className="pointer-events-none relative overflow-hidden rounded-[6px] shadow-[0_18px_40px_-14px_rgba(15,23,42,0.38)] ring-1 ring-black/15 transition-[width,height] duration-200 select-none"
                 style={{
-                  width: STAGE_COVER_WIDTH,
-                  height: STAGE_COVER_HEIGHT,
+                  width: coverGeometry.scaledWidth,
+                  height: coverGeometry.scaledHeight,
                 }}
               >
                 <div
+                  data-testid="wizard-live-cover-canvas"
+                  className="absolute top-0 left-0 flex will-change-transform"
                   style={{
-                    width: COVER_BASE_WIDTH,
-                    height: COVER_BASE_HEIGHT,
-                    transform: `scale(${STAGE_COVER_SCALE})`,
+                    width: coverGeometry.baseWidth,
+                    height: coverGeometry.baseHeight,
+                    transform: `scale(${coverGeometry.scale})`,
                     transformOrigin: 'top left',
                   }}
                 >
@@ -946,6 +965,7 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
             ) : (
               <div
                 data-testid="wizard-live-interior-preview"
+                data-binding-style={state.bindingStyle}
                 className="pointer-events-none relative overflow-hidden rounded-[4px] bg-white shadow-[0_14px_32px_-12px_rgba(15,23,42,0.28)] ring-1 ring-black/10 select-none"
                 style={{
                   width: STAGE_INTERIOR_WIDTH,
@@ -953,6 +973,8 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
                 }}
               >
                 <div
+                  data-testid="wizard-live-interior-canvas"
+                  className="absolute top-0 left-0 flex will-change-transform"
                   style={{
                     width: INTERIOR_BASE_WIDTH,
                     height: interiorGeometry.baseHeight,

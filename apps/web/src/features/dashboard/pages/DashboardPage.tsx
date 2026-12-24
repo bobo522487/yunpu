@@ -35,6 +35,8 @@ import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from '../components/AssetEditorModal';
+import { CreateFamilyWizardModal } from '../components/CreateFamilyWizardModal';
+import type { CreateFamilyWizardSubmitValues } from '../domain/createFamilyWizard';
 import {
   FamilyCard,
   type FamilyCardSubPath,
@@ -158,33 +160,41 @@ const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleSubmitProject = async (values: AssetEditorSubmitValues) => {
+  const handleEditProject = async (values: AssetEditorSubmitValues) => {
+    if (!editingProject) return;
     setSavingProject(true);
     setSaveError(null);
     try {
-      if (editingProject) {
-        const updated = await updateProject(editingProject.id, {
-          name: values.name,
-          surname: values.surname ?? '',
-          ancestor: values.ancestor ?? '',
-          junwang: values.junwang ?? '',
-          hallName: values.hallName ?? '',
-          originText: values.originText ?? '',
-          description: values.description ?? '',
-          version: editingProject.version,
-        });
-        await Promise.all([
-          invalidateVisibleProjects(queryClient),
-          queryClient.invalidateQueries({
-            queryKey: dashboardKeys.project(editingProject.id),
-          }),
-        ]);
-        setModalOpen(false);
-        setEditingProject(null);
-        toast.success(`已更新家族「${updated.name}」基本信息`);
-        return;
-      }
+      const updated = await updateProject(editingProject.id, {
+        name: values.name,
+        surname: values.surname ?? '',
+        ancestor: values.ancestor ?? '',
+        junwang: values.junwang ?? '',
+        hallName: values.hallName ?? '',
+        originText: values.originText ?? '',
+        description: values.description ?? '',
+        version: editingProject.version,
+      });
+      await Promise.all([
+        invalidateVisibleProjects(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: dashboardKeys.project(editingProject.id),
+        }),
+      ]);
+      setModalOpen(false);
+      setEditingProject(null);
+      toast.success(`已更新家族「${updated.name}」基本信息`);
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSavingProject(false);
+    }
+  };
 
+  const handleCreateProject = async (values: CreateFamilyWizardSubmitValues) => {
+    setSavingProject(true);
+    setSaveError(null);
+    try {
       const created = await createProject(toCreateProjectPayload(values));
       await invalidateVisibleProjects(queryClient);
       setActiveProjectId(created.id);
@@ -426,37 +436,50 @@ const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* 轻量家族基本信息弹窗（新建 / 编辑） */}
-      <AssetEditorModal
-        open={modalOpen}
-        mode={editingProject ? 'edit' : 'create'}
-        kind="project"
-        initialValue={
-          editingProject
-            ? {
-                id: editingProject.id,
-                name: editingProject.name,
-                description: editingProject.description ?? '',
-                surname: editingProject.surname ?? '',
-                ancestor: editingProject.ancestor ?? '',
-                junwang: editingProject.junwang ?? '',
-                hallName: editingProject.hallName ?? '',
-                originText: editingProject.originText ?? '',
-                status: editingProject.status,
-                projectLevel: editingProject.projectLevel,
-              }
-            : undefined
-        }
-        submitting={savingProject}
-        error={saveError}
-        onClose={() => {
-          if (!savingProject) {
-            setModalOpen(false);
-            setEditingProject(null);
-          }
-        }}
-        onSubmit={(values) => void handleSubmitProject(values)}
-      />
+      {/* 新建家族三步向导弹窗（ADR-0183） */}
+      {modalOpen && !editingProject && (
+        <CreateFamilyWizardModal
+          open
+          submitting={savingProject}
+          error={saveError}
+          onClose={() => {
+            if (!savingProject) {
+              setModalOpen(false);
+            }
+          }}
+          onSubmit={(values) => void handleCreateProject(values)}
+        />
+      )}
+
+      {/* 轻量家族基本信息编辑弹窗 */}
+      {modalOpen && editingProject && (
+        <AssetEditorModal
+          open
+          mode="edit"
+          kind="project"
+          initialValue={{
+            id: editingProject.id,
+            name: editingProject.name,
+            description: editingProject.description ?? '',
+            surname: editingProject.surname ?? '',
+            ancestor: editingProject.ancestor ?? '',
+            junwang: editingProject.junwang ?? '',
+            hallName: editingProject.hallName ?? '',
+            originText: editingProject.originText ?? '',
+            status: editingProject.status,
+            projectLevel: editingProject.projectLevel,
+          }}
+          submitting={savingProject}
+          error={saveError}
+          onClose={() => {
+            if (!savingProject) {
+              setModalOpen(false);
+              setEditingProject(null);
+            }
+          }}
+          onSubmit={(values) => void handleEditProject(values)}
+        />
+      )}
 
       {/* 邀请码加入弹窗 */}
       <Dialog open={joinOpen} onOpenChange={setJoinOpen}>

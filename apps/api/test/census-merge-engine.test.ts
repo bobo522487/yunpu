@@ -80,7 +80,7 @@ describe("census merge-engine", () => {
     expect(ranked).toHaveLength(2);
     // Anchor neighbor (+30) beats birthYear match (+20)
     expect(ranked[0]?.id).toBe("00000000-0000-4000-8000-000000000002");
-    expect(ranked[0]?.matchReasons).toContain("同谱系图同名");
+    expect(ranked[0]?.matchReasons).toContain("同世系图同名");
     expect(ranked[0]?.matchReasons).toContain("锚点邻近节点");
     expect(ranked[1]?.id).toBe("00000000-0000-4000-8000-000000000001");
     expect(ranked[1]?.matchReasons).toContain("出生年份一致");

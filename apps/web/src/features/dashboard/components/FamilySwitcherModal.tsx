@@ -15,10 +15,8 @@ import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import { createProject, type ProjectRecord } from '../api';
-import {
-  AssetEditorModal,
-  type AssetEditorSubmitValues,
-} from './AssetEditorModal';
+import { CreateFamilyWizardModal } from './CreateFamilyWizardModal';
+import type { CreateFamilyWizardSubmitValues } from '../domain/createFamilyWizard';
 import { buildFamilyCoverPreview } from './familyCoverPreview';
 import { toCreateProjectPayload } from '../projectPayload';
 import { invalidateVisibleProjects, useVisibleProjectsQuery } from '../queries';
@@ -164,7 +162,7 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
     });
   };
 
-  const handleCreateProject = async (values: AssetEditorSubmitValues) => {
+  const handleCreateProject = async (values: CreateFamilyWizardSubmitValues) => {
     setCreating(true);
     setCreateError(null);
     try {
@@ -250,10 +248,8 @@ export const FamilySwitcherModal: React.FC<FamilySwitcherModalProps> = ({
       </ModalShell>
 
       {createOpen && (
-        <AssetEditorModal
+        <CreateFamilyWizardModal
           open={createOpen}
-          mode="create"
-          kind="project"
           submitting={creating}
           error={createError}
           onClose={() => {

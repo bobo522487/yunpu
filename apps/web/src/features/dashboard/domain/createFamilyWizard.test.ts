@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { CreateProjectSchema } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
+import { FrontMatterPage } from '../../books/components/FrontMatterPage';
+import { buildFrontMatterPages } from '../../books/domain/bookFrontMatter';
 import { toCreateProjectPayload } from '../projectPayload';
 import {
   buildWizardInitialLayoutConfig,
@@ -123,12 +127,52 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(recap.layoutLabel).toBe('苏式');
   });
 
-  it('adheres to ADR-0105 (no placeholder attributes in CreateFamilyWizardModal)', () => {
+  it('renders distinct thread-bound and hardcover FrontMatterPage markup matching family cover settings', () => {
+    const threadState = createInitialWizardState();
+    const threadModel = buildWizardPreviewModel(threadState);
+    const threadCoverPage = buildFrontMatterPages(threadModel.previewBook, {
+      resolvedHall: threadModel.resolvedHall,
+    }).coverSpread[0];
+    const threadHtml = renderToStaticMarkup(
+      React.createElement(FrontMatterPage, {
+        page: threadCoverPage,
+        book: threadModel.previewBook,
+        resolvedHall: threadModel.resolvedHall,
+      }),
+    );
+    expect(threadHtml).toContain('data-front-matter-type="cover"');
+    expect(threadHtml).toContain('data-front-matter-style="pine_gold"');
+    expect(threadHtml).toContain('data-spine-side="right"');
+
+    const hardcoverState = selectWizardBindingStyle(threadState, 'hardcover');
+    const hardcoverModel = buildWizardPreviewModel(hardcoverState);
+    const hardcoverCoverPage = buildFrontMatterPages(hardcoverModel.previewBook, {
+      resolvedHall: hardcoverModel.resolvedHall,
+    }).coverSpread[0];
+    const hardcoverHtml = renderToStaticMarkup(
+      React.createElement(FrontMatterPage, {
+        page: hardcoverCoverPage,
+        book: hardcoverModel.previewBook,
+        resolvedHall: hardcoverModel.resolvedHall,
+      }),
+    );
+    expect(hardcoverHtml).toContain('data-front-matter-type="cover"');
+    expect(hardcoverHtml).toContain('data-front-matter-style="modern"');
+    expect(hardcoverHtml).toContain('data-cover-color="cinnabar_gold"');
+  });
+
+  it('adheres to ADR-0105 and keeps flex wrappers on scaled preview stages so CoverPageView flex-1 never collapses', () => {
     const src = readFileSync(
       resolve(__dirname, '../components/CreateFamilyWizardModal.tsx'),
       'utf-8',
     );
     expect(src).not.toContain('placeholder=');
     expect(src).toContain('CreateFamilyWizardModal');
+    expect(src).toMatch(
+      /data-testid="wizard-live-cover-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
+    );
+    expect(src).toMatch(
+      /data-testid="wizard-live-interior-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
+    );
   });
 });

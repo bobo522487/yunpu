@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ERROR_STATUS } from "@yunpu/shared";
-import { mapDatabaseError } from "../src/lib/errors";
+import { AppError, mapDatabaseError } from "../src/lib/errors";
+import { formatGedcomImportSseError } from "../src/modules/lineage/router";
 
 test("ERROR_STATUS covers genealogy conflict codes", () => {
   expect(ERROR_STATUS.UNAVAILABLE).toBe(503);
@@ -84,4 +85,51 @@ test("cause chain is unwrapped up to five levels", () => {
 
 test("unknown code falls back to INTERNAL 500", () => {
   expect(mapDatabaseError({ code: "ZZZZZ" }).status).toBe(500);
+});
+
+describe("formatGedcomImportSseError", () => {
+  test("unwraps drizzle statement_timeout without leaking raw SQL", () => {
+    const err = Object.assign(
+      new Error(
+        `Failed query: insert into "person_relation" ${"x".repeat(500)}`,
+      ),
+      {
+        cause: {
+          code: "57014",
+          message: "canceling statement due to statement timeout",
+        },
+      },
+    );
+    const out = formatGedcomImportSseError(err);
+    expect(out.code).toBe("UNAVAILABLE");
+    expect(out.message).toContain("57014");
+    expect(out.message).not.toContain("Failed query");
+  });
+
+  test("maps known genealogy SQLSTATE errors from drizzle cause", () => {
+    const err = Object.assign(new Error("Failed query: insert ..."), {
+      cause: { code: "GX001", message: "ancestor cycle detected" },
+    });
+    const out = formatGedcomImportSseError(err);
+    expect(out.code).toBe("CYCLE_DETECTED");
+    expect(out.message).toBe("会形成祖先环路");
+  });
+
+  test("extracts unrecognized PG error code without SQL dump", () => {
+    const err = Object.assign(new Error("Failed query: insert ..."), {
+      cause: { code: "54000", message: "index row size exceeds maximum" },
+    });
+    const out = formatGedcomImportSseError(err);
+    expect(out.code).toBe("INTERNAL");
+    expect(out.message).toContain("54000");
+    expect(out.message).toContain("index row size exceeds maximum");
+    expect(out.message).not.toContain("Failed query");
+  });
+
+  test("preserves AppError directly", () => {
+    const out = formatGedcomImportSseError(
+      new AppError("VALIDATION", "GEDCOM 格式无效"),
+    );
+    expect(out).toEqual({ code: "VALIDATION", message: "GEDCOM 格式无效" });
+  });
 });

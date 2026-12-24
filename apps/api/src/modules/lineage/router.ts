@@ -1,6 +1,10 @@
 import { Hono } from "hono";
 import { createContractBinder } from "../../lib/contract";
-import { AppError } from "../../lib/errors";
+import {
+  AppError,
+  extractDatabaseError,
+  tryMapDatabaseError,
+} from "../../lib/errors";
 import type { ApiEnv } from "../../types";
 import type { GedcomImportStageEvent } from "../gedcom/gedcomTypes";
 import {
@@ -106,6 +110,38 @@ route(
   },
 );
 
+export function formatGedcomImportSseError(err: unknown): {
+  code: string;
+  message: string;
+} {
+  if (err instanceof AppError) {
+    return { code: err.code, message: err.message };
+  }
+  const dbErr = extractDatabaseError(err);
+  if (dbErr?.code === "57014") {
+    return {
+      code: "UNAVAILABLE",
+      message: "数据库写入超时（57014），请重试",
+    };
+  }
+  const mapped = tryMapDatabaseError(err);
+  if (mapped) {
+    return { code: mapped.code, message: mapped.message };
+  }
+  if (dbErr?.code) {
+    const detail = dbErr.message ? `：${dbErr.message.slice(0, 200)}` : "";
+    return {
+      code: "INTERNAL",
+      message: `数据库写入失败（${dbErr.code}）${detail}`,
+    };
+  }
+  return {
+    code: "INTERNAL",
+    message:
+      err instanceof Error ? err.message.slice(0, 300) : "导入失败，请稍后重试",
+  };
+}
+
 function createGedcomImportSseResponse(
   runner: (
     onStage: (event: GedcomImportStageEvent) => void,
@@ -129,9 +165,7 @@ function createGedcomImportSseResponse(
         });
         send("complete", { ok: true, data: result });
       } catch (err) {
-        const code = err instanceof AppError ? err.code : "INTERNAL";
-        const message =
-          err instanceof Error ? err.message : "导入失败，请稍后重试";
+        const { code, message } = formatGedcomImportSseError(err);
         send("error", {
           code,
           message,

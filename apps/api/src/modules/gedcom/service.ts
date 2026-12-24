@@ -9,7 +9,7 @@ import type {
   PreviewGedcomInput,
   PreviewGedcomPayload,
 } from "@yunpu/shared";
-import { withProjectAction } from "../../access";
+import { type ProjectActionTx, withProjectAction } from "../../access";
 import { notFound, validationError } from "../../lib/errors";
 import {
   createLineageInTx,
@@ -23,8 +23,12 @@ import {
 import { countLineagePersons, queryLineageGraphData } from "../person/reads";
 import { recordGedcomImportedActivity } from "../project/family-reminders";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
-import { parseGedcomV7, serializeGedcomV7 } from "./codec";
-import type { GedcomImportStageEvent } from "./gedcomTypes";
+import { parseGedcomV7 } from "./gedcomParser";
+import { serializeGedcomV7 } from "./gedcomSerializer";
+import type {
+  GedcomImportResult,
+  GedcomImportStageEvent,
+} from "./gedcomTypes";
 import {
   type ExistingLineageGraphSnapshot,
   planLineageGedcomMerge,
@@ -45,6 +49,29 @@ export interface GedcomImportSummary {
 
 export interface GedcomImportOptions {
   onStage?: (event: GedcomImportStageEvent) => void;
+}
+
+interface GedcomWriteExecutionResult {
+  lineage: LineageRecord;
+  stats: ImportGedcomStats;
+  activityPersonCount: number;
+  warnings: string[];
+  diagnostics: GedcomDiagnostic[];
+  commitMessage: string;
+}
+
+interface GedcomWritePipelineParams {
+  userId: string;
+  projectId: string;
+  gedcomText: string;
+  authStartedMessage: string;
+  options?: GedcomImportOptions;
+  executeInTx: (ctx: {
+    tx: ProjectActionTx;
+    parsed: GedcomImportResult;
+    emit?: (event: GedcomImportStageEvent) => void;
+    authStart: number;
+  }) => Promise<GedcomWriteExecutionResult>;
 }
 
 function capDiagnostics(all: GedcomDiagnostic[]): {
@@ -73,6 +100,103 @@ function capDiagnostics(all: GedcomDiagnostic[]): {
     diagnosticsTruncated: true,
     totalDiagnosticCount,
   };
+}
+
+/**
+ * GEDCOM 写入统一内部管线（parse → empty-INDI guard → auth/tx → executeInTx → activity → commit）：
+ * 三个入口（新建 / 追加合并 / 覆盖替换）复用同一套阶段事件、诊断截断与家族动态落库，
+ * 同时在入口层严格保持 ADR-0145 的合并/覆盖物理隔离。
+ */
+async function runGedcomWritePipeline(
+  params: GedcomWritePipelineParams,
+): Promise<GedcomImportSummary> {
+  const emit = params.options?.onStage;
+  const parseStart = Date.now();
+  emit?.({
+    phase: "parse",
+    status: "started",
+    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
+  });
+
+  const parsed = parseGedcomV7(params.gedcomText);
+  if (parsed.persons.length === 0) {
+    emit?.({
+      phase: "parse",
+      status: "failed",
+      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
+      durationMs: Date.now() - parseStart,
+    });
+    throw validationError({
+      gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
+    });
+  }
+
+  emit?.({
+    phase: "parse",
+    status: "completed",
+    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
+    durationMs: Date.now() - parseStart,
+  });
+
+  const authStart = Date.now();
+  emit?.({
+    phase: "auth",
+    status: "started",
+    message: params.authStartedMessage,
+  });
+
+  return withProjectAction(
+    params.userId,
+    params.projectId,
+    "write",
+    async (tx) => {
+      const result = await params.executeInTx({
+        tx,
+        parsed,
+        emit,
+        authStart,
+      });
+
+      const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
+        capDiagnostics(result.diagnostics);
+
+      const actStart = Date.now();
+      emit?.({
+        phase: "activity",
+        status: "started",
+        message: "正在写入家族导入动态…",
+      });
+      await recordGedcomImportedActivity(tx.db, {
+        projectId: params.projectId,
+        lineageId: result.lineage.id,
+        lineageName: result.lineage.name,
+        personCount: result.activityPersonCount,
+        actorUserId: params.userId,
+      });
+      emit?.({
+        phase: "activity",
+        status: "completed",
+        message: "家族动态记录完成",
+        durationMs: Date.now() - actStart,
+      });
+
+      emit?.({
+        phase: "commit",
+        status: "completed",
+        message: result.commitMessage,
+      });
+
+      return {
+        lineage: result.lineage,
+        stats: result.stats,
+        warnings: result.warnings,
+        diagnostics,
+        diagnosticsTruncated,
+        totalDiagnosticCount,
+        unknownTagSummary: parsed.unknownTagSummary,
+      };
+    },
+  );
 }
 
 export async function exportLineageGedcom(
@@ -228,109 +352,52 @@ export async function importLineageGedcom(
   input: ImportGedcomInput,
   options?: GedcomImportOptions,
 ): Promise<GedcomImportSummary> {
-  const emit = options?.onStage;
-  const parseStart = Date.now();
-  emit?.({
-    phase: "parse",
-    status: "started",
-    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
-  });
-
-  const parsed = parseGedcomV7(input.gedcomText);
-  if (parsed.persons.length === 0) {
-    emit?.({
-      phase: "parse",
-      status: "failed",
-      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
-      durationMs: Date.now() - parseStart,
-    });
-    throw validationError({
-      gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
-    });
-  }
-
-  emit?.({
-    phase: "parse",
-    status: "completed",
-    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
-    durationMs: Date.now() - parseStart,
-  });
-
   const lineageName = (input.name?.trim() || "导入谱系").slice(0, 120);
-  const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
-    capDiagnostics(parsed.diagnostics);
 
-  const authStart = Date.now();
-  emit?.({
-    phase: "auth",
-    status: "started",
-    message: "正在校验家族写入权限并开启事务…",
-  });
+  return runGedcomWritePipeline({
+    userId,
+    projectId,
+    gedcomText: input.gedcomText,
+    authStartedMessage: "正在校验家族写入权限并开启事务…",
+    options,
+    executeInTx: async ({ tx, parsed, emit, authStart }) => {
+      emit?.({
+        phase: "auth",
+        status: "completed",
+        message: "权限校验通过，事务已开启",
+        durationMs: Date.now() - authStart,
+      });
 
-  return withProjectAction(userId, projectId, "write", async (tx) => {
-    emit?.({
-      phase: "auth",
-      status: "completed",
-      message: "权限校验通过，事务已开启",
-      durationMs: Date.now() - authStart,
-    });
+      const { lineage: createdLineage } = await createLineageInTx(
+        tx.db,
+        projectId,
+        {
+          name: lineageName,
+          folderId: input.folderId ?? null,
+          surname: parsed.surname?.slice(0, 50),
+          ...(parsed.inferredStartGeneration !== undefined
+            ? { startGeneration: parsed.inferredStartGeneration }
+            : {}),
+        },
+        { skipStarterProgenitor: true },
+      );
 
-    const { lineage: createdLineage } = await createLineageInTx(
-      tx.db,
-      projectId,
-      {
-        name: lineageName,
-        folderId: input.folderId ?? null,
-        surname: parsed.surname?.slice(0, 50),
-        ...(parsed.inferredStartGeneration !== undefined
-          ? { startGeneration: parsed.inferredStartGeneration }
-          : {}),
-      },
-      { skipStarterProgenitor: true },
-    );
+      const stats = await replaceLineageGraphMutation(
+        tx,
+        createdLineage.id,
+        toReplaceLineageGraphInput(parsed),
+        { onStage: emit },
+      );
 
-    const stats = await replaceLineageGraphMutation(
-      tx,
-      createdLineage.id,
-      toReplaceLineageGraphInput(parsed),
-      { onStage: emit },
-    );
-
-    const actStart = Date.now();
-    emit?.({
-      phase: "activity",
-      status: "started",
-      message: "正在写入家族导入动态…",
-    });
-    await recordGedcomImportedActivity(tx.db, {
-      projectId,
-      lineageId: createdLineage.id,
-      lineageName: createdLineage.name,
-      personCount: parsed.persons.length,
-      actorUserId: userId,
-    });
-    emit?.({
-      phase: "activity",
-      status: "completed",
-      message: "家族动态记录完成",
-      durationMs: Date.now() - actStart,
-    });
-
-    emit?.({
-      phase: "commit",
-      status: "completed",
-      message: `事务提交完成：共导入 ${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件`,
-    });
-
-    return {
-      lineage: createdLineage,
-      stats,
-      warnings: parsed.warnings,
-      diagnostics,
-      diagnosticsTruncated,
-      totalDiagnosticCount,
-      unknownTagSummary: parsed.unknownTagSummary,
-    };
+      return {
+        lineage: createdLineage,
+        stats,
+        activityPersonCount: parsed.persons.length,
+        warnings: parsed.warnings,
+        diagnostics: parsed.diagnostics,
+        commitMessage: `事务提交完成：共导入 ${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件`,
+      };
+    },
   });
 }
 
@@ -381,208 +448,36 @@ export async function mergeLineageGedcom(
   input: MergeGedcomInput,
   options?: GedcomImportOptions,
 ): Promise<GedcomImportSummary> {
-  const emit = options?.onStage;
-  const parseStart = Date.now();
-  emit?.({
-    phase: "parse",
-    status: "started",
-    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
-  });
+  return runGedcomWritePipeline({
+    userId,
+    projectId,
+    gedcomText: input.gedcomText,
+    authStartedMessage: "正在校验家族写入权限并开启合并事务…",
+    options,
+    executeInTx: async ({ tx, parsed, emit, authStart }) => {
+      const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
+      if (!existingLineage) throw notFound();
 
-  const parsed = parseGedcomV7(input.gedcomText);
-  if (parsed.persons.length === 0) {
-    emit?.({
-      phase: "parse",
-      status: "failed",
-      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
-      durationMs: Date.now() - parseStart,
-    });
-    throw validationError({
-      gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
-    });
-  }
+      emit?.({
+        phase: "auth",
+        status: "completed",
+        message: `权限校验通过，准备按确认方案追加合并至「${existingLineage.name}」`,
+        durationMs: Date.now() - authStart,
+      });
 
-  emit?.({
-    phase: "parse",
-    status: "completed",
-    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
-    durationMs: Date.now() - parseStart,
-  });
-
-  const authStart = Date.now();
-  emit?.({
-    phase: "auth",
-    status: "started",
-    message: "正在校验家族写入权限并开启合并事务…",
-  });
-
-  return withProjectAction(userId, projectId, "write", async (tx) => {
-    const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
-    if (!existingLineage) throw notFound();
-
-    emit?.({
-      phase: "auth",
-      status: "completed",
-      message: `权限校验通过，准备按确认方案追加合并至「${existingLineage.name}」`,
-      durationMs: Date.now() - authStart,
-    });
-
-    const existingGraph = await queryLineageGraphData(tx, lineageId, {
-      includeEvents: true,
-    });
-    validateMergeDecisions(input.decisions, existingGraph);
-
-    const plan = planLineageGedcomMerge(parsed, existingGraph, input.decisions);
-
-    const mergeStats = await mergeLineageGraphMutation(tx, lineageId, plan, {
-      onStage: emit,
-    });
-
-    const combinedWarnings = [...parsed.warnings, ...plan.warningMessages];
-    const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
-      capDiagnostics([...parsed.diagnostics, ...plan.diagnostics]);
-
-    const actStart = Date.now();
-    emit?.({
-      phase: "activity",
-      status: "started",
-      message: "正在写入家族导入动态…",
-    });
-    await recordGedcomImportedActivity(tx.db, {
-      projectId,
-      lineageId,
-      lineageName: existingLineage.name,
-      personCount: mergeStats.newPersonCount,
-      actorUserId: userId,
-    });
-    emit?.({
-      phase: "activity",
-      status: "completed",
-      message: "家族动态记录完成",
-      durationMs: Date.now() - actStart,
-    });
-
-    const stats: ImportGedcomStats = {
-      personCount: mergeStats.personCount,
-      relationCount: mergeStats.relationCount,
-      eventCount: mergeStats.eventCount,
-      newPersonCount: mergeStats.newPersonCount,
-      matchedPersonCount: mergeStats.matchedPersonCount,
-      skippedPersonCount: plan.skippedPersonCount,
-      skippedDuplicateRelationCount: plan.preview.duplicateRelationCount,
-      skippedCycleRelationCount: plan.preview.cycleSkippedCount,
-      skippedByUserRelationCount: plan.skippedByUserRelationCount,
-    };
-
-    const skipSuffix =
-      plan.skippedPersonCount > 0 ? `、跳过 ${plan.skippedPersonCount} 人` : "";
-    emit?.({
-      phase: "commit",
-      status: "completed",
-      message: `事务提交完成：已合并至「${existingLineage.name}」（新增 ${mergeStats.newPersonCount} 人、复用 ${mergeStats.matchedPersonCount} 人${skipSuffix}、新增 ${mergeStats.relationCount} 条关系、${mergeStats.eventCount} 条生平事件）`,
-    });
-
-    return {
-      lineage: existingLineage,
-      stats,
-      warnings: combinedWarnings,
-      diagnostics,
-      diagnosticsTruncated,
-      totalDiagnosticCount,
-      unknownTagSummary: parsed.unknownTagSummary,
-    };
-  });
-}
-
-export async function replaceLineageGedcom(
-  userId: string,
-  projectId: string,
-  lineageId: string,
-  input: ImportGedcomInput,
-  options?: GedcomImportOptions,
-): Promise<GedcomImportSummary> {
-  const emit = options?.onStage;
-  const effectiveMode = input.mode ?? "replace";
-  const parseStart = Date.now();
-  emit?.({
-    phase: "parse",
-    status: "started",
-    message: "正在解析 GEDCOM 文件并执行图完整性校验…",
-  });
-
-  const parsed = parseGedcomV7(input.gedcomText);
-  if (parsed.persons.length === 0) {
-    emit?.({
-      phase: "parse",
-      status: "failed",
-      message: "GEDCOM 文件中未找到有效的人物记录（INDI）",
-      durationMs: Date.now() - parseStart,
-    });
-    throw validationError({
-      gedcomText: ["GEDCOM 文件中未找到有效的人物记录（INDI）"],
-    });
-  }
-
-  emit?.({
-    phase: "parse",
-    status: "completed",
-    message: `解析完成：${parsed.persons.length} 位人物、${parsed.relations.length} 条关系、${parsed.warnings.length} 条告警`,
-    durationMs: Date.now() - parseStart,
-  });
-
-  const authStart = Date.now();
-  emit?.({
-    phase: "auth",
-    status: "started",
-    message: "正在校验家族写入权限并开启事务…",
-  });
-
-  return withProjectAction(userId, projectId, "write", async (tx) => {
-    const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
-    if (!existingLineage) throw notFound();
-
-    emit?.({
-      phase: "auth",
-      status: "completed",
-      message:
-        effectiveMode === "merge"
-          ? `权限校验通过，准备追加合并至「${existingLineage.name}」`
-          : `权限校验通过，准备覆盖「${existingLineage.name}」`,
-      durationMs: Date.now() - authStart,
-    });
-
-    if (effectiveMode === "merge") {
       const existingGraph = await queryLineageGraphData(tx, lineageId, {
         includeEvents: true,
       });
-      const plan = planLineageGedcomMerge(parsed, existingGraph);
+      validateMergeDecisions(input.decisions, existingGraph);
+
+      const plan = planLineageGedcomMerge(
+        parsed,
+        existingGraph,
+        input.decisions,
+      );
 
       const mergeStats = await mergeLineageGraphMutation(tx, lineageId, plan, {
         onStage: emit,
-      });
-
-      const combinedWarnings = [...parsed.warnings, ...plan.warningMessages];
-      const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
-        capDiagnostics([...parsed.diagnostics, ...plan.diagnostics]);
-
-      const actStart = Date.now();
-      emit?.({
-        phase: "activity",
-        status: "started",
-        message: "正在写入家族导入动态…",
-      });
-      await recordGedcomImportedActivity(tx.db, {
-        projectId,
-        lineageId,
-        lineageName: existingLineage.name,
-        personCount: mergeStats.newPersonCount,
-        actorUserId: userId,
-      });
-      emit?.({
-        phase: "activity",
-        status: "completed",
-        message: "家族动态记录完成",
-        durationMs: Date.now() - actStart,
       });
 
       const stats: ImportGedcomStats = {
@@ -591,71 +486,76 @@ export async function replaceLineageGedcom(
         eventCount: mergeStats.eventCount,
         newPersonCount: mergeStats.newPersonCount,
         matchedPersonCount: mergeStats.matchedPersonCount,
+        skippedPersonCount: plan.skippedPersonCount,
         skippedDuplicateRelationCount: plan.preview.duplicateRelationCount,
         skippedCycleRelationCount: plan.preview.cycleSkippedCount,
+        skippedByUserRelationCount: plan.skippedByUserRelationCount,
       };
 
-      emit?.({
-        phase: "commit",
-        status: "completed",
-        message: `事务提交完成：已合并至「${existingLineage.name}」（新增 ${mergeStats.newPersonCount} 人、复用 ${mergeStats.matchedPersonCount} 人、新增 ${mergeStats.relationCount} 条关系、${mergeStats.eventCount} 条生平事件）`,
-      });
+      const skipSuffix =
+        plan.skippedPersonCount > 0 ? `、跳过 ${plan.skippedPersonCount} 人` : "";
 
       return {
         lineage: existingLineage,
         stats,
-        warnings: combinedWarnings,
-        diagnostics,
-        diagnosticsTruncated,
-        totalDiagnosticCount,
-        unknownTagSummary: parsed.unknownTagSummary,
+        activityPersonCount: mergeStats.newPersonCount,
+        warnings: [...parsed.warnings, ...plan.warningMessages],
+        diagnostics: [...parsed.diagnostics, ...plan.diagnostics],
+        commitMessage: `事务提交完成：已合并至「${existingLineage.name}」（新增 ${mergeStats.newPersonCount} 人、复用 ${mergeStats.matchedPersonCount} 人${skipSuffix}、新增 ${mergeStats.relationCount} 条关系、${mergeStats.eventCount} 条生平事件）`,
       };
-    }
+    },
+  });
+}
 
-    const { diagnostics, diagnosticsTruncated, totalDiagnosticCount } =
-      capDiagnostics(parsed.diagnostics);
-
-    const stats = await replaceLineageGraphMutation(
-      tx,
-      lineageId,
-      toReplaceLineageGraphInput(parsed),
-      { onStage: emit },
-    );
-
-    const actStart = Date.now();
-    emit?.({
-      phase: "activity",
-      status: "started",
-      message: "正在写入家族导入动态…",
+/**
+ * 整谱覆盖替换服务（ADR-0145 修订）：仅允许覆盖替换，显式拒绝 mode="merge"
+ * 以防历史调用方静默降级为清空覆盖；追加合并必须走专属 `/merge-gedcom`。
+ */
+export async function replaceLineageGedcom(
+  userId: string,
+  projectId: string,
+  lineageId: string,
+  input: ImportGedcomInput,
+  options?: GedcomImportOptions,
+): Promise<GedcomImportSummary> {
+  if (input.mode === "merge") {
+    throw validationError({
+      mode: ["追加合并请使用专属 /merge-gedcom 端点，不可通过覆盖导入端点执行"],
     });
-    await recordGedcomImportedActivity(tx.db, {
-      projectId,
-      lineageId,
-      lineageName: existingLineage.name,
-      personCount: parsed.persons.length,
-      actorUserId: userId,
-    });
-    emit?.({
-      phase: "activity",
-      status: "completed",
-      message: "家族动态记录完成",
-      durationMs: Date.now() - actStart,
-    });
+  }
 
-    emit?.({
-      phase: "commit",
-      status: "completed",
-      message: `事务提交完成：已替换「${existingLineage.name}」（${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件）`,
-    });
+  return runGedcomWritePipeline({
+    userId,
+    projectId,
+    gedcomText: input.gedcomText,
+    authStartedMessage: "正在校验家族写入权限并开启事务…",
+    options,
+    executeInTx: async ({ tx, parsed, emit, authStart }) => {
+      const existingLineage = await getLineageInTx(tx.db, projectId, lineageId);
+      if (!existingLineage) throw notFound();
 
-    return {
-      lineage: existingLineage,
-      stats,
-      warnings: parsed.warnings,
-      diagnostics,
-      diagnosticsTruncated,
-      totalDiagnosticCount,
-      unknownTagSummary: parsed.unknownTagSummary,
-    };
+      emit?.({
+        phase: "auth",
+        status: "completed",
+        message: `权限校验通过，准备覆盖「${existingLineage.name}」`,
+        durationMs: Date.now() - authStart,
+      });
+
+      const stats = await replaceLineageGraphMutation(
+        tx,
+        lineageId,
+        toReplaceLineageGraphInput(parsed),
+        { onStage: emit },
+      );
+
+      return {
+        lineage: existingLineage,
+        stats,
+        activityPersonCount: parsed.persons.length,
+        warnings: parsed.warnings,
+        diagnostics: parsed.diagnostics,
+        commitMessage: `事务提交完成：已替换「${existingLineage.name}」（${stats.personCount} 位人物、${stats.relationCount} 条关系、${stats.eventCount} 条生平事件）`,
+      };
+    },
   });
 }

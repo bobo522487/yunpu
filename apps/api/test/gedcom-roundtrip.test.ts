@@ -3,9 +3,9 @@ import { toGedcomExportBundle } from "../src/modules/gedcom/adapter";
 import {
   canonicalAttributeKey,
   canonicalJson,
-  parseGedcomV7,
-  serializeGedcomV7,
-} from "../src/modules/gedcom/codec";
+} from "../src/modules/gedcom/gedcomCanonicalCodec";
+import { parseGedcomV7 } from "../src/modules/gedcom/gedcomParser";
+import { serializeGedcomV7 } from "../src/modules/gedcom/gedcomSerializer";
 import { planLineageGedcomMerge } from "../src/modules/gedcom/mergePlanner";
 import type {
   PersonEventView,

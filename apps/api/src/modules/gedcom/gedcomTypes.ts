@@ -302,5 +302,44 @@ export function extractGedcomProvenance(
       .filter((x): x is { value: string; type?: string } => x !== null);
     if (valid.length > 0) out.exids = valid;
   }
+  if (Array.isArray(g.citations)) {
+    const validCitations = g.citations
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const rec = item as Record<string, unknown>;
+        const source = readTrimmedString(rec.source);
+        if (!source) return null;
+        const page = readTrimmedString(rec.page);
+        const text = readTrimmedString(rec.text);
+        return {
+          source,
+          ...(page ? { page } : {}),
+          ...(text ? { text } : {}),
+        };
+      })
+      .filter(
+        (x): x is { source: string; page?: string; text?: string } => x !== null,
+      );
+    if (validCitations.length > 0) out.citations = validCitations;
+  }
+  if (Array.isArray(g.extensions)) {
+    const validExtensions = g.extensions
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const rec = item as Record<string, unknown>;
+        const tag = readTrimmedString(rec.tag);
+        if (!tag || typeof rec.value !== "string") return null;
+        const uri = readTrimmedString(rec.uri);
+        return {
+          tag,
+          value: rec.value,
+          ...(uri ? { uri } : {}),
+        };
+      })
+      .filter(
+        (x): x is { tag: string; value: string; uri?: string } => x !== null,
+      );
+    if (validExtensions.length > 0) out.extensions = validExtensions;
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }

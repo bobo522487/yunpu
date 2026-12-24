@@ -165,11 +165,35 @@ function computeFillEmptyScalarPatch(
       seenExidKeys.add(exKey);
       mergedExids.push(ex);
     }
+    const mergedCitations: Array<{ source: string; page?: string; text?: string }> = [];
+    const seenCitationKeys = new Set<string>();
+    for (const c of [
+      ...(existingProv?.citations ?? []),
+      ...(imported.provenance.citations ?? []),
+    ]) {
+      const cKey = `${c.source}::${c.page ?? ""}::${c.text ?? ""}`;
+      if (seenCitationKeys.has(cKey)) continue;
+      seenCitationKeys.add(cKey);
+      mergedCitations.push(c);
+    }
+    const mergedExtensions: Array<{ tag: string; value: string; uri?: string }> = [];
+    const seenExtKeys = new Set<string>();
+    for (const ext of [
+      ...(existingProv?.extensions ?? []),
+      ...(imported.provenance.extensions ?? []),
+    ]) {
+      const extKey = `${ext.tag}::${ext.value}`;
+      if (seenExtKeys.has(extKey)) continue;
+      seenExtKeys.add(extKey);
+      mergedExtensions.push(ext);
+    }
     const mergedProv: GedcomProvenance = {
       ...existingProv,
       ...imported.provenance,
       ...(existingProv?.uid ? { uid: existingProv.uid } : {}),
       ...(mergedExids.length > 0 ? { exids: mergedExids } : {}),
+      ...(mergedCitations.length > 0 ? { citations: mergedCitations } : {}),
+      ...(mergedExtensions.length > 0 ? { extensions: mergedExtensions } : {}),
     };
     if (canonicalJson(existingProv) !== canonicalJson(mergedProv)) {
       patch.extras = {
@@ -357,6 +381,7 @@ export function planLineageGedcomMerge(
   );
   const existingByNormName = new Map<string, PersonView[]>();
   const existingByUid = new Map<string, PersonView[]>();
+  const existingByExid = new Map<string, PersonView[]>();
   const existingBySourceXref = new Map<string, PersonView[]>();
   for (const ep of existingGraph.persons) {
     const key = normalizeName(ep.displayName);
@@ -370,6 +395,12 @@ export function planLineageGedcomMerge(
       const list = existingByUid.get(prov.uid) ?? [];
       list.push(ep);
       existingByUid.set(prov.uid, list);
+    }
+    for (const ex of prov?.exids ?? []) {
+      const exKey = `${ex.type ?? ""}::${ex.value}`;
+      const list = existingByExid.get(exKey) ?? [];
+      list.push(ep);
+      existingByExid.set(exKey, list);
     }
     if (prov?.sourceSystem && prov?.lastXref) {
       const srcKey = `${prov.sourceSystem}::${prov.lastXref}`;
@@ -529,7 +560,7 @@ export function planLineageGedcomMerge(
 
     let provenanceMatch: {
       existing: PersonView;
-      anchor: "uid" | "sourceXref";
+      anchor: "uid" | "exid" | "sourceXref";
     } | null = null;
 
     const pickUnclaimedSingle = (
@@ -545,6 +576,17 @@ export function planLineageGedcomMerge(
       const matched = pickUnclaimedSingle(existingByUid.get(ip.provenance.uid));
       if (matched) {
         provenanceMatch = { existing: matched, anchor: "uid" };
+      }
+    }
+
+    if (!provenanceMatch && ip.provenance?.exids?.length) {
+      for (const ex of ip.provenance.exids) {
+        const exKey = `${ex.type ?? ""}::${ex.value}`;
+        const matched = pickUnclaimedSingle(existingByExid.get(exKey));
+        if (matched) {
+          provenanceMatch = { existing: matched, anchor: "exid" };
+          break;
+        }
       }
     }
 
@@ -600,7 +642,7 @@ export function planLineageGedcomMerge(
     const strongMatches: Array<{
       existing: PersonView;
       anchors: Array<
-        "birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref"
+        "birthYear" | "deathYear" | "parentName" | "uid" | "exid" | "sourceXref"
       >;
     }> = [];
 

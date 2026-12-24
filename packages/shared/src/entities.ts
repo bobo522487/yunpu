@@ -871,6 +871,24 @@ export const GedcomProvenanceSchema = z.object({
   lastChan: z.string().trim().min(1).max(64).optional(),
   namePrefix: z.string().trim().min(1).max(64).optional(),
   nameSuffix: z.string().trim().min(1).max(64).optional(),
+  citations: z
+    .array(
+      z.object({
+        source: z.string().trim().min(1).max(500),
+        page: z.string().trim().min(1).max(500).optional(),
+        text: z.string().trim().min(1).max(10000).optional(),
+      }),
+    )
+    .optional(),
+  extensions: z
+    .array(
+      z.object({
+        tag: z.string().trim().min(1).max(64),
+        value: z.string().max(2000),
+        uri: z.string().trim().min(1).max(500).optional(),
+      }),
+    )
+    .optional(),
 });
 export type GedcomProvenance = z.infer<typeof GedcomProvenanceSchema>;
 
@@ -989,6 +1007,7 @@ export const PreviewGedcomPayloadSchema = z.object({
               "deathYear",
               "parentName",
               "uid",
+              "exid",
               "sourceXref",
             ]),
           ),
@@ -1023,6 +1042,7 @@ export const PreviewGedcomPayloadSchema = z.object({
                   "deathYear",
                   "parentName",
                   "uid",
+                  "exid",
                   "sourceXref",
                 ]),
               ),

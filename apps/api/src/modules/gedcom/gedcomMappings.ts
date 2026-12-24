@@ -448,7 +448,7 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
       const startStr = formatGregorianParts(startParts);
       const endStr = formatGregorianParts(endParts);
       return {
-        value: `BET ${startStr} AND ${endStr}`,
+        value: `FROM ${startStr} TO ${endStr}`,
         phrase: date.phrase ?? undefined,
       };
     }

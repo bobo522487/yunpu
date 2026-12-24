@@ -340,6 +340,7 @@ function writePersonRecord(
   famcByChild: Map<string, FamLink[]>,
   usedExtTags: Set<string>,
   sourceRegistry: Map<string, string>,
+  dynamicSchmaTags: Map<string, string>,
   includePrivate?: boolean,
 ): void {
   pushLine(lines, 0, "INDI", undefined, xref);
@@ -490,6 +491,34 @@ function writePersonRecord(
       pushLine(lines, 2, "TYPE", escapeGedcomPayload(exid.type));
     }
   }
+  // 回写人物级出处（INDI.SOUR + PAGE + DATA.TEXT）
+  for (const citation of provenance?.citations ?? []) {
+    const src = citation.source.trim();
+    if (!src) continue;
+    let sourXref = sourceRegistry.get(src);
+    if (!sourXref) {
+      sourXref = `@S${sourceRegistry.size + 1}@`;
+      sourceRegistry.set(src, sourXref);
+    }
+    pushLine(lines, 1, "SOUR", sourXref);
+    if (citation.page?.trim()) {
+      pushLine(lines, 2, "PAGE", escapeGedcomPayload(citation.page.trim()));
+    }
+    if (citation.text?.trim()) {
+      pushLine(lines, 2, "DATA");
+      pushLine(lines, 3, "TEXT", escapeGedcomPayload(citation.text.trim()));
+    }
+  }
+  // 回写已登记的扩展标签（如 _SHIXI）
+  for (const ext of provenance?.extensions ?? []) {
+    const tag = ext.tag.trim();
+    if (!tag) continue;
+    usedExtTags.add(tag);
+    if (ext.uri?.trim() && !dynamicSchmaTags.has(tag)) {
+      dynamicSchmaTags.set(tag, ext.uri.trim());
+    }
+    pushLine(lines, 1, tag, escapeGedcomPayload(ext.value));
+  }
 }
 
 function writeFamRecord(
@@ -531,7 +560,11 @@ function writeFamRecord(
   }
 }
 
-function writeHeadLines(exportedAt: Date, usedExtTags: Set<string>): string[] {
+function writeHeadLines(
+  exportedAt: Date,
+  usedExtTags: Set<string>,
+  dynamicSchmaTags: Map<string, string>,
+): string[] {
   const headLines: string[] = [];
   pushLine(headLines, 0, "HEAD");
   pushLine(headLines, 1, "GEDC");
@@ -541,12 +574,24 @@ function writeHeadLines(exportedAt: Date, usedExtTags: Set<string>): string[] {
   pushLine(headLines, 2, "VERS", "1.0");
   pushLine(headLines, 1, "LANG", "zh-Hans");
   pushLine(headLines, 1, "DATE", formatGedcomToday(exportedAt));
-  if (usedExtTags.size > 0) {
+  const declaredSchma = new Set<string>();
+  const schmaLines: string[] = [];
+  for (const [extTag, uri] of SCHMA_TAGS) {
+    if (usedExtTags.has(extTag)) {
+      declaredSchma.add(extTag);
+      schmaLines.push(`${extTag} ${uri}`);
+    }
+  }
+  for (const [extTag, uri] of dynamicSchmaTags.entries()) {
+    if (usedExtTags.has(extTag) && !declaredSchma.has(extTag)) {
+      declaredSchma.add(extTag);
+      schmaLines.push(`${extTag} ${uri}`);
+    }
+  }
+  if (schmaLines.length > 0) {
     pushLine(headLines, 1, "SCHMA");
-    for (const [extTag, uri] of SCHMA_TAGS) {
-      if (usedExtTags.has(extTag)) {
-        pushLine(headLines, 2, "TAG", `${extTag} ${uri}`);
-      }
+    for (const entry of schmaLines) {
+      pushLine(headLines, 2, "TAG", entry);
     }
   }
   return headLines;
@@ -559,6 +604,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
   const lines: string[] = [];
   const usedExtTags = new Set<string>();
   const sourceRegistry = new Map<string, string>();
+  const dynamicSchmaTags = new Map<string, string>();
   const exportedAt = bundle.exportedAt ?? new Date();
 
   const personById = new Map<string, GedcomExportPerson>(
@@ -585,6 +631,7 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
       famcByChild,
       usedExtTags,
       sourceRegistry,
+      dynamicSchmaTags,
       bundle.includePrivate,
     );
   }
@@ -607,6 +654,6 @@ export function serializeGedcomV7(bundle: GedcomExportBundle): string {
 
   pushLine(lines, 0, "TRLR");
 
-  const headLines = writeHeadLines(exportedAt, usedExtTags);
+  const headLines = writeHeadLines(exportedAt, usedExtTags, dynamicSchmaTags);
   return `\uFEFF${[...headLines, ...lines].join("\n")}\n`;
 }

@@ -163,9 +163,9 @@ function formatDetailDateText(date) {
         const start = formatSingleDatePoint(date.start);
         const end = formatSingleDatePoint(date.end);
         if (start && end)
-            return `${start}至${end}`;
+            return `${start}-${end}`;
         if (start && !date.end)
-            return `${start}至今`;
+            return `${start}-至今`;
         return (start || end || String(date.phrase || date.originalText || "").trim());
     }
     const core = formatSingleDatePoint(date);

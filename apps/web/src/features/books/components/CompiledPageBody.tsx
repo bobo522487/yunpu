@@ -3,6 +3,8 @@ import type { PageBodyRenderScene } from '../domain/bookPageScene';
 import {
   EDITOR_CSS_PX_PER_MM,
   formatCompactPageNo,
+  formatVerticalTocPageNo,
+  mapVerticalPunctuation,
   resolveArticleMetrics,
   resolveDensityToken,
 } from '../domain/bookTypesettingEngine';
@@ -27,6 +29,97 @@ export const CompiledPageBody: React.FC<{
   if (body.kind === 'toc') {
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';
+    if (isVertical) {
+      return (
+        <div
+          className="h-full px-2 py-2.5 flex flex-row items-stretch overflow-hidden"
+          data-toc-direction="vertical"
+        >
+          {body.heading ? (
+            <div className="w-[42px] shrink-0 mr-2.5 flex flex-col items-center pt-[18%]">
+              <h2
+                className="text-[17px] font-medium tracking-[0.3em] leading-[1.2] text-[#1c1815]"
+                style={{
+                  writingMode: 'vertical-rl',
+                  textOrientation: 'upright',
+                }}
+              >
+                {mapVerticalPunctuation(body.heading)}
+              </h2>
+            </div>
+          ) : null}
+          {entries.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <p className="text-[13px] opacity-60">
+                在目录编排中添加谱文或世系后，此处自动生成页码总目。
+              </p>
+            </div>
+          ) : (
+            <div className="flex-1 min-w-0 h-full flex flex-row items-stretch gap-x-1.5 overflow-hidden">
+              {entries.map((entry) => {
+                const isVolume = entry.level === 1;
+                const vPageLabel =
+                  entry.verticalPageLabel ??
+                  formatVerticalTocPageNo(entry.pageNo, pageNumberStyle);
+                const colContent = (
+                  <>
+                    <span
+                      className={`shrink-0 overflow-hidden text-[12px] leading-[1.22] tracking-[0.06em] ${
+                        isVolume
+                          ? 'font-semibold text-[#1c1815]'
+                          : 'font-normal text-[#2c2724]'
+                      }`}
+                      style={{
+                        writingMode: 'vertical-rl',
+                        textOrientation: 'upright',
+                      }}
+                    >
+                      {mapVerticalPunctuation(entry.title)}
+                    </span>
+                    <span
+                      className="flex-1 min-h-[10px] my-2 border-l border-dotted border-[#6b635b]/80"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="shrink-0 text-[11.5px] text-[#3a332d] leading-[1.18] tracking-[0.08em] tabular-nums"
+                      style={{
+                        writingMode: 'vertical-rl',
+                        textOrientation: 'upright',
+                      }}
+                    >
+                      {mapVerticalPunctuation(vPageLabel)}
+                    </span>
+                  </>
+                );
+
+                if (onJumpToPage) {
+                  return (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => onJumpToPage(entry.pageNo)}
+                      className="flex flex-col items-center h-full min-w-0 flex-1 max-w-[28px] py-0.5 hover:text-primary transition-colors cursor-pointer"
+                    >
+                      {colContent}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={entry.key}
+                    className="flex flex-col items-center h-full min-w-0 flex-1 max-w-[28px] py-0.5"
+                  >
+                    {colContent}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="h-full flex flex-col">
         {body.heading ? (
@@ -42,25 +135,6 @@ export const CompiledPageBody: React.FC<{
           <p className="text-[13px] opacity-60">
             在目录编排中添加谱文或世系后，此处自动生成页码总目。
           </p>
-        ) : isVertical ? (
-          <div
-            className="flex-1 overflow-x-auto flex gap-3 py-1 text-[13px]"
-            style={{ writingMode: 'vertical-rl' }}
-          >
-            {entries.map((entry) => (
-              <div
-                key={entry.key}
-                className="flex items-center justify-between gap-2 border-l border-dashed border-current/20 pl-2"
-              >
-                <span className={entry.level === 1 ? 'font-bold' : ''}>
-                  {entry.title}
-                </span>
-                <span className="tabular-nums opacity-75">
-                  {entry.pageNumberLabel}
-                </span>
-              </div>
-            ))}
-          </div>
         ) : (
           <div className="space-y-1.5 text-[13px]">
             {entries.map((entry) => {

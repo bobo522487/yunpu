@@ -24,6 +24,7 @@ import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import { appendLineagePages } from './domain/bookLineagePages';
 import {
   applyBookStartPageNumbering,
+  computeTocPageCapacity,
   normalizeBookArticleHtml,
 } from './domain/bookTypesettingEngine';
 import type {
@@ -264,12 +265,12 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
   const finalTocEntries =
     tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
-  const maxEntriesPerTocPage = resolvedLayout.tocStyle === 'vertical' ? 14 : 20;
+  const tocCapacity = computeTocPageCapacity(layout, resolvedLayout.tocStyle);
   expandCompiledTocPages(
     pages,
     tocPageIndex,
     finalTocEntries,
-    maxEntriesPerTocPage,
+    tocCapacity,
   );
 
   // 双面打印奇偶补白（ADR-0135）：若正文总页数为奇数，在封底内页前补 1 页纯素净空白衬页

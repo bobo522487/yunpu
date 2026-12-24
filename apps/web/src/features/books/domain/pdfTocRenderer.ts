@@ -2,7 +2,9 @@ import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig } from '../types';
 import type { TocPageScene } from './bookPageScene';
 import {
+  formatVerticalTocPageNo,
   getBookFontStack as getCanvasFontFamily,
+  mapVerticalPunctuation,
   ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
@@ -31,20 +33,26 @@ export function drawTocPage(
   const itemFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.item, pxPerMm);
 
   if (direction === 'vertical') {
-    let colX = box.x + box.w - itemFont * 1.1;
+    const colStep = Math.round(itemFont * 2.85);
+    const titleColW = Math.round(titleFont * 3.1);
+    let colX = heading
+      ? box.x + titleColW
+      : box.x + Math.round(itemFont * 1.3);
+
     if (heading) {
+      const headingX = box.x + Math.round(titleFont * 1.3);
+      const headingStartY = box.y + Math.round(box.h * 0.2) + titleFont;
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${headingFont}`;
+      ctx.font = `500 ${titleFont}px ${font}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
-        heading,
-        box.x + box.w - titleFont * 0.85,
-        box.y + titleFont + 10,
-        titleFont * 1.28,
-        box.y + box.h,
+        mapVerticalPunctuation(heading),
+        headingX,
+        headingStartY,
+        titleFont * 1.38,
+        box.y + box.h - 12,
       );
-      colX = box.x + box.w - titleFont * 2.35;
     }
 
     if (entries.length === 0) {
@@ -55,33 +63,95 @@ export function drawTocPage(
       return;
     }
 
-    const colStep = Math.round(volFont * 1.95);
+    const pageStep = Math.round(itemFont * 1.18);
+    const bottomBaselineY = box.y + box.h - 12;
+    const titleStartY = box.y + itemFont + 14;
+
     for (const entry of entries) {
-      if (colX < box.x + itemFont) break;
+      if (colX > box.x + box.w - itemFont * 1.2) break;
       const isVol = entry.level === 1;
-      const curFont = isVol ? volFont : itemFont;
-      ctx.fillStyle = isVol ? ink : secondary;
-      ctx.font = `${isVol ? 700 : 400} ${curFont}px ${isVol ? headingFont : font}`;
-      const indentY = isVol ? 0 : Math.round(itemFont * 1.6);
+      const curFont = itemFont;
+
+      // 底部逐位页码底端对齐（个位齐底，十位自然叠于上方）
+      const pageText = mapVerticalPunctuation(
+        entry.verticalPageLabel ??
+          formatVerticalTocPageNo(entry.pageNo, layout.pageNumberStyle),
+      );
+      const pageChars = Array.from(pageText);
+      const pageTopBaselineY =
+        bottomBaselineY - Math.max(0, pageChars.length - 1) * pageStep;
+      const pageTopEdgeY = pageTopBaselineY - itemFont * 0.9;
+
+      // 全部条目顶部齐平，自适应步距并在超长时用「︙」截断
+      const rawTitleChars = Array.from(mapVerticalPunctuation(entry.title));
+      const maxTitleEndY = pageTopEdgeY - 12;
+      const availTitleH = Math.max(curFont, maxTitleEndY - titleStartY);
+      const defaultStep = curFont * 1.22;
+      const minStep = curFont * 1.02;
+      let titleStep = defaultStep;
+      let titleChars = rawTitleChars;
+      if (
+        rawTitleChars.length > 1 &&
+        (rawTitleChars.length - 1) * defaultStep > availTitleH
+      ) {
+        const fittedStep = availTitleH / (rawTitleChars.length - 1);
+        if (fittedStep >= minStep) {
+          titleStep = fittedStep;
+        } else {
+          titleStep = minStep;
+          const maxChars = Math.max(1, Math.floor(availTitleH / minStep) + 1);
+          if (rawTitleChars.length > maxChars) {
+            titleChars =
+              maxChars >= 2
+                ? [...rawTitleChars.slice(0, maxChars - 1), '︙']
+                : rawTitleChars.slice(0, 1);
+          }
+        }
+      }
+
+      ctx.fillStyle = isVol ? ink : '#2c2724';
+      ctx.font = `${isVol ? 600 : 400} ${curFont}px ${font}`;
+      ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
-        entry.title.slice(0, 18),
+        titleChars.join(''),
         colX,
-        box.y + curFont + 14 + indentY,
-        curFont * 1.22,
-        box.y + box.h - itemFont * 4.2,
+        titleStartY,
+        titleStep,
+        maxTitleEndY + 2,
       );
-      ctx.fillStyle = muted;
+      const titleBottomEdgeY =
+        titleStartY +
+        Math.max(0, titleChars.length - 1) * titleStep +
+        curFont * 0.25;
+
+      // 中段细密竖向点线导引
+      const leaderStartY = titleBottomEdgeY + 5;
+      const leaderEndY = pageTopEdgeY - 5;
+      if (leaderEndY > leaderStartY + 10) {
+        ctx.save();
+        ctx.strokeStyle = '#5c544d';
+        ctx.lineWidth = 0.9;
+        ctx.setLineDash([1.5, 2.5]);
+        ctx.beginPath();
+        ctx.moveTo(colX, leaderStartY);
+        ctx.lineTo(colX, leaderEndY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#2c2724';
       ctx.font = `400 ${itemFont}px ${font}`;
+      ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
-        entry.pageNumberLabel,
+        pageText,
         colX,
-        box.y + box.h - itemFont * 3.3,
-        itemFont * 1.15,
-        box.y + box.h - 6,
+        pageTopBaselineY,
+        pageStep,
+        bottomBaselineY + 1,
       );
-      colX -= colStep;
+      colX += colStep;
     }
     return;
   }

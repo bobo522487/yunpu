@@ -76,6 +76,37 @@ export function formatCompactPageNo(
   return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
 }
 
+const VERTICAL_TOC_CN_DIGITS = [
+  '〇',
+  '一',
+  '二',
+  '三',
+  '四',
+  '五',
+  '六',
+  '七',
+  '八',
+  '九',
+];
+
+/**
+ * 竖排目录底部逐位页码（参考传统古籍竖目：无「第/页」，10→「一〇」、16→「一六」、22→「二二」）。
+ */
+export function formatVerticalTocPageNo(
+  pageNo: number,
+  style: BookLayoutConfig['pageNumberStyle'],
+): string {
+  const safeNo = Number.isFinite(pageNo) && pageNo > 0 ? Math.trunc(pageNo) : 1;
+  if (style === 'arabic') return String(safeNo);
+  return String(safeNo)
+    .split('')
+    .map((ch) => {
+      const idx = Number(ch);
+      return Number.isInteger(idx) ? (VERTICAL_TOC_CN_DIGITS[idx] ?? ch) : ch;
+    })
+    .join('');
+}
+
 /**
  * Exact physical paper dimensions in millimeters (ADR-0127).
  * Covers the 3 canonical genealogy book sizes:
@@ -328,4 +359,38 @@ export function shouldSuppressArticlePageTitle(
  */
 export function normalizeBookArticleHtml(html?: string): string {
   return html ?? '';
+}
+
+const VERTICAL_PUNCTUATION_MAP: Readonly<Record<string, string>> = {
+  '（': '︵',
+  '(': '︵',
+  '）': '︶',
+  ')': '︶',
+  '【': '︻',
+  '】': '︼',
+  '《': '︽',
+  '》': '︾',
+  '〈': '︿',
+  '〉': '﹀',
+  '「': '﹁',
+  '」': '﹂',
+  '『': '﹃',
+  '』': '﹄',
+  '—': '︱',
+  '－': '︱',
+  '…': '︙',
+};
+
+/**
+ * 将全/半角括号、书名号、破折号与省略号映射为竖排 Unicode 呈现形态，
+ * 并收紧间隔号「·」两侧空白以消除竖排空洞（Web 预览与 PDF 绘制同源复用）。
+ */
+export function mapVerticalPunctuation(text: string): string {
+  if (!text) return text;
+  const compact = text.replace(/\s*·\s*/g, '·');
+  let out = '';
+  for (const ch of compact) {
+    out += VERTICAL_PUNCTUATION_MAP[ch] ?? ch;
+  }
+  return out;
 }

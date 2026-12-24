@@ -252,14 +252,36 @@ export function expandCompiledTocPages(
   pages: CompiledPage[],
   tocPageIndex: number,
   finalTocEntries: CompiledTocEntry[],
-  maxEntriesPerTocPage: number,
+  maxEntriesPerTocPage: number | { firstPage: number; continuationPage: number },
 ): void {
   if (tocPageIndex < 0) return;
 
-  const tocPageCount = Math.max(
+  const firstCap = Math.max(
     1,
-    Math.ceil(finalTocEntries.length / maxEntriesPerTocPage),
+    typeof maxEntriesPerTocPage === 'number'
+      ? maxEntriesPerTocPage
+      : maxEntriesPerTocPage.firstPage,
   );
+  const contCap = Math.max(
+    1,
+    typeof maxEntriesPerTocPage === 'number'
+      ? maxEntriesPerTocPage
+      : maxEntriesPerTocPage.continuationPage,
+  );
+
+  const chunks: CompiledTocEntry[][] = [];
+  if (finalTocEntries.length === 0) {
+    chunks.push([]);
+  } else {
+    let cursor = 0;
+    while (cursor < finalTocEntries.length) {
+      const cap = chunks.length === 0 ? firstCap : contCap;
+      chunks.push(finalTocEntries.slice(cursor, cursor + cap));
+      cursor += cap;
+    }
+  }
+
+  const tocPageCount = chunks.length;
   const extraTocPages = tocPageCount - 1;
   if (extraTocPages === 0) {
     pages[tocPageIndex] = {
@@ -345,10 +367,7 @@ export function expandCompiledTocPages(
       ...baseTocPage,
       pageNo: tocPageIndex + 1 + t,
       title: t === 0 ? '谱书总目' : '',
-      tocEntries: finalTocEntries.slice(
-        t * maxEntriesPerTocPage,
-        (t + 1) * maxEntriesPerTocPage,
-      ),
+      tocEntries: chunks[t] ?? [],
     });
   }
   pages.splice(tocPageIndex, 1, ...expandedTocPages);

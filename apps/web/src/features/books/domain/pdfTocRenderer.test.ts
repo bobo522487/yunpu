@@ -1,0 +1,245 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { CompiledPageBody } from '../components/CompiledPageBody';
+import type { BookLayoutConfig } from '../types';
+import { computePageContentBox } from './banxinChromeModel';
+import {
+  computeTocPageCapacity,
+  formatVerticalTocPageNo,
+  mapVerticalPunctuation,
+  resolvePaperDimensionsMm,
+} from './bookTypesettingEngine';
+import { drawTocPage } from './pdfTocRenderer';
+import type { WebBookDrawContext } from './recordingDrawContext';
+
+function createRecordingTocCtx() {
+  const texts: Array<{ text: string; x: number; y: number }> = [];
+  const lineDashes: number[][] = [];
+  const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  let curDash: number[] = [];
+  let lastMove = { x: 0, y: 0 };
+
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    save: vi.fn(),
+    restore: vi.fn(),
+    setLineDash: (dash: number[]) => {
+      curDash = [...dash];
+    },
+    beginPath: vi.fn(),
+    moveTo: (x: number, y: number) => {
+      lastMove = { x, y };
+    },
+    lineTo: (x: number, y: number) => {
+      lines.push({ x1: lastMove.x, y1: lastMove.y, x2: x, y2: y });
+      if (curDash.length > 0) lineDashes.push([...curDash]);
+      lastMove = { x, y };
+    },
+    stroke: vi.fn(),
+    fillText: (text: string, x: number, y: number) => {
+      texts.push({ text, x, y });
+    },
+    measureText: (text: string) => ({ width: Array.from(text).length * 10 }),
+  } as unknown as WebBookDrawContext;
+
+  return { ctx, texts, lineDashes, lines };
+}
+
+const EULER_LAYOUT: BookLayoutConfig = {
+  ...DEFAULT_BOOK_LAYOUT,
+  lineageStyle: 'euler',
+  bindingStyle: 'thread',
+  paperSize: 'thread_185x290',
+  openDirection: 'right',
+  tocStyle: 'vertical',
+  headerStyle: 'style_1',
+  pageNumberStyle: 'chinese',
+};
+
+describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () => {
+  it('formats digit-by-digit vertical Chinese page numbers without 第/页', () => {
+    expect(formatVerticalTocPageNo(1, 'chinese')).toBe('一');
+    expect(formatVerticalTocPageNo(9, 'chinese')).toBe('九');
+    expect(formatVerticalTocPageNo(10, 'chinese')).toBe('一〇');
+    expect(formatVerticalTocPageNo(11, 'chinese')).toBe('一一');
+    expect(formatVerticalTocPageNo(16, 'chinese')).toBe('一六');
+    expect(formatVerticalTocPageNo(22, 'chinese')).toBe('二二');
+    expect(formatVerticalTocPageNo(16, 'arabic')).toBe('16');
+  });
+
+  it('maps fullwidth/halfwidth brackets, dashes, and ellipses to vertical forms while tightening · spacing', () => {
+    expect(mapVerticalPunctuation('家族大事记（编年体）')).toBe('家族大事记︵编年体︶');
+    expect(mapVerticalPunctuation('陈国世系 · 世系表')).toBe('陈国世系·世系表');
+    expect(mapVerticalPunctuation('《族谱》【上卷】—续…(补)')).toBe('︽族谱︾︻上卷︼︱续︙︵补︶');
+  });
+
+  it('draws heading on the left without divider, entries strictly left-to-right, top-aligned, dotted leaders, and zero clipping', () => {
+    const cap = computeTocPageCapacity(EULER_LAYOUT, 'vertical');
+    expect(cap.firstPage).toBeGreaterThanOrEqual(8);
+    expect(cap.firstPage).toBeLessThanOrEqual(12);
+    expect(cap.continuationPage).toBeGreaterThanOrEqual(cap.firstPage);
+
+    const pxPerMm = 4;
+    const { widthMm, heightMm } = resolvePaperDimensionsMm(EULER_LAYOUT.paperSize);
+    const box = computePageContentBox(
+      Math.round(widthMm * pxPerMm),
+      Math.round(heightMm * pxPerMm),
+      EULER_LAYOUT,
+      pxPerMm,
+      'right',
+    );
+    const entries = Array.from({ length: cap.firstPage }, (_, idx) => ({
+      key: `e-${idx}`,
+      title: `篇目${idx + 1}`,
+      sectionLabel: '正文',
+      level: idx === 0 ? 1 : 2,
+      pageNo: idx + 1,
+      pageNumberLabel: `第${idx + 1}页`,
+      verticalPageLabel: formatVerticalTocPageNo(idx + 1, 'chinese'),
+      showSectionPrefix: false,
+    }));
+
+    const rec = createRecordingTocCtx();
+    drawTocPage(
+      rec.ctx,
+      box,
+      {
+        kind: 'toc',
+        heading: '全卷目录',
+        isModernStyle: false,
+        direction: 'vertical',
+        entries,
+      },
+      EULER_LAYOUT,
+      pxPerMm,
+    );
+
+    const headingChars = rec.texts.filter((t) => t.text === '全' || t.text === '录');
+    const titleStartChars = rec.texts.filter((t) => t.text === '篇');
+    expect(titleStartChars).toHaveLength(cap.firstPage);
+    // 标题位于最左侧，且所有条目从左向右严格递增
+    expect(headingChars[0]!.x).toBeLessThan(titleStartChars[0]!.x);
+    for (let i = 1; i < titleStartChars.length; i++) {
+      expect(titleStartChars[i]!.x).toBeGreaterThan(titleStartChars[i - 1]!.x);
+      // 所有条目顶部齐平
+      expect(titleStartChars[i]!.y).toBe(titleStartChars[0]!.y);
+    }
+    // 无标题竖分隔线（全部竖线均为细密点线导引）
+    expect(rec.lines.every((l) => l.x1 === l.x2)).toBe(true);
+    expect(rec.lineDashes.length).toBe(rec.lines.length);
+    expect(rec.lineDashes[0]).toEqual([1.5, 2.5]);
+    // 全部文字在 box 底部以内
+    expect(rec.texts.every((t) => t.y <= box.y + box.h + 1)).toBe(true);
+  });
+
+  it('bottom-aligns digit-by-digit vertical Chinese page numbers (一 vs 一六) with tens stacked above ones', () => {
+    const pxPerMm = 4;
+    const { widthMm, heightMm } = resolvePaperDimensionsMm(EULER_LAYOUT.paperSize);
+    const box = computePageContentBox(
+      Math.round(widthMm * pxPerMm),
+      Math.round(heightMm * pxPerMm),
+      EULER_LAYOUT,
+      pxPerMm,
+      'right',
+    );
+    const rec = createRecordingTocCtx();
+    drawTocPage(
+      rec.ctx,
+      box,
+      {
+        kind: 'toc',
+        heading: '全卷目录',
+        isModernStyle: false,
+        direction: 'vertical',
+        entries: [
+          {
+            key: 'e-1',
+            title: '姓氏源流',
+            sectionLabel: '正文',
+            level: 2,
+            pageNo: 1,
+            pageNumberLabel: '第一页',
+            verticalPageLabel: '一',
+            showSectionPrefix: false,
+          },
+          {
+            key: 'e-16',
+            title: '领谱字号',
+            sectionLabel: '正文',
+            level: 2,
+            pageNo: 16,
+            pageNumberLabel: '第十六页',
+            verticalPageLabel: '一六',
+            showSectionPrefix: false,
+          },
+        ],
+      },
+      EULER_LAYOUT,
+      pxPerMm,
+    );
+
+    const col1Ones = rec.texts.find((t) => t.text === '一' && t.x < box.x + box.w * 0.4)!;
+    const col16Six = rec.texts.find((t) => t.text === '六')!;
+    const col16One = rec.texts.find((t) => t.text === '一' && t.x === col16Six.x)!;
+    // 个位「一」与「六」底端齐平，十位「一」叠在「六」上方
+    expect(col16Six.y).toBe(col1Ones.y);
+    expect(col16One.y).toBeLessThan(col16Six.y);
+    expect(col16Six.y).toBeLessThanOrEqual(box.y + box.h);
+  });
+
+  it('renders left-to-right vertical TOC in Web DOM matching reference image with jump buttons and zero scrollbars', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'toc',
+          heading: '全卷目录',
+          isModernStyle: false,
+          direction: 'vertical',
+          entries: [
+            {
+              key: 'vol-1',
+              title: '姓氏源流',
+              sectionLabel: '正文',
+              level: 1,
+              pageNo: 1,
+              pageNumberLabel: '第一页',
+              verticalPageLabel: '一',
+              showSectionPrefix: false,
+            },
+            {
+              key: 'art-16',
+              title: '家族大事记（编年体）',
+              sectionLabel: '正文',
+              level: 2,
+              pageNo: 16,
+              pageNumberLabel: '第十六页',
+              verticalPageLabel: '一六',
+              showSectionPrefix: false,
+            },
+          ],
+        },
+        pageNumberStyle: 'chinese',
+        densityClass: '',
+        onJumpToPage: () => undefined,
+      }),
+    );
+
+    expect(html).toContain('data-toc-direction="vertical"');
+    expect(html).toContain('flex-row ');
+    expect(html).not.toContain('flex-row-reverse');
+    expect(html).not.toContain('pt-[1.6em]');
+    expect(html).toContain('︵编年体︶');
+    expect(html).toContain('>一六<');
+    expect(html).toContain('<button');
+    expect(html).toContain('border-dotted');
+    expect(html).not.toContain('overflow-x-auto');
+    expect(html).not.toContain('overflow-y-auto');
+  });
+});

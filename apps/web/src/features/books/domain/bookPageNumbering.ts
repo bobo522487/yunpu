@@ -51,6 +51,53 @@ export function isUnnumberedBookPage(
   return false;
 }
 
+export interface TocPageCapacity {
+  firstPage: number;
+  continuationPage: number;
+}
+
+/**
+ * 按物理正文区尺寸与 `PDF_TYPOGRAPHY_PT.toc` 精确计算总目首页与续页容量，
+ * 确保 Web 预览无滚动条且与 PDF `drawTocPage` 每页条目数严格 1:1 一致、不裁丢。
+ */
+export function computeTocPageCapacity(
+  layout: BookLayoutConfig,
+  direction: 'vertical' | 'horizontal',
+): TocPageCapacity {
+  const pxPerMm = 4;
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
+  const w = Math.round(widthMm * pxPerMm);
+  const h = Math.round(heightMm * pxPerMm);
+  const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
+
+  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.title, pxPerMm);
+  const volFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.volume, pxPerMm);
+  const itemFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.item, pxPerMm);
+
+  if (direction === 'vertical') {
+    const colStep = Math.round(itemFont * 2.85);
+    const titleColW = Math.round(titleFont * 3.1);
+    const firstAvailW = box.w - titleColW - itemFont * 1.4;
+    const contAvailW = box.w - itemFont * 2.6;
+    const firstPage = Math.max(4, Math.floor(firstAvailW / colStep) + 1);
+    const continuationPage = Math.max(4, Math.floor(contAvailW / colStep) + 1);
+    return { firstPage, continuationPage };
+  }
+
+  const rowStep = Math.round(volFont * 1.9);
+  const firstStartY = titleFont + Math.round(titleFont * 1.35);
+  const contStartY = Math.round(volFont * 1.2);
+  const firstPage = Math.max(
+    8,
+    Math.floor((box.h - firstStartY - 12) / rowStep) + 1,
+  );
+  const continuationPage = Math.max(
+    8,
+    Math.floor((box.h - contStartY - 12) / rowStep) + 1,
+  );
+  return { firstPage, continuationPage };
+}
+
 /**
  * Expand any article pages that overflow real measurer metrics into continuation
  * pages, and remap all page numbers, TOC entries, index refs, and lineage refs.

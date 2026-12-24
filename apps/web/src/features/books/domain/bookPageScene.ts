@@ -42,6 +42,7 @@ import {
 } from './bookSpouseFormat';
 import {
   formatCompactPageNo,
+  formatVerticalTocPageNo,
   normalizeBookArticleHtml,
   shouldSuppressArticlePageTitle,
 } from './bookTypesettingEngine';
@@ -86,6 +87,7 @@ export interface TocSceneEntry {
   level: number;
   pageNo: number;
   pageNumberLabel: string;
+  verticalPageLabel?: string;
   showSectionPrefix: boolean;
 }
 
@@ -317,6 +319,7 @@ export function buildPageRenderScene(options: {
       entries: rawEntries.map((entry) => ({
         ...entry,
         pageNumberLabel: formatPageNumberLabel(entry.pageNo, pageNumberStyle),
+        verticalPageLabel: formatVerticalTocPageNo(entry.pageNo, pageNumberStyle),
         showSectionPrefix:
           !isModernMode && Boolean(entry.sectionLabel) && entry.level === 1,
       })),

@@ -7,13 +7,15 @@ import type {
   RelationView,
 } from "../person/person-views";
 import {
-  type GedcomExportBundle,
-  type GedcomExportPerson,
-  type GedcomImportResult,
   projectExportEvent,
   projectImportEventFields,
   projectImportPersonSpec,
-} from "./codec";
+} from "./gedcomCanonicalCodec";
+import type {
+  GedcomExportBundle,
+  GedcomExportPerson,
+  GedcomImportResult,
+} from "./gedcomTypes";
 
 export function toGedcomExportBundle(
   lineageRecord: Pick<

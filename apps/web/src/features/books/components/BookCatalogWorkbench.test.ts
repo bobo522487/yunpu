@@ -119,7 +119,7 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('世系表');
     expect(html).toContain('更多设置');
 
-    expect(html).not.toContain('世系');
+    expect(html).not.toContain('谱系');
     expect(html).not.toContain('族员');
   });
 
@@ -196,7 +196,7 @@ describe('BookCatalogWorkbench', () => {
     ];
     for (const file of files) {
       const content = readFileSync(resolve(__dirname, file), 'utf-8');
-      expect(content, `${file} should not contain 世系`).not.toContain('世系');
+      expect(content, `${file} should not contain 谱系`).not.toContain('谱系');
       expect(content, `${file} should not contain 族员`).not.toContain('族员');
     }
   });
@@ -255,7 +255,7 @@ describe('CompiledPageRenderer', () => {
           }),
         );
         expect(html.length).toBeGreaterThan(50);
-        expect(html).not.toContain('世系');
+        expect(html).not.toContain('谱系');
       }
     }
   });

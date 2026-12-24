@@ -37,6 +37,8 @@ import {
   AssetEditorModal,
   type AssetEditorSubmitValues,
 } from '../components/AssetEditorModal';
+import { CreateFamilyWizardModal } from '../components/CreateFamilyWizardModal';
+import type { CreateFamilyWizardSubmitValues } from '../domain/createFamilyWizard';
 import { FamilyCoverCarousel } from '../components/FamilyCoverCarousel';
 import InviteLinkDialog from '../components/InviteLinkDialog';
 import { deriveFamilyProgress, type FamilyProgressStep } from '../domain/familyProgress';
@@ -228,7 +230,7 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
     });
   };
 
-  const handleCreateProject = async (values: AssetEditorSubmitValues) => {
+  const handleCreateProject = async (values: CreateFamilyWizardSubmitValues) => {
     setCreatingProject(true);
     setCreateProjectError(null);
     try {
@@ -741,12 +743,10 @@ export const FamilyHomePage: React.FC<FamilyHomePageProps> = ({
         </section>
       </div>
 
-      {/* 新建家族弹窗（由轮播最左侧「+ 新建家族」触发） */}
+      {/* 新建家族三步向导弹窗（由轮播最左侧「+ 新建家族」触发，ADR-0183） */}
       {createModalOpen && (
-        <AssetEditorModal
+        <CreateFamilyWizardModal
           open={createModalOpen}
-          mode="create"
-          kind="project"
           submitting={creatingProject}
           error={createProjectError}
           onClose={() => {

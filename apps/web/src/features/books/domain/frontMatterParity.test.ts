@@ -303,6 +303,7 @@ describe('FrontMatterScene DOM vs Canvas PDF parity', () => {
 
   it('applies resolved modernPalette ink/border colors on dark modern covers in both DOM and PDF', async () => {
     const book = makeBook({
+      bindingStyle: 'hardcover',
       lineageStyle: 'modern_double',
       coverTitleSlipStyle: 'gold',
       publishingMeta: {

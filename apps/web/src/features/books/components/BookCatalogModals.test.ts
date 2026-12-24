@@ -169,7 +169,7 @@ describe('AddArticleModal & AddLineageModal (ADR-0108)', () => {
     expect(dialog.textContent).not.toContain('总谱||分谱标题');
     expect(dialog.textContent).not.toContain('世系谱眉名');
     expect(dialog.textContent).not.toContain('排版位置演示');
-    expect(dialog.textContent).not.toContain('世系');
+    expect(dialog.textContent).not.toContain('谱系');
 
     // Select 陈文祥
     const memberBtn = Array.from(dialog.querySelectorAll('button')).find((b) =>

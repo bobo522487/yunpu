@@ -184,7 +184,7 @@ export const BookFlipReaderSpreadView: React.FC<
         data-testid="flip-reader-left-arrow"
         title={leftDelta > 0 ? '下一页（向左翻）' : '上一页'}
         aria-label={leftDelta > 0 ? '下一页' : '上一页'}
-        className="fixed md:absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-[#323639]/85 border border-white/15 text-[#F1F3F4] flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#202124] hover:border-white/25 disabled:opacity-25 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+        className="fixed md:absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronLeft size={22} />
       </button>
@@ -192,7 +192,7 @@ export const BookFlipReaderSpreadView: React.FC<
       {/* Book Spread Container */}
       <div
         data-testid="flip-reader-spread"
-        className="relative flex items-stretch shadow-[0_12px_36px_rgba(0,0,0,0.48)] ring-1 ring-black/25 transition-[transform,opacity] duration-250 ease-out motion-reduce:transition-none"
+        className="relative flex items-stretch shadow-[0_12px_32px_rgba(15,23,42,0.14),0_2px_8px_rgba(15,23,42,0.08)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.48)] ring-1 ring-black/10 dark:ring-black/25 transition-[transform,opacity] duration-250 ease-out motion-reduce:transition-none"
         style={combinedStyle}
       >
         {slots.singleIndex !== undefined ? (
@@ -256,7 +256,7 @@ export const BookFlipReaderSpreadView: React.FC<
         data-testid="flip-reader-right-arrow"
         title={rightDelta > 0 ? '下一页（向右翻）' : '上一页'}
         aria-label={rightDelta > 0 ? '下一页' : '上一页'}
-        className="fixed md:absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-[#323639]/85 border border-white/15 text-[#F1F3F4] flex items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.4)] hover:bg-[#202124] hover:border-white/25 disabled:opacity-25 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8AB4F8]"
+        className="fixed md:absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronRight size={22} />
       </button>

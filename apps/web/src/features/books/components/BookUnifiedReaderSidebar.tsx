@@ -106,8 +106,8 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
           }}
           className={`relative overflow-hidden bg-white shadow-md transition-all ${
             active
-              ? 'ring-2 ring-[#8AB4F8] ring-offset-2 ring-offset-[#28292a]'
-              : 'ring-1 ring-black/40 group-hover:ring-white/40'
+              ? 'ring-2 ring-primary ring-offset-2 ring-offset-card'
+              : 'ring-1 ring-border group-hover:ring-primary/50'
           }`}
         >
           {visible ? (
@@ -134,14 +134,14 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
               />
             </div>
           ) : (
-            <div className="w-full h-full bg-[#f8f6f2] flex items-center justify-center text-[12px] text-[#9AA0A6]">
+            <div className="w-full h-full bg-[var(--surface-subtle)] flex items-center justify-center text-[12px] text-muted-foreground">
               {pageIndex + 1}
             </div>
           )}
         </div>
         <span
           className={`text-[12px] tabular-nums ${
-            active ? 'text-[#8AB4F8] font-medium' : 'text-[#BDC1C6]'
+            active ? 'text-primary font-medium' : 'text-muted-foreground'
           }`}
         >
           {pageIndex + 1}
@@ -190,12 +190,12 @@ export const BookUnifiedReaderSidebar: React.FC<
     <aside
       aria-label="文档导航侧边栏"
       data-testid="unified-reader-sidebar"
-      className="flex h-full w-[300px] shrink-0 bg-[#28292a] text-[#E8EAED] border-r border-black/35 select-none z-20"
+      className="flex h-full w-[300px] shrink-0 bg-card text-foreground border-r border-border/80 select-none z-20"
     >
       {/* Chrome Native Left Icon Rail */}
       <nav
         aria-label="侧栏视图切换"
-        className="w-12 shrink-0 flex flex-col items-center py-2.5 gap-1.5"
+        className="w-12 shrink-0 flex flex-col items-center py-2.5 gap-1.5 border-r border-border/60"
       >
         {railItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -208,16 +208,16 @@ export const BookUnifiedReaderSidebar: React.FC<
               aria-label={item.label}
               aria-pressed={isActive}
               data-testid={`unified-reader-tab-${item.id}`}
-              className={`yp-touch-target relative w-12 h-10 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8AB4F8] ${
+              className={`yp-touch-target relative w-12 h-10 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                 isActive
-                  ? 'text-[#8AB4F8]'
-                  : 'text-[#9AA0A6] hover:text-[#E8EAED] hover:bg-white/[0.05]'
+                  ? 'text-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent/70'
               }`}
             >
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#8AB4F8]"
+                  className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-primary"
                 />
               )}
               {item.icon}
@@ -232,7 +232,7 @@ export const BookUnifiedReaderSidebar: React.FC<
         {activeTab === 'outline' && (
           <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2.5 space-y-0.5">
             {tocItems.length === 0 ? (
-              <div className="px-3 py-8 text-center text-[12px] text-[#9AA0A6]">
+              <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
                 当前文档无大纲目录
               </div>
             ) : (
@@ -245,18 +245,18 @@ export const BookUnifiedReaderSidebar: React.FC<
                     key={`${item.label}-${item.pageIndex}`}
                     type="button"
                     onClick={() => onJumpToPageIndex(item.pageIndex)}
-                    className={`w-full text-left px-3 py-1.5 rounded text-[13px] leading-snug flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#8AB4F8] ${
+                    className={`w-full text-left px-3 py-1.5 rounded text-[13px] leading-snug flex items-center justify-between gap-2 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                       isActive
-                        ? 'bg-[#8AB4F8]/14 text-[#8AB4F8] font-medium'
+                        ? 'bg-primary/10 text-primary font-medium'
                         : isSectionHeader
-                          ? 'text-[#F1F3F4] hover:bg-white/[0.06]'
-                          : 'text-[#DADCE0] hover:bg-white/[0.06] hover:text-white'
+                          ? 'text-foreground font-medium hover:bg-accent/70'
+                          : 'text-foreground/85 hover:bg-accent/70 hover:text-foreground'
                     }`}
                   >
                     <span className="truncate">{item.label}</span>
                     <span
                       className={`text-[12px] tabular-nums shrink-0 ${
-                        isActive ? 'text-[#8AB4F8]' : 'text-[#9AA0A6]'
+                        isActive ? 'text-primary' : 'text-muted-foreground'
                       }`}
                     >
                       {item.pageIndex + 1}
@@ -290,11 +290,11 @@ export const BookUnifiedReaderSidebar: React.FC<
 
         {activeTab === 'search' && (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="p-3 border-b border-white/[0.08] shrink-0">
+            <div className="p-3 border-b border-border/70 shrink-0">
               <div className="relative flex items-center">
                 <Search
                   size={14}
-                  className="absolute left-2.5 text-[#9AA0A6] pointer-events-none"
+                  className="absolute left-2.5 text-muted-foreground pointer-events-none"
                 />
                 <input
                   ref={searchInputRef}
@@ -304,21 +304,21 @@ export const BookUnifiedReaderSidebar: React.FC<
                   placeholder="搜索族人姓名、谱文或章节…"
                   aria-label="搜索全书关键词"
                   data-testid="unified-reader-search-input"
-                  className="w-full h-8 pl-8 pr-7 rounded bg-[#1F2124] border border-white/12 text-[12px] text-[#F1F3F4] placeholder:text-[#80868B] focus:border-[#8AB4F8] focus:outline-none"
+                  className="w-full h-8 pl-8 pr-7 rounded-md bg-[var(--surface-subtle)] border border-border text-[12px] text-foreground placeholder:text-muted-foreground focus:border-primary focus:bg-background focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => onSearchQueryChange('')}
                     aria-label="清空搜索"
-                    className="absolute right-1.5 h-5 w-5 rounded-full flex items-center justify-center text-[#9AA0A6] hover:text-white hover:bg-white/10 cursor-pointer"
+                    className="absolute right-1.5 h-5 w-5 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer"
                   >
                     <X size={12} />
                   </button>
                 )}
               </div>
               {searchQuery.trim() && (
-                <div className="mt-1.5 text-[12px] text-[#9AA0A6] tabular-nums">
+                <div className="mt-1.5 text-[12px] text-muted-foreground tabular-nums">
                   找到 {searchHits.length} 页匹配
                 </div>
               )}
@@ -326,11 +326,11 @@ export const BookUnifiedReaderSidebar: React.FC<
 
             <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2 space-y-1">
               {!searchQuery.trim() ? (
-                <div className="px-3 py-8 text-center text-[12px] text-[#9AA0A6] leading-relaxed">
+                <div className="px-3 py-8 text-center text-[12px] text-muted-foreground leading-relaxed">
                   输入关键词检索全书正文、族人姓名与章节标题
                 </div>
               ) : searchHits.length === 0 ? (
-                <div className="px-3 py-8 text-center text-[12px] text-[#9AA0A6]">
+                <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">
                   未找到包含「{searchQuery.trim()}」的页面
                 </div>
               ) : (
@@ -347,23 +347,23 @@ export const BookUnifiedReaderSidebar: React.FC<
                       key={`hit-${hit.pageIndex}`}
                       type="button"
                       onClick={() => onJumpToPageIndex(hit.pageIndex)}
-                      className={`w-full text-left px-2.5 py-2 rounded transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#8AB4F8] ${
+                      className={`w-full text-left px-2.5 py-2 rounded transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                         isActive
-                          ? 'bg-[#8AB4F8]/14 ring-1 ring-[#8AB4F8]/40'
-                          : 'hover:bg-white/[0.06]'
+                          ? 'bg-primary/10 ring-1 ring-primary/30'
+                          : 'hover:bg-accent/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[12px] font-medium text-[#E8EAED] truncate">
+                        <span className="text-[12px] font-medium text-foreground truncate">
                           {hit.sectionLabel}
                         </span>
-                        <span className="text-[12px] text-[#8AB4F8] tabular-nums shrink-0">
+                        <span className="text-[12px] text-primary tabular-nums shrink-0">
                           第 {hit.pageIndex + 1} 页
                         </span>
                       </div>
-                      <p className="text-[12px] text-[#BDC1C6] leading-relaxed break-all line-clamp-2">
+                      <p className="text-[12px] text-muted-foreground leading-relaxed break-all line-clamp-2">
                         {before}
-                        <mark className="bg-[#FDD663]/28 text-[#FDD663] rounded-[2px] px-0.5">
+                        <mark className="bg-amber-300/45 dark:bg-amber-400/25 text-foreground rounded-[2px] px-0.5">
                           {matched}
                         </mark>
                         {after}

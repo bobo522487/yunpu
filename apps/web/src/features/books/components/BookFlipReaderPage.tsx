@@ -64,8 +64,8 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
 
   if (booksLoading || editionLoading) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[#282828] text-[#E8EAED]">
-        <Loader2 size={24} className="animate-spin text-[#8AB4F8]" />
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-[var(--lineage-canvas-bg)] text-foreground">
+        <Loader2 size={24} className="animate-spin text-primary" />
         <p className="text-sm">正在加载谱书页面…</p>
       </div>
     );
@@ -73,9 +73,9 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
 
   if (error || !edition || !book) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[#282828] px-6 text-center text-[#F1F3F4]">
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[var(--lineage-canvas-bg)] px-6 text-center text-foreground">
         <p className="text-base font-semibold">无法打开谱书预览</p>
-        <p className="max-w-md text-xs text-[#DADCE0]">
+        <p className="max-w-md text-xs text-muted-foreground">
           {error
             ? errorMessage(error)
             : '该谱书版本可能已被删除，或当前账号无权限查看。'}
@@ -94,7 +94,7 @@ export const BookFlipReaderPage: React.FC<BookFlipReaderPageProps> = ({
             variant="ghost"
             size="sm"
             onClick={() => window.close()}
-            className="text-[#F1F3F4] hover:bg-white/10"
+            className="text-muted-foreground hover:text-foreground"
           >
             关闭页面
           </Button>

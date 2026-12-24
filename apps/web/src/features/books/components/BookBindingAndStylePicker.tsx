@@ -243,24 +243,23 @@ export const BookBindingAndStylePicker: React.FC<
       <section
         aria-labelledby="settings-step-cover-heading"
         data-testid="settings-step-cover"
-        className="space-y-4"
+        className="space-y-3.5"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2
-            id="settings-step-cover-heading"
-            className={compact ? 'text-[14px] font-semibold tracking-tight text-foreground' : 'text-lg font-bold tracking-tight text-foreground'}
-          >
-            {compact ? '装订与封面工艺' : '一、选择封面'}
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            默认古籍线装，点选封面即生效
-          </span>
-        </div>
+        <h2
+          id="settings-step-cover-heading"
+          className={
+            compact
+              ? 'px-1 text-[12px] font-medium text-muted-foreground'
+              : 'text-lg font-bold tracking-tight text-foreground'
+          }
+        >
+          {compact ? '装订样式' : '一、选择封面'}
+        </h2>
 
         <div
           role="radiogroup"
           aria-label="选择封面"
-          className="flex flex-wrap items-start gap-5"
+          className="flex flex-wrap items-start gap-4"
         >
           {coverPreviews.map(({ option, book: cardBook, coverPage }) => {
             const selected = activeBinding === option.id;
@@ -269,8 +268,10 @@ export const BookBindingAndStylePicker: React.FC<
                 key={option.id}
                 role="radio"
                 aria-checked={selected}
+                aria-label={option.label}
                 aria-disabled={disabled}
                 tabIndex={disabled ? -1 : 0}
+                title={option.label}
                 data-testid={`binding-card-${option.id}`}
                 onClick={() => {
                   if (!disabled) onSelectBinding(option.id);
@@ -281,9 +282,9 @@ export const BookBindingAndStylePicker: React.FC<
                     onSelectBinding(option.id);
                   }
                 }}
-                style={{ width: COVER_CARD_WIDTH }}
+                style={{ width: COVER_CARD_WIDTH, height: COVER_CARD_HEIGHT }}
                 className={cn(
-                  'group relative flex flex-col overflow-hidden rounded-[6px] bg-card shadow-[0_6px_16px_-4px_rgba(0,0,0,0.2),0_2px_6px_-1px_rgba(0,0,0,0.1)] transition-[transform,box-shadow] duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                  'group relative overflow-hidden rounded-[6px] bg-card shadow-[0_6px_16px_-4px_rgba(0,0,0,0.2),0_2px_6px_-1px_rgba(0,0,0,0.1)] transition-[transform,box-shadow] duration-150 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
                   disabled
                     ? 'cursor-not-allowed opacity-70'
                     : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-6px_rgba(0,0,0,0.26),0_4px_10px_-2px_rgba(0,0,0,0.14)] motion-reduce:hover:translate-y-0',
@@ -292,7 +293,7 @@ export const BookBindingAndStylePicker: React.FC<
                     : 'ring-1 ring-border/70 hover:ring-primary/50',
                 )}
               >
-                {/* 全出血紧凑书封（与原家族书封 100% 同源，无多余留白外框） */}
+                {/* 纯全出血书封（无底部文字条，选中态以右上角勾选徽章反馈） */}
                 <div
                   className="pointer-events-none relative overflow-hidden"
                   style={{
@@ -316,90 +317,107 @@ export const BookBindingAndStylePicker: React.FC<
                     />
                   </div>
                 </div>
-
-                {/* 底部紧凑标签条 */}
-                <div
-                  className={cn(
-                    'flex items-center justify-between gap-1.5 border-t border-border/70 px-2.5 py-2 transition-colors',
-                    selected ? 'bg-primary/[0.06]' : 'bg-card',
-                  )}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-[13px] font-semibold leading-tight text-foreground">
-                      {option.label}
-                    </div>
-                    <div className="mt-0.5 truncate text-[11px] leading-tight text-muted-foreground">
-                      {option.id === 'thread'
-                        ? '185×290mm · 右开'
-                        : '16开可选 · 左开'}
-                    </div>
-                  </div>
-                  {selected && <SelectedCheckBadge />}
-                </div>
+                {selected && (
+                  <SelectedCheckBadge className="absolute top-2 right-2 z-10 ring-2 ring-card/90" />
+                )}
               </div>
             );
           })}
         </div>
 
-        {/* 装订尺寸子选择条 */}
-        <div
-          data-testid="settings-binding-size-selector"
-          className="flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-4 py-3"
-        >
-          <span className="shrink-0 text-xs font-semibold text-foreground">
-            装订尺寸
-          </span>
-          {activeBinding === 'thread' ? (
-            <div
-              data-testid="binding-size-locked-thread"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-1.5 text-xs font-medium text-foreground"
-            >
-              <Lock
-                className="h-3.5 w-3.5 text-primary"
-                aria-hidden="true"
-              />
-              <span>185×290mm</span>
-              <span className="text-muted-foreground">（古籍线装固定尺寸）</span>
-            </div>
-          ) : (
+        {/* 装订方式与装订尺寸字段组 */}
+        <div className={cn('rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden', !compact && 'max-w-xl')}>
+          {/* 装订方式 */}
+          <div
+            data-testid="settings-binding-style-selector"
+            className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
+          >
+            <span className="shrink-0 text-[13px] font-medium text-foreground">
+              装订方式
+            </span>
             <div
               role="radiogroup"
-              aria-label="硬壳精装装订尺寸"
-              className="flex flex-wrap items-center gap-2"
+              aria-label="装订方式"
+              className="inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-[var(--surface-subtle)] p-0.5"
             >
-              {allowedPaperSizes.map((size) => {
-                const selected = activePaperSize === size.id;
+              {BINDING_OPTIONS.map((option) => {
+                const selected = activeBinding === option.id;
                 return (
                   <button
-                    key={size.id}
+                    key={option.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
                     disabled={disabled}
-                    data-testid={`binding-size-${size.id}`}
-                    onClick={() => onSelectPaperSize(size.id)}
+                    data-testid={`binding-option-${option.id}`}
+                    onClick={() => onSelectBinding(option.id)}
                     className={cn(
-                      'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+                      'h-7 px-2.5 rounded-md text-[12px] font-medium transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
                       selected
-                        ? 'border-primary bg-primary/[0.08] text-foreground shadow-2xs'
-                        : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                        ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
+                        : 'text-muted-foreground hover:text-foreground border border-transparent',
                     )}
                   >
-                    <span>{size.label}</span>
-                    <span className="text-[11px] text-muted-foreground">
-                      （{size.caption}）
-                    </span>
-                    {selected && (
-                      <Check
-                        className="h-3.5 w-3.5 text-primary"
-                        aria-hidden="true"
-                      />
-                    )}
+                    {option.label}
                   </button>
                 );
               })}
             </div>
-          )}
+          </div>
+
+          {/* 装订尺寸 */}
+          <div
+            data-testid="settings-binding-size-selector"
+            className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5"
+          >
+            <span className="shrink-0 text-[13px] font-medium text-foreground">
+              装订尺寸
+            </span>
+            {activeBinding === 'thread' ? (
+              <div
+                data-testid="binding-size-locked-thread"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-[var(--surface-subtle)] px-2.5 py-1 text-[12px] font-medium text-foreground tabular-nums"
+              >
+                <Lock
+                  className="h-3 w-3 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span>185×290mm</span>
+              </div>
+            ) : (
+              <div
+                role="radiogroup"
+                aria-label="硬壳精装装订尺寸"
+                className="flex flex-wrap items-center justify-end gap-1.5"
+              >
+                {allowedPaperSizes.map((size) => {
+                  const selected = activePaperSize === size.id;
+                  return (
+                    <button
+                      key={size.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={disabled}
+                      data-testid={`binding-size-${size.id}`}
+                      onClick={() => onSelectPaperSize(size.id)}
+                      className={cn(
+                        'inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60',
+                        selected
+                          ? 'border-primary bg-primary/[0.08] text-foreground shadow-2xs'
+                          : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                      )}
+                    >
+                      <span>{size.label}</span>
+                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                        {size.caption}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </section>
       )}
@@ -411,17 +429,16 @@ export const BookBindingAndStylePicker: React.FC<
         data-testid="settings-step-layout"
         className="space-y-4"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2
-            id="settings-step-layout-heading"
-            className={compact ? 'text-[14px] font-semibold tracking-tight text-foreground' : 'text-lg font-bold tracking-tight text-foreground'}
-          >
-            {compact ? '经典版式预设' : '二、选择版式'}
-          </h2>
-          <span className="text-xs text-muted-foreground">
-            仅切换内页谱系与正文体例，不影响已选封面与装订尺寸
-          </span>
-        </div>
+        <h2
+          id="settings-step-layout-heading"
+          className={
+            compact
+              ? 'px-1 text-[12px] font-medium text-muted-foreground'
+              : 'text-lg font-bold tracking-tight text-foreground'
+          }
+        >
+          {compact ? '经典版式' : '二、选择版式'}
+        </h2>
 
         <div
           role="radiogroup"

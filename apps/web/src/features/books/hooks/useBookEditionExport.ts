@@ -71,13 +71,17 @@ export function useBookEditionExport({
   }, []);
 
   const ensureLocalFallbackPdfBlob = useCallback(
-    async (edition: BookEditionSummary): Promise<Blob> => {
+    async (
+      edition: BookEditionSummary,
+      onProgress?: (current: number, total: number) => void,
+    ): Promise<Blob> => {
       let blob = pdfBlobCacheRef.current.get(edition.id);
       if (!blob) {
         const fullEdition = await loadEditionDetail(book.id, edition.id);
         const result = await generateBookPdfBlob(book, fullEdition, {
           mode: 'print',
           resolvedHall,
+          onProgress,
         });
         blob = result.blob;
         pdfBlobCacheRef.current.set(edition.id, blob);
@@ -175,6 +179,7 @@ export function useBookEditionExport({
     isMounted,
     invalidatePdfCache,
     ensureLocalFallbackPdfBlob,
+    ensureLocalDigitalPdfBlob: ensureLocalFallbackPdfBlob,
     runServerPdfExportJob,
     ensureSharedDigitalPdfForMobile,
   };

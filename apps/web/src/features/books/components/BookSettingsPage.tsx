@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   Check,
   ImagePlus,
-  Info,
   Loader2,
   RotateCcw,
   Trash2,
@@ -59,11 +58,9 @@ import {
 } from '../queries';
 import type {
   BookLayoutConfig,
-  BookMetaInput,
   BookRecord,
   CompiledPage,
 } from '../types';
-import { BookBasicInfoModal } from './BookBasicInfoModal';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsTab,
@@ -359,9 +356,6 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     };
   }, []);
 
-  const [settingsMode, setSettingsMode] = useState<'simple' | 'detailed'>(
-    'simple',
-  );
   const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
     embeddedPanel === 'layout' ? 'layout' : 'front_matter',
   );
@@ -377,9 +371,6 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     },
     [onPreviewFocus],
   );
-  const [editInfoOpen, setEditInfoOpen] = useState(false);
-  const [savingBasicInfo, setSavingBasicInfo] = useState(false);
-  const [basicInfoError, setBasicInfoError] = useState<string | null>(null);
   const [uploadingQr, setUploadingQr] = useState(false);
   const qrInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -498,39 +489,6 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     );
     toast.success('已恢复跟随家族默认设置');
   }, [book, canWrite, localMeta, commitBookPatch]);
-
-  const handleBasicInfoSubmit = async (values: BookMetaInput) => {
-    if (!book) return;
-    setSavingBasicInfo(true);
-    setBasicInfoError(null);
-    try {
-      await updateBookMeta(book.id, values);
-      const nextMeta = {
-        ...localMeta,
-        ...(values.publishingMeta ?? {}),
-      };
-      setLocalBookName(values.bookName);
-      setLocalVolumeNo(values.volumeNo);
-      setLocalEditor(values.editor);
-      setLocalCompilationDate(values.compilationDate);
-      setLocalStartPageNo(values.startPageNo ?? localStartPageNo);
-      setLocalMeta(nextMeta);
-      latestDraftRef.current = {
-        bookName: values.bookName,
-        volumeNo: values.volumeNo,
-        editor: values.editor,
-        compilationDate: values.compilationDate,
-        startPageNo: values.startPageNo ?? localStartPageNo,
-        publishingMeta: nextMeta,
-      };
-      setEditInfoOpen(false);
-      toast.success('已更新谱书基本信息');
-    } catch (err) {
-      setBasicInfoError(errorMessage(err));
-    } finally {
-      setSavingBasicInfo(false);
-    }
-  };
 
   // 合成运行时完整版式（家族默认 + 单册覆写）
   const composedLayout = useMemo<BookLayoutConfig>(
@@ -883,21 +841,20 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     effectiveMeta.bookFormat ?? formatPaperSizeBookFormat(composedLayout.paperSize);
 
   const isEmbedded = Boolean(embeddedPanel);
+  const showCoverPicker = embeddedPanel === 'cover' || !isEmbedded;
   const showFrontMatterDetailed =
-    settingsMode === 'detailed' &&
-    (embeddedPanel === 'cover' ||
-      (!embeddedPanel && activeTopTab === 'front_matter'));
+    embeddedPanel === 'cover' ||
+    (!isEmbedded && activeTopTab === 'front_matter');
   const showLayoutDetailed =
-    settingsMode === 'detailed' &&
-    (embeddedPanel === 'layout' ||
-      (!embeddedPanel && activeTopTab === 'layout'));
+    embeddedPanel === 'layout' ||
+    (!isEmbedded && activeTopTab === 'layout');
 
   return (
     <div className="flex-1 h-full overflow-y-auto bg-background">
       <div
         className={
           isEmbedded
-            ? 'w-full px-3.5 py-3'
+            ? 'relative w-full px-3.5 py-3'
             : 'mx-auto w-full max-w-4xl px-5 py-6 md:px-8 md:py-8'
         }
       >
@@ -907,134 +864,88 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
           className="flex flex-col min-h-0"
         >
           <div className={isEmbedded ? 'w-full space-y-4 min-h-0' : 'w-full space-y-6 min-h-0'}>
-            {/* 粘性顶栏：嵌入模式下仅保留「精简模式 | 详细模式」与轻量操作，复用工作台总顶栏 */}
-            <div
-              className={
-                isEmbedded
-                  ? 'sticky top-0 z-10 -mx-3.5 px-3.5 pt-0.5 pb-2.5 bg-background/95 backdrop-blur-xs border-b border-border/60 flex flex-wrap items-center justify-between gap-2'
-                  : 'sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2.5 bg-background/95 backdrop-blur-xs border-b border-border/60 space-y-2'
-              }
-            >
-              {!isEmbedded && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Link
-                        to="/projects/$projectId/books"
-                        params={{ projectId }}
-                        search={{ book: book.id }}
-                        data-testid="book-settings-back-link"
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>返回编排</span>
-                      </Link>
-                      <h1 className="truncate text-[14px] font-semibold text-foreground">
-                        {localBookName || book.bookName}
-                      </h1>
-                      {localVolumeNo && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
-                          {localVolumeNo}
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      data-testid="book-settings-autosave-status"
-                      className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
-                    >
-                      {!canWrite ? (
-                        <span>只读预览</span>
-                      ) : saveState.status === 'saving' ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                          <span>保存中…</span>
-                        </>
-                      ) : saveState.status === 'saved' ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>已自动保存</span>
-                        </>
-                      ) : (
-                        <span>修改即时生效</span>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {/* 精简模式 / 详细模式：严格二选一 Segmented Control */}
-              <div
-                role="tablist"
-                aria-label="版式设置模式"
-                data-testid="book-settings-mode-toggle"
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--surface-subtle)] border border-border/70 shrink-0"
-              >
-                {(
-                  [
-                    { id: 'simple', label: '精简模式' },
-                    { id: 'detailed', label: '详细模式' },
-                  ] as const
-                ).map((modeOpt) => {
-                  const active = settingsMode === modeOpt.id;
-                  return (
-                    <button
-                      key={modeOpt.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      data-testid={`book-settings-mode-${modeOpt.id}`}
-                      onClick={() => setSettingsMode(modeOpt.id)}
-                      className={`yp-touch-target h-7 px-2.5 rounded-md text-[12px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                        active
-                          ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
-                          : 'text-muted-foreground hover:text-foreground border border-transparent'
-                      }`}
-                    >
-                      {modeOpt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {canWrite && (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    data-testid="book-settings-edit-info-btn"
-                    onClick={() => {
-                      setBasicInfoError(null);
-                      setEditInfoOpen(true);
-                    }}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0"
+            {/* 独立路由模式顶栏（嵌入谱书工作台时不再重复渲染子顶栏） */}
+            {!isEmbedded && (
+              <div className="sticky top-0 z-10 -mx-3 px-3 pt-0.5 pb-2.5 bg-background/95 backdrop-blur-xs border-b border-border/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Link
+                    to="/projects/$projectId/books"
+                    params={{ projectId }}
+                    search={{ book: book.id }}
+                    data-testid="book-settings-back-link"
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
                   >
-                    <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>谱书信息</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!hasOverrides}
-                    data-testid="book-settings-reset-family-defaults-btn"
-                    onClick={handleResetToFamilyDefaults}
-                    title="恢复跟随家族默认设置"
-                    className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-45 disabled:pointer-events-none transition-colors cursor-pointer shrink-0"
-                  >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    <span className="hidden sm:inline">恢复默认</span>
-                  </button>
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>返回编排</span>
+                  </Link>
+                  <h1 className="truncate text-[14px] font-semibold text-foreground">
+                    {localBookName || book.bookName}
+                  </h1>
+                  {localVolumeNo && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground shrink-0">
+                      {localVolumeNo}
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    data-testid="book-settings-autosave-status"
+                    className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+                  >
+                    {!canWrite ? (
+                      <span>只读预览</span>
+                    ) : saveState.status === 'saving' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                        <span>保存中…</span>
+                      </>
+                    ) : saveState.status === 'saved' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>已保存</span>
+                      </>
+                    ) : null}
+                  </div>
+                  {canWrite && hasOverrides && (
+                    <button
+                      type="button"
+                      data-testid="book-settings-reset-family-defaults-btn"
+                      onClick={handleResetToFamilyDefaults}
+                      title="恢复家族默认"
+                      aria-label="恢复家族默认"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
-            {/* 精简模式：仅展示对应分节（封面装订 或 经典版式预设），与详细模式严格互斥 */}
-            {settingsMode === 'simple' && (
+            {/* 嵌入模式下仅在存在自定义修改时于右上角展示极简纯图标重置按钮 */}
+            {isEmbedded && canWrite && hasOverrides && (
+              <button
+                type="button"
+                data-testid="book-settings-reset-family-defaults-btn"
+                onClick={handleResetToFamilyDefaults}
+                title="恢复家族默认"
+                aria-label="恢复家族默认"
+                className="absolute top-2.5 right-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {/* 封面与装订选择区（选择封面面板直接展示，下方紧接封一至封底逐页配置） */}
+            {showCoverPicker && (
               <BookBindingAndStylePicker
                 previewBook={previewBook}
                 layout={composedLayout}
                 resolvedHall={liveHallName}
                 disabled={!canWrite}
-                visibleSections={embeddedPanel ?? 'all'}
+                visibleSections={embeddedPanel === 'cover' ? 'cover' : 'all'}
                 compact={isEmbedded}
                 onSelectBinding={(binding) => {
                   const patch = resolveBindingChangePatch(
@@ -1055,9 +966,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
               />
             )}
 
-            {/* 详细模式：释放整栏空间用于封面扉页精调或体例排版专业参数 */}
-            {settingsMode === 'detailed' && (
-              <div className="space-y-4">
+            <div className="space-y-4">
                 {!isEmbedded && (
                   <div
                     role="tablist"
@@ -1894,8 +1803,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                 />
               </section>
             )}
-              </div>
-            )}
+            </div>
           </div>
 
           {showSplitPreviewStage && (
@@ -2012,24 +1920,6 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
         </div>
       </div>
 
-      {/* 轻量谱书基本信息编辑弹窗 */}
-      {canWrite && (
-        <BookBasicInfoModal
-          open={editInfoOpen}
-          mode="edit"
-          book={book}
-          familyName={project?.name ?? ''}
-          familyHallName={project?.hallName ?? ''}
-          familyJunwang={project?.junwang ?? ''}
-          familyLayout={familyLayout}
-          submitting={savingBasicInfo}
-          error={basicInfoError}
-          onClose={() => {
-            if (!savingBasicInfo) setEditInfoOpen(false);
-          }}
-          onSubmit={handleBasicInfoSubmit}
-        />
-      )}
     </div>
   );
 };

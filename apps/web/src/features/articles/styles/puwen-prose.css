@@ -296,6 +296,21 @@
   display: none !important;
 }
 
+/* Override tiptap-pagination-plus's `display: table; width: 100%` rules on empty
+   blocks and hard-break spacers. Combined with ADR-0134 Rev 3's non-zero Banxin
+   float gutters, a 100%-wide table BFC cannot fit beside the float and gets pushed
+   below `.breaker`, turning a blank article into 9 empty pages (MAX_REFLOWS_PER_DOC). */
+.puwen-paginated-stage .rm-with-pagination *:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: block;
+  width: auto;
+}
+
+.puwen-paginated-stage .rm-with-pagination .rm-br-decoration {
+  display: block;
+  width: auto;
+  height: 0;
+}
+
 /* Isolate block elements with visible borders/backgrounds as independent BFCs so they
    respect per-page odd/even float gutter spacers cleanly without bleeding under floats (ADR-0134 Rev 3). */
 .puwen-paginated-stage .rm-with-pagination blockquote,

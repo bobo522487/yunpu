@@ -265,4 +265,48 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
 
     unmount();
   });
+
+  for (const [label, zoom, content] of [
+    ['blank article at 100% zoom', 1, { type: 'doc', content: [{ type: 'paragraph' }] }],
+    ['blank article at 125% zoom', 1.25, { type: 'doc', content: [{ type: 'paragraph' }] }],
+    [
+      'empty heading, blank paragraphs, and hardBreak',
+      1,
+      {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 2 } },
+          { type: 'paragraph' },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: '第一行' },
+              { type: 'hardBreak' },
+              { type: 'text', text: '第二行' },
+            ],
+          },
+          { type: 'paragraph' },
+        ],
+      },
+    ],
+  ] as const) {
+    it(`keeps ${label} on a single page`, async () => {
+      const { container, unmount } = await render(
+        <EditorStageHarness zoom={zoom} content={content} />,
+      );
+      await waitForPagination();
+
+      const breaks = container.querySelectorAll('.rm-page-break');
+      const prose = container.querySelector('.article-word-prose') as HTMLElement;
+      const firstBlock = prose.querySelector(':scope > p, :scope > h2') as HTMLElement;
+      const firstBreaker = breaks[0]?.querySelector('.breaker') as HTMLElement;
+
+      expect(breaks.length).toBe(1);
+      expect(firstBlock.getBoundingClientRect().top).toBeLessThan(
+        firstBreaker.getBoundingClientRect().top,
+      );
+
+      unmount();
+    });
+  }
 });

@@ -17,6 +17,8 @@ export interface FamilyCoverCarouselProps {
   projects: readonly ProjectRecord[];
   currentProjectId: string;
   activeFamilyLayoutConfig?: BookLayoutConfig | null;
+  /** 仅渲染在当前居中书封底部的浮动图标操作组（桌面端悬停/聚焦显现，触控端常显） */
+  activeCoverActions?: React.ReactNode;
   onSelectProject: (project: ProjectRecord) => void;
   onOpenActiveCover: () => void;
   onCreateFamily: () => void;
@@ -93,13 +95,14 @@ const CoverSlideArtwork: React.FC<CoverSlideArtworkProps> = ({
 /**
  * 首页家族书封画廊轮播（对齐小程序 pages/family/index + 手机 OS 主题切换范式）：
  * - 序列为 [+ 新建家族, 家族1, 家族2, ...]，打开默认居中聚焦当前家族；
- * - 居中当前书封 100% 展示并配极淡环境柔光，左右侧书封 86% 缩放露头，点击即切换；
- * - 底部提供「+ 新建」轻点与胶囊/圆点指示条，支持键盘 ←/→、左右箭头与触摸滑动。
+ * - 居中当前书封 100% 展示并配极淡环境柔光，底部支持浮层图标操作组（桌面悬停/聚焦显现，触控常显）；
+ * - 左右侧书封 86% 缩放露头，点击即切换；底部提供「+ 新建」轻点与胶囊/圆点指示条。
  */
 export const FamilyCoverCarousel: React.FC<FamilyCoverCarouselProps> = ({
   projects,
   currentProjectId,
   activeFamilyLayoutConfig,
+  activeCoverActions,
   onSelectProject,
   onOpenActiveCover,
   onCreateFamily,
@@ -280,38 +283,54 @@ export const FamilyCoverCarousel: React.FC<FamilyCoverCarouselProps> = ({
                   className="shrink-0"
                   style={{ width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}
                 >
-                  <button
-                    type="button"
-                    data-testid={`family-carousel-item-${item.id}`}
-                    aria-current={isCurrent ? 'true' : undefined}
-                    aria-label={
-                      isCurrent
-                        ? `当前家族：${item.name}，点击进入推荐下一步`
-                        : `切换到「${item.name}」家族`
-                    }
-                    title={item.name}
-                    onClick={() => {
-                      if (isCurrent) {
-                        onOpenActiveCover();
-                      } else {
-                        onSelectProject(item);
-                      }
-                    }}
+                  <div
                     className={cn(
-                      'relative block h-full w-full cursor-pointer rounded-[6px] bg-card text-left transition-[transform,opacity,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                      'group relative h-full w-full rounded-[6px] bg-card transition-[transform,opacity,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
                       isCurrent
-                        ? 'scale-100 opacity-100 shadow-[0_22px_48px_-14px_rgba(0,0,0,0.28),0_8px_18px_-6px_rgba(0,0,0,0.14)] hover:scale-[1.015] active:scale-[0.99]'
+                        ? 'scale-100 opacity-100 shadow-[0_22px_48px_-14px_rgba(0,0,0,0.28),0_8px_18px_-6px_rgba(0,0,0,0.14)] hover:scale-[1.015]'
                         : distance === 1
                           ? 'scale-[0.86] opacity-55 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.18)] hover:opacity-80'
                           : 'scale-[0.82] opacity-30 shadow-sm hover:opacity-60',
                     )}
                   >
-                    <CoverSlideArtwork
-                      project={item}
-                      activeFamilyLayoutConfig={activeFamilyLayoutConfig}
-                      isCurrent={isCurrent}
-                    />
-                  </button>
+                    <button
+                      type="button"
+                      data-testid={`family-carousel-item-${item.id}`}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      aria-label={
+                        isCurrent
+                          ? `当前家族：${item.name}，点击进入推荐下一步`
+                          : `切换到「${item.name}」家族`
+                      }
+                      title={item.name}
+                      onClick={() => {
+                        if (isCurrent) {
+                          onOpenActiveCover();
+                        } else {
+                          onSelectProject(item);
+                        }
+                      }}
+                      className="block h-full w-full cursor-pointer rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                    >
+                      <CoverSlideArtwork
+                        project={item}
+                        activeFamilyLayoutConfig={activeFamilyLayoutConfig}
+                        isCurrent={isCurrent}
+                      />
+                    </button>
+
+                    {/* 当前书封底部浮动图标操作组：桌面悬停/聚焦显现，触控端常显，避开右上书签与左装订线 */}
+                    {isCurrent && activeCoverActions && (
+                      <div
+                        data-testid="family-carousel-active-overlay"
+                        className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex justify-center px-2 transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:translate-y-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:translate-y-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:translate-y-0 [@media(hover:hover)]:group-focus-within:opacity-100"
+                      >
+                        <div className="pointer-events-auto [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-focus-within:pointer-events-auto">
+                          {activeCoverActions}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}

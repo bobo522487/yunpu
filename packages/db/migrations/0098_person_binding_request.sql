@@ -58,6 +58,9 @@ CREATE POLICY tenant_insert ON public.person_binding_request
   WITH CHECK (
     user_id = app.current_user_id()
     AND app.project_role(project_id) IS NOT NULL
+    AND status = 'pending'
+    AND reviewed_by IS NULL
+    AND reviewed_at IS NULL
   );
 
 DROP POLICY IF EXISTS tenant_update ON public.person_binding_request;

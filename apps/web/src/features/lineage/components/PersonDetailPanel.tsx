@@ -265,6 +265,17 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-40">
+                  {onAdminBindMember && (
+                    <>
+                      <DropdownMenuItem
+                        data-testid="person-drawer-admin-bind-item"
+                        onSelect={() => onAdminBindMember(person.id)}
+                      >
+                        绑定成员
+                      </DropdownMenuItem>
+                      {!readOnly && <DropdownMenuSeparator />}
+                    </>
+                  )}
                   {!readOnly && (
                     <>
                       {onAddSpouse && (
@@ -293,17 +304,6 @@ export const PersonDetailPanel: React.FC<PersonDetailPanelProps> = ({
                       )}
                       {(onAddSpouse || onAddChild || onAddParent) && (
                         <DropdownMenuSeparator />
-                      )}
-                      {onAdminBindMember && (
-                        <>
-                          <DropdownMenuItem
-                            data-testid="person-drawer-admin-bind-item"
-                            onSelect={() => onAdminBindMember(person.id)}
-                          >
-                            绑定成员
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
                       )}
                       <DropdownMenuItem
                         variant="destructive"

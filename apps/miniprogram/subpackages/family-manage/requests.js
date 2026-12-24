@@ -85,14 +85,17 @@ Page({
     }
     this.setData({ loading: true, errorMsg: "" });
     try {
+      /** @type {any} */
+      let bindingRequestErr = null;
       const [projRes, jrRes, brRes, invRes, memRes] = await Promise.all([
         api.getProject({ projectId }),
         api.listJoinRequests({ projectId }).catch(() => ({
           items: [],
         })),
-        api.listPersonBindingRequests({ projectId }).catch(() => ({
-          items: [],
-        })),
+        api.listPersonBindingRequests({ projectId }).catch((err) => {
+          bindingRequestErr = err;
+          return { items: [] };
+        }),
         api.listInvites({ projectId }, { limit: 50 }).catch(() => ({
           items: [],
         })),
@@ -104,6 +107,14 @@ Page({
       const project = (projRes && projRes.project) || {};
       const caps = resolveProjectCapabilities(project.myRole);
       const isOwner = caps.canManageMembers;
+      if (isOwner && bindingRequestErr) {
+        wx.showToast({
+          title:
+            (bindingRequestErr && bindingRequestErr.message) ||
+            "加载绑定申请失败",
+          icon: "none",
+        });
+      }
 
       const rawRequests = Array.isArray(jrRes && jrRes.items)
         ? jrRes.items
@@ -466,8 +477,12 @@ Page({
             .join(" · "),
         }));
       this.setData({ bindCandidates: candidates, bindSearching: false });
-    } catch (_err) {
+    } catch (err) {
       this.setData({ bindCandidates: [], bindSearching: false });
+      wx.showToast({
+        title: (err && err.message) || "加载族人列表失败",
+        icon: "none",
+      });
     }
   },
 

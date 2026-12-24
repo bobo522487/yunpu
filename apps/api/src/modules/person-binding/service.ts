@@ -262,14 +262,13 @@ export async function getMyPersonBinding(
   projectId: string,
 ): Promise<MyPersonBindingPayload> {
   return withProjectAction(userId, projectId, "read", async ({ db }) => {
-    const [map, pendingRequest, boundRows] = await Promise.all([
-      getMyPersonBindingMapForProjects(db, userId, [projectId]),
-      getMyPendingRequest(db, projectId, userId),
-      db
-        .select({ personId: projectPersonBinding.personId })
-        .from(projectPersonBinding)
-        .where(eq(projectPersonBinding.projectId, projectId)),
-    ]);
+    // 单连接事务内严禁 Promise.all（docs/architecture.md §3.4）
+    const map = await getMyPersonBindingMapForProjects(db, userId, [projectId]);
+    const pendingRequest = await getMyPendingRequest(db, projectId, userId);
+    const boundRows = await db
+      .select({ personId: projectPersonBinding.personId })
+      .from(projectPersonBinding)
+      .where(eq(projectPersonBinding.projectId, projectId));
     const base = map.get(projectId) ?? {
       boundPerson: null,
       suggestedBindPerson: null,
@@ -639,6 +638,21 @@ export async function adminBindMemberPerson(
         .update(personBindingRequest)
         .set({
           status: "approved",
+          reviewedBy: actorUserId,
+          reviewedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(personBindingRequest.projectId, projectId),
+            eq(personBindingRequest.userId, targetUserId),
+            eq(personBindingRequest.personId, personId),
+            eq(personBindingRequest.status, "pending"),
+          ),
+        );
+      await db
+        .update(personBindingRequest)
+        .set({
+          status: "rejected",
           reviewedBy: actorUserId,
           reviewedAt: new Date(),
         })

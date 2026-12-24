@@ -194,7 +194,7 @@ export const ProjectClanRequestsSection: React.FC<ClanSectionProps> = ({
 
       {!canManageMembers ? (
         <p className="border-l-2 border-border pl-3 text-xs text-muted-foreground">
-          仅家族所有者可审批族人加入申请。
+          仅所有者与管理者可审批。
         </p>
       ) : joinRequestsQuery.isPending ? (
         <div className="border-y border-border py-10 text-center text-xs text-muted-foreground">

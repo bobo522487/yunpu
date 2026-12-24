@@ -74,19 +74,14 @@ describe("book service single-published edition transitions", () => {
       publishedAt: "2026-12-24T00:00:00.000Z",
     });
 
-    const created = await createBookEditionForProject(
-      "u1",
-      "p1",
-      "book-1",
-      {
-        pageCount: 10,
-        memberCount: 20,
-        wordCount: 500,
-        layoutSnapshot: {} as never,
-        pages: [],
-        publishToMobile: true,
-      },
-    );
+    const created = await createBookEditionForProject("u1", "p1", "book-1", {
+      pageCount: 10,
+      memberCount: 20,
+      wordCount: 500,
+      layoutSnapshot: {} as never,
+      pages: [],
+      publishToMobile: true,
+    });
 
     expect(created.id).toBe("ed-3");
     expect(mocks.lockBookForUpdate).toHaveBeenCalledWith(

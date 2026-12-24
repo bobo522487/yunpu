@@ -4,7 +4,6 @@ import {
   type BookPrintFallbackGlyphDto,
   type BookPrintMissingImageDto,
   type BookPrintJobDto,
-  type BookPrintJobMode,
 } from '@yunpu/shared';
 import { errorMessage } from '../../../lib/api';
 import { downloadBlob } from '../../../lib/browserFileActions';
@@ -40,10 +39,10 @@ export interface BookEditionWorkflowActions {
   createEditionPrintJob: (
     bookId: string,
     editionId: string,
-    options?: {
-      mode?: BookPrintJobMode;
-      includeCropMarks?: boolean;
-      displayListPayload?: string;
+    options: {
+      profile?: 'print' | 'digital';
+      includeCropMarks: boolean;
+      displayListGzipBase64?: string;
     },
   ) => Promise<BookPrintJobDto>;
   fetchEditionPrintJob: (

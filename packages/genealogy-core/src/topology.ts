@@ -461,42 +461,35 @@ export function buildVisibleTree(
   const { childrenByParent, spousesByPartner } = tree;
 
   const hiddenPersonIds = new Set<string>();
+  const expandedPersonIds = new Set<string>();
 
-  const markDescendantsHidden = (
-    personId: string,
-    stack: Set<string>,
-  ): void => {
-    if (stack.has(personId)) return;
-    stack.add(personId);
+  const markDescendantsHidden = (personId: string): void => {
+    if (expandedPersonIds.has(personId)) return;
+    expandedPersonIds.add(personId);
     const anchorId = resolveAttachedSpouseAnchorId(topology, personId);
     if (anchorId) {
       for (const child of childrenByParent.get(anchorId) ?? []) {
         const isThisSpouseChild = getParents(topology, child.id).some(
           (edge) => edge.parentId === personId,
         );
-        if (isThisSpouseChild) markChildAndSubtreeHidden(child, stack);
+        if (isThisSpouseChild) markChildAndSubtreeHidden(child);
       }
     } else {
       for (const spouse of spousesByPartner.get(personId) ?? []) {
         hiddenPersonIds.add(spouse.id);
       }
       for (const child of childrenByParent.get(personId) ?? []) {
-        markChildAndSubtreeHidden(child, stack);
+        markChildAndSubtreeHidden(child);
       }
     }
-    stack.delete(personId);
   };
 
-  const markChildAndSubtreeHidden = (
-    child: CorePerson,
-    stack: Set<string>,
-  ): void => {
+  const markChildAndSubtreeHidden = (child: CorePerson): void => {
     hiddenPersonIds.add(child.id);
     for (const spouse of spousesByPartner.get(child.id) ?? []) {
       hiddenPersonIds.add(spouse.id);
-      markDescendantsHidden(spouse.id, stack);
     }
-    markDescendantsHidden(child.id, stack);
+    markDescendantsHidden(child.id);
   };
 
   const rawVisibleRootId = options.visibleRootId ?? null;
@@ -525,8 +518,7 @@ export function buildVisibleTree(
     }
   }
 
-  for (const personId of collapsed)
-    markDescendantsHidden(personId, new Set<string>());
+  for (const personId of collapsed) markDescendantsHidden(personId);
 
   const visiblePersons = [...topology.personById.values()].filter(
     (person) => !hiddenPersonIds.has(person.id),

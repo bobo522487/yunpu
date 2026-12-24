@@ -329,17 +329,18 @@ function buildVisibleTree(topology, collapsedPersonIds = [], options = {}) {
         : new Set(collapsedPersonIds);
     const { childrenByParent, spousesByPartner } = tree;
     const hiddenPersonIds = new Set();
-    const markDescendantsHidden = (personId, stack) => {
+    const expandedPersonIds = new Set();
+    const markDescendantsHidden = (personId) => {
         var _a, _b, _c;
-        if (stack.has(personId))
+        if (expandedPersonIds.has(personId))
             return;
-        stack.add(personId);
+        expandedPersonIds.add(personId);
         const anchorId = resolveAttachedSpouseAnchorId(topology, personId);
         if (anchorId) {
             for (const child of (_a = childrenByParent.get(anchorId)) !== null && _a !== void 0 ? _a : []) {
                 const isThisSpouseChild = getParents(topology, child.id).some((edge) => edge.parentId === personId);
                 if (isThisSpouseChild)
-                    markChildAndSubtreeHidden(child, stack);
+                    markChildAndSubtreeHidden(child);
             }
         }
         else {
@@ -347,19 +348,17 @@ function buildVisibleTree(topology, collapsedPersonIds = [], options = {}) {
                 hiddenPersonIds.add(spouse.id);
             }
             for (const child of (_c = childrenByParent.get(personId)) !== null && _c !== void 0 ? _c : []) {
-                markChildAndSubtreeHidden(child, stack);
+                markChildAndSubtreeHidden(child);
             }
         }
-        stack.delete(personId);
     };
-    const markChildAndSubtreeHidden = (child, stack) => {
+    const markChildAndSubtreeHidden = (child) => {
         var _a;
         hiddenPersonIds.add(child.id);
         for (const spouse of (_a = spousesByPartner.get(child.id)) !== null && _a !== void 0 ? _a : []) {
             hiddenPersonIds.add(spouse.id);
-            markDescendantsHidden(spouse.id, stack);
         }
-        markDescendantsHidden(child.id, stack);
+        markDescendantsHidden(child.id);
     };
     const rawVisibleRootId = (_c = options.visibleRootId) !== null && _c !== void 0 ? _c : null;
     const effectiveVisibleRootId = rawVisibleRootId && topology.personById.has(rawVisibleRootId)
@@ -387,7 +386,7 @@ function buildVisibleTree(topology, collapsedPersonIds = [], options = {}) {
         }
     }
     for (const personId of collapsed)
-        markDescendantsHidden(personId, new Set());
+        markDescendantsHidden(personId);
     const visiblePersons = [...topology.personById.values()].filter((person) => !hiddenPersonIds.has(person.id));
     const allVisibleIds = new Set(visiblePersons.map((person) => person.id));
     const visibleSpousesByPartner = new Map();

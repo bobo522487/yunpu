@@ -86,4 +86,51 @@ describe('折叠口径（ADR-0084）', () => {
     expect(result.nodes.map((node) => node.personId)).not.toContain('p-ka')
     expect(result.edges.some((edge) => edge.to === 'p-ka')).toBe(false)
   })
+
+  it('深层双亲链折叠保持线性耗时（避免 markDescendantsHidden O(2^D) 爆炸）', () => {
+    const depth = 22
+    const persons: Array<{ id: string; displayName: string; sex: 'male' | 'female' }> = []
+    const relations: Array<{
+      id: string
+      fromPersonId: string
+      toPersonId: string
+      kind: 'biological_parent' | 'spouse'
+      isPrimary?: boolean
+    }> = []
+    const projections: Array<{ personId: string; generation: number }> = []
+
+    for (let g = 0; g < depth; g += 1) {
+      const mId = `m-${g}`
+      const fId = `f-${g}`
+      persons.push({ id: mId, displayName: `男${g}`, sex: 'male' })
+      persons.push({ id: fId, displayName: `女${g}`, sex: 'female' })
+      projections.push({ personId: mId, generation: g })
+      relations.push({ id: `sp-${g}`, fromPersonId: mId, toPersonId: fId, kind: 'spouse' })
+      if (g > 0) {
+        relations.push({
+          id: `pm-${g}`,
+          fromPersonId: `m-${g - 1}`,
+          toPersonId: mId,
+          kind: 'biological_parent',
+          isPrimary: true,
+        })
+        relations.push({
+          id: `pf-${g}`,
+          fromPersonId: `f-${g - 1}`,
+          toPersonId: mId,
+          kind: 'biological_parent',
+          isPrimary: false,
+        })
+      }
+    }
+
+    const deepTopology = buildTopology({ persons, relations, projections })
+    const start = performance.now()
+    const tree = buildVisibleTree(deepTopology, ['m-0'])
+    const elapsedMs = performance.now() - start
+
+    expect(tree.visiblePersons.map((p) => p.id)).toEqual(['m-0'])
+    expect(tree.hiddenPersonIds.size).toBe(depth * 2 - 1)
+    expect(elapsedMs).toBeLessThan(200)
+  })
 })

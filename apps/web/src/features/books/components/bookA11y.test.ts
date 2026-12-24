@@ -28,9 +28,9 @@ describe('book workflow accessibility (W12)', () => {
     expect(modal).toContain("e.key !== 'Tab'");
     expect(modal).toContain('trigger.focus()');
 
-    const meta = read('./BookMetaModal.tsx');
-    expect(meta).toContain('ModalShell');
-    expect(meta).not.toContain('createPortal');
+    const basicInfo = read('./BookBasicInfoModal.tsx');
+    expect(basicInfo).toContain('ModalShell');
+    expect(basicInfo).not.toContain('createPortal');
 
     for (const modalFile of ['./AddArticleModal.tsx', './AddLineageModal.tsx']) {
       const content = read(modalFile);

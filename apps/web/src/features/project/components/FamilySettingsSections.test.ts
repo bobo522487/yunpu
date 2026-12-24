@@ -58,7 +58,8 @@ vi.mock('../../dashboard/queries', async () => {
   };
 });
 
-import { ProjectUnifiedSettingsSection } from './ProjectUnifiedSettingsSection';
+import { FamilyInfoSettingsSection } from './FamilyInfoSettingsSection';
+import { FamilyLayoutSettingsSection } from './FamilyLayoutSettingsSection';
 
 const sampleProject = {
   id: 'p1',
@@ -87,34 +88,23 @@ const sampleProject = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 } as unknown as ProjectRecord;
 
-function renderUnified(
-  canEdit = true,
-  readonlyReason?: string | null,
-  initialFocus?: 'profile' | 'front_matter' | 'layout',
-  mode?: 'info' | 'settings',
-) {
+function renderWithQuery(node: React.ReactElement) {
   const qc = new QueryClient();
   return renderToStaticMarkup(
-    React.createElement(
-      QueryClientProvider,
-      { client: qc },
-      React.createElement(ProjectUnifiedSettingsSection, {
-        mode,
-        project: sampleProject,
-        canEdit,
-        readonlyReason,
-        initialFocus,
-        onRefreshProject: vi.fn(),
-      }),
-    ),
+    React.createElement(QueryClientProvider, { client: qc }, node),
   );
 }
 
-describe('ProjectUnifiedSettingsSection (unified family settings aligned with book workspace)', () => {
-  it('renders separated 家族信息 (single-column) and 家族设置 (shared 2-way 选择封面|设置版式 + unified preview)', () => {
-    const profileHtml = renderUnified(true, null, undefined, 'info');
+describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
+  it('renders separated 家族信息 (single-column) and 家族默认版式 (BookStyleWorkbench adapter)', () => {
+    const profileHtml = renderWithQuery(
+      React.createElement(FamilyInfoSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        onRefreshProject: vi.fn(),
+      }),
+    );
 
-    // 家族信息 renders single-column 基本信息 + 管理员 + 参与者 without tabs or preview
     expect(profileHtml).not.toContain('data-testid="unified-top-tabs"');
     expect(profileHtml).toContain('data-testid="unified-section-profile"');
     expect(profileHtml).toContain('data-testid="family-region-display"');
@@ -124,31 +114,33 @@ describe('ProjectUnifiedSettingsSection (unified family settings aligned with bo
     expect(profileHtml).toContain('张编委');
     expect(profileHtml).not.toContain('data-testid="book-preview-resize-handle"');
     expect(profileHtml).not.toContain('data-testid="unified-preview-stage"');
-    expect(profileHtml).not.toContain('修改即时生效');
-    expect(profileHtml).not.toContain('保存更改');
 
-    // 家族设置 (选择封面) uses shared BookModeSegmentedBar (选择封面 | 设置版式) + BookBindingAndStylePicker + BookUnifiedReaderStage
-    const coverHtml = renderUnified(true, null, 'front_matter', 'settings');
+    const coverHtml = renderWithQuery(
+      React.createElement(FamilyLayoutSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        initialFocus: 'front_matter',
+        onRefreshProject: vi.fn(),
+      }),
+    );
     expect(coverHtml).toContain('data-testid="family-settings-mode-switcher"');
     expect(coverHtml).toContain('选择封面');
     expect(coverHtml).toContain('设置版式');
-    expect(coverHtml).not.toContain('编辑内容');
-    expect(coverHtml).not.toContain('编辑家族信息');
-    expect(coverHtml).not.toContain('修改即时生效');
     expect(coverHtml).toContain('data-testid="book-binding-and-style-picker"');
     expect(coverHtml).toContain('data-testid="settings-step-cover"');
-    expect(coverHtml).toContain('data-testid="settings-binding-style-selector"');
-    expect(coverHtml).toContain('古籍线装');
-    expect(coverHtml).toContain('硬壳精装');
     expect(coverHtml).toContain('data-testid="binding-size-locked-thread"');
     expect(coverHtml).toContain('185×290mm');
-    expect(coverHtml).toContain('data-front-matter-style="pine_gold"');
-    expect(coverHtml).toContain('data-front-matter-style="cinnabar_gold"');
     expect(coverHtml).toContain('data-testid="unified-preview-stage"');
     expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
 
-    // 家族设置 (设置版式) switches left pane to shared BookLayoutSettingsPanel
-    const layoutHtml = renderUnified(true, null, 'layout', 'settings');
+    const layoutHtml = renderWithQuery(
+      React.createElement(FamilyLayoutSettingsSection, {
+        project: sampleProject,
+        canEdit: true,
+        initialFocus: 'layout',
+        onRefreshProject: vi.fn(),
+      }),
+    );
     expect(layoutHtml).toContain('data-testid="family-settings-mode-switcher"');
     expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
     expect(layoutHtml).toContain('欧式');
@@ -156,9 +148,14 @@ describe('ProjectUnifiedSettingsSection (unified family settings aligned with bo
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {
-    const html = renderUnified(
-      false,
-      '仅家族所有者与管理者可修改家族信息与版式，当前为只读模式',
+    const html = renderWithQuery(
+      React.createElement(FamilyInfoSettingsSection, {
+        project: sampleProject,
+        canEdit: false,
+        readonlyReason:
+          '仅家族所有者与管理者可修改家族信息与版式，当前为只读模式',
+        onRefreshProject: vi.fn(),
+      }),
     );
     expect(html).toContain('data-testid="unified-settings-readonly-banner"');
     expect(html).toContain('只读预览');

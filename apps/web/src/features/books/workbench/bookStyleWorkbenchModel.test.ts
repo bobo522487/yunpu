@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import {
+  composeBookLayoutConfig,
+  DEFAULT_FAMILY_LAYOUT,
+  type FamilyLayoutConfigInput,
+} from '@yunpu/shared';
+import { BOOK_STYLE_PRESETS } from '../domain/bookLayoutPresets';
+import {
+  applyBookOverrideLayoutPatch,
+  applyBookOverrideLineageStyle,
+  applyBookOverridePageBgImage,
+  applyBookOverridePageBgMode,
+  applyFamilyLayoutPatch,
+  applyLineageStyleOrthogonal,
+  applyPageBgImage,
+  applyPageBgMode,
+  clampSplitPercent,
+  DEFAULT_SPLIT_PERCENT,
+  formatDefaultBookFormatLabel,
+  getAllowedPaperSizesForBinding,
+  hasBookWorkbenchOverrides,
+  MAX_SPLIT_PERCENT,
+  MIN_SPLIT_PERCENT,
+  resetBookDraftToFamilyDefaults,
+  resolveBindingChangePatch,
+  resolveBookFrontMatterFormValues,
+  resolveFamilyFrontMatterFormValues,
+  resolveLayoutSectionInteractSpread,
+  resolveTopTabChangeSpread,
+  type BookWorkbenchDraft,
+} from './bookStyleWorkbenchModel';
+
+const eulerPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'euler')!;
+const suPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'su')!;
+const modernPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'modern_double')!;
+
+describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
+  it('enforces binding-to-paper-size constraints and unified book format labels', () => {
+    expect(getAllowedPaperSizesForBinding('thread').map((s) => s.id)).toEqual([
+      'thread_185x290',
+    ]);
+    expect(
+      getAllowedPaperSizesForBinding('hardcover').map((s) => s.id),
+    ).toEqual(['d16_210x285', 'k16_185x260']);
+
+    expect(resolveBindingChangePatch('thread', 'd16_210x285')).toEqual({
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'thread_185x290',
+    });
+    expect(resolveBindingChangePatch('hardcover', 'thread_185x290')).toEqual({
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'd16_210x285',
+    });
+    expect(resolveBindingChangePatch('hardcover', 'k16_185x260')).toEqual({
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'k16_185x260',
+    });
+
+    expect(formatDefaultBookFormatLabel('thread_185x290')).toBe(
+      '线装（185×290mm）',
+    );
+    expect(formatDefaultBookFormatLabel('d16_210x285')).toBe(
+      '大16开（210×285mm）',
+    );
+    expect(formatDefaultBookFormatLabel('k16_185x260')).toBe(
+      '小16开（185×260mm）',
+    );
+    expect(formatDefaultBookFormatLabel(undefined)).toBe('线装（185×290mm）');
+  });
+
+  it('applies lineage style orthogonally on family layout without clobbering binding/paperSize or custom bio', () => {
+    const base: FamilyLayoutConfigInput = {
+      ...DEFAULT_FAMILY_LAYOUT,
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'k16_185x260',
+      biographyTemplate: {
+        customized: true,
+        personBlocks: [],
+      } as FamilyLayoutConfigInput['biographyTemplate'],
+    };
+
+    const afterSu = applyLineageStyleOrthogonal(base, suPreset, '默认保管语');
+    expect(afterSu.lineageStyle).toBe('su');
+    expect(afterSu.bindingStyle).toBe('hardcover');
+    expect(afterSu.openDirection).toBe('left');
+    expect(afterSu.paperSize).toBe('k16_185x260');
+    expect(afterSu.biographyTemplate?.customized).toBe(true);
+    expect(afterSu.showBackCoverCustodyNote).toBe(false);
+
+    const afterModern = applyLineageStyleOrthogonal(
+      afterSu,
+      modernPreset,
+      '默认保管语',
+    );
+    expect(afterModern.lineageStyle).toBe('modern_double');
+    expect(afterModern.bindingStyle).toBe('hardcover');
+    expect(afterModern.paperSize).toBe('k16_185x260');
+    expect(afterModern.showBackCoverCustodyNote).toBe(true);
+    expect(afterModern.frontMatterDefaults?.summary).toBe('默认保管语');
+  });
+
+  it('applies lineage style orthogonally on book overrides and preserves binding/paperSize & book facts on reset', () => {
+    const familyLayout: FamilyLayoutConfigInput = {
+      ...DEFAULT_FAMILY_LAYOUT,
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'thread_185x290',
+    };
+    const initialDraft: BookWorkbenchDraft = {
+      bookName: '桐梓毛台陈氏宗谱',
+      volumeNo: '卷二',
+      editor: '陈氏编委会',
+      compilationDate: '2026年',
+      startPageNo: 1,
+      publishingMeta: {},
+    };
+
+    // 第一步先选硬壳精装小 16 开
+    const afterBinding = applyBookOverrideLayoutPatch(
+      initialDraft,
+      resolveBindingChangePatch('hardcover', 'k16_185x260'),
+    );
+    expect(hasBookWorkbenchOverrides(afterBinding.publishingMeta)).toBe(true);
+
+    // 第二步切欧式 / 现代式，不得覆写第一步已选装订与尺寸
+    const afterEuler = applyBookOverrideLineageStyle(
+      afterBinding,
+      familyLayout,
+      eulerPreset,
+      '妥善珍藏',
+    );
+    const composedEuler = composeBookLayoutConfig(
+      familyLayout,
+      afterEuler.publishingMeta,
+      afterEuler.startPageNo,
+    );
+    expect(composedEuler.bindingStyle).toBe('hardcover');
+    expect(composedEuler.paperSize).toBe('k16_185x260');
+    expect(composedEuler.lineageStyle).toBe('euler');
+
+    const afterModern = applyBookOverrideLineageStyle(
+      afterEuler,
+      familyLayout,
+      modernPreset,
+      '妥善珍藏',
+    );
+    expect(afterModern.publishingMeta.showBackCoverCustodyNote).toBe(true);
+    expect(afterModern.publishingMeta.summary).toBe('妥善珍藏');
+    const composedModern = composeBookLayoutConfig(
+      familyLayout,
+      afterModern.publishingMeta,
+      afterModern.startPageNo,
+    );
+    expect(composedModern.bindingStyle).toBe('hardcover');
+    expect(composedModern.paperSize).toBe('k16_185x260');
+
+    // 一键恢复家族默认：清除版式与封面覆写，保留卷册事实字段
+    const reset = resetBookDraftToFamilyDefaults(afterModern);
+    expect(hasBookWorkbenchOverrides(reset.publishingMeta)).toBe(false);
+    expect(reset.bookName).toBe('桐梓毛台陈氏宗谱');
+    expect(reset.volumeNo).toBe('卷二');
+  });
+
+  it('merges custom page background modes & images per page without clobbering sibling pages', () => {
+    const fam1 = applyPageBgMode(DEFAULT_FAMILY_LAYOUT, 'cover', 'custom');
+    const fam2 = applyPageBgImage(fam1, 'cover', 'https://cdn/cover.png');
+    const fam3 = applyPageBgImage(fam2, 'title_page', 'https://cdn/title.png');
+    expect(fam3.frontMatterDefaults?.customPageImages).toEqual({
+      cover: 'https://cdn/cover.png',
+      title_page: 'https://cdn/title.png',
+    });
+    const fam4 = applyPageBgImage(fam3, 'cover', undefined);
+    expect(fam4.frontMatterDefaults?.customPageImages).toEqual({
+      title_page: 'https://cdn/title.png',
+    });
+
+    const bookDraft: BookWorkbenchDraft = {
+      bookName: '总谱',
+      volumeNo: '卷一',
+      editor: '',
+      compilationDate: '',
+      startPageNo: 1,
+      publishingMeta: {},
+    };
+    const b1 = applyBookOverridePageBgMode(bookDraft, 'copyright', 'custom');
+    const b2 = applyBookOverridePageBgImage(b1, 'copyright', 'https://cdn/cp.png');
+    expect(b2.publishingMeta.customPageBgModes?.copyright).toBe('custom');
+    expect(b2.publishingMeta.customPageImages?.copyright).toBe('https://cdn/cp.png');
+  });
+
+  it('projects consistent front-matter form values across family and book scopes', () => {
+    const familyLayout = applyFamilyLayoutPatch(DEFAULT_FAMILY_LAYOUT, {
+      paperSize: 'thread_185x290',
+    });
+    const famForm = resolveFamilyFrontMatterFormValues(
+      familyLayout,
+      '清河张氏',
+      2026,
+    );
+    expect(famForm.bookName).toBe('清河张氏家谱');
+    expect(famForm.bookFormat).toBe('线装（185×290mm）');
+    expect(famForm.issueDate).toBe('2026年');
+
+    const bookDraft: BookWorkbenchDraft = {
+      bookName: '清河张氏分谱',
+      volumeNo: '卷二',
+      editor: '编委会',
+      compilationDate: '2026年秋',
+      startPageNo: 1,
+      publishingMeta: {},
+    };
+    const composed = composeBookLayoutConfig(familyLayout, {}, 1);
+    const bookForm = resolveBookFrontMatterFormValues(
+      bookDraft,
+      composed,
+      familyLayout,
+      2026,
+    );
+    expect(bookForm.bookFormat).toBe('线装（185×290mm）');
+    expect(bookForm.bookName).toBe('清河张氏分谱');
+  });
+
+  it('clamps split percent and resolves spread navigation transitions cleanly', () => {
+    expect(clampSplitPercent(Number.NaN)).toBe(DEFAULT_SPLIT_PERCENT);
+    expect(clampSplitPercent(10)).toBe(MIN_SPLIT_PERCENT);
+    expect(clampSplitPercent(95)).toBe(MAX_SPLIT_PERCENT);
+    expect(clampSplitPercent(55)).toBe(55);
+
+    expect(resolveTopTabChangeSpread('front_matter', 'lineage_tree')).toBe(
+      'cover',
+    );
+    expect(resolveTopTabChangeSpread('layout', 'cover')).toBe('lineage_tree');
+    expect(resolveTopTabChangeSpread('layout', 'lineage_table')).toBe(
+      'lineage_table',
+    );
+    expect(resolveLayoutSectionInteractSpread('general', 'cover')).toBe(
+      'copyright_toc',
+    );
+    expect(resolveLayoutSectionInteractSpread('biography', 'cover')).toBe(
+      'lineage_table',
+    );
+  });
+});

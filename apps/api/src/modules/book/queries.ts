@@ -96,6 +96,7 @@ const editionSummaryColumns = {
   id: bookEdition.id,
   projectId: bookEdition.projectId,
   bookId: bookEdition.bookId,
+  editionSeq: bookEdition.editionSeq,
   bindingStyle: bookEdition.bindingStyle,
   lineageStyle: bookEdition.lineageStyle,
   paperSize: bookEdition.paperSize,
@@ -398,11 +399,28 @@ export async function getBookEdition(
   return rows[0] ?? null;
 }
 
+/** 原子分配该谱书下一个固定递增版本编号（须在 lockBookForUpdate 事务内调用）。 */
+export async function allocateNextBookEditionSeq(
+  db: TxDatabase,
+  projectId: string,
+  bookId: string,
+): Promise<number> {
+  const rows = await db
+    .update(book)
+    .set({
+      lastEditionSeq: sql`GREATEST(${book.lastEditionSeq}, COALESCE((SELECT MAX(${bookEdition.editionSeq}) FROM ${bookEdition} WHERE ${bookEdition.projectId} = ${book.projectId} AND ${bookEdition.bookId} = ${book.id}), 0)) + 1`,
+    })
+    .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
+    .returning({ lastEditionSeq: book.lastEditionSeq });
+  return rows[0]?.lastEditionSeq ?? 1;
+}
+
 export async function insertBookEdition(
   db: TxDatabase,
   projectId: string,
   bookId: string,
   values: CreateBookEditionInput & {
+    editionSeq: number;
     printStatus?: BookEditionPrintStatus;
     publishedAt?: Date | null;
     contentHash?: string | null;
@@ -413,6 +431,7 @@ export async function insertBookEdition(
     .values({
       projectId,
       bookId,
+      editionSeq: values.editionSeq,
       pageCount: values.pageCount,
       memberCount: values.memberCount,
       wordCount: values.wordCount,

@@ -192,11 +192,18 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(picker).not.toContain('仅切换内页谱系与正文体例');
   });
 
-  it('keeps BookPublishModal focused on 1-click publish with collapsed pre-press editions', () => {
+  it('structures BookPublishModal as 制作谱书 center with 制作新草稿, 制作并发布, and expanded edition list', () => {
     const publishModal = readFileSync(resolve(__dirname, './BookPublishModal.tsx'), 'utf-8');
+    const topBar = readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
+    expect(publishModal).toContain('制作谱书 · 《');
+    expect(publishModal).toContain('book-create-draft-btn');
+    expect(publishModal).toContain('制作新草稿');
     expect(publishModal).toContain('book-one-click-publish-btn');
-    expect(publishModal).toContain('book-publish-advanced-toggle');
+    expect(publishModal).toContain('制作并发布');
+    expect(publishModal).toContain('embeddedInBuildModal');
     expect(publishModal).toContain('BookEditionsStep');
+    expect(topBar).toContain('制作谱书');
+    expect(topBar).not.toContain('下载 PDF');
   });
 });
 

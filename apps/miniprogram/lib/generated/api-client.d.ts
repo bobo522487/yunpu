@@ -103,6 +103,7 @@ export interface ApiComponents {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];
     bookId: ApiComponents["Uuid"];
+    editionSeq?: number;
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";
@@ -122,6 +123,7 @@ export interface ApiComponents {
     id: ApiComponents["Uuid"];
     projectId: ApiComponents["Uuid"];
     bookId: ApiComponents["Uuid"];
+    editionSeq?: number;
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";

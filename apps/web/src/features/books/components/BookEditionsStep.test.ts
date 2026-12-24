@@ -76,9 +76,11 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
         onGenerateNewEdition: vi.fn(async () => null),
       }),
     );
-    expect(html).toContain('2 / 9 份快照');
-    expect(html).toContain('存为快照');
-    expect(html).toContain('当前线上');
+    expect(html).toContain('2 / 9 份版本');
+    expect(html).toContain('制作新草稿');
+    expect(html).toContain('已发布 · 族人可见');
+    expect(html).toContain('草稿');
+    expect(html).toContain('data-testid="edition-publish-toggle-ed-1"');
     expect(html).toContain('已备印刷稿');
     expect(html).toContain('data-testid="edition-preview-pdf-button-ed-2"');
     expect(html).toContain('data-testid="edition-actions-menu-ed-2"');
@@ -100,7 +102,7 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
         onGenerateNewEdition: vi.fn(async () => null),
       }),
     );
-    expect(html).toContain('当前线上');
+    expect(html).toContain('已发布 · 族人可见');
     expect(html).toContain('缺 PDF');
   });
 
@@ -112,8 +114,8 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
         onGenerateNewEdition: vi.fn(async () => null),
       }),
     );
-    expect(html).toContain('暂无快照');
-    expect(html).toContain('存为快照');
+    expect(html).toContain('还没有谱书草稿');
+    expect(html).toContain('制作新草稿');
   });
 
   it('disables snapshot creation when the 9-version limit is reached', () => {
@@ -156,5 +158,25 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
       }),
     );
     expect(cleanHtml).not.toContain('edition-stale-layout-badge-ed-1');
+  });
+
+  it('displays permanent #editionSeq numbers that do not shift when older drafts are deleted', () => {
+    mocks.editions = [
+      { ...makeEdition(5, true), editionSeq: 5 },
+      { ...makeEdition(3, false), editionSeq: 3 },
+    ];
+    const html = renderToStaticMarkup(
+      React.createElement(BookEditionsStep, {
+        book: makeBook(),
+        embeddedInBuildModal: true,
+        onGenerateNewEdition: vi.fn(async () => null),
+      }),
+    );
+    expect(html).toContain('data-testid="edition-seq-ed-5"');
+    expect(html).toContain('>#5<');
+    expect(html).toContain('data-testid="edition-seq-ed-3"');
+    expect(html).toContain('>#3<');
+    expect(html).not.toContain('>#2<');
+    expect(html).not.toContain('>#1<');
   });
 });

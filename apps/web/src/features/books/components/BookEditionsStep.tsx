@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Download,
   Eye,
+  FileText,
   Globe,
   Loader2,
   MoreHorizontal,
@@ -51,6 +52,15 @@ function formatPrintFontRole(role: string): string {
   return getFontLabel(role);
 }
 
+export function resolveEditionSeq(
+  edition: Pick<BookEditionSummary, 'editionSeq'>,
+  fallbackSeq: number,
+): number {
+  return typeof edition.editionSeq === 'number' && edition.editionSeq > 0
+    ? edition.editionSeq
+    : Math.max(1, fallbackSeq);
+}
+
 export interface GenerateEditionOptions {
   publishToMobile: boolean;
 }
@@ -61,15 +71,18 @@ interface BookEditionsStepProps {
   currentBookLayout?: BookLayoutConfig;
   currentFamilyLayout?: FamilyLayoutConfigInput;
   auditIssues?: BookArticleAuditIssue[];
+  /** 嵌入「制作谱书」弹窗时隐藏重复顶栏，主动作由弹窗顶部统一承载。 */
+  embeddedInBuildModal?: boolean;
   onGenerateNewEdition: (
     options: GenerateEditionOptions,
   ) => Promise<BookEdition | null>;
 }
 
 /**
- * 紧凑型谱书历史版本列表（ADR-0173 / 2026-12-24 修订）：
- * - 移除重复标题、冗余「上一步」、重复封面缩略图与「附带裁切标记与套印准星」复选框；
- * - 每行仅呈现两行核心信息（#N + 必要状态徽标 / 页数 · 人数 · 本地时间）与「预览 + ⋯ 更多」。
+ * 谱书草稿与版本列表：
+ * - 每份版本展示固定递增编号（#editionSeq），删除旧草稿后编号不漂移；
+ * - 清晰区分「已发布 · 族人可见」（全书唯一）与「草稿」（仅编纂者可见）；
+ * - 草稿行直接外露「预览」与「发布」按钮，电子版 PDF / 印刷级 PDF / 删除收口于更多菜单。
  */
 export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   book,
@@ -77,6 +90,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   currentBookLayout,
   currentFamilyLayout,
   auditIssues = [],
+  embeddedInBuildModal = false,
   onGenerateNewEdition,
 }) => {
   const activeProjectId = useProjectId();
@@ -94,9 +108,10 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     book.id,
   );
 
-  const [deleteTarget, setDeleteTarget] = useState<BookEditionSummary | null>(
-    null,
-  );
+  const [deleteTarget, setDeleteTarget] = useState<{
+    edition: BookEditionSummary;
+    seq: number;
+  } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -109,11 +124,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   const [exportingPrintStage, setExportingPrintStage] = useState<string>('');
   const [actionToast, setActionToast] = useState<string>('');
   const [fallbackAudit, setFallbackAudit] = useState<{
-    editionDate: string;
+    editionLabel: string;
     glyphs: BookPrintFallbackGlyphDto[];
   } | null>(null);
   const [missingImagesAudit, setMissingImagesAudit] = useState<{
-    editionDate: string;
+    editionLabel: string;
     images: BookPrintMissingImageDto[];
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,18 +163,22 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       if (mountedRef.current) setActionToast('');
-    }, 3200);
+    }, 3600);
   }, []);
 
   const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
   const effectiveLayout = currentBookLayout ?? currentFamilyLayout;
+  const currentPublished = editions.find((e) => Boolean(e.publishedAt)) ?? null;
 
   const handleGenerate = async () => {
     if (generating || atLimit) return;
     setGenerating(true);
     try {
       const created = await onGenerateNewEdition({ publishToMobile: false });
-      if (created) notify('已保存快照');
+      if (created) {
+        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
+        notify(`已生成草稿${seqLabel}`);
+      }
     } finally {
       if (mountedRef.current) setGenerating(false);
     }
@@ -170,7 +189,10 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     window.open(readerUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const handleDownloadDigitalPdf = async (edition: BookEditionSummary) => {
+  const handleDownloadDigitalPdf = async (
+    edition: BookEditionSummary,
+    seq: number,
+  ) => {
     if (downloadingId) return;
     setDownloadingId(edition.id);
     setDownloadingStage('准备中…');
@@ -184,11 +206,8 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         },
       );
       if (!blob || !mountedRef.current) return;
-      downloadBlob(
-        blob,
-        `${book.bookName}-电子版-${formatEditionTimestamp(edition.createdAt) || edition.id}.pdf`,
-      );
-      notify('已开始下载电子版');
+      downloadBlob(blob, `${book.bookName}-电子版-#${seq}.pdf`);
+      notify(`已开始下载 #${seq} 电子版`);
     } catch (err) {
       if (mountedRef.current) {
         notify(`下载失败：${errorMessage(err)}`);
@@ -201,7 +220,10 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleExportPrintPdf = async (edition: BookEditionSummary) => {
+  const handleExportPrintPdf = async (
+    edition: BookEditionSummary,
+    seq: number,
+  ) => {
     if (exportingPrintId) return;
     setExportingPrintId(edition.id);
     setExportingPrintStage('准备印刷稿…');
@@ -212,25 +234,24 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         setExportingPrintStage,
       );
       if (!result || !mountedRef.current) return;
-      const editionDate =
-        formatEditionTimestamp(edition.createdAt) || edition.id;
+      const editionLabel = `#${seq}`;
       if (result.fallbackGlyphs && result.fallbackGlyphs.length > 0) {
         setFallbackAudit({
-          editionDate,
+          editionLabel,
           glyphs: result.fallbackGlyphs,
         });
       }
       if (result.missingImages && result.missingImages.length > 0) {
         setMissingImagesAudit({
-          editionDate,
+          editionLabel,
           images: result.missingImages,
         });
       }
       setExportingPrintStage('下载中…');
       const blob = await downloadEditionPrintPdf(book.id, edition.id);
       if (!blob || !mountedRef.current) return;
-      downloadBlob(blob, `${book.bookName}-印刷版-${editionDate}.pdf`);
-      notify('已开始下载印刷级 PDF');
+      downloadBlob(blob, `${book.bookName}-印刷版-#${seq}.pdf`);
+      notify(`已开始下载 #${seq} 印刷级 PDF`);
     } catch (err) {
       if (mountedRef.current) {
         notify(`导出印刷级 PDF 失败：${errorMessage(err)}`);
@@ -243,9 +264,17 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleTogglePublish = async (edition: BookEditionSummary) => {
+  const handleTogglePublish = async (
+    edition: BookEditionSummary,
+    seq: number,
+  ) => {
     if (publishingId || syncingPdfId) return;
     const nextPublished = !edition.publishedAt;
+    const prevPublishedSeq =
+      nextPublished && currentPublished && currentPublished.id !== edition.id
+        ? resolveEditionSeq(currentPublished, 1)
+        : null;
+
     setPublishingId(edition.id);
     setPublishingStage(
       nextPublished && !edition.hasPdf ? '生成电子谱…' : '处理中…',
@@ -260,7 +289,15 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
       }
       setPublishingStage('处理中…');
       await setEditionPublished(book.id, edition.id, nextPublished);
-      notify(nextPublished ? '已设为线上版本' : '已取消发布');
+      if (nextPublished) {
+        notify(
+          prevPublishedSeq != null
+            ? `已发布 #${seq}，原 #${prevPublishedSeq} 已转为草稿`
+            : `已发布 #${seq}，族人现可查阅`,
+        );
+      } else {
+        notify(`已取消发布 #${seq}，现已转为草稿`);
+      }
     } catch (err) {
       notify(`更新发布状态失败：${errorMessage(err)}`);
     } finally {
@@ -269,7 +306,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     }
   };
 
-  const handleSyncPdf = async (edition: BookEditionSummary) => {
+  const handleSyncPdf = async (edition: BookEditionSummary, seq: number) => {
     if (publishingId || syncingPdfId) return;
     setSyncingPdfId(edition.id);
     setSyncingPdfStage('生成电子谱…');
@@ -279,7 +316,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         setSyncingPdfStage,
       );
       if (!ready || !mountedRef.current) return;
-      notify('已补传电子版');
+      notify(`已补传 #${seq} 电子版`);
     } catch (err) {
       notify(`补传 PDF 失败：${errorMessage(err)}`);
     } finally {
@@ -292,10 +329,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
     if (!deleteTarget || deleting) return;
     setDeleting(true);
     try {
-      const removedId = deleteTarget.id;
+      const removedId = deleteTarget.edition.id;
+      const removedSeq = deleteTarget.seq;
       await deleteEdition(book.id, removedId);
       invalidatePdfCache(removedId);
-      notify('已删除版本');
+      notify(`已删除 #${removedSeq}`);
       setDeleteTarget(null);
     } catch (err) {
       notify(`删除失败：${errorMessage(err)}`);
@@ -305,51 +343,57 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   };
 
   return (
-    <div data-testid="book-editions-step" className="p-4 space-y-3">
-      {/* 精简顶栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <span className="text-[13px] font-medium text-foreground tabular-nums">
-            {editions.length} / {MAX_EDITIONS_PER_BOOK} 份快照
-          </span>
-          {atLimit && (
-            <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
-              已达 {MAX_EDITIONS_PER_BOOK} 份上限
+    <div
+      data-testid="book-editions-step"
+      className={embeddedInBuildModal ? 'space-y-3' : 'p-4 space-y-3'}
+    >
+      {/* 独立使用时的顶栏（嵌入制作谱书弹窗时由外层统一展示操作条） */}
+      {!embeddedInBuildModal && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span className="text-[13px] font-medium text-foreground tabular-nums">
+              {editions.length} / {MAX_EDITIONS_PER_BOOK} 份版本
             </span>
-          )}
-          {auditIssues.length > 0 && (
-            <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
-              {auditIssues.length} 处断链
-            </span>
-          )}
-          {actionToast && (
-            <span
-              role="status"
-              aria-live="polite"
-              className="text-[12px] text-primary font-medium truncate"
-            >
-              {actionToast}
-            </span>
-          )}
-        </div>
+            {atLimit && (
+              <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
+                已达 {MAX_EDITIONS_PER_BOOK} 份上限
+              </span>
+            )}
+            {auditIssues.length > 0 && (
+              <span className="text-[12px] font-medium text-amber-700 dark:text-amber-300">
+                {auditIssues.length} 处断链
+              </span>
+            )}
+          </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void handleGenerate()}
-          disabled={generating || atLimit}
-          data-testid="generate-edition-button"
-          className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap shrink-0"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleGenerate()}
+            disabled={generating || atLimit}
+            data-testid="generate-edition-button"
+            className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap shrink-0"
+          >
+            {generating ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Sparkles size={13} />
+            )}
+            <span>{generating ? '制作中…' : '制作新草稿'}</span>
+          </Button>
+        </div>
+      )}
+
+      {actionToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-1.5 text-[12px] text-primary font-medium"
         >
-          {generating ? (
-            <Loader2 size={13} className="animate-spin" />
-          ) : (
-            <Sparkles size={13} />
-          )}
-          <span>{generating ? '保存中…' : '存为快照'}</span>
-        </Button>
-      </div>
+          {actionToast}
+        </div>
+      )}
 
       {/* 缺字回退印前审计（仅触发时展示） */}
       {fallbackAudit && fallbackAudit.glyphs.length > 0 && (
@@ -365,7 +409,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                 className="shrink-0 text-amber-600 dark:text-amber-400"
               />
               <span>
-                印刷稿（{fallbackAudit.editionDate}）有{' '}
+                印刷稿（{fallbackAudit.editionLabel}）有{' '}
                 {fallbackAudit.glyphs.length} 个字符自动回退补字
               </span>
             </div>
@@ -418,7 +462,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                 className="shrink-0 text-amber-600 dark:text-amber-400"
               />
               <span>
-                印刷稿（{missingImagesAudit.editionDate}）有{' '}
+                印刷稿（{missingImagesAudit.editionLabel}）有{' '}
                 {missingImagesAudit.images.length} 张图片未嵌入
               </span>
             </div>
@@ -455,10 +499,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
         </div>
       )}
 
-      {/* 紧凑版本列表 */}
+      {/* 谱书草稿与已发布版本列表 */}
       {editions.length > 0 ? (
-        <div className="rounded-lg border border-border bg-card divide-y divide-border/70">
+        <div className="rounded-xl border border-border bg-card divide-y divide-border/70 overflow-hidden">
           {editions.map((edition, idx) => {
+            const editionSeq = resolveEditionSeq(edition, editions.length - idx);
             const published = Boolean(edition.publishedAt);
             const missingPublishedPdf = published && !edition.hasPdf;
             const isPublishing = publishingId === edition.id;
@@ -483,17 +528,29 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
               <div
                 key={edition.id}
                 data-testid={`book-edition-card-${edition.id}`}
-                className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 hover:bg-muted/30 transition-colors"
+                className={`px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 transition-colors ${
+                  published
+                    ? 'bg-emerald-500/[0.04] border-l-2 border-l-emerald-500 hover:bg-emerald-500/[0.07]'
+                    : 'hover:bg-muted/30'
+                }`}
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[13px] font-semibold text-foreground tabular-nums">
-                      #{editions.length - idx}
+                    <span
+                      data-testid={`edition-seq-${edition.id}`}
+                      className="text-[13px] font-semibold text-foreground tabular-nums"
+                    >
+                      #{editionSeq}
                     </span>
-                    {published && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 size={11} />
-                        <span>当前线上</span>
+                    {published ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 size={11} aria-hidden />
+                        <span>已发布 · 族人可见</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground">
+                        <FileText size={11} aria-hidden />
+                        <span>草稿</span>
                       </span>
                     )}
                     {missingPublishedPdf && (
@@ -503,7 +560,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     )}
                     {edition.hasPrintPdf && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[12px] font-medium text-primary">
-                        <Printer size={11} />
+                        <Printer size={11} aria-hidden />
                         <span>已备印刷稿</span>
                       </span>
                     )}
@@ -531,7 +588,7 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
@@ -540,9 +597,28 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     data-testid={`edition-preview-pdf-button-${edition.id}`}
                     className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap"
                   >
-                    <Eye size={13} />
+                    <Eye size={13} aria-hidden />
                     <span>预览</span>
                   </Button>
+
+                  {!published && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(publishingId || syncingPdfId)}
+                      onClick={() => void handleTogglePublish(edition, editionSeq)}
+                      data-testid={`edition-publish-toggle-${edition.id}`}
+                      className="yp-touch-target h-8 gap-1.5 text-[12px] whitespace-nowrap border-primary/35 text-primary hover:bg-primary/10 hover:text-primary"
+                    >
+                      {isPublishing ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Globe size={13} aria-hidden />
+                      )}
+                      <span>发布</span>
+                    </Button>
+                  )}
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -559,50 +635,58 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                       align="end"
-                      className="z-[110] w-40"
+                      className="z-[110] w-44"
                     >
                       <DropdownMenuItem
-                        disabled={Boolean(publishingId || syncingPdfId)}
-                        onSelect={() => void handleTogglePublish(edition)}
-                        data-testid={`edition-publish-toggle-${edition.id}`}
-                      >
-                        {published ? (
-                          <Unlink className="h-4 w-4" />
-                        ) : (
-                          <Globe className="h-4 w-4" />
-                        )}
-                        <span>{published ? '取消发布' : '设为线上'}</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
                         disabled={Boolean(downloadingId)}
-                        onSelect={() => void handleDownloadDigitalPdf(edition)}
+                        onSelect={() =>
+                          void handleDownloadDigitalPdf(edition, editionSeq)
+                        }
                         data-testid={`edition-download-pdf-button-${edition.id}`}
                       >
                         <Download className="h-4 w-4" />
-                        <span>下载电子版</span>
+                        <span>下载电子版 PDF</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         disabled={Boolean(exportingPrintId)}
-                        onSelect={() => void handleExportPrintPdf(edition)}
+                        onSelect={() =>
+                          void handleExportPrintPdf(edition, editionSeq)
+                        }
                         data-testid={`edition-export-print-pdf-button-${edition.id}`}
                       >
                         <Printer className="h-4 w-4" />
-                        <span>印刷级 PDF</span>
+                        <span>下载印刷级 PDF</span>
                       </DropdownMenuItem>
+                      {published && (
+                        <DropdownMenuItem
+                          disabled={Boolean(publishingId || syncingPdfId)}
+                          onSelect={() =>
+                            void handleTogglePublish(edition, editionSeq)
+                          }
+                          data-testid={`edition-publish-toggle-${edition.id}`}
+                        >
+                          <Unlink className="h-4 w-4" />
+                          <span>取消发布</span>
+                        </DropdownMenuItem>
+                      )}
                       {missingPublishedPdf && (
                         <DropdownMenuItem
                           disabled={Boolean(syncingPdfId || publishingId)}
-                          onSelect={() => void handleSyncPdf(edition)}
+                          onSelect={() =>
+                            void handleSyncPdf(edition, editionSeq)
+                          }
                           data-testid={`edition-sync-pdf-button-${edition.id}`}
                         >
                           <Upload className="h-4 w-4" />
-                          <span>补传 PDF</span>
+                          <span>补传电子版 PDF</span>
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         variant="destructive"
-                        onSelect={() => setDeleteTarget(edition)}
+                        onSelect={() =>
+                          setDeleteTarget({ edition, seq: editionSeq })
+                        }
                         data-testid={`edition-delete-button-${edition.id}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -616,26 +700,24 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
           })}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-border bg-card/60 py-10 px-6 text-center space-y-2.5">
-          <p className="text-[13px] text-muted-foreground">暂无快照</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void handleGenerate()}
-            disabled={generating}
-            className="yp-touch-target gap-1.5"
-          >
-            <Sparkles size={13} />
-            <span>{generating ? '保存中…' : '存为快照'}</span>
-          </Button>
+        <div className="rounded-xl border border-dashed border-border bg-card/60 py-8 px-6 text-center space-y-2">
+          <p className="text-[13px] font-medium text-foreground">
+            还没有谱书草稿
+          </p>
+          <p className="text-[12px] text-muted-foreground">
+            点击上方「制作新草稿」即可固化当前版本，审校满意后再发布给族人
+          </p>
         </div>
       )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="删除谱书版本"
-        description={`确定删除 ${formatEditionTimestamp(deleteTarget?.createdAt)} 的快照吗？`}
+        description={
+          deleteTarget
+            ? `确定删除 #${deleteTarget.seq}（${formatEditionTimestamp(deleteTarget.edition.createdAt)}）吗？删除后编号不会复用。`
+            : ''
+        }
         confirmLabel={deleting ? '删除中…' : '确认删除'}
         pending={deleting}
         onCancel={() => {

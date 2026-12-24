@@ -369,7 +369,6 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
                 currentFamilyLayout={currentFamilyLayout}
                 auditIssues={auditIssues}
                 onGenerateNewEdition={onGenerateNewEdition}
-                onPrevStep={onClose}
               />
             </div>
           )}

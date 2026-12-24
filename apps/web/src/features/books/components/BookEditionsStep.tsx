@@ -64,7 +64,6 @@ interface BookEditionsStepProps {
   onGenerateNewEdition: (
     options: GenerateEditionOptions,
   ) => Promise<BookEdition | null>;
-  onPrevStep?: () => void;
 }
 
 /**

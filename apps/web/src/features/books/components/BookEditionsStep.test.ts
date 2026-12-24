@@ -74,7 +74,6 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
       React.createElement(BookEditionsStep, {
         book: makeBook(),
         onGenerateNewEdition: vi.fn(async () => null),
-        onPrevStep: vi.fn(),
       }),
     );
     expect(html).toContain('2 / 9 份快照');
@@ -99,7 +98,6 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
       React.createElement(BookEditionsStep, {
         book: makeBook(),
         onGenerateNewEdition: vi.fn(async () => null),
-        onPrevStep: vi.fn(),
       }),
     );
     expect(html).toContain('当前线上');
@@ -112,7 +110,6 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
       React.createElement(BookEditionsStep, {
         book: makeBook(),
         onGenerateNewEdition: vi.fn(async () => null),
-        onPrevStep: vi.fn(),
       }),
     );
     expect(html).toContain('暂无快照');
@@ -127,7 +124,6 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
       React.createElement(BookEditionsStep, {
         book: makeBook(),
         onGenerateNewEdition: vi.fn(async () => null),
-        onPrevStep: vi.fn(),
       }),
     );
     expect(html).toContain('已达 9 份上限');

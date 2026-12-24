@@ -158,7 +158,7 @@ export function isBookEditionOutdated(params: {
     livePageCount,
     currentBookLayout,
   } = params;
-  if (publishedEdition.contentHash) {
+  if (publishedEdition.contentHash && liveContentHash) {
     return publishedEdition.contentHash !== liveContentHash;
   }
   if (publishedEdition.pageCount !== livePageCount) return true;

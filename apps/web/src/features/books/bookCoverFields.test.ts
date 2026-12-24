@@ -426,4 +426,43 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
     expect(continuationHtml).not.toContain('<h2');
     expect(continuationHtml).toContain('家规十则');
   });
+
+  it('renders title.archiveCode and copyright rows with derived proseTypography.body font stack in DOM', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      proseTypography: {
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        body: { fontFamily: 'kai', fontSizePt: 14 },
+      },
+      publishingMeta: {
+        ...DEFAULT_BOOK_LAYOUT.publishingMeta,
+        archiveCode: 'YP-2026-001',
+        pageTemplates: { cover: 'pine_gold', title: 'traditional' },
+      },
+    };
+    const book = makeBook(layout);
+    const edition = makeEdition(layout, book);
+
+    const titleHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: edition.pages[2]!,
+        book,
+        layout,
+        resolvedHall: book.hallName,
+      }),
+    );
+    expect(titleHtml).toContain('data-field="title.archiveCode"');
+    expect(titleHtml).toContain('LXGW WenKai GB');
+
+    const copyrightHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        page: edition.pages[3]!,
+        book,
+        layout,
+        resolvedHall: book.hallName,
+      }),
+    );
+    expect(copyrightHtml).toContain('Noto Sans SC');
+    expect(copyrightHtml).toContain('LXGW WenKai GB');
+  });
 });

@@ -63,7 +63,7 @@ export const FONT_REGISTRY: Readonly<
       '"ZhaohuaMinA Bold", "ZhaohuaMinA", "Noto Serif SC", "Songti SC", serif',
     apiDisplayName: "Zhaohua Mincho A (朝华标题体)",
     license: "Free Commercial (特里王)",
-    fileName: "ZhaohuaMinA-Regular.otf",
+    fileName: "ZhaohuaMinA.ttf",
     visibleInFrontMatterPicker: true,
     visibleInProsePicker: true,
   },
@@ -292,6 +292,7 @@ export const FRONT_MATTER_FIELD_KEYS = {
   TITLE_COMPILATION_DATE: "title.compilationDate",
   TITLE_EDITOR: "title.editor",
   TITLE_RESPONSIBLE_EDITOR: "title.responsibleEditor",
+  TITLE_ARCHIVE_CODE: "title.archiveCode",
 } as const;
 
 export type FrontMatterFieldKey =

@@ -22,3 +22,8 @@
 ## 后果
 - 零数据库表变更，完全兼容历史已发布快照。
 - 字体体系全站收敛至唯一一份 `proseTypography`，封面预览与 PDF 输出严格同源。
+
+## 修订（2026-12-24）：扉页字体统一继承 `proseTypography` 与显隐开关
+
+1. **扉页与版权页字体同源**：`bookFrontMatter.ts` 将 `title.*` 纳入 `proseTypography` 派生默认值（`title.title` ← `h1`、`title.junwang / hall / volume` ← `h2`、`title.subtitle` ← `h3`、`title.compilationDate / editor / responsibleEditor / archiveCode` ← `body`），`copyright.title` 随 `title.title` 自动继承 `h1`；`publishingMeta.fieldStyles` 显式字段覆盖仍优先于派生默认值。DOM 预览中 `title.archiveCode`（领谱字号）与版权页正文行同步绑定对应 `fieldStyles` / `proseTypography.body` 字体，与 Canvas PDF 一致。
+2. **扉页正面独立显隐开关**：在 `BookPublishingMetaSchema` 与 `BookLayoutConfigSchema` 新增 5 项默认开启的可选布尔开关——`showTitlePageBookName`（谱名）、`showTitlePageVolumeTitle`（卷名）、`showTitlePageVolumeNo`（卷号）、`showTitlePageJunwang`（郡望）、`showTitlePageHallName`（堂号），随家族默认母版继承并支持单册覆写与一键恢复；卷号与卷名均开启时以紧凑 `·` 合并渲染（如 `卷一·总谱`），关闭 `谱名` 不影响版权页/牌记页书名。

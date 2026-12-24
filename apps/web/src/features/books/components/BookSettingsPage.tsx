@@ -39,6 +39,7 @@ import {
 import {
   buildFrontMatterPages,
   FRONT_MATTER_CUSTODY_NOTE,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
 } from '../domain/bookFrontMatter';
 import { resolveDirectionStep } from '../domain/bookFlipReaderModel';
 import {
@@ -1396,6 +1397,28 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
                         onFocus={() => focusPreviewSpread('cover_inside_title')}
                       />
                     )}
+                    {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
+                      <div
+                        key={item.key}
+                        className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
+                      >
+                        <label
+                          htmlFor={`book-fm-${item.key}`}
+                          className="text-[13px] text-foreground cursor-pointer select-none"
+                        >
+                          {item.label}
+                        </label>
+                        <Switch
+                          id={`book-fm-${item.key}`}
+                          disabled={!canWrite}
+                          checked={composedLayout[item.key] !== false}
+                          onCheckedChange={(checked) => {
+                            focusPreviewSpread('cover_inside_title');
+                            patchMeta({ [item.key]: checked }, true);
+                          }}
+                        />
+                      </div>
+                    ))}
                     <MiniInputRow
                       id="book-fm-compilation-date"
                       label="编撰日期"

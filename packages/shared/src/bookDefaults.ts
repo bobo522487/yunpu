@@ -253,6 +253,11 @@ export function extractFamilyLayoutConfig(
     showCoverVolume,
     showCoverEditor,
     showCoverCompilationDate,
+    showTitlePageBookName,
+    showTitlePageVolumeTitle,
+    showTitlePageVolumeNo,
+    showTitlePageJunwang,
+    showTitlePageHallName,
     ...rest
   } = source;
   const resolvedPageTemplates = pageTemplates ?? publishingMeta?.pageTemplates;
@@ -269,6 +274,25 @@ export function extractFamilyLayoutConfig(
   for (const key of COVER_VISIBILITY_KEYS) {
     if (coverFlags[key] === false) falseCoverFlags[key] = false;
   }
+  const titlePageFlags = {
+    showTitlePageBookName:
+      showTitlePageBookName ?? publishingMeta?.showTitlePageBookName,
+    showTitlePageVolumeTitle:
+      showTitlePageVolumeTitle ?? publishingMeta?.showTitlePageVolumeTitle,
+    showTitlePageVolumeNo:
+      showTitlePageVolumeNo ?? publishingMeta?.showTitlePageVolumeNo,
+    showTitlePageJunwang:
+      showTitlePageJunwang ?? publishingMeta?.showTitlePageJunwang,
+    showTitlePageHallName:
+      showTitlePageHallName ?? publishingMeta?.showTitlePageHallName,
+  };
+  const explicitTitlePageFlags: Partial<Record<TitlePageVisibilityKey, boolean>> =
+    {};
+  for (const key of TITLE_PAGE_VISIBILITY_KEYS) {
+    if (titlePageFlags[key] !== undefined) {
+      explicitTitlePageFlags[key] = titlePageFlags[key];
+    }
+  }
   const resolvedDefaults =
     frontMatterDefaults ?? extractFrontMatterDefaultsFromMeta(publishingMeta);
 
@@ -276,6 +300,7 @@ export function extractFamilyLayoutConfig(
     ...DEFAULT_FAMILY_LAYOUT,
     ...rest,
     ...falseCoverFlags,
+    ...explicitTitlePageFlags,
     ...(resolvedPageTemplates ? { pageTemplates: resolvedPageTemplates } : {}),
     ...(resolvedFieldStyles
       ? { frontMatterFieldStyles: resolvedFieldStyles }
@@ -293,6 +318,18 @@ export const COVER_VISIBILITY_KEYS = [
 ] as const;
 
 export type CoverVisibilityKey = (typeof COVER_VISIBILITY_KEYS)[number];
+
+/** 扉页正面 5 个字段显隐开关的唯一权威键列表（ADR-0164 修订）。 */
+export const TITLE_PAGE_VISIBILITY_KEYS = [
+  "showTitlePageBookName",
+  "showTitlePageVolumeTitle",
+  "showTitlePageVolumeNo",
+  "showTitlePageJunwang",
+  "showTitlePageHallName",
+] as const;
+
+export type TitlePageVisibilityKey =
+  (typeof TITLE_PAGE_VISIBILITY_KEYS)[number];
 export type CoverVisibilityFlags = Record<CoverVisibilityKey, boolean>;
 
 /**
@@ -352,6 +389,11 @@ export const FRONT_MATTER_OVERRIDE_KEYS = [
   "showCoverVolume",
   "showCoverEditor",
   "showCoverCompilationDate",
+  "showTitlePageBookName",
+  "showTitlePageVolumeTitle",
+  "showTitlePageVolumeNo",
+  "showTitlePageJunwang",
+  "showTitlePageHallName",
   "showBackCoverJunwang",
   "showBackCoverHallName",
   "showBackCoverSeal",
@@ -440,6 +482,11 @@ export function composeBookLayoutConfig(
     showCoverVolume: familyShowCoverVolume,
     showCoverEditor: familyShowCoverEditor,
     showCoverCompilationDate: familyShowCoverCompilationDate,
+    showTitlePageBookName: familyShowTitlePageBookName,
+    showTitlePageVolumeTitle: familyShowTitlePageVolumeTitle,
+    showTitlePageVolumeNo: familyShowTitlePageVolumeNo,
+    showTitlePageJunwang: familyShowTitlePageJunwang,
+    showTitlePageHallName: familyShowTitlePageHallName,
     showBackCoverJunwang: familyShowBackCoverJunwang,
     showBackCoverHallName: familyShowBackCoverHallName,
     showBackCoverSeal: familyShowBackCoverSeal,
@@ -470,6 +517,16 @@ export function composeBookLayoutConfig(
     bookMeta.coverTitleSlipStyle ?? familyCoverTitleSlipStyle;
   const effectiveShowCoverJunwang =
     bookMeta.showCoverJunwang ?? familyShowCoverJunwang;
+  const effectiveShowTitlePageBookName =
+    bookMeta.showTitlePageBookName ?? familyShowTitlePageBookName;
+  const effectiveShowTitlePageVolumeTitle =
+    bookMeta.showTitlePageVolumeTitle ?? familyShowTitlePageVolumeTitle;
+  const effectiveShowTitlePageVolumeNo =
+    bookMeta.showTitlePageVolumeNo ?? familyShowTitlePageVolumeNo;
+  const effectiveShowTitlePageJunwang =
+    bookMeta.showTitlePageJunwang ?? familyShowTitlePageJunwang;
+  const effectiveShowTitlePageHallName =
+    bookMeta.showTitlePageHallName ?? familyShowTitlePageHallName;
   const effectiveShowBackCoverJunwang =
     bookMeta.showBackCoverJunwang ?? familyShowBackCoverJunwang;
   const effectiveShowBackCoverHallName =
@@ -559,6 +616,21 @@ export function composeBookLayoutConfig(
     ...(effectiveShowCoverJunwang !== undefined
       ? { showCoverJunwang: effectiveShowCoverJunwang }
       : {}),
+    ...(effectiveShowTitlePageBookName !== undefined
+      ? { showTitlePageBookName: effectiveShowTitlePageBookName }
+      : {}),
+    ...(effectiveShowTitlePageVolumeTitle !== undefined
+      ? { showTitlePageVolumeTitle: effectiveShowTitlePageVolumeTitle }
+      : {}),
+    ...(effectiveShowTitlePageVolumeNo !== undefined
+      ? { showTitlePageVolumeNo: effectiveShowTitlePageVolumeNo }
+      : {}),
+    ...(effectiveShowTitlePageJunwang !== undefined
+      ? { showTitlePageJunwang: effectiveShowTitlePageJunwang }
+      : {}),
+    ...(effectiveShowTitlePageHallName !== undefined
+      ? { showTitlePageHallName: effectiveShowTitlePageHallName }
+      : {}),
     ...(effectiveShowBackCoverJunwang !== undefined
       ? { showBackCoverJunwang: effectiveShowBackCoverJunwang }
       : {}),
@@ -603,6 +675,21 @@ export function composeBookLayoutConfig(
     ...coverVisibility,
     ...(effectiveShowCoverJunwang !== undefined
       ? { showCoverJunwang: effectiveShowCoverJunwang }
+      : {}),
+    ...(effectiveShowTitlePageBookName !== undefined
+      ? { showTitlePageBookName: effectiveShowTitlePageBookName }
+      : {}),
+    ...(effectiveShowTitlePageVolumeTitle !== undefined
+      ? { showTitlePageVolumeTitle: effectiveShowTitlePageVolumeTitle }
+      : {}),
+    ...(effectiveShowTitlePageVolumeNo !== undefined
+      ? { showTitlePageVolumeNo: effectiveShowTitlePageVolumeNo }
+      : {}),
+    ...(effectiveShowTitlePageJunwang !== undefined
+      ? { showTitlePageJunwang: effectiveShowTitlePageJunwang }
+      : {}),
+    ...(effectiveShowTitlePageHallName !== undefined
+      ? { showTitlePageHallName: effectiveShowTitlePageHallName }
       : {}),
     ...(effectiveShowBackCoverJunwang !== undefined
       ? { showBackCoverJunwang: effectiveShowBackCoverJunwang }

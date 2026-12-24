@@ -2,7 +2,10 @@ import {
   FRONT_MATTER_COPYRIGHT_FOOTER,
   FRONT_MATTER_CUSTODY_NOTE,
 } from '@yunpu/book-engine';
-import { resolveCoverVisibilityFlags } from '@yunpu/shared';
+import {
+  resolveCoverVisibilityFlags,
+  type TitlePageVisibilityKey,
+} from '@yunpu/shared';
 import type {
   CoreFrontMatterCopyrightRow,
   CoreFrontMatterPayload,
@@ -21,6 +24,17 @@ import {
   type NormalizedCoverStyle,
   type NormalizedTitleStyle,
 } from './bookCover';
+
+export const TITLE_PAGE_VISIBILITY_OPTIONS: ReadonlyArray<{
+  key: TitlePageVisibilityKey;
+  label: string;
+}> = [
+  { key: 'showTitlePageBookName', label: '谱名' },
+  { key: 'showTitlePageVolumeTitle', label: '卷名' },
+  { key: 'showTitlePageVolumeNo', label: '卷号' },
+  { key: 'showTitlePageJunwang', label: '郡望' },
+  { key: 'showTitlePageHallName', label: '堂号' },
+];
 
 export type FrontMatterUnit = 'cover' | 'title';
 export type FrontMatterPageType =
@@ -123,27 +137,52 @@ export function buildFrontMatterPages(
     .join('·');
   const eyebrow = buildEyebrow(junwang, hallName);
   const proseTypo = layout.proseTypography;
-  const derivedCoverFieldStyles = proseTypo
+  const derivedFrontMatterFieldStyles = proseTypo
     ? {
         ...(proseTypo.h1?.fontFamily
-          ? { 'cover.title': { fontFamily: proseTypo.h1.fontFamily } }
+          ? {
+              'cover.title': { fontFamily: proseTypo.h1.fontFamily },
+              'title.title': { fontFamily: proseTypo.h1.fontFamily },
+            }
           : {}),
         ...(proseTypo.h2?.fontFamily
           ? {
               'cover.junwang': { fontFamily: proseTypo.h2.fontFamily },
               'cover.hall': { fontFamily: proseTypo.h2.fontFamily },
               'cover.volume': { fontFamily: proseTypo.h2.fontFamily },
+              'title.junwang': { fontFamily: proseTypo.h2.fontFamily },
+              'title.hall': { fontFamily: proseTypo.h2.fontFamily },
+              'title.volume': { fontFamily: proseTypo.h2.fontFamily },
             }
           : {}),
         ...(proseTypo.h3?.fontFamily
-          ? { 'cover.subtitle': { fontFamily: proseTypo.h3.fontFamily } }
+          ? {
+              'cover.subtitle': { fontFamily: proseTypo.h3.fontFamily },
+              'title.subtitle': { fontFamily: proseTypo.h3.fontFamily },
+            }
+          : {}),
+        ...(proseTypo.body?.fontFamily
+          ? {
+              'title.compilationDate': { fontFamily: proseTypo.body.fontFamily },
+              'title.editor': { fontFamily: proseTypo.body.fontFamily },
+              'title.responsibleEditor': { fontFamily: proseTypo.body.fontFamily },
+              'title.archiveCode': { fontFamily: proseTypo.body.fontFamily },
+            }
           : {}),
       }
     : {};
-  const fieldStyles = {
-    ...derivedCoverFieldStyles,
-    ...(pub?.fieldStyles ?? {}),
+  const fieldStyles: NonNullable<CoreFrontMatterPayload['fieldStyles']> = {
+    ...derivedFrontMatterFieldStyles,
   };
+  if (pub?.fieldStyles) {
+    for (const [key, override] of Object.entries(pub.fieldStyles)) {
+      if (!override) continue;
+      fieldStyles[key] = {
+        ...(fieldStyles[key] ?? {}),
+        ...override,
+      };
+    }
+  }
   const coverPattern = pub?.coverPattern ?? layout.coverPattern ?? 'none';
   const coverTitleSlipStyle: CoverTitleSlipStyle =
     pub?.coverTitleSlipStyle ?? layout.coverTitleSlipStyle ?? 'white';
@@ -281,25 +320,47 @@ export function buildFrontMatterPages(
       ? FRONT_MATTER_RECEIPT_NO_BLANK
       : undefined;
 
-  // 3. 扉页正面：共享标题、副标题、郡望、堂号、卷号 + 编撰日期（原样展示，空则隐藏）+ 领谱字号（空则隐藏）
+  // 3. 扉页正面：受独立显隐开关控制（缺省全开，兼容历史快照）+ 编撰日期（原样展示，空则隐藏）+ 领谱字号（空则隐藏）
+  const showTitlePageBookName =
+    layout.showTitlePageBookName ?? pub?.showTitlePageBookName ?? true;
+  const showTitlePageVolumeTitle =
+    layout.showTitlePageVolumeTitle ?? pub?.showTitlePageVolumeTitle ?? true;
+  const showTitlePageVolumeNo =
+    layout.showTitlePageVolumeNo ?? pub?.showTitlePageVolumeNo ?? true;
+  const showTitlePageJunwang =
+    layout.showTitlePageJunwang ?? pub?.showTitlePageJunwang ?? true;
+  const showTitlePageHallName =
+    layout.showTitlePageHallName ?? pub?.showTitlePageHallName ?? true;
+
+  const titleBookName = showTitlePageBookName ? bookName : '';
+  const titleJunwang = showTitlePageJunwang ? junwang : '';
+  const titleHallName = showTitlePageHallName ? hallName : '';
+  const titleEyebrow = buildEyebrow(titleJunwang, titleHallName);
+  const titleVolumeNo = showTitlePageVolumeNo ? volumeNo : '';
+  const titleVolumeTitle = showTitlePageVolumeTitle ? volumeTitle : '';
+  const titleVolumeDisplay = [titleVolumeNo, titleVolumeTitle]
+    .filter(Boolean)
+    .join('·');
+
   const titlePayload: CoreFrontMatterPayload = {
     style: titleStyle,
-    eyebrow: eyebrow || undefined,
-    junwang: junwang || undefined,
-    hallName: hallName || undefined,
-    title: bookName || undefined,
+    eyebrow: titleEyebrow || undefined,
+    junwang: titleJunwang || undefined,
+    hallName: titleHallName || undefined,
+    title: titleBookName || undefined,
     subtitle: subtitle || undefined,
-    volumeNo: volumeNo || undefined,
+    volumeNo: titleVolumeDisplay || undefined,
+    volumeTitle: titleVolumeTitle || undefined,
     compilationDate: compilationDateRaw || undefined,
     receiptNo: receiptNoText,
     backgroundImageUrl: titlePageBgUrl,
     fieldStyles,
     visibleFields: [
-      ...(bookName ? ['title.title'] : []),
+      ...(titleBookName ? ['title.title'] : []),
       ...(subtitle ? ['title.subtitle'] : []),
-      ...(junwang ? ['title.junwang'] : []),
-      ...(hallName ? ['title.hall'] : []),
-      ...(volumeNo ? ['title.volume'] : []),
+      ...(titleJunwang ? ['title.junwang'] : []),
+      ...(titleHallName ? ['title.hall'] : []),
+      ...(titleVolumeDisplay ? ['title.volume'] : []),
       ...(compilationDateRaw ? ['title.compilationDate'] : []),
       ...(receiptNoText ? ['title.archiveCode'] : []),
     ],

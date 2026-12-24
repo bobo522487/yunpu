@@ -1,9 +1,12 @@
 import {
   BookPublishingMetaSchema,
   BookQrCodeResponseSchema,
+  clearBookFrontMatterOverrides,
   CompiledPageSchema,
+  composeBookLayoutConfig,
   createEmptyBookSections,
   DEFAULT_BOOK_LAYOUT,
+  extractFamilyLayoutConfig,
 } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
 import type { BookRecord } from '../types';
@@ -552,5 +555,169 @@ describe('buildFrontMatterPages (ADR-0103)', () => {
     );
     expect(hallOnly.coverSpread[0].frontMatter?.compilationDate).toBeUndefined();
     expect(hallOnly.coverSpread[1].frontMatter?.eyebrow).toBe('百忍堂');
+  });
+
+  it('derives title-page and copyright field fontFamily from proseTypography while letting explicit fieldStyles win (ADR-0164 Rev 2026-12-24)', () => {
+    const derived = buildFrontMatterPages(
+      makeBook({
+        hallName: '百忍堂',
+        volumeNo: '卷一',
+        compilationDate: '二零二六年',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          proseTypography: {
+            h1: { fontFamily: 'hei', fontSizePt: 22 },
+            h2: { fontFamily: 'kai', fontSizePt: 16 },
+            h3: { fontFamily: 'song', fontSizePt: 15 },
+            body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+          },
+          publishingMeta: {
+            junwang: '清河郡',
+            volumeTitle: '总谱',
+            coverSubtitle: '丙午五修',
+          },
+        },
+      }),
+    );
+    const titleStyles = derived.titleSpread[0].frontMatter?.fieldStyles;
+    expect(titleStyles?.['title.title']).toEqual({ fontFamily: 'hei' });
+    expect(titleStyles?.['title.junwang']).toEqual({ fontFamily: 'kai' });
+    expect(titleStyles?.['title.hall']).toEqual({ fontFamily: 'kai' });
+    expect(titleStyles?.['title.volume']).toEqual({ fontFamily: 'kai' });
+    expect(titleStyles?.['title.subtitle']).toEqual({ fontFamily: 'song' });
+    expect(titleStyles?.['title.compilationDate']).toEqual({ fontFamily: 'kinghwa' });
+    expect(titleStyles?.['title.editor']).toEqual({ fontFamily: 'kinghwa' });
+    expect(titleStyles?.['title.responsibleEditor']).toEqual({ fontFamily: 'kinghwa' });
+    expect(titleStyles?.['title.archiveCode']).toEqual({ fontFamily: 'kinghwa' });
+    expect(derived.titleSpread[1].frontMatter?.fieldStyles?.['title.title']).toEqual({
+      fontFamily: 'hei',
+    });
+
+    const overridden = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          proseTypography: {
+            h1: { fontFamily: 'hei', fontSizePt: 22 },
+          },
+          publishingMeta: {
+            fieldStyles: {
+              'title.title': { fontFamily: 'mashanzheng', fontSize: 48, letterSpacing: 8 },
+            },
+          },
+        },
+      }),
+    );
+    expect(overridden.titleSpread[0].frontMatter?.fieldStyles?.['title.title']).toEqual({
+      fontFamily: 'mashanzheng',
+      fontSize: 48,
+      letterSpacing: 8,
+    });
+
+    const partialOverride = buildFrontMatterPages(
+      makeBook({
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          proseTypography: {
+            h1: { fontFamily: 'hei', fontSizePt: 22 },
+          },
+          publishingMeta: {
+            fieldStyles: {
+              'title.title': { fontSize: 40 },
+            },
+          },
+        },
+      }),
+    );
+    expect(partialOverride.titleSpread[0].frontMatter?.fieldStyles?.['title.title']).toEqual({
+      fontFamily: 'hei',
+      fontSize: 40,
+    });
+  });
+
+  it('honors publishingMeta showTitlePage* flags directly under DEFAULT_BOOK_LAYOUT and through composeBookLayoutConfig', () => {
+    const directMetaOnly = buildFrontMatterPages(
+      makeBook({
+        bookName: '清河张氏族谱',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: { showTitlePageBookName: false },
+        },
+      }),
+    );
+    expect(directMetaOnly.titleSpread[0].frontMatter?.title).toBeUndefined();
+
+    const familyExtracted = extractFamilyLayoutConfig({
+      ...DEFAULT_BOOK_LAYOUT,
+      publishingMeta: { showTitlePageHallName: false },
+    });
+    expect(familyExtracted.showTitlePageHallName).toBe(false);
+
+    const composed = composeBookLayoutConfig(familyExtracted, {
+      showTitlePageHallName: true,
+      showTitlePageVolumeNo: false,
+    });
+    expect(composed.showTitlePageHallName).toBe(true);
+    expect(composed.showTitlePageVolumeNo).toBe(false);
+
+    const cleared = clearBookFrontMatterOverrides({
+      volumeTitle: '总谱',
+      showTitlePageBookName: false,
+      showTitlePageVolumeTitle: false,
+      showTitlePageVolumeNo: false,
+      showTitlePageJunwang: false,
+      showTitlePageHallName: false,
+    });
+    expect(cleared).toEqual({ volumeTitle: '总谱' });
+  });
+
+  it('honors all 5 title-page visibility switches (谱名/卷名/卷号/郡望/堂号) without hiding copyright title', () => {
+    const allOn = buildFrontMatterPages(
+      makeBook({
+        bookName: '清河张氏族谱',
+        hallName: '百忍堂',
+        volumeNo: '卷一',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          publishingMeta: {
+            junwang: '清河郡',
+            volumeTitle: '总谱',
+          },
+        },
+      }),
+    );
+    expect(allOn.titleSpread[0].frontMatter?.title).toBe('清河张氏族谱');
+    expect(allOn.titleSpread[0].frontMatter?.volumeNo).toBe('卷一·总谱');
+    expect(allOn.titleSpread[0].frontMatter?.junwang).toBe('清河郡');
+    expect(allOn.titleSpread[0].frontMatter?.hallName).toBe('百忍堂');
+
+    const volumeTitleOnly = buildFrontMatterPages(
+      makeBook({
+        bookName: '清河张氏族谱',
+        hallName: '百忍堂',
+        volumeNo: '卷一',
+        layoutConfig: {
+          ...DEFAULT_BOOK_LAYOUT,
+          showTitlePageBookName: false,
+          showTitlePageVolumeTitle: true,
+          showTitlePageVolumeNo: false,
+          showTitlePageJunwang: false,
+          showTitlePageHallName: false,
+          publishingMeta: {
+            junwang: '清河郡',
+            volumeTitle: '总谱',
+          },
+        },
+      }),
+    );
+    const titleFm = volumeTitleOnly.titleSpread[0].frontMatter;
+    expect(titleFm?.title).toBeUndefined();
+    expect(titleFm?.volumeNo).toBe('总谱');
+    expect(titleFm?.volumeTitle).toBe('总谱');
+    expect(titleFm?.junwang).toBeUndefined();
+    expect(titleFm?.hallName).toBeUndefined();
+    expect(titleFm?.eyebrow).toBeUndefined();
+    // 版权页书名不受扉页正面「谱名」开关影响
+    expect(volumeTitleOnly.titleSpread[1].frontMatter?.title).toBe('清河张氏族谱');
   });
 });

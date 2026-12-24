@@ -199,6 +199,11 @@ export const DEFAULT_FRONT_MATTER_FIELD_STYLES: Readonly<
     fontSize: 12,
     letterSpacing: 1,
   },
+  [FRONT_MATTER_FIELD_KEYS.TITLE_ARCHIVE_CODE]: {
+    fontFamily: "kinghwa",
+    fontSize: 12,
+    letterSpacing: 1,
+  },
 };
 
 export function resolveFieldTypography(

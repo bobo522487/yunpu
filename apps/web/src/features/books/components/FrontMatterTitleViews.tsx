@@ -1,4 +1,8 @@
 import React from 'react';
+import {
+  getFrontMatterFontStack,
+  resolveFieldTypography,
+} from '../domain/bookCover';
 import type { TitlePageScene } from '../domain/frontMatterScene';
 import { TitlePageDragonFrame } from './FrontMatterArtwork';
 import {
@@ -61,6 +65,10 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
   const archiveCodeActive = isFieldHighlighted(highlightedField, [
     'title.archiveCode',
   ]);
+  const archiveCodeFontFamily = getFrontMatterFontStack(
+    resolveFieldTypography('title.archiveCode', titleStyle, payload.fieldStyles)
+      .fontFamily,
+  );
 
   if (!isModern) {
     const subtitlePosClass = visual.insetFrame
@@ -180,6 +188,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
                 data-field="title.archiveCode"
                 className={`whitespace-nowrap px-0.5 text-[12px] tracking-[0.08em] text-[#44403C] ${highlightClass(archiveCodeActive)}`}
                 style={{
+                  fontFamily: archiveCodeFontFamily,
                   writingMode: 'vertical-rl',
                   textOrientation: 'upright',
                   lineHeight: 1.2,
@@ -275,6 +284,7 @@ export const TitlePageView: React.FC<TitlePageViewProps> = ({
           {receiptNo && (
             <div
               data-field="title.archiveCode"
+              style={{ fontFamily: archiveCodeFontFamily }}
               className={`text-[12px] tracking-[0.08em] text-[#52606D] ${highlightClass(archiveCodeActive)}`}
             >
               领谱字号：{receiptNo}

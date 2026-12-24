@@ -28,7 +28,10 @@ import {
   type FrontMatterDraftState as DraftState,
 } from '../domain/frontMatterDraft';
 import { toast } from 'sonner';
-import { buildFrontMatterPages } from '../domain/bookFrontMatter';
+import {
+  buildFrontMatterPages,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
+} from '../domain/bookFrontMatter';
 import {
   compileTypesetSlice,
   downloadTypesetSlicePdf,
@@ -682,6 +685,11 @@ export const BookFrontMatterEditor: React.FC<BookFrontMatterEditorProps> = ({
                         label: '封一堂号',
                         checked: previewLayout.showCoverHallName !== false,
                       },
+                      ...TITLE_PAGE_VISIBILITY_OPTIONS.map((opt) => ({
+                        key: opt.key,
+                        label: `扉页${opt.label}`,
+                        checked: previewLayout[opt.key] !== false,
+                      })),
                       {
                         key: 'showBackCoverJunwang',
                         label: '封底郡望',

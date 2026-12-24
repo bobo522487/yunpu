@@ -88,6 +88,7 @@ export async function warmFrontMatterFonts(
         ['title.hall', scene.hallName],
         ['title.volume', scene.volumeNo],
         ['title.compilationDate', scene.compilationDate],
+        ['title.archiveCode', scene.receiptNo ? `领谱字号：${scene.receiptNo}` : ''],
       ];
       for (const [key, val] of pairs) {
         if (!val) continue;

@@ -44,6 +44,7 @@ import {
 import {
   buildFrontMatterPages,
   FRONT_MATTER_CUSTODY_NOTE,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
 } from '../../books/domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import type { BookStylePreset } from '../../books/domain/bookLayoutPresets';
@@ -1733,6 +1734,28 @@ export const ProjectUnifiedSettingsSection: React.FC<
                       onFocus={() => setActiveSpreadId('cover_inside_title')}
                     />
                   )}
+                  {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
+                    <div
+                      key={item.key}
+                      className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3"
+                    >
+                      <label
+                        htmlFor={`fm-${item.key}`}
+                        className="text-[13px] text-foreground cursor-pointer select-none"
+                      >
+                        {item.label}
+                      </label>
+                      <Switch
+                        id={`fm-${item.key}`}
+                        disabled={!canEdit}
+                        checked={currentLayout[item.key] !== false}
+                        onCheckedChange={(checked) => {
+                          setActiveSpreadId('cover_inside_title');
+                          handleLayoutPatch({ [item.key]: checked });
+                        }}
+                      />
+                    </div>
+                  ))}
                   <MiniInputRow
                     id="family-fm-title-compilation-date"
                     label="编撰日期"

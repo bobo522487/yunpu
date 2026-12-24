@@ -1,5 +1,8 @@
 import React from 'react';
-import { getFrontMatterFontStack } from '../domain/bookCover';
+import {
+  getFrontMatterFontStack,
+  resolveFieldTypography,
+} from '../domain/bookCover';
 import type { CopyrightPageScene } from '../domain/frontMatterScene';
 import {
   CopyrightBackdropArtwork,
@@ -43,6 +46,12 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
   const copyrightTitleFontStyle: React.CSSProperties = {
     fontFamily: getFrontMatterFontStack(titleFontFamily),
     fontWeight: titleFontWeight,
+  };
+  const copyrightBodyFontStyle: React.CSSProperties = {
+    fontFamily: getFrontMatterFontStack(
+      resolveFieldTypography('title.editor', titleStyle, scene.fieldStyles)
+        .fontFamily,
+    ),
   };
 
   if (!isModern) {
@@ -92,6 +101,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
                 <div
                   key={row.key}
                   data-field={row.fieldKey ?? `copyright.${row.key}`}
+                  style={copyrightBodyFontStyle}
                   className={`text-[12px] text-[#44403C] tracking-[0.04em] ${highlightClass(rowActive)}`}
                 >
                   {row.label}：{row.value}
@@ -156,6 +166,7 @@ export const CopyrightPageView: React.FC<CopyrightPageViewProps> = ({
                 <div
                   key={row.key}
                   data-field={row.fieldKey ?? `copyright.${row.key}`}
+                  style={copyrightBodyFontStyle}
                   className={`text-[12px] text-[#52606D] tracking-[0.04em] ${highlightClass(rowActive)}`}
                 >
                   {row.label}：{row.value}

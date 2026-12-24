@@ -261,6 +261,8 @@ describe("GEDCOM canonical codec round-trip & attributesToAdd (Candidate 09)", (
 
     const parsed = parseGedcomV7(ged);
     expect(parsed.persons).toHaveLength(1);
+    expect(parsed.unknownTagSummary).toEqual([]);
+    expect(parsed.inferredStartGeneration).toBe(15);
     const person = parsed.persons[0]!;
     expect(person.provenance?.citations).toEqual([
       {
@@ -375,5 +377,42 @@ describe("GEDCOM canonical codec round-trip & attributesToAdd (Candidate 09)", (
 
     expect(exported).toContain("2 DATE 21 FEB 1977\n3 TIME 20:46");
     expect(exported).toContain("1 BURI\n2 TYPE 迁葬");
+  });
+
+  it("infers lineage startGeneration from root _SHIXI without false-positive UNKNOWN_TAG_SUMMARY while still flagging unregistered custom tags", () => {
+    const ged = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "1 LANG zh-Hans",
+      "1 SCHMA",
+      "2 TAG _SHIXI https://gedcom-cn.org/terms/shixi",
+      "0 @I1@ INDI",
+      "1 NAME /陈/ 衍",
+      "1 SEX M",
+      "1 _SHIXI 21",
+      "1 _UNREGISTERED_FOO bar",
+      "1 FAMS @F1@",
+      "0 @I2@ INDI",
+      "1 NAME /朱/ 氏",
+      "1 SEX F",
+      "1 FAMS @F1@",
+      "0 @I3@ INDI",
+      "1 NAME /陈/ 琏",
+      "1 SEX M",
+      "1 _SHIXI 22",
+      "1 FAMC @F1@",
+      "0 @F1@ FAM",
+      "1 HUSB @I1@",
+      "1 WIFE @I2@",
+      "1 CHIL @I3@",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(ged);
+    expect(parsed.inferredStartGeneration).toBe(21);
+    expect(parsed.unknownTagSummary.map((item) => item.tag)).toEqual([
+      "INDI._UNREGISTERED_FOO",
+    ]);
   });
 });

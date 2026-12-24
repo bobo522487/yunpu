@@ -68,9 +68,11 @@ function formatSingleDatePoint(
           typeof point.time.hour === "number" &&
           typeof point.time.minute === "number"
         ) {
-          const hh = String(point.time.hour).padStart(2, "0");
-          const mm = String(point.time.minute).padStart(2, "0");
-          return `${base} ${hh}:${mm}`;
+          const timeText =
+            point.time.minute === 0
+              ? `${point.time.hour}时`
+              : `${point.time.hour}时${point.time.minute}分`;
+          return `${base}${timeText}`;
         }
         return base;
       }

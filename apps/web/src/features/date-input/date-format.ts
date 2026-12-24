@@ -81,9 +81,7 @@ export function formatDateTimeValue(time?: DateTimeValue | null): string {
     if (time.subPeriod === 'late') return `${base}正`;
     return base;
   }
-  const hh = String(time.hour).padStart(2, '0');
-  const mm = String(time.minute).padStart(2, '0');
-  return `${hh}:${mm}`;
+  return time.minute === 0 ? `${time.hour}时` : `${time.hour}时${time.minute}分`;
 }
 
 export function formatGregorianPoint(
@@ -176,7 +174,7 @@ export function formatCanonicalLunarPhrase(
 
   const timeText = formatDateTimeValue(time);
   if (!timeText) return `${yearHead}${mdText}`;
-  return time?.type === 'clock' ? `${yearHead}${mdText} ${timeText}` : `${yearHead}${mdText}${timeText}`;
+  return `${yearHead}${mdText}${timeText}`;
 }
 
 export function formatCalendarDatePoint(
@@ -219,7 +217,7 @@ export function formatGenealogyDate(
     const base = value.phrase.trim();
     if (!base) return '';
     if (!timeText) return base;
-    return value.time?.type === 'clock' ? `${base} ${timeText}` : `${base}${timeText}`;
+    return `${base}${timeText}`;
   }
 
   if (value.kind === 'range') {
@@ -228,7 +226,7 @@ export function formatGenealogyDate(
       ? `${startText}-${formatCalendarDatePoint(value.end, { style })}`
       : `${startText}-至今`;
     if (!timeText) return rangeText;
-    return value.time?.type === 'clock' ? `${rangeText} ${timeText}` : `${rangeText}${timeText}`;
+    return `${rangeText}${timeText}`;
   }
 
   let core: string;
@@ -280,7 +278,7 @@ export function formatGenealogyDate(
   }
 
   if (timeText && !alreadyHasTime) {
-    core = value.time?.type === 'clock' ? `${core} ${timeText}` : `${core}${timeText}`;
+    core = `${core}${timeText}`;
   }
 
   return core;

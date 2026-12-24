@@ -67,8 +67,30 @@ test('ADR-0149: Gregorian display strictly uses Arabic numerals with no parenthe
     date: '1985-06-18',
     time: { type: 'clock', hour: 14, minute: 30 },
   });
-  assert.equal(formatGenealogyDate(d1985Clock), '1985年6月18日 14:30');
+  assert.equal(formatGenealogyDate(d1985Clock), '1985年6月18日14时30分');
   assert.equal(formatGenealogyDate(d1985Clock, { includeTime: false }), '1985年6月18日');
+
+  const d2026Hour = finalizeGenealogyDate({
+    schemaVersion: 2,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    date: '2026-01-01',
+    time: { type: 'clock', hour: 15, minute: 0 },
+  });
+  assert.equal(formatGenealogyDate(d2026Hour), '2026年1月1日15时');
+
+  const d2026Midnight = finalizeGenealogyDate({
+    schemaVersion: 2,
+    kind: 'date',
+    calendar: 'gregorian',
+    qualifier: 'exact',
+    precision: 'day',
+    date: '2026-01-01',
+    time: { type: 'clock', hour: 0, minute: 0 },
+  });
+  assert.equal(formatGenealogyDate(d2026Midnight), '2026年1月1日0时');
 
   const d1985Month = finalizeGenealogyDate({
     schemaVersion: 2,

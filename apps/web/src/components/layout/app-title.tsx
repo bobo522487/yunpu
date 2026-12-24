@@ -15,7 +15,7 @@ export function AppTitle() {
         <SidebarMenuButton
           size='lg'
           data-testid='nc-ws-sidebar-selector'
-          onClick={() => void navigate({ to: '/projects' })}
+          onClick={() => void navigate({ to: '/' })}
           className='h-12 text-sm group-data-[collapsible=icon]:p-0!'
         >
           <div className='flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>

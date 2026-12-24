@@ -28,7 +28,7 @@ vi.mock('../queries', () => ({
   }),
 }));
 
-import { BookEditionsStep } from './BookEditionsStep';
+import { BookEditionsStep, buildBookEditionReaderUrl } from './BookEditionsStep';
 
 function makeBook(): BookRecord {
   return {
@@ -178,5 +178,11 @@ describe('BookEditionsStep (ADR-0173 compact history list)', () => {
     expect(html).toContain('>#3<');
     expect(html).not.toContain('>#2<');
     expect(html).not.toContain('>#1<');
+  });
+
+  it('builds edition preview URL pointing to the real /book-reader route', () => {
+    expect(buildBookEditionReaderUrl('p/1', 'book 1', 'ed-9')).toBe(
+      '/book-reader/p%2F1/book%201/ed-9',
+    );
   });
 });

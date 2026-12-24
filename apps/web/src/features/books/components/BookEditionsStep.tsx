@@ -61,6 +61,14 @@ export function resolveEditionSeq(
     : Math.max(1, fallbackSeq);
 }
 
+export function buildBookEditionReaderUrl(
+  projectId: string,
+  bookId: string,
+  editionId: string,
+): string {
+  return `/book-reader/${encodeURIComponent(projectId)}/${encodeURIComponent(bookId)}/${encodeURIComponent(editionId)}`;
+}
+
 export interface GenerateEditionOptions {
   publishToMobile: boolean;
 }
@@ -185,8 +193,11 @@ export const BookEditionsStep: React.FC<BookEditionsStepProps> = ({
   };
 
   const handleOpenFlipReader = (edition: BookEditionSummary) => {
-    const readerUrl = `/projects/${encodeURIComponent(activeProjectId)}/books/${encodeURIComponent(book.id)}/editions/${encodeURIComponent(edition.id)}/read`;
-    window.open(readerUrl, '_blank', 'noopener,noreferrer');
+    window.open(
+      buildBookEditionReaderUrl(activeProjectId, book.id, edition.id),
+      '_blank',
+      'noopener,noreferrer',
+    );
   };
 
   const handleDownloadDigitalPdf = async (

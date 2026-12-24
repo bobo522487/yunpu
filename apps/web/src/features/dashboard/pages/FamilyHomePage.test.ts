@@ -107,4 +107,23 @@ describe('家族首页画廊切换、封面浮动图标组与最新动态架构�
     expect(dashSrc).toContain('dashboard-continue-home-btn');
     expect(dashSrc).toContain("to: '/projects/$projectId'");
   });
+
+  it('兜底路由 $.tsx 与 AppTitle 跳转 /，/projects 在已有可见家族时自动重定向到单家族首页', () => {
+    const catchAllSrc = readFileSync(
+      resolve(__dirname, '../../../routes/$.tsx'),
+      'utf-8',
+    );
+    const appTitleSrc = readFileSync(
+      resolve(__dirname, '../../../components/layout/app-title.tsx'),
+      'utf-8',
+    );
+    const projectsIndexSrc = readFileSync(
+      resolve(__dirname, '../../../routes/_authenticated/projects/index.tsx'),
+      'utf-8',
+    );
+    expect(catchAllSrc).toContain("throw redirect({ to: '/', replace: true })");
+    expect(appTitleSrc).toContain("navigate({ to: '/' })");
+    expect(projectsIndexSrc).toContain("to: '/projects/$projectId'");
+    expect(projectsIndexSrc).toContain('replace: true');
+  });
 });

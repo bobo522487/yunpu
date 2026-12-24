@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useActiveProject } from '../../../hooks/useActiveProject';
 import { errorMessage } from '../../../lib/api';
-import { downloadBlob } from '../../../lib/browserFileActions';
 import { useBookStore } from '../../../store/useBookStore';
 import { useProjectArticlesSnapshot } from '../../articles/queries';
 import { useFamilyLayoutConfigQuery } from '../../dashboard/queries';
@@ -14,7 +13,6 @@ import {
 } from '../bookCompiler';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
-import { generateCompiledPagesPdfBlob } from '../domain/bookPdfGenerator';
 import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
 import {
   isPreviewOnCoverOrBackMatter,
@@ -41,7 +39,7 @@ import {
 import type { BookEdition, BookMetaInput } from '../types';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
-import { type GenerateEditionOptions } from './BookEditionsStep';
+import { resolveEditionSeq, type GenerateEditionOptions } from './BookEditionsStep';
 import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookSettingsPage } from './BookSettingsPage';
@@ -59,9 +57,9 @@ export interface BookWorkspaceProps {
 
 /**
  * 一体化谱书成书工作台（ADR-0173）：
- * - 顶栏正中常驻「选择封面 | 编辑内容 | 设置版式」三段切换条，右侧收口为「下载 PDF / 发布给族人」；
+ * - 顶栏正中常驻「选择封面 | 编辑内容 | 设置版式」三段切换条，右侧收口为「制作谱书」；
  * - 左栏极简内容清单（一键同步全族内容 + 点击联动跳页）+ 右栏实时翻书预览；
- * - 聚焦式「发布给族人」弹窗收纳历史版本与印前检查。
+ * - 聚焦式「制作谱书」中心分离草稿制作与发布，直接展开固定编号版本列表。
  */
 export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   search,
@@ -106,9 +104,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [publishModalOpen, setPublishModalOpen] = useState(
     activeStep === 'editions',
   );
-  const [publishModalAdvanced, setPublishModalAdvanced] = useState(false);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [downloadProgressText, setDownloadProgressText] = useState('');
   const [mobilePane, setMobilePane] = useState<'checklist' | 'preview'>(
     'preview',
   );
@@ -152,10 +147,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
   const saveState = useBookSaveState(activeProjectId, activeBookId);
 
-  const hasPublishedEdition = useMemo(
-    () => bookEditions.some((e) => Boolean(e.publishedAt)),
-    [bookEditions],
-  );
+  const publishedEditionSeq = useMemo(() => {
+    const idx = bookEditions.findIndex((e) => Boolean(e.publishedAt));
+    if (idx < 0) return null;
+    return resolveEditionSeq(bookEditions[idx], bookEditions.length - idx);
+  }, [bookEditions]);
 
   // 兼容旧链接 ?step=editions：自动打开「发布给族人」弹窗
   useEffect(() => {
@@ -416,36 +412,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   };
 
-  const handleQuickDownloadDigitalPdf = async () => {
-    if (!activeBook || !liveEdition || downloadingPdf) return;
-    const pages = liveEdition.pages ?? [];
-    if (pages.length === 0) {
-      toast.warning('当前谱书暂无可导出的页面');
-      return;
-    }
-    setDownloadingPdf(true);
-    setDownloadProgressText('准备导出…');
-    try {
-      const { blob } = await generateCompiledPagesPdfBlob(activeBook, pages, {
-        layoutSnapshot: liveEdition.layoutSnapshot ?? activeBook.layoutConfig,
-        resolvedHall,
-        mode: 'print',
-        onProgress: (current, total) => {
-          setDownloadProgressText(`生成中 ${current}/${total}`);
-        },
-      });
-      downloadBlob(blob, `${activeBook.bookName}-电子版.pdf`);
-      toast.success('已开始下载电子版 PDF，可直接发微信群或手机阅读');
-    } catch (err) {
-      toast.error(`导出 PDF 失败：${errorMessage(err)}`);
-    } finally {
-      setDownloadingPdf(false);
-      setDownloadProgressText('');
-    }
-  };
-
-  const openPublishModal = (advanced = false) => {
-    setPublishModalAdvanced(advanced);
+  const openBuildModal = () => {
     setPublishModalOpen(true);
   };
 
@@ -516,16 +483,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         activePanel={activePanel}
         onPanelChange={handlePanelChange}
         saveState={saveState}
-        hasPublishedEdition={hasPublishedEdition}
-        downloadingPdf={downloadingPdf}
-        downloadProgressText={downloadProgressText}
+        publishedEditionSeq={publishedEditionSeq}
         onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
         onResetSave={() => {
           resetBookSave(activeProjectId, activeBook.id);
           void invalidateBooksList(queryClient, activeProjectId);
         }}
-        onQuickDownloadDigitalPdf={() => void handleQuickDownloadDigitalPdf()}
-        onOpenPublishModal={openPublishModal}
+        onOpenBuildModal={openBuildModal}
       />
 
       <BookWorkspaceMobileBar
@@ -614,10 +578,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* 聚焦式「发布给族人」弹窗（含折叠历史版本与印前检查） */}
+      {/* 「制作谱书」中心（草稿制作、发布管理与电子版/印刷级 PDF 下载） */}
       <BookPublishModal
         open={publishModalOpen}
-        initialShowAdvanced={publishModalAdvanced}
         book={activeBook}
         livePageCount={totalPages}
         livePages={liveEdition.pages ?? []}

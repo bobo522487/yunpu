@@ -110,8 +110,8 @@ function renderUnified(
   );
 }
 
-describe('ProjectUnifiedSettingsSection (ADR-0181 minimal two-step settings)', () => {
-  it('renders separated 家族信息 (single-column) and 家族设置 (minimal two-step cover+layout picker + collapsed advanced drawer)', () => {
+describe('ProjectUnifiedSettingsSection (unified family settings aligned with book workspace)', () => {
+  it('renders separated 家族信息 (single-column) and 家族设置 (shared 2-way 选择封面|设置版式 + unified preview)', () => {
     const profileHtml = renderUnified(true, null, undefined, 'info');
 
     // 家族信息 renders single-column 基本信息 + 管理员 + 参与者 without tabs or preview
@@ -122,50 +122,37 @@ describe('ProjectUnifiedSettingsSection (ADR-0181 minimal two-step settings)', (
     expect(profileHtml).toContain('data-testid="info-section-participants"');
     expect(profileHtml).toContain('张族长');
     expect(profileHtml).toContain('张编委');
-    expect(profileHtml).not.toContain('data-testid="unified-split-handle"');
+    expect(profileHtml).not.toContain('data-testid="book-preview-resize-handle"');
     expect(profileHtml).not.toContain('data-testid="unified-preview-stage"');
-    expect(profileHtml).toContain('修改即时生效');
+    expect(profileHtml).not.toContain('修改即时生效');
     expect(profileHtml).not.toContain('保存更改');
 
-    // 家族设置 renders the minimal two-step visual picker without persistent split preview
-    const settingsHtml = renderUnified(true, null, 'front_matter', 'settings');
-    expect(settingsHtml).toContain('data-testid="book-binding-and-style-picker"');
-    expect(settingsHtml).toContain('data-testid="settings-step-cover"');
-    expect(settingsHtml).toContain('data-testid="settings-step-layout"');
+    // 家族设置 (选择封面) uses shared BookModeSegmentedBar (选择封面 | 设置版式) + BookBindingAndStylePicker + BookUnifiedReaderStage
+    const coverHtml = renderUnified(true, null, 'front_matter', 'settings');
+    expect(coverHtml).toContain('data-testid="family-settings-mode-switcher"');
+    expect(coverHtml).toContain('选择封面');
+    expect(coverHtml).toContain('设置版式');
+    expect(coverHtml).not.toContain('编辑内容');
+    expect(coverHtml).not.toContain('编辑家族信息');
+    expect(coverHtml).not.toContain('修改即时生效');
+    expect(coverHtml).toContain('data-testid="book-binding-and-style-picker"');
+    expect(coverHtml).toContain('data-testid="settings-step-cover"');
+    expect(coverHtml).toContain('data-testid="settings-binding-style-selector"');
+    expect(coverHtml).toContain('古籍线装');
+    expect(coverHtml).toContain('硬壳精装');
+    expect(coverHtml).toContain('data-testid="binding-size-locked-thread"');
+    expect(coverHtml).toContain('185×290mm');
+    expect(coverHtml).toContain('data-front-matter-style="pine_gold"');
+    expect(coverHtml).toContain('data-front-matter-style="cinnabar_gold"');
+    expect(coverHtml).toContain('data-testid="unified-preview-stage"');
+    expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
 
-    // Step 1: 古籍线装 (default) + 硬壳精装, with locked 185×290mm notice for thread binding
-    expect(settingsHtml).toContain('data-testid="binding-card-thread"');
-    expect(settingsHtml).toContain('data-testid="binding-card-hardcover"');
-    expect(settingsHtml).toContain('古籍线装');
-    expect(settingsHtml).toContain('硬壳精装');
-    expect(settingsHtml).toContain('data-testid="binding-size-locked-thread"');
-    expect(settingsHtml).toContain('185×290mm');
-    expect(settingsHtml).not.toContain('binding-preview-zoom-');
-    expect(settingsHtml).toContain('data-front-matter-style="pine_gold"');
-    expect(settingsHtml).toContain('data-front-matter-style="cinnabar_gold"');
-    expect(settingsHtml).not.toContain('#d4a373');
-    expect(settingsHtml).not.toContain('#fdf6ec');
-
-    // Step 2: 欧式 / 苏式 / 现代式 thumbnails + zoom preview triggers
-    expect(settingsHtml).toContain('data-testid="layout-style-card-euler"');
-    expect(settingsHtml).toContain('data-testid="layout-style-card-su"');
-    expect(settingsHtml).toContain('data-testid="layout-style-card-modern_double"');
-    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-euler"');
-    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-su"');
-    expect(settingsHtml).toContain('data-testid="layout-preview-zoom-modern_double"');
-    expect(settingsHtml).toContain('欧式');
-    expect(settingsHtml).toContain('苏式');
-    expect(settingsHtml).toContain('现代式');
-
-    // Persistent 50/50 split preview is removed in favor of inline thumbnails + zoom modal
-    expect(settingsHtml).not.toContain('data-testid="unified-split-handle"');
-    expect(settingsHtml).not.toContain('data-testid="unified-preview-stage"');
-
-    // Legacy 2-tab fine-grained editor is collapsed by default inside 高级自定义
-    expect(settingsHtml).toContain('data-testid="family-settings-advanced-toggle"');
-    expect(settingsHtml).toContain('aria-expanded="false"');
-    expect(settingsHtml).toContain('高级自定义');
-    expect(settingsHtml).not.toContain('data-testid="unified-top-tabs"');
+    // 家族设置 (设置版式) switches left pane to shared BookLayoutSettingsPanel
+    const layoutHtml = renderUnified(true, null, 'layout', 'settings');
+    expect(layoutHtml).toContain('data-testid="family-settings-mode-switcher"');
+    expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
+    expect(layoutHtml).toContain('欧式');
+    expect(layoutHtml).toContain('苏式');
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

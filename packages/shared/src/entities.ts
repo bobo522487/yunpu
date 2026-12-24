@@ -541,6 +541,7 @@ const bookEditionSummaryShape = {
   id,
   projectId: id,
   bookId: id,
+  editionSeq: z.number().int().positive().optional(),
   bindingStyle: z.enum(BOOK_BINDING_STYLES),
   lineageStyle: z.enum(BOOK_LINEAGE_STYLES),
   paperSize: z.enum(BOOK_PAPER_SIZES),

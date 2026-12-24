@@ -49,6 +49,7 @@ export const article = pgTable(
       .notNull()
       .generatedAlwaysAs(sql`'article'`),
     folderId: uuid("folder_id"),
+    lastEditionSeq: integer("last_edition_seq").notNull().default(0),
     seq: integer("seq").notNull().default(0),
     title: text("title").notNull(),
     subtitle: text("subtitle").notNull().default(""),
@@ -222,6 +223,7 @@ export const book = pgTable(
       .notNull()
       .default(sql`'{}'::jsonb`),
     startPageNo: integer("start_page_no").notNull().default(1),
+    lastEditionSeq: integer("last_edition_seq").notNull().default(0),
     seq: integer("seq").notNull().default(0),
     version: integer("version").notNull().default(1),
     createdAt,
@@ -240,6 +242,10 @@ export const book = pgTable(
       name: "fk_book_folder",
     }).onDelete("set null"),
     check("ck_book_name_not_blank", sql`btrim(${table.bookName}) <> ''`),
+    check(
+      "ck_book_last_edition_seq_non_negative",
+      sql`${table.lastEditionSeq} >= 0`,
+    ),
     check("ck_book_seq_non_negative", sql`${table.seq} >= 0`),
     check("ck_book_version_positive", sql`${table.version} > 0`),
     check(
@@ -264,6 +270,7 @@ export const bookEdition = pgTable(
     projectId: uuid("project_id").notNull(),
     id: uuid("id").notNull().default(sql`uuidv7()`),
     bookId: uuid("book_id").notNull(),
+    editionSeq: integer("edition_seq").notNull().default(1),
     bindingStyle: text("binding_style", {
       enum: BOOK_BINDING_STYLES,
     })
@@ -324,6 +331,7 @@ export const bookEdition = pgTable(
       "ck_book_edition_print_status",
       sql`${table.printStatus} IN ('none', 'finalized')`,
     ),
+    check("ck_book_edition_seq_positive", sql`${table.editionSeq} > 0`),
     check(
       "ck_book_edition_page_count_non_negative",
       sql`${table.pageCount} >= 0`,

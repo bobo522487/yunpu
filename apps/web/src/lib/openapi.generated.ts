@@ -194,6 +194,7 @@ export interface OpenApiComponents {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
+    editionSeq?: number;
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";
@@ -213,6 +214,7 @@ export interface OpenApiComponents {
     id: OpenApiComponents["Uuid"];
     projectId: OpenApiComponents["Uuid"];
     bookId: OpenApiComponents["Uuid"];
+    editionSeq?: number;
     bindingStyle: "thread" | "hardcover";
     lineageStyle: "euler" | "su" | "modern_double";
     paperSize: "thread_185x290" | "d16_210x285" | "k16_185x260";

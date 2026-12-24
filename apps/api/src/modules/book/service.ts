@@ -23,6 +23,7 @@ import {
 import { recordBookPublishedActivity } from "../project/family-reminders";
 
 import {
+  allocateNextBookEditionSeq,
   type BookEditionRecord,
   type BookEditionSummaryRecord,
   type BookRecord,
@@ -198,7 +199,13 @@ export async function duplicateBookForProject(
       MAX_EDITIONS_PER_BOOK,
     );
     for (const edition of [...sourceEditions].reverse()) {
+      const nextEditionSeq = await allocateNextBookEditionSeq(
+        db,
+        projectId,
+        copy.id,
+      );
       await insertBookEdition(db, projectId, copy.id, {
+        editionSeq: nextEditionSeq,
         pageCount: edition.pageCount,
         memberCount: edition.memberCount,
         wordCount: edition.wordCount,
@@ -319,7 +326,13 @@ export async function createBookEditionForProject(
     if (input.publishToMobile) {
       await unpublishOtherBookEditions(db, projectId, bookId);
     }
+    const nextEditionSeq = await allocateNextBookEditionSeq(
+      db,
+      projectId,
+      bookId,
+    );
     const edition = await insertBookEdition(db, projectId, bookId, {
+      editionSeq: nextEditionSeq,
       pageCount: input.pageCount,
       memberCount: input.memberCount,
       wordCount: input.wordCount,

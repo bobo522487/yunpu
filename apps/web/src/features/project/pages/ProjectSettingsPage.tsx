@@ -194,7 +194,7 @@ const ProjectSettingsPage: React.FC = () => {
 
   const meta = SECTION_META[activeSection];
 
-  const isUnifiedWorkbench = false;
+  const isUnifiedWorkbench = activeSection === 'settings';
 
   return (
     <div
@@ -207,7 +207,7 @@ const ProjectSettingsPage: React.FC = () => {
         className={cn(
           'mx-auto',
           isUnifiedWorkbench
-            ? 'h-full px-3 py-3 md:px-5 md:py-4'
+            ? 'h-full flex flex-col p-0'
             : 'px-6 py-8 md:px-10',
           containerWidthClass,
         )}

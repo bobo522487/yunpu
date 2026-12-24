@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookCheck,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
+  FilePlus2,
   Globe,
   Loader2,
-  Printer,
-  Share2,
+  QrCode,
   Sparkles,
   Unlink,
 } from 'lucide-react';
@@ -35,11 +34,14 @@ import type {
   BookLayoutConfig,
   BookRecord,
 } from '../types';
-import { BookEditionsStep, type GenerateEditionOptions } from './BookEditionsStep';
+import {
+  BookEditionsStep,
+  resolveEditionSeq,
+  type GenerateEditionOptions,
+} from './BookEditionsStep';
 
 export interface BookPublishModalProps {
   open: boolean;
-  initialShowAdvanced?: boolean;
   book: BookRecord;
   livePageCount: number;
   livePages?: readonly unknown[];
@@ -58,14 +60,13 @@ export interface BookPublishModalProps {
 const EMPTY_EDITIONS: BookEditionSummary[] = [];
 
 /**
- * 聚焦式「发布」弹窗（ADR-0173 / 2026-12-24 修订）：
- * - 主区仅保留状态徽标、单行事实摘要、主按钮（发布/更新发布）、取消发布与扫码二维码；
- * - 使用内容指纹精准判脏（旧版无指纹时降级比对页数与本册生效版式）；
- * - 历史版本折叠为紧凑列表行，低频操作收进更多菜单。
+ * 谱书「制作与发布」中心：
+ * - 顶部线上状态条：一眼区分「尚未发布 · 仅编纂者可见」与「已发布 #N · 族人可见」（全书唯一线上版），支持展开扫码与取消发布；
+ * - 主操作条：主按钮「制作新草稿」（安全生成仅编纂者可见的不可变草稿）+ 次按钮「制作并发布」；
+ * - 主体列表：默认直接平铺全部草稿与已发布版本（固定编号 #editionSeq），支持预览、单键发布、下载电子版/印刷级 PDF 与删除。
  */
 export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   open,
-  initialShowAdvanced = false,
   book,
   livePageCount,
   livePages,
@@ -91,10 +92,11 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     loadEditionDetail,
   } = useBookActions(projectId);
 
-  const [showAdvanced, setShowAdvanced] = useState(initialShowAdvanced);
+  const [creatingDraft, setCreatingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishStage, setPublishStage] = useState('');
   const [unpublishing, setUnpublishing] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -105,10 +107,10 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setShowAdvanced(initialShowAdvanced);
+    if (!open) {
+      setShowQr(false);
     }
-  }, [open, initialShowAdvanced]);
+  }, [open]);
 
   const { ensureSharedDigitalPdfForMobile } = useBookEditionExport({
     book,
@@ -124,6 +126,19 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     () => editions.find((e) => Boolean(e.publishedAt)) ?? null,
     [editions],
   );
+  const publishedIndex = useMemo(
+    () =>
+      publishedEdition
+        ? editions.findIndex((e) => e.id === publishedEdition.id)
+        : -1,
+    [editions, publishedEdition],
+  );
+  const publishedSeq = publishedEdition
+    ? resolveEditionSeq(
+        publishedEdition,
+        publishedIndex >= 0 ? editions.length - publishedIndex : 1,
+      )
+    : null;
 
   const hasUpdatesSincePublish = useMemo(() => {
     if (!open || !publishedEdition) return false;
@@ -153,18 +168,45 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   ]);
 
   const atLimit = editions.length >= MAX_EDITIONS_PER_BOOK;
+  const busy = creatingDraft || publishing || unpublishing;
 
-  const handleOneClickPublish = async () => {
-    if (publishing || unpublishing) return;
+  const handleCreateDraft = async () => {
+    if (busy) return;
     if (atLimit) {
-      setShowAdvanced(true);
       toast.warning(
-        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先清理旧版本`,
+        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧草稿后再制作`,
       );
       return;
     }
+    setCreatingDraft(true);
+    try {
+      const created = await onGenerateNewEdition({ publishToMobile: false });
+      if (created && mountedRef.current) {
+        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
+        toast.success(`已制作草稿${seqLabel}（仅编纂者可见）`);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        toast.error(`制作草稿失败：${errorMessage(err)}`);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setCreatingDraft(false);
+      }
+    }
+  };
+
+  const handleBuildAndPublish = async () => {
+    if (busy) return;
+    if (atLimit) {
+      toast.warning(
+        `已达 ${MAX_EDITIONS_PER_BOOK} 份上限，请先删除旧草稿后再制作`,
+      );
+      return;
+    }
+    const prevSeq = publishedSeq;
     setPublishing(true);
-    setPublishStage('整理内容…');
+    setPublishStage('制作草稿…');
     try {
       const created = await onGenerateNewEdition({ publishToMobile: false });
       if (!created || !mountedRef.current) return;
@@ -176,14 +218,19 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
         },
       );
       if (!ready || !mountedRef.current) return;
-      setPublishStage('上线中…');
+      setPublishStage('发布上线…');
       await setEditionPublished(book.id, created.id, true);
       if (mountedRef.current) {
-        toast.success('已发布');
+        const seqLabel = created.editionSeq ? ` #${created.editionSeq}` : '';
+        toast.success(
+          prevSeq != null
+            ? `已制作并发布${seqLabel}，原 #${prevSeq} 已转为草稿`
+            : `已制作并发布${seqLabel}，族人现可查阅`,
+        );
       }
     } catch (err) {
       if (mountedRef.current) {
-        toast.error(`发布失败：${errorMessage(err)}`);
+        toast.error(`制作并发布失败：${errorMessage(err)}`);
       }
     } finally {
       if (mountedRef.current) {
@@ -194,11 +241,15 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
   };
 
   const handleUnpublish = async () => {
-    if (!publishedEdition || publishing || unpublishing) return;
+    if (!publishedEdition || busy) return;
     setUnpublishing(true);
     try {
       await setEditionPublished(book.id, publishedEdition.id, false);
-      toast.success('已取消发布');
+      toast.success(
+        publishedSeq != null
+          ? `已取消发布 #${publishedSeq}，现已转为草稿`
+          : '已取消发布',
+      );
     } catch (err) {
       toast.error(`取消发布失败：${errorMessage(err)}`);
     } finally {
@@ -216,107 +267,102 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
     <ModalShell
       open={open}
       onClose={() => {
-        if (!publishing && !unpublishing) onClose();
+        if (!busy) onClose();
       }}
-      size={showAdvanced ? 'lg' : 'md'}
+      size="lg"
       zIndexClass="z-[95]"
-      closeOnBackdrop={!publishing && !unpublishing}
-      closeOnEsc={!publishing && !unpublishing}
+      closeOnBackdrop={!busy}
+      closeOnEsc={!busy}
       ariaLabelledBy="book-publish-modal-title"
     >
       <ModalHeader
-        title={`发布《${book.bookName}》`}
+        title={`制作谱书 · 《${book.bookName}》`}
         titleId="book-publish-modal-title"
         icon={
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Share2 className="h-4 w-4" aria-hidden="true" />
+            <BookCheck className="h-4 w-4" aria-hidden="true" />
           </span>
         }
         onClose={() => {
-          if (!publishing && !unpublishing) onClose();
+          if (!busy) onClose();
         }}
-        closeDisabled={publishing || unpublishing}
+        closeDisabled={busy}
       />
 
       <ModalBody className="space-y-4">
-        {/* 状态与主动作卡片 */}
+        {/* 1. 顶部线上发布状态栏（全书唯一线上版本） */}
         <div
           data-testid="book-publish-status-card"
-          className="rounded-xl border border-border bg-card p-4 space-y-4"
+          className="rounded-xl border border-border bg-card p-3.5 space-y-3"
         >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              {publishedEdition ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 size={13} />
-                  已发布
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground">
-                  <Globe size={13} />
-                  未发布
-                </span>
-              )}
-              {hasUpdatesSincePublish && (
-                <span
-                  data-testid="book-publish-stale-badge"
-                  className="inline-flex items-center rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300"
-                >
-                  内容已更新
-                </span>
-              )}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                {publishedEdition && publishedSeq != null ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 size={13} aria-hidden />
+                      <span>已发布 #{publishedSeq} · 族人可见</span>
+                    </span>
+                    {hasUpdatesSincePublish && (
+                      <span
+                        data-testid="book-publish-stale-badge"
+                        className="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[12px] font-medium text-amber-700 dark:text-amber-300"
+                      >
+                        内容已更新
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-muted-foreground">
+                    <Globe size={13} aria-hidden />
+                    <span>未发布 · 仅编纂者可见</span>
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[12px] text-muted-foreground tabular-nums">
+                {publishedEdition
+                  ? `线上 ${publishedEdition.pageCount} 页 · ${publishedEdition.memberCount} 人 · ${publishedTimeLabel}`
+                  : `当前实时编排 ${livePageCount} 页`}
+              </p>
             </div>
 
-            <p className="text-[13px] text-muted-foreground tabular-nums">
-              {publishedEdition
-                ? `线上 ${publishedEdition.pageCount} 页 · ${publishedEdition.memberCount} 人 · ${publishedTimeLabel}`
-                : `草稿 ${livePageCount} 页`}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button
-              type="button"
-              data-testid="book-one-click-publish-btn"
-              disabled={publishing || unpublishing || livePageCount === 0}
-              onClick={() => void handleOneClickPublish()}
-              className="yp-touch-target gap-1.5"
-            >
-              {publishing ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <Sparkles size={15} />
-              )}
-              <span>
-                {publishing
-                  ? publishStage || '发布中…'
-                  : publishedEdition
-                    ? '更新发布'
-                    : '发布'}
-              </span>
-            </Button>
-
             {publishedEdition && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="book-unpublish-btn"
-                disabled={publishing || unpublishing}
-                onClick={() => void handleUnpublish()}
-                className="yp-touch-target gap-1.5 text-muted-foreground hover:text-destructive"
-              >
-                {unpublishing ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Unlink size={13} />
+              <div className="flex items-center gap-1.5 shrink-0">
+                {bookQrCode?.resolvedDataUrl && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowQr((v) => !v)}
+                    className="yp-touch-target h-8 gap-1.5 text-[12px]"
+                  >
+                    <QrCode size={13} aria-hidden />
+                    <span>{showQr ? '收起二维码' : '扫码阅读'}</span>
+                  </Button>
                 )}
-                <span>取消发布</span>
-              </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="book-unpublish-btn"
+                  disabled={busy}
+                  onClick={() => void handleUnpublish()}
+                  className="yp-touch-target h-8 gap-1 text-[12px] text-muted-foreground hover:text-destructive"
+                >
+                  {unpublishing ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Unlink size={13} aria-hidden />
+                  )}
+                  <span>取消发布</span>
+                </Button>
+              </div>
             )}
           </div>
 
-          {publishedEdition && bookQrCode?.resolvedDataUrl && (
+          {publishedEdition && showQr && bookQrCode?.resolvedDataUrl && (
             <div className="flex items-center gap-3.5 rounded-lg border border-border/70 bg-[var(--surface-subtle)] p-3">
               <img
                 src={bookQrCode.resolvedDataUrl}
@@ -325,53 +371,83 @@ export const BookPublishModal: React.FC<BookPublishModalProps> = ({
               />
               <div className="space-y-0.5 min-w-0">
                 <p className="text-[13px] font-medium text-foreground">
-                  扫码阅读
+                  微信扫码阅读
                 </p>
                 <p className="text-[12px] text-muted-foreground truncate">
-                  《{book.bookName}》
+                  《{book.bookName}》 #{publishedSeq}
                 </p>
               </div>
             </div>
           )}
         </div>
 
-        {/* 折叠区：历史版本 */}
-        <div className="rounded-xl border border-border/80 bg-background overflow-hidden">
-          <button
-            type="button"
-            data-testid="book-publish-advanced-toggle"
-            aria-expanded={showAdvanced}
-            onClick={() => setShowAdvanced((v) => !v)}
-            className="yp-touch-target w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Printer size={15} className="text-muted-foreground shrink-0" />
-              <span className="text-[13px] font-medium text-foreground">
-                历史版本
-              </span>
-              <span className="text-[12px] text-muted-foreground tabular-nums">
-                {editions.length} / {MAX_EDITIONS_PER_BOOK}
-              </span>
-            </div>
-            {showAdvanced ? (
-              <ChevronDown size={16} className="text-muted-foreground shrink-0" />
-            ) : (
-              <ChevronRight size={16} className="text-muted-foreground shrink-0" />
-            )}
-          </button>
+        {/* 2. 主操作条：制作新草稿（默认）+ 制作并发布（次级快捷） */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              data-testid="book-create-draft-btn"
+              disabled={busy || livePageCount === 0 || atLimit}
+              onClick={() => void handleCreateDraft()}
+              className="yp-touch-target h-9 px-3.5 gap-1.5 text-[13px]"
+            >
+              {creatingDraft ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <FilePlus2 size={14} aria-hidden />
+              )}
+              <span>{creatingDraft ? '制作中…' : '制作新草稿'}</span>
+            </Button>
 
-          {showAdvanced && (
-            <div className="border-t border-border/70 max-h-[52vh] overflow-y-auto">
-              <BookEditionsStep
-                book={book}
-                resolvedHall={resolvedHall}
-                currentBookLayout={currentBookLayout ?? book.layoutConfig}
-                currentFamilyLayout={currentFamilyLayout}
-                auditIssues={auditIssues}
-                onGenerateNewEdition={onGenerateNewEdition}
-              />
-            </div>
-          )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="book-one-click-publish-btn"
+              disabled={busy || livePageCount === 0 || atLimit}
+              onClick={() => void handleBuildAndPublish()}
+              className="yp-touch-target h-9 px-3.5 gap-1.5 text-[13px]"
+            >
+              {publishing ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Sparkles size={14} aria-hidden />
+              )}
+              <span>
+                {publishing ? publishStage || '发布中…' : '制作并发布'}
+              </span>
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2 text-[12px] text-muted-foreground tabular-nums">
+            <span>
+              草稿与版本 {editions.length} / {MAX_EDITIONS_PER_BOOK}
+            </span>
+            {atLimit && (
+              <span className="font-medium text-amber-700 dark:text-amber-300">
+                已达上限
+              </span>
+            )}
+            {auditIssues.length > 0 && (
+              <span className="font-medium text-amber-700 dark:text-amber-300">
+                {auditIssues.length} 处断链
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 3. 草稿与版本列表（直接展开，不折叠） */}
+        <div className="max-h-[48vh] overflow-y-auto pr-0.5">
+          <BookEditionsStep
+            book={book}
+            resolvedHall={resolvedHall}
+            currentBookLayout={currentBookLayout ?? book.layoutConfig}
+            currentFamilyLayout={currentFamilyLayout}
+            auditIssues={auditIssues}
+            embeddedInBuildModal
+            onGenerateNewEdition={onGenerateNewEdition}
+          />
         </div>
       </ModalBody>
     </ModalShell>

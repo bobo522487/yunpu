@@ -1,30 +1,16 @@
 import {
-  computeBookSpreadStageMetrics,
-  ScaledBookSpreadFrame,
-  useMeasuredStageSize,
-} from '../../books/components/ScaledBookSpreadFrame';
-import {
   applyFamilyLayoutPatch,
   applyFrontMatterDefaultsPatch,
   applyPageBgImage,
   applyPageBgMode,
-  clampSplitPercent,
-  DEFAULT_SPLIT_PERCENT,
   formatDefaultBookFormatLabel,
-  MAX_SPLIT_PERCENT,
-  MIN_SPLIT_PERCENT,
-  PREVIEW_SPREAD_IDS,
-  readSavedSplitPercent,
   resolveLayoutSectionInteractSpread,
   resolveTopTabChangeSpread,
   type UnifiedPreviewSpreadId,
-  writeSavedSplitPercent,
 } from '../domain/familySettingsController';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronRight, ImagePlus, Info, Loader2, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { AssetEditorModal, type AssetEditorSubmitValues } from '../../dashboard/components/AssetEditorModal';
+import { Check, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
@@ -60,25 +46,27 @@ import {
   FRONT_MATTER_CUSTODY_NOTE,
 } from '../../books/domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
-import { resolveDirectionStep } from '../../books/domain/bookFlipReaderModel';
+import type { BookStylePreset } from '../../books/domain/bookLayoutPresets';
 import {
-  resolveBookLayoutOptions,
-  type BookStylePreset,
-} from '../../books/domain/bookLayoutPresets';
+  resolveTargetPreviewPageForSettingsFocus,
+  type BookSettingsPreviewFocus,
+} from '../../books/domain/bookSettingsPreviewJump';
 import { ProjectCollaboratorsSection } from './ProjectCollaboratorsSection';
-import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
 import { applyLineageStyleOrthogonal, resolveBindingChangePatch } from '../../books/domain/bookBindingAndStyle';
 import { BookBindingAndStylePicker } from '../../books/components/BookBindingAndStylePicker';
+import {
+  BookModeMobileBar,
+  BookModeSegmentedBar,
+  FAMILY_SETTINGS_MODE_OPTIONS,
+} from '../../books/components/BookModeSegmentedBar';
+import { BookPreviewResizeHandle } from '../../books/components/BookPreviewResizeHandle';
+import { BookUnifiedReaderStage } from '../../books/components/BookUnifiedReaderStage';
+import { useBookPreviewPaneWidth } from '../../books/hooks/useBookPreviewPaneWidth';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../../books/types';
-import { CompiledPageRenderer, getBookFontStack } from '../../books/components/CompiledPageRenderer';
 import {
   COVER_TEMPLATE_CARDS,
   TITLE_TEMPLATE_CARDS,
 } from '../../books/components/frontMatterFields';
-import {
-  BASE_PAGE_WIDTH,
-  DualPageBookSpread,
-} from '../../books/components/BookLayoutStep';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsTab,
@@ -470,48 +458,17 @@ export const ProjectUnifiedSettingsSection: React.FC<
     }
   }, [layoutRecord?.version]);
 
-  // ── 3. UI 交互与联动预览状态（家族设置工作台顶层 2 Tab：封面扉页 / 体例设置） ──
-  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  // ── 3. UI 交互与联动预览状态（家族设置工作台顶层 2 Tab：选择封面 / 设置版式，与谱书设置共享组件） ──
   const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
     initialFocus === 'layout' ? 'layout' : 'front_matter',
   );
-  const [activeSpreadId, setActiveSpreadId] = useState<UnifiedPreviewSpreadId>(
+  const [mobilePane, setMobilePane] = useState<'settings' | 'preview'>('settings');
+  const [activeSpreadId, setActiveSpreadIdState] = useState<UnifiedPreviewSpreadId>(
     initialFocus === 'layout' ? 'lineage_tree' : 'cover',
   );
+  const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(null);
+  const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
   const [saveError, setSaveError] = useState<SaveErrorState | null>(null);
-  const [editFamilyInfoOpen, setEditFamilyInfoOpen] = useState(false);
-  const [savingFamilyModal, setSavingFamilyModal] = useState(false);
-  const [familyModalError, setFamilyModalError] = useState<string | null>(null);
-
-  const handleFamilyModalSubmit = async (values: AssetEditorSubmitValues) => {
-    setSavingFamilyModal(true);
-    setFamilyModalError(null);
-    try {
-      await updateProject(project.id, {
-        name: values.name,
-        surname: values.surname ?? '',
-        ancestor: values.ancestor ?? '',
-        junwang: values.junwang ?? '',
-        hallName: values.hallName ?? '',
-        originText: values.originText ?? '',
-        description: values.description ?? '',
-        version: project.version,
-      });
-      await Promise.all([
-        invalidateVisibleProjects(queryClient),
-        queryClient.invalidateQueries({
-          queryKey: dashboardKeys.project(project.id),
-        }),
-      ]);
-      onRefreshProject();
-      setEditFamilyInfoOpen(false);
-      toast.success(`已更新家族「${values.name}」基本信息`);
-    } catch (err) {
-      setFamilyModalError(errorMessage(err));
-    } finally {
-      setSavingFamilyModal(false);
-    }
-  };
 
   const frontMatterSectionRef = useRef<HTMLDivElement | null>(null);
   const layoutSectionRef = useRef<HTMLDivElement | null>(null);
@@ -754,75 +711,15 @@ export const ProjectUnifiedSettingsSection: React.FC<
     void layoutQuery.refetch();
   };
 
-  // ── 5. 可拖动五五开分栏状态与统一实时预览舞台 ──
-  const splitContainerRef = useRef<HTMLDivElement | null>(null);
-  const [splitPercent, setSplitPercent] = useState<number>(() =>
-    readSavedSplitPercent(),
-  );
-  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
-
-  const updateSplitFromClientX = useCallback((clientX: number) => {
-    const container = splitContainerRef.current;
-    if (!container) return null;
-    const rect = container.getBoundingClientRect();
-    if (rect.width <= 0) return null;
-    const next = clampSplitPercent(((clientX - rect.left) / rect.width) * 100);
-    setSplitPercent(next);
-    return next;
-  }, []);
-
-  const handleSplitterPointerDown = (
-    e: React.PointerEvent<HTMLDivElement>,
-  ) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setIsDraggingSplit(true);
-    updateSplitFromClientX(e.clientX);
-  };
-
-  const handleSplitterPointerMove = (
-    e: React.PointerEvent<HTMLDivElement>,
-  ) => {
-    if (!isDraggingSplit) return;
-    updateSplitFromClientX(e.clientX);
-  };
-
-  const handleSplitterPointerEnd = (
-    e: React.PointerEvent<HTMLDivElement>,
-  ) => {
-    if (!isDraggingSplit) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    setIsDraggingSplit(false);
-    const finalPct = updateSplitFromClientX(e.clientX);
-    writeSavedSplitPercent(finalPct ?? splitPercent);
-  };
-
-  const handleSplitterReset = () => {
-    setSplitPercent(DEFAULT_SPLIT_PERCENT);
-    writeSavedSplitPercent(DEFAULT_SPLIT_PERCENT);
-  };
-
-  const handleSplitterKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const next = clampSplitPercent(splitPercent - 5);
-      setSplitPercent(next);
-      writeSavedSplitPercent(next);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      const next = clampSplitPercent(splitPercent + 5);
-      setSplitPercent(next);
-      writeSavedSplitPercent(next);
-    } else if (e.key === 'Home' || e.key === 'Enter') {
-      e.preventDefault();
-      handleSplitterReset();
-    }
-  };
-
-  const { stageRef, stageSize } = useMeasuredStageSize({ width: 760, height: 640 });
+  // ── 5. 可拖动分栏状态（与谱书工作台共用 useBookPreviewPaneWidth） ──
+  const {
+    splitContainerRef,
+    width: previewWidth,
+    bounds: previewBounds,
+    isResizing: isResizingPreview,
+    startResizing: startResizingPreview,
+    resetWidth: resetPreviewWidth,
+  } = useBookPreviewPaneWidth(project.id, currentLayout.paperSize);
 
   const liveProjectName = profileValues.familyName.trim() || project.name || '家族';
   const liveHallName = profileValues.hallName.trim();
@@ -964,82 +861,53 @@ export const ProjectUnifiedSettingsSection: React.FC<
     [previewBook, composedLayout],
   );
 
-  const resolvedLayout = useMemo(
-    () => resolveBookLayoutOptions(composedLayout),
-    [composedLayout],
-  );
+  const previewStagePages = useMemo<CompiledPage[]>(() => {
+    const ordered: CompiledPage[] = [
+      frontMatterPages.coverSpread[0],
+      frontMatterPages.insideSpread[0],
+      frontMatterPages.titleSpread[0],
+      frontMatterPages.titleSpread[1],
+      ...interiorBundle.allPages,
+      frontMatterPages.insideSpread[1],
+      frontMatterPages.coverSpread[1],
+    ];
+    return ordered.map((page, index) => ({
+      ...page,
+      pageNo: index + 1,
+    }));
+  }, [frontMatterPages, interiorBundle.allPages]);
 
+  const previewStagePagesRef = useRef(previewStagePages);
+  previewStagePagesRef.current = previewStagePages;
 
-  const fontFamilyCss = getBookFontStack(currentLayout.fontFamily);
-
-  const paperMm = resolvePaperDimensionsMm(composedLayout.paperSize);
-  const { basePageH, fitScale: interiorFitScale } =
-    computeBookSpreadStageMetrics({
-      stageWidth: stageSize.width,
-      stageHeight: stageSize.height,
-      basePageWidth: BASE_PAGE_WIDTH,
-      paperWidthMm: paperMm.widthMm,
-      paperHeightMm: paperMm.heightMm,
-      padding: 24,
-      maxScale: 0.92,
-    });
-
-  const activeSpreadIdx = PREVIEW_SPREAD_IDS.indexOf(activeSpreadId);
-  const leftDelta = resolveDirectionStep('left', resolvedLayout.openDirection);
-  const rightDelta = resolveDirectionStep('right', resolvedLayout.openDirection);
-  const canGoLeft =
-    activeSpreadIdx + leftDelta >= 0 &&
-    activeSpreadIdx + leftDelta < PREVIEW_SPREAD_IDS.length;
-  const canGoRight =
-    activeSpreadIdx + rightDelta >= 0 &&
-    activeSpreadIdx + rightDelta < PREVIEW_SPREAD_IDS.length;
-  const stepSpread = (delta: -1 | 1) => {
-    const nextIdx = activeSpreadIdx + delta;
-    const nextId = PREVIEW_SPREAD_IDS[nextIdx];
-    if (nextId) setActiveSpreadId(nextId);
-  };
-
-  // 右栏效果图支持键盘 ← / → 翻页（按视觉方向对齐左右箭头；编辑输入框、弹窗或组合键时不劫持）
-  useEffect(() => {
-    if (isInfoMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
-        return;
-      }
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
-        if (
-          tag === 'INPUT' ||
-          tag === 'TEXTAREA' ||
-          tag === 'SELECT' ||
-          target.isContentEditable
-        ) {
-          return;
-        }
-        const role = target.getAttribute('role');
-        if (
-          role === 'separator' ||
-          role === 'combobox' ||
-          role === 'listbox' ||
-          role === 'slider' ||
-          target.closest('[role="dialog"], [role="listbox"], [role="menu"]')
-        ) {
-          return;
-        }
-      }
-      if (e.key === 'ArrowLeft' && canGoLeft) {
-        e.preventDefault();
-        stepSpread(leftDelta);
-      } else if (e.key === 'ArrowRight' && canGoRight) {
-        e.preventDefault();
-        stepSpread(rightDelta);
-      }
+  const setActiveSpreadId = useCallback((spreadId: UnifiedPreviewSpreadId) => {
+    setActiveSpreadIdState(spreadId);
+    const focusMap: Record<UnifiedPreviewSpreadId, BookSettingsPreviewFocus> = {
+      cover: 'cover',
+      cover_inside_title: 'cover_inside_title',
+      copyright_toc: 'copyright_toc',
+      lineage_tree: 'lineage_tree',
+      lineage_table: 'lineage_table',
+      back_cover_inside: 'back_cover_inside',
+      back_cover: 'back_cover',
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isInfoMode, canGoLeft, canGoRight, leftDelta, rightDelta, activeSpreadIdx]);
+    const target = resolveTargetPreviewPageForSettingsFocus(
+      previewStagePagesRef.current,
+      focusMap[spreadId],
+    );
+    if (target != null) {
+      setPreviewTargetPage(target);
+      setPreviewTargetSeq((seq) => seq + 1);
+    }
+  }, []);
+
+  const activeSettingsPanel: 'cover' | 'layout' =
+    activeTopTab === 'layout' ? 'layout' : 'cover';
+
+  const handleSettingsPanelChange = (panel: 'cover' | 'layout') => {
+    handleTopTabChange(panel === 'layout' ? 'layout' : 'front_matter');
+    setMobilePane('settings');
+  };
 
   // 合并后的自动保存状态指示
   const isSaving =
@@ -1062,167 +930,76 @@ export const ProjectUnifiedSettingsSection: React.FC<
     );
   }
 
-  const singleCoverPage =
-    activeSpreadId === 'cover'
-      ? frontMatterPages.coverSpread[0]
-      : activeSpreadId === 'back_cover'
-        ? frontMatterPages.coverSpread[1]
-        : null;
-  const bookSpread =
-    activeSpreadId === 'cover_inside_title'
-      ? {
-          id: 'toc_index' as const,
-          label: '封二 · 扉页',
-          pages: [
-            frontMatterPages.insideSpread[0],
-            frontMatterPages.titleSpread[0],
-          ] as [CompiledPage, CompiledPage],
-        }
-      : activeSpreadId === 'copyright_toc'
-        ? {
-            id: 'toc_index' as const,
-            label: '牌记 · 目录',
-            pages: [
-              frontMatterPages.titleSpread[1],
-              interiorBundle.tocPage,
-            ] as [CompiledPage, CompiledPage],
-          }
-        : activeSpreadId === 'lineage_tree'
-          ? interiorBundle.spreads[1]
-          : activeSpreadId === 'lineage_table'
-            ? interiorBundle.spreads[2]
-            : activeSpreadId === 'back_cover_inside'
-              ? {
-                  id: 'lineage_table' as const,
-                  label: '正文末页 · 封三',
-                  pages: [
-                    interiorBundle.tablePage2,
-                    frontMatterPages.insideSpread[1],
-                  ] as [CompiledPage, CompiledPage],
-                }
-              : null;
+  const renderAutoSaveStatus = () => {
+    if (!canEdit) {
+      return <span>只读预览</span>;
+    }
+    if (isSaving) {
+      return (
+        <>
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+          <span>保存中…</span>
+        </>
+      );
+    }
+    if (hasSaved) {
+      return (
+        <>
+          <Check className="h-3.5 w-3.5 text-emerald-600" />
+          <span>已保存</span>
+        </>
+      );
+    }
+    return null;
+  };
 
-  const showPreviewStage = false;
-
-  return (
-    <div
-      ref={splitContainerRef}
-      data-testid="project-unified-settings-section"
-      style={
-        showPreviewStage
-          ? ({ '--unified-split': `${splitPercent}%` } as React.CSSProperties)
-          : undefined
-      }
-      className={
-        showPreviewStage
-          ? `flex flex-col lg:flex-row gap-4 lg:gap-0 lg:h-full min-h-[600px] ${
-              isDraggingSplit ? 'select-none cursor-col-resize' : ''
-            }`
-          : 'flex flex-col lg:h-full min-h-[600px]'
-      }
-    >
-      {/* 左栏/单栏：信息设置居中单栏展示；封面扉页与体例设置采用 50/50 左表单 + 右预览（ADR-0168） */}
+  if (isInfoMode) {
+    return (
       <div
-        className={
-          showPreviewStage
-            ? 'w-full lg:basis-[var(--unified-split)] lg:grow-0 lg:shrink-0 lg:min-w-0 lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-4'
-            : 'w-full max-w-4xl mx-auto px-1 space-y-6 pb-8'
-        }
+        data-testid="project-unified-settings-section"
+        className="flex flex-col lg:h-full min-h-[600px]"
       >
-        {!canEdit && readonlyReason && (
-          <p
-            role="status"
-            data-testid="unified-settings-readonly-banner"
-            className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground"
-          >
-            {readonlyReason}
-          </p>
-        )}
-
-        {saveError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
-          >
-            <span>{saveError.message}</span>
-            {saveError.canRefresh && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleRefreshLatest}
-                className="h-7 px-2 text-[12px]"
-              >
-                刷新最新数据
-              </Button>
-            )}
-          </div>
-        )}
-
-        {/* 顶层状态条（家族信息 & 家族设置共用） */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-          {!isInfoMode && canEdit ? (
-            <button
-              type="button"
-              data-testid="family-settings-edit-info-btn"
-              onClick={() => {
-                setFamilyModalError(null);
-                setEditFamilyInfoOpen(true);
-              }}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background px-2.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+        <div className="w-full max-w-4xl mx-auto px-1 space-y-6 pb-8">
+          {!canEdit && readonlyReason && (
+            <p
+              role="status"
+              data-testid="unified-settings-readonly-banner"
+              className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground"
             >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>编辑家族信息</span>
-            </button>
-          ) : (
-            <span />
+              {readonlyReason}
+            </p>
           )}
-          <div
-            role="status"
-            aria-live="polite"
-            data-testid="unified-autosave-status"
-            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
-          >
-            {!canEdit ? (
-              <span>只读预览</span>
-            ) : isSaving ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                <span>保存中…</span>
-              </>
-            ) : hasSaved ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                <span>已自动保存</span>
-              </>
-            ) : (
-              <span>修改即时生效</span>
-            )}
-          </div>
-        </div>
 
-        {/* 家族设置极简两步式工作台（一、选择封面与装订尺寸；二、选择版式，ADR-0181） */}
-        {!isInfoMode && (
-          <BookBindingAndStylePicker
-            previewBook={previewBook}
-            layout={composedLayout}
-            resolvedHall={liveHallName}
-            disabled={!canEdit}
-            onSelectBinding={(binding) => {
-              const patch = resolveBindingChangePatch(
-                binding,
-                currentLayout.paperSize,
-              );
-              handleLayoutPatch(patch);
-            }}
-            onSelectPaperSize={(paperSize) => {
-              handleLayoutPatch({ paperSize });
-            }}
-            onSelectLineageStyle={(preset) => {
-              handleSelectPreset(preset);
-            }}
-          />
-        )}
+          {saveError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+            >
+              <span>{saveError.message}</span>
+              {saveError.canRefresh && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRefreshLatest}
+                  className="h-7 px-2 text-[12px]"
+                >
+                  刷新最新数据
+                </Button>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end pb-1">
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="unified-autosave-status"
+              className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+            >
+              {renderAutoSaveStatus()}
+            </div>
+          </div>
 
         {/* 家族信息：基本信息 + 管理员 + 参与者（独立菜单，单栏无右侧预览） */}
         {isInfoMode && (
@@ -1352,66 +1129,127 @@ export const ProjectUnifiedSettingsSection: React.FC<
           </section>
         )}
 
-        {/* 底部折叠：高级自定义（封面扉页文字与排版细节，默认收起，ADR-0181） */}
-        {!isInfoMode && (
-          <div className="rounded-xl border border-border/80 bg-card/60 overflow-hidden mt-2">
-            <button
-              type="button"
-              data-testid="family-settings-advanced-toggle"
-              aria-expanded={showAdvancedSettings}
-              onClick={() => setShowAdvancedSettings((v) => !v)}
-              className="yp-touch-target w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-muted/40 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <SlidersHorizontal
-                  className="h-4 w-4 text-muted-foreground shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="text-[13px] font-medium text-foreground truncate">
-                  高级自定义（封面扉页文字与排版细节）
-                </span>
-              </div>
-              {showAdvancedSettings ? (
-                <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-              ) : (
-                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-              )}
-            </button>
 
-            {showAdvancedSettings && (
-              <div className="border-t border-border/60 p-4 space-y-4">
-                <div
-                  role="tablist"
-                  aria-label="家族设置高级分类"
-                  data-testid="unified-top-tabs"
-                  className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[var(--surface-subtle)] border border-border/60"
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="project-unified-settings-section"
+      className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
+    >
+      {/* 统一工作台顶栏（与谱书工作台同构：左侧标题与保存态 + 居中「选择封面 | 设置版式」Segmented 切换条） */}
+      <header
+        data-testid="family-settings-topbar"
+        className="h-12 px-3 sm:px-4 border-b border-border/80 bg-card/80 backdrop-blur-xs flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 shrink-0"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <h1 className="text-[14px] font-semibold text-foreground truncate">
+            {liveProjectName}
+          </h1>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground shrink-0">
+            家族默认版式
+          </span>
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="unified-autosave-status"
+            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground shrink-0"
+          >
+            {renderAutoSaveStatus()}
+          </div>
+        </div>
+
+        <BookModeSegmentedBar
+          options={FAMILY_SETTINGS_MODE_OPTIONS}
+          activeId={activeSettingsPanel}
+          onChange={handleSettingsPanelChange}
+          navAriaLabel="家族设置模式"
+          tablistAriaLabel="家族设置模式"
+          testId="family-settings-mode-switcher"
+          itemTestIdPrefix="family-settings-panel-"
+        />
+
+        <div className="flex items-center justify-end gap-2 shrink-0" />
+      </header>
+
+      <BookModeMobileBar
+        options={FAMILY_SETTINGS_MODE_OPTIONS}
+        activeId={activeSettingsPanel}
+        isPreviewActive={mobilePane === 'preview'}
+        onSelectMode={handleSettingsPanelChange}
+        onSelectPreview={() => setMobilePane('preview')}
+      />
+
+      {/* 主体：左栏「选择封面 / 设置版式」+ 共用可拖拽分割线 + 右栏共用实时翻书预览舞台 */}
+      <div
+        ref={splitContainerRef}
+        className="flex-1 min-h-0 flex overflow-hidden"
+      >
+        <div
+          data-testid={`family-settings-left-pane-${activeSettingsPanel}`}
+          className={`${
+            mobilePane === 'settings' ? 'flex w-full' : 'hidden'
+          } lg:flex flex-1 min-w-0 lg:min-w-[300px] h-full min-h-0 flex-col overflow-y-auto px-3.5 py-3 space-y-4`}
+        >
+          {!canEdit && readonlyReason && (
+            <p
+              role="status"
+              data-testid="unified-settings-readonly-banner"
+              className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground"
+            >
+              {readonlyReason}
+            </p>
+          )}
+
+          {saveError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+            >
+              <span>{saveError.message}</span>
+              {saveError.canRefresh && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRefreshLatest}
+                  className="h-7 px-2 text-[12px]"
                 >
-                  {(
-                    [
-                      { id: 'front_matter', label: '封面扉页' },
-                      { id: 'layout', label: '体例设置' },
-                    ] as const
-                  ).map((tab) => {
-                    const active = activeTopTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        data-testid={`unified-top-tab-${tab.id}`}
-                        onClick={() => handleTopTabChange(tab.id)}
-                        className={`yp-touch-target h-8 px-2 rounded-md text-[13px] font-medium transition-all cursor-pointer inline-flex items-center justify-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? 'bg-card text-primary shadow-2xs border border-primary/25 font-semibold'
-                            : 'text-muted-foreground hover:text-foreground border border-transparent'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                  刷新最新数据
+                </Button>
+              )}
+            </div>
+          )}
+
+          {activeSettingsPanel === 'cover' && (
+            <BookBindingAndStylePicker
+              previewBook={previewBook}
+              layout={composedLayout}
+              resolvedHall={liveHallName}
+              disabled={!canEdit}
+              visibleSections="cover"
+              compact
+              onSelectBinding={(binding) => {
+                const patch = resolveBindingChangePatch(
+                  binding,
+                  currentLayout.paperSize,
+                );
+                handleLayoutPatch(patch);
+                setActiveSpreadId('cover');
+              }}
+              onSelectPaperSize={(paperSize) => {
+                handleLayoutPatch({ paperSize });
+                setActiveSpreadId('cover');
+              }}
+              onSelectLineageStyle={(preset) => {
+                handleSelectPreset(preset);
+                setActiveSpreadId('lineage_tree');
+              }}
+            />
+          )}
 
         {/* Tab 1: 封面扉页（封一 / 封二 / 封三 / 封四 / 扉页 / 版权页） */}
         {!isInfoMode && activeTopTab === 'front_matter' && (() => {
@@ -2314,6 +2152,8 @@ export const ProjectUnifiedSettingsSection: React.FC<
           );
         })()}
 
+
+
         {/* Tab 3: 体例设置（体例预设 + 样式 / 字体 / 世系 / 行传 4 组生成参数，ADR-0168） */}
         {!isInfoMode && activeTopTab === 'layout' && (
           <section
@@ -2345,158 +2185,45 @@ export const ProjectUnifiedSettingsSection: React.FC<
             />
           </section>
         )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
 
-      {/* 中间可拖动分隔条与右栏实时范例预览（仅封面扉页与体例设置展示，信息设置居中单栏） */}
-      {showPreviewStage && (
-        <>
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="拖动调整设置与范例宽度比例"
-        aria-valuenow={Math.round(splitPercent)}
-        aria-valuemin={MIN_SPLIT_PERCENT}
-        aria-valuemax={MAX_SPLIT_PERCENT}
-        tabIndex={0}
-        title="拖动调整宽度，双击恢复五五开"
-        data-testid="unified-split-handle"
-        onPointerDown={handleSplitterPointerDown}
-        onPointerMove={handleSplitterPointerMove}
-        onPointerUp={handleSplitterPointerEnd}
-        onPointerCancel={handleSplitterPointerEnd}
-        onDoubleClick={handleSplitterReset}
-        onKeyDown={handleSplitterKeyDown}
-        className="hidden lg:flex w-3 shrink-0 cursor-col-resize items-center justify-center group select-none touch-none focus-visible:outline-none"
-      >
-        <span
-          aria-hidden="true"
-          className={`w-[3px] h-10 rounded-full transition-colors ${
-            isDraggingSplit
-              ? 'bg-primary'
-              : 'bg-border/80 group-hover:bg-primary/60 group-focus-visible:bg-primary'
-          }`}
-        />
-      </div>
-
-      {/* 右栏：纯净实时「范例」双页画布（无顶栏页面文字、无底部说明，随左侧联动并支持左右翻页） */}
-      <main
-        aria-label="实时范例预览"
-        data-testid="unified-preview-stage"
-        className="flex-1 min-w-0 min-h-[460px] lg:min-h-0 lg:ml-1 rounded-xl border border-border/70 bg-[var(--surface-canvas)] flex flex-col overflow-hidden"
-      >
-        <div
-          ref={stageRef}
-          className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden p-3"
-        >
-          <ScaledBookSpreadFrame
-            canGoLeft={canGoLeft}
-            canGoRight={canGoRight}
-            onGoLeft={() => stepSpread(leftDelta)}
-            onGoRight={() => stepSpread(rightDelta)}
-            leftAriaLabel={leftDelta > 0 ? '翻到下一页' : '翻到上一页'}
-            rightAriaLabel={rightDelta > 0 ? '翻到下一页' : '翻到上一页'}
-            leftTitle={leftDelta > 0 ? '翻到下一页 (←)' : '翻到上一页 (←)'}
-            rightTitle={rightDelta > 0 ? '翻到下一页 (→)' : '翻到上一页 (→)'}
-            leftTestId="unified-preview-prev"
-            rightTestId="unified-preview-next"
-            arrowPlacement="stage"
-            iconSize={18}
-          >
-
-          {singleCoverPage ? (
-            <div
-              data-testid="unified-preview-front-matter"
-              className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,0.16)]"
-            >
-              <div
-                style={{
-                  width: `${Math.round(BASE_PAGE_WIDTH * interiorFitScale)}px`,
-                  height: `${Math.round(basePageH * interiorFitScale)}px`,
-                }}
-                className="relative shrink-0 overflow-hidden bg-white"
-              >
-                <div
-                  style={{
-                    width: `${BASE_PAGE_WIDTH}px`,
-                    height: `${basePageH}px`,
-                    transform: `scale(${interiorFitScale})`,
-                    transformOrigin: 'top left',
-                    fontFamily: fontFamilyCss,
-                  }}
-                  className="h-full min-h-0 flex flex-col overflow-hidden"
-                >
-                  <CompiledPageRenderer
-                    page={singleCoverPage}
-                    book={previewBook}
-                    layout={composedLayout}
-                    resolvedHall={liveHallName}
-                    highlightedField={null}
-                    qrImageDataUrl={uploadedCopyrightQrUrl}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            bookSpread && (
-              <div
-                data-testid="unified-preview-front-matter"
-                className="inline-flex items-center justify-center border-2 border-[#262626] dark:border-border bg-white overflow-hidden shadow-[0_8px_28px_rgba(15,23,42,0.16)]"
-              >
-                <DualPageBookSpread
-                  spread={bookSpread}
-                  allPages={interiorBundle.allPages}
-                  book={previewBook}
-                  layout={composedLayout}
-                  openDirection={resolvedLayout.openDirection}
-                  showIndexTable={resolvedLayout.showIndexTable}
-                  isTongziCenter={
-                    resolvedLayout.headerStyle === 'tongzi_center'
-                  }
-                  scale={interiorFitScale}
-                  baseWidth={BASE_PAGE_WIDTH}
-                  baseHeight={basePageH}
-                  resolvedHall={liveHallName}
-                  qrImageDataUrl={uploadedCopyrightQrUrl}
-                />
-              </div>
-            )
-          )}
-
-          </ScaledBookSpreadFrame>
         </div>
-      </main>
-        </>
-      )}
 
-      {!isInfoMode && canEdit && (
-        <AssetEditorModal
-          open={editFamilyInfoOpen}
-          mode="edit"
-          kind="project"
-          initialValue={{
-            id: project.id,
-            name: project.name,
-            description: project.description ?? '',
-            surname: project.surname ?? '',
-            ancestor: project.ancestor ?? '',
-            junwang: project.junwang ?? '',
-            hallName: project.hallName ?? '',
-            originText: project.originText ?? '',
-            status: project.status,
-            projectLevel: project.projectLevel,
-          }}
-          submitting={savingFamilyModal}
-          error={familyModalError}
-          onClose={() => {
-            if (!savingFamilyModal) setEditFamilyInfoOpen(false);
-          }}
-          onSubmit={(values) => void handleFamilyModalSubmit(values)}
+        <BookPreviewResizeHandle
+          width={previewWidth}
+          minWidth={previewBounds.minWidth}
+          maxWidth={previewBounds.maxWidth}
+          isResizing={isResizingPreview}
+          onMouseDown={startResizingPreview}
+          onDoubleClick={resetPreviewWidth}
         />
-      )}
+
+        <div
+          data-testid="unified-preview-stage"
+          style={
+            {
+              '--book-preview-width': `${previewWidth}px`,
+            } as React.CSSProperties
+          }
+          className={`${
+            mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
+          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-preview-width)] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+        >
+          <BookUnifiedReaderStage
+            key={`family-preview-${projectId}`}
+            title={previewBook.bookName}
+            book={previewBook}
+            pages={previewStagePages}
+            layout={composedLayout}
+            resolvedHall={liveHallName}
+            pdfFileName={`${previewBook.bookName}.pdf`}
+            embedded
+            compactWorkbench
+            defaultProofWatermark={false}
+            targetPageNumber={previewTargetPage}
+            targetPageSeq={previewTargetSeq}
+          />
+        </div>
+      </div>
     </div>
   );
 };

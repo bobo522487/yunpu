@@ -214,9 +214,10 @@ Component({
           this.setData({ bindStatus: "", pendingBindRequestId: "" });
           return;
         }
-        const taken = (res && Array.isArray(res.boundPersonIds)
-          ? res.boundPersonIds
-          : []) || [];
+        const taken =
+          (res && Array.isArray(res.boundPersonIds)
+            ? res.boundPersonIds
+            : []) || [];
         if (taken.indexOf(personId) !== -1) {
           this.setData({ bindStatus: "", pendingBindRequestId: "" });
           return;

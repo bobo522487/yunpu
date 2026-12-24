@@ -695,4 +695,51 @@ describe("planLineageGedcomMerge (ADR-0145)", () => {
       [{ kind: "other", label: "尊号", value: "高宗" }],
     );
   });
+
+  it("matches existing person by EXID (type + value) even when sourceSystem and xref change", () => {
+    const existing = {
+      persons: [
+        {
+          id: "p-exid-1",
+          lineageId: "l1",
+          displayName: "陈箕",
+          surname: "陈",
+          sex: "male" as const,
+          isLiving: false,
+          extras: {
+            gedcom: {
+              sourceSystem: "OLD_PARSER",
+              lastXref: "@I1@",
+              exids: [{ value: "2008-001", type: "urn:tongzichen:2008-baseline" }],
+            },
+          },
+          names: [],
+          events: [],
+          attributes: [],
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    };
+    const incomingGed = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "1 SOUR NEW_PARSER",
+      "0 @I99@ INDI",
+      "1 NAME /陈/ 箕",
+      "1 SEX M",
+      "1 EXID 2008-001",
+      "2 TYPE urn:tongzichen:2008-baseline",
+      "0 TRLR",
+    ].join("\n");
+    const plan = planLineageGedcomMerge(parseGedcomV7(incomingGed), existing as never);
+    assert.equal(plan.matchedPersons.length, 1);
+    assert.equal(plan.matchedPersons[0]?.existingPersonId, "p-exid-1");
+    assert.ok(
+      plan.preview.matchedPersons.some(
+        (m) => m.existingPersonId === "p-exid-1" && m.matchedAnchors.includes("exid"),
+      ),
+    );
+  });
 });

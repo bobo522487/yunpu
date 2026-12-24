@@ -1252,6 +1252,16 @@ export interface OpenApiComponents {
     lastChan?: string;
     namePrefix?: string;
     nameSuffix?: string;
+    citations?: Array<{
+      source: string;
+      page?: string;
+      text?: string;
+    }>;
+    extensions?: Array<{
+      tag: string;
+      value: string;
+      uri?: string;
+    }>;
   };
   GedcomUnknownTagSummarySchema: {
     tag: string;
@@ -2040,7 +2050,7 @@ export interface OpenApiComponents {
         existingDisplayName: string;
         birthYear?: number | null;
         deathYear?: number | null;
-        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
+        matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "exid" | "sourceXref">;
         fillFields: Array<string>;
         addedNameCount: number;
         addedEventCount: number;
@@ -2063,7 +2073,7 @@ export interface OpenApiComponents {
           birthYear?: number | null;
           deathYear?: number | null;
           parentNames: Array<string>;
-          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "sourceXref">;
+          matchedAnchors: Array<"birthYear" | "deathYear" | "parentName" | "uid" | "exid" | "sourceXref">;
         }>;
       }>;
       possibleDuplicatesTruncated: boolean;

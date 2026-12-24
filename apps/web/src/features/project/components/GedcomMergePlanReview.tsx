@@ -50,6 +50,7 @@ function formatAnchorLabel(
   anchor: GedcomMergeMatch['matchedAnchors'][number],
 ): string {
   if (anchor === 'uid') return 'UID 精确匹配';
+  if (anchor === 'exid') return '外部标识（EXID）';
   if (anchor === 'sourceXref') return '同源标识';
   if (anchor === 'birthYear') return '出生年';
   if (anchor === 'deathYear') return '卒年';

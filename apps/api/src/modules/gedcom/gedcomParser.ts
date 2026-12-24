@@ -344,15 +344,23 @@ function parseEventNode(
   for (const sourNode of findChildren(node, "SOUR")) {
     const rawVal = sourNode.value.trim();
     const pageVal = findChild(sourNode, "PAGE")?.value.trim();
+    const dataNode = findChild(sourNode, "DATA");
+    const dataText = dataNode
+      ? findChild(dataNode, "TEXT")?.value.trim()
+      : undefined;
+    const formatPart = (base: string): string => {
+      const head = pageVal ? `${base} ${pageVal}` : base;
+      return dataText ? `${head}（${dataText}）` : head;
+    };
     if (/^@[^@\s]+@$/.test(rawVal)) {
       const resolved = sourCtx.sourMap.get(rawVal);
       if (resolved) {
         sourCtx.usedSourXrefs.add(rawVal);
-        sourParts.push(pageVal ? `${resolved} ${pageVal}` : resolved);
+        sourParts.push(formatPart(resolved));
       }
     } else if (rawVal) {
       sourCtx.consumedInlineSourNodes.add(sourNode);
-      sourParts.push(pageVal ? `${rawVal} ${pageVal}` : rawVal);
+      sourParts.push(formatPart(rawVal));
     }
   }
   const source = sourParts.join("；").trim() || undefined;
@@ -628,6 +636,7 @@ function parseIndiRecords(
   diagnostics: GedcomDiagnostic[],
   unknownTags: UnknownTagTracker,
   sourceSystem?: string,
+  schmaMap: Map<string, string> = new Map(),
 ): {
   persons: GedcomImportPerson[];
   personByXref: Map<string, GedcomImportPerson>;
@@ -779,6 +788,50 @@ function parseIndiRecords(
       ? [chanDateNode.value.trim(), chanTime].filter(Boolean).join(" ")
       : undefined;
 
+    // 人物级出处（INDI.SOUR + PAGE + DATA.TEXT）
+    const citations: Array<{ source: string; page?: string; text?: string }> =
+      [];
+    for (const sourNode of findChildren(node, "SOUR")) {
+      const rawVal = sourNode.value.trim();
+      const pageVal = findChild(sourNode, "PAGE")?.value.trim();
+      const dataNode = findChild(sourNode, "DATA");
+      const dataText = dataNode
+        ? findChild(dataNode, "TEXT")?.value.trim()
+        : undefined;
+      let resolvedSource = "";
+      if (/^@[^@\s]+@$/.test(rawVal)) {
+        const mapped = sourCtx.sourMap.get(rawVal);
+        if (mapped) {
+          sourCtx.usedSourXrefs.add(rawVal);
+          resolvedSource = mapped;
+        }
+      } else if (rawVal) {
+        sourCtx.consumedInlineSourNodes.add(sourNode);
+        resolvedSource = rawVal;
+      }
+      if (resolvedSource) {
+        citations.push({
+          source: resolvedSource.slice(0, 500),
+          ...(pageVal ? { page: pageVal.slice(0, 500) } : {}),
+          ...(dataText ? { text: dataText.slice(0, 10000) } : {}),
+        });
+      }
+    }
+
+    // HEAD.SCHMA 已登记的扩展标签（如 _SHIXI）无损透传
+    const extensions: Array<{ tag: string; value: string; uri?: string }> = [];
+    for (const child of node.children) {
+      if (child.tag === "_UID" || child.tag.startsWith("_YUNPU_")) continue;
+      if (!schmaMap.has(child.tag)) continue;
+      extensions.push({
+        tag: child.tag.slice(0, 64),
+        value: child.value.slice(0, 2000),
+        ...(schmaMap.get(child.tag)
+          ? { uri: schmaMap.get(child.tag)!.slice(0, 500) }
+          : {}),
+      });
+    }
+
     const provenance: GedcomProvenance = {
       ...(uidRaw ? { uid: uidRaw.slice(0, 128) } : {}),
       ...(exids.length > 0 ? { exids } : {}),
@@ -787,6 +840,8 @@ function parseIndiRecords(
       ...(lastChan ? { lastChan: lastChan.slice(0, 64) } : {}),
       ...(namePrefix ? { namePrefix: namePrefix.slice(0, 64) } : {}),
       ...(nameSuffix ? { nameSuffix: nameSuffix.slice(0, 64) } : {}),
+      ...(citations.length > 0 ? { citations } : {}),
+      ...(extensions.length > 0 ? { extensions } : {}),
     };
 
     const personRecord: GedcomImportPerson = {
@@ -1262,6 +1317,16 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
 
   const head = roots.find((r) => r.tag === "HEAD");
   const trailer = roots.find((r) => r.tag === "TRLR");
+  const schmaMap = new Map<string, string>();
+  const schmaNode = head ? findChild(head, "SCHMA") : undefined;
+  if (schmaNode) {
+    for (const tagNode of findChildren(schmaNode, "TAG")) {
+      const m = tagNode.value.trim().match(/^(\S+)\s+(\S+)$/);
+      if (m && m[1] && m[2]) {
+        schmaMap.set(m[1], m[2]);
+      }
+    }
+  }
   const sourceSystem = head
     ? findChild(head, "SOUR")?.value.trim() || undefined
     : undefined;
@@ -1307,6 +1372,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       diagnostics,
       unknownTags,
       sourceSystem,
+      schmaMap,
     );
   const { relations, coupleEvents } = parseFamRecords(
     roots,
@@ -1365,7 +1431,7 @@ export function parseGedcomV7(rawText: string): GedcomImportResult {
       code: "UNSUPPORTED_RECORD_SKIPPED",
       message: `已跳过当前版本暂不入库的标准记录：${skippedParts.join("、")}`,
       suggestion:
-        "事件级出处（SOUR）已自动导入；仅跳过未被引用的独立/人物级来源、仓储与外部媒体对象，不影响人物与亲属关系导入。",
+        "人物级与事件级出处（SOUR，含页码与原文）已自动导入；仅跳过未被引用的独立来源、仓储与外部媒体对象。",
     });
   }
 

@@ -235,4 +235,82 @@ describe("GEDCOM canonical codec round-trip & attributesToAdd (Candidate 09)", (
     );
     expect(canonicalJson({ b: 1, a: 2 })).toBe(canonicalJson({ a: 2, b: 1 }));
   });
+
+  it("preserves range dates (FROM ... TO ...), INDI.SOUR citations with DATA.TEXT, and SCHMA extension tags losslessly", () => {
+    const ged = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "1 LANG zh-Hans",
+      "1 SCHMA",
+      "2 TAG _SHIXI https://gedcom-cn.org/terms/shixi",
+      "0 @S1@ SOUR",
+      "1 TITL 桐梓毛台陈氏宗谱",
+      "0 @I1@ INDI",
+      "1 NAME /陈/ 箕",
+      "1 SEX M",
+      "1 _SHIXI 15",
+      "1 SOUR @S1@",
+      "2 PAGE 卷一 第12页",
+      "2 DATA",
+      "3 TEXT 字箕，生于康熙二十八年",
+      "1 OCCU 教师",
+      "2 DATE FROM 1952 TO 1955",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(ged);
+    expect(parsed.persons).toHaveLength(1);
+    const person = parsed.persons[0]!;
+    expect(person.provenance?.citations).toEqual([
+      {
+        source: "桐梓毛台陈氏宗谱",
+        page: "卷一 第12页",
+        text: "字箕，生于康熙二十八年",
+      },
+    ]);
+    expect(person.provenance?.extensions).toEqual([
+      {
+        tag: "_SHIXI",
+        value: "15",
+        uri: "https://gedcom-cn.org/terms/shixi",
+      },
+    ]);
+    const occu = person.events.find((e) => e.type === "career");
+    expect(occu?.structuredDate).toMatchObject({
+      kind: "range",
+      start: { date: "1952" },
+      end: { date: "1955" },
+    });
+
+    const exported = serializeGedcomV7({
+      lineage: { name: "测试谱" },
+      persons: [
+        {
+          id: "p1",
+          displayName: person.displayName,
+          surname: person.surname,
+          sex: person.sex,
+          isLiving: person.isLiving,
+          names: [{ kind: "formal", value: person.displayName, isPrimary: true }],
+          events: person.events.map((e) => ({
+            type: e.type,
+            subType: e.subType,
+            structuredDate: e.structuredDate,
+            place: e.place,
+            description: e.description,
+          })),
+          extras: { gedcom: person.provenance },
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    });
+
+    expect(exported).toContain("2 TAG _SHIXI https://gedcom-cn.org/terms/shixi");
+    expect(exported).toContain("1 _SHIXI 15");
+    expect(exported).toContain("2 PAGE 卷一 第12页");
+    expect(exported).toContain("3 TEXT 字箕，生于康熙二十八年");
+    expect(exported).toContain("2 DATE FROM 1952 TO 1955");
+  });
 });

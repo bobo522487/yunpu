@@ -210,9 +210,6 @@ const LineagePage: React.FC = () => {
   );
 
   const { canManageMembers } = resolveProjectCapabilities(activeProject?.myRole);
-  const [dismissedFindBannerIds, setDismissedFindBannerIds] = useState<
-    Record<string, boolean>
-  >({});
 
   const onLocateMe = useMemo(() => {
     if (!isBoundInCurrentChart || !selfBoundPersonId) return undefined;
@@ -561,48 +558,6 @@ const LineagePage: React.FC = () => {
 
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
           <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden relative bg-muted/10">
-            {activeProjectId &&
-              !myBoundPerson &&
-              !dismissedFindBannerIds[activeProjectId] && (
-                <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-2 bg-primary/5 border-b border-primary/15 text-[13px]">
-                  <span className="text-foreground truncate">
-                    {myPendingBindRequest
-                      ? `绑定审批中：${myPendingBindRequest.lineageName ? `${myPendingBindRequest.lineageName} · ` : ''}${myPendingBindRequest.personName}`
-                      : '未绑定本人'}
-                  </span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {canManageMembers && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-7 px-2.5 text-xs"
-                        onClick={() =>
-                          void navigate({
-                            to: '/projects/$projectId/settings',
-                            params: { projectId: activeProjectId },
-                          })
-                        }
-                      >
-                        去绑定
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 px-2 text-xs text-muted-foreground"
-                      onClick={() =>
-                        setDismissedFindBannerIds((prev) => ({
-                          ...prev,
-                          [activeProjectId]: true,
-                        }))
-                      }
-                    >
-                      收起
-                    </Button>
-                  </div>
-                </div>
-              )}
             {/* 新手画布轻量指引条（1～3 位族人时展示，ADR-0175） */}
             {canWrite &&
               chartId &&

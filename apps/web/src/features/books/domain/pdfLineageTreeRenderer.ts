@@ -74,7 +74,10 @@ export function drawLineageTreePage(
     const colW = (box.w - colGap * (colCount - 1)) / colCount;
     const plaqueTopY = startY;
 
-    const plaqueH = Math.max(22, Math.round(pxPerMm * 6.8));
+    const plaqueH = Math.max(
+      18,
+      Math.round(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm) * 1.65),
+    );
     const plaqueFont = Math.max(
       ptToPx(9, pxPerMm),
       Math.min(
@@ -404,7 +407,7 @@ export function drawLineageTreePage(
   const tierCount = Math.max(1, vLayout.generations.length);
   const tierH = treeH / tierCount;
   const badgeFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm);
-  const badgeW = Math.max(26, Math.round(badgeFont * 2.1));
+  const badgeW = Math.max(30, Math.round(badgeFont * 2.35));
   const badgeGap = Math.round(pxPerMm * 2.2);
   const treeAreaX = isLeftBadge ? box.x + badgeW + badgeGap : box.x;
   const treeAreaW = Math.max(60, box.w - badgeW - badgeGap);
@@ -428,6 +431,7 @@ export function drawLineageTreePage(
       const chars = Array.from(genText);
       const bFont = Math.min(
         badgeFont,
+        Math.floor((badgeW - 10) * 0.85),
         Math.floor(((badgeH - 8) / Math.max(1, chars.length)) * 0.88),
       );
       drawPdfGenerationTitlePlaque(ctx, {

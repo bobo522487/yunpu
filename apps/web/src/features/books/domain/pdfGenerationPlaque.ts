@@ -130,8 +130,8 @@ export function drawPdfGenerationTitlePlaque(
     return;
   }
 
-  // 样式二 ~ 样式六：外框花纹带 + 白底内框
-  const band = Math.max(3, Math.min(5, Math.min(w, h) * 0.16));
+  // 样式二 ~ 样式六：外框花纹带 + 白底内框（按窄边约束，避免竖排窄牌挤压文字）
+  const band = Math.max(2.5, Math.min(4.2, Math.min(w, h) * 0.13));
   ctx.fillStyle = styleId === 'style_3' ? '#242424' : '#f4f4f4';
   ctx.fillRect(x, y, w, h);
 

@@ -62,6 +62,37 @@ export function computeDiaoxianFitMetrics(params: {
   };
 }
 
+export interface VerticalNodeAnchorMetrics {
+  dotCenterY: number;
+  bottomY: number;
+}
+
+/**
+ * Computes exact vertical dot center & bottom exit coordinates matching the DOM
+ * layout of vertical diaoxian nodes so red connector lines never pierce names
+ * or float away from dots when `topCaption` / `bottomCaption` vary.
+ */
+export function computeVerticalNodeAnchorMetrics(params: {
+  tierTopY: number;
+  tierHeightPx: number;
+  hasTopCaption: boolean;
+  hasBottomCaption: boolean;
+  nameLength: number;
+  isFirstTierLarge: boolean;
+}): VerticalNodeAnchorMetrics {
+  const topOffset = 2;
+  const topCaptionH = params.hasTopCaption ? 12 : 0; // 10px line + 2px mb
+  const dotSize = 6;
+  const dotCenterY = params.tierTopY + topOffset + topCaptionH + dotSize / 2;
+  const nameLinePx = (params.isFirstTierLarge ? 15 : 13) * 1.06;
+  const nameH = Math.ceil(Math.max(1, params.nameLength) * nameLinePx);
+  const bottomCaptionH = params.hasBottomCaption ? 12 : 0; // 2px mt + 10px line
+  const rawBottomY =
+    dotCenterY + dotSize / 2 + 2 + nameH + bottomCaptionH + 2;
+  const bottomY = Math.min(params.tierTopY + params.tierHeightPx - 2, rawBottomY);
+  return { dotCenterY, bottomY };
+}
+
 export const CompiledLineageTreeBody: React.FC<{
   body: Extract<PageBodyRenderScene, { kind: 'lineage_tree' }>;
   pageNumberStyle: 'chinese' | 'arabic';
@@ -207,7 +238,7 @@ export const CompiledLineageTreeBody: React.FC<{
       if (variant === 'style_1') {
         return (
           <div
-            className="bg-[#fdfaf7] text-[#3a2520] text-center text-[10px] font-bold py-0.5 border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] rounded-[1px] whitespace-nowrap"
+            className="h-[20px] flex items-center justify-center bg-[#fdfaf7] text-[#3a2520] text-center text-[10px] font-bold border border-[#c88c7e] outline outline-1 outline-offset-[-3px] outline-[#d9aba0] rounded-[1px] whitespace-nowrap"
             style={{ fontFamily: SERIF_FONT }}
           >
             {label}
@@ -217,7 +248,7 @@ export const CompiledLineageTreeBody: React.FC<{
       if (variant === 'style_2') {
         return (
           <div
-            className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-0.5 rounded-[5px] whitespace-nowrap"
+            className="h-[20px] flex items-center justify-center bg-[#1c1815] text-white text-center text-[10px] font-bold rounded-[5px] whitespace-nowrap"
             style={{ fontFamily: SERIF_FONT }}
           >
             {label}
@@ -226,7 +257,7 @@ export const CompiledLineageTreeBody: React.FC<{
       }
       return (
         <div
-          className="bg-[#1c1815] text-white text-center text-[10px] font-bold py-0.5 border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[1px] whitespace-nowrap"
+          className="h-[20px] flex items-center justify-center bg-[#1c1815] text-white text-center text-[10px] font-bold border border-[#1c1815] outline outline-1 outline-offset-[-2px] outline-white/80 rounded-[1px] whitespace-nowrap"
           style={{ fontFamily: SERIF_FONT }}
         >
           {label}
@@ -454,8 +485,35 @@ export const CompiledLineageTreeBody: React.FC<{
     rawPersons,
     variantSpec.verticalMode,
   );
-  const baseTierH = variantSpec.isDetailed ? 92 : 84;
-  const minTierH = variantSpec.isDetailed ? 72 : 66;
+  const captionsByPersonId = new Map<
+    string,
+    ReturnType<typeof resolveDiaoxianNodeCaptions>
+  >();
+  let maxRequiredTierH = variantSpec.isDetailed ? 76 : 74;
+  for (const n of vLayout.nodes) {
+    const captions = resolveDiaoxianNodeCaptions({
+      person: n.person,
+      direction: 'vertical',
+      variant,
+      pageNumberStyle,
+      showSpouse: body.showSpouse,
+    });
+    captionsByPersonId.set(n.person.id, captions);
+    const probe = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 400,
+      hasTopCaption: Boolean(captions.topCaption),
+      hasBottomCaption: Boolean(captions.bottomCaption),
+      nameLength: Array.from(n.person.name).length,
+      isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+    });
+    maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 6);
+  }
+  const baseTierH = Math.max(
+    variantSpec.isDetailed ? 96 : 88,
+    maxRequiredTierH,
+  );
+  const minTierH = maxRequiredTierH;
   const vFit = computeDiaoxianFitMetrics({
     count: vLayout.generations.length,
     baseStepPx: baseTierH,
@@ -465,24 +523,40 @@ export const CompiledLineageTreeBody: React.FC<{
   });
   const TIER_H = vFit.stepPx;
   const SVG_W = 1000;
-  const BADGE_PCT = 10;
+  const BADGE_PCT = 12;
   const TREE_PCT = 100 - BADGE_PCT;
   const TREE_OFFSET_PCT = isLeftBadge ? BADGE_PCT : 0;
-  const DOT_TOP = variantSpec.isDetailed ? 18 : 10;
   const svgH = Math.max(TIER_H, vLayout.generations.length * TIER_H);
 
   const toSvgX = (ratio: number) =>
     ((TREE_OFFSET_PCT + ratio * TREE_PCT) / 100) * SVG_W;
 
+  const verticalAnchorsById = new Map<string, VerticalNodeAnchorMetrics>();
+  for (const n of vLayout.nodes) {
+    const captions = captionsByPersonId.get(n.person.id)!;
+    verticalAnchorsById.set(
+      n.person.id,
+      computeVerticalNodeAnchorMetrics({
+        tierTopY: n.tierIdx * TIER_H,
+        tierHeightPx: TIER_H,
+        hasTopCaption: Boolean(captions.topCaption),
+        hasBottomCaption: Boolean(captions.bottomCaption),
+        nameLength: Array.from(n.person.name).length,
+        isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+      }),
+    );
+  }
+
   const verticalConnectors = computeVerticalDiaoxianConnectors({
     edges: vLayout.edges,
     getAnchor: (id) => {
       const node = vLayout.nodeById.get(id);
-      if (!node) return undefined;
+      const metrics = verticalAnchorsById.get(id);
+      if (!node || !metrics) return undefined;
       return {
         x: toSvgX(node.centerRatio),
-        topY: node.tierIdx * TIER_H + DOT_TOP,
-        bottomY: node.tierIdx * TIER_H + TIER_H - 12,
+        topY: metrics.dotCenterY,
+        bottomY: metrics.bottomY,
       };
     },
   });
@@ -592,13 +666,7 @@ export const CompiledLineageTreeBody: React.FC<{
                   .map((n) => {
                     const isFemale = n.person.sex === 'female';
                     const isFirstTier = tierIdx === 0 && variant === 'style_1';
-                    const captions = resolveDiaoxianNodeCaptions({
-                      person: n.person,
-                      direction: 'vertical',
-                      variant,
-                      pageNumberStyle,
-                      showSpouse: body.showSpouse,
-                    });
+                    const captions = captionsByPersonId.get(n.person.id)!;
 
                     return (
                       <div
@@ -622,13 +690,14 @@ export const CompiledLineageTreeBody: React.FC<{
                           }`}
                           style={{ width: '6px', height: '6px' }}
                         />
-                        <div className="flex items-start gap-0.5">
+                        <div className="relative flex flex-col items-center">
                           <div
-                            className={`font-bold text-[#1c1815] leading-none tracking-[0.06em] ${
+                            className={`font-bold text-[#1c1815] leading-[1.06] tracking-[0.06em] ${
                               isFirstTier ? 'text-[15px]' : 'text-[13px]'
                             }`}
                             style={{
                               writingMode: 'vertical-rl',
+                              textOrientation: 'upright',
                               fontFamily: SERIF_FONT,
                             }}
                           >
@@ -636,7 +705,7 @@ export const CompiledLineageTreeBody: React.FC<{
                           </div>
                           {captions.spouseItems.length > 0 && (
                             <div
-                              className="text-[9.5px] leading-[1.15] flex gap-[1px]"
+                              className="absolute left-full top-0 ml-[2px] text-[9.5px] leading-[1.15] flex gap-[1px] whitespace-nowrap"
                               style={{ fontFamily: SERIF_FONT }}
                               data-testid="diaoxian-spouse-caption"
                             >

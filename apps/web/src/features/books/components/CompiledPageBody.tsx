@@ -271,7 +271,7 @@ export const CompiledPageBody: React.FC<{
             >
               {body.strokeGroups.map((g) => (
                 <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
-                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] py-0.5 rounded-[3px] mb-1">
+                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] h-[20px] flex items-center justify-center rounded-[3px] mb-1">
                     {g.strokeLabel}
                   </div>
                   {g.initialGroups.map((ig) => (

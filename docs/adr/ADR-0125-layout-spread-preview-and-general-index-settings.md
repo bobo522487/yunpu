@@ -39,3 +39,9 @@ ADR-0124 落地了三栏版式工作台与六套吊线图样式，但仍有三�
 
 - `packages/shared` 与 OpenAPI 契约仅新增可选字段与枚举值，历史草稿与已发布快照 100% 向后兼容；
 - 历史 `indexTableColumns: 6` 在 schema 与渲染器中继续兼容，UI 新建/编辑收敛为三/四/五列。
+
+## 修订（2026-12-24）：横排与索引笔画框等高、竖排世标舒展与竖排吊线共轴对齐
+
+1. **横排世数边框与索引笔画框等高**：DOM 端 `GenerationTitlePlaque`（`size="xs"` 横排）与现代索引笔画框及兜底横排世标统一为 `h-[20px]` 垂直居中（`size="sm"` 行传世标保持 `min-h-[24px]` 区分层级）；PDF 端横排吊线图世数牌高度改为与索引笔画框同源的 `Math.max(18, Math.round(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm) * 1.65))`。
+2. **竖排世数边框防挤压**：`style_7` 竖排改用竖版 `viewBox="0 0 36 120"` 防止四角回纹被拉伸压扁；竖排统一增加 `min-w-[24px]`（`size="sm"` `min-w-[26px]`）、`px-[7px] py-[8px]`、`leading-[1.2]` 并收窄花纹外带 `frameInset`（PDF 同步约束 `band` 与 `bFont` 宽度上限）；竖排吊线图世标栏放宽至 `12%`（PDF `badgeW` 同步放宽），`minTierH` 按实际最高节点动态抬升（基线 `74–76px`），避免穿字/溢层。
+3. **竖排吊线图共轴对齐**：`CompiledLineageTreeBody` 通过 `computeVerticalNodeAnchorMetrics` 按实际 `topCaption`、`nameLength`、`bottomCaption` 动态计算红点圆心 `dotCenterY` 与出口 `bottomY`；配偶附注改为相对谱名右侧绝对定位（`absolute left-full top-0 ml-[2px]`），确保竖向连线、红点圆心与谱名严格位于同一垂直中轴线。

@@ -33,7 +33,7 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
       : size === 'xs'
         ? isVertical
           ? 'text-[9.5px] tracking-[0.06em]'
-          : 'text-[10px]'
+          : 'text-[10px] tracking-[0.04em]'
         : isVertical
           ? 'text-[10.5px] tracking-[0.08em]'
           : 'text-[12px] tracking-[0.08em]';
@@ -43,11 +43,13 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
       ? 'px-4 py-1.5 min-h-[34px] w-full'
       : size === 'xs'
         ? isVertical
-          ? 'px-[5px] py-[6px]'
-          : 'px-2 py-[3px]'
+          ? 'min-w-[24px] px-[7px] py-[8px]'
+          : 'h-[20px] px-2'
         : isVertical
-          ? 'px-[6px] py-[8px]'
-          : 'px-3.5 py-1';
+          ? 'min-w-[26px] px-[8px] py-[10px]'
+          : 'min-h-[24px] px-3.5 py-0.5';
+
+  const labelLeadingClass = isVertical ? 'leading-[1.2]' : 'leading-none';
 
   const writingStyle: React.CSSProperties = isVertical
     ? {
@@ -82,7 +84,7 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-[2px] rounded-[3.5px] border border-white/85"
         />
-        <span className="relative z-10 leading-none">{label}</span>
+        <span className={`relative z-10 ${labelLeadingClass}`}>{label}</span>
       </div>
     );
   }
@@ -99,12 +101,12 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-[2px] rounded-[3.5px] border border-white/85"
         />
-        <span className="relative z-10 leading-none">{label}</span>
+        <span className={`relative z-10 ${labelLeadingClass}`}>{label}</span>
       </div>
     );
   }
 
-  // 样式七：朱砂/砖红回纹角饰双框
+  // 样式七：朱砂/砖红回纹角饰双框（区分横/竖 viewBox，避免角饰拉伸压扁）
   if (styleId === 'style_7') {
     return (
       <div
@@ -115,49 +117,86 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full"
-          viewBox="0 0 120 36"
+          viewBox={isVertical ? '0 0 36 120' : '0 0 120 36'}
           preserveAspectRatio="none"
         >
-          <rect
-            x="1.2"
-            y="1.2"
-            width="117.6"
-            height="33.6"
-            fill="none"
-            stroke="#c58879"
-            strokeWidth="1.2"
-          />
-          <rect
-            x="4"
-            y="4"
-            width="112"
-            height="28"
-            fill="none"
-            stroke="#d49e90"
-            strokeWidth="0.9"
-          />
-          {/* 四角回纹折角 */}
-          <path
-            d="M1.2 8 H8 V1.2 M118.8 8 H112 V1.2 M1.2 28 H8 V34.8 M118.8 28 H112 V34.8"
-            fill="none"
-            stroke="#c58879"
-            strokeWidth="1.1"
-          />
-          <path
-            d="M3.5 6 H6 V3.5 M116.5 6 H114 V3.5 M3.5 30 H6 V32.5 M116.5 30 H114 V32.5"
-            fill="none"
-            stroke="#c58879"
-            strokeWidth="0.8"
-          />
+          {isVertical ? (
+            <>
+              <rect
+                x="1.2"
+                y="1.2"
+                width="33.6"
+                height="117.6"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="1.2"
+              />
+              <rect
+                x="4"
+                y="4"
+                width="28"
+                height="112"
+                fill="none"
+                stroke="#d49e90"
+                strokeWidth="0.9"
+              />
+              <path
+                d="M1.2 8 H8 V1.2 M34.8 8 H28 V1.2 M1.2 112 H8 V118.8 M34.8 112 H28 V118.8"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="1.1"
+              />
+              <path
+                d="M3.5 6 H6 V3.5 M32.5 6 H30 V3.5 M3.5 114 H6 V116.5 M32.5 114 H30 V116.5"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="0.8"
+              />
+            </>
+          ) : (
+            <>
+              <rect
+                x="1.2"
+                y="1.2"
+                width="117.6"
+                height="33.6"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="1.2"
+              />
+              <rect
+                x="4"
+                y="4"
+                width="112"
+                height="28"
+                fill="none"
+                stroke="#d49e90"
+                strokeWidth="0.9"
+              />
+              {/* 四角回纹折角 */}
+              <path
+                d="M1.2 8 H8 V1.2 M118.8 8 H112 V1.2 M1.2 28 H8 V34.8 M118.8 28 H112 V34.8"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="1.1"
+              />
+              <path
+                d="M3.5 6 H6 V3.5 M116.5 6 H114 V3.5 M3.5 30 H6 V32.5 M116.5 30 H114 V32.5"
+                fill="none"
+                stroke="#c58879"
+                strokeWidth="0.8"
+              />
+            </>
+          )}
         </svg>
-        <span className="relative z-10 leading-none">{label}</span>
+        <span className={`relative z-10 ${labelLeadingClass}`}>{label}</span>
       </div>
     );
   }
 
   // 样式二 ~ 样式六：SVG 纹样边框（带白底内框 + 墨色细线）
   const patternId = `yp-gen-pat-${styleId}-${uid}`;
-  const frameInset = size === 'picker' ? 6 : size === 'xs' ? 3.5 : 4.5;
+  const frameInset = size === 'picker' ? 6 : size === 'xs' ? 3 : 4;
 
   const renderPatternDef = () => {
     if (styleId === 'style_2') {
@@ -286,7 +325,7 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
           strokeWidth="0.8"
         />
       </svg>
-      <span className="relative z-10 leading-none">{label}</span>
+      <span className={`relative z-10 ${labelLeadingClass}`}>{label}</span>
     </div>
   );
 };

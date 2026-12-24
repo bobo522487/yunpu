@@ -1,7 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { computeDiaoxianFitMetrics } from './CompiledLineageTreeBody';
+import {
+  computeDiaoxianFitMetrics,
+  computeVerticalNodeAnchorMetrics,
+} from './CompiledLineageTreeBody';
+import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
 describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
   it('keeps baseStepPx and scale 1 when content fits comfortably', () => {
@@ -67,5 +73,61 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     );
     expect(source).not.toMatch(/\boverflow-(?:y-)?auto\b/);
     expect(source).not.toMatch(/\boverflow-(?:y-)?scroll\b/);
+  });
+
+  it('computes exact vertical diaoxian dot center and bottom exit matching caption presence and name length', () => {
+    const plain = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 96,
+      hasTopCaption: false,
+      hasBottomCaption: false,
+      nameLength: 1,
+      isFirstTierLarge: false,
+    });
+    const withTop = computeVerticalNodeAnchorMetrics({
+      tierTopY: 0,
+      tierHeightPx: 96,
+      hasTopCaption: true,
+      hasBottomCaption: false,
+      nameLength: 1,
+      isFirstTierLarge: false,
+    });
+    const longWithBottom = computeVerticalNodeAnchorMetrics({
+      tierTopY: 96,
+      tierHeightPx: 96,
+      hasTopCaption: false,
+      hasBottomCaption: true,
+      nameLength: 3,
+      isFirstTierLarge: false,
+    });
+
+    expect(plain.dotCenterY).toBe(5);
+    expect(withTop.dotCenterY).toBe(17);
+    expect(longWithBottom.bottomY).toBeGreaterThan(plain.bottomY + 96);
+    expect(longWithBottom.bottomY).toBeLessThanOrEqual(190);
+  });
+
+  it('aligns horizontal xs plaque height to 20px and gives vertical plaques uncrushed spacing and vertical style_7 viewBox', () => {
+    const hHtml = renderToStaticMarkup(
+      React.createElement(GenerationTitlePlaque, {
+        styleId: 'style_1',
+        label: '第十一世',
+        orientation: 'horizontal',
+        size: 'xs',
+      }),
+    );
+    expect(hHtml).toContain('h-[20px]');
+
+    const vStyle7Html = renderToStaticMarkup(
+      React.createElement(GenerationTitlePlaque, {
+        styleId: 'style_7',
+        label: '第十一世',
+        orientation: 'vertical',
+        size: 'xs',
+      }),
+    );
+    expect(vStyle7Html).toContain('viewBox="0 0 36 120"');
+    expect(vStyle7Html).toContain('min-w-[24px]');
+    expect(vStyle7Html).toContain('leading-[1.2]');
   });
 });

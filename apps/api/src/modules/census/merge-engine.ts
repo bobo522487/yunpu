@@ -5,10 +5,7 @@ import type {
   GenealogyDateInput,
   PersonSex,
 } from "@yunpu/shared";
-import {
-  extractYearFromPhrase,
-  formatGregorianIsoDate,
-} from "@yunpu/shared";
+import { extractYearFromPhrase, formatGregorianIsoDate } from "@yunpu/shared";
 
 export interface IncomingCensusMember {
   displayName: string;

@@ -462,12 +462,20 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
 
   const handleToggleRangeOngoing = () => {
     const nextOngoing = !rangeOngoing;
-    setRangeSlot('end');
     setDirtySlot(null);
     setSlotInputError(null);
     if (nextOngoing) {
-      commitRangeDraft(rangeStart, null, true);
+      const committed = commitRangeDraft(rangeStart, null, true);
+      if (committed) {
+        onClose();
+      } else {
+        setRangeSlot('start');
+        setMode(rangeStart?.calendar ?? mode);
+        setActiveStep('y');
+        focusSlotInput('start');
+      }
     } else {
+      setRangeSlot('end');
       setRangeOngoing(false);
       setEndDraft('');
       setRangeOrderError(null);
@@ -816,6 +824,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
           setRangeOngoing(false);
           setEndDraft('');
           setRangeOrderError(null);
+          onClose();
           return;
         }
         setRangeStart(null);
@@ -825,10 +834,12 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         setEndDraft('');
         setRangeOrderError(null);
         onChange(null);
+        onClose();
         return;
       }
       if (activeStep === 'm') {
         updateActiveRangePoint({ year: selectedYear, month: null, day: null });
+        onClose();
         return;
       }
       updateActiveRangePoint({
@@ -837,15 +848,18 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         isLeapMonth: selectedIsLeap,
         day: null,
       });
+      onClose();
       return;
     }
 
     if (activeStep === 'y') {
       onChange(null);
+      onClose();
       return;
     }
     if (activeStep === 'm') {
       emitDate({ year: selectedYear, month: null, day: null });
+      onClose();
       return;
     }
     if (activeStep === 'd') {
@@ -855,6 +869,7 @@ export const DatePickerPopover: React.FC<DatePickerPopoverProps> = ({
         isLeapMonth: selectedIsLeap,
         day: null,
       });
+      onClose();
       return;
     }
     emitDate({

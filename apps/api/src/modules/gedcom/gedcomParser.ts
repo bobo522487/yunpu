@@ -1,16 +1,16 @@
-import type {
-  ApiRelationKind,
-  GedcomDiagnostic,
-  GedcomProvenance,
-  GedcomUnknownTagSummary,
-  GenealogyDateInput,
-  GenealogyPlaceInput,
-  PersonNameKind,
-  VisibilityLevel,
+import {
+  type ApiRelationKind,
+  extractGregorianYearFromDate,
+  type GedcomDiagnostic,
+  type GedcomProvenance,
+  type GedcomUnknownTagSummary,
+  type GenealogyDateInput,
+  type GenealogyPlaceInput,
+  type PersonNameKind,
+  type VisibilityLevel,
 } from "@yunpu/shared";
 import {
   cleanRedundantEventSubType,
-  extractYearFromStructuredDate,
   mapGedcomTagToCoupleEventType,
   mapGedcomTagToPersonEventType,
   mapPediToRelationKind,
@@ -526,7 +526,7 @@ function parsePersonEvents(
       xref,
       personName: displayName,
     });
-    const yr = extractYearFromStructuredDate(parsed.structuredDate);
+    const yr = extractGregorianYearFromDate(parsed.structuredDate);
     if (evType === "birth" && yr !== null) birthYear = yr;
     if (evType === "death" && yr !== null) deathYear = yr;
 

@@ -14,7 +14,30 @@ export interface GregorianDateParts {
   day?: number | null;
 }
 
+export const GENEALOGY_YEAR_MIN = -5000;
+export const GENEALOGY_YEAR_MAX = 9999;
+
+export interface ExtractYearBounds {
+  min?: number;
+  max?: number;
+}
+
+export interface ExtractGregorianYearOptions extends ExtractYearBounds {
+  includePhrase?: boolean;
+}
+
 const ISO_DATE_RE = /^(-?\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+const PHRASE_FOUR_DIGIT_YEAR_RE = /(?<!\d)(-?\d{4})(?!\d)/;
+
+/** 校验年份是否处于谱系合法整数年份区间（默认 -5000..9999）。 */
+export function isValidGenealogyYear(
+  year: number,
+  bounds?: ExtractYearBounds,
+): boolean {
+  const min = bounds?.min ?? GENEALOGY_YEAR_MIN;
+  const max = bounds?.max ?? GENEALOGY_YEAR_MAX;
+  return Number.isInteger(year) && year >= min && year <= max;
+}
 
 /** 解析公历坐标字符串（YYYY / YYYY-MM / YYYY-MM-DD / -YYYY）。 */
 export function parseGregorianIsoDate(
@@ -24,7 +47,7 @@ export function parseGregorianIsoDate(
   const match = ISO_DATE_RE.exec(iso.trim());
   if (!match) return null;
   const year = Number(match[1]);
-  if (!Number.isInteger(year) || year < -5000 || year > 9999) return null;
+  if (!isValidGenealogyYear(year)) return null;
   const month = match[2] ? Number(match[2]) : null;
   const day = match[3] ? Number(match[3]) : null;
   if (month !== null && (month < 1 || month > 12)) return null;
@@ -60,21 +83,56 @@ export function formatGregorianIsoDate(
   return `${yearStr}-${monthStr}-${dayStr}`;
 }
 
-/** 从 v2（或兼容 v1）结构化日期中提取公历年份。 */
-export function extractGregorianYearFromDate(value: unknown): number | null {
+/** 从自然语言短语或文本中提取首个独立 4 位公历年份（默认范围 -5000..9999）。 */
+export function extractYearFromPhrase(
+  text: string | null | undefined,
+  bounds?: ExtractYearBounds,
+): number | null {
+  if (!text || typeof text !== "string") return null;
+  const match = PHRASE_FOUR_DIGIT_YEAR_RE.exec(text.trim());
+  if (!match) return null;
+  const year = Number.parseInt(match[1], 10);
+  return isValidGenealogyYear(year, bounds) ? year : null;
+}
+
+/**
+ * 从 v2（或兼容 v1）结构化日期中提取公历年份；
+ * 默认不解析 phrase（保持展示层原文语义），可按需传入 `{ includePhrase: true }`。
+ */
+export function extractGregorianYearFromDate(
+  value: unknown,
+  options?: ExtractGregorianYearOptions,
+): number | null {
   const v2 = coerceGenealogyDateToV2(value);
   if (!v2) return null;
   if (v2.kind === "date") {
     const parsed = parseGregorianIsoDate(v2.date);
-    if (parsed) return parsed.year;
-    if (v2.calendar === "lunar") return v2.lunar.year;
+    if (parsed) {
+      return isValidGenealogyYear(parsed.year, options) ? parsed.year : null;
+    }
+    if (v2.calendar === "lunar") {
+      return isValidGenealogyYear(v2.lunar.year, options)
+        ? v2.lunar.year
+        : null;
+    }
     return null;
   }
   if (v2.kind === "range") {
     const startParsed = parseGregorianIsoDate(v2.start.date);
-    if (startParsed) return startParsed.year;
-    if (v2.start.calendar === "lunar") return v2.start.lunar.year;
+    if (startParsed) {
+      return isValidGenealogyYear(startParsed.year, options)
+        ? startParsed.year
+        : null;
+    }
+    if (v2.start.calendar === "lunar") {
+      return isValidGenealogyYear(v2.start.lunar.year, options)
+        ? v2.start.lunar.year
+        : null;
+    }
     return null;
+  }
+  if (v2.kind === "phrase" && options?.includePhrase) {
+    return extractYearFromPhrase(v2.phrase, options);
   }
   return null;
 }

@@ -25,10 +25,7 @@ import { recordGedcomImportedActivity } from "../project/family-reminders";
 import { toGedcomExportBundle, toReplaceLineageGraphInput } from "./adapter";
 import { parseGedcomV7 } from "./gedcomParser";
 import { serializeGedcomV7 } from "./gedcomSerializer";
-import type {
-  GedcomImportResult,
-  GedcomImportStageEvent,
-} from "./gedcomTypes";
+import type { GedcomImportResult, GedcomImportStageEvent } from "./gedcomTypes";
 import {
   type ExistingLineageGraphSnapshot,
   planLineageGedcomMerge,
@@ -493,7 +490,9 @@ export async function mergeLineageGedcom(
       };
 
       const skipSuffix =
-        plan.skippedPersonCount > 0 ? `、跳过 ${plan.skippedPersonCount} 人` : "";
+        plan.skippedPersonCount > 0
+          ? `、跳过 ${plan.skippedPersonCount} 人`
+          : "";
 
       return {
         lineage: existingLineage,

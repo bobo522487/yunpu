@@ -28,6 +28,7 @@ const EVENT_TYPE_TO_GEDCOM_TAG = new Map<PersonEventType, string>([
   ["birth", "BIRT"],
   ["death", "DEAT"],
   ["burial", "BURI"],
+  ["reburial", "BURI"],
   ["cremation", "CREM"],
   ["adoption", "ADOP"],
   ["education", "EDUC"],
@@ -351,6 +352,10 @@ const EVEN_SUBTYPE_TO_EVENT_TYPE = new Map<
   ["emig", "emigration"],
   ["emigration", "emigration"],
   ["迁出", "emigration"],
+  ["迁葬", "reburial"],
+  ["改葬", "reburial"],
+  ["合葬迁葬", "reburial"],
+  ["reburial", "reburial"],
 ]);
 
 export function cleanRedundantEventSubType(
@@ -385,6 +390,8 @@ export function cleanRedundantEventSubType(
   return trimmed;
 }
 
+const REBURIAL_SUBTYPES = new Set(["迁葬", "改葬", "合葬迁葬", "reburial"]);
+
 export function normalizeEventTypeFromSubType(
   evType: Exclude<PersonEventType, CoupleEventType>,
   subType?: string,
@@ -392,10 +399,17 @@ export function normalizeEventTypeFromSubType(
   type: Exclude<PersonEventType, CoupleEventType>;
   subType?: string;
 } {
-  if (evType !== "other" || !subType) {
+  if (!subType) {
     return { type: evType, subType };
   }
-  const mapped = EVEN_SUBTYPE_TO_EVENT_TYPE.get(subType.trim().toLowerCase());
+  const key = subType.trim().toLowerCase();
+  if (evType === "burial" && REBURIAL_SUBTYPES.has(key)) {
+    return { type: "reburial", subType: undefined };
+  }
+  if (evType !== "other") {
+    return { type: evType, subType };
+  }
+  const mapped = EVEN_SUBTYPE_TO_EVENT_TYPE.get(key);
   if (mapped) {
     return { type: mapped, subType: undefined };
   }
@@ -423,14 +437,38 @@ function formatGregorianParts(parts: {
   return `${absYear}${eraSuffix}`;
 }
 
+export function formatClockTimeToGedcom(
+  time: GenealogyDateInput["time"],
+): string | undefined {
+  if (!time || time.type !== "clock") return undefined;
+  const h = String(time.hour).padStart(2, "0");
+  const m = String(time.minute).padStart(2, "0");
+  return `${h}:${m}`;
+}
+
+export function parseGedcomTimeToClock(
+  rawTime?: string,
+): { type: "clock"; hour: number; minute: number } | undefined {
+  const trimmed = (rawTime ?? "").trim();
+  if (!trimmed) return undefined;
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?Z?$/i.exec(trimmed);
+  if (!m) return undefined;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return undefined;
+  return { type: "clock", hour, minute };
+}
+
 export function formatDateToGedcom(rawDate: GenealogyDateInput): {
   value?: string;
   phrase?: string;
+  time?: string;
 } {
   const date = coerceGenealogyDateToV2(rawDate);
   if (!date) return {};
+  const time = formatClockTimeToGedcom(date.time);
   if (date.kind === "phrase") {
-    return { phrase: date.phrase };
+    return { phrase: date.phrase, ...(time ? { time } : {}) };
   }
   if (date.kind === "range") {
     const startParts = parseGregorianIsoDate(date.start.date);
@@ -439,9 +477,10 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
         return {
           value: `FROM ${formatGregorianParts(startParts)}`,
           phrase: date.phrase ?? undefined,
+          ...(time ? { time } : {}),
         };
       }
-      return { phrase: date.phrase ?? undefined };
+      return { phrase: date.phrase ?? undefined, ...(time ? { time } : {}) };
     }
     const endParts = parseGregorianIsoDate(date.end.date);
     if (startParts && endParts) {
@@ -450,9 +489,10 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
       return {
         value: `FROM ${startStr} TO ${endStr}`,
         phrase: date.phrase ?? undefined,
+        ...(time ? { time } : {}),
       };
     }
-    return { phrase: date.phrase ?? undefined };
+    return { phrase: date.phrase ?? undefined, ...(time ? { time } : {}) };
   }
 
   const prefix =
@@ -470,9 +510,10 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
       return {
         value: `${prefix}${formatGregorianParts(parts)}`,
         phrase: date.phrase ?? undefined,
+        ...(time ? { time } : {}),
       };
     }
-    return { phrase: date.phrase ?? undefined };
+    return { phrase: date.phrase ?? undefined, ...(time ? { time } : {}) };
   }
 
   // 农历（ADR-0149）：标准 2 DATE 输出公历坐标，3 PHRASE 保留规范中文农历原文，不再写私有 _YUNPU_DATE
@@ -484,9 +525,10 @@ export function formatDateToGedcom(rawDate: GenealogyDateInput): {
     return {
       value: `${prefix}${formatGregorianParts(coord)}`,
       phrase: fallbackPhrase,
+      ...(time ? { time } : {}),
     };
   }
-  return { phrase: fallbackPhrase };
+  return { phrase: fallbackPhrase, ...(time ? { time } : {}) };
 }
 
 function parseSingleGedcomDate(
@@ -531,14 +573,20 @@ export function parseGedcomDateToStructured(
   rawDate?: string,
   phrase?: string,
   yunpuDateJson?: string,
+  rawTime?: string,
 ): GenealogyDateInput | null {
+  const clockTime = parseGedcomTimeToClock(rawTime);
   // 兼容旧版导出文件里的私有 _YUNPU_DATE 标签，自动规范化为 v2
   if (yunpuDateJson) {
     try {
       const coerced = coerceGenealogyDateToV2(JSON.parse(yunpuDateJson));
       if (coerced) {
         const parsed = GenealogyDateSchema.safeParse(coerced);
-        if (parsed.success) return parsed.data;
+        if (parsed.success) {
+          return clockTime && !parsed.data.time
+            ? { ...parsed.data, time: clockTime }
+            : parsed.data;
+        }
       }
     } catch {
       // 忽略损坏的扩展 JSON，回退标准解析
@@ -677,12 +725,20 @@ export function parseGedcomDateToStructured(
         precision,
       ),
       ...(cleanPhrase ? { phrase: cleanPhrase } : {}),
+      ...(clockTime ? { time: clockTime } : {}),
     };
   }
 
   // 回退为 phrase
   const text = cleanPhrase || trimmed;
-  return text ? { schemaVersion: 2, kind: "phrase", phrase: text } : null;
+  return text
+    ? {
+        schemaVersion: 2,
+        kind: "phrase",
+        phrase: text,
+        ...(clockTime ? { time: clockTime } : {}),
+      }
+    : null;
 }
 
 export function extractYearFromStructuredDate(

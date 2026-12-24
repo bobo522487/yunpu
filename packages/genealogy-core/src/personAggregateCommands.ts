@@ -239,7 +239,13 @@ export function buildInlinePersonAggregateCommand(
     const events = Array.isArray(detail.events) ? detail.events : [];
     const deathEv = events.find((e) => e && e.type === "death");
     const burialAndCremationIds = events
-      .filter((e) => e && (e.type === "burial" || e.type === "cremation"))
+      .filter(
+        (e) =>
+          e &&
+          (e.type === "burial" ||
+            e.type === "reburial" ||
+            e.type === "cremation"),
+      )
       .map((e) => e.id);
     if (isLiving) {
       const deleteIds = [deathEv?.id, ...burialAndCremationIds].filter(

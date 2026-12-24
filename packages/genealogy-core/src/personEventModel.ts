@@ -55,7 +55,12 @@ export function getEventLifecycleBand(fact: {
 }): 0 | 1 | 2 | 3 {
   if (fact.id === "fact-birth" || fact.eventType === "birth") return 0;
   if (fact.id === "fact-death" || fact.eventType === "death") return 2;
-  if (fact.eventType === "burial" || fact.eventType === "cremation") return 3;
+  if (
+    fact.eventType === "burial" ||
+    fact.eventType === "reburial" ||
+    fact.eventType === "cremation"
+  )
+    return 3;
   return 1;
 }
 

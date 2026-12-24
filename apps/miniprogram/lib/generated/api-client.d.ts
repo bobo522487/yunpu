@@ -435,7 +435,7 @@ export interface ApiComponents {
     sortOrder?: number;
   };
   CreatePersonEventSchema: {
-    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    type: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
     subType?: string | null;
     relationId?: ApiComponents["Uuid"] | null;
     structuredDate?: ApiComponents["GenealogyDateSchema"] | null;
@@ -493,7 +493,7 @@ export interface ApiComponents {
     note?: string;
   };
   CreateRelativeEventSchema: {
-    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    type: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
     subType?: string | null;
     relationId?: ApiComponents["Uuid"] | null;
     structuredDate?: ApiComponents["GenealogyDateSchema"] | null;
@@ -1043,7 +1043,7 @@ export interface ApiComponents {
   };
   PersonAggregateEventUpdateSchema: {
     id: ApiComponents["Uuid"];
-    type?: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    type?: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
     subType?: string | null;
     relationId?: ApiComponents["Uuid"] | null;
     structuredDate?: ApiComponents["GenealogyDateSchema"] | null;
@@ -1117,7 +1117,7 @@ export interface ApiComponents {
     projectId: ApiComponents["Uuid"];
     personId: ApiComponents["Uuid"] | null;
     relationId: ApiComponents["Uuid"] | null;
-    type: "birth" | "death" | "burial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
+    type: "birth" | "death" | "burial" | "reburial" | "cremation" | "adoption" | "engagement" | "marriage" | "divorce" | "education" | "degree" | "graduation" | "career" | "military_service" | "retirement" | "residence" | "emigration" | "immigration" | "other";
     subType?: string | null;
     structuredDate: ApiComponents["GenealogyDateSchema"] | null;
     sortDate?: string | null;

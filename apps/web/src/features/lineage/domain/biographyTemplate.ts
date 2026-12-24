@@ -111,7 +111,7 @@ export const BIOGRAPHY_ITEM_META: Readonly<
   residence: {
     key: 'residence',
     label: '居地迁徙',
-    description: '居住、迁出、迁入事件（不含敏感联系地址）',
+    description: '迁居、迁出、迁入事件（不含敏感联系地址）',
     prefixable: true,
     memberOnly: false,
   },

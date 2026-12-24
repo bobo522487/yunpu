@@ -48,3 +48,14 @@
 
 - **正向**：事件数据与 GEDCOM 7.0 `PLAC`/`CAUS`/`AGNC`/`NOTE` 四元结构对齐；个人详情事件表单更贴合修谱心智；传记生成器与基本资料单行摘要可直接消费 `place`/`cause`/`agency`。
 - **兼容与后续**：`structured_place` 列在全部小程序与入谱审批函数切换至 `place` 之前保持可空兼容，后续可在大版本清理阶段统一退役。
+
+## Amendment (2026-12-23): 新增「迁葬」（`reburial`）、「居住」更名为「迁居」与 `EVENT.DATE.TIME`
+
+1. **新增生命周期事件 `reburial`（迁葬）**：
+   - 迁移 `packages/db/migrations/0100_person_event_reburial.sql` 扩展 `ck_person_event_type` 纳入 `'reburial'`（不纳入单次唯一索引，允许同一人物记录多次迁葬）。
+   - 前端表单字段矩阵与 `burial` / `cremation` 一致：`日期 + 地点（place）+ 说明（description）`，位于「生命周期」分组安葬之后（时间线 `band = 3`、`rank = 92`）。
+   - GEDCOM 7.0 往返映射为标准 `1 BURI` + `2 TYPE 迁葬`（导入时识别 `BURI` + `TYPE 迁葬/改葬/reburial` 以及 `EVEN` + `TYPE 迁葬` 归一为 `reburial`；导出时固定输出 `1 BURI` + `2 TYPE 迁葬`）。
+2. **「居住」展示更名为「迁居」**：
+   - 数据库枚举 `residence` 与 GEDCOM 7.0 标签 `RESI` 保持不变，前端/小程序选择器、事件时间线与行传模板统一展示为「迁居」，覆盖老谱常见的移居、迁居、移迁与定居事件。
+3. **支持 GEDCOM 7.0 `EVENT.DATE.TIME` 往返**：
+   - `gedcomParser` 解析 `2 DATE` 下的 `3 TIME HH:MM[:SS]` 写入 `structuredDate.time = { type: "clock", hour, minute }`；`gedcomSerializer` 在存在时钟时间时自动输出 `3 TIME HH:MM`，保证 1949-10-01 之后公历精确到时分的日期无损往返。

@@ -103,11 +103,13 @@ function writeEventSubtree(
 
   const resolvedSubType =
     ev.subType?.trim() ||
-    (ev.type === "degree"
-      ? "学位"
-      : ev.type === "military_service"
-        ? "兵役"
-        : "");
+    (ev.type === "reburial"
+      ? "迁葬"
+      : ev.type === "degree"
+        ? "学位"
+        : ev.type === "military_service"
+          ? "兵役"
+          : "");
   if (resolvedSubType) {
     pushLine(lines, level + 1, "TYPE", escapeGedcomPayload(resolvedSubType));
   }
@@ -121,6 +123,9 @@ function writeEventSubtree(
         "DATE",
         formatted.value ? escapeGedcomPayload(formatted.value) : undefined,
       );
+      if (formatted.time) {
+        pushLine(lines, level + 2, "TIME", formatted.time);
+      }
       if (formatted.phrase) {
         pushLine(
           lines,

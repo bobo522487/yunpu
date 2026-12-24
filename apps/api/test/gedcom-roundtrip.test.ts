@@ -313,4 +313,67 @@ describe("GEDCOM canonical codec round-trip & attributesToAdd (Candidate 09)", (
     expect(exported).toContain("3 TEXT 字箕，生于康熙二十八年");
     expect(exported).toContain("2 DATE FROM 1952 TO 1955");
   });
+
+  it("round-trips reburial (BURI + TYPE 迁葬) and EVENT.DATE.TIME (3 TIME HH:MM)", () => {
+    const ged = [
+      "0 HEAD",
+      "1 GEDC",
+      "2 VERS 7.0",
+      "0 @I1@ INDI",
+      "1 NAME 波 /陈/",
+      "1 SEX M",
+      "1 BIRT",
+      "2 DATE 21 FEB 1977",
+      "3 TIME 20:46",
+      "2 PLAC 贵州省遵义市桐梓县工农街老宅",
+      "1 BURI",
+      "2 TYPE 迁葬",
+      "2 DATE 1998",
+      "2 PLAC 贵州省遵义市桐梓县娄山关",
+      "2 NOTE 合葬于祖茔",
+      "0 TRLR",
+    ].join("\n");
+
+    const parsed = parseGedcomV7(ged);
+    expect(parsed.persons).toHaveLength(1);
+    const person = parsed.persons[0]!;
+    const birth = person.events.find((e) => e.type === "birth");
+    expect(birth?.structuredDate).toMatchObject({
+      kind: "date",
+      calendar: "gregorian",
+      date: "1977-02-21",
+      time: { type: "clock", hour: 20, minute: 46 },
+    });
+    const reburial = person.events.find((e) => e.type === "reburial");
+    expect(reburial).toBeDefined();
+    expect(reburial?.subType).toBeUndefined();
+    expect(reburial?.place).toBe("贵州省遵义市桐梓县娄山关");
+    expect(reburial?.description).toBe("合葬于祖茔");
+
+    const exported = serializeGedcomV7({
+      lineage: { name: "测试谱" },
+      persons: [
+        {
+          id: "p1",
+          displayName: person.displayName,
+          surname: person.surname,
+          sex: person.sex,
+          isLiving: person.isLiving,
+          names: [{ kind: "formal", value: person.displayName, isPrimary: true }],
+          events: person.events.map((e) => ({
+            type: e.type,
+            subType: e.subType,
+            structuredDate: e.structuredDate,
+            place: e.place,
+            description: e.description,
+          })),
+        },
+      ],
+      relations: [],
+      coupleEvents: [],
+    });
+
+    expect(exported).toContain("2 DATE 21 FEB 1977\n3 TIME 20:46");
+    expect(exported).toContain("1 BURI\n2 TYPE 迁葬");
+  });
 });

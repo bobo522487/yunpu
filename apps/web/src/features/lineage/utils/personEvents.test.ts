@@ -97,6 +97,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
       createGroups[0]!.options.map((o) => [o.value, o.label]),
       [
         ['burial', '安葬'],
+        ['reburial', '迁葬'],
         ['cremation', '火葬'],
         ['adoption', '收养'],
       ]
@@ -107,7 +108,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         ['education', '教育'],
         ['career', '职业'],
         ['retirement', '退休'],
-        ['residence', '居住'],
+        ['residence', '迁居'],
         ['other', '其他'],
       ]
     );
@@ -176,7 +177,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
 
     assert.deepEqual(
       PERSONAL_EVENT_TYPE_OPTIONS.map((o) => o.label),
-      ['教育', '职业', '居住', '其他']
+      ['教育', '职业', '迁居', '其他']
     );
     assert.deepEqual(
       COUPLE_EVENT_TYPE_OPTIONS.map((o) => o.value),
@@ -235,7 +236,7 @@ describe('personEvents — 6 分组 2 字词表、个人事件投影、自定义
         { id: 'e-military', type: 'military_service', title: '兵役', ageLabel: '年龄 23', desc: '入伍服役' },
         { id: 'e-career', type: 'career', title: '职业', ageLabel: '年龄 28', desc: '任工程师' },
         { id: 'e-burial', type: 'burial', title: '安葬', ageLabel: '年龄 70', desc: '安葬于南山' },
-        { id: 'e-undated-1', type: 'residence', title: '居住', ageLabel: null, desc: '迁居贵阳' },
+        { id: 'e-undated-1', type: 'residence', title: '迁居', ageLabel: null, desc: '迁居贵阳' },
         { id: 'e-custom', type: 'other', title: '修谱', ageLabel: null, desc: '主修三修族谱' },
       ]
     );

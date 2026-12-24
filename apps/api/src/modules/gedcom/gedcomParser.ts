@@ -288,6 +288,7 @@ function parseEventNode(
   const datePhrase = dateNode
     ? findChild(dateNode, "PHRASE")?.value
     : undefined;
+  const dateTime = dateNode ? findChild(dateNode, "TIME")?.value : undefined;
   const yunpuDate = dateNode
     ? findChild(dateNode, "_YUNPU_DATE")?.value
     : undefined;
@@ -295,6 +296,7 @@ function parseEventNode(
     dateNode?.value,
     datePhrase,
     yunpuDate,
+    dateTime,
   );
 
   if (

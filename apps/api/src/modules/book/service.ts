@@ -300,6 +300,43 @@ export async function getBookEditionForProject(
   });
 }
 
+/**
+ * 单一线上发布不变式（ADR-0116 / ADR-0173）深模块事务编排：
+ * 在已持有谱书行锁的事务内，先取消同书其余已发布版本，执行目标写入后按需落库家族动态。
+ */
+async function transitionSinglePublishedEditionInTx<
+  T extends Pick<BookEditionSummaryRecord, "id">,
+>(
+  db: TxDatabase,
+  params: {
+    projectId: string;
+    bookId: string;
+    bookName: string;
+    actorUserId: string;
+    excludeEditionId?: string;
+    shouldRecordActivity: boolean;
+    commit: () => Promise<T>;
+  },
+): Promise<T> {
+  await unpublishOtherBookEditions(
+    db,
+    params.projectId,
+    params.bookId,
+    params.excludeEditionId,
+  );
+  const edition = await params.commit();
+  if (params.shouldRecordActivity) {
+    await recordBookPublishedActivity(db, {
+      projectId: params.projectId,
+      bookId: params.bookId,
+      bookName: params.bookName || "家族谱书",
+      editionId: edition.id,
+      actorUserId: params.actorUserId,
+    });
+  }
+  return edition;
+}
+
 export async function createBookEditionForProject(
   userId: string,
   projectId: string,
@@ -323,35 +360,34 @@ export async function createBookEditionForProject(
       layoutSnapshot: input.layoutSnapshot,
       pages: input.pages,
     });
-    if (input.publishToMobile) {
-      await unpublishOtherBookEditions(db, projectId, bookId);
-    }
     const nextEditionSeq = await allocateNextBookEditionSeq(
       db,
       projectId,
       bookId,
     );
-    const edition = await insertBookEdition(db, projectId, bookId, {
-      editionSeq: nextEditionSeq,
-      pageCount: input.pageCount,
-      memberCount: input.memberCount,
-      wordCount: input.wordCount,
-      layoutSnapshot: input.layoutSnapshot,
-      pages: input.pages,
-      publishedAt: input.publishToMobile ? new Date() : null,
-      contentHash,
-    });
-    if (input.publishToMobile) {
-      const bookRec = await getBook(db, projectId, bookId);
-      await recordBookPublishedActivity(db, {
-        projectId,
-        bookId,
-        bookName: bookRec?.bookName ?? "家族谱书",
-        editionId: edition.id,
-        actorUserId: userId,
+    const insertCurrent = () =>
+      insertBookEdition(db, projectId, bookId, {
+        editionSeq: nextEditionSeq,
+        pageCount: input.pageCount,
+        memberCount: input.memberCount,
+        wordCount: input.wordCount,
+        layoutSnapshot: input.layoutSnapshot,
+        pages: input.pages,
+        publishedAt: input.publishToMobile ? new Date() : null,
+        contentHash,
       });
+
+    if (!input.publishToMobile) {
+      return insertCurrent();
     }
-    return edition;
+    return transitionSinglePublishedEditionInTx(db, {
+      projectId,
+      bookId,
+      bookName: locked.bookName,
+      actorUserId: userId,
+      shouldRecordActivity: true,
+      commit: insertCurrent,
+    });
   });
 }
 
@@ -376,39 +412,44 @@ export async function updateBookEditionForProject(
     if (Object.keys(values).length === 0) {
       throw new AppError("VALIDATION", "至少提供一个要修改的字段", 400);
     }
-    if (input.publishToMobile === true) {
-      const locked = await lockBookForUpdate(db, projectId, bookId);
-      if (!locked) throw notFound();
-    }
-    const existing =
-      input.publishToMobile === true
-        ? await getBookEdition(db, projectId, bookId, editionId)
-        : null;
-    if (input.publishToMobile === true && !existing) {
-      throw notFound();
-    }
-    if (input.publishToMobile === true) {
-      await unpublishOtherBookEditions(db, projectId, bookId, editionId);
-    }
-    const updated = await updateBookEdition(
-      db,
-      projectId,
-      bookId,
-      editionId,
-      values,
-    );
-    if (!updated) throw notFound();
-    if (input.publishToMobile === true && existing && !existing.publishedAt) {
-      const bookRec = await getBook(db, projectId, bookId);
-      await recordBookPublishedActivity(db, {
+
+    if (input.publishToMobile !== true) {
+      const updated = await updateBookEdition(
+        db,
         projectId,
         bookId,
-        bookName: bookRec?.bookName ?? "家族谱书",
-        editionId: updated.id,
-        actorUserId: userId,
-      });
+        editionId,
+        values,
+      );
+      if (!updated) throw notFound();
+      return updated;
     }
-    return updated;
+
+    const locked = await lockBookForUpdate(db, projectId, bookId);
+    if (!locked) throw notFound();
+
+    const existing = await getBookEdition(db, projectId, bookId, editionId);
+    if (!existing) throw notFound();
+
+    return transitionSinglePublishedEditionInTx(db, {
+      projectId,
+      bookId,
+      bookName: locked.bookName,
+      actorUserId: userId,
+      excludeEditionId: editionId,
+      shouldRecordActivity: !existing.publishedAt,
+      commit: async () => {
+        const updated = await updateBookEdition(
+          db,
+          projectId,
+          bookId,
+          editionId,
+          values,
+        );
+        if (!updated) throw notFound();
+        return updated;
+      },
+    });
   });
 }
 

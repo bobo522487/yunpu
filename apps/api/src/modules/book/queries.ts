@@ -89,6 +89,27 @@ function hydrateBookRecord(
   };
 }
 
+async function hydrateBooksInTx(
+  db: TxDatabase,
+  projectId: string,
+  rows: RawBookRow[],
+): Promise<BookRecord[]> {
+  if (rows.length === 0) return [];
+  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
+  return rows.map((row) =>
+    hydrateBookRecord(row, familyLayoutRecord.layoutConfig),
+  );
+}
+
+async function hydrateBookInTx(
+  db: TxDatabase,
+  projectId: string,
+  row: RawBookRow,
+): Promise<BookRecord> {
+  const [hydrated] = await hydrateBooksInTx(db, projectId, [row]);
+  return hydrated;
+}
+
 const hasPdfSql = sql<boolean>`${bookEdition.pdfObjectKey} IS NOT NULL AND btrim(${bookEdition.pdfObjectKey}) <> ''`;
 const hasPrintPdfSql = sql<boolean>`${bookEdition.printPdfObjectKey} IS NOT NULL AND btrim(${bookEdition.printPdfObjectKey}) <> ''`;
 
@@ -150,8 +171,8 @@ export async function listBooks(
     .orderBy(asc(book.seq), asc(book.createdAt), asc(book.id));
   if (books.length === 0) return [];
 
-  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
-  const bookIds = books.map((b) => b.id);
+  const hydratedBooks = await hydrateBooksInTx(db, projectId, books);
+  const bookIds = hydratedBooks.map((b) => b.id);
   const publishedRows = await db
     .select({
       bookId: bookEdition.bookId,
@@ -182,10 +203,10 @@ export async function listBooks(
     }
   }
 
-  return books.map((b) => {
+  return hydratedBooks.map((b) => {
     const latest = latestByBookId.get(b.id);
     return {
-      ...hydrateBookRecord(b, familyLayoutRecord.layoutConfig),
+      ...b,
       latestPublishedEditionId: latest ? latest.id : null,
       latestPublishedHasPdf: latest ? latest.hasPdf : false,
     };
@@ -203,8 +224,7 @@ export async function getBook(
     .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
     .limit(1);
   if (!rows[0]) return null;
-  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
-  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
+  return hydrateBookInTx(db, projectId, rows[0]);
 }
 
 export async function insertBook(
@@ -231,8 +251,7 @@ export async function insertBook(
       startPageNo,
     })
     .returning(bookColumns);
-  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
-  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
+  return hydrateBookInTx(db, projectId, rows[0]);
 }
 
 export async function casUpdateBook(
@@ -282,8 +301,7 @@ export async function casUpdateBook(
     )
     .returning(bookColumns);
   if (!rows[0]) return null;
-  const familyLayoutRecord = await getFamilyLayoutConfigInTx(db, projectId);
-  return hydrateBookRecord(rows[0], familyLayoutRecord.layoutConfig);
+  return hydrateBookInTx(db, projectId, rows[0]);
 }
 
 export async function updateBookSeq(
@@ -466,17 +484,22 @@ export async function unpublishOtherBookEditions(
     .where(and(...conditions));
 }
 
+export interface LockedBookMeta {
+  id: string;
+  bookName: string;
+}
+
 export async function lockBookForUpdate(
   db: TxDatabase,
   projectId: string,
   bookId: string,
-): Promise<boolean> {
+): Promise<LockedBookMeta | null> {
   const rows = await db
-    .select({ id: book.id })
+    .select({ id: book.id, bookName: book.bookName })
     .from(book)
     .where(and(eq(book.projectId, projectId), eq(book.id, bookId)))
     .for("update");
-  return rows.length > 0;
+  return rows[0] ?? null;
 }
 
 /**

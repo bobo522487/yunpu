@@ -47,6 +47,7 @@ import {
   formatSpouseFallbackLine,
   parseLegacySpousesTextToItems,
 } from './bookSpouseFormat';
+import { normalizeVerticalArticleImageHtml } from './bookArticleBlocks';
 import {
   formatCompactPageNo,
   normalizeBookArticleHtml,
@@ -540,7 +541,13 @@ export function buildPageRenderScene(options: {
       ...(eulerGridPage ? { eulerGridPage } : {}),
     };
   } else {
-    const normalizedHtml = normalizeBookArticleHtml(vm.contentHtml);
+    const writingDirection =
+      page.writingDirection ?? resolveDefaultArticleDirection(layout);
+    const baseHtml = normalizeBookArticleHtml(vm.contentHtml);
+    const normalizedHtml =
+      writingDirection === 'vertical'
+        ? normalizeVerticalArticleImageHtml(baseHtml)
+        : baseHtml;
     const rawTitle = (page.title || '').trim();
     const rawAuthor = (page.author || '').trim();
     const suppressTitle = shouldSuppressArticlePageTitle(
@@ -556,8 +563,7 @@ export function buildPageRenderScene(options: {
       visibleTitle: suppressTitle ? '' : rawTitle,
       visibleAuthor: suppressTitle ? '' : rawAuthor,
       isModernCenter: isModernMode,
-      writingDirection:
-        page.writingDirection ?? resolveDefaultArticleDirection(layout),
+      writingDirection,
     };
   }
 

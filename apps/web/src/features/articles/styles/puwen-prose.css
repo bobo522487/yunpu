@@ -483,14 +483,28 @@
 .puwen-paginated-stage .article-word-prose.is-vertical.rm-with-pagination .image-plus-wrapper {
   writing-mode: horizontal-tb;
   text-orientation: initial;
-  display: flex;
+  display: flex !important;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  margin: auto 0.6em;
-  max-width: calc(var(--puwen-vertical-width, 497px) - 8px) !important;
-  max-height: calc(var(--puwen-vertical-height, 795px) - 24px) !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: var(--puwen-img-width, calc(var(--puwen-vertical-width, 497px) * 0.7)) !important;
+  max-width: calc(var(--puwen-vertical-width, 497px) * 0.9) !important;
+  height: 100% !important;
+  max-height: var(--puwen-vertical-height, 795px) !important;
+  margin: 0 0.6em !important;
+  box-sizing: border-box;
   overflow: hidden;
+  break-inside: avoid;
+}
+
+.article-word-prose.is-vertical .image-plus-container,
+.puwen-paginated-stage .article-word-prose.is-vertical.rm-with-pagination .image-plus-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: calc(var(--puwen-vertical-height, 795px) - 24px) !important;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .article-word-prose.is-vertical figure img,
@@ -498,11 +512,12 @@
 .article-word-prose.is-vertical .image-plus-wrapper img,
 .puwen-paginated-stage .article-word-prose.is-vertical.rm-with-pagination .puwen-figure img,
 .puwen-paginated-stage .article-word-prose.is-vertical.rm-with-pagination .image-plus-wrapper img {
+  width: 100% !important;
   max-width: 100% !important;
-  max-height: calc(var(--puwen-vertical-height, 795px) - 60px) !important;
-  width: auto !important;
+  max-height: calc(var(--puwen-vertical-height, 795px) - 48px) !important;
   height: auto !important;
   object-fit: contain !important;
+  display: block;
 }
 
 .article-word-prose.is-vertical figcaption {

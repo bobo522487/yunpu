@@ -8,6 +8,7 @@ import {
   resolveArticleMetrics,
   resolveDensityToken,
   resolveRegisterTypography,
+  splitVerticalCombineSpans,
 } from '../domain/bookTypesettingEngine';
 import {
   computeEulerTypographyPx,
@@ -537,6 +538,8 @@ export const CompiledPageBody: React.FC<{
                   label={`第${group.chineseGenerationLabel}`}
                   orientation="horizontal"
                   size="sm"
+                  fontSizePx={regTypo.plaqueFontPx}
+                  fontFamily={regTypo.headingFontFamily}
                 />
               </div>
               {group.entries.map((entry) => (
@@ -699,6 +702,8 @@ export const CompiledPageBody: React.FC<{
                     label={`第${group.chineseGenerationLabel}`}
                     orientation="vertical"
                     size="xs"
+                    fontSizePx={regTypo.plaqueFontPx}
+                    fontFamily={regTypo.headingFontFamily}
                   />
                 </div>
                 {group.entries.map((e) => (
@@ -728,20 +733,40 @@ export const CompiledPageBody: React.FC<{
                           textOrientation: 'upright',
                         }}
                       >
-                        {e.bioSpans.map((seg, sIdx) =>
-                          seg.bold ? (
+                        {splitVerticalCombineSpans(
+                          e.bioSpans.map((seg) => ({
+                            ...seg,
+                            text: mapVerticalPunctuation(seg.text),
+                          })),
+                        ).map((seg, sIdx) => {
+                          const content = seg.combineUpright ? (
+                            <span
+                              data-vertical-tcy="true"
+                              style={
+                                {
+                                  textCombineUpright: 'all',
+                                  letterSpacing: 0,
+                                } as React.CSSProperties
+                              }
+                            >
+                              {seg.text}
+                            </span>
+                          ) : (
+                            seg.text
+                          );
+                          return seg.bold ? (
                             <strong
                               key={sIdx}
                               className="font-bold text-[#1c1815]"
                             >
-                              {seg.text}
+                              {content}
                             </strong>
                           ) : (
                             <React.Fragment key={sIdx}>
-                              {seg.text}
+                              {content}
                             </React.Fragment>
-                          ),
-                        )}
+                          );
+                        })}
                       </div>
                     ) : (
                       e.spouseFallback && (
@@ -815,6 +840,8 @@ export const CompiledPageBody: React.FC<{
                       label={tier.chineseLabel}
                       orientation="vertical"
                       size="xs"
+                      fontSizePx={regTypo.plaqueFontPx}
+                      fontFamily={regTypo.headingFontFamily}
                     />
                   </div>
                 )}
@@ -894,16 +921,48 @@ export const CompiledPageBody: React.FC<{
                           >
                             {col.spans.map((seg, sIdx) => {
                               const mapped = mapVerticalPunctuation(seg.text);
-                              return seg.bold && !col.isNameColumn ? (
-                                <strong
-                                  key={sIdx}
-                                  className="font-bold text-[#1c1815]"
-                                >
-                                  {mapped}
-                                </strong>
-                              ) : (
+                              const pieces = seg.combineUpright
+                                ? [
+                                    {
+                                      text: mapped,
+                                      bold: seg.bold,
+                                      combineUpright: true,
+                                    },
+                                  ]
+                                : splitVerticalCombineSpans([
+                                    { text: mapped, bold: seg.bold },
+                                  ]);
+                              return (
                                 <React.Fragment key={sIdx}>
-                                  {mapped}
+                                  {pieces.map((p, pIdx) => {
+                                    const node = p.combineUpright ? (
+                                      <span
+                                        data-euler-tcy="true"
+                                        style={
+                                          {
+                                            textCombineUpright: 'all',
+                                            letterSpacing: 0,
+                                          } as React.CSSProperties
+                                        }
+                                      >
+                                        {p.text}
+                                      </span>
+                                    ) : (
+                                      p.text
+                                    );
+                                    return p.bold && !col.isNameColumn ? (
+                                      <strong
+                                        key={pIdx}
+                                        className="font-bold text-[#1c1815]"
+                                      >
+                                        {node}
+                                      </strong>
+                                    ) : (
+                                      <React.Fragment key={pIdx}>
+                                        {node}
+                                      </React.Fragment>
+                                    );
+                                  })}
                                 </React.Fragment>
                               );
                             })}

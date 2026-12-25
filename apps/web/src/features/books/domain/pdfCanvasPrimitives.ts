@@ -5,9 +5,11 @@ import {
   resolveFieldTypography,
 } from './bookCover';
 import {
+  mapVerticalPunctuation,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './bookTypesettingEngine';
+import { tokenizeVerticalCombineText } from './bookTextMeasurer';
 
 export { PDF_HEADING_FONT_STACK, PDF_TYPOGRAPHY_PT };
 
@@ -372,8 +374,10 @@ export function drawVerticalRichTextBlock(
   for (const span of spans) {
     ctx.font = span.bold ? boldFont : normalFont;
     ctx.fillStyle = span.bold ? boldColor : normalColor;
-    for (const ch of Array.from(span.text)) {
-      if (ch === '\n') {
+    for (const token of tokenizeVerticalCombineText(
+      mapVerticalPunctuation(span.text),
+    )) {
+      if (token.text === '\n') {
         colIdx += 1;
         y = rect.y + fontSize;
         if (colIdx >= availableCols) return colIdx;
@@ -387,8 +391,8 @@ export function drawVerticalRichTextBlock(
       const cx = startFromRight
         ? rect.x + rect.w - fontSize * 0.55 - colIdx * stepX
         : rect.x + fontSize * 0.55 + colIdx * stepX;
-      ctx.fillText(ch, cx, y);
-      y += stepY;
+      ctx.fillText(token.text, cx, y);
+      y += token.weight * stepY;
     }
   }
   return colIdx + 1;

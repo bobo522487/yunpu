@@ -11,6 +11,7 @@ import {
   mapVerticalPunctuation,
   ptToPx,
   resolveRegisterTypography,
+  tokenizeVerticalCombineText,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
@@ -618,22 +619,21 @@ export async function drawLineageTablePage(
     }
 
     if (eulerGrid.showTierPlaques) {
-      const plaqueW = Math.max(18, badgeW - 10);
-      const plaqueH = Math.min(tierH - 16, Math.round(badgeW * 2.15));
-      const plaqueX = box.x + box.w - badgeW + 5;
-      const plaqueY = tierY + (tierH - plaqueH) / 2;
+      const plaqueFont = regTypo.plaqueFontPx;
       const plaqueLabel = tier.chineseLabel;
-      const plaqueFont = Math.max(
-        8,
-        Math.min(
-          Math.round((plaqueW - 12) * 0.68),
-          Math.floor(
-            (plaqueH - 14) /
-              Math.max(2, Array.from(plaqueLabel).length) /
-              1.15,
-          ),
+      const plaqueW = Math.min(
+        Math.max(18, badgeW - 2),
+        Math.max(badgeW - 8, Math.ceil(plaqueFont + 14)),
+      );
+      const plaqueH = Math.min(
+        tierH - 10,
+        Math.max(
+          Math.round(badgeW * 2.15),
+          Math.ceil(Array.from(plaqueLabel).length * plaqueFont * 1.15 + 22),
         ),
       );
+      const plaqueX = box.x + box.w - plaqueW - Math.max(1, Math.round((badgeW - plaqueW) / 2));
+      const plaqueY = tierY + (tierH - plaqueH) / 2;
       drawPdfGenerationTitlePlaque(ctx, {
         styleId: scene.generationTitleBorderStyle ?? 'style_1',
         label: plaqueLabel,
@@ -642,7 +642,7 @@ export async function drawLineageTablePage(
         w: plaqueW,
         h: plaqueH,
         orientation: 'vertical',
-        fontFamily: PDF_HEADING_FONT_STACK,
+        fontFamily: headingFontFamily,
         fontSize: plaqueFont,
       });
     }
@@ -714,10 +714,13 @@ export async function drawLineageTablePage(
           ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
           const charStep = typo.refStepY;
           for (const span of col.spans) {
-            for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
+            const tokens = span.combineUpright
+              ? [{ text: span.text, combineUpright: true, weight: 1.0 }]
+              : tokenizeVerticalCombineText(mapVerticalPunctuation(span.text));
+            for (const token of tokens) {
               if (y + refFont * 0.85 > maxY) break;
-              ctx.fillText(ch, cx, y + refFont * 0.85);
-              y += charStep;
+              ctx.fillText(token.text, cx, y + refFont * 0.85);
+              y += token.weight * charStep;
             }
           }
           continue;
@@ -726,10 +729,13 @@ export async function drawLineageTablePage(
         for (const span of col.spans) {
           ctx.fillStyle = span.bold ? ink : '#2c2724';
           ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${bodyFontFamily}`;
-          for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
+          const tokens = span.combineUpright
+            ? [{ text: span.text, combineUpright: true, weight: 1.0 }]
+            : tokenizeVerticalCombineText(mapVerticalPunctuation(span.text));
+          for (const token of tokens) {
             if (y + bioFont * 0.85 > maxY) break;
-            ctx.fillText(ch, cx, y + bioFont * 0.85);
-            y += ch === ' ' ? stepY * 0.5 : stepY;
+            ctx.fillText(token.text, cx, y + bioFont * 0.85);
+            y += token.weight * stepY;
           }
         }
       }

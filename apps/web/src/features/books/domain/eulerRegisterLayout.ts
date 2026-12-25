@@ -18,7 +18,10 @@ import {
 import type { BookOpenDirection } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { formatSpouseFallbackLine } from './bookSpouseFormat';
-import { resolveRegisterTypography } from './bookTextMeasurer';
+import {
+  resolveRegisterTypography,
+  tokenizeVerticalCombineText,
+} from './bookTextMeasurer';
 import {
   mapVerticalPunctuation,
   resolvePaperDimensionsMm,
@@ -391,16 +394,21 @@ function formatWindowRangeTitle(
   return rangeText;
 }
 
-function appendSpanChar(
+function appendSpanToken(
   spans: EulerGridColumnSpan[],
-  ch: string,
+  text: string,
   bold: boolean,
+  combineUpright: boolean,
 ): void {
+  if (combineUpright) {
+    spans.push({ text, bold, combineUpright: true });
+    return;
+  }
   const prev = spans[spans.length - 1];
-  if (prev && prev.bold === bold) {
-    prev.text += ch;
+  if (prev && !prev.combineUpright && prev.bold === bold) {
+    prev.text += text;
   } else {
-    spans.push({ text: ch, bold });
+    spans.push({ text, bold });
   }
 }
 
@@ -448,26 +456,27 @@ function wrapSpansToColumns(
   };
 
   for (const span of bodySpans) {
-    const mappedText = mapVerticalPunctuation(span.text);
-    for (const ch of Array.from(mappedText)) {
+    const tokens = tokenizeVerticalCombineText(
+      mapVerticalPunctuation(span.text),
+    );
+    for (const token of tokens) {
       if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
         flushCol();
         return { columns, nextCol: cur };
       }
-      if (ch === '\n') {
+      if (token.text === '\n') {
         if (colOpen) flushCol();
         continue;
       }
-      const weight = ch === ' ' ? 0.5 : 1.0;
-      if (colOpen && colChars + weight > colCap + 1e-6) {
+      if (colOpen && colChars + token.weight > colCap + 1e-6) {
         flushCol();
         if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
           return { columns, nextCol: cur };
         }
       }
       ensureCol();
-      appendSpanChar(colSpans, ch, span.bold);
-      colChars += weight;
+      appendSpanToken(colSpans, token.text, span.bold, token.combineUpright);
+      colChars += token.weight;
     }
   }
   flushCol();

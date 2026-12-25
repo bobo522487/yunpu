@@ -7,6 +7,10 @@ export interface GenerationTitlePlaqueProps {
   orientation?: 'horizontal' | 'vertical';
   /** 下拉选择器中的大号预览条模式 */
   size?: 'xs' | 'sm' | 'picker';
+  /** 固定字号（px），用于世系表统一锁定小四 12pt */
+  fontSizePx?: number;
+  /** 可选覆盖字体家族 */
+  fontFamily?: string;
   className?: string;
 }
 
@@ -22,21 +26,27 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
   label,
   orientation = 'horizontal',
   size = 'sm',
+  fontSizePx,
+  fontFamily,
   className = '',
 }) => {
   const uid = useId().replace(/:/g, '');
   const isVertical = orientation === 'vertical';
 
   const textSizeClass =
-    size === 'picker'
-      ? 'text-[14px] tracking-[0.12em]'
-      : size === 'xs'
-        ? isVertical
-          ? 'text-[9.5px] tracking-[0.06em]'
-          : 'text-[10px] tracking-[0.04em]'
-        : isVertical
-          ? 'text-[10.5px] tracking-[0.08em]'
-          : 'text-[12px] tracking-[0.08em]';
+    fontSizePx !== undefined
+      ? isVertical
+        ? 'tracking-[0.06em]'
+        : 'tracking-[0.08em]'
+      : size === 'picker'
+        ? 'text-[14px] tracking-[0.12em]'
+        : size === 'xs'
+          ? isVertical
+            ? 'text-[9.5px] tracking-[0.06em]'
+            : 'text-[10px] tracking-[0.04em]'
+          : isVertical
+            ? 'text-[10.5px] tracking-[0.08em]'
+            : 'text-[12px] tracking-[0.08em]';
 
   const padClass =
     size === 'picker'
@@ -51,13 +61,18 @@ export const GenerationTitlePlaque: React.FC<GenerationTitlePlaqueProps> = ({
 
   const labelLeadingClass = isVertical ? 'leading-[1.2]' : 'leading-none';
 
+  const effectiveFontFamily = fontFamily ?? SERIF_FONT;
   const writingStyle: React.CSSProperties = isVertical
     ? {
-        fontFamily: SERIF_FONT,
+        fontFamily: effectiveFontFamily,
+        ...(fontSizePx !== undefined ? { fontSize: `${fontSizePx}px` } : {}),
         writingMode: 'vertical-rl',
         textOrientation: 'upright',
       }
-    : { fontFamily: SERIF_FONT };
+    : {
+        fontFamily: effectiveFontFamily,
+        ...(fontSizePx !== undefined ? { fontSize: `${fontSizePx}px` } : {}),
+      };
 
   // 无边框
   if (styleId === 'none') {

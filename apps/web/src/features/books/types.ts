@@ -96,6 +96,7 @@ export interface CompiledTocEntry {
 export interface EulerGridColumnSpan {
   text: string;
   bold: boolean;
+  combineUpright?: boolean;
 }
 
 export interface EulerGridTextColumn {

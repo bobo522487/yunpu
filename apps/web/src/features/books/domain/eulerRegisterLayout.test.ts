@@ -16,7 +16,11 @@ import {
   resolveEulerPageSpreadSide,
 } from './eulerRegisterLayout';
 import { convertCompiledPageScript } from './bookScriptConverter';
-import { createDeterministicTextMeasurer } from './bookTextMeasurer';
+import {
+  createDeterministicTextMeasurer,
+  REGISTER_FIXED_FONT_SIZE_PT,
+  tokenizeVerticalCombineText,
+} from './bookTextMeasurer';
 import { paginateArticlePages } from './bookTypesettingEngine';
 
 function makeEulerLayout(
@@ -518,7 +522,7 @@ describe('eulerRegisterLayout', () => {
     expect(out[0].eulerGridPage).toBe(inputPages[0].eulerGridPage);
   });
 
-  it('honors layout proseTypography verbatim without resizing or clamping across sizes', () => {
+  it('fixes register body, name, heading, and plaque sizes to 12pt (小四) while inheriting fontFamily and lineHeight', () => {
     for (const pt of [10.5, 14, 18]) {
       const layout = makeEulerLayout({
         proseTypography: {
@@ -529,18 +533,55 @@ describe('eulerRegisterLayout', () => {
           lineHeight: 1.5,
         },
       });
+      const expectedPx = ptToPx(REGISTER_FIXED_FONT_SIZE_PT, 4);
       const typo = computeEulerTypographyPx(layout, 4);
-      expect(typo.bioFontPx).toBe(ptToPx(pt, 4));
-      expect(typo.refFontPx).toBe(ptToPx(pt, 4));
-      expect(typo.nameFontPx).toBe(ptToPx(15, 4));
+      expect(REGISTER_FIXED_FONT_SIZE_PT).toBe(12);
+      expect(typo.bioFontPx).toBe(expectedPx);
+      expect(typo.refFontPx).toBe(expectedPx);
+      expect(typo.nameFontPx).toBe(expectedPx);
       expect(typo.bodyFontFamily).toContain('LXGW WenKai');
       expect(typo.nameFontFamily).toContain('KingHwa');
 
       const metrics = computeEulerPageMetrics(layout, false, 4);
-      expect(metrics.bioFontPx).toBe(ptToPx(pt, 4));
+      expect(metrics.bioFontPx).toBe(expectedPx);
       const usedH = metrics.charsPerColumn * typo.stepY + typo.tierVertPadPx * 2;
       expect(usedH).toBeLessThanOrEqual(metrics.tierH);
     }
+  });
+
+  it('combines consecutive Arabic digits into 2-digit upright horizontal pairs (纵中横)', () => {
+    expect(tokenizeVerticalCombineText('享年70岁')).toEqual([
+      { text: '享', combineUpright: false, weight: 1 },
+      { text: '年', combineUpright: false, weight: 1 },
+      { text: '70', combineUpright: true, weight: 1 },
+      { text: '岁', combineUpright: false, weight: 1 },
+    ]);
+    expect(tokenizeVerticalCombineText('1189')).toEqual([
+      { text: '11', combineUpright: true, weight: 1 },
+      { text: '89', combineUpright: true, weight: 1 },
+    ]);
+    expect(tokenizeVerticalCombineText('123')).toEqual([
+      { text: '12', combineUpright: true, weight: 1 },
+      { text: '3', combineUpright: false, weight: 1 },
+    ]);
+
+    const res = buildEulerRegisterPages({
+      entries: [makeEntry('g1', '聚元', 1, '宋淳熙(1189)享年70岁')],
+      parentByPersonId: new Map([['g1', null]]),
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+    const spans = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns
+      .filter((c) => !c.isNameColumn && !c.isCrossRefColumn)
+      .flatMap((c) => c.spans);
+    expect(spans.some((s) => s.text === '11' && s.combineUpright)).toBe(true);
+    expect(spans.some((s) => s.text === '89' && s.combineUpright)).toBe(true);
+    expect(spans.some((s) => s.text === '70' && s.combineUpright)).toBe(true);
   });
 
   it('maps vertical punctuation and gives ASCII spaces 0.5 height weight during wrapping', () => {

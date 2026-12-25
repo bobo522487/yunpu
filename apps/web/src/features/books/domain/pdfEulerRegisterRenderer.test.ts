@@ -100,17 +100,19 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     expect(texts0.some((t) => t.text === '十')).toBe(true);
     expect(texts0.some((t) => t.text === '第')).toBe(false);
 
-    // Father (聚) and first child (裕) share identical x coordinate and exact h3 fontSizePt
+    // Father (聚) and first child (裕) share identical x coordinate and fixed 12pt (小四) size including plaque
     const fatherChar = texts0.find((t) => t.text === '聚');
     const childChar = texts0.find((t) => t.text === '裕');
     expect(fatherChar).toBeDefined();
     expect(childChar).toBeDefined();
     expect(Math.abs(fatherChar!.x - childChar!.x)).toBeLessThan(0.05);
-    const prose = resolveBookProseTypography(layout);
-    expect(fatherChar!.fontSizePt).toBeCloseTo(prose.h3.fontSizePt, 0);
+    expect(fatherChar!.fontSizePt).toBeCloseTo(12, 0);
     const bioChar = texts0.find((t) => t.text === '光');
     expect(bioChar).toBeDefined();
-    expect(bioChar!.fontSizePt).toBeCloseTo(prose.body.fontSizePt, 0);
+    expect(bioChar!.fontSizePt).toBeCloseTo(12, 0);
+    const plaqueChar = texts0.find((t) => t.text === '十');
+    expect(plaqueChar).toBeDefined();
+    expect(plaqueChar!.fontSizePt).toBeCloseTo(12, 0);
 
     // Red style_8 plaque fill (#dc1414) appears on window page 0
     expect(
@@ -239,5 +241,60 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     }
 
     spy.mockRestore();
+  });
+
+  it('draws 2-digit Arabic pairs as single horizontal text ops in euler_vertical_grid PDF', async () => {
+    const layout = makeEulerLayout();
+    const res = buildEulerRegisterPages({
+      entries: [
+        {
+          id: 'd1',
+          name: '聚元',
+          generation: 13,
+          summaryText: '享年70岁，生于1189年。',
+          childrenNames: [],
+        },
+      ],
+      parentByPersonId: new Map([['d1', null]]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+    const box = { x: 40, y: 40, w: 620, h: 980 };
+    const ctx = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    await drawLineageTablePage(
+      ctx,
+      box,
+      {
+        kind: 'lineage_table',
+        generationTitleBorderStyle: 'style_8',
+        variant: 'euler_vertical_grid',
+        title: '',
+        genRangeLabel: '',
+        showBiography: true,
+        photoDisplayMode: 'none',
+        minGen: 13,
+        classicalTierCount: 5,
+        groups: [],
+        classicalEntries: [],
+        typography: resolveBookProseTypography(layout),
+        eulerGridPage: res.pages[0].eulerGridPage,
+      },
+      layout,
+      4,
+    );
+    const texts = ctx
+      .getOps()
+      .filter(
+        (op): op is Extract<ReturnType<typeof ctx.getOps>[number], { op: 'text' }> =>
+          op.op === 'text',
+      );
+    expect(texts.some((t) => t.text === '70')).toBe(true);
+    expect(texts.some((t) => t.text === '11')).toBe(true);
+    expect(texts.some((t) => t.text === '89')).toBe(true);
   });
 });

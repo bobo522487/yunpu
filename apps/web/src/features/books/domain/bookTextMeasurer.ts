@@ -150,6 +150,8 @@ export function resolveArticleMetrics(
   };
 }
 
+export const REGISTER_FIXED_FONT_SIZE_PT = 12;
+
 export interface RegisterTypographyMetrics {
   bodyFontFamily: string;
   bodyFontPx: number;
@@ -158,30 +160,129 @@ export interface RegisterTypographyMetrics {
   nameFontPx: number;
   headingFontFamily: string;
   headingFontPx: number;
+  plaqueFontPx: number;
   titleFontFamily: string;
   titleFontPx: number;
   lineHeight: number;
 }
 
 /**
- * 世系表排版字体与字号单一真相源：严格直读「版式设置 → 字体设置」(`proseTypography`)，
- * 禁止硬编码覆盖或按栏高/容器自动放大缩小。
+ * 世系表排版字体与字号单一真相源：
+ * - 字体家族与行距直读「版式设置 → 字体设置」(`proseTypography`)；
+ * - 正文、人物名、房派小标、跨页引注与世数框字号统一固定为小四（12pt），不放大不缩小。
  */
 export function resolveRegisterTypography(
   layout: Pick<BookLayoutConfig, 'fontFamily' | 'proseTypography'>,
   pxPerMm: number,
 ): RegisterTypographyMetrics {
   const prose = resolveBookProseTypography(layout);
+  const fixedPx = ptToPx(REGISTER_FIXED_FONT_SIZE_PT, pxPerMm);
   return {
     bodyFontFamily: getBookFontStack(prose.body.fontFamily),
-    bodyFontPx: ptToPx(prose.body.fontSizePt, pxPerMm),
-    bodyFontPt: prose.body.fontSizePt,
+    bodyFontPx: fixedPx,
+    bodyFontPt: REGISTER_FIXED_FONT_SIZE_PT,
     nameFontFamily: getBookFontStack(prose.h3.fontFamily),
-    nameFontPx: ptToPx(prose.h3.fontSizePt, pxPerMm),
+    nameFontPx: fixedPx,
     headingFontFamily: getBookFontStack(prose.h2.fontFamily),
-    headingFontPx: ptToPx(prose.h2.fontSizePt, pxPerMm),
+    headingFontPx: fixedPx,
+    plaqueFontPx: fixedPx,
     titleFontFamily: getBookFontStack(prose.h1.fontFamily),
     titleFontPx: ptToPx(prose.h1.fontSizePt, pxPerMm),
     lineHeight: prose.lineHeight,
   };
+}
+
+export interface VerticalCombineToken {
+  text: string;
+  combineUpright: boolean;
+  weight: number;
+}
+
+/**
+ * 将竖排文本中的连续阿拉伯数字按两位一组拆分为纵中横（正立横排）单元：
+ * - `70` → `[{ text: '70', combineUpright: true, weight: 1 }]`
+ * - `1189` → `[{ text: '11', combineUpright: true, weight: 1 }, { text: '89', combineUpright: true, weight: 1 }]`
+ * - `123` → `[{ text: '12', combineUpright: true, weight: 1 }, { text: '3', combineUpright: false, weight: 1 }]`
+ * 其余字符按单字输出，ASCII 空格占 `0.5` 高度权重。
+ */
+export function tokenizeVerticalCombineText(
+  text: string,
+): VerticalCombineToken[] {
+  if (!text) return [];
+  const tokens: VerticalCombineToken[] = [];
+  const chars = Array.from(text);
+  let i = 0;
+
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (ch >= '0' && ch <= '9') {
+      let end = i;
+      while (end < chars.length && chars[end] >= '0' && chars[end] <= '9') {
+        end += 1;
+      }
+      const runLen = end - i;
+      if (runLen === 1) {
+        tokens.push({ text: ch, combineUpright: false, weight: 1.0 });
+      } else {
+        for (let pos = i; pos < end; pos += 2) {
+          if (pos + 1 < end) {
+            tokens.push({
+              text: chars[pos] + chars[pos + 1],
+              combineUpright: true,
+              weight: 1.0,
+            });
+          } else {
+            tokens.push({
+              text: chars[pos],
+              combineUpright: false,
+              weight: 1.0,
+            });
+          }
+        }
+      }
+      i = end;
+      continue;
+    }
+
+    if (ch === '\n') {
+      tokens.push({ text: '\n', combineUpright: false, weight: 0 });
+    } else {
+      tokens.push({
+        text: ch,
+        combineUpright: false,
+        weight: ch === ' ' ? 0.5 : 1.0,
+      });
+    }
+    i += 1;
+  }
+
+  return tokens;
+}
+
+export function splitVerticalCombineSpans<
+  T extends { text: string; bold: boolean },
+>(
+  spans: readonly T[],
+): Array<{ text: string; bold: boolean; combineUpright?: boolean }> {
+  const out: Array<{ text: string; bold: boolean; combineUpright?: boolean }> =
+    [];
+  for (const span of spans) {
+    for (const token of tokenizeVerticalCombineText(span.text)) {
+      if (token.combineUpright) {
+        out.push({
+          text: token.text,
+          bold: span.bold,
+          combineUpright: true,
+        });
+      } else {
+        const prev = out[out.length - 1];
+        if (prev && !prev.combineUpright && prev.bold === span.bold) {
+          prev.text += token.text;
+        } else {
+          out.push({ text: token.text, bold: span.bold });
+        }
+      }
+    }
+  }
+  return out;
 }

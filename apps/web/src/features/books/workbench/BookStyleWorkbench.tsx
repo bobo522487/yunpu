@@ -436,13 +436,15 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   }, []);
 
   const focusSpread = useCallback(
-    (spreadId: UnifiedPreviewSpreadId) => {
-      setActiveSpreadIdState(spreadId);
-      onPreviewFocus?.(spreadId);
+    (focus: BookSettingsPreviewFocus) => {
+      if (PREVIEW_SPREAD_IDS.includes(focus as UnifiedPreviewSpreadId)) {
+        setActiveSpreadIdState(focus as UnifiedPreviewSpreadId);
+      }
+      onPreviewFocus?.(focus);
       if (!isEmbedded) {
         const target = resolveTargetPreviewPageForSettingsFocus(
           previewStagePagesRef.current,
-          spreadId,
+          focus,
         );
         jumpPreviewToPage(target);
       }

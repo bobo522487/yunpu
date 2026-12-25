@@ -1,9 +1,43 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
-import type { BookLineageTreeVariant, CompiledPage } from '../types';
+import type {
+  BookLineageTreeVariant,
+  CompiledPage,
+  VerticalCrossPageBus,
+} from '../types';
 import { resolveDiaoxianSpouseItems } from './bookPageScene';
 import { formatCompactPageNo } from './bookTypesettingSpec';
 
+export type { VerticalCrossPageBus };
 export type DiaoxianPerson = NonNullable<CompiledPage['treePersons']>[number];
+
+/**
+ * Strip the clan surname for clean classical vertical Euler charts (ADR-0186 Q4).
+ * Foreign surnames and single-character names whose remainder would be empty are preserved.
+ */
+export function stripClanSurnameForChart(
+  name: string,
+  clanSurname?: string,
+): string {
+  const trimmedName = name.trim();
+  const trimmedSurname = clanSurname?.trim();
+  if (!trimmedSurname || !trimmedName.startsWith(trimmedSurname)) {
+    return trimmedName;
+  }
+  const rest = trimmedName.slice(trimmedSurname.length).trim();
+  return rest || trimmedName;
+}
+
+/**
+ * Deterministic horizontal bus Y coordinate shared by Web preview and PDF
+ * so in-page connectors and cross-page extending buses lock pixel-for-pixel across spreads.
+ */
+export function computeEulerTierMidY(
+  tierTopY: (tierIdx: number) => number,
+  tierH: number,
+  parentTierIdx: number,
+): number {
+  return tierTopY(parentTierIdx + 1) - Math.max(10, Math.round(tierH * 0.14));
+}
 
 export interface HorizontalDiaoxianNode {
   person: DiaoxianPerson;
@@ -407,6 +441,8 @@ export interface VerticalDiaoxianLayoutOptions {
   showSpouse?: boolean;
   /** Hard ceiling on leaf columns per vertical diaoxian page for generous whitespace (default 10). */
   maxLeavesPerPage?: number;
+  /** Lock rendered generation tiers across cross-page continuation slices (ADR-0186). */
+  fixedGenerations?: number[];
 }
 
 export interface VerticalDiaoxianLayout {
@@ -454,6 +490,235 @@ export interface VerticalDiaoxianWindowSlice {
   persons: DiaoxianPerson[];
   isHorizontalContinuation: boolean;
   isWidthSplitContinuation: boolean;
+  /** Fixed generation rows for cross-page Y alignment in Euler vertical charts (ADR-0186). */
+  generations?: number[];
+  /** Cross-page horizontal sibling buses extending to/from page edges (ADR-0186). */
+  crossPageBuses?: VerticalCrossPageBus[];
+  /** False on adjacent spread left-page continuations so buses run uninterrupted (ADR-0186 Q6). */
+  showTierPlaques?: boolean;
+}
+
+export interface BuildEulerVerticalDiaoxianWindowsParams {
+  persons: DiaoxianPerson[];
+  genCount?: number;
+  colsWithPlaque?: number;
+  colsWithoutPlaque?: number;
+  showSpouse?: boolean;
+  resolveShowTierPlaques?: (windowPageIdx: number, globalPageOffset: number) => boolean;
+}
+
+/**
+ * Partition persons for classical Euler vertical lineage charts (ADR-0186):
+ * - Overlapping 5-gen windows (`startGen..startGen+genCount-1`);
+ * - Global right-to-left leaf ordering inside each window;
+ * - Continuous page slicing with ZERO duplicated parents across width splits;
+ * - Deterministic `VerticalCrossPageBus` descriptors extending to/from page edges.
+ */
+export function buildEulerVerticalDiaoxianWindows(
+  params: BuildEulerVerticalDiaoxianWindowsParams,
+): VerticalDiaoxianWindowSlice[] {
+  const {
+    persons,
+    genCount = 5,
+    colsWithPlaque = 12,
+    colsWithoutPlaque = 14,
+    showSpouse = false,
+    resolveShowTierPlaques,
+  } = params;
+  if (persons.length === 0) return [];
+
+  const safeGens = Math.min(10, Math.max(2, genCount || 5));
+  const step = Math.max(1, safeGens - 1);
+  const minGen = Math.min(...persons.map((p) => p.generation));
+  const maxGen = Math.max(...persons.map((p) => p.generation));
+
+  const byIdAll = new Map(persons.map((p) => [p.id, p]));
+  const kidsAll = new Map<string, DiaoxianPerson[]>();
+  for (const p of persons) {
+    if (p.fatherId) {
+      const list = kidsAll.get(p.fatherId) ?? [];
+      list.push(p);
+      kidsAll.set(p.fatherId, list);
+    }
+  }
+
+  const hasDescendantBeyond = (id: string, genLimit: number): boolean => {
+    const stack = [...(kidsAll.get(id) ?? [])];
+    const visited = new Set<string>();
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (visited.has(cur.id)) continue;
+      visited.add(cur.id);
+      if (cur.generation > genLimit) return true;
+      for (const kid of kidsAll.get(cur.id) ?? []) stack.push(kid);
+    }
+    return false;
+  };
+
+  const slices: VerticalDiaoxianWindowSlice[] = [];
+  let genWinIdx = 0;
+
+  for (let startGen = minGen; startGen <= maxGen; startGen += step) {
+    const endGen = startGen + safeGens - 1;
+    const isHorizontalContinuation = genWinIdx > 0;
+
+    let windowPersons: DiaoxianPerson[];
+    if (!isHorizontalContinuation) {
+      windowPersons = persons.filter(
+        (p) => p.generation >= startGen && p.generation <= endGen,
+      );
+    } else {
+      const descendants = persons.filter(
+        (p) => p.generation > startGen && p.generation <= endGen,
+      );
+      if (descendants.length === 0) break;
+      const anchorIds = new Set<string>();
+      for (const p of persons) {
+        if (p.generation === startGen && hasDescendantBeyond(p.id, startGen)) {
+          anchorIds.add(p.id);
+        }
+      }
+      const anchors = persons.filter((p) => anchorIds.has(p.id));
+      const normalizedDescendants = descendants.map((d) => {
+        if (d.fatherId && !anchorIds.has(d.fatherId)) {
+          const father = byIdAll.get(d.fatherId);
+          if (father && father.generation < startGen) {
+            return { ...d, parentOnPrevPage: true };
+          }
+        }
+        return d;
+      });
+      windowPersons = [...anchors, ...normalizedDescendants];
+    }
+
+    if (windowPersons.length > 0) {
+      const windowGenerations = Array.from(
+        new Set(windowPersons.map((p) => p.generation)),
+      ).sort((a, b) => a - b);
+      const winById = new Map(windowPersons.map((p) => [p.id, p]));
+      const winKids = new Map<string, DiaoxianPerson[]>();
+      for (const p of windowPersons) {
+        if (p.fatherId && winById.has(p.fatherId)) {
+          const list = winKids.get(p.fatherId) ?? [];
+          list.push(p);
+          winKids.set(p.fatherId, list);
+        }
+      }
+
+      const fullLayout = computeVerticalDiaoxianLayout(windowPersons, 'rtl_center', {
+        showSpouse,
+        fixedGenerations: windowGenerations,
+      });
+
+      const orderedLeaves = fullLayout.nodes
+        .filter((n) => (winKids.get(n.person.id)?.length ?? 0) === 0)
+        .sort((a, b) => b.centerRatio - a.centerRatio)
+        .map((n) => n.person);
+
+      const leafPageChunks: DiaoxianPerson[][] = [];
+      const showPlaquesByPage: boolean[] = [];
+      let cursor = 0;
+      let winPageIdx = 0;
+      while (cursor < orderedLeaves.length) {
+        const showPlaques = resolveShowTierPlaques
+          ? resolveShowTierPlaques(winPageIdx, slices.length + winPageIdx)
+          : winPageIdx === 0;
+        const rawCap = showPlaques ? colsWithPlaque : colsWithoutPlaque;
+        const effectiveCap = Math.max(
+          1,
+          showSpouse ? Math.max(2, Math.floor(rawCap * 0.72)) : rawCap,
+        );
+        leafPageChunks.push(orderedLeaves.slice(cursor, cursor + effectiveCap));
+        showPlaquesByPage.push(showPlaques);
+        cursor += effectiveCap;
+        winPageIdx += 1;
+      }
+
+      if (leafPageChunks.length === 0) {
+        leafPageChunks.push(windowPersons);
+        showPlaquesByPage.push(true);
+      }
+
+      const nodePageIdx = new Map<string, number>();
+      leafPageChunks.forEach((chunk, pgIdx) => {
+        for (const leaf of chunk) nodePageIdx.set(leaf.id, pgIdx);
+      });
+
+      const resolveNodePage = (id: string, visiting = new Set<string>()): number => {
+        const known = nodePageIdx.get(id);
+        if (known !== undefined) return known;
+        if (visiting.has(id)) return 0;
+        visiting.add(id);
+        const kids = winKids.get(id) ?? [];
+        if (kids.length === 0) {
+          nodePageIdx.set(id, 0);
+          return 0;
+        }
+        const pg = Math.min(...kids.map((k) => resolveNodePage(k.id, visiting)));
+        nodePageIdx.set(id, pg);
+        return pg;
+      };
+      for (const p of windowPersons) resolveNodePage(p.id);
+
+      const personsByPage: DiaoxianPerson[][] = leafPageChunks.map(() => []);
+      for (const p of windowPersons) {
+        const pg = nodePageIdx.get(p.id) ?? 0;
+        personsByPage[pg]!.push(p);
+      }
+
+      const busesByPage: VerticalCrossPageBus[][] = leafPageChunks.map(() => []);
+      for (const parent of windowPersons) {
+        const kids = winKids.get(parent.id) ?? [];
+        if (kids.length === 0) continue;
+        const pPage = nodePageIdx.get(parent.id) ?? 0;
+        const kidPages = kids.map((k) => nodePageIdx.get(k.id) ?? pPage);
+        const maxKidPage = Math.max(...kidPages);
+        if (maxKidPage <= pPage) continue;
+
+        const childGen = kids[0]!.generation;
+        for (let pg = pPage; pg <= maxKidPage; pg += 1) {
+          const childIds = kids
+            .filter((k) => (nodePageIdx.get(k.id) ?? pPage) === pg)
+            .map((k) => k.id);
+          const flow: VerticalCrossPageBus['flow'] =
+            pg === pPage
+              ? 'to_left'
+              : pg === maxKidPage
+                ? 'from_right'
+                : 'through';
+          const edgeLabel = pg - pPage >= 2 ? `承${parent.name}` : undefined;
+          busesByPage[pg]!.push({
+            parentId: parent.id,
+            parentName: parent.name,
+            parentGeneration: parent.generation,
+            childGeneration: childGen,
+            flow,
+            childIds,
+            parentOnThisPage: pg === pPage,
+            ...(edgeLabel ? { edgeLabel } : {}),
+          });
+        }
+      }
+
+      for (let pg = 0; pg < personsByPage.length; pg += 1) {
+        slices.push({
+          startGen,
+          endGen,
+          persons: personsByPage[pg]!,
+          isHorizontalContinuation,
+          isWidthSplitContinuation: pg > 0,
+          generations: windowGenerations,
+          crossPageBuses: busesByPage[pg]!,
+          showTierPlaques: showPlaquesByPage[pg]!,
+        });
+      }
+    }
+
+    genWinIdx += 1;
+    if (endGen >= maxGen) break;
+  }
+
+  return slices;
 }
 
 /**
@@ -746,9 +1011,12 @@ export function computeVerticalDiaoxianLayout(
     return { generations: [], nodes: [], edges: [], nodeById: new Map(), totalUnits: 0 };
   }
   const showSpouse = Boolean(options?.showSpouse);
-  const generations = Array.from(new Set(persons.map((p) => p.generation))).sort(
-    (a, b) => a - b,
-  );
+  const generations =
+    options?.fixedGenerations && options.fixedGenerations.length > 0
+      ? Array.from(new Set(options.fixedGenerations)).sort((a, b) => a - b)
+      : Array.from(new Set(persons.map((p) => p.generation))).sort(
+          (a, b) => a - b,
+        );
   const tierIdxByGen = new Map(generations.map((g, i) => [g, i]));
   const byId = new Map(persons.map((p) => [p.id, p]));
   const kidsOf = new Map<string, DiaoxianPerson[]>();
@@ -1268,6 +1536,8 @@ export interface DiaoxianNodeCaptions {
   spouseItems: Array<{ prefix: string; name: string }>;
   continuationForward: { pageNo: number; label: string } | null;
   continuationBack: { pageNo: number; label: string } | null;
+  /** Micro book-page icon + compact Arabic digits for Euler vertical charts (ADR-0186 Q3/Q8). */
+  bookPageRef?: { pageNo: number; label: string } | null;
 }
 
 /**
@@ -1280,6 +1550,7 @@ export function resolveDiaoxianNodeCaptions(params: {
   variant?: BookLineageTreeVariant;
   pageNumberStyle: 'chinese' | 'arabic';
   showSpouse: boolean;
+  isEulerClassic?: boolean;
 }): DiaoxianNodeCaptions {
   const {
     person,
@@ -1287,6 +1558,7 @@ export function resolveDiaoxianNodeCaptions(params: {
     variant = 'style_1',
     pageNumberStyle,
     showSpouse,
+    isEulerClassic = false,
   } = params;
   const isSpouse = Boolean(person.isSpouse);
   const isMissingPlaceholder = Boolean(person.isMissingPlaceholder);
@@ -1346,6 +1618,46 @@ export function resolveDiaoxianNodeCaptions(params: {
       spouseItems,
       continuationForward,
       continuationBack,
+    };
+  }
+
+  if (direction === 'vertical' && isEulerClassic) {
+    // ADR-0186 Q3/Q4/Q8: 欧式竖排世系图精简三类紧凑阿拉伯数字互见标记，隐藏冗余小传与宗法小注
+    const continuationBack = person.continuationFromPageRef
+      ? {
+          pageNo: person.continuationFromPageRef,
+          label: `︵接${person.continuationFromPageRef}页︶`,
+        }
+      : null;
+    const continuationForward = person.continuationPageRef
+      ? {
+          pageNo: person.continuationPageRef,
+          label: `︵转${person.continuationPageRef}页︶`,
+        }
+      : null;
+    const bookPageRef =
+      !continuationForward && !isMissingPlaceholder && person.shixiPageRef
+        ? {
+            pageNo: person.shixiPageRef,
+            label: String(person.shixiPageRef),
+          }
+        : null;
+    return {
+      topCaption: null,
+      bottomCaption: null,
+      lifespanCaption: null,
+      inlineBriefBio: null,
+      kinshipNote: null,
+      isMissingPlaceholder,
+      isSecondaryRef,
+      parentContinuationName: null,
+      spouseItems:
+        !isMissingPlaceholder && !isSecondaryRef
+          ? resolveDiaoxianSpouseItems(person, showSpouse)
+          : [],
+      continuationForward,
+      continuationBack,
+      bookPageRef,
     };
   }
 

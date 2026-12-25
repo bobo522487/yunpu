@@ -131,8 +131,8 @@ const eulerStrategy: LineageStyleStrategy = {
   },
   resolveChartPageBudget(_paperSize, eulerChartMode) {
     return eulerChartMode === 'inline_brief'
-      ? { maxUnitsPerPage: 8, maxLeavesPerPage: 4 }
-      : { maxUnitsPerPage: 11, maxLeavesPerPage: 6 };
+      ? { maxUnitsPerPage: 10, maxLeavesPerPage: 8 }
+      : { maxUnitsPerPage: 13, maxLeavesPerPage: 12 };
   },
   resolveRegisterLayout(registerDirection, headerStyle) {
     if (

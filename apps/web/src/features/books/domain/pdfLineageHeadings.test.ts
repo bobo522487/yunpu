@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  DEFAULT_BOOK_LAYOUT,
+  resolveBookProseTypography,
+} from '@yunpu/shared';
 import type { LineageIndexPageScene, LineageTreePageScene } from './bookPageScene';
 import { drawLineageIndexPage } from './pdfLineageRenderer';
 import { drawLineageTreePage } from './pdfLineageTreeRenderer';
@@ -21,6 +24,7 @@ function createRecordingCtx() {
     closePath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
     arc: vi.fn(),
     roundRect: vi.fn((x: number, y: number, w: number, h: number) => {
       rects.push({ x, y, w, h });
@@ -97,6 +101,7 @@ describe('PDF lineage heading omission and top-space reclamation (ADR-0114 Rev 2
         eulerChartMode: 'split',
         generationsPerPage: 5,
         showSpouse: false,
+        typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
         persons: [
           { id: 'p1', name: '箕', sex: 'male', generation: 1, fatherId: null },
           { id: 'p2', name: '完', sex: 'male', generation: 2, fatherId: 'p1' },
@@ -116,9 +121,11 @@ describe('PDF lineage heading omission and top-space reclamation (ADR-0114 Rev 2
 
       expect(withTitle.texts.some((t) => t.text === '陈国世系 · 吊线图')).toBe(true);
       expect(withoutTitle.texts.some((t) => t.text === '陈国世系 · 吊线图')).toBe(false);
-      const minYWithTitle = Math.min(...withTitle.rects.map((r) => r.y));
-      const minYWithoutTitle = Math.min(...withoutTitle.rects.map((r) => r.y));
-      expect(minYWithoutTitle).toBeLessThan(minYWithTitle);
+      const rootWithTitle = withTitle.texts.find((t) => t.text === '箕');
+      const rootWithoutTitle = withoutTitle.texts.find((t) => t.text === '箕');
+      expect(rootWithTitle).toBeDefined();
+      expect(rootWithoutTitle).toBeDefined();
+      expect(rootWithoutTitle!.y).toBeLessThan(rootWithTitle!.y);
     }
   });
 });

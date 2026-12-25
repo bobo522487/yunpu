@@ -8,6 +8,7 @@ import {
 } from './bookTypesettingEngine';
 import {
   alignSpouseGroupDotX,
+  computeEulerTierMidY,
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianConnectors,
@@ -433,6 +434,10 @@ export function drawLineageTreePage(
   }
 
   const isEulerGrid = scene.chartGeometry === 'euler_grid';
+  const showPlaques = isEulerGrid ? scene.showTierPlaques !== false : true;
+  const chartFont = isEulerGrid
+    ? getCanvasFontFamily(scene.typography.body.fontFamily)
+    : font;
   const secondaryNodeIds = new Set(
     persons
       .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
@@ -442,127 +447,207 @@ export function drawLineageTreePage(
   const vLayout = computeVerticalDiaoxianLayout(
     persons,
     variantSpec.verticalMode,
-    { showSpouse },
+    {
+      showSpouse,
+      ...(isEulerGrid && scene.generations?.length
+        ? { fixedGenerations: scene.generations }
+        : {}),
+    },
   );
   const treeH = box.h - (startY - box.y);
   const tierCount = Math.max(1, vLayout.generations.length);
   const tierH = treeH / tierCount;
   const badgeFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.genBadge, pxPerMm);
-  const badgeW = Math.max(30, Math.round(badgeFont * 2.35));
-  const badgeGap = Math.round(pxPerMm * 2.2);
-  const treeAreaX = isLeftBadge ? box.x + badgeW + badgeGap : box.x;
-  const treeAreaW = Math.max(60, box.w - badgeW - badgeGap);
+  const badgeW = showPlaques ? Math.max(30, Math.round(badgeFont * 2.35)) : 0;
+  const badgeGap = showPlaques ? Math.round(pxPerMm * 2.2) : 0;
+  const treeAreaX = showPlaques && isLeftBadge ? box.x + badgeW + badgeGap : box.x;
+  const treeAreaW = showPlaques
+    ? Math.max(60, box.w - badgeW - badgeGap)
+    : box.w;
   const red = '#c81e1e';
   const dotR = Math.max(2.6, Math.round(pxPerMm * 0.9));
-  const refFont = ptToPx(6.8, pxPerMm);
+  const refFont = isEulerGrid ? ptToPx(7.5, pxPerMm) : ptToPx(6.8, pxPerMm);
+  const eulerTopNameFont = ptToPx(15.5, pxPerMm);
+  const eulerSubNameFont = ptToPx(11, pxPerMm);
 
-  // 欧式横格分世实体框线与世代横隔线；苏式垂珠体严格不绘制横隔线（ADR-0182）
-  if (isEulerGrid) {
+  const drawVerticalBracketedRefPdf = (
+    label: string,
+    cx: number,
+    topY: number,
+    stepY: number,
+    fSize: number,
+    color: string,
+  ): number => {
+    const match = label.match(/^(.*?)(\d+)(.*)$/);
     ctx.save();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.25;
-    ctx.strokeRect(box.x, startY, box.w, treeH);
-    for (let i = 1; i < tierCount; i += 1) {
-      const dividerY = startY + i * tierH;
-      ctx.beginPath();
-      ctx.moveTo(box.x, dividerY);
-      ctx.lineTo(box.x + box.w, dividerY);
-      ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = `400 ${fSize}px ${chartFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let y = topY + fSize / 2;
+    if (!match) {
+      for (const ch of Array.from(label)) {
+        ctx.fillText(ch, cx, y);
+        y += stepY;
+      }
+      ctx.restore();
+      return y;
     }
-    const sepX = isLeftBadge ? box.x + badgeW + badgeGap / 2 : box.x + box.w - badgeW - badgeGap / 2;
+    const [, head, digits, tail] = match;
+    for (const ch of Array.from(head)) {
+      ctx.fillText(ch, cx, y);
+      y += stepY;
+    }
+    ctx.fillText(digits, cx, y);
+    y += stepY;
+    for (const ch of Array.from(tail)) {
+      ctx.fillText(ch, cx, y);
+      y += stepY;
+    }
+    ctx.restore();
+    return y;
+  };
+
+  const drawMicroBookIconPdf = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    color: string,
+  ) => {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(0.7, w * 0.12);
+    ctx.strokeRect(x, y, w, h);
     ctx.beginPath();
-    ctx.moveTo(sepX, startY);
-    ctx.lineTo(sepX, startY + treeH);
+    ctx.moveTo(x + w * 0.28, y + h * 0.28);
+    ctx.lineTo(x + w * 0.72, y + h * 0.28);
+    ctx.moveTo(x + w * 0.28, y + h * 0.52);
+    ctx.lineTo(x + w * 0.72, y + h * 0.52);
+    ctx.moveTo(x + w * 0.28, y + h * 0.75);
+    ctx.lineTo(x + w * 0.58, y + h * 0.75);
     ctx.stroke();
     ctx.restore();
-  }
+  };
 
   const nodePositions = new Map<
     string,
     { x: number; dotY: number; bottomY: number; nameFont: number }
   >();
 
-  vLayout.generations.forEach((gen, tierIdx) => {
-    const tierY = startY + tierIdx * tierH;
-    const badgeX = isLeftBadge ? box.x : box.x + box.w - badgeW;
-    const badgeH = Math.min(tierH * 0.82, Math.max(Math.round(badgeFont * 4.5 + 14), 56));
-    const badgeY = tierY + (tierH - badgeH) / 2;
-    const genText = variantSpec.formatGenerationLabel(gen);
+  if (showPlaques) {
+    vLayout.generations.forEach((gen, tierIdx) => {
+      const tierY = startY + tierIdx * tierH;
+      const badgeX = isLeftBadge ? box.x : box.x + box.w - badgeW;
+      const badgeH = Math.min(tierH * 0.82, Math.max(Math.round(badgeFont * 4.5 + 14), 56));
+      const badgeY = tierY + (tierH - badgeH) / 2;
+      const genText = variantSpec.formatGenerationLabel(gen);
 
-    if (scene.generationTitleBorderStyle) {
+      if (scene.generationTitleBorderStyle || isEulerGrid) {
+        const chars = Array.from(genText);
+        const bFont = Math.min(
+          badgeFont,
+          Math.floor((badgeW - 10) * 0.85),
+          Math.floor(((badgeH - 8) / Math.max(4, chars.length)) * 0.88),
+        );
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: scene.generationTitleBorderStyle ?? 'style_1',
+          label: genText,
+          x: badgeX,
+          y: badgeY,
+          w: badgeW,
+          h: badgeH,
+          orientation: 'vertical',
+          fontFamily: chartFont,
+          fontSize: bFont,
+        });
+        return;
+      }
+      ctx.save();
+      if (variantSpec.isDetailed) {
+        ctx.fillStyle = '#fdfaf7';
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.strokeStyle = '#c88c7e';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.strokeStyle = '#d9aba0';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(badgeX + 3, badgeY + 3, badgeW - 6, badgeH - 6);
+        ctx.fillStyle = '#3a2520';
+      } else {
+        ctx.fillStyle = ink;
+        ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(badgeX + 2.5, badgeY + 2.5, badgeW - 5, badgeH - 5);
+        ctx.fillStyle = '#ffffff';
+      }
       const chars = Array.from(genText);
       const bFont = Math.min(
         badgeFont,
-        Math.floor((badgeW - 10) * 0.85),
-        Math.floor(((badgeH - 8) / Math.max(4, chars.length)) * 0.88),
+        Math.floor(((badgeH - 8) / Math.max(1, chars.length)) * 0.88),
       );
-      drawPdfGenerationTitlePlaque(ctx, {
-        styleId: scene.generationTitleBorderStyle,
-        label: genText,
-        x: badgeX,
-        y: badgeY,
-        w: badgeW,
-        h: badgeH,
-        orientation: 'vertical',
-        fontFamily: font,
-        fontSize: bFont,
+      ctx.font = `700 ${bFont}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const stepC = (badgeH - 8) / Math.max(1, chars.length);
+      chars.forEach((ch, ci) => {
+        ctx.fillText(ch, badgeX + badgeW / 2, badgeY + 4 + stepC * (ci + 0.5));
       });
-      return;
-    }
-    ctx.save();
-    if (variantSpec.isDetailed) {
-      ctx.fillStyle = '#fdfaf7';
-      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = '#c88c7e';
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = '#d9aba0';
-      ctx.lineWidth = 0.9;
-      ctx.strokeRect(badgeX + 3, badgeY + 3, badgeW - 6, badgeH - 6);
-      ctx.fillStyle = '#3a2520';
-    } else {
-      ctx.fillStyle = ink;
-      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(badgeX + 2.5, badgeY + 2.5, badgeW - 5, badgeH - 5);
-      ctx.fillStyle = '#ffffff';
-    }
-    const chars = Array.from(genText);
-    const bFont = Math.min(
-      badgeFont,
-      Math.floor(((badgeH - 8) / Math.max(1, chars.length)) * 0.88),
-    );
-    ctx.font = `700 ${bFont}px ${font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const stepC = (badgeH - 8) / Math.max(1, chars.length);
-    chars.forEach((ch, ci) => {
-      ctx.fillText(ch, badgeX + badgeW / 2, badgeY + 4 + stepC * (ci + 0.5));
+      ctx.restore();
     });
-    ctx.restore();
-  });
+  }
 
+  const eulerTopHasAnyBack =
+    isEulerGrid &&
+    vLayout.nodes.some(
+      (n) => n.tierIdx === 0 && Boolean(n.person.continuationFromPageRef),
+    );
+  const eulerTopRefReserve = eulerTopHasAnyBack ? Math.round(refFont * 4.9) : Math.round(pxPerMm * 1.5);
   const baseNameFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.nodeName, pxPerMm);
   for (const n of vLayout.nodes) {
     const tierY = startY + n.tierIdx * tierH;
     const cx = treeAreaX + n.centerRatio * treeAreaW;
-    const topPad = variantSpec.isDetailed
-      ? Math.round(refFont * 1.4)
-      : Math.round(pxPerMm * 1.6);
-    const dotY = tierY + topPad + dotR;
-    const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
-    const nameFont = isFirstTier ? Math.round(baseNameFont * 1.15) : baseNameFont;
-    const chars = Array.from(n.person.name.slice(0, 3));
-    const nameEndY = dotY + dotR + 4 + chars.length * nameFont * 1.15;
-    const bottomY = Math.min(tierY + tierH - 6, nameEndY + Math.round(refFont * 1.5));
-    nodePositions.set(n.person.id, { x: cx, dotY, bottomY, nameFont });
+    if (isEulerGrid) {
+      const isTopTier = n.tierIdx === 0;
+      const nameFont = isTopTier ? eulerTopNameFont : eulerSubNameFont;
+      const dotY = isTopTier
+        ? tierY + eulerTopRefReserve
+        : tierY + Math.round(pxPerMm * 1.6) + dotR;
+      const chars = Array.from(n.person.name.slice(0, 3));
+      const nameEndY =
+        (isTopTier ? dotY : dotY + dotR + 3) + chars.length * nameFont * 1.12;
+      const footReserve = n.person.continuationPageRef
+        ? Math.round(refFont * 4.8)
+        : n.person.shixiPageRef
+          ? Math.round(refFont * 1.6)
+          : 4;
+      const bottomY = Math.min(tierY + tierH - 10, nameEndY + footReserve);
+      nodePositions.set(n.person.id, { x: cx, dotY, bottomY, nameFont });
+    } else {
+      const topPad = variantSpec.isDetailed
+        ? Math.round(refFont * 1.4)
+        : Math.round(pxPerMm * 1.6);
+      const dotY = tierY + topPad + dotR;
+      const isFirstTier = n.tierIdx === 0 && variant === 'style_1';
+      const nameFont = isFirstTier ? Math.round(baseNameFont * 1.15) : baseNameFont;
+      const chars = Array.from(n.person.name.slice(0, 3));
+      const nameEndY = dotY + dotR + 4 + chars.length * nameFont * 1.15;
+      const bottomY = Math.min(tierY + tierH - 6, nameEndY + Math.round(refFont * 1.5));
+      nodePositions.set(n.person.id, { x: cx, dotY, bottomY, nameFont });
+    }
   }
+
+  const crossPageBuses = isEulerGrid ? (scene.crossPageBuses ?? []) : [];
+  const crossBusParentIds = new Set(crossPageBuses.map((b) => b.parentId));
+  const tierIdxByGen = new Map(vLayout.generations.map((g, i) => [g, i]));
 
   ctx.strokeStyle = red;
   ctx.lineWidth = 1.4;
   const verticalConnectors = computeVerticalDiaoxianConnectors({
-    edges: vLayout.edges,
+    edges: isEulerGrid
+      ? vLayout.edges.filter((e) => !crossBusParentIds.has(e.parentId))
+      : vLayout.edges,
     getAnchor: (id) => {
       const pos = nodePositions.get(id);
       if (!pos) return undefined;
@@ -572,6 +657,17 @@ export function drawLineageTreePage(
         bottomY: pos.bottomY,
       };
     },
+  }).map((conn) => {
+    if (!isEulerGrid) return conn;
+    const parentNode = vLayout.nodeById.get(conn.parentId);
+    const busY = parentNode
+      ? computeEulerTierMidY(
+          (t) => startY + t * tierH,
+          tierH,
+          parentNode.tierIdx,
+        )
+      : conn.midY;
+    return { ...conn, midY: busY };
   });
   for (const conn of verticalConnectors) {
     const isSecondary = secondaryNodeIds.has(conn.childId);
@@ -589,17 +685,79 @@ export function drawLineageTreePage(
     ctx.stroke();
     ctx.restore();
   }
-  for (const n of vLayout.nodes) {
-    if (
-      n.person.parentOnPrevPage &&
-      (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId))
-    ) {
-      const pos = nodePositions.get(n.person.id);
-      if (!pos) continue;
+  for (const bus of crossPageBuses) {
+    const pTierIdx =
+      tierIdxByGen.get(bus.parentGeneration) ??
+      Math.max(0, (tierIdxByGen.get(bus.childGeneration) ?? 1) - 1);
+    const busY = computeEulerTierMidY(
+      (t) => startY + t * tierH,
+      tierH,
+      pTierIdx,
+    );
+    const parentPos = nodePositions.get(bus.parentId);
+    const childPositions = bus.childIds
+      .map((id) => ({ id, pos: nodePositions.get(id) }))
+      .filter((item): item is { id: string; pos: NonNullable<typeof item.pos> } =>
+        Boolean(item.pos),
+      );
+    const childXs = childPositions.map((c) => c.pos.x);
+    const busStartX =
+      bus.flow === 'to_left'
+        ? Math.max(...(parentPos ? [parentPos.x, ...childXs] : childXs))
+        : box.x + box.w;
+    const busEndX =
+      bus.flow === 'from_right'
+        ? Math.min(...(childXs.length > 0 ? childXs : [box.x + box.w]))
+        : box.x;
+
+    ctx.save();
+    ctx.strokeStyle = red;
+    ctx.lineWidth = 1.4;
+    if (bus.parentOnThisPage && parentPos) {
       ctx.beginPath();
-      ctx.moveTo(pos.x, startY);
-      ctx.lineTo(pos.x, pos.dotY - dotR);
+      ctx.moveTo(parentPos.x, parentPos.bottomY);
+      ctx.lineTo(parentPos.x, busY);
       ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(busStartX, busY);
+    ctx.lineTo(busEndX, busY);
+    ctx.stroke();
+    for (const c of childPositions) {
+      const isSecondary = secondaryNodeIds.has(c.id);
+      ctx.save();
+      ctx.strokeStyle = isSecondary ? '#7a2e22' : red;
+      if (isSecondary && 'setLineDash' in ctx && typeof ctx.setLineDash === 'function') {
+        ctx.setLineDash([4, 3]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(c.pos.x, busY);
+      ctx.lineTo(c.pos.x, c.pos.dotY - dotR);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (bus.edgeLabel) {
+      ctx.fillStyle = '#7a2e22';
+      ctx.font = `400 ${refFont}px ${chartFont}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(bus.edgeLabel, box.x + box.w - 4, busY - 2);
+    }
+    ctx.restore();
+  }
+  if (!isEulerGrid) {
+    for (const n of vLayout.nodes) {
+      if (
+        n.person.parentOnPrevPage &&
+        (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId))
+      ) {
+        const pos = nodePositions.get(n.person.id);
+        if (!pos) continue;
+        ctx.beginPath();
+        ctx.moveTo(pos.x, startY);
+        ctx.lineTo(pos.x, pos.dotY - dotR);
+        ctx.stroke();
+      }
     }
   }
 
@@ -614,7 +772,125 @@ export function drawLineageTreePage(
       variant,
       pageNumberStyle: layout.pageNumberStyle,
       showSpouse,
+      isEulerClassic: isEulerGrid,
     });
+
+    if (isEulerGrid) {
+      const isTopTier = n.tierIdx === 0;
+      if (isTopTier && captions.continuationBack) {
+        const stepRef = refFont * 1.12;
+        const refStartY = pos.dotY - Math.round(stepRef * 4.2) - 2;
+        drawVerticalBracketedRefPdf(
+          captions.continuationBack.label,
+          pos.x,
+          refStartY,
+          stepRef,
+          refFont,
+          ink,
+        );
+      }
+      if (!isTopTier) {
+        if (captions.isMissingPlaceholder) {
+          ctx.save();
+          ctx.fillStyle = '#faf8f5';
+          ctx.strokeStyle = '#9c9288';
+          ctx.lineWidth = 1;
+          if ('setLineDash' in ctx && typeof ctx.setLineDash === 'function') {
+            ctx.setLineDash([2, 2]);
+          }
+          ctx.fillRect(pos.x - dotR, pos.dotY - dotR, dotR * 2, dotR * 2);
+          ctx.strokeRect(pos.x - dotR, pos.dotY - dotR, dotR * 2, dotR * 2);
+          ctx.restore();
+        } else if (p.sex === 'female') {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = red;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.dotY, dotR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = red;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.dotY, dotR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const nameStartY = isTopTier
+        ? pos.dotY + pos.nameFont * 0.92
+        : pos.dotY + dotR + pos.nameFont + 2;
+      ctx.fillStyle = captions.isMissingPlaceholder ? '#7c746a' : ink;
+      ctx.font = `${captions.isMissingPlaceholder ? '400' : '700'} ${pos.nameFont}px ${chartFont}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const nameEndY = drawVerticalColumn(
+        ctx,
+        p.name.slice(0, 3),
+        pos.x,
+        nameStartY,
+        pos.nameFont * 1.12,
+        tierY + tierH - 12,
+      );
+
+      if (captions.spouseItems.length > 0) {
+        const spouseFont = Math.max(
+          ptToPx(6.5, pxPerMm),
+          Math.round(pos.nameFont * 0.72),
+        );
+        const colX = pos.x - Math.round(pos.nameFont * 0.85);
+        const maxY = tierY + tierH - 10;
+        const stepY = spouseFont * 1.12;
+        let cy = nameStartY;
+        ctx.textAlign = 'center';
+        for (const sp of captions.spouseItems.slice(0, 2)) {
+          for (const ch of Array.from(sp.prefix)) {
+            if (cy > maxY) break;
+            ctx.fillStyle = '#6b635b';
+            ctx.font = `400 ${spouseFont}px ${chartFont}`;
+            ctx.fillText(ch, colX, cy);
+            cy += stepY;
+          }
+          for (const ch of Array.from(sp.name)) {
+            if (cy > maxY) break;
+            ctx.fillStyle = '#3a332d';
+            ctx.font = `700 ${spouseFont}px ${chartFont}`;
+            ctx.fillText(ch, colX, cy);
+            cy += stepY;
+          }
+          cy += Math.round(spouseFont * 0.25);
+          if (cy > maxY) break;
+        }
+      }
+
+      const footTopY = nameEndY - pos.nameFont * 0.75 + 3;
+      if (captions.continuationForward) {
+        drawVerticalBracketedRefPdf(
+          captions.continuationForward.label,
+          pos.x,
+          footTopY,
+          refFont * 1.12,
+          refFont,
+          ink,
+        );
+      } else if (captions.bookPageRef) {
+        const label = captions.bookPageRef.label;
+        ctx.font = `400 ${refFont}px ${chartFont}`;
+        const iconW = Math.max(5, Math.round(refFont * 0.72));
+        const iconH = Math.max(6, Math.round(refFont * 0.92));
+        const gap = Math.max(1.5, Math.round(refFont * 0.2));
+        const textW = ctx.measureText(label).width;
+        const totalW = iconW + gap + textW;
+        const startX = pos.x - totalW / 2;
+        drawMicroBookIconPdf(startX, footTopY + 1, iconW, iconH, '#3a332d');
+        ctx.fillStyle = '#3a332d';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, startX + iconW + gap, footTopY + 1 + iconH / 2);
+        ctx.textBaseline = 'alphabetic';
+      }
+      continue;
+    }
 
     if (captions.continuationBack) {
       ctx.fillStyle = '#7a2e22';

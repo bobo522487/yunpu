@@ -54,14 +54,14 @@ describe('lineageStyleStrategy (ADR-0182)', () => {
     const modern = getLineageStyleStrategy('modern_double');
 
     expect(euler.resolveChartPageBudget('thread_185x290', 'split')).toEqual({
-      maxUnitsPerPage: 11,
-      maxLeavesPerPage: 6,
+      maxUnitsPerPage: 13,
+      maxLeavesPerPage: 12,
     });
     expect(
       euler.resolveChartPageBudget('thread_185x290', 'inline_brief'),
     ).toEqual({
-      maxUnitsPerPage: 8,
-      maxLeavesPerPage: 4,
+      maxUnitsPerPage: 10,
+      maxLeavesPerPage: 8,
     });
     expect(su.resolveChartPageBudget('thread_185x290', 'split')).toEqual({
       maxUnitsPerPage: 16,

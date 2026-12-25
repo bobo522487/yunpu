@@ -32,7 +32,10 @@ import {
   shouldAppendNoHeirNote,
 } from './bookLineageOrdering';
 import { buildCanonicalLineageGraph } from './canonicalLineageGraph';
-import { buildEulerRegisterPages } from './eulerRegisterLayout';
+import {
+  buildEulerRegisterPages,
+  resolveEulerPageSpreadSide,
+} from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
@@ -42,9 +45,11 @@ import {
 } from './bookSpouseFormat';
 import { paginateLineageTableEntries } from './bookTypesettingEngine';
 import {
+  buildEulerVerticalDiaoxianWindows,
   buildHorizontalDiaoxianWindows,
   buildVerticalDiaoxianWindows,
   resolveDiaoxianVariantSpec,
+  stripClanSurnameForChart,
 } from './diaoxianLayout';
 
 /**
@@ -258,6 +263,11 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       : 0;
   const isHorizontalDiaoxian =
     resolvedLayout.lineageTreeStyle === 'horizontal';
+  const isEulerVerticalChart =
+    resolvedLayout.chartGeometry === 'euler_grid' && !isHorizontalDiaoxian;
+  const startsWithCover = pages[0]?.type === 'cover';
+  const hasRealInsideCover = pages[1]?.type === 'cover_inside';
+  const firstDiaoxianPageIndex = pages.length + indexPagesCount;
   const entrySummaryById = new Map(entries.map((e) => [e.id, e.summaryText]));
   const rawTreePersons: NonNullable<CompiledPage['treePersons']> = [];
   const refTargetByNodeId = canonicalGraph.refTargetByNodeId;
@@ -280,13 +290,17 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       if (cNode.isDualHeirRef || cNode.isAdoptedOutRef) {
         rawTreePersons.push({
           id: cNode.id,
-          name: cNode.name,
+          name: isEulerVerticalChart
+            ? stripClanSurnameForChart(cNode.name, projectSurname)
+            : cNode.name,
           sex: cNode.sex,
           generation: cNode.generation,
           fatherId: cNode.fatherId,
           ...(cNode.isDualHeirRef ? { isDualHeirRef: true } : {}),
           ...(cNode.isAdoptedOutRef ? { isAdoptedOutRef: true } : {}),
-          kinshipNote: cNode.kinshipNote,
+          ...(!isEulerVerticalChart && cNode.kinshipNote
+            ? { kinshipNote: cNode.kinshipNote }
+            : {}),
           rank: cNode.isDualHeirRef ? '兼祧' : '出嗣',
           ...(cNode.generationWord
             ? { generationWord: cNode.generationWord }
@@ -310,6 +324,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       });
       const fullSummary = entrySummaryById.get(p.id) ?? '';
       const rawInlineBrief =
+        !isEulerVerticalChart &&
         strategy.supportsEulerInlineBrief &&
         resolvedLayout.eulerChartMode === 'inline_brief' &&
         fullSummary
@@ -322,7 +337,9 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         : undefined;
       rawTreePersons.push({
         id: cNode.id,
-        name: cNode.name,
+        name: isEulerVerticalChart
+          ? stripClanSurnameForChart(cNode.name, projectSurname)
+          : cNode.name,
         sex: cNode.sex,
         generation: cNode.generation,
         fatherId: cNode.fatherId,
@@ -330,7 +347,9 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         briefBio: formatCompactDiaoxianLifespan(p),
         spousesText: formatBookSpousesText(spouses),
         spouses: spouseEntries.length > 0 ? spouseEntries : undefined,
-        ...(cNode.kinshipNote ? { kinshipNote: cNode.kinshipNote } : {}),
+        ...(!isEulerVerticalChart && cNode.kinshipNote
+          ? { kinshipNote: cNode.kinshipNote }
+          : {}),
         ...(inlineBriefBio ? { inlineBriefBio } : {}),
         ...(cNode.generationWord
           ? { generationWord: cNode.generationWord }
@@ -349,17 +368,35 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           resolvedLayout.lineageTreeGenerations || 6,
           budget.maxUnitsPerPage,
         )
-      : buildVerticalDiaoxianWindows(
-          rawTreePersons,
-          resolvedLayout.lineageTreeGenerations || 5,
-          budget.maxUnitsPerPage,
-          resolveDiaoxianVariantSpec('vertical', resolvedLayout.lineageTreeVariant)
-            .verticalMode,
-          {
+      : isEulerVerticalChart
+        ? buildEulerVerticalDiaoxianWindows({
+            persons: rawTreePersons,
+            genCount: resolvedLayout.lineageTreeGenerations || 5,
+            colsWithPlaque: budget.maxLeavesPerPage,
+            colsWithoutPlaque: budget.maxLeavesPerPage + 2,
             showSpouse: resolvedLayout.showTreeSpouse,
-            maxLeavesPerPage: budget.maxLeavesPerPage,
-          },
-        )
+            resolveShowTierPlaques: (windowPageIdx, globalOffset) => {
+              if (windowPageIdx === 0) return true;
+              const side = resolveEulerPageSpreadSide(
+                firstDiaoxianPageIndex + globalOffset,
+                startsWithCover,
+                resolvedLayout.openDirection,
+                hasRealInsideCover,
+              );
+              return side === 'right';
+            },
+          })
+        : buildVerticalDiaoxianWindows(
+            rawTreePersons,
+            resolvedLayout.lineageTreeGenerations || 5,
+            budget.maxUnitsPerPage,
+            resolveDiaoxianVariantSpec('vertical', resolvedLayout.lineageTreeVariant)
+              .verticalMode,
+            {
+              showSpouse: resolvedLayout.showTreeSpouse,
+              maxLeavesPerPage: budget.maxLeavesPerPage,
+            },
+          )
     : [];
   const diaoxianPagesCount =
     effectiveDiaoxianEnabled && sliced.length > 0
@@ -539,6 +576,15 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         lineageStyle: layout.lineageStyle,
         chartGeometry: resolvedLayout.chartGeometry,
         eulerChartMode: resolvedLayout.eulerChartMode,
+        ...('generations' in win && win.generations
+          ? { treeGenerations: win.generations }
+          : {}),
+        ...('crossPageBuses' in win && win.crossPageBuses
+          ? { treeCrossPageBuses: win.crossPageBuses }
+          : {}),
+        ...('showTierPlaques' in win && win.showTierPlaques !== undefined
+          ? { showTierPlaques: win.showTierPlaques }
+          : {}),
         title:
           wIdx === 0
             ? `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '世系图'}`
@@ -559,11 +605,14 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
               ? pageByWindowAndPerson.get(`${prevStartGen}:${tp.id}`)
               : undefined;
           const resolvedKinshipNote =
+            !isEulerVerticalChart &&
             (tp.isDualHeirRef || tp.isAdoptedOutRef) &&
             tp.kinshipNote &&
             targetPage
               ? `${tp.kinshipNote}·见${targetPage}页`
-              : tp.kinshipNote;
+              : isEulerVerticalChart
+                ? undefined
+                : tp.kinshipNote;
           return {
             ...tp,
             ...(targetPage ? { shixiPageRef: targetPage } : {}),

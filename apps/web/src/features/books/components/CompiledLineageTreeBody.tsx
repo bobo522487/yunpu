@@ -1,7 +1,9 @@
 import React from 'react';
 import type { PageBodyRenderScene } from '../domain/bookPageScene';
+import { getBookFontStack } from '../domain/bookTypesettingSpec';
 import {
   alignSpouseGroupDotX,
+  computeEulerTierMidY,
   computeHorizontalDiaoxianConnectors,
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianConnectors,
@@ -14,6 +16,43 @@ import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
 const SERIF_FONT = "'Noto Serif SC', 'Songti SC', 'SimSun', serif";
 const HORIZONTAL_PLAQUE_HEADER_PX = 32;
+
+const MicroBookPageIcon: React.FC = () => (
+  <svg
+    width="8"
+    height="9"
+    viewBox="0 0 10 12"
+    fill="none"
+    aria-hidden="true"
+    className="shrink-0"
+  >
+    <rect
+      x="0.75"
+      y="0.75"
+      width="8.5"
+      height="10.5"
+      rx="0.8"
+      stroke="currentColor"
+      strokeWidth="1"
+    />
+    <line x1="2.8" y1="3.4" x2="7.2" y2="3.4" stroke="currentColor" strokeWidth="0.9" />
+    <line x1="2.8" y1="6" x2="7.2" y2="6" stroke="currentColor" strokeWidth="0.9" />
+    <line x1="2.8" y1="8.6" x2="5.8" y2="8.6" stroke="currentColor" strokeWidth="0.9" />
+  </svg>
+);
+
+const renderVerticalBracketedRef = (label: string) => {
+  const match = label.match(/^(.*?)(\d+)(.*)$/);
+  if (!match) return label;
+  const [, head, digits, tail] = match;
+  return (
+    <>
+      {head}
+      <span style={{ textCombineUpright: 'all' }}>{digits}</span>
+      {tail}
+    </>
+  );
+};
 
 export interface DiaoxianFitMetrics {
   stepPx: number;
@@ -523,6 +562,10 @@ export const CompiledLineageTreeBody: React.FC<{
 
   // Vertical diaoxian: euler_grid (横格分世) vs su_beads (无横格垂珠体)
   const isEulerGrid = body.chartGeometry === 'euler_grid';
+  const showPlaques = isEulerGrid ? body.showTierPlaques !== false : true;
+  const chartFontFamily = isEulerGrid
+    ? getBookFontStack(body.typography.body.fontFamily)
+    : SERIF_FONT;
   const secondaryVerticalIds = new Set(
     rawPersons
       .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
@@ -532,17 +575,22 @@ export const CompiledLineageTreeBody: React.FC<{
   const vLayout = computeVerticalDiaoxianLayout(
     rawPersons,
     variantSpec.verticalMode,
-    { showSpouse: body.showSpouse },
+    {
+      showSpouse: body.showSpouse,
+      ...(isEulerGrid && body.generations?.length
+        ? { fixedGenerations: body.generations }
+        : {}),
+    },
   );
   const SVG_W = 1000;
-  const BADGE_PCT = 12;
+  const BADGE_PCT = showPlaques ? 12 : 0;
   const TREE_PCT = 100 - BADGE_PCT;
-  const TREE_OFFSET_PCT = isLeftBadge ? BADGE_PCT : 0;
+  const TREE_OFFSET_PCT = showPlaques && isLeftBadge ? BADGE_PCT : 0;
   const captionsByPersonId = new Map<
     string,
     ReturnType<typeof resolveDiaoxianNodeCaptions>
   >();
-  let maxRequiredTierH = variantSpec.isDetailed ? 76 : 74;
+  let maxRequiredTierH = isEulerGrid ? 108 : variantSpec.isDetailed ? 76 : 74;
   for (const n of vLayout.nodes) {
     const captions = resolveDiaoxianNodeCaptions({
       person: n.person,
@@ -550,20 +598,31 @@ export const CompiledLineageTreeBody: React.FC<{
       variant,
       pageNumberStyle,
       showSpouse: body.showSpouse,
+      isEulerClassic: isEulerGrid,
     });
     captionsByPersonId.set(n.person.id, captions);
-    const probe = computeVerticalNodeAnchorMetrics({
-      tierTopY: 0,
-      tierHeightPx: 400,
-      hasTopCaption: Boolean(captions.topCaption),
-      hasBottomCaption: Boolean(captions.bottomCaption),
-      nameLength: Array.from(n.person.name).length,
-      isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
-    });
-    maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 6);
+    if (isEulerGrid) {
+      const isTopTier = n.tierIdx === 0;
+      const topRefH = captions.continuationBack ? 46 : 0;
+      const dotH = isTopTier ? 0 : 10;
+      const nameCharPx = isTopTier ? 20 * 1.12 : 14.5 * 1.1;
+      const nameH = Math.ceil(Math.max(1, Array.from(n.person.name).length) * nameCharPx);
+      const footH = captions.continuationForward ? 48 : captions.bookPageRef ? 15 : 4;
+      maxRequiredTierH = Math.max(maxRequiredTierH, topRefH + dotH + nameH + footH + 20);
+    } else {
+      const probe = computeVerticalNodeAnchorMetrics({
+        tierTopY: 0,
+        tierHeightPx: 400,
+        hasTopCaption: Boolean(captions.topCaption),
+        hasBottomCaption: Boolean(captions.bottomCaption),
+        nameLength: Array.from(n.person.name).length,
+        isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+      });
+      maxRequiredTierH = Math.max(maxRequiredTierH, probe.bottomY + 6);
+    }
   }
   const baseTierH = Math.max(
-    variantSpec.isDetailed ? 96 : 88,
+    isEulerGrid ? 148 : variantSpec.isDetailed ? 96 : 88,
     maxRequiredTierH,
   );
   const minTierH = maxRequiredTierH;
@@ -580,34 +639,73 @@ export const CompiledLineageTreeBody: React.FC<{
   const toSvgX = (ratio: number) =>
     ((TREE_OFFSET_PCT + ratio * TREE_PCT) / 100) * SVG_W;
 
+  // For Euler vertical charts, top tier may carry ︵接X页︶ above the name; align top-tier
+  // name baseline consistently and keep tiers 2–5 circles strictly horizontal-aligned.
+  const eulerTopTierHasAnyBack =
+    isEulerGrid &&
+    vLayout.nodes.some(
+      (n) => n.tierIdx === 0 && Boolean(captionsByPersonId.get(n.person.id)?.continuationBack),
+    );
+  const EULER_TOP_DOT_PAD = eulerTopTierHasAnyBack ? 48 : 8;
+  const EULER_SUB_DOT_PAD = 8;
+
   const verticalAnchorsById = new Map<string, VerticalNodeAnchorMetrics>();
   for (const n of vLayout.nodes) {
     const captions = captionsByPersonId.get(n.person.id)!;
-    verticalAnchorsById.set(
-      n.person.id,
-      computeVerticalNodeAnchorMetrics({
-        tierTopY: n.tierIdx * TIER_H,
-        tierHeightPx: TIER_H,
-        hasTopCaption: Boolean(captions.topCaption),
-        hasBottomCaption: Boolean(captions.bottomCaption),
-        nameLength: Array.from(n.person.name).length,
-        isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
-      }),
-    );
+    if (isEulerGrid) {
+      const isTopTier = n.tierIdx === 0;
+      const tierTop = n.tierIdx * TIER_H;
+      const dotCenterY = isTopTier
+        ? tierTop + EULER_TOP_DOT_PAD
+        : tierTop + EULER_SUB_DOT_PAD + 3;
+      const nameCharPx = isTopTier ? 20 * 1.12 : 14.5 * 1.1;
+      const nameH = Math.ceil(Math.max(1, Array.from(n.person.name).length) * nameCharPx);
+      const footH = captions.continuationForward ? 48 : captions.bookPageRef ? 15 : 2;
+      const bottomY = Math.min(
+        tierTop + TIER_H - 12,
+        dotCenterY + (isTopTier ? 0 : 6) + 2 + nameH + footH + 2,
+      );
+      verticalAnchorsById.set(n.person.id, { dotCenterY, bottomY });
+    } else {
+      verticalAnchorsById.set(
+        n.person.id,
+        computeVerticalNodeAnchorMetrics({
+          tierTopY: n.tierIdx * TIER_H,
+          tierHeightPx: TIER_H,
+          hasTopCaption: Boolean(captions.topCaption),
+          hasBottomCaption: Boolean(captions.bottomCaption),
+          nameLength: Array.from(n.person.name).length,
+          isFirstTierLarge: n.tierIdx === 0 && variant === 'style_1',
+        }),
+      );
+    }
   }
 
+  const crossPageBuses = isEulerGrid ? (body.crossPageBuses ?? []) : [];
+  const crossBusParentIds = new Set(crossPageBuses.map((b) => b.parentId));
+  const tierIdxByGen = new Map(vLayout.generations.map((g, i) => [g, i]));
+
   const verticalConnectors = computeVerticalDiaoxianConnectors({
-    edges: vLayout.edges,
+    edges: isEulerGrid
+      ? vLayout.edges.filter((e) => !crossBusParentIds.has(e.parentId))
+      : vLayout.edges,
     getAnchor: (id) => {
       const node = vLayout.nodeById.get(id);
       const metrics = verticalAnchorsById.get(id);
       if (!node || !metrics) return undefined;
       return {
         x: toSvgX(node.centerRatio),
-        topY: metrics.dotCenterY,
+        topY: isEulerGrid ? metrics.dotCenterY - 3 : metrics.dotCenterY,
         bottomY: metrics.bottomY,
       };
     },
+  }).map((conn) => {
+    if (!isEulerGrid) return conn;
+    const parentNode = vLayout.nodeById.get(conn.parentId);
+    const busY = parentNode
+      ? computeEulerTierMidY((t) => t * TIER_H, TIER_H, parentNode.tierIdx)
+      : conn.midY;
+    return { ...conn, midY: busY };
   });
 
   const renderVerticalBadge = (gen: number) => {
@@ -622,6 +720,16 @@ export const CompiledLineageTreeBody: React.FC<{
         />
       );
     }
+    if (isEulerGrid) {
+      return (
+        <GenerationTitlePlaque
+          styleId="style_1"
+          label={label}
+          orientation="vertical"
+          size="xs"
+        />
+      );
+    }
     if (variantSpec.isDetailed) {
       return (
         <div
@@ -629,7 +737,7 @@ export const CompiledLineageTreeBody: React.FC<{
           style={{
             writingMode: 'vertical-rl',
             textOrientation: 'upright',
-            fontFamily: SERIF_FONT,
+            fontFamily: chartFontFamily,
           }}
         >
           {label}
@@ -642,7 +750,7 @@ export const CompiledLineageTreeBody: React.FC<{
         style={{
           writingMode: 'vertical-rl',
           textOrientation: 'upright',
-          fontFamily: SERIF_FONT,
+          fontFamily: chartFontFamily,
         }}
       >
         {label}
@@ -656,17 +764,19 @@ export const CompiledLineageTreeBody: React.FC<{
       data-diaoxian-direction="vertical"
       data-diaoxian-variant={variant}
       data-chart-geometry={body.chartGeometry}
+      data-euler-show-plaques={isEulerGrid ? String(showPlaques) : undefined}
     >
       {body.title && (
-        <h2 className="text-[16px] font-bold text-center mb-2">
+        <h2
+          className="text-[16px] font-bold text-center mb-2"
+          style={isEulerGrid ? { fontFamily: chartFontFamily } : undefined}
+        >
           {body.title}
         </h2>
       )}
       <div
         ref={viewportRef}
-        className={`flex-1 min-h-0 overflow-hidden ${
-          isEulerGrid ? 'border border-[#1c1815]' : ''
-        }`}
+        className="flex-1 min-h-0 overflow-hidden"
         data-testid="diaoxian-viewport-vertical"
       >
         <div
@@ -681,18 +791,6 @@ export const CompiledLineageTreeBody: React.FC<{
               : {}),
           }}
         >
-          {/* 欧式横格分世实体横隔线；苏式垂珠体严格不绘制世代横隔线（ADR-0182） */}
-          {isEulerGrid &&
-            vLayout.generations.map((gen, tierIdx) =>
-              tierIdx > 0 ? (
-                <div
-                  key={`euler-divider-${gen}`}
-                  className="absolute left-0 right-0 border-t-[1.2px] border-[#1c1815] pointer-events-none"
-                  style={{ top: `${tierIdx * TIER_H}px` }}
-                  data-testid="euler-tier-divider"
-                />
-              ) : null,
-            )}
           <svg
             className="absolute inset-0 w-full pointer-events-none"
             height={svgH}
@@ -715,29 +813,113 @@ export const CompiledLineageTreeBody: React.FC<{
                 />
               );
             })}
-            {vLayout.nodes
-              .filter(
-                (n) =>
-                  Boolean(n.person.parentOnPrevPage) &&
-                  (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId)),
-              )
-              .map((n) => {
-                const metrics = verticalAnchorsById.get(n.person.id);
-                if (!metrics) return null;
-                const x = toSvgX(n.centerRatio);
-                return (
+            {crossPageBuses.map((bus) => {
+              const pTierIdx =
+                tierIdxByGen.get(bus.parentGeneration) ??
+                Math.max(0, (tierIdxByGen.get(bus.childGeneration) ?? 1) - 1);
+              const busY = computeEulerTierMidY((t) => t * TIER_H, TIER_H, pTierIdx);
+              const parentNode = vLayout.nodeById.get(bus.parentId);
+              const parentMetrics = verticalAnchorsById.get(bus.parentId);
+              const parentX = parentNode ? toSvgX(parentNode.centerRatio) : null;
+              const childAnchors = bus.childIds
+                .map((id) => {
+                  const n = vLayout.nodeById.get(id);
+                  const m = verticalAnchorsById.get(id);
+                  return n && m
+                    ? { id, x: toSvgX(n.centerRatio), topY: m.dotCenterY - 3 }
+                    : null;
+                })
+                .filter((a): a is { id: string; x: number; topY: number } => Boolean(a));
+              const childXs = childAnchors.map((a) => a.x);
+              const rightTreeEdge = ((TREE_OFFSET_PCT + TREE_PCT) / 100) * SVG_W;
+              const busStartX =
+                bus.flow === 'to_left'
+                  ? Math.max(...(parentX !== null ? [parentX, ...childXs] : childXs))
+                  : rightTreeEdge;
+              const busEndX =
+                bus.flow === 'from_right'
+                  ? Math.min(...(childXs.length > 0 ? childXs : [rightTreeEdge]))
+                  : 0;
+              return (
+                <g
+                  key={`xbus-${bus.parentId}-${bus.flow}`}
+                  data-testid="diaoxian-cross-page-bus"
+                  data-bus-flow={bus.flow}
+                >
+                  {bus.parentOnThisPage && parentX !== null && parentMetrics && (
+                    <line
+                      x1={parentX}
+                      y1={parentMetrics.bottomY}
+                      x2={parentX}
+                      y2={busY}
+                      stroke="#c81e1e"
+                      strokeWidth="1.25"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
                   <line
-                    key={`cont-${n.person.id}`}
-                    x1={x}
-                    y1={0}
-                    x2={x}
-                    y2={metrics.dotCenterY}
+                    x1={busStartX}
+                    y1={busY}
+                    x2={busEndX}
+                    y2={busY}
                     stroke="#c81e1e"
                     strokeWidth="1.25"
                     vectorEffect="non-scaling-stroke"
                   />
-                );
-              })}
+                  {childAnchors.map((ca) => {
+                    const isSecondary = secondaryVerticalIds.has(ca.id);
+                    return (
+                      <line
+                        key={`xbus-drop-${ca.id}`}
+                        x1={ca.x}
+                        y1={busY}
+                        x2={ca.x}
+                        y2={ca.topY}
+                        stroke={isSecondary ? '#7a2e22' : '#c81e1e'}
+                        strokeWidth="1.25"
+                        strokeDasharray={isSecondary ? '4 3' : undefined}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    );
+                  })}
+                  {bus.edgeLabel && (
+                    <text
+                      x={rightTreeEdge - 6}
+                      y={busY - 4}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="#7a2e22"
+                    >
+                      {bus.edgeLabel}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {!isEulerGrid &&
+              vLayout.nodes
+                .filter(
+                  (n) =>
+                    Boolean(n.person.parentOnPrevPage) &&
+                    (!n.person.fatherId || !vLayout.nodeById.has(n.person.fatherId)),
+                )
+                .map((n) => {
+                  const metrics = verticalAnchorsById.get(n.person.id);
+                  if (!metrics) return null;
+                  const x = toSvgX(n.centerRatio);
+                  return (
+                    <line
+                      key={`cont-${n.person.id}`}
+                      x1={x}
+                      y1={0}
+                      x2={x}
+                      y2={metrics.dotCenterY}
+                      stroke="#c81e1e"
+                      strokeWidth="1.25"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  );
+                })}
           </svg>
           {vLayout.generations.map((gen, tierIdx) => (
             <div
@@ -745,7 +927,7 @@ export const CompiledLineageTreeBody: React.FC<{
               className="absolute left-0 right-0 flex items-center"
               style={{ top: `${tierIdx * TIER_H}px`, height: `${TIER_H}px` }}
             >
-              {isLeftBadge && (
+              {showPlaques && isLeftBadge && (
                 <div
                   className="shrink-0 flex items-center justify-center"
                   style={{ width: `${BADGE_PCT}%` }}
@@ -758,8 +940,166 @@ export const CompiledLineageTreeBody: React.FC<{
                   .filter((n) => n.tierIdx === tierIdx)
                   .map((n) => {
                     const isFemale = n.person.sex === 'female';
+                    const isTopTierEuler = isEulerGrid && tierIdx === 0;
                     const isFirstTier = tierIdx === 0 && variant === 'style_1';
                     const captions = captionsByPersonId.get(n.person.id)!;
+
+                    if (isEulerGrid) {
+                      const anchorTop = isTopTierEuler
+                        ? EULER_TOP_DOT_PAD
+                        : EULER_SUB_DOT_PAD;
+                      return (
+                        <div
+                          key={n.person.id}
+                          className="absolute -translate-x-1/2 flex flex-col items-center"
+                          style={{
+                            left: `${n.centerRatio * 100}%`,
+                            top: `${anchorTop}px`,
+                          }}
+                        >
+                          {isTopTierEuler && captions.continuationBack && (
+                            <div
+                              className="absolute bottom-full mb-[3px] text-[9.5px] leading-[1.08] text-[#1c1815] whitespace-nowrap"
+                              style={{
+                                writingMode: 'vertical-rl',
+                                textOrientation: 'upright',
+                                fontFamily: chartFontFamily,
+                              }}
+                              data-testid="diaoxian-continuation-back"
+                            >
+                              {onJumpToPage ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onJumpToPage(captions.continuationBack!.pageNo)
+                                  }
+                                  className="hover:text-primary cursor-pointer"
+                                >
+                                  {renderVerticalBracketedRef(
+                                    captions.continuationBack.label,
+                                  )}
+                                </button>
+                              ) : (
+                                renderVerticalBracketedRef(
+                                  captions.continuationBack.label,
+                                )
+                              )}
+                            </div>
+                          )}
+                          {!isTopTierEuler && (
+                            <span
+                              data-testid="diaoxian-gender-dot"
+                              className={`shrink-0 mb-[2px] ${
+                                captions.isMissingPlaceholder
+                                  ? 'border border-dashed border-[#9c9288] bg-[#faf8f5] rounded-[2px]'
+                                  : `rounded-full ${
+                                      isFemale
+                                        ? 'bg-white border-[1.5px] border-[#c81e1e]'
+                                        : 'bg-[#c81e1e]'
+                                    }`
+                              }`}
+                              style={{ width: '6px', height: '6px' }}
+                            />
+                          )}
+                          <div className="relative flex flex-col items-center">
+                            <div
+                              className={`leading-[1.1] tracking-[0.06em] ${
+                                captions.isMissingPlaceholder
+                                  ? 'text-[12px] text-[#7c746a] border border-dashed border-[#9c9288] px-0.5 py-0.5 rounded-[2px]'
+                                  : `font-bold text-[#1c1815] ${
+                                      isTopTierEuler ? 'text-[20px]' : 'text-[14.5px]'
+                                    }`
+                              }`}
+                              style={{
+                                writingMode: 'vertical-rl',
+                                textOrientation: 'upright',
+                                fontFamily: chartFontFamily,
+                              }}
+                              data-diaoxian-missing={
+                                captions.isMissingPlaceholder ? 'true' : undefined
+                              }
+                            >
+                              {n.person.name}
+                            </div>
+                            {captions.spouseItems.length > 0 && (
+                              <div
+                                className="absolute right-full top-0 mr-[2px] text-[9.5px] leading-[1.12] flex gap-[1px] whitespace-nowrap"
+                                style={{ fontFamily: chartFontFamily }}
+                                data-testid="diaoxian-spouse-caption"
+                              >
+                                {captions.spouseItems.slice(0, 2).map((sp, spIdx) => (
+                                  <span
+                                    key={`${sp.prefix}-${sp.name}-${spIdx}`}
+                                    style={{ writingMode: 'vertical-rl' }}
+                                  >
+                                    {sp.prefix && (
+                                      <span className="font-normal text-[#6b635b]">
+                                        {sp.prefix}
+                                      </span>
+                                    )}
+                                    <span className="font-bold text-[#3a332d]">
+                                      {sp.name}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          {captions.continuationForward ? (
+                            <div
+                              className="mt-[2px] text-[9.5px] leading-[1.08] text-[#1c1815] whitespace-nowrap"
+                              style={{
+                                writingMode: 'vertical-rl',
+                                textOrientation: 'upright',
+                                fontFamily: chartFontFamily,
+                              }}
+                              data-testid="diaoxian-continuation-forward"
+                            >
+                              {onJumpToPage ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onJumpToPage(captions.continuationForward!.pageNo)
+                                  }
+                                  className="hover:text-primary cursor-pointer"
+                                >
+                                  {renderVerticalBracketedRef(
+                                    captions.continuationForward.label,
+                                  )}
+                                </button>
+                              ) : (
+                                renderVerticalBracketedRef(
+                                  captions.continuationForward.label,
+                                )
+                              )}
+                            </div>
+                          ) : captions.bookPageRef ? (
+                            <div
+                              className="mt-[2px] flex items-center gap-[1px] text-[9.5px] leading-[10px] text-[#3a332d] tabular-nums whitespace-nowrap"
+                              data-testid="diaoxian-book-page-ref"
+                            >
+                              {onJumpToPage ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onJumpToPage(captions.bookPageRef!.pageNo)
+                                  }
+                                  className="flex items-center gap-[1px] hover:text-primary cursor-pointer"
+                                >
+                                  <MicroBookPageIcon />
+                                  <span>{captions.bookPageRef.label}</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <MicroBookPageIcon />
+                                  <span>{captions.bookPageRef.label}</span>
+                                </>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    }
 
                     return (
                       <div
@@ -909,7 +1249,7 @@ export const CompiledLineageTreeBody: React.FC<{
                     );
                   })}
               </div>
-              {!isLeftBadge && (
+              {showPlaques && !isLeftBadge && (
                 <div
                   className="shrink-0 flex items-center justify-center"
                   style={{ width: `${BADGE_PCT}%` }}

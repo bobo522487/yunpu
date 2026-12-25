@@ -1,0 +1,265 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_BOOK_LAYOUT,
+  resolveBookProseTypography,
+} from '@yunpu/shared';
+import { CompiledLineageTreeBody } from '../components/CompiledLineageTreeBody';
+import type { LineageTreePageScene } from './bookPageScene';
+import {
+  buildEulerVerticalDiaoxianWindows,
+  resolveDiaoxianNodeCaptions,
+  stripClanSurnameForChart,
+  type DiaoxianPerson,
+} from './diaoxianLayout';
+import { drawLineageTreePage } from './pdfLineageTreeRenderer';
+import { RecordingDrawContext } from './recordingDrawContext';
+
+function makeWideFiveGenTree(): DiaoxianPerson[] {
+  const persons: DiaoxianPerson[] = [
+    { id: 'g1-a', name: '志光', sex: 'male', generation: 29, fatherId: null, shixiPageRef: 53 },
+    { id: 'g2-a', name: '元青', sex: 'male', generation: 30, fatherId: 'g1-a', shixiPageRef: 54 },
+    { id: 'g2-b', name: '元红', sex: 'male', generation: 30, fatherId: 'g1-a', shixiPageRef: 54 },
+  ];
+  for (let i = 1; i <= 5; i += 1) {
+    persons.push({
+      id: `g3-a${i}`,
+      name: `仲${i}`,
+      sex: i === 2 ? 'female' : 'male',
+      generation: 31,
+      fatherId: 'g2-a',
+      shixiPageRef: 57 + i,
+    });
+  }
+  for (let i = 1; i <= 4; i += 1) {
+    persons.push({
+      id: `g3-b${i}`,
+      name: `季${i}`,
+      sex: 'male',
+      generation: 31,
+      fatherId: 'g2-b',
+      shixiPageRef: 62 + i,
+    });
+  }
+  return persons;
+}
+
+describe('Euler vertical lineage chart (ADR-0186)', () => {
+  it('strips clan surname while keeping foreign surnames and single-character names', () => {
+    expect(stripClanSurnameForChart('陈志光', '陈')).toBe('志光');
+    expect(stripClanSurnameForChart('陈明', '陈')).toBe('明');
+    expect(stripClanSurnameForChart('李氏', '陈')).toBe('李氏');
+    expect(stripClanSurnameForChart('陈', '陈')).toBe('陈');
+    expect(stripClanSurnameForChart('欧阳修', '欧阳')).toBe('修');
+  });
+
+  it('slices wide 5-gen windows continuously with ZERO duplicated parents and cross-page buses', () => {
+    const persons = makeWideFiveGenTree();
+    const slices = buildEulerVerticalDiaoxianWindows({
+      persons,
+      genCount: 5,
+      colsWithPlaque: 4,
+      colsWithoutPlaque: 5,
+      resolveShowTierPlaques: (winPageIdx) => winPageIdx % 2 === 0,
+    });
+
+    expect(slices.length).toBeGreaterThanOrEqual(2);
+    // Every person appears in EXACTLY one slice (zero duplicated parents)
+    const seen = new Map<string, number>();
+    for (const s of slices) {
+      expect(s.generations).toEqual([29, 30, 31]);
+      for (const p of s.persons) {
+        seen.set(p.id, (seen.get(p.id) ?? 0) + 1);
+      }
+    }
+    for (const p of persons) {
+      expect(seen.get(p.id)).toBe(1);
+    }
+
+    // Spread right page shows plaques, adjacent left continuation hides plaques
+    expect(slices[0]!.showTierPlaques).toBe(true);
+    expect(slices[1]!.showTierPlaques).toBe(false);
+
+    // Cross-page bus emitted as to_left on page 0 and from_right/through on continuation
+    const p0Buses = slices[0]!.crossPageBuses ?? [];
+    const p1Buses = slices[1]!.crossPageBuses ?? [];
+    expect(p0Buses.some((b) => b.flow === 'to_left' && b.parentOnThisPage)).toBe(true);
+    expect(
+      p1Buses.some(
+        (b) =>
+          (b.flow === 'from_right' || b.flow === 'through') && !b.parentOnThisPage,
+      ),
+    ).toBe(true);
+  });
+
+  it('resolves compact Arabic mutual page refs and hides redundant notes in Euler mode', () => {
+    const topCont = resolveDiaoxianNodeCaptions({
+      person: {
+        id: 'a',
+        name: '志光',
+        generation: 29,
+        fatherId: null,
+        shixiPageRef: 53,
+        continuationFromPageRef: 7,
+        inlineBriefBio: '应隐藏的小传',
+        kinshipNote: '应隐藏的注记',
+      },
+      direction: 'vertical',
+      pageNumberStyle: 'chinese',
+      showSpouse: false,
+      isEulerClassic: true,
+    });
+    expect(topCont.continuationBack).toEqual({ pageNo: 7, label: '︵接7页︶' });
+    expect(topCont.bookPageRef).toEqual({ pageNo: 53, label: '53' });
+    expect(topCont.inlineBriefBio).toBeNull();
+    expect(topCont.kinshipNote).toBeNull();
+    expect(topCont.bottomCaption).toBeNull();
+
+    // Terminal tier-5 node with forward continuation shows ︵转Y页︶ without book-page badge
+    const bottomFwd = resolveDiaoxianNodeCaptions({
+      person: {
+        id: 'b',
+        name: '尊福',
+        generation: 33,
+        fatherId: 'a',
+        shixiPageRef: 70,
+        continuationPageRef: 10,
+      },
+      direction: 'vertical',
+      pageNumberStyle: 'chinese',
+      showSpouse: false,
+      isEulerClassic: true,
+    });
+    expect(bottomFwd.continuationForward).toEqual({
+      pageNo: 10,
+      label: '︵转10页︶',
+    });
+    expect(bottomFwd.bookPageRef).toBeNull();
+  });
+
+  it('renders borderless Euler Web preview with top tier dotless, sub-tier gender dots, red lines, and cross-page bus', () => {
+    const persons = makeWideFiveGenTree();
+    const slices = buildEulerVerticalDiaoxianWindows({
+      persons,
+      genCount: 5,
+      colsWithPlaque: 4,
+      colsWithoutPlaque: 5,
+      resolveShowTierPlaques: (winPageIdx) => winPageIdx % 2 === 0,
+    });
+    const scene0: LineageTreePageScene = {
+      kind: 'lineage_tree',
+      title: '',
+      direction: 'vertical',
+      variant: 'style_1',
+      chartGeometry: 'euler_grid',
+      eulerChartMode: 'split',
+      generationsPerPage: 5,
+      showSpouse: false,
+      typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+      persons: slices[0]!.persons.map((p) => ({
+        ...p,
+        ...(p.generation === 29 ? { continuationFromPageRef: 7 } : {}),
+      })),
+      generations: slices[0]!.generations,
+      crossPageBuses: slices[0]!.crossPageBuses,
+      showTierPlaques: slices[0]!.showTierPlaques,
+    };
+
+    const html0 = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: scene0,
+        pageNumberStyle: 'chinese',
+      }),
+    );
+
+    // No horizontal tier dividers (Q1)
+    expect(html0).not.toContain('data-testid="euler-tier-divider"');
+    // Red connector lines preserved (Q1 override)
+    expect(html0).toContain('stroke="#c81e1e"');
+    // Cross-page bus rendered extending to left edge
+    expect(html0).toContain('data-testid="diaoxian-cross-page-bus"');
+    expect(html0).toContain('data-bus-flow="to_left"');
+    // Bracketed continuation ref with upright digits and micro book-page ref
+    expect(html0).toContain('data-testid="diaoxian-continuation-back"');
+    expect(html0).toContain('data-testid="diaoxian-book-page-ref"');
+    // Plaques shown on right page
+    expect(html0).toContain('data-euler-show-plaques="true"');
+
+    // Left continuation page omits plaques
+    const scene1: LineageTreePageScene = {
+      ...scene0,
+      persons: slices[1]!.persons,
+      crossPageBuses: slices[1]!.crossPageBuses,
+      showTierPlaques: slices[1]!.showTierPlaques,
+    };
+    const html1 = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: scene1,
+        pageNumberStyle: 'chinese',
+      }),
+    );
+    expect(html1).toContain('data-euler-show-plaques="false"');
+    expect(html1).toContain('data-testid="diaoxian-cross-page-bus"');
+  });
+
+  it('draws borderless Euler PDF DisplayList with red bus extending to page edge and no top-tier circle', () => {
+    const persons = makeWideFiveGenTree();
+    const slices = buildEulerVerticalDiaoxianWindows({
+      persons,
+      genCount: 5,
+      colsWithPlaque: 4,
+      colsWithoutPlaque: 5,
+      resolveShowTierPlaques: (winPageIdx) => winPageIdx % 2 === 0,
+    });
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 8 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 699, 1096, 524);
+    drawLineageTreePage(
+      ctx,
+      { x: 40, y: 40, w: 600, h: 900 },
+      {
+        kind: 'lineage_tree',
+        title: '',
+        direction: 'vertical',
+        variant: 'style_1',
+        chartGeometry: 'euler_grid',
+        eulerChartMode: 'split',
+        generationsPerPage: 5,
+        showSpouse: false,
+        typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+        persons: slices[0]!.persons,
+        generations: slices[0]!.generations,
+        crossPageBuses: slices[0]!.crossPageBuses,
+        showTierPlaques: true,
+      },
+      DEFAULT_BOOK_LAYOUT,
+      3.78,
+    );
+
+    const ops = ctx.getOps();
+    const pxToPt = 524 / 699;
+    // Red stroke path reaches the left edge box.x = 40
+    const touchesLeftEdge = ops.some(
+      (op) =>
+        op.op === 'path' &&
+        op.stroke === '#c81e1e' &&
+        op.cmds.some(
+          (c) =>
+            (c.t === 'L' || c.t === 'M') &&
+            Math.abs(c.x - 40 * pxToPt) < 1.5,
+        ),
+    );
+    expect(touchesLeftEdge).toBe(true);
+    // No outer black border stroke around the full box (40,40,600,900)
+    const hasOuterGridBorder = ops.some(
+      (op) =>
+        op.op === 'rect' &&
+        op.stroke === '#1c1815' &&
+        Math.abs(op.w - 600 * pxToPt) < 2,
+    );
+    expect(hasOuterGridBorder).toBe(false);
+  });
+});

@@ -19,6 +19,7 @@ import type {
   CompiledLineageEntry,
   CompiledPage,
   EulerRegisterPageData,
+  VerticalCrossPageBus,
 } from '../types';
 import {
   resolvePageChromeSpec,
@@ -149,6 +150,10 @@ export interface LineageTreePageScene {
   generationsPerPage: number;
   showSpouse: boolean;
   persons: CompiledTreePerson[];
+  typography: ResolvedBookProseTypography;
+  generations?: number[];
+  crossPageBuses?: VerticalCrossPageBus[];
+  showTierPlaques?: boolean;
 }
 
 export interface LineageTableChildSceneItem {
@@ -381,6 +386,14 @@ export function buildPageRenderScene(options: {
         resolved.lineageTreeGenerations || (direction === 'horizontal' ? 6 : 5),
       showSpouse: resolved.showTreeSpouse,
       persons: page.treePersons ?? [],
+      typography: resolveBookProseTypography(layout),
+      ...(page.treeGenerations ? { generations: page.treeGenerations } : {}),
+      ...(page.treeCrossPageBuses
+        ? { crossPageBuses: page.treeCrossPageBuses }
+        : {}),
+      ...(page.showTierPlaques !== undefined
+        ? { showTierPlaques: page.showTierPlaques }
+        : {}),
     };
   } else if (vm.type === 'lineage_table') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;

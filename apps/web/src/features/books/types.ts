@@ -174,6 +174,17 @@ export interface CompiledLineageEntry {
   avatarUrl?: string;
 }
 
+export interface VerticalCrossPageBus {
+  parentId: string;
+  parentName: string;
+  parentGeneration: number;
+  childGeneration: number;
+  flow: 'to_left' | 'from_right' | 'through';
+  childIds: string[];
+  parentOnThisPage: boolean;
+  edgeLabel?: string;
+}
+
 export type CompiledPage = SharedCompiledPage & {
   chapterTitle?: string;
   /** Persisted article/section title for banxin middle rail across continuation pages (ADR-0114) */
@@ -237,6 +248,12 @@ export type CompiledPage = SharedCompiledPage & {
     | 'none';
   /** 欧式图录模式（图录分篇 / 格内简传） */
   eulerChartMode?: BookEulerChartMode;
+  /** 欧式竖排世系图固定世代行（跨页横梁齐平，ADR-0186） */
+  treeGenerations?: number[];
+  /** 欧式竖排世系图跨页延伸横梁（ADR-0186） */
+  treeCrossPageBuses?: VerticalCrossPageBus[];
+  /** 欧式竖排世系图右侧世数牌匾显隐（对页左页延续隐藏，ADR-0186 Q6） */
+  showTierPlaques?: boolean;
 };
 
 export type BookEdition = Omit<

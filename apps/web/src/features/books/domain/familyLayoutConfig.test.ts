@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BookLayoutConfigSchema,
+  BookLayoutOverrideSchema,
+  BookPublishingMetaSchema,
   clearBookFrontMatterOverrides,
   composeBookLayoutConfig,
   computeBookEditionFingerprint,
@@ -342,5 +345,36 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
       title: 'palace_dragon',
     });
     expect(restored.showBackCoverSeal).toBe(false);
+  });
+
+  it('preserves articleDirection in BookLayoutOverrideSchema and overrides family vertical default', () => {
+    const familyLayout = {
+      ...DEFAULT_FAMILY_LAYOUT,
+      articleDirection: 'vertical' as const,
+    };
+    const parsedOverride = BookLayoutOverrideSchema.parse({
+      articleDirection: 'horizontal',
+    });
+    expect(parsedOverride.articleDirection).toBe('horizontal');
+
+    const composed = composeBookLayoutConfig(
+      familyLayout,
+      { layoutOverride: parsedOverride },
+      1,
+    );
+    expect(composed.articleDirection).toBe('horizontal');
+  });
+
+  it('keeps BookLayoutOverrideSchema in sync with every non-front-matter key of BookLayoutConfigSchema', () => {
+    const overrideKeys = new Set(Object.keys(BookLayoutOverrideSchema.shape));
+    const metaKeys = new Set(Object.keys(BookPublishingMetaSchema.shape));
+    const missingKeys = Object.keys(BookLayoutConfigSchema.shape).filter(
+      (key) =>
+        !overrideKeys.has(key) &&
+        !metaKeys.has(key) &&
+        key !== 'publishingMeta' &&
+        key !== 'startPageNo',
+    );
+    expect(missingKeys).toEqual([]);
   });
 });

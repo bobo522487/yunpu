@@ -396,6 +396,7 @@ export const BookLayoutOverrideSchema = z.object({
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES).optional(),
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
   showDiaoxian: z.boolean().optional(),
   showShixi: z.boolean().optional(),

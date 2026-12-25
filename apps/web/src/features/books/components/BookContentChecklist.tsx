@@ -16,6 +16,7 @@ import {
   ChevronRight,
   FilePlus,
   GitFork,
+  ListOrdered,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
@@ -76,6 +77,7 @@ export interface BookContentChecklistProps {
   onSyncAllFamilyContent: () => void;
   onJumpToPage: (pageNo: number) => void;
   onOpenCoverSettings?: () => void;
+  onOpenTocSettings?: () => void;
 }
 
 interface ArticleModalTarget {
@@ -106,6 +108,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onSyncAllFamilyContent,
   onJumpToPage,
   onOpenCoverSettings,
+  onOpenTocSettings,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -162,7 +165,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     fromSections: BookRecord['sections'];
   } | null>(null);
 
-  const { frontBindingItems, backBindingItems } = useMemo(() => {
+  const { frontBindingItems, tocBindingInfo, backBindingItems } = useMemo(() => {
     const frontLabels: Partial<Record<CompiledPage['type'], string>> = {
       cover: '封面（封一）',
       cover_inside: '内页（封二）',
@@ -175,6 +178,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     };
     const front: Array<{ key: string; label: string; physicalPage: number }> = [];
     const back: Array<{ key: string; label: string; physicalPage: number }> = [];
+    const tocPhysicalPages: number[] = [];
     compiledPages.forEach((page, idx) => {
       const physicalPage = idx + 1;
       const frontLabel = frontLabels[page.type];
@@ -185,6 +189,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           physicalPage,
         });
       }
+      if (page.type === 'toc') {
+        tocPhysicalPages.push(physicalPage);
+      }
       const backLabel = backLabels[page.type];
       if (backLabel) {
         back.push({
@@ -194,7 +201,19 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         });
       }
     });
-    return { frontBindingItems: front, backBindingItems: back };
+    const tocInfo =
+      tocPhysicalPages.length > 0
+        ? {
+            count: tocPhysicalPages.length,
+            startPhysicalPage: tocPhysicalPages[0]!,
+            endPhysicalPage: tocPhysicalPages[tocPhysicalPages.length - 1]!,
+          }
+        : null;
+    return {
+      frontBindingItems: front,
+      tocBindingInfo: tocInfo,
+      backBindingItems: back,
+    };
   }, [compiledPages]);
 
   const checklistPageEntries = useMemo<ChecklistPageEntry[]>(() => {
@@ -206,7 +225,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         end: item.physicalPage,
       });
     }
-    for (const volume of volumes) {
+    const appendVolumeEntries = (volume: CatalogVolume) => {
       for (const item of volume.items) {
         const leaves = item.nodeType === 'chapter' ? item.children : [item];
         for (const leaf of leaves) {
@@ -220,6 +239,19 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           }
         }
       }
+    };
+    for (const volume of volumes) {
+      if (volume.id === 'preface') appendVolumeEntries(volume);
+    }
+    if (tocBindingInfo) {
+      entries.push({
+        key: 'binding:toc',
+        start: tocBindingInfo.startPhysicalPage,
+        end: tocBindingInfo.endPhysicalPage,
+      });
+    }
+    for (const volume of volumes) {
+      if (volume.id !== 'preface') appendVolumeEntries(volume);
     }
     for (const item of backBindingItems) {
       entries.push({
@@ -229,7 +261,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       });
     }
     return entries;
-  }, [frontBindingItems, backBindingItems, volumes, physicalPageRanges, pageRanges]);
+  }, [
+    frontBindingItems,
+    tocBindingInfo,
+    backBindingItems,
+    volumes,
+    physicalPageRanges,
+    pageRanges,
+  ]);
 
   const activeItemKey = useMemo(
     () =>
@@ -531,34 +570,124 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
           >
-            {volumes.map((volume) => (
-              <BookContentChecklistVolume
-                key={volume.id}
-                volume={volume}
-                isCollapsed={Boolean(collapsedSections[volume.id])}
-                onToggleCollapse={() => toggleSection(volume.id)}
-                issueByArticleId={issueByArticleId}
-                lineageIssueByNodeId={lineageIssueByNodeId}
-                pageRanges={pageRanges}
-                physicalPageRanges={physicalPageRanges}
-                pageNumberStyle={book.layoutConfig.pageNumberStyle}
-                activeItemKey={activeItemKey}
-                onRunCommand={runCommand}
-                onSelectLeaf={(nodeId, pageNo) =>
-                  selectAndJump(`node:${nodeId}`, pageNo)
-                }
-                onRequestAddArticle={(vol, chapter?: CatalogChapterNode) =>
-                  setArticleModalTarget({
-                    volume: vol,
-                    chapterId: chapter?.id,
-                    chapterTitle: chapter?.title,
-                  })
-                }
-                onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
-                onOpenLineageSettings={setSettingsNode}
-                onRequestDelete={setPendingDelete}
-              />
-            ))}
+            {(() => {
+              const prefaceVolumes = volumes.filter((v) => v.id === 'preface');
+              const mainVolumes = volumes.filter((v) => v.id !== 'preface');
+              const renderVolume = (volume: CatalogVolume) => (
+                <BookContentChecklistVolume
+                  key={volume.id}
+                  volume={volume}
+                  isCollapsed={Boolean(collapsedSections[volume.id])}
+                  onToggleCollapse={() => toggleSection(volume.id)}
+                  issueByArticleId={issueByArticleId}
+                  lineageIssueByNodeId={lineageIssueByNodeId}
+                  pageRanges={pageRanges}
+                  physicalPageRanges={physicalPageRanges}
+                  activeItemKey={activeItemKey}
+                  onRunCommand={runCommand}
+                  onSelectLeaf={(nodeId, pageNo) =>
+                    selectAndJump(`node:${nodeId}`, pageNo)
+                  }
+                  onRequestAddArticle={(vol, chapter?: CatalogChapterNode) =>
+                    setArticleModalTarget({
+                      volume: vol,
+                      chapterId: chapter?.id,
+                      chapterTitle: chapter?.title,
+                    })
+                  }
+                  onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
+                  onOpenLineageSettings={setSettingsNode}
+                  onRequestDelete={setPendingDelete}
+                />
+              );
+              return (
+                <>
+                  {prefaceVolumes.map(renderVolume)}
+                  {tocBindingInfo && (
+                    <section
+                      data-testid="book-checklist-toc"
+                      className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                    >
+                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                        <button
+                          type="button"
+                          onClick={() => toggleSection('__toc__')}
+                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                        >
+                          {collapsedSections.__toc__ ? (
+                            <ChevronRight
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          )}
+                          <span className="text-[12px] font-semibold text-foreground">
+                            目录
+                          </span>
+                          <span className="text-[12px] text-muted-foreground tabular-nums">
+                            ({tocBindingInfo.count})
+                          </span>
+                        </button>
+                        {onOpenTocSettings ? (
+                          <button
+                            type="button"
+                            data-testid="book-checklist-change-toc-style-btn"
+                            onClick={onOpenTocSettings}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
+                          >
+                            <span>改样式</span>
+                          </button>
+                        ) : (
+                          <Link
+                            to="/projects/$projectId/books/$bookId/settings"
+                            params={{ projectId, bookId: book.id }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
+                          >
+                            <span>改样式</span>
+                          </Link>
+                        )}
+                      </div>
+                      {!collapsedSections.__toc__ && (
+                        <div className="p-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            data-testid="book-checklist-binding-toc"
+                            aria-current={
+                              activeItemKey === 'binding:toc'
+                                ? 'true'
+                                : undefined
+                            }
+                            onClick={() =>
+                              selectAndJump(
+                                'binding:toc',
+                                tocBindingInfo.startPhysicalPage,
+                              )
+                            }
+                            className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                              activeItemKey === 'binding:toc'
+                                ? 'border-primary/40 bg-primary/5'
+                                : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                            }`}
+                          >
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                              <ListOrdered size={13} />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                              目录（自动生成）
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                  {mainVolumes.map(renderVolume)}
+                </>
+              );
+            })()}
           </DndContext>
         )}
 

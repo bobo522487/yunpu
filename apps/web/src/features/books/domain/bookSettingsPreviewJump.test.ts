@@ -28,6 +28,9 @@ describe('bookSettingsPreviewJump', () => {
       resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'cover_inside_title'),
     ).toBe(3);
     expect(
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'toc'),
+    ).toBe(5);
+    expect(
       resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'copyright_toc'),
     ).toBe(4);
     expect(resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'prose')).toBe(6);

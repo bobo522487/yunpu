@@ -1,7 +1,6 @@
 import {
   formatPageNumberLabel,
   toChineseNumeral,
-  type BanxinPageNumberStyle,
 } from '@/lib/banxinTypography';
 import { groupIndexRowsByStrokeAndPinyin } from './domain/chineseIndexGrouper';
 import type { BookPaperSize, CompiledPage } from './types';
@@ -206,17 +205,16 @@ export function formatBanxinMiddleParts(opts: {
 
 /**
  * Formats a compiled catalog page range for the Book Content Checklist & toolbar
- * badges using the active book's `pageNumberStyle` without `P.` / `第` / `页`
- * (ADR-0184): e.g. `一` / `一-三` (chinese) or `1` / `1-3` (arabic).
+ * badges in pure Arabic numerals without `P.` / `第` / `页` (ADR-0184):
+ * e.g. `1`, `1-3`, `98-102`.
  */
 export function formatCatalogPageRange(
   range: { start: number; end: number } | undefined,
-  pageNumberStyle: BanxinPageNumberStyle = 'arabic',
 ): string {
   if (!range) return '';
-  const startLabel = formatPageNumberLabel(range.start, pageNumberStyle);
+  const startLabel = formatPageNumberLabel(range.start, 'arabic');
   if (range.start === range.end) return startLabel;
-  const endLabel = formatPageNumberLabel(range.end, pageNumberStyle);
+  const endLabel = formatPageNumberLabel(range.end, 'arabic');
   return `${startLabel}-${endLabel}`;
 }
 

@@ -152,7 +152,8 @@ export interface CoreCompiledPageViewModel {
 }
 export declare const BOOK_SECTION_LABELS: Readonly<Record<string, string>>;
 /**
- * 谱书版面中文数字（古籍排版域）：1 → 一，10 → 十，12 → 十二，20 → 二十。
+ * 谱书版面中文数字（古籍排版域）：
+ * 1 → 一，10 → 十，12 → 十二，20 → 二十，100 → 一百，105 → 一百零五，110 → 一百一十，128 → 一百二十八。
  */
 export declare function toChineseNumeral(num: number): string;
 /**

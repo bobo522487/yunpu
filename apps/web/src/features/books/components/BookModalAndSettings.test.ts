@@ -235,18 +235,24 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
       resolve(__dirname, './BookContentChecklist.tsx'),
       'utf-8',
     );
+    const blueprintSrc = readFileSync(
+      resolve(__dirname, '../domain/bookStructureBlueprint.ts'),
+      'utf-8',
+    );
     const volumeSrc = readFileSync(
       resolve(__dirname, './BookContentChecklistVolume.tsx'),
       'utf-8',
     );
     expect(checklistSrc).toContain('book-checklist-front-matter');
+    expect(checklistSrc).toContain('book-checklist-title-page');
+    expect(checklistSrc).toContain('book-checklist-toc');
     expect(checklistSrc).toContain('book-checklist-back-matter');
-    expect(checklistSrc).toContain('封面（封一）');
-    expect(checklistSrc).toContain('内页（封二）');
-    expect(checklistSrc).toContain('扉页（正面）');
-    expect(checklistSrc).toContain('扉页（反面）');
-    expect(checklistSrc).toContain('内页（封三）');
-    expect(checklistSrc).toContain('封底（封四）');
+    expect(blueprintSrc).toContain('封面（封一）');
+    expect(blueprintSrc).toContain('内页（封二）');
+    expect(blueprintSrc).toContain('扉页（正面）');
+    expect(blueprintSrc).toContain('扉页（反面）');
+    expect(blueprintSrc).toContain('内页（封三）');
+    expect(blueprintSrc).toContain('封底（封四）');
     expect(checklistSrc).not.toContain('封面与扉页');
     expect(checklistSrc).not.toContain('第{item.physicalPage}页');
     expect(checklistSrc).toContain('改样式');

@@ -38,7 +38,7 @@ export const SECTION_META: Record<
   },
   lineage: {
     title: '世系',
-    tips: '族丁检索表、吊线图、世系表',
+    tips: '世系图、世系表',
   },
   appendix: {
     title: '附录',

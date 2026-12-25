@@ -6,6 +6,7 @@ import {
   Loader2,
   Maximize,
   Menu,
+  Minimize,
   Minus,
   MoreVertical,
   Plus,
@@ -37,9 +38,11 @@ export interface BookUnifiedReaderTopBarProps {
   onZoomOut: () => void;
   onSetZoomPct: (pct: number) => void;
 
-  /** Fit & Rotate */
+  /** Fit, Spread & Rotate */
   fitMode: 'page' | 'width';
   onToggleFitMode: () => void;
+  spreadMode: boolean;
+  onToggleSpreadMode: () => void;
   onRotateCcw: () => void;
 
   /** Right controls */
@@ -49,13 +52,12 @@ export interface BookUnifiedReaderTopBarProps {
   onDownloadPdf: () => void;
   printingPdf: boolean;
   onPrintPdf: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen: () => void;
 
   /** Overflow menu actions */
-  spreadMode: boolean;
-  onToggleSpreadMode: () => void;
   showProofWatermark: boolean;
   onToggleProofWatermark: () => void;
-  onToggleFullscreen: () => void;
   onOpenProperties: () => void;
 }
 
@@ -88,6 +90,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   onToggleSpreadMode,
   showProofWatermark,
   onToggleProofWatermark,
+  isFullscreen = false,
   onToggleFullscreen,
   onOpenProperties,
 }) => {
@@ -301,6 +304,55 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           )}
         </button>
 
+        {/* Single page / Double spread toggle (matching Fit icon style) */}
+        <button
+          type="button"
+          onClick={onToggleSpreadMode}
+          data-testid="unified-reader-spread-toggle"
+          title={spreadMode ? '单页视图' : '双页视图'}
+          aria-label={spreadMode ? '单页视图' : '双页视图'}
+          aria-pressed={spreadMode}
+          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {spreadMode ? (
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="5" y="3" width="14" height="18" rx="1.5" />
+              <path d="M9 8h6" />
+              <path d="M9 12h6" />
+              <path d="M9 16h4" />
+            </svg>
+          ) : (
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2.5" y="4" width="8.5" height="16" rx="1.2" />
+              <rect x="13" y="4" width="8.5" height="16" rx="1.2" />
+              <path d="M5.5 9h2.5" />
+              <path d="M5.5 13h2.5" />
+              <path d="M16 9h2.5" />
+              <path d="M16 13h2.5" />
+            </svg>
+          )}
+        </button>
+
         {/* Rotate counterclockwise 90° */}
         <button
           type="button"
@@ -366,6 +418,18 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           </>
         )}
 
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          data-testid="unified-reader-fullscreen-btn"
+          title={isFullscreen ? '退出全屏' : '全屏预览'}
+          aria-label={isFullscreen ? '退出全屏' : '全屏预览'}
+          aria-pressed={isFullscreen}
+          className="yp-touch-target h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
+        </button>
+
         {/* Overflow menu (⋮) */}
         <div ref={menuRef} className="relative">
           <button
@@ -390,20 +454,6 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
               <button
                 type="button"
                 role="menuitemcheckbox"
-                aria-checked={spreadMode}
-                onClick={() => {
-                  onToggleSpreadMode();
-                  setMenuOpen(false);
-                }}
-                className="w-full px-3.5 py-2 flex items-center justify-between hover:bg-accent transition-colors cursor-pointer text-left"
-              >
-                <span>双页视图</span>
-                {spreadMode && <Check size={15} className="text-primary" />}
-              </button>
-
-              <button
-                type="button"
-                role="menuitemcheckbox"
                 aria-checked={showProofWatermark}
                 onClick={() => {
                   onToggleProofWatermark();
@@ -418,19 +468,6 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
               </button>
 
               <div className="my-1 h-px bg-border/80" />
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onToggleFullscreen();
-                  setMenuOpen(false);
-                }}
-                className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-accent transition-colors cursor-pointer text-left"
-              >
-                <Maximize size={14} className="text-muted-foreground" />
-                <span>演示 / 全屏模式</span>
-              </button>
 
               <button
                 type="button"

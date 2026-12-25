@@ -28,7 +28,7 @@ import type {
 import { collectBiographyHighlightNames } from './bookBiographyHighlight';
 import { resolveChartPersons } from './bookCompilerHelpers';
 import { computeIndexRowsPerPage } from './bookIndexLayout';
-import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { resolveBookLayoutOptions, type ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import {
   appendNoHeirNoteIfNeeded,
@@ -40,7 +40,6 @@ import {
   isReadingStartPageInSpread,
 } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
-import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
   buildDiaoxianSpouseItems,
   formatBookSpousesText,

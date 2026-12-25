@@ -27,7 +27,6 @@ import {
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import type {
-  BookLayoutConfig,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
@@ -62,7 +61,6 @@ export interface BookContentChecklistVolumeProps {
   lineageIssueByNodeId?: Map<string, BookLineageAuditIssue>;
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
-  pageNumberStyle?: BookLayoutConfig['pageNumberStyle'];
   activeItemKey: string | null;
   onRunCommand: (command: BookCatalogCommand) => void;
   onSelectLeaf: (nodeId: string, pageNo: number) => void;
@@ -82,7 +80,6 @@ export const BookContentChecklistVolume: React.FC<
   lineageIssueByNodeId,
   pageRanges,
   physicalPageRanges,
-  pageNumberStyle = 'arabic',
   activeItemKey,
   onRunCommand,
   onSelectLeaf,
@@ -141,7 +138,7 @@ export const BookContentChecklistVolume: React.FC<
     const title = getLeafTitle(node);
     const displayRange = pageRanges[node.id];
     const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
-    const pageLabel = formatCatalogPageRange(displayRange, pageNumberStyle);
+    const pageLabel = formatCatalogPageRange(displayRange);
     const isActivePage = activeItemKey === `node:${node.id}`;
     const articleIssue =
       node.nodeType === 'article'

@@ -1,6 +1,5 @@
 import React from 'react';
 import { formatCatalogPageRange } from '../bookFormat';
-import type { BookLayoutConfig } from '../types';
 import { useImeInputProps } from '@/lib/ime';
 import {
   ArrowDown,
@@ -75,18 +74,16 @@ export const InlineEditableText: React.FC<InlineEditableTextProps> = ({
 
 export function formatPageRange(
   range?: { start: number; end: number },
-  pageNumberStyle: BookLayoutConfig['pageNumberStyle'] = 'arabic',
 ): string | null {
-  const formatted = formatCatalogPageRange(range, pageNumberStyle);
+  const formatted = formatCatalogPageRange(range);
   return formatted || null;
 }
 
 export const CatalogPageBadge: React.FC<{
   nodeId: string;
   pageRanges: Record<string, { start: number; end: number }>;
-  pageNumberStyle?: BookLayoutConfig['pageNumberStyle'];
-}> = ({ nodeId, pageRanges, pageNumberStyle = 'arabic' }) => {
-  const label = formatPageRange(pageRanges[nodeId], pageNumberStyle);
+}> = ({ nodeId, pageRanges }) => {
+  const label = formatPageRange(pageRanges[nodeId]);
   if (!label) return null;
   return (
     <span

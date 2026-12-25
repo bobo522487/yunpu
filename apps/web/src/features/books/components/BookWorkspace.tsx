@@ -113,6 +113,10 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   );
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
   const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
+  const [pendingLayoutDialog, setPendingLayoutDialog] = useState<{
+    kind: 'tocStyle';
+    seq: number;
+  } | null>(null);
 
   const lastUrlBookRef = useRef<string | undefined>(undefined);
 
@@ -418,6 +422,19 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   };
 
+  const handleOpenTocSettings = () => {
+    if (activeBook) {
+      onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
+    }
+    setMobilePane('checklist');
+    setPendingLayoutDialog({ kind: 'tocStyle', seq: Date.now() });
+    const target = resolveTargetPreviewPageForSettingsFocus(
+      liveEdition?.pages ?? [],
+      'toc',
+    );
+    if (target !== null) jumpPreviewSilently(target);
+  };
+
   const openBuildModal = () => {
     setPublishModalOpen(true);
   };
@@ -535,12 +552,17 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               onSyncAllFamilyContent={handleSyncAllFamilyContent}
               onJumpToPage={handleJumpToPage}
               onOpenCoverSettings={() => handlePanelChange('cover')}
+              onOpenTocSettings={handleOpenTocSettings}
             />
           ) : (
             <BookSettingsPage
               key={`${activeBook.id}-${activePanel}`}
               bookId={activeBook.id}
               embeddedPanel={activePanel}
+              initialLayoutDialog={
+                activePanel === 'layout' ? pendingLayoutDialog : null
+              }
+              onLayoutDialogConsumed={() => setPendingLayoutDialog(null)}
               onPreviewFocus={handleSettingsPreviewFocus}
             />
           )}

@@ -558,13 +558,13 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
       },
     };
     const m = resolveArticleMetrics(layout, 3.7795, 'vertical');
-    // 20 columns exact width: float pitch avoids losing a column due to Math.ceil
+    // 20 列精确宽度：浮点列距避免因 Math.ceil 累计误差少排一列
     const targetCols = 20;
     const exactWidth = Math.floor(targetCols * m.verticalColStepX);
     const charStepY = m.bodyFont * m.verticalCharStepRatio;
     const charsPerCol = 10;
     const box = { x: 0, y: 0, w: exactWidth, h: Math.ceil(charsPerCol * charStepY) };
-    // 20 columns * 10 chars = 200 chars; previously box.h - 16 dropped chars/col and ceil dropped cols
+    // 20 列 * 10 字 = 200 字；此前 box.h - 16 与 Math.ceil 会提前断页
     const text = '甲'.repeat(targetCols * charsPerCol - 2);
     const chunks = splitArticleBlocksToFit(
       mockMeasurer,
@@ -654,5 +654,78 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
     expect(horizHtml).not.toContain('text-[29px]');
     expect(horizHtml).not.toContain('text-[21px]');
     expect(horizHtml).not.toContain('text-[20px]');
+  });
+
+  it('keeps headingFont single-sourced with headingFontFamilies.h1 and injects fallback font vars (ADR-0189)', () => {
+    const legacyLayout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'euler',
+      proseTypography: undefined,
+    };
+    const m = resolveArticleMetrics(legacyLayout, 4, 'vertical');
+    expect(m.headingFont).toBe(m.headingFontFamilies.h1);
+
+    const fallbackHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'article',
+          normalizedHtml: '<h1>卷首</h1><p>正文</p>',
+          suppressTitle: true,
+          rawTitle: '卷首',
+          rawAuthor: '',
+          visibleTitle: '',
+          visibleAuthor: '',
+          isModernCenter: false,
+          writingDirection: 'vertical',
+        },
+        pageNumberStyle: 'chinese',
+        densityClass: 'text-[14px]',
+      }),
+    );
+    expect(fallbackHtml).toContain('--pv-h1-font:inherit');
+    expect(fallbackHtml).toContain('--pv-h2-font:inherit');
+    expect(fallbackHtml).toContain('--pv-h3-font:inherit');
+  });
+
+  it('uses per-level headingFontFamilies for h2/h3 in PDF rendering (ADR-0189)', async () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'horizontal',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'kai', fontSizePt: 16 },
+        h3: { fontFamily: 'fangsong', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+    };
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 14 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 440, 500, 312);
+    await drawArticlePage(
+      ctx,
+      { x: 40, y: 40, w: 360, h: 420 },
+      {
+        kind: 'article',
+        normalizedHtml: '<h2>二级标题</h2><h3>三级标题</h3>',
+        suppressTitle: false,
+        rawTitle: '',
+        rawAuthor: '',
+        visibleTitle: '',
+        visibleAuthor: '',
+        isModernCenter: false,
+        writingDirection: 'horizontal',
+      },
+      layout,
+      4,
+    );
+    const ops = ctx.getOps().filter((op) => op.op === 'text');
+    const h2Op = ops.find((op) => op.op === 'text' && op.text.includes('二'));
+    const h3Op = ops.find((op) => op.op === 'text' && op.text.includes('三'));
+    expect(h2Op && h2Op.op === 'text' ? h2Op.fontRole : '').toBe('kai');
+    // typographyRegistry 将隐藏字体 fangsong 静默映射为 song，仍区别于 h1 (hei) 与 h2 (kai)
+    expect(h3Op && h3Op.op === 'text' ? h3Op.fontRole : '').toBe('song');
   });
 });

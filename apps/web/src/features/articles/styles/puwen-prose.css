@@ -547,7 +547,7 @@
   height: auto;
 }
 
-/* Injected read-only article header widget (page 1 title & author parity with Book Preview / PDF) */
+/* 只读注入标题头装饰组件（首页标题与作者，对齐谱书预览与 PDF） */
 .article-word-prose .puwen-injected-header {
   user-select: none;
   pointer-events: none;
@@ -568,7 +568,7 @@
 
 .article-word-prose .puwen-injected-header-author {
   font-family: var(--puwen-body-font-family, 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.4;
   opacity: 0.7;
   text-indent: 0;

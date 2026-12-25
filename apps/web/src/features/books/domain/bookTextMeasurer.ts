@@ -6,7 +6,6 @@ import {
 import type { BookLayoutConfig } from '../types';
 import {
   getBookFontStack,
-  PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
   ptToPx,
   resolveDensityToken,
@@ -151,9 +150,7 @@ export function resolveArticleMetrics(
     h2: getBookFontStack(prose.h2.fontFamily),
     h3: getBookFontStack(prose.h3.fontFamily),
   };
-  const headingFont = pt?.h1?.fontFamily
-    ? getBookFontStack(pt.h1.fontFamily)
-    : PDF_HEADING_FONT_STACK;
+  const headingFont = headingFontFamilies.h1;
   const lineRatio = pt?.lineHeight ?? token.lineHeightRatio;
   const effectiveDirection = resolveArticleWritingDirection(
     layout,

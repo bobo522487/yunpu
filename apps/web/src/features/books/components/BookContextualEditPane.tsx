@@ -416,7 +416,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             firstCompiledIdx,
             compiledPages.length,
             resolveBookLayoutOptions(layout).openDirection,
-            compiledPages as CompiledPage[],
+            compiledPages,
           )
         : undefined;
     if (!articleDoc) {

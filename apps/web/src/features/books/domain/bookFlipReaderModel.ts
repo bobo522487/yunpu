@@ -42,7 +42,7 @@ export interface FlipTocItem {
 export function buildFlipSpreads(
   totalPages: number,
   spreadMode: boolean,
-  pages?: CompiledPage[],
+  pages?: readonly CompiledPage[],
 ): FlipSpread[] {
   if (totalPages <= 0) return [];
   const hasPagesHint = Array.isArray(pages) && pages.length > 0;
@@ -243,7 +243,7 @@ export function resolvePageBanxinSide(
   pageIndex: number,
   totalPages: number,
   openDirection: BookOpenDirection,
-  pages?: CompiledPage[],
+  pages?: readonly CompiledPage[],
 ): BanxinSide {
   if (totalPages > 2 && pageIndex >= 0) {
     const spreads = buildFlipSpreads(totalPages, true, pages);

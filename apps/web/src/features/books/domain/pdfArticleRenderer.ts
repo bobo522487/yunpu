@@ -806,7 +806,7 @@ export async function drawArticlePage(
           ? Math.ceil(hFont * 0.65)
           : Math.ceil(hFont * 0.55);
         rightEdge -= leadingGap;
-        const hFamily = block.fontFamily || m.headingFont;
+        const hFamily = block.fontFamily || m.headingFontFamilies[block.kind];
         const hRuns: ArticleTextRun[] =
           block.runs && block.runs.length > 0 ? block.runs : [{ text: block.text }];
         const cols = drawRichVerticalTextBlock(ctx, {
@@ -975,7 +975,7 @@ export async function drawArticlePage(
         ? m.titleFont
         : m.headingSizePx[block.kind];
       const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-      const hFamily = block.fontFamily || m.headingFont;
+      const hFamily = block.fontFamily || m.headingFontFamilies[block.kind];
       if (idx > 0) y += Math.round(hFont * 0.5);
       const hAlign = isLeadingCenteredHeading ? 'center' : (block.align ?? 'left');
       const hLineH = block.lineHeight

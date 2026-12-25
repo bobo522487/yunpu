@@ -61,7 +61,7 @@ export function useWordArticleViewport({
     [scrollContainerRef, sheetSpec],
   );
 
-  // Compute initial fit zoom before first paint when defaultFitMode is non-custom
+  // 挂接非 custom 的默认缩放模式时，首帧绘制前同步计算适配比例
   useLayoutEffect(() => {
     if (fitMode === 'custom') return;
     recomputeFitZoom(fitMode);

@@ -5,6 +5,8 @@ import { render } from 'vitest-browser-react';
 import { WordEditorStage } from './WordEditorStage';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { useWordPaginationSync } from './useWordPaginationSync';
+import type { ArticleInjectedHeaderState } from '../extensions/ArticleInjectedHeader';
+import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
   DEFAULT_ARTICLE_SHEET_SPEC,
@@ -18,10 +20,18 @@ function EditorStageHarness({
   content,
   sheetSpec,
   zoom = 1,
+  injectedHeader,
+  startPageNo,
+  initialBanxinSide,
+  onReady,
 }: {
   content: Record<string, unknown>;
   sheetSpec?: ArticleSheetSpec;
   zoom?: number;
+  injectedHeader?: ArticleInjectedHeaderState | null;
+  startPageNo?: number;
+  initialBanxinSide?: BanxinSide;
+  onReady?: (editor: ReturnType<typeof useEditor>) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -29,8 +39,15 @@ function EditorStageHarness({
   const [, setCurrentPage] = useState(1);
 
   const editor = useEditor({
-    extensions: createArticleExtensions({ withPagination: true, sheetSpec }),
+    extensions: createArticleExtensions({
+      withPagination: true,
+      sheetSpec,
+      ...(injectedHeader !== undefined
+        ? { getInjectedHeader: () => injectedHeader }
+        : {}),
+    }),
     content,
+    onCreate: ({ editor: ed }) => onReady?.(ed),
     editorProps: {
       attributes: {
         class: 'article-word-prose min-h-[820px]',
@@ -62,6 +79,8 @@ function EditorStageHarness({
         hallName="百忍堂"
         articleTitle="序言"
         sheetSpec={sheetSpec}
+        startPageNo={startPageNo}
+        initialBanxinSide={initialBanxinSide}
         contextMenu={null}
         onDismissContextMenu={() => {}}
         onOpenContextMenu={() => {}}
@@ -434,5 +453,50 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
 
       unmount();
     });
+  });
+
+  it('renders ArticleInjectedHeader widget alongside StablePaginationPlus without mutating doc JSON or oscillating (ADR-0189)', async () => {
+    const capturedEditor: { current: ReturnType<typeof useEditor> } = { current: null };
+    const { container, unmount } = await render(
+      <EditorStageHarness
+        content={{
+          type: 'doc',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: '盖闻木发千枝，必有其本。' }] },
+          ],
+        }}
+        injectedHeader={{
+          title: '重修谱序',
+          author: '张公',
+          writingMode: 'horizontal',
+          isModernCenter: true,
+          authorFontPx: 16,
+        }}
+        startPageNo={12}
+        initialBanxinSide="right"
+        onReady={(ed) => {
+          capturedEditor.current = ed;
+        }}
+      />,
+    );
+    await waitForPagination();
+
+    const widget = container.querySelector('[data-puwen-injected-header="true"]') as HTMLElement | null;
+    expect(widget).not.toBeNull();
+    expect(widget?.textContent).toContain('重修谱序');
+    expect(widget?.textContent).toContain('张公');
+
+    const breaks = container.querySelectorAll('.rm-page-break');
+    const banxin = container.querySelectorAll('[data-banxin-page]');
+    expect(breaks.length).toBe(1);
+    expect(banxin.length).toBe(1);
+    expect(banxin[0]?.getAttribute('data-banxin-page')).toBe('12');
+    expect(banxin[0]?.getAttribute('data-banxin-side')).toBe('right');
+
+    const json = capturedEditor.current?.getJSON();
+    expect(json?.content?.[0]?.type).toBe('paragraph');
+    expect(JSON.stringify(json)).not.toContain('重修谱序');
+
+    unmount();
   });
 });

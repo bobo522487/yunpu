@@ -2,7 +2,10 @@ import { Extension } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { shouldSuppressArticlePageTitle } from '../../books/domain/bookTypesettingSpec';
+import {
+  escapeBookHtmlText,
+  shouldSuppressArticlePageTitle,
+} from '../../books/domain/bookTypesettingSpec';
 import type { ArticleWritingMode } from './ArticleDocument';
 
 export interface ArticleInjectedHeaderState {
@@ -20,13 +23,6 @@ export const articleInjectedHeaderKey = new PluginKey<DecorationSet>(
   'articleInjectedHeader',
 );
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
 function getLeadingDocBlockHtml(doc: PmNode): string {
   let html = '';
   doc.forEach((node) => {
@@ -37,17 +33,16 @@ function getLeadingDocBlockHtml(doc: PmNode): string {
     if (node.type.name === 'heading') {
       const level = Number(node.attrs?.level) || 1;
       const tag = level >= 1 && level <= 3 ? `h${level}` : 'h2';
-      html = `<${tag}>${escapeHtml(text)}</${tag}>`;
+      html = `<${tag}>${escapeBookHtmlText(text)}</${tag}>`;
       return;
     }
-    html = `<p>${escapeHtml(text)}</p>`;
+    html = `<p>${escapeBookHtmlText(text)}</p>`;
   });
   return html;
 }
 
 /**
- * Pure predicate deciding whether the read-only injected title/author header
- * widget should appear before the first document block (ADR-0189).
+ * 判断是否应在文档首块前插入只读标题与作者装饰头（ADR-0189）。
  */
 export function shouldShowInjectedArticleHeader(
   doc: PmNode,
@@ -107,13 +102,13 @@ function buildDecorationSet(
   if (!state || !shouldShowInjectedArticleHeader(doc, state)) {
     return DecorationSet.empty;
   }
-  const key = [
+  const key = JSON.stringify([
     state.title.trim(),
     state.author.trim(),
     state.writingMode,
     state.isModernCenter ? 'center' : 'start',
     state.authorFontPx ?? 0,
-  ].join('|');
+  ]);
 
   const widget = Decoration.widget(0, () => buildInjectedHeaderDom(state), {
     side: -1,
@@ -128,9 +123,8 @@ export interface ArticleInjectedHeaderOptions {
 }
 
 /**
- * TipTap extension injecting a read-only title & author header widget at doc
- * position 0 when the document does not already start with a matching heading
- * (`shouldSuppressArticlePageTitle`). Zero mutation to `contentJson`.
+ * TipTap 扩展：当文档首块未自带匹配标题时，在位置 0 注入只读标题与作者装饰头
+ * （复用 `shouldSuppressArticlePageTitle`），零污染 `contentJson`。
  */
 export const ArticleInjectedHeader =
   Extension.create<ArticleInjectedHeaderOptions>({

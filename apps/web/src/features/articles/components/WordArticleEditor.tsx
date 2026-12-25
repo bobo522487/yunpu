@@ -100,7 +100,6 @@ interface WordArticleEditorProps {
   defaultFitMode?: ZoomFitMode;
   startPageNo?: number;
   initialBanxinSide?: BanxinSide;
-  suppressInjectedHeader?: boolean;
   readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
@@ -152,7 +151,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   defaultFitMode,
   startPageNo = 1,
   initialBanxinSide,
-  suppressInjectedHeader = false,
   readOnly = false,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -258,22 +256,16 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const displayedAuthor =
     docAuthor && docAuthor !== bookEditor ? docAuthor : '';
   const isModernCenter = sheetSpec.layoutConfig.lineageStyle === 'modern_double';
-  const injectedHeaderState = useMemo<ArticleInjectedHeaderState | null>(() => {
-    if (suppressInjectedHeader) return null;
-    return {
+  const injectedHeaderState = useMemo<ArticleInjectedHeaderState>(
+    () => ({
       title: article.title,
       author: displayedAuthor,
       writingMode,
       isModernCenter,
       authorFontPx: ptToPx(PDF_TYPOGRAPHY_PT.article.author, EDITOR_CSS_PX_PER_MM),
-    };
-  }, [
-    suppressInjectedHeader,
-    article.title,
-    displayedAuthor,
-    writingMode,
-    isModernCenter,
-  ]);
+    }),
+    [article.title, displayedAuthor, writingMode, isModernCenter],
+  );
   const injectedHeaderRef = useRef<ArticleInjectedHeaderState | null>(
     injectedHeaderState,
   );

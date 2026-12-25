@@ -29,6 +29,7 @@ import {
   resolvePaperDimensionsMm,
   type ArticleBlock as PdfArticleBlock,
 } from './bookTypesettingEngine';
+import { PRINT_PDF_PX_PER_MM } from './bookPdfPagination';
 import {
   drawArticlePage,
   paginateArticlePagesForPdf,
@@ -126,7 +127,7 @@ export async function renderCompiledPageToContext(
     return;
   }
 
-  const pxPerMm = mode === 'print' ? 7 : 5.5;
+  const pxPerMm = mode === 'print' ? PRINT_PDF_PX_PER_MM : 5.5;
   const box = drawPageChrome(
     ctx,
     w,
@@ -213,7 +214,7 @@ async function compileAndRenderBookPages(
   );
   const widthPt = mmToPt(widthMm);
   const heightPt = mmToPt(heightMm);
-  const pxPerMm = mode === 'print' ? 7 : 5.5;
+  const pxPerMm = mode === 'print' ? PRINT_PDF_PX_PER_MM : 5.5;
   const pixelWidth = Math.round(widthMm * pxPerMm);
   const pixelHeight = Math.round(heightMm * pxPerMm);
 

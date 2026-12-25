@@ -541,6 +541,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 lineageIssueByNodeId={lineageIssueByNodeId}
                 pageRanges={pageRanges}
                 physicalPageRanges={physicalPageRanges}
+                pageNumberStyle={book.layoutConfig.pageNumberStyle}
                 activeItemKey={activeItemKey}
                 onRunCommand={runCommand}
                 onSelectLeaf={(nodeId, pageNo) =>

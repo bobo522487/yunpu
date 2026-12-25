@@ -123,6 +123,9 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     banxinSide,
   });
   const isArticlePage = scene.body.kind === 'article';
+  const isEulerVerticalTable =
+    scene.body.kind === 'lineage_table' &&
+    scene.body.variant === 'euler_vertical_grid';
   const articleRenderContext = isArticlePage
     ? (() => {
         const editorWidthPx = Math.round(paperMm.widthMm * EDITOR_CSS_PX_PER_MM);
@@ -150,17 +153,26 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     paddingRight: `${previewGeometry.marginRightPx}px`,
   };
 
+  const eulerRenderContext = isEulerVerticalTable
+    ? {
+        pxPerMm: previewPxPerMm,
+        contentHeightPx: previewGeometry.contentBox.h,
+      }
+    : undefined;
+
   const overflowClass =
-    page.type === 'lineage_table' ? 'overflow-y-auto' : 'overflow-hidden';
+    page.type === 'lineage_table' && !isEulerVerticalTable
+      ? 'overflow-y-auto'
+      : 'overflow-hidden';
   const isBanxinChrome =
     chrome.variant === 'modern_banxin' || chrome.variant === 'classical_banxin';
   const bodyClassName = isBanxinChrome
-    ? isArticlePage
+    ? isArticlePage || isEulerVerticalTable
       ? `flex-1 min-h-0 min-w-0 ${overflowClass}`
       : `flex-1 min-h-0 p-5 min-w-0 ${overflowClass}`
     : `flex-1 min-h-0 ${overflowClass}`;
   const bodyStyle: React.CSSProperties | undefined =
-    isBanxinChrome && isArticlePage
+    isBanxinChrome && (isArticlePage || isEulerVerticalTable)
       ? { padding: `${previewGeometry.contentPadPx}px` }
       : undefined;
 
@@ -174,7 +186,8 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
         chrome={chrome}
         surface="book"
         railWidthPx={
-          isArticlePage && previewGeometry.railWidthPx > 0
+          (isArticlePage || isEulerVerticalTable) &&
+          previewGeometry.railWidthPx > 0
             ? previewGeometry.railWidthPx
             : undefined
         }
@@ -186,6 +199,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           pageNumberStyle={pageNumberStyle}
           densityClass={densityClass}
           articleRenderContext={articleRenderContext}
+          eulerRenderContext={eulerRenderContext}
           onJumpToPage={onJumpToPage}
         />
       </PageChromeFrame>

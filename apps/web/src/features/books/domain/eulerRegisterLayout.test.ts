@@ -9,6 +9,7 @@ import {
   buildEulerRegisterPages,
   buildFallbackEulerGridPage,
   computeEulerPageMetrics,
+  computeEulerTypographyPx,
   formatEulerGenerationLabel,
   remapEulerGridPageCrossRefs,
   resolveEulerPageSpreadSide,
@@ -509,5 +510,56 @@ describe('eulerRegisterLayout', () => {
     const out = paginateArticlePages(measurer, inputPages, layout, 740, 1160, 4);
     expect(out).toHaveLength(inputPages.length);
     expect(out[0].eulerGridPage).toBe(inputPages[0].eulerGridPage);
+  });
+
+  it('fills >=88% of tier height on standard thread_185x290 layout with >=9 chars per column', () => {
+    const layout = makeEulerLayout();
+    const metrics = computeEulerPageMetrics(layout, false, 4);
+    const typo = computeEulerTypographyPx(metrics.tierH, 4);
+    expect(metrics.charsPerColumn).toBeGreaterThanOrEqual(9);
+    const usedH = metrics.charsPerColumn * typo.stepY + typo.tierVertPadPx * 2;
+    expect(usedH / metrics.tierH).toBeGreaterThanOrEqual(0.88);
+    expect(usedH).toBeLessThanOrEqual(metrics.tierH);
+  });
+
+  it('maps vertical punctuation and gives ASCII spaces 0.5 height weight during wrapping', () => {
+    const layout = makeEulerLayout();
+    const res = buildEulerRegisterPages({
+      entries: [makeEntry('g1', '聚元', 1, '宋淳熙(1189) 丁未六月廿四殁。')],
+      parentByPersonId: new Map([['g1', null]]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+    const bodyCols = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns.filter(
+      (c) => !c.isNameColumn && !c.isCrossRefColumn,
+    );
+    const col0Text = bodyCols[0].spans.map((s) => s.text).join('');
+    expect(col0Text).toContain('︵1189︶');
+    expect(col0Text).not.toContain('(1189)');
+    // Verify 0.5 space weight allows fitting more raw chars than plain charsPerColumn
+    const metrics = computeEulerPageMetrics(layout, false, 4);
+    const resSpaced = buildEulerRegisterPages({
+      entries: [makeEntry('g2', '测试', 1, '甲 乙 丙 丁 戊 己 庚 辛')],
+      parentByPersonId: new Map([['g2', null]]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+    const spacedCols =
+      resSpaced.pages[0].eulerGridPage.tiers[0].fragments[0].columns.filter(
+        (c) => !c.isNameColumn && !c.isCrossRefColumn,
+      );
+    expect(spacedCols[0].spans.map((s) => s.text).join('').length).toBeGreaterThan(
+      metrics.charsPerColumn,
+    );
   });
 });

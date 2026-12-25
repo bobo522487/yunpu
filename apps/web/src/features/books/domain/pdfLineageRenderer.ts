@@ -8,6 +8,7 @@ import {
 import {
   formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
+  mapVerticalPunctuation,
   ptToPx,
   type ContentBox,
 } from './bookTypesettingEngine';
@@ -23,6 +24,7 @@ import {
 } from './pdfCanvasPrimitives';
 import {
   computeEulerTitleReserveH,
+  computeEulerTypographyPx,
   EULER_BADGE_WIDTH_RATIO,
 } from './eulerRegisterLayout';
 import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
@@ -558,17 +560,12 @@ export async function drawLineageTablePage(
   const textAreaW = Math.max(40, textRightX - textLeftX);
   const colStepX = textAreaW / cols;
 
-  const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-  const bioFont = Math.max(
-    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
-    Math.min(
-      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm),
-      Math.round(tierH * 0.125),
-    ),
-  );
-  const refFont = Math.max(ptToPx(7.5, pxPerMm), Math.round(bioFont * 0.78));
-  const stepY = bioFont * 1.18;
-  const topPad = 9;
+  const typo = computeEulerTypographyPx(tierH, pxPerMm);
+  const nameFont = typo.nameFontPx;
+  const bioFont = typo.bioFontPx;
+  const refFont = typo.refFontPx;
+  const stepY = typo.stepY;
+  const topPad = typo.tierVertPadPx;
 
   // 并行预加载本页全部头像，避免多张失效图片在嵌套循环中串行阻塞导出
   const uniqueAvatarUrls = Array.from(
@@ -671,7 +668,7 @@ export async function drawLineageTablePage(
         const maxY = tierY + tierH - 6;
 
         if (col.isContinuationStart) {
-          const boxSize = Math.max(8, Math.round(bioFont * 0.92));
+          const boxSize = Math.max(8, Math.round(bioFont * 0.88));
           ctx.save();
           ctx.strokeStyle = '#9a9086';
           ctx.lineWidth = 0.7;
@@ -691,9 +688,9 @@ export async function drawLineageTablePage(
         if (col.isNameColumn) {
           ctx.fillStyle = ink;
           ctx.font = `700 ${nameFont}px ${font}`;
-          const charStep = nameFont * 1.15;
+          const charStep = typo.nameStepY;
           for (const span of col.spans) {
-            for (const ch of Array.from(span.text)) {
+            for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
               if (y + nameFont * 0.85 > maxY) break;
               ctx.fillText(ch, cx, y + nameFont * 0.85);
               y += charStep;
@@ -705,9 +702,9 @@ export async function drawLineageTablePage(
         if (col.isCrossRefColumn) {
           ctx.fillStyle = muted;
           ctx.font = `400 ${refFont}px ${font}`;
-          const charStep = refFont * 1.15;
+          const charStep = typo.refStepY;
           for (const span of col.spans) {
-            for (const ch of Array.from(span.text)) {
+            for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
               if (y + refFont * 0.85 > maxY) break;
               ctx.fillText(ch, cx, y + refFont * 0.85);
               y += charStep;
@@ -719,10 +716,10 @@ export async function drawLineageTablePage(
         for (const span of col.spans) {
           ctx.fillStyle = span.bold ? ink : '#2c2724';
           ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${font}`;
-          for (const ch of Array.from(span.text)) {
+          for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
             if (y + bioFont * 0.85 > maxY) break;
             ctx.fillText(ch, cx, y + bioFont * 0.85);
-            y += stepY;
+            y += ch === ' ' ? stepY * 0.5 : stepY;
           }
         }
       }

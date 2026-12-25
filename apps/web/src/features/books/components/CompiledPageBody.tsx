@@ -8,6 +8,12 @@ import {
   resolveArticleMetrics,
   resolveDensityToken,
 } from '../domain/bookTypesettingEngine';
+import {
+  computeEulerTitleReserveH,
+  computeEulerTypographyPx,
+  EULER_LINE_HEIGHT_RATIO,
+  EULER_NAME_LINE_HEIGHT_RATIO,
+} from '../domain/eulerRegisterLayout';
 import type { BookLayoutConfig } from '../types';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
@@ -19,13 +25,26 @@ export interface ArticlePreviewRenderContext {
   scale: number;
 }
 
+export interface EulerPreviewRenderContext {
+  pxPerMm: number;
+  contentHeightPx: number;
+}
+
 export const CompiledPageBody: React.FC<{
   body: PageBodyRenderScene;
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
   articleRenderContext?: ArticlePreviewRenderContext;
+  eulerRenderContext?: EulerPreviewRenderContext;
   onJumpToPage?: (pageNo: number) => void;
-}> = ({ body, pageNumberStyle, densityClass, articleRenderContext, onJumpToPage }) => {
+}> = ({
+  body,
+  pageNumberStyle,
+  densityClass,
+  articleRenderContext,
+  eulerRenderContext,
+  onJumpToPage,
+}) => {
   if (body.kind === 'toc') {
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';
@@ -701,6 +720,18 @@ export const CompiledPageBody: React.FC<{
     const eulerGrid = body.eulerGridPage;
     if (eulerGrid) {
       const cols = Math.max(1, eulerGrid.columnsPerPage);
+      const eulerPxPerMm = eulerRenderContext?.pxPerMm ?? 3.03;
+      const tierCount = Math.max(1, eulerGrid.tiers.length);
+      const titleOffset = body.title
+        ? computeEulerTitleReserveH(eulerPxPerMm)
+        : 0;
+      const estGridH = eulerRenderContext
+        ? Math.max(60, eulerRenderContext.contentHeightPx - titleOffset)
+        : 740;
+      const typo = computeEulerTypographyPx(estGridH / tierCount, eulerPxPerMm);
+      const contBadgeSize = Math.max(8, Math.round(typo.bioFontPx * 0.88));
+      const contBadgeGap = Math.max(1, Math.round(typo.stepY - contBadgeSize));
+
       return (
         <div
           className="h-full flex flex-col"
@@ -741,8 +772,10 @@ export const CompiledPageBody: React.FC<{
                     >
                       {frag.avatar && (
                         <div
-                          className="absolute top-1.5 bottom-1.5 flex items-start justify-center px-[2px]"
+                          className="absolute flex items-start justify-center px-[2px]"
                           style={{
+                            top: `${typo.tierVertPadPx}px`,
+                            bottom: `${typo.tierVertPadPx}px`,
                             right: `${(frag.avatar.colOffset / cols) * 100}%`,
                             width: `${(frag.avatar.colSpan / cols) * 100}%`,
                           }}
@@ -761,8 +794,10 @@ export const CompiledPageBody: React.FC<{
                           data-euler-cont-start={
                             col.isContinuationStart ? 'true' : undefined
                           }
-                          className="absolute top-0 bottom-0 flex flex-col items-center pt-[4px] pb-[4px] overflow-hidden"
+                          className="absolute top-0 bottom-0 flex flex-col items-center overflow-hidden"
                           style={{
+                            paddingTop: `${typo.tierVertPadPx}px`,
+                            paddingBottom: `${typo.tierVertPadPx}px`,
                             right: `${(col.colOffset / cols) * 100}%`,
                             width: `${(1 / cols) * 100}%`,
                           }}
@@ -770,7 +805,13 @@ export const CompiledPageBody: React.FC<{
                           {col.isContinuationStart && (
                             <span
                               data-euler-cont-badge="true"
-                              className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] text-[8px] leading-none px-[1px] py-[1px] mb-[2px] shrink-0"
+                              className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none shrink-0"
+                              style={{
+                                width: `${contBadgeSize}px`,
+                                height: `${contBadgeSize}px`,
+                                fontSize: `${Math.max(7, Math.round(contBadgeSize * 0.78))}px`,
+                                marginBottom: `${contBadgeGap}px`,
+                              }}
                             >
                               {eulerGrid.continuationBadgeLabel ?? '续'}
                             </span>
@@ -778,33 +819,41 @@ export const CompiledPageBody: React.FC<{
                           <div
                             className={
                               col.isNameColumn
-                                ? 'font-bold text-[12.5px] leading-[1.08] tracking-[0.04em] text-[#1c1815] whitespace-pre'
+                                ? 'font-bold text-[#1c1815] whitespace-pre'
                                 : col.isCrossRefColumn
-                                  ? 'text-[8.5px] leading-[1.15] text-[#6b635b] whitespace-pre'
-                                  : 'text-[9.5px] leading-[1.18] text-[#2c2724] whitespace-pre'
+                                  ? 'text-[#6b635b] whitespace-pre'
+                                  : 'text-[#2c2724] whitespace-pre'
                             }
                             style={{
                               writingMode: 'vertical-rl',
-                              textOrientation:
-                                col.isNameColumn || col.isCrossRefColumn
-                                  ? 'upright'
-                                  : 'mixed',
+                              textOrientation: 'upright',
+                              fontSize: `${
+                                col.isNameColumn
+                                  ? typo.nameFontPx
+                                  : col.isCrossRefColumn
+                                    ? typo.refFontPx
+                                    : typo.bioFontPx
+                              }px`,
+                              lineHeight: col.isNameColumn
+                                ? EULER_NAME_LINE_HEIGHT_RATIO
+                                : EULER_LINE_HEIGHT_RATIO,
                             }}
                           >
-                            {col.spans.map((seg, sIdx) =>
-                              seg.bold && !col.isNameColumn ? (
+                            {col.spans.map((seg, sIdx) => {
+                              const mapped = mapVerticalPunctuation(seg.text);
+                              return seg.bold && !col.isNameColumn ? (
                                 <strong
                                   key={sIdx}
                                   className="font-bold text-[#1c1815]"
                                 >
-                                  {seg.text}
+                                  {mapped}
                                 </strong>
                               ) : (
                                 <React.Fragment key={sIdx}>
-                                  {seg.text}
+                                  {mapped}
                                 </React.Fragment>
-                              ),
-                            )}
+                              );
+                            })}
                           </div>
                         </div>
                       ))}

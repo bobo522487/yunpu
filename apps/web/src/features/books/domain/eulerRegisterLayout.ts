@@ -19,15 +19,64 @@ import type { BookOpenDirection } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { formatSpouseFallbackLine } from './bookSpouseFormat';
 import {
+  mapVerticalPunctuation,
   PDF_TYPOGRAPHY_PT,
   ptToPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
 
 export const EULER_BADGE_WIDTH_RATIO = 0.082;
+export const EULER_BIO_FONT_PT = 10.5;
+export const EULER_LINE_HEIGHT_RATIO = 1.14;
+export const EULER_NAME_LINE_HEIGHT_RATIO = 1.12;
 
 export function computeEulerTitleReserveH(pxPerMm: number): number {
   return Math.round(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm) * 1.9);
+}
+
+export function computeEulerTierVertPadPx(pxPerMm: number): number {
+  return Math.max(4, Math.round(pxPerMm * 1.35));
+}
+
+export interface EulerTypographyPx {
+  nameFontPx: number;
+  bioFontPx: number;
+  refFontPx: number;
+  stepY: number;
+  nameStepY: number;
+  refStepY: number;
+  tierVertPadPx: number;
+}
+
+/**
+ * 欧式五世横格竖排字号、行距与上下内边距的单一物理真相源（Web DOM / 电子 PDF / 印刷 PDF 同源）。
+ */
+export function computeEulerTypographyPx(
+  tierH: number,
+  pxPerMm: number,
+): EulerTypographyPx {
+  const nameFontPx = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+  const bioFontPx = Math.max(
+    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
+    Math.min(
+      ptToPx(EULER_BIO_FONT_PT, pxPerMm),
+      Math.round(tierH * 0.125),
+    ),
+  );
+  const refFontPx = Math.max(ptToPx(7.5, pxPerMm), Math.round(bioFontPx * 0.8));
+  const stepY = bioFontPx * EULER_LINE_HEIGHT_RATIO;
+  const nameStepY = nameFontPx * EULER_NAME_LINE_HEIGHT_RATIO;
+  const refStepY = refFontPx * EULER_LINE_HEIGHT_RATIO;
+  const tierVertPadPx = computeEulerTierVertPadPx(pxPerMm);
+  return {
+    nameFontPx,
+    bioFontPx,
+    refFontPx,
+    stepY,
+    nameStepY,
+    refStepY,
+    tierVertPadPx,
+  };
 }
 
 /** 纯中文世次标牌文案（不含「第」字，复用 `@yunpu/genealogy-core` 的 `toChineseNumeral` 单一真相源）。 */
@@ -94,14 +143,8 @@ export function computeEulerPageMetrics(
   const titleReserveH = hasPageTitle ? computeEulerTitleReserveH(pxPerMm) : 0;
   const tierH = Math.max(60, (box.h - titleReserveH) / tierCount);
   const badgeWidthPx = Math.round(box.w * EULER_BADGE_WIDTH_RATIO);
-  const nameFontPx = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-  const bioFontPx = Math.max(
-    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
-    Math.min(
-      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm),
-      Math.round(tierH * 0.125),
-    ),
-  );
+  const typo = computeEulerTypographyPx(tierH, pxPerMm);
+  const { nameFontPx, bioFontPx } = typo;
   const densityFactor =
     layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
   const colGapPx = Math.max(3, Math.round(bioFontPx * 0.42 * densityFactor));
@@ -117,13 +160,11 @@ export function computeEulerPageMetrics(
     colsWithPlaque,
     Math.floor(textAreaWWithoutPlaque / colStepPx),
   );
-  const charsPerColumn = Math.max(
-    4,
-    Math.floor((tierH - 18) / (bioFontPx * 1.18)),
-  );
+  const usableTierH = Math.max(40, tierH - typo.tierVertPadPx * 2);
+  const charsPerColumn = Math.max(4, Math.floor(usableTierH / typo.stepY));
   const nameCharsPerColumn = Math.max(
     2,
-    Math.floor((tierH - 18) / (nameFontPx * 1.15)),
+    Math.floor(usableTierH / typo.nameStepY),
   );
   const avatarColSpan = Math.max(
     2,
@@ -400,7 +441,8 @@ function wrapSpansToColumns(
   };
 
   for (const span of bodySpans) {
-    for (const ch of Array.from(span.text)) {
+    const mappedText = mapVerticalPunctuation(span.text);
+    for (const ch of Array.from(mappedText)) {
       if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
         flushCol();
         return { columns, nextCol: cur };
@@ -409,7 +451,8 @@ function wrapSpansToColumns(
         if (colOpen) flushCol();
         continue;
       }
-      if (colOpen && colChars >= colCap) {
+      const weight = ch === ' ' ? 0.5 : 1.0;
+      if (colOpen && colChars + weight > colCap + 1e-6) {
         flushCol();
         if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
           return { columns, nextCol: cur };
@@ -417,7 +460,7 @@ function wrapSpansToColumns(
       }
       ensureCol();
       appendSpanChar(colSpans, ch, span.bold);
-      colChars += 1;
+      colChars += weight;
     }
   }
   flushCol();

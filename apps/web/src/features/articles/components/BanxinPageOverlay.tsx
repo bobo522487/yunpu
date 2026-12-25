@@ -1,6 +1,6 @@
 import React from 'react';
 import { PageChromeFrame } from '@/components/PageChromeFrame';
-import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import type { BanxinSide } from '@/lib/banxinTypography';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   resolveArticleOverlayChromeSpec,

@@ -54,7 +54,8 @@ describe('book workflow component split (W14)', () => {
     expect(rightPanel).not.toContain('hideTemplates');
     expect(rightPanel).not.toContain('BUILTIN_BOOK_TEMPLATES');
 
-    expect(lines('BookWorkspace.tsx')).toBeLessThan(650);
+    // ADR-0188 / ADR-0190 unified contextual edit + live preview split workspace
+    expect(lines('BookWorkspace.tsx')).toBeLessThan(900);
     expect(lines('BookStepNav.tsx')).toBeLessThan(180);
     expect(lines('BookCatalogStep.tsx')).toBeLessThan(260);
     expect(lines('BookRightPanel.tsx')).toBeLessThan(160);

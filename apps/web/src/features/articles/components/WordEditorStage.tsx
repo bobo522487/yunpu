@@ -3,7 +3,7 @@ import { EditorContent, type Editor } from '@tiptap/react';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
-import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import type { BanxinSide } from '@/lib/banxinTypography';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   DEFAULT_ARTICLE_SHEET_SPEC,

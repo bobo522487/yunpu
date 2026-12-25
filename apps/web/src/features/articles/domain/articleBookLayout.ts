@@ -9,7 +9,7 @@ import {
   resolveReferencingBooks,
   type BookHeaderMeta,
 } from '../../books/domain/bookResolution';
-import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import type { BanxinSide } from '@/lib/banxinTypography';
 import {
   resolvePageChromeGeometry,
   resolvePageChromeSpec,

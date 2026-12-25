@@ -16,6 +16,7 @@ export type PublicationFontFamily =
   | 'kai'
   | 'fangsong';
 export type BanxinPageNumberStyle = 'chinese' | 'arabic';
+export type BanxinSide = 'left' | 'right';
 
 export const BANXIN_SERIF_FONT_STACK =
   '"Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';

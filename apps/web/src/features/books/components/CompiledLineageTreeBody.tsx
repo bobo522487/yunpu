@@ -12,7 +12,6 @@ import {
   resolveCrossPageBusSpan,
   resolveDiaoxianNodeCaptions,
   resolveDiaoxianVariantSpec,
-  splitBracketedRefLabel,
   type DiaoxianNodeAnchor,
 } from '../domain/diaoxianLayout';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
@@ -44,17 +43,7 @@ const MicroBookPageIcon: React.FC = () => (
   </svg>
 );
 
-const renderVerticalBracketedRef = (label: string) => {
-  const parts = splitBracketedRefLabel(label);
-  if (!parts) return label;
-  return (
-    <>
-      {parts.head}
-      <span style={{ textCombineUpright: 'all' }}>{parts.digits}</span>
-      {parts.tail}
-    </>
-  );
-};
+const renderVerticalBracketedRef = (label: string) => label;
 
 export interface DiaoxianFitMetrics {
   stepPx: number;
@@ -967,7 +956,7 @@ export const CompiledLineageTreeBody: React.FC<{
                               className="absolute bottom-full mb-[3px] text-[9.5px] leading-[1.08] text-[#1c1815] whitespace-nowrap"
                               style={{
                                 writingMode: 'vertical-rl',
-                                textOrientation: 'upright',
+                                textOrientation: 'mixed',
                                 fontFamily: chartFontFamily,
                               }}
                               data-testid="diaoxian-continuation-back"
@@ -1055,7 +1044,7 @@ export const CompiledLineageTreeBody: React.FC<{
                               className="mt-[2px] text-[9.5px] leading-[1.08] text-[#1c1815] whitespace-nowrap"
                               style={{
                                 writingMode: 'vertical-rl',
-                                textOrientation: 'upright',
+                                textOrientation: 'mixed',
                                 fontFamily: chartFontFamily,
                               }}
                               data-testid="diaoxian-continuation-forward"
@@ -1117,7 +1106,11 @@ export const CompiledLineageTreeBody: React.FC<{
                       >
                         {captions.continuationBack && (
                           <div
-                            className="text-[7.5px] leading-[9px] text-[#7a2e22] whitespace-nowrap"
+                            className="text-[7.5px] leading-[1.08] text-[#7a2e22] whitespace-nowrap"
+                            style={{
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'mixed',
+                            }}
                             data-testid="diaoxian-continuation-back"
                           >
                             {onJumpToPage ? (
@@ -1230,7 +1223,11 @@ export const CompiledLineageTreeBody: React.FC<{
                         )}
                         {captions.continuationForward && (
                           <div
-                            className="text-[7.5px] leading-[9.5px] text-[#7a2e22] tabular-nums whitespace-nowrap"
+                            className="text-[7.5px] leading-[1.08] text-[#7a2e22] tabular-nums whitespace-nowrap"
+                            style={{
+                              writingMode: 'vertical-rl',
+                              textOrientation: 'mixed',
+                            }}
                             data-testid="diaoxian-continuation-forward"
                           >
                             {onJumpToPage ? (

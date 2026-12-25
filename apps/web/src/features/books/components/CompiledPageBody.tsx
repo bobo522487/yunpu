@@ -55,16 +55,16 @@ export const CompiledPageBody: React.FC<{
     if (isVertical) {
       return (
         <div
-          className="h-full px-2 py-2.5 flex flex-row items-stretch overflow-hidden"
+          className="h-full px-2 py-2.5 flex flex-row-reverse items-stretch overflow-hidden"
           data-toc-direction="vertical"
         >
           {body.heading ? (
-            <div className="w-[42px] shrink-0 mr-2.5 flex flex-col items-center pt-[18%]">
+            <div className="w-[42px] shrink-0 ml-2.5 flex flex-col items-center pt-[18%]">
               <h2
                 className="text-[17px] font-medium tracking-[0.3em] leading-[1.2] text-[#1c1815]"
                 style={{
                   writingMode: 'vertical-rl',
-                  textOrientation: 'upright',
+                  textOrientation: 'mixed',
                 }}
               >
                 {mapVerticalPunctuation(body.heading)}
@@ -78,7 +78,7 @@ export const CompiledPageBody: React.FC<{
               </p>
             </div>
           ) : (
-            <div className="flex-1 min-w-0 h-full flex flex-row items-stretch gap-x-1.5 overflow-hidden">
+            <div className="flex-1 min-w-0 h-full flex flex-row-reverse items-stretch gap-x-1.5 overflow-hidden">
               {entries.map((entry) => {
                 const isVolume = entry.level === 1;
                 const vPageLabel =
@@ -94,7 +94,7 @@ export const CompiledPageBody: React.FC<{
                       }`}
                       style={{
                         writingMode: 'vertical-rl',
-                        textOrientation: 'upright',
+                        textOrientation: 'mixed',
                       }}
                     >
                       {mapVerticalPunctuation(entry.title)}
@@ -107,7 +107,7 @@ export const CompiledPageBody: React.FC<{
                       className="shrink-0 text-[11.5px] text-[#3a332d] leading-[1.18] tracking-[0.08em] tabular-nums"
                       style={{
                         writingMode: 'vertical-rl',
-                        textOrientation: 'upright',
+                        textOrientation: 'mixed',
                       }}
                     >
                       {mapVerticalPunctuation(vPageLabel)}
@@ -443,26 +443,42 @@ export const CompiledPageBody: React.FC<{
           )}
           {isVerticalIndex ? (
             <div
-              className="flex-1 overflow-x-auto flex gap-2.5 text-[11px] py-1"
-              style={{ writingMode: 'vertical-rl' }}
+              className="flex-1 overflow-x-auto flex flex-row-reverse gap-2.5 text-[11px] py-1"
+              data-index-flow="rtl"
             >
               {body.strokeGroups.map((g) => (
                 <div
                   key={g.strokeCount}
-                  className="flex gap-1.5 border-l border-[#c8c2ba] pl-2"
+                  className="flex flex-row-reverse gap-1.5 border-r border-[#c8c2ba] pr-2 shrink-0"
                 >
-                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] px-0.5 py-1.5 rounded-[3px] shrink-0">
+                  <div
+                    className="bg-[#1c1815] text-white text-center font-bold text-[10px] px-0.5 py-1.5 rounded-[3px] shrink-0"
+                    style={{
+                      writingMode: 'vertical-rl',
+                      textOrientation: 'mixed',
+                    }}
+                  >
                     {g.strokeLabel}
                   </div>
                   {g.initialGroups.map((ig) => (
-                    <div key={ig.initial} className="flex gap-1">
-                      <div className="font-bold text-[10px] text-[#1c1815] shrink-0">
+                    <div key={ig.initial} className="flex flex-row-reverse gap-1">
+                      <div
+                        className="font-bold text-[10px] text-[#1c1815] shrink-0"
+                        style={{
+                          writingMode: 'vertical-rl',
+                          textOrientation: 'mixed',
+                        }}
+                      >
                         【{ig.initial}】
                       </div>
                       {ig.rows.map((r, rIdx) => (
                         <div
                           key={`${r.name}-${r.pageRef}-${rIdx}`}
                           className="flex items-center justify-between gap-1.5 py-0.5"
+                          style={{
+                            writingMode: 'vertical-rl',
+                            textOrientation: 'mixed',
+                          }}
                         >
                           <span>{r.name}</span>
                           <span className="tabular-nums text-[#6b635b] text-[10px]">
@@ -532,30 +548,47 @@ export const CompiledPageBody: React.FC<{
         )}
         {isVerticalIndex ? (
           <div
-            className="flex-1 overflow-hidden grid gap-1.5 text-[11.5px]"
-            style={{
-              gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
-            }}
+            className="flex-1 overflow-hidden flex flex-row-reverse gap-1.5 text-[11.5px]"
+            data-index-flow="rtl"
           >
-            {body.classicalRows.map((r) => (
-              <div
-                key={r.key}
-                className="border border-current/25 rounded-[2px] px-1.5 py-2 flex flex-col items-center justify-between gap-1 bg-white"
-              >
-                <span
-                  className="font-semibold text-[#1c1815] leading-none"
-                  style={{
-                    writingMode: 'vertical-rl',
-                    textOrientation: 'upright',
-                  }}
+            {(() => {
+              const rowsPerCol = Math.max(
+                1,
+                Math.ceil(body.classicalRows.length / colCount),
+              );
+              const cols = Array.from({ length: colCount }, (_, colIdx) =>
+                body.classicalRows.slice(
+                  colIdx * rowsPerCol,
+                  (colIdx + 1) * rowsPerCol,
+                ),
+              );
+              return cols.map((colRows, colIdx) => (
+                <div
+                  key={`idx-col-${colIdx}`}
+                  className="flex-1 min-w-0 flex flex-col gap-1.5"
                 >
-                  {r.name}
-                </span>
-                <span className="text-[10px] text-[#6b635b] tabular-nums shrink-0">
-                  {r.pageNumberLabel}
-                </span>
-              </div>
-            ))}
+                  {colRows.map((r) => (
+                    <div
+                      key={r.key}
+                      className="border border-current/25 rounded-[2px] px-1.5 py-2 flex flex-col items-center justify-between gap-1 bg-white"
+                    >
+                      <span
+                        className="font-semibold text-[#1c1815] leading-none"
+                        style={{
+                          writingMode: 'vertical-rl',
+                          textOrientation: 'mixed',
+                        }}
+                      >
+                        {r.name}
+                      </span>
+                      <span className="text-[10px] text-[#6b635b] tabular-nums shrink-0">
+                        {r.pageNumberLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ));
+            })()}
           </div>
         ) : (
           <div

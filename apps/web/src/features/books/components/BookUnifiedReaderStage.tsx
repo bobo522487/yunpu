@@ -320,6 +320,12 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         goSide('right');
+      } else if (e.key === 'PageDown') {
+        e.preventDefault();
+        triggerFlip(1);
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        triggerFlip(-1);
       } else if (e.key === 'Home') {
         e.preventDefault();
         setSpreadIdx(0);
@@ -332,7 +338,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [goSide, spreads.length, handleOpenSearch, propertiesOpen]);
+  }, [goSide, triggerFlip, spreads.length, handleOpenSearch, propertiesOpen]);
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf || pages.length === 0) return;
@@ -556,8 +562,8 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
                 </dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground shrink-0">翻页方向</dt>
-                <dd>{openDirection === 'right' ? '古籍右开（向左翻页）' : '现代左开（向右翻页）'}</dd>
+                <dt className="text-muted-foreground shrink-0">开本方向</dt>
+                <dd>{openDirection === 'right' ? '古籍右开' : '现代左开'}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground shrink-0">总页数</dt>

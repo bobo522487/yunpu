@@ -181,8 +181,10 @@ describe('Euler vertical lineage chart (ADR-0186)', () => {
     // Cross-page bus rendered extending to left edge
     expect(html0).toContain('data-testid="diaoxian-cross-page-bus"');
     expect(html0).toContain('data-bus-flow="to_left"');
-    // Bracketed continuation ref with upright digits and micro book-page ref
+    // Bracketed continuation ref rotates digits 90° clockwise per GB/T 15835 §13 (no text-combine-upright)
     expect(html0).toContain('data-testid="diaoxian-continuation-back"');
+    expect(html0).toContain('text-orientation:mixed');
+    expect(html0).not.toContain('text-combine-upright');
     expect(html0).toContain('data-testid="diaoxian-book-page-ref"');
     // Plaques shown on right page
     expect(html0).toContain('data-euler-show-plaques="true"');
@@ -407,5 +409,131 @@ describe('Euler vertical lineage chart (ADR-0186)', () => {
     );
     // Must stop at plaque left edge, strictly less than full box right edge (640 * pxToPt)
     expect(maxBusX).toBeLessThan(620 * pxToPt);
+  });
+
+  it('rotates vertical continuation digits 90° clockwise in PDF for both Euler and non-Euler charts (GB/T 15835 §13)', () => {
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 8 }) as TextMetrics,
+    };
+
+    const eulerCtx = new RecordingDrawContext(measureCtx, 699, 1096, 524);
+    drawLineageTreePage(
+      eulerCtx,
+      { x: 40, y: 40, w: 600, h: 900 },
+      {
+        kind: 'lineage_tree',
+        title: '',
+        direction: 'vertical',
+        variant: 'style_1',
+        chartGeometry: 'euler_grid',
+        eulerChartMode: 'split',
+        generationsPerPage: 5,
+        showSpouse: false,
+        typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+        persons: [
+          {
+            id: 'root',
+            name: '志光',
+            sex: 'male',
+            generation: 29,
+            fatherId: null,
+            continuationFromPageRef: 28,
+          },
+          {
+            id: 'leaf',
+            name: '尊福',
+            sex: 'male',
+            generation: 30,
+            fatherId: 'root',
+            continuationPageRef: 35,
+          },
+        ],
+        generations: [29, 30],
+        showTierPlaques: true,
+      },
+      DEFAULT_BOOK_LAYOUT,
+      3.78,
+    );
+    const eulerRotated = eulerCtx
+      .getOps()
+      .filter((op) => op.op === 'text' && op.rotateDeg === 90)
+      .map((op) => (op.op === 'text' ? op.text : ''));
+    expect(eulerRotated).toContain('28');
+    expect(eulerRotated).toContain('35');
+
+    const suCtx = new RecordingDrawContext(measureCtx, 699, 1096, 524);
+    drawLineageTreePage(
+      suCtx,
+      { x: 40, y: 40, w: 600, h: 900 },
+      {
+        kind: 'lineage_tree',
+        title: '',
+        direction: 'vertical',
+        variant: 'style_1',
+        chartGeometry: 'su_beads',
+        eulerChartMode: 'split',
+        generationsPerPage: 5,
+        showSpouse: false,
+        typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+        persons: [
+          {
+            id: 'su-root',
+            name: '甲',
+            sex: 'male',
+            generation: 1,
+            fatherId: null,
+            continuationFromPageRef: 3,
+          },
+          {
+            id: 'su-leaf',
+            name: '乙',
+            sex: 'male',
+            generation: 2,
+            fatherId: 'su-root',
+            continuationPageRef: 12,
+          },
+        ],
+        generations: [1, 2],
+      },
+      { ...DEFAULT_BOOK_LAYOUT, pageNumberStyle: 'arabic' },
+      3.78,
+    );
+    const suRotated = suCtx
+      .getOps()
+      .filter((op) => op.op === 'text' && op.rotateDeg === 90)
+      .map((op) => (op.op === 'text' ? op.text : ''));
+    expect(suRotated).toContain('3');
+    expect(suRotated).toContain('12');
+
+    const suHtml = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: {
+          kind: 'lineage_tree',
+          title: '',
+          direction: 'vertical',
+          variant: 'style_1',
+          chartGeometry: 'su_beads',
+          eulerChartMode: 'split',
+          generationsPerPage: 5,
+          showSpouse: false,
+          typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+          persons: [
+            {
+              id: 'su-root',
+              name: '甲',
+              sex: 'male',
+              generation: 1,
+              fatherId: null,
+              continuationFromPageRef: 3,
+              continuationPageRef: 12,
+            },
+          ],
+          generations: [1],
+        },
+        pageNumberStyle: 'arabic',
+      }),
+    );
+    expect(suHtml).toContain('text-orientation:mixed');
   });
 });

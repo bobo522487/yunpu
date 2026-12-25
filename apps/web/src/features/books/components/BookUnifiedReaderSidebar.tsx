@@ -130,6 +130,7 @@ const LazyThumbnailItem: React.FC<LazyThumbnailItemProps> = React.memo(
                   pageIndex,
                   totalPages,
                   openDirection,
+                  allPages,
                 )}
               />
             </div>

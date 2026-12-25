@@ -27,7 +27,7 @@ export function stripClanSurnameForChart(
   return rest || trimmedName;
 }
 
-/** 拆解 `︵接7页︶` / `︵转10页︶` 等括注页码文案，供 Web 与 PDF 共享正立数字渲染。 */
+/** 拆解 `︵接7页︶` / `︵转10页︶` 等括注页码文案，保留给旧调用方与测试断言。 */
 export function splitBracketedRefLabel(
   label: string,
 ): { head: string; digits: string; tail: string } | null {

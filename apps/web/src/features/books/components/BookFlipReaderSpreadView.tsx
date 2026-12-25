@@ -127,7 +127,7 @@ export const BookFlipReaderSpreadView: React.FC<
             resolvedHall={resolvedHall}
             banxinSide={
               shadowSide ??
-              resolvePageBanxinSide(pageIndex, pages.length, openDirection)
+              resolvePageBanxinSide(pageIndex, pages.length, openDirection, pages)
             }
             onJumpToPage={(pageNo) => {
               const interiorIdx = pages.findIndex(
@@ -186,7 +186,7 @@ export const BookFlipReaderSpreadView: React.FC<
         onClick={() => onGoSide('left')}
         disabled={!canGoLeft}
         data-testid="flip-reader-left-arrow"
-        title={leftDelta > 0 ? '下一页（向左翻）' : '上一页'}
+        title={leftDelta > 0 ? '下一页 (←)' : '上一页 (←)'}
         aria-label={leftDelta > 0 ? '下一页' : '上一页'}
         className="fixed md:absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -263,7 +263,7 @@ export const BookFlipReaderSpreadView: React.FC<
         onClick={() => onGoSide('right')}
         disabled={!canGoRight}
         data-testid="flip-reader-right-arrow"
-        title={rightDelta > 0 ? '下一页（向右翻）' : '上一页'}
+        title={rightDelta > 0 ? '下一页 (→)' : '上一页 (→)'}
         aria-label={rightDelta > 0 ? '下一页' : '上一页'}
         className="fixed md:absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 h-11 w-11 rounded-full bg-card/90 backdrop-blur-xs border border-border/80 text-foreground flex items-center justify-center shadow-[var(--shadow-card)] hover:bg-card hover:border-primary/40 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >

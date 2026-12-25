@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatBanxinText } from '../bookFormat';
+import {
+  resolveDirectionStep,
+  resolvePageBanxinSide,
+} from '../domain/bookFlipReaderModel';
+import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   CompiledPageRenderer,
@@ -77,6 +82,10 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
     setZoomPct(100);
   }, [resetKey, isControlled]);
 
+  const openDirection = resolveBookLayoutOptions(layout).openDirection;
+  const leftDelta = resolveDirectionStep('left', openDirection);
+  const rightDelta = resolveDirectionStep('right', openDirection);
+
   useEffect(() => {
     if (!keyboardNavigation) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -94,9 +103,19 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         commitPageIndex(
-          stepPageIndex(safePageIndex, -1, pages.length, spreadMode),
+          stepPageIndex(safePageIndex, leftDelta, pages.length, spreadMode),
         );
       } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        commitPageIndex(
+          stepPageIndex(safePageIndex, rightDelta, pages.length, spreadMode),
+        );
+      } else if (e.key === 'PageUp') {
+        e.preventDefault();
+        commitPageIndex(
+          stepPageIndex(safePageIndex, -1, pages.length, spreadMode),
+        );
+      } else if (e.key === 'PageDown') {
         e.preventDefault();
         commitPageIndex(
           stepPageIndex(safePageIndex, 1, pages.length, spreadMode),
@@ -114,6 +133,8 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
   }, [
     keyboardNavigation,
     safePageIndex,
+    leftDelta,
+    rightDelta,
     pages.length,
     spreadMode,
     commitPageIndex,
@@ -122,6 +143,22 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
   const visiblePages: CompiledPage[] = spreadMode
     ? pages.slice(safePageIndex, safePageIndex + 2)
     : pages.slice(safePageIndex, safePageIndex + 1);
+  const orderedPages: Array<{ page: CompiledPage; pageIndex: number; slotSide?: 'left' | 'right' }> =
+    spreadMode && visiblePages.length === 2 && openDirection === 'right'
+      ? [
+          { page: visiblePages[1]!, pageIndex: safePageIndex + 1, slotSide: 'left' },
+          { page: visiblePages[0]!, pageIndex: safePageIndex, slotSide: 'right' },
+        ]
+      : visiblePages.map((page, offset) => ({
+          page,
+          pageIndex: safePageIndex + offset,
+          slotSide:
+            spreadMode && visiblePages.length === 2
+              ? offset === 0
+                ? 'left'
+                : 'right'
+              : undefined,
+        }));
   const currentPage: CompiledPage | null = visiblePages[0] ?? null;
 
   const resolvedBookTitle = book.headerName || book.bookName;
@@ -149,6 +186,8 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
   const safeZoomPct = clampZoomPct(zoomPct);
   const canGoPrev = safePageIndex > 0;
   const canGoNext = safePageIndex < getEndPageIndex(pages.length, spreadMode);
+  const canGoLeft = leftDelta > 0 ? canGoNext : canGoPrev;
+  const canGoRight = rightDelta > 0 ? canGoNext : canGoPrev;
 
   const pageRangeLabel =
     pages.length === 0
@@ -165,23 +204,23 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
       <div className="flex-1 min-h-0 relative overflow-auto p-6 flex items-start justify-center">
         <button
           type="button"
-          disabled={!canGoPrev}
+          disabled={!canGoLeft}
           onClick={() =>
             commitPageIndex(
-              stepPageIndex(safePageIndex, -1, pages.length, spreadMode),
+              stepPageIndex(safePageIndex, leftDelta, pages.length, spreadMode),
             )
           }
-          title="上一页"
-          aria-label="上一页"
+          title={leftDelta > 0 ? '下一页 (←)' : '上一页 (←)'}
+          aria-label={leftDelta > 0 ? '下一页' : '上一页'}
           className="sticky top-1/2 -translate-y-1/2 left-2 mr-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm hover:border-primary hover:text-primary disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0 z-10 print:hidden"
         >
           <ChevronLeft size={18} />
         </button>
 
-        {visiblePages.length > 0 ? (
+        {orderedPages.length > 0 ? (
           <div
             style={{
-              width: `${computeStageWidthPx(safeZoomPct, visiblePages.length)}px`,
+              width: `${computeStageWidthPx(safeZoomPct, orderedPages.length)}px`,
               fontFamily: getBookFontStack(layout.fontFamily),
             }}
             className="shrink-0 transition-[width] duration-150"
@@ -193,12 +232,13 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
                   : undefined
               }
               className={
-                visiblePages.length > 1 ? 'flex items-stretch gap-4' : ''
+                orderedPages.length > 1 ? 'flex items-stretch gap-4' : ''
               }
             >
-              {visiblePages.map((page) => (
+              {orderedPages.map(({ page, pageIndex, slotSide }) => (
                 <article
-                  key={page.pageNo}
+                  key={`${pageIndex}-${page.pageNo}`}
+                  data-spread-slot={slotSide}
                   className="w-[560px] min-h-[790px] bg-[#fffdf8] dark:bg-card text-[#1f1a14] dark:text-foreground border border-[#cfc8ba] dark:border-border shadow-[0_8px_30px_-8px_rgba(0,0,0,0.12)] p-7 flex flex-col box-border shrink-0"
                 >
                   <CompiledPageRenderer
@@ -207,6 +247,15 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
                     layout={layout}
                     allPages={pages}
                     resolvedHall={page.hallName || resolvedHall}
+                    banxinSide={
+                      slotSide ??
+                      resolvePageBanxinSide(
+                        pageIndex,
+                        pages.length,
+                        openDirection,
+                        pages,
+                      )
+                    }
                     onJumpToPage={handleJumpToPage}
                   />
                 </article>
@@ -221,14 +270,14 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
 
         <button
           type="button"
-          disabled={!canGoNext}
+          disabled={!canGoRight}
           onClick={() =>
             commitPageIndex(
-              stepPageIndex(safePageIndex, 1, pages.length, spreadMode),
+              stepPageIndex(safePageIndex, rightDelta, pages.length, spreadMode),
             )
           }
-          title="下一页"
-          aria-label="下一页"
+          title={rightDelta > 0 ? '下一页 (→)' : '上一页 (→)'}
+          aria-label={rightDelta > 0 ? '下一页' : '上一页'}
           className="sticky top-1/2 -translate-y-1/2 right-2 ml-4 w-10 h-10 rounded-full border border-border bg-card shadow-sm hover:border-primary hover:text-primary disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0 z-10 print:hidden"
         >
           <ChevronRight size={18} />

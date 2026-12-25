@@ -15,11 +15,15 @@ import { drawTocPage } from './pdfTocRenderer';
 import type { WebBookDrawContext } from './recordingDrawContext';
 
 function createRecordingTocCtx() {
-  const texts: Array<{ text: string; x: number; y: number }> = [];
+  const texts: Array<{ text: string; x: number; y: number; rotated?: boolean }> = [];
   const lineDashes: number[][] = [];
   const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
   let curDash: number[] = [];
   let lastMove = { x: 0, y: 0 };
+  let rotated = false;
+  let tx = 0;
+  let ty = 0;
+  const stack: Array<{ rotated: boolean; tx: number; ty: number }> = [];
 
   const ctx = {
     fillStyle: '',
@@ -28,8 +32,24 @@ function createRecordingTocCtx() {
     font: '',
     textAlign: 'left',
     textBaseline: 'alphabetic',
-    save: vi.fn(),
-    restore: vi.fn(),
+    save: vi.fn(() => {
+      stack.push({ rotated, tx, ty });
+    }),
+    restore: vi.fn(() => {
+      const prev = stack.pop();
+      if (prev) {
+        rotated = prev.rotated;
+        tx = prev.tx;
+        ty = prev.ty;
+      }
+    }),
+    translate: (x: number, y: number) => {
+      tx = x;
+      ty = y;
+    },
+    rotate: (angle: number) => {
+      if (Math.abs(angle - Math.PI / 2) < 0.01) rotated = true;
+    },
     setLineDash: (dash: number[]) => {
       curDash = [...dash];
     },
@@ -44,7 +64,7 @@ function createRecordingTocCtx() {
     },
     stroke: vi.fn(),
     fillText: (text: string, x: number, y: number) => {
-      texts.push({ text, x, y });
+      texts.push({ text, x: rotated ? tx : x, y: rotated ? ty : y, rotated });
     },
     measureText: (text: string) => ({ width: Array.from(text).length * 10 }),
   } as unknown as WebBookDrawContext;
@@ -80,7 +100,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     expect(mapVerticalPunctuation('《族谱》【上卷】—续…(补)')).toBe('︽族谱︾︻上卷︼︱续︙︵补︶');
   });
 
-  it('draws heading on the left without divider, entries strictly left-to-right, top-aligned, dotted leaders, and zero clipping', () => {
+  it('draws heading on the right without divider, entries strictly right-to-left, top-aligned, dotted leaders, and zero clipping', () => {
     const cap = computeTocPageCapacity(EULER_LAYOUT, 'vertical');
     expect(cap.firstPage).toBeGreaterThanOrEqual(8);
     expect(cap.firstPage).toBeLessThanOrEqual(12);
@@ -124,10 +144,10 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     const headingChars = rec.texts.filter((t) => t.text === '全' || t.text === '录');
     const titleStartChars = rec.texts.filter((t) => t.text === '篇');
     expect(titleStartChars).toHaveLength(cap.firstPage);
-    // 标题位于最左侧，且所有条目从左向右严格递增
-    expect(headingChars[0]!.x).toBeLessThan(titleStartChars[0]!.x);
+    // 标题位于最右侧，且所有条目从右向左严格递减
+    expect(headingChars[0]!.x).toBeGreaterThan(titleStartChars[0]!.x);
     for (let i = 1; i < titleStartChars.length; i++) {
-      expect(titleStartChars[i]!.x).toBeGreaterThan(titleStartChars[i - 1]!.x);
+      expect(titleStartChars[i]!.x).toBeLessThan(titleStartChars[i - 1]!.x);
       // 所有条目顶部齐平
       expect(titleStartChars[i]!.y).toBe(titleStartChars[0]!.y);
     }
@@ -185,7 +205,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
       pxPerMm,
     );
 
-    const col1Ones = rec.texts.find((t) => t.text === '一' && t.x < box.x + box.w * 0.4)!;
+    const col1Ones = rec.texts.find((t) => t.text === '一' && t.x > box.x + box.w * 0.5)!;
     const col16Six = rec.texts.find((t) => t.text === '六')!;
     const col16Ten = rec.texts.find((t) => t.text === '十' && t.x === col16Six.x)!;
     // 个位「一」与「六」底端齐平，十位「十」叠在「六」上方
@@ -194,7 +214,45 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     expect(col16Six.y).toBeLessThanOrEqual(box.y + box.h);
   });
 
-  it('renders left-to-right vertical TOC in Web DOM matching reference image with jump buttons and zero scrollbars', () => {
+  it('rotates Arabic page numbers 90° clockwise in vertical TOC (GB/T 15835 §13)', () => {
+    const pxPerMm = 4;
+    const { widthMm, heightMm } = resolvePaperDimensionsMm(EULER_LAYOUT.paperSize);
+    const box = computePageContentBox(
+      Math.round(widthMm * pxPerMm),
+      Math.round(heightMm * pxPerMm),
+      { ...EULER_LAYOUT, pageNumberStyle: 'arabic' },
+      pxPerMm,
+      'right',
+    );
+    const rec = createRecordingTocCtx();
+    drawTocPage(
+      rec.ctx,
+      box,
+      {
+        kind: 'toc',
+        heading: '目录',
+        isModernStyle: false,
+        direction: 'vertical',
+        entries: [
+          {
+            key: 'e-16',
+            title: '领谱字号',
+            sectionLabel: '正文',
+            level: 2,
+            pageNo: 16,
+            pageNumberLabel: '16',
+            verticalPageLabel: '16',
+            showSectionPrefix: false,
+          },
+        ],
+      },
+      { ...EULER_LAYOUT, pageNumberStyle: 'arabic' },
+      pxPerMm,
+    );
+    expect(rec.texts.some((t) => t.text === '16' && t.rotated)).toBe(true);
+  });
+
+  it('renders right-to-left vertical TOC in Web DOM with mixed orientation, jump buttons, and zero scrollbars', () => {
     const html = renderToStaticMarkup(
       React.createElement(CompiledPageBody, {
         body: {
@@ -232,8 +290,9 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     );
 
     expect(html).toContain('data-toc-direction="vertical"');
-    expect(html).toContain('flex-row ');
-    expect(html).not.toContain('flex-row-reverse');
+    expect(html).toContain('flex-row-reverse');
+    expect(html).toContain('text-orientation:mixed');
+    expect(html).not.toContain('text-orientation:upright');
     expect(html).not.toContain('pt-[1.6em]');
     expect(html).toContain('︵编年体︶');
     expect(html).toContain('>十六<');

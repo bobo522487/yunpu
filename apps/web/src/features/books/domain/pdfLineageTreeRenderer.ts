@@ -4,6 +4,7 @@ import type { LineageTreePageScene } from './bookPageScene';
 import {
   getBookFontStack as getCanvasFontFamily,
   ptToPx,
+  tokenizeVerticalRegisterText,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
@@ -17,11 +18,11 @@ import {
   resolveCrossPageBusSpan,
   resolveDiaoxianNodeCaptions,
   resolveDiaoxianVariantSpec,
-  splitBracketedRefLabel,
 } from './diaoxianLayout';
 import {
   drawChamferedPlaque,
   drawVerticalColumn,
+  drawVerticalTokensColumn,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
@@ -475,6 +476,11 @@ export function drawLineageTreePage(
   const eulerTopNameFont = ptToPx(15.5, pxPerMm);
   const eulerSubNameFont = ptToPx(11, pxPerMm);
 
+  const measureVerticalTokensHeight = (
+    tokens: ReturnType<typeof tokenizeVerticalRegisterText>,
+    stepY: number,
+  ): number => tokens.reduce((sum, token) => sum + token.weight * stepY, 0);
+
   const drawVerticalBracketedRefPdf = (
     label: string,
     cx: number,
@@ -483,33 +489,21 @@ export function drawLineageTreePage(
     fSize: number,
     color: string,
   ): number => {
-    const parts = splitBracketedRefLabel(label);
+    const tokens = tokenizeVerticalRegisterText(label);
     ctx.save();
     ctx.fillStyle = color;
     ctx.font = `400 ${fSize}px ${chartFont}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let y = topY + fSize / 2;
-    if (!parts) {
-      for (const ch of Array.from(label)) {
-        ctx.fillText(ch, cx, y);
-        y += stepY;
-      }
-      ctx.restore();
-      return y;
-    }
-    for (const ch of Array.from(parts.head)) {
-      ctx.fillText(ch, cx, y);
-      y += stepY;
-    }
-    ctx.fillText(parts.digits, cx, y);
-    y += stepY;
-    for (const ch of Array.from(parts.tail)) {
-      ctx.fillText(ch, cx, y);
-      y += stepY;
-    }
+    const endY = drawVerticalTokensColumn(
+      ctx,
+      tokens,
+      cx,
+      topY,
+      topY + 2000,
+      fSize,
+      stepY,
+    );
     ctx.restore();
-    return y;
+    return endY;
   };
 
   const drawMicroBookIconPdf = (
@@ -785,7 +779,11 @@ export function drawLineageTreePage(
       const isTopTier = n.tierIdx === 0;
       if (isTopTier && captions.continuationBack) {
         const stepRef = refFont * 1.12;
-        const refStartY = pos.dotY - Math.round(stepRef * 4.2) - 2;
+        const backTokens = tokenizeVerticalRegisterText(
+          captions.continuationBack.label,
+        );
+        const refStartY =
+          pos.dotY - measureVerticalTokensHeight(backTokens, stepRef) - 2;
         drawVerticalBracketedRefPdf(
           captions.continuationBack.label,
           pos.x,
@@ -899,11 +897,20 @@ export function drawLineageTreePage(
     }
 
     if (captions.continuationBack) {
-      ctx.fillStyle = '#7a2e22';
-      ctx.font = `400 ${refFont}px ${font}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(captions.continuationBack.label, pos.x, pos.dotY - dotR - 2);
+      const stepRef = refFont * 1.12;
+      const backTokens = tokenizeVerticalRegisterText(
+        captions.continuationBack.label,
+      );
+      const refTopY =
+        pos.dotY - dotR - measureVerticalTokensHeight(backTokens, stepRef) - 2;
+      drawVerticalBracketedRefPdf(
+        captions.continuationBack.label,
+        pos.x,
+        refTopY,
+        stepRef,
+        refFont,
+        '#7a2e22',
+      );
     } else if (captions.parentContinuationName) {
       ctx.fillStyle = '#7a2e22';
       ctx.font = `400 ${refFont}px ${font}`;
@@ -1021,11 +1028,14 @@ export function drawLineageTreePage(
       footY += Math.round(refFont * 1.18);
     }
     if (captions.continuationForward) {
-      ctx.fillStyle = '#7a2e22';
-      ctx.font = `400 ${refFont}px ${font}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(captions.continuationForward.label, pos.x, footY);
+      drawVerticalBracketedRefPdf(
+        captions.continuationForward.label,
+        pos.x,
+        footY,
+        refFont * 1.12,
+        refFont,
+        '#7a2e22',
+      );
     }
   }
   ctx.textBaseline = 'alphabetic';

@@ -139,4 +139,30 @@ describe('bookFlipReaderModel', () => {
     expect(resolvePageBanxinSide(4, 7, 'left')).toBe('left');
     expect(resolvePageBanxinSide(5, 7, 'left')).toBe('right');
   });
+
+  it('keeps banxin side parity aligned when real cover_inside page is present (including dynamic pagination growth)', () => {
+    const pages: CompiledPage[] = [
+      makePage({ pageNo: 1, type: 'cover' }),
+      makePage({ pageNo: 2, type: 'cover_inside' }),
+      makePage({ pageNo: 3, type: 'title_page' }),
+      makePage({ pageNo: 4, type: 'toc' }),
+      makePage({ pageNo: 5, type: 'article' }),
+      makePage({ pageNo: 6, type: 'lineage_tree' }),
+      makePage({ pageNo: 7, type: 'back_cover_inside' }),
+      makePage({ pageNo: 8, type: 'back_cover' }),
+    ];
+    // [0] | [1, 2] | [3, 4] | [5, 6] | [7]
+    // 右开：索引 3(toc) 在右页(right)、索引 4(article) 在左页(left)、索引 5(tree) 在右页(right)
+    expect(resolvePageBanxinSide(3, pages.length, 'right', pages)).toBe('right');
+    expect(resolvePageBanxinSide(4, pages.length, 'right', pages)).toBe('left');
+    expect(resolvePageBanxinSide(5, pages.length, 'right', pages)).toBe('right');
+
+    // 动态分页扩容（totalPages > pages.length）仍保持真实封二奇偶一致
+    expect(resolvePageBanxinSide(3, pages.length + 2, 'right', pages)).toBe('right');
+    expect(resolvePageBanxinSide(4, pages.length + 2, 'right', pages)).toBe('left');
+
+    // 左开：索引 3(toc) 在左页(left)、索引 4(article) 在右页(right)
+    expect(resolvePageBanxinSide(3, pages.length, 'left', pages)).toBe('left');
+    expect(resolvePageBanxinSide(4, pages.length, 'left', pages)).toBe('right');
+  });
 });

@@ -259,7 +259,7 @@ async function compileAndRenderBookPages(
       throw new DOMException(params.abortMessage, 'AbortError');
     }
     const page = pages[i];
-    const banxinSide = resolvePageBanxinSide(i, total, openDirection);
+    const banxinSide = resolvePageBanxinSide(i, total, openDirection, pages);
     await params.renderPage({
       canvas,
       measureCtx,

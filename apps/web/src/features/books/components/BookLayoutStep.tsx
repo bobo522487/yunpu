@@ -276,8 +276,10 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
             canGoRight={canGoRight}
             onGoLeft={() => handleGoSide('left')}
             onGoRight={() => handleGoSide('right')}
-            leftAriaLabel={leftDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
-            rightAriaLabel={rightDelta > 0 ? '翻到下一对页' : '翻到上一对页'}
+            leftAriaLabel={leftDelta > 0 ? '下一页' : '上一页'}
+            rightAriaLabel={rightDelta > 0 ? '下一页' : '上一页'}
+            leftTitle={leftDelta > 0 ? '下一页 (←)' : '上一页 (←)'}
+            rightTitle={rightDelta > 0 ? '下一页 (→)' : '上一页 (→)'}
             leftTestId="preview-spread-prev-left"
             rightTestId="preview-spread-next-right"
             arrowPlacement="inner"

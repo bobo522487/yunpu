@@ -6,10 +6,12 @@ import {
   getBookFontStack as getCanvasFontFamily,
   mapVerticalPunctuation,
   ptToPx,
+  tokenizeVerticalRegisterText,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
   drawVerticalColumn,
+  drawVerticalTokensColumn,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
@@ -36,11 +38,11 @@ export function drawTocPage(
     const colStep = Math.round(itemFont * 2.85);
     const titleColW = Math.round(titleFont * 3.1);
     let colX = heading
-      ? box.x + titleColW
-      : box.x + Math.round(itemFont * 1.3);
+      ? box.x + box.w - titleColW
+      : box.x + box.w - Math.round(itemFont * 1.3);
 
     if (heading) {
-      const headingX = box.x + Math.round(titleFont * 1.3);
+      const headingX = box.x + box.w - Math.round(titleFont * 1.3);
       const headingStartY = box.y + Math.round(box.h * 0.2) + titleFont;
       ctx.fillStyle = ink;
       ctx.font = `500 ${titleFont}px ${font}`;
@@ -64,70 +66,75 @@ export function drawTocPage(
     }
 
     const pageStep = Math.round(itemFont * 1.18);
-    const bottomBaselineY = box.y + box.h - 12;
-    const titleStartY = box.y + itemFont + 14;
+    const bottomEdgeY = box.y + box.h - 10;
+    const titleTopY = box.y + 14;
 
     for (const entry of entries) {
-      if (colX > box.x + box.w - itemFont * 1.2) break;
+      if (colX < box.x + itemFont * 1.2) break;
       const isVol = entry.level === 1;
       const curFont = itemFont;
 
-      // 底部逐位页码底端对齐（个位齐底，十位自然叠于上方）
+      // 底部页码底端对齐（中文个位齐底；阿拉伯数字按 GB/T 15835 §13 顺时针转 90°）
       const pageText = mapVerticalPunctuation(
         entry.verticalPageLabel ??
           formatVerticalTocPageNo(entry.pageNo, layout.pageNumberStyle),
       );
-      const pageChars = Array.from(pageText);
-      const pageTopBaselineY =
-        bottomBaselineY - Math.max(0, pageChars.length - 1) * pageStep;
-      const pageTopEdgeY = pageTopBaselineY - itemFont * 0.9;
+      const pageTokens = tokenizeVerticalRegisterText(pageText);
+      const pageTotalH = pageTokens.reduce(
+        (sum, token) => sum + token.weight * pageStep,
+        0,
+      );
+      const pageTopEdgeY = bottomEdgeY - pageTotalH;
 
       // 全部条目顶部齐平，自适应步距并在超长时用「︙」截断
-      const rawTitleChars = Array.from(mapVerticalPunctuation(entry.title));
+      const rawTitleTokens = tokenizeVerticalRegisterText(
+        mapVerticalPunctuation(entry.title),
+      );
       const maxTitleEndY = pageTopEdgeY - 12;
-      const availTitleH = Math.max(curFont, maxTitleEndY - titleStartY);
+      const availTitleH = Math.max(curFont, maxTitleEndY - titleTopY);
       const defaultStep = curFont * 1.22;
       const minStep = curFont * 1.02;
+      const rawWeight = rawTitleTokens.reduce((sum, t) => sum + t.weight, 0);
       let titleStep = defaultStep;
-      let titleChars = rawTitleChars;
-      if (
-        rawTitleChars.length > 1 &&
-        (rawTitleChars.length - 1) * defaultStep > availTitleH
-      ) {
-        const fittedStep = availTitleH / (rawTitleChars.length - 1);
+      let titleTokens = rawTitleTokens;
+      if (rawWeight > 0 && rawWeight * defaultStep > availTitleH) {
+        const fittedStep = availTitleH / rawWeight;
         if (fittedStep >= minStep) {
           titleStep = fittedStep;
         } else {
           titleStep = minStep;
-          const maxChars = Math.max(1, Math.floor(availTitleH / minStep) + 1);
-          if (rawTitleChars.length > maxChars) {
-            titleChars =
-              maxChars >= 2
-                ? [...rawTitleChars.slice(0, maxChars - 1), '︙']
-                : rawTitleChars.slice(0, 1);
+          const ellipsisBudget = availTitleH - minStep;
+          const clipped: typeof rawTitleTokens = [];
+          let usedH = 0;
+          for (const token of rawTitleTokens) {
+            const adv = token.weight * minStep;
+            if (usedH + adv > ellipsisBudget && clipped.length > 0) {
+              clipped.push({ text: '︙', sideways: false, weight: 1.0 });
+              break;
+            }
+            clipped.push(token);
+            usedH += adv;
           }
+          titleTokens =
+            clipped.length > 0 ? clipped : rawTitleTokens.slice(0, 1);
         }
       }
 
       ctx.fillStyle = isVol ? ink : '#2c2724';
       ctx.font = `${isVol ? 600 : 400} ${curFont}px ${font}`;
-      ctx.textAlign = 'center';
-      drawVerticalColumn(
+      const titleBottomEdgeY = drawVerticalTokensColumn(
         ctx,
-        titleChars.join(''),
+        titleTokens,
         colX,
-        titleStartY,
-        titleStep,
+        titleTopY,
         maxTitleEndY + 2,
+        curFont,
+        titleStep,
       );
-      const titleBottomEdgeY =
-        titleStartY +
-        Math.max(0, titleChars.length - 1) * titleStep +
-        curFont * 0.25;
 
       // 中段细密竖向点线导引
-      const leaderStartY = titleBottomEdgeY + 5;
-      const leaderEndY = pageTopEdgeY - 5;
+      const leaderStartY = titleBottomEdgeY + 4;
+      const leaderEndY = pageTopEdgeY - 4;
       if (leaderEndY > leaderStartY + 10) {
         ctx.save();
         ctx.strokeStyle = '#5c544d';
@@ -142,16 +149,16 @@ export function drawTocPage(
 
       ctx.fillStyle = '#2c2724';
       ctx.font = `400 ${itemFont}px ${font}`;
-      ctx.textAlign = 'center';
-      drawVerticalColumn(
+      drawVerticalTokensColumn(
         ctx,
-        pageText,
+        pageTokens,
         colX,
-        pageTopBaselineY,
+        pageTopEdgeY,
+        bottomEdgeY + 2,
+        itemFont,
         pageStep,
-        bottomBaselineY + 1,
       );
-      colX += colStep;
+      colX -= colStep;
     }
     return;
   }

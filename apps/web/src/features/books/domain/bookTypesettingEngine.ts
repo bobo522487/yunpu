@@ -176,6 +176,7 @@ export function paginateArticlePages(
         expanded.length,
         Math.max(pages.length, expanded.length + 1),
         openDirection,
+        pages,
       ),
     );
     const pageTitle = (page.title || '').trim();

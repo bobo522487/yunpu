@@ -6,7 +6,7 @@ export interface MeasuredStageSize {
   height: number;
 }
 
-/** 根据翻书方向（right=右翻/线装, left=左翻/现代）计算左右箭头对应的对页步进。 */
+/** 根据开本方向（right=古籍右开/线装, left=现代左开/精装）计算左右箭头对应的对页步进。 */
 export function computeSpreadDirectionSteps(openDirection: 'right' | 'left'): {
   leftDelta: -1 | 1;
   rightDelta: -1 | 1;

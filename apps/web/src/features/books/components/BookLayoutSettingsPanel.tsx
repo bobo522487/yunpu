@@ -107,8 +107,8 @@ const OPEN_DIRECTION_OPTIONS: ReadonlyArray<{
   value: BookOpenDirection;
   label: string;
 }> = [
-  { value: 'right', label: '右翻' },
-  { value: 'left', label: '左翻' },
+  { value: 'right', label: '古籍右开' },
+  { value: 'left', label: '现代左开' },
 ];
 
 const PAPER_SIZE_OPTIONS: ReadonlyArray<{
@@ -432,7 +432,7 @@ export const BookLayoutSettingsPanel: React.FC<
           onLayoutPatch({ bindingStyle: v as BookBindingStyle }),
       },
       openDirection: {
-        title: '翻阅方向',
+        title: '开本方向',
         value: resolved.openDirection,
         options: OPEN_DIRECTION_OPTIONS,
         onSelect: (v) =>
@@ -763,8 +763,8 @@ export const BookLayoutSettingsPanel: React.FC<
           onClick={() => setActiveDialog({ kind: 'bindingStyle' })}
         />
         <SettingsValueRow
-          label="翻阅方向"
-          valueText={lookupLabel(OPEN_DIRECTION_OPTIONS, resolved.openDirection, '右翻')}
+          label="开本方向"
+          valueText={lookupLabel(OPEN_DIRECTION_OPTIONS, resolved.openDirection, '古籍右开')}
           disabled={disabled}
           testId="open-direction-group"
           onClick={() => setActiveDialog({ kind: 'openDirection' })}

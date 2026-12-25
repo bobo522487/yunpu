@@ -45,11 +45,14 @@ export function buildFlipSpreads(
   pages?: CompiledPage[],
 ): FlipSpread[] {
   if (totalPages <= 0) return [];
-  const hasExplicitPages = Array.isArray(pages) && pages.length === totalPages;
-  const startsWithCover = hasExplicitPages ? pages[0]?.type === 'cover' : true;
-  const endsWithBackCover = hasExplicitPages
+  const hasPagesHint = Array.isArray(pages) && pages.length > 0;
+  const hasExactPages = hasPagesHint && pages.length === totalPages;
+  const startsWithCover = hasPagesHint ? pages[0]?.type === 'cover' : true;
+  const endsWithBackCover = hasExactPages
     ? pages[totalPages - 1]?.type === 'back_cover'
-    : totalPages > 1;
+    : hasPagesHint
+      ? pages[pages.length - 1]?.type === 'back_cover'
+      : totalPages > 1;
 
   if (!spreadMode) {
     return Array.from({ length: totalPages }, (_, i) => ({
@@ -60,7 +63,7 @@ export function buildFlipSpreads(
   }
 
   // 无封面独立切片（如谱文、世系预览）：直接从索引 0 开始两两对开
-  if (hasExplicitPages && !startsWithCover) {
+  if (hasPagesHint && !startsWithCover) {
     const spreads: FlipSpread[] = [];
     for (let i = 0; i < totalPages; i += 2) {
       if (i + 1 < totalPages) {
@@ -85,7 +88,7 @@ export function buildFlipSpreads(
 
   // 新版编译结果已包含真实封面内页（cover_inside，索引 1）：封面单页居中，[1,2]、[3,4]... 直接物理对开
   const hasRealInsideCover =
-    hasExplicitPages && pages[1]?.type === 'cover_inside';
+    hasPagesHint && pages[1]?.type === 'cover_inside';
 
   const spreads: FlipSpread[] = [{ indices: [0], isCover: true }];
   const innerEnd = endsWithBackCover ? totalPages - 1 : totalPages;
@@ -168,8 +171,8 @@ export function resolveSpreadVisualSlots(
 
 /**
  * 将「点击/按键方向（left / right）」映射为逻辑页组步进（+1 下一页 / -1 上一页）。
- * - 仿古右开：向左翻（ArrowLeft）= 下一页（+1），向右翻（ArrowRight）= 上一页（-1）；
- * - 现代左开：向右翻（ArrowRight）= 下一页（+1），向左翻（ArrowLeft）= 上一页（-1）。
+ * - 古籍右开：按 ← / 左侧箭头 = 下一页（+1），按 → / 右侧箭头 = 上一页（-1）；
+ * - 现代左开：按 → / 右侧箭头 = 下一页（+1），按 ← / 左侧箭头 = 上一页（-1）。
  */
 export function resolveDirectionStep(
   side: 'left' | 'right',
@@ -240,9 +243,10 @@ export function resolvePageBanxinSide(
   pageIndex: number,
   totalPages: number,
   openDirection: BookOpenDirection,
+  pages?: CompiledPage[],
 ): BanxinSide {
   if (totalPages > 2 && pageIndex >= 0) {
-    const spreads = buildFlipSpreads(totalPages, true);
+    const spreads = buildFlipSpreads(totalPages, true, pages);
     const spread = spreads.find((s) => s.indices.includes(pageIndex));
     if (spread && spread.indices.length === 2) {
       const slots = resolveSpreadVisualSlots(spread, openDirection);

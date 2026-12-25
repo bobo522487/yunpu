@@ -33,6 +33,7 @@ import {
   type BookArticleAuditIssue,
 } from '../domain/bookArticleAudit';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
+import { classifyBookFixedParts } from '../domain/bookStructureBlueprint';
 import {
   resolveFollowLeafNodeId,
   resolveSingleActiveChecklistKey,
@@ -77,6 +78,7 @@ export interface BookContentChecklistProps {
   onSyncAllFamilyContent: () => void;
   onJumpToPage: (pageNo: number) => void;
   onOpenCoverSettings?: () => void;
+  onOpenTitlePageSettings?: () => void;
   onOpenTocSettings?: () => void;
 }
 
@@ -108,6 +110,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onSyncAllFamilyContent,
   onJumpToPage,
   onOpenCoverSettings,
+  onOpenTitlePageSettings,
   onOpenTocSettings,
 }) => {
   const volumes = useMemo(
@@ -165,60 +168,23 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     fromSections: BookRecord['sections'];
   } | null>(null);
 
-  const { frontBindingItems, tocBindingInfo, backBindingItems } = useMemo(() => {
-    const frontLabels: Partial<Record<CompiledPage['type'], string>> = {
-      cover: '封面（封一）',
-      cover_inside: '内页（封二）',
-      title_page: '扉页（正面）',
-      copyright: '扉页（反面）',
-    };
-    const backLabels: Partial<Record<CompiledPage['type'], string>> = {
-      back_cover_inside: '内页（封三）',
-      back_cover: '封底（封四）',
-    };
-    const front: Array<{ key: string; label: string; physicalPage: number }> = [];
-    const back: Array<{ key: string; label: string; physicalPage: number }> = [];
-    const tocPhysicalPages: number[] = [];
-    compiledPages.forEach((page, idx) => {
-      const physicalPage = idx + 1;
-      const frontLabel = frontLabels[page.type];
-      if (frontLabel) {
-        front.push({
-          key: `${page.type}-${physicalPage}`,
-          label: frontLabel,
-          physicalPage,
-        });
-      }
-      if (page.type === 'toc') {
-        tocPhysicalPages.push(physicalPage);
-      }
-      const backLabel = backLabels[page.type];
-      if (backLabel) {
-        back.push({
-          key: `${page.type}-${physicalPage}`,
-          label: backLabel,
-          physicalPage,
-        });
-      }
-    });
-    const tocInfo =
-      tocPhysicalPages.length > 0
-        ? {
-            count: tocPhysicalPages.length,
-            startPhysicalPage: tocPhysicalPages[0]!,
-            endPhysicalPage: tocPhysicalPages[tocPhysicalPages.length - 1]!,
-          }
-        : null;
-    return {
-      frontBindingItems: front,
-      tocBindingInfo: tocInfo,
-      backBindingItems: back,
-    };
-  }, [compiledPages]);
+  const {
+    coverItems: coverBindingItems,
+    titlePageItems: titleBindingItems,
+    tocInfo: tocBindingInfo,
+    backCoverItems: backBindingItems,
+  } = useMemo(() => classifyBookFixedParts(compiledPages), [compiledPages]);
 
   const checklistPageEntries = useMemo<ChecklistPageEntry[]>(() => {
     const entries: ChecklistPageEntry[] = [];
-    for (const item of frontBindingItems) {
+    for (const item of coverBindingItems) {
+      entries.push({
+        key: `binding:${item.key}`,
+        start: item.physicalPage,
+        end: item.physicalPage,
+      });
+    }
+    for (const item of titleBindingItems) {
       entries.push({
         key: `binding:${item.key}`,
         start: item.physicalPage,
@@ -262,7 +228,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     }
     return entries;
   }, [
-    frontBindingItems,
+    coverBindingItems,
+    titleBindingItems,
     tocBindingInfo,
     backBindingItems,
     volumes,
@@ -422,86 +389,106 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
       {/* 主体：封面 + 编排四段（可拖拽/章节管理）+ 封底 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
-        {/* 固定装帧页：封面（封一）、内页（封二）、扉页（正面）、扉页（反面） */}
-        {frontBindingItems.length > 0 && (
-          <section
-            data-testid="book-checklist-front-matter"
-            className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-          >
-            <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
-              <button
-                type="button"
-                onClick={() => toggleSection('__front_matter__')}
-                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-              >
-                {collapsedSections.__front_matter__ ? (
-                  <ChevronRight
-                    size={14}
-                    className="text-muted-foreground shrink-0"
-                  />
-                ) : (
-                  <ChevronDown
-                    size={14}
-                    className="text-muted-foreground shrink-0"
-                  />
-                )}
-                <span className="text-[12px] font-semibold text-foreground">
-                  封面
-                </span>
-                <span className="text-[12px] text-muted-foreground tabular-nums">
-                  ({frontBindingItems.length})
-                </span>
-              </button>
-              {onOpenCoverSettings ? (
+        {/* 固定装帧页：封面（封一、封二）与扉页（正面、反面）拆分呈现（ADR-0186） */}
+        {[
+          {
+            id: '__front_matter__',
+            testId: 'book-checklist-front-matter',
+            btnTestId: 'book-checklist-change-cover-style-btn',
+            title: '封面',
+            items: coverBindingItems,
+            onOpenSettings: onOpenCoverSettings,
+          },
+          {
+            id: '__title_page__',
+            testId: 'book-checklist-title-page',
+            btnTestId: 'book-checklist-change-title-style-btn',
+            title: '扉页',
+            items: titleBindingItems,
+            onOpenSettings: onOpenTitlePageSettings ?? onOpenCoverSettings,
+          },
+        ]
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <section
+              key={group.id}
+              data-testid={group.testId}
+              className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+            >
+              <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
                 <button
                   type="button"
-                  data-testid="book-checklist-change-cover-style-btn"
-                  onClick={onOpenCoverSettings}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
+                  onClick={() => toggleSection(group.id)}
+                  className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
                 >
-                  <span>改样式</span>
+                  {collapsedSections[group.id] ? (
+                    <ChevronRight
+                      size={14}
+                      className="text-muted-foreground shrink-0"
+                    />
+                  ) : (
+                    <ChevronDown
+                      size={14}
+                      className="text-muted-foreground shrink-0"
+                    />
+                  )}
+                  <span className="text-[12px] font-semibold text-foreground">
+                    {group.title}
+                  </span>
+                  <span className="text-[12px] text-muted-foreground tabular-nums">
+                    ({group.items.length})
+                  </span>
                 </button>
-              ) : (
-                <Link
-                  to="/projects/$projectId/books/$bookId/settings"
-                  params={{ projectId, bookId: book.id }}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
-                >
-                  <span>改样式</span>
-                </Link>
-              )}
-            </div>
-            {!collapsedSections.__front_matter__ && (
-              <div className="p-1.5 space-y-0.5">
-                {frontBindingItems.map((item) => {
-                  const itemKey = `binding:${item.key}`;
-                  const isActive = activeItemKey === itemKey;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      data-testid={`book-checklist-binding-${item.key}`}
-                      aria-current={isActive ? 'true' : undefined}
-                      onClick={() => selectAndJump(itemKey, item.physicalPage)}
-                      className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                        isActive
-                          ? 'border-primary/40 bg-primary/5'
-                          : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                      }`}
-                    >
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                        <BookOpen size={13} />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
+                {group.onOpenSettings ? (
+                  <button
+                    type="button"
+                    data-testid={group.btnTestId}
+                    onClick={group.onOpenSettings}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <span>改样式</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/projects/$projectId/books/$bookId/settings"
+                    params={{ projectId, bookId: book.id }}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
+                  >
+                    <span>改样式</span>
+                  </Link>
+                )}
               </div>
-            )}
-          </section>
-        )}
+              {!collapsedSections[group.id] && (
+                <div className="p-1.5 space-y-0.5">
+                  {group.items.map((item) => {
+                    const itemKey = `binding:${item.key}`;
+                    const isActive = activeItemKey === itemKey;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-testid={`book-checklist-binding-${item.key}`}
+                        aria-current={isActive ? 'true' : undefined}
+                        onClick={() => selectAndJump(itemKey, item.physicalPage)}
+                        className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-primary/40 bg-primary/5'
+                            : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                        }`}
+                      >
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                          <BookOpen size={13} />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
 
         {totalItems === 0 ? (
           <div

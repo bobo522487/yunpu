@@ -22,7 +22,7 @@ exports.BOOK_SECTION_LABELS = {
     preface: "卷首",
     body: "正文",
     lineage: "世系",
-    appendix: "卷末",
+    appendix: "附录",
 };
 const HTML_ENTITY_MAP = {
     "&nbsp;": " ",

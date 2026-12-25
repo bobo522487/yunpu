@@ -95,7 +95,7 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('正文');
     expect(html).toContain('建议放源流、字辈、碑文等');
     expect(html).toContain('世系');
-    expect(html).toContain('族丁检索表、吊线图、世系表');
+    expect(html).toContain('世系图、世系表');
     expect(html).toContain('附录');
 
     expect(html).toContain('添加章节');

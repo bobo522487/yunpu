@@ -422,6 +422,18 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   };
 
+  const handleOpenTitlePageSettings = () => {
+    if (activeBook) {
+      onSearchChange({ book: activeBook.id, panel: 'cover' }, { replace: true });
+    }
+    setMobilePane('checklist');
+    const target = resolveTargetPreviewPageForSettingsFocus(
+      liveEdition?.pages ?? [],
+      'cover_inside_title',
+    );
+    if (target !== null) jumpPreviewSilently(target);
+  };
+
   const handleOpenTocSettings = () => {
     if (activeBook) {
       onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
@@ -552,6 +564,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               onSyncAllFamilyContent={handleSyncAllFamilyContent}
               onJumpToPage={handleJumpToPage}
               onOpenCoverSettings={() => handlePanelChange('cover')}
+              onOpenTitlePageSettings={handleOpenTitlePageSettings}
               onOpenTocSettings={handleOpenTocSettings}
             />
           ) : (

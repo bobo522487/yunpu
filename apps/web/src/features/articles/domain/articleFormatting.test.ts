@@ -231,7 +231,7 @@ describe('WordToolbar flat layout, Portal popovers, and collapse toggle (ADR-017
     expect(toolbarSrc).toContain('title="引用块"');
     expect(toolbarSrc).toContain('title="插入分割线"');
     expect(toolbarSrc).toContain('title="转为繁体中文（有选区转选区，否则转全文）"');
-    expect(toolbarSrc).toContain('title="古籍竖排编辑（同步至 PDF 预览）"');
+    expect(toolbarSrc).toContain('title="竖排"');
     expect(toolbarSrc).toContain('PopoverContent');
     expect(toolbarSrc).toContain('word-toolbar-color-popover');
     expect(toolbarSrc).toContain('word-toolbar-table-popover');

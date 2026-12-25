@@ -6014,6 +6014,7 @@
           "publishingMeta": {"$ref":"#/components/schemas/BookPublishingMetaSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "showDiaoxian": {"type":"boolean"},
           "showShixi": {"type":"boolean"},
@@ -6705,7 +6706,8 @@
           "sectionCode": {"type":"string","enum":["preface","body","lineage","appendix","cover","cover_inside","title_page","copyright","back_cover_inside","back_cover","blank_spacer","toc"]},
           "headerTitle": {"type":"string"},
           "eyebrowTitle": {"type":"string"},
-          "hallName": {"type":"string"}
+          "hallName": {"type":"string"},
+          "writingDirection": {"type":"string","enum":["vertical","horizontal"]}
         },
         "required": ["pageNo","type","sectionCode","headerTitle","eyebrowTitle","hallName"],
         "additionalProperties": {}
@@ -7286,6 +7288,7 @@
           "coverTitleSlipStyle": {"$ref":"#/components/schemas/BookCoverTitleSlipStyleSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "showDiaoxian": {"type":"boolean"},
           "showShixi": {"type":"boolean"},
@@ -8249,6 +8252,7 @@
           "coverTitleSlipStyle": {"$ref":"#/components/schemas/BookCoverTitleSlipStyleSchema"},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "showDiaoxian": {"type":"boolean"},
           "showShixi": {"type":"boolean"},

@@ -332,7 +332,8 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       }),
     );
     expect(indexHtml).toContain('四画');
-    expect(indexHtml).toContain('【 W 】');
+    expect(indexHtml).toContain('>W<');
+    expect(indexHtml).toContain('五世');
     expect(indexHtml).toContain('王启元');
 
     const treeHtml = renderToStaticMarkup(

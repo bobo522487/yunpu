@@ -207,12 +207,12 @@ export function drawLineageIndexPage(
         if (bottomOccupiedTop - nameEndY > 6) {
           ctx.strokeStyle = '#c8c0b4';
           ctx.lineWidth = 0.6;
-          ctx.setLineDash([1.5, 2.2]);
+          ctx.setLineDash?.([1.5, 2.2]);
           ctx.beginPath();
           ctx.moveTo(centerX, nameEndY + 3);
           ctx.lineTo(centerX, bottomOccupiedTop - 2);
           ctx.stroke();
-          ctx.setLineDash([]);
+          ctx.setLineDash?.([]);
         }
       });
     }
@@ -346,12 +346,12 @@ export function drawLineageIndexPage(
       if (rightStartX - leftEndX > 8) {
         ctx.strokeStyle = '#c8c0b4';
         ctx.lineWidth = 0.6;
-        ctx.setLineDash([1.2, 2.2]);
+        ctx.setLineDash?.([1.2, 2.2]);
         ctx.beginPath();
         ctx.moveTo(leftEndX + 4, baselineY - cellFont * 0.2);
         ctx.lineTo(rightStartX - 4, baselineY - cellFont * 0.2);
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash?.([]);
       }
 
       cursorY += rowH;

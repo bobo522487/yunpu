@@ -12,7 +12,6 @@ import {
   buildWizardPreviewModel,
   buildWizardRecapSummary,
   createInitialWizardState,
-  defaultPreviewTabForStep,
   selectWizardBindingStyle,
   selectWizardCoverStyle,
   selectWizardLineageStyle,
@@ -96,15 +95,13 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(parsed.initialLayoutConfig?.coverTitleSlipStyle).toBe('gold');
   });
 
-  it('maps preview tab per step, builds recap summary, and falls back to demo identity before typing', () => {
-    expect(defaultPreviewTabForStep('cover')).toBe('cover');
-    expect(defaultPreviewTabForStep('layout')).toBe('interior');
-    expect(defaultPreviewTabForStep('name')).toBe('cover');
-
+  it('keeps cover preview text blank before typing and live-updates once user enters family identity', () => {
     const initial = createInitialWizardState();
-    const demoPreview = buildWizardPreviewModel(initial);
-    expect(demoPreview.previewBook.bookName).toBe('清河张氏宗谱');
-    expect(demoPreview.resolvedHall).toBe('百忍堂');
+    const blankPreview = buildWizardPreviewModel(initial);
+    expect(blankPreview.previewBook.bookName).toBe('');
+    expect(blankPreview.resolvedHall).toBe('');
+    expect(blankPreview.previewLayout.publishingMeta?.junwang).toBe('');
+    expect(blankPreview.previewLayout.publishingMeta?.coverSubtitle).toBe('');
 
     const typedPreview = buildWizardPreviewModel({
       ...initial,
@@ -143,6 +140,8 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(threadHtml).toContain('data-front-matter-type="cover"');
     expect(threadHtml).toContain('data-front-matter-style="pine_gold"');
     expect(threadHtml).toContain('data-spine-side="right"');
+    expect(threadHtml).not.toContain('清河张氏宗谱');
+    expect(threadHtml).not.toContain('百忍堂');
 
     const hardcoverState = selectWizardBindingStyle(threadState, 'hardcover');
     const hardcoverModel = buildWizardPreviewModel(hardcoverState);
@@ -171,9 +170,10 @@ describe('createFamilyWizard domain model (ADR-0183)', () => {
     expect(src).toMatch(
       /data-testid="wizard-live-cover-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
     );
-    expect(src).toMatch(
-      /data-testid="wizard-live-interior-canvas"\s+className="absolute top-0 left-0 flex will-change-transform"/,
-    );
+    expect(src).not.toContain('CompiledPageRenderer');
+    expect(src).not.toContain('吊线图');
+    expect(src).not.toContain('世系表');
+    expect(src).not.toContain('wizard-preview-tab-interior');
     expect(src).toContain('grid flex-1 grid-cols-3 gap-2');
     expect(src).toContain('data-step-state=');
     expect(src).toContain('grid grid-cols-3 gap-2');

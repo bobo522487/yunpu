@@ -208,6 +208,25 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       for (const item of volume.items) {
         const leaves = item.nodeType === 'chapter' ? item.children : [item];
         for (const leaf of leaves) {
+          const sub =
+            leaf.nodeType === 'lineage' ? lineageSubRanges[leaf.id] : undefined;
+          if (sub && (sub.tree || sub.table)) {
+            if (sub.tree) {
+              entries.push({
+                key: `node:${leaf.id}:tree`,
+                start: sub.tree.physical.start,
+                end: sub.tree.physical.end,
+              });
+            }
+            if (sub.table) {
+              entries.push({
+                key: `node:${leaf.id}:table`,
+                start: sub.table.physical.start,
+                end: sub.table.physical.end,
+              });
+            }
+            continue;
+          }
           const range = physicalPageRanges?.[leaf.id] ?? pageRanges[leaf.id];
           if (range) {
             entries.push({
@@ -257,6 +276,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     titleBindingItems,
     tocBindingInfo,
     indexBindingInfo,
+    lineageSubRanges,
     backBindingItems,
     volumes,
     physicalPageRanges,
@@ -600,11 +620,13 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   pageRanges={pageRanges}
                   physicalPageRanges={physicalPageRanges}
                   lineageSubRanges={lineageSubRanges}
-                  activePreviewPages={activePreviewPages}
                   activeItemKey={activeItemKey}
                   onRunCommand={runCommand}
-                  onSelectLeaf={(nodeId, pageNo) =>
-                    selectAndJump(`node:${nodeId}`, pageNo)
+                  onSelectLeaf={(nodeId, pageNo, subKey) =>
+                    selectAndJump(
+                      subKey ? `node:${nodeId}:${subKey}` : `node:${nodeId}`,
+                      pageNo,
+                    )
                   }
                   onRequestAddArticle={(vol, chapter?: CatalogChapterNode) =>
                     setArticleModalTarget({

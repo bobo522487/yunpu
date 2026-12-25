@@ -63,10 +63,9 @@ export interface BookContentChecklistVolumeProps {
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
   lineageSubRanges?: Record<string, LineageSubSegmentRanges>;
-  activePreviewPages?: number[];
   activeItemKey: string | null;
   onRunCommand: (command: BookCatalogCommand) => void;
-  onSelectLeaf: (nodeId: string, pageNo: number) => void;
+  onSelectLeaf: (nodeId: string, pageNo: number, subKey?: 'tree' | 'table') => void;
   onRequestAddArticle: (volume: CatalogVolume, chapter?: CatalogChapterNode) => void;
   onRequestAddLineage: (volume: CatalogVolume) => void;
   onOpenLineageSettings: (node: CatalogLineageNode) => void;
@@ -84,7 +83,6 @@ export const BookContentChecklistVolume: React.FC<
   pageRanges,
   physicalPageRanges,
   lineageSubRanges,
-  activePreviewPages = [],
   activeItemKey,
   onRunCommand,
   onSelectLeaf,
@@ -144,7 +142,10 @@ export const BookContentChecklistVolume: React.FC<
     const displayRange = pageRanges[node.id];
     const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
     const pageLabel = formatCatalogPageRange(displayRange);
-    const isActivePage = activeItemKey === `node:${node.id}`;
+    const isActivePage =
+      activeItemKey === `node:${node.id}` ||
+      activeItemKey === `node:${node.id}:tree` ||
+      activeItemKey === `node:${node.id}:table`;
     const articleIssue =
       node.nodeType === 'article'
         ? issueByArticleId.get(node.sourceArticleId)
@@ -321,18 +322,15 @@ export const BookContentChecklistVolume: React.FC<
               <div className="mt-1.5 pl-12 flex flex-wrap items-center gap-1.5">
                 {subItems.map((sub) => {
                   const subPageLabel = formatCatalogPageRange(sub.range.printed);
-                  const isSubActive = activePreviewPages.some(
-                    (p) =>
-                      p >= sub.range.physical.start &&
-                      p <= sub.range.physical.end,
-                  );
+                  const isSubActive =
+                    activeItemKey === `node:${node.id}:${sub.key}`;
                   return (
                     <button
                       key={sub.key}
                       type="button"
                       data-testid={`book-checklist-lineage-sub-${node.id}-${sub.key}`}
                       onClick={() =>
-                        onSelectLeaf(node.id, sub.range.physical.start)
+                        onSelectLeaf(node.id, sub.range.physical.start, sub.key)
                       }
                       title={
                         subPageLabel

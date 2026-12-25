@@ -101,17 +101,32 @@ export function formatEulerGenerationLabel(gen: number): string {
  * - 无封面切片时从 [0,1], [2,3]... 配对（偶数先读、奇数后读）；
  * - 右开（线装）先读项在右页，左开（精装）先读项在左页。
  */
+/**
+ * 判定指定页索引在物理对开中是否为阅读起手页（古籍右开即右页，现代左开即左页）。
+ */
+export function isReadingStartPageInSpread(
+  pageIndex: number,
+  startsWithCover: boolean,
+  hasRealInsideCover = true,
+): boolean {
+  return startsWithCover
+    ? hasRealInsideCover
+      ? pageIndex % 2 === 1
+      : pageIndex % 2 === 0
+    : pageIndex % 2 === 0;
+}
+
 export function resolveEulerPageSpreadSide(
   pageIndex: number,
   startsWithCover: boolean,
   openDirection: BookOpenDirection,
   hasRealInsideCover = true,
 ): 'left' | 'right' {
-  const isFirstInSpread = startsWithCover
-    ? hasRealInsideCover
-      ? pageIndex % 2 === 1
-      : pageIndex % 2 === 0
-    : pageIndex % 2 === 0;
+  const isFirstInSpread = isReadingStartPageInSpread(
+    pageIndex,
+    startsWithCover,
+    hasRealInsideCover,
+  );
   if (openDirection === 'right') {
     return isFirstInSpread ? 'right' : 'left';
   }
@@ -266,20 +281,18 @@ function createPageLayoutHelper(
   metrics: EulerPageMetrics,
   globalStartPageIndex: number,
   startsWithCover: boolean,
-  openDirection: BookOpenDirection,
+  _openDirection: BookOpenDirection,
   hasRealInsideCover = true,
 ): PageLayoutHelper {
   const pageStarts: number[] = [0];
 
   const showTierPlaques = (pageIdx: number): boolean => {
     if (pageIdx === 0) return true;
-    const side = resolveEulerPageSpreadSide(
+    return isReadingStartPageInSpread(
       globalStartPageIndex + pageIdx,
       startsWithCover,
-      openDirection,
       hasRealInsideCover,
     );
-    return side === 'right';
   };
 
   const pageCap = (pageIdx: number): number =>

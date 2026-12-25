@@ -51,7 +51,6 @@ export function drawLineageIndexPage(
 ): void {
   const font = getCanvasFontFamily(layout.fontFamily);
   const cols = normalizeIndexColumnCount(scene.columns);
-  const isModern = scene.isModernStrokeLayout;
   const pageNumberStyle = layout.pageNumberStyle ?? 'arabic';
   const effectiveGroups =
     scene.strokeGroups.length > 0
@@ -86,9 +85,7 @@ export function drawLineageIndexPage(
     );
     const tierH = availH / verticalLayout.tierCount;
     const slotW = box.w / verticalLayout.slotsPerTier;
-    const borderColor = isModern ? '#b9b1a6' : '#a86b5e';
-
-    ctx.strokeStyle = borderColor;
+    ctx.strokeStyle = '#a8a29e';
     ctx.lineWidth = 0.8;
     for (let t = 0; t <= verticalLayout.tierCount; t++) {
       const ly = startY + t * tierH;
@@ -102,8 +99,8 @@ export function drawLineageIndexPage(
       ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm),
       Math.min(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm), slotW * 0.56),
     );
-    const genFont = Math.max(baseFont * 0.78, ptToPx(6.8, pxPerMm));
-    const pageFont = Math.max(baseFont * 0.82, ptToPx(7.2, pxPerMm));
+    const initFont = Math.max(baseFont * 0.84, ptToPx(7.2, pxPerMm));
+    const pageFont = Math.max(baseFont * 0.86, ptToPx(7.4, pxPerMm));
 
     for (const tier of verticalLayout.tiers) {
       const tierTop = startY + tier.tierIndex * tierH;
@@ -119,18 +116,9 @@ export function drawLineageIndexPage(
           const boxW = Math.max(10, slotW * 0.78);
           const bx = centerX - boxW / 2;
           const bh = Math.max(16, innerBottom - innerTop);
-          if (isModern) {
-            ctx.fillStyle = '#1c1815';
-            ctx.fillRect(bx, innerTop, boxW, bh);
-            ctx.fillStyle = '#ffffff';
-          } else {
-            ctx.fillStyle = '#f8f2ee';
-            ctx.fillRect(bx, innerTop, boxW, bh);
-            ctx.strokeStyle = '#8f3a2b';
-            ctx.lineWidth = 0.8;
-            ctx.strokeRect(bx, innerTop, boxW, bh);
-            ctx.fillStyle = '#8f3a2b';
-          }
+          ctx.fillStyle = '#111111';
+          ctx.fillRect(bx, innerTop, boxW, bh);
+          ctx.fillStyle = '#ffffff';
           const chars = Array.from(slot.label);
           const strokeFont = baseFont * 0.92;
           const stepY = baseFont * 1.15;
@@ -150,70 +138,31 @@ export function drawLineageIndexPage(
         }
 
         if (slot.kind === 'initial') {
-          ctx.fillStyle = isModern ? '#5c544d' : '#8f3a2b';
-          ctx.font = `700 ${genFont}px ${PDF_HEADING_FONT_STACK}`;
+          ctx.fillStyle = '#111111';
+          ctx.font = `700 ${initFont}px ${PDF_HEADING_FONT_STACK}`;
           ctx.textAlign = 'center';
-          ctx.fillText(slot.initial, centerX, innerTop + genFont);
-          ctx.strokeStyle = '#d6cfc7';
-          ctx.lineWidth = 0.6;
-          ctx.beginPath();
-          ctx.moveTo(centerX, innerTop + genFont + 4);
-          ctx.lineTo(centerX, innerBottom - 2);
-          ctx.stroke();
+          ctx.fillText(slot.initial, centerX, innerTop + initFont);
           return;
         }
 
         const nameStepY = baseFont * 1.08;
         ctx.fillStyle = '#1c1815';
-        ctx.font = `500 ${baseFont}px ${font}`;
+        ctx.font = `400 ${baseFont}px ${font}`;
         ctx.textAlign = 'center';
-        const nameEndY = drawVerticalColumn(
+        drawVerticalColumn(
           ctx,
           slot.name,
           centerX,
           innerTop + baseFont * 0.88,
           nameStepY,
-          innerBottom - pageFont - 6,
+          innerBottom - pageFont - 4,
         );
 
         const pageY = innerBottom - 1;
-        ctx.fillStyle = '#3f3832';
-        ctx.font = `500 ${pageFont}px ${font}`;
+        ctx.fillStyle = '#1c1815';
+        ctx.font = `400 ${pageFont}px ${font}`;
         ctx.textAlign = 'center';
         ctx.fillText(slot.compactPageLabel, centerX, pageY);
-
-        let bottomOccupiedTop = pageY - pageFont - 2;
-        if (slot.generationLabel) {
-          const genChars = Array.from(slot.generationLabel);
-          const genStepY = genFont * 1.05;
-          const genStartY =
-            bottomOccupiedTop - genChars.length * genStepY;
-          if (genStartY > nameEndY + 2) {
-            ctx.fillStyle = '#7a7167';
-            ctx.font = `400 ${genFont}px ${font}`;
-            ctx.textAlign = 'center';
-            drawVerticalColumn(
-              ctx,
-              slot.generationLabel,
-              centerX,
-              genStartY + genFont * 0.88,
-              genStepY,
-              bottomOccupiedTop + genFont,
-            );
-            bottomOccupiedTop = genStartY - 2;
-          }
-        }
-
-        if (bottomOccupiedTop - nameEndY > 6) {
-          ctx.strokeStyle = '#c8c0b4';
-          ctx.lineWidth = 0.6;
-          ctx.setLineDash?.([1.5, 2.2]);
-          ctx.beginPath();
-          ctx.moveTo(centerX, nameEndY + 3);
-          ctx.lineTo(centerX, bottomOccupiedTop - 2);
-          ctx.stroke();
-          ctx.setLineDash?.([]);
-        }
       });
     }
     return;
@@ -228,8 +177,8 @@ export function drawLineageIndexPage(
   const colGap = Math.max(8, Math.round(box.w * 0.018));
   const colWidth = (box.w - colGap * (cols - 1)) / cols;
 
-  ctx.strokeStyle = isModern ? '#c8c2ba' : '#c6a59d';
-  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = '#9a948c';
+  ctx.lineWidth = 0.75;
   for (let c = 1; c < cols; c++) {
     const divX = box.x + c * colWidth + (c - 0.5) * colGap;
     ctx.beginPath();
@@ -256,11 +205,10 @@ export function drawLineageIndexPage(
   );
   const cellFont = Math.max(
     minCellFont,
-    Math.min(targetCellFont, rowH * 0.64, Math.round(colWidth * 0.12)),
+    Math.min(targetCellFont, rowH * 0.64, Math.round(colWidth * 0.14)),
   );
-  const genFont = Math.max(cellFont * 0.82, ptToPx(6.8, pxPerMm));
   const strokeH = rowH * 1.45;
-  const initH = rowH * 1.1;
+  const initH = rowH * 1.15;
 
   columns.forEach((colItems, colIdx) => {
     const cx = box.x + colIdx * (colWidth + colGap);
@@ -269,26 +217,12 @@ export function drawLineageIndexPage(
     for (const item of colItems) {
       if (item.kind === 'stroke') {
         const pillH = Math.max(12, strokeH - 4);
-        if (isModern) {
-          const radius = Math.max(2, Math.round(pillH * 0.18));
-          ctx.fillStyle = '#1c1815';
-          ctx.beginPath();
-          ctx.roundRect(cx + 2, cursorY + 1, colWidth - 4, pillH, radius);
-          ctx.fill();
-          ctx.fillStyle = '#ffffff';
-        } else {
-          ctx.fillStyle = '#f8f2ee';
-          ctx.fillRect(cx + 2, cursorY + 1, colWidth - 4, pillH);
-          ctx.strokeStyle = '#8f3a2b';
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          ctx.moveTo(cx + 2, cursorY + 1);
-          ctx.lineTo(cx + colWidth - 2, cursorY + 1);
-          ctx.moveTo(cx + 2, cursorY + 1 + pillH);
-          ctx.lineTo(cx + colWidth - 2, cursorY + 1 + pillH);
-          ctx.stroke();
-          ctx.fillStyle = '#8f3a2b';
-        }
+        const radius = Math.max(2, Math.round(pillH * 0.18));
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.roundRect(cx + 2, cursorY + 1, colWidth - 4, pillH, radius);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
         ctx.font = `700 ${Math.round(cellFont * 0.96)}px ${PDF_HEADING_FONT_STACK}`;
         ctx.textAlign = 'center';
         ctx.fillText(item.label, cx + colWidth / 2, cursorY + 1 + pillH * 0.72);
@@ -297,62 +231,22 @@ export function drawLineageIndexPage(
       }
 
       if (item.kind === 'initial') {
-        const midY = cursorY + initH * 0.55;
-        ctx.fillStyle = '#6b635b';
-        ctx.font = `700 ${Math.round(cellFont * 0.88)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.fillStyle = '#111111';
+        ctx.font = `700 ${Math.round(cellFont * 0.94)}px ${PDF_HEADING_FONT_STACK}`;
         ctx.textAlign = 'center';
-        ctx.fillText(item.label, cx + colWidth / 2, cursorY + initH * 0.74);
-        const labelW = ctx.measureText(item.label).width + 8;
-        const leftEnd = cx + colWidth / 2 - labelW / 2;
-        const rightStart = cx + colWidth / 2 + labelW / 2;
-        ctx.strokeStyle = '#d6cfc7';
-        ctx.lineWidth = 0.6;
-        ctx.beginPath();
-        if (leftEnd > cx + 4) {
-          ctx.moveTo(cx + 4, midY);
-          ctx.lineTo(leftEnd, midY);
-        }
-        if (rightStart < cx + colWidth - 4) {
-          ctx.moveTo(rightStart, midY);
-          ctx.lineTo(cx + colWidth - 4, midY);
-        }
-        ctx.stroke();
+        ctx.fillText(`【 ${item.label} 】`, cx + colWidth / 2, cursorY + initH * 0.74);
         cursorY += initH;
         continue;
       }
 
       const baselineY = cursorY + rowH * 0.72;
       ctx.fillStyle = '#1c1815';
-      ctx.font = `500 ${cellFont}px ${font}`;
+      ctx.font = `400 ${cellFont}px ${font}`;
       ctx.textAlign = 'left';
       ctx.fillText(item.name, cx + 3, baselineY);
-      const nameW = ctx.measureText(item.name).width;
 
-      let leftEndX = cx + 3 + nameW;
-      if (item.generationLabel) {
-        ctx.fillStyle = '#7a7167';
-        ctx.font = `400 ${genFont}px ${font}`;
-        ctx.fillText(item.generationLabel, leftEndX + 3, baselineY);
-        leftEndX += 3 + ctx.measureText(item.generationLabel).width;
-      }
-
-      ctx.fillStyle = '#1c1815';
-      ctx.font = `500 ${cellFont}px ${font}`;
       ctx.textAlign = 'right';
       ctx.fillText(item.compactPageLabel, cx + colWidth - 3, baselineY);
-      const pageW = ctx.measureText(item.compactPageLabel).width;
-      const rightStartX = cx + colWidth - 3 - pageW;
-
-      if (rightStartX - leftEndX > 8) {
-        ctx.strokeStyle = '#c8c0b4';
-        ctx.lineWidth = 0.6;
-        ctx.setLineDash?.([1.2, 2.2]);
-        ctx.beginPath();
-        ctx.moveTo(leftEndX + 4, baselineY - cellFont * 0.2);
-        ctx.lineTo(rightStartX - 4, baselineY - cellFont * 0.2);
-        ctx.stroke();
-        ctx.setLineDash?.([]);
-      }
 
       cursorY += rowH;
     }

@@ -781,86 +781,83 @@ export function computeVerticalDiaoxianLayout(
   };
   const visualRoots = isRtl ? [...roots].reverse() : roots;
 
-  const xById = new Map<string, number>();
-  let cursorX = 0;
+  // Bottom-up rigid subtree bounding-box packing:
+  // Every subtree occupies a disjoint horizontal span [minLeft, maxRight] accounting for
+  // per-node spouse / inline-brief / page-ref extents at ALL tiers, and every parent's X
+  // is derived directly from its children's final shifted positions. This guarantees:
+  //   1. Zero same-tier node overlaps across all generations;
+  //   2. Every father remains aligned strictly within [minX(kids), maxX(kids)];
+  //   3. Sibling fathers' horizontal connector buses at midY never overlap or visually cross.
+  interface SubtreeBox {
+    xMap: Map<string, number>;
+    minLeft: number;
+    maxRight: number;
+  }
 
-  const assignX = (p: DiaoxianPerson): number => {
-    const existing = xById.get(p.id);
-    if (existing !== undefined) return existing;
-    const kids = visualKids(p);
+  const visited = new Set<string>();
+  const layoutSubtree = (p: DiaoxianPerson): SubtreeBox => {
+    visited.add(p.id);
+    const leftExt = leftExtentById.get(p.id) ?? 0.5;
+    const rightExt = rightExtentById.get(p.id) ?? 0.5;
+    const kids = visualKids(p).filter((k) => !visited.has(k.id));
+
     if (kids.length === 0) {
-      const leftExt = leftExtentById.get(p.id) ?? 0.5;
-      const rightExt = rightExtentById.get(p.id) ?? 0.5;
-      const x = cursorX + leftExt;
-      cursorX = x + rightExt;
-      xById.set(p.id, x);
-      return x;
+      return {
+        xMap: new Map([[p.id, 0]]),
+        minLeft: -leftExt,
+        maxRight: rightExt,
+      };
     }
-    const kidXs = kids.map((k) => assignX(k));
-    const x =
+
+    const xMap = new Map<string, number>();
+    let minLeft = Number.POSITIVE_INFINITY;
+    let maxRight = Number.NEGATIVE_INFINITY;
+    const childXs: number[] = [];
+
+    for (const kid of kids) {
+      const childBox = layoutSubtree(kid);
+      const shift = Number.isFinite(maxRight) ? maxRight - childBox.minLeft : 0;
+      for (const [id, cx] of childBox.xMap.entries()) {
+        xMap.set(id, cx + shift);
+      }
+      minLeft = Math.min(minLeft, childBox.minLeft + shift);
+      maxRight = Math.max(maxRight, childBox.maxRight + shift);
+      childXs.push(xMap.get(kid.id)!);
+    }
+
+    const px =
       mode === 'rtl_center'
-        ? (kidXs[0]! + kidXs[kidXs.length - 1]!) / 2
+        ? (childXs[0]! + childXs[childXs.length - 1]!) / 2
         : mode === 'rtl_right'
-          ? kidXs[kidXs.length - 1]!
-          : kidXs[0]!;
-    xById.set(p.id, x);
-    return x;
+          ? childXs[childXs.length - 1]!
+          : childXs[0]!;
+    xMap.set(p.id, px);
+    minLeft = Math.min(minLeft, px - leftExt);
+    maxRight = Math.max(maxRight, px + rightExt);
+
+    return { xMap, minLeft, maxRight };
+  };
+
+  const xById = new Map<string, number>();
+  let forestMaxRight = Number.NEGATIVE_INFINITY;
+  const placeRoot = (root: DiaoxianPerson) => {
+    if (visited.has(root.id)) return;
+    const box = layoutSubtree(root);
+    const shift = Number.isFinite(forestMaxRight)
+      ? forestMaxRight - box.minLeft
+      : 0;
+    for (const [id, cx] of box.xMap.entries()) {
+      xById.set(id, cx + shift);
+    }
+    forestMaxRight = Math.max(forestMaxRight, box.maxRight + shift);
   };
 
   for (const root of visualRoots) {
-    assignX(root);
+    placeRoot(root);
   }
   for (const p of persons) {
     if (!xById.has(p.id)) {
-      assignX(p);
-    }
-  }
-
-  // Always run same-tier collision relaxation so neither spouse annotations nor
-  // 3–4 digit page labels (e.g. 105页 / 106页) overlap neighboring columns.
-  {
-    const shiftSubtree = (rootId: string, delta: number, visited = new Set<string>()) => {
-      if (visited.has(rootId)) return;
-      visited.add(rootId);
-      const cur = xById.get(rootId);
-      if (cur !== undefined) {
-        xById.set(rootId, cur + delta);
-      }
-      const rootPerson = byId.get(rootId);
-      if (!rootPerson) return;
-      for (const kid of kidsOf.get(rootId) ?? []) {
-        shiftSubtree(kid.id, delta, visited);
-      }
-    };
-
-    const nodesByTier = new Map<number, DiaoxianPerson[]>();
-    for (const p of persons) {
-      const tier = tierIdxByGen.get(p.generation) ?? 0;
-      const list = nodesByTier.get(tier) ?? [];
-      list.push(p);
-      nodesByTier.set(tier, list);
-    }
-    const sortedTiers = Array.from(nodesByTier.keys()).sort((a, b) => a - b);
-
-    for (let pass = 0; pass < 6; pass++) {
-      let moved = false;
-      for (const tier of sortedTiers) {
-        const tierList = (nodesByTier.get(tier) ?? []).slice().sort(
-          (a, b) => (xById.get(a.id) ?? 0) - (xById.get(b.id) ?? 0),
-        );
-        for (let i = 1; i < tierList.length; i++) {
-          const prev = tierList[i - 1]!;
-          const curr = tierList[i]!;
-          const prevRight = (xById.get(prev.id) ?? 0) + (rightExtentById.get(prev.id) ?? 0.5);
-          const currLeft = (xById.get(curr.id) ?? 0) - (leftExtentById.get(curr.id) ?? 0.5);
-          const deficit = prevRight - currLeft;
-          if (deficit > 1e-4) {
-            shiftSubtree(curr.id, deficit);
-            moved = true;
-          }
-        }
-      }
-      if (!moved) break;
+      placeRoot(p);
     }
   }
 

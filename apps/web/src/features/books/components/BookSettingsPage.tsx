@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -23,8 +22,6 @@ import {
 
 export interface BookSettingsPageProps {
   bookId: string;
-  /** 嵌入谱书工作台左栏时指定当前面板（cover: 选择封面 / layout: 设置版式）；省略则为独立页模式 */
-  embeddedPanel?: 'cover' | 'layout';
   /** 单册上下文编辑区按模块切片渲染（ADR-0188） */
   contextSection?: BookContextualSettingsSection;
   /** 切入版式设置时自动打开指定设置弹窗（如「目录 / 索引 -> 改样式」） */
@@ -37,11 +34,10 @@ export interface BookSettingsPageProps {
 /**
  * 谱书设置（薄 adapter）：
  * 仅负责读取单册谱书与家族母版、持久化单册 publishingMeta / layoutOverride、
- * 以及提供返回编排与恢复家族默认回调；全部交互与预览逻辑收敛于 BookStyleWorkbench。
+ * 以及提供恢复家族默认回调；全部交互与预览逻辑收敛于 BookStyleWorkbench。
  */
 export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   bookId,
-  embeddedPanel,
   contextSection,
   initialLayoutDialog,
   onLayoutDialogConsumed,
@@ -177,31 +173,16 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
     );
   }
 
-  const backLink = (
-    <Link
-      to="/projects/$projectId/books"
-      params={{ projectId }}
-      search={{ book: book.id }}
-      data-testid="book-settings-back-link"
-      className="inline-flex h-7 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors shrink-0"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-      <span>返回编排</span>
-    </Link>
-  );
-
   return (
     <BookStyleWorkbench
       source={source}
       canEdit={canWrite}
       externalSaveStatus={saveState.status}
       uploadAsset={uploadAsset}
-      embeddedPanel={embeddedPanel}
       contextSection={contextSection}
       initialLayoutDialog={initialLayoutDialog}
       onLayoutDialogConsumed={onLayoutDialogConsumed}
       onPreviewFocus={onPreviewFocus}
-      headerLeading={backLink}
       headerBadge={book.volumeNo || undefined}
       containerTestId="book-settings-page"
     />

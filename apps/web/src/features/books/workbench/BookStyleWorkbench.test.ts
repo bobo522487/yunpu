@@ -7,11 +7,15 @@ import {
   type BookWorkbenchSource,
   type FamilyWorkbenchSource,
 } from './BookStyleWorkbench';
+import {
+  resolveContextSectionBreadcrumb,
+  resolvePreviewPageForContextSection,
+} from './bookStyleWorkbenchModel';
 
 const noopUpload = vi.fn().mockResolvedValue('https://cdn.example/img.png');
 
 describe('BookStyleWorkbench (deep module interface with in-memory adapters)', () => {
-  it('renders family scope standalone workbench with cover picker, front-matter form, and live preview stage', () => {
+  it('renders family scope 3-pane contextual workbench with 6-slot outline, sliced form, and live preview stage', () => {
     const source: FamilyWorkbenchSource = {
       scope: 'family',
       entityKey: 'p1',
@@ -28,35 +32,56 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
         source,
         canEdit: true,
         uploadAsset: noopUpload,
-        initialPanel: 'cover',
-        headerBadge: '家族默认版式',
+        initialSection: 'cover',
+        headerBadge: '默认版式',
       }),
     );
 
-    expect(coverHtml).toContain('data-testid="family-settings-mode-switcher"');
-    expect(coverHtml).toContain('data-testid="book-binding-and-style-picker"');
-    expect(coverHtml).toContain('data-testid="unified-section-front-matter"');
+    expect(coverHtml).not.toContain('data-testid="family-settings-mode-switcher"');
+    expect(coverHtml).toContain('data-testid="family-settings-outline"');
+    expect(coverHtml).toContain('data-testid="family-global-settings-btn"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-cover"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-cover_inside"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-title_page"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-copyright"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-toc"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-index"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-lineage_tree"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-lineage_table"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-back_cover_inside"');
+    expect(coverHtml).toContain('data-testid="family-outline-item-back_cover"');
+    expect(coverHtml).toContain('data-testid="family-settings-section-cover"');
     expect(coverHtml).toContain('data-testid="unified-preview-stage"');
     expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
-    expect(coverHtml).toContain('线装（185×290mm）');
-    expect(coverHtml).toContain('family-fm-showTitlePageBookName');
-    expect(coverHtml).toContain('family-fm-showTitlePageHallName');
     expect(coverHtml).not.toContain('book-settings-reset-family-defaults-btn');
 
-    const layoutHtml = renderToStaticMarkup(
+    const titlePageHtml = renderToStaticMarkup(
       React.createElement(BookStyleWorkbench, {
         source,
         canEdit: true,
         uploadAsset: noopUpload,
-        initialPanel: 'layout',
+        initialSection: 'title_page',
       }),
     );
-    expect(layoutHtml).toContain('data-testid="unified-section-layout"');
-    expect(layoutHtml).toContain('欧式');
-    expect(layoutHtml).toContain('苏式');
+    expect(titlePageHtml).toContain('family-fm-showTitlePageBookName');
+    expect(titlePageHtml).toContain('family-fm-showTitlePageHallName');
+
+    const globalHtml = renderToStaticMarkup(
+      React.createElement(BookStyleWorkbench, {
+        source,
+        canEdit: true,
+        uploadAsset: noopUpload,
+        initialSection: 'global',
+      }),
+    );
+    expect(globalHtml).toContain('data-testid="family-settings-section-global"');
+    expect(globalHtml).toContain('默认谱书信息');
+    expect(globalHtml).toContain('欧式');
+    expect(globalHtml).toContain('苏式');
+    expect(globalHtml).not.toContain('book-global-archive-code');
   });
 
-  it('renders book scope embedded workbench and only exposes reset button when overrides exist', () => {
+  it('renders book scope embedded contextSection slice and only exposes reset button when overrides exist', () => {
     const baseSource: BookWorkbenchSource = {
       scope: 'book',
       entityKey: 'b1',
@@ -81,13 +106,12 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
         source: baseSource,
         canEdit: true,
         uploadAsset: noopUpload,
-        embeddedPanel: 'cover',
+        contextSection: 'title_page',
       }),
     );
     expect(withoutOverrideHtml).toContain(
-      'data-testid="book-settings-section-front-matter"',
+      'data-testid="book-settings-section-title_page"',
     );
-    expect(withoutOverrideHtml).toContain('线装（185×290mm）');
     expect(withoutOverrideHtml).toContain('book-fm-showTitlePageBookName');
     expect(withoutOverrideHtml).toContain('book-fm-showTitlePageHallName');
     expect(withoutOverrideHtml).not.toContain('170×260mm');
@@ -109,11 +133,41 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
         },
         canEdit: true,
         uploadAsset: noopUpload,
-        embeddedPanel: 'cover',
+        contextSection: 'global',
       }),
     );
     expect(withOverrideHtml).toContain(
       'data-testid="book-settings-reset-family-defaults-btn"',
     );
+    expect(withOverrideHtml).toContain('book-global-archive-code');
+  });
+
+  it('maps contextual sections to breadcrumbs and sample preview pages deterministically', () => {
+    expect(resolveContextSectionBreadcrumb('global', 'family')).toEqual({
+      section: '家族设置',
+      title: '全局参数',
+    });
+    expect(resolveContextSectionBreadcrumb('index', 'family')).toEqual({
+      section: '索引',
+      title: '检索表样式',
+    });
+    const samplePages = [
+      { type: 'cover' },
+      { type: 'cover_inside' },
+      { type: 'title_page' },
+      { type: 'copyright' },
+      { type: 'toc' },
+      { type: 'lineage_index' },
+      { type: 'lineage_tree' },
+      { type: 'lineage_table' },
+      { type: 'back_cover_inside' },
+      { type: 'back_cover' },
+    ];
+    expect(resolvePreviewPageForContextSection(samplePages, 'cover')).toBe(1);
+    expect(resolvePreviewPageForContextSection(samplePages, 'title_page')).toBe(3);
+    expect(resolvePreviewPageForContextSection(samplePages, 'index')).toBe(6);
+    expect(resolvePreviewPageForContextSection(samplePages, 'lineage_tree')).toBe(7);
+    expect(resolvePreviewPageForContextSection(samplePages, 'lineage_table')).toBe(8);
+    expect(resolvePreviewPageForContextSection(samplePages, 'back_cover')).toBe(10);
   });
 });

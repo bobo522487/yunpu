@@ -91,14 +91,14 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     };
 
     const lineageTree: TreeItem[] = [
-      { id: chart1, name: '文祥公支', type: 'file', children: [] },
-      { id: chart2, name: '文瑞公支', type: 'file', children: [] },
+      { id: chart1, title: '文祥公支', type: 'item' } as unknown as TreeItem,
+      { id: chart2, title: '文瑞公支', type: 'item' } as unknown as TreeItem,
     ];
 
     const sections = createEmptyBookSections();
-    const bodyVol = sections.find((v) => v.id === 'body')!;
-    const lineageVol = sections.find((v) => v.id === 'lineage')!;
-    const appendixVol = sections.find((v) => v.id === 'appendix')!;
+    const bodyVol = sections.body;
+    const lineageVol = sections.lineage;
+    const appendixVol = sections.appendix;
 
     bodyVol.items.push({
       id: 'node-body-art',
@@ -160,7 +160,7 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
         },
         wordCount: 7,
         updatedAt: ISO,
-      },
+      } as unknown as ArticleDocument,
       [makeArticleStorageKey(PROJECT_ID, 'art-app')]: {
         id: 'art-app',
         title: '编后记',
@@ -172,7 +172,7 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
         },
         wordCount: 5,
         updatedAt: ISO,
-      },
+      } as unknown as ArticleDocument,
     };
 
     const book: BookRecord = {

@@ -85,7 +85,7 @@ describe('bookStructureBlueprint (ADR-0186)', () => {
 
   it('extracts unified indexInfo and per-lineage 世系图/世系表 sub-segment ranges', () => {
     const pages: CompiledPage[] = [
-      makePage('cover', 1, 'front_matter'),
+      makePage('cover', 1, 'cover'),
       makePage('toc', 2, 'toc'),
       makePage('article', 1, 'body', 'art-1'),
       makePage('lineage_index', 2, 'lineage'),

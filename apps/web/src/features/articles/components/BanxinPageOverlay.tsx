@@ -60,8 +60,10 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
     >
       {Array.from({ length: safeCount }, (_, idx) => {
         const pageNo = idx + 1;
+        // 竖排多栏编辑态为单一连续容器，无法按页切换左右内边距；统一对齐奇数页版心避免偶数页压字（ADR-0185）。
+        // 单篇预览、谱书在线预览与 PDF 均按单页独立渲染并保留完整奇偶镜像版心。
         const pageBanxinSide = resolveArticlePageBanxinSide(
-          pageNo,
+          writingMode === 'vertical' ? 1 : pageNo,
           spec.bindingStyle,
         );
         const framePad = resolveArticlePageFramePadding(spec, pageBanxinSide);

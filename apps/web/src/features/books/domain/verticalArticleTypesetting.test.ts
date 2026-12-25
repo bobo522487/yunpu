@@ -1,0 +1,372 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_BOOK_LAYOUT,
+  extractArticleWritingModeOverride,
+  resolveArticleWritingDirection,
+  resolveDefaultArticleDirection,
+} from '@yunpu/shared';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import { CompiledPageBody } from '../components/CompiledPageBody';
+import { buildPageRenderScene } from './bookPageScene';
+import {
+  planVerticalTokenColumns,
+  resolveArticleMetrics,
+  tokenizeVerticalRegisterText,
+  VERTICAL_LINE_START_FORBIDDEN_CHARS,
+} from './bookTextMeasurer';
+import { splitArticleBlocksToFit } from './bookArticleSplitter';
+import { drawArticlePage } from './pdfArticleRenderer';
+import { RecordingDrawContext } from './recordingDrawContext';
+import { compileTypesetSlice } from './typesetSliceCompiler';
+
+const mockMeasurer = {
+  setFont: () => {},
+  measureWidth: (text: string) => Array.from(text).length * 14,
+};
+
+function makeBook(layoutConfig: BookLayoutConfig): BookRecord {
+  return {
+    id: 'book-dir-test',
+    projectId: 'proj-1',
+    bookName: '清河张氏家谱',
+    headerName: '清河张氏',
+    hallName: '敦本堂',
+    volumeNo: '卷一',
+    editor: '张某',
+    compilationDate: '2026',
+    sections: {
+      preface: { code: 'preface', label: '卷首', hint: '', collapsed: false, items: [] },
+      body: { code: 'body', label: '正文', hint: '', collapsed: false, items: [] },
+      lineage: { code: 'lineage', label: '世系', hint: '', collapsed: false, items: [] },
+      appendix: { code: 'appendix', label: '附录', hint: '', collapsed: false, items: [] },
+      volumes: [],
+    },
+    layoutConfig,
+    editions: [],
+    updatedAt: '2026-12-25T00:00:00.000Z',
+  };
+}
+
+describe('Article writing direction resolution (ADR-0185)', () => {
+  it('handles legacy writingMode compatibility accurately', () => {
+    // Legacy default 'horizontal' without explicit override -> follows layout
+    expect(
+      extractArticleWritingModeOverride({
+        type: 'doc',
+        attrs: { writingMode: 'horizontal' },
+      }),
+    ).toBeNull();
+
+    // Legacy explicit 'vertical' without override -> preserved as 'vertical' override
+    expect(
+      extractArticleWritingModeOverride({
+        type: 'doc',
+        attrs: { writingMode: 'vertical' },
+      }),
+    ).toBe('vertical');
+
+    // Explicit override always wins over legacy writingMode
+    expect(
+      extractArticleWritingModeOverride({
+        type: 'doc',
+        attrs: { writingMode: 'vertical', writingModeOverride: 'horizontal' },
+      }),
+    ).toBe('horizontal');
+    expect(
+      extractArticleWritingModeOverride({
+        type: 'doc',
+        attrs: { writingMode: 'horizontal', writingModeOverride: 'vertical' },
+      }),
+    ).toBe('vertical');
+    expect(
+      extractArticleWritingModeOverride({
+        type: 'doc',
+        attrs: { writingMode: 'vertical', writingModeOverride: null },
+      }),
+    ).toBeNull();
+  });
+
+  it('decouples articleDirection from bindingStyle === thread', () => {
+    const threadHorizontal: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      headerStyle: 'style_1',
+      articleDirection: 'horizontal',
+    };
+    const hardcoverVertical: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      headerStyle: 'style_3',
+      articleDirection: 'vertical',
+    };
+
+    expect(resolveDefaultArticleDirection(threadHorizontal)).toBe('horizontal');
+    expect(resolveArticleWritingDirection(threadHorizontal, null)).toBe('horizontal');
+    expect(resolveArticleWritingDirection(threadHorizontal, 'vertical')).toBe('vertical');
+
+    expect(resolveDefaultArticleDirection(hardcoverVertical)).toBe('vertical');
+    expect(resolveArticleWritingDirection(hardcoverVertical, null)).toBe('vertical');
+    expect(resolveArticleWritingDirection(hardcoverVertical, 'horizontal')).toBe('horizontal');
+  });
+
+  it('falls back cleanly when legacy layout snapshot omits articleDirection', () => {
+    const legacyThread: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      headerStyle: 'style_1',
+    };
+    delete legacyThread.articleDirection;
+    expect(resolveDefaultArticleDirection(legacyThread)).toBe('vertical');
+
+    const legacyModern: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'hardcover',
+      headerStyle: 'style_3',
+    };
+    delete legacyModern.articleDirection;
+    expect(resolveDefaultArticleDirection(legacyModern)).toBe('horizontal');
+  });
+});
+
+describe('Vertical column planning, GB/T 15835 weights, and kinsoku', () => {
+  it('prevents forbidden closing punctuation from starting a new vertical column', () => {
+    const tokens = tokenizeVerticalRegisterText('天地玄黄宇宙洪荒，日月盈昃');
+    const stepY = 20;
+    // Exactly 8 full-width CJK chars fit (8 * 20 = 160); '，' would overflow to col 2
+    const plan = planVerticalTokenColumns(tokens, {
+      maxHeight: 160,
+      stepY,
+      firstColIndentUnits: 0,
+    });
+    expect(plan.columns.length).toBeGreaterThanOrEqual(2);
+    const secondColFirst = plan.columns[1]?.items[0]?.token.text;
+    expect(VERTICAL_LINE_START_FORBIDDEN_CHARS.has(secondColFirst ?? '')).toBe(false);
+  });
+
+  it('pushes down previous char when hanging tolerance is exceeded', () => {
+    const tokens = tokenizeVerticalRegisterText('一二三四五。六七');
+    const stepY = 20;
+    // With maxHeight = 100 and indent = 0, '一二三四五' fill exactly 100;
+    // '。' lands at 100..120 -> 120 > 100 + 0.55 * 20 (111), so '五。' pushes to col 2!
+    const plan = planVerticalTokenColumns(tokens, {
+      maxHeight: 100,
+      stepY,
+      firstColIndentUnits: 0,
+    });
+    expect(plan.columns[0].items.map((i) => i.token.text).join('')).toBe('一二三四');
+    expect(plan.columns[1].items.map((i) => i.token.text).join('')).toBe('五。六七');
+  });
+
+  it('applies 2-char top indent to every column when allColsTopIndentUnits is set (blockquote)', () => {
+    const tokens = tokenizeVerticalRegisterText('子曰学而时习之不亦说乎有朋自远方来');
+    const plan = planVerticalTokenColumns(tokens, {
+      maxHeight: 140,
+      stepY: 20,
+      firstColIndentUnits: 0,
+      allColsTopIndentUnits: 2,
+    });
+    expect(plan.columns.length).toBeGreaterThanOrEqual(2);
+    expect(plan.columns[0].items[0].yOffset).toBe(40);
+    expect(plan.columns[1].items[0].yOffset).toBe(40);
+  });
+
+  it('derives vertical column pitch from proseTypography.lineHeight with 1.35 floor', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'hei', fontSizePt: 16 },
+        h3: { fontFamily: 'hei', fontSizePt: 15 },
+        lineHeight: 1.8,
+      },
+    };
+    const m = resolveArticleMetrics(layout, 4, 'vertical');
+    expect(m.isVertical).toBe(true);
+    expect(m.verticalColStepX).toBe(Math.round(m.bodyFont * 1.8));
+    expect(m.verticalCharStepRatio).toBe(1.08);
+  });
+
+  it('splits vertical paragraphs with continuation noIndent = true and honors direction override', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      articleDirection: 'horizontal',
+    };
+    const longText = '先祖迁居清河以来耕读传家绵延数十世子孙繁衍遍布九州。'.repeat(6);
+    const box = { x: 40, y: 40, w: 120, h: 160 };
+
+    // Explicit vertical override produces multi-page vertical chunks with continuation noIndent
+    const vertChunks = splitArticleBlocksToFit(
+      mockMeasurer,
+      box,
+      '源流',
+      '张某',
+      [{ kind: 'p', text: longText }],
+      false,
+      layout,
+      4,
+      undefined,
+      'vertical',
+    );
+    expect(vertChunks.length).toBeGreaterThan(1);
+    const secondFirst = vertChunks[1]?.[0];
+    expect(secondFirst?.kind === 'p' && secondFirst.noIndent).toBe(true);
+  });
+});
+
+describe('Vertical PDF DisplayList recording & Web preview parity', () => {
+  it('records 90deg clockwise rotation for ASCII digits and maps full-width punctuation', async () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+    };
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 14 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 440, 500, 312);
+    await drawArticlePage(
+      ctx,
+      { x: 40, y: 40, w: 360, h: 420 },
+      {
+        kind: 'article',
+        normalizedHtml: '<p>建于1928年（民国十七年），历时3载。</p>',
+        suppressTitle: false,
+        rawTitle: '族谱序',
+        rawAuthor: '张公',
+        visibleTitle: '族谱序',
+        visibleAuthor: '张公',
+        isModernCenter: false,
+        writingDirection: 'vertical',
+      },
+      layout,
+      4,
+    );
+
+    const textOps = ctx.getOps().filter((op) => op.op === 'text');
+    const rotatedDigits = textOps.filter(
+      (op) => op.op === 'text' && op.rotateDeg === 90 && /1928|3/.test(op.text),
+    );
+    expect(rotatedDigits.length).toBeGreaterThanOrEqual(2);
+
+    const mappedPunct = textOps.some(
+      (op) => op.op === 'text' && (op.text === '︵' || op.text === '︶'),
+    );
+    expect(mappedPunct).toBe(true);
+  });
+
+  it('draws vertical blockquote with right rule and all-column 2-char top indent', async () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+    };
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 14 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 440, 500, 312);
+    await drawArticlePage(
+      ctx,
+      { x: 40, y: 40, w: 360, h: 160 },
+      {
+        kind: 'article',
+        normalizedHtml: '<blockquote><p>子曰学而时习之不亦说乎有朋自远方来不亦乐乎</p></blockquote>',
+        suppressTitle: false,
+        rawTitle: '',
+        rawAuthor: '',
+        visibleTitle: '',
+        visibleAuthor: '',
+        isModernCenter: false,
+        writingDirection: 'vertical',
+      },
+      layout,
+      4,
+    );
+
+    const ops = ctx.getOps();
+    const ruleOp = ops.find(
+      (op) => op.op === 'path' && op.stroke === '#8f3a2b',
+    );
+    expect(ruleOp).toBeDefined();
+
+    const textOps = ops.filter((op) => op.op === 'text');
+    expect(textOps.length).toBeGreaterThan(2);
+    // All columns start indented down by 2 chars from the top of the box
+    const minY = Math.min(...textOps.map((op) => (op.op === 'text' ? op.y : 999)));
+    const boxTopPt = 40 * (312 / 440);
+    expect(minY).toBeGreaterThan(boxTopPt + 20);
+  });
+
+  it('propagates writingDirection from compileTypesetSlice through buildPageRenderScene to CompiledPageBody', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      articleDirection: 'horizontal',
+    };
+    const book = makeBook(layout);
+    const slice = compileTypesetSlice({
+      kind: 'article',
+      projectId: 'proj-1',
+      article: {
+        id: 'art-1',
+        folderId: null,
+        seq: 1,
+        title: '家规',
+        author: '张氏',
+        docType: 'article',
+        status: 'published',
+        privacy: 'family',
+        contentJson: {
+          type: 'doc',
+          attrs: { writingMode: 'horizontal' },
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: '孝悌忠信。' }] }],
+        },
+        citations: [],
+        wordCount: 5,
+        version: 1,
+        createdAt: '2026-12-25T00:00:00.000Z',
+        updatedAt: '2026-12-25T00:00:00.000Z',
+      } as unknown as Parameters<typeof compileTypesetSlice>[0] extends { article: infer A }
+        ? A
+        : never,
+      liveHtml: '<p>孝悌忠信。</p>',
+      writingModeOverride: 'vertical',
+      book,
+    });
+
+    const page = slice.pages[0] as CompiledPage;
+    expect(page.writingDirection).toBe('vertical');
+
+    const scene = buildPageRenderScene({
+      page,
+      book,
+      layout,
+      resolvedHall: '敦本堂',
+    });
+    expect(scene.body.kind).toBe('article');
+    if (scene.body.kind !== 'article') return;
+    expect(scene.body.writingDirection).toBe('vertical');
+
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: scene.body,
+        pageNumberStyle: 'chinese',
+        densityClass: 'text-[14px]',
+        articleRenderContext: {
+          layout,
+          editorContentWidth: 497,
+          editorContentHeight: 795,
+          scale: 1,
+        },
+      }),
+    );
+    expect(html).toContain('data-article-writing-direction="vertical"');
+    expect(html).toContain('writing-mode:vertical-rl');
+    expect(html).toContain('text-orientation:mixed');
+    expect(html).toContain('horizontal-tb');
+  });
+});

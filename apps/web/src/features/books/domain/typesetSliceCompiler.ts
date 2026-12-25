@@ -1,4 +1,10 @@
-import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import {
+  createEmptyBookSections,
+  DEFAULT_BOOK_LAYOUT,
+  extractArticleWritingModeOverride,
+  resolveArticleWritingDirection,
+  type ArticleWritingModeOverride,
+} from '@yunpu/shared';
 import type { TreeItem } from '../../../components/common/Tree/types';
 import { downloadBlob } from '../../../lib/browserFileActions';
 import { contentJsonToOutputHtml } from '../../articles/domain/articleContentCodec';
@@ -114,6 +120,8 @@ export interface CompileArticleSliceInput {
   article: ArticleDocument;
   /** 编辑器中尚未落库的实时 HTML（优先于 article.contentJson） */
   liveHtml?: string;
+  /** 编辑器当前尚未落库的单篇排向覆写（优先于 article.contentJson.attrs） */
+  writingModeOverride?: ArticleWritingModeOverride;
   book: BookRecord;
   resolvedHall?: string;
   personsByChart?: Record<string, PersonDto[]>;
@@ -207,6 +215,12 @@ export function compileTypesetSlice(
     const author =
       docAuthor && docAuthor !== bookEditor ? docAuthor : undefined;
 
+    const override =
+      input.writingModeOverride !== undefined
+        ? input.writingModeOverride
+        : extractArticleWritingModeOverride(input.article.contentJson);
+    const writingDirection = resolveArticleWritingDirection(layout, override);
+
     appendHtmlDocumentPages({
       pages,
       tocEntries,
@@ -219,6 +233,7 @@ export function compileTypesetSlice(
       displayTitle,
       html: rawHtml,
       author,
+      writingDirection,
     });
 
     const numbered = applyBookStartPageNumbering(pages, 1);

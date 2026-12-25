@@ -1,4 +1,4 @@
-import type { BookFontFamily } from "./enums";
+import type { BookFontFamily, BookWritingDirection } from "./enums";
 import type {
   BookLayoutConfigInput,
   BookProseTextStyle,
@@ -27,6 +27,7 @@ export const DEFAULT_BOOK_LAYOUT: Readonly<BookLayoutConfigInput> =
     showHallName: true,
     showHeaderName: true,
     pageNumberStyle: "chinese",
+    articleDirection: "vertical",
     // 封面字段默认全部显示（ADR-0100 / ADR-0162）；封底印章默认关闭。
     showCoverJunwang: true,
     showCoverHallName: true,
@@ -153,6 +154,63 @@ export function resolveBookProseTypography(
     },
     lineHeight: pt?.lineHeight ?? DEFAULT_BOOK_PROSE_TYPOGRAPHY.lineHeight,
   };
+}
+
+/** 单篇谱文排向覆写（ADR-0185）：`null` 表示跟随当前谱书/家族版式 `articleDirection`。 */
+export type ArticleWritingModeOverride = BookWritingDirection | null;
+
+/**
+ * 从 TipTap `contentJson.attrs` 提取单篇谱文排向覆写（ADR-0185 存量兼容规则）：
+ * - 显式 `writingModeOverride` 为 `'horizontal' | 'vertical'` 时原样返回；
+ * - 为 `null` 或 `'follow'` 时返回 `null`（跟随版式）；
+ * - 缺省（存量旧文档）时：历史 `'vertical'` 保留为单篇竖排覆写，历史 `'horizontal'` 视为未手工覆写（跟随版式）。
+ */
+export function extractArticleWritingModeOverride(
+  contentJson: unknown,
+): ArticleWritingModeOverride {
+  const attrs = (
+    contentJson as { attrs?: Record<string, unknown> } | null | undefined
+  )?.attrs;
+  if (!attrs) return null;
+  const rawOverride = attrs.writingModeOverride;
+  if (rawOverride === "horizontal" || rawOverride === "vertical") {
+    return rawOverride;
+  }
+  if (rawOverride === null || rawOverride === "follow") {
+    return null;
+  }
+  return attrs.writingMode === "vertical" ? "vertical" : null;
+}
+
+/** 解析版式级默认谱文排向（解耦装订方式，仅在历史快照缺省 `articleDirection` 时回退旧规则）。 */
+export function resolveDefaultArticleDirection(
+  layout?: Pick<
+    BookLayoutConfigInput,
+    "articleDirection" | "bindingStyle" | "headerStyle"
+  > | null,
+): BookWritingDirection {
+  if (
+    layout?.articleDirection === "horizontal" ||
+    layout?.articleDirection === "vertical"
+  ) {
+    return layout.articleDirection;
+  }
+  return layout?.bindingStyle === "thread" &&
+    layout?.headerStyle !== "style_3" &&
+    layout?.headerStyle !== "none"
+    ? "vertical"
+    : "horizontal";
+}
+
+/** 三端唯一谱文排向解析器（单篇覆写优先，其次版式默认）。 */
+export function resolveArticleWritingDirection(
+  layout?: Pick<
+    BookLayoutConfigInput,
+    "articleDirection" | "bindingStyle" | "headerStyle"
+  > | null,
+  override?: ArticleWritingModeOverride,
+): BookWritingDirection {
+  return override ?? resolveDefaultArticleDirection(layout);
 }
 
 export const DEFAULT_FAMILY_LAYOUT: Readonly<FamilyLayoutConfigInput> =

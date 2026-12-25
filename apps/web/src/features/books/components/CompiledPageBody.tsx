@@ -7,8 +7,8 @@ import {
   mapVerticalPunctuation,
   mapVerticalRegisterPunctuation,
   resolveArticleMetrics,
-  resolveDensityToken,
   resolveRegisterTypography,
+  VERTICAL_MIN_COL_PITCH_RATIO,
 } from '../domain/bookTypesettingEngine';
 import {
   computeEulerTypographyPx,
@@ -198,11 +198,15 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'article') {
+    const isVerticalArticle = body.writingDirection === 'vertical';
     if (articleRenderContext) {
       const { layout, editorContentWidth, editorContentHeight, scale } =
         articleRenderContext;
-      const metrics = resolveArticleMetrics(layout, EDITOR_CSS_PX_PER_MM);
-      const densityToken = resolveDensityToken(layout.density);
+      const metrics = resolveArticleMetrics(
+        layout,
+        EDITOR_CSS_PX_PER_MM,
+        body.writingDirection,
+      );
       const topInsetPx = Math.round(EDITOR_CSS_PX_PER_MM * 2);
       const titleBottomPx = Math.round(
         metrics.titleFont * (body.visibleAuthor ? 0.55 : 1.15),
@@ -211,9 +215,89 @@ export const CompiledPageBody: React.FC<{
       const scaledHeightPx = Math.floor(editorContentHeight * scale);
       const scaledWidthPx = Math.floor(editorContentWidth * scale);
 
+      if (metrics.isVertical) {
+        const verticalLineHeight = Math.max(
+          VERTICAL_MIN_COL_PITCH_RATIO,
+          metrics.lineRatio,
+        );
+        const headerTrailingGapPx = Math.round(metrics.bodyFont * 0.8);
+        return (
+          <div
+            data-article-physical-preview="true"
+            data-article-writing-direction="vertical"
+            style={{
+              width: `${scaledWidthPx}px`,
+              height: `${scaledHeightPx}px`,
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${editorContentWidth}px`,
+                height: `${editorContentHeight}px`,
+                paddingTop: '8px',
+                paddingBottom: '8px',
+                boxSizing: 'border-box',
+                writingMode: 'vertical-rl',
+                textOrientation: 'mixed',
+                fontFamily: metrics.font,
+                fontSize: `${metrics.bodyFont}px`,
+                lineHeight: verticalLineHeight,
+                letterSpacing: '0.08em',
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+                '--pv-h-font': metrics.headingFont,
+                '--pv-h1-size': `${metrics.headingSizePx.h1}px`,
+                '--pv-h2-size': `${metrics.headingSizePx.h2}px`,
+                '--pv-h3-size': `${metrics.headingSizePx.h3}px`,
+              } as React.CSSProperties}
+            >
+              {body.visibleTitle && (
+                <h2
+                  style={{
+                    fontFamily: metrics.headingFont,
+                    fontSize: `${metrics.titleFont}px`,
+                    lineHeight: verticalLineHeight,
+                    margin: 0,
+                    marginLeft: body.visibleAuthor
+                      ? 0
+                      : `${headerTrailingGapPx}px`,
+                  }}
+                  className="font-bold indent-0"
+                >
+                  {body.visibleTitle}
+                </h2>
+              )}
+              {body.visibleAuthor && (
+                <div
+                  style={{
+                    fontSize: `${metrics.authorFont}px`,
+                    lineHeight: verticalLineHeight,
+                    paddingTop: '2em',
+                    marginLeft: `${headerTrailingGapPx}px`,
+                  }}
+                  className="opacity-70 indent-0"
+                >
+                  {body.visibleAuthor}
+                </div>
+              )}
+              <div
+                className={`break-words [&_p]:m-0 [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-w-[1em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:font-[var(--pv-h-font)] [&_h1]:text-[length:var(--pv-h1-size)] [&_h1]:font-bold [&_h1]:indent-0 [&_h1]:mx-[0.6em] [&_h2]:font-[var(--pv-h-font)] [&_h2]:text-[length:var(--pv-h2-size)] [&_h2]:font-bold [&_h2]:indent-0 [&_h2]:mx-[0.55em] [&_h3]:font-[var(--pv-h-font)] [&_h3]:text-[length:var(--pv-h3-size)] [&_h3]:font-bold [&_h3]:indent-0 [&_h3]:mx-[0.5em] [&_ul]:list-disc [&_ul]:pt-[1.4em] [&_ul]:mx-[0.45em] [&_ol]:list-decimal [&_ol]:pt-[1.4em] [&_ol]:mx-[0.45em] [&_li]:m-0 [&_li_p]:indent-0 [&_li_p]:m-0 [&_blockquote]:mx-[0.6em] [&_blockquote]:pt-[2em] [&_blockquote]:pr-[0.65em] [&_blockquote]:border-r-2 [&_blockquote]:border-[#8f3a2b] [&_blockquote]:text-[#4a423a] [&_blockquote_p]:indent-0 [&_blockquote_p]:m-0 [&_figure]:[writing-mode:horizontal-tb] [&_figure]:[text-orientation:initial] [&_figure]:my-auto [&_figure]:mx-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure]:justify-center [&_figure]:max-w-full [&_figure]:max-h-full [&_img]:max-w-full [&_img]:max-h-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:[writing-mode:horizontal-tb] [&_figcaption]:text-center [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_table]:[writing-mode:horizontal-tb] [&_table]:[text-orientation:initial] [&_table]:my-auto [&_table]:mx-[0.6em] [&_table]:border-collapse [&_table]:text-[0.84em] [&_table]:max-w-full [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_hr]:border-0 [&_hr]:border-r [&_hr]:border-[#9b948c] [&_hr]:mx-[0.6em] [&_hr]:h-full [&_hr]:w-0 ${
+                  body.suppressTitle
+                    ? '[&_h1:first-child]:indent-0 [&_h1:first-child]:mr-0 [&_h1:first-child]:ml-[0.8em] [&_h2:first-child]:indent-0 [&_h2:first-child]:mr-0 [&_h2:first-child]:ml-[0.8em]'
+                    : ''
+                }`}
+                dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}
+              />
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div
           data-article-physical-preview="true"
+          data-article-writing-direction="horizontal"
           style={{
             width: `${scaledWidthPx}px`,
             height: `${scaledHeightPx}px`,
@@ -226,7 +310,7 @@ export const CompiledPageBody: React.FC<{
               paddingTop: `${topInsetPx}px`,
               fontFamily: metrics.font,
               fontSize: `${metrics.bodyFont}px`,
-              lineHeight: densityToken.lineHeightRatio,
+              lineHeight: metrics.lineRatio,
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
             }}
@@ -270,8 +354,37 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
+    if (isVerticalArticle) {
+      return (
+        <div
+          data-article-writing-direction="vertical"
+          className="h-full w-full overflow-hidden"
+          style={{
+            writingMode: 'vertical-rl',
+            textOrientation: 'mixed',
+            letterSpacing: '0.08em',
+          }}
+        >
+          {body.visibleTitle && (
+            <h2 className="text-[16px] font-bold m-0 ml-3 indent-0">
+              {body.visibleTitle}
+            </h2>
+          )}
+          {body.visibleAuthor && (
+            <div className="text-[12px] opacity-70 pt-[2em] ml-3 indent-0">
+              {body.visibleAuthor}
+            </div>
+          )}
+          <div
+            className={`${densityClass} [&_p]:m-0 [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[16px] [&_h1]:font-bold [&_h1]:indent-0 [&_h1]:mx-2 [&_h2]:text-[14.5px] [&_h2]:font-bold [&_h2]:indent-0 [&_h2]:mx-1.5 [&_h3]:text-[13.5px] [&_h3]:font-bold [&_h3]:indent-0 [&_h3]:mx-1.5 [&_ul]:list-disc [&_ul]:pt-5 [&_ol]:list-decimal [&_ol]:pt-5 [&_table]:[writing-mode:horizontal-tb] [&_table]:[text-orientation:initial] [&_table]:my-auto [&_table]:mx-2 [&_table]:border-collapse [&_table]:text-[11px] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-1.5 [&_th]:py-1 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-1.5 [&_td]:py-1 [&_figure]:[writing-mode:horizontal-tb] [&_figure]:[text-orientation:initial] [&_figure]:my-auto [&_figure]:mx-2 [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_img]:max-w-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:[writing-mode:horizontal-tb] [&_figcaption]:text-[11px] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_blockquote]:mx-2 [&_blockquote]:pt-[2em] [&_blockquote]:pr-2 [&_blockquote]:border-r-2 [&_blockquote]:border-[#8f3a2b] [&_blockquote]:text-[#5c544d] [&_blockquote_p]:indent-0 [&_hr]:border-0 [&_hr]:border-r [&_hr]:border-[#b8b0a4] [&_hr]:mx-2 [&_hr]:h-full [&_hr]:w-0`}
+            dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}
+          />
+        </div>
+      );
+    }
+
     return (
-      <div>
+      <div data-article-writing-direction="horizontal">
         {body.visibleTitle && (
           <h2
             className={`text-[16px] font-bold mb-2 ${

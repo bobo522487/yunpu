@@ -14,7 +14,14 @@ import {
   PAPER_SIZE_SHORT_LABELS,
 } from '../../books/bookFormat';
 import { ArticleStatusBar } from './ArticleStatusBar';
-import { resolveBookProseTypography, type MediaAssetDto } from '@yunpu/shared';
+import {
+  extractArticleWritingModeOverride,
+  resolveArticleWritingDirection,
+  resolveBookProseTypography,
+  resolveDefaultArticleDirection,
+  type ArticleWritingModeOverride,
+  type MediaAssetDto,
+} from '@yunpu/shared';
 import { ArticleImageLibraryModal } from './ArticleImageLibraryModal';
 import { extractAssetFileName } from '../domain/articleAssetUtils';
 import {
@@ -133,13 +140,20 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   const viewMode = useArticleStore((s) => s.viewMode);
   const setPrintHandler = useArticleStore((s) => s.setPrintHandler);
   const isPreview = readOnly || viewMode === 'preview';
-  const [writingMode, setWritingMode] = useState<ArticleWritingMode>(() =>
-    article.contentJson?.attrs?.writingMode === 'vertical'
-      ? 'vertical'
-      : 'horizontal',
+  const [writingModeOverride, setWritingModeOverride] =
+    useState<ArticleWritingModeOverride>(() =>
+      extractArticleWritingModeOverride(article.contentJson),
+    );
+  const writingModeOverrideRef =
+    useRef<ArticleWritingModeOverride>(writingModeOverride);
+  writingModeOverrideRef.current = writingModeOverride;
+  const inheritedWritingMode: ArticleWritingMode = resolveDefaultArticleDirection(
+    bookLayout,
   );
-  const writingModeRef = useRef<ArticleWritingMode>(writingMode);
-  writingModeRef.current = writingMode;
+  const writingMode: ArticleWritingMode = resolveArticleWritingDirection(
+    bookLayout,
+    writingModeOverride,
+  );
   const [paginatedPageCount, setPaginatedPageCount] = useState(1);
   const [selectionTick, setSelectionTick] = useState(0);
 
@@ -402,6 +416,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         projectId: activeProjectId || '',
         article,
         liveHtml,
+        writingModeOverride: writingModeOverrideRef.current,
         book: bookOverride ?? effectiveSliceBook,
         resolvedHall: resolvedHallName,
       });
@@ -422,6 +437,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         projectId: activeProjectId || '',
         article,
         liveHtml,
+        writingModeOverride: writingModeOverrideRef.current,
         resolvedHall: resolvedHallName,
       },
     });
@@ -472,12 +488,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   }, [isPreview]);
 
   useEffect(() => {
-    const nextMode: ArticleWritingMode =
-      article.contentJson?.attrs?.writingMode === 'vertical'
-        ? 'vertical'
-        : 'horizontal';
-    setWritingMode(nextMode);
-  }, [article.id, article.contentJson?.attrs?.writingMode]);
+    const nextOverride = extractArticleWritingModeOverride(article.contentJson);
+    setWritingModeOverride(nextOverride);
+  }, [
+    article.id,
+    article.contentJson?.attrs?.writingMode,
+    article.contentJson?.attrs?.writingModeOverride,
+  ]);
 
   useWordPaginationSync({
     editor,
@@ -514,13 +531,13 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     return article.wordCount;
   }, [editor, article.wordCount, selectionTick]);
 
-  const handleChangeWritingMode = useCallback(
-    (nextMode: ArticleWritingMode) => {
-      if (nextMode === writingModeRef.current) return;
-      setWritingMode(nextMode);
-      writingModeRef.current = nextMode;
+  const handleChangeWritingModeOverride = useCallback(
+    (nextOverride: ArticleWritingModeOverride) => {
+      if (nextOverride === writingModeOverrideRef.current) return;
+      setWritingModeOverride(nextOverride);
+      writingModeOverrideRef.current = nextOverride;
       if (editor && !editor.isDestroyed) {
-        editor.commands.setWritingMode(nextMode);
+        editor.commands.setWritingModeOverride(nextOverride);
       }
     },
     [editor],
@@ -582,7 +599,9 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         isPreview={isPreview}
         defaultLineHeight={resolveBookProseTypography(sheetSpec?.layoutConfig).lineHeight}
         writingMode={writingMode}
-        onChangeWritingMode={handleChangeWritingMode}
+        writingModeOverride={writingModeOverride}
+        inheritedWritingMode={inheritedWritingMode}
+        onChangeWritingModeOverride={handleChangeWritingModeOverride}
         onConvertScript={handleConvertScript}
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
         onPreviewTypeset={handleOpenSlicePreview}

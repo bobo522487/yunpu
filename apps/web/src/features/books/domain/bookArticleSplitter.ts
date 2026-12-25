@@ -1,3 +1,4 @@
+import type { BookWritingDirection } from '@yunpu/shared';
 import { computePageContentBox } from './banxinChromeModel';
 import type { BookLayoutConfig } from '../types';
 import {
@@ -11,9 +12,14 @@ import {
 } from './bookArticleBlocks';
 import {
   type ArticleMetrics,
+  mapVerticalRegisterPunctuation,
+  planVerticalTokenColumns,
   resolveArticleMetrics,
   resolveDefaultTextMeasurer,
   type TextMeasurer,
+  tokenizeVerticalRegisterText,
+  type VerticalTextToken,
+  VERTICAL_MIN_COL_PITCH_RATIO,
   wrapHorizontalText,
 } from './bookTextMeasurer';
 import {
@@ -170,6 +176,21 @@ function measureRichHorizontalLines(
  * 谱文横竖双排分块切割器（基于 TextMeasurer 物理测算，P3-2A）。
  */
 
+function buildCharMappedVerticalTokens(text: string): VerticalTextToken[] {
+  const chars = Array.from(text);
+  const tokens: VerticalTextToken[] = [];
+  for (const ch of chars) {
+    if (ch === '\n') {
+      tokens.push({ text: '\n', sideways: false, weight: 0 });
+      continue;
+    }
+    const mapped = mapVerticalRegisterPunctuation(ch);
+    const tokenized = tokenizeVerticalRegisterText(mapped);
+    tokens.push(tokenized[0] ?? { text: ch, sideways: false, weight: 1.0 });
+  }
+  return tokens;
+}
+
 function splitVerticalArticleBlocks(
   box: ContentBox,
   pageTitle: string,
@@ -177,21 +198,29 @@ function splitVerticalArticleBlocks(
   blocks: ArticleBlock[],
   suppressPageTitle: boolean,
   m: ArticleMetrics,
+  pxPerMm: number,
 ): ArticleBlock[][] {
   const pagesOut: ArticleBlock[][] = [];
   let currentBlocks: ArticleBlock[] = [];
   let isFirstPage = true;
 
+  const titlePitch = Math.round(
+    m.titleFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
+  );
+  const authorPitch = Math.round(
+    m.authorFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
+  );
+  const headerTrailingGap = Math.round(m.bodyFont * 0.8);
   const getInitialRightEdge = (firstPage: boolean): number => {
     let edge = box.x + box.w;
     if (firstPage && pageTitle && !suppressPageTitle) {
-      edge -= m.titleFont * 1.95;
-      if (pageAuthor) edge -= m.authorFont * 1.65;
+      edge -= titlePitch;
+      if (pageAuthor) edge -= authorPitch;
+      edge -= headerTrailingGap;
     }
     return edge;
   };
 
-  const bodyColGap = Math.round(m.bodyFont * 0.78);
   let rightEdge = getInitialRightEdge(true);
   const queue = [...blocks];
 
@@ -216,7 +245,7 @@ function splitVerticalArticleBlocks(
     }
 
     if (block.kind === 'spacer') {
-      const widthNeeded = m.bodyFont + bodyColGap;
+      const widthNeeded = m.verticalColStepX;
       if (widthNeeded > availW && currentBlocks.length > 0) {
         flushPage();
         continue;
@@ -240,47 +269,54 @@ function splitVerticalArticleBlocks(
 
     if (block.kind === 'image') {
       const widthNeeded = Math.min(
-        box.w * 0.85,
+        box.w * 0.9,
         Math.max(m.bodyFont * 5, box.w * ((block.widthPct ?? 70) / 100)),
       );
-      if (widthNeeded > availW && currentBlocks.length > 0) {
+      const marginGap = Math.round(m.bodyFont * 0.6);
+      if (widthNeeded + marginGap > availW && currentBlocks.length > 0) {
         flushPage();
         queue.unshift(block);
         continue;
       }
       currentBlocks.push(block);
-      rightEdge -= widthNeeded + Math.round(m.bodyFont * 0.8);
+      rightEdge -= widthNeeded + marginGap * 2;
       continue;
     }
 
     if (block.kind === 'table') {
       const widthNeeded = Math.min(
-        box.w * 0.85,
+        box.w * 0.9,
         Math.max(m.bodyFont * 8, box.w * 0.48),
       );
-      if (widthNeeded > availW && currentBlocks.length > 0) {
+      const marginGap = Math.round(m.bodyFont * 0.6);
+      if (widthNeeded + marginGap > availW && currentBlocks.length > 0) {
         flushPage();
         queue.unshift(block);
         continue;
       }
       currentBlocks.push(block);
-      rightEdge -= widthNeeded + Math.round(m.bodyFont * 0.8);
+      rightEdge -= widthNeeded + marginGap * 2;
       continue;
     }
 
     if (block.kind !== 'p') {
-      const hFont = m.headingSizePx[block.kind];
-      const hColGap = Math.round(hFont * 0.65);
-      const stepX = hFont + hColGap;
-      const charsPerCol = Math.max(
-        1,
-        Math.floor((box.h - 16 - hFont * 0.3) / (hFont * 1.2)),
+      const defaultHFont =
+        isFirstPage && suppressPageTitle && currentBlocks.length === 0
+          ? m.titleFont
+          : m.headingSizePx[block.kind];
+      const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
+      const hStepX = Math.round(
+        hFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
       );
-      const colsNeeded = Math.max(
-        1,
-        Math.ceil(Array.from(block.text).length / charsPerCol),
-      );
-      const widthNeeded = colsNeeded * stepX + Math.round(hFont * 0.35);
+      const hStepY = hFont * m.verticalCharStepRatio;
+      const hTokens = buildCharMappedVerticalTokens(block.text);
+      const hPlan = planVerticalTokenColumns(hTokens, {
+        maxHeight: Math.max(hStepY, box.h - 16),
+        stepY: hStepY,
+        firstColIndentUnits: 0,
+      });
+      const marginGap = Math.round(hFont * 0.55);
+      const widthNeeded = hPlan.columns.length * hStepX + marginGap;
 
       if (widthNeeded > availW && currentBlocks.length > 0) {
         flushPage();
@@ -295,55 +331,81 @@ function splitVerticalArticleBlocks(
         currentBlocks.length === 1 &&
         pageAuthor
       ) {
-        rightEdge -= m.authorFont * 1.65;
+        rightEdge -= authorPitch + headerTrailingGap;
       }
       continue;
     }
 
-    const stepX = m.bodyFont + bodyColGap;
-    const availCols = Math.floor(availW / stepX);
+    const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
+    const stepX = Math.round(
+      pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
+    );
+    const stepY = pFont * m.verticalCharStepRatio;
+    const quoteRuleW = block.isQuote ? Math.round(pFont * 0.6) : 0;
+    const quoteGap = block.isQuote ? Math.round(pFont * 0.55) : 0;
+    const availCols = Math.floor((availW - quoteRuleW) / stepX);
     if (availCols <= 0 && currentBlocks.length > 0) {
       flushPage();
       queue.unshift(block);
       continue;
     }
-    const charsPerCol = Math.max(
-      1,
-      Math.floor((box.h - 16 - m.bodyFont * 0.3) / (m.bodyFont * 1.18)),
-    );
-    const prefix = block.noIndent ? '' : '\u3000\u3000';
-    const allChars = Array.from(`${prefix}${block.text}`);
-    const maxColsHere = Math.max(1, availCols);
-    const maxCharsHere = maxColsHere * charsPerCol;
 
-    if (allChars.length <= maxCharsHere) {
-      const colsUsed = Math.max(1, Math.ceil(allChars.length / charsPerCol));
+    const isZeroIndent =
+      Boolean(block.noIndent) ||
+      Boolean(block.isQuote) ||
+      Boolean(block.listMarker) ||
+      block.align === 'center' ||
+      block.align === 'right';
+    const firstColIndentUnits = isZeroIndent
+      ? 0
+      : Math.max(0, Math.round(block.indentEm ?? 2));
+    const allColsTopIndentUnits = block.isQuote ? 2 : 0;
+    const markerPrefix = block.listMarker ? `${block.listMarker}` : '';
+    const markerTokens = markerPrefix
+      ? buildCharMappedVerticalTokens(markerPrefix)
+      : [];
+    const bodyTokens = buildCharMappedVerticalTokens(block.text);
+    const combinedTokens = [...markerTokens, ...bodyTokens];
+
+    const maxColsHere = Math.max(1, availCols);
+    const usableH = Math.max(stepY, box.h - 16);
+    const plan = planVerticalTokenColumns(combinedTokens, {
+      maxHeight: usableH,
+      stepY,
+      firstColIndentUnits,
+      allColsTopIndentUnits,
+      maxCols: maxColsHere,
+    });
+
+    if (!plan.overflowed) {
       currentBlocks.push(block);
-      rightEdge -= colsUsed * stepX;
+      rightEdge -= quoteRuleW + plan.columns.length * stepX + quoteGap;
     } else {
-      const headRaw = allChars.slice(0, maxCharsHere).join('');
-      const tailRaw = allChars.slice(maxCharsHere).join('');
-      const headText =
-        !block.noIndent && headRaw.startsWith('\u3000\u3000')
-          ? headRaw.slice(2)
-          : headRaw;
-      const headCharLen = Array.from(headText).length;
-      const totalChars = Array.from(block.text).length;
+      const consumedBody = Math.max(0, plan.consumedCount - markerTokens.length);
+      const bodyChars = Array.from(block.text);
+      const headText = bodyChars.slice(0, consumedBody).join('');
+      const tailText = bodyChars.slice(consumedBody).join('');
       if (headText) {
         currentBlocks.push(
           buildSplitParagraphBlock(
             block,
             headText,
             0,
-            headCharLen,
+            consumedBody,
             Boolean(block.noIndent),
           ),
         );
       }
       flushPage();
-      if (tailRaw) {
+      if (tailText) {
         queue.unshift(
-          buildSplitParagraphBlock(block, tailRaw, headCharLen, totalChars, true),
+          buildSplitParagraphBlock(
+            block,
+            tailText,
+            consumedBody,
+            bodyChars.length,
+            true,
+          ),
         );
       }
     }
@@ -706,9 +768,10 @@ export function splitArticleBlocksToFit(
   layout: BookLayoutConfig,
   pxPerMm: number,
   imageAspectRatios?: ImageAspectRatioMap,
+  writingDirection?: BookWritingDirection,
 ): ArticleBlock[][] {
   if (blocks.length === 0) return [[]];
-  const m = resolveArticleMetrics(layout, pxPerMm);
+  const m = resolveArticleMetrics(layout, pxPerMm, writingDirection);
   if (m.isVertical) {
     return splitVerticalArticleBlocks(
       box,
@@ -717,6 +780,7 @@ export function splitArticleBlocksToFit(
       blocks,
       suppressPageTitle,
       m,
+      pxPerMm,
     );
   }
   return splitHorizontalArticleBlocks(
@@ -747,6 +811,7 @@ export function splitArticleHtmlToPages(
     suppressPageTitle: boolean;
     measurer?: TextMeasurer;
     pxPerMm?: number;
+    writingDirection?: BookWritingDirection;
   },
 ): string[] {
   const blocks = htmlToArticleBlocks(html);
@@ -770,6 +835,8 @@ export function splitArticleHtmlToPages(
     options.suppressPageTitle,
     options.layout,
     pxPerMm,
+    undefined,
+    options.writingDirection,
   );
   return chunks.map((chunk) => articleBlocksToHtml(chunk));
 }

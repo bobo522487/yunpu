@@ -596,6 +596,7 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
       rawAuthor: '',
       suppressTitle: false,
       isModernCenter: false,
+      writingDirection: 'horizontal' as const,
     };
 
     // Horizontal mode: page title and inline H1 use PDF_HEADING_FONT_STACK, body uses BOOK_SERIF_FONT_STACK
@@ -622,7 +623,7 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
     await drawArticlePage(
       vert.ctx,
       { x: 0, y: 0, w: 500, h: 700 },
-      sampleScene,
+      { ...sampleScene, writingDirection: 'vertical' as const },
       { ...BASE_LAYOUT, bindingStyle: 'thread', headerStyle: 'style_1' },
       4,
     );

@@ -51,7 +51,10 @@ interface WordToolbarProps {
   isPreview: boolean;
   defaultLineHeight?: number | string;
   writingMode?: 'horizontal' | 'vertical';
+  writingModeOverride?: 'horizontal' | 'vertical' | null;
+  inheritedWritingMode?: 'horizontal' | 'vertical';
   onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
+  onChangeWritingModeOverride?: (next: 'horizontal' | 'vertical' | null) => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenImageLibrary?: () => void;
   onPreviewTypeset?: () => void;
@@ -138,7 +141,10 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   isPreview,
   defaultLineHeight,
   writingMode = 'horizontal',
+  writingModeOverride = null,
+  inheritedWritingMode = 'horizontal',
   onChangeWritingMode,
+  onChangeWritingModeOverride,
   onConvertScript,
   onOpenImageLibrary,
   onPreviewTypeset,
@@ -633,23 +639,51 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 </>
               )}
 
-              {onChangeWritingMode && (
+              {(onChangeWritingModeOverride || onChangeWritingMode) && (
                 <>
                   <MiniDivider />
-                  <ToolbarButton
-                    title="横排编辑（同步至 PDF 预览）"
-                    active={writingMode === 'horizontal'}
-                    onClick={() => onChangeWritingMode('horizontal')}
-                  >
-                    <span className="text-[12px] font-medium px-0.5">横排</span>
-                  </ToolbarButton>
-                  <ToolbarButton
-                    title="古籍竖排编辑（同步至 PDF 预览）"
-                    active={writingMode === 'vertical'}
-                    onClick={() => onChangeWritingMode('vertical')}
-                  >
-                    <span className="text-[12px] font-medium px-0.5">竖排</span>
-                  </ToolbarButton>
+                  {onChangeWritingModeOverride ? (
+                    <>
+                      <ToolbarButton
+                        title={`跟随版式（当前${inheritedWritingMode === 'vertical' ? '竖排' : '横排'}）`}
+                        active={writingModeOverride === null}
+                        onClick={() => onChangeWritingModeOverride(null)}
+                      >
+                        <span className="text-[12px] font-medium px-0.5">随版式</span>
+                      </ToolbarButton>
+                      <ToolbarButton
+                        title="横排"
+                        active={writingModeOverride === 'horizontal'}
+                        onClick={() => onChangeWritingModeOverride('horizontal')}
+                      >
+                        <span className="text-[12px] font-medium px-0.5">横排</span>
+                      </ToolbarButton>
+                      <ToolbarButton
+                        title="竖排"
+                        active={writingModeOverride === 'vertical'}
+                        onClick={() => onChangeWritingModeOverride('vertical')}
+                      >
+                        <span className="text-[12px] font-medium px-0.5">竖排</span>
+                      </ToolbarButton>
+                    </>
+                  ) : (
+                    <>
+                      <ToolbarButton
+                        title="横排"
+                        active={writingMode === 'horizontal'}
+                        onClick={() => onChangeWritingMode?.('horizontal')}
+                      >
+                        <span className="text-[12px] font-medium px-0.5">横排</span>
+                      </ToolbarButton>
+                      <ToolbarButton
+                        title="竖排"
+                        active={writingMode === 'vertical'}
+                        onClick={() => onChangeWritingMode?.('vertical')}
+                      >
+                        <span className="text-[12px] font-medium px-0.5">竖排</span>
+                      </ToolbarButton>
+                    </>
+                  )}
                 </>
               )}
             </div>

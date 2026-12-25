@@ -519,6 +519,8 @@ export const BookLayoutConfigSchema = z.object({
   // 精细版式配置（ADR-0109）：全部可选，兼容历史草稿与已发布快照
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  /** 谱文默认排向（ADR-0185）：与装订方式解耦；缺省按欧/苏竖排、现代/精装横排回退 */
+  articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
   showDiaoxian: z.boolean().optional(),
   showShixi: z.boolean().optional(),
@@ -696,6 +698,8 @@ export const CompiledPageSchema = z
     headerTitle: z.string(),
     eyebrowTitle: z.string(),
     hallName: z.string(),
+    /** 谱文实际排向（ADR-0185）：历史快照缺省时由版式 articleDirection / 装订方式兜底 */
+    writingDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   })
   .passthrough();
 export type CompiledPage = z.infer<typeof CompiledPageSchema>;

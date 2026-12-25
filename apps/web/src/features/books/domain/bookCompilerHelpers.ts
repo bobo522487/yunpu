@@ -8,6 +8,7 @@ import type { PersonDto } from '../../lineage/api';
 import type {
   BookChildrenOrderPolicy,
   BookLineageEntryOrder,
+  BookWritingDirection,
 } from '@yunpu/shared';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { buildBookLineagePlan } from './bookLineageOrdering';
@@ -190,6 +191,7 @@ export function appendHtmlDocumentPages(params: {
   html: string;
   author?: string;
   wordCount?: number;
+  writingDirection?: BookWritingDirection;
 }): number {
   const {
     pages,
@@ -205,6 +207,7 @@ export function appendHtmlDocumentPages(params: {
     html,
     author,
     wordCount,
+    writingDirection,
   } = params;
   const addedWords = wordCount ?? computeWordCount(html);
   const hasTitle = !shouldSuppressArticlePageTitle(displayTitle, html);
@@ -213,6 +216,7 @@ export function appendHtmlDocumentPages(params: {
     pageTitle: displayTitle,
     pageAuthor: author,
     suppressPageTitle: !hasTitle,
+    writingDirection,
   });
   chunks.forEach((chunkHtml, idx) => {
     const pageNo = pages.length + 1;
@@ -242,6 +246,7 @@ export function appendHtmlDocumentPages(params: {
       title: idx === 0 ? displayTitle : '',
       author: idx === 0 ? author : undefined,
       contentHtml: chunkHtml,
+      ...(writingDirection ? { writingDirection } : {}),
     });
   });
   return addedWords;

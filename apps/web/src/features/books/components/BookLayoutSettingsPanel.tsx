@@ -180,6 +180,7 @@ type ActiveDialog =
   | { kind: 'paperSize' }
   | { kind: 'scriptConversion' }
   | { kind: 'tocStyle' }
+  | { kind: 'articleDirection' }
   | { kind: 'volumeNo' }
   | { kind: 'startPageNo' }
   | { kind: 'proseLevel'; level: 'body' | 'h1' | 'h2' | 'h3'; label: string }
@@ -456,6 +457,16 @@ export const BookLayoutSettingsPanel: React.FC<
         ],
         onSelect: (v) => onLayoutPatch({ tocStyle: v as BookWritingDirection }),
       },
+      articleDirection: {
+        title: '谱文样式',
+        value: resolved.articleDirection,
+        options: [
+          { value: 'horizontal', label: '横排' },
+          { value: 'vertical', label: '竖排' },
+        ],
+        onSelect: (v) =>
+          onLayoutPatch({ articleDirection: v as BookWritingDirection }),
+      },
       lineHeight: {
         title: '行距',
         subtitle: '同步应用于谱文编辑器与成书内页',
@@ -679,6 +690,8 @@ export const BookLayoutSettingsPanel: React.FC<
         resolved.openDirection !== presetPatch.openDirection) ||
       (presetPatch.tocStyle !== undefined &&
         resolved.tocStyle !== presetPatch.tocStyle) ||
+      (presetPatch.articleDirection !== undefined &&
+        resolved.articleDirection !== presetPatch.articleDirection) ||
       (presetPatch.lineageTreeStyle !== undefined &&
         currentDirection !== presetPatch.lineageTreeStyle) ||
       (presetPatch.lineageTreeVariant !== undefined &&
@@ -777,6 +790,13 @@ export const BookLayoutSettingsPanel: React.FC<
           disabled={disabled}
           testId="toc-style-group"
           onClick={() => setActiveDialog({ kind: 'tocStyle' })}
+        />
+        <SettingsValueRow
+          label="谱文样式"
+          valueText={resolved.articleDirection === 'vertical' ? '竖排' : '横排'}
+          disabled={disabled}
+          testId="article-direction-group"
+          onClick={() => setActiveDialog({ kind: 'articleDirection' })}
         />
         {!embedded && (
           <SettingsValueRow

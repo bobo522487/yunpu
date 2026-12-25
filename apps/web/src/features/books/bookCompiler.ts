@@ -1,3 +1,8 @@
+import {
+  extractArticleWritingModeOverride,
+  resolveArticleWritingDirection,
+  resolveDefaultArticleDirection,
+} from '@yunpu/shared';
 import type { TreeItem } from '../../components/common/Tree/types';
 import { createEntityId } from '../../lib/id';
 import {
@@ -120,6 +125,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       sourceNodeId: leaf.id,
       displayTitle: leaf.displayTitle,
       html,
+      writingDirection: resolveDefaultArticleDirection(layout),
     });
   };
 
@@ -146,6 +152,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     const docAuthor = doc.author?.trim() || '';
     const bookEditor = book.editor?.trim() || '';
     const author = docAuthor && docAuthor !== bookEditor ? docAuthor : undefined;
+    const writingDirection = resolveArticleWritingDirection(
+      layout,
+      extractArticleWritingModeOverride(doc.contentJson),
+    );
     totalWords += appendHtmlDocumentPages({
       pages,
       tocEntries,
@@ -160,6 +170,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       html,
       author,
       wordCount: doc ? doc.wordCount : computeWordCount(html),
+      writingDirection,
     });
   };
 

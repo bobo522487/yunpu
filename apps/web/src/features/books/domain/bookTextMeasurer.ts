@@ -1,6 +1,9 @@
-import { resolveBookProseTypography } from '@yunpu/shared';
+import {
+  resolveArticleWritingDirection,
+  resolveBookProseTypography,
+  type BookWritingDirection,
+} from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
-import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   getBookFontStack,
   PDF_HEADING_FONT_STACK,
@@ -110,14 +113,22 @@ export interface ArticleMetrics {
   headingSizePx: { h1: number; h2: number; h3: number };
   bodyLineH: number;
   bodyParaGap: number;
+  lineRatio: number;
+  writingDirection: BookWritingDirection;
   isVertical: boolean;
+  verticalColStepX: number;
+  verticalColGap: number;
+  verticalCharStepRatio: number;
 }
+
+export const VERTICAL_ARTICLE_CHAR_STEP_RATIO = 1.08;
+export const VERTICAL_MIN_COL_PITCH_RATIO = 1.35;
 
 export function resolveArticleMetrics(
   layout: BookLayoutConfig,
   pxPerMm: number,
+  writingDirection?: BookWritingDirection,
 ): ArticleMetrics {
-  const opts = resolveBookLayoutOptions(layout);
   const token = resolveDensityToken(layout.density);
   const pt = layout.proseTypography;
   const bodyPt = pt?.body?.fontSizePt ?? token.bodyPt;
@@ -127,6 +138,17 @@ export function resolveArticleMetrics(
     ? getBookFontStack(pt.h1.fontFamily)
     : PDF_HEADING_FONT_STACK;
   const lineRatio = pt?.lineHeight ?? token.lineHeightRatio;
+  const effectiveDirection = resolveArticleWritingDirection(
+    layout,
+    writingDirection ?? null,
+  );
+  const verticalColStepX = Math.round(
+    bodyFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, lineRatio),
+  );
+  const verticalColGap = Math.max(
+    Math.round(bodyFont * 0.35),
+    verticalColStepX - bodyFont,
+  );
   return {
     font: getBookFontStack(bodyFontFamily),
     headingFont,
@@ -143,10 +165,12 @@ export function resolveArticleMetrics(
     },
     bodyLineH: Math.round(bodyFont * lineRatio),
     bodyParaGap: Math.round(bodyFont * 0.4),
-    isVertical:
-      opts.headerStyle !== 'style_3' &&
-      opts.headerStyle !== 'none' &&
-      layout.bindingStyle === 'thread',
+    lineRatio,
+    writingDirection: effectiveDirection,
+    isVertical: effectiveDirection === 'vertical',
+    verticalColStepX,
+    verticalColGap,
+    verticalCharStepRatio: VERTICAL_ARTICLE_CHAR_STEP_RATIO,
   };
 }
 
@@ -267,4 +291,146 @@ export function tokenizeVerticalRegisterText(
     }
   }
   return tokens;
+}
+
+/**
+ * 竖排避行首标点禁则集合（GB/T 15834 / 现代标点竖排规范）：
+ * 这些后置/句末标点禁止出现在竖列顶端。
+ */
+export const VERTICAL_LINE_START_FORBIDDEN_CHARS: ReadonlySet<string> = new Set([
+  '，', '。', '、', '；', '：', '！', '？',
+  '》', '」', '』', '）', '】', '〉',
+  '︶', '︾', '﹂', '﹄', '︼', '﹀',
+  '·', '…', '︙',
+  '.', ',', ';', ':', '!', '?', ')', ']',
+]);
+
+export interface PlannedVerticalTokenPlacement<T extends VerticalTextToken> {
+  token: T;
+  index: number;
+  yOffset: number;
+  advance: number;
+}
+
+export interface PlannedVerticalColumn<T extends VerticalTextToken> {
+  colIndex: number;
+  items: PlannedVerticalTokenPlacement<T>[];
+}
+
+export interface PlanVerticalColumnsResult<T extends VerticalTextToken> {
+  columns: PlannedVerticalColumn<T>[];
+  consumedCount: number;
+  overflowed: boolean;
+}
+
+/**
+ * 竖排分列与避行首禁则规划器（分页引擎与 PDF 渲染单一真相源，ADR-0185）：
+ * - 按 `stepY * token.weight` 步进（汉字 1.0、旋转 ASCII 0.56、ASCII 空格 0.4）；
+ * - 支持首列缩进（普通段低二格）与全列顶缩进（引文低二格）；
+ * - 遇到避行首标点超界时：优先允许列尾悬挂（≤ 0.55 × stepY）；仍超界则执行禁则推下（连同前一字移至下一列）。
+ */
+export function planVerticalTokenColumns<T extends VerticalTextToken>(
+  tokens: readonly T[],
+  options: {
+    maxHeight: number;
+    stepY: number;
+    firstColIndentUnits?: number;
+    allColsTopIndentUnits?: number;
+    maxCols?: number;
+  },
+): PlanVerticalColumnsResult<T> {
+  const stepY = Math.max(1, options.stepY);
+  const maxHeight = Math.max(stepY, options.maxHeight);
+  const topIndent = (options.allColsTopIndentUnits ?? 0) * stepY;
+  const firstIndent = topIndent + (options.firstColIndentUnits ?? 0) * stepY;
+  const maxCols =
+    options.maxCols !== undefined ? Math.max(1, options.maxCols) : undefined;
+
+  const columns: PlannedVerticalColumn<T>[] = [];
+  let colIndex = 0;
+  let curItems: PlannedVerticalTokenPlacement<T>[] = [];
+  let y = firstIndent;
+  let overflowed = false;
+  let consumedCount = 0;
+
+  const commitColumn = () => {
+    columns.push({ colIndex, items: curItems });
+    curItems = [];
+    colIndex += 1;
+    y = topIndent;
+  };
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token.text === '\n') {
+      consumedCount = i + 1;
+      if (maxCols !== undefined && colIndex + 1 >= maxCols) {
+        overflowed = i + 1 < tokens.length;
+        break;
+      }
+      commitColumn();
+      continue;
+    }
+
+    const adv = token.weight * stepY;
+    const fitsNormally = y + adv <= maxHeight + 0.01;
+    if (fitsNormally || curItems.length === 0) {
+      curItems.push({ token, index: i, yOffset: y, advance: adv });
+      y += adv;
+      consumedCount = i + 1;
+      continue;
+    }
+
+    const isForbidden = VERTICAL_LINE_START_FORBIDDEN_CHARS.has(token.text);
+    if (isForbidden && y + adv <= maxHeight + stepY * 0.55) {
+      curItems.push({ token, index: i, yOffset: y, advance: adv });
+      y += adv;
+      consumedCount = i + 1;
+      continue;
+    }
+
+    if (
+      isForbidden &&
+      curItems.length > 1 &&
+      !VERTICAL_LINE_START_FORBIDDEN_CHARS.has(
+        curItems[curItems.length - 1].token.text,
+      )
+    ) {
+      if (maxCols !== undefined && colIndex + 1 >= maxCols) {
+        const popped = curItems.pop()!;
+        consumedCount = popped.index;
+        overflowed = true;
+        break;
+      }
+      const popped = curItems.pop()!;
+      commitColumn();
+      curItems.push({
+        token: popped.token,
+        index: popped.index,
+        yOffset: y,
+        advance: popped.advance,
+      });
+      y += popped.advance;
+      curItems.push({ token, index: i, yOffset: y, advance: adv });
+      y += adv;
+      consumedCount = i + 1;
+      continue;
+    }
+
+    if (maxCols !== undefined && colIndex + 1 >= maxCols) {
+      consumedCount = i;
+      overflowed = true;
+      break;
+    }
+    commitColumn();
+    curItems.push({ token, index: i, yOffset: y, advance: adv });
+    y += adv;
+    consumedCount = i + 1;
+  }
+
+  if (curItems.length > 0 || columns.length === 0) {
+    columns.push({ colIndex, items: curItems });
+  }
+
+  return { columns, consumedCount, overflowed };
 }

@@ -135,6 +135,7 @@ export function paginateArticlePages(
       layout,
       pxPerMm,
       imageAspectRatios,
+      page.writingDirection,
     );
 
     if (chunks.length <= 1) {
@@ -151,6 +152,9 @@ export function paginateArticlePages(
         title: idx === 0 ? page.title : '',
         author: idx === 0 ? page.author : undefined,
         contentHtml: articleBlocksToHtml(chunkBlocks),
+        ...(page.writingDirection
+          ? { writingDirection: page.writingDirection }
+          : {}),
       });
     });
     if (!isUnnumbered) nextInteriorPageNo += chunks.length;

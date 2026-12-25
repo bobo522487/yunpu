@@ -1,3 +1,4 @@
+import { extractArticleWritingModeOverride } from '@yunpu/shared';
 import type { JSONContent } from '@tiptap/core';
 import {
   BANXIN_SERIF_FONT_STACK,
@@ -64,9 +65,7 @@ export function sliceArticleDocIntoPages(
  */
 export function generateArticleProofHtml(options: ArticleProofOptions): string {
   const docWritingMode =
-    options.contentJson?.attrs?.writingMode === 'vertical'
-      ? 'vertical'
-      : 'horizontal';
+    extractArticleWritingModeOverride(options.contentJson) ?? 'horizontal';
   const orientation = options.orientation ?? docWritingMode;
   const mode = options.mode ?? 'proof';
   const bookName = options.bookName.trim() || '家族族谱';

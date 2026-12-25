@@ -72,7 +72,7 @@ describe('BanxinPageOverlay odd/even layout parity', () => {
     );
   });
 
-  it('renders alternating per-page overlays in vertical writing mode instead of a single page 1 frame', () => {
+  it('pins all vertical editor overlays to odd-page Banxin side to avoid even-page text overlap (ADR-0185)', () => {
     const spec = resolveArticleSheetSpec({
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'thread',
@@ -93,7 +93,7 @@ describe('BanxinPageOverlay odd/even layout parity', () => {
 
     expect(html).toContain('data-overlay-writing-mode="vertical"');
     expect(html).toContain('data-banxin-page="1" data-banxin-side="right"');
-    expect(html).toContain('data-banxin-page="2" data-banxin-side="left"');
+    expect(html).toContain('data-banxin-page="2" data-banxin-side="right"');
     expect(html).toContain('data-banxin-page="3" data-banxin-side="right"');
   });
 });

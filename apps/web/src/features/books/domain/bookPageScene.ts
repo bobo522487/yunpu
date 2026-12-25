@@ -1,8 +1,10 @@
 import {
   resolveBookProseTypography,
+  resolveDefaultArticleDirection,
   type BookEulerChartMode,
   type BookGenerationTitleBorderStyle,
   type BookIndexColumnCount,
+  type BookWritingDirection,
   type ResolvedBookProseTypography,
 } from '@yunpu/shared';
 import {
@@ -111,6 +113,7 @@ export interface ArticlePageScene {
   visibleTitle: string;
   visibleAuthor: string;
   isModernCenter: boolean;
+  writingDirection: BookWritingDirection;
 }
 
 export interface LineageIndexClassicRow {
@@ -540,6 +543,8 @@ export function buildPageRenderScene(options: {
       visibleTitle: suppressTitle ? '' : rawTitle,
       visibleAuthor: suppressTitle ? '' : rawAuthor,
       isModernCenter: isModernMode,
+      writingDirection:
+        page.writingDirection ?? resolveDefaultArticleDirection(layout),
     };
   }
 

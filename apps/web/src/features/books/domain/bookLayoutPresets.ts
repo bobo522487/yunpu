@@ -21,6 +21,7 @@ import {
   type BookPunctuationStyle,
   type BookRegisterDirection,
   type BookWritingDirection,
+  resolveDefaultArticleDirection,
 } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
 import {
@@ -71,6 +72,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       fishtailStyle: 'black',
       headerStyle: 'style_1',
       tocStyle: 'vertical',
+      articleDirection: 'vertical',
       pageNumberStyle: 'chinese',
       showHeaderName: true,
       showHallName: true,
@@ -115,6 +117,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       fishtailStyle: 'black',
       headerStyle: 'style_2',
       tocStyle: 'vertical',
+      articleDirection: 'vertical',
       pageNumberStyle: 'chinese',
       showHeaderName: true,
       showHallName: true,
@@ -160,6 +163,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       fishtailStyle: 'black',
       headerStyle: 'style_1',
       tocStyle: 'horizontal',
+      articleDirection: 'horizontal',
       pageNumberStyle: 'arabic',
       showHeaderName: true,
       showHallName: true,
@@ -185,6 +189,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
 export interface ResolvedBookLayoutOptions {
   openDirection: BookOpenDirection;
   tocStyle: BookWritingDirection;
+  articleDirection: BookWritingDirection;
   headerStyle: BookHeaderStyle;
   showDiaoxian: boolean;
   showShixi: boolean;
@@ -246,6 +251,7 @@ export function resolveBookLayoutOptions(
     tocStyle:
       layout.tocStyle ??
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
+    articleDirection: resolveDefaultArticleDirection(layout),
     headerStyle: layout.headerStyle ?? defaultHeader,
     showDiaoxian: strategy.hasChart ? (layout.showDiaoxian ?? true) : false,
     showShixi: layout.showShixi ?? true,

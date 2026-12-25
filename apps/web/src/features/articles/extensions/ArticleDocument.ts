@@ -1,18 +1,22 @@
 import { Node } from '@tiptap/core';
+import type { ArticleWritingModeOverride } from '@yunpu/shared';
 
 export type ArticleWritingMode = 'horizontal' | 'vertical';
+export type { ArticleWritingModeOverride };
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     articleDocument: {
       setWritingMode: (mode: ArticleWritingMode) => ReturnType;
+      setWritingModeOverride: (override: ArticleWritingModeOverride) => ReturnType;
     };
   }
 }
 
 /**
- * Custom TipTap root `doc` node that persists `writingMode` ('horizontal' | 'vertical')
- * directly inside `contentJson.attrs` (zero backend schema migration required, ADR-0060).
+ * Custom TipTap root `doc` node that persists `writingModeOverride`
+ * ('horizontal' | 'vertical' | null) alongside legacy `writingMode` directly
+ * inside `contentJson.attrs` (zero backend schema migration required, ADR-0060 / ADR-0185).
  */
 export const ArticleDocument = Node.create({
   name: 'doc',
@@ -32,6 +36,18 @@ export const ArticleDocument = Node.create({
             ? { 'data-writing-mode': 'vertical' }
             : {},
       },
+      writingModeOverride: {
+        default: null as ArticleWritingModeOverride,
+        parseHTML: (el) => {
+          const val = el.getAttribute('data-writing-mode-override');
+          return val === 'horizontal' || val === 'vertical' ? val : null;
+        },
+        renderHTML: (attrs) =>
+          attrs.writingModeOverride === 'horizontal' ||
+          attrs.writingModeOverride === 'vertical'
+            ? { 'data-writing-mode-override': attrs.writingModeOverride }
+            : {},
+      },
     };
   },
 
@@ -41,7 +57,18 @@ export const ArticleDocument = Node.create({
         (mode: ArticleWritingMode) =>
         ({ tr, dispatch }) => {
           if (dispatch) {
+            tr.setDocAttribute('writingModeOverride', mode);
             tr.setDocAttribute('writingMode', mode);
+            dispatch(tr);
+          }
+          return true;
+        },
+      setWritingModeOverride:
+        (override: ArticleWritingModeOverride) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) {
+            tr.setDocAttribute('writingModeOverride', override);
+            tr.setDocAttribute('writingMode', override ?? 'horizontal');
             dispatch(tr);
           }
           return true;

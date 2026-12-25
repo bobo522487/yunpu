@@ -1,7 +1,32 @@
-import { toChineseGenerationLabel } from '@yunpu/genealogy-core';
 import type { BookIndexColumnCount } from '@yunpu/shared';
-import { formatCompactPageNo } from './bookTextMeasurer';
 import type { StrokeIndexGroup } from './chineseIndexGrouper';
+
+const CN_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+function toChineseNumber(n: number): string {
+  const num = Math.max(0, Math.floor(n));
+  if (num < 10) return CN_DIGITS[num] ?? String(num);
+  if (num === 10) return '十';
+  if (num < 20) return `十${CN_DIGITS[num % 10] ?? ''}`;
+  if (num < 100) {
+    const tens = Math.floor(num / 10);
+    const ones = num % 10;
+    return `${CN_DIGITS[tens] ?? ''}十${ones > 0 ? (CN_DIGITS[ones] ?? '') : ''}`;
+  }
+  return String(num)
+    .split('')
+    .map((d) => CN_DIGITS[Number(d)] ?? d)
+    .join('');
+}
+
+function formatCompactPageNo(
+  pageNo: number,
+  style: 'chinese' | 'arabic',
+): string {
+  if (!Number.isFinite(pageNo) || pageNo <= 0) return '';
+  const rounded = Math.round(pageNo);
+  return style === 'chinese' ? toChineseNumber(rounded) : String(rounded);
+}
 
 export interface IndexLayoutRowInput {
   name: string;
@@ -75,9 +100,9 @@ const HORIZONTAL_WEIGHT = {
 export function normalizeIndexColumnCount(
   columns: number | undefined,
 ): BookIndexColumnCount {
-  return columns === 3 || columns === 4 || columns === 5 || columns === 6
-    ? columns
-    : 4;
+  if (typeof columns !== 'number' || !Number.isFinite(columns)) return 4;
+  const clamped = Math.max(3, Math.min(6, Math.round(columns)));
+  return clamped as BookIndexColumnCount;
 }
 
 /**
@@ -100,9 +125,13 @@ export function computeIndexRowsPerPage(
 /**
  * Formats a compact generation tag for index disambiguation (e.g. "五世").
  */
-export function formatCompactIndexGenLabel(generation: number): string {
-  if (!Number.isFinite(generation) || generation <= 0) return '';
-  return toChineseGenerationLabel(Math.round(generation));
+export function formatCompactIndexGenLabel(
+  generation: number | undefined,
+): string {
+  if (typeof generation !== 'number' || !Number.isFinite(generation) || generation <= 0) {
+    return '';
+  }
+  return `${toChineseNumber(Math.round(generation))}世`;
 }
 
 function flattenStrokeGroupsToHorizontalItems(

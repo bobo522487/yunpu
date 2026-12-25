@@ -7,24 +7,24 @@ import {
   computeIndexRowsPerPage,
   formatCompactIndexGenLabel,
   normalizeIndexColumnCount,
+  type IndexLayoutRowInput,
 } from './bookIndexLayout';
 import {
   groupIndexRowsByStrokeAndPinyin,
   sortIndexRowsGlobally,
 } from './chineseIndexGrouper';
 import { CompiledPageBody } from '../components/CompiledPageBody';
-import type { IndexRow } from '../types';
 import type { LineageIndexPageScene } from './bookPageScene';
 
 describe('bookIndexLayout & global sorting (ADR-0188)', () => {
   it('sorts index rows globally by strokeCount -> pinyinInitial -> generation -> name -> pageRef', () => {
-    const rows: IndexRow[] = [
-      { name: '陈明', generation: 5, pageRef: 18 },
-      { name: '丁一', generation: 3, pageRef: 10 },
-      { name: '王二', generation: 4, pageRef: 12 },
-      { name: '王二', generation: 2, pageRef: 8 },
-      { name: 'Alice', generation: 1, pageRef: 5 },
-      { name: '一凡', generation: 2, pageRef: 6 },
+    const rows: IndexLayoutRowInput[] = [
+      { name: '陈明', generation: 5, fatherName: '', pageRef: 18 },
+      { name: '丁一', generation: 3, fatherName: '', pageRef: 10 },
+      { name: '王二', generation: 4, fatherName: '', pageRef: 12 },
+      { name: '王二', generation: 2, fatherName: '', pageRef: 8 },
+      { name: 'Alice', generation: 1, fatherName: '', pageRef: 5 },
+      { name: '一凡', generation: 2, fatherName: '', pageRef: 6 },
     ];
 
     const sorted = sortIndexRowsGlobally(rows);
@@ -60,15 +60,15 @@ describe('bookIndexLayout & global sorting (ADR-0188)', () => {
   });
 
   it('prevents orphaned stroke or initial headers at the bottom of horizontal columns', () => {
-    const rows: IndexRow[] = [
-      { name: '一甲', generation: 1, pageRef: 1 },
-      { name: '一乙', generation: 2, pageRef: 2 },
-      { name: '丁甲', generation: 1, pageRef: 3 },
-      { name: '丁乙', generation: 2, pageRef: 4 },
-      { name: '王甲', generation: 1, pageRef: 5 },
-      { name: '王乙', generation: 2, pageRef: 6 },
-      { name: '陈甲', generation: 1, pageRef: 7 },
-      { name: '陈乙', generation: 2, pageRef: 8 },
+    const rows: IndexLayoutRowInput[] = [
+      { name: '一甲', generation: 1, fatherName: '', pageRef: 1 },
+      { name: '一乙', generation: 2, fatherName: '', pageRef: 2 },
+      { name: '丁甲', generation: 1, fatherName: '', pageRef: 3 },
+      { name: '丁乙', generation: 2, fatherName: '', pageRef: 4 },
+      { name: '王甲', generation: 1, fatherName: '', pageRef: 5 },
+      { name: '王乙', generation: 2, fatherName: '', pageRef: 6 },
+      { name: '陈甲', generation: 1, fatherName: '', pageRef: 7 },
+      { name: '陈乙', generation: 2, fatherName: '', pageRef: 8 },
     ];
     const groups = groupIndexRowsByStrokeAndPinyin(sortIndexRowsGlobally(rows));
     const columns = buildHorizontalIndexColumns(groups, 3, 'arabic');
@@ -85,10 +85,10 @@ describe('bookIndexLayout & global sorting (ADR-0188)', () => {
   });
 
   it('builds traditional tiered RTL vertical layout with stroke headers and entries', () => {
-    const rows: IndexRow[] = [
-      { name: '一甲', generation: 1, pageRef: 11 },
-      { name: '王二', generation: 5, pageRef: 22 },
-      { name: '陈三', generation: 8, pageRef: 33 },
+    const rows: IndexLayoutRowInput[] = [
+      { name: '一甲', generation: 1, fatherName: '', pageRef: 11 },
+      { name: '王二', generation: 5, fatherName: '', pageRef: 22 },
+      { name: '陈三', generation: 8, fatherName: '', pageRef: 33 },
     ];
     const groups = groupIndexRowsByStrokeAndPinyin(sortIndexRowsGlobally(rows));
     const vertical = buildVerticalIndexTiers(groups, 4, 'chinese');
@@ -102,14 +102,14 @@ describe('bookIndexLayout & global sorting (ADR-0188)', () => {
     expect(entrySlots[1]).toMatchObject({
       name: '王二',
       generationLabel: '五世',
-      targetPageNo: 22,
+      pageRef: 22,
     });
   });
 
   it('renders both horizontal and vertical tiered RTL index pages with generation tags and page jump markers', () => {
-    const rows: IndexRow[] = [
-      { name: '王二', generation: 5, pageRef: 22 },
-      { name: '陈三', generation: 8, pageRef: 33 },
+    const rows: IndexLayoutRowInput[] = [
+      { name: '王二', generation: 5, fatherName: '', pageRef: 22 },
+      { name: '陈三', generation: 8, fatherName: '', pageRef: 33 },
     ];
     const strokeGroups = groupIndexRowsByStrokeAndPinyin(sortIndexRowsGlobally(rows));
 

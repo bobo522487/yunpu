@@ -387,9 +387,44 @@ export function groupIndexRowsByStrokeAndPinyin<T extends IndexableRow>(
       initialGroups: sortedInitials.map((initial) => ({
         initial,
         rows: [...(initialMap.get(initial) ?? [])].sort(
-          (a, b) => a.pageRef - b.pageRef || a.name.localeCompare(b.name, 'zh-CN'),
+          (a, b) =>
+            (a.generation ?? 0) - (b.generation ?? 0) ||
+            a.name.localeCompare(b.name, 'zh-CN') ||
+            a.pageRef - b.pageRef,
         ),
       })),
     };
+  });
+}
+
+/**
+ * Globally sorts index rows by ascending stroke count (non-CJK last),
+ * A–Z pinyin initial ('#' last), ascending generation, Chinese name, and pageRef
+ * so multi-page book indexes stay strictly monotonic across pages (ADR-0188).
+ */
+export function sortIndexRowsGlobally<T extends IndexableRow>(
+  rows: readonly T[],
+): T[] {
+  return [...rows].sort((a, b) => {
+    const sa = getChineseStrokeCount(a.name);
+    const sb = getChineseStrokeCount(b.name);
+    if (sa !== sb) {
+      if (sa === 0) return 1;
+      if (sb === 0) return -1;
+      return sa - sb;
+    }
+    const ia = getPinyinInitial(a.name);
+    const ib = getPinyinInitial(b.name);
+    if (ia !== ib) {
+      if (ia === '#') return 1;
+      if (ib === '#') return -1;
+      return ia.localeCompare(ib);
+    }
+    const ga = a.generation ?? 0;
+    const gb = b.generation ?? 0;
+    if (ga !== gb) return ga - gb;
+    const cmp = a.name.localeCompare(b.name, 'zh-CN');
+    if (cmp !== 0) return cmp;
+    return a.pageRef - b.pageRef;
   });
 }

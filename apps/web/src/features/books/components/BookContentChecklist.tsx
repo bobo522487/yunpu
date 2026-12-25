@@ -802,7 +802,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                               <Search size={13} />
                             </span>
                             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                              族丁索引（自动生成）
+                              检索表
                             </span>
                             {indexPageLabel && (
                               <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">

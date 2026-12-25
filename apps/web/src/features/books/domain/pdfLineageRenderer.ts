@@ -6,7 +6,6 @@ import {
   type LineageTablePageScene,
 } from './bookPageScene';
 import {
-  formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
   mapVerticalRegisterPunctuation,
   ptToPx,
@@ -24,8 +23,13 @@ import {
   loadImage,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
-  toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
+import {
+  buildHorizontalIndexColumns,
+  buildVerticalIndexTiers,
+  normalizeIndexColumnCount,
+} from './bookIndexLayout';
+import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
 import {
   computeEulerTitleReserveH,
   computeEulerTypographyPx,
@@ -46,8 +50,20 @@ export function drawLineageIndexPage(
   pxPerMm: number,
 ): void {
   const font = getCanvasFontFamily(layout.fontFamily);
-  const cols = scene.columns;
-  const colW = box.w / cols;
+  const cols = normalizeIndexColumnCount(scene.columns);
+  const isModern = scene.isModernStrokeLayout;
+  const pageNumberStyle = layout.pageNumberStyle ?? 'arabic';
+  const effectiveGroups =
+    scene.strokeGroups.length > 0
+      ? scene.strokeGroups
+      : groupIndexRowsByStrokeAndPinyin(
+          scene.classicalRows.map((r) => ({
+            name: r.name,
+            generation: r.generation,
+            fatherName: r.fatherName,
+            pageRef: r.targetPageNo,
+          })),
+        );
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.index.title, pxPerMm);
   if (scene.title) {
@@ -58,140 +74,288 @@ export function drawLineageIndexPage(
   }
 
   const startY = scene.title
-    ? box.y + titleFont + Math.round(titleFont * 0.9)
+    ? box.y + titleFont + Math.round(titleFont * 0.85)
     : box.y + Math.round(pxPerMm * 1.5);
-  const availH = box.h - (startY - box.y);
+  const availH = Math.max(40, box.h - (startY - box.y));
 
-  if (scene.isModernStrokeLayout) {
-    const colGap = Math.max(8, Math.round(box.w * 0.018));
-    const colWidth = (box.w - colGap * (cols - 1)) / cols;
-    ctx.strokeStyle = '#9b948c';
-    ctx.lineWidth = 1;
-    for (let c = 1; c < cols; c++) {
-      const divX = box.x + c * colWidth + (c - 0.5) * colGap;
+  if (scene.tableDirection === 'vertical') {
+    const verticalLayout = buildVerticalIndexTiers(
+      effectiveGroups,
+      cols,
+      pageNumberStyle,
+    );
+    const tierH = availH / verticalLayout.tierCount;
+    const slotW = box.w / verticalLayout.slotsPerTier;
+    const borderColor = isModern ? '#b9b1a6' : '#a86b5e';
+
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 0.8;
+    for (let t = 0; t <= verticalLayout.tierCount; t++) {
+      const ly = startY + t * tierH;
       ctx.beginPath();
-      ctx.moveTo(divX, startY);
-      ctx.lineTo(divX, box.y + box.h - 6);
+      ctx.moveTo(box.x, ly);
+      ctx.lineTo(box.x + box.w, ly);
       ctx.stroke();
     }
 
-    type FlatIdxItem =
-      | { kind: 'stroke'; label: string }
-      | { kind: 'initial'; label: string }
-      | { kind: 'row'; name: string; pageRef: number };
-    const flat: FlatIdxItem[] = [];
-    for (const g of scene.strokeGroups) {
-      flat.push({ kind: 'stroke', label: g.strokeLabel });
-      for (const ig of g.initialGroups) {
-        flat.push({ kind: 'initial', label: `【 ${ig.initial} 】` });
-        for (const r of ig.rows) {
-          flat.push({ kind: 'row', name: r.name, pageRef: r.pageRef });
-        }
-      }
-    }
-
-    const cellFont = Math.max(
+    const baseFont = Math.max(
       ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm),
-      Math.min(
-        ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm),
-        Math.round(colWidth * 0.12),
-      ),
+      Math.min(ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm), slotW * 0.56),
     );
-    const pillH = Math.round(cellFont * 1.65);
-    const initH = Math.round(cellFont * 1.5);
-    const rowH = Math.round(cellFont * 1.62);
-    const maxY = box.y + box.h - 8;
+    const genFont = Math.max(baseFont * 0.78, ptToPx(6.8, pxPerMm));
+    const pageFont = Math.max(baseFont * 0.82, ptToPx(7.2, pxPerMm));
 
-    let colIdx = 0;
-    let cursorY = startY;
-    for (let i = 0; i < flat.length; i++) {
-      const item = flat[i];
-      const itemH =
-        item.kind === 'stroke'
-          ? pillH + 6
-          : item.kind === 'initial'
-            ? initH + 2
-            : rowH;
-      const lookaheadH =
-        item.kind === 'stroke'
-          ? pillH + initH + rowH + 8
-          : item.kind === 'initial'
-            ? initH + rowH + 4
-            : rowH;
-      if (cursorY + lookaheadH > maxY && cursorY > startY) {
-        colIdx += 1;
-        cursorY = startY;
-      }
-      if (colIdx >= cols) break;
+    for (const tier of verticalLayout.tiers) {
+      const tierTop = startY + tier.tierIndex * tierH;
+      const padY = Math.max(4, tierH * 0.05);
+      const innerTop = tierTop + padY;
+      const innerBottom = tierTop + tierH - padY;
 
-      const cx =
-        scene.tableDirection === 'vertical'
-          ? box.x + box.w - colWidth - colIdx * (colWidth + colGap)
-          : box.x + colIdx * (colWidth + colGap);
-      if (item.kind === 'stroke') {
-        const radius = Math.max(3, Math.round(pillH * 0.2));
+      tier.slots.forEach((slot, sIdx) => {
+        const rightEdge = box.x + box.w - sIdx * slotW;
+        const centerX = rightEdge - slotW / 2;
+
+        if (slot.kind === 'stroke') {
+          const boxW = Math.max(10, slotW * 0.78);
+          const bx = centerX - boxW / 2;
+          const bh = Math.max(16, innerBottom - innerTop);
+          if (isModern) {
+            ctx.fillStyle = '#1c1815';
+            ctx.fillRect(bx, innerTop, boxW, bh);
+            ctx.fillStyle = '#ffffff';
+          } else {
+            ctx.fillStyle = '#f8f2ee';
+            ctx.fillRect(bx, innerTop, boxW, bh);
+            ctx.strokeStyle = '#8f3a2b';
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(bx, innerTop, boxW, bh);
+            ctx.fillStyle = '#8f3a2b';
+          }
+          const chars = Array.from(slot.label);
+          const strokeFont = baseFont * 0.92;
+          const stepY = baseFont * 1.15;
+          const textH = chars.length * stepY;
+          const textStartY = innerTop + Math.max(2, (bh - textH) / 2) + strokeFont * 0.85;
+          ctx.font = `700 ${strokeFont}px ${PDF_HEADING_FONT_STACK}`;
+          ctx.textAlign = 'center';
+          drawVerticalColumn(
+            ctx,
+            slot.label,
+            centerX,
+            textStartY,
+            stepY,
+            innerBottom,
+          );
+          return;
+        }
+
+        if (slot.kind === 'initial') {
+          ctx.fillStyle = isModern ? '#5c544d' : '#8f3a2b';
+          ctx.font = `700 ${genFont}px ${PDF_HEADING_FONT_STACK}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(slot.initial, centerX, innerTop + genFont);
+          ctx.strokeStyle = '#d6cfc7';
+          ctx.lineWidth = 0.6;
+          ctx.beginPath();
+          ctx.moveTo(centerX, innerTop + genFont + 4);
+          ctx.lineTo(centerX, innerBottom - 2);
+          ctx.stroke();
+          return;
+        }
+
+        const nameStepY = baseFont * 1.08;
         ctx.fillStyle = '#1c1815';
-        ctx.beginPath();
-        ctx.roundRect(cx + 2, cursorY, colWidth - 4, pillH, radius);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `700 ${Math.round(cellFont * 0.96)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.font = `500 ${baseFont}px ${font}`;
         ctx.textAlign = 'center';
-        ctx.fillText(item.label, cx + colWidth / 2, cursorY + pillH * 0.72);
-      } else if (item.kind === 'initial') {
-        ctx.fillStyle = '#1c1815';
-        ctx.font = `700 ${Math.round(cellFont * 0.92)}px ${PDF_HEADING_FONT_STACK}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(item.label, cx + colWidth / 2, cursorY + initH * 0.74);
-      } else {
-        ctx.fillStyle = '#1c1815';
-        ctx.font = `400 ${cellFont}px ${font}`;
-        ctx.textAlign = 'left';
-        ctx.fillText(item.name, cx + 4, cursorY + rowH * 0.72);
-        ctx.textAlign = 'right';
-        ctx.fillText(
-          formatCompactPageNo(item.pageRef, layout.pageNumberStyle),
-          cx + colWidth - 4,
-          cursorY + rowH * 0.72,
+        const nameEndY = drawVerticalColumn(
+          ctx,
+          slot.name,
+          centerX,
+          innerTop + baseFont * 0.88,
+          nameStepY,
+          innerBottom - pageFont - 6,
         );
-      }
-      cursorY += itemH;
+
+        const pageY = innerBottom - 1;
+        ctx.fillStyle = '#3f3832';
+        ctx.font = `500 ${pageFont}px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(slot.compactPageLabel, centerX, pageY);
+
+        let bottomOccupiedTop = pageY - pageFont - 2;
+        if (slot.generationLabel) {
+          const genChars = Array.from(slot.generationLabel);
+          const genStepY = genFont * 1.05;
+          const genStartY =
+            bottomOccupiedTop - genChars.length * genStepY;
+          if (genStartY > nameEndY + 2) {
+            ctx.fillStyle = '#7a7167';
+            ctx.font = `400 ${genFont}px ${font}`;
+            ctx.textAlign = 'center';
+            drawVerticalColumn(
+              ctx,
+              slot.generationLabel,
+              centerX,
+              genStartY + genFont * 0.88,
+              genStepY,
+              bottomOccupiedTop + genFont,
+            );
+            bottomOccupiedTop = genStartY - 2;
+          }
+        }
+
+        if (bottomOccupiedTop - nameEndY > 6) {
+          ctx.strokeStyle = '#c8c0b4';
+          ctx.lineWidth = 0.6;
+          ctx.setLineDash([1.5, 2.2]);
+          ctx.beginPath();
+          ctx.moveTo(centerX, nameEndY + 3);
+          ctx.lineTo(centerX, bottomOccupiedTop - 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      });
     }
     return;
   }
 
+  // Horizontal deterministic N-column layout (matches Web preview 1:1)
+  const columns = buildHorizontalIndexColumns(
+    effectiveGroups,
+    cols,
+    pageNumberStyle,
+  );
+  const colGap = Math.max(8, Math.round(box.w * 0.018));
+  const colWidth = (box.w - colGap * (cols - 1)) / cols;
+
+  ctx.strokeStyle = isModern ? '#c8c2ba' : '#c6a59d';
+  ctx.lineWidth = 0.8;
+  for (let c = 1; c < cols; c++) {
+    const divX = box.x + c * colWidth + (c - 0.5) * colGap;
+    ctx.beginPath();
+    ctx.moveTo(divX, startY);
+    ctx.lineTo(divX, box.y + box.h - 4);
+    ctx.stroke();
+  }
+
+  const maxColWeight = Math.max(
+    1,
+    ...columns.map((col) =>
+      col.reduce(
+        (sum, item) =>
+          sum + (item.kind === 'stroke' ? 1.55 : item.kind === 'initial' ? 1.15 : 1),
+        0,
+      ),
+    ),
+  );
   const targetCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cell, pxPerMm);
   const minCellFont = ptToPx(PDF_TYPOGRAPHY_PT.index.cellMin, pxPerMm);
+  const rowH = Math.min(
+    Math.round(targetCellFont * 1.62),
+    Math.max(Math.round(minCellFont * 1.35), availH / maxColWeight),
+  );
   const cellFont = Math.max(
     minCellFont,
-    Math.min(targetCellFont, Math.round(colW * 0.11)),
+    Math.min(targetCellFont, rowH * 0.64, Math.round(colWidth * 0.12)),
   );
-  const rowH = Math.max(Math.round(cellFont * 1.68), Math.round(box.w * 0.038));
-  const rowsPerCol = Math.max(1, Math.floor(availH / rowH));
+  const genFont = Math.max(cellFont * 0.82, ptToPx(6.8, pxPerMm));
+  const strokeH = rowH * 1.45;
+  const initH = rowH * 1.1;
 
-  ctx.font = `400 ${cellFont}px ${font}`;
-  scene.classicalRows.forEach((row, idx) => {
-    const colIdx = Math.floor(idx / rowsPerCol);
-    if (colIdx >= cols) return;
-    const rowIdx = idx % rowsPerCol;
-    const cx =
-      scene.tableDirection === 'vertical'
-        ? box.x + box.w - (colIdx + 1) * colW
-        : box.x + colIdx * colW;
-    const cy = startY + rowIdx * rowH;
+  columns.forEach((colItems, colIdx) => {
+    const cx = box.x + colIdx * (colWidth + colGap);
+    let cursorY = startY;
 
-    ctx.strokeStyle = '#d6cfc7';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx + 2, cy, colW - 4, rowH);
+    for (const item of colItems) {
+      if (item.kind === 'stroke') {
+        const pillH = Math.max(12, strokeH - 4);
+        if (isModern) {
+          const radius = Math.max(2, Math.round(pillH * 0.18));
+          ctx.fillStyle = '#1c1815';
+          ctx.beginPath();
+          ctx.roundRect(cx + 2, cursorY + 1, colWidth - 4, pillH, radius);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+        } else {
+          ctx.fillStyle = '#f8f2ee';
+          ctx.fillRect(cx + 2, cursorY + 1, colWidth - 4, pillH);
+          ctx.strokeStyle = '#8f3a2b';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(cx + 2, cursorY + 1);
+          ctx.lineTo(cx + colWidth - 2, cursorY + 1);
+          ctx.moveTo(cx + 2, cursorY + 1 + pillH);
+          ctx.lineTo(cx + colWidth - 2, cursorY + 1 + pillH);
+          ctx.stroke();
+          ctx.fillStyle = '#8f3a2b';
+        }
+        ctx.font = `700 ${Math.round(cellFont * 0.96)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(item.label, cx + colWidth / 2, cursorY + 1 + pillH * 0.72);
+        cursorY += strokeH;
+        continue;
+      }
 
-    ctx.fillStyle = '#1c1815';
-    ctx.textAlign = 'left';
-    const label = `${row.name}（${toChineseGenerationLabel(row.generation)}）`;
-    ctx.fillText(label, cx + 8, cy + rowH * 0.66);
+      if (item.kind === 'initial') {
+        const midY = cursorY + initH * 0.55;
+        ctx.fillStyle = '#6b635b';
+        ctx.font = `700 ${Math.round(cellFont * 0.88)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(item.label, cx + colWidth / 2, cursorY + initH * 0.74);
+        const labelW = ctx.measureText(item.label).width + 8;
+        const leftEnd = cx + colWidth / 2 - labelW / 2;
+        const rightStart = cx + colWidth / 2 + labelW / 2;
+        ctx.strokeStyle = '#d6cfc7';
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        if (leftEnd > cx + 4) {
+          ctx.moveTo(cx + 4, midY);
+          ctx.lineTo(leftEnd, midY);
+        }
+        if (rightStart < cx + colWidth - 4) {
+          ctx.moveTo(rightStart, midY);
+          ctx.lineTo(cx + colWidth - 4, midY);
+        }
+        ctx.stroke();
+        cursorY += initH;
+        continue;
+      }
 
-    ctx.fillStyle = '#6b635b';
-    ctx.textAlign = 'right';
-    ctx.fillText(row.pageNumberLabel, cx + colW - 8, cy + rowH * 0.66);
+      const baselineY = cursorY + rowH * 0.72;
+      ctx.fillStyle = '#1c1815';
+      ctx.font = `500 ${cellFont}px ${font}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(item.name, cx + 3, baselineY);
+      const nameW = ctx.measureText(item.name).width;
+
+      let leftEndX = cx + 3 + nameW;
+      if (item.generationLabel) {
+        ctx.fillStyle = '#7a7167';
+        ctx.font = `400 ${genFont}px ${font}`;
+        ctx.fillText(item.generationLabel, leftEndX + 3, baselineY);
+        leftEndX += 3 + ctx.measureText(item.generationLabel).width;
+      }
+
+      ctx.fillStyle = '#1c1815';
+      ctx.font = `500 ${cellFont}px ${font}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(item.compactPageLabel, cx + colWidth - 3, baselineY);
+      const pageW = ctx.measureText(item.compactPageLabel).width;
+      const rightStartX = cx + colWidth - 3 - pageW;
+
+      if (rightStartX - leftEndX > 8) {
+        ctx.strokeStyle = '#c8c0b4';
+        ctx.lineWidth = 0.6;
+        ctx.setLineDash([1.2, 2.2]);
+        ctx.beginPath();
+        ctx.moveTo(leftEndX + 4, baselineY - cellFont * 0.2);
+        ctx.lineTo(rightStartX - 4, baselineY - cellFont * 0.2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      cursorY += rowH;
+    }
   });
 }
 

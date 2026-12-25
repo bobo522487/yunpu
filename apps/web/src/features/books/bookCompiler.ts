@@ -27,7 +27,9 @@ import {
 import { reconcileSpreadTierPlaques } from './domain/bookFlipReaderModel';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
+import { computeIndexRowsPerPage } from './domain/bookIndexLayout';
 import { appendLineagePages } from './domain/bookLineagePages';
+import { sortIndexRowsGlobally } from './domain/chineseIndexGrouper';
 import { remapEulerGridPageCrossRefs } from './domain/eulerRegisterLayout';
 import {
   applyBookStartPageNumbering,
@@ -300,7 +302,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   // 会导致世系图/世系表的物理对开左右页翻面。此处以精确的前序偏移量重编世系段，
   // 确保无世数标签页真正享有更宽列容量且跨页横梁严格对齐。
   const tocCapacity = computeTocPageCapacity(layout, resolvedLayout.tocStyle);
-  const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
+  const indexRowsPerPage = computeIndexRowsPerPage(
+    resolvedLayout.indexTableStyle,
+    resolvedLayout.indexTableColumns,
+  );
   const projectedIdxPages =
     deferredIndexRows.length > 0 &&
     lineageStartPageIndex !== null &&
@@ -424,9 +429,10 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       };
     }
 
+    const sortedDeferredRows = sortIndexRowsGlobally(deferredIndexRows);
     const unifiedIndexPages: CompiledPage[] = [];
     for (let i = 0; i < totalIdxPages; i++) {
-      const sliceRows = deferredIndexRows
+      const sliceRows = sortedDeferredRows
         .slice(i * indexRowsPerPage, (i + 1) * indexRowsPerPage)
         .map((row) => ({
           ...row,
@@ -439,8 +445,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
         headerTitle: book.headerName || book.bookName,
         eyebrowTitle: '索引',
         hallName: book.hallName || '',
-        banxinTitle: '索引',
-        title: '族丁索引',
+        banxinTitle: '检索表',
+        title: '检索表',
         indexRows: sliceRows,
       });
     }

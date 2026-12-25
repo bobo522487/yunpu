@@ -547,7 +547,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       const pageNo = pages.length + 1;
       if (i === 0 && sectionCode !== 'preface') {
         tocEntries.push({
-          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.indexConfig.tocTitle || '检索表'}`,
+          title: `${leaf.eyebrowTitle || totalTitle} · 检索表`,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
           level: 2,
@@ -567,8 +567,8 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         eyebrowTitle: eyebrow,
         hallName: book.hallName || '',
         chapterTitle,
-        banxinTitle: leaf.indexConfig.tocTitle || '检索表',
-        title: leaf.indexConfig.tocTitle || '检索表',
+        banxinTitle: '检索表',
+        title: '检索表',
         indexRows: sliceRows,
       });
     }
@@ -592,7 +592,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       const pageNo = pages.length + 1;
       if (wIdx === 0 && sectionCode !== 'preface') {
         tocEntries.push({
-          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.diaoxianConfig.tocTitle || '吊线图'}`,
+          title: `${leaf.eyebrowTitle || totalTitle} · 世系图`,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
           level: 2,
@@ -630,10 +630,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         ...(vertWin?.showTierPlaques !== undefined
           ? { showTierPlaques: vertWin.showTierPlaques }
           : {}),
-        title:
-          wIdx === 0
-            ? `${totalTitle} · ${leaf.diaoxianConfig.tocTitle || '世系图'}`
-            : '',
+        title: wIdx === 0 ? `${totalTitle} · 世系图` : '',
         treePersons: win.persons.map((tp) => {
           const targetPersonId = refTargetByNodeId.get(tp.id) ?? tp.id;
           const targetPage = tp.isMissingPlaceholder
@@ -682,7 +679,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       const pageNo = pages.length + 1;
       if (i === 0 && sectionCode !== 'preface') {
         tocEntries.push({
-          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.shixiConfig.tocTitle || '世系表'}`,
+          title: `${leaf.eyebrowTitle || totalTitle} · 世系表`,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
           level: 2,
@@ -698,7 +695,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         hallName: book.hallName || '',
         chapterTitle,
         banxinTitle: totalTitle,
-        title: `${totalTitle} · ${leaf.shixiConfig.tocTitle || '世系表'}`,
+        title: `${totalTitle} · 世系表`,
         lineageEntries: shixiPageChunks[i],
         ...(isEulerVerticalRegister && eulerBuiltPages[i]
           ? { eulerGridPage: eulerBuiltPages[i].eulerGridPage }

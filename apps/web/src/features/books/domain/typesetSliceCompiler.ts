@@ -268,8 +268,8 @@ export function compileTypesetSlice(
       startMemberId: rootMember.id,
       startMemberName: rootMember.displayName || '始祖',
       descendantScope: 'all',
-      indexConfig: { enabled: true, tocTitle: '族丁检索表', inToc: true },
-      diaoxianConfig: { enabled: true, tocTitle: '吊线图', inToc: true },
+      indexConfig: { enabled: true, tocTitle: '检索表', inToc: true },
+      diaoxianConfig: { enabled: true, tocTitle: '世系图', inToc: true },
       shixiConfig: { enabled: true, tocTitle: '世系表', inToc: true },
     };
 

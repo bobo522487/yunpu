@@ -5,10 +5,10 @@ import {
   formatCompactPageNo,
   formatVerticalTocPageNo,
   mapVerticalPunctuation,
+  mapVerticalRegisterPunctuation,
   resolveArticleMetrics,
   resolveDensityToken,
   resolveRegisterTypography,
-  splitVerticalCombineSpans,
 } from '../domain/bookTypesettingEngine';
 import {
   computeEulerTypographyPx,
@@ -730,40 +730,21 @@ export const CompiledPageBody: React.FC<{
                           fontSize: `${regTypo.bodyFontPx}px`,
                           lineHeight: regTypo.lineHeight,
                           writingMode: 'vertical-rl',
-                          textOrientation: 'upright',
+                          textOrientation: 'mixed',
                         }}
                       >
-                        {splitVerticalCombineSpans(
-                          e.bioSpans.map((seg) => ({
-                            ...seg,
-                            text: mapVerticalPunctuation(seg.text),
-                          })),
-                        ).map((seg, sIdx) => {
-                          const content = seg.combineUpright ? (
-                            <span
-                              data-vertical-tcy="true"
-                              style={
-                                {
-                                  textCombineUpright: 'all',
-                                  letterSpacing: 0,
-                                } as React.CSSProperties
-                              }
-                            >
-                              {seg.text}
-                            </span>
-                          ) : (
-                            seg.text
-                          );
+                        {e.bioSpans.map((seg, sIdx) => {
+                          const mapped = mapVerticalRegisterPunctuation(seg.text);
                           return seg.bold ? (
                             <strong
                               key={sIdx}
                               className="font-bold text-[#1c1815]"
                             >
-                              {content}
+                              {mapped}
                             </strong>
                           ) : (
                             <React.Fragment key={sIdx}>
-                              {content}
+                              {mapped}
                             </React.Fragment>
                           );
                         })}
@@ -777,7 +758,7 @@ export const CompiledPageBody: React.FC<{
                             fontSize: `${regTypo.bodyFontPx}px`,
                             lineHeight: regTypo.lineHeight,
                             writingMode: 'vertical-rl',
-                            textOrientation: 'upright',
+                            textOrientation: 'mixed',
                           }}
                         >
                           {e.spouseFallback.prefix}{' '}
@@ -906,7 +887,9 @@ export const CompiledPageBody: React.FC<{
                             }
                             style={{
                               writingMode: 'vertical-rl',
-                              textOrientation: 'upright',
+                              textOrientation: col.isNameColumn
+                                ? 'upright'
+                                : 'mixed',
                               fontFamily: col.isNameColumn
                                 ? typo.nameFontFamily
                                 : typo.bodyFontFamily,
@@ -920,49 +903,19 @@ export const CompiledPageBody: React.FC<{
                             }}
                           >
                             {col.spans.map((seg, sIdx) => {
-                              const mapped = mapVerticalPunctuation(seg.text);
-                              const pieces = seg.combineUpright
-                                ? [
-                                    {
-                                      text: mapped,
-                                      bold: seg.bold,
-                                      combineUpright: true,
-                                    },
-                                  ]
-                                : splitVerticalCombineSpans([
-                                    { text: mapped, bold: seg.bold },
-                                  ]);
-                              return (
+                              const mapped = mapVerticalRegisterPunctuation(
+                                seg.text,
+                              );
+                              return seg.bold && !col.isNameColumn ? (
+                                <strong
+                                  key={sIdx}
+                                  className="font-bold text-[#1c1815]"
+                                >
+                                  {mapped}
+                                </strong>
+                              ) : (
                                 <React.Fragment key={sIdx}>
-                                  {pieces.map((p, pIdx) => {
-                                    const node = p.combineUpright ? (
-                                      <span
-                                        data-euler-tcy="true"
-                                        style={
-                                          {
-                                            textCombineUpright: 'all',
-                                            letterSpacing: 0,
-                                          } as React.CSSProperties
-                                        }
-                                      >
-                                        {p.text}
-                                      </span>
-                                    ) : (
-                                      p.text
-                                    );
-                                    return p.bold && !col.isNameColumn ? (
-                                      <strong
-                                        key={pIdx}
-                                        className="font-bold text-[#1c1815]"
-                                      >
-                                        {node}
-                                      </strong>
-                                    ) : (
-                                      <React.Fragment key={pIdx}>
-                                        {node}
-                                      </React.Fragment>
-                                    );
-                                  })}
+                                  {mapped}
                                 </React.Fragment>
                               );
                             })}

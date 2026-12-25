@@ -164,4 +164,41 @@ describe('RecordingDrawContext (ADR-0152 Slice B)', () => {
       },
     ]);
   });
+
+  it('tracks translate/rotate transforms and emits rotateDeg on rotated text ops', () => {
+    const ctx = new RecordingDrawContext(
+      makeFakeMeasureCtx(),
+      1000,
+      1400,
+      500,
+      false,
+    );
+    ctx.save();
+    ctx.translate(200, 400);
+    ctx.rotate(Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1c1815';
+    ctx.font = '400 24px "Source Han Serif SC", serif';
+    ctx.fillText('70', 0, 0);
+    ctx.restore();
+    ctx.fillText('字', 100, 100);
+
+    const texts = ctx
+      .getOps()
+      .filter(
+        (op): op is Extract<ReturnType<typeof ctx.getOps>[number], { op: 'text' }> =>
+          op.op === 'text',
+      );
+    expect(texts[0]).toMatchObject({
+      text: '70',
+      x: 100,
+      y: 200,
+      align: 'center',
+      baseline: 'middle',
+      rotateDeg: 90,
+    });
+    expect(texts[1]).toMatchObject({ text: '字', x: 50, y: 50 });
+    expect(texts[1]?.rotateDeg).toBeUndefined();
+  });
 });

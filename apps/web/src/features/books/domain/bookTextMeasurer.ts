@@ -192,97 +192,79 @@ export function resolveRegisterTypography(
   };
 }
 
-export interface VerticalCombineToken {
+export const VERTICAL_ASCII_HEIGHT_WEIGHT = 0.56;
+export const VERTICAL_ASCII_SPACE_WEIGHT = 0.4;
+
+const VERTICAL_CJK_PUNCT_MAP: Readonly<Record<string, string>> = {
+  '（': '︵',
+  '）': '︶',
+  '【': '︻',
+  '】': '︼',
+  '《': '︽',
+  '》': '︾',
+  '〈': '︿',
+  '〉': '﹀',
+  '「': '﹁',
+  '」': '﹂',
+  '『': '﹃',
+  '』': '﹄',
+  '—': '︱',
+  '－': '︱',
+  '…': '︙',
+};
+
+/**
+ * 竖排世系表标点映射（遵循 GB/T 15835 第 13 条）：
+ * 仅映射全角中文括号/书名号/破折号等为竖排形态，保留半角 ASCII `(` `)` 等符号与数字/字母顺时针转 90°。
+ */
+export function mapVerticalRegisterPunctuation(text: string): string {
+  if (!text) return text;
+  const compact = text.replace(/\s*·\s*/g, '·');
+  let out = '';
+  for (const ch of compact) {
+    out += VERTICAL_CJK_PUNCT_MAP[ch] ?? ch;
+  }
+  return out;
+}
+
+export interface VerticalTextToken {
   text: string;
-  combineUpright: boolean;
+  sideways: boolean;
   weight: number;
 }
 
 /**
- * 将竖排文本中的连续阿拉伯数字按两位一组拆分为纵中横（正立横排）单元：
- * - `70` → `[{ text: '70', combineUpright: true, weight: 1 }]`
- * - `1189` → `[{ text: '11', combineUpright: true, weight: 1 }, { text: '89', combineUpright: true, weight: 1 }]`
- * - `123` → `[{ text: '12', combineUpright: true, weight: 1 }, { text: '3', combineUpright: false, weight: 1 }]`
- * 其余字符按单字输出，ASCII 空格占 `0.5` 高度权重。
+ * GB/T 15835《出版物上数字用法》第 13 条竖排分词：
+ * - 汉字与全角标点保持直立（`sideways: false`，高度权重 `1.0`）；
+ * - 阿拉伯数字、外文字母与半角 ASCII 符号顺时针旋转 90°（`sideways: true`，权重 `0.56`）；
+ * - ASCII 空格权重 `0.4`。
  */
-export function tokenizeVerticalCombineText(
+export function tokenizeVerticalRegisterText(
   text: string,
-): VerticalCombineToken[] {
+): VerticalTextToken[] {
   if (!text) return [];
-  const tokens: VerticalCombineToken[] = [];
-  const chars = Array.from(text);
-  let i = 0;
-
-  while (i < chars.length) {
-    const ch = chars[i];
-    if (ch >= '0' && ch <= '9') {
-      let end = i;
-      while (end < chars.length && chars[end] >= '0' && chars[end] <= '9') {
-        end += 1;
-      }
-      const runLen = end - i;
-      if (runLen === 1) {
-        tokens.push({ text: ch, combineUpright: false, weight: 1.0 });
-      } else {
-        for (let pos = i; pos < end; pos += 2) {
-          if (pos + 1 < end) {
-            tokens.push({
-              text: chars[pos] + chars[pos + 1],
-              combineUpright: true,
-              weight: 1.0,
-            });
-          } else {
-            tokens.push({
-              text: chars[pos],
-              combineUpright: false,
-              weight: 1.0,
-            });
-          }
-        }
-      }
-      i = end;
+  const tokens: VerticalTextToken[] = [];
+  for (const ch of Array.from(text)) {
+    if (ch === '\n') {
+      tokens.push({ text: '\n', sideways: false, weight: 0 });
       continue;
     }
-
-    if (ch === '\n') {
-      tokens.push({ text: '\n', combineUpright: false, weight: 0 });
-    } else {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code === 0x20) {
       tokens.push({
         text: ch,
-        combineUpright: false,
-        weight: ch === ' ' ? 0.5 : 1.0,
+        sideways: true,
+        weight: VERTICAL_ASCII_SPACE_WEIGHT,
       });
+    } else if (code >= 0x21 && code <= 0x7e) {
+      tokens.push({
+        text: ch,
+        sideways: true,
+        weight: VERTICAL_ASCII_HEIGHT_WEIGHT,
+      });
+    } else {
+      tokens.push({ text: ch, sideways: false, weight: 1.0 });
     }
-    i += 1;
   }
-
   return tokens;
-}
-
-export function splitVerticalCombineSpans<
-  T extends { text: string; bold: boolean },
->(
-  spans: readonly T[],
-): Array<{ text: string; bold: boolean; combineUpright?: boolean }> {
-  const out: Array<{ text: string; bold: boolean; combineUpright?: boolean }> =
-    [];
-  for (const span of spans) {
-    for (const token of tokenizeVerticalCombineText(span.text)) {
-      if (token.combineUpright) {
-        out.push({
-          text: token.text,
-          bold: span.bold,
-          combineUpright: true,
-        });
-      } else {
-        const prev = out[out.length - 1];
-        if (prev && !prev.combineUpright && prev.bold === span.bold) {
-          prev.text += token.text;
-        } else {
-          out.push({ text: token.text, bold: span.bold });
-        }
-      }
-    }
-  }
-  return out;
 }

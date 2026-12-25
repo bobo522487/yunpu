@@ -48,6 +48,9 @@ interface DrawState {
   shadowBlur: number;
   shadowColor: string;
   shadowOffsetY: number;
+  tx: number;
+  ty: number;
+  rotationRad: number;
 }
 
 function resolveColorString(
@@ -188,6 +191,9 @@ export class RecordingDrawContext implements WebBookDrawContext {
     shadowBlur: 0,
     shadowColor: 'transparent',
     shadowOffsetY: 0,
+    tx: 0,
+    ty: 0,
+    rotationRad: 0,
   };
 
   constructor(
@@ -315,6 +321,18 @@ export class RecordingDrawContext implements WebBookDrawContext {
       this.measureCtx.font = prev.font;
     }
     this.ops.push({ op: 'restore' });
+  }
+
+  translate(dx: number, dy: number): void {
+    const cos = Math.cos(this.state.rotationRad);
+    const sin = Math.sin(this.state.rotationRad);
+    this.state.tx += dx * cos - dy * sin;
+    this.state.ty += dx * sin + dy * cos;
+  }
+
+  rotate(angleRad: number): void {
+    if (!Number.isFinite(angleRad)) return;
+    this.state.rotationRad += angleRad;
   }
 
   setLineDash(segments: number[]): void {
@@ -533,11 +551,17 @@ export class RecordingDrawContext implements WebBookDrawContext {
     const align = normalizeTextAlign(this.state.textAlign);
     const baseline = normalizeTextBaseline(this.state.textBaseline);
 
+    const cos = Math.cos(this.state.rotationRad);
+    const sin = Math.sin(this.state.rotationRad);
+    const worldX = this.state.tx + (x * cos - y * sin);
+    const worldY = this.state.ty + (x * sin + y * cos);
+    const rotateDeg = roundPt((this.state.rotationRad * 180) / Math.PI);
+
     this.ops.push({
       op: 'text',
       text,
-      x: this.pt(x),
-      y: this.pt(y),
+      x: this.pt(worldX),
+      y: this.pt(worldY),
       fontRole: parsedFont.fontRole,
       fontSizePt: Math.max(2, this.pt(parsedFont.fontSizePx)),
       ...(parsedFont.bold ? { bold: true } : {}),
@@ -551,6 +575,7 @@ export class RecordingDrawContext implements WebBookDrawContext {
       ...(this.state.globalAlpha < 1
         ? { alpha: roundPt(this.state.globalAlpha) }
         : {}),
+      ...(Math.abs(rotateDeg) > 0.01 ? { rotateDeg } : {}),
     });
   }
 

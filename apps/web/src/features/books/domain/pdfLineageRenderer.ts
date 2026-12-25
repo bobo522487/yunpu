@@ -8,10 +8,10 @@ import {
 import {
   formatCompactPageNo,
   getBookFontStack as getCanvasFontFamily,
-  mapVerticalPunctuation,
+  mapVerticalRegisterPunctuation,
   ptToPx,
   resolveRegisterTypography,
-  tokenizeVerticalCombineText,
+  tokenizeVerticalRegisterText,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
@@ -19,6 +19,7 @@ import {
   drawImageCover,
   drawVerticalColumn,
   drawVerticalRichTextBlock,
+  drawVerticalTokensColumn,
   drawWrappedRichHorizontalLines,
   loadImage,
   PDF_HEADING_FONT_STACK,
@@ -700,7 +701,7 @@ export async function drawLineageTablePage(
           ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
           const charStep = typo.nameStepY;
           for (const span of col.spans) {
-            for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
+            for (const ch of Array.from(mapVerticalRegisterPunctuation(span.text))) {
               if (y + nameFont * 0.85 > maxY) break;
               ctx.fillText(ch, cx, y + nameFont * 0.85);
               y += charStep;
@@ -712,31 +713,38 @@ export async function drawLineageTablePage(
         if (col.isCrossRefColumn) {
           ctx.fillStyle = muted;
           ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
-          const charStep = typo.refStepY;
-          for (const span of col.spans) {
-            const tokens = span.combineUpright
-              ? [{ text: span.text, combineUpright: true, weight: 1.0 }]
-              : tokenizeVerticalCombineText(mapVerticalPunctuation(span.text));
-            for (const token of tokens) {
-              if (y + refFont * 0.85 > maxY) break;
-              ctx.fillText(token.text, cx, y + refFont * 0.85);
-              y += token.weight * charStep;
-            }
-          }
+          const tokens = col.spans.flatMap((span) =>
+            tokenizeVerticalRegisterText(
+              mapVerticalRegisterPunctuation(span.text),
+            ),
+          );
+          drawVerticalTokensColumn(
+            ctx,
+            tokens,
+            cx,
+            y,
+            maxY,
+            refFont,
+            typo.refStepY,
+          );
           continue;
         }
 
         for (const span of col.spans) {
           ctx.fillStyle = span.bold ? ink : '#2c2724';
           ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${bodyFontFamily}`;
-          const tokens = span.combineUpright
-            ? [{ text: span.text, combineUpright: true, weight: 1.0 }]
-            : tokenizeVerticalCombineText(mapVerticalPunctuation(span.text));
-          for (const token of tokens) {
-            if (y + bioFont * 0.85 > maxY) break;
-            ctx.fillText(token.text, cx, y + bioFont * 0.85);
-            y += token.weight * stepY;
-          }
+          const tokens = tokenizeVerticalRegisterText(
+            mapVerticalRegisterPunctuation(span.text),
+          );
+          y = drawVerticalTokensColumn(
+            ctx,
+            tokens,
+            cx,
+            y,
+            maxY,
+            bioFont,
+            stepY,
+          );
         }
       }
     }

@@ -5,11 +5,14 @@ import {
   resolveFieldTypography,
 } from './bookCover';
 import {
-  mapVerticalPunctuation,
+  mapVerticalRegisterPunctuation,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './bookTypesettingEngine';
-import { tokenizeVerticalCombineText } from './bookTextMeasurer';
+import {
+  tokenizeVerticalRegisterText,
+  type VerticalTextToken,
+} from './bookTextMeasurer';
 
 export { PDF_HEADING_FONT_STACK, PDF_TYPOGRAPHY_PT };
 
@@ -344,6 +347,73 @@ export function drawWrappedRichHorizontalLines(
   return y;
 }
 
+/**
+ * 按 GB/T 15835 第 13 条在单竖列内绘制文本 token：
+ * - 汉字与全角标点直立输出；
+ * - 连续阿拉伯数字、外文字母与半角 ASCII 符号合并为一个水平 run 并顺时针旋转 90°。
+ */
+export function drawVerticalTokensColumn(
+  ctx: WebBookDrawContext,
+  tokens: readonly VerticalTextToken[],
+  cx: number,
+  startY: number,
+  maxY: number,
+  fontSize: number,
+  stepY: number,
+): number {
+  let y = startY;
+  let i = 0;
+  while (i < tokens.length) {
+    const token = tokens[i];
+    if (token.text === '\n') {
+      i += 1;
+      continue;
+    }
+    if (token.sideways) {
+      let runText = '';
+      let runAdvance = 0;
+      while (
+        i < tokens.length &&
+        tokens[i].sideways &&
+        tokens[i].text !== '\n'
+      ) {
+        const nextAdv = tokens[i].weight * stepY;
+        if (runAdvance > 0 && y + runAdvance + nextAdv > maxY) break;
+        runText += tokens[i].text;
+        runAdvance += nextAdv;
+        i += 1;
+      }
+      if (!runText || y + runAdvance * 0.5 > maxY) break;
+      const trimmed = runText.trim();
+      if (trimmed) {
+        ctx.save();
+        if (typeof ctx.translate === 'function' && typeof ctx.rotate === 'function') {
+          ctx.translate(cx, y + runAdvance / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(runText, 0, 0);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(runText, cx, y + fontSize * 0.85);
+        }
+        ctx.restore();
+      }
+      y += runAdvance;
+      continue;
+    }
+
+    if (y + fontSize * 0.85 > maxY) break;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(token.text, cx, y + fontSize * 0.85);
+    y += stepY;
+    i += 1;
+  }
+  return y;
+}
+
 export function drawVerticalRichTextBlock(
   ctx: WebBookDrawContext,
   spans: readonly BiographyTextSpan[],
@@ -365,34 +435,73 @@ export function drawVerticalRichTextBlock(
     Math.min(maxCols ?? 999, Math.floor(rect.w / stepX)),
   );
   let colIdx = 0;
-  let y = rect.y + fontSize;
-  const maxY = rect.y + rect.h - fontSize * 0.3;
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
+  let y = rect.y;
+  const maxY = rect.y + rect.h;
 
   for (const span of spans) {
     ctx.font = span.bold ? boldFont : normalFont;
     ctx.fillStyle = span.bold ? boldColor : normalColor;
-    for (const token of tokenizeVerticalCombineText(
-      mapVerticalPunctuation(span.text),
-    )) {
+    const tokens = tokenizeVerticalRegisterText(
+      mapVerticalRegisterPunctuation(span.text),
+    );
+    let i = 0;
+    while (i < tokens.length) {
+      const token = tokens[i];
       if (token.text === '\n') {
         colIdx += 1;
-        y = rect.y + fontSize;
+        y = rect.y;
+        i += 1;
         if (colIdx >= availableCols) return colIdx;
         continue;
       }
-      if (y > maxY) {
+      const nextAdv = token.weight * stepY;
+      if (y + nextAdv > maxY && y > rect.y) {
         colIdx += 1;
-        y = rect.y + fontSize;
+        y = rect.y;
         if (colIdx >= availableCols) return colIdx;
       }
       const cx = startFromRight
         ? rect.x + rect.w - fontSize * 0.55 - colIdx * stepX
         : rect.x + fontSize * 0.55 + colIdx * stepX;
-      ctx.fillText(token.text, cx, y);
-      y += token.weight * stepY;
+
+      if (token.sideways) {
+        let runText = '';
+        let runAdvance = 0;
+        while (
+          i < tokens.length &&
+          tokens[i].sideways &&
+          tokens[i].text !== '\n'
+        ) {
+          const adv = tokens[i].weight * stepY;
+          if (runAdvance > 0 && y + runAdvance + adv > maxY) break;
+          runText += tokens[i].text;
+          runAdvance += adv;
+          i += 1;
+        }
+        if (runText.trim()) {
+          ctx.save();
+          if (typeof ctx.translate === 'function' && typeof ctx.rotate === 'function') {
+            ctx.translate(cx, y + runAdvance / 2);
+            ctx.rotate(Math.PI / 2);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(runText, 0, 0);
+          } else {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(runText, cx, y + fontSize * 0.85);
+          }
+          ctx.restore();
+        }
+        y += runAdvance;
+        continue;
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(token.text, cx, y + fontSize * 0.85);
+      y += stepY;
+      i += 1;
     }
   }
   return colIdx + 1;

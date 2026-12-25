@@ -83,6 +83,8 @@ export interface BookDrawContext<
 
   save(): void;
   restore(): void;
+  translate?(x: number, y: number): void;
+  rotate?(angle: number): void;
   beginPath(): void;
   closePath(): void;
   moveTo(x: number, y: number): void;
@@ -190,6 +192,7 @@ export type DisplayListOp =
       baseline?: DisplayListTextBaseline;
       maxWidthPt?: number;
       alpha?: number;
+      rotateDeg?: number;
     }
   | {
       op: "image";

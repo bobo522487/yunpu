@@ -18,8 +18,11 @@ import {
 import { convertCompiledPageScript } from './bookScriptConverter';
 import {
   createDeterministicTextMeasurer,
+  mapVerticalRegisterPunctuation,
   REGISTER_FIXED_FONT_SIZE_PT,
-  tokenizeVerticalCombineText,
+  tokenizeVerticalRegisterText,
+  VERTICAL_ASCII_HEIGHT_WEIGHT,
+  VERTICAL_ASCII_SPACE_WEIGHT,
 } from './bookTextMeasurer';
 import { paginateArticlePages } from './bookTypesettingEngine';
 
@@ -549,24 +552,30 @@ describe('eulerRegisterLayout', () => {
     }
   });
 
-  it('combines consecutive Arabic digits into 2-digit upright horizontal pairs (纵中横)', () => {
-    expect(tokenizeVerticalCombineText('享年70岁')).toEqual([
-      { text: '享', combineUpright: false, weight: 1 },
-      { text: '年', combineUpright: false, weight: 1 },
-      { text: '70', combineUpright: true, weight: 1 },
-      { text: '岁', combineUpright: false, weight: 1 },
+  it('rotates ASCII digits, letters, and symbols 90deg clockwise with 0.56 height weight (GB/T 15835)', () => {
+    expect(tokenizeVerticalRegisterText('享年70岁')).toEqual([
+      { text: '享', sideways: false, weight: 1 },
+      { text: '年', sideways: false, weight: 1 },
+      { text: '7', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '0', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '岁', sideways: false, weight: 1 },
     ]);
-    expect(tokenizeVerticalCombineText('1189')).toEqual([
-      { text: '11', combineUpright: true, weight: 1 },
-      { text: '89', combineUpright: true, weight: 1 },
+    expect(tokenizeVerticalRegisterText('(1189) ')).toEqual([
+      { text: '(', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '1', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '1', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '8', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: '9', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: ')', sideways: true, weight: VERTICAL_ASCII_HEIGHT_WEIGHT },
+      { text: ' ', sideways: true, weight: VERTICAL_ASCII_SPACE_WEIGHT },
     ]);
-    expect(tokenizeVerticalCombineText('123')).toEqual([
-      { text: '12', combineUpright: true, weight: 1 },
-      { text: '3', combineUpright: false, weight: 1 },
-    ]);
+    expect(mapVerticalRegisterPunctuation('宋淳熙(1189)《谱》')).toBe(
+      '宋淳熙(1189)︽谱︾',
+    );
+    expect(mapVerticalRegisterPunctuation('（注）')).toBe('︵注︶');
 
     const res = buildEulerRegisterPages({
-      entries: [makeEntry('g1', '聚元', 1, '宋淳熙(1189)享年70岁')],
+      entries: [makeEntry('g1', '聚元', 1, '宋淳熙(1189)享年70岁。')],
       parentByPersonId: new Map([['g1', null]]),
       layout: makeEulerLayout(),
       showBiography: true,
@@ -576,15 +585,15 @@ describe('eulerRegisterLayout', () => {
       startsWithCover: false,
       hasPageTitle: false,
     });
-    const spans = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns
+    const bodyText = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns
       .filter((c) => !c.isNameColumn && !c.isCrossRefColumn)
-      .flatMap((c) => c.spans);
-    expect(spans.some((s) => s.text === '11' && s.combineUpright)).toBe(true);
-    expect(spans.some((s) => s.text === '89' && s.combineUpright)).toBe(true);
-    expect(spans.some((s) => s.text === '70' && s.combineUpright)).toBe(true);
+      .flatMap((c) => c.spans.map((s) => s.text))
+      .join('');
+    expect(bodyText).toContain('(1189)');
+    expect(bodyText).toContain('70');
   });
 
-  it('maps vertical punctuation and gives ASCII spaces 0.5 height weight during wrapping', () => {
+  it('preserves ASCII parentheses while mapping CJK brackets and packs rotated ASCII tightly', () => {
     const layout = makeEulerLayout();
     const res = buildEulerRegisterPages({
       entries: [makeEntry('g1', '聚元', 1, '宋淳熙(1189) 丁未六月廿四殁。')],
@@ -603,27 +612,10 @@ describe('eulerRegisterLayout', () => {
     const allBodyText = bodyCols
       .flatMap((c) => c.spans.map((s) => s.text))
       .join('');
-    expect(allBodyText).toContain('︵1189︶');
-    expect(allBodyText).not.toContain('(1189)');
-    // Verify 0.5 space weight allows fitting more raw chars than plain charsPerColumn
+    expect(allBodyText).toContain('(1189)');
+    // Verify 0.56 ASCII height weight packs more raw chars than plain charsPerColumn
     const metrics = computeEulerPageMetrics(layout, false, 4);
-    const resSpaced = buildEulerRegisterPages({
-      entries: [makeEntry('g2', '测试', 1, '甲 乙 丙 丁 戊 己 庚 辛')],
-      parentByPersonId: new Map([['g2', null]]),
-      layout,
-      showBiography: true,
-      photoDisplayMode: 'none',
-      firstPageNo: 1,
-      firstPageIndex: 0,
-      startsWithCover: false,
-      hasPageTitle: false,
-    });
-    const spacedCols =
-      resSpaced.pages[0].eulerGridPage.tiers[0].fragments[0].columns.filter(
-        (c) => !c.isNameColumn && !c.isCrossRefColumn,
-      );
-    expect(spacedCols[0].spans.map((s) => s.text).join('').length).toBeGreaterThan(
-      metrics.charsPerColumn,
-    );
+    const col0Text = bodyCols[0].spans.map((s) => s.text).join('');
+    expect(col0Text.length).toBeGreaterThan(metrics.charsPerColumn);
   });
 });

@@ -243,7 +243,7 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     spy.mockRestore();
   });
 
-  it('draws 2-digit Arabic pairs as single horizontal text ops in euler_vertical_grid PDF', async () => {
+  it('rotates ASCII digits and parentheses 90deg clockwise in euler_vertical_grid PDF (GB/T 15835)', async () => {
     const layout = makeEulerLayout();
     const res = buildEulerRegisterPages({
       entries: [
@@ -251,7 +251,7 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
           id: 'd1',
           name: '聚元',
           generation: 13,
-          summaryText: '享年70岁，生于1189年。',
+          summaryText: '70岁，(1189)生。',
           childrenNames: [],
         },
       ],
@@ -293,8 +293,12 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
         (op): op is Extract<ReturnType<typeof ctx.getOps>[number], { op: 'text' }> =>
           op.op === 'text',
       );
-    expect(texts.some((t) => t.text === '70')).toBe(true);
-    expect(texts.some((t) => t.text === '11')).toBe(true);
-    expect(texts.some((t) => t.text === '89')).toBe(true);
+    const rotated70 = texts.find((t) => t.text === '70');
+    expect(rotated70?.rotateDeg).toBe(90);
+    expect(rotated70?.fontSizePt).toBeCloseTo(12, 0);
+    const rotatedYear = texts.find((t) => t.text === '(1189)');
+    expect(rotatedYear?.rotateDeg).toBe(90);
+    const uprightChar = texts.find((t) => t.text === '岁');
+    expect(uprightChar?.rotateDeg).toBeUndefined();
   });
 });

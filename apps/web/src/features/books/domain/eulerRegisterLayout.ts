@@ -19,13 +19,11 @@ import type { BookOpenDirection } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { formatSpouseFallbackLine } from './bookSpouseFormat';
 import {
+  mapVerticalRegisterPunctuation,
   resolveRegisterTypography,
-  tokenizeVerticalCombineText,
+  tokenizeVerticalRegisterText,
 } from './bookTextMeasurer';
-import {
-  mapVerticalPunctuation,
-  resolvePaperDimensionsMm,
-} from './bookTypesettingSpec';
+import { resolvePaperDimensionsMm } from './bookTypesettingSpec';
 
 export const EULER_BADGE_WIDTH_RATIO = 0.082;
 export const EULER_CHAR_STEP_RATIO = 1.08;
@@ -394,18 +392,13 @@ function formatWindowRangeTitle(
   return rangeText;
 }
 
-function appendSpanToken(
+function appendSpanText(
   spans: EulerGridColumnSpan[],
   text: string,
   bold: boolean,
-  combineUpright: boolean,
 ): void {
-  if (combineUpright) {
-    spans.push({ text, bold, combineUpright: true });
-    return;
-  }
   const prev = spans[spans.length - 1];
-  if (prev && !prev.combineUpright && prev.bold === bold) {
+  if (prev && prev.bold === bold) {
     prev.text += text;
   } else {
     spans.push({ text, bold });
@@ -456,8 +449,8 @@ function wrapSpansToColumns(
   };
 
   for (const span of bodySpans) {
-    const tokens = tokenizeVerticalCombineText(
-      mapVerticalPunctuation(span.text),
+    const tokens = tokenizeVerticalRegisterText(
+      mapVerticalRegisterPunctuation(span.text),
     );
     for (const token of tokens) {
       if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
@@ -475,7 +468,7 @@ function wrapSpansToColumns(
         }
       }
       ensureCol();
-      appendSpanToken(colSpans, token.text, span.bold, token.combineUpright);
+      appendSpanText(colSpans, token.text, span.bold);
       colChars += token.weight;
     }
   }

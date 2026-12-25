@@ -432,6 +432,9 @@ export async function replayDisplayListToPrintPdf(
         }
 
         doc.save();
+        if (op.rotateDeg && Math.abs(op.rotateDeg) > 0.01) {
+          doc.rotate(op.rotateDeg, { origin: [trimOx + op.x, trimOy + op.y] });
+        }
         const effectiveAlpha = alpha * (op.alpha ?? 1);
         if (effectiveAlpha < 1) {
           doc.fillOpacity(Math.max(0, Math.min(1, effectiveAlpha)));

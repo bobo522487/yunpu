@@ -291,6 +291,76 @@ describe('diaoxianLayout (ADR-0113 / ADR-0114)', () => {
     const x2 = layout.nodeById.get('c2')!.centerRatio * layout.totalUnits;
     expect(Math.abs(x1 - x2)).toBeGreaterThanOrEqual(1.68 - 1e-4);
   });
+
+  it('keeps sibling fathers (e.g. 德钟 & 德容) aligned over their own children with non-overlapping connector buses when lower-tier nodes carry spouses', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'anc', name: '世松', generation: 1, fatherId: null },
+      { id: 'dr', name: '德容', generation: 2, fatherId: 'anc' },
+      { id: 'dr1', name: '容子一', generation: 3, fatherId: 'dr' },
+      { id: 'dz', name: '德钟', generation: 2, fatherId: 'anc' },
+      {
+        id: 'dz1',
+        name: '兴兰',
+        generation: 3,
+        fatherId: 'dz',
+        spouses: [
+          { prefix: '配', name: '王氏' },
+          { prefix: '继配', name: '李氏' },
+        ],
+      },
+      {
+        id: 'dz2',
+        name: '兴国',
+        generation: 3,
+        fatherId: 'dz',
+        spouses: [
+          { prefix: '配', name: '周氏' },
+          { prefix: '继配', name: '吴氏' },
+        ],
+      },
+      {
+        id: 'dz3',
+        name: '兴明',
+        generation: 3,
+        fatherId: 'dz',
+        spouses: [
+          { prefix: '配', name: '郑氏' },
+          { prefix: '继配', name: '冯氏' },
+        ],
+      },
+      { id: 'dz1a', name: '孙一', generation: 4, fatherId: 'dz1' },
+      { id: 'dz2a', name: '孙二', generation: 4, fatherId: 'dz2' },
+      { id: 'dz3a', name: '孙三', generation: 4, fatherId: 'dz3' },
+    ];
+
+    for (const mode of ['rtl_center', 'rtl_right', 'ltr_left'] as const) {
+      const layout = computeVerticalDiaoxianLayout(persons, mode, {
+        showSpouse: true,
+      });
+      const xOf = (id: string) =>
+        layout.nodeById.get(id)!.centerRatio * layout.totalUnits;
+
+      const dzX = xOf('dz');
+      const dzKidXs = ['dz1', 'dz2', 'dz3'].map(xOf);
+      const dzMin = Math.min(...dzKidXs);
+      const dzMax = Math.max(...dzKidXs);
+
+      const drX = xOf('dr');
+      const drKidX = xOf('dr1');
+
+      // Each father must sit within his own children's X span
+      expect(dzX).toBeGreaterThanOrEqual(dzMin - 1e-4);
+      expect(dzX).toBeLessThanOrEqual(dzMax + 1e-4);
+      expect(drX).toBeCloseTo(drKidX, 4);
+
+      // Horizontal connector buses of 德钟 and 德容 must be strictly disjoint
+      const dzBus = [Math.min(dzX, dzMin), Math.max(dzX, dzMax)] as const;
+      const drBus = [Math.min(drX, drKidX), Math.max(drX, drKidX)] as const;
+      expect(Math.max(dzBus[0], drBus[0])).toBeGreaterThan(
+        Math.min(dzBus[1], drBus[1]) + 1e-3,
+      );
+    }
+  });
 });
 
 

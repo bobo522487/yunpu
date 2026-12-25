@@ -55,3 +55,12 @@
 
 - **受影响文件**：`bookIndexLayout.ts`（新增）、`chineseIndexGrouper.ts`、`bookCompiler.ts`、`bookLineagePages.ts`、`bookPageScene.ts`、`BookContentChecklist.tsx`、`LineageSettingsModal.tsx`、`bookLayoutPreviewData.ts`、`CompiledPageBody.tsx`、`pdfLineageRenderer.ts`、`GLOSSARY.md`。
 - **测试覆盖**：`bookIndexLayout.test.ts` 覆盖全局跨页单调笔画排序、孤立标头防护、竖排分层 RTL 槽位与 Web/PDF 渲染输出；`bookUnifiedIndex.test.ts` 校验九槽位目录契约与 `检索表` 标题/版心一致性。
+
+## 2026-12-25 修订（视觉回归修复）
+
+实测窄 4 栏中文页码版面（如 `十六世 ... 七十七`）时，在条目内塞入简写世次与点状引导线会挤占姓名空间导致姓名被截断甚至完全消失。因此统一收敛为大谱师经典出版风格（与参考图 `01.png` 对齐）：
+
+- **笔画标头**：现代与古典体例统一采用纯黑底白字圆角胶囊（`#111111`），去除了低对比浅红底框；
+- **拼音首字母**：统一居中展示 `【 W 】`、`【 G 】`；
+- **条目行**：仅保留「左对齐姓名（永不截断）+ 右对齐页码」，移除行内世次与点状引导线，确保窄多栏下每个姓名清晰完整；
+- **栏间分割线**：全高细灰竖线（`#a8a29e` / `#9a948c`），Web 预览与 PDF 1:1 保持一致，同时保留全局笔画排序、孤立标头防护与点击跳页能力。

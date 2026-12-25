@@ -310,10 +310,13 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const projectedTocCount =
     (tocEntries.length > 0 ? tocEntries.length : prefaceTocEntries.length) +
     (projectedIdxPages > 0 ? 1 : 0);
-  const projectedExtraTocPages = Math.max(
-    0,
-    Math.ceil(projectedTocCount / tocCapacity) - 1,
-  );
+  const projectedExtraTocPages =
+    projectedTocCount <= tocCapacity.firstPage
+      ? 0
+      : Math.ceil(
+          (projectedTocCount - tocCapacity.firstPage) /
+            Math.max(1, tocCapacity.continuationPage),
+        );
   const preLineageParityShift = projectedIdxPages + projectedExtraTocPages;
   if (
     lineageStartPageIndex !== null &&

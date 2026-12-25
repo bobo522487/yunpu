@@ -12,7 +12,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ModalShell } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
-import { CompiledPageRenderer } from '../../books/components/CompiledPageRenderer';
 import { FrontMatterPage } from '../../books/components/FrontMatterPage';
 import {
   COVER_PATTERN_OPTIONS,
@@ -21,20 +20,17 @@ import {
   getCoverPatternCssUrl,
 } from '../../books/domain/bookCover';
 import { buildFrontMatterPages } from '../../books/domain/bookFrontMatter';
-import { buildLiveLayoutPreviewPages } from '../../books/domain/bookLayoutPreviewData';
 import { resolvePaperDimensionsMm } from '../../books/domain/bookTypesettingSpec';
 import {
   buildWizardPreviewModel,
   buildWizardRecapSummary,
   CREATE_FAMILY_STEPS,
   createInitialWizardState,
-  defaultPreviewTabForStep,
   selectWizardBindingStyle,
   selectWizardCoverStyle,
   selectWizardLineageStyle,
   toCreateFamilySubmitValues,
   validateWizardNameStep,
-  type CreateFamilyPreviewTab,
   type CreateFamilyStepId,
   type CreateFamilyWizardFieldErrors,
   type CreateFamilyWizardState,
@@ -50,11 +46,8 @@ export interface CreateFamilyWizardModalProps {
 }
 
 const COVER_BASE_WIDTH = 518;
-const MAX_STAGE_COVER_WIDTH = 328;
-const MAX_STAGE_COVER_HEIGHT = 480;
-
-const INTERIOR_BASE_WIDTH = 420;
-const STAGE_INTERIOR_WIDTH = 312;
+const MAX_STAGE_COVER_WIDTH = 360;
+const MAX_STAGE_COVER_HEIGHT = 540;
 
 const BINDING_CHOICES: ReadonlyArray<{
   id: BookBindingStyle;
@@ -186,8 +179,6 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
   onSubmit,
 }) => {
   const [step, setStep] = useState<CreateFamilyStepId>('cover');
-  const [previewTab, setPreviewTab] = useState<CreateFamilyPreviewTab>('cover');
-  const [interiorPageTab, setInteriorPageTab] = useState<'tree' | 'table'>('tree');
   const [state, setState] = useState<CreateFamilyWizardState>(
     createInitialWizardState,
   );
@@ -196,8 +187,6 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
   useEffect(() => {
     if (!open) return;
     setStep('cover');
-    setPreviewTab('cover');
-    setInteriorPageTab('tree');
     setState(createInitialWizardState());
     setFieldErrors({});
   }, [open]);
@@ -218,11 +207,6 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
     const fm = buildFrontMatterPages(previewBook, { resolvedHall });
     return fm.coverSpread[0];
   }, [previewBook, resolvedHall]);
-
-  const interiorPages = useMemo(
-    () => buildLiveLayoutPreviewPages(previewBook, previewLayout),
-    [previewBook, previewLayout],
-  );
 
   const coverGeometry = useMemo(() => {
     const paperMm = resolvePaperDimensionsMm(previewLayout.paperSize);
@@ -245,24 +229,10 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
     };
   }, [previewLayout.paperSize]);
 
-  const interiorGeometry = useMemo(() => {
-    const paperMm = resolvePaperDimensionsMm(previewLayout.paperSize);
-    const baseHeight = Math.round(
-      (INTERIOR_BASE_WIDTH * paperMm.heightMm) / paperMm.widthMm,
-    );
-    const scale = STAGE_INTERIOR_WIDTH / INTERIOR_BASE_WIDTH;
-    return {
-      baseHeight,
-      scale,
-      scaledHeight: Math.round(baseHeight * scale),
-    };
-  }, [previewLayout.paperSize]);
-
   const recap = useMemo(() => buildWizardRecapSummary(state), [state]);
 
   const goToStep = (nextStep: CreateFamilyStepId) => {
     setStep(nextStep);
-    setPreviewTab(defaultPreviewTabForStep(nextStep));
   };
 
   const handleBack = () => {
@@ -295,11 +265,6 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
     setFieldErrors({});
     onSubmit(toCreateFamilySubmitValues(state));
   };
-
-  const activeInteriorPage =
-    interiorPageTab === 'table'
-      ? interiorPages.tablePage
-      : interiorPages.treePage;
 
   return (
     <ModalShell
@@ -851,159 +816,48 @@ export const CreateFamilyWizardModal: React.FC<CreateFamilyWizardModalProps> = (
           </form>
         </aside>
 
-        {/* 右侧：实时预览效果舞台（对齐 NocoDB nc-wizard-pane） */}
+        {/* 右侧：纯净封面实时预览舞台（无顶部文字与占位栏） */}
         <section
-          aria-label="实时预览"
+          aria-label="封面实时预览"
           data-testid="create-family-wizard-preview"
-          className="flex min-h-[320px] min-w-0 flex-1 flex-col bg-muted/35 p-5 lg:min-h-0 lg:p-7"
+          className="relative flex min-h-[340px] min-w-0 flex-1 items-center justify-center bg-muted/35 p-6 lg:min-h-0 lg:p-8"
         >
-          <div className="mb-4 flex flex-none items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <div
-                role="tablist"
-                aria-label="预览视图"
-                className="inline-flex rounded-lg border border-border bg-background p-0.5 shadow-2xs"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={previewTab === 'cover'}
-                  data-testid="wizard-preview-tab-cover"
-                  onClick={() => setPreviewTab('cover')}
-                  className={cn(
-                    'rounded-md px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
-                    previewTab === 'cover'
-                      ? 'bg-primary text-primary-foreground shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  封面
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={previewTab === 'interior'}
-                  data-testid="wizard-preview-tab-interior"
-                  onClick={() => setPreviewTab('interior')}
-                  className={cn(
-                    'rounded-md px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer',
-                    previewTab === 'interior'
-                      ? 'bg-primary text-primary-foreground shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  内页
-                </button>
-              </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!submitting) onClose();
+            }}
+            aria-label="关闭"
+            className="absolute top-4 right-4 z-10 hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background/90 hover:text-foreground cursor-pointer lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
 
-              {previewTab === 'interior' && (
-                <div
-                  role="tablist"
-                  aria-label="内页样页"
-                  className="inline-flex rounded-lg border border-border bg-background/80 p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={interiorPageTab === 'tree'}
-                    onClick={() => setInteriorPageTab('tree')}
-                    className={cn(
-                      'rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer',
-                      interiorPageTab === 'tree'
-                        ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    吊线图
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={interiorPageTab === 'table'}
-                    onClick={() => setInteriorPageTab('table')}
-                    className={cn(
-                      'rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer',
-                      interiorPageTab === 'table'
-                        ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    世系表
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (!submitting) onClose();
+          <div
+            data-testid="wizard-live-cover-preview"
+            data-binding-style={state.bindingStyle}
+            className="pointer-events-none relative overflow-hidden rounded-[6px] shadow-[0_22px_48px_-14px_rgba(15,23,42,0.42)] ring-1 ring-black/15 transition-[width,height] duration-200 select-none"
+            style={{
+              width: coverGeometry.scaledWidth,
+              height: coverGeometry.scaledHeight,
+            }}
+          >
+            <div
+              data-testid="wizard-live-cover-canvas"
+              className="absolute top-0 left-0 flex will-change-transform"
+              style={{
+                width: coverGeometry.baseWidth,
+                height: coverGeometry.baseHeight,
+                transform: `scale(${coverGeometry.scale})`,
+                transformOrigin: 'top left',
               }}
-              aria-label="关闭"
-              className="hidden h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground cursor-pointer lg:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-border/80 bg-background/85 p-6 shadow-sm">
-            {previewTab === 'cover' ? (
-              <div
-                data-testid="wizard-live-cover-preview"
-                data-binding-style={state.bindingStyle}
-                className="pointer-events-none relative overflow-hidden rounded-[6px] shadow-[0_18px_40px_-14px_rgba(15,23,42,0.38)] ring-1 ring-black/15 transition-[width,height] duration-200 select-none"
-                style={{
-                  width: coverGeometry.scaledWidth,
-                  height: coverGeometry.scaledHeight,
-                }}
-              >
-                <div
-                  data-testid="wizard-live-cover-canvas"
-                  className="absolute top-0 left-0 flex will-change-transform"
-                  style={{
-                    width: coverGeometry.baseWidth,
-                    height: coverGeometry.baseHeight,
-                    transform: `scale(${coverGeometry.scale})`,
-                    transformOrigin: 'top left',
-                  }}
-                >
-                  <FrontMatterPage
-                    page={coverPage}
-                    book={previewBook}
-                    resolvedHall={resolvedHall}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div
-                data-testid="wizard-live-interior-preview"
-                data-binding-style={state.bindingStyle}
-                className="pointer-events-none relative overflow-hidden rounded-[4px] bg-white shadow-[0_14px_32px_-12px_rgba(15,23,42,0.28)] ring-1 ring-black/10 select-none"
-                style={{
-                  width: STAGE_INTERIOR_WIDTH,
-                  height: interiorGeometry.scaledHeight,
-                }}
-              >
-                <div
-                  data-testid="wizard-live-interior-canvas"
-                  className="absolute top-0 left-0 flex will-change-transform"
-                  style={{
-                    width: INTERIOR_BASE_WIDTH,
-                    height: interiorGeometry.baseHeight,
-                    transform: `scale(${interiorGeometry.scale})`,
-                    transformOrigin: 'top left',
-                  }}
-                >
-                  <CompiledPageRenderer
-                    page={activeInteriorPage}
-                    book={previewBook}
-                    layout={previewLayout}
-                    resolvedHall={resolvedHall}
-                    basePageWidth={INTERIOR_BASE_WIDTH}
-                  />
-                </div>
-              </div>
-            )}
+              <FrontMatterPage
+                page={coverPage}
+                book={previewBook}
+                resolvedHall={resolvedHall}
+              />
+            </div>
           </div>
         </section>
       </div>

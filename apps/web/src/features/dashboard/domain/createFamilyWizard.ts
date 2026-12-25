@@ -19,8 +19,6 @@ import type { BookLayoutConfig, BookRecord } from '../../books/types';
 import type { ProjectStatus } from '../api';
 
 export type CreateFamilyStepId = 'cover' | 'layout' | 'name';
-export type CreateFamilyPreviewTab = 'cover' | 'interior';
-
 export interface CreateFamilyStepMeta {
   id: CreateFamilyStepId;
   index: 1 | 2 | 3;
@@ -73,13 +71,6 @@ export interface CreateFamilyRecapSummary {
   patternLabel: string;
   layoutLabel: string;
 }
-
-export const DEMO_PREVIEW_FAMILY = {
-  name: '清河张氏宗谱',
-  junwang: '清河郡',
-  hallName: '百忍堂',
-  ancestor: '张挥',
-} as const;
 
 export function defaultCoverStyleForBinding(
   bindingStyle: BookBindingStyle,
@@ -144,12 +135,6 @@ export function selectWizardLineageStyle(
   };
 }
 
-export function defaultPreviewTabForStep(
-  step: CreateFamilyStepId,
-): CreateFamilyPreviewTab {
-  return step === 'layout' ? 'interior' : 'cover';
-}
-
 export function getWizardStyleOnlyPatch(
   lineageStyle: BookLineageStyle,
 ): Partial<BookLayoutConfig> {
@@ -194,24 +179,10 @@ export function buildWizardPreviewModel(state: CreateFamilyWizardState): {
   resolvedHall: string;
 } {
   const initialLayout = buildWizardInitialLayoutConfig(state);
-  const trimmedName = state.name.trim();
-  const trimmedJunwang = state.junwang.trim();
-  const trimmedHall = state.hallName.trim();
-  const trimmedAncestor = state.ancestor.trim();
-
-  const hasAnyCustomIdentity = Boolean(
-    trimmedName || trimmedJunwang || trimmedHall || trimmedAncestor,
-  );
-  const displayName = trimmedName || DEMO_PREVIEW_FAMILY.name;
-  const displayJunwang = hasAnyCustomIdentity
-    ? trimmedJunwang
-    : DEMO_PREVIEW_FAMILY.junwang;
-  const displayHall = hasAnyCustomIdentity
-    ? trimmedHall
-    : DEMO_PREVIEW_FAMILY.hallName;
-  const displayAncestor = hasAnyCustomIdentity
-    ? trimmedAncestor
-    : DEMO_PREVIEW_FAMILY.ancestor;
+  const displayName = state.name.trim();
+  const displayJunwang = state.junwang.trim();
+  const displayHall = state.hallName.trim();
+  const displayAncestor = state.ancestor.trim();
 
   const previewLayout: BookLayoutConfig = {
     ...DEFAULT_BOOK_LAYOUT,

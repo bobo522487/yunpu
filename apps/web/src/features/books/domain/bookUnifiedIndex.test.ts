@@ -416,48 +416,46 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
   it('always emits canonical 世系图 and 世系表 TOC entries and page titles regardless of legacy tocTitle values', () => {
     const chart1 = 'chart-canonical-titles';
     const persons = [
-      makePerson('p1', '陈箕', 1, 'M'),
-      makePerson('p2', '陈文', 2, 'M', 'p1'),
+      makePerson('p1', chart1, '箕'),
+      makePerson('p2', chart1, '文'),
     ];
-    const relations = [makeParentChild('p1', 'p2')];
+    const relations = [makeRel('r1', 'p1', 'p2')];
+    const sections = createEmptyBookSections();
     const lineageNode: CatalogLineageNode = {
       id: 'lin-canonical',
       nodeType: 'lineage',
       chartId: chart1,
+      chartName: '桐梓毛台箕公',
       totalTitle: '桐梓毛台箕公',
       eyebrowTitle: '桐梓毛台箕公',
       startMemberId: 'p1',
       startMemberName: '陈箕',
+      descendantScope: 'all',
       indexConfig: { enabled: true, inToc: true, tocTitle: '旧族丁检索表' },
       diaoxianConfig: { enabled: true, inToc: true, tocTitle: '旧吊线图' },
       shixiConfig: { enabled: true, inToc: true, tocTitle: '旧世系录' },
     };
+    sections.lineage.items.push(lineageNode);
+
     const book: BookRecord = {
       id: 'book-canonical-titles',
       projectId: PROJECT_ID,
       bookName: '陈氏宗谱',
+      headerName: '陈氏宗谱',
       volumeNo: '全一卷',
       hallName: '聚兴堂',
       editor: '陈氏编委会',
       compilationDate: '2026',
-      sections: [
-        {
-          id: 'sec-lineage',
-          code: 'lineage',
-          title: '世系',
-          volumeNo: '全一卷',
-          items: [lineageNode],
-        },
-      ],
+      sections,
       layoutConfig: {
         ...DEFAULT_BOOK_LAYOUT,
         lineageStyle: 'modern_double',
         showDiaoxian: true,
         showShixi: true,
       },
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z',
-    };
+      createdAt: ISO,
+      updatedAt: ISO,
+    } as unknown as BookRecord;
 
     const edition = compileBookEdition({
       projectId: PROJECT_ID,

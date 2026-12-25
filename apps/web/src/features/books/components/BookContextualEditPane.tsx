@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, Eye, FilePlus, FileText, GitFork, Trash2 } from 'lucide-react';
+import { BookOpen, Eye, FilePlus, FileText, GitFork, PanelRightOpen, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -47,6 +47,8 @@ export interface BookContextualEditPaneProps {
   ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
   onSwitchToPreview: () => void;
+  isPreviewOpen?: boolean;
+  onExpandPreview?: () => void;
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
 }
 
@@ -371,6 +373,8 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   dispatchCatalogCommand,
   onSelectTarget,
   onSwitchToPreview,
+  isPreviewOpen = true,
+  onExpandPreview,
   onRequestAddArticle,
 }) => {
   const articleConflict = useArticleStore((s) => s.articleConflict);
@@ -393,6 +397,21 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       })),
     [books],
   );
+
+  const expandPreviewButton =
+    !isPreviewOpen && onExpandPreview ? (
+      <button
+        type="button"
+        data-testid="book-preview-expand-btn"
+        onClick={onExpandPreview}
+        title="展开预览"
+        aria-label="展开预览"
+        className="yp-touch-target hidden lg:inline-flex items-center gap-1 h-7 px-2 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer shrink-0"
+      >
+        <PanelRightOpen size={13} aria-hidden />
+        <span>展开预览</span>
+      </button>
+    ) : null;
 
   if (target.kind === 'article') {
     const articleDoc = resolveArticleFromStorageMap(
@@ -451,6 +470,21 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       );
     }
 
+    const articleExpandPreviewButton =
+      !isPreviewOpen && onExpandPreview ? (
+        <button
+          type="button"
+          data-testid="book-preview-expand-btn"
+          onClick={onExpandPreview}
+          title="展开预览"
+          aria-label="展开预览"
+          className="yp-touch-target hidden lg:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <PanelRightOpen size={13} aria-hidden />
+          <span>展开预览</span>
+        </button>
+      ) : undefined;
+
     return (
       <div
         data-testid="book-context-article-editor"
@@ -480,6 +514,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             defaultFitMode="page-width"
             startPageNo={startPageNo}
             initialBanxinSide={initialBanxinSide}
+            toolbarTrailingSlot={articleExpandPreviewButton}
             readOnly={!canWrite}
             onUpdateArticle={
               canWrite
@@ -503,7 +538,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   if (target.kind === 'blank_spacer') {
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <ContextHeader
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+          trailing={expandPreviewButton}
+        />
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
           <div className="w-10 h-10 rounded-xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-muted-foreground">
             <BookOpen size={18} />
@@ -515,7 +554,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             type="button"
             variant="outline"
             size="sm"
-            onClick={onSwitchToPreview}
+            onClick={onExpandPreview ?? onSwitchToPreview}
             className="gap-1.5"
           >
             <Eye size={13} />
@@ -532,7 +571,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
 
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <ContextHeader
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+          trailing={expandPreviewButton}
+        />
         {foundNode ? (
           <InlineLineageNodeSettings
             projectId={projectId}
@@ -559,7 +602,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <ContextHeader
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+          trailing={expandPreviewButton}
+        />
         {chapter ? (
           <InlineChapterPanel
             chapter={chapter}
@@ -600,6 +647,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         section={breadcrumb.section}
         title={breadcrumb.title}
         scopeBadge={breadcrumb.scopeBadge}
+        trailing={expandPreviewButton}
       />
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <BookSettingsPage

@@ -50,6 +50,10 @@ export interface BookUnifiedReaderStageProps {
   readOnlyViewer?: boolean;
   /** 嵌入成书工作台右栏模式：默认收起阅读器内侧边栏、精简顶栏 */
   compactWorkbench?: boolean;
+  /** 默认是否开启双页对开模式（独立阅读器默认 true；分屏工作台传 false 默认单页预览） */
+  defaultSpreadMode?: boolean;
+  /** 分屏工作台下点击「收起预览」图标按钮的回调 */
+  onCollapsePreview?: () => void;
   /** 外部联动跳页（1-based 页码），配合 targetPageSeq 触发 */
   targetPageNumber?: number | null;
   /** 递增序号，用于同页重复点击也能触发跳转 */
@@ -70,6 +74,8 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   embedded = false,
   readOnlyViewer = false,
   compactWorkbench = false,
+  defaultSpreadMode = true,
+  onCollapsePreview,
   targetPageNumber = null,
   targetPageSeq = 0,
   onActivePagesChange,
@@ -88,7 +94,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   const [sidebarOpen, setSidebarOpen] = useState(!compactWorkbench);
   const [sidebarTab, setSidebarTab] =
     useState<UnifiedReaderSidebarTab>('outline');
-  const [spreadMode, setSpreadMode] = useState(true);
+  const [spreadMode, setSpreadMode] = useState(defaultSpreadMode);
   const [fitMode, setFitMode] = useState<'page' | 'width'>('page');
   const [autoFit, setAutoFit] = useState<boolean>(true);
   const [zoomPct, setZoomPct] = useState(80);
@@ -181,10 +187,10 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
           viewportHeight: el.clientHeight,
           contentWidth: neededW,
           contentHeight: neededH,
-          paddingX: compactWorkbench ? 96 : 136,
-          paddingY: 40,
-          minUsableWidth: 320,
-          minUsableHeight: 320,
+          paddingX: compactWorkbench ? 48 : 136,
+          paddingY: compactWorkbench ? 28 : 40,
+          minUsableWidth: compactWorkbench ? 220 : 320,
+          minUsableHeight: compactWorkbench ? 240 : 320,
           rounding: 'floor-even',
         }),
       );
@@ -299,6 +305,16 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 分屏工作台下仅在焦点位于预览区内部时响应快捷键，避免劫持中栏编辑与表单输入（ADR-0190）
+      if (compactWorkbench) {
+        const root = rootRef.current;
+        const activeEl = document.activeElement;
+        const eventInRoot =
+          root != null &&
+          ((e.target instanceof Node && root.contains(e.target)) ||
+            (activeEl != null && root.contains(activeEl)));
+        if (!eventInRoot) return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         handleOpenSearch();
@@ -339,7 +355,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [goSide, triggerFlip, spreads.length, handleOpenSearch, propertiesOpen]);
+  }, [compactWorkbench, goSide, triggerFlip, spreads.length, handleOpenSearch, propertiesOpen]);
 
   const handleDownloadPdf = async () => {
     if (downloadingPdf || pages.length === 0) return;
@@ -403,8 +419,9 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   return (
     <div
       ref={rootRef}
+      tabIndex={compactWorkbench ? -1 : undefined}
       data-testid={embedded ? 'book-viewer-reader' : 'unified-pdf-reader'}
-      className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[var(--lineage-canvas-bg)] text-foreground overflow-hidden select-none`}
+      className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[var(--lineage-canvas-bg)] text-foreground overflow-hidden select-none focus:outline-none`}
     >
       {/* Top Toolbar (Chrome Native PDF Viewer) */}
       <BookUnifiedReaderTopBar
@@ -412,6 +429,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         specSummary={specSummary}
         readOnlyViewer={readOnlyViewer}
         compactWorkbench={compactWorkbench}
+        onCollapsePreview={onCollapsePreview}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         currentPageNumber={currentPageNumber}

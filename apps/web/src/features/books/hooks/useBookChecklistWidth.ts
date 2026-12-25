@@ -2,9 +2,9 @@ import { useCallback, useRef, useState } from 'react';
 import { useResizable } from '../../../hooks/useResizable';
 
 const STORAGE_KEY = 'yunpu:book-checklist-width';
-export const DEFAULT_BOOK_CHECKLIST_WIDTH = 300;
-export const MIN_BOOK_CHECKLIST_WIDTH = 240;
-export const MAX_BOOK_CHECKLIST_WIDTH = 420;
+export const DEFAULT_BOOK_CHECKLIST_WIDTH = 260;
+export const MIN_BOOK_CHECKLIST_WIDTH = 220;
+export const MAX_BOOK_CHECKLIST_WIDTH = 380;
 
 function clampWidth(raw: number): number {
   if (!Number.isFinite(raw)) return DEFAULT_BOOK_CHECKLIST_WIDTH;
@@ -35,7 +35,7 @@ function saveWidth(width: number): void {
 }
 
 /**
- * 管理谱书工作台左侧常驻目录大纲宽度（默认 300px，240–420px 可拖拽，双击复位）。
+ * 管理谱书工作台左侧常驻目录大纲宽度（默认 260px，220–380px 可拖拽，双击复位）。
  */
 export function useBookChecklistWidth() {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);

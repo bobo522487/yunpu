@@ -9,6 +9,7 @@ import {
   Minimize,
   Minus,
   MoreVertical,
+  PanelRightClose,
   Plus,
   Printer,
   RotateCcw,
@@ -22,6 +23,8 @@ export interface BookUnifiedReaderTopBarProps {
   readOnlyViewer?: boolean;
   /** 嵌入成书工作台右栏时的精简顶栏模式（隐藏与主顶栏重复的下载/打印按钮） */
   compactWorkbench?: boolean;
+  /** 分屏工作台下点击「收起预览」图标按钮的回调 */
+  onCollapsePreview?: () => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
 
@@ -66,6 +69,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   specSummary,
   readOnlyViewer = false,
   compactWorkbench = false,
+  onCollapsePreview,
   sidebarOpen,
   onToggleSidebar,
   currentPageNumber,
@@ -148,9 +152,10 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
   return (
     <header
       data-testid="unified-reader-topbar"
-      className={`relative z-30 ${compactWorkbench ? "h-11" : "h-14"} px-2.5 sm:px-3 bg-card/95 backdrop-blur-xs text-foreground border-b border-border/80 flex items-center justify-between gap-2 shrink-0 select-none`}
+      className={`relative z-30 ${compactWorkbench ? 'h-10 px-2.5' : 'h-14 px-2.5 sm:px-3'} bg-card/95 backdrop-blur-xs text-foreground border-b border-border/80 flex items-center justify-between gap-1.5 shrink-0 select-none`}
     >
-      {/* Left: Sidebar Menu Toggle + Document Title + Compact Layout Spec */}
+      {/* Left: 独立阅读器显示侧边栏/标题/版式规格；分屏精简态仅保留页码跳页 */}
+      {!compactWorkbench && (
       <div className="flex items-center gap-1 min-w-0 flex-1">
 
         <button
@@ -183,6 +188,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           <span>{specSummary.dimensionsMm}</span>
         </div>
       </div>
+      )}
 
       {/* Center: Chrome Native Page Jump | Zoom | Fit | Rotate */}
       <div className="flex items-center gap-1 shrink-0">
@@ -254,12 +260,13 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           </button>
         </div>
 
+        {/* Fit to page / Fit to width (独立阅读器保留；分屏态精简收口) */}
+        {!compactWorkbench && (
+        <>
         <span
           aria-hidden="true"
           className="hidden md:inline-block h-4 w-px bg-border mx-1.5"
         />
-
-        {/* Fit to page / Fit to width (Chrome native icon style) */}
         <button
           type="button"
           onClick={onToggleFitMode}
@@ -303,6 +310,8 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             </svg>
           )}
         </button>
+        </>
+        )}
 
         {/* Single page / Double spread toggle (matching Fit icon style) */}
         <button
@@ -312,7 +321,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           title={spreadMode ? '单页视图' : '双页视图'}
           aria-label={spreadMode ? '单页视图' : '双页视图'}
           aria-pressed={spreadMode}
-          className="hidden md:flex h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={`${compactWorkbench ? 'flex' : 'hidden md:flex'} h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
         >
           {spreadMode ? (
             <svg
@@ -353,7 +362,8 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
           )}
         </button>
 
-        {/* Rotate counterclockwise 90° */}
+        {/* Rotate counterclockwise 90° (分屏态收进更多菜单) */}
+        {!compactWorkbench && (
         <button
           type="button"
           onClick={onRotateCcw}
@@ -363,10 +373,12 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
         >
           <RotateCcw size={16} />
         </button>
+        )}
       </div>
 
-      {/* Right: Search + Download + Print + More Menu */}
-      <div className="flex items-center justify-end gap-0.5 flex-1">
+      {/* Right: Search + Download + Print + Fullscreen + More Menu (+ Collapse) */}
+      <div className={`flex items-center justify-end gap-0.5 ${compactWorkbench ? 'shrink-0' : 'flex-1'}`}>
+        {!compactWorkbench && (
         <button
           type="button"
           onClick={onOpenSearch}
@@ -377,6 +389,7 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
         >
           <Search size={17} />
         </button>
+        )}
 
         {!readOnlyViewer && !compactWorkbench && (
           <>
@@ -451,6 +464,35 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
               data-testid="unified-reader-more-menu"
               className="absolute right-0 mt-1.5 w-52 rounded-lg bg-popover border border-border py-1.5 shadow-[var(--shadow-popover)] text-[13px] text-popover-foreground z-50"
             >
+              {compactWorkbench && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onOpenSearch();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-accent transition-colors cursor-pointer text-left"
+                  >
+                    <Search size={14} className="text-muted-foreground" />
+                    <span>搜索全文</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onRotateCcw();
+                      setMenuOpen(false);
+                    }}
+                    className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-accent transition-colors cursor-pointer text-left"
+                  >
+                    <RotateCcw size={14} className="text-muted-foreground" />
+                    <span>逆时针旋转</span>
+                  </button>
+                  <div className="my-1 h-px bg-border/80" />
+                </>
+              )}
               <button
                 type="button"
                 role="menuitemcheckbox"
@@ -484,6 +526,19 @@ export const BookUnifiedReaderTopBar: React.FC<BookUnifiedReaderTopBarProps> = (
             </div>
           )}
         </div>
+
+        {compactWorkbench && onCollapsePreview && (
+          <button
+            type="button"
+            onClick={onCollapsePreview}
+            data-testid="book-preview-collapse-btn"
+            title="收起预览"
+            aria-label="收起预览"
+            className="yp-touch-target hidden lg:flex h-8 w-8 rounded-full items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent active:bg-[var(--surface-active)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PanelRightClose size={16} />
+          </button>
+        )}
       </div>
     </header>
   );

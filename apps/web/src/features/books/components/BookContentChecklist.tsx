@@ -11,14 +11,20 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
+  BookCheck,
   BookOpen,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   FilePlus,
   GitFork,
   ListOrdered,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
+  RotateCw,
   Search,
+  Settings,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -56,6 +62,7 @@ import {
   resolveTargetFromChecklistKey,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
+import type { BookSaveEntry } from '../queries';
 import type {
   BookRecord,
   CatalogChapterNode,
@@ -89,6 +96,16 @@ export interface BookContentChecklistProps {
   onSyncAllFamilyContent: () => void;
   onJumpToPage: (pageNo: number) => void;
   onSelectTarget?: (target: BookWorkspaceTarget, physicalPage?: number) => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  isGlobalSettingsActive?: boolean;
+  onOpenGlobalSettings?: () => void;
+  totalPages?: number;
+  publishedEditionSeq?: number | null;
+  saveState?: BookSaveEntry;
+  onRetrySave?: () => void;
+  onResetSave?: () => void;
+  onOpenBuildModal?: () => void;
 }
 
 interface ArticleModalTarget {
@@ -121,6 +138,16 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onSyncAllFamilyContent,
   onJumpToPage,
   onSelectTarget,
+  collapsed = false,
+  onToggleCollapse,
+  isGlobalSettingsActive = false,
+  onOpenGlobalSettings,
+  totalPages,
+  publishedEditionSeq = null,
+  saveState,
+  onRetrySave,
+  onResetSave,
+  onOpenBuildModal,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -384,14 +411,68 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   const defaultLineageVolume =
     volumes.find((v) => v.id === 'lineage') ?? volumes[0] ?? null;
 
+  if (collapsed) {
+    return (
+      <aside
+        data-testid="book-content-checklist"
+        data-collapsed="true"
+        className="w-10 shrink-0 h-full min-h-0 bg-background border-r border-border/80 flex flex-col items-center justify-between py-2.5 select-none"
+      >
+        <div className="flex flex-col items-center gap-1.5">
+          {onToggleCollapse && (
+            <button
+              type="button"
+              data-testid="book-checklist-expand-btn"
+              onClick={onToggleCollapse}
+              title="展开目录"
+              aria-label="展开目录"
+              className="yp-touch-target h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen size={16} />
+            </button>
+          )}
+          {onOpenGlobalSettings && (
+            <button
+              type="button"
+              data-testid="book-global-settings-btn"
+              aria-pressed={isGlobalSettingsActive}
+              onClick={onOpenGlobalSettings}
+              title="谱书设置"
+              aria-label="谱书设置"
+              className={`yp-touch-target h-8 w-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                isGlobalSettingsActive
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              }`}
+            >
+              <Settings size={15} />
+            </button>
+          )}
+        </div>
+        {onOpenBuildModal && (
+          <button
+            type="button"
+            data-testid="book-publish-open-btn"
+            onClick={onOpenBuildModal}
+            title="制作谱书"
+            aria-label="制作谱书"
+            className="yp-touch-target h-8 w-8 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <BookCheck size={15} />
+          </button>
+        )}
+      </aside>
+    );
+  }
+
   return (
     <aside
       data-testid="book-content-checklist"
       className="flex flex-col h-full min-h-0 bg-background border-r border-border/80"
     >
-      {/* 清单顶栏：标题 + 一键同步 + 快速添加 */}
-      <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* 清单顶栏：标题 + 全局设置 + 收起 + 快速添加 */}
+      <div className="px-2.5 py-2 border-b border-border/70 flex items-center justify-between gap-1 shrink-0">
+        <div className="flex items-center gap-1 min-w-0">
           <span className="text-[13px] font-semibold text-foreground truncate">
             谱书内容
           </span>
@@ -400,18 +481,18 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
             data-testid="book-sync-all-content-btn"
             onClick={onSyncAllFamilyContent}
-            title="把家族里新增的谱文与世系自动收入目录"
-            className="h-7 px-2 text-[12px] gap-1"
+            title="同步全族"
+            aria-label="同步全族"
+            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
           >
-            <RefreshCw size={12} />
-            <span>同步全族</span>
+            <RefreshCw size={13} />
           </Button>
           {defaultBodyVolume && (
             <Button
@@ -422,11 +503,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               onClick={() =>
                 setArticleModalTarget({ volume: defaultBodyVolume })
               }
-              title="添加谱文到目录"
-              className="h-7 px-2 text-[12px] gap-1 text-muted-foreground hover:text-foreground"
+              title="添加谱文"
+              aria-label="添加谱文"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
             >
-              <FilePlus size={12} />
-              <span>谱文</span>
+              <FilePlus size={13} />
             </Button>
           )}
           {defaultLineageVolume && (
@@ -436,12 +517,41 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               size="sm"
               data-testid="book-quick-add-lineage-btn"
               onClick={() => setLineageModalTarget(defaultLineageVolume)}
-              title="添加世系到目录"
-              className="h-7 px-2 text-[12px] gap-1 text-muted-foreground hover:text-foreground"
+              title="添加世系"
+              aria-label="添加世系"
+              className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
             >
-              <GitFork size={12} />
-              <span>世系</span>
+              <GitFork size={13} />
             </Button>
+          )}
+          {onOpenGlobalSettings && (
+            <button
+              type="button"
+              data-testid="book-global-settings-btn"
+              aria-pressed={isGlobalSettingsActive}
+              onClick={onOpenGlobalSettings}
+              title="谱书设置"
+              aria-label="谱书设置"
+              className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                isGlobalSettingsActive
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-accent'
+              }`}
+            >
+              <Settings size={13} />
+            </button>
+          )}
+          {onToggleCollapse && (
+            <button
+              type="button"
+              data-testid="book-checklist-collapse-btn"
+              onClick={onToggleCollapse}
+              title="收起目录"
+              aria-label="收起目录"
+              className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <PanelLeftClose size={14} />
+            </button>
           )}
         </div>
       </div>
@@ -849,6 +959,89 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           提示：点击条目跳转对应书页，拖拽左侧手柄或点上下箭头可编排顺序。
         </p>
       </div>
+
+      {/* 固定底栏：页数 / 发布态 / 保存异常 + 制作谱书主按钮（ADR-0190） */}
+      {onOpenBuildModal && (
+        <div
+          data-testid="book-checklist-footer"
+          className="shrink-0 border-t border-border/80 bg-card/90 px-3 py-2.5 space-y-2"
+        >
+          {(totalPages !== undefined ||
+            publishedEditionSeq != null ||
+            saveState?.status === 'saving' ||
+            saveState?.status === 'error') && (
+            <div className="flex items-center justify-between gap-2 text-[12px] min-h-[20px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {totalPages !== undefined && (
+                  <span className="text-muted-foreground tabular-nums shrink-0">
+                    共 {totalPages} 页
+                  </span>
+                )}
+                {publishedEditionSeq != null && (
+                  <button
+                    type="button"
+                    data-testid="book-published-status-pill"
+                    onClick={onOpenBuildModal}
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                  >
+                    <CheckCircle2 size={11} aria-hidden />
+                    <span>#{publishedEditionSeq}</span>
+                  </button>
+                )}
+              </div>
+              {saveState?.status === 'saving' && (
+                <span
+                  data-testid="book-save-status"
+                  role="status"
+                  aria-live="polite"
+                  className="text-muted-foreground shrink-0"
+                >
+                  保存中…
+                </span>
+              )}
+              {saveState?.status === 'error' && (
+                <span
+                  data-testid="book-save-status"
+                  role="status"
+                  aria-live="polite"
+                  title={saveState.error}
+                  className="inline-flex items-center gap-1 font-medium text-destructive shrink-0"
+                >
+                  <span>保存失败</span>
+                  {onRetrySave && (
+                    <button
+                      type="button"
+                      onClick={onRetrySave}
+                      className="inline-flex items-center gap-0.5 h-5 px-1.5 rounded border border-destructive/40 hover:bg-destructive/10 cursor-pointer"
+                    >
+                      <RotateCw size={10} /> 重试
+                    </button>
+                  )}
+                  {onResetSave && (
+                    <button
+                      type="button"
+                      onClick={onResetSave}
+                      className="inline-flex items-center h-5 px-1.5 rounded border border-border hover:bg-muted cursor-pointer text-foreground"
+                    >
+                      刷新
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            data-testid="book-publish-open-btn"
+            onClick={onOpenBuildModal}
+            className="yp-touch-target w-full h-9 gap-1.5 text-[13px]"
+          >
+            <BookCheck size={15} aria-hidden />
+            <span>制作谱书</span>
+          </Button>
+        </div>
+      )}
 
       {/* 添加谱文弹窗 */}
       <AddArticleModal

@@ -129,11 +129,14 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     const workspaceSrc =
       readFileSync(resolve(__dirname, './BookWorkspace.tsx'), 'utf-8') +
       '\n' +
-      readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
-    expect(workspaceSrc).toContain('book-workspace-mode-switcher');
+      readFileSync(resolve(__dirname, './BookContentChecklist.tsx'), 'utf-8');
+    expect(workspaceSrc).not.toContain('<BookWorkspaceTopBar');
+    expect(workspaceSrc).toContain('book-contextual-edit-pane');
+    expect(workspaceSrc).toContain('book-live-preview-pane');
+    expect(workspaceSrc).toContain('defaultSpreadMode={false}');
     expect(workspaceSrc).toContain('book-global-settings-btn');
-    expect(workspaceSrc).toContain('编辑');
-    expect(workspaceSrc).toContain('预览');
+    expect(workspaceSrc).toContain('book-checklist-footer');
+    expect(workspaceSrc).toContain('book-publish-open-btn');
     expect(workspaceSrc).not.toContain('选择封面');
     expect(workspaceSrc).not.toContain('设置版式');
     expect(workspaceSrc).not.toContain('book-settings-shortcut');
@@ -205,7 +208,7 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
 
   it('structures BookPublishModal as 制作谱书 center with 制作新草稿, 制作并发布, and expanded edition list', () => {
     const publishModal = readFileSync(resolve(__dirname, './BookPublishModal.tsx'), 'utf-8');
-    const topBar = readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
+    const checklist = readFileSync(resolve(__dirname, './BookContentChecklist.tsx'), 'utf-8');
     expect(publishModal).toContain('制作谱书 · 《');
     expect(publishModal).toContain('book-create-draft-btn');
     expect(publishModal).toContain('制作新草稿');
@@ -213,8 +216,8 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
     expect(publishModal).toContain('制作并发布');
     expect(publishModal).toContain('embeddedInBuildModal');
     expect(publishModal).toContain('BookEditionsStep');
-    expect(topBar).toContain('制作谱书');
-    expect(topBar).not.toContain('下载 PDF');
+    expect(checklist).toContain('制作谱书');
+    expect(checklist).not.toContain('下载 PDF');
   });
 });
 

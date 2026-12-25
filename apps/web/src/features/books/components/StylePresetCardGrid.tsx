@@ -107,11 +107,12 @@ export const StylePresetCardGrid: React.FC<StylePresetCardGridProps> = ({
   testIdPrefix = 'style-preset',
 }) => {
   return (
-    <div
-      role="radiogroup"
-      aria-label="体例模板"
-      className="grid grid-cols-1 sm:grid-cols-3 gap-3"
-    >
+    <div className="@container w-full">
+      <div
+        role="radiogroup"
+        aria-label="体例模板"
+        className="grid grid-cols-1 @[520px]:grid-cols-3 gap-3"
+      >
       {presets.map((preset) => {
         const selected = selectedId === preset.id;
         const badgeLabel = selected
@@ -207,6 +208,7 @@ export const StylePresetCardGrid: React.FC<StylePresetCardGridProps> = ({
           </div>
         );
       })}
+      </div>
     </div>
   );
 };

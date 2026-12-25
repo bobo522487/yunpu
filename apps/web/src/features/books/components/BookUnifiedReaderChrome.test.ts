@@ -271,5 +271,22 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
     );
     expect(singleFullscreenHtml).toContain('aria-label="双页视图"');
     expect(singleFullscreenHtml).toContain('aria-label="退出全屏"');
+
+    // ADR-0190: 分屏精简顶栏隐藏重复标题、版式规格文字与侧边栏开关，保留收起按钮
+    const compactHtml = renderToStaticMarkup(
+      React.createElement(BookUnifiedReaderTopBar, {
+        ...baseTopBarProps,
+        compactWorkbench: true,
+        spreadMode: false,
+        onCollapsePreview: () => {},
+      }),
+    );
+    expect(compactHtml).not.toContain('unified-reader-menu-toggle');
+    expect(compactHtml).not.toContain('unified-reader-spec-bar');
+    expect(compactHtml).not.toContain('unified-reader-search-btn');
+    expect(compactHtml).toContain('data-testid="unified-reader-spread-toggle"');
+    expect(compactHtml).toContain('data-testid="unified-reader-fullscreen-btn"');
+    expect(compactHtml).toContain('data-testid="book-preview-collapse-btn"');
+    expect(compactHtml).toContain('aria-label="收起预览"');
   });
 });

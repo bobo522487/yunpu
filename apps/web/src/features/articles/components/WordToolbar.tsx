@@ -58,6 +58,7 @@ interface WordToolbarProps {
   onPreviewTypeset?: () => void;
   onPrint?: () => void;
   onCollapseToolbar?: () => void;
+  toolbarTrailingSlot?: React.ReactNode;
   pdfExporting?: boolean;
 }
 
@@ -146,6 +147,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   onPreviewTypeset,
   onPrint,
   onCollapseToolbar,
+  toolbarTrailingSlot,
   pdfExporting = false,
 }) => {
   const [showColorMenu, setShowColorMenu] = useState(false);
@@ -665,8 +667,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
           </div>
         </div>
 
-        {/* Zone 4 (Far Right): Preview & PDF + Collapse Toolbar */}
-        {(onPreviewTypeset || onPrint || onCollapseToolbar) && (
+        {/* Zone 4 (Far Right): Preview & PDF + Trailing Slot + Collapse Toolbar */}
+        {(onPreviewTypeset || onPrint || toolbarTrailingSlot || onCollapseToolbar) && (
           <div className="pl-2.5 border-l border-border/80 flex items-center gap-2 shrink-0">
             {onPreviewTypeset && (
               <button
@@ -701,6 +703,7 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 <span>{pdfExporting ? '导出中…' : 'PDF'}</span>
               </button>
             )}
+            {toolbarTrailingSlot}
             {onCollapseToolbar && (
               <button
                 type="button"

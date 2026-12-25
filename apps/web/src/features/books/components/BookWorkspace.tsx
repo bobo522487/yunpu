@@ -14,6 +14,11 @@ import {
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
+import {
+  resolveBookSplitPreviewOpen,
+  useBookEditPaneWidth,
+  WIDE_SPLIT_BREAKPOINT_PX,
+} from '../hooks/useBookEditPaneWidth';
 import { usePdfAlignedLiveEdition } from '../hooks/usePdfAlignedLiveEdition';
 import {
   resolveChecklistKeyFromTarget,
@@ -48,7 +53,7 @@ import { BookPreviewResizeHandle } from './BookPreviewResizeHandle';
 import { BookPublishModal } from './BookPublishModal';
 import { BookUnifiedReaderStage } from './BookUnifiedReaderStage';
 import { BookViewerReader } from './BookViewerReader';
-import { BookWorkspaceMobileBar, BookWorkspaceTopBar } from './BookWorkspaceTopBar';
+import { BookWorkspaceMobileBar } from './BookWorkspaceTopBar';
 
 export interface BookWorkspaceProps {
   search: BookWorkspaceSearch;
@@ -59,9 +64,10 @@ export interface BookWorkspaceProps {
 }
 
 /**
- * 一体化谱书成书工作台（ADR-0188）：
- * - 顶栏左置谱书信息与全局「谱书设置」，正中常驻「编辑 | 预览」双态切换（Alt+P），右侧收口「制作谱书」；
- * - 左侧常驻九段书目大纲（300px 可拖拽），右侧全宽按当前选中节点呈现上下文编辑或整书翻书预览。
+ * 一体化谱书三栏分屏工作台（ADR-0190）：
+ * - 移除主内容区顶栏，释放纵高；
+ * - 左侧常驻九段书目大纲（默认 260px，可拖拽/一键折叠），顶行置「谱书设置」，底栏固定「制作谱书」；
+ * - 右侧一分为二：中栏编辑区 + 右栏默认单页预览（设置类常驻预览，谱文类宽屏 >=1600px 默认展开）。
  */
 export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   search,
@@ -118,6 +124,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [mobilePane, setMobilePane] = useState<'outline' | 'edit' | 'preview'>(
     () => (resolveBookWorkspaceViewMode(search) === 'edit' ? 'edit' : 'preview'),
   );
+  const [checklistCollapsed, setChecklistCollapsed] = useState(false);
+  const [isWideViewport, setIsWideViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.innerWidth >= WIDE_SPLIT_BREAKPOINT_PX
+      : true,
+  );
+  const [articlePreviewOverride, setArticlePreviewOverride] = useState<
+    boolean | null
+  >(null);
+  const [settingsPreviewOpen, setSettingsPreviewOpen] = useState(true);
   const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(
     null,
   );
@@ -181,13 +197,40 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   }, [search.mode, search.target, search.panel]);
 
-  // 快捷键 Alt+P 快速切换编辑 / 预览（无 updater 副作用，同步 URL ?mode=）
+  const isArticleTarget = selectedTarget.kind === 'article';
+  const isPreviewOpen = resolveBookSplitPreviewOpen({
+    isArticle: isArticleTarget,
+    isWideViewport,
+    articleOverride: articlePreviewOverride,
+    settingsOpen: settingsPreviewOpen,
+  });
+
+  // 监听宽屏断点（>=1600px），决定谱文态默认是否展开右侧对照预览
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(min-width: ${WIDE_SPLIT_BREAKPOINT_PX}px)`);
+    const update = () => setIsWideViewport(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const setDesktopPreviewOpen = (open: boolean) => {
+    if (isArticleTarget) {
+      setArticlePreviewOverride(open);
+    } else {
+      setSettingsPreviewOpen(open);
+    }
+  };
+
+  // 快捷键 Alt+P 快速切换右侧预览区展开/收起（移动端切换编辑/预览标签）
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        const nextMode: BookWorkspaceViewMode =
-          viewMode === 'preview' ? 'edit' : 'preview';
+        const nextOpen = !isPreviewOpen;
+        setDesktopPreviewOpen(nextOpen);
+        const nextMode: BookWorkspaceViewMode = nextOpen ? 'preview' : 'edit';
         setViewMode(nextMode);
         setMobilePane(nextMode);
         if (activeBook) {
@@ -204,7 +247,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [viewMode, activeBook, selectedTarget, onSearchChange]);
+  }, [isPreviewOpen, isArticleTarget, activeBook, selectedTarget, onSearchChange]);
 
   // 兼容旧链接 ?step=editions：自动打开「发布给族人」弹窗
   useEffect(() => {
@@ -318,6 +361,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     startResizing: startResizingChecklist,
     resetWidth: resetChecklistWidth,
   } = useBookChecklistWidth();
+
+  const {
+    editPaneContainerRef,
+    width: editPaneWidth,
+    minWidth: editPaneMinWidth,
+    maxWidth: editPaneMaxWidth,
+    isResizing: isResizingEditPane,
+    startResizing: startResizingEditPane,
+    resetWidth: resetEditPaneWidth,
+  } = useBookEditPaneWidth(isArticleTarget);
 
   const pageRanges = useMemo(() => {
     if (!activeBook || !liveEdition) return {};
@@ -437,12 +490,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const handleJumpToPage = (pageNo: number) => {
     jumpPreviewSilently(pageNo);
-    setMobilePane(viewMode === 'edit' ? 'edit' : 'preview');
+    if (!isPreviewOpen && typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      setDesktopPreviewOpen(true);
+    }
+    setMobilePane('preview');
   };
 
   const handleViewModeChange = (nextMode: BookWorkspaceViewMode) => {
     setViewMode(nextMode);
     setMobilePane(nextMode);
+    setDesktopPreviewOpen(nextMode === 'preview');
     if (activeBook) {
       onSearchChange(
         {
@@ -463,7 +520,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     if (typeof physicalPage === 'number' && physicalPage >= 1) {
       jumpPreviewSilently(physicalPage);
     }
-    setMobilePane(viewMode === 'edit' ? 'edit' : 'preview');
+    setMobilePane(viewMode === 'preview' ? 'preview' : 'edit');
     if (activeBook) {
       onSearchChange(
         {
@@ -479,6 +536,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const handleOpenGlobalSettings = () => {
     const nextTarget: BookWorkspaceTarget = { kind: 'global' };
     setSelectedTarget(nextTarget);
+    setSettingsPreviewOpen(true);
     setViewMode('edit');
     setMobilePane('edit');
     if (activeBook) {
@@ -557,26 +615,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       data-testid="book-workbench-unified"
       className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
     >
-      <BookWorkspaceTopBar
-        bookName={activeBook.bookName}
-        volumeNo={activeBook.volumeNo}
-        totalPages={totalPages}
-        viewMode={viewMode}
-        isGlobalSettingsActive={
-          viewMode === 'edit' && selectedTarget.kind === 'global'
-        }
-        onViewModeChange={handleViewModeChange}
-        onOpenGlobalSettings={handleOpenGlobalSettings}
-        saveState={saveState}
-        publishedEditionSeq={publishedEditionSeq}
-        onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
-        onResetSave={() => {
-          resetBookSave(activeProjectId, activeBook.id);
-          void invalidateBooksList(queryClient, activeProjectId);
-        }}
-        onOpenBuildModal={openBuildModal}
-      />
-
       <BookWorkspaceMobileBar
         mobilePane={mobilePane}
         totalPages={totalPages}
@@ -588,7 +626,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         }}
       />
 
-      {/* 主体：左栏常驻九段书目大纲（300px 可拖拽）+ 右栏全宽「编辑 | 预览」单态主舞台 */}
+      {/* 三栏分屏主体：左大纲（260px 可折叠）+ 中编辑区 + 右单页实时预览（ADR-0190） */}
       <div
         ref={splitContainerRef}
         className="flex-1 min-h-0 flex overflow-hidden"
@@ -597,7 +635,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           data-testid="book-workspace-left-pane-outline"
           style={
             {
-              '--book-checklist-width': `${checklistWidth}px`,
+              '--book-checklist-width': checklistCollapsed
+                ? '40px'
+                : `${checklistWidth}px`,
             } as React.CSSProperties
           }
           className={`${
@@ -613,7 +653,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             physicalPageRanges={physicalPageRanges}
             activePreviewPages={activePreviewPages}
             selectedTargetKey={resolveChecklistKeyFromTarget(selectedTarget)}
-            lockHighlightToSelection={viewMode === 'edit'}
+            lockHighlightToSelection={!isPreviewOpen}
             lineageTree={lineageTree}
             personsByChart={personsByChart}
             graphIndexByChart={graphIndexByChart}
@@ -623,64 +663,109 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             onSyncAllFamilyContent={handleSyncAllFamilyContent}
             onJumpToPage={handleJumpToPage}
             onSelectTarget={handleSelectTarget}
+            collapsed={checklistCollapsed}
+            onToggleCollapse={() => setChecklistCollapsed((v) => !v)}
+            isGlobalSettingsActive={selectedTarget.kind === 'global'}
+            onOpenGlobalSettings={handleOpenGlobalSettings}
+            totalPages={totalPages}
+            publishedEditionSeq={publishedEditionSeq}
+            saveState={saveState}
+            onRetrySave={() => retryBookSave(activeProjectId, activeBook.id)}
+            onResetSave={() => {
+              resetBookSave(activeProjectId, activeBook.id);
+              void invalidateBooksList(queryClient, activeProjectId);
+            }}
+            onOpenBuildModal={openBuildModal}
           />
         </div>
 
-        <BookPreviewResizeHandle
-          width={checklistWidth}
-          minWidth={checklistMinWidth}
-          maxWidth={checklistMaxWidth}
-          isResizing={isResizingChecklist}
-          onMouseDown={startResizingChecklist}
-          onDoubleClick={resetChecklistWidth}
-        />
+        {!checklistCollapsed && (
+          <BookPreviewResizeHandle
+            width={checklistWidth}
+            minWidth={checklistMinWidth}
+            maxWidth={checklistMaxWidth}
+            isResizing={isResizingChecklist}
+            onMouseDown={startResizingChecklist}
+            onDoubleClick={resetChecklistWidth}
+          />
+        )}
 
+        {/* 中栏：上下文编辑区 */}
         <div
-          data-testid={
-            viewMode === 'preview'
-              ? 'book-live-preview-pane'
-              : 'book-contextual-edit-pane'
+          ref={editPaneContainerRef}
+          data-testid="book-contextual-edit-pane"
+          style={
+            {
+              '--book-edit-width': `${editPaneWidth}px`,
+            } as React.CSSProperties
           }
           className={`${
-            mobilePane !== 'outline' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex lg:flex-1 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+            mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
+          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden ${
+            isPreviewOpen
+              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-r border-border/70'
+              : 'lg:flex-1'
+          }`}
         >
-          {viewMode === 'preview' ? (
-            <BookUnifiedReaderStage
-              key={activeBook.id}
-              title={readerTitle}
-              book={activeBook}
-              pages={liveEdition.pages ?? []}
-              layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
-              resolvedHall={resolvedHall}
-              pdfFileName={`${activeBook.bookName}.pdf`}
-              embedded
-              compactWorkbench
-              defaultProofWatermark={false}
-              targetPageNumber={previewTargetPage}
-              targetPageSeq={previewTargetSeq}
-              onActivePagesChange={setActivePreviewPages}
-            />
-          ) : (
-            <BookContextualEditPane
-              projectId={activeProjectId}
-              familyName={activeProject?.name ?? ''}
-              hallName={resolvedHall}
-              book={activeBook}
-              books={books}
-              layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
-              compiledPages={liveEdition.pages ?? []}
-              target={selectedTarget}
-              articlesByKey={articlesByKey}
-              canWrite={canWrite}
-              dispatchCatalogCommand={dispatchCatalogCommand}
-              onSelectTarget={handleSelectTarget}
-              onSwitchToPreview={() => handleViewModeChange('preview')}
-              onRequestAddArticle={(volumeId, chapter) =>
-                setChapterArticleModal({ volumeId, chapter })
-              }
-            />
-          )}
+          <BookContextualEditPane
+            projectId={activeProjectId}
+            familyName={activeProject?.name ?? ''}
+            hallName={resolvedHall}
+            book={activeBook}
+            books={books}
+            layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+            compiledPages={liveEdition.pages ?? []}
+            target={selectedTarget}
+            articlesByKey={articlesByKey}
+            canWrite={canWrite}
+            dispatchCatalogCommand={dispatchCatalogCommand}
+            onSelectTarget={handleSelectTarget}
+            onSwitchToPreview={() => handleViewModeChange('preview')}
+            isPreviewOpen={isPreviewOpen}
+            onExpandPreview={() => setDesktopPreviewOpen(true)}
+            onRequestAddArticle={(volumeId, chapter) =>
+              setChapterArticleModal({ volumeId, chapter })
+            }
+          />
+        </div>
+
+        {isPreviewOpen && (
+          <BookPreviewResizeHandle
+            width={editPaneWidth}
+            minWidth={editPaneMinWidth}
+            maxWidth={editPaneMaxWidth}
+            isResizing={isResizingEditPane}
+            onMouseDown={startResizingEditPane}
+            onDoubleClick={resetEditPaneWidth}
+          />
+        )}
+
+        {/* 右栏：默认单页实时预览区 */}
+        <div
+          data-testid="book-live-preview-pane"
+          className={`${
+            mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
+          } ${
+            isPreviewOpen ? 'lg:flex lg:flex-1' : 'lg:hidden'
+          } min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+        >
+          <BookUnifiedReaderStage
+            key={activeBook.id}
+            title={readerTitle}
+            book={activeBook}
+            pages={liveEdition.pages ?? []}
+            layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+            resolvedHall={resolvedHall}
+            pdfFileName={`${activeBook.bookName}.pdf`}
+            embedded
+            compactWorkbench
+            defaultSpreadMode={false}
+            defaultProofWatermark={false}
+            onCollapsePreview={() => setDesktopPreviewOpen(false)}
+            targetPageNumber={previewTargetPage}
+            targetPageSeq={previewTargetSeq}
+            onActivePagesChange={setActivePreviewPages}
+          />
         </div>
       </div>
 

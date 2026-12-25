@@ -100,6 +100,7 @@ interface WordArticleEditorProps {
   defaultFitMode?: ZoomFitMode;
   startPageNo?: number;
   initialBanxinSide?: BanxinSide;
+  toolbarTrailingSlot?: React.ReactNode;
   readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
@@ -151,6 +152,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   defaultFitMode,
   startPageNo = 1,
   initialBanxinSide,
+  toolbarTrailingSlot,
   readOnly = false,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -671,6 +673,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         onOpenImageLibrary={() => setImageLibraryOpen(true)}
         onPreviewTypeset={handleOpenSlicePreview}
         onPrint={handlePrint}
+        toolbarTrailingSlot={toolbarTrailingSlot}
         onCollapseToolbar={() => handleToggleToolbarCollapsed(true)}
         pdfExporting={pdfExporting}
       />
@@ -679,19 +682,22 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       {/* Unified True-WYSIWYG Paginated Canvas (Edit === Preview === Print PDF) */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         {!readOnly && !isPreview && toolbarCollapsed && (
-          <button
-            type="button"
-            data-no-print="true"
-            data-testid="word-toolbar-expand-btn"
-            title="展开工具栏"
-            aria-label="展开工具栏"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => handleToggleToolbarCollapsed(false)}
-            className="absolute top-2.5 right-4 z-20 h-7 px-2.5 rounded-full border border-border/90 bg-card/90 backdrop-blur-sm text-foreground/85 hover:text-foreground hover:bg-card shadow-sm flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer select-none"
-          >
-            <ChevronDown size={14} />
-            <span>展开工具栏</span>
-          </button>
+          <div className="absolute top-2.5 right-4 z-20 flex items-center gap-1.5 select-none">
+            {toolbarTrailingSlot}
+            <button
+              type="button"
+              data-no-print="true"
+              data-testid="word-toolbar-expand-btn"
+              title="展开工具栏"
+              aria-label="展开工具栏"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleToggleToolbarCollapsed(false)}
+              className="h-7 px-2.5 rounded-full border border-border/90 bg-card/90 backdrop-blur-sm text-foreground/85 hover:text-foreground hover:bg-card shadow-sm flex items-center gap-1 text-[12px] font-medium transition-colors cursor-pointer"
+            >
+              <ChevronDown size={14} />
+              <span>展开工具栏</span>
+            </button>
+          </div>
         )}
         <WordEditorStage
           editor={editor}

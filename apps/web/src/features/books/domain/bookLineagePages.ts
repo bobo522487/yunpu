@@ -563,6 +563,10 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             (isHorizontalDiaoxian ? 9 : 5)) - 1,
         );
 
+      const vertWin = isHorizontalDiaoxian
+        ? undefined
+        : (win as Extract<typeof win, { isWidthSplitContinuation: boolean }>);
+
       pages.push({
         pageNo,
         sourceNodeId: leaf.id,
@@ -576,14 +580,12 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         lineageStyle: layout.lineageStyle,
         chartGeometry: resolvedLayout.chartGeometry,
         eulerChartMode: resolvedLayout.eulerChartMode,
-        ...('generations' in win && win.generations
-          ? { treeGenerations: win.generations }
+        ...(vertWin?.generations ? { treeGenerations: vertWin.generations } : {}),
+        ...(vertWin?.crossPageBuses
+          ? { treeCrossPageBuses: vertWin.crossPageBuses }
           : {}),
-        ...('crossPageBuses' in win && win.crossPageBuses
-          ? { treeCrossPageBuses: win.crossPageBuses }
-          : {}),
-        ...('showTierPlaques' in win && win.showTierPlaques !== undefined
-          ? { showTierPlaques: win.showTierPlaques }
+        ...(vertWin?.showTierPlaques !== undefined
+          ? { showTierPlaques: vertWin.showTierPlaques }
           : {}),
         title:
           wIdx === 0

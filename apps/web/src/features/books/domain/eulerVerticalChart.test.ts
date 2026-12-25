@@ -9,6 +9,7 @@ import { CompiledLineageTreeBody } from '../components/CompiledLineageTreeBody';
 import type { LineageTreePageScene } from './bookPageScene';
 import {
   buildEulerVerticalDiaoxianWindows,
+  computeVerticalDiaoxianLayout,
   resolveDiaoxianNodeCaptions,
   stripClanSurnameForChart,
   type DiaoxianPerson,
@@ -261,5 +262,150 @@ describe('Euler vertical lineage chart (ADR-0186)', () => {
         Math.abs(op.w - 600 * pxToPt) < 2,
     );
     expect(hasOuterGridBorder).toBe(false);
+  });
+
+  it('reserves left extent for spouses in Euler mode so left neighbors do not collide', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'root', name: '甲', sex: 'male', generation: 1, fatherId: null },
+      {
+        id: 'elder',
+        name: '乙',
+        sex: 'male',
+        generation: 2,
+        fatherId: 'root',
+        spouses: [
+          { prefix: '配', name: '王氏' },
+          { prefix: '继', name: '李氏' },
+        ],
+      },
+      { id: 'younger', name: '丙', sex: 'male', generation: 2, fatherId: 'root' },
+    ];
+    const withoutSpouse = computeVerticalDiaoxianLayout(persons, 'rtl_center', {
+      showSpouse: false,
+      isEulerChart: true,
+    });
+    const withSpouse = computeVerticalDiaoxianLayout(persons, 'rtl_center', {
+      showSpouse: true,
+      isEulerChart: true,
+    });
+    const gapWithout =
+      withoutSpouse.nodeById.get('elder')!.centerRatio -
+      withoutSpouse.nodeById.get('younger')!.centerRatio;
+    const gapWith =
+      withSpouse.nodeById.get('elder')!.centerRatio -
+      withSpouse.nodeById.get('younger')!.centerRatio;
+    expect(withSpouse.totalUnits).toBeGreaterThan(withoutSpouse.totalUnits);
+    expect(gapWith).toBeGreaterThan(gapWithout);
+  });
+
+  it('keeps right-side pure Chinese plaques even under style_3 variant and emits edgeLabel on >=3-page spans', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'root', name: '甲', sex: 'male', generation: 29, fatherId: null },
+    ];
+    for (let i = 1; i <= 7; i += 1) {
+      persons.push({
+        id: `c${i}`,
+        name: `子${i}`,
+        sex: 'male',
+        generation: 30,
+        fatherId: 'root',
+      });
+    }
+    const slices = buildEulerVerticalDiaoxianWindows({
+      persons,
+      genCount: 5,
+      colsWithPlaque: 2,
+      colsWithoutPlaque: 2,
+    });
+    expect(slices.length).toBeGreaterThanOrEqual(4);
+    expect(
+      slices[2]!.crossPageBuses!.some((b) => b.edgeLabel === '承甲'),
+    ).toBe(true);
+
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledLineageTreeBody, {
+        body: {
+          kind: 'lineage_tree',
+          title: '',
+          direction: 'vertical',
+          variant: 'style_3',
+          chartGeometry: 'euler_grid',
+          eulerChartMode: 'split',
+          generationsPerPage: 5,
+          showSpouse: false,
+          typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+          persons: slices[0]!.persons,
+          generations: slices[0]!.generations,
+          crossPageBuses: slices[0]!.crossPageBuses,
+          showTierPlaques: true,
+        },
+        pageNumberStyle: 'arabic',
+      }),
+    );
+    expect(html).toContain('二十九世');
+    expect(html).not.toContain('第二十九世');
+  });
+
+  it('preserves 4-char full names and stops PDF from_right bus before right plaque edge', () => {
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 8 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 699, 1096, 524);
+    drawLineageTreePage(
+      ctx,
+      { x: 40, y: 40, w: 600, h: 900 },
+      {
+        kind: 'lineage_tree',
+        title: '',
+        direction: 'vertical',
+        variant: 'style_1',
+        chartGeometry: 'euler_grid',
+        eulerChartMode: 'split',
+        generationsPerPage: 5,
+        showSpouse: false,
+        typography: resolveBookProseTypography(DEFAULT_BOOK_LAYOUT),
+        persons: [
+          { id: 'c-4char', name: '司马迁伯', sex: 'male', generation: 30, fatherId: 'off-page' },
+        ],
+        generations: [29, 30],
+        crossPageBuses: [
+          {
+            parentId: 'off-page',
+            parentName: '父',
+            parentGeneration: 29,
+            childGeneration: 30,
+            flow: 'from_right',
+            childIds: ['c-4char'],
+            parentOnThisPage: false,
+          },
+        ],
+        showTierPlaques: true,
+      },
+      DEFAULT_BOOK_LAYOUT,
+      3.78,
+    );
+    const ops = ctx.getOps();
+    const drawnText = ops
+      .filter((op) => op.op === 'text')
+      .map((op) => (op.op === 'text' ? op.text : ''))
+      .join('');
+    expect(drawnText).toContain('司马迁伯');
+
+    const pxToPt = 524 / 699;
+    const busPaths = ops.filter(
+      (op) => op.op === 'path' && op.stroke === '#c81e1e',
+    );
+    const maxBusX = Math.max(
+      ...busPaths.flatMap((op) =>
+        op.op === 'path'
+          ? op.cmds
+              .filter((c): c is { t: 'M' | 'L'; x: number; y: number } => c.t === 'M' || c.t === 'L')
+              .map((c) => c.x)
+          : [],
+      ),
+    );
+    // Must stop at plaque left edge, strictly less than full box right edge (640 * pxToPt)
+    expect(maxBusX).toBeLessThan(620 * pxToPt);
   });
 });

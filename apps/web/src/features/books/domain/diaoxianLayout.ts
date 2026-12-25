@@ -11,8 +11,8 @@ export type { VerticalCrossPageBus };
 export type DiaoxianPerson = NonNullable<CompiledPage['treePersons']>[number];
 
 /**
- * Strip the clan surname for clean classical vertical Euler charts (ADR-0186 Q4).
- * Foreign surnames and single-character names whose remainder would be empty are preserved.
+ * 欧式竖排素纸世系图去除家族姓氏（ADR-0186 Q4）；
+ * 异姓成员与去姓后为空的单字名保持原样。
  */
 export function stripClanSurnameForChart(
   name: string,
@@ -27,10 +27,43 @@ export function stripClanSurnameForChart(
   return rest || trimmedName;
 }
 
-/**
- * Deterministic horizontal bus Y coordinate shared by Web preview and PDF
- * so in-page connectors and cross-page extending buses lock pixel-for-pixel across spreads.
- */
+/** 拆解 `︵接7页︶` / `︵转10页︶` 等括注页码文案，供 Web 与 PDF 共享正立数字渲染。 */
+export function splitBracketedRefLabel(
+  label: string,
+): { head: string; digits: string; tail: string } | null {
+  const match = label.match(/^(.*?)(\d+)(.*)$/);
+  if (!match) return null;
+  return { head: match[1]!, digits: match[2]!, tail: match[3]! };
+}
+
+/** 计算跨页延伸横梁的左右起止 X（Web 与 PDF 单一真相源，杜绝穿透右侧世数牌匾）。 */
+export function resolveCrossPageBusSpan(params: {
+  flow: VerticalCrossPageBus['flow'];
+  parentX: number | null;
+  childXs: readonly number[];
+  leftEdge: number;
+  rightEdge: number;
+}): { startX: number; endX: number } {
+  const { flow, parentX, childXs, leftEdge, rightEdge } = params;
+  const startX =
+    flow === 'to_left'
+      ? Math.max(
+          ...(parentX !== null ? [parentX, ...childXs] : childXs.length > 0 ? childXs : [rightEdge]),
+        )
+      : rightEdge;
+  const endX =
+    flow === 'from_right'
+      ? Math.min(...(childXs.length > 0 ? childXs : [rightEdge]))
+      : leftEdge;
+  return { startX, endX };
+}
+
+/** 欧式世系图纯汉字世数标签（不带「第」字，ADR-0186 Q8）。 */
+export function formatEulerGenerationLabel(gen: number): string {
+  return `${toChineseNumeral(gen)}世`;
+}
+
+/** 确定性分支横梁 Y 坐标（Web 与 PDF 共享，保证跨页对开像素齐平）。 */
 export function computeEulerTierMidY(
   tierTopY: (tierIdx: number) => number,
   tierH: number,
@@ -441,8 +474,10 @@ export interface VerticalDiaoxianLayoutOptions {
   showSpouse?: boolean;
   /** Hard ceiling on leaf columns per vertical diaoxian page for generous whitespace (default 10). */
   maxLeavesPerPage?: number;
-  /** Lock rendered generation tiers across cross-page continuation slices (ADR-0186). */
+  /** 锁定跨页延续切片的世代行号以保证横梁 Y 齐平（ADR-0186）。 */
   fixedGenerations?: number[];
+  /** 欧式竖排世系图配偶置于左侧，需在 leftExtent 预留列宽（ADR-0186 Q4）。 */
+  isEulerChart?: boolean;
 }
 
 export interface VerticalDiaoxianLayout {
@@ -457,6 +492,7 @@ export interface VerticalDiaoxianLayout {
 function computeVerticalNodeExtents(
   p: DiaoxianPerson,
   showSpouse: boolean,
+  isEulerChart = false,
 ): { leftExtent: number; rightExtent: number } {
   const digits = p.shixiPageRef ? String(p.shixiPageRef).length : 0;
   // Reserve symmetric horizontal half-width for centered bottom page refs (e.g. 105页 / 下接105页)
@@ -474,13 +510,18 @@ function computeVerticalNodeExtents(
   const spouseCount = showSpouse
     ? Math.min(2, resolveDiaoxianSpouseItems(p, true).length)
     : 0;
-  const inlineBriefCols = p.inlineBriefBio
-    ? Math.min(2, Math.max(1, Math.ceil(Array.from(p.inlineBriefBio).length / 10)))
-    : 0;
+  const inlineBriefCols =
+    !isEulerChart && p.inlineBriefBio
+      ? Math.min(2, Math.max(1, Math.ceil(Array.from(p.inlineBriefBio).length / 10)))
+      : 0;
   const briefExtra = inlineBriefCols > 0 ? inlineBriefCols * 0.66 : 0;
+  const spouseExtra = spouseCount * 0.68;
   return {
-    leftExtent: Math.max(captionHalf, 0.62 + briefExtra),
-    rightExtent: Math.max(captionHalf, 0.62 + spouseCount * 0.68),
+    leftExtent: Math.max(
+      captionHalf,
+      0.62 + briefExtra + (isEulerChart ? spouseExtra : 0),
+    ),
+    rightExtent: Math.max(captionHalf, 0.62 + (isEulerChart ? 0 : spouseExtra)),
   };
 }
 
@@ -507,26 +548,23 @@ export interface BuildEulerVerticalDiaoxianWindowsParams {
   resolveShowTierPlaques?: (windowPageIdx: number, globalPageOffset: number) => boolean;
 }
 
-/**
- * Partition persons for classical Euler vertical lineage charts (ADR-0186):
- * - Overlapping 5-gen windows (`startGen..startGen+genCount-1`);
- * - Global right-to-left leaf ordering inside each window;
- * - Continuous page slicing with ZERO duplicated parents across width splits;
- * - Deterministic `VerticalCrossPageBus` descriptors extending to/from page edges.
- */
-export function buildEulerVerticalDiaoxianWindows(
-  params: BuildEulerVerticalDiaoxianWindowsParams,
-): VerticalDiaoxianWindowSlice[] {
-  const {
-    persons,
-    genCount = 5,
-    colsWithPlaque = 12,
-    colsWithoutPlaque = 14,
-    showSpouse = false,
-    resolveShowTierPlaques,
-  } = params;
-  if (persons.length === 0) return [];
+interface OverlappingGenWindow {
+  startGen: number;
+  endGen: number;
+  isHorizontalContinuation: boolean;
+  windowPersons: DiaoxianPerson[];
+}
 
+/** 共享重叠世代窗口划分器（欧式跨页横梁与传统竖排吊线共源）。 */
+function buildOverlappingGenerationWindows(
+  persons: DiaoxianPerson[],
+  genCount: number,
+  annotateOrphanDescendant?: (
+    descendant: DiaoxianPerson,
+    father: DiaoxianPerson,
+  ) => DiaoxianPerson,
+): OverlappingGenWindow[] {
+  if (persons.length === 0) return [];
   const safeGens = Math.min(10, Math.max(2, genCount || 5));
   const step = Math.max(1, safeGens - 1);
   const minGen = Math.min(...persons.map((p) => p.generation));
@@ -555,13 +593,11 @@ export function buildEulerVerticalDiaoxianWindows(
     return false;
   };
 
-  const slices: VerticalDiaoxianWindowSlice[] = [];
+  const out: OverlappingGenWindow[] = [];
   let genWinIdx = 0;
-
   for (let startGen = minGen; startGen <= maxGen; startGen += step) {
     const endGen = startGen + safeGens - 1;
     const isHorizontalContinuation = genWinIdx > 0;
-
     let windowPersons: DiaoxianPerson[];
     if (!isHorizontalContinuation) {
       windowPersons = persons.filter(
@@ -583,15 +619,48 @@ export function buildEulerVerticalDiaoxianWindows(
         if (d.fatherId && !anchorIds.has(d.fatherId)) {
           const father = byIdAll.get(d.fatherId);
           if (father && father.generation < startGen) {
-            return { ...d, parentOnPrevPage: true };
+            return annotateOrphanDescendant
+              ? annotateOrphanDescendant(d, father)
+              : { ...d, parentOnPrevPage: true };
           }
         }
         return d;
       });
       windowPersons = [...anchors, ...normalizedDescendants];
     }
-
     if (windowPersons.length > 0) {
+      out.push({ startGen, endGen, isHorizontalContinuation, windowPersons });
+    }
+    genWinIdx += 1;
+    if (endGen >= maxGen) break;
+  }
+  return out;
+}
+
+/**
+ * 欧式竖排素纸世系图窗口切片器（ADR-0186）：
+ * - 重叠五世窗口；
+ * - 窗内全局从右向左连续切分叶子，父节点严格唯一归属最右起始页（零重复父节点）；
+ * - 生成延伸至左右边缘的跨页分支横梁 `VerticalCrossPageBus`。
+ */
+export function buildEulerVerticalDiaoxianWindows(
+  params: BuildEulerVerticalDiaoxianWindowsParams,
+): VerticalDiaoxianWindowSlice[] {
+  const {
+    persons,
+    genCount = 5,
+    colsWithPlaque = 12,
+    colsWithoutPlaque = 14,
+    showSpouse = false,
+    resolveShowTierPlaques,
+  } = params;
+  if (persons.length === 0) return [];
+
+  const slices: VerticalDiaoxianWindowSlice[] = [];
+  const genWindows = buildOverlappingGenerationWindows(persons, genCount);
+
+  for (const { startGen, endGen, isHorizontalContinuation, windowPersons } of genWindows) {
+    {
       const windowGenerations = Array.from(
         new Set(windowPersons.map((p) => p.generation)),
       ).sort((a, b) => a - b);
@@ -608,6 +677,7 @@ export function buildEulerVerticalDiaoxianWindows(
       const fullLayout = computeVerticalDiaoxianLayout(windowPersons, 'rtl_center', {
         showSpouse,
         fixedGenerations: windowGenerations,
+        isEulerChart: true,
       });
 
       const orderedLeaves = fullLayout.nodes
@@ -713,9 +783,6 @@ export function buildEulerVerticalDiaoxianWindows(
         });
       }
     }
-
-    genWinIdx += 1;
-    if (endGen >= maxGen) break;
   }
 
   return slices;
@@ -736,82 +803,23 @@ export function buildVerticalDiaoxianWindows(
   options?: VerticalDiaoxianLayoutOptions,
 ): VerticalDiaoxianWindowSlice[] {
   if (persons.length === 0) return [];
-  const safeGens = Math.min(10, Math.max(2, genCount || 5));
   const safeBudget = Math.max(4, maxUnitsPerPage || 16);
   const safeMaxLeaves = Math.max(1, options?.maxLeavesPerPage ?? 10);
   const showSpouse = Boolean(options?.showSpouse);
-  const step = Math.max(1, safeGens - 1);
-  const minGen = Math.min(...persons.map((p) => p.generation));
-  const maxGen = Math.max(...persons.map((p) => p.generation));
-
-  const byIdAll = new Map(persons.map((p) => [p.id, p]));
-  const kidsAll = new Map<string, DiaoxianPerson[]>();
-  for (const p of persons) {
-    if (p.fatherId) {
-      const list = kidsAll.get(p.fatherId) ?? [];
-      list.push(p);
-      kidsAll.set(p.fatherId, list);
-    }
-  }
-
-  const hasDescendantBeyond = (id: string, genLimit: number): boolean => {
-    const stack = [...(kidsAll.get(id) ?? [])];
-    const visited = new Set<string>();
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (visited.has(cur.id)) continue;
-      visited.add(cur.id);
-      if (cur.generation > genLimit) return true;
-      for (const kid of kidsAll.get(cur.id) ?? []) {
-        stack.push(kid);
-      }
-    }
-    return false;
-  };
-
   const isRtl = mode !== 'ltr_left';
   const slices: VerticalDiaoxianWindowSlice[] = [];
-  let genWinIdx = 0;
+  const genWindows = buildOverlappingGenerationWindows(
+    persons,
+    genCount,
+    (d, father) => ({
+      ...d,
+      parentOnPrevPage: true,
+      parentContinuationName: `承前页·${father.name}下`,
+    }),
+  );
 
-  for (let startGen = minGen; startGen <= maxGen; startGen += step) {
-    const endGen = startGen + safeGens - 1;
-    const isHorizontalContinuation = genWinIdx > 0;
-
-    let windowPersons: DiaoxianPerson[];
-    if (!isHorizontalContinuation) {
-      windowPersons = persons.filter(
-        (p) => p.generation >= startGen && p.generation <= endGen,
-      );
-    } else {
-      const descendants = persons.filter(
-        (p) => p.generation > startGen && p.generation <= endGen,
-      );
-      if (descendants.length === 0) break;
-
-      const anchorIds = new Set<string>();
-      for (const p of persons) {
-        if (p.generation === startGen && hasDescendantBeyond(p.id, startGen)) {
-          anchorIds.add(p.id);
-        }
-      }
-      const anchors = persons.filter((p) => anchorIds.has(p.id));
-      const normalizedDescendants = descendants.map((d) => {
-        if (d.fatherId && !anchorIds.has(d.fatherId)) {
-          const father = byIdAll.get(d.fatherId);
-          if (father && father.generation < startGen) {
-            return {
-              ...d,
-              parentOnPrevPage: true,
-              parentContinuationName: `承前页·${father.name}下`,
-            };
-          }
-        }
-        return d;
-      });
-      windowPersons = [...anchors, ...normalizedDescendants];
-    }
-
-    if (windowPersons.length > 0) {
+  for (const { startGen, endGen, isHorizontalContinuation, windowPersons } of genWindows) {
+    {
       const fullLayout = computeVerticalDiaoxianLayout(windowPersons, mode, {
         showSpouse,
       });
@@ -988,9 +996,6 @@ export function buildVerticalDiaoxianWindows(
         flushChunk();
       }
     }
-
-    genWinIdx += 1;
-    if (endGen >= maxGen) break;
   }
 
   return slices;
@@ -1035,7 +1040,11 @@ export function computeVerticalDiaoxianLayout(
   const leftExtentById = new Map<string, number>();
   const rightExtentById = new Map<string, number>();
   for (const p of persons) {
-    const ext = computeVerticalNodeExtents(p, showSpouse);
+    const ext = computeVerticalNodeExtents(
+      p,
+      showSpouse,
+      Boolean(options?.isEulerChart),
+    );
     leftExtentById.set(p.id, ext.leftExtent);
     rightExtentById.set(p.id, ext.rightExtent);
   }

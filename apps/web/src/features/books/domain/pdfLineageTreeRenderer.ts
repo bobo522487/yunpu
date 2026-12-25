@@ -13,8 +13,11 @@ import {
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
+  formatEulerGenerationLabel,
+  resolveCrossPageBusSpan,
   resolveDiaoxianNodeCaptions,
   resolveDiaoxianVariantSpec,
+  splitBracketedRefLabel,
 } from './diaoxianLayout';
 import {
   drawChamferedPlaque,
@@ -443,12 +446,14 @@ export function drawLineageTreePage(
       .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
       .map((p) => p.id),
   );
-  const isLeftBadge = variantSpec.isLeftBadge;
+  // 欧式世数牌匾固定置于右侧（ADR-0186 Q5/Q8）
+  const isLeftBadge = isEulerGrid ? false : variantSpec.isLeftBadge;
   const vLayout = computeVerticalDiaoxianLayout(
     persons,
     variantSpec.verticalMode,
     {
       showSpouse,
+      isEulerChart: isEulerGrid,
       ...(isEulerGrid && scene.generations?.length
         ? { fixedGenerations: scene.generations }
         : {}),
@@ -478,14 +483,14 @@ export function drawLineageTreePage(
     fSize: number,
     color: string,
   ): number => {
-    const match = label.match(/^(.*?)(\d+)(.*)$/);
+    const parts = splitBracketedRefLabel(label);
     ctx.save();
     ctx.fillStyle = color;
     ctx.font = `400 ${fSize}px ${chartFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     let y = topY + fSize / 2;
-    if (!match) {
+    if (!parts) {
       for (const ch of Array.from(label)) {
         ctx.fillText(ch, cx, y);
         y += stepY;
@@ -493,14 +498,13 @@ export function drawLineageTreePage(
       ctx.restore();
       return y;
     }
-    const [, head, digits, tail] = match;
-    for (const ch of Array.from(head)) {
+    for (const ch of Array.from(parts.head)) {
       ctx.fillText(ch, cx, y);
       y += stepY;
     }
-    ctx.fillText(digits, cx, y);
+    ctx.fillText(parts.digits, cx, y);
     y += stepY;
-    for (const ch of Array.from(tail)) {
+    for (const ch of Array.from(parts.tail)) {
       ctx.fillText(ch, cx, y);
       y += stepY;
     }
@@ -541,7 +545,9 @@ export function drawLineageTreePage(
       const badgeX = isLeftBadge ? box.x : box.x + box.w - badgeW;
       const badgeH = Math.min(tierH * 0.82, Math.max(Math.round(badgeFont * 4.5 + 14), 56));
       const badgeY = tierY + (tierH - badgeH) / 2;
-      const genText = variantSpec.formatGenerationLabel(gen);
+      const genText = isEulerGrid
+        ? formatEulerGenerationLabel(gen)
+        : variantSpec.formatGenerationLabel(gen);
 
       if (scene.generationTitleBorderStyle || isEulerGrid) {
         const chars = Array.from(genText);
@@ -614,7 +620,7 @@ export function drawLineageTreePage(
       const dotY = isTopTier
         ? tierY + eulerTopRefReserve
         : tierY + Math.round(pxPerMm * 1.6) + dotR;
-      const chars = Array.from(n.person.name.slice(0, 3));
+      const chars = Array.from(n.person.name);
       const nameEndY =
         (isTopTier ? dotY : dotY + dotR + 3) + chars.length * nameFont * 1.12;
       const footReserve = n.person.continuationPageRef
@@ -701,14 +707,14 @@ export function drawLineageTreePage(
         Boolean(item.pos),
       );
     const childXs = childPositions.map((c) => c.pos.x);
-    const busStartX =
-      bus.flow === 'to_left'
-        ? Math.max(...(parentPos ? [parentPos.x, ...childXs] : childXs))
-        : box.x + box.w;
-    const busEndX =
-      bus.flow === 'from_right'
-        ? Math.min(...(childXs.length > 0 ? childXs : [box.x + box.w]))
-        : box.x;
+    const rightTreeEdge = treeAreaX + treeAreaW;
+    const { startX: busStartX, endX: busEndX } = resolveCrossPageBusSpan({
+      flow: bus.flow,
+      parentX: parentPos ? parentPos.x : null,
+      childXs,
+      leftEdge: box.x,
+      rightEdge: rightTreeEdge,
+    });
 
     ctx.save();
     ctx.strokeStyle = red;
@@ -741,7 +747,7 @@ export function drawLineageTreePage(
       ctx.font = `400 ${refFont}px ${chartFont}`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(bus.edgeLabel, box.x + box.w - 4, busY - 2);
+      ctx.fillText(bus.edgeLabel, rightTreeEdge - 4, busY - 2);
     }
     ctx.restore();
   }
@@ -826,7 +832,7 @@ export function drawLineageTreePage(
       ctx.textBaseline = 'alphabetic';
       const nameEndY = drawVerticalColumn(
         ctx,
-        p.name.slice(0, 3),
+        p.name,
         pos.x,
         nameStartY,
         pos.nameFont * 1.12,

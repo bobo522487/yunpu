@@ -8,8 +8,11 @@ import {
   computeHorizontalDiaoxianLayout,
   computeVerticalDiaoxianConnectors,
   computeVerticalDiaoxianLayout,
+  formatEulerGenerationLabel,
+  resolveCrossPageBusSpan,
   resolveDiaoxianNodeCaptions,
   resolveDiaoxianVariantSpec,
+  splitBracketedRefLabel,
   type DiaoxianNodeAnchor,
 } from '../domain/diaoxianLayout';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
@@ -42,14 +45,13 @@ const MicroBookPageIcon: React.FC = () => (
 );
 
 const renderVerticalBracketedRef = (label: string) => {
-  const match = label.match(/^(.*?)(\d+)(.*)$/);
-  if (!match) return label;
-  const [, head, digits, tail] = match;
+  const parts = splitBracketedRefLabel(label);
+  if (!parts) return label;
   return (
     <>
-      {head}
-      <span style={{ textCombineUpright: 'all' }}>{digits}</span>
-      {tail}
+      {parts.head}
+      <span style={{ textCombineUpright: 'all' }}>{parts.digits}</span>
+      {parts.tail}
     </>
   );
 };
@@ -560,7 +562,7 @@ export const CompiledLineageTreeBody: React.FC<{
     );
   }
 
-  // Vertical diaoxian: euler_grid (横格分世) vs su_beads (无横格垂珠体)
+  // 竖排吊线图：euler_grid（素纸无横格线，ADR-0186）vs su_beads（无横格垂珠体）
   const isEulerGrid = body.chartGeometry === 'euler_grid';
   const showPlaques = isEulerGrid ? body.showTierPlaques !== false : true;
   const chartFontFamily = isEulerGrid
@@ -571,12 +573,14 @@ export const CompiledLineageTreeBody: React.FC<{
       .filter((p) => Boolean(p.isDualHeirRef || p.isAdoptedOutRef))
       .map((p) => p.id),
   );
-  const isLeftBadge = variantSpec.isLeftBadge;
+  // 欧式世数牌匾固定置于右侧（ADR-0186 Q5/Q8），不受 style_3 左牌匾开关干扰
+  const isLeftBadge = isEulerGrid ? false : variantSpec.isLeftBadge;
   const vLayout = computeVerticalDiaoxianLayout(
     rawPersons,
     variantSpec.verticalMode,
     {
       showSpouse: body.showSpouse,
+      isEulerChart: isEulerGrid,
       ...(isEulerGrid && body.generations?.length
         ? { fixedGenerations: body.generations }
         : {}),
@@ -639,8 +643,7 @@ export const CompiledLineageTreeBody: React.FC<{
   const toSvgX = (ratio: number) =>
     ((TREE_OFFSET_PCT + ratio * TREE_PCT) / 100) * SVG_W;
 
-  // For Euler vertical charts, top tier may carry ︵接X页︶ above the name; align top-tier
-  // name baseline consistently and keep tiers 2–5 circles strictly horizontal-aligned.
+  // 欧式顶代可能含 ︵接X页︶，统一顶代基线并保证第 2–5 世圆圈严格水平齐平。
   const eulerTopTierHasAnyBack =
     isEulerGrid &&
     vLayout.nodes.some(
@@ -709,7 +712,9 @@ export const CompiledLineageTreeBody: React.FC<{
   });
 
   const renderVerticalBadge = (gen: number) => {
-    const label = variantSpec.formatGenerationLabel(gen);
+    const label = isEulerGrid
+      ? formatEulerGenerationLabel(gen)
+      : variantSpec.formatGenerationLabel(gen);
     if (body.generationTitleBorderStyle) {
       return (
         <GenerationTitlePlaque
@@ -832,14 +837,14 @@ export const CompiledLineageTreeBody: React.FC<{
                 .filter((a): a is { id: string; x: number; topY: number } => Boolean(a));
               const childXs = childAnchors.map((a) => a.x);
               const rightTreeEdge = ((TREE_OFFSET_PCT + TREE_PCT) / 100) * SVG_W;
-              const busStartX =
-                bus.flow === 'to_left'
-                  ? Math.max(...(parentX !== null ? [parentX, ...childXs] : childXs))
-                  : rightTreeEdge;
-              const busEndX =
-                bus.flow === 'from_right'
-                  ? Math.min(...(childXs.length > 0 ? childXs : [rightTreeEdge]))
-                  : 0;
+              const { startX: busStartX, endX: busEndX } =
+                resolveCrossPageBusSpan({
+                  flow: bus.flow,
+                  parentX,
+                  childXs,
+                  leftEdge: 0,
+                  rightEdge: rightTreeEdge,
+                });
               return (
                 <g
                   key={`xbus-${bus.parentId}-${bus.flow}`}

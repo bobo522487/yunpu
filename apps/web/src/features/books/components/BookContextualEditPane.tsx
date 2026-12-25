@@ -14,6 +14,7 @@ import { type BookCatalogCommand } from '../domain/bookCatalog';
 import {
   countBooksReferencingArticle,
   findCatalogNode,
+  resolveArticleFromStorageMap,
   resolveTargetBreadcrumb,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
@@ -389,7 +390,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   );
 
   if (target.kind === 'article') {
-    const articleDoc = articlesByKey[target.articleId];
+    const articleDoc = resolveArticleFromStorageMap(
+      projectId,
+      target.articleId,
+      articlesByKey,
+    );
     const sharedCount = countBooksReferencingArticle(books, target.articleId);
     if (!articleDoc) {
       return (

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { makeArticleStorageKey } from '../../articles/articleData';
+import type { ArticleDocument } from '../../articles/types';
 import type { BookRecord } from '../types';
 import {
   countBooksReferencingArticle,
   findCatalogNode,
   matchesChecklistItemKey,
+  resolveArticleFromStorageMap,
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
   resolveTargetBreadcrumb,
@@ -158,5 +161,25 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     expect(countBooksReferencingArticle([b1, b2, b3], 'art-shared')).toBe(2);
     expect(countBooksReferencingArticle([b1, b2, b3], 'art-unique')).toBe(1);
     expect(countBooksReferencingArticle([b1, b2, b3], 'art-missing')).toBe(0);
+  });
+
+  it('resolves article documents using makeArticleStorageKey in articlesByKey', () => {
+    const book = makeBook('b1', 'art-1');
+    const mockDoc = {
+      id: 'art-1',
+      title: '最新修谱序',
+    } as ArticleDocument;
+    const articlesByKey: Record<string, ArticleDocument> = {
+      [makeArticleStorageKey('p1', 'art-1')]: mockDoc,
+    };
+    expect(resolveArticleFromStorageMap('p1', 'art-1', articlesByKey)).toBe(mockDoc);
+    expect(resolveArticleFromStorageMap('p1', 'missing', articlesByKey)).toBeUndefined();
+    expect(
+      resolveTargetBreadcrumb(
+        { kind: 'article', nodeId: 'node-b1-art', articleId: 'art-1' },
+        book,
+        articlesByKey,
+      ).title,
+    ).toBe('最新修谱序');
   });
 });

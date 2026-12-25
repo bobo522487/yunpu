@@ -1,4 +1,5 @@
 import type { FrontMatterBgPageKey } from '@yunpu/shared';
+import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
 import type {
   BookRecord,
@@ -88,6 +89,19 @@ export function resolveInitialWorkspaceTarget(
     return { kind: 'front_matter', pageKey: 'cover' };
   }
   return { kind: 'front_matter', pageKey: 'cover' };
+}
+
+/** 从 `articlesByKey`（键为 `makeArticleStorageKey(projectId, articleId)`）安全查找谱文，兼容裸 `articleId` 键。 */
+export function resolveArticleFromStorageMap(
+  projectId: string | undefined,
+  articleId: string,
+  articlesByKey: Record<string, ArticleDocument>,
+): ArticleDocument | undefined {
+  if (!articleId) return undefined;
+  return (
+    (projectId ? articlesByKey[makeArticleStorageKey(projectId, articleId)] : undefined) ??
+    articlesByKey[articleId]
+  );
 }
 
 /** 将内部 target 编码为简洁 URL target 参数（仅对稳定固定节点写回 URL）。 */
@@ -258,7 +272,11 @@ export function resolveTargetBreadcrumb(
     }
     case 'article': {
       const found = findCatalogNode(book, target.nodeId);
-      const doc = articlesByKey[target.articleId];
+      const doc = resolveArticleFromStorageMap(
+        book.projectId,
+        target.articleId,
+        articlesByKey,
+      );
       const title =
         doc?.title ||
         (found?.leaf?.nodeType === 'article'

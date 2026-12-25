@@ -10,9 +10,10 @@ import { WordArticleEditor } from '../../articles/components/WordArticleEditor';
 import { useArticleActions } from '../../articles/queries';
 import type { ArticleDocument } from '../../articles/types';
 import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
-import { getCatalogVolumes, type BookCatalogCommand } from '../domain/bookCatalog';
+import { type BookCatalogCommand } from '../domain/bookCatalog';
 import {
   countBooksReferencingArticle,
+  findCatalogNode,
   resolveTargetBreadcrumb,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
@@ -220,7 +221,6 @@ const InlineLineageNodeSettings: React.FC<{
 };
 
 const InlineChapterPanel: React.FC<{
-  volumeId: string;
   chapter: CatalogChapterNode;
   disabled: boolean;
   onRename: (title: string) => void;
@@ -496,26 +496,8 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   }
 
   if (target.kind === 'lineage_node') {
-    let foundNode: CatalogLineageNode | null = null;
-    for (const volume of getCatalogVolumes(book.sections)) {
-      for (const item of volume.items) {
-        if (item.nodeType === 'lineage' && item.id === target.nodeId) {
-          foundNode = item;
-          break;
-        }
-        if (item.nodeType === 'chapter') {
-          const hit = item.children.find(
-            (c): c is CatalogLineageNode =>
-              c.nodeType === 'lineage' && c.id === target.nodeId,
-          );
-          if (hit) {
-            foundNode = hit;
-            break;
-          }
-        }
-      }
-      if (foundNode) break;
-    }
+    const found = findCatalogNode(book, target.nodeId);
+    const foundNode = found?.leaf?.nodeType === 'lineage' ? found.leaf : null;
 
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
@@ -543,19 +525,12 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   }
 
   if (target.kind === 'chapter') {
-    const volume = getCatalogVolumes(book.sections).find(
-      (v) => v.id === target.volumeId,
-    );
-    const chapter = volume?.items.find(
-      (item): item is CatalogChapterNode =>
-        item.nodeType === 'chapter' && item.id === target.chapterId,
-    );
+    const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
         <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
         {chapter ? (
           <InlineChapterPanel
-            volumeId={target.volumeId}
             chapter={chapter}
             disabled={!canWrite}
             onRename={(nextTitle) =>

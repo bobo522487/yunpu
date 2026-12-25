@@ -3,6 +3,8 @@ import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookRecord } from '../types';
 import {
   countBooksReferencingArticle,
+  findCatalogNode,
+  matchesChecklistItemKey,
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
   resolveTargetBreadcrumb,
@@ -71,7 +73,13 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
       mode: 'edit',
       target: 'global',
     });
-    expect(parseBookWorkspaceSearch({ mode: 'invalid' })).toEqual({});
+    expect(parseBookWorkspaceSearch({ mode: 'invalid', target: 'invalid' })).toEqual({});
+    expect(matchesChecklistItemKey('binding:cover-1', 'binding:cover')).toBe(true);
+    expect(matchesChecklistItemKey('binding:cover_inside-2', 'binding:cover_inside')).toBe(true);
+    expect(matchesChecklistItemKey('binding:cover_inside-2', 'binding:cover')).toBe(false);
+    expect(matchesChecklistItemKey('binding:toc', 'binding:toc')).toBe(true);
+    const sample = makeBook('lookup');
+    expect(findCatalogNode(sample, 'node-lookup-lin')?.leaf?.nodeType).toBe('lineage');
   });
 
   it('resolves initial workspace target and serializes fixed targets cleanly', () => {

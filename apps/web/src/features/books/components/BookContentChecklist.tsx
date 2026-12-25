@@ -52,6 +52,7 @@ import {
   type CatalogDropTarget,
 } from '../domain/bookCatalog';
 import {
+  matchesChecklistItemKey,
   resolveTargetFromChecklistKey,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
@@ -326,8 +327,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   const selectAndJump = (itemKey: string, pageNo: number) => {
     setSelectedItemState({ bookId: book.id, key: itemKey });
     if (onSelectTarget) {
-      onSelectTarget(resolveTargetFromChecklistKey(itemKey, book), pageNo);
-    } else {
+      onSelectTarget(
+        resolveTargetFromChecklistKey(itemKey, book),
+        pageNo >= 1 ? pageNo : undefined,
+      );
+    } else if (pageNo >= 1) {
       onJumpToPage(pageNo);
     }
   };
@@ -495,7 +499,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                 <div className="p-1.5 space-y-0.5">
                   {group.items.map((item) => {
                     const itemKey = `binding:${item.key}`;
-                    const isActive = activeItemKey === itemKey;
+                    const isActive = matchesChecklistItemKey(itemKey, activeItemKey);
                     return (
                       <button
                         key={item.key}
@@ -813,7 +817,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               <div className="p-1.5 space-y-0.5">
                 {backBindingItems.map((item) => {
                   const itemKey = `binding:${item.key}`;
-                  const isActive = activeItemKey === itemKey;
+                  const isActive = matchesChecklistItemKey(itemKey, activeItemKey);
                   return (
                     <button
                       key={item.key}

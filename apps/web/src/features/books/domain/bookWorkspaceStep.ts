@@ -17,12 +17,29 @@ export const BOOK_WORKSPACE_VIEW_MODES = ['edit', 'preview'] as const;
 
 export type BookWorkspaceViewMode = (typeof BOOK_WORKSPACE_VIEW_MODES)[number];
 
+export const BOOK_WORKSPACE_URL_TARGETS = [
+  'global',
+  'cover',
+  'cover_inside',
+  'title_page',
+  'copyright',
+  'back_cover_inside',
+  'back_cover',
+  'blank_spacer',
+  'toc',
+  'index',
+  'lineage_tree',
+  'lineage_table',
+] as const;
+
+export type BookWorkspaceUrlTarget = (typeof BOOK_WORKSPACE_URL_TARGETS)[number];
+
 export interface BookWorkspaceSearch {
   step?: BookWorkspaceStep;
   book?: string;
   panel?: BookWorkspacePanel;
   mode?: BookWorkspaceViewMode;
-  target?: string;
+  target?: BookWorkspaceUrlTarget;
 }
 
 export const BOOK_STEP_META: Record<
@@ -100,6 +117,15 @@ export function resolveBookWorkspaceViewMode(
   return 'preview';
 }
 
+export function isBookWorkspaceUrlTarget(
+  value: unknown,
+): value is BookWorkspaceUrlTarget {
+  return (
+    typeof value === 'string' &&
+    (BOOK_WORKSPACE_URL_TARGETS as readonly string[]).includes(value)
+  );
+}
+
 /**
  * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107 / ADR-0188）。
  * 仅保留白名单步骤、面板模式、编辑/预览模式、选区 target 与谱书标识。
@@ -120,8 +146,8 @@ export function parseBookWorkspaceSearch(
   if (isBookWorkspaceViewMode(search.mode)) {
     result.mode = search.mode;
   }
-  if (typeof search.target === 'string' && search.target.trim().length > 0) {
-    result.target = search.target.trim();
+  if (isBookWorkspaceUrlTarget(search.target)) {
+    result.target = search.target;
   }
   return result;
 }

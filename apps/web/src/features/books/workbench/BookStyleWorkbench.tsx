@@ -1085,7 +1085,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 id="book-global-archive-code"
                 label="存档号"
                 disabled={!canEdit}
-                maxLength={60}
+                maxLength={120}
                 value={currentBookDraft?.publishingMeta?.archiveCode ?? ''}
                 onChange={(v) =>
                   handleFrontMatterTextChange({ archiveCode: v })

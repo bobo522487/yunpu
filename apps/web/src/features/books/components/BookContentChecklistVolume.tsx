@@ -218,18 +218,15 @@ export const BookContentChecklistVolume: React.FC<
             <button
               type="button"
               aria-current={isActivePage ? 'true' : undefined}
-              onClick={() => {
-                if (jumpRange) onSelectLeaf(node.id, jumpRange.start);
-              }}
-              disabled={!jumpRange}
+              onClick={() => onSelectLeaf(node.id, jumpRange?.start ?? 0)}
               title={
                 jumpRange
                   ? pageLabel
-                    ? `点击跳转到「${title}」（${pageLabel}）预览`
-                    : `点击跳转到「${title}」预览`
-                  : title
+                    ? `点击跳转到「${title}」（${pageLabel}）`
+                    : `点击打开「${title}」`
+                  : `点击管理「${title}」`
               }
-              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+              className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
             >
               <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
                 {node.nodeType === 'lineage' ? (
@@ -353,6 +350,8 @@ export const BookContentChecklistVolume: React.FC<
     total: number,
   ) => {
     const isEditing = editingChapterId === chapter.id;
+    const isChapterActive =
+      activeItemKey === `chapter:${volume.id}:${chapter.id}`;
     return (
       <SortableRow
         key={chapter.id}
@@ -366,7 +365,12 @@ export const BookContentChecklistVolume: React.FC<
         {(handleProps) => (
           <div
             data-testid={`book-checklist-chapter-${chapter.id}`}
-            className="rounded-lg border border-border/60 bg-muted/25 p-1.5 space-y-1"
+            aria-current={isChapterActive ? 'true' : undefined}
+            className={`rounded-lg border p-1.5 space-y-1 transition-colors ${
+              isChapterActive
+                ? 'border-primary/45 bg-primary/5'
+                : 'border-border/60 bg-muted/25'
+            }`}
           >
             <div className="group flex items-center gap-1 px-1 py-0.5">
               <button

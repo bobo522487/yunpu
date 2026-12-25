@@ -263,7 +263,7 @@ export const BookLayoutSettingsPanel: React.FC<
   const isSliced = Array.isArray(visibleSections);
   const showSection = (key: LayoutPanelSectionKey) =>
     !isSliced || visibleSections.includes(key);
-  const showInlineIndex = !isSliced || visibleSections.includes('index');
+  const showInlineIndex = !isSliced;
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const proseTypo = resolveBookProseTypography(layout);
@@ -306,6 +306,48 @@ export const BookLayoutSettingsPanel: React.FC<
   const currentPreset =
     BOOK_STYLE_PRESETS.find((p) => p.id === layout.lineageStyle) ??
     BOOK_STYLE_PRESETS[0]!;
+
+  const renderIndexRows = (idSuffix: string) => (
+    <>
+      <SettingsSwitchRow
+        id={`layout-show-index-table${idSuffix}`}
+        label="显示检索表"
+        testId="show-index-table-group"
+        disabled={disabled || styleCaps.forceIndexTable}
+        checked={resolved.showIndexTable}
+        onCheckedChange={(checked) => {
+          onIndexInteract?.();
+          onLayoutPatch({ showIndexTable: checked });
+        }}
+      />
+      <SettingsValueRow
+        label="检索表样式"
+        valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
+        disabled={disabled || !resolved.showIndexTable}
+        testId="index-table-style-group"
+        onClick={() => {
+          onIndexInteract?.();
+          setActiveDialog({ kind: 'indexTableStyle' });
+        }}
+      />
+      <SettingsValueRow
+        label="显示列数"
+        valueText={lookupLabel(
+          INDEX_COLUMN_OPTIONS.map((o) => ({
+            value: String(o.value),
+            label: o.label,
+          })),
+          String(currentIndexCols),
+        )}
+        disabled={disabled || !resolved.showIndexTable}
+        testId="index-table-columns-group"
+        onClick={() => {
+          onIndexInteract?.();
+          setActiveDialog({ kind: 'indexTableColumns' });
+        }}
+      />
+    </>
+  );
 
   const currentHeaderChoice: (typeof HEADER_STYLE_OPTIONS)[number]['value'] =
     resolved.headerStyle === 'style_2' ||
@@ -1104,43 +1146,7 @@ export const BookLayoutSettingsPanel: React.FC<
           <div className="px-3.5 py-1.5 text-[12px] font-medium text-muted-foreground">
             检索表
           </div>
-          <SettingsSwitchRow
-            id="layout-show-index-table"
-            label="显示检索表"
-            testId="show-index-table-group"
-            disabled={disabled || styleCaps.forceIndexTable}
-            checked={resolved.showIndexTable}
-            onCheckedChange={(checked) => {
-              onIndexInteract?.();
-              onLayoutPatch({ showIndexTable: checked });
-            }}
-          />
-          <SettingsValueRow
-            label="检索表样式"
-            valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
-            disabled={disabled || !resolved.showIndexTable}
-            testId="index-table-style-group"
-            onClick={() => {
-              onIndexInteract?.();
-              setActiveDialog({ kind: 'indexTableStyle' });
-            }}
-          />
-          <SettingsValueRow
-            label="显示列数"
-            valueText={lookupLabel(
-              INDEX_COLUMN_OPTIONS.map((o) => ({
-                value: String(o.value),
-                label: o.label,
-              })),
-              String(currentIndexCols),
-            )}
-            disabled={disabled || !resolved.showIndexTable}
-            testId="index-table-columns-group"
-            onClick={() => {
-              onIndexInteract?.();
-              setActiveDialog({ kind: 'indexTableColumns' });
-            }}
-          />
+          {renderIndexRows('')}
         </div>
         )}
       </SettingsGroupCard>
@@ -1153,43 +1159,7 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="layout-panel-index-standalone"
           onInteract={() => onIndexInteract?.()}
         >
-          <SettingsSwitchRow
-            id="layout-show-index-table-standalone"
-            label="显示检索表"
-            testId="show-index-table-group"
-            disabled={disabled || styleCaps.forceIndexTable}
-            checked={resolved.showIndexTable}
-            onCheckedChange={(checked) => {
-              onIndexInteract?.();
-              onLayoutPatch({ showIndexTable: checked });
-            }}
-          />
-          <SettingsValueRow
-            label="检索表样式"
-            valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
-            disabled={disabled || !resolved.showIndexTable}
-            testId="index-table-style-group"
-            onClick={() => {
-              onIndexInteract?.();
-              setActiveDialog({ kind: 'indexTableStyle' });
-            }}
-          />
-          <SettingsValueRow
-            label="显示列数"
-            valueText={lookupLabel(
-              INDEX_COLUMN_OPTIONS.map((o) => ({
-                value: String(o.value),
-                label: o.label,
-              })),
-              String(currentIndexCols),
-            )}
-            disabled={disabled || !resolved.showIndexTable}
-            testId="index-table-columns-group"
-            onClick={() => {
-              onIndexInteract?.();
-              setActiveDialog({ kind: 'indexTableColumns' });
-            }}
-          />
+          {renderIndexRows('-standalone')}
         </SettingsGroupCard>
       )}
 

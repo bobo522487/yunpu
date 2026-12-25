@@ -181,22 +181,30 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   }, [search.mode, search.target, search.panel]);
 
-  // 快捷键 Alt+P 快速切换编辑 / 预览
+  // 快捷键 Alt+P 快速切换编辑 / 预览（无 updater 副作用，同步 URL ?mode=）
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        setViewMode((prev) => {
-          const next: BookWorkspaceViewMode =
-            prev === 'preview' ? 'edit' : 'preview';
-          setMobilePane(next);
-          return next;
-        });
+        const nextMode: BookWorkspaceViewMode =
+          viewMode === 'preview' ? 'edit' : 'preview';
+        setViewMode(nextMode);
+        setMobilePane(nextMode);
+        if (activeBook) {
+          onSearchChange(
+            {
+              book: activeBook.id,
+              mode: nextMode,
+              target: serializeWorkspaceTargetParam(selectedTarget),
+            },
+            { replace: true },
+          );
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [viewMode, activeBook, selectedTarget, onSearchChange]);
 
   // 兼容旧链接 ?step=editions：自动打开「发布给族人」弹窗
   useEffect(() => {
@@ -238,12 +246,21 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
     if (!targetBookId) return;
     if (search.book !== targetBookId) {
-      onSearchChange({ book: targetBookId }, { replace: true });
+      onSearchChange(
+        {
+          book: targetBookId,
+          ...(search.mode ? { mode: search.mode } : {}),
+          ...(search.target ? { target: search.target } : {}),
+        },
+        { replace: true },
+      );
     }
   }, [
     activeProjectId,
     books,
     search.book,
+    search.mode,
+    search.target,
     selectedBookIdByProject,
     selectBook,
     onSearchChange,

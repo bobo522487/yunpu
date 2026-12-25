@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookImage, Eye, ListTree, Pencil, SlidersHorizontal } from 'lucide-react';
+import { BookImage, Eye, Pencil, SlidersHorizontal } from 'lucide-react';
 
 export interface BookModeOption<T extends string = string> {
   id: T;
@@ -16,8 +16,6 @@ export const BOOK_WORKSPACE_MODE_OPTIONS = [
   { id: 'edit', label: '编辑', mobileLabel: '编辑', icon: Pencil },
   { id: 'preview', label: '预览', mobileLabel: '预览', icon: Eye },
 ] as const;
-
-export const BOOK_WORKSPACE_MOBILE_OUTLINE_ICON = ListTree;
 
 export const FAMILY_SETTINGS_MODE_OPTIONS = [
   { id: 'cover', label: '选择封面', mobileLabel: '封面', icon: BookImage },

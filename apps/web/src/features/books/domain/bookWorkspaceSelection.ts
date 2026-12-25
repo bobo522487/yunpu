@@ -7,7 +7,10 @@ import type {
   CatalogVolume,
 } from '../types';
 import { getCatalogVolumes } from './bookCatalog';
-import type { BookWorkspaceSearch } from './bookWorkspaceStep';
+import type {
+  BookWorkspaceSearch,
+  BookWorkspaceUrlTarget,
+} from './bookWorkspaceStep';
 
 export type BookWorkspaceTarget =
   | { kind: 'global' }
@@ -34,7 +37,7 @@ function isFrontMatterBgPageKey(value: string): value is FrontMatterBgPageKey {
   return FRONT_MATTER_KEYS.has(value);
 }
 
-function findCatalogNode(
+export function findCatalogNode(
   book: BookRecord,
   nodeId: string,
 ): {
@@ -90,7 +93,7 @@ export function resolveInitialWorkspaceTarget(
 /** 将内部 target 编码为简洁 URL target 参数（仅对稳定固定节点写回 URL）。 */
 export function serializeWorkspaceTargetParam(
   target: BookWorkspaceTarget,
-): string | undefined {
+): BookWorkspaceUrlTarget | undefined {
   switch (target.kind) {
     case 'global':
       return 'global';
@@ -162,6 +165,19 @@ export function resolveTargetFromChecklistKey(
   }
 
   return { kind: 'global' };
+}
+
+/** 判断清单装帧行 key（如 binding:cover-1）是否与目标高亮 key（如 binding:cover）匹配。 */
+export function matchesChecklistItemKey(
+  itemKey: string,
+  activeKey: string | null,
+): boolean {
+  if (!activeKey) return false;
+  if (itemKey === activeKey) return true;
+  if (itemKey.startsWith('binding:') && activeKey.startsWith('binding:')) {
+    return itemKey.split('-')[0] === activeKey.split('-')[0];
+  }
+  return false;
 }
 
 /** 将上下文选区反查为左侧清单高亮 key前缀。 */

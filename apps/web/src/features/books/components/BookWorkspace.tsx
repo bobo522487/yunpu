@@ -12,6 +12,10 @@ import {
   computeCatalogPageRanges,
 } from '../bookCompiler';
 import { auditBookArticles } from '../domain/bookArticleAudit';
+import {
+  paginateCompiledPagesWithPdfMetrics,
+  PRINT_PDF_PX_PER_MM,
+} from '../domain/bookPdfPagination';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
 import {
@@ -36,7 +40,7 @@ import {
   useBookSaveState,
   useBooksQuery,
 } from '../queries';
-import type { BookEdition, BookMetaInput } from '../types';
+import type { BookEdition, BookMetaInput, CompiledPage } from '../types';
 import { BookWorkspaceEmptyState } from './BookWorkspaceEmptyState';
 import { BookContentChecklist } from './BookContentChecklist';
 import { resolvePublishedEdition, type GenerateEditionOptions } from '../editions';
@@ -210,8 +214,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const resolvedHall = activeProject?.hallName || '';
 
-  // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
-  const liveEdition = useMemo(() => {
+  // Synchronous baseline compilation for instant first paint
+  const baseLiveEdition = useMemo(() => {
     if (!activeBook) return null;
     return compileBookEdition({
       projectId: activeProjectId,
@@ -239,6 +243,56 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     bookQrCode?.resolvedDataUrl,
     bookQrCode?.qrUrl,
   ]);
+
+  // Async PDF-grade Canvas pagination (SSOT with exported PDF, ADR-0184)
+  const [pdfAlignedPagesState, setPdfAlignedPagesState] = useState<{
+    editionId: string;
+    pages: CompiledPage[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!baseLiveEdition || !activeBook) return;
+    const layout = baseLiveEdition.layoutSnapshot ?? activeBook.layoutConfig;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void paginateCompiledPagesWithPdfMetrics({
+        pages: baseLiveEdition.pages,
+        layout,
+        pxPerMm: PRINT_PDF_PX_PER_MM,
+        signal: controller.signal,
+      })
+        .then((paginatedPages) => {
+          if (controller.signal.aborted) return;
+          setPdfAlignedPagesState({
+            editionId: baseLiveEdition.id,
+            pages: paginatedPages,
+          });
+        })
+        .catch(() => {
+          // Keep synchronous baseline pages on unexpected measurement error
+        });
+    }, 120);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [baseLiveEdition, activeBook]);
+
+  const liveEdition = useMemo(() => {
+    if (!baseLiveEdition) return null;
+    if (
+      pdfAlignedPagesState &&
+      pdfAlignedPagesState.editionId === baseLiveEdition.id
+    ) {
+      return {
+        ...baseLiveEdition,
+        pages: pdfAlignedPagesState.pages,
+        pageCount: pdfAlignedPagesState.pages.length,
+      };
+    }
+    return baseLiveEdition;
+  }, [baseLiveEdition, pdfAlignedPagesState]);
 
   const {
     splitContainerRef,

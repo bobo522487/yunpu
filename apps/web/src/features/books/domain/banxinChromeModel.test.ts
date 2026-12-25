@@ -312,4 +312,52 @@ describe('banxinChromeModel', () => {
     expect(calcVerticalFontSize('陈氏宗谱', 18, 18, 175)).toBe(18);
     expect(calcVerticalFontSize('桐梓毛台陈氏大宗族谱重修总谱', 18, 18, 120, 9)).toBe(9);
   });
+
+  it('shows only windowRangeTitle in banxin middle rail for euler register pages', () => {
+    const eulerPage: CompiledPage = {
+      pageNo: 51,
+      type: 'lineage_table',
+      sectionCode: 'lineage',
+      headerTitle: '桐梓毛台陈氏家谱',
+      eyebrowTitle: '叔达公至元佐公世系',
+      hallName: '聚兴堂',
+      banxinTitle: '叔达公至元佐公世系',
+      title: '叔达公至元佐公世系 · 世系表',
+      lineageStyle: 'euler',
+      eulerGridPage: {
+        windowIndex: 0,
+        windowPageIndex: 0,
+        startGen: 78,
+        endGen: 82,
+        tierCount: 5,
+        showTierPlaques: true,
+        columnsPerPage: 16,
+        charsPerColumn: 9,
+        windowRangeTitle: '叔达派下七十八至八十二世',
+        tiers: [],
+      },
+    };
+    const spec = resolvePageChromeSpec({
+      page: eulerPage,
+      book: {
+        ...BOOK,
+        volumeNo: '全卷',
+        layoutConfig: {
+          ...MODERN_LAYOUT,
+          bindingStyle: 'thread',
+          lineageStyle: 'euler',
+          headerStyle: 'style_1',
+        },
+      },
+      layout: {
+        ...MODERN_LAYOUT,
+        bindingStyle: 'thread',
+        lineageStyle: 'euler',
+        headerStyle: 'style_1',
+      },
+      banxinSide: 'right',
+    });
+    expect(spec.middleBodyText).toBe('叔达派下七十八至八十二世');
+    expect(spec.middleBodyText).not.toContain('叔达公至元佐公世系');
+  });
 });

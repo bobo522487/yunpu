@@ -319,12 +319,18 @@ export function resolvePageChromeSpec(
     page.type === 'lineage_tree' ||
     page.type === 'lineage_index';
 
+  const isEulerRegisterWithWindowTitle =
+    page.type === 'lineage_table' &&
+    Boolean(page.eulerGridPage?.windowRangeTitle);
+
   const midParts = formatBanxinMiddleParts({
     railOnLeft:
       kind.variant === 'classical_banxin' ? true : kind.outerSide === 'left',
     mode: kind.variant === 'classical_banxin' ? 'single' : 'spread',
     volumeNo: resolvedVolume,
-    chapterTitle: page.eyebrowTitle || page.chapterTitle,
+    chapterTitle: isEulerRegisterWithWindowTitle
+      ? ''
+      : page.eyebrowTitle || page.chapterTitle,
     articleTitle: page.banxinTitle || page.title,
     rightNavTitle,
     alwaysShowDetail,

@@ -1,3 +1,4 @@
+import { resolveBookProseTypography } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
@@ -146,5 +147,41 @@ export function resolveArticleMetrics(
       opts.headerStyle !== 'style_3' &&
       opts.headerStyle !== 'none' &&
       layout.bindingStyle === 'thread',
+  };
+}
+
+export interface RegisterTypographyMetrics {
+  bodyFontFamily: string;
+  bodyFontPx: number;
+  bodyFontPt: number;
+  nameFontFamily: string;
+  nameFontPx: number;
+  headingFontFamily: string;
+  headingFontPx: number;
+  titleFontFamily: string;
+  titleFontPx: number;
+  lineHeight: number;
+}
+
+/**
+ * 世系表排版字体与字号单一真相源：严格直读「版式设置 → 字体设置」(`proseTypography`)，
+ * 禁止硬编码覆盖或按栏高/容器自动放大缩小。
+ */
+export function resolveRegisterTypography(
+  layout: Pick<BookLayoutConfig, 'fontFamily' | 'proseTypography'>,
+  pxPerMm: number,
+): RegisterTypographyMetrics {
+  const prose = resolveBookProseTypography(layout);
+  return {
+    bodyFontFamily: getBookFontStack(prose.body.fontFamily),
+    bodyFontPx: ptToPx(prose.body.fontSizePt, pxPerMm),
+    bodyFontPt: prose.body.fontSizePt,
+    nameFontFamily: getBookFontStack(prose.h3.fontFamily),
+    nameFontPx: ptToPx(prose.h3.fontSizePt, pxPerMm),
+    headingFontFamily: getBookFontStack(prose.h2.fontFamily),
+    headingFontPx: ptToPx(prose.h2.fontSizePt, pxPerMm),
+    titleFontFamily: getBookFontStack(prose.h1.fontFamily),
+    titleFontPx: ptToPx(prose.h1.fontSizePt, pxPerMm),
+    lineHeight: prose.lineHeight,
   };
 }

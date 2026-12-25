@@ -123,6 +123,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     banxinSide,
   });
   const isArticlePage = scene.body.kind === 'article';
+  const isLineageTablePage = scene.body.kind === 'lineage_table';
   const isEulerVerticalTable =
     scene.body.kind === 'lineage_table' &&
     scene.body.variant === 'euler_vertical_grid';
@@ -153,8 +154,9 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
     paddingRight: `${previewGeometry.marginRightPx}px`,
   };
 
-  const eulerRenderContext = isEulerVerticalTable
+  const registerRenderContext = isLineageTablePage
     ? {
+        layout,
         pxPerMm: previewPxPerMm,
         contentHeightPx: previewGeometry.contentBox.h,
       }
@@ -199,7 +201,7 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
           pageNumberStyle={pageNumberStyle}
           densityClass={densityClass}
           articleRenderContext={articleRenderContext}
-          eulerRenderContext={eulerRenderContext}
+          registerRenderContext={registerRenderContext}
           onJumpToPage={onJumpToPage}
         />
       </PageChromeFrame>

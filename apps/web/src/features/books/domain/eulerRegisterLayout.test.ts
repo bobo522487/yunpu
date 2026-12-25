@@ -5,6 +5,7 @@ import type {
   CompiledLineageEntry,
   CompiledPage,
 } from '../types';
+import { ptToPx } from './bookTypesettingSpec';
 import {
   buildEulerRegisterPages,
   buildFallbackEulerGridPage,
@@ -512,14 +513,29 @@ describe('eulerRegisterLayout', () => {
     expect(out[0].eulerGridPage).toBe(inputPages[0].eulerGridPage);
   });
 
-  it('fills >=88% of tier height on standard thread_185x290 layout with >=9 chars per column', () => {
-    const layout = makeEulerLayout();
-    const metrics = computeEulerPageMetrics(layout, false, 4);
-    const typo = computeEulerTypographyPx(metrics.tierH, 4);
-    expect(metrics.charsPerColumn).toBeGreaterThanOrEqual(9);
-    const usedH = metrics.charsPerColumn * typo.stepY + typo.tierVertPadPx * 2;
-    expect(usedH / metrics.tierH).toBeGreaterThanOrEqual(0.88);
-    expect(usedH).toBeLessThanOrEqual(metrics.tierH);
+  it('honors layout proseTypography verbatim without resizing or clamping across sizes', () => {
+    for (const pt of [10.5, 14, 18]) {
+      const layout = makeEulerLayout({
+        proseTypography: {
+          body: { fontFamily: 'kai', fontSizePt: pt },
+          h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+          h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+          h3: { fontFamily: 'kinghwa', fontSizePt: 15 },
+          lineHeight: 1.5,
+        },
+      });
+      const typo = computeEulerTypographyPx(layout, 4);
+      expect(typo.bioFontPx).toBe(ptToPx(pt, 4));
+      expect(typo.refFontPx).toBe(ptToPx(pt, 4));
+      expect(typo.nameFontPx).toBe(ptToPx(15, 4));
+      expect(typo.bodyFontFamily).toContain('LXGW WenKai');
+      expect(typo.nameFontFamily).toContain('KingHwa');
+
+      const metrics = computeEulerPageMetrics(layout, false, 4);
+      expect(metrics.bioFontPx).toBe(ptToPx(pt, 4));
+      const usedH = metrics.charsPerColumn * typo.stepY + typo.tierVertPadPx * 2;
+      expect(usedH).toBeLessThanOrEqual(metrics.tierH);
+    }
   });
 
   it('maps vertical punctuation and gives ASCII spaces 0.5 height weight during wrapping', () => {
@@ -538,9 +554,11 @@ describe('eulerRegisterLayout', () => {
     const bodyCols = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns.filter(
       (c) => !c.isNameColumn && !c.isCrossRefColumn,
     );
-    const col0Text = bodyCols[0].spans.map((s) => s.text).join('');
-    expect(col0Text).toContain('︵1189︶');
-    expect(col0Text).not.toContain('(1189)');
+    const allBodyText = bodyCols
+      .flatMap((c) => c.spans.map((s) => s.text))
+      .join('');
+    expect(allBodyText).toContain('︵1189︶');
+    expect(allBodyText).not.toContain('(1189)');
     // Verify 0.5 space weight allows fitting more raw chars than plain charsPerColumn
     const metrics = computeEulerPageMetrics(layout, false, 4);
     const resSpaced = buildEulerRegisterPages({

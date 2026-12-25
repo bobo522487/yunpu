@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { DEFAULT_BOOK_LAYOUT, resolveBookProseTypography } from '@yunpu/shared';
 import type { BookLayoutConfig, CompiledLineageEntry } from '../types';
 import { buildEulerRegisterPages } from './eulerRegisterLayout';
 import type { LineageTablePageScene } from './bookPageScene';
@@ -86,6 +86,7 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
       classicalTierCount: 5,
       groups: [],
       classicalEntries: [],
+      typography: resolveBookProseTypography(layout),
       eulerGridPage: res.pages[0].eulerGridPage,
     };
     await drawLineageTablePage(ctx0, box, scene0, layout, 4);
@@ -99,12 +100,17 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     expect(texts0.some((t) => t.text === '十')).toBe(true);
     expect(texts0.some((t) => t.text === '第')).toBe(false);
 
-    // Father (聚) and first child (裕) share identical x coordinate
+    // Father (聚) and first child (裕) share identical x coordinate and exact h3 fontSizePt
     const fatherChar = texts0.find((t) => t.text === '聚');
     const childChar = texts0.find((t) => t.text === '裕');
     expect(fatherChar).toBeDefined();
     expect(childChar).toBeDefined();
     expect(Math.abs(fatherChar!.x - childChar!.x)).toBeLessThan(0.05);
+    const prose = resolveBookProseTypography(layout);
+    expect(fatherChar!.fontSizePt).toBeCloseTo(prose.h3.fontSizePt, 0);
+    const bioChar = texts0.find((t) => t.text === '光');
+    expect(bioChar).toBeDefined();
+    expect(bioChar!.fontSizePt).toBeCloseTo(prose.body.fontSizePt, 0);
 
     // Red style_8 plaque fill (#dc1414) appears on window page 0
     expect(
@@ -200,6 +206,7 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
       classicalTierCount: 5,
       groups: [],
       classicalEntries: [],
+      typography: resolveBookProseTypography(layout),
       eulerGridPage: {
         ...res.pages[0].eulerGridPage,
         continuationBadgeLabel: '續',

@@ -18,20 +18,20 @@ import {
 import type { BookOpenDirection } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import { formatSpouseFallbackLine } from './bookSpouseFormat';
+import { resolveRegisterTypography } from './bookTextMeasurer';
 import {
   mapVerticalPunctuation,
-  PDF_TYPOGRAPHY_PT,
-  ptToPx,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
 
 export const EULER_BADGE_WIDTH_RATIO = 0.082;
-export const EULER_BIO_FONT_PT = 10.5;
-export const EULER_LINE_HEIGHT_RATIO = 1.14;
-export const EULER_NAME_LINE_HEIGHT_RATIO = 1.12;
+export const EULER_CHAR_STEP_RATIO = 1.08;
 
-export function computeEulerTitleReserveH(pxPerMm: number): number {
-  return Math.round(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm) * 1.9);
+export function computeEulerTitleReserveH(
+  layout: Pick<BookLayoutConfig, 'fontFamily' | 'proseTypography'>,
+  pxPerMm: number,
+): number {
+  return Math.round(resolveRegisterTypography(layout, pxPerMm).titleFontPx * 1.6);
 }
 
 export function computeEulerTierVertPadPx(pxPerMm: number): number {
@@ -39,42 +39,48 @@ export function computeEulerTierVertPadPx(pxPerMm: number): number {
 }
 
 export interface EulerTypographyPx {
+  bodyFontFamily: string;
+  nameFontFamily: string;
+  titleFontFamily: string;
   nameFontPx: number;
   bioFontPx: number;
   refFontPx: number;
+  lineHeight: number;
   stepY: number;
   nameStepY: number;
   refStepY: number;
+  colStepPx: number;
   tierVertPadPx: number;
 }
 
 /**
- * 欧式五世横格竖排字号、行距与上下内边距的单一物理真相源（Web DOM / 电子 PDF / 印刷 PDF 同源）。
+ * 欧式五世横格竖排字号、字体与行距（Web DOM / 电子 PDF / 印刷 PDF 同源）。
+ * 严格直读 `layout.proseTypography`，不做缩放、钳制或自动缩字。
  */
 export function computeEulerTypographyPx(
-  tierH: number,
+  layout: Pick<BookLayoutConfig, 'fontFamily' | 'proseTypography'>,
   pxPerMm: number,
 ): EulerTypographyPx {
-  const nameFontPx = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-  const bioFontPx = Math.max(
-    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
-    Math.min(
-      ptToPx(EULER_BIO_FONT_PT, pxPerMm),
-      Math.round(tierH * 0.125),
-    ),
+  const reg = resolveRegisterTypography(layout, pxPerMm);
+  const stepY = reg.bodyFontPx * EULER_CHAR_STEP_RATIO;
+  const nameStepY = reg.nameFontPx * EULER_CHAR_STEP_RATIO;
+  const colStepPx = Math.max(
+    reg.bodyFontPx + 2,
+    Math.round(reg.bodyFontPx * reg.lineHeight),
   );
-  const refFontPx = Math.max(ptToPx(7.5, pxPerMm), Math.round(bioFontPx * 0.8));
-  const stepY = bioFontPx * EULER_LINE_HEIGHT_RATIO;
-  const nameStepY = nameFontPx * EULER_NAME_LINE_HEIGHT_RATIO;
-  const refStepY = refFontPx * EULER_LINE_HEIGHT_RATIO;
   const tierVertPadPx = computeEulerTierVertPadPx(pxPerMm);
   return {
-    nameFontPx,
-    bioFontPx,
-    refFontPx,
+    bodyFontFamily: reg.bodyFontFamily,
+    nameFontFamily: reg.nameFontFamily,
+    titleFontFamily: reg.titleFontFamily,
+    nameFontPx: reg.nameFontPx,
+    bioFontPx: reg.bodyFontPx,
+    refFontPx: reg.bodyFontPx,
+    lineHeight: reg.lineHeight,
     stepY,
     nameStepY,
-    refStepY,
+    refStepY: stepY,
+    colStepPx,
     tierVertPadPx,
   };
 }
@@ -140,15 +146,14 @@ export function computeEulerPageMetrics(
     6,
     Math.max(5, resolved.lineageTreeGenerations || 5),
   );
-  const titleReserveH = hasPageTitle ? computeEulerTitleReserveH(pxPerMm) : 0;
+  const titleReserveH = hasPageTitle
+    ? computeEulerTitleReserveH(layout, pxPerMm)
+    : 0;
   const tierH = Math.max(60, (box.h - titleReserveH) / tierCount);
   const badgeWidthPx = Math.round(box.w * EULER_BADGE_WIDTH_RATIO);
-  const typo = computeEulerTypographyPx(tierH, pxPerMm);
-  const { nameFontPx, bioFontPx } = typo;
-  const densityFactor =
-    layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
-  const colGapPx = Math.max(3, Math.round(bioFontPx * 0.42 * densityFactor));
-  const colStepPx = bioFontPx + colGapPx;
+  const typo = computeEulerTypographyPx(layout, pxPerMm);
+  const { nameFontPx, bioFontPx, colStepPx } = typo;
+  const colGapPx = Math.max(2, colStepPx - bioFontPx);
 
   const textAreaWWithPlaque = Math.max(60, box.w - badgeWidthPx - 14);
   const textAreaWWithoutPlaque = Math.max(80, box.w - 14);
@@ -160,10 +165,10 @@ export function computeEulerPageMetrics(
     colsWithPlaque,
     Math.floor(textAreaWWithoutPlaque / colStepPx),
   );
-  const usableTierH = Math.max(40, tierH - typo.tierVertPadPx * 2);
-  const charsPerColumn = Math.max(4, Math.floor(usableTierH / typo.stepY));
+  const usableTierH = Math.max(20, tierH - typo.tierVertPadPx * 2);
+  const charsPerColumn = Math.max(1, Math.floor(usableTierH / typo.stepY));
   const nameCharsPerColumn = Math.max(
-    2,
+    1,
     Math.floor(usableTierH / typo.nameStepY),
   );
   const avatarColSpan = Math.max(

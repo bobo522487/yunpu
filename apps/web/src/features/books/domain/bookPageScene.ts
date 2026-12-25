@@ -1,7 +1,9 @@
-import type {
-  BookEulerChartMode,
-  BookGenerationTitleBorderStyle,
-  BookIndexColumnCount,
+import {
+  resolveBookProseTypography,
+  type BookEulerChartMode,
+  type BookGenerationTitleBorderStyle,
+  type BookIndexColumnCount,
+  type ResolvedBookProseTypography,
 } from '@yunpu/shared';
 import {
   normalizeCompiledPage,
@@ -198,6 +200,7 @@ export interface LineageTablePageScene {
   classicalTierCount: number;
   groups: LineageTableGenerationGroup[];
   classicalEntries: LineageTableMemberScene[];
+  typography: ResolvedBookProseTypography;
   eulerGridPage?: EulerRegisterPageData;
 }
 
@@ -518,6 +521,7 @@ export function buildPageRenderScene(options: {
       classicalTierCount,
       groups,
       classicalEntries: memberScenes,
+      typography: resolveBookProseTypography(layout),
       ...(eulerGridPage ? { eulerGridPage } : {}),
     };
   } else {

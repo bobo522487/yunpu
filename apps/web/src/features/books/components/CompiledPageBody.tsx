@@ -7,12 +7,11 @@ import {
   mapVerticalPunctuation,
   resolveArticleMetrics,
   resolveDensityToken,
+  resolveRegisterTypography,
 } from '../domain/bookTypesettingEngine';
 import {
-  computeEulerTitleReserveH,
   computeEulerTypographyPx,
-  EULER_LINE_HEIGHT_RATIO,
-  EULER_NAME_LINE_HEIGHT_RATIO,
+  EULER_CHAR_STEP_RATIO,
 } from '../domain/eulerRegisterLayout';
 import type { BookLayoutConfig } from '../types';
 import { CompiledLineageTreeBody } from './CompiledLineageTreeBody';
@@ -25,7 +24,8 @@ export interface ArticlePreviewRenderContext {
   scale: number;
 }
 
-export interface EulerPreviewRenderContext {
+export interface RegisterPreviewRenderContext {
+  layout: BookLayoutConfig;
   pxPerMm: number;
   contentHeightPx: number;
 }
@@ -35,14 +35,14 @@ export const CompiledPageBody: React.FC<{
   pageNumberStyle: 'chinese' | 'arabic';
   densityClass: string;
   articleRenderContext?: ArticlePreviewRenderContext;
-  eulerRenderContext?: EulerPreviewRenderContext;
+  registerRenderContext?: RegisterPreviewRenderContext;
   onJumpToPage?: (pageNo: number) => void;
 }> = ({
   body,
   pageNumberStyle,
   densityClass,
   articleRenderContext,
-  eulerRenderContext,
+  registerRenderContext,
   onJumpToPage,
 }) => {
   if (body.kind === 'toc') {
@@ -487,11 +487,31 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'lineage_table') {
+    const regPxPerMm = registerRenderContext?.pxPerMm ?? 3.03;
+    const regLayoutSource = registerRenderContext?.layout ?? {
+      fontFamily: body.typography.body.fontFamily,
+      proseTypography: body.typography,
+    };
+    const regTypo = resolveRegisterTypography(regLayoutSource, regPxPerMm);
+
     if (body.variant === 'modern_horizontal_flow') {
       return (
-        <div className="space-y-3">
+        <div
+          className="space-y-3"
+          style={{
+            fontFamily: regTypo.bodyFontFamily,
+            fontSize: `${regTypo.bodyFontPx}px`,
+            lineHeight: regTypo.lineHeight,
+          }}
+        >
           {body.title && (
-            <h2 className="text-[16px] font-bold text-center">
+            <h2
+              className="font-bold text-center"
+              style={{
+                fontFamily: regTypo.titleFontFamily,
+                fontSize: `${regTypo.titleFontPx}px`,
+              }}
+            >
               {body.title}
               {body.genRangeLabel}
             </h2>
@@ -499,7 +519,13 @@ export const CompiledPageBody: React.FC<{
           {body.groups.map((group) => (
             <div key={group.key} className="space-y-2">
               {group.branchHeader && (
-                <div className="flex items-center justify-center gap-2 pt-1 text-[12.5px] font-semibold tracking-widest text-[#7a2e22]">
+                <div
+                  className="flex items-center justify-center gap-2 pt-1 font-semibold tracking-widest text-[#7a2e22]"
+                  style={{
+                    fontFamily: regTypo.headingFontFamily,
+                    fontSize: `${regTypo.headingFontPx}px`,
+                  }}
+                >
                   <span className="h-px w-8 bg-[#c8b8a2]" />
                   <span>{group.branchHeader}</span>
                   <span className="h-px w-8 bg-[#c8b8a2]" />
@@ -515,10 +541,23 @@ export const CompiledPageBody: React.FC<{
               </div>
               {group.entries.map((entry) => (
                 <div key={entry.id} className="space-y-0.5">
-                  <div className="font-bold text-[15px] text-[#1c1815]">
+                  <div
+                    className="font-bold text-[#1c1815]"
+                    style={{
+                      fontFamily: regTypo.nameFontFamily,
+                      fontSize: `${regTypo.nameFontPx}px`,
+                    }}
+                  >
                     {entry.name}
                   </div>
-                  <div className="pl-5 text-[13px] text-[#2c2724] space-y-0.5 leading-[1.75]">
+                  <div
+                    className="pl-5 text-[#2c2724] space-y-0.5"
+                    style={{
+                      fontFamily: regTypo.bodyFontFamily,
+                      fontSize: `${regTypo.bodyFontPx}px`,
+                      lineHeight: regTypo.lineHeight,
+                    }}
+                  >
                     {entry.hasRenderedBio ? (
                       <>
                         <div className="whitespace-pre-line">
@@ -533,7 +572,7 @@ export const CompiledPageBody: React.FC<{
                           )}
                         </div>
                         {entry.secondaryKinshipNotes.length > 0 && (
-                          <div className="text-[11.5px] text-[#6b635b]">
+                          <div className="text-[#6b635b]">
                             注：{entry.secondaryKinshipNotes.join('、')}
                           </div>
                         )}
@@ -545,7 +584,7 @@ export const CompiledPageBody: React.FC<{
                             <strong className="font-bold">{entry.fatherName}</strong>
                             {entry.rank ? entry.rank : '之子'}
                             {entry.fatherCompactPageNo && (
-                              <span className="ml-1 text-[10px] text-[#6b635b] tabular-nums">
+                              <span className="ml-1 text-[#6b635b] tabular-nums">
                                 P{entry.fatherCompactPageNo}
                               </span>
                             )}
@@ -568,12 +607,12 @@ export const CompiledPageBody: React.FC<{
                                   <span key={`son-${c.name}-${idx}`}>
                                     <strong className="font-bold">{c.name}</strong>
                                     {c.annotation && (
-                                      <span className="ml-0.5 text-[11px] text-[#6b635b]">
+                                      <span className="ml-0.5 text-[#6b635b]">
                                         （{c.annotation}）
                                       </span>
                                     )}
                                     {c.compactPageNo && (
-                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                      <span className="ml-0.5 text-[#6b635b] tabular-nums">
                                         P{c.compactPageNo}
                                       </span>
                                     )}
@@ -588,12 +627,12 @@ export const CompiledPageBody: React.FC<{
                                   <span key={`dau-${c.name}-${idx}`}>
                                     <strong className="font-bold">{c.name}</strong>
                                     {c.annotation && (
-                                      <span className="ml-0.5 text-[11px] text-[#6b635b]">
+                                      <span className="ml-0.5 text-[#6b635b]">
                                         （{c.annotation}）
                                       </span>
                                     )}
                                     {c.compactPageNo && (
-                                      <span className="ml-0.5 text-[10px] text-[#6b635b] tabular-nums">
+                                      <span className="ml-0.5 text-[#6b635b] tabular-nums">
                                         P{c.compactPageNo}
                                       </span>
                                     )}
@@ -622,13 +661,19 @@ export const CompiledPageBody: React.FC<{
           data-register-variant="su_vertical_flow"
         >
           {body.title && (
-            <h2 className="text-[16px] font-bold text-center mb-2">
+            <h2
+              className="font-bold text-center mb-2"
+              style={{
+                fontFamily: regTypo.titleFontFamily,
+                fontSize: `${regTypo.titleFontPx}px`,
+              }}
+            >
               {body.title}
             </h2>
           )}
           <div
             className="flex-1 min-h-0 overflow-hidden flex flex-row-reverse items-stretch gap-2.5"
-            style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+            style={{ fontFamily: regTypo.bodyFontFamily }}
           >
             {body.groups.map((group) => (
               <div
@@ -638,8 +683,10 @@ export const CompiledPageBody: React.FC<{
                 <div className="flex flex-col items-center gap-1 pt-0.5 shrink-0">
                   {group.branchHeader && (
                     <div
-                      className="text-[10px] font-semibold tracking-widest text-[#7a2e22]"
+                      className="font-semibold tracking-widest text-[#7a2e22]"
                       style={{
+                        fontFamily: regTypo.headingFontFamily,
+                        fontSize: `${regTypo.headingFontPx}px`,
                         writingMode: 'vertical-rl',
                         textOrientation: 'upright',
                       }}
@@ -660,8 +707,10 @@ export const CompiledPageBody: React.FC<{
                     className="flex flex-row-reverse items-start gap-1 h-full pr-1"
                   >
                     <div
-                      className="font-bold text-[13.5px] leading-[1.1] tracking-[0.06em] text-[#1c1815] shrink-0"
+                      className="font-bold leading-[1.1] tracking-[0.06em] text-[#1c1815] shrink-0"
                       style={{
+                        fontFamily: regTypo.nameFontFamily,
+                        fontSize: `${regTypo.nameFontPx}px`,
                         writingMode: 'vertical-rl',
                         textOrientation: 'upright',
                       }}
@@ -670,10 +719,13 @@ export const CompiledPageBody: React.FC<{
                     </div>
                     {e.hasRenderedBio ? (
                       <div
-                        className="text-[10.5px] leading-[1.35] text-[#4a423b] h-full overflow-hidden whitespace-pre-line"
+                        className="text-[#4a423b] h-full overflow-hidden whitespace-pre-line"
                         style={{
+                          fontFamily: regTypo.bodyFontFamily,
+                          fontSize: `${regTypo.bodyFontPx}px`,
+                          lineHeight: regTypo.lineHeight,
                           writingMode: 'vertical-rl',
-                          textOrientation: 'mixed',
+                          textOrientation: 'upright',
                         }}
                       >
                         {e.bioSpans.map((seg, sIdx) =>
@@ -694,10 +746,13 @@ export const CompiledPageBody: React.FC<{
                     ) : (
                       e.spouseFallback && (
                         <div
-                          className="text-[10.5px] leading-[1.35] text-[#4a423b]"
+                          className="text-[#4a423b]"
                           style={{
+                            fontFamily: regTypo.bodyFontFamily,
+                            fontSize: `${regTypo.bodyFontPx}px`,
+                            lineHeight: regTypo.lineHeight,
                             writingMode: 'vertical-rl',
-                            textOrientation: 'mixed',
+                            textOrientation: 'upright',
                           }}
                         >
                           {e.spouseFallback.prefix}{' '}
@@ -716,21 +771,13 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
-    // 欧式五世横格竖排（ADR-0182 / ADR-0184，与 PDF drawLineageTablePage 同源消费 eulerGridPage IR）
+    // 欧式五世横格竖排（ADR-0182 / ADR-0184，严格直读版式设置「字体设置」，禁止缩放/改字号）
     const eulerGrid = body.eulerGridPage;
     if (eulerGrid) {
       const cols = Math.max(1, eulerGrid.columnsPerPage);
-      const eulerPxPerMm = eulerRenderContext?.pxPerMm ?? 3.03;
-      const tierCount = Math.max(1, eulerGrid.tiers.length);
-      const titleOffset = body.title
-        ? computeEulerTitleReserveH(eulerPxPerMm)
-        : 0;
-      const estGridH = eulerRenderContext
-        ? Math.max(60, eulerRenderContext.contentHeightPx - titleOffset)
-        : 740;
-      const typo = computeEulerTypographyPx(estGridH / tierCount, eulerPxPerMm);
-      const contBadgeSize = Math.max(8, Math.round(typo.bioFontPx * 0.88));
-      const contBadgeGap = Math.max(1, Math.round(typo.stepY - contBadgeSize));
+      const typo = computeEulerTypographyPx(regLayoutSource, regPxPerMm);
+      const contBadgeBoxSize = Math.round(typo.bioFontPx * EULER_CHAR_STEP_RATIO);
+      const letterSpacingEm = `${Number((EULER_CHAR_STEP_RATIO - 1).toFixed(2))}em`;
 
       return (
         <div
@@ -739,13 +786,19 @@ export const CompiledPageBody: React.FC<{
           data-euler-show-plaques={eulerGrid.showTierPlaques ? 'true' : 'false'}
         >
           {body.title && (
-            <h2 className="text-[16px] font-bold text-center mb-2">
+            <h2
+              className="font-bold text-center mb-2"
+              style={{
+                fontFamily: typo.titleFontFamily,
+                fontSize: `${typo.titleFontPx}px`,
+              }}
+            >
               {body.title}
             </h2>
           )}
           <div
             className="flex-1 min-h-0 flex flex-col border border-[#1c1815]"
-            style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+            style={{ fontFamily: typo.bodyFontFamily }}
           >
             {eulerGrid.tiers.map((tier, idx) => (
               <div
@@ -807,10 +860,10 @@ export const CompiledPageBody: React.FC<{
                               data-euler-cont-badge="true"
                               className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none shrink-0"
                               style={{
-                                width: `${contBadgeSize}px`,
-                                height: `${contBadgeSize}px`,
-                                fontSize: `${Math.max(7, Math.round(contBadgeSize * 0.78))}px`,
-                                marginBottom: `${contBadgeGap}px`,
+                                width: `${contBadgeBoxSize}px`,
+                                height: `${contBadgeBoxSize}px`,
+                                fontFamily: typo.bodyFontFamily,
+                                fontSize: `${typo.bioFontPx}px`,
                               }}
                             >
                               {eulerGrid.continuationBadgeLabel ?? '续'}
@@ -827,16 +880,16 @@ export const CompiledPageBody: React.FC<{
                             style={{
                               writingMode: 'vertical-rl',
                               textOrientation: 'upright',
+                              fontFamily: col.isNameColumn
+                                ? typo.nameFontFamily
+                                : typo.bodyFontFamily,
                               fontSize: `${
                                 col.isNameColumn
                                   ? typo.nameFontPx
-                                  : col.isCrossRefColumn
-                                    ? typo.refFontPx
-                                    : typo.bioFontPx
+                                  : typo.bioFontPx
                               }px`,
-                              lineHeight: col.isNameColumn
-                                ? EULER_NAME_LINE_HEIGHT_RATIO
-                                : EULER_LINE_HEIGHT_RATIO,
+                              lineHeight: 1,
+                              letterSpacing: letterSpacingEm,
                             }}
                           >
                             {col.spans.map((seg, sIdx) => {

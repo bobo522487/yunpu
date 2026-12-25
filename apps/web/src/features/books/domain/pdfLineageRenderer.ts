@@ -10,6 +10,7 @@ import {
   getBookFontStack as getCanvasFontFamily,
   mapVerticalPunctuation,
   ptToPx,
+  resolveRegisterTypography,
   type ContentBox,
 } from './bookTypesettingEngine';
 import {
@@ -26,6 +27,7 @@ import {
   computeEulerTitleReserveH,
   computeEulerTypographyPx,
   EULER_BADGE_WIDTH_RATIO,
+  EULER_CHAR_STEP_RATIO,
 } from './eulerRegisterLayout';
 import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
@@ -194,36 +196,41 @@ export async function drawLineageTablePage(
   layout: BookLayoutConfig,
   pxPerMm: number,
 ): Promise<void> {
-  const font = getCanvasFontFamily(layout.fontFamily);
+  const regTypo = resolveRegisterTypography(layout, pxPerMm);
+  const bodyFontFamily = regTypo.bodyFontFamily;
+  const nameFontFamily = regTypo.nameFontFamily;
+  const headingFontFamily = regTypo.headingFontFamily;
+  const titleFontFamily = regTypo.titleFontFamily;
   const ink = '#1c1815';
   const muted = '#5c544d';
 
   if (scene.variant === 'modern_horizontal_flow') {
     let y = box.y + 4;
-    const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
-    const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
-    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
-    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
-    const refFont = Math.max(ptToPx(7.5, pxPerMm), Math.round(bodyFont * 0.72));
+    const titleFont = regTypo.titleFontPx;
+    const headFont = regTypo.headingFontPx;
+    const nameFont = regTypo.nameFontPx;
+    const bodyFont = regTypo.bodyFontPx;
+    const refFont = regTypo.bodyFontPx;
+    const lineStep = Math.round(bodyFont * regTypo.lineHeight);
     const indentX = box.x + Math.round(bodyFont * 2);
 
     if (scene.title) {
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
       ctx.textAlign = 'center';
       ctx.fillText(
         `${scene.title}${scene.genRangeLabel}`,
         box.x + box.w / 2,
         y + titleFont,
       );
-      y += titleFont + Math.round(titleFont * 0.75);
+      y += titleFont + Math.round(titleFont * 0.6);
     }
 
     for (const group of scene.groups) {
       if (y > box.y + box.h - 48) break;
       if (group.branchHeader) {
-        const branchFont = Math.max(10, Math.round(bodyFont * 1.05));
-        ctx.font = `700 ${branchFont}px ${PDF_HEADING_FONT_STACK}`;
+        const branchFont = headFont;
+        ctx.font = `700 ${branchFont}px ${headingFontFamily}`;
         const labelW = ctx.measureText(group.branchHeader).width;
         const centerX = box.x + box.w / 2;
         const lineY = y + Math.round(branchFont * 0.6);
@@ -256,7 +263,7 @@ export async function drawLineageTablePage(
           w: plaqueW,
           h: plaqueH,
           orientation: 'horizontal',
-          fontFamily: PDF_HEADING_FONT_STACK,
+          fontFamily: headingFontFamily,
           fontSize: headFont,
         });
       } else {
@@ -275,7 +282,7 @@ export async function drawLineageTablePage(
       for (const entry of group.entries) {
         if (y > box.y + box.h - 24) break;
         ctx.fillStyle = ink;
-        ctx.font = `700 ${nameFont}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
         ctx.textAlign = 'left';
         ctx.fillText(entry.name, box.x + 6, y);
         y += Math.round(nameFont * 1.38);
@@ -287,10 +294,10 @@ export async function drawLineageTablePage(
             indentX,
             y,
             box.w - (indentX - box.x) - 8,
-            Math.round(bodyFont * 1.5),
+            lineStep,
             box.y + box.h - 14,
-            `400 ${bodyFont}px ${font}`,
-            `700 ${bodyFont}px ${font}`,
+            `400 ${bodyFont}px ${bodyFontFamily}`,
+            `700 ${bodyFont}px ${bodyFontFamily}`,
             '#2c2724',
             ink,
           );
@@ -309,10 +316,10 @@ export async function drawLineageTablePage(
               indentX,
               y,
               box.w - (indentX - box.x) - 8,
-              Math.round(bodyFont * 1.42),
+              lineStep,
               box.y + box.h - 14,
-              `400 ${refFont}px ${font}`,
-              `700 ${refFont}px ${font}`,
+              `400 ${refFont}px ${bodyFontFamily}`,
+              `700 ${refFont}px ${bodyFontFamily}`,
               muted,
               ink,
             );
@@ -322,31 +329,31 @@ export async function drawLineageTablePage(
             const rankText = entry.rank ? entry.rank : '之子';
             ctx.textAlign = 'left';
             ctx.fillStyle = ink;
-            ctx.font = `700 ${bodyFont}px ${font}`;
+            ctx.font = `700 ${bodyFont}px ${bodyFontFamily}`;
             ctx.fillText(entry.fatherName, indentX, y);
             let fx = indentX + ctx.measureText(entry.fatherName).width;
             ctx.fillStyle = '#2c2724';
-            ctx.font = `400 ${bodyFont}px ${font}`;
+            ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
             ctx.fillText(rankText, fx, y);
             fx += ctx.measureText(rankText).width;
             if (entry.fatherCompactPageNo) {
               ctx.fillStyle = muted;
-              ctx.font = `400 ${refFont}px ${font}`;
+              ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
               ctx.fillText(` P${entry.fatherCompactPageNo}`, fx + 2, y);
             }
-            y += Math.round(bodyFont * 1.48);
+            y += lineStep;
           }
 
           if (entry.spouseFallback && y <= box.y + box.h - 14) {
             ctx.fillStyle = '#2c2724';
-            ctx.font = `400 ${bodyFont}px ${font}`;
+            ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
             const prefixText = `${entry.spouseFallback.prefix} `;
             ctx.fillText(prefixText, indentX, y);
             const prefixW = ctx.measureText(prefixText).width;
             ctx.fillStyle = ink;
-            ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+            ctx.font = `700 ${bodyFont}px ${bodyFontFamily}`;
             ctx.fillText(entry.spouseFallback.names, indentX + prefixW, y);
-            y += Math.round(bodyFont * 1.48);
+            y += lineStep;
           }
 
           const childGroups = [
@@ -373,10 +380,10 @@ export async function drawLineageTablePage(
                 cx += Math.round(bodyFont * 0.6);
               }
               ctx.fillStyle = '#2c2724';
-              ctx.font = `400 ${bodyFont}px ${font}`;
+              ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
               const labelW = ctx.measureText(grp.label).width;
               if (cx + labelW > maxRight && cx > indentX) {
-                y += Math.round(bodyFont * 1.48);
+                y += lineStep;
                 if (y > box.y + box.h - 14) break;
                 cx = indentX;
               }
@@ -384,41 +391,41 @@ export async function drawLineageTablePage(
               cx += labelW;
 
               for (const child of grp.items) {
-                ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+                ctx.font = `700 ${bodyFont}px ${bodyFontFamily}`;
                 const nw = ctx.measureText(child.name).width;
                 const noteLabel = child.annotation ? `（${child.annotation}）` : '';
                 const refLabel = child.compactPageNo
                   ? ` P${child.compactPageNo}`
                   : '';
-                ctx.font = `400 ${refFont}px ${font}`;
+                ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
                 const aw = noteLabel ? ctx.measureText(noteLabel).width : 0;
                 const rw = refLabel ? ctx.measureText(refLabel).width : 0;
                 const segW = nw + aw + rw + Math.round(bodyFont * 0.65);
                 if (cx + segW > maxRight && cx > indentX) {
-                  y += Math.round(bodyFont * 1.48);
+                  y += lineStep;
                   if (y > box.y + box.h - 14) break;
                   cx = indentX;
                 }
                 ctx.fillStyle = ink;
-                ctx.font = `700 ${bodyFont}px ${PDF_HEADING_FONT_STACK}`;
+                ctx.font = `700 ${bodyFont}px ${bodyFontFamily}`;
                 ctx.fillText(child.name, cx, y);
                 cx += nw;
                 if (noteLabel) {
                   ctx.fillStyle = muted;
-                  ctx.font = `400 ${refFont}px ${font}`;
+                  ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
                   ctx.fillText(noteLabel, cx, y);
                   cx += aw;
                 }
                 if (refLabel) {
                   ctx.fillStyle = muted;
-                  ctx.font = `400 ${refFont}px ${font}`;
+                  ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
                   ctx.fillText(refLabel, cx + 1, y);
                   cx += rw + 1;
                 }
                 cx += Math.round(bodyFont * 0.65);
               }
             }
-            y += Math.round(bodyFont * 1.5);
+            y += lineStep;
           }
         }
 
@@ -430,19 +437,19 @@ export async function drawLineageTablePage(
 
   // 苏式无横格流式右起竖排（ADR-0182，与 Web CompiledPageBody 同源）
   if (scene.variant === 'su_vertical_flow') {
+    const titleFont = regTypo.titleFontPx;
     const topY = scene.title
-      ? box.y + ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm) + 18
+      ? box.y + Math.round(titleFont * 1.6)
       : box.y + 8;
     if (scene.title) {
-      const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
       ctx.fillStyle = ink;
-      ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+      ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
       ctx.textAlign = 'center';
       ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont);
     }
-    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-    const bioFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
-    const colGap = Math.max(3, Math.round(bioFont * 0.42));
+    const nameFont = regTypo.nameFontPx;
+    const bioFont = regTypo.bodyFontPx;
+    const colGap = Math.max(2, Math.round(bioFont * (regTypo.lineHeight - 1)));
     const badgeW = Math.round(nameFont * 1.45);
     const colH = Math.max(40, box.y + box.h - topY - 12);
     let cursorRightX = box.x + box.w - 6;
@@ -461,22 +468,22 @@ export async function drawLineageTablePage(
           w: badgeW,
           h: badgeH,
           orientation: 'vertical',
-          fontFamily: PDF_HEADING_FONT_STACK,
-          fontSize: Math.round(nameFont * 0.86),
+          fontFamily: headingFontFamily,
+          fontSize: regTypo.headingFontPx,
         });
       } else {
         ctx.strokeStyle = ink;
         ctx.lineWidth = 1.2;
         ctx.strokeRect(badgeX, topY, badgeW, badgeH);
         ctx.fillStyle = ink;
-        ctx.font = `700 ${Math.round(nameFont * 0.86)}px ${PDF_HEADING_FONT_STACK}`;
+        ctx.font = `700 ${regTypo.headingFontPx}px ${headingFontFamily}`;
         ctx.textAlign = 'center';
         drawVerticalColumn(
           ctx,
           badgeText,
           badgeX + badgeW / 2,
-          topY + nameFont,
-          nameFont * 1.15,
+          topY + regTypo.headingFontPx,
+          regTypo.headingFontPx * EULER_CHAR_STEP_RATIO,
           topY + badgeH - 4,
         );
       }
@@ -485,14 +492,14 @@ export async function drawLineageTablePage(
       for (const entry of group.entries) {
         if (cursorRightX < box.x + bioFont * 2) break;
         ctx.fillStyle = ink;
-        ctx.font = `700 ${nameFont}px ${font}`;
+        ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
         ctx.textAlign = 'center';
         drawVerticalColumn(
           ctx,
           entry.name,
           cursorRightX - nameFont * 0.55,
           topY + nameFont,
-          nameFont * 1.18,
+          nameFont * EULER_CHAR_STEP_RATIO,
           topY + colH,
         );
         cursorRightX -= nameFont + colGap + 4;
@@ -518,11 +525,11 @@ export async function drawLineageTablePage(
             },
             bioFont,
             colGap,
-            1.2,
+            EULER_CHAR_STEP_RATIO,
             true,
             Math.max(2, Math.floor((cursorRightX - box.x) / (bioFont + colGap))),
-            `400 ${bioFont}px ${font}`,
-            `700 ${bioFont}px ${font}`,
+            `400 ${bioFont}px ${bodyFontFamily}`,
+            `700 ${bioFont}px ${bodyFontFamily}`,
             muted,
             ink,
           );
@@ -534,15 +541,17 @@ export async function drawLineageTablePage(
     return;
   }
 
-  // 欧式五世横格竖排（ADR-0182 / ADR-0184，与 Web CompiledPageBody 同源消费 eulerGridPage IR）
+  // 欧式五世横格竖排（ADR-0182 / ADR-0184，严格直读版式设置「字体设置」，禁止缩放/改字号）
   const eulerGrid = scene.eulerGridPage;
   if (!eulerGrid) return;
 
-  const titleOffset = scene.title ? computeEulerTitleReserveH(pxPerMm) : 0;
+  const titleOffset = scene.title
+    ? computeEulerTitleReserveH(layout, pxPerMm)
+    : 0;
   if (scene.title) {
-    const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
+    const titleFont = regTypo.titleFontPx;
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+    ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
     ctx.textAlign = 'center';
     ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont);
   }
@@ -560,7 +569,7 @@ export async function drawLineageTablePage(
   const textAreaW = Math.max(40, textRightX - textLeftX);
   const colStepX = textAreaW / cols;
 
-  const typo = computeEulerTypographyPx(tierH, pxPerMm);
+  const typo = computeEulerTypographyPx(layout, pxPerMm);
   const nameFont = typo.nameFontPx;
   const bioFont = typo.bioFontPx;
   const refFont = typo.refFontPx;
@@ -668,13 +677,13 @@ export async function drawLineageTablePage(
         const maxY = tierY + tierH - 6;
 
         if (col.isContinuationStart) {
-          const boxSize = Math.max(8, Math.round(bioFont * 0.88));
+          const boxSize = Math.round(bioFont * EULER_CHAR_STEP_RATIO);
           ctx.save();
           ctx.strokeStyle = '#9a9086';
           ctx.lineWidth = 0.7;
           ctx.strokeRect(cx - boxSize / 2, y, boxSize, boxSize);
           ctx.fillStyle = '#6b635b';
-          ctx.font = `400 ${Math.round(boxSize * 0.78)}px ${font}`;
+          ctx.font = `400 ${bioFont}px ${bodyFontFamily}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(eulerGrid.continuationBadgeLabel ?? '续', cx, y + boxSize / 2);
@@ -687,7 +696,7 @@ export async function drawLineageTablePage(
 
         if (col.isNameColumn) {
           ctx.fillStyle = ink;
-          ctx.font = `700 ${nameFont}px ${font}`;
+          ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
           const charStep = typo.nameStepY;
           for (const span of col.spans) {
             for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
@@ -701,7 +710,7 @@ export async function drawLineageTablePage(
 
         if (col.isCrossRefColumn) {
           ctx.fillStyle = muted;
-          ctx.font = `400 ${refFont}px ${font}`;
+          ctx.font = `400 ${refFont}px ${bodyFontFamily}`;
           const charStep = typo.refStepY;
           for (const span of col.spans) {
             for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
@@ -715,7 +724,7 @@ export async function drawLineageTablePage(
 
         for (const span of col.spans) {
           ctx.fillStyle = span.bold ? ink : '#2c2724';
-          ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${font}`;
+          ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${bodyFontFamily}`;
           for (const ch of Array.from(mapVerticalPunctuation(span.text))) {
             if (y + bioFont * 0.85 > maxY) break;
             ctx.fillText(ch, cx, y + bioFont * 0.85);

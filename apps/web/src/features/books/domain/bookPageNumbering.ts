@@ -10,11 +10,8 @@ import {
 } from './bookLayoutPresets';
 import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
-import {
-  PDF_TYPOGRAPHY_PT,
-  ptToPx,
-  resolvePaperDimensionsMm,
-} from './bookTypesettingSpec';
+import { resolveRegisterTypography } from './bookTextMeasurer';
+import { resolvePaperDimensionsMm } from './bookTypesettingSpec';
 
 /**
  * 谱书页码编排、跨页索引重映射与世系表高度分页器（P3-2A）。
@@ -269,18 +266,19 @@ export function paginateLineageTableEntries(
   const densityFactor =
     layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
   const usableH = Math.max(120, Math.floor(box.h * 0.84));
+  const regTypo = resolveRegisterTypography(layout, pxPerMm);
 
-  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
-  const titleReserveH = hasPageTitle ? Math.round(titleFont * 1.9) : 0;
+  const titleFont = regTypo.titleFontPx;
+  const titleReserveH = hasPageTitle ? Math.round(titleFont * 1.6) : 0;
 
   // 苏式无横格流式右起竖排分页（ADR-0182）：按全高竖列总宽度切页，不按五世硬截断
   if (registerVariant === 'su_vertical_flow') {
-    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
-    const colGap = Math.max(3, Math.round(bodyFont * 0.42));
+    const nameFont = regTypo.nameFontPx;
+    const bodyFont = regTypo.bodyFontPx;
+    const colGap = Math.max(2, Math.round(bodyFont * (regTypo.lineHeight - 1)));
     const usableW = Math.max(120, Math.floor(box.w * 0.9));
     const usableColH = Math.max(100, box.h - titleReserveH - 24);
-    const charsPerCol = Math.max(8, Math.floor(usableColH / (bodyFont * 1.2)));
+    const charsPerCol = Math.max(1, Math.floor(usableColH / (bodyFont * 1.08)));
     const plaqueColW = Math.round((nameFont + colGap) * 1.65);
 
     const pages: CompiledLineageEntry[][] = [];
@@ -327,10 +325,10 @@ export function paginateLineageTableEntries(
     const badgeW = Math.round(box.w * 0.082);
     const tierTextW = Math.max(80, Math.floor((box.w - badgeW - 18) * 0.92));
     const tierH = Math.max(60, (box.h - titleReserveH) / tierCount);
-    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-    const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm);
-    const colGap = Math.max(3, Math.round(bodyFont * 0.42));
-    const charsPerCol = Math.max(4, Math.floor((tierH - 22) / (bodyFont * 1.2)));
+    const nameFont = regTypo.nameFontPx;
+    const bodyFont = regTypo.bodyFontPx;
+    const colGap = Math.max(2, Math.round(bodyFont * (regTypo.lineHeight - 1)));
+    const charsPerCol = Math.max(1, Math.floor((tierH - 12) / (bodyFont * 1.08)));
 
     const pages: CompiledLineageEntry[][] = [];
     let current: CompiledLineageEntry[] = [];
@@ -374,9 +372,9 @@ export function paginateLineageTableEntries(
     return pages;
   }
 
-  const headFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernGenHeader, pxPerMm);
-  const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernName, pxPerMm);
-  const bodyFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.modernBody, pxPerMm);
+  const headFont = regTypo.headingFontPx;
+  const nameFont = regTypo.nameFontPx;
+  const bodyFont = regTypo.bodyFontPx;
   const indentPx = Math.round(bodyFont * 2);
   const bodyAvailW = Math.max(bodyFont * 12, box.w - indentPx - 12);
   const charsPerLine = Math.max(12, Math.floor(bodyAvailW / bodyFont));

@@ -12,6 +12,7 @@ import {
 import {
   drawVerticalColumn,
   drawVerticalTokensColumn,
+  measureVerticalTokensHeight,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
@@ -80,10 +81,7 @@ export function drawTocPage(
           formatVerticalTocPageNo(entry.pageNo, layout.pageNumberStyle),
       );
       const pageTokens = tokenizeVerticalRegisterText(pageText);
-      const pageTotalH = pageTokens.reduce(
-        (sum, token) => sum + token.weight * pageStep,
-        0,
-      );
+      const pageTotalH = measureVerticalTokensHeight(pageTokens, pageStep);
       const pageTopEdgeY = bottomEdgeY - pageTotalH;
 
       // 全部条目顶部齐平，自适应步距并在超长时用「︙」截断
@@ -94,7 +92,7 @@ export function drawTocPage(
       const availTitleH = Math.max(curFont, maxTitleEndY - titleTopY);
       const defaultStep = curFont * 1.22;
       const minStep = curFont * 1.02;
-      const rawWeight = rawTitleTokens.reduce((sum, t) => sum + t.weight, 0);
+      const rawWeight = measureVerticalTokensHeight(rawTitleTokens, 1);
       let titleStep = defaultStep;
       let titleTokens = rawTitleTokens;
       if (rawWeight > 0 && rawWeight * defaultStep > availTitleH) {

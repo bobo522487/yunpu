@@ -1,9 +1,12 @@
 import {
   computeBookSpreadStageMetrics,
-  computeSpreadDirectionSteps,
   ScaledBookSpreadFrame,
   useMeasuredStageSize,
 } from './ScaledBookSpreadFrame';
+import {
+  resolveDirectionStep,
+  resolveSpreadVisualSlots,
+} from '../domain/bookFlipReaderModel';
 import React, { useMemo, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import {
@@ -65,10 +68,12 @@ export const DualPageBookSpread: React.FC<DualPageBookSpreadProps> = ({
   resolvedHall,
   qrImageDataUrl,
 }) => {
-  // 线装右开本（right）：右侧为先（低页码），左侧为后（高页码）；现代左开本（left）相反
-  const [firstPage, secondPage] = spread.pages;
-  const leftPage = openDirection === 'right' ? secondPage : firstPage;
-  const rightPage = openDirection === 'right' ? firstPage : secondPage;
+  const slots = resolveSpreadVisualSlots({ indices: [0, 1] }, openDirection);
+  const leftPage =
+    typeof slots.leftIndex === 'number' ? spread.pages[slots.leftIndex] : undefined;
+  const rightPage =
+    typeof slots.rightIndex === 'number' ? spread.pages[slots.rightIndex] : undefined;
+  if (!leftPage || !rightPage) return null;
 
   const pageW = Math.round(baseWidth * scale);
   const pageH = Math.round(baseHeight * scale);
@@ -199,7 +204,8 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
   const openDirection = resolved.openDirection;
   const isTongziCenter = resolved.headerStyle === 'tongzi_center';
 
-  const { leftDelta, rightDelta } = computeSpreadDirectionSteps(openDirection);
+  const leftDelta = resolveDirectionStep('left', openDirection);
+  const rightDelta = resolveDirectionStep('right', openDirection);
   const canGoLeft =
     safeSpreadIndex + leftDelta >= 0 &&
     safeSpreadIndex + leftDelta < spreads.length;

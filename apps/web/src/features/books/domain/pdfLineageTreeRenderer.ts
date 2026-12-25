@@ -23,6 +23,7 @@ import {
   drawChamferedPlaque,
   drawVerticalColumn,
   drawVerticalTokensColumn,
+  measureVerticalTokensHeight,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
@@ -476,11 +477,6 @@ export function drawLineageTreePage(
   const eulerTopNameFont = ptToPx(15.5, pxPerMm);
   const eulerSubNameFont = ptToPx(11, pxPerMm);
 
-  const measureVerticalTokensHeight = (
-    tokens: ReturnType<typeof tokenizeVerticalRegisterText>,
-    stepY: number,
-  ): number => tokens.reduce((sum, token) => sum + token.weight * stepY, 0);
-
   const drawVerticalBracketedRefPdf = (
     label: string,
     cx: number,
@@ -498,7 +494,7 @@ export function drawLineageTreePage(
       tokens,
       cx,
       topY,
-      topY + 2000,
+      Number.POSITIVE_INFINITY,
       fSize,
       stepY,
     );

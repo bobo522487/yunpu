@@ -128,6 +128,11 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('线装');
     expect(html).not.toContain('简装');
     expect(html).toContain('data-testid="open-direction-group"');
+    expect(html).toContain('开本方向');
+    expect(html).toContain('古籍右开');
+    expect(html).not.toContain('翻阅方向');
+    expect(html).not.toContain('>右翻<');
+    expect(html).not.toContain('>左翻<');
     expect(html).toContain('data-testid="paper-size-group"');
     expect(html).toContain('简繁转换');
     expect(html).toContain('目录样式');

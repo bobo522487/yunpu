@@ -250,6 +250,75 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
       pxPerMm,
     );
     expect(rec.texts.some((t) => t.text === '16' && t.rotated)).toBe(true);
+
+    const webArabicToc = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'toc',
+          heading: '目录',
+          isModernStyle: false,
+          direction: 'vertical',
+          entries: [
+            {
+              key: 'e-16',
+              title: '领谱字号',
+              sectionLabel: '正文',
+              level: 2,
+              pageNo: 16,
+              pageNumberLabel: '16',
+              verticalPageLabel: '16',
+              showSectionPrefix: false,
+            },
+          ],
+        },
+        pageNumberStyle: 'arabic',
+        densityClass: '',
+      }),
+    );
+    expect(webArabicToc).toContain('flex-row-reverse');
+    expect(webArabicToc).toContain('text-orientation:mixed');
+    expect(webArabicToc).toContain('>16<');
+
+    const rtlIndexHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'lineage_index',
+          title: '检索表',
+          tableDirection: 'vertical',
+          columns: 3,
+          isModernStrokeLayout: false,
+          strokeGroups: [],
+          classicalRows: [
+            {
+              key: 'r1',
+              name: '张三',
+              generation: 1,
+              generationLabel: '一世',
+              fatherName: '',
+              targetPageNo: 1,
+              pageNumberLabel: '1',
+              refLabel: '第1页',
+              compactRefLabel: '1',
+            },
+            {
+              key: 'r2',
+              name: '李四',
+              generation: 1,
+              generationLabel: '一世',
+              fatherName: '',
+              targetPageNo: 2,
+              pageNumberLabel: '2',
+              refLabel: '第2页',
+              compactRefLabel: '2',
+            },
+          ],
+        },
+        pageNumberStyle: 'arabic',
+        densityClass: '',
+      }),
+    );
+    expect(rtlIndexHtml).toContain('data-index-flow="rtl"');
+    expect(rtlIndexHtml).toContain('flex-row-reverse');
   });
 
   it('renders right-to-left vertical TOC in Web DOM with mixed orientation, jump buttons, and zero scrollbars', () => {

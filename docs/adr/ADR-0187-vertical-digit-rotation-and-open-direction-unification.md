@@ -25,11 +25,11 @@
    - 设置项统一为「开本方向」：`古籍右开`（`right`）/ `现代左开`（`left`）；预览器箭头提示统一为 `下一页 (←)` / `上一页 (→)`（古籍右开）与 `上一页 (←)` / `下一页 (→)`（现代左开）。
 
 3. **全仓预览器导航与双页槽位收口**
-   - `BookUnifiedReaderStage`、`BookFlipReaderSpreadView`、`BookPageViewer`、`BookLayoutStep` 统一经 `resolveSpreadVisualSlots` + `resolveDirectionStep` 驱动；补充 `PageUp`（上一页）/ `PageDown`（下一页）。
+   - `BookUnifiedReaderStage`、`BookFlipReaderSpreadView`、`BookPageViewer`、`BookLayoutStep` 统一经 `resolveSpreadVisualSlots` + `resolveDirectionStep` 驱动；独立阅读器（`BookUnifiedReaderStage` 与 `BookPageViewer`）补充 `PageUp`（上一页）/ `PageDown`（下一页），嵌入式版式编辑预览 `BookLayoutStep` 保留点击翻页箭头以免劫持表单滚动。
 
 4. **竖排目录与竖排检索表统一自右向左（RTL）**
    - 竖排目录 Web（`flex-row-reverse`）与 PDF（标题置右侧、`colX -= colStep`）统一自右向左排布；
-   - 竖排族丁检索表 Web 古籍方格版与现代笔画竖排版均改为自右向左列序，与 PDF 一致。
+   - 竖排族丁检索表 Web 古籍方格版与现代笔画竖排版均改为自右向左列序，PDF（`drawLineageIndexPage` 古籍与现代分支）同步按 `tableDirection === 'vertical'` 自右向左填列。
 
 5. **同源修复 `resolvePageBanxinSide` 封二奇偶对齐**
    - `resolvePageBanxinSide` 新增可选 `pages` 参数并透传至 `buildFlipSpreads`，`buildFlipSpreads` 在提供非空 `pages` 提示时即可识别封面与真实封二（`cover_inside`），兼容动态分页扩容场景；同步更新 PDF 导出、单页预览、侧栏缩略图与排版引擎全部调用点。

@@ -347,6 +347,14 @@ export function drawWrappedRichHorizontalLines(
   return y;
 }
 
+/** 计算竖排 token 序列在给定步进下的总纵向占位（GB/T 15835 §13 共享度量）。 */
+export function measureVerticalTokensHeight(
+  tokens: readonly VerticalTextToken[],
+  stepY: number,
+): number {
+  return tokens.reduce((sum, token) => sum + token.weight * stepY, 0);
+}
+
 /**
  * 按 GB/T 15835 第 13 条在单竖列内绘制文本 token：
  * - 汉字与全角标点直立输出；

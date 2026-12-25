@@ -4,6 +4,7 @@ import { formatBanxinText } from '../bookFormat';
 import {
   resolveDirectionStep,
   resolvePageBanxinSide,
+  resolveSpreadVisualSlots,
 } from '../domain/bookFlipReaderModel';
 import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
@@ -143,22 +144,42 @@ export const BookPageViewer: React.FC<BookPageViewerProps> = ({
   const visiblePages: CompiledPage[] = spreadMode
     ? pages.slice(safePageIndex, safePageIndex + 2)
     : pages.slice(safePageIndex, safePageIndex + 1);
-  const orderedPages: Array<{ page: CompiledPage; pageIndex: number; slotSide?: 'left' | 'right' }> =
-    spreadMode && visiblePages.length === 2 && openDirection === 'right'
-      ? [
-          { page: visiblePages[1]!, pageIndex: safePageIndex + 1, slotSide: 'left' },
-          { page: visiblePages[0]!, pageIndex: safePageIndex, slotSide: 'right' },
-        ]
-      : visiblePages.map((page, offset) => ({
-          page,
-          pageIndex: safePageIndex + offset,
-          slotSide:
-            spreadMode && visiblePages.length === 2
-              ? offset === 0
-                ? 'left'
-                : 'right'
-              : undefined,
-        }));
+  const orderedPages: Array<{
+    page: CompiledPage;
+    pageIndex: number;
+    slotSide?: 'left' | 'right';
+  }> = (() => {
+    if (spreadMode && visiblePages.length === 2) {
+      const slots = resolveSpreadVisualSlots(
+        { indices: [safePageIndex, safePageIndex + 1] },
+        openDirection,
+      );
+      const result: Array<{
+        page: CompiledPage;
+        pageIndex: number;
+        slotSide: 'left' | 'right';
+      }> = [];
+      if (typeof slots.leftIndex === 'number' && pages[slots.leftIndex]) {
+        result.push({
+          page: pages[slots.leftIndex],
+          pageIndex: slots.leftIndex,
+          slotSide: 'left',
+        });
+      }
+      if (typeof slots.rightIndex === 'number' && pages[slots.rightIndex]) {
+        result.push({
+          page: pages[slots.rightIndex],
+          pageIndex: slots.rightIndex,
+          slotSide: 'right',
+        });
+      }
+      return result;
+    }
+    return visiblePages.map((page, offset) => ({
+      page,
+      pageIndex: safePageIndex + offset,
+    }));
+  })();
   const currentPage: CompiledPage | null = visiblePages[0] ?? null;
 
   const resolvedBookTitle = book.headerName || book.bookName;

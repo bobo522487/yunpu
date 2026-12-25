@@ -124,7 +124,10 @@ export function drawLineageIndexPage(
       }
       if (colIdx >= cols) break;
 
-      const cx = box.x + colIdx * (colWidth + colGap);
+      const cx =
+        scene.tableDirection === 'vertical'
+          ? box.x + box.w - colWidth - colIdx * (colWidth + colGap)
+          : box.x + colIdx * (colWidth + colGap);
       if (item.kind === 'stroke') {
         const radius = Math.max(3, Math.round(pillH * 0.2));
         ctx.fillStyle = '#1c1815';

@@ -43,8 +43,6 @@ const MicroBookPageIcon: React.FC = () => (
   </svg>
 );
 
-const renderVerticalBracketedRef = (label: string) => label;
-
 export interface DiaoxianFitMetrics {
   stepPx: number;
   contentHeightPx: number;
@@ -969,14 +967,10 @@ export const CompiledLineageTreeBody: React.FC<{
                                   }
                                   className="hover:text-primary cursor-pointer"
                                 >
-                                  {renderVerticalBracketedRef(
-                                    captions.continuationBack.label,
-                                  )}
+                                  {captions.continuationBack.label}
                                 </button>
                               ) : (
-                                renderVerticalBracketedRef(
-                                  captions.continuationBack.label,
-                                )
+                                captions.continuationBack.label
                               )}
                             </div>
                           )}
@@ -1057,14 +1051,10 @@ export const CompiledLineageTreeBody: React.FC<{
                                   }
                                   className="hover:text-primary cursor-pointer"
                                 >
-                                  {renderVerticalBracketedRef(
-                                    captions.continuationForward.label,
-                                  )}
+                                  {captions.continuationForward.label}
                                 </button>
                               ) : (
-                                renderVerticalBracketedRef(
-                                  captions.continuationForward.label,
-                                )
+                                captions.continuationForward.label
                               )}
                             </div>
                           ) : captions.bookPageRef ? (

@@ -27,15 +27,6 @@ export function stripClanSurnameForChart(
   return rest || trimmedName;
 }
 
-/** 拆解 `︵接7页︶` / `︵转10页︶` 等括注页码文案，保留给旧调用方与测试断言。 */
-export function splitBracketedRefLabel(
-  label: string,
-): { head: string; digits: string; tail: string } | null {
-  const match = label.match(/^(.*?)(\d+)(.*)$/);
-  if (!match) return null;
-  return { head: match[1]!, digits: match[2]!, tail: match[3]! };
-}
-
 /** 计算跨页延伸横梁的左右起止 X（Web 与 PDF 单一真相源，杜绝穿透右侧世数牌匾）。 */
 export function resolveCrossPageBusSpan(params: {
   flow: VerticalCrossPageBus['flow'];

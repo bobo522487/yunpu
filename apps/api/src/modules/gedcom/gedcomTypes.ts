@@ -9,11 +9,11 @@ import {
   LABEL_TO_PERSON_NAME_KIND,
   PERSON_NAME_KIND_LABELS,
   PERSON_NAME_KINDS,
-  resolvePersonNameLabel,
   type PersonEventType,
   type PersonNameKind,
   type PersonSex,
   RELATION_KINDS,
+  resolvePersonNameLabel,
   type VisibilityLevel,
 } from "@yunpu/shared";
 

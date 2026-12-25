@@ -294,6 +294,58 @@ export function tokenizeVerticalRegisterText(
 }
 
 /**
+ * 竖排谱文单字符映射分词（分页与 PDF 渲染单一真相源，ADR-0185）：
+ * 逐字符映射全角竖排标点而不折叠 `·` 两侧空格，确保 `planVerticalTokenColumns`
+ * 返回的 `consumedCount` 与原始 `block.text` 字符索引严格 1:1 对齐。
+ */
+export function buildCharMappedVerticalTokens(text: string): VerticalTextToken[] {
+  const chars = Array.from(text);
+  const tokens: VerticalTextToken[] = [];
+  for (const ch of chars) {
+    if (ch === '\n') {
+      tokens.push({ text: '\n', sideways: false, weight: 0 });
+      continue;
+    }
+    const mapped = VERTICAL_CJK_PUNCT_MAP[ch] ?? ch;
+    const tokenized = tokenizeVerticalRegisterText(mapped);
+    tokens.push(tokenized[0] ?? { text: ch, sideways: false, weight: 1.0 });
+  }
+  return tokens;
+}
+
+export interface VerticalArticleHeaderMetrics {
+  titlePitch: number;
+  authorPitch: number;
+  headerTrailingGap: number;
+}
+
+export function resolveVerticalArticleHeaderMetrics(
+  m: Pick<ArticleMetrics, 'titleFont' | 'authorFont' | 'bodyFont' | 'lineRatio'>,
+): VerticalArticleHeaderMetrics {
+  const pitchRatio = Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio);
+  return {
+    titlePitch: Math.round(m.titleFont * pitchRatio),
+    authorPitch: Math.round(m.authorFont * pitchRatio),
+    headerTrailingGap: Math.round(m.bodyFont * 0.8),
+  };
+}
+
+export function isZeroIndentVerticalParagraph(block: {
+  noIndent?: boolean;
+  isQuote?: boolean;
+  listMarker?: string;
+  align?: string;
+}): boolean {
+  return (
+    Boolean(block.noIndent) ||
+    Boolean(block.isQuote) ||
+    Boolean(block.listMarker) ||
+    block.align === 'center' ||
+    block.align === 'right'
+  );
+}
+
+/**
  * 竖排避行首标点禁则集合（GB/T 15834 / 现代标点竖排规范）：
  * 这些后置/句末标点禁止出现在竖列顶端。
  */

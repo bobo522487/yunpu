@@ -50,10 +50,8 @@ interface WordToolbarProps {
   editor: Editor | null;
   isPreview: boolean;
   defaultLineHeight?: number | string;
-  writingMode?: 'horizontal' | 'vertical';
   writingModeOverride?: 'horizontal' | 'vertical' | null;
   inheritedWritingMode?: 'horizontal' | 'vertical';
-  onChangeWritingMode?: (next: 'horizontal' | 'vertical') => void;
   onChangeWritingModeOverride?: (next: 'horizontal' | 'vertical' | null) => void;
   onConvertScript?: (target: 'traditional' | 'simplified') => void;
   onOpenImageLibrary?: () => void;
@@ -140,10 +138,8 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
   editor,
   isPreview,
   defaultLineHeight,
-  writingMode = 'horizontal',
   writingModeOverride = null,
   inheritedWritingMode = 'horizontal',
-  onChangeWritingMode,
   onChangeWritingModeOverride,
   onConvertScript,
   onOpenImageLibrary,
@@ -639,51 +635,30 @@ export const WordToolbar: React.FC<WordToolbarProps> = ({
                 </>
               )}
 
-              {(onChangeWritingModeOverride || onChangeWritingMode) && (
+              {onChangeWritingModeOverride && (
                 <>
                   <MiniDivider />
-                  {onChangeWritingModeOverride ? (
-                    <>
-                      <ToolbarButton
-                        title={`跟随版式（当前${inheritedWritingMode === 'vertical' ? '竖排' : '横排'}）`}
-                        active={writingModeOverride === null}
-                        onClick={() => onChangeWritingModeOverride(null)}
-                      >
-                        <span className="text-[12px] font-medium px-0.5">随版式</span>
-                      </ToolbarButton>
-                      <ToolbarButton
-                        title="横排"
-                        active={writingModeOverride === 'horizontal'}
-                        onClick={() => onChangeWritingModeOverride('horizontal')}
-                      >
-                        <span className="text-[12px] font-medium px-0.5">横排</span>
-                      </ToolbarButton>
-                      <ToolbarButton
-                        title="竖排"
-                        active={writingModeOverride === 'vertical'}
-                        onClick={() => onChangeWritingModeOverride('vertical')}
-                      >
-                        <span className="text-[12px] font-medium px-0.5">竖排</span>
-                      </ToolbarButton>
-                    </>
-                  ) : (
-                    <>
-                      <ToolbarButton
-                        title="横排"
-                        active={writingMode === 'horizontal'}
-                        onClick={() => onChangeWritingMode?.('horizontal')}
-                      >
-                        <span className="text-[12px] font-medium px-0.5">横排</span>
-                      </ToolbarButton>
-                      <ToolbarButton
-                        title="竖排"
-                        active={writingMode === 'vertical'}
-                        onClick={() => onChangeWritingMode?.('vertical')}
-                      >
-                        <span className="text-[12px] font-medium px-0.5">竖排</span>
-                      </ToolbarButton>
-                    </>
-                  )}
+                  <ToolbarButton
+                    title={`跟随版式（当前${inheritedWritingMode === 'vertical' ? '竖排' : '横排'}）`}
+                    active={writingModeOverride === null}
+                    onClick={() => onChangeWritingModeOverride(null)}
+                  >
+                    <span className="text-[12px] font-medium px-0.5">随版式</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    title="横排"
+                    active={writingModeOverride === 'horizontal'}
+                    onClick={() => onChangeWritingModeOverride('horizontal')}
+                  >
+                    <span className="text-[12px] font-medium px-0.5">横排</span>
+                  </ToolbarButton>
+                  <ToolbarButton
+                    title="竖排"
+                    active={writingModeOverride === 'vertical'}
+                    onClick={() => onChangeWritingModeOverride('vertical')}
+                  >
+                    <span className="text-[12px] font-medium px-0.5">竖排</span>
+                  </ToolbarButton>
                 </>
               )}
             </div>

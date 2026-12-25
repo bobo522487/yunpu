@@ -3,19 +3,20 @@ import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import type { ArticlePageScene } from './bookPageScene';
 import {
+  buildCharMappedVerticalTokens,
   createCanvasTextMeasurer,
   getBookFontStack as getCanvasFontFamily,
   htmlToArticleBlocks,
-  mapVerticalRegisterPunctuation,
+  isZeroIndentVerticalParagraph,
   MIN_IMAGE_WIDTH_PCT,
   paginateArticlePages,
   planVerticalTokenColumns,
   resolveArticleMetrics,
+  resolveVerticalArticleHeaderMetrics,
   sliceArticleTextRuns,
   resolveBlockFontSizePx,
   resolveRunFontSpec,
   splitArticleBlocksToFit,
-  tokenizeVerticalRegisterText,
   VERTICAL_MIN_COL_PITCH_RATIO,
   type ArticleBlock as PdfArticleBlock,
   type ArticleTableRow,
@@ -607,8 +608,7 @@ function drawRichVerticalTextBlock(
       pxPerMm,
     );
     const color = run.color || (run.isAnnotation ? '#6b5c4d' : defaultColor);
-    const mapped = mapVerticalRegisterPunctuation(run.text);
-    for (const token of tokenizeVerticalRegisterText(mapped)) {
+    for (const token of buildCharMappedVerticalTokens(run.text)) {
       styledTokens.push({ ...token, fontCss, color });
     }
   }
@@ -688,42 +688,43 @@ export async function drawArticlePage(
 
   if (m.isVertical) {
     let rightEdge = box.x + box.w;
-    const titlePitch = Math.round(
-      m.titleFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-    );
-    const authorPitch = Math.round(
-      m.authorFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-    );
-    const headerTrailingGap = Math.round(m.bodyFont * 0.8);
+    const { titlePitch, authorPitch, headerTrailingGap } =
+      resolveVerticalArticleHeaderMetrics(m);
     if (showPageTitle) {
-      drawRichVerticalTextBlock(ctx, {
-        runs: [{ text: visibleTitle, bold: true }],
-        box: { x: box.x, y: box.y + 8, w: Math.max(m.titleFont, rightEdge - box.x), h: box.h - 16 },
-        defaultFontPx: m.titleFont,
-        defaultFontFamily: m.headingFont,
-        defaultColor: ink,
-        defaultBold: true,
-        colStepX: titlePitch,
-        charStepRatio: m.verticalCharStepRatio,
-        firstColIndentChars: 0,
-        pxPerMm,
-      });
-      rightEdge -= titlePitch;
-      if (visibleAuthor) {
+      const titleCols = Math.max(
+        1,
         drawRichVerticalTextBlock(ctx, {
-          runs: [{ text: visibleAuthor }],
-          box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
-          defaultFontPx: m.authorFont,
-          defaultFontFamily: m.font,
-          defaultColor: muted,
-          defaultBold: false,
-          colStepX: authorPitch,
+          runs: [{ text: visibleTitle, bold: true }],
+          box: { x: box.x, y: box.y + 8, w: Math.max(m.titleFont, rightEdge - box.x), h: box.h - 16 },
+          defaultFontPx: m.titleFont,
+          defaultFontFamily: m.headingFont,
+          defaultColor: ink,
+          defaultBold: true,
+          colStepX: titlePitch,
           charStepRatio: m.verticalCharStepRatio,
           firstColIndentChars: 0,
-          allColsTopIndentChars: 2,
           pxPerMm,
-        });
-        rightEdge -= authorPitch;
+        }),
+      );
+      rightEdge -= titleCols * titlePitch;
+      if (visibleAuthor) {
+        const authorCols = Math.max(
+          1,
+          drawRichVerticalTextBlock(ctx, {
+            runs: [{ text: visibleAuthor }],
+            box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
+            defaultFontPx: m.authorFont,
+            defaultFontFamily: m.font,
+            defaultColor: muted,
+            defaultBold: false,
+            colStepX: authorPitch,
+            charStepRatio: m.verticalCharStepRatio,
+            firstColIndentChars: 0,
+            allColsTopIndentChars: 2,
+            pxPerMm,
+          }),
+        );
+        rightEdge -= authorCols * authorPitch;
       }
       rightEdge -= headerTrailingGap;
     }
@@ -824,20 +825,23 @@ export async function drawArticlePage(
           rawAuthor &&
           rightEdge - box.x >= m.authorFont
         ) {
-          drawRichVerticalTextBlock(ctx, {
-            runs: [{ text: rawAuthor }],
-            box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
-            defaultFontPx: m.authorFont,
-            defaultFontFamily: m.font,
-            defaultColor: muted,
-            defaultBold: false,
-            colStepX: authorPitch,
-            charStepRatio: m.verticalCharStepRatio,
-            firstColIndentChars: 0,
-            allColsTopIndentChars: 2,
-            pxPerMm,
-          });
-          rightEdge -= authorPitch + headerTrailingGap;
+          const inlineAuthorCols = Math.max(
+            1,
+            drawRichVerticalTextBlock(ctx, {
+              runs: [{ text: rawAuthor }],
+              box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
+              defaultFontPx: m.authorFont,
+              defaultFontFamily: m.font,
+              defaultColor: muted,
+              defaultBold: false,
+              colStepX: authorPitch,
+              charStepRatio: m.verticalCharStepRatio,
+              firstColIndentChars: 0,
+              allColsTopIndentChars: 2,
+              pxPerMm,
+            }),
+          );
+          rightEdge -= inlineAuthorCols * authorPitch + headerTrailingGap;
         }
       } else {
         const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
@@ -845,7 +849,15 @@ export async function drawArticlePage(
           pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
         );
         const pFamily = block.fontFamily || m.font;
-        if (block.isQuote) {
+        const prevBlock = blocks[idx - 1];
+        const nextBlock = blocks[idx + 1];
+        const startsQuoteRun =
+          Boolean(block.isQuote) &&
+          !(prevBlock?.kind === 'p' && prevBlock.isQuote);
+        const endsQuoteRun =
+          Boolean(block.isQuote) &&
+          !(nextBlock?.kind === 'p' && nextBlock.isQuote);
+        if (startsQuoteRun) {
           const ruleX = rightEdge - Math.round(pFont * 0.2);
           ctx.strokeStyle = '#8f3a2b';
           ctx.lineWidth = Math.max(2, Math.round(pFont * 0.14));
@@ -860,12 +872,6 @@ export async function drawArticlePage(
         const pRuns: ArticleTextRun[] = block.listMarker
           ? [{ text: block.listMarker }, ...baseRuns]
           : baseRuns;
-        const isZeroIndent =
-          Boolean(block.noIndent) ||
-          Boolean(block.isQuote) ||
-          Boolean(block.listMarker) ||
-          block.align === 'center' ||
-          block.align === 'right';
         const cols = drawRichVerticalTextBlock(ctx, {
           runs: pRuns,
           box: { x: box.x, y: box.y + 8, w: Math.max(pFont, rightEdge - box.x), h: box.h - 16 },
@@ -875,13 +881,13 @@ export async function drawArticlePage(
           defaultBold: false,
           colStepX: pStepX,
           charStepRatio: m.verticalCharStepRatio,
-          firstColIndentChars: isZeroIndent
+          firstColIndentChars: isZeroIndentVerticalParagraph(block)
             ? 0
             : Math.max(0, Math.round(block.indentEm ?? 2)),
           allColsTopIndentChars: block.isQuote ? 2 : 0,
           pxPerMm,
         });
-        rightEdge -= cols * pStepX + (block.isQuote ? Math.round(pFont * 0.55) : 0);
+        rightEdge -= cols * pStepX + (endsQuoteRun ? Math.round(pFont * 0.55) : 0);
       }
     }
     return;

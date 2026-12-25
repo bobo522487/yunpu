@@ -598,7 +598,6 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
         editor={editor}
         isPreview={isPreview}
         defaultLineHeight={resolveBookProseTypography(sheetSpec?.layoutConfig).lineHeight}
-        writingMode={writingMode}
         writingModeOverride={writingModeOverride}
         inheritedWritingMode={inheritedWritingMode}
         onChangeWritingModeOverride={handleChangeWritingModeOverride}

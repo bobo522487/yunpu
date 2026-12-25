@@ -225,6 +225,7 @@ export const DEFAULT_FAMILY_LAYOUT: Readonly<FamilyLayoutConfigInput> =
     showHallName: true,
     showHeaderName: true,
     pageNumberStyle: "chinese",
+    articleDirection: "vertical",
   });
 
 /** 家族级封面与扉页公共版权默认文案的唯一权威键列表（与 FamilyFrontMatterDefaultsSchema 一一对应）。 */

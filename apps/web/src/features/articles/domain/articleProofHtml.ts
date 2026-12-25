@@ -1,4 +1,8 @@
-import { extractArticleWritingModeOverride } from '@yunpu/shared';
+import {
+  extractArticleWritingModeOverride,
+  resolveArticleWritingDirection,
+  type BookLayoutConfigInput,
+} from '@yunpu/shared';
 import type { JSONContent } from '@tiptap/core';
 import {
   BANXIN_SERIF_FONT_STACK,
@@ -26,6 +30,10 @@ export interface ArticleProofOptions {
   /** Exact DOM-measured page slices from BlockPagination for 1:1 WYSIWYG parity */
   pageSlices?: MeasuredPagePlan['slices'];
   orientation?: ProofTextOrientation;
+  layout?: Pick<
+    BookLayoutConfigInput,
+    'articleDirection' | 'bindingStyle' | 'headerStyle'
+  > | null;
   mode?: 'proof' | 'print';
 }
 
@@ -64,8 +72,10 @@ export function sliceArticleDocIntoPages(
  * used identically in both the Preview iframe and browser Print/Save-as-PDF.
  */
 export function generateArticleProofHtml(options: ArticleProofOptions): string {
-  const docWritingMode =
-    extractArticleWritingModeOverride(options.contentJson) ?? 'horizontal';
+  const docWritingMode = resolveArticleWritingDirection(
+    options.layout,
+    extractArticleWritingModeOverride(options.contentJson),
+  );
   const orientation = options.orientation ?? docWritingMode;
   const mode = options.mode ?? 'proof';
   const bookName = options.bookName.trim() || '家族族谱';

@@ -7,10 +7,12 @@ import {
   resolveArticleWritingDirection,
   resolveDefaultArticleDirection,
 } from '@yunpu/shared';
+import type { ArticleDocument } from '../../articles/types';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { CompiledPageBody } from '../components/CompiledPageBody';
 import { buildPageRenderScene } from './bookPageScene';
 import {
+  buildCharMappedVerticalTokens,
   planVerticalTokenColumns,
   resolveArticleMetrics,
   tokenizeVerticalRegisterText,
@@ -301,6 +303,116 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
     expect(minY).toBeGreaterThan(boxTopPt + 20);
   });
 
+  it('draws a single right rule for a multi-paragraph blockquote (M2)', async () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+    };
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 14 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 440, 500, 312);
+    await drawArticlePage(
+      ctx,
+      { x: 40, y: 40, w: 360, h: 200 },
+      {
+        kind: 'article',
+        normalizedHtml:
+          '<blockquote><p>第一段引文。</p><p>第二段引文。</p><p>第三段引文。</p></blockquote>',
+        suppressTitle: false,
+        rawTitle: '',
+        rawAuthor: '',
+        visibleTitle: '',
+        visibleAuthor: '',
+        isModernCenter: false,
+        writingDirection: 'vertical',
+      },
+      layout,
+      4,
+    );
+    const ruleOps = ctx
+      .getOps()
+      .filter((op) => op.op === 'path' && op.stroke === '#8f3a2b');
+    expect(ruleOps).toHaveLength(1);
+  });
+
+  it('advances author and body past all wrapped columns of a long title (M1)', async () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+    };
+    const measureCtx = {
+      font: '12px serif',
+      measureText: (t: string) => ({ width: Array.from(t).length * 14 }) as TextMetrics,
+    };
+    const ctx = new RecordingDrawContext(measureCtx, 440, 500, 312);
+    const pxToPt = 312 / 440;
+    await drawArticlePage(
+      ctx,
+      { x: 40, y: 40, w: 360, h: 140 },
+      {
+        kind: 'article',
+        normalizedHtml: '<p>正文首字</p>',
+        suppressTitle: false,
+        rawTitle: '清河张氏第十二次重修族谱总序',
+        rawAuthor: '撰稿人',
+        visibleTitle: '清河张氏第十二次重修族谱总序',
+        visibleAuthor: '撰稿人',
+        isModernCenter: false,
+        writingDirection: 'vertical',
+      },
+      layout,
+      4,
+    );
+    const textOps = ctx.getOps().filter((op) => op.op === 'text');
+    const titleXs = textOps
+      .filter((op) => op.op === 'text' && '清河张氏第十二次重修族谱总序'.includes(op.text))
+      .map((op) => (op.op === 'text' ? op.x : 0));
+    const authorXs = textOps
+      .filter((op) => op.op === 'text' && '撰稿人'.includes(op.text))
+      .map((op) => (op.op === 'text' ? op.x : 0));
+    expect(titleXs.length).toBeGreaterThan(2);
+    expect(authorXs.length).toBeGreaterThan(0);
+    // Author must sit strictly to the left of the leftmost wrapped title column
+    expect(Math.max(...authorXs)).toBeLessThan(Math.min(...titleXs) - 8 * pxToPt);
+  });
+
+  it('preserves middle-dot spacing parity between splitter and renderer', () => {
+    const tokens = buildCharMappedVerticalTokens('甲 · 乙');
+    expect(tokens.map((t) => t.text)).toEqual(['甲', ' ', '·', ' ', '乙']);
+  });
+
+  it('handles vertical pageBreak, hr, listMarker, and upright image/table blocks (Q4)', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+    };
+    const box = { x: 40, y: 40, w: 500, h: 420 };
+    const chunks = splitArticleBlocksToFit(
+      mockMeasurer,
+      box,
+      '',
+      '',
+      [
+        { kind: 'p', text: '第一页列表', listMarker: '1. ' },
+        { kind: 'hr' },
+        { kind: 'pageBreak' },
+        { kind: 'image', src: 'data:image/png;base64,', widthPct: 40 },
+        { kind: 'table', rows: [{ cells: [{ text: '名', isHeader: true }] }] },
+      ],
+      true,
+      layout,
+      4,
+      undefined,
+      'vertical',
+    );
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0].some((b) => b.kind === 'hr')).toBe(true);
+    expect(chunks[1].some((b) => b.kind === 'image')).toBe(true);
+    expect(chunks[1].some((b) => b.kind === 'table')).toBe(true);
+  });
+
   it('propagates writingDirection from compileTypesetSlice through buildPageRenderScene to CompiledPageBody', () => {
     const layout: BookLayoutConfig = {
       ...DEFAULT_BOOK_LAYOUT,
@@ -308,31 +420,31 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
       articleDirection: 'horizontal',
     };
     const book = makeBook(layout);
+    const mockArticle: ArticleDocument = {
+      id: 'art-1',
+      folderId: null,
+      seq: 1,
+      title: '家规',
+      author: '张氏',
+      docType: 'rules',
+      status: 'draft',
+      privacy: 'clan',
+      contentJson: {
+        type: 'doc',
+        attrs: { writingMode: 'horizontal' },
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: '孝悌忠信。' }] }],
+      },
+      citations: [],
+      linkedPersonIds: [],
+      linkedChartIds: [],
+      wordCount: 5,
+      version: 1,
+      updatedAt: '2026-12-25T00:00:00.000Z',
+    };
     const slice = compileTypesetSlice({
       kind: 'article',
       projectId: 'proj-1',
-      article: {
-        id: 'art-1',
-        folderId: null,
-        seq: 1,
-        title: '家规',
-        author: '张氏',
-        docType: 'article',
-        status: 'published',
-        privacy: 'family',
-        contentJson: {
-          type: 'doc',
-          attrs: { writingMode: 'horizontal' },
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: '孝悌忠信。' }] }],
-        },
-        citations: [],
-        wordCount: 5,
-        version: 1,
-        createdAt: '2026-12-25T00:00:00.000Z',
-        updatedAt: '2026-12-25T00:00:00.000Z',
-      } as unknown as Parameters<typeof compileTypesetSlice>[0] extends { article: infer A }
-        ? A
-        : never,
+      article: mockArticle,
       liveHtml: '<p>孝悌忠信。</p>',
       writingModeOverride: 'vertical',
       book,

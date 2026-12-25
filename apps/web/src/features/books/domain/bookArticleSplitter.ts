@@ -12,13 +12,13 @@ import {
 } from './bookArticleBlocks';
 import {
   type ArticleMetrics,
-  mapVerticalRegisterPunctuation,
+  buildCharMappedVerticalTokens,
+  isZeroIndentVerticalParagraph,
   planVerticalTokenColumns,
   resolveArticleMetrics,
   resolveDefaultTextMeasurer,
+  resolveVerticalArticleHeaderMetrics,
   type TextMeasurer,
-  tokenizeVerticalRegisterText,
-  type VerticalTextToken,
   VERTICAL_MIN_COL_PITCH_RATIO,
   wrapHorizontalText,
 } from './bookTextMeasurer';
@@ -176,21 +176,6 @@ function measureRichHorizontalLines(
  * 谱文横竖双排分块切割器（基于 TextMeasurer 物理测算，P3-2A）。
  */
 
-function buildCharMappedVerticalTokens(text: string): VerticalTextToken[] {
-  const chars = Array.from(text);
-  const tokens: VerticalTextToken[] = [];
-  for (const ch of chars) {
-    if (ch === '\n') {
-      tokens.push({ text: '\n', sideways: false, weight: 0 });
-      continue;
-    }
-    const mapped = mapVerticalRegisterPunctuation(ch);
-    const tokenized = tokenizeVerticalRegisterText(mapped);
-    tokens.push(tokenized[0] ?? { text: ch, sideways: false, weight: 1.0 });
-  }
-  return tokens;
-}
-
 function splitVerticalArticleBlocks(
   box: ContentBox,
   pageTitle: string,
@@ -204,18 +189,36 @@ function splitVerticalArticleBlocks(
   let currentBlocks: ArticleBlock[] = [];
   let isFirstPage = true;
 
-  const titlePitch = Math.round(
-    m.titleFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-  );
-  const authorPitch = Math.round(
-    m.authorFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-  );
-  const headerTrailingGap = Math.round(m.bodyFont * 0.8);
+  const { titlePitch, authorPitch, headerTrailingGap } =
+    resolveVerticalArticleHeaderMetrics(m);
+  const titleCols =
+    pageTitle && !suppressPageTitle
+      ? Math.max(
+          1,
+          planVerticalTokenColumns(buildCharMappedVerticalTokens(pageTitle), {
+            maxHeight: Math.max(m.titleFont * m.verticalCharStepRatio, box.h - 16),
+            stepY: m.titleFont * m.verticalCharStepRatio,
+            firstColIndentUnits: 0,
+          }).columns.length,
+        )
+      : 0;
+  const authorCols =
+    pageTitle && !suppressPageTitle && pageAuthor
+      ? Math.max(
+          1,
+          planVerticalTokenColumns(buildCharMappedVerticalTokens(pageAuthor), {
+            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h - 16),
+            stepY: m.authorFont * m.verticalCharStepRatio,
+            firstColIndentUnits: 0,
+            allColsTopIndentUnits: 2,
+          }).columns.length,
+        )
+      : 0;
   const getInitialRightEdge = (firstPage: boolean): number => {
     let edge = box.x + box.w;
     if (firstPage && pageTitle && !suppressPageTitle) {
-      edge -= titlePitch;
-      if (pageAuthor) edge -= authorPitch;
+      edge -= titleCols * titlePitch;
+      if (pageAuthor) edge -= authorCols * authorPitch;
       edge -= headerTrailingGap;
     }
     return edge;
@@ -331,7 +334,16 @@ function splitVerticalArticleBlocks(
         currentBlocks.length === 1 &&
         pageAuthor
       ) {
-        rightEdge -= authorPitch + headerTrailingGap;
+        const inlineAuthorCols = Math.max(
+          1,
+          planVerticalTokenColumns(buildCharMappedVerticalTokens(pageAuthor), {
+            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h - 16),
+            stepY: m.authorFont * m.verticalCharStepRatio,
+            firstColIndentUnits: 0,
+            allColsTopIndentUnits: 2,
+          }).columns.length,
+        );
+        rightEdge -= inlineAuthorCols * authorPitch + headerTrailingGap;
       }
       continue;
     }
@@ -341,8 +353,14 @@ function splitVerticalArticleBlocks(
       pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
     );
     const stepY = pFont * m.verticalCharStepRatio;
-    const quoteRuleW = block.isQuote ? Math.round(pFont * 0.6) : 0;
-    const quoteGap = block.isQuote ? Math.round(pFont * 0.55) : 0;
+    const prevBlock = currentBlocks[currentBlocks.length - 1];
+    const nextBlock = queue[0];
+    const startsQuoteRun =
+      Boolean(block.isQuote) && !(prevBlock?.kind === 'p' && prevBlock.isQuote);
+    const endsQuoteRun =
+      Boolean(block.isQuote) && !(nextBlock?.kind === 'p' && nextBlock.isQuote);
+    const quoteRuleW = startsQuoteRun ? Math.round(pFont * 0.6) : 0;
+    const quoteGap = endsQuoteRun ? Math.round(pFont * 0.55) : 0;
     const availCols = Math.floor((availW - quoteRuleW) / stepX);
     if (availCols <= 0 && currentBlocks.length > 0) {
       flushPage();
@@ -350,13 +368,7 @@ function splitVerticalArticleBlocks(
       continue;
     }
 
-    const isZeroIndent =
-      Boolean(block.noIndent) ||
-      Boolean(block.isQuote) ||
-      Boolean(block.listMarker) ||
-      block.align === 'center' ||
-      block.align === 'right';
-    const firstColIndentUnits = isZeroIndent
+    const firstColIndentUnits = isZeroIndentVerticalParagraph(block)
       ? 0
       : Math.max(0, Math.round(block.indentEm ?? 2));
     const allColsTopIndentUnits = block.isQuote ? 2 : 0;
@@ -404,7 +416,7 @@ function splitVerticalArticleBlocks(
             tailText,
             consumedBody,
             bodyChars.length,
-            true,
+            consumedBody > 0,
           ),
         );
       }

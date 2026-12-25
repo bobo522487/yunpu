@@ -7,7 +7,6 @@ export type { ArticleWritingModeOverride };
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     articleDocument: {
-      setWritingMode: (mode: ArticleWritingMode) => ReturnType;
       setWritingModeOverride: (override: ArticleWritingModeOverride) => ReturnType;
     };
   }
@@ -53,21 +52,12 @@ export const ArticleDocument = Node.create({
 
   addCommands() {
     return {
-      setWritingMode:
-        (mode: ArticleWritingMode) =>
-        ({ tr, dispatch }) => {
-          if (dispatch) {
-            tr.setDocAttribute('writingModeOverride', mode);
-            tr.setDocAttribute('writingMode', mode);
-            dispatch(tr);
-          }
-          return true;
-        },
       setWritingModeOverride:
         (override: ArticleWritingModeOverride) =>
         ({ tr, dispatch }) => {
           if (dispatch) {
             tr.setDocAttribute('writingModeOverride', override);
+            // 同步清除历史 legacy writingMode='vertical'，避免回退到「随版式」后被旧兜底误判为竖排覆写
             tr.setDocAttribute('writingMode', override ?? 'horizontal');
             dispatch(tr);
           }

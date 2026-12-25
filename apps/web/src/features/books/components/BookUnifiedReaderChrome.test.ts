@@ -6,6 +6,7 @@ import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { describe, expect, it } from 'vitest';
 import { buildOptimisticBookLayoutConfig } from '../queries';
 import { BookFlipReaderSpreadView } from './BookFlipReaderSpreadView';
+import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 
 describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
   it('uses semantic light/dark top bar with no back button or hardcoded dark chrome', () => {
@@ -192,5 +193,83 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
       },
     );
     expect(afterReplaceClear.publishingMeta?.layoutOverride).toBeUndefined();
+  });
+
+  it('exposes single/double spread toggle right after fit-mode and fullscreen toggle in top bar without duplicate overflow items', () => {
+    const topBarSrc = fs.readFileSync(
+      path.resolve(__dirname, 'BookUnifiedReaderTopBar.tsx'),
+      'utf8',
+    );
+    const fitIdx = topBarSrc.indexOf("fitMode === 'page' ? '适合页宽' : '适合整页'");
+    const spreadIdx = topBarSrc.indexOf('unified-reader-spread-toggle');
+    const rotateIdx = topBarSrc.indexOf('title="逆时针旋转"');
+    expect(fitIdx).toBeGreaterThan(-1);
+    expect(spreadIdx).toBeGreaterThan(fitIdx);
+    expect(rotateIdx).toBeGreaterThan(spreadIdx);
+
+    const moreMenuSection = topBarSrc.slice(
+      topBarSrc.indexOf('data-testid="unified-reader-more-menu"'),
+    );
+    expect(moreMenuSection).toContain('校对水印');
+    expect(moreMenuSection).toContain('文档属性');
+    expect(moreMenuSection).not.toContain('双页视图');
+    expect(moreMenuSection).not.toContain('演示 / 全屏模式');
+
+    const baseTopBarProps = {
+      title: '桐梓毛台陈氏宗谱',
+      specSummary: {
+        bindingLabel: '线装',
+        styleLabel: '欧式',
+        dimensionsCm: '18.5×29cm',
+        dimensionsMm: '185×290mm',
+        compactSummary: '线装 欧式 · 185×290mm',
+        paperLabel: '线装开本',
+      },
+      sidebarOpen: false,
+      onToggleSidebar: () => {},
+      currentPageNumber: 1,
+      totalPages: 12,
+      onJumpToPageNumber: () => {},
+      zoomPct: 100,
+      minZoom: 50,
+      maxZoom: 200,
+      onZoomIn: () => {},
+      onZoomOut: () => {},
+      onSetZoomPct: () => {},
+      fitMode: 'page' as const,
+      onToggleFitMode: () => {},
+      spreadMode: true,
+      onToggleSpreadMode: () => {},
+      onRotateCcw: () => {},
+      onOpenSearch: () => {},
+      downloadingPdf: false,
+      downloadProgress: null,
+      onDownloadPdf: () => {},
+      printingPdf: false,
+      onPrintPdf: () => {},
+      isFullscreen: false,
+      onToggleFullscreen: () => {},
+      showProofWatermark: false,
+      onToggleProofWatermark: () => {},
+      onOpenProperties: () => {},
+    };
+
+    const spreadHtml = renderToStaticMarkup(
+      React.createElement(BookUnifiedReaderTopBar, baseTopBarProps),
+    );
+    expect(spreadHtml).toContain('data-testid="unified-reader-spread-toggle"');
+    expect(spreadHtml).toContain('aria-label="单页视图"');
+    expect(spreadHtml).toContain('data-testid="unified-reader-fullscreen-btn"');
+    expect(spreadHtml).toContain('aria-label="全屏预览"');
+
+    const singleFullscreenHtml = renderToStaticMarkup(
+      React.createElement(BookUnifiedReaderTopBar, {
+        ...baseTopBarProps,
+        spreadMode: false,
+        isFullscreen: true,
+      }),
+    );
+    expect(singleFullscreenHtml).toContain('aria-label="双页视图"');
+    expect(singleFullscreenHtml).toContain('aria-label="退出全屏"');
   });
 });

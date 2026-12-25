@@ -293,6 +293,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
 
   const {
     fallbackFullscreen,
+    effectiveFullscreen,
     toggleFullscreen: handleToggleFullscreen,
   } = useElementFullscreen(rootRef);
 
@@ -449,6 +450,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         onToggleSpreadMode={handleToggleSpreadMode}
         showProofWatermark={showProofWatermark}
         onToggleProofWatermark={() => setShowProofWatermark((v) => !v)}
+        isFullscreen={effectiveFullscreen}
         onToggleFullscreen={() => void handleToggleFullscreen()}
         onOpenProperties={() => setPropertiesOpen(true)}
       />

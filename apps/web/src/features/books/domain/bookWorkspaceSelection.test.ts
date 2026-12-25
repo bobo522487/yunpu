@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
-import type { BookRecord } from '../types';
+import type { BookLayoutConfig, BookRecord } from '../types';
 import {
   countBooksReferencingArticle,
   findCatalogNode,
@@ -10,6 +12,7 @@ import {
   resolveArticleFromStorageMap,
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
+  resolveLineageNodeOutputState,
   resolveTargetBreadcrumb,
   resolveTargetFromChecklistKey,
   serializeWorkspaceTargetParam,
@@ -181,5 +184,68 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
         articlesByKey,
       ).title,
     ).toBe('最新修谱序');
+  });
+
+  it('resolves lineage node output state and detects layout showDiaoxian/showShixi deadlocks', () => {
+    const node = {
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+    };
+
+    // 欧式支持世系图但整书关闭了 showDiaoxian -> 需同步补开 layoutOverride.showDiaoxian
+    const blockedState = resolveLineageNodeOutputState(node, {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'euler',
+      showDiaoxian: false,
+      showShixi: false,
+    });
+    expect(blockedState.styleHasChart).toBe(true);
+    expect(blockedState.effectiveDiaoxianEnabled).toBe(false);
+    expect(blockedState.effectiveShixiEnabled).toBe(false);
+    expect(blockedState.needsEnableLayoutDiaoxian).toBe(true);
+    expect(blockedState.needsEnableLayoutShixi).toBe(true);
+
+    // 历史谍记体本身不支持世系图 -> styleHasChart=false 且不尝试补开 showDiaoxian
+    const diejiState = resolveLineageNodeOutputState(node, {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'dieji' as BookLayoutConfig['lineageStyle'],
+      showDiaoxian: true,
+      showShixi: true,
+    });
+    expect(diejiState.styleHasChart).toBe(false);
+    expect(diejiState.effectiveDiaoxianEnabled).toBe(false);
+    expect(diejiState.needsEnableLayoutDiaoxian).toBe(false);
+    expect(diejiState.effectiveShixiEnabled).toBe(true);
+
+    // 正常启用
+    const okState = resolveLineageNodeOutputState(node, {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'euler',
+      showDiaoxian: true,
+      showShixi: true,
+    });
+    expect(okState.effectiveDiaoxianEnabled).toBe(true);
+    expect(okState.effectiveShixiEnabled).toBe(true);
+    expect(okState.needsEnableLayoutDiaoxian).toBe(false);
+    expect(okState.needsEnableLayoutShixi).toBe(false);
+  });
+
+  it('removes cancelled tocTitle inputs from InlineLineageNodeSettings and hides duplicate toggles in contextual slice', () => {
+    const editPaneSrc = readFileSync(
+      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
+      'utf-8',
+    );
+    expect(editPaneSrc).not.toContain('目录标题');
+    expect(editPaneSrc).not.toContain('inline-lin-title-');
+    expect(editPaneSrc).toContain("tocTitle: '世系图'");
+    expect(editPaneSrc).toContain("tocTitle: '世系表'");
+    expect(editPaneSrc).toContain("tocTitle: '检索表'");
+    expect(editPaneSrc).toContain('onEnsureLayoutFlags');
+
+    const workbenchSrc = readFileSync(
+      resolve(__dirname, '../workbench/BookStyleWorkbench.tsx'),
+      'utf-8',
+    );
+    expect(workbenchSrc).toContain('hideLineageOutputToggles={!isFamily}');
   });
 });

@@ -10,6 +10,7 @@ import { WordArticleEditor } from '../../articles/components/WordArticleEditor';
 import { useArticleActions } from '../../articles/queries';
 import type { ArticleDocument } from '../../articles/types';
 import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
+import { useBookActions } from '../queries';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolvePageBanxinSide } from '../domain/bookFlipReaderModel';
 import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
@@ -17,6 +18,7 @@ import {
   countBooksReferencingArticle,
   findCatalogNode,
   resolveArticleFromStorageMap,
+  resolveLineageNodeOutputState,
   resolveTargetBreadcrumb,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
@@ -80,6 +82,7 @@ const ContextHeader: React.FC<{
 const InlineLineageNodeSettings: React.FC<{
   projectId: string;
   node: CatalogLineageNode;
+  layout: BookLayoutConfig;
   disabled: boolean;
   onSave: (
     updates: Pick<
@@ -87,7 +90,18 @@ const InlineLineageNodeSettings: React.FC<{
       'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
     >,
   ) => void;
-}> = ({ projectId, node, disabled, onSave }) => {
+  onEnsureLayoutFlags?: (patch: {
+    showDiaoxian?: boolean;
+    showShixi?: boolean;
+  }) => void;
+}> = ({
+  projectId,
+  node,
+  layout,
+  disabled,
+  onSave,
+  onEnsureLayoutFlags,
+}) => {
   const [diaoxianCfg, setDiaoxianCfg] = useState<LineageSubTableConfig>(() => ({
     ...node.diaoxianConfig,
   }));
@@ -100,14 +114,19 @@ const InlineLineageNodeSettings: React.FC<{
     setShixiCfg({ ...node.shixiConfig });
   }, [node.id, node.diaoxianConfig, node.shixiConfig]);
 
+  const outputState = resolveLineageNodeOutputState(
+    { diaoxianConfig: diaoxianCfg, shixiConfig: shixiCfg },
+    layout,
+  );
+
   const commit = (
     nextDiaoxian: LineageSubTableConfig,
     nextShixi: LineageSubTableConfig,
   ) => {
     onSave({
-      indexConfig: { ...node.indexConfig, inToc: true },
-      diaoxianConfig: { ...nextDiaoxian, inToc: true },
-      shixiConfig: { ...nextShixi, inToc: true },
+      indexConfig: { ...node.indexConfig, inToc: true, tocTitle: '检索表' },
+      diaoxianConfig: { ...nextDiaoxian, inToc: true, tocTitle: '世系图' },
+      shixiConfig: { ...nextShixi, inToc: true, tocTitle: '世系表' },
     });
   };
 
@@ -137,65 +156,54 @@ const InlineLineageNodeSettings: React.FC<{
                 {
                   id: 'diaoxian',
                   label: '世系图',
-                  cfg: diaoxianCfg,
-                  update: (patch: Partial<LineageSubTableConfig>) => {
-                    const next = { ...diaoxianCfg, ...patch };
+                  checked: outputState.effectiveDiaoxianEnabled,
+                  rowDisabled: disabled || !outputState.styleHasChart,
+                  hint: !outputState.styleHasChart ? '当前体例不含世系图' : null,
+                  onToggle: (checked: boolean) => {
+                    const next = { ...diaoxianCfg, enabled: checked };
                     setDiaoxianCfg(next);
-                    if (patch.enabled !== undefined) {
-                      commit(next, shixiCfg);
+                    if (checked && outputState.needsEnableLayoutDiaoxian) {
+                      onEnsureLayoutFlags?.({ showDiaoxian: true });
                     }
+                    commit(next, shixiCfg);
                   },
                 },
                 {
                   id: 'shixi',
                   label: '世系表',
-                  cfg: shixiCfg,
-                  update: (patch: Partial<LineageSubTableConfig>) => {
-                    const next = { ...shixiCfg, ...patch };
+                  checked: outputState.effectiveShixiEnabled,
+                  rowDisabled: disabled,
+                  hint: null,
+                  onToggle: (checked: boolean) => {
+                    const next = { ...shixiCfg, enabled: checked };
                     setShixiCfg(next);
-                    if (patch.enabled !== undefined) {
-                      commit(diaoxianCfg, next);
+                    if (checked && outputState.needsEnableLayoutShixi) {
+                      onEnsureLayoutFlags?.({ showShixi: true });
                     }
+                    commit(diaoxianCfg, next);
                   },
                 },
               ] as const
             ).map((row) => (
-              <div key={row.id} className="px-4 py-3 space-y-2.5">
+              <div key={row.id} className="px-4 py-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor={`inline-lin-${row.id}`}
-                    className="text-[13px] font-medium text-foreground cursor-pointer"
+                    className={`text-[13px] font-medium text-foreground ${
+                      row.rowDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
                   >
                     生成{row.label}
                   </label>
                   <Switch
                     id={`inline-lin-${row.id}`}
-                    disabled={disabled}
-                    checked={row.cfg.enabled}
-                    onCheckedChange={(checked) =>
-                      row.update({ enabled: checked })
-                    }
+                    disabled={row.rowDisabled}
+                    checked={row.checked}
+                    onCheckedChange={row.onToggle}
                   />
                 </div>
-                {row.cfg.enabled && (
-                  <div className="flex items-center gap-3">
-                    <label
-                      htmlFor={`inline-lin-title-${row.id}`}
-                      className="w-16 shrink-0 text-[12px] text-muted-foreground"
-                    >
-                      目录标题
-                    </label>
-                    <Input
-                      id={`inline-lin-title-${row.id}`}
-                      disabled={disabled}
-                      value={row.cfg.tocTitle}
-                      onChange={(e) =>
-                        row.update({ tocTitle: e.target.value })
-                      }
-                      onBlur={() => commit(diaoxianCfg, shixiCfg)}
-                      className="h-8 text-[13px]"
-                    />
-                  </div>
+                {row.hint && (
+                  <p className="text-[12px] text-muted-foreground">{row.hint}</p>
                 )}
               </div>
             ))}
@@ -380,6 +388,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   const articleConflict = useArticleStore((s) => s.articleConflict);
   const { updateArticleContent, chooseArticleConflictResolution } =
     useArticleActions(projectId);
+  const { updateBookMeta } = useBookActions(projectId);
 
   const breadcrumb = useMemo(
     () => resolveTargetBreadcrumb(target, book, articlesByKey),
@@ -576,7 +585,19 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           <InlineLineageNodeSettings
             projectId={projectId}
             node={foundNode}
+            layout={layout}
             disabled={!canWrite}
+            onEnsureLayoutFlags={(patch) => {
+              void updateBookMeta(book.id, {
+                publishingMeta: {
+                  ...(book.publishingMeta ?? {}),
+                  layoutOverride: {
+                    ...(book.publishingMeta?.layoutOverride ?? {}),
+                    ...patch,
+                  },
+                },
+              });
+            }}
             onSave={(updates) =>
               dispatchCatalogCommand(book.id, {
                 type: 'update_lineage_ref',

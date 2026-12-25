@@ -2,12 +2,15 @@ import type { FrontMatterBgPageKey } from '@yunpu/shared';
 import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
 import type {
+  BookLayoutConfig,
   BookRecord,
   CatalogChapterNode,
   CatalogLeafNode,
+  CatalogLineageNode,
   CatalogVolume,
 } from '../types';
 import { getCatalogVolumes } from './bookCatalog';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import type {
   BookWorkspaceSearch,
   BookWorkspaceUrlTarget,
@@ -327,4 +330,33 @@ export function countBooksReferencingArticle(
     if (hit) count += 1;
   }
   return count;
+}
+
+export interface LineageNodeOutputState {
+  styleHasChart: boolean;
+  effectiveDiaoxianEnabled: boolean;
+  effectiveShixiEnabled: boolean;
+  needsEnableLayoutDiaoxian: boolean;
+  needsEnableLayoutShixi: boolean;
+}
+
+/**
+ * 解析单册支系节点「世系图 / 世系表」的真实生效开关状态：
+ * - 体例不支持世系图（如谍记体）时 `styleHasChart = false`；
+ * - 若体例支持但整书版式关闭了 `showDiaoxian` / `showShixi`，打开支系开关时需同步补开整书覆写，避免死锁。
+ */
+export function resolveLineageNodeOutputState(
+  node: Pick<CatalogLineageNode, 'diaoxianConfig' | 'shixiConfig'>,
+  layout: BookLayoutConfig,
+): LineageNodeOutputState {
+  const resolved = resolveBookLayoutOptions(layout);
+  const styleHasChart = resolved.styleCapabilities.hasChart;
+  return {
+    styleHasChart,
+    effectiveDiaoxianEnabled:
+      styleHasChart && resolved.showDiaoxian && node.diaoxianConfig.enabled,
+    effectiveShixiEnabled: resolved.showShixi && node.shixiConfig.enabled,
+    needsEnableLayoutDiaoxian: styleHasChart && !resolved.showDiaoxian,
+    needsEnableLayoutShixi: !resolved.showShixi,
+  };
 }

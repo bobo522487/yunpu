@@ -84,6 +84,8 @@ export interface BookLayoutSettingsPanelProps {
   embedded?: boolean;
   /** 按模块切片渲染（单册上下文编辑区复用；省略则渲染全部设置组） */
   visibleSections?: readonly LayoutPanelSectionKey[];
+  /** 单册上下文模式下隐藏整书「显示世系图 / 显示世系表」双开关（统一收口至支系输出范围） */
+  hideLineageOutputToggles?: boolean;
   /** 操作各分组时通知外部同步右侧实时预览页 */
   onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
@@ -254,6 +256,7 @@ export const BookLayoutSettingsPanel: React.FC<
   onVolumeNoChange,
   embedded = false,
   visibleSections,
+  hideLineageOutputToggles = false,
   onSectionInteract,
   onIndexInteract,
   initialDialog,
@@ -266,6 +269,13 @@ export const BookLayoutSettingsPanel: React.FC<
   const showInlineIndex = !isSliced;
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
+  const styleCaps = resolved.styleCapabilities;
+  const effectiveShowDiaoxian = hideLineageOutputToggles
+    ? styleCaps.hasChart
+    : resolved.showDiaoxian;
+  const effectiveShowShixi = hideLineageOutputToggles
+    ? true
+    : resolved.showShixi;
   const proseTypo = resolveBookProseTypography(layout);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
 
@@ -361,7 +371,6 @@ export const BookLayoutSettingsPanel: React.FC<
 
   const currentDirection: BookWritingDirection = resolved.lineageTreeStyle;
   const currentVariant: BookLineageTreeVariant = resolved.lineageTreeVariant;
-  const styleCaps = resolved.styleCapabilities;
   const variantList = LINEAGE_TREE_VARIANT_MATRIX[currentDirection];
   const currentVariantSpec = getLineageTreeVariantSpec(
     currentDirection,
@@ -979,6 +988,7 @@ export const BookLayoutSettingsPanel: React.FC<
         testId="layout-panel-lineage"
         onInteract={() => onSectionInteract?.('lineage')}
       >
+        {!hideLineageOutputToggles && (
         <SettingsSwitchRow
           id="layout-show-diaoxian"
           label="显示世系图"
@@ -987,12 +997,13 @@ export const BookLayoutSettingsPanel: React.FC<
           checked={resolved.showDiaoxian}
           onCheckedChange={(checked) => onLayoutPatch({ showDiaoxian: checked })}
         />
+        )}
         <SettingsValueRow
           label="排布方向"
           valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
           disabled={
             disabled ||
-            !resolved.showDiaoxian ||
+            !effectiveShowDiaoxian ||
             styleCaps.allowedChartDirections.length <= 1
           }
           testId="lineage-tree-direction-group"
@@ -1001,7 +1012,7 @@ export const BookLayoutSettingsPanel: React.FC<
         <SettingsValueRow
           label="图谱样式"
           valueText={lookupLabel(variantList, currentVariant)}
-          disabled={disabled || !resolved.showDiaoxian}
+          disabled={disabled || !effectiveShowDiaoxian}
           testId="lineage-tree-variant-select"
           onClick={() => setActiveDialog({ kind: 'lineageVariant' })}
         />
@@ -1010,7 +1021,7 @@ export const BookLayoutSettingsPanel: React.FC<
           valueText={
             GEN_NUM_LABELS[effectiveGenerations] ?? `${effectiveGenerations}世`
           }
-          disabled={disabled || !resolved.showDiaoxian}
+          disabled={disabled || !effectiveShowDiaoxian}
           testId="lineage-tree-generations-group"
           onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
         />
@@ -1020,7 +1031,7 @@ export const BookLayoutSettingsPanel: React.FC<
             CHART_MEMBER_SCOPE_OPTIONS,
             resolved.chartMemberScope,
           )}
-          disabled={disabled || !resolved.showDiaoxian}
+          disabled={disabled || !effectiveShowDiaoxian}
           testId="chart-member-scope-group"
           onClick={() => setActiveDialog({ kind: 'chartMemberScope' })}
         />
@@ -1031,7 +1042,7 @@ export const BookLayoutSettingsPanel: React.FC<
               EULER_CHART_MODE_OPTIONS,
               resolved.eulerChartMode,
             )}
-            disabled={disabled || !resolved.showDiaoxian}
+            disabled={disabled || !effectiveShowDiaoxian}
             testId="euler-chart-mode-group"
             onClick={() => setActiveDialog({ kind: 'eulerChartMode' })}
           />
@@ -1039,7 +1050,7 @@ export const BookLayoutSettingsPanel: React.FC<
         <SettingsSwitchRow
           id="layout-show-tree-spouse"
           label="显示配偶"
-          disabled={disabled || !resolved.showDiaoxian}
+          disabled={disabled || !effectiveShowDiaoxian}
           checked={resolved.showTreeSpouse}
           onCheckedChange={(checked) =>
             onLayoutPatch({ showTreeSpouse: checked })
@@ -1055,6 +1066,7 @@ export const BookLayoutSettingsPanel: React.FC<
         testId="layout-panel-biography"
         onInteract={() => onSectionInteract?.('biography')}
       >
+        {!hideLineageOutputToggles && (
         <SettingsSwitchRow
           id="layout-show-shixi"
           label="显示世系表"
@@ -1063,10 +1075,11 @@ export const BookLayoutSettingsPanel: React.FC<
           checked={resolved.showShixi}
           onCheckedChange={(checked) => onLayoutPatch({ showShixi: checked })}
         />
+        )}
 
-        {(resolved.showShixi ||
+        {(effectiveShowShixi ||
           resolved.showIndexTable ||
-          resolved.showDiaoxian) && (
+          effectiveShowDiaoxian) && (
           <>
             <SettingsValueRow
               label="行传排序"
@@ -1091,7 +1104,7 @@ export const BookLayoutSettingsPanel: React.FC<
           </>
         )}
 
-        {resolved.showShixi && (
+        {effectiveShowShixi && (
           <>
             {styleCaps.allowedRegisterDirections.length > 1 && (
               <SettingsValueRow

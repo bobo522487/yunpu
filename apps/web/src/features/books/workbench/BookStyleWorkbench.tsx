@@ -1145,6 +1145,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             <BookLayoutSettingsPanel
               embedded
               visibleSections={[contextSection]}
+              hideLineageOutputToggles={!isFamily}
               book={previewBook}
               onLayoutPatch={handleLayoutPanelPatch}
               onSectionInteract={handleLayoutSectionInteract}

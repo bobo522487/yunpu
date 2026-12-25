@@ -937,6 +937,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       <LineageSettingsModal
         open={Boolean(settingsNode)}
         node={settingsNode}
+        layoutConfig={book.layoutConfig}
         onClose={() => setSettingsNode(null)}
         onSave={(updates) => {
           if (!settingsNode) return;

@@ -412,4 +412,75 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     }
     expect(checkedSameGenTreeSpread).toBe(true);
   });
+
+  it('always emits canonical 世系图 and 世系表 TOC entries and page titles regardless of legacy tocTitle values', () => {
+    const chart1 = 'chart-canonical-titles';
+    const persons = [
+      makePerson('p1', chart1, '箕'),
+      makePerson('p2', chart1, '文'),
+    ];
+    const relations = [makeRel('r1', 'p1', 'p2')];
+    const sections = createEmptyBookSections();
+    const lineageNode: CatalogLineageNode = {
+      id: 'lin-canonical',
+      nodeType: 'lineage',
+      chartId: chart1,
+      chartName: '桐梓毛台箕公',
+      totalTitle: '桐梓毛台箕公',
+      eyebrowTitle: '桐梓毛台箕公',
+      startMemberId: 'p1',
+      startMemberName: '陈箕',
+      descendantScope: 'all',
+      indexConfig: { enabled: true, inToc: true, tocTitle: '旧族丁检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '旧吊线图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '旧世系录' },
+    };
+    sections.lineage.items.push(lineageNode);
+
+    const book: BookRecord = {
+      id: 'book-canonical-titles',
+      projectId: PROJECT_ID,
+      bookName: '陈氏宗谱',
+      headerName: '陈氏宗谱',
+      volumeNo: '全一卷',
+      hallName: '聚兴堂',
+      editor: '陈氏编委会',
+      compilationDate: '2026',
+      sections,
+      layoutConfig: {
+        ...DEFAULT_BOOK_LAYOUT,
+        lineageStyle: 'modern_double',
+        showDiaoxian: true,
+        showShixi: true,
+      },
+      createdAt: ISO,
+      updatedAt: ISO,
+    } as unknown as BookRecord;
+
+    const edition = compileBookEdition({
+      projectId: PROJECT_ID,
+      book,
+      articlesByKey: {},
+      lineageTree: [{ id: chart1, title: '桐梓毛台箕公', type: 'item' } as unknown as TreeItem],
+      personsByChart: { [`${PROJECT_ID}::${chart1}`]: persons },
+      graphIndexByChart: {
+        [`${PROJECT_ID}::${chart1}`]: buildLineageGraphIndex({ persons, relations }),
+      },
+      projectSurname: '陈',
+      resolvedHall: '聚兴堂',
+    });
+
+    const tocEntries = edition.pages
+      .filter((p) => p.type === 'toc')
+      .flatMap((p) => p.tocEntries ?? []);
+    expect(tocEntries.some((e) => e.title === '桐梓毛台箕公 · 世系图')).toBe(true);
+    expect(tocEntries.some((e) => e.title === '桐梓毛台箕公 · 世系表')).toBe(true);
+    expect(tocEntries.some((e) => e.title.includes('旧吊线图'))).toBe(false);
+    expect(tocEntries.some((e) => e.title.includes('旧世系录'))).toBe(false);
+
+    const firstTree = edition.pages.find((p) => p.type === 'lineage_tree');
+    const firstTable = edition.pages.find((p) => p.type === 'lineage_table');
+    expect(firstTree?.title).toBe('桐梓毛台箕公 · 世系图');
+    expect(firstTable?.title).toBe('桐梓毛台箕公 · 世系表');
+  });
 });

@@ -26,9 +26,9 @@ const PAGE_TYPE_LABELS: Record<CompiledPage['type'], string> = {
   blank_spacer: '衬页',
   toc: '总目',
   article: '谱文',
-  lineage_index: '检索',
-  lineage_tree: '吊线',
-  lineage_table: '谱表',
+  lineage_index: '检索表',
+  lineage_tree: '世系图',
+  lineage_table: '世系表',
 };
 
 export const BookRightPanel: React.FC<BookRightPanelProps> = ({

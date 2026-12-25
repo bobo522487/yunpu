@@ -168,8 +168,8 @@ export const AddLineageModal: React.FC<AddLineageModalProps> = ({
       ...(scope === 'generations' ? { maxGenerations } : {}),
       totalTitle: resolvedTitle,
       eyebrowTitle: resolvedTitle,
-      indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
-      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '吊线图' },
+      indexConfig: { enabled: true, inToc: true, tocTitle: '检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
       shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
     });
     handleClose();

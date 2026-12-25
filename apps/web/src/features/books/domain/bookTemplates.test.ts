@@ -71,5 +71,14 @@ describe('bookTemplates', () => {
     expect(byId.get('builtin-lineage-modern')!.layoutPatch.lineageStyle).toBe('modern_double');
     expect(byId.get('builtin-lineage-modern')!.name).toBe('现代书籍');
     expect(byId.get('builtin-lineage-modern')!.description).toContain('现代书籍');
+
+    for (const id of [
+      'builtin-lineage-euler',
+      'builtin-lineage-su',
+      'builtin-lineage-modern',
+    ]) {
+      expect(byId.get(id)!.layoutPatch.showDiaoxian).toBe(true);
+      expect(byId.get(id)!.layoutPatch.showShixi).toBe(true);
+    }
   });
 });

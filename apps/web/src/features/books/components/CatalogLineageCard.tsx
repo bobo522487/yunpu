@@ -257,7 +257,7 @@ export const CatalogLineageCard: React.FC<CatalogLineageCardProps> = ({
                       }
                       className="h-3.5 w-3.5 accent-primary cursor-pointer"
                     />
-                    <span>吊线图</span>
+                    <span>世系图</span>
                   </label>
                   <label className="inline-flex items-center gap-1.5 text-foreground cursor-pointer select-none">
                     <input

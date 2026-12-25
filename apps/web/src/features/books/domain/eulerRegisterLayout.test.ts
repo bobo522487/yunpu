@@ -7,6 +7,7 @@ import type {
 } from '../types';
 import { ptToPx } from './bookTypesettingSpec';
 import { reconcileSpreadTierPlaques } from './bookFlipReaderModel';
+import { EULER_CHILDREN_SLOT_TOKEN } from '../../lineage/domain/biography/facts';
 import {
   buildEulerRegisterPages,
   buildFallbackEulerGridPage,
@@ -692,5 +693,176 @@ describe('eulerRegisterLayout', () => {
     expect(fixed[4]?.showTierPlaques).toBe(false);
     expect(fixed[5]?.showTierPlaques).toBe(true);
     expect(fixed[6]?.showTierPlaques).toBe(true);
+  });
+
+  it('lays out Euler multi-child dedicated columns with group headers, aligned bottom reserve, page badges, and remap support', () => {
+    const layout = makeEulerLayout();
+    const entries: CompiledLineageEntry[] = [
+      {
+        id: 'f1',
+        name: '晓文',
+        generation: 15,
+        summaryText: `高中毕业\n${EULER_CHILDREN_SLOT_TOKEN}`,
+        childrenNames: ['瑾秋', '瑾明', '瑾良', '瑾英'],
+        childrenRefs: [
+          { id: 'c1', name: '瑾秋', sex: 'male' },
+          { id: 'c2', name: '瑾明', sex: 'male' },
+          { id: 'c3', name: '瑾良', sex: 'male' },
+          { id: 'c4', name: '瑾英', sex: 'female' },
+        ],
+        eulerChildrenConfig: { leadPrefix: '生', suffixTemplate: '[页$page]' },
+      },
+      makeEntry('c1', '瑾秋', 16, '长子简传。'),
+      makeEntry('c2', '瑾明', 16, '次子简传。'),
+      makeEntry('c3', '瑾良', 16, '三子简传。'),
+      makeEntry('c4', '瑾英', 16, '长女简传。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['f1', null],
+      ['c1', 'f1'],
+      ['c2', 'f1'],
+      ['c3', 'f1'],
+      ['c4', 'f1'],
+    ]);
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+    const allCols = res.pages.flatMap((p) =>
+      p.eulerGridPage.tiers.flatMap((t) =>
+        t.fragments
+          .filter((f) => f.personId === 'f1')
+          .flatMap((f) => f.columns),
+      ),
+    );
+    const childCols = allCols.filter((c) => c.childColumn);
+    expect(childCols).toHaveLength(4);
+    expect(childCols[0]?.childColumn?.groupHeader).toBe('生子三');
+    expect(childCols[1]?.childColumn?.groupHeader).toBeUndefined();
+    expect(childCols[2]?.childColumn?.groupHeader).toBeUndefined();
+    expect(childCols[3]?.childColumn?.groupHeader).toBe('生女一');
+    const sharedReserve = childCols[0]?.childColumn?.reserveBottomUnits;
+    expect(childCols.every((c) => c.childColumn?.reserveBottomUnits === sharedReserve)).toBe(true);
+    expect(childCols[0]?.childColumn?.pageBadgeText).toBe('页6');
+
+    const remapped = remapEulerGridPageCrossRefs(
+      res.pages[0].eulerGridPage,
+      (oldNo) => oldNo + 10,
+    );
+    const remappedChild = remapped.tiers
+      .flatMap((t) => t.fragments)
+      .flatMap((f) => f.columns)
+      .find((c) => c.childColumn?.childPersonId === 'c1');
+    expect(remappedChild?.childColumn?.childPageRef).toBe(16);
+    expect(remappedChild?.childColumn?.pageBadgeText).toBe('页16');
+
+    // 恒等映射不克隆 fragment
+    const identityRemapped = remapEulerGridPageCrossRefs(
+      res.pages[0].eulerGridPage,
+      (oldNo) => oldNo,
+    );
+    expect(identityRemapped.tiers[0].fragments[0]).toBe(
+      res.pages[0].eulerGridPage.tiers[0].fragments[0],
+    );
+
+    // 无模板预置徽章在重排时不丢失
+    const manualGrid = structuredClone(res.pages[0].eulerGridPage);
+    const manualCol = manualGrid.tiers
+      .flatMap((t) => t.fragments)
+      .flatMap((f) => f.columns)
+      .find((c) => c.childColumn?.childPersonId === 'c1')!;
+    delete manualCol.childColumn!.pageSuffixTemplate;
+    manualCol.childColumn!.pageBadgeText = '旧6';
+    const manualRemapped = remapEulerGridPageCrossRefs(manualGrid, (n) => n + 2);
+    const afterManual = manualRemapped.tiers
+      .flatMap((t) => t.fragments)
+      .flatMap((f) => f.columns)
+      .find((c) => c.childColumn?.childPersonId === 'c1')!;
+    expect(afterManual.childColumn?.pageBadgeText).toBe('旧6');
+    expect(afterManual.childColumn?.childPageRef).toBe(8);
+
+    // convertCompiledPageScript 覆盖 childColumn 全部可见字段
+    const childPage: CompiledPage = {
+      pageNo: 6,
+      type: 'lineage_table',
+      sectionCode: 'lineage',
+      headerTitle: '宗谱',
+      eyebrowTitle: '世系',
+      hallName: '百忍堂',
+      lineageEntries: res.pages[0].entries,
+      eulerGridPage: res.pages[0].eulerGridPage,
+      lineageStyle: 'euler',
+    };
+    const converted = convertCompiledPageScript(childPage, (s) =>
+      s.replaceAll('页', '頁').replaceAll('瑾', '瑜'),
+    );
+    const convertedChild = converted.eulerGridPage?.tiers
+      .flatMap((t) => t.fragments)
+      .flatMap((f) => f.columns)
+      .find((c) => c.childColumn?.childPersonId === 'c1')?.childColumn;
+    expect(convertedChild?.childName).toBe('瑜秋');
+    expect(convertedChild?.pageBadgeText).toBe('頁6');
+  });
+
+  it('reserves multi-char height for unbracketed $page suffix and strips dangling punct on empty childrenRefs', () => {
+    const layout = makeEulerLayout();
+    const res = buildEulerRegisterPages({
+      entries: [
+        {
+          id: 'f1',
+          name: '晓文',
+          generation: 15,
+          summaryText: `生于民国，${EULER_CHILDREN_SLOT_TOKEN}`,
+          childrenNames: [],
+          childrenRefs: [],
+        },
+        {
+          id: 'f2',
+          name: '晓武',
+          generation: 15,
+          summaryText: `高中毕业\n${EULER_CHILDREN_SLOT_TOKEN}`,
+          childrenNames: ['瑾秋'],
+          childrenRefs: [{ id: 'c1', name: '瑾秋', sex: 'male' }],
+          eulerChildrenConfig: { leadPrefix: '生', suffixTemplate: '（见$page页）' },
+        },
+        makeEntry('c1', '瑾秋', 16, '长子。'),
+      ],
+      parentByPersonId: new Map([
+        ['f1', null],
+        ['f2', null],
+        ['c1', 'f2'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+    const f1Text = res.pages
+      .flatMap((p) => p.eulerGridPage.tiers)
+      .flatMap((t) => t.fragments)
+      .filter((f) => f.personId === 'f1')
+      .flatMap((f) => f.columns)
+      .filter((c) => !c.isNameColumn)
+      .flatMap((c) => c.spans.map((s) => s.text))
+      .join('');
+    expect(f1Text).toBe('生于民国');
+    const f2Child = res.pages
+      .flatMap((p) => p.eulerGridPage.tiers)
+      .flatMap((t) => t.fragments)
+      .filter((f) => f.personId === 'f2')
+      .flatMap((f) => f.columns)
+      .find((c) => c.childColumn)?.childColumn;
+    expect(f2Child?.reserveBottomUnits).toBe(2 + 6);
+    expect(f2Child?.pageSuffixText).toBe('（见6页）');
   });
 });

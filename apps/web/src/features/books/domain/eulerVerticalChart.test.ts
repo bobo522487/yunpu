@@ -10,6 +10,7 @@ import type { LineageTreePageScene } from './bookPageScene';
 import {
   buildEulerVerticalDiaoxianWindows,
   computeVerticalDiaoxianLayout,
+  resolveCrossPageBusSpan,
   resolveDiaoxianNodeCaptions,
   stripClanSurnameForChart,
   type DiaoxianPerson,
@@ -535,5 +536,97 @@ describe('Euler vertical lineage chart (ADR-0186)', () => {
       }),
     );
     expect(suHtml).toContain('text-orientation:mixed');
+  });
+
+  it('preserves global RTL order on continuation windows so from_right and to_left cross-page buses never invert or overlap', () => {
+    const persons: DiaoxianPerson[] = [
+      { id: 'g9', name: '九祖', sex: 'male', generation: 9, fatherId: null },
+      { id: 'g10', name: '十祖', sex: 'male', generation: 10, fatherId: 'g9' },
+      { id: 'g11', name: '十一', sex: 'male', generation: 11, fatherId: 'g10' },
+      { id: 'g12', name: '十二', sex: 'male', generation: 12, fatherId: 'g11' },
+      { id: 's1', name: '世甲', sex: 'male', generation: 13, fatherId: 'g12' },
+      { id: 's2', name: '世松', sex: 'male', generation: 13, fatherId: 'g12' },
+      { id: 'd1', name: '德甲', sex: 'male', generation: 14, fatherId: 's1' },
+      ...Array.from({ length: 12 }, (_, i) => ({
+        id: `d1-s${i}`,
+        name: `兴甲${i}`,
+        sex: 'male' as const,
+        generation: 15,
+        fatherId: 'd1',
+      })),
+      { id: 'x-yi', name: '兴义', sex: 'female', generation: 15, fatherId: 'd1' },
+      { id: 'x-bi', name: '兴碧', sex: 'female', generation: 15, fatherId: 'd1' },
+      { id: 'x-qiong', name: '兴琼', sex: 'female', generation: 15, fatherId: 'd1' },
+      { id: 'x-min', name: '兴敏', sex: 'female', generation: 15, fatherId: 'd1' },
+      { id: 'df', name: '德富', sex: 'male', generation: 14, fatherId: 's1' },
+      { id: 'xc', name: '兴财', sex: 'male', generation: 15, fatherId: 'df' },
+      { id: 'xq', name: '兴强', sex: 'male', generation: 15, fatherId: 'df' },
+      { id: 'xp', name: '兴平', sex: 'male', generation: 15, fatherId: 'df' },
+      { id: 'xl', name: '兴兰', sex: 'female', generation: 15, fatherId: 'df' },
+      { id: 'ls', name: '隆水', sex: 'male', generation: 16, fatherId: 'xc' },
+      { id: 'lq', name: '隆琴', sex: 'male', generation: 16, fatherId: 'xc' },
+      { id: 'lb', name: '隆碧', sex: 'female', generation: 16, fatherId: 'xc' },
+      { id: 'lj', name: '隆琼', sex: 'female', generation: 16, fatherId: 'xc' },
+      { id: 'dz', name: '德钟', sex: 'male', generation: 14, fatherId: 's2' },
+      { id: 'xs', name: '兴恕', sex: 'male', generation: 15, fatherId: 'dz' },
+      { id: 'hong', name: '洪', sex: 'male', generation: 16, fatherId: 'xs' },
+      { id: 'jin', name: '劲', sex: 'male', generation: 16, fatherId: 'xs' },
+      { id: 'bo', name: '波', sex: 'male', generation: 16, fatherId: 'xs' },
+      { id: 'dz-c2', name: '兴钟2', sex: 'male', generation: 15, fatherId: 'dz' },
+      { id: 'db', name: '德鈵', sex: 'male', generation: 14, fatherId: 's2' },
+      { id: 'xb1', name: '兴鈵1', sex: 'male', generation: 15, fatherId: 'db' },
+    ];
+
+    const slices = buildEulerVerticalDiaoxianWindows({
+      persons,
+      genCount: 5,
+      colsWithPlaque: 12,
+      colsWithoutPlaque: 14,
+    });
+    const win13Slices = slices.filter((s) => s.startGen === 13);
+    expect(win13Slices.length).toBeGreaterThanOrEqual(2);
+    const p1 = win13Slices[1]!;
+    const layout = computeVerticalDiaoxianLayout(p1.persons, 'rtl_center', {
+      fixedGenerations: p1.generations,
+      isEulerChart: true,
+    });
+
+    const xOf = (id: string) => layout.nodeById.get(id)!.centerRatio;
+    expect(xOf('x-yi')).toBeGreaterThan(xOf('x-min'));
+    expect(xOf('x-min')).toBeGreaterThan(xOf('df'));
+    expect(xOf('df')).toBeGreaterThan(xOf('dz'));
+    expect(xOf('df')).toBeGreaterThan(xOf('s2'));
+
+    const busesByGen = new Map<
+      number,
+      Array<{ flow: string; startX: number; endX: number }>
+    >();
+    for (const bus of p1.crossPageBuses ?? []) {
+      const parentX = layout.nodeById.get(bus.parentId)?.centerRatio ?? null;
+      const childXs = bus.childIds
+        .map((id) => layout.nodeById.get(id)?.centerRatio)
+        .filter((v): v is number => v !== undefined);
+      const span = resolveCrossPageBusSpan({
+        flow: bus.flow,
+        parentX,
+        childXs,
+        leftEdge: 0,
+        rightEdge: 1,
+      });
+      const list = busesByGen.get(bus.parentGeneration) ?? [];
+      list.push({ flow: bus.flow, startX: span.startX, endX: span.endX });
+      busesByGen.set(bus.parentGeneration, list);
+    }
+
+    let pairedTierCount = 0;
+    for (const spans of busesByGen.values()) {
+      if (spans.length < 2) continue;
+      pairedTierCount += 1;
+      const sorted = [...spans].sort((a, b) => a.endX - b.endX);
+      for (let i = 1; i < sorted.length; i += 1) {
+        expect(sorted[i - 1]!.startX).toBeLessThan(sorted[i]!.endX);
+      }
+    }
+    expect(pairedTierCount).toBeGreaterThanOrEqual(1);
   });
 });

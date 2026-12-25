@@ -10,6 +10,7 @@ import {
 import {
   applyBiographyAffixes,
   selectBiographyProfile,
+  unescapeBiographyAffix,
   type ResolvedBiographyTemplate,
 } from '../biographyTemplate';
 import {
@@ -23,6 +24,7 @@ import {
   buildCategorizedLifeFacts,
   buildChildrenSentence,
   buildRankText,
+  EULER_CHILDREN_SLOT_TOKEN,
   extractAliasBuckets,
   extractPersonVitalSnapshot,
   formatBirthItemText,
@@ -39,6 +41,19 @@ import {
   tryFormatMinorBiographyText,
 } from './facts';
 
+function resolveOtherNamesPrefix(
+  item: BookBiographyItemConfig,
+  commonNameItem: BookBiographyItemConfig | undefined,
+  commonNamesCount: number,
+): string {
+  const ownPrefix = item.prefix?.trim() ?? '';
+  if (ownPrefix) return ownPrefix;
+  if (commonNamesCount === 0 && commonNameItem?.enabled) {
+    return commonNameItem.prefix?.trim() ?? '';
+  }
+  return '';
+}
+
 function renderSpouseDetailRuns(
   spouse: PersonDto,
   items: readonly BookBiographyItemConfig[],
@@ -47,10 +62,11 @@ function renderSpouseDetailRuns(
   _partnerBurialPlace: string,
 ): BiographyTextRun[] {
   const aliases = extractAliasBuckets(spouse);
-  const lifeFacts = buildCategorizedLifeFacts(spouse);
+  const lifeFacts = buildCategorizedLifeFacts(spouse, fmt?.biographyPunctuation);
   const vitals = extractPersonVitalSnapshot(
     spouse,
     fmt?.ageConvention ?? 'virtual',
+    fmt?.biographyPunctuation,
   );
 
   const runs: BiographyTextRun[] = [];
@@ -63,27 +79,46 @@ function renderSpouseDetailRuns(
     item: BookBiographyItemConfig,
     isFirstOfItem: boolean,
   ) => {
-    const hasTrailingSpace = /[ \u3000]+$/.test(text);
-    const clean = text.trim();
+    const leadingNl = text.match(/^\n+/)?.[0] ?? '';
+    const trailingNl = text.match(/\n+$/)?.[0] ?? '';
+    const body = text.slice(leadingNl.length, text.length - trailingNl.length);
+    const hasTrailingSpace = /[ \u3000]+$/.test(body);
+    const clean = body.trim();
     if (!clean) return;
     if (hasPrev) {
       const sep = isFirstOfItem ? prevSeparator : 'auto';
-      if (sep === 'newline' || (isFirstOfItem && item.newline)) {
+      if (leadingNl.length > 0 || sep === 'newline' || (isFirstOfItem && item.newline)) {
         runs.push({ text: '\n', bold: false });
       } else if (sep === 'space' || (isFirstOfItem && item.space)) {
         runs.push({ text: ' ', bold: false });
       } else if (sep === 'none') {
         // 紧贴无分隔
       } else if (!prevEndedWithPunct) {
-        runs.push({ text: '，', bold: false });
+        if (fmt?.biographyPunctuation === 'space') {
+          runs.push({ text: ' ', bold: false });
+        } else if (fmt?.biographyPunctuation === 'none') {
+          // 无断句符号
+        } else {
+          runs.push({ text: '，', bold: false });
+        }
       }
+    } else if (leadingNl.length > 0) {
+      // 首条详情前带 `\n`，留给上层 buildSpouseRunEntriesWithTemplate 在配偶名后直接换新行
+      runs.push({ text: '\n', bold: false });
     }
     runs.push({ text: clean, bold: Boolean(item.bold) });
     hasPrev = true;
     prevEndedWithPunct = TRAILING_PUNCT_RE.test(clean);
     const baseSep = item.separator ?? 'auto';
-    prevSeparator = baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep;
+    prevSeparator =
+      trailingNl.length > 0
+        ? 'newline'
+        : baseSep === 'auto' && hasTrailingSpace
+          ? 'space'
+          : baseSep;
   };
+
+  const commonNameItem = items.find((i) => i.key === 'common_name');
 
   for (const item of items) {
     if (!item.enabled) continue;
@@ -103,22 +138,34 @@ function renderSpouseDetailRuns(
         for (const v of aliases.hao)
           emit(applyBiographyAffixes(v, item.prefix, item.suffix));
         break;
-      case 'common_name':
-        for (const v of aliases.commonNames)
+      case 'title':
+        for (const v of aliases.titles)
           emit(applyBiographyAffixes(v, item.prefix, item.suffix));
+        break;
+      case 'common_name':
+        if (aliases.commonNames.length > 0) {
+          emit(
+            applyBiographyAffixes(
+              aliases.commonNames.join('、'),
+              item.prefix,
+              item.suffix,
+            ),
+          );
+        }
         break;
       case 'other_names':
         if (aliases.otherNames.length > 0) {
           emit(
             applyBiographyAffixes(
               aliases.otherNames.join('、'),
-              item.prefix,
+              resolveOtherNamesPrefix(
+                item,
+                commonNameItem,
+                aliases.commonNames.length,
+              ),
               item.suffix,
             ),
           );
-        }
-        for (const t of aliases.titles) {
-          emit(t);
         }
         break;
       case 'posthumous':
@@ -237,6 +284,28 @@ function renderSpouseDetailRuns(
           }
         }
         break;
+      case 'cremation':
+        if (!spouse.isLiving && vitals.cremationText) {
+          emit(
+            applyBiographyAffixes(
+              vitals.cremationText,
+              item.prefix,
+              item.suffix,
+            ),
+          );
+        }
+        break;
+      case 'reburial':
+        if (!spouse.isLiving && vitals.reburialText) {
+          emit(
+            applyBiographyAffixes(
+              vitals.reburialText,
+              item.prefix,
+              item.suffix,
+            ),
+          );
+        }
+        break;
       default:
         break;
     }
@@ -256,7 +325,10 @@ function buildSpouseRunEntriesWithTemplate(
   if (spouses.length === 0) return [];
 
   const hasExplicitPrefix = spouseItem.prefix !== undefined;
-  const configuredPrefix = (spouseItem.prefix ?? '').trim();
+  const rawExpandedPrefix = unescapeBiographyAffix(spouseItem.prefix);
+  const configuredPrefix = rawExpandedPrefix.replace(/^\n+|\n+$/g, '').trim();
+  const rawExpandedSuffix = unescapeBiographyAffix(spouseItem.suffix);
+  const cleanSuffix = rawExpandedSuffix.replace(/^\n+|\n+$/g, '');
 
   const entries = spouses.map((sp, index) => {
     const rawRel = topology.getRankLabel(sp.id)?.trim() || '';
@@ -318,7 +390,7 @@ function buildSpouseRunEntriesWithTemplate(
     const combined = applyBiographyAffixes(
       entries.map((entry) => `${entry.rel}${entry.fullName}`).join('、'),
       undefined,
-      spouseItem.suffix,
+      cleanSuffix,
     );
     return [[{ text: combined, bold: itemBold }]];
   }
@@ -327,7 +399,7 @@ function buildSpouseRunEntriesWithTemplate(
     const head = applyBiographyAffixes(
       `${entry.rel}${entry.fullName}`,
       undefined,
-      entry.detailRuns.length === 0 ? spouseItem.suffix : undefined,
+      entry.detailRuns.length === 0 ? cleanSuffix : undefined,
     );
     if (entry.detailRuns.length === 0) {
       return [{ text: head, bold: itemBold }];
@@ -335,18 +407,24 @@ function buildSpouseRunEntriesWithTemplate(
     const runs: BiographyTextRun[] = [{ text: head, bold: itemBold }];
     const firstDetailText = entry.detailRuns[0]?.text ?? '';
     if (!firstDetailText.startsWith('\n') && !firstDetailText.startsWith(' ')) {
-      runs.push({ text: '，', bold: false });
+      if (fmt?.biographyPunctuation === 'space') {
+        runs.push({ text: ' ', bold: false });
+      } else if (fmt?.biographyPunctuation === 'none') {
+        // 无断句符号
+      } else {
+        runs.push({ text: '，', bold: false });
+      }
     }
     for (const r of entry.detailRuns) {
       runs.push({ text: r.text, bold: Boolean(r.bold || itemBold) });
     }
-    if (spouseItem.suffix?.trim()) {
+    if (cleanSuffix.trim()) {
       const last = runs[runs.length - 1];
       if (last) {
         last.text = applyBiographyAffixes(
           last.text,
           undefined,
-          spouseItem.suffix,
+          cleanSuffix,
         );
       }
     }
@@ -413,17 +491,23 @@ export function generateTemplateBiographyRuns(
     Boolean(rankText) && firstItem?.key === 'rank' && firstItem?.enabled;
 
   const aliases = extractAliasBuckets(person);
-  const lifeFacts = buildCategorizedLifeFacts(person);
+  const lifeFacts = buildCategorizedLifeFacts(person, fmt?.biographyPunctuation);
   const vitals = extractPersonVitalSnapshot(
     person,
     fmt?.ageConvention ?? 'virtual',
+    fmt?.biographyPunctuation,
   );
 
   const hasBirth = Boolean(vitals.birthFormatted || vitals.birthPlace);
   const hasDeath = Boolean(vitals.deathFormatted || vitals.deathPlace);
-  const hasBurial = Boolean(vitals.burialDate || vitals.burialPlace);
+  const hasDisposition = Boolean(
+    vitals.burialDate ||
+      vitals.burialPlace ||
+      vitals.cremationText ||
+      vitals.reburialText,
+  );
   const missingVitals = !person.isLiving
-    ? resolveMissingVitalClauses(hasBirth, hasDeath, hasBurial)
+    ? resolveMissingVitalClauses(hasBirth, hasDeath, hasDisposition)
     : null;
 
   const birthDateEnabled = profileItems.some(
@@ -432,9 +516,14 @@ export function generateTemplateBiographyRuns(
   const deathDateEnabled = profileItems.some(
     (i) => i.key === 'death_date' && i.enabled,
   );
-  const burialEnabled = profileItems.some(
-    (i) => i.key === 'burial_place' && i.enabled,
+  const dispositionEnabled = profileItems.some(
+    (i) =>
+      (i.key === 'burial_place' ||
+        i.key === 'cremation' ||
+        i.key === 'reburial') &&
+      i.enabled,
   );
+  const commonNameItem = profileItems.find((i) => i.key === 'common_name');
 
   type SegmentGroup =
     | 'header'
@@ -449,6 +538,7 @@ export function generateTemplateBiographyRuns(
   let prevSeparator: BookBiographySeparator = 'auto';
   let substantiveCount = 0;
   let combinedMissingInserted = false;
+  let dispositionMissingInserted = false;
 
   const pushRuns = (
     group: SegmentGroup,
@@ -476,6 +566,8 @@ export function generateTemplateBiographyRuns(
       } else if (!prevEndedWithPunct) {
         if (fmt?.biographyPunctuation === 'space') {
           runs.push({ text: ' ', bold: false });
+        } else if (fmt?.biographyPunctuation === 'none') {
+          // 无断句符号
         } else {
           const isGroupBreak = Boolean(opts.forceNewSentence);
           const sep =
@@ -504,29 +596,38 @@ export function generateTemplateBiographyRuns(
     isFirstOfItem: boolean,
     isSubstantive = true,
   ) => {
-    const hasTrailingSpace = /[ \u3000]+$/.test(text);
-    const clean = text.trim();
+    const leadingNl = text.match(/^\n+/)?.[0] ?? '';
+    const trailingNl = text.match(/\n+$/)?.[0] ?? '';
+    const body = text.slice(leadingNl.length, text.length - trailingNl.length);
+    const hasTrailingSpace = /[ \u3000]+$/.test(body);
+    const clean = body.trim();
     if (!clean) return;
     const baseSep = item.separator ?? 'auto';
     pushRuns(
       group,
       [{ text: clean, bold: Boolean(item.bold) }],
       {
-        newline: isFirstOfItem ? Boolean(item.newline) : false,
+        newline: leadingNl.length > 0 || (isFirstOfItem ? Boolean(item.newline) : false),
         space: isFirstOfItem ? Boolean(item.space) : false,
         nextSeparator:
-          baseSep === 'auto' && hasTrailingSpace ? 'space' : baseSep,
+          trailingNl.length > 0
+            ? 'newline'
+            : baseSep === 'auto' && hasTrailingSpace
+              ? 'space'
+              : baseSep,
       },
       isSubstantive,
     );
   };
 
   if (rankFirstInHeader && firstItem) {
-    const rankAffixed = applyBiographyAffixes(
+    const rawRankAffixed = applyBiographyAffixes(
       rankText,
       firstItem.prefix,
       firstItem.suffix,
     );
+    const rankTrailingNl = rawRankAffixed.match(/\n+$/)?.[0] ?? '';
+    const rankAffixed = rawRankAffixed.replace(/^\n+|\n+$/g, '');
     const headRuns: BiographyTextRun[] = [];
     if (!omitHeaderIdentity && identity.genLabel) {
       headRuns.push({ text: `${identity.genLabel} `, bold: false });
@@ -538,7 +639,10 @@ export function generateTemplateBiographyRuns(
     pushRuns(
       'header',
       headRuns,
-      { nextSeparator: firstItem.separator ?? 'auto' },
+      {
+        nextSeparator:
+          rankTrailingNl.length > 0 ? 'newline' : (firstItem.separator ?? 'auto'),
+      },
       false,
     );
   } else if (!omitHeaderIdentity) {
@@ -578,11 +682,35 @@ export function generateTemplateBiographyRuns(
           );
         }
         break;
-      case 'common_name':
-        for (const v of aliases.commonNames) {
+      case 'generation_word': {
+        const genWord = person.generationWord?.trim();
+        if (genWord) {
+          emit(
+            'header',
+            applyBiographyAffixes(genWord, item.prefix, item.suffix),
+            false,
+          );
+        }
+        break;
+      }
+      case 'title':
+        for (const v of aliases.titles) {
           emit(
             'header',
             applyBiographyAffixes(v, item.prefix, item.suffix),
+            false,
+          );
+        }
+        break;
+      case 'common_name':
+        if (aliases.commonNames.length > 0) {
+          emit(
+            'header',
+            applyBiographyAffixes(
+              aliases.commonNames.join('、'),
+              item.prefix,
+              item.suffix,
+            ),
             false,
           );
         }
@@ -593,7 +721,11 @@ export function generateTemplateBiographyRuns(
             'header',
             applyBiographyAffixes(
               aliases.otherNames.join('、'),
-              item.prefix,
+              resolveOtherNamesPrefix(
+                item,
+                commonNameItem,
+                aliases.commonNames.length,
+              ),
               item.suffix,
             ),
             false,
@@ -666,9 +798,6 @@ export function generateTemplateBiographyRuns(
             'life',
             applyBiographyAffixes(lifeFacts.career, item.prefix, item.suffix),
           );
-        }
-        if (aliases.titles.length > 0) {
-          emit('life', aliases.titles.join('，'));
         }
         break;
       case 'residence':
@@ -776,14 +905,64 @@ export function generateTemplateBiographyRuns(
                 item.suffix,
               ),
             );
-          } else if (missingVitals?.burialMissing) {
+          } else if (
+            missingVitals?.burialMissing &&
+            !dispositionMissingInserted
+          ) {
             emit('death', missingVitals.burialMissing);
+            dispositionMissingInserted = true;
+          }
+        }
+        break;
+      case 'cremation':
+        if (!person.isLiving) {
+          if (vitals.cremationText) {
+            emit(
+              'death',
+              applyBiographyAffixes(
+                vitals.cremationText,
+                item.prefix,
+                item.suffix,
+              ),
+            );
+          } else if (
+            missingVitals?.burialMissing &&
+            !dispositionMissingInserted
+          ) {
+            emit('death', missingVitals.burialMissing);
+            dispositionMissingInserted = true;
+          }
+        }
+        break;
+      case 'reburial':
+        if (!person.isLiving) {
+          if (vitals.reburialText) {
+            emit(
+              'death',
+              applyBiographyAffixes(
+                vitals.reburialText,
+                item.prefix,
+                item.suffix,
+              ),
+            );
+          } else if (
+            missingVitals?.burialMissing &&
+            !dispositionMissingInserted
+          ) {
+            emit('death', missingVitals.burialMissing);
+            dispositionMissingInserted = true;
           }
         }
         break;
       case 'spouses':
         if (!identity.isSpouse) {
           const spouses = topology.getSpouses(person.id);
+          const spouseStartsWithNewline = /^\n/.test(
+            unescapeBiographyAffix(item.prefix),
+          );
+          const spouseEndsWithNewline = /\n$/.test(
+            unescapeBiographyAffix(item.suffix),
+          );
           const spouseRunEntries = buildSpouseRunEntriesWithTemplate(
             person,
             spouses,
@@ -798,13 +977,17 @@ export function generateTemplateBiographyRuns(
               'spouses',
               spRuns,
               {
-                newline: spIdx === 0 ? Boolean(item.newline) : false,
+                newline:
+                  spouseStartsWithNewline ||
+                  (spIdx === 0 ? Boolean(item.newline) : false),
                 space: spIdx === 0 ? Boolean(item.space) : false,
                 nextSeparator:
                   spIdx === spouseRunEntries.length - 1
-                    ? (item.separator ?? 'auto')
+                    ? spouseEndsWithNewline
+                      ? 'newline'
+                      : (item.separator ?? 'auto')
                     : 'auto',
-                forceNewSentence: true,
+                forceNewSentence: !spouseStartsWithNewline,
               },
               true,
             );
@@ -813,26 +996,62 @@ export function generateTemplateBiographyRuns(
         break;
       case 'children':
         if (!identity.isSpouse) {
+          const expandedPrefix = unescapeBiographyAffix(item.prefix);
+          const expandedSuffix = unescapeBiographyAffix(item.suffix);
+          const startsWithNewline = /^\n/.test(expandedPrefix);
+          const endsWithNewline = /\n$/.test(expandedSuffix);
+          const cleanPrefix = expandedPrefix.replace(/^\n+|\n+$/g, '');
+          const cleanSuffix = expandedSuffix.replace(/^\n+|\n+$/g, '');
+
+          if (fmt?.eulerStructuredChildren) {
+            if (topology.getChildren(person.id).length > 0) {
+              pushRuns(
+                'children',
+                [{ text: EULER_CHILDREN_SLOT_TOKEN, bold: false }],
+                {
+                  newline: Boolean(item.newline) || startsWithNewline,
+                  space: Boolean(item.space),
+                  nextSeparator: endsWithNewline
+                    ? 'newline'
+                    : (item.separator ?? 'auto'),
+                  forceNewSentence: !startsWithNewline,
+                },
+                true,
+              );
+            }
+            break;
+          }
+
+          const hasPageVar = cleanSuffix.includes('$page');
           const childSentence = buildChildrenSentence(
             person,
             identity.effectiveSurname,
             topology,
-            item.format?.childrenPunctuation ?? fmt?.childrenPunctuation,
+            fmt?.childrenPunctuation ?? item.format?.childrenPunctuation,
+            hasPageVar
+              ? {
+                  childPageById: fmt?.childPageById,
+                  childPageTokenById: fmt?.childPageTokenById,
+                  childSuffixTemplate: cleanSuffix,
+                }
+              : undefined,
           );
           if (childSentence) {
             const affixed = applyBiographyAffixes(
               childSentence,
-              item.prefix,
-              item.suffix,
+              cleanPrefix,
+              hasPageVar ? '' : cleanSuffix,
             );
             pushRuns(
               'children',
               [{ text: affixed, bold: Boolean(item.bold) }],
               {
-                newline: Boolean(item.newline),
+                newline: Boolean(item.newline) || startsWithNewline,
                 space: Boolean(item.space),
-                nextSeparator: item.separator ?? 'auto',
-                forceNewSentence: true,
+                nextSeparator: endsWithNewline
+                  ? 'newline'
+                  : (item.separator ?? 'auto'),
+                forceNewSentence: !startsWithNewline,
               },
               true,
             );
@@ -846,7 +1065,7 @@ export function generateTemplateBiographyRuns(
     !person.isLiving &&
     missingVitals?.combinedMissing &&
     !combinedMissingInserted &&
-    (birthDateEnabled || deathDateEnabled || burialEnabled)
+    (birthDateEnabled || deathDateEnabled || dispositionEnabled)
   ) {
     pushRuns(
       'death',
@@ -868,12 +1087,20 @@ export function generateTemplateBiographyRuns(
 
   if (runs.length === 0) return [];
   const lastText = runs[runs.length - 1]?.text ?? '';
+  const omitTrailingPeriodForChildren =
+    prevGroup === 'children' &&
+    (fmt?.childrenPunctuation === 'space' ||
+      fmt?.childrenPunctuation === 'punctuation_no_period' ||
+      fmt?.childrenPunctuation === 'none');
   if (
     lastText &&
     !TRAILING_PUNCT_RE.test(lastText) &&
     !lastText.endsWith('\n') &&
+    !lastText.endsWith(EULER_CHILDREN_SLOT_TOKEN) &&
     fmt?.biographyPunctuation !== 'space' &&
-    fmt?.biographyPunctuation !== 'punctuation_no_period'
+    fmt?.biographyPunctuation !== 'punctuation_no_period' &&
+    fmt?.biographyPunctuation !== 'none' &&
+    !omitTrailingPeriodForChildren
   ) {
     runs.push({ text: '。', bold: false });
   }

@@ -75,6 +75,7 @@ function buildSpouseSentences(
     const vitals = extractPersonVitalSnapshot(
       sp,
       fmt?.ageConvention ?? 'virtual',
+      fmt?.biographyPunctuation,
     );
 
     const detailParts: string[] = [];
@@ -102,10 +103,16 @@ function buildSpouseSentences(
     return [items.map((item) => `${item.rel}${item.fullName}`).join('、')];
   }
 
+  const clauseSep =
+    fmt?.biographyPunctuation === 'space'
+      ? ' '
+      : fmt?.biographyPunctuation === 'none'
+        ? ''
+        : '，';
   return items.map((item) => {
     const head = `${item.rel}${item.fullName}`;
     return item.detailParts.length > 0
-      ? `${head}，${item.detailParts.join('，')}`
+      ? `${head}${clauseSep}${item.detailParts.join(clauseSep)}`
       : head;
   });
 }
@@ -168,6 +175,12 @@ export function generatePersonBiography(
   const fmt = options?.format;
   const fieldSet = fmt?.fields ? new Set<BookBiographyField>(fmt.fields) : null;
   const hasField = (f: BookBiographyField) => !fieldSet || fieldSet.has(f);
+  const clauseSep =
+    fmt?.biographyPunctuation === 'space'
+      ? ' '
+      : fmt?.biographyPunctuation === 'none'
+        ? ''
+        : '，';
 
   const rankText = hasField('rank')
     ? buildRankText(
@@ -191,7 +204,7 @@ export function generatePersonBiography(
     : { headerAliases: [], titleAliases: [], posthumousAliases: [] };
 
   const headerParts: string[] = [headBase, ...headerAliases];
-  const headerSentence = headerParts.filter(Boolean).join('，');
+  const headerSentence = headerParts.filter(Boolean).join(clauseSep);
 
   // 未成年人（在世且 < 18 岁）脱敏保护：仅保留身份头 + 出生年份，绝不输出「失考」
   const referenceYear = options?.referenceYear ?? new Date().getFullYear();
@@ -212,6 +225,7 @@ export function generatePersonBiography(
   const vitals = extractPersonVitalSnapshot(
     person,
     fmt?.ageConvention ?? 'virtual',
+    fmt?.biographyPunctuation,
   );
   const birthFormatted = hasField('birth_date') ? vitals.birthFormatted : null;
   const birthPlace = hasField('birth_place') ? vitals.birthPlace : '';
@@ -225,24 +239,28 @@ export function generatePersonBiography(
   const deathPlace = hasField('death_date') ? vitals.deathPlace : '';
 
   const lifeSentence = hasField('life_facts')
-    ? buildLifeFactsSentence(person)
+    ? buildLifeFactsSentence(person, fmt?.biographyPunctuation)
     : '';
 
   if (person.isLiving) {
     if (birthParts.length > 0) {
-      mainClauses.push(birthParts.join('，'));
+      mainClauses.push(birthParts.join(clauseSep));
     }
     if (lifeSentence) {
       mainClauses.push(lifeSentence);
     }
     if (titleAliases.length > 0) {
-      mainClauses.push(titleAliases.join('，'));
+      mainClauses.push(titleAliases.join(clauseSep));
     }
   } else {
     const hasBirthInfo = birthParts.length > 0;
     const hasDeathInfo = Boolean(deathFormatted || deathPlace);
+    const hasPrimaryBurial = Boolean(vitals.burialDate || vitals.burialPlace);
+    const hasCremation = Boolean(vitals.cremationText);
+    const hasReburial = Boolean(vitals.reburialText);
     const hasBurialInfo = Boolean(
-      hasField('burial_place') && (vitals.burialDate || vitals.burialPlace),
+      hasField('burial_place') &&
+        (hasPrimaryBurial || hasCremation || hasReburial),
     );
     const missing = resolveMissingVitalClauses(
       hasBirthInfo,
@@ -251,7 +269,7 @@ export function generatePersonBiography(
     );
 
     if (hasBirthInfo) {
-      mainClauses.push(birthParts.join('，'));
+      mainClauses.push(birthParts.join(clauseSep));
     } else if (missing.birthMissing) {
       mainClauses.push(missing.birthMissing);
     }
@@ -259,7 +277,7 @@ export function generatePersonBiography(
       mainClauses.push(lifeSentence);
     }
     if (titleAliases.length > 0) {
-      mainClauses.push(titleAliases.join('，'));
+      mainClauses.push(titleAliases.join(clauseSep));
     }
 
     const deathParts: string[] = [];
@@ -286,21 +304,28 @@ export function generatePersonBiography(
     }
 
     if (hasBurialInfo) {
-      deathParts.push(
-        `葬${[vitals.burialDate, vitals.burialPlace].filter(Boolean).join('')}`,
-      );
+      if (hasPrimaryBurial) {
+        deathParts.push(
+          `葬${[vitals.burialDate, vitals.burialPlace].filter(Boolean).join('')}`,
+        );
+      }
+      if (hasCremation) {
+        deathParts.push(`火葬于${vitals.cremationText}`);
+      }
+      if (hasReburial) {
+        deathParts.push(`迁葬于${vitals.reburialText}`);
+      }
     } else if (missing.burialMissing) {
       deathParts.push(missing.burialMissing);
     }
 
     if (deathParts.length > 0) {
-      mainClauses.push(deathParts.join('，'));
+      mainClauses.push(deathParts.join(clauseSep));
     }
   }
 
   const sentences: string[] = [];
   if (mainClauses.length > 0) {
-    const clauseSep = fmt?.biographyPunctuation === 'space' ? ' ' : '，';
     sentences.push(mainClauses.join(clauseSep));
   }
 

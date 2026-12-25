@@ -728,6 +728,19 @@ export function buildEulerVerticalDiaoxianWindows(
         const pg = nodePageIdx.get(p.id) ?? 0;
         personsByPage[pg]!.push(p);
       }
+      // 重叠续窗会把顶代锚点排在所有低代孤立子枝之前，若不按全局从右向左序重排，
+      // 页内局部布局会把 `to_left` 与 `from_right` 跨页横梁左右颠倒并碰撞连成一条线。
+      const winOrderById = new Map(windowPersons.map((p, idx) => [p.id, idx]));
+      for (const pagePersons of personsByPage) {
+        pagePersons.sort((a, b) => {
+          const diff =
+            (fullLayout.nodeById.get(b.id)?.centerRatio ?? 0) -
+            (fullLayout.nodeById.get(a.id)?.centerRatio ?? 0);
+          if (diff !== 0) return diff;
+          if (a.generation !== b.generation) return a.generation - b.generation;
+          return (winOrderById.get(a.id) ?? 0) - (winOrderById.get(b.id) ?? 0);
+        });
+      }
 
       const busesByPage: VerticalCrossPageBus[][] = leafPageChunks.map(() => []);
       for (const parent of windowPersons) {

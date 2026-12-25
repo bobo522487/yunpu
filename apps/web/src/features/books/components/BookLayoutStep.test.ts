@@ -9,6 +9,8 @@ import { CompiledPageRenderer } from './CompiledPageRenderer';
 import { generatePersonBiography } from '../../lineage/domain/personBiographyGenerator';
 import { buildLineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import type { PersonDto } from '../../lineage/api';
+import { EULER_CHILDREN_SLOT_TOKEN } from '../../lineage/domain/biography/facts';
+import { buildEulerRegisterPages } from '../domain/eulerRegisterLayout';
 import {
   BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
@@ -714,6 +716,12 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(shixiOnHtml).toContain('显示照片');
     expect(shixiOnHtml).toContain('手工传记');
     expect(shixiOnHtml).toContain('open-biography-template-modal');
+    expect(shixiOnHtml).toContain('行传自定义');
+    expect(shixiOnHtml).not.toContain('行传模板');
+    expect(shixiOnHtml).toContain('biography-punctuation-group');
+    expect(shixiOnHtml).toContain('行传断句符号');
+    expect(shixiOnHtml).toContain('children-punctuation-group');
+    expect(shixiOnHtml).toContain('生子断句符号');
     expect(shixiOnHtml).not.toContain('显示传记');
 
     const shixiOffHtml = renderToStaticMarkup(
@@ -728,6 +736,8 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(shixiOffHtml).not.toContain('显示照片');
     expect(shixiOffHtml).not.toContain('手工传记');
     expect(shixiOffHtml).not.toContain('open-biography-template-modal');
+    expect(shixiOffHtml).not.toContain('biography-punctuation-group');
+    expect(shixiOffHtml).not.toContain('children-punctuation-group');
 
     // Backward compatibility: legacy showBiography=false is ignored and always resolves to true
     expect(
@@ -807,5 +817,73 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
       expect(noneHtml).toContain('<h2');
       expect(noneHtml).toContain(page.title);
     }
+  });
+
+  it('renders Euler multi-child DOM columns with headers and boxed page badge', () => {
+    const layout = {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'euler' as const,
+      bindingStyle: 'thread' as const,
+      openDirection: 'right' as const,
+      paperSize: 'thread_185x290' as const,
+      headerStyle: 'style_1' as const,
+      lineageTreeGenerations: 5,
+      showBiography: true,
+    };
+    const eulerRes = buildEulerRegisterPages({
+      entries: [
+        {
+          id: 'f1',
+          name: '晓文',
+          generation: 15,
+          summaryText: `配李氏\n${EULER_CHILDREN_SLOT_TOKEN}`,
+          childrenNames: ['瑾秋', '瑾明', '瑾英'],
+          childrenRefs: [
+            { id: 'c1', name: '瑾秋', sex: 'male' },
+            { id: 'c2', name: '瑾明', sex: 'male' },
+            { id: 'c3', name: '瑾英', sex: 'female' },
+          ],
+          eulerChildrenConfig: { leadPrefix: '生', suffixTemplate: '[页$page]' },
+        },
+        { id: 'c1', name: '瑾秋', generation: 16, summaryText: '长子。', childrenNames: [] },
+        { id: 'c2', name: '瑾明', generation: 16, summaryText: '次子。', childrenNames: [] },
+        { id: 'c3', name: '瑾英', generation: 16, summaryText: '长女。', childrenNames: [] },
+      ],
+      parentByPersonId: new Map([
+        ['f1', null],
+        ['c1', 'f1'],
+        ['c2', 'f1'],
+        ['c3', 'f1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: makeBook({ layoutConfig: layout }),
+        layout,
+        banxinSide: 'right',
+        page: {
+          pageNo: 6,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏宗谱',
+          eyebrowTitle: '世系',
+          hallName: '颍川堂',
+          eulerGridPage: eulerRes.pages[0].eulerGridPage,
+        },
+      }),
+    );
+    expect(html).toContain('data-euler-child-col="true"');
+    expect(html).toContain('data-euler-child-header="true"');
+    expect(html).toContain('生子二');
+    expect(html).toContain('生女一');
+    expect(html).toContain('data-euler-child-page-badge="true"');
+    expect(html).toContain('页6');
   });
 });

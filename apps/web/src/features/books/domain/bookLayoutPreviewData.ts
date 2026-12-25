@@ -1,6 +1,7 @@
 import {
   getBiographyPreviewSampleSet,
   selectBiographyProfile,
+  unescapeBiographyAffix,
 } from '../../lineage/domain/biographyTemplate';
 import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
@@ -460,6 +461,35 @@ export function buildLiveLayoutPreviewPages(
   const femaleTarget = sampleSet.persons.find(
     (p) => p.id === sampleSet.rolePersonIds.femaleMember,
   );
+  const previewRegisterVariant = getLineageStyleStrategy(
+    layout.lineageStyle,
+  ).resolveRegisterLayout(resolved.registerDirection, resolved.headerStyle);
+  const isEulerPreview = previewRegisterVariant === 'euler_vertical_grid';
+
+  const maleChildrenCfg = selectBiographyProfile(
+    resolved.biographyTemplate,
+    false,
+    'male',
+  ).find((i) => i.key === 'children');
+  const femaleChildrenCfg = selectBiographyProfile(
+    resolved.biographyTemplate,
+    false,
+    'female',
+  ).find((i) => i.key === 'children');
+  const extractEulerChildCfg = (cfg?: { prefix?: string; suffix?: string }) => ({
+    leadPrefix:
+      unescapeBiographyAffix(cfg?.prefix).replace(/^\n+|\n+$/g, '').trim() ||
+      '生',
+    suffixTemplate: unescapeBiographyAffix(cfg?.suffix)
+      .replace(/^\n+|\n+$/g, '')
+      .trim(),
+  });
+  const previewChildPageMap = new Map<string, number>([
+    ['sample-son', 5],
+    ['sample-son-2', 6],
+    ['sample-female-member', 5],
+  ]);
+
   const memberRuns = maleTarget
     ? generatePersonBiographyRuns(
         maleTarget,
@@ -470,8 +500,12 @@ export function buildLiveLayoutPreviewPages(
           format: {
             template: resolved.biographyTemplate,
             lineageStyle: layout.lineageStyle,
+            biographyPunctuation: resolved.biographyPunctuation,
             childrenPunctuation: resolved.childrenPunctuation,
             omitHeaderIdentity: true,
+            ...(isEulerPreview
+              ? { eulerStructuredChildren: true }
+              : { childPageById: previewChildPageMap }),
           },
         },
       )
@@ -486,8 +520,12 @@ export function buildLiveLayoutPreviewPages(
           format: {
             template: resolved.biographyTemplate,
             lineageStyle: layout.lineageStyle,
+            biographyPunctuation: resolved.biographyPunctuation,
             childrenPunctuation: resolved.childrenPunctuation,
             omitHeaderIdentity: true,
+            ...(isEulerPreview
+              ? { eulerStructuredChildren: true }
+              : { childPageById: previewChildPageMap }),
           },
         },
       )
@@ -495,10 +533,6 @@ export function buildLiveLayoutPreviewPages(
 
   const memberSummary = memberRuns.map((r) => r.text).join('');
   const femaleSummary = femaleRuns.map((r) => r.text).join('');
-
-  const previewRegisterVariant = getLineageStyleStrategy(
-    layout.lineageStyle,
-  ).resolveRegisterLayout(resolved.registerDirection, resolved.headerStyle);
 
   let tablePage: CompiledPage = {
     pageNo: 5,
@@ -616,10 +650,11 @@ export function buildLiveLayoutPreviewPages(
         summaryRuns: memberRuns,
         childrenNames: ['建国', '建华', '秀英'],
         childrenRefs: [
-          { name: '建国', sex: 'male' as const, pageRef: 5 },
-          { name: '建华', sex: 'male' as const, pageRef: 6 },
-          { name: '秀英', sex: 'female' as const, pageRef: 5 },
+          { id: 'sample-m-2', name: '建国', sex: 'male' as const, pageRef: 5 },
+          { id: 'sample-m-3', name: '建华', sex: 'male' as const, pageRef: 6 },
+          { id: 'sample-f-1', name: '秀英', sex: 'female' as const, pageRef: 5 },
         ],
+        eulerChildrenConfig: extractEulerChildCfg(maleChildrenCfg),
       },
       {
         id: 'sample-m-2',
@@ -703,6 +738,7 @@ export function buildLiveLayoutPreviewPages(
         summaryRuns: femaleRuns,
         childrenNames: ['志远'],
         childrenRefs: [{ name: '志远', sex: 'male' as const, pageRef: 6 }],
+        eulerChildrenConfig: extractEulerChildCfg(femaleChildrenCfg),
       },
     ];
     const eulerParents = new Map<string, string | null>([

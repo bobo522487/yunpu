@@ -35,6 +35,7 @@ import {
   applyBookStartPageNumbering,
   computeTocPageCapacity,
   normalizeBookArticleHtml,
+  remapLineageEntryCrossRefs,
 } from './domain/bookTypesettingEngine';
 import type {
   BookEdition,
@@ -408,22 +409,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
           : {}),
         ...(pg.lineageEntries
           ? {
-              lineageEntries: pg.lineageEntries.map((entry) => ({
-                ...entry,
-                ...(entry.fatherPageRef
-                  ? { fatherPageRef: shiftRef(entry.fatherPageRef) }
-                  : {}),
-                ...(entry.childrenRefs
-                  ? {
-                      childrenRefs: entry.childrenRefs.map((c) => ({
-                        ...c,
-                        ...(c.pageRef !== undefined
-                          ? { pageRef: shiftRef(c.pageRef) }
-                          : {}),
-                      })),
-                    }
-                  : {}),
-              })),
+              lineageEntries: pg.lineageEntries.map((entry) =>
+                remapLineageEntryCrossRefs(entry, shiftRef),
+              ),
             }
           : {}),
       };

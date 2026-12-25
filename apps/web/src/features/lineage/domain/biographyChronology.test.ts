@@ -102,7 +102,7 @@ describe('biographyChronology (ADR-0120)', () => {
       isLiving: false,
       threeEraOverride: true,
     });
-    assert.equal(deceasedYearOnly?.phrase, '1950年生，月日时失考');
+    assert.equal(deceasedYearOnly?.phrase, '1950年生');
 
     const livingYearOnly = formatBiographyVitalDate(yearOnlyEv, null, 'birth', {
       isLiving: true,
@@ -125,7 +125,7 @@ describe('biographyChronology (ADR-0120)', () => {
       isLiving: false,
       threeEraOverride: true,
     });
-    assert.equal(deceasedMonthOnly?.phrase, '2010年8月殁，日时失考');
+    assert.equal(deceasedMonthOnly?.phrase, '2010年8月殁');
 
     const fullDayNoTimeEv = makeEvent({
       type: 'birth',
@@ -144,6 +144,43 @@ describe('biographyChronology (ADR-0120)', () => {
     });
     assert.equal(deceasedFullDay?.phrase, '1950年5月12日生');
     assert.equal(deceasedFullDay?.missingSuffix, '');
+
+    // 带钟点时间时日期与时间之间不留空格
+    const clockBirthEv = makeEvent({
+      type: 'birth',
+      structuredDate: finalizeGenealogyDate({
+        schemaVersion: 2,
+        kind: 'date',
+        calendar: 'gregorian',
+        qualifier: 'exact',
+        precision: 'day',
+        date: '1985-06-18',
+        time: { type: 'clock', hour: 14, minute: 30 },
+      }),
+    });
+    const clockBirth = formatBiographyVitalDate(clockBirthEv, null, 'birth', {
+      isLiving: false,
+      threeEraOverride: true,
+    });
+    assert.equal(clockBirth?.phrase, '1985年6月18日14时30分生');
+
+    const clockDeathEv = makeEvent({
+      type: 'death',
+      structuredDate: finalizeGenealogyDate({
+        schemaVersion: 2,
+        kind: 'date',
+        calendar: 'gregorian',
+        qualifier: 'exact',
+        precision: 'day',
+        date: '2026-01-01',
+        time: { type: 'clock', hour: 15, minute: 0 },
+      }),
+    });
+    const clockDeath = formatBiographyVitalDate(clockDeathEv, null, 'death', {
+      isLiving: false,
+      threeEraOverride: true,
+    });
+    assert.equal(clockDeath?.phrase, '2026年1月1日15时殁');
   });
 
   test('formats ordered spouse titles for wives (配/继配/三配/四配) and husbands (适/再适/三适/四适)', () => {

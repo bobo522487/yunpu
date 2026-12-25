@@ -113,18 +113,18 @@ function resolveGregorianPartsFromPoint(
 }
 
 export interface FormattedBiographyDate {
-  /** 完整短语（时间在前，生/殁在后，已故缺级时含「月日时失考」「日时失考」）。 */
+  /** 完整短语（时间在前，生/殁在后）。 */
   phrase: string;
-  /** 纯日期文本（不含生/殁与失考后缀）。 */
+  /** 纯日期文本（不含生/殁）。 */
   dateText: string;
-  /** 缺级失考后缀（如「，月日时失考」「，日时失考」或空字符串）。 */
+  /** 历史兼容字段，当前固定为空字符串（已移除「月日时失考」「日时失考」）。 */
   missingSuffix: string;
   precision: DatePrecision | null;
 }
 
 /**
  * 格式化谱书行传生/卒日期（遵循 ADR-0149 随录入历法展示；古典三段体例由 `threeEraOverride` 显式开启）。
- * - 时间在前、「生 / 殁」在后；已故人物缺月日或日时直标「月日时失考」「日时失考」
+ * - 时间在前、「生 / 殁」在后；不再输出日期缺级的「月日时失考」「日时失考」
  */
 export function formatBiographyVitalDate(
   ev: PersonEventDto | undefined,
@@ -133,7 +133,6 @@ export function formatBiographyVitalDate(
   options: { isLiving: boolean; includeTime?: boolean; threeEraOverride?: boolean },
 ): FormattedBiographyDate | null {
   const verb = kind === 'birth' ? '生' : '殁';
-  const markMissing = !options.isLiving;
   const useThreeEra = options.threeEraOverride ?? false;
 
   const rawGd = ev?.structuredDate;
@@ -152,12 +151,7 @@ export function formatBiographyVitalDate(
 
     if (point) {
       const precision = point.precision;
-      const missingSuffix =
-        markMissing && precision === 'year'
-          ? '，月日时失考'
-          : markMissing && precision === 'month'
-            ? '，日时失考'
-            : '';
+      const missingSuffix = '';
 
       if (point.calendar === 'lunar') {
         const effectiveTime = precision === 'day' ? time : null;
@@ -205,11 +199,7 @@ export function formatBiographyVitalDate(
         } else {
           const base = formatGregorianPoint(parsed, precision);
           const timeText = precision === 'day' && time ? formatDateTimeValue(time) : '';
-          dateText = timeText
-            ? time?.type === 'clock'
-              ? `${base} ${timeText}`
-              : `${base}${timeText}`
-            : base;
+          dateText = timeText ? `${base}${timeText}` : base;
         }
         return {
           phrase: `${dateText}${verb}${missingSuffix}`,
@@ -228,9 +218,9 @@ export function formatBiographyVitalDate(
         : fallbackYear < 0
           ? `公元前${Math.abs(fallbackYear)}年`
           : `${fallbackYear}年`;
-    const missingSuffix = markMissing ? '，月日时失考' : '';
+    const missingSuffix = '';
     return {
-      phrase: `${yearTag}${verb}${missingSuffix}`,
+      phrase: `${yearTag}${verb}`,
       dateText: yearTag,
       missingSuffix,
       precision: 'year',

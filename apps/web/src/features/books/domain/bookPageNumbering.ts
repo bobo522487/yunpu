@@ -1,3 +1,8 @@
+import {
+  CHILD_PAGE_TOKEN_CLOSE,
+  CHILD_PAGE_TOKEN_OPEN,
+} from '../../lineage/domain/biography/facts';
+import { formatChildPageSuffix } from '../../lineage/domain/biographyTemplate';
 import { computePageContentBox } from './banxinChromeModel';
 import type {
   BookLayoutConfig,
@@ -100,6 +105,74 @@ export function computeTocPageCapacity(
   return { firstPage, continuationPage };
 }
 
+const CHILD_PAGE_TOKEN_RE = new RegExp(
+  `${CHILD_PAGE_TOKEN_OPEN}([^${CHILD_PAGE_TOKEN_CLOSE}]+)${CHILD_PAGE_TOKEN_CLOSE}`,
+  'g',
+);
+
+/** 使用当前 `childrenRefs` 页码精确回填非欧式流式行传 `$page` 占位模板。 */
+export function resolveChildPageRunsTemplate(
+  template: NonNullable<CompiledLineageEntry['childPageRunsTemplate']>,
+  childrenRefs: CompiledLineageEntry['childrenRefs'],
+): Array<{ text: string; bold: boolean }> {
+  const pageByChildId = new Map<string, number>();
+  for (const child of childrenRefs ?? []) {
+    if (child.id && child.pageRef !== undefined) {
+      pageByChildId.set(child.id, child.pageRef);
+    }
+  }
+  return template.runs.map((run) => ({
+    ...run,
+    text: run.text.replace(CHILD_PAGE_TOKEN_RE, (_m, childId: string) => {
+      return (
+        formatChildPageSuffix(
+          template.suffixTemplate,
+          pageByChildId.get(childId),
+        )?.text ?? ''
+      );
+    }),
+  }));
+}
+
+/** 同步重映射世系条目上的父/子页码引用及非欧式 `$page` 行传正文。 */
+export function remapLineageEntryCrossRefs(
+  entry: CompiledLineageEntry,
+  remapPageNo: (oldNo: number) => number,
+): CompiledLineageEntry {
+  const nextFatherPageRef =
+    entry.fatherPageRef !== undefined
+      ? remapPageNo(entry.fatherPageRef)
+      : undefined;
+  let childRefChanged = false;
+  const nextChildrenRefs = entry.childrenRefs
+    ? entry.childrenRefs.map((child) => {
+        if (child.pageRef === undefined) return child;
+        const nextPage = remapPageNo(child.pageRef);
+        if (nextPage !== child.pageRef) childRefChanged = true;
+        return nextPage === child.pageRef ? child : { ...child, pageRef: nextPage };
+      })
+    : undefined;
+  if (nextFatherPageRef === entry.fatherPageRef && !childRefChanged) {
+    return entry;
+  }
+  const nextEntry: CompiledLineageEntry = {
+    ...entry,
+    ...(nextFatherPageRef !== undefined
+      ? { fatherPageRef: nextFatherPageRef }
+      : {}),
+    ...(nextChildrenRefs ? { childrenRefs: nextChildrenRefs } : {}),
+  };
+  if (entry.childPageRunsTemplate && childRefChanged) {
+    const resolvedRuns = resolveChildPageRunsTemplate(
+      entry.childPageRunsTemplate,
+      nextChildrenRefs,
+    );
+    nextEntry.summaryRuns = resolvedRuns;
+    nextEntry.summaryText = resolvedRuns.map((r) => r.text).join('');
+  }
+  return nextEntry;
+}
+
 /**
  * Expand any article pages that overflow real measurer metrics into continuation
  * pages, and remap all page numbers, TOC entries, index refs, and lineage refs.
@@ -168,23 +241,9 @@ export function remapBookCrossReferences(
         : {}),
       ...(pg.lineageEntries
         ? {
-            lineageEntries: pg.lineageEntries.map((entry) => ({
-              ...entry,
-              ...(entry.fatherPageRef
-                ? { fatherPageRef: remapPageNo(entry.fatherPageRef) }
-                : {}),
-              ...(entry.childrenRefs
-                ? {
-                    childrenRefs: entry.childrenRefs.map((child) => ({
-                      ...child,
-                      pageRef:
-                        child.pageRef !== undefined
-                          ? remapPageNo(child.pageRef)
-                          : undefined,
-                    })),
-                  }
-                : {}),
-            })),
+            lineageEntries: pg.lineageEntries.map((entry) =>
+              remapLineageEntryCrossRefs(entry, remapPageNo),
+            ),
           }
         : {}),
     };

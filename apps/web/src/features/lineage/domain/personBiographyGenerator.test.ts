@@ -563,8 +563,77 @@ describe('personBiographyGenerator', () => {
       ],
     });
     const fBio = generatePersonBiography(femaleMember, fAll, fGraph, { clanSurname: '陈' });
-    assert.ok(fBio.includes('1920年生，月日时失考，卒葬失考。'), fBio);
+    assert.ok(fBio.includes('1920年生，卒葬失考。'), fBio);
+    assert.ok(!fBio.includes('月日时失考'), fBio);
     assert.ok(fBio.includes('适赵明、再适钱华、三适孙强。'), fBio);
+  });
+
+  test('cremation and reburial events suppress 葬所失考 in default biography generation', () => {
+    const cremated = makePerson({
+      id: 'p-cremated',
+      displayName: '陈明义',
+      sex: 'male',
+      isLiving: false,
+      birthYear: 1930,
+      deathYear: 2010,
+      events: [
+        {
+          id: 'ev-c1',
+          projectId: 'proj-1',
+          personId: 'p-cremated',
+          relationId: null,
+          type: 'cremation',
+          subType: null,
+          structuredDate: null,
+          structuredPlace: null,
+          place: '县殡仪馆',
+          description: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const reburied = makePerson({
+      id: 'p-reburied',
+      displayName: '陈明信',
+      sex: 'male',
+      isLiving: false,
+      birthYear: 1925,
+      deathYear: 1998,
+      events: [
+        {
+          id: 'ev-r1',
+          projectId: 'proj-1',
+          personId: 'p-reburied',
+          relationId: null,
+          type: 'reburial',
+          subType: null,
+          structuredDate: null,
+          structuredPlace: null,
+          place: '新陵园',
+          description: null,
+          sortOrder: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    const g = buildLineageGraphIndex({ persons: [cremated, reburied], relations: [] });
+    const cBio = generatePersonBiography(cremated, [cremated, reburied], g, { clanSurname: '陈' });
+    const rBio = generatePersonBiography(reburied, [cremated, reburied], g, { clanSurname: '陈' });
+    assert.ok(cBio.includes('火葬于县殡仪馆'), cBio);
+    assert.ok(!cBio.includes('葬所失考'), cBio);
+    assert.ok(rBio.includes('迁葬于新陵园'), rBio);
+    assert.ok(!rBio.includes('葬所失考'), rBio);
+
+    // 非模板兜底路径同样遵守 biographyPunctuation: 'none'
+    const noneBio = generatePersonBiography(cremated, [cremated, reburied], g, {
+      clanSurname: '陈',
+      format: { biographyPunctuation: 'none' },
+    });
+    assert.ok(!noneBio.includes('，'), noneBio);
+    assert.ok(!noneBio.includes('。'), noneBio);
   });
 
   test('isBiographyManuallyEdited respects explicit flag and protects legacy non-empty biographies', () => {
@@ -756,11 +825,13 @@ describe('personBiographyGenerator', () => {
 
     // 在世成年人取消「含时辰」时剥离辰时但保留二月初十
     const noTimeTpl = getPresetBiographyTemplate('classical');
-    noTimeTpl.member = noTimeTpl.member.map((item) =>
+    const noTimeItems = noTimeTpl.maleMember.map((item) =>
       item.key === 'birth_date'
         ? { ...item, format: { ...item.format, includeTime: false } }
         : item,
     );
+    noTimeTpl.member = noTimeItems;
+    noTimeTpl.maleMember = noTimeItems;
     const noTimeBio = generatePersonBiography(xingshu, all, graphIndex, {
       clanSurname: '陈',
       referenceYear: 2026,

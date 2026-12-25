@@ -2,6 +2,10 @@ import { computePageContentBox, resolvePageChromeSpec } from './banxinChromeMode
 import { describe, expect, it } from 'vitest';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import {
+  CHILD_PAGE_TOKEN_CLOSE,
+  CHILD_PAGE_TOKEN_OPEN,
+} from '../../lineage/domain/biography/facts';
+import {
   articleBlocksToHtml,
   createDeterministicTextMeasurer,
   escapeBookHtml,
@@ -16,6 +20,7 @@ import {
   applyBookStartPageNumbering,
   isUnnumberedBookPage,
   remapBookCrossReferences,
+  remapLineageEntryCrossRefs,
   resolveDensityToken,
   resolvePaperDimensionsMm,
   shouldSuppressArticlePageTitle,
@@ -636,5 +641,26 @@ describe('bookTypesettingEngine rich blocks (tables, images, lists, hr)', () => 
     expect(vert.draws.find((d) => d.text === '正')?.font).toContain(
       BOOK_SERIF_FONT_STACK,
     );
+  });
+
+  it('remaps non-Euler $page tokens in summaryText/summaryRuns without corrupting year digits', () => {
+    const token = `${CHILD_PAGE_TOKEN_OPEN}c1${CHILD_PAGE_TOKEN_CLOSE}`;
+    const entry = {
+      id: 'p1',
+      name: '晓文',
+      generation: 15,
+      summaryText: '1966年生，一子瑾秋[页6]。',
+      summaryRuns: [{ text: '1966年生，一子瑾秋[页6]。', bold: false }],
+      childrenNames: ['瑾秋'],
+      childrenRefs: [{ id: 'c1', name: '瑾秋', sex: 'male' as const, pageRef: 6 }],
+      childPageRunsTemplate: {
+        suffixTemplate: '[页$page]',
+        runs: [{ text: `1966年生，一子瑾秋${token}。`, bold: false }],
+      },
+    };
+    const remapped = remapLineageEntryCrossRefs(entry, (n) => n + 10);
+    expect(remapped.childrenRefs?.[0].pageRef).toBe(16);
+    expect(remapped.summaryText).toBe('1966年生，一子瑾秋[页16]。');
+    expect(remapped.summaryRuns?.[0].text).toBe('1966年生，一子瑾秋[页16]。');
   });
 });

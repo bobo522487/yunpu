@@ -98,12 +98,25 @@ export interface EulerGridColumnSpan {
   bold: boolean;
 }
 
+export interface EulerGridChildColumnMeta {
+  groupHeader?: string;
+  childName: string;
+  childPersonId?: string;
+  childPageRef?: number;
+  pageSuffixTemplate?: string;
+  pageBadgeText?: string;
+  pageSuffixText?: string;
+  /** 同父多子女共享的底部预留高度单位（字数），确保所有子女名与页码标底端对齐 */
+  reserveBottomUnits: number;
+}
+
 export interface EulerGridTextColumn {
   colOffset: number;
   spans: EulerGridColumnSpan[];
   isNameColumn?: boolean;
   isContinuationStart?: boolean;
   isCrossRefColumn?: boolean;
+  childColumn?: EulerGridChildColumnMeta;
 }
 
 export interface EulerGridAvatarSlot {
@@ -165,12 +178,23 @@ export interface CompiledLineageEntry {
   /** First-level branch divider title in by_branch mode (ADR-0141) */
   branchHeader?: string;
   childrenRefs?: Array<{
+    id?: string;
     name: string;
     sex?: 'male' | 'female' | 'other' | 'unknown';
     pageRef?: number;
     /** Secondary kinship annotation e.g. '出嗣二房' / '兼祧，见第 3 页' (ADR-0141) */
     annotation?: string;
   }>;
+  /** 欧式五世格多子女专列头标前缀与页码后缀模板（如 leadPrefix: '生', suffixTemplate: '[页$page]'） */
+  eulerChildrenConfig?: {
+    leadPrefix: string;
+    suffixTemplate: string;
+  };
+  /** 非欧式流式行传子女 `$page` 重排模板（含私用区占位令牌），供页码移位后精确回填。 */
+  childPageRunsTemplate?: {
+    suffixTemplate: string;
+    runs: Array<{ text: string; bold: boolean }>;
+  };
   avatarUrl?: string;
 }
 

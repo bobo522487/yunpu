@@ -406,6 +406,8 @@ export const BOOK_BIOGRAPHY_ITEM_KEYS = [
   "rank",
   "zi",
   "hao",
+  "generation_word",
+  "title",
   "common_name",
   "other_names",
   "birth_date",
@@ -417,6 +419,8 @@ export const BOOK_BIOGRAPHY_ITEM_KEYS = [
   "age",
   "posthumous",
   "burial_place",
+  "cremation",
+  "reburial",
   "spouses",
   "children",
   "other_facts",
@@ -426,6 +430,7 @@ export type BookBiographyItemKey = (typeof BOOK_BIOGRAPHY_ITEM_KEYS)[number];
 export const BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS = [
   "zi",
   "hao",
+  "title",
   "common_name",
   "other_names",
   "birth_date",
@@ -437,7 +442,8 @@ export const BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS = [
   "age",
   "posthumous",
   "burial_place",
-  "other_facts",
+  "cremation",
+  "reburial",
 ] as const;
 export type BookBiographySpouseItemKey =
   (typeof BOOK_BIOGRAPHY_SPOUSE_ITEM_KEYS)[number];

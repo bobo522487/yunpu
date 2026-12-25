@@ -157,6 +157,23 @@ export function convertCompiledPageScript(
                   ...sp,
                   text: convert(sp.text),
                 })),
+                ...(col.childColumn
+                  ? {
+                      childColumn: {
+                        ...col.childColumn,
+                        ...(col.childColumn.groupHeader !== undefined
+                          ? { groupHeader: convert(col.childColumn.groupHeader) }
+                          : {}),
+                        childName: convert(col.childColumn.childName),
+                        ...(col.childColumn.pageBadgeText !== undefined
+                          ? { pageBadgeText: convert(col.childColumn.pageBadgeText) }
+                          : {}),
+                        ...(col.childColumn.pageSuffixText !== undefined
+                          ? { pageSuffixText: convert(col.childColumn.pageSuffixText) }
+                          : {}),
+                      },
+                    }
+                  : {}),
               })),
             })),
           })),

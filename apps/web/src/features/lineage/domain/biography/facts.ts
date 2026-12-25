@@ -33,7 +33,10 @@ import {
   formatBurialLocation,
   type FormattedBiographyDate,
 } from '../biographyChronology';
-import { applyBiographyAffixes } from '../biographyTemplate';
+import {
+  applyBiographyAffixes,
+  formatChildPageSuffix,
+} from '../biographyTemplate';
 import {
   getParents,
   isAttachedSpouseNode,
@@ -48,6 +51,13 @@ import {
 
 /** Person.extras 中用于标记传记是否已由人工编辑的布尔键。 */
 export const BIOGRAPHY_MANUAL_KEY = 'biographyManual';
+
+/** 欧式五世格竖排多子女专列占位令牌（私用区字符，仅在 `eulerStructuredChildren` 开启时产出）。 */
+export const EULER_CHILDREN_SLOT_TOKEN = '\uE000';
+
+/** 非欧式流式行传子女 `$page` 占位令牌边界（私用区字符，供页码重排后精确回填）。 */
+export const CHILD_PAGE_TOKEN_OPEN = '\uE001';
+export const CHILD_PAGE_TOKEN_CLOSE = '\uE002';
 
 export const TRAILING_PUNCT_RE = /[，。；：、,.!?;:]$/;
 
@@ -69,6 +79,12 @@ export interface BiographyFormatOptions {
   ageConvention?: BiographyAgeConvention;
   /** 成书世系表已由世标与标题行展示世次和谱名时，省略正文首句重复的「第X世」与「谱名」（ADR-0120）。 */
   omitHeaderIdentity?: boolean;
+  /** 子女 personId → 印刷页码映射，供子女后缀 `$page` 变量逐名替换。 */
+  childPageById?: ReadonlyMap<string, number>;
+  /** 非欧式重排模板专用：子女 personId → 私用区占位令牌映射，优先于 `childPageById`。 */
+  childPageTokenById?: ReadonlyMap<string, string>;
+  /** 欧式五世格竖排模式下以占位令牌交由排印引擎输出多子女专列底端对齐与页码徽章。 */
+  eulerStructuredChildren?: boolean;
 }
 
 export interface GenerateBiographyOptions {
@@ -310,10 +326,8 @@ const LIFE_EVENT_EXCLUDE = new Set<PersonEventType>([
 ]);
 
 const LIFE_EVENT_LABELS: Partial<Record<PersonEventType, string>> = {
-  education: '求学',
   graduation: '毕业',
   degree: '获学位',
-  career: '任职',
   military_service: '服役',
   retirement: '退休',
   residence: '迁居',
@@ -377,6 +391,8 @@ export function formatHeaderAliases(person: PersonDto): {
       posthumousOnly.push(
         fullName.startsWith('谥') ? fullName : `谥${fullName}`,
       );
+    } else if (sem.kind === 'milk') {
+      continue;
     } else if (displayType && displayType !== '其他' && displayType !== '别名') {
       headerAliases.push(
         fullName.startsWith(displayType)
@@ -421,13 +437,19 @@ export function extractAliasBuckets(person: PersonDto): AliasBuckets {
       buckets.templeNames.push(sem.strippedValue);
     } else if (sem.bioSlot === 'posthumous') {
       buckets.posthumous.push(sem.strippedValue);
-    } else {
+    } else if (sem.kind === 'milk') {
+      // 行传不含乳名字段
+      continue;
+    } else if (
+      sem.kind === 'aka' ||
+      sem.kind === 'former' ||
+      sem.kind === 'other'
+    ) {
       extraNames.push(sem.strippedValue);
     }
   }
-  buckets.otherNames = Array.from(
-    new Set([...buckets.commonNames, ...extraNames]),
-  );
+  buckets.commonNames = Array.from(new Set(buckets.commonNames));
+  buckets.otherNames = Array.from(new Set(extraNames));
   return buckets;
 }
 
@@ -456,15 +478,7 @@ function collectLifeFactCandidates(
     if (!dateText && !placeText && !combinedDesc && !customLabel) return;
 
     const eventLabel = customLabel || LIFE_EVENT_LABELS[evType] || '';
-    // ADR-0147: 学历/职业收口为 education/career 事件后，无日期无地点的纯概要描述（如「本科」「县中学高级教师」）
-    // 直接输出描述本身，避免拼出「求学本科」「曾任任职县中学高级教师」等生硬前缀。
-    const isSummaryOnlyFact =
-      (evType === 'education' || evType === 'career') &&
-      !dateText &&
-      !placeText &&
-      Boolean(combinedDesc);
     const needLabel =
-      !isSummaryOnlyFact &&
       Boolean(eventLabel) &&
       (!combinedDesc ||
         (!combinedDesc.startsWith(eventLabel) &&
@@ -501,17 +515,30 @@ function sortFactsChronologically(
   });
 }
 
-export function buildLifeFactsSentence(person: PersonDto): string {
+function resolveIntraBucketSeparator(
+  punctuation?: BookPunctuationStyle,
+): string {
+  if (punctuation === 'space') return ' ';
+  if (punctuation === 'none') return '';
+  return '；';
+}
+
+export function buildLifeFactsSentence(
+  person: PersonDto,
+  biographyPunctuation?: BookPunctuationStyle,
+): string {
   const candidates = collectLifeFactCandidates(person.events ?? [], {
     excludeOtherFactsBucket: true,
     seen: new Set<string>(),
   });
   const ordered = sortFactsChronologically(candidates);
-  return ordered.length > 0 ? ordered.map((item) => item.text).join('；') : '';
+  const sep = resolveIntraBucketSeparator(biographyPunctuation);
+  return ordered.length > 0 ? ordered.map((item) => item.text).join(sep) : '';
 }
 
 export function buildCategorizedLifeFacts(
   person: PersonDto,
+  biographyPunctuation?: BookPunctuationStyle,
 ): Record<LifeFactBucket, string> {
   const buckets: Record<LifeFactBucket, string[]> = {
     education: [],
@@ -546,11 +573,12 @@ export function buildCategorizedLifeFacts(
     buckets[item.bucket].push(item.text);
   }
 
+  const sep = resolveIntraBucketSeparator(biographyPunctuation);
   return {
-    education: buckets.education.join('；'),
-    career: buckets.career.join('；'),
-    residence: buckets.residence.join('；'),
-    other_facts: buckets.other_facts.join('；'),
+    education: buckets.education.join(sep),
+    career: buckets.career.join(sep),
+    residence: buckets.residence.join(sep),
+    other_facts: buckets.other_facts.join(sep),
   };
 }
 
@@ -607,6 +635,11 @@ export function buildChildrenSentence(
   effectiveSurname: string,
   topology: ReadModelTopologyLookups,
   childrenPunctuation?: BookPunctuationStyle,
+  options?: {
+    childPageById?: ReadonlyMap<string, number>;
+    childPageTokenById?: ReadonlyMap<string, string>;
+    childSuffixTemplate?: string;
+  },
 ): string {
   const children = topology.getChildren(person.id);
   const sons = children.filter((c) => c.sex !== 'female');
@@ -617,11 +650,26 @@ export function buildChildrenSentence(
       : childrenPunctuation === 'none'
         ? ''
         : '、';
+  const formatKid = (child: PersonDto): string => {
+    const baseName = formatGivenName(
+      getPersonGivenName(child),
+      effectiveSurname,
+    );
+    if (!baseName) return '';
+    if (options?.childSuffixTemplate?.includes('$page')) {
+      const token = options.childPageTokenById?.get(child.id);
+      if (token) return `${baseName}${token}`;
+      const pageSfx = formatChildPageSuffix(
+        options.childSuffixTemplate,
+        options.childPageById?.get(child.id),
+      );
+      if (pageSfx) return `${baseName}${pageSfx.text}`;
+    }
+    return baseName;
+  };
   const childSegments: string[] = [];
   if (sons.length > 0) {
-    const sonNames = sons
-      .map((s) => formatGivenName(getPersonGivenName(s), effectiveSurname))
-      .filter(Boolean);
+    const sonNames = sons.map(formatKid).filter(Boolean);
     if (sonNames.length > 0) {
       childSegments.push(
         `${toChineseNumber(sons.length)}子${sonNames.join(childSep)}`,
@@ -629,9 +677,7 @@ export function buildChildrenSentence(
     }
   }
   if (daughters.length > 0) {
-    const daughterNames = daughters
-      .map((d) => formatGivenName(getPersonGivenName(d), effectiveSurname))
-      .filter(Boolean);
+    const daughterNames = daughters.map(formatKid).filter(Boolean);
     if (daughterNames.length > 0) {
       childSegments.push(
         `${toChineseNumber(daughters.length)}女${daughterNames.join(childSep)}`,
@@ -682,6 +728,50 @@ export function resolvePersonIdentityContext(
   };
 }
 
+export function formatDispositionEventText(ev: PersonEventDto): string {
+  const dateText = formatBioDate(ev, null);
+  const directPlace = ev.place ? stripTrailingPunctuation(ev.place) : '';
+  const region = directPlace
+    ? directPlace
+    : ev.structuredPlace
+      ? formatGenealogyPlace(ev.structuredPlace).trim()
+      : '';
+  const desc = ev.description ? stripTrailingPunctuation(ev.description) : '';
+  let placeText: string;
+  if (region && desc) {
+    if (desc.includes(region)) placeText = desc;
+    else if (region.includes(desc)) placeText = region;
+    else placeText = `${region}${desc}`;
+  } else {
+    placeText = region || desc;
+  }
+  return [dateText, placeText].filter(Boolean).join('');
+}
+
+export function extractDispositionEventsText(
+  person: PersonDto,
+  type: 'cremation' | 'reburial',
+  biographyPunctuation?: BookPunctuationStyle,
+): string {
+  const matched = (person.events ?? [])
+    .map((ev, index) => ({
+      ev,
+      index,
+      year: extractGregorianYear(ev.structuredDate) ?? -999999,
+    }))
+    .filter(({ ev }) => normalizeEventType(ev.type) === type)
+    .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.index - b.index));
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const { ev } of matched) {
+    const text = stripTrailingPunctuation(formatDispositionEventText(ev));
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    parts.push(text);
+  }
+  return parts.join(resolveIntraBucketSeparator(biographyPunctuation));
+}
+
 export interface PersonVitalSnapshot {
   birthEv: PersonEventDto | undefined;
   birthFormatted: FormattedBiographyDate | null;
@@ -692,12 +782,15 @@ export interface PersonVitalSnapshot {
   deathPlace: string;
   burialDate: string;
   burialPlace: string;
+  cremationText: string;
+  reburialText: string;
   derivedAge: number | null;
 }
 
 export function extractPersonVitalSnapshot(
   person: PersonDto,
   ageConvention: BiographyAgeConvention = 'virtual',
+  biographyPunctuation?: BookPunctuationStyle,
 ): PersonVitalSnapshot {
   const birthEv = getPersonVitalEvent(person, 'birth');
   const birthFormatted = formatBiographyVitalDate(
@@ -725,6 +818,12 @@ export function extractPersonVitalSnapshot(
   const burialPlace = !person.isLiving
     ? formatBurialLocation(burialEv, getPersonPlaceDisplay(person, 'burial'))
     : '';
+  const cremationText = !person.isLiving
+    ? extractDispositionEventsText(person, 'cremation', biographyPunctuation)
+    : '';
+  const reburialText = !person.isLiving
+    ? extractDispositionEventsText(person, 'reburial', biographyPunctuation)
+    : '';
   const derivedAge = !person.isLiving
     ? computeUnifiedAge(
         birthEv,
@@ -745,6 +844,8 @@ export function extractPersonVitalSnapshot(
     deathPlace,
     burialDate,
     burialPlace,
+    cremationText,
+    reburialText,
     derivedAge,
   };
 }

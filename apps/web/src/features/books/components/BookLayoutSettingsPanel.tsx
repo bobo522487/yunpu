@@ -14,6 +14,7 @@ import {
   type BookPaperSize,
   type BookPhotoDisplayMode,
   type BookProseTypography,
+  type BookPunctuationStyle,
   type BookRegisterDirection,
   type BookScriptConversion,
   type BookWritingDirection,
@@ -34,6 +35,7 @@ import {
   PAGE_BORDER_STYLE_OPTIONS,
   PAGE_NUMBER_OPTIONS,
   PHOTO_DISPLAY_OPTIONS,
+  PUNCTUATION_OPTIONS,
   REGISTER_DIRECTION_OPTIONS,
   resolveBookLayoutOptions,
   resolveGenerationsForTreeStyle,
@@ -212,6 +214,8 @@ type ActiveDialog =
   | { kind: 'childrenOrderPolicy' }
   | { kind: 'photoDisplayMode' }
   | { kind: 'manualBiography' }
+  | { kind: 'biographyPunctuation' }
+  | { kind: 'childrenPunctuation' }
   | { kind: 'indexTableStyle' }
   | { kind: 'indexTableColumns' };
 
@@ -410,9 +414,9 @@ export const BookLayoutSettingsPanel: React.FC<
       : 4;
 
   const enabledMemberCount = countEnabledTemplateItems(
-    resolved.biographyTemplate.member,
+    resolved.biographyTemplate.maleMember,
   );
-  const totalMemberCount = resolved.biographyTemplate.member.length;
+  const totalMemberCount = resolved.biographyTemplate.maleMember.length;
 
   const handleDirectionChange = (nextDir: BookWritingDirection) => {
     const nextGenerations = resolveGenerationsForTreeStyle(
@@ -687,7 +691,7 @@ export const BookLayoutSettingsPanel: React.FC<
           {
             value: 'override',
             label: '统一模板',
-            description: '全员统一按行传模板自动生成',
+            description: '全员统一按行传自定义自动生成',
           },
         ],
         onSelect: (v) =>
@@ -696,6 +700,30 @@ export const BookLayoutSettingsPanel: React.FC<
               ...resolved.biographyTemplate,
               overrideManualBiography: v === 'override',
             },
+          }),
+      },
+      biographyPunctuation: {
+        title: '行传断句符号',
+        value:
+          resolved.biographyPunctuation === 'punctuation_ellipsis'
+            ? 'punctuation'
+            : resolved.biographyPunctuation,
+        options: PUNCTUATION_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({
+            biographyPunctuation: v as BookPunctuationStyle,
+          }),
+      },
+      childrenPunctuation: {
+        title: '生子断句符号',
+        value:
+          resolved.childrenPunctuation === 'punctuation_ellipsis'
+            ? 'punctuation'
+            : resolved.childrenPunctuation,
+        options: PUNCTUATION_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({
+            childrenPunctuation: v as BookPunctuationStyle,
           }),
       },
       indexTableStyle: {
@@ -1138,13 +1166,35 @@ export const BookLayoutSettingsPanel: React.FC<
               onClick={() => setActiveDialog({ kind: 'manualBiography' })}
             />
             <SettingsValueRow
-              label="行传模板"
+              label="行传自定义"
               valueText={`已启用 ${enabledMemberCount}/${totalMemberCount} 项${
                 resolved.biographyTemplate.customized ? ' · 已定制' : ''
               }`}
               disabled={disabled}
               testId="open-biography-template-modal"
               onClick={() => setBioModalOpen(true)}
+            />
+            <SettingsValueRow
+              label="行传断句符号"
+              valueText={lookupLabel(
+                PUNCTUATION_OPTIONS,
+                resolved.biographyPunctuation,
+                '标点',
+              )}
+              disabled={disabled}
+              testId="biography-punctuation-group"
+              onClick={() => setActiveDialog({ kind: 'biographyPunctuation' })}
+            />
+            <SettingsValueRow
+              label="生子断句符号"
+              valueText={lookupLabel(
+                PUNCTUATION_OPTIONS,
+                resolved.childrenPunctuation,
+                '标点',
+              )}
+              disabled={disabled}
+              testId="children-punctuation-group"
+              onClick={() => setActiveDialog({ kind: 'childrenPunctuation' })}
             />
           </>
         )}
@@ -1230,13 +1280,14 @@ export const BookLayoutSettingsPanel: React.FC<
         />
       )}
 
-      {/* 行传模板弹窗 */}
+      {/* 行传自定义弹窗 */}
       {bioModalOpen && (
         <BiographyTemplateModal
           open={bioModalOpen}
           onClose={() => setBioModalOpen(false)}
           lineageStyle={layout.lineageStyle}
           initialTemplate={resolved.biographyTemplate}
+          biographyPunctuation={resolved.biographyPunctuation}
           childrenPunctuation={resolved.childrenPunctuation}
           onSave={(nextTemplate) =>
             onLayoutPatch({ biographyTemplate: nextTemplate })

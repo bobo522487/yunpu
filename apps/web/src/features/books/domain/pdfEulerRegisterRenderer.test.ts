@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, resolveBookProseTypography } from '@yunpu/shared';
 import type { BookLayoutConfig, CompiledLineageEntry } from '../types';
+import { EULER_CHILDREN_SLOT_TOKEN } from '../../lineage/domain/biography/facts';
 import { buildEulerRegisterPages } from './eulerRegisterLayout';
 import type { LineageTablePageScene } from './bookPageScene';
 import * as pdfPrimitives from './pdfCanvasPrimitives';
@@ -300,5 +301,72 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     expect(rotatedYear?.rotateDeg).toBe(90);
     const uprightChar = texts.find((t) => t.text === '岁');
     expect(uprightChar?.rotateDeg).toBeUndefined();
+  });
+
+  it('draws Euler multi-child column headers, aligned names, and boxed page badge in PDF', async () => {
+    const layout = makeEulerLayout();
+    const entries: CompiledLineageEntry[] = [
+      {
+        id: 'f1',
+        name: '晓文',
+        generation: 15,
+        summaryText: `配李氏\n${EULER_CHILDREN_SLOT_TOKEN}`,
+        childrenNames: ['瑾秋', '瑾明', '瑾英'],
+        childrenRefs: [
+          { id: 'c1', name: '瑾秋', sex: 'male' },
+          { id: 'c2', name: '瑾明', sex: 'male' },
+          { id: 'c3', name: '瑾英', sex: 'female' },
+        ],
+        eulerChildrenConfig: { leadPrefix: '生', suffixTemplate: '[页$page]' },
+      },
+      { id: 'c1', name: '瑾秋', generation: 16, summaryText: '长子。', childrenNames: [] },
+      { id: 'c2', name: '瑾明', generation: 16, summaryText: '次子。', childrenNames: [] },
+      { id: 'c3', name: '瑾英', generation: 16, summaryText: '长女。', childrenNames: [] },
+    ];
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: new Map([
+        ['f1', null],
+        ['c1', 'f1'],
+        ['c2', 'f1'],
+        ['c3', 'f1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+    const ctx = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    await drawLineageTablePage(
+      ctx,
+      { x: 40, y: 40, w: 620, h: 980 },
+      {
+        kind: 'lineage_table',
+        generationTitleBorderStyle: 'style_8',
+        variant: 'euler_vertical_grid',
+        title: '',
+        genRangeLabel: '',
+        showBiography: true,
+        photoDisplayMode: 'none',
+        minGen: 15,
+        classicalTierCount: 5,
+        groups: [],
+        classicalEntries: [],
+        typography: resolveBookProseTypography(layout),
+        eulerGridPage: res.pages[0].eulerGridPage,
+      },
+      layout,
+      4,
+    );
+    const ops = ctx.getOps();
+    const texts = ops.filter(
+      (op): op is Extract<(typeof ops)[number], { op: 'text' }> => op.op === 'text',
+    );
+    expect(texts.some((t) => t.text === '页6')).toBe(true);
+    expect(texts.filter((t) => t.text === '瑾').length).toBeGreaterThanOrEqual(6);
+    expect(ops.some((op) => op.op === 'rect' && op.stroke != null)).toBe(true);
   });
 });

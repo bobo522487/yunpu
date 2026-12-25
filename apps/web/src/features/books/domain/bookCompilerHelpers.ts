@@ -12,7 +12,11 @@ import type {
 } from '@yunpu/shared';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { buildBookLineagePlan } from './bookLineageOrdering';
-import { isUnnumberedBookPage } from './bookPageNumbering';
+import {
+  isUnnumberedBookPage,
+  remapLineageEntryCrossRefs,
+} from './bookPageNumbering';
+import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -302,6 +306,8 @@ export function expandCompiledTocPages(
       entry.pageNo += extraTocPages;
     }
   }
+  const shiftTocRef = (oldNo: number) =>
+    oldNo > tocFirstPageNo ? oldNo + extraTocPages : oldNo;
   for (let i = tocPageIndex + 1; i < pages.length; i++) {
     const pg = pages[i];
     pages[i] = {
@@ -311,10 +317,7 @@ export function expandCompiledTocPages(
         ? {
             indexRows: pg.indexRows.map((row) => ({
               ...row,
-              pageRef:
-                row.pageRef > tocFirstPageNo
-                  ? row.pageRef + extraTocPages
-                  : row.pageRef,
+              pageRef: shiftTocRef(row.pageRef),
             })),
           }
         : {}),
@@ -322,44 +325,37 @@ export function expandCompiledTocPages(
         ? {
             treePersons: pg.treePersons.map((tp) => ({
               ...tp,
-              ...(tp.shixiPageRef && tp.shixiPageRef > tocFirstPageNo
-                ? { shixiPageRef: tp.shixiPageRef + extraTocPages }
+              ...(tp.shixiPageRef
+                ? { shixiPageRef: shiftTocRef(tp.shixiPageRef) }
                 : {}),
-              ...(tp.continuationPageRef &&
-              tp.continuationPageRef > tocFirstPageNo
+              ...(tp.continuationPageRef
                 ? {
-                    continuationPageRef:
-                      tp.continuationPageRef + extraTocPages,
+                    continuationPageRef: shiftTocRef(tp.continuationPageRef),
                   }
                 : {}),
-              ...(tp.continuationFromPageRef &&
-              tp.continuationFromPageRef > tocFirstPageNo
+              ...(tp.continuationFromPageRef
                 ? {
-                    continuationFromPageRef:
-                      tp.continuationFromPageRef + extraTocPages,
+                    continuationFromPageRef: shiftTocRef(
+                      tp.continuationFromPageRef,
+                    ),
                   }
                 : {}),
             })),
           }
         : {}),
+      ...(pg.eulerGridPage
+        ? {
+            eulerGridPage: remapEulerGridPageCrossRefs(
+              pg.eulerGridPage,
+              shiftTocRef,
+            ),
+          }
+        : {}),
       ...(pg.lineageEntries
         ? {
-            lineageEntries: pg.lineageEntries.map((entry) => ({
-              ...entry,
-              ...(entry.fatherPageRef && entry.fatherPageRef > tocFirstPageNo
-                ? { fatherPageRef: entry.fatherPageRef + extraTocPages }
-                : {}),
-              ...(entry.childrenRefs
-                ? {
-                    childrenRefs: entry.childrenRefs.map((c) => ({
-                      ...c,
-                      ...(c.pageRef && c.pageRef > tocFirstPageNo
-                        ? { pageRef: c.pageRef + extraTocPages }
-                        : {}),
-                    })),
-                  }
-                : {}),
-            })),
+            lineageEntries: pg.lineageEntries.map((entry) =>
+              remapLineageEntryCrossRefs(entry, shiftTocRef),
+            ),
           }
         : {}),
     };

@@ -771,6 +771,92 @@ export async function drawLineageTablePage(
           continue;
         }
 
+        if (col.childColumn) {
+          const cc = col.childColumn;
+          if (cc.groupHeader) {
+            ctx.fillStyle = '#2c2724';
+            ctx.font = `400 ${bioFont}px ${bodyFontFamily}`;
+            const headerTokens = tokenizeVerticalRegisterText(
+              mapVerticalRegisterPunctuation(cc.groupHeader),
+            );
+            y = drawVerticalTokensColumn(
+              ctx,
+              headerTokens,
+              cx,
+              y,
+              maxY,
+              bioFont,
+              stepY,
+            );
+          }
+          const headerBottomY = y;
+          const bottomReserveH = Math.min(
+            Math.max(0, maxY - headerBottomY - 2),
+            cc.reserveBottomUnits * stepY,
+          );
+          const nameStartY = Math.max(headerBottomY + 1, maxY - bottomReserveH);
+          ctx.fillStyle = '#2c2724';
+          ctx.font = `400 ${bioFont}px ${bodyFontFamily}`;
+          const nameTokens = tokenizeVerticalRegisterText(
+            mapVerticalRegisterPunctuation(cc.childName),
+          );
+          const afterNameY = drawVerticalTokensColumn(
+            ctx,
+            nameTokens,
+            cx,
+            nameStartY,
+            maxY,
+            bioFont,
+            stepY,
+          );
+          if (cc.pageBadgeText) {
+            const badgeFont = Math.max(6.5, bioFont * 0.54);
+            const badgeH = Math.round(badgeFont + 3);
+            const badgeW = Math.min(
+              colStepX - 1.5,
+              Math.max(
+                badgeFont * 1.9,
+                Array.from(cc.pageBadgeText).length * badgeFont * 0.92 + 3,
+              ),
+            );
+            const badgeY = Math.max(
+              afterNameY + 0.5,
+              Math.min(maxY - badgeH, afterNameY + 1.5),
+            );
+            ctx.save();
+            ctx.strokeStyle = '#6b635b';
+            ctx.lineWidth = 0.65;
+            ctx.strokeRect(cx - badgeW / 2, badgeY, badgeW, badgeH);
+            ctx.fillStyle = '#4a433d';
+            ctx.font = `400 ${badgeFont}px ${bodyFontFamily}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+              cc.pageBadgeText,
+              cx,
+              badgeY + badgeH / 2 + 0.3,
+              Math.max(1, badgeW - 2),
+            );
+            ctx.restore();
+          } else if (cc.pageSuffixText) {
+            ctx.fillStyle = muted;
+            ctx.font = `400 ${bioFont}px ${bodyFontFamily}`;
+            const sfxTokens = tokenizeVerticalRegisterText(
+              mapVerticalRegisterPunctuation(cc.pageSuffixText),
+            );
+            drawVerticalTokensColumn(
+              ctx,
+              sfxTokens,
+              cx,
+              afterNameY,
+              maxY,
+              bioFont,
+              stepY,
+            );
+          }
+          continue;
+        }
+
         if (col.isCrossRefColumn) {
           ctx.fillStyle = muted;
           ctx.font = `400 ${refFont}px ${bodyFontFamily}`;

@@ -154,7 +154,7 @@ export interface OpenApiComponents {
     ticket: string;
   };
   BookBiographyItemConfigSchema: {
-    key: "rank" | "zi" | "hao" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "spouses" | "children" | "other_facts";
+    key: "rank" | "zi" | "hao" | "generation_word" | "title" | "common_name" | "other_names" | "birth_date" | "birth_place" | "education" | "career" | "residence" | "death_date" | "age" | "posthumous" | "burial_place" | "cremation" | "reburial" | "spouses" | "children" | "other_facts";
     enabled: boolean;
     prefix?: string;
     suffix?: string;

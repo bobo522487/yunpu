@@ -333,8 +333,8 @@ export type BookBiographyItemFormat = z.infer<
 export const BookBiographyItemConfigSchema = z.object({
   key: z.enum(BOOK_BIOGRAPHY_ITEM_KEYS),
   enabled: z.boolean(),
-  prefix: z.string().max(12).optional(),
-  suffix: z.string().max(12).optional(),
+  prefix: z.string().max(20).optional(),
+  suffix: z.string().max(20).optional(),
   separator: z.enum(BOOK_BIOGRAPHY_SEPARATORS).optional(),
   newline: z.boolean().optional(),
   space: z.boolean().optional(),

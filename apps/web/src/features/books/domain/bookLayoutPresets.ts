@@ -455,7 +455,6 @@ export const PUNCTUATION_OPTIONS: ReadonlyArray<{
   { value: 'space', label: '空格' },
   { value: 'punctuation', label: '标点' },
   { value: 'punctuation_no_period', label: '标点（无句号）' },
-  { value: 'punctuation_ellipsis', label: '标点（省略号）' },
   { value: 'none', label: '无' },
 ];
 

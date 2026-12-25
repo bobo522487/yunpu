@@ -1,9 +1,15 @@
 import { toChineseNumeral } from '@yunpu/genealogy-core';
+import { EULER_CHILDREN_SLOT_TOKEN } from '../../lineage/domain/biography/facts';
+import {
+  formatChildPageSuffix,
+  unescapeBiographyAffix,
+} from '../../lineage/domain/biographyTemplate';
 import { formatGenerationRangeText } from '../bookFormat';
 import type {
   BookLayoutConfig,
   CompiledLineageEntry,
   EulerGridAvatarSlot,
+  EulerGridChildColumnMeta,
   EulerGridColumnSpan,
   EulerGridEntryFragment,
   EulerGridTextColumn,
@@ -245,6 +251,7 @@ interface PlacedColumn {
   isNameColumn?: boolean;
   isContinuationStart?: boolean;
   isCrossRefColumn?: boolean;
+  childColumn?: EulerGridChildColumnMeta;
 }
 
 interface PlacedAvatar {
@@ -403,6 +410,123 @@ function formatWindowRangeTitle(
     return `${base}·${rangeText}`;
   }
   return rangeText;
+}
+
+function splitSpansByChildSlotToken(
+  spans: readonly EulerGridColumnSpan[],
+): {
+  hasSlot: boolean;
+  before: EulerGridColumnSpan[];
+  after: EulerGridColumnSpan[];
+} {
+  let hasSlot = false;
+  const before: EulerGridColumnSpan[] = [];
+  const after: EulerGridColumnSpan[] = [];
+  for (const span of spans) {
+    if (!hasSlot && span.text.includes(EULER_CHILDREN_SLOT_TOKEN)) {
+      hasSlot = true;
+      const idx = span.text.indexOf(EULER_CHILDREN_SLOT_TOKEN);
+      const head = span.text.slice(0, idx);
+      const tail = span.text
+        .slice(idx + EULER_CHILDREN_SLOT_TOKEN.length)
+        .replaceAll(EULER_CHILDREN_SLOT_TOKEN, '');
+      if (head) before.push({ text: head, bold: span.bold });
+      if (tail) after.push({ text: tail, bold: span.bold });
+    } else {
+      const cleaned = span.text.replaceAll(EULER_CHILDREN_SLOT_TOKEN, '');
+      if (!cleaned) continue;
+      (hasSlot ? after : before).push({ text: cleaned, bold: span.bold });
+    }
+  }
+  return { hasSlot, before, after };
+}
+
+function buildEulerChildColumns(
+  entry: CompiledLineageEntry,
+  startCol: number,
+  helper: PageLayoutHelper,
+  entryStartCol: number,
+): { columns: PlacedColumn[]; nextCol: number } {
+  const refs = entry.childrenRefs ?? [];
+  if (refs.length === 0) return { columns: [], nextCol: startCol };
+  const { sons, daughters } = partitionChildrenRefsBySex(refs);
+  const groups: Array<{
+    groupChar: string;
+    kids: typeof refs;
+  }> = [];
+  if (sons.length > 0) groups.push({ groupChar: '子', kids: sons });
+  if (daughters.length > 0) groups.push({ groupChar: '女', kids: daughters });
+  if (groups.length === 0) return { columns: [], nextCol: startCol };
+
+  const leadPrefix = entry.eulerChildrenConfig?.leadPrefix?.trim() || '生';
+  const suffixTemplate = entry.eulerChildrenConfig?.suffixTemplate ?? '';
+  const cleanSuffixTemplate = unescapeBiographyAffix(suffixTemplate)
+    .replace(/^\n+|\n+$/g, '')
+    .trim();
+  const hasPageVar = cleanSuffixTemplate.includes('$page');
+  const isBracketedPageBadge =
+    hasPageVar && /^\[([^[\]]+)\]$/.test(cleanSuffixTemplate);
+  const plainSuffix =
+    !hasPageVar && cleanSuffixTemplate ? cleanSuffixTemplate : undefined;
+  const suffixReserveUnits = hasPageVar
+    ? isBracketedPageBadge
+      ? 1
+      : Math.max(
+          1,
+          Array.from(cleanSuffixTemplate.replace(/\$page/g, '99')).length,
+        )
+    : plainSuffix
+      ? Array.from(plainSuffix).length
+      : 0;
+  const reserveBottomUnits = Math.max(
+    2,
+    ...refs.map((k) => Array.from(k.name).length + suffixReserveUnits),
+  );
+
+  const columns: PlacedColumn[] = [];
+  let cur = startCol;
+  for (const grp of groups) {
+    const header = `${leadPrefix}${grp.groupChar}${toChineseNumeral(grp.kids.length)}`;
+    grp.kids.forEach((kid, idx) => {
+      const loc = helper.locatePage(cur);
+      const isContinuationStart = cur === loc.pageStart && cur > entryStartCol;
+      const groupHeader = idx === 0 ? header : undefined;
+      const parsedPage = hasPageVar
+        ? formatChildPageSuffix(suffixTemplate, kid.pageRef)
+        : null;
+      const childColumn: EulerGridChildColumnMeta = {
+        ...(groupHeader ? { groupHeader } : {}),
+        childName: kid.name,
+        ...(kid.id ? { childPersonId: kid.id } : {}),
+        ...(kid.pageRef !== undefined ? { childPageRef: kid.pageRef } : {}),
+        ...(hasPageVar ? { pageSuffixTemplate: suffixTemplate } : {}),
+        ...(parsedPage?.boxedBadgeText
+          ? { pageBadgeText: parsedPage.boxedBadgeText }
+          : {}),
+        ...(parsedPage && !parsedPage.boxedBadgeText
+          ? { pageSuffixText: parsedPage.text }
+          : plainSuffix
+            ? { pageSuffixText: plainSuffix }
+            : {}),
+        reserveBottomUnits,
+      };
+      const fallbackText = [
+        groupHeader,
+        kid.name,
+        parsedPage?.text ?? plainSuffix,
+      ]
+        .filter(Boolean)
+        .join('');
+      columns.push({
+        absCol: cur,
+        spans: [{ text: fallbackText, bold: false }],
+        ...(isContinuationStart ? { isContinuationStart: true } : {}),
+        childColumn,
+      });
+      cur += 1;
+    });
+  }
+  return { columns, nextCol: cur };
 }
 
 function appendSpanText(
@@ -692,26 +816,72 @@ export function buildEulerRegisterPages(
         }
 
         if (bodySpans.length > 0) {
-          const wrapped = wrapSpansToColumns(
-            bodySpans,
-            cur,
-            metrics.charsPerColumn,
-            {
-              getColMeta: (absCol) => {
-                const loc = helper.locatePage(absCol);
-                const isContinuationStart =
-                  absCol === loc.pageStart && absCol > startCol;
-                return {
-                  cap: isContinuationStart
-                    ? Math.max(2, metrics.charsPerColumn - 1)
-                    : metrics.charsPerColumn,
-                  isContinuationStart,
-                };
-              },
-            },
-          );
-          columns.push(...wrapped.columns);
-          cur = wrapped.nextCol;
+          const split = splitSpansByChildSlotToken(bodySpans);
+          const getColMeta = (absCol: number) => {
+            const loc = helper.locatePage(absCol);
+            const isContinuationStart =
+              absCol === loc.pageStart && absCol > startCol;
+            return {
+              cap: isContinuationStart
+                ? Math.max(2, metrics.charsPerColumn - 1)
+                : metrics.charsPerColumn,
+              isContinuationStart,
+            };
+          };
+          if (split.hasSlot) {
+            const hasChildrenRefs = Boolean(
+              entry.childrenRefs && entry.childrenRefs.length > 0,
+            );
+            const beforeSpans =
+              !hasChildrenRefs &&
+              split.after.length === 0 &&
+              split.before.length > 0
+                ? split.before.map((s, idx) =>
+                    idx === split.before.length - 1
+                      ? { ...s, text: s.text.replace(/[，、；：,;:]+$/, '') }
+                      : s,
+                  )
+                : split.before;
+            if (beforeSpans.length > 0) {
+              const wrappedBefore = wrapSpansToColumns(
+                beforeSpans,
+                cur,
+                metrics.charsPerColumn,
+                { getColMeta },
+              );
+              columns.push(...wrappedBefore.columns);
+              cur = wrappedBefore.nextCol;
+            }
+            if (hasChildrenRefs) {
+              const kidCols = buildEulerChildColumns(
+                entry,
+                cur,
+                helper,
+                startCol,
+              );
+              columns.push(...kidCols.columns);
+              cur = kidCols.nextCol;
+            }
+            if (split.after.length > 0) {
+              const wrappedAfter = wrapSpansToColumns(
+                split.after,
+                cur,
+                metrics.charsPerColumn,
+                { getColMeta },
+              );
+              columns.push(...wrappedAfter.columns);
+              cur = wrappedAfter.nextCol;
+            }
+          } else {
+            const wrapped = wrapSpansToColumns(
+              bodySpans,
+              cur,
+              metrics.charsPerColumn,
+              { getColMeta },
+            );
+            columns.push(...wrapped.columns);
+            cur = wrapped.nextCol;
+          }
         }
 
         // 若为当前五世窗末世且有更深后代，预留 1 列「下接第Y页」，待下一窗页码确立后回填
@@ -832,6 +1002,7 @@ export function buildEulerRegisterPages(
               ...(c.isNameColumn ? { isNameColumn: true } : {}),
               ...(c.isContinuationStart ? { isContinuationStart: true } : {}),
               ...(c.isCrossRefColumn ? { isCrossRefColumn: true } : {}),
+              ...(c.childColumn ? { childColumn: { ...c.childColumn } } : {}),
             }));
 
           let avatarSlot: EulerGridAvatarSlot | undefined;
@@ -962,11 +1133,47 @@ export function buildEulerRegisterPages(
     windowIndex += 1;
   }
 
+  // 全窗排毕后统一回填多子女专列页码并生成徽章/后缀文案
+  for (const page of pages) {
+    for (const tier of page.eulerGridPage.tiers) {
+      for (const frag of tier.fragments) {
+        for (const col of frag.columns) {
+          const cc = col.childColumn;
+          if (!cc?.pageSuffixTemplate) continue;
+          const resolvedPageRef = cc.childPersonId
+            ? (primaryPageByPersonId.get(cc.childPersonId) ?? cc.childPageRef)
+            : cc.childPageRef;
+          if (resolvedPageRef === undefined) continue;
+          cc.childPageRef = resolvedPageRef;
+          const parsed = formatChildPageSuffix(
+            cc.pageSuffixTemplate,
+            resolvedPageRef,
+          );
+          if (parsed?.boxedBadgeText) {
+            cc.pageBadgeText = parsed.boxedBadgeText;
+            delete cc.pageSuffixText;
+          } else if (parsed) {
+            cc.pageSuffixText = parsed.text;
+            delete cc.pageBadgeText;
+          }
+          col.spans = [
+            {
+              text: [cc.groupHeader, cc.childName, parsed?.text]
+                .filter(Boolean)
+                .join(''),
+              bold: false,
+            },
+          ];
+        }
+      }
+    }
+  }
+
   return { pages, primaryPageByPersonId };
 }
 
 /**
- * 全书页码重排后同步更新欧式五世格跨窗「上承第X页 / 下接第Y页」页码与文案。
+ * 全书页码重排后同步更新欧式五世格跨窗「上承第X页 / 下接第Y页」与多子女专列页码徽章。
  */
 export function remapEulerGridPageCrossRefs(
   grid: EulerRegisterPageData,
@@ -985,9 +1192,16 @@ export function remapEulerGridPageCrossRefs(
           frag.continuationToPageRef !== undefined
             ? remapPageNo(frag.continuationToPageRef)
             : undefined;
+        const hasChildPageChanged = frag.columns.some(
+          (col) =>
+            col.childColumn?.childPageRef !== undefined &&
+            remapPageNo(col.childColumn.childPageRef) !==
+              col.childColumn.childPageRef,
+        );
         if (
           nextFrom === frag.continuationFromPageRef &&
-          nextTo === frag.continuationToPageRef
+          nextTo === frag.continuationToPageRef &&
+          !hasChildPageChanged
         ) {
           return frag;
         }
@@ -998,6 +1212,48 @@ export function remapEulerGridPageCrossRefs(
             : {}),
           ...(nextTo !== undefined ? { continuationToPageRef: nextTo } : {}),
           columns: frag.columns.map((col) => {
+            const cc = col.childColumn;
+            if (cc?.childPageRef !== undefined) {
+              const nextChildPage = remapPageNo(cc.childPageRef);
+              if (nextChildPage === cc.childPageRef) return col;
+              const parsed = cc.pageSuffixTemplate
+                ? formatChildPageSuffix(cc.pageSuffixTemplate, nextChildPage)
+                : null;
+              const nextCc: EulerGridChildColumnMeta = {
+                ...cc,
+                childPageRef: nextChildPage,
+              };
+              if (cc.pageSuffixTemplate) {
+                if (parsed?.boxedBadgeText) {
+                  nextCc.pageBadgeText = parsed.boxedBadgeText;
+                  delete nextCc.pageSuffixText;
+                } else if (parsed) {
+                  nextCc.pageSuffixText = parsed.text;
+                  delete nextCc.pageBadgeText;
+                } else {
+                  delete nextCc.pageBadgeText;
+                  delete nextCc.pageSuffixText;
+                }
+              }
+              return {
+                ...col,
+                childColumn: nextCc,
+                spans: [
+                  {
+                    text: [
+                      nextCc.groupHeader,
+                      nextCc.childName,
+                      cc.pageSuffixTemplate
+                        ? parsed?.text
+                        : nextCc.pageSuffixText,
+                    ]
+                      .filter(Boolean)
+                      .join(''),
+                    bold: false,
+                  },
+                ],
+              };
+            }
             if (!col.isCrossRefColumn) return col;
             const joined = col.spans.map((s) => s.text).join('');
             if (nextFrom !== undefined && joined.startsWith('上承')) {

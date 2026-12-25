@@ -1,36 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import {
-  RotateCcw,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import type {
   BookBiographyItemConfig,
-  BookBiographyItemFormat,
-  BookBiographyItemKey,
   BookBiographyTemplate,
   BookLineageStyle,
   BookPunctuationStyle,
 } from '@yunpu/shared';
-import {
-  ModalFooter,
-  ModalHeader,
-  ModalShell,
-} from '@/components/ui/modal';
+import { ModalFooter, ModalHeader, ModalShell } from '@/components/ui/modal';
 import {
   countEnabledTemplateItems,
   getBiographyPreviewSampleSet,
-  getDefaultItemFormat,
-  getPresetBiographyTemplate,
-  type BiographyProfileRole,
-  type BiographyTemplatePreset,
+  getDefaultBiographyTemplate,
   type ResolvedBiographyTemplate,
 } from '../../lineage/domain/biographyTemplate';
 import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
 import {
+  type BiographyColumnRole,
   cloneItem,
-  cloneTemplate,
   FOUR_ROLE_TABS,
-  TWO_ROLE_TABS,
+  normalizeFourColumnDraft,
 } from './biographyTemplateConfig';
 import { BiographyTemplateItemRow } from './BiographyTemplateItemRow';
 
@@ -39,8 +27,14 @@ export interface BiographyTemplateModalProps {
   onClose: () => void;
   lineageStyle: BookLineageStyle;
   initialTemplate: ResolvedBiographyTemplate;
+  biographyPunctuation?: BookPunctuationStyle;
   childrenPunctuation: BookPunctuationStyle;
   onSave: (next: BookBiographyTemplate) => void;
+}
+
+interface DragState {
+  role: BiographyColumnRole;
+  index: number;
 }
 
 export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
@@ -48,146 +42,71 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
   onClose,
   lineageStyle,
   initialTemplate,
+  biographyPunctuation = 'punctuation',
   childrenPunctuation,
   onSave,
 }) => {
   const [draft, setDraft] = useState<ResolvedBiographyTemplate>(() =>
-    cloneTemplate(initialTemplate),
+    normalizeFourColumnDraft(initialTemplate),
   );
-  const [activeRole, setActiveRole] = useState<BiographyProfileRole>(() =>
-    initialTemplate.splitByGender ? 'maleMember' : 'member',
-  );
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [expandedKey, setExpandedKey] = useState<BookBiographyItemKey | null>(
-    null,
-  );
+  const [previewRole, setPreviewRole] =
+    useState<BiographyColumnRole>('maleMember');
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [dragOverState, setDragOverState] = useState<DragState | null>(null);
 
-  const tabs = draft.splitByGender ? FOUR_ROLE_TABS : TWO_ROLE_TABS;
-  const effectiveRole: BiographyProfileRole = tabs.some(
-    (t) => t.role === activeRole,
-  )
-    ? activeRole
-    : tabs[0].role;
-
-  const activeItems = draft[effectiveRole];
-
-  const updateActiveItems = (
+  const updateRoleItems = (
+    role: BiographyColumnRole,
     updater: (items: BookBiographyItemConfig[]) => BookBiographyItemConfig[],
   ) => {
     setDraft((prev) => {
-      const nextItems = updater(prev[effectiveRole].map(cloneItem));
-      if (!prev.splitByGender) {
-        if (effectiveRole === 'member') {
-          return {
-            ...prev,
-            customized: true,
-            member: nextItems,
-            maleMember: nextItems.map(cloneItem),
-            femaleMember: nextItems.map(cloneItem),
-          };
-        }
-        return {
-          ...prev,
-          customized: true,
-          spouse: nextItems,
-          maleSpouse: nextItems.map(cloneItem),
-          femaleSpouse: nextItems.map(cloneItem),
-        };
-      }
+      const nextItems = updater(prev[role].map(cloneItem));
       return {
         ...prev,
+        splitByGender: true,
         customized: true,
-        [effectiveRole]: nextItems,
+        [role]: nextItems,
+        ...(role === 'maleMember' ? { member: nextItems.map(cloneItem) } : {}),
+        ...(role === 'maleSpouse' ? { spouse: nextItems.map(cloneItem) } : {}),
       };
     });
   };
 
-  const handleToggleSplitByGender = (nextSplit: boolean) => {
-    setDraft((prev) => {
-      if (nextSplit) {
-        return {
-          ...prev,
-          splitByGender: true,
-          customized: true,
-          maleMember: prev.maleMember.length
-            ? prev.maleMember.map(cloneItem)
-            : prev.member.map(cloneItem),
-          femaleMember: prev.femaleMember.length
-            ? prev.femaleMember.map(cloneItem)
-            : prev.member.map(cloneItem),
-          maleSpouse: prev.maleSpouse.length
-            ? prev.maleSpouse.map(cloneItem)
-            : prev.spouse.map(cloneItem),
-          femaleSpouse: prev.femaleSpouse.length
-            ? prev.femaleSpouse.map(cloneItem)
-            : prev.spouse.map(cloneItem),
-        };
-      }
-      return {
-        ...prev,
-        splitByGender: false,
-        customized: true,
-        member: prev.maleMember.map(cloneItem),
-        spouse: prev.maleSpouse.map(cloneItem),
-      };
-    });
-    setActiveRole(nextSplit ? 'maleMember' : 'member');
-    setExpandedKey(null);
-  };
-
-  const handleMove = (fromIdx: number, toIdx: number) => {
+  const handleMove = (
+    role: BiographyColumnRole,
+    fromIdx: number,
+    toIdx: number,
+  ) => {
+    const items = draft[role];
     if (
       fromIdx === toIdx ||
       fromIdx < 0 ||
       toIdx < 0 ||
-      fromIdx >= activeItems.length ||
-      toIdx >= activeItems.length
+      fromIdx >= items.length ||
+      toIdx >= items.length
     ) {
       return;
     }
-    updateActiveItems((items) => {
-      const [moved] = items.splice(fromIdx, 1);
-      items.splice(toIdx, 0, moved);
-      return items;
+    updateRoleItems(role, (list) => {
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      return list;
     });
   };
 
   const handlePatchItem = (
+    role: BiographyColumnRole,
     idx: number,
     patch: Partial<BookBiographyItemConfig>,
   ) => {
-    updateActiveItems((items) =>
-      items.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
+    updateRoleItems(role, (list) =>
+      list.map((item, i) => (i === idx ? { ...item, ...patch } : item)),
     );
   };
 
-  const handlePatchFormat = (
-    idx: number,
-    formatPatch: Partial<BookBiographyItemFormat>,
-  ) => {
-    updateActiveItems((items) =>
-      items.map((item, i) =>
-        i === idx
-          ? {
-              ...item,
-              format: {
-                ...(getDefaultItemFormat(item.key) ?? {}),
-                ...(item.format ?? {}),
-                ...formatPatch,
-              },
-            }
-          : item,
-      ),
-    );
-  };
-
-  const handleResetPreset = (preset: BiographyTemplatePreset) => {
-    const fresh = getPresetBiographyTemplate(preset);
+  const handleResetDefault = () => {
+    const fresh = getDefaultBiographyTemplate(lineageStyle);
     fresh.overrideManualBiography = draft.overrideManualBiography;
-    setDraft(fresh);
-    setActiveRole('member');
-    setExpandedKey(null);
+    setDraft(normalizeFourColumnDraft(fresh));
   };
 
   const sampleSet = useMemo(() => getBiographyPreviewSampleSet(), []);
@@ -199,37 +118,39 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     const femaleName = nameOf(sampleSet.rolePersonIds.femaleMember);
     const femaleSpouseName = nameOf(sampleSet.rolePersonIds.femaleSpouse);
     const maleSpouseName = nameOf(sampleSet.rolePersonIds.maleSpouse);
-    const idMap: Record<
-      BiographyProfileRole,
+    const map: Record<
+      BiographyColumnRole,
       { personId: string; title: string }
     > = {
-      member: {
-        personId: sampleSet.rolePersonIds.maleMember,
-        title: `人物行传实时预览（示范：${maleName}）`,
-      },
-      spouse: {
-        personId: sampleSet.rolePersonIds.maleMember,
-        title: `含配偶行传实时预览（示范：${maleName}及配偶${femaleSpouseName}）`,
-      },
       maleMember: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: `男性族人实时预览（示范：${maleName}）`,
+        title: `男性族人：${maleName}`,
       },
       femaleMember: {
         personId: sampleSet.rolePersonIds.femaleMember,
-        title: `女性族人实时预览（示范：${femaleName}）`,
+        title: `女性族人：${femaleName}`,
       },
       maleSpouse: {
         personId: sampleSet.rolePersonIds.femaleMember,
-        title: `含男性配偶实时预览（示范：${femaleName}及配偶${maleSpouseName}）`,
+        title: `含男性配偶：${femaleName} / ${maleSpouseName}`,
       },
       femaleSpouse: {
         personId: sampleSet.rolePersonIds.maleMember,
-        title: `含女性配偶实时预览（示范：${maleName}及配偶${femaleSpouseName}）`,
+        title: `含女性配偶：${maleName} / ${femaleSpouseName}`,
       },
     };
-    return idMap[effectiveRole];
-  }, [effectiveRole, sampleSet]);
+    return map[previewRole];
+  }, [previewRole, sampleSet]);
+
+  const previewChildPageMap = useMemo(
+    () =>
+      new Map<string, number>([
+        ['sample-son', 6],
+        ['sample-son-2', 7],
+        ['sample-female-member', 8],
+      ]),
+    [],
+  );
 
   const previewRuns = useMemo(() => {
     const target = sampleSet.persons.find(
@@ -245,7 +166,10 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
         format: {
           template: draft,
           lineageStyle,
+          biographyPunctuation,
           childrenPunctuation,
+          omitHeaderIdentity: true,
+          childPageById: previewChildPageMap,
         },
       },
     );
@@ -254,139 +178,167 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
     previewTarget.personId,
     draft,
     lineageStyle,
+    biographyPunctuation,
     childrenPunctuation,
+    previewChildPageMap,
   ]);
 
   const handleConfirm = () => {
     onSave({
-      splitByGender: draft.splitByGender,
+      splitByGender: true,
       overrideManualBiography: draft.overrideManualBiography,
       customized: draft.customized,
-      member: draft.member,
-      spouse: draft.spouse,
-      maleMember: draft.maleMember,
-      femaleMember: draft.femaleMember,
-      maleSpouse: draft.maleSpouse,
-      femaleSpouse: draft.femaleSpouse,
+      member: draft.maleMember.map(cloneItem),
+      spouse: draft.maleSpouse.map(cloneItem),
+      maleMember: draft.maleMember.map(cloneItem),
+      femaleMember: draft.femaleMember.map(cloneItem),
+      maleSpouse: draft.maleSpouse.map(cloneItem),
+      femaleSpouse: draft.femaleSpouse.map(cloneItem),
     });
     onClose();
   };
-
-  const enabledCount = countEnabledTemplateItems(activeItems);
 
   return (
     <ModalShell
       open={open}
       onClose={onClose}
-      size="lg"
-      ariaLabel="行传设置"
-      className="max-w-[920px]"
+      size="3xl"
+      ariaLabel="行传自定义"
+      className="max-w-[1380px] w-[96vw]"
     >
       <ModalHeader
-        title="行传设置"
-        subtitle="按项调整顺序、换行、加粗与隐藏，展开可配置专属格式与前/后拼接词（仅作用于当前谱书）"
+        title="行传自定义"
         icon={<SlidersHorizontal size={18} className="text-primary" />}
         onClose={onClose}
       />
 
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* 顶部 Tab 与可选按性别分栏开关 */}
-        <div className="px-5 pt-3.5 pb-2.5 border-b border-border/70 flex flex-wrap items-center justify-between gap-2 bg-card shrink-0">
-          <div className="inline-flex items-center gap-1.5" role="tablist">
-            {tabs.map((tab) => {
-              const active = tab.role === effectiveRole;
+        {/* 四栏并排表格 */}
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto p-3.5 bg-[var(--surface-subtle)]/50">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 min-w-0">
+            {FOUR_ROLE_TABS.map(({ role, label }) => {
+              const items = draft[role];
+              const enabledCount = countEnabledTemplateItems(items);
               return (
-                <button
-                  key={tab.role}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setActiveRole(tab.role);
-                    setExpandedKey(null);
-                  }}
-                  className={`h-8 px-3.5 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-primary text-primary-foreground shadow-2xs'
-                      : 'border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted/40'
-                  }`}
+                <section
+                  key={role}
+                  data-testid={`bio-column-${role}`}
+                  aria-label={label}
+                  className="rounded-lg border border-border/80 bg-card overflow-hidden flex flex-col min-w-0"
                 >
-                  {tab.label}
-                </button>
+                  <div className="px-2.5 py-2 border-b border-border/70 bg-muted/30 flex items-center justify-between gap-2 shrink-0">
+                    <h3 className="text-[13px] font-semibold text-foreground">
+                      {label}
+                    </h3>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      {enabledCount}/{items.length}
+                    </span>
+                  </div>
+
+                  <div role="table" aria-label={label} className="flex-1 flex flex-col">
+                    {/* 表头 */}
+                    <div
+                      role="row"
+                      className="grid grid-cols-[26px_minmax(0,56px)_minmax(0,1fr)_minmax(0,56px)_44px] items-center gap-1.5 px-2 py-1.5 border-b border-border/70 bg-[var(--surface-subtle)]/80 text-[11px] font-medium text-muted-foreground shrink-0"
+                    >
+                      <span role="columnheader" className="text-center">启</span>
+                      <span role="columnheader">前缀</span>
+                      <span role="columnheader">内容</span>
+                      <span role="columnheader">后缀</span>
+                      <span role="columnheader" className="text-center">排序</span>
+                    </div>
+
+                    {/* 条目行 */}
+                    <div role="rowgroup" className="flex-1">
+                    {items.map((item, idx) => (
+                      <BiographyTemplateItemRow
+                        key={item.key}
+                        roleLabel={label}
+                        item={item}
+                        idx={idx}
+                        totalCount={items.length}
+                        isDragging={
+                          dragState?.role === role && dragState.index === idx
+                        }
+                        isDragOver={
+                          dragOverState?.role === role &&
+                          dragOverState.index === idx &&
+                          !(dragState?.role === role && dragState.index === idx)
+                        }
+                        onDragStart={() => setDragState({ role, index: idx })}
+                        onDragOver={(e) => {
+                          if (dragState && dragState.role !== role) return;
+                          e.preventDefault();
+                          setDragOverState({ role, index: idx });
+                        }}
+                        onDragLeave={() => {
+                          if (
+                            dragOverState?.role === role &&
+                            dragOverState.index === idx
+                          ) {
+                            setDragOverState(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragState && dragState.role === role) {
+                            handleMove(role, dragState.index, idx);
+                          }
+                          setDragState(null);
+                          setDragOverState(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragState(null);
+                          setDragOverState(null);
+                        }}
+                        onMove={(fromIdx, toIdx) =>
+                          handleMove(role, fromIdx, toIdx)
+                        }
+                        onPatchItem={(itemIdx, patch) =>
+                          handlePatchItem(role, itemIdx, patch)
+                        }
+                      />
+                    ))}
+                    </div>
+                  </div>
+                </section>
               );
             })}
           </div>
-
-          <div className="flex items-center gap-3">
-            <span className="text-[11.5px] text-muted-foreground tabular-nums">
-              已显示 {enabledCount}/{activeItems.length} 项
-            </span>
-            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={draft.splitByGender}
-                onChange={(e) => handleToggleSplitByGender(e.target.checked)}
-                className="rounded border-border accent-primary cursor-pointer"
-              />
-              <span>按性别分别配置</span>
-            </label>
-          </div>
         </div>
 
-        {/* 字段配置列表 */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 space-y-2 bg-[var(--surface-subtle)]/50">
-          {activeItems.map((item, idx) => (
-            <BiographyTemplateItemRow
-              key={item.key}
-              item={item}
-              idx={idx}
-              totalCount={activeItems.length}
-              isDragging={dragIndex === idx}
-              isDragOver={dragOverIndex === idx && dragIndex !== idx}
-              isExpanded={expandedKey === item.key}
-              onDragStart={() => setDragIndex(idx)}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverIndex(idx);
-              }}
-              onDragLeave={() => {
-                if (dragOverIndex === idx) setDragOverIndex(null);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragIndex !== null) {
-                  handleMove(dragIndex, idx);
-                }
-                setDragIndex(null);
-                setDragOverIndex(null);
-              }}
-              onDragEnd={() => {
-                setDragIndex(null);
-                setDragOverIndex(null);
-              }}
-              onMove={handleMove}
-              onPatchItem={handlePatchItem}
-              onPatchFormat={handlePatchFormat}
-              onToggleExpand={() =>
-                setExpandedKey((prev) =>
-                  prev === item.key ? null : item.key,
-                )
-              }
-            />
-          ))}
-        </div>
-
-        {/* 底部实时富文本预览区 */}
-        <div className="px-5 py-3 border-t border-border/80 bg-card shrink-0">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[11.5px] font-semibold text-muted-foreground">
-              {previewTarget.title}
-            </span>
-            <span className="text-[11px] text-muted-foreground/80">
-              空字段自动跳过，不会残留多余标点
+        {/* 底部紧凑实时预览条 */}
+        <div className="px-4 py-2.5 border-t border-border/80 bg-card shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div className="inline-flex items-center gap-1" role="tablist">
+              {FOUR_ROLE_TABS.map((tab) => {
+                const active = tab.role === previewRole;
+                return (
+                  <button
+                    key={tab.role}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setPreviewRole(tab.role)}
+                    className={`h-6 px-2.5 rounded text-[11.5px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      active
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              {previewTarget.title} · \n 换行 · $page 子女页码
             </span>
           </div>
-          <div className="rounded-lg border border-border/75 bg-[var(--surface-subtle)]/60 px-3.5 py-2.5 text-[13px] leading-[1.8] text-foreground whitespace-pre-line max-h-[112px] overflow-y-auto">
+          <div
+            data-testid="biography-template-preview"
+            className="rounded-md border border-border/75 bg-[var(--surface-subtle)]/60 px-3 py-2 text-[12.5px] leading-[1.7] text-foreground whitespace-pre-line max-h-[84px] overflow-y-auto"
+          >
             {previewRuns.length > 0 ? (
               previewRuns.map((run, rIdx) =>
                 run.bold ? (
@@ -398,46 +350,34 @@ export const BiographyTemplateModal: React.FC<BiographyTemplateModalProps> = ({
                 ),
               )
             ) : (
-              <span className="text-muted-foreground">
-                （当前配置下无输出内容）
-              </span>
+              <span className="text-muted-foreground">无输出</span>
             )}
           </div>
         </div>
       </div>
 
       <ModalFooter>
-        <div className="flex items-center gap-2 mr-auto">
-          <button
-            type="button"
-            onClick={() => handleResetPreset('classical')}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <RotateCcw size={13} />
-            <span>恢复文言默认</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleResetPreset('vernacular')}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <RotateCcw size={13} />
-            <span>恢复白话默认</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleResetDefault}
+          className="mr-auto inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-border bg-background hover:bg-muted/60 text-[12.5px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <RotateCcw size={13} aria-hidden="true" />
+          <span>重置默认顺序</span>
+        </button>
         <button
           type="button"
           onClick={onClose}
-          className="h-9 px-4 rounded-lg border border-border bg-background hover:bg-muted/60 text-[13px] font-medium text-foreground transition-colors cursor-pointer"
+          className="h-9 px-4 rounded-lg border border-border bg-background hover:bg-muted/60 text-[13px] font-medium text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           取消
         </button>
         <button
           type="button"
           onClick={handleConfirm}
-          className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-medium transition-colors cursor-pointer"
+          className="h-9 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          保存并应用
+          确定
         </button>
       </ModalFooter>
     </ModalShell>

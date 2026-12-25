@@ -1049,63 +1049,165 @@ export const CompiledPageBody: React.FC<{
                             width: `${(1 / cols) * 100}%`,
                           }}
                         >
-                          {col.isContinuationStart && (
-                            <span
-                              data-euler-cont-badge="true"
-                              className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none shrink-0"
-                              style={{
-                                width: `${contBadgeBoxSize}px`,
-                                height: `${contBadgeBoxSize}px`,
-                                fontFamily: typo.bodyFontFamily,
-                                fontSize: `${typo.bioFontPx}px`,
-                              }}
+                          {col.childColumn ? (
+                            <div
+                              data-euler-child-col="true"
+                              className="flex-1 min-h-0 w-full flex flex-col items-center justify-between overflow-hidden"
                             >
-                              {eulerGrid.continuationBadgeLabel ?? '续'}
-                            </span>
-                          )}
-                          <div
-                            className={
-                              col.isNameColumn
-                                ? 'font-bold text-[#1c1815] whitespace-pre'
-                                : col.isCrossRefColumn
-                                  ? 'text-[#6b635b] whitespace-pre'
-                                  : 'text-[#2c2724] whitespace-pre'
-                            }
-                            style={{
-                              writingMode: 'vertical-rl',
-                              textOrientation: col.isNameColumn
-                                ? 'upright'
-                                : 'mixed',
-                              fontFamily: col.isNameColumn
-                                ? typo.nameFontFamily
-                                : typo.bodyFontFamily,
-                              fontSize: `${
-                                col.isNameColumn
-                                  ? typo.nameFontPx
-                                  : typo.bioFontPx
-                              }px`,
-                              lineHeight: 1,
-                              letterSpacing: letterSpacingEm,
-                            }}
-                          >
-                            {col.spans.map((seg, sIdx) => {
-                              const mapped = mapVerticalRegisterPunctuation(
-                                seg.text,
-                              );
-                              return seg.bold && !col.isNameColumn ? (
-                                <strong
-                                  key={sIdx}
-                                  className="font-bold text-[#1c1815]"
+                              <div className="shrink-0 flex flex-col items-center">
+                                {col.isContinuationStart && (
+                                  <span
+                                    data-euler-cont-badge="true"
+                                    className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none shrink-0"
+                                    style={{
+                                      width: `${contBadgeBoxSize}px`,
+                                      height: `${contBadgeBoxSize}px`,
+                                      fontFamily: typo.bodyFontFamily,
+                                      fontSize: `${typo.bioFontPx}px`,
+                                    }}
+                                  >
+                                    {eulerGrid.continuationBadgeLabel ?? '续'}
+                                  </span>
+                                )}
+                                {col.childColumn.groupHeader && (
+                                  <div
+                                    data-euler-child-header="true"
+                                    className="text-[#2c2724] whitespace-pre"
+                                    style={{
+                                      writingMode: 'vertical-rl',
+                                      textOrientation: 'upright',
+                                      fontFamily: typo.bodyFontFamily,
+                                      fontSize: `${typo.bioFontPx}px`,
+                                      lineHeight: 1,
+                                      letterSpacing: letterSpacingEm,
+                                    }}
+                                  >
+                                    {mapVerticalRegisterPunctuation(
+                                      col.childColumn.groupHeader,
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                              <div
+                                className="mt-auto shrink-0 flex flex-col items-center"
+                                style={{
+                                  minHeight: `${Math.round(
+                                    col.childColumn.reserveBottomUnits *
+                                      typo.stepY,
+                                  )}px`,
+                                }}
+                              >
+                                <div
+                                  data-euler-child-name="true"
+                                  className="text-[#2c2724] whitespace-pre"
+                                  style={{
+                                    writingMode: 'vertical-rl',
+                                    textOrientation: 'upright',
+                                    fontFamily: typo.bodyFontFamily,
+                                    fontSize: `${typo.bioFontPx}px`,
+                                    lineHeight: 1,
+                                    letterSpacing: letterSpacingEm,
+                                  }}
                                 >
-                                  {mapped}
-                                </strong>
-                              ) : (
-                                <React.Fragment key={sIdx}>
-                                  {mapped}
-                                </React.Fragment>
-                              );
-                            })}
-                          </div>
+                                  {mapVerticalRegisterPunctuation(
+                                    col.childColumn.childName,
+                                  )}
+                                </div>
+                                {col.childColumn.pageBadgeText ? (
+                                  <span
+                                    data-euler-child-page-badge="true"
+                                    className="mt-[2px] inline-flex items-center justify-center border border-[#6b635b] rounded-[1px] px-[2px] py-[1px] text-[#4a433d] leading-none whitespace-nowrap"
+                                    style={{
+                                      fontFamily: typo.bodyFontFamily,
+                                      fontSize: `${Math.max(
+                                        6.5,
+                                        Math.round(typo.bioFontPx * 0.54 * 10) /
+                                          10,
+                                      )}px`,
+                                    }}
+                                  >
+                                    {col.childColumn.pageBadgeText}
+                                  </span>
+                                ) : col.childColumn.pageSuffixText ? (
+                                  <div
+                                    className="text-[#6b635b] whitespace-pre"
+                                    style={{
+                                      writingMode: 'vertical-rl',
+                                      textOrientation: 'mixed',
+                                      fontFamily: typo.bodyFontFamily,
+                                      fontSize: `${typo.bioFontPx}px`,
+                                      lineHeight: 1,
+                                      letterSpacing: letterSpacingEm,
+                                    }}
+                                  >
+                                    {mapVerticalRegisterPunctuation(
+                                      col.childColumn.pageSuffixText,
+                                    )}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              {col.isContinuationStart && (
+                                <span
+                                  data-euler-cont-badge="true"
+                                  className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none shrink-0"
+                                  style={{
+                                    width: `${contBadgeBoxSize}px`,
+                                    height: `${contBadgeBoxSize}px`,
+                                    fontFamily: typo.bodyFontFamily,
+                                    fontSize: `${typo.bioFontPx}px`,
+                                  }}
+                                >
+                                  {eulerGrid.continuationBadgeLabel ?? '续'}
+                                </span>
+                              )}
+                              <div
+                                className={
+                                  col.isNameColumn
+                                    ? 'font-bold text-[#1c1815] whitespace-pre'
+                                    : col.isCrossRefColumn
+                                      ? 'text-[#6b635b] whitespace-pre'
+                                      : 'text-[#2c2724] whitespace-pre'
+                                }
+                                style={{
+                                  writingMode: 'vertical-rl',
+                                  textOrientation: col.isNameColumn
+                                    ? 'upright'
+                                    : 'mixed',
+                                  fontFamily: col.isNameColumn
+                                    ? typo.nameFontFamily
+                                    : typo.bodyFontFamily,
+                                  fontSize: `${
+                                    col.isNameColumn
+                                      ? typo.nameFontPx
+                                      : typo.bioFontPx
+                                  }px`,
+                                  lineHeight: 1,
+                                  letterSpacing: letterSpacingEm,
+                                }}
+                              >
+                                {col.spans.map((seg, sIdx) => {
+                                  const mapped = mapVerticalRegisterPunctuation(
+                                    seg.text,
+                                  );
+                                  return seg.bold && !col.isNameColumn ? (
+                                    <strong
+                                      key={sIdx}
+                                      className="font-bold text-[#1c1815]"
+                                    >
+                                      {mapped}
+                                    </strong>
+                                  ) : (
+                                    <React.Fragment key={sIdx}>
+                                      {mapped}
+                                    </React.Fragment>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          )}
                         </div>
                       ))}
                     </React.Fragment>

@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Loader2, RotateCcw } from 'lucide-react';
+import { Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
 import {
   composeBookLayoutConfig,
   createEmptyBookSections,
-  type BookPaperSize,
   type BookPublishingMeta,
   type FamilyFrontMatterDefaults,
   type FamilyLayoutConfigInput,
@@ -21,19 +20,15 @@ import {
   resolveTargetPreviewPageForSettingsFocus,
   type BookSettingsPreviewFocus,
 } from '../domain/bookSettingsPreviewJump';
-import { BookBindingAndStylePicker } from '../components/BookBindingAndStylePicker';
-import {
-  BookModeMobileBar,
-  BookModeSegmentedBar,
-  FAMILY_SETTINGS_MODE_OPTIONS,
-} from '../components/BookModeSegmentedBar';
 import { BookPreviewResizeHandle } from '../components/BookPreviewResizeHandle';
 import { BookUnifiedReaderStage } from '../components/BookUnifiedReaderStage';
 import {
   BookLayoutSettingsPanel,
   type LayoutSettingsTab,
 } from '../components/BookLayoutSettingsPanel';
-import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
+import { BookWorkspaceMobileBar } from '../components/BookWorkspaceTopBar';
+import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
+import { useBookEditPaneWidth } from '../hooks/useBookEditPaneWidth';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
@@ -52,12 +47,15 @@ import {
   resetBookDraftToFamilyDefaults,
   resolveBindingChangePatch,
   resolveBookFrontMatterFormValues,
+  resolveContextSectionBreadcrumb,
   resolveFamilyFrontMatterFormValues,
   resolveLayoutSectionInteractSpread,
-  resolveTopTabChangeSpread,
+  resolvePreviewPageForContextSection,
+  type BookContextualSettingsSection,
   type BookWorkbenchDraft,
   type UnifiedPreviewSpreadId,
 } from './bookStyleWorkbenchModel';
+import { FamilySettingsOutline } from './FamilySettingsOutline';
 import {
   FrontMatterSettingsForm,
   type FrontMatterStylePatch,
@@ -65,13 +63,7 @@ import {
 } from './FrontMatterSettingsForm';
 import { MiniInputRow, type WorkbenchAssetUploader } from './WorkbenchFormRows';
 
-export type BookContextualSettingsSection =
-  | 'global'
-  | FrontMatterBgPageKey
-  | 'toc'
-  | 'index'
-  | 'lineage_tree'
-  | 'lineage_table';
+export type { BookContextualSettingsSection };
 
 const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
@@ -125,20 +117,20 @@ export interface BookStyleWorkbenchProps {
   externalSaveStatus?: 'idle' | 'saving' | 'saved' | 'error';
   onRefreshLatest?: () => void;
   uploadAsset: WorkbenchAssetUploader;
-  embeddedPanel?: 'cover' | 'layout';
-  /** 单册上下文编辑区按模块切片渲染（ADR-0188） */
+  /** 嵌入谱书上下文编辑区时由外部指定切片模块（ADR-0188）；省略则以三栏上下文工作台渲染（ADR-0191） */
   contextSection?: BookContextualSettingsSection;
-  initialPanel?: 'cover' | 'layout';
+  /** 独立三栏工作台模式下的初始选中切片，默认封一（'cover'） */
+  initialSection?: BookContextualSettingsSection;
   initialLayoutDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onLayoutDialogConsumed?: () => void;
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
-  headerLeading?: React.ReactNode;
   headerBadge?: string;
   containerTestId?: string;
 }
 
 /**
- * 谱书版式工作台（BookStyleWorkbench）——统一家族默认版式母版与单册谱书覆写的单一 deep module。
+ * 谱书版式工作台（BookStyleWorkbench）——统一家族默认版式母版（三栏上下文工作台，ADR-0191）
+ * 与单册谱书覆写（单切片表单，ADR-0188）的单一 deep module。
  */
 export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   source,
@@ -148,18 +140,16 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   externalSaveStatus,
   onRefreshLatest,
   uploadAsset,
-  embeddedPanel,
   contextSection,
-  initialPanel = 'cover',
+  initialSection = 'cover',
   initialLayoutDialog,
   onLayoutDialogConsumed,
   onPreviewFocus,
-  headerLeading,
   headerBadge,
   containerTestId,
 }) => {
   const isFamily = source.scope === 'family';
-  const isEmbedded = embeddedPanel !== undefined || contextSection !== undefined;
+  const isEmbedded = contextSection !== undefined;
 
   const [familyDraftState, setFamilyDraftState] = useState<{
     entityKey: string;
@@ -224,26 +214,24 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     }
   }, [source.entityKey, familyAutoSave, bookAutoSave]);
 
-  const [activeTopTab, setActiveTopTab] = useState<'front_matter' | 'layout'>(
-    (embeddedPanel ?? initialPanel) === 'layout' ? 'layout' : 'front_matter',
+  const [activeSection, setActiveSection] =
+    useState<BookContextualSettingsSection>(initialSection);
+  const effectiveSection: BookContextualSettingsSection =
+    contextSection ?? activeSection;
+
+  const [mobilePane, setMobilePane] = useState<'outline' | 'edit' | 'preview'>(
+    'edit',
   );
-  const [mobilePane, setMobilePane] = useState<'settings' | 'preview'>(
-    'settings',
-  );
+  const [outlineCollapsed, setOutlineCollapsed] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(true);
   const [activeSpreadId, setActiveSpreadIdState] =
     useState<UnifiedPreviewSpreadId>(
-      (embeddedPanel ?? initialPanel) === 'layout' ? 'lineage_tree' : 'cover',
+      initialSection === 'global' ? 'cover' : 'cover',
     );
   const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(
     null,
   );
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
-
-  const frontMatterSectionRef = useRef<HTMLElement | null>(null);
-  const layoutSectionRef = useRef<HTMLElement | null>(null);
-
-  const activeSettingsPanel: 'cover' | 'layout' =
-    embeddedPanel ?? (activeTopTab === 'layout' ? 'layout' : 'cover');
 
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const liveHallName = source.hallName.trim();
@@ -440,22 +428,41 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   const previewStagePagesRef = useRef(previewStagePages);
   previewStagePagesRef.current = previewStagePages;
 
+  const jumpPreviewToPage = useCallback((target: number | null) => {
+    if (target != null) {
+      setPreviewTargetPage(target);
+      setPreviewTargetSeq((seq) => seq + 1);
+    }
+  }, []);
+
   const focusSpread = useCallback(
-    (spreadId: UnifiedPreviewSpreadId) => {
-      setActiveSpreadIdState(spreadId);
-      onPreviewFocus?.(spreadId);
+    (focus: BookSettingsPreviewFocus) => {
+      if (PREVIEW_SPREAD_IDS.includes(focus as UnifiedPreviewSpreadId)) {
+        setActiveSpreadIdState(focus as UnifiedPreviewSpreadId);
+      }
+      onPreviewFocus?.(focus);
       if (!isEmbedded) {
         const target = resolveTargetPreviewPageForSettingsFocus(
           previewStagePagesRef.current,
-          spreadId,
+          focus,
         );
-        if (target != null) {
-          setPreviewTargetPage(target);
-          setPreviewTargetSeq((seq) => seq + 1);
-        }
+        jumpPreviewToPage(target);
       }
     },
-    [isEmbedded, onPreviewFocus],
+    [isEmbedded, onPreviewFocus, jumpPreviewToPage],
+  );
+
+  const handleSelectSection = useCallback(
+    (nextSection: BookContextualSettingsSection) => {
+      setActiveSection(nextSection);
+      setMobilePane('edit');
+      const target = resolvePreviewPageForContextSection(
+        previewStagePagesRef.current,
+        nextSection,
+      );
+      jumpPreviewToPage(target);
+    },
+    [jumpPreviewToPage],
   );
 
   useEffect(() => {
@@ -519,47 +526,6 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     }
   }, [source.scope, familyAutoSave, bookAutoSave]);
 
-  const handleSelectBinding = useCallback(
-    (binding: 'thread' | 'hardcover') => {
-      const currentPaperSize =
-        source.scope === 'family'
-          ? familyLayoutRef.current.paperSize
-          : composedLayout.paperSize;
-      const patch = resolveBindingChangePatch(binding, currentPaperSize);
-      if (source.scope === 'family') {
-        commitFamily(
-          applyFamilyLayoutPatch(familyLayoutRef.current, patch),
-          DISCRETE_DEBOUNCE_MS,
-        );
-      } else {
-        commitBook(
-          applyBookOverrideLayoutPatch(bookDraftRef.current!, patch),
-          0,
-        );
-      }
-      focusSpread('cover');
-    },
-    [source.scope, composedLayout.paperSize, commitFamily, commitBook, focusSpread],
-  );
-
-  const handleSelectPaperSize = useCallback(
-    (paperSize: BookPaperSize) => {
-      if (source.scope === 'family') {
-        commitFamily(
-          applyFamilyLayoutPatch(familyLayoutRef.current, { paperSize }),
-          DISCRETE_DEBOUNCE_MS,
-        );
-      } else {
-        commitBook(
-          applyBookOverrideLayoutPatch(bookDraftRef.current!, { paperSize }),
-          0,
-        );
-      }
-      focusSpread('cover');
-    },
-    [source.scope, commitFamily, commitBook, focusSpread],
-  );
-
   const handleSelectPreset = useCallback(
     (preset: BookStylePreset) => {
       if (source.scope === 'family') {
@@ -589,8 +555,21 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
 
   const handleLayoutPanelPatch = useCallback(
     (patch: Partial<BookLayoutConfig>) => {
+      const normalizedPatch: Partial<BookLayoutConfig> = patch.bindingStyle
+        ? {
+            ...patch,
+            ...resolveBindingChangePatch(
+              patch.bindingStyle,
+              patch.paperSize ??
+                (source.scope === 'family'
+                  ? familyLayoutRef.current.paperSize
+                  : composedLayout.paperSize),
+            ),
+          }
+        : patch;
+
       if (source.scope === 'family') {
-        const { startPageNo, ...rest } = patch;
+        const { startPageNo, ...rest } = normalizedPatch;
         commitFamily(
           applyFamilyLayoutPatch(familyLayoutRef.current, {
             ...rest,
@@ -602,12 +581,12 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         );
       } else {
         commitBook(
-          applyBookOverrideLayoutPatch(bookDraftRef.current!, patch),
+          applyBookOverrideLayoutPatch(bookDraftRef.current!, normalizedPatch),
           0,
         );
       }
     },
-    [source.scope, commitFamily, commitBook],
+    [source.scope, composedLayout.paperSize, commitFamily, commitBook],
   );
 
   const handleVolumeNoChange = useCallback(
@@ -858,25 +837,29 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     source.onResetComplete?.();
   }, [canEdit, source, commitBook]);
 
-  const handleSettingsPanelChange = (panel: 'cover' | 'layout') => {
-    const nextTab = panel === 'layout' ? 'layout' : 'front_matter';
-    setActiveTopTab(nextTab);
-    focusSpread(resolveTopTabChangeSpread(nextTab, activeSpreadId));
-    setMobilePane('settings');
-  };
-
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
     focusSpread(resolveLayoutSectionInteractSpread(section, activeSpreadId));
   };
 
   const {
     splitContainerRef,
-    width: previewWidth,
-    bounds: previewBounds,
-    isResizing: isResizingPreview,
-    startResizing: startResizingPreview,
-    resetWidth: resetPreviewWidth,
-  } = useBookPreviewPaneWidth(source.projectId, composedLayout.paperSize);
+    width: outlineWidth,
+    minWidth: outlineMinWidth,
+    maxWidth: outlineMaxWidth,
+    isResizing: isResizingOutline,
+    startResizing: startResizingOutline,
+    resetWidth: resetOutlineWidth,
+  } = useBookChecklistWidth();
+
+  const {
+    editPaneContainerRef,
+    width: editPaneWidth,
+    minWidth: editPaneMinWidth,
+    maxWidth: editPaneMaxWidth,
+    isResizing: isResizingEditPane,
+    startResizing: startResizingEditPane,
+    resetWidth: resetEditPaneWidth,
+  } = useBookEditPaneWidth(false);
 
   const effectiveSaveStatus =
     externalSaveStatus ??
@@ -911,6 +894,12 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     onRefreshLatest?.();
   };
 
+  const scopePrefix = isFamily ? 'family' : 'book';
+  const breadcrumb = resolveContextSectionBreadcrumb(
+    effectiveSection,
+    source.scope,
+  );
+
   const settingsContent = (
     <>
       {!canEdit && readonlyReason && (
@@ -943,82 +932,19 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         </div>
       )}
 
-      {contextSection === undefined && activeSettingsPanel === 'cover' && (
-        <>
-          <BookBindingAndStylePicker
-            previewBook={previewBook}
-            layout={composedLayout}
-            resolvedHall={liveHallName}
-            disabled={!canEdit}
-            visibleSections="cover"
-            compact
-            onSelectBinding={handleSelectBinding}
-            onSelectPaperSize={handleSelectPaperSize}
-            onSelectLineageStyle={handleSelectPreset}
-          />
-          <FrontMatterSettingsForm
-            idPrefix={isFamily ? 'family' : 'book'}
-            sectionTestId={
-              isFamily
-                ? 'unified-section-front-matter'
-                : 'book-settings-section-front-matter'
-            }
-            sectionRef={frontMatterSectionRef}
-            disabled={!canEdit}
-            values={frontMatterValues}
-            showCopyrightQrToggle={!isFamily}
-            showCopyrightBookNameInput={isFamily}
-            onChangeText={handleFrontMatterTextChange}
-            onFlushText={flushNow}
-            onChangeStyle={handleFrontMatterStyleChange}
-            onChangeBgMode={handleBgModeChange}
-            onChangeBgImage={handleBgImageChange}
-            onUploadFile={uploadAsset}
-            onFocusSpread={focusSpread}
-          />
-        </>
-      )}
-
-      {contextSection === undefined && activeSettingsPanel === 'layout' && (
-        <section
-          ref={layoutSectionRef}
-          role="tabpanel"
-          aria-label="体例设置"
-          data-testid={
-            isFamily
-              ? 'unified-section-layout'
-              : 'book-settings-section-layout'
-          }
-          className="pb-6"
-        >
-          <BookLayoutSettingsPanel
-            embedded
-            book={previewBook}
-            onSelectPreset={handleSelectPreset}
-            volumeNo={effectiveVolumeNo}
-            onVolumeNoChange={handleVolumeNoChange}
-            onSectionInteract={handleLayoutSectionInteract}
-            onLayoutPatch={handleLayoutPanelPatch}
-            onIndexInteract={() => focusSpread('copyright_toc')}
-            initialDialog={initialLayoutDialog}
-            onInitialDialogConsumed={onLayoutDialogConsumed}
-            disabled={!canEdit}
-          />
-        </section>
-      )}
-      {contextSection === 'global' && !isFamily && (
+      {effectiveSection === 'global' && (
         <div
-          data-testid="book-settings-section-global"
+          data-testid={`${scopePrefix}-settings-section-global`}
           className="space-y-5 pb-8"
         >
           <div className="space-y-1.5">
             <div className="px-1 text-[12px] font-medium text-muted-foreground">
-              基本信息
+              {isFamily ? '默认谱书信息' : '基本信息'}
             </div>
             <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
               <MiniInputRow
-                id="book-global-book-name"
-                label="谱名"
+                id={`${scopePrefix}-global-book-name`}
+                label={isFamily ? '默认谱名' : '谱名'}
                 disabled={!canEdit}
                 maxLength={200}
                 value={frontMatterValues.bookName}
@@ -1026,8 +952,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-volume-no"
-                label="卷号"
+                id={`${scopePrefix}-global-volume-no`}
+                label={isFamily ? '默认卷号' : '卷号'}
                 disabled={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.volumeNo}
@@ -1035,8 +961,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-volume-title"
-                label="卷名"
+                id={`${scopePrefix}-global-volume-title`}
+                label={isFamily ? '默认卷名' : '卷名'}
                 disabled={!canEdit}
                 maxLength={80}
                 value={frontMatterValues.volumeTitle}
@@ -1044,8 +970,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-cover-year"
-                label="年份"
+                id={`${scopePrefix}-global-cover-year`}
+                label={isFamily ? '默认年份' : '年份'}
                 disabled={!canEdit}
                 maxLength={40}
                 value={frontMatterValues.coverYear}
@@ -1053,8 +979,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-edition-round"
-                label="修次"
+                id={`${scopePrefix}-global-edition-round`}
+                label={isFamily ? '默认修次' : '修次'}
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.editionRound}
@@ -1062,8 +988,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-editor"
-                label="编者"
+                id={`${scopePrefix}-global-editor`}
+                label={isFamily ? '默认编者' : '编者'}
                 disabled={!canEdit}
                 maxLength={120}
                 value={frontMatterValues.editor}
@@ -1071,8 +997,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 onBlur={flushNow}
               />
               <MiniInputRow
-                id="book-global-compilation-date"
-                label="编纂日期"
+                id={`${scopePrefix}-global-compilation-date`}
+                label={isFamily ? '默认编纂日期' : '编纂日期'}
                 disabled={!canEdit}
                 maxLength={60}
                 value={frontMatterValues.compilationDate}
@@ -1081,17 +1007,19 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                 }
                 onBlur={flushNow}
               />
-              <MiniInputRow
-                id="book-global-archive-code"
-                label="存档号"
-                disabled={!canEdit}
-                maxLength={120}
-                value={currentBookDraft?.publishingMeta?.archiveCode ?? ''}
-                onChange={(v) =>
-                  handleFrontMatterTextChange({ archiveCode: v })
-                }
-                onBlur={flushNow}
-              />
+              {!isFamily && (
+                <MiniInputRow
+                  id="book-global-archive-code"
+                  label="存档号"
+                  disabled={!canEdit}
+                  maxLength={120}
+                  value={currentBookDraft?.publishingMeta?.archiveCode ?? ''}
+                  onChange={(v) =>
+                    handleFrontMatterTextChange({ archiveCode: v })
+                  }
+                  onBlur={flushNow}
+                />
+              )}
             </div>
           </div>
 
@@ -1109,90 +1037,75 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         </div>
       )}
 
-      {contextSection !== undefined &&
-        (contextSection === 'cover' ||
-          contextSection === 'cover_inside' ||
-          contextSection === 'title_page' ||
-          contextSection === 'copyright' ||
-          contextSection === 'back_cover_inside' ||
-          contextSection === 'back_cover') && (
-          <FrontMatterSettingsForm
-            idPrefix="book"
-            sectionTestId={`book-settings-section-${contextSection}`}
-            disabled={!canEdit}
-            values={frontMatterValues}
-            visiblePage={contextSection}
-            showCopyrightQrToggle
-            onChangeText={handleFrontMatterTextChange}
-            onFlushText={flushNow}
-            onChangeStyle={handleFrontMatterStyleChange}
-            onChangeBgMode={handleBgModeChange}
-            onChangeBgImage={handleBgImageChange}
-            onUploadFile={uploadAsset}
-            onFocusSpread={focusSpread}
-          />
-        )}
+      {(effectiveSection === 'cover' ||
+        effectiveSection === 'cover_inside' ||
+        effectiveSection === 'title_page' ||
+        effectiveSection === 'copyright' ||
+        effectiveSection === 'back_cover_inside' ||
+        effectiveSection === 'back_cover') && (
+        <FrontMatterSettingsForm
+          idPrefix={scopePrefix}
+          sectionTestId={`${scopePrefix}-settings-section-${effectiveSection}`}
+          disabled={!canEdit}
+          values={frontMatterValues}
+          visiblePage={effectiveSection}
+          showCopyrightQrToggle={!isFamily}
+          showCopyrightBookNameInput={isFamily}
+          onChangeText={handleFrontMatterTextChange}
+          onFlushText={flushNow}
+          onChangeStyle={handleFrontMatterStyleChange}
+          onChangeBgMode={handleBgModeChange}
+          onChangeBgImage={handleBgImageChange}
+          onUploadFile={uploadAsset}
+          onFocusSpread={focusSpread}
+        />
+      )}
 
-      {contextSection !== undefined &&
-        (contextSection === 'toc' ||
-          contextSection === 'index' ||
-          contextSection === 'lineage_tree' ||
-          contextSection === 'lineage_table') && (
-          <section
-            data-testid={`book-settings-section-${contextSection}`}
-            className="pb-6"
-          >
-            <BookLayoutSettingsPanel
-              embedded
-              visibleSections={[contextSection]}
-              book={previewBook}
-              onLayoutPatch={handleLayoutPanelPatch}
-              onSectionInteract={handleLayoutSectionInteract}
-              onIndexInteract={() => focusSpread('copyright_toc')}
-              disabled={!canEdit}
-            />
-          </section>
-        )}
+      {(effectiveSection === 'toc' ||
+        effectiveSection === 'index' ||
+        effectiveSection === 'lineage_tree' ||
+        effectiveSection === 'lineage_table') && (
+        <section
+          data-testid={`${scopePrefix}-settings-section-${effectiveSection}`}
+          className="pb-6"
+        >
+          <BookLayoutSettingsPanel
+            embedded
+            visibleSections={[effectiveSection]}
+            book={previewBook}
+            onLayoutPatch={handleLayoutPanelPatch}
+            onSectionInteract={handleLayoutSectionInteract}
+            onIndexInteract={() => focusSpread('lineage_index')}
+            initialDialog={initialLayoutDialog}
+            onInitialDialogConsumed={onLayoutDialogConsumed}
+            disabled={!canEdit}
+          />
+        </section>
+      )}
     </>
   );
 
   if (isEmbedded) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div
-          className={`relative w-full ${
-            contextSection !== undefined
-              ? 'max-w-2xl mx-auto px-5 sm:px-7 py-5'
-              : 'px-3.5 py-3'
-          }`}
-        >
+        <div className="relative w-full max-w-2xl mx-auto px-5 sm:px-7 py-5">
           <div
             data-testid={containerTestId ?? 'book-settings-page'}
             className="flex flex-col min-h-0"
           >
             <div className="w-full space-y-4 min-h-0">
               {canEdit && hasOverrides && (
-                <div
-                  className={
-                    contextSection !== undefined
-                      ? 'flex justify-end'
-                      : 'contents'
-                  }
-                >
+                <div className="flex justify-end">
                   <button
                     type="button"
                     data-testid="book-settings-reset-family-defaults-btn"
                     onClick={handleResetToFamilyDefaults}
                     title="恢复家族默认"
                     aria-label="恢复家族默认"
-                    className={
-                      contextSection !== undefined
-                        ? 'inline-flex h-7 items-center gap-1 rounded-md border border-border/70 bg-background px-2.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                        : 'absolute top-2.5 right-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                    }
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border/70 bg-background px-2.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    {contextSection !== undefined && <span>恢复默认</span>}
+                    <span>恢复默认</span>
                   </button>
                 </div>
               )}
@@ -1204,13 +1117,6 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     );
   }
 
-  const modeSwitcherTestId = isFamily
-    ? 'family-settings-mode-switcher'
-    : 'book-settings-mode-switcher';
-  const modeItemPrefix = isFamily
-    ? 'family-settings-panel-'
-    : 'book-settings-panel-';
-
   return (
     <div
       data-testid={
@@ -1219,106 +1125,152 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
       }
       className="flex-1 h-full flex flex-col min-w-0 bg-background overflow-hidden"
     >
-      <header
-        data-testid={
-          isFamily ? 'family-settings-topbar' : 'book-settings-topbar'
-        }
-        className="h-12 px-3 sm:px-4 border-b border-border/80 bg-card/80 backdrop-blur-xs flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 shrink-0"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {headerLeading}
-          <h1 className="text-[14px] font-semibold text-foreground truncate">
-            {isFamily ? source.familyName || '家族' : previewBook.bookName}
-          </h1>
-          {headerBadge && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-medium text-muted-foreground shrink-0">
-              {headerBadge}
-            </span>
-          )}
-          <div
-            role="status"
-            aria-live="polite"
-            data-testid={
-              isFamily
-                ? 'unified-autosave-status'
-                : 'book-settings-autosave-status'
-            }
-            className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground shrink-0"
-          >
-            {renderAutoSaveStatus()}
-          </div>
-        </div>
-
-        <BookModeSegmentedBar
-          options={FAMILY_SETTINGS_MODE_OPTIONS}
-          activeId={activeSettingsPanel}
-          onChange={handleSettingsPanelChange}
-          navAriaLabel={isFamily ? '家族设置模式' : '谱书设置模式'}
-          tablistAriaLabel={isFamily ? '家族设置模式' : '谱书设置模式'}
-          testId={modeSwitcherTestId}
-          itemTestIdPrefix={modeItemPrefix}
-        />
-
-        <div className="flex items-center justify-end gap-2 shrink-0">
-          {canEdit && hasOverrides && (
-            <button
-              type="button"
-              data-testid="book-settings-reset-family-defaults-btn"
-              onClick={handleResetToFamilyDefaults}
-              title="恢复家族默认"
-              aria-label="恢复家族默认"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </header>
-
-      <BookModeMobileBar
-        options={FAMILY_SETTINGS_MODE_OPTIONS}
-        activeId={activeSettingsPanel}
-        isPreviewActive={mobilePane === 'preview'}
-        onSelectMode={handleSettingsPanelChange}
-        onSelectPreview={() => setMobilePane('preview')}
+      <BookWorkspaceMobileBar
+        mobilePane={mobilePane}
+        totalPages={previewStagePages.length}
+        onSelectPane={setMobilePane}
       />
 
+      {/* 三栏上下文工作台：左结构大纲 + 中切片设置 + 右默认单页预览（ADR-0191） */}
       <div
         ref={splitContainerRef}
         className="flex-1 min-h-0 flex overflow-hidden"
       >
         <div
-          data-testid={
-            isFamily
-              ? `family-settings-left-pane-${activeSettingsPanel}`
-              : `book-settings-left-pane-${activeSettingsPanel}`
-          }
-          className={`${
-            mobilePane === 'settings' ? 'flex w-full' : 'hidden'
-          } lg:flex flex-1 min-w-0 lg:min-w-[300px] h-full min-h-0 flex-col overflow-y-auto px-3.5 py-3 space-y-4`}
-        >
-          {settingsContent}
-        </div>
-
-        <BookPreviewResizeHandle
-          width={previewWidth}
-          minWidth={previewBounds.minWidth}
-          maxWidth={previewBounds.maxWidth}
-          isResizing={isResizingPreview}
-          onMouseDown={startResizingPreview}
-          onDoubleClick={resetPreviewWidth}
-        />
-
-        <div
-          data-testid="unified-preview-stage"
+          data-testid="family-settings-left-pane-outline"
           style={
             {
-              '--book-preview-width': `${previewWidth}px`,
+              '--book-checklist-width': outlineCollapsed
+                ? '40px'
+                : `${outlineWidth}px`,
             } as React.CSSProperties
           }
           className={`${
+            mobilePane === 'outline' ? 'flex w-full' : 'hidden'
+          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-checklist-width)] min-w-0 h-full min-h-0 flex-col`}
+        >
+          <FamilySettingsOutline
+            activeSection={effectiveSection}
+            onSelectSection={handleSelectSection}
+            collapsed={outlineCollapsed}
+            onToggleCollapse={() => setOutlineCollapsed((v) => !v)}
+            title={isFamily ? '家族设置' : '谱书设置'}
+            badge={headerBadge}
+          />
+        </div>
+
+        {!outlineCollapsed && (
+          <BookPreviewResizeHandle
+            width={outlineWidth}
+            minWidth={outlineMinWidth}
+            maxWidth={outlineMaxWidth}
+            isResizing={isResizingOutline}
+            onMouseDown={startResizingOutline}
+            onDoubleClick={resetOutlineWidth}
+            testId="family-outline-resize-handle"
+            ariaLabel="拖动调整目录大纲宽度，双击恢复默认宽度"
+            title="拖动调整目录大纲宽度，双击恢复默认宽度"
+          />
+        )}
+
+        <div
+          ref={editPaneContainerRef}
+          data-testid="family-settings-contextual-edit-pane"
+          style={
+            {
+              '--book-edit-width': `${editPaneWidth}px`,
+            } as React.CSSProperties
+          }
+          className={`${
+            mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
+          } lg:flex min-w-0 h-full min-h-0 flex-col overflow-hidden ${
+            previewOpen
+              ? 'lg:flex-none lg:shrink-0 lg:w-[var(--book-edit-width)] border-r border-border/70'
+              : 'lg:flex-1'
+          }`}
+        >
+          <div className="px-5 py-3 border-b border-border/70 bg-card/60 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[12px] text-muted-foreground shrink-0">
+                {breadcrumb.section}
+              </span>
+              <span className="text-[12px] text-muted-foreground/60 shrink-0">
+                /
+              </span>
+              <h2 className="text-[14px] font-semibold text-foreground truncate">
+                {breadcrumb.title}
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid={
+                  isFamily
+                    ? 'unified-autosave-status'
+                    : 'book-settings-autosave-status'
+                }
+                className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground shrink-0"
+              >
+                {renderAutoSaveStatus()}
+              </div>
+              {canEdit && hasOverrides && (
+                <button
+                  type="button"
+                  data-testid="book-settings-reset-family-defaults-btn"
+                  onClick={handleResetToFamilyDefaults}
+                  title="恢复家族默认"
+                  aria-label="恢复家族默认"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-border/70 bg-background px-2 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>恢复默认</span>
+                </button>
+              )}
+              {!previewOpen && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="family-expand-preview-btn"
+                  onClick={() => setPreviewOpen(true)}
+                  className="hidden lg:inline-flex h-7 px-2 text-[12px] gap-1 shrink-0"
+                >
+                  <PanelRightOpen size={13} />
+                  <span>展开预览</span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto bg-background">
+            <div className="w-full max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-4">
+              {settingsContent}
+            </div>
+          </div>
+        </div>
+
+        {previewOpen && (
+          <BookPreviewResizeHandle
+            width={editPaneWidth}
+            minWidth={editPaneMinWidth}
+            maxWidth={editPaneMaxWidth}
+            isResizing={isResizingEditPane}
+            onMouseDown={startResizingEditPane}
+            onDoubleClick={resetEditPaneWidth}
+            testId="book-preview-resize-handle"
+            ariaLabel="拖动调整编辑区宽度，双击恢复默认宽度"
+            title="拖动调整编辑区宽度，双击恢复默认宽度"
+          />
+        )}
+
+        <div
+          data-testid="unified-preview-stage"
+          className={`${
             mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-preview-width)] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+          } ${
+            previewOpen ? 'lg:flex lg:flex-1' : 'lg:hidden'
+          } min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookUnifiedReaderStage
             key={`${source.scope}-preview-${source.entityKey}`}
@@ -1330,7 +1282,9 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             pdfFileName={`${previewBook.bookName}.pdf`}
             embedded
             compactWorkbench
+            defaultSpreadMode={false}
             defaultProofWatermark={false}
+            onCollapsePreview={() => setPreviewOpen(false)}
             targetPageNumber={previewTargetPage}
             targetPageSeq={previewTargetSeq}
           />

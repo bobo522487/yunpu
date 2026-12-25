@@ -34,7 +34,7 @@ export interface FamilyLayoutSettingsSectionProps {
 
 /**
  * 家族默认版式设置（薄 adapter）：
- * 仅负责把家族级 layoutConfig 查询、版本冲突处理与图片上传适配到 BookStyleWorkbench。
+ * 仅负责把家族级 layoutConfig 查询、版本冲突处理与图片上传适配到 BookStyleWorkbench 三栏上下文工作台（ADR-0191）。
  */
 export const FamilyLayoutSettingsSection: React.FC<
   FamilyLayoutSettingsSectionProps
@@ -171,8 +171,8 @@ export const FamilyLayoutSettingsSection: React.FC<
       saveError={saveError}
       onRefreshLatest={handleRefreshLatest}
       uploadAsset={uploadAsset}
-      initialPanel={initialFocus === 'layout' ? 'layout' : 'cover'}
-      headerBadge="家族默认版式"
+      initialSection={initialFocus === 'layout' ? 'global' : 'cover'}
+      headerBadge="默认版式"
       containerTestId="project-unified-settings-section"
     />
   );

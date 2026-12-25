@@ -96,7 +96,7 @@ function renderWithQuery(node: React.ReactElement) {
 }
 
 describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
-  it('renders separated 家族信息 (single-column) and 家族默认版式 (BookStyleWorkbench adapter)', () => {
+  it('renders separated 家族信息 (single-column) and 家族默认版式 (3-pane contextual workbench)', () => {
     const profileHtml = renderWithQuery(
       React.createElement(FamilyInfoSettingsSection, {
         project: sampleProject,
@@ -123,13 +123,19 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
         onRefreshProject: vi.fn(),
       }),
     );
-    expect(coverHtml).toContain('data-testid="family-settings-mode-switcher"');
-    expect(coverHtml).toContain('选择封面');
-    expect(coverHtml).toContain('设置版式');
-    expect(coverHtml).toContain('data-testid="book-binding-and-style-picker"');
-    expect(coverHtml).toContain('data-testid="settings-step-cover"');
-    expect(coverHtml).toContain('data-testid="binding-size-locked-thread"');
-    expect(coverHtml).toContain('185×290mm');
+    expect(coverHtml).not.toContain('data-testid="family-settings-mode-switcher"');
+    expect(coverHtml).toContain('data-testid="family-settings-left-pane-outline"');
+    expect(coverHtml).toContain('data-testid="family-settings-outline"');
+    expect(coverHtml).toContain('data-testid="family-global-settings-btn"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-cover"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-title_page"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-toc"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-index"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-lineage"');
+    expect(coverHtml).toContain('data-testid="family-outline-group-back_cover"');
+    expect(coverHtml).not.toContain('卷首');
+    expect(coverHtml).not.toContain('附录');
+    expect(coverHtml).toContain('data-testid="family-settings-section-cover"');
     expect(coverHtml).toContain('data-testid="unified-preview-stage"');
     expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
 
@@ -141,7 +147,9 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
         onRefreshProject: vi.fn(),
       }),
     );
-    expect(layoutHtml).toContain('data-testid="family-settings-mode-switcher"');
+    expect(layoutHtml).toContain('data-testid="family-settings-section-global"');
+    expect(layoutHtml).toContain('默认谱书信息');
+    expect(layoutHtml).not.toContain('book-global-archive-code');
     expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
     expect(layoutHtml).toContain('欧式');
     expect(layoutHtml).toContain('苏式');

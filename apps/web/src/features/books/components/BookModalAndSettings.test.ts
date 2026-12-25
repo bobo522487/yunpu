@@ -161,7 +161,7 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       resolve(__dirname, '../workbench/BookStyleWorkbench.tsx'),
       'utf-8',
     );
-    expect(bookSettingsSrc).toContain('book-settings-back-link');
+    expect(bookSettingsSrc).toContain('contextSection?: BookContextualSettingsSection');
     expect(bookSettingsSrc).not.toContain('book-settings-edit-info-btn');
     expect(workbenchSrc).toContain('book-settings-reset-family-defaults-btn');
     expect(workbenchSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
@@ -187,9 +187,9 @@ describe('ADR-0173 foolproof book UX & progressive disclosure', () => {
       'utf-8',
     );
     expect(settings).toContain('BookStyleWorkbench');
-    expect(workbench).toContain('BookBindingAndStylePicker');
+    expect(workbench).toContain('FamilySettingsOutline');
     expect(workbench).toContain('resolveBindingChangePatch');
-    expect(settings).toContain("embeddedPanel?: 'cover' | 'layout'");
+    expect(settings).toContain('contextSection?: BookContextualSettingsSection');
     expect(settings).toContain('onPreviewFocus');
     expect(settings).not.toContain('book-settings-mode-toggle');
     expect(settings).not.toContain('book-settings-edit-info-btn');

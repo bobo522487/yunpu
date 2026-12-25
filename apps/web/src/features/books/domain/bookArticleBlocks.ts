@@ -946,9 +946,10 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
         const safeCap = b.caption ? escapeBookHtmlText(b.caption) : '';
         const widthAttr = b.widthPct ? ` data-width-pct="${b.widthPct}"` : '';
         const alignAttr = b.align ? ` data-align="${b.align}"` : '';
+        const verticalWidthPct = clampVerticalFigureWidthPct(b.widthPct);
         const widthStyle = b.widthPct ? ` style="width: ${b.widthPct}%"` : '';
         const capHtml = safeCap ? `<figcaption>${safeCap}</figcaption>` : '';
-        return `<figure class="puwen-figure"${widthAttr}${alignAttr}><img src="${safeSrc}" alt="${safeAlt}"${widthStyle} />${capHtml}</figure>`;
+        return `<figure class="puwen-figure"${widthAttr}${alignAttr} style="--puwen-fig-w-pct: ${verticalWidthPct}"><img src="${safeSrc}" alt="${safeAlt}"${widthStyle} />${capHtml}</figure>`;
       }
       if (b.kind === 'table') {
         const trs = b.rows
@@ -1010,4 +1011,87 @@ export function articleBlocksToHtml(blocks: ArticleBlock[]): string {
       return `<${b.kind}${styleAttr}>${innerContent}</${b.kind}>`;
     })
     .join('\n');
+}
+
+const DEFAULT_VERTICAL_FIGURE_WIDTH_PCT = 70;
+const MIN_VERTICAL_FIGURE_WIDTH_PCT = 10;
+const MAX_VERTICAL_FIGURE_WIDTH_PCT = 90;
+
+export function clampVerticalFigureWidthPct(widthPct?: number): number {
+  const value =
+    typeof widthPct === 'number' && Number.isFinite(widthPct) && widthPct > 0
+      ? widthPct
+      : DEFAULT_VERTICAL_FIGURE_WIDTH_PCT;
+  return Math.max(
+    MIN_VERTICAL_FIGURE_WIDTH_PCT,
+    Math.min(MAX_VERTICAL_FIGURE_WIDTH_PCT, Math.round(value)),
+  );
+}
+
+function injectVerticalWidthCssVar(tagAttrs: string, widthPct: number): string {
+  const existingStyle = readHtmlAttr(tagAttrs, 'style');
+  if (existingStyle) {
+    if (/--puwen-fig-w-pct\s*:/i.test(existingStyle)) {
+      return tagAttrs;
+    }
+    const sep = existingStyle.trim().endsWith(';') ? ' ' : '; ';
+    return tagAttrs.replace(
+      /style\s*=\s*("([^"]*)"|'([^']*)')/i,
+      `style="${existingStyle}${sep}--puwen-fig-w-pct: ${widthPct}"`,
+    );
+  }
+  return `${tagAttrs} style="--puwen-fig-w-pct: ${widthPct}"`;
+}
+
+/**
+ * Normalizes `<figure>` and bare `<img>` elements for `writing-mode: vertical-rl`
+ * preview rendering so every image sits inside an orthogonal `<figure>` with an
+ * explicit `--puwen-fig-w-pct` width variable (10%–90%, default 70%) matching
+ * `splitVerticalArticleBlocks` and `pdfArticleRenderer` (ADR-0185 Rev 2).
+ */
+export function normalizeVerticalArticleImageHtml(
+  html: string,
+  referenceProseWidthPx = DEFAULT_EDITOR_PROSE_WIDTH_PX,
+): string {
+  if (!html || !/<(?:figure|img)\b/i.test(html)) return html;
+
+  // 1. Annotate existing <figure>...</figure> blocks with --puwen-fig-w-pct
+  const withAnnotatedFigures = html.replace(
+    /<figure\b([^>]*)>([\s\S]*?)<\/figure>/gi,
+    (_full, figAttrs: string, innerHtml: string) => {
+      const imgMatch = innerHtml.match(/<img\b([^>]*?)\/?>/i);
+      const pct = clampVerticalFigureWidthPct(
+        (imgMatch
+          ? parseWidthPctFromAttrs(imgMatch[1], referenceProseWidthPx)
+          : undefined) ??
+          parseWidthPctFromAttrs(figAttrs, referenceProseWidthPx),
+      );
+      const nextAttrs = injectVerticalWidthCssVar(figAttrs, pct);
+      return `<figure${nextAttrs}>${innerHtml}</figure>`;
+    },
+  );
+
+  // 2. Wrap bare <img /> (or single-image <p><img /></p>) outside <figure>
+  const parts = withAnnotatedFigures.split(
+    /(<figure\b[^>]*>[\s\S]*?<\/figure>)/gi,
+  );
+  return parts
+    .map((part) => {
+      if (/^<figure\b/i.test(part)) return part;
+      const wrapImg = (imgTag: string, imgAttrs: string) => {
+        const pct = clampVerticalFigureWidthPct(
+          parseWidthPctFromAttrs(imgAttrs, referenceProseWidthPx),
+        );
+        return `<figure class="puwen-figure" data-width-pct="${pct}" style="--puwen-fig-w-pct: ${pct}">${imgTag}</figure>`;
+      };
+      const unwrappedP = part.replace(
+        /<p\b[^>]*>\s*(<img\b([^>]*?)\/?>)\s*<\/p>/gi,
+        (_m, imgTag: string, imgAttrs: string) => wrapImg(imgTag, imgAttrs),
+      );
+      return unwrappedP.replace(
+        /(<img\b([^>]*?)\/?>)/gi,
+        (_m, imgTag: string, imgAttrs: string) => wrapImg(imgTag, imgAttrs),
+      );
+    })
+    .join('');
 }

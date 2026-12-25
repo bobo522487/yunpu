@@ -1,3 +1,4 @@
+import { articleBlocksToHtml, normalizeVerticalArticleImageHtml } from './bookArticleBlocks';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -543,5 +544,35 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
       const plainLen = String(pg.contentHtml || '').replace(/<[^>]+>/g, '').length;
       expect(plainLen).toBeGreaterThan(80);
     }
+  });
+
+  it('normalizes bare <img> and <figure> widths with --puwen-fig-w-pct (10%-90%, default 70%) for vertical preview parity', () => {
+    const bareImgHtml =
+      '<p>前文叙述。</p><p><img src="/api/v1/projects/p1/article-assets/a.jpg" width="42%" style="width: 42%;" data-width-pct="42" /></p><p>后文接续。</p>';
+    const normalized = normalizeVerticalArticleImageHtml(bareImgHtml);
+    expect(normalized).toContain(
+      '<figure class="puwen-figure" data-width-pct="42" style="--puwen-fig-w-pct: 42">',
+    );
+    expect(normalized).toContain('<p>前文叙述。</p>');
+    expect(normalized).toContain('<p>后文接续。</p>');
+
+    // Oversized 100% figure is clamped to 90%, unset width defaults to 70%
+    const existingFigs =
+      '<figure class="puwen-figure" data-width-pct="100"><img src="/a.png" style="width: 100%" /></figure>' +
+      '<figure class="puwen-figure"><img src="/b.png" /></figure>';
+    const normalizedFigs = normalizeVerticalArticleImageHtml(existingFigs);
+    expect(normalizedFigs).toContain('--puwen-fig-w-pct: 90');
+    expect(normalizedFigs).toContain('--puwen-fig-w-pct: 70');
+
+    // Horizontal mode is untouched in bookPageScene; vertical mode normalizes images
+    const verticalHtml = articleBlocksToHtml([
+      {
+        kind: 'image',
+        src: '/api/v1/projects/p1/article-assets/c.jpg',
+        widthPct: 45,
+        caption: '旧宅',
+      },
+    ]);
+    expect(verticalHtml).toContain('style="--puwen-fig-w-pct: 45"');
   });
 });

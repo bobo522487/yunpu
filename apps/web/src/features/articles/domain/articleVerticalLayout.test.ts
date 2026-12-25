@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveVerticalImageWidthCss } from '../extensions/ArticleImagePlus';
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_ARTICLE_SHEET_SPEC } from './articleBookLayout';
 import {
@@ -94,6 +97,35 @@ describe('articleVerticalLayout', () => {
     );
     expect(verticalExts.some((ext) => ext.name === 'PaginationPlus')).toBe(
       false,
+    );
+  });
+
+  test('resolves explicit vertical image wrapper widths (10%-90%, default 70%) so images share pages with text', () => {
+    expect(resolveVerticalImageWidthCss('')).toBe(
+      'calc(var(--puwen-vertical-width, 497px) * 0.7)',
+    );
+    expect(resolveVerticalImageWidthCss('45%')).toBe(
+      'calc(var(--puwen-vertical-width, 497px) * 0.45)',
+    );
+    expect(resolveVerticalImageWidthCss('100%')).toBe(
+      'calc(var(--puwen-vertical-width, 497px) * 0.9)',
+    );
+    expect(resolveVerticalImageWidthCss('5%')).toBe(
+      'calc(var(--puwen-vertical-width, 497px) * 0.1)',
+    );
+    expect(resolveVerticalImageWidthCss('220px')).toBe(
+      'min(220px, calc(var(--puwen-vertical-width, 497px) * 0.9))',
+    );
+
+    const proseCss = fs.readFileSync(
+      path.resolve(__dirname, '../styles/puwen-prose.css'),
+      'utf8',
+    );
+    expect(proseCss).toContain(
+      'width: var(--puwen-img-width, calc(var(--puwen-vertical-width, 497px) * 0.7)) !important;',
+    );
+    expect(proseCss).toContain(
+      '.article-word-prose.is-vertical .image-plus-container',
     );
   });
 });

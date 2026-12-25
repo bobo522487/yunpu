@@ -131,7 +131,6 @@ describe('bookIndexLayout & global sorting (ADR-0188)', () => {
     );
     expect(verticalHtml).toContain('data-index-flow="rtl"');
     expect(verticalHtml).toContain('data-index-tiers=');
-    expect(verticalHtml).toContain('五世');
     expect(verticalHtml).toContain('王二');
 
     const horizontalScene: LineageIndexPageScene = {
@@ -151,7 +150,8 @@ describe('bookIndexLayout & global sorting (ADR-0188)', () => {
       }),
     );
     expect(horizontalHtml).toContain('data-index-column="0"');
-    expect(horizontalHtml).toContain('五世');
+    expect(horizontalHtml).toContain('【 W 】');
+    expect(horizontalHtml).toContain('王二');
     expect(horizontalHtml).toContain('22');
   });
 });

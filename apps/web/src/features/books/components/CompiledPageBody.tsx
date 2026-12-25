@@ -441,7 +441,6 @@ export const CompiledPageBody: React.FC<{
   if (body.kind === 'lineage_index') {
     const colCount = normalizeIndexColumnCount(body.columns);
     const isVerticalIndex = body.tableDirection === 'vertical';
-    const isModern = body.isModernStrokeLayout;
     const effectiveGroups =
       body.strokeGroups.length > 0
         ? body.strokeGroups
@@ -460,9 +459,6 @@ export const CompiledPageBody: React.FC<{
         colCount,
         pageNumberStyle,
       );
-      const borderTone = isModern
-        ? 'border-[#c8c2ba]'
-        : 'border-[#8f3a2b]/35';
 
       return (
         <div
@@ -472,14 +468,12 @@ export const CompiledPageBody: React.FC<{
           data-index-tiers={verticalLayout.tierCount}
         >
           {body.title && (
-            <h2 className="text-[16px] font-bold text-center mb-2 shrink-0 tracking-[0.2em]">
+            <h2 className="text-[16px] font-bold text-center mb-2 shrink-0 tracking-[0.2em] text-[#111111]">
               {body.title}
             </h2>
           )}
           <div
-            className={`flex-1 min-h-0 flex flex-col border-y ${borderTone} divide-y ${
-              isModern ? 'divide-[#c8c2ba]' : 'divide-[#8f3a2b]/35'
-            }`}
+            className="flex-1 min-h-0 flex flex-col border-y border-[#a8a29e] divide-y divide-[#a8a29e]"
             data-index-flow="rtl"
           >
             {verticalLayout.tiers.map((tier) => (
@@ -501,11 +495,7 @@ export const CompiledPageBody: React.FC<{
                         className="min-w-0 shrink-0 flex items-center justify-center"
                       >
                         <div
-                          className={`h-full max-h-full px-0.5 py-1 flex items-center justify-center font-bold text-[10px] tracking-[0.12em] ${
-                            isModern
-                              ? 'bg-[#1c1815] text-white rounded-[2px]'
-                              : 'border border-[#8f3a2b]/70 bg-[#8f3a2b]/[0.07] text-[#8f3a2b]'
-                          }`}
+                          className="h-full max-h-full px-0.5 py-1 flex items-center justify-center font-bold text-[10px] tracking-[0.12em] bg-[#111111] text-white rounded-[2px]"
                           style={{
                             writingMode: 'vertical-rl',
                             textOrientation: 'mixed',
@@ -524,14 +514,9 @@ export const CompiledPageBody: React.FC<{
                         style={slotStyle}
                         className="min-w-0 shrink-0 flex flex-col items-center justify-start pt-0.5"
                       >
-                        <span
-                          className={`text-[9.5px] font-bold leading-none ${
-                            isModern ? 'text-[#5c544d]' : 'text-[#8f3a2b]/80'
-                          }`}
-                        >
+                        <span className="text-[9.5px] font-bold leading-none text-[#111111]">
                           {slot.initial}
                         </span>
-                        <span className="mt-1 flex-1 w-px bg-current/15" />
                       </div>
                     );
                   }
@@ -539,7 +524,7 @@ export const CompiledPageBody: React.FC<{
                   const entryContent = (
                     <>
                       <span
-                        className="font-medium text-[#1c1815] text-[11px] leading-none tracking-[0.06em] overflow-hidden"
+                        className="font-normal text-[#1c1815] text-[11px] leading-none tracking-[0.06em]"
                         style={{
                           writingMode: 'vertical-rl',
                           textOrientation: 'mixed',
@@ -547,22 +532,7 @@ export const CompiledPageBody: React.FC<{
                       >
                         {slot.name}
                       </span>
-                      <span
-                        aria-hidden="true"
-                        className="my-1 flex-1 min-h-[4px] border-r border-dotted border-[#bfb7ab]"
-                      />
-                      {slot.generationLabel && (
-                        <span
-                          className="text-[9px] text-[#7a7167] leading-none shrink-0 mb-0.5"
-                          style={{
-                            writingMode: 'vertical-rl',
-                            textOrientation: 'mixed',
-                          }}
-                        >
-                          {slot.generationLabel}
-                        </span>
-                      )}
-                      <span className="text-[9.5px] tabular-nums font-medium text-[#3f3832] leading-none shrink-0">
+                      <span className="text-[10px] tabular-nums font-normal text-[#1c1815] leading-none shrink-0">
                         {slot.compactPageLabel}
                       </span>
                     </>
@@ -612,7 +582,7 @@ export const CompiledPageBody: React.FC<{
         data-index-columns={colCount}
       >
         {body.title && (
-          <h2 className="text-[16px] font-bold text-center mb-2.5 shrink-0 tracking-[0.18em]">
+          <h2 className="text-[16px] font-bold text-center mb-2.5 shrink-0 tracking-[0.2em] text-[#111111]">
             {body.title}
           </h2>
         )}
@@ -626,12 +596,8 @@ export const CompiledPageBody: React.FC<{
             <div
               key={`h-idx-col-${colIdx}`}
               data-index-column={colIdx}
-              className={`min-w-0 flex flex-col px-2 overflow-hidden ${
-                colIdx > 0
-                  ? isModern
-                    ? 'border-l border-[#d4cdc3]'
-                    : 'border-l border-[#8f3a2b]/25'
-                  : ''
+              className={`min-w-0 flex flex-col px-2.5 overflow-hidden ${
+                colIdx > 0 ? 'border-l border-[#a8a29e]' : ''
               }`}
             >
               {colItems.map((item) => {
@@ -639,11 +605,7 @@ export const CompiledPageBody: React.FC<{
                   return (
                     <div
                       key={item.key}
-                      className={`mt-1.5 first:mt-0 mb-1 px-1.5 py-0.5 text-center font-bold text-[10.5px] tracking-[0.12em] shrink-0 ${
-                        isModern
-                          ? 'bg-[#1c1815] text-white rounded-[2px]'
-                          : 'border-y border-[#8f3a2b]/65 bg-[#8f3a2b]/[0.06] text-[#8f3a2b]'
-                      }`}
+                      className="mt-1.5 first:mt-0 mb-1 px-1.5 py-[2px] text-center font-bold text-[10.5px] tracking-[0.14em] shrink-0 bg-[#111111] text-white rounded-[2px]"
                     >
                       {item.label}
                     </div>
@@ -654,30 +616,19 @@ export const CompiledPageBody: React.FC<{
                   return (
                     <div
                       key={item.key}
-                      className="mt-0.5 mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-[#6b635b] shrink-0"
+                      className="mt-0.5 mb-0.5 text-center text-[10.5px] font-bold text-[#111111] tracking-[0.06em] shrink-0"
                     >
-                      <span className="h-px flex-1 bg-current/20" />
-                      <span>{item.label}</span>
-                      <span className="h-px flex-1 bg-current/20" />
+                      {`【 ${item.label} 】`}
                     </div>
                   );
                 }
 
                 const rowInner = (
                   <>
-                    <span className="font-medium text-[#1c1815] truncate">
+                    <span className="font-normal text-[#1c1815] whitespace-nowrap">
                       {item.name}
                     </span>
-                    {item.generationLabel && (
-                      <span className="text-[9.5px] text-[#7a7167] shrink-0 ml-1">
-                        {item.generationLabel}
-                      </span>
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className="flex-1 min-w-[6px] border-b border-dotted border-[#bfb7ab] mx-1 translate-y-[-2px]"
-                    />
-                    <span className="tabular-nums font-medium text-[#1c1815] shrink-0">
+                    <span className="tabular-nums font-normal text-[#1c1815] shrink-0 ml-2">
                       {item.compactPageLabel}
                     </span>
                   </>
@@ -689,7 +640,7 @@ export const CompiledPageBody: React.FC<{
                       key={item.key}
                       type="button"
                       onClick={() => onJumpToPage(item.pageRef)}
-                      className="w-full flex items-baseline py-[2px] text-[11px] leading-[1.35] text-left hover:text-primary transition-colors cursor-pointer shrink-0"
+                      className="w-full flex items-baseline justify-between py-[2px] text-[11px] leading-[1.4] text-left hover:text-primary transition-colors cursor-pointer shrink-0"
                     >
                       {rowInner}
                     </button>
@@ -699,7 +650,7 @@ export const CompiledPageBody: React.FC<{
                 return (
                   <div
                     key={item.key}
-                    className="w-full flex items-baseline py-[2px] text-[11px] leading-[1.35] shrink-0"
+                    className="w-full flex items-baseline justify-between py-[2px] text-[11px] leading-[1.4] shrink-0"
                   >
                     {rowInner}
                   </div>

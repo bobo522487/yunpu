@@ -5,11 +5,15 @@ import {
   classifyBookFixedParts,
 } from './bookStructureBlueprint';
 
-function makePage(type: CompiledPage['type'], pageNo: number): CompiledPage {
+function makePage(
+  type: CompiledPage['type'],
+  pageNo: number,
+  sectionCode: CompiledPage['sectionCode'] = 'body',
+): CompiledPage {
   return {
     pageNo,
     type,
-    sectionCode: type,
+    sectionCode,
     headerTitle: '清河张氏宗谱',
     eyebrowTitle: '',
     hallName: '百忍堂',

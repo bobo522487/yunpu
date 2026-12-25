@@ -30,11 +30,11 @@ describe("bookPublication", () => {
     expect(toChineseNumeral(-1)).toBe("-1");
   });
 
-  it("uses 卷末 as the authoritative label for appendix section", () => {
+  it("uses 附录 as the authoritative label for appendix section (ADR-0186)", () => {
     expect(BOOK_SECTION_LABELS.preface).toBe("卷首");
     expect(BOOK_SECTION_LABELS.body).toBe("正文");
     expect(BOOK_SECTION_LABELS.lineage).toBe("世系");
-    expect(BOOK_SECTION_LABELS.appendix).toBe("卷末");
+    expect(BOOK_SECTION_LABELS.appendix).toBe("附录");
   });
 
   it("strips scripts/styles/tags and decodes HTML entities into clean paragraphs", () => {
@@ -96,8 +96,8 @@ describe("bookPublication", () => {
       },
       {
         key: "auto_1",
-        title: "卷末",
-        sectionLabel: "卷末",
+        title: "附录",
+        sectionLabel: "附录",
         level: 2,
         pageNo: 2,
         pageIndex: 1,
@@ -118,7 +118,7 @@ describe("bookPublication", () => {
       },
       2,
     );
-    expect(article.sectionLabel).toBe("卷末");
+    expect(article.sectionLabel).toBe("附录");
     expect(article.paragraphs).toEqual(["谨此志之。"]);
     expect(article.contentHtml).toBe("<p>谨此志之。</p>");
 

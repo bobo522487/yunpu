@@ -114,7 +114,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
   const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
   const [pendingLayoutDialog, setPendingLayoutDialog] = useState<{
-    kind: 'tocStyle';
+    kind: 'tocStyle' | 'indexTableStyle';
     seq: number;
   } | null>(null);
 
@@ -422,16 +422,23 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     }
   };
 
-  const handleOpenTocSettings = () => {
+  const handleOpenTitlePageSettings = () => {
     if (activeBook) {
-      onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
+      onSearchChange({ book: activeBook.id, panel: 'cover' }, { replace: true });
     }
     setMobilePane('checklist');
-    setPendingLayoutDialog({ kind: 'tocStyle', seq: Date.now() });
     const target = resolveTargetPreviewPageForSettingsFocus(
       liveEdition?.pages ?? [],
-      'toc',
+      'cover_inside_title',
     );
+    if (target !== null) jumpPreviewSilently(target);
+  };
+
+  const handleOpenLayoutDialog = (kind: 'tocStyle' | 'indexTableStyle', focus: BookSettingsPreviewFocus) => {
+    if (activeBook) onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
+    setMobilePane('checklist');
+    setPendingLayoutDialog({ kind, seq: Date.now() });
+    const target = resolveTargetPreviewPageForSettingsFocus(liveEdition?.pages ?? [], focus);
     if (target !== null) jumpPreviewSilently(target);
   };
 
@@ -552,7 +559,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               onSyncAllFamilyContent={handleSyncAllFamilyContent}
               onJumpToPage={handleJumpToPage}
               onOpenCoverSettings={() => handlePanelChange('cover')}
-              onOpenTocSettings={handleOpenTocSettings}
+              onOpenTitlePageSettings={handleOpenTitlePageSettings}
+              onOpenTocSettings={() => handleOpenLayoutDialog('tocStyle', 'toc')}
+              onOpenIndexSettings={() => handleOpenLayoutDialog('indexTableStyle', 'lineage_index')}
             />
           ) : (
             <BookSettingsPage

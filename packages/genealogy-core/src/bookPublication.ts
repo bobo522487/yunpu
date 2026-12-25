@@ -195,7 +195,7 @@ export const BOOK_SECTION_LABELS: Readonly<Record<string, string>> = {
   preface: "卷首",
   body: "正文",
   lineage: "世系",
-  appendix: "卷末",
+  appendix: "附录",
 };
 
 const HTML_ENTITY_MAP: Record<string, string> = {

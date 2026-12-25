@@ -56,15 +56,8 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
     setCfg: React.Dispatch<React.SetStateAction<LineageSubTableConfig>>;
   }> = [
     {
-      key: 'index',
-      label: '族丁检索表',
-      desc: '按世次与谱名索引本支族丁所在页码，方便翻阅查找。',
-      cfg: indexCfg,
-      setCfg: setIndexCfg,
-    },
-    {
       key: 'diaoxian',
-      label: '吊线图',
+      label: '世系图',
       desc: '以树状连线展示先祖与后裔的直系承传脉络。',
       cfg: diaoxianCfg,
       setCfg: setDiaoxianCfg,
@@ -107,6 +100,9 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
         </div>
 
         <div className="p-5 space-y-3">
+          <p className="text-[12px] text-muted-foreground leading-relaxed">
+            族丁索引已统一为整书「索引」段，可在左侧「索引 → 改样式」中统一设置。
+          </p>
           {rows.map((r) => (
             <div
               key={r.key}

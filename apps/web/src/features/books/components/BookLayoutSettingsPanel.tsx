@@ -77,8 +77,8 @@ export interface BookLayoutSettingsPanelProps {
   onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
   onIndexInteract?: () => void;
-  /** 从外部快捷入口（如「目录 -> 改样式」）进入时自动打开指定设置弹窗 */
-  initialDialog?: { kind: 'tocStyle'; seq: number } | null;
+  /** 从外部快捷入口（如「目录 / 索引 -> 改样式」）进入时自动打开指定设置弹窗 */
+  initialDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onInitialDialogConsumed?: () => void;
   disabled?: boolean;
 }
@@ -255,8 +255,11 @@ export const BookLayoutSettingsPanel: React.FC<
 
   useEffect(() => {
     if (!initialDialog || disabled) return;
-    if (initialDialog.kind === 'tocStyle') {
-      setActiveDialog({ kind: 'tocStyle' });
+    if (
+      initialDialog.kind === 'tocStyle' ||
+      initialDialog.kind === 'indexTableStyle'
+    ) {
+      setActiveDialog({ kind: initialDialog.kind });
       onInitialDialogConsumed?.();
     }
   }, [initialDialog, disabled, onInitialDialogConsumed]);

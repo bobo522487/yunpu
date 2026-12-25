@@ -27,6 +27,7 @@ import {
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import { appendLineagePages } from './domain/bookLineagePages';
+import { remapEulerGridPageCrossRefs } from './domain/eulerRegisterLayout';
 import {
   applyBookStartPageNumbering,
   computeTocPageCapacity,
@@ -90,6 +91,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   const pages: CompiledPage[] = [];
   const tocEntries: CompiledTocEntry[] = [];
   const prefaceTocEntries: CompiledTocEntry[] = [];
+  const deferredIndexRows: NonNullable<CompiledPage['indexRows']> = [];
   const uniqueMemberIds = new Set<string>();
   let totalWords = 0;
 
@@ -196,6 +198,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       volumeTitle,
       chapterTitle,
       leaf,
+      deferredIndexRows,
     });
   };
 
@@ -269,9 +272,131 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     tocEntries: [],
   });
 
-  // 3. 正文 / 世系 / 附录排在总目之后
+  // 3. 正文 / 索引（自动汇总）/ 世系 / 附录排在总目之后（ADR-0186）
+  let lineageStartPageIndex: number | null = null;
+  let lineageTocInsertIndex: number | null = null;
   for (const vol of volumes) {
-    if (vol.id !== 'preface') compileVolume(vol);
+    if (vol.id === 'preface') continue;
+    if (vol.id === 'lineage' && lineageStartPageIndex === null) {
+      lineageStartPageIndex = pages.length;
+      lineageTocInsertIndex = tocEntries.length;
+    }
+    compileVolume(vol);
+  }
+
+  // 在「正文」与「世系」之间插入全书统一「索引」段，并顺延其后全部页码与跨页引用（ADR-0186）
+  if (
+    deferredIndexRows.length > 0 &&
+    lineageStartPageIndex !== null &&
+    lineageTocInsertIndex !== null
+  ) {
+    const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
+    const totalIdxPages = Math.max(
+      1,
+      Math.ceil(deferredIndexRows.length / indexRowsPerPage),
+    );
+    const threshold = lineageStartPageIndex;
+    const shiftRef = (oldNo: number) =>
+      oldNo > threshold ? oldNo + totalIdxPages : oldNo;
+
+    for (const entry of tocEntries) {
+      if (entry.pageNo > threshold) {
+        entry.pageNo += totalIdxPages;
+      }
+    }
+
+    for (let i = lineageStartPageIndex; i < pages.length; i++) {
+      const pg = pages[i];
+      pages[i] = {
+        ...pg,
+        pageNo: pg.pageNo + totalIdxPages,
+        ...(pg.indexRows
+          ? {
+              indexRows: pg.indexRows.map((row) => ({
+                ...row,
+                pageRef: shiftRef(row.pageRef),
+              })),
+            }
+          : {}),
+        ...(pg.treePersons
+          ? {
+              treePersons: pg.treePersons.map((tp) => ({
+                ...tp,
+                ...(tp.shixiPageRef
+                  ? { shixiPageRef: shiftRef(tp.shixiPageRef) }
+                  : {}),
+                ...(tp.continuationPageRef
+                  ? { continuationPageRef: shiftRef(tp.continuationPageRef) }
+                  : {}),
+                ...(tp.continuationFromPageRef
+                  ? {
+                      continuationFromPageRef: shiftRef(
+                        tp.continuationFromPageRef,
+                      ),
+                    }
+                  : {}),
+              })),
+            }
+          : {}),
+        ...(pg.eulerGridPage
+          ? {
+              eulerGridPage: remapEulerGridPageCrossRefs(
+                pg.eulerGridPage,
+                shiftRef,
+              ),
+            }
+          : {}),
+        ...(pg.lineageEntries
+          ? {
+              lineageEntries: pg.lineageEntries.map((entry) => ({
+                ...entry,
+                ...(entry.fatherPageRef
+                  ? { fatherPageRef: shiftRef(entry.fatherPageRef) }
+                  : {}),
+                ...(entry.childrenRefs
+                  ? {
+                      childrenRefs: entry.childrenRefs.map((c) => ({
+                        ...c,
+                        ...(c.pageRef !== undefined
+                          ? { pageRef: shiftRef(c.pageRef) }
+                          : {}),
+                      })),
+                    }
+                  : {}),
+              })),
+            }
+          : {}),
+      };
+    }
+
+    const unifiedIndexPages: CompiledPage[] = [];
+    for (let i = 0; i < totalIdxPages; i++) {
+      const sliceRows = deferredIndexRows
+        .slice(i * indexRowsPerPage, (i + 1) * indexRowsPerPage)
+        .map((row) => ({
+          ...row,
+          pageRef: shiftRef(row.pageRef),
+        }));
+      unifiedIndexPages.push({
+        pageNo: lineageStartPageIndex + 1 + i,
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: book.headerName || book.bookName,
+        eyebrowTitle: '索引',
+        hallName: book.hallName || '',
+        banxinTitle: '索引',
+        title: '族丁索引',
+        indexRows: sliceRows,
+      });
+    }
+
+    pages.splice(lineageStartPageIndex, 0, ...unifiedIndexPages);
+    tocEntries.splice(lineageTocInsertIndex, 0, {
+      title: '索引',
+      sectionLabel: '索引',
+      pageNo: lineageStartPageIndex + 1,
+      level: 1,
+    });
   }
 
   const finalTocEntries =

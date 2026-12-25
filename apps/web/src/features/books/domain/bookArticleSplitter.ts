@@ -309,7 +309,10 @@ function splitVerticalArticleBlocks(
         ? m.titleFont
         : m.headingSizePx[block.kind];
       const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-      const hStepX = computeVerticalColumnPitch(hFont, m.lineRatio);
+      const hStepX = computeVerticalColumnPitch(
+        hFont,
+        block.lineHeight ?? m.lineRatio,
+      );
       const hStepY = hFont * m.verticalCharStepRatio;
       const hTokens = buildCharMappedVerticalTokens(block.text);
       const hPlan = planVerticalTokenColumns(hTokens, {

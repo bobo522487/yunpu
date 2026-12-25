@@ -383,6 +383,8 @@
   writing-mode: vertical-rl;
   text-orientation: mixed;
   text-spacing-trim: normal;
+  orphans: 1;
+  widows: 1;
   line-height: max(1.35, var(--puwen-body-line-height, 1.5));
   letter-spacing: 0.08em;
   width: var(--puwen-vertical-width, 497px) !important;
@@ -414,6 +416,13 @@
   width: auto !important;
 }
 
+.article-word-prose.is-vertical p,
+.article-word-prose.is-vertical li,
+.article-word-prose.is-vertical blockquote {
+  orphans: 1;
+  widows: 1;
+}
+
 .article-word-prose.is-vertical p {
   margin: 0;
   text-indent: 2em;
@@ -428,19 +437,19 @@
   text-indent: 0;
 }
 
-.article-word-prose.is-vertical h1 {
-  margin: 0 0.65em 0 0.55em;
-  text-indent: 0;
-}
-
-.article-word-prose.is-vertical h2 {
-  margin: 0 0.65em 0 0.5em;
-  text-indent: 0;
-}
-
+.article-word-prose.is-vertical h1,
+.article-word-prose.is-vertical h2,
 .article-word-prose.is-vertical h3 {
-  margin: 0 0.6em 0 0.45em;
+  margin: 0 0.55em;
   text-indent: 0;
+  line-height: inherit;
+  text-wrap: wrap;
+}
+
+.article-word-prose.is-vertical h1:first-child,
+.article-word-prose.is-vertical h2:first-child {
+  margin-right: 0;
+  margin-left: 0.65em;
 }
 
 .article-word-prose.is-vertical ul,

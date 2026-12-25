@@ -20,6 +20,7 @@ function EditorStageHarness({
   content,
   sheetSpec,
   zoom = 1,
+  writingMode = 'horizontal',
   injectedHeader,
   startPageNo,
   initialBanxinSide,
@@ -28,6 +29,7 @@ function EditorStageHarness({
   content: Record<string, unknown>;
   sheetSpec?: ArticleSheetSpec;
   zoom?: number;
+  writingMode?: 'horizontal' | 'vertical';
   injectedHeader?: ArticleInjectedHeaderState | null;
   startPageNo?: number;
   initialBanxinSide?: BanxinSide;
@@ -58,7 +60,7 @@ function EditorStageHarness({
   useWordPaginationSync({
     editor,
     articleId: 'pagination-test',
-    writingMode: 'horizontal',
+    writingMode,
     setPaginatedPageCount: setPageCount,
     setCurrentPage,
     sheetSpec,
@@ -71,7 +73,7 @@ function EditorStageHarness({
         scrollContainerRef={scrollRef}
         stageRef={stageRef}
         zoom={zoom}
-        writingMode="horizontal"
+        writingMode={writingMode}
         paginatedPageCount={pageCount}
         isPreview={false}
         readOnly={false}
@@ -496,6 +498,68 @@ describe('WordEditorStage horizontal pagination trailing chrome', () => {
     const json = capturedEditor.current?.getJSON();
     expect(json?.content?.[0]?.type).toBe('paragraph');
     expect(JSON.stringify(json)).not.toContain('重修谱序');
+
+    unmount();
+  });
+
+  it('aligns vertical first-child h1 marginRight to 0 and disables orphans/widows so Page 1 fills matching Preview', async () => {
+    const threadSpec = resolveArticleSheetSpec({
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'thread_185x290',
+      headerStyle: 'style_1',
+      articleDirection: 'vertical',
+    });
+    const filler =
+      '凡我族人当敬祖睦族耕读传家孝悌忠信礼义廉耻须臾不可忘本源流世系务必详核毋滥毋漏以昭信史。';
+    const { container, unmount } = await render(
+      <EditorStageHarness
+        sheetSpec={threadSpec}
+        writingMode="vertical"
+        content={{
+          type: 'doc',
+          attrs: { writingMode: 'vertical', writingModeOverride: 'vertical' },
+          content: [
+            {
+              type: 'heading',
+              attrs: { level: 1, textAlign: 'center', lineHeight: 2 },
+              content: [{ type: 'text', text: '凡例' }],
+            },
+            ...Array.from({ length: 6 }, (_, i) => ({
+              type: 'paragraph',
+              attrs: { lineHeight: 2 },
+              content: [{ type: 'text', text: `第${i + 1}条：${filler.repeat(3)}` }],
+            })),
+          ],
+        }}
+      />,
+    );
+    await waitForPagination();
+
+    const prose = container.querySelector('.article-word-prose.is-vertical') as HTMLElement;
+    const h1 = prose.querySelector('h1') as HTMLElement;
+    const paragraphs = Array.from(prose.querySelectorAll('p')) as HTMLElement[];
+    const h1Style = getComputedStyle(h1);
+    const pStyle = getComputedStyle(paragraphs[0]);
+
+    expect(h1Style.marginRight).toBe('0px');
+    expect(pStyle.orphans).toBe('1');
+    expect(pStyle.widows).toBe('1');
+
+    // 计算第 1 页所有文本矩形的最左边界，确认剩余空隙小于 1 列宽（38px）
+    const proseRect = prose.getBoundingClientRect();
+    let minLeftOnPage1 = proseRect.right;
+    for (const el of [h1, ...paragraphs]) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      for (const rect of range.getClientRects()) {
+        if (rect.top - proseRect.top < proseRect.height) {
+          minLeftOnPage1 = Math.min(minLeftOnPage1, rect.left);
+        }
+      }
+    }
+    const leftGapPx = minLeftOnPage1 - proseRect.left;
+    expect(leftGapPx).toBeLessThan(38);
 
     unmount();
   });

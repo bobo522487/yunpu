@@ -800,7 +800,10 @@ export async function drawArticlePage(
           ? m.titleFont
           : m.headingSizePx[block.kind];
         const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-        const hStepX = computeVerticalColumnPitch(hFont, m.lineRatio);
+        const hStepX = computeVerticalColumnPitch(
+          hFont,
+          block.lineHeight ?? m.lineRatio,
+        );
         const leadingGap = isLeadingSuppressedTitle ? 0 : Math.ceil(hFont * 0.55);
         const trailingGap = isLeadingSuppressedTitle
           ? Math.ceil(hFont * 0.65)

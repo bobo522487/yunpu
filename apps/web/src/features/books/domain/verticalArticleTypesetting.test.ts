@@ -728,4 +728,60 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
     // typographyRegistry 将隐藏字体 fangsong 静默映射为 song，仍区别于 h1 (hei) 与 h2 (kai)
     expect(h3Op && h3Op.op === 'text' ? h3Op.fontRole : '').toBe('song');
   });
+
+  it('respects block.lineHeight on vertical headings when splitting pages', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'hei', fontSizePt: 16 },
+        h3: { fontFamily: 'hei', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+    };
+    const m = resolveArticleMetrics(layout, 3.7795, 'vertical');
+    const trailingGap = Math.ceil(m.titleFont * 0.65);
+    const pStepX = m.bodyFont * 1.5;
+    // 宽度恰好容纳 lineHeight=1.5 标题 + 尾距 + 1 列正文，不足以容纳 lineHeight=2 标题与首段同页
+    const box = {
+      x: 0,
+      y: 0,
+      w: Math.ceil(m.titleFont * 1.5 + trailingGap + pStepX),
+      h: 400,
+    };
+    const normalChunks = splitArticleBlocksToFit(
+      mockMeasurer,
+      box,
+      '凡例',
+      '',
+      [
+        { kind: 'h1', text: '凡例', lineHeight: 1.5 },
+        { kind: 'p', text: '一', noIndent: true },
+      ],
+      true,
+      layout,
+      3.7795,
+      undefined,
+      'vertical',
+    );
+    const wideChunks = splitArticleBlocksToFit(
+      mockMeasurer,
+      box,
+      '凡例',
+      '',
+      [
+        { kind: 'h1', text: '凡例', lineHeight: 2 },
+        { kind: 'p', text: '一', noIndent: true },
+      ],
+      true,
+      layout,
+      3.7795,
+      undefined,
+      'vertical',
+    );
+    expect(normalChunks).toHaveLength(1);
+    expect(wideChunks.length).toBeGreaterThan(1);
+  });
 });

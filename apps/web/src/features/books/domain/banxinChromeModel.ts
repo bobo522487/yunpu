@@ -319,13 +319,14 @@ export function resolvePageChromeSpec(
     page.type === 'lineage_tree' ||
     page.type === 'lineage_index';
 
+  const isTocPage = page.type === 'toc';
   const midParts = formatBanxinMiddleParts({
     railOnLeft:
       kind.variant === 'classical_banxin' ? true : kind.outerSide === 'left',
     mode: kind.variant === 'classical_banxin' ? 'single' : 'spread',
     volumeNo: resolvedVolume,
-    chapterTitle: page.eyebrowTitle || page.chapterTitle,
-    articleTitle: page.banxinTitle || page.title,
+    chapterTitle: isTocPage ? '' : page.eyebrowTitle || page.chapterTitle,
+    articleTitle: isTocPage ? '' : page.banxinTitle || page.title,
     rightNavTitle,
     alwaysShowDetail,
   });

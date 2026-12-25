@@ -85,7 +85,7 @@ export function formatGenerationRangeText(generations: number[]): string {
  * - article: article title (persisted across continuation pages via banxinTitle)
  * - lineage_tree / lineage_table: "支系/世系名·世代范围" (e.g. "陈氏源流世系·一至九世")
  * - lineage_index: "索引·四画至十四画"
- * - toc: "目录"
+ * - toc: ""（目录页正文区已显示唯一主标题「目录」，版心/页眉留空避免重复）
  */
 export function derivePageBanxinNavTitle(
   page: Pick<
@@ -94,7 +94,7 @@ export function derivePageBanxinNavTitle(
   >,
 ): string {
   if (page.type === 'toc') {
-    return '目录';
+    return '';
   }
 
   const rawBase = (page.banxinTitle || page.title || '')

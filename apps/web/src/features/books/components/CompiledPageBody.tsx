@@ -140,10 +140,7 @@ export const CompiledPageBody: React.FC<{
             {entries.map((entry) => {
               const rowContent = (
                 <>
-                  <span className="truncate">
-                    {entry.showSectionPrefix ? `[${entry.sectionLabel}] ` : ''}
-                    {entry.title}
-                  </span>
+                  <span className="truncate">{entry.title}</span>
                   <span className="tabular-nums shrink-0 ml-3">
                     {entry.pageNumberLabel}
                   </span>

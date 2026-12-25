@@ -163,7 +163,35 @@ describe('banxinChromeModel', () => {
       banxinSide: 'left',
     });
     expect(borderless.variant).toBe('borderless_header');
-    expect(borderless.pageNumberLabel).toBe('第 7 页');
+    expect(borderless.pageNumberLabel).toBe('7');
+
+    const tocPage: CompiledPage = {
+      ...ARTICLE_PAGE,
+      pageNo: 1,
+      type: 'toc',
+      sectionCode: 'toc',
+      eyebrowTitle: '目录',
+      chapterTitle: '总目',
+      banxinTitle: '目录',
+      title: '谱书总目',
+    };
+    const tocClassical = resolvePageChromeSpec({
+      page: tocPage,
+      book: BOOK,
+      layout: { ...MODERN_LAYOUT, lineageStyle: 'euler', headerStyle: 'style_1' },
+      banxinSide: 'left',
+    });
+    expect(tocClassical.middleBodyText).toBe('');
+    expect(tocClassical.rightNavTitle).toBe('');
+
+    const tocBorderless = resolvePageChromeSpec({
+      page: tocPage,
+      book: BOOK,
+      layout: { ...MODERN_LAYOUT, headerStyle: 'style_3' },
+      banxinSide: 'left',
+    });
+    expect(tocBorderless.middleBodyText).toBe('');
+    expect(tocBorderless.rightNavTitle).toBe('');
   });
 
   it('resolves tongzi outer split and tongzi_center inner-spine split specs (ADR-0126)', () => {

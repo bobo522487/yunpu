@@ -90,7 +90,7 @@ describe('bookFormat Banxin helpers', () => {
       }),
     ).toBe('索引·四画至七画');
 
-    expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('目录');
+    expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('');
   });
 
   it('formats Banxin middle parts using left-macro / right-detail and single-page rules', () => {

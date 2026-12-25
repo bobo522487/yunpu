@@ -795,20 +795,25 @@ export async function drawArticlePage(
         );
         rightEdge -= bandW + marginGap * 2;
       } else if (block.kind !== 'p') {
-        const defaultHFont =
-          idx === 0 && suppressTitle
-            ? m.titleFont
-            : m.headingSizePx[block.kind];
+        const isLeadingSuppressedTitle = idx === 0 && suppressTitle;
+        const defaultHFont = isLeadingSuppressedTitle
+          ? m.titleFont
+          : m.headingSizePx[block.kind];
         const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-        const hStepX = Math.round(
+        const hStepX = Math.ceil(
           hFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
         );
+        const leadingGap = isLeadingSuppressedTitle ? 0 : Math.ceil(hFont * 0.55);
+        const trailingGap = isLeadingSuppressedTitle
+          ? Math.ceil(hFont * 0.65)
+          : Math.ceil(hFont * 0.55);
+        rightEdge -= leadingGap;
         const hFamily = block.fontFamily || m.headingFont;
         const hRuns: ArticleTextRun[] =
           block.runs && block.runs.length > 0 ? block.runs : [{ text: block.text }];
         const cols = drawRichVerticalTextBlock(ctx, {
           runs: hRuns,
-          box: { x: box.x, y: box.y + 8, w: availW, h: box.h - 16 },
+          box: { x: box.x, y: box.y + 8, w: Math.max(hFont, rightEdge - box.x), h: box.h - 16 },
           defaultFontPx: hFont,
           defaultFontFamily: hFamily,
           defaultColor: block.color || ink,
@@ -818,10 +823,9 @@ export async function drawArticlePage(
           firstColIndentChars: 0,
           pxPerMm,
         });
-        rightEdge -= cols * hStepX + Math.round(hFont * 0.55);
+        rightEdge -= cols * hStepX + trailingGap;
         if (
-          idx === 0 &&
-          suppressTitle &&
+          isLeadingSuppressedTitle &&
           rawAuthor &&
           rightEdge - box.x >= m.authorFont
         ) {
@@ -845,7 +849,7 @@ export async function drawArticlePage(
         }
       } else {
         const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
-        const pStepX = Math.round(
+        const pStepX = Math.ceil(
           pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
         );
         const pFamily = block.fontFamily || m.font;

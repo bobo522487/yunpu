@@ -142,7 +142,7 @@ export function resolveArticleMetrics(
     layout,
     writingDirection ?? null,
   );
-  const verticalColStepX = Math.round(
+  const verticalColStepX = Math.ceil(
     bodyFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, lineRatio),
   );
   const verticalColGap = Math.max(
@@ -324,9 +324,9 @@ export function resolveVerticalArticleHeaderMetrics(
 ): VerticalArticleHeaderMetrics {
   const pitchRatio = Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio);
   return {
-    titlePitch: Math.round(m.titleFont * pitchRatio),
-    authorPitch: Math.round(m.authorFont * pitchRatio),
-    headerTrailingGap: Math.round(m.bodyFont * 0.8),
+    titlePitch: Math.ceil(m.titleFont * pitchRatio),
+    authorPitch: Math.ceil(m.authorFont * pitchRatio),
+    headerTrailingGap: Math.ceil(m.bodyFont * 0.8),
   };
 }
 

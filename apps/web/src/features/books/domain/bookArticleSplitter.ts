@@ -303,12 +303,13 @@ function splitVerticalArticleBlocks(
     }
 
     if (block.kind !== 'p') {
-      const defaultHFont =
-        isFirstPage && suppressPageTitle && currentBlocks.length === 0
-          ? m.titleFont
-          : m.headingSizePx[block.kind];
+      const isLeadingSuppressedTitle =
+        isFirstPage && suppressPageTitle && currentBlocks.length === 0;
+      const defaultHFont = isLeadingSuppressedTitle
+        ? m.titleFont
+        : m.headingSizePx[block.kind];
       const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-      const hStepX = Math.round(
+      const hStepX = Math.ceil(
         hFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
       );
       const hStepY = hFont * m.verticalCharStepRatio;
@@ -318,8 +319,11 @@ function splitVerticalArticleBlocks(
         stepY: hStepY,
         firstColIndentUnits: 0,
       });
-      const marginGap = Math.round(hFont * 0.55);
-      const widthNeeded = hPlan.columns.length * hStepX + marginGap;
+      const leadingGap = isLeadingSuppressedTitle ? 0 : Math.ceil(hFont * 0.55);
+      const trailingGap = isLeadingSuppressedTitle
+        ? Math.ceil(hFont * 0.65)
+        : Math.ceil(hFont * 0.55);
+      const widthNeeded = leadingGap + hPlan.columns.length * hStepX + trailingGap;
 
       if (widthNeeded > availW && currentBlocks.length > 0) {
         flushPage();
@@ -329,9 +333,7 @@ function splitVerticalArticleBlocks(
       currentBlocks.push(block);
       rightEdge -= widthNeeded;
       if (
-        isFirstPage &&
-        suppressPageTitle &&
-        currentBlocks.length === 1 &&
+        isLeadingSuppressedTitle &&
         pageAuthor
       ) {
         const inlineAuthorCols = Math.max(
@@ -349,7 +351,7 @@ function splitVerticalArticleBlocks(
     }
 
     const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
-    const stepX = Math.round(
+    const stepX = Math.ceil(
       pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
     );
     const stepY = pFont * m.verticalCharStepRatio;

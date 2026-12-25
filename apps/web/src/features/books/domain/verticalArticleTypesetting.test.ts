@@ -18,7 +18,8 @@ import {
   tokenizeVerticalRegisterText,
   VERTICAL_LINE_START_FORBIDDEN_CHARS,
 } from './bookTextMeasurer';
-import { splitArticleBlocksToFit } from './bookArticleSplitter';
+import { splitArticleBlocksToFit, splitArticleHtmlToPages } from './bookArticleSplitter';
+import { paginateArticlePages } from './bookTypesettingEngine';
 import { drawArticlePage } from './pdfArticleRenderer';
 import { RecordingDrawContext } from './recordingDrawContext';
 import { compileTypesetSlice } from './typesetSliceCompiler';
@@ -480,5 +481,67 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
     expect(html).toContain('writing-mode:vertical-rl');
     expect(html).toContain('text-orientation:mixed');
     expect(html).toContain('horizontal-tb');
+  });
+
+  it('coalesces pre-split continuation pages in paginateArticlePages to avoid 1-column orphan pages', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      bindingStyle: 'thread',
+      paperSize: 'thread_185x290',
+      headerStyle: 'style_1',
+      articleDirection: 'vertical',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 12 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'hei', fontSizePt: 16 },
+        h3: { fontFamily: 'hei', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+    };
+    const para =
+      '凡我族人当敬祖睦族耕读传家孝悌忠信礼义廉耻须臾不可忘本源流世系务必详核毋滥毋漏以昭信史。';
+    const html =
+      `<h1>修谱凡例</h1>` +
+      Array.from({ length: 12 }, (_, idx) => `<p>第${idx + 1}条：${para}</p>`).join('');
+
+    // Simulate bookCompiler pre-splitting at 96dpi (3.7795 px/mm)
+    const preSplitChunks = splitArticleHtmlToPages(html, {
+      layout,
+      pageTitle: '修谱凡例',
+      suppressPageTitle: true,
+      pxPerMm: 3.7795,
+      writingDirection: 'vertical',
+    });
+    expect(preSplitChunks.length).toBeGreaterThanOrEqual(2);
+
+    const preSplitPages: CompiledPage[] = preSplitChunks.map((chunkHtml, idx) => ({
+      pageNo: idx + 1,
+      sourceNodeId: 'art-rules',
+      type: 'article',
+      sectionCode: 'body',
+      headerTitle: '清河张氏',
+      eyebrowTitle: '正文',
+      hallName: '敦本堂',
+      title: idx === 0 ? '修谱凡例' : '',
+      contentHtml: chunkHtml,
+      writingDirection: 'vertical',
+    }));
+
+    // Re-paginate at print-grade 7 px/mm (same as paginateCompiledPagesWithPdfMetrics)
+    const repaginated = paginateArticlePages(
+      mockMeasurer,
+      preSplitPages,
+      layout,
+      Math.round(185 * 7),
+      Math.round(290 * 7),
+      7,
+    );
+
+    // Every emitted page must contain substantial text — zero tiny 1-column orphan pages
+    expect(repaginated.length).toBe(preSplitChunks.length);
+    for (const pg of repaginated) {
+      const plainLen = String(pg.contentHtml || '').replace(/<[^>]+>/g, '').length;
+      expect(plainLen).toBeGreaterThan(80);
+    }
   });
 });

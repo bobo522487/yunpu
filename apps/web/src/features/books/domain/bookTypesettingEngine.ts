@@ -107,6 +107,66 @@ export function paginateArticlePages(
       continue;
     }
 
+    // Coalesce contiguous pre-split pages of the same article so re-pagination at a
+    // different pxPerMm (e.g. 96dpi compile -> 7px/mm print metrics) never isolates a
+    // 1-column overflow orphan page ahead of untouched continuation pages (ADR-0185).
+    const group: CompiledPage[] = [page];
+    if (page.sourceNodeId) {
+      while (i + group.length < pages.length) {
+        const next = pages[i + group.length];
+        if (
+          next.type !== 'article' ||
+          !next.contentHtml ||
+          next.sourceNodeId !== page.sourceNodeId ||
+          next.sectionCode !== page.sectionCode ||
+          Boolean((next.title || '').trim()) ||
+          (next.writingDirection ?? null) !== (page.writingDirection ?? null)
+        ) {
+          break;
+        }
+        group.push(next);
+      }
+      i += group.length - 1;
+    }
+
+    const mergedBlocks = [...blocks];
+    for (let gIdx = 1; gIdx < group.length; gIdx += 1) {
+      const nextBlocks = htmlToArticleBlocks(group[gIdx].contentHtml || '');
+      if (nextBlocks.length === 0) continue;
+      const prev = mergedBlocks[mergedBlocks.length - 1];
+      const firstNext = nextBlocks[0];
+      if (
+        prev &&
+        prev.kind === 'p' &&
+        firstNext.kind === 'p' &&
+        Boolean(firstNext.noIndent) &&
+        !firstNext.listMarker &&
+        Boolean(prev.isQuote) === Boolean(firstNext.isQuote) &&
+        prev.align === firstNext.align &&
+        prev.fontSizePx === firstNext.fontSizePx &&
+        prev.fontFamily === firstNext.fontFamily &&
+        prev.color === firstNext.color
+      ) {
+        const mergedText = prev.text + firstNext.text;
+        const mergedRuns =
+          prev.runs || firstNext.runs
+            ? [
+                ...(prev.runs ?? (prev.text ? [{ text: prev.text }] : [])),
+                ...(firstNext.runs ??
+                  (firstNext.text ? [{ text: firstNext.text }] : [])),
+              ]
+            : undefined;
+        mergedBlocks[mergedBlocks.length - 1] = {
+          ...prev,
+          text: mergedText,
+          ...(mergedRuns && mergedRuns.length > 0 ? { runs: mergedRuns } : {}),
+        };
+        mergedBlocks.push(...nextBlocks.slice(1));
+      } else {
+        mergedBlocks.push(...nextBlocks);
+      }
+    }
+
     const box = computePageContentBox(
       w,
       h,
@@ -130,7 +190,7 @@ export function paginateArticlePages(
       box,
       pageTitle,
       pageAuthor,
-      blocks,
+      mergedBlocks,
       suppressTitle,
       layout,
       pxPerMm,
@@ -138,13 +198,21 @@ export function paginateArticlePages(
       page.writingDirection,
     );
 
-    if (chunks.length <= 1) {
+    if (group.length === 1 && chunks.length <= 1) {
       expanded.push(page);
       if (!isUnnumbered) nextInteriorPageNo += 1;
       continue;
     }
 
     anyExpanded = true;
+    if (!isUnnumbered) {
+      for (let k = 1; k < group.length; k += 1) {
+        oldToNewFirstPageNo.set(
+          group[k].pageNo,
+          newStartPageNo + Math.min(k, chunks.length - 1),
+        );
+      }
+    }
     chunks.forEach((chunkBlocks, idx) => {
       expanded.push({
         ...page,

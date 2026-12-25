@@ -237,6 +237,11 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     expect(allIndexRows.map((r) => r.name)).toEqual(
       expect.arrayContaining(['文祥', '长房', '文瑞', '次房']),
     );
+    // Unified index page title & banxinTitle are canonically '检索表' (ADR-0188)
+    for (const ip of indexPages) {
+      expect(ip.title).toBe('检索表');
+      expect(ip.banxinTitle).toBe('检索表');
+    }
 
     // Verify each index row's pageRef points to the actual lineage_table printed pageNo containing that person
     for (const row of allIndexRows) {

@@ -27,6 +27,9 @@ import type {
 } from '../types';
 import { collectBiographyHighlightNames } from './bookBiographyHighlight';
 import { resolveChartPersons } from './bookCompilerHelpers';
+import { computeIndexRowsPerPage } from './bookIndexLayout';
+import { resolveBookLayoutOptions, type ResolvedBookLayoutOptions } from './bookLayoutPresets';
+import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import {
   appendNoHeirNoteIfNeeded,
   shouldAppendNoHeirNote,
@@ -37,7 +40,6 @@ import {
   isReadingStartPageInSpread,
 } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
-import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
   buildDiaoxianSpouseItems,
   formatBookSpousesText,
@@ -272,7 +274,11 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     leaf.diaoxianConfig.enabled;
   const effectiveShixiEnabled =
     resolvedLayout.showShixi && leaf.shixiConfig.enabled;
-  const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
+  const resolvedIndexLayout = resolveBookLayoutOptions(layout);
+  const indexRowsPerPage = computeIndexRowsPerPage(
+    resolvedIndexLayout.indexTableStyle,
+    resolvedIndexLayout.indexTableColumns,
+  );
   const indexPagesCount =
     emitInlineIndex && sliced.length > 0
       ? Math.max(1, Math.ceil(sliced.length / indexRowsPerPage))
@@ -523,30 +529,34 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     }
   } else if (emitInlineIndex) {
     const rowsPerPage = indexRowsPerPage;
-    const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
+    const allInlineRows = sortIndexRowsGlobally(
+      sliced.map((p) => ({
+        name: getPersonGivenName(p),
+        generation: resolveGen(p.id),
+        fatherName:
+          (() => {
+            const pid = resolveParentId(p);
+            const parent = pid ? personById.get(pid) : undefined;
+            return parent ? getPersonGivenName(parent) : undefined;
+          })() || '—',
+        pageRef: shixiPageByPersonId.get(p.id) ?? firstShixiPageNo,
+      })),
+    );
+    const totalIdxPages = Math.max(1, Math.ceil(allInlineRows.length / rowsPerPage));
     for (let i = 0; i < totalIdxPages; i++) {
       const pageNo = pages.length + 1;
       if (i === 0 && sectionCode !== 'preface') {
         tocEntries.push({
-          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.indexConfig.tocTitle || '族丁检索表'}`,
+          title: `${leaf.eyebrowTitle || totalTitle} · ${leaf.indexConfig.tocTitle || '检索表'}`,
           sectionLabel: chapterTitle || volumeTitle,
           pageNo,
           level: 2,
         });
       }
-      const sliceRows = sliced
-        .slice(i * rowsPerPage, (i + 1) * rowsPerPage)
-        .map((p) => ({
-          name: getPersonGivenName(p),
-          generation: resolveGen(p.id),
-          fatherName:
-            (() => {
-              const pid = resolveParentId(p);
-              const parent = pid ? personById.get(pid) : undefined;
-              return parent ? getPersonGivenName(parent) : undefined;
-            })() || '—',
-          pageRef: shixiPageByPersonId.get(p.id) ?? firstShixiPageNo,
-        }));
+      const sliceRows = allInlineRows.slice(
+        i * rowsPerPage,
+        (i + 1) * rowsPerPage,
+      );
 
       pages.push({
         pageNo,
@@ -557,8 +567,8 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         eyebrowTitle: eyebrow,
         hallName: book.hallName || '',
         chapterTitle,
-        banxinTitle: leaf.indexConfig.tocTitle || totalTitle,
-        title: leaf.indexConfig.tocTitle || '族丁检索表',
+        banxinTitle: leaf.indexConfig.tocTitle || '检索表',
+        title: leaf.indexConfig.tocTitle || '检索表',
         indexRows: sliceRows,
       });
     }

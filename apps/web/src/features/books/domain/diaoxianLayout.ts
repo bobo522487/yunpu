@@ -469,6 +469,8 @@ export interface VerticalDiaoxianLayoutOptions {
   fixedGenerations?: number[];
   /** 欧式竖排世系图配偶置于左侧，需在 leftExtent 预留列宽（ADR-0186 Q4）。 */
   isEulerChart?: boolean;
+  /** 判定竖排世系图切片是否绘制世数牌匾（ADR-0186 修订，含苏式垂珠体）。 */
+  resolveShowTierPlaques?: (windowPageIdx: number, globalPageOffset: number) => boolean;
 }
 
 export interface VerticalDiaoxianLayout {
@@ -826,12 +828,16 @@ export function buildVerticalDiaoxianWindows(
         fullLayout.totalUnits <= safeBudget &&
         totalWinLeaves <= safeMaxLeaves
       ) {
+        const showTierPlaques = options?.resolveShowTierPlaques
+          ? options.resolveShowTierPlaques(0, slices.length)
+          : true;
         slices.push({
           startGen,
           endGen,
           persons: windowPersons,
           isHorizontalContinuation,
           isWidthSplitContinuation: false,
+          showTierPlaques,
         });
       } else {
         // Order leaves in visual left-to-right DFS order and pack them into pages
@@ -932,12 +938,16 @@ export function buildVerticalDiaoxianWindows(
               seenParentIdsInPriorChunks.add(cp.id);
             }
           }
+          const showTierPlaques = options?.resolveShowTierPlaques
+            ? options.resolveShowTierPlaques(widthIdx, slices.length)
+            : true;
           slices.push({
             startGen,
             endGen,
             persons: annotatedPersons,
             isHorizontalContinuation,
             isWidthSplitContinuation: widthIdx > 0,
+            showTierPlaques,
           });
           chunkLeaves = [];
           widthIdx += 1;

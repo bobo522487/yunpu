@@ -256,3 +256,99 @@ export function resolvePageBanxinSide(
   }
   return openDirection === 'left' ? 'right' : 'left';
 }
+
+function extractSpreadGenerationSignature(page: CompiledPage): string | null {
+  if (page.type === 'lineage_table' && page.eulerGridPage) {
+    const gens = page.eulerGridPage.tiers.map((t) => t.generation);
+    return gens.length > 0 ? gens.join(',') : null;
+  }
+  if (page.type === 'lineage_tree') {
+    if (page.treeGenerations && page.treeGenerations.length > 0) {
+      return page.treeGenerations.join(',');
+    }
+    if (page.treePersons && page.treePersons.length > 0) {
+      const gens = Array.from(
+        new Set(page.treePersons.map((p) => p.generation)),
+      ).sort((a, b) => a - b);
+      return gens.length > 0 ? gens.join(',') : null;
+    }
+  }
+  return null;
+}
+
+function applyPageShowTierPlaques(
+  page: CompiledPage,
+  show: boolean,
+): CompiledPage {
+  if (page.type === 'lineage_table' && page.eulerGridPage) {
+    if (page.eulerGridPage.showTierPlaques === show) return page;
+    return {
+      ...page,
+      eulerGridPage: {
+        ...page.eulerGridPage,
+        showTierPlaques: show,
+      },
+    };
+  }
+  if (page.type === 'lineage_tree') {
+    if (page.showTierPlaques === show) return page;
+    return {
+      ...page,
+      showTierPlaques: show,
+    };
+  }
+  return page;
+}
+
+/**
+ * 统一对开世数标签校对（ADR-0186 修订）：
+ * 以最终物理对开（`buildFlipSpreads`）为准，同一对开中阅读起手页（古籍右开为右页、现代左开为左页）
+ * 始终保留世数标签；次读页若与起手页同类型且世数范围完全一致，则省去世数标签，否则各自保留。
+ */
+export function reconcileSpreadTierPlaques(
+  pages: CompiledPage[],
+): CompiledPage[] {
+  if (pages.length === 0) return pages;
+  const spreads = buildFlipSpreads(pages.length, true, pages);
+  let out: CompiledPage[] | null = null;
+
+  const setAt = (idx: number, nextPage: CompiledPage) => {
+    const cur = out ? out[idx] : pages[idx];
+    if (nextPage === cur) return;
+    if (!out) out = pages.slice();
+    out[idx] = nextPage;
+  };
+
+  for (const spread of spreads) {
+    if (spread.indices.length === 1) {
+      const onlyIdx = spread.indices[0];
+      if (typeof onlyIdx === 'number' && pages[onlyIdx]) {
+        setAt(onlyIdx, applyPageShowTierPlaques(pages[onlyIdx]!, true));
+      }
+      continue;
+    }
+    const [firstIdx, secondIdx] = spread.indices;
+    const firstPage = typeof firstIdx === 'number' ? pages[firstIdx] : undefined;
+    const secondPage =
+      typeof secondIdx === 'number' ? pages[secondIdx] : undefined;
+
+    if (typeof firstIdx === 'number' && firstPage) {
+      setAt(firstIdx, applyPageShowTierPlaques(firstPage, true));
+    }
+    if (typeof secondIdx === 'number' && secondPage) {
+      const firstSig = firstPage
+        ? extractSpreadGenerationSignature(firstPage)
+        : null;
+      const secondSig = extractSpreadGenerationSignature(secondPage);
+      const sameTypeAndGens = Boolean(
+        firstPage &&
+          firstPage.type === secondPage.type &&
+          firstSig !== null &&
+          firstSig === secondSig,
+      );
+      setAt(secondIdx, applyPageShowTierPlaques(secondPage, !sameTypeAndGens));
+    }
+  }
+
+  return out ?? pages;
+}

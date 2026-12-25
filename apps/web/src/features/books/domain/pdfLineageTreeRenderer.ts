@@ -439,7 +439,7 @@ export function drawLineageTreePage(
   }
 
   const isEulerGrid = scene.chartGeometry === 'euler_grid';
-  const showPlaques = isEulerGrid ? scene.showTierPlaques !== false : true;
+  const showPlaques = scene.showTierPlaques !== false;
   const chartFont = isEulerGrid
     ? getCanvasFontFamily(scene.typography.body.fontFamily)
     : font;

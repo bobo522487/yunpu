@@ -142,33 +142,13 @@ export const ArticleImagePlus = ImagePlus.extend<ArticleImagePlusOptions>({
       };
       const nodeView = new ImageNodeView(context, this.options.inline);
       const initialized = nodeView.initialize();
-      const syncVerticalWidthVar = (widthVal: unknown) => {
-        if (initialized.dom instanceof HTMLElement) {
-          initialized.dom.style.setProperty(
-            '--puwen-img-width',
-            resolveVerticalImageWidthCss(widthVal),
-          );
-        }
-      };
-      syncVerticalWidthVar(hydratedNode.attrs.width);
-      const originalUpdate = initialized.update;
-      return {
-        ...initialized,
-        update: (updatedNode, decorations, innerDecorations) => {
-          const ok = originalUpdate
-            ? originalUpdate.call(
-                initialized,
-                updatedNode,
-                decorations,
-                innerDecorations,
-              )
-            : true;
-          if (ok) {
-            syncVerticalWidthVar(updatedNode.attrs.width);
-          }
-          return ok;
-        },
-      };
+      if (initialized.dom instanceof HTMLElement) {
+        initialized.dom.style.setProperty(
+          '--puwen-img-width',
+          resolveVerticalImageWidthCss(hydratedNode.attrs.width),
+        );
+      }
+      return initialized;
     };
   },
 });

@@ -21,6 +21,9 @@ describe('banxinTypography shared module', () => {
     expect(toChineseNumeral(1)).toBe('一');
     expect(toChineseNumeral(10)).toBe('十');
     expect(toChineseNumeral(23)).toBe('二十三');
+    expect(toChineseNumeral(100)).toBe('一百');
+    expect(toChineseNumeral(105)).toBe('一百零五');
+    expect(toChineseNumeral(128)).toBe('一百二十八');
 
     expect(formatBanxinPageNumber(1)).toBe('〇〇一');
     expect(formatBanxinPageNumber(12)).toBe('〇一二');

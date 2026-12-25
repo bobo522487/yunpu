@@ -119,6 +119,8 @@ export interface BookStyleWorkbenchProps {
   uploadAsset: WorkbenchAssetUploader;
   embeddedPanel?: 'cover' | 'layout';
   initialPanel?: 'cover' | 'layout';
+  initialLayoutDialog?: { kind: 'tocStyle'; seq: number } | null;
+  onLayoutDialogConsumed?: () => void;
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
   headerLeading?: React.ReactNode;
   headerBadge?: string;
@@ -138,6 +140,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   uploadAsset,
   embeddedPanel,
   initialPanel = 'cover',
+  initialLayoutDialog,
+  onLayoutDialogConsumed,
   onPreviewFocus,
   headerLeading,
   headerBadge,
@@ -985,6 +989,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             onSectionInteract={handleLayoutSectionInteract}
             onLayoutPatch={handleLayoutPanelPatch}
             onIndexInteract={() => focusSpread('copyright_toc')}
+            initialDialog={initialLayoutDialog}
+            onInitialDialogConsumed={onLayoutDialogConsumed}
             disabled={!canEdit}
           />
         </section>

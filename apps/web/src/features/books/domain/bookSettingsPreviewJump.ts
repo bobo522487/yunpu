@@ -3,6 +3,7 @@ import type { CompiledPage } from '../types';
 export type BookSettingsPreviewFocus =
   | 'cover'
   | 'cover_inside_title'
+  | 'toc'
   | 'copyright_toc'
   | 'lineage_tree'
   | 'lineage_table'
@@ -46,6 +47,14 @@ export function resolveTargetPreviewPageForSettingsFocus(
     case 'cover_inside_title':
       return (
         findFirstPhysicalPageByTypes(pages, ['title_page', 'cover_inside']) ?? 1
+      );
+    case 'toc':
+      return (
+        findFirstPhysicalPageByTypes(pages, [
+          'toc',
+          'copyright',
+          'lineage_index',
+        ]) ?? 1
       );
     case 'copyright_toc':
       return (

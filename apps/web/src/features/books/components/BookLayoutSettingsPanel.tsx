@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   resolveBookProseTypography,
   type BookBindingStyle,
@@ -77,6 +77,9 @@ export interface BookLayoutSettingsPanelProps {
   onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
   onIndexInteract?: () => void;
+  /** 从外部快捷入口（如「目录 -> 改样式」）进入时自动打开指定设置弹窗 */
+  initialDialog?: { kind: 'tocStyle'; seq: number } | null;
+  onInitialDialogConsumed?: () => void;
   disabled?: boolean;
 }
 
@@ -240,12 +243,22 @@ export const BookLayoutSettingsPanel: React.FC<
   embedded = false,
   onSectionInteract,
   onIndexInteract,
+  initialDialog,
+  onInitialDialogConsumed,
   disabled = false,
 }) => {
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const proseTypo = resolveBookProseTypography(layout);
   const [activeDialog, setActiveDialog] = useState<ActiveDialog>(null);
+
+  useEffect(() => {
+    if (!initialDialog || disabled) return;
+    if (initialDialog.kind === 'tocStyle') {
+      setActiveDialog({ kind: 'tocStyle' });
+      onInitialDialogConsumed?.();
+    }
+  }, [initialDialog, disabled, onInitialDialogConsumed]);
   const [bioModalOpen, setBioModalOpen] = useState(false);
 
   const effectiveVolumeNo = volumeNo !== undefined ? volumeNo : book.volumeNo;

@@ -228,19 +228,47 @@ function parsePositiveGeneration(
 }
 
 /**
- * 谱书版面中文数字（古籍排版域）：1 → 一，10 → 十，12 → 十二，20 → 二十。
+ * 谱书版面中文数字（古籍排版域）：
+ * 1 → 一，10 → 十，12 → 十二，20 → 二十，100 → 一百，105 → 一百零五，110 → 一百一十，128 → 一百二十八。
  */
 export function toChineseNumeral(num: number): string {
   const value = Math.floor(Number(num));
   if (!Number.isFinite(value) || value <= 0) return String(num ?? "");
   const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
-  if (value < 10) return digits[value];
-  if (value === 10) return "十";
-  if (value < 20) return `十${digits[value % 10]}`;
+
+  const formatUnder100 = (n: number, omitLeadingOneForTen: boolean): string => {
+    if (n < 10) return digits[n];
+    const tens = Math.floor(n / 10);
+    const ones = n % 10;
+    const tensPrefix =
+      tens === 1 && omitLeadingOneForTen ? "十" : `${digits[tens]}十`;
+    return `${tensPrefix}${ones > 0 ? digits[ones] : ""}`;
+  };
+
   if (value < 100) {
-    const tens = Math.floor(value / 10);
-    const ones = value % 10;
-    return `${digits[tens]}十${ones > 0 ? digits[ones] : ""}`;
+    return formatUnder100(value, true);
+  }
+  if (value < 1000) {
+    const hundreds = Math.floor(value / 100);
+    const rem = value % 100;
+    if (rem === 0) return `${digits[hundreds]}百`;
+    if (rem < 10) return `${digits[hundreds]}百零${digits[rem]}`;
+    return `${digits[hundreds]}百${formatUnder100(rem, false)}`;
+  }
+  if (value < 10000) {
+    const thousands = Math.floor(value / 1000);
+    const rem = value % 1000;
+    if (rem === 0) return `${digits[thousands]}千`;
+    if (rem < 100) {
+      return `${digits[thousands]}千零${formatUnder100(rem, false)}`;
+    }
+    const hundreds = Math.floor(rem / 100);
+    const subRem = rem % 100;
+    if (subRem === 0) return `${digits[thousands]}千${digits[hundreds]}百`;
+    if (subRem < 10) {
+      return `${digits[thousands]}千${digits[hundreds]}百零${digits[subRem]}`;
+    }
+    return `${digits[thousands]}千${digits[hundreds]}百${formatUnder100(subRem, false)}`;
   }
   return String(value);
 }

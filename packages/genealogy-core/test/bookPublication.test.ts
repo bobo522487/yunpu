@@ -17,7 +17,15 @@ describe("bookPublication", () => {
     expect(toChineseNumeral(20)).toBe("二十");
     expect(toChineseNumeral(23)).toBe("二十三");
     expect(toChineseNumeral(99)).toBe("九十九");
-    expect(toChineseNumeral(100)).toBe("100");
+    expect(toChineseNumeral(100)).toBe("一百");
+    expect(toChineseNumeral(105)).toBe("一百零五");
+    expect(toChineseNumeral(110)).toBe("一百一十");
+    expect(toChineseNumeral(115)).toBe("一百一十五");
+    expect(toChineseNumeral(128)).toBe("一百二十八");
+    expect(toChineseNumeral(200)).toBe("二百");
+    expect(toChineseNumeral(1005)).toBe("一千零五");
+    expect(toChineseNumeral(1010)).toBe("一千零一十");
+    expect(toChineseNumeral(1234)).toBe("一千二百三十四");
     expect(toChineseNumeral(0)).toBe("0");
     expect(toChineseNumeral(-1)).toBe("-1");
   });

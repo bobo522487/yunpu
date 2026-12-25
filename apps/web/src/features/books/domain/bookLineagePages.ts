@@ -68,9 +68,15 @@ export interface AppendLineagePagesParams {
   volumeTitle: string;
   chapterTitle?: string;
   leaf: CatalogLineageNode;
+  /**
+   * 整书编译器传入时，将本世系族人索引行收集至此数组，
+   * 交由整书编译器在「正文」与「世系」之间统一编排全书级「索引」段（ADR-0186）。
+   * 单世系切片预览不传此字段，保持原有内联生成行为。
+   */
+  deferredIndexRows?: NonNullable<CompiledPage['indexRows']>;
 }
 
-/** 编译单个世系目录节点（检索表 → 吊线图 → 世系表），返回新增字数。 */
+/** 编译单个世系目录节点（检索表 → 世系图 → 世系表），返回新增字数。 */
 export function appendLineagePages(params: AppendLineagePagesParams): number {
   const {
     projectId,
@@ -88,6 +94,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     volumeTitle,
     chapterTitle,
     leaf,
+    deferredIndexRows,
   } = params;
 
   const { persons: chartPersons } = resolveChartPersons(
@@ -242,9 +249,12 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     })
     .filter((e): e is NonNullable<typeof e> => e !== null);
 
+  const bookIndexEnabled =
+    strategy.forceIndexTable || resolvedLayout.showIndexTable;
   const effectiveIndexEnabled =
     strategy.forceIndexTable ||
     (resolvedLayout.showIndexTable && leaf.indexConfig.enabled);
+  const emitInlineIndex = !deferredIndexRows && effectiveIndexEnabled;
   const effectiveDiaoxianEnabled =
     strategy.hasChart &&
     resolvedLayout.showDiaoxian &&
@@ -253,7 +263,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     resolvedLayout.showShixi && leaf.shixiConfig.enabled;
   const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
   const indexPagesCount =
-    effectiveIndexEnabled && sliced.length > 0
+    emitInlineIndex && sliced.length > 0
       ? Math.max(1, Math.ceil(sliced.length / indexRowsPerPage))
       : 0;
   const isHorizontalDiaoxian =
@@ -450,8 +460,22 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     }
   }
 
-  // 1. 族丁检索表
-  if (effectiveIndexEnabled) {
+  // 1. 族丁检索表：整书编译时收集至全书统一「索引」段；切片预览时按原有方式内联输出
+  if (deferredIndexRows && bookIndexEnabled && sliced.length > 0) {
+    const fallbackRefPage = effectiveShixiEnabled
+      ? firstShixiPageNo
+      : pages.length + 1;
+    for (const p of sliced) {
+      const pid = resolveParentId(p);
+      const parent = pid ? personById.get(pid) : undefined;
+      deferredIndexRows.push({
+        name: getPersonGivenName(p),
+        generation: resolveGen(p.id),
+        fatherName: (parent ? getPersonGivenName(parent) : undefined) || '—',
+        pageRef: shixiPageByPersonId.get(p.id) ?? fallbackRefPage,
+      });
+    }
+  } else if (emitInlineIndex) {
     const rowsPerPage = indexRowsPerPage;
     const totalIdxPages = Math.max(1, Math.ceil(sliced.length / rowsPerPage));
     for (let i = 0; i < totalIdxPages; i++) {

@@ -15,6 +15,7 @@ const SAMPLE_PAGES = [
   { type: 'copyright' },
   { type: 'toc' },
   { type: 'article' },
+  { type: 'lineage_index' },
   { type: 'lineage_tree' },
   { type: 'lineage_table' },
   { type: 'back_cover_inside' },
@@ -35,17 +36,20 @@ describe('bookSettingsPreviewJump', () => {
     ).toBe(4);
     expect(resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'prose')).toBe(6);
     expect(
-      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'lineage_tree'),
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'lineage_index'),
     ).toBe(7);
     expect(
-      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'lineage_table'),
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'lineage_tree'),
     ).toBe(8);
     expect(
-      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'back_cover_inside'),
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'lineage_table'),
     ).toBe(9);
     expect(
-      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'back_cover'),
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'back_cover_inside'),
     ).toBe(10);
+    expect(
+      resolveTargetPreviewPageForSettingsFocus(SAMPLE_PAGES, 'back_cover'),
+    ).toBe(11);
   });
 
   it('falls back gracefully when lineage pages are absent', () => {
@@ -65,7 +69,7 @@ describe('bookSettingsPreviewJump', () => {
   it('detects whether active preview pages are on cover/back matter', () => {
     expect(isPreviewOnCoverOrBackMatter(SAMPLE_PAGES, [1])).toBe(true);
     expect(isPreviewOnCoverOrBackMatter(SAMPLE_PAGES, [2, 3])).toBe(true);
-    expect(isPreviewOnCoverOrBackMatter(SAMPLE_PAGES, [9, 10])).toBe(true);
+    expect(isPreviewOnCoverOrBackMatter(SAMPLE_PAGES, [10, 11])).toBe(true);
     expect(isPreviewOnCoverOrBackMatter(SAMPLE_PAGES, [6, 7])).toBe(false);
   });
 });

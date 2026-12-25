@@ -4,6 +4,7 @@ export type BookSettingsPreviewFocus =
   | 'cover'
   | 'cover_inside_title'
   | 'toc'
+  | 'lineage_index'
   | 'copyright_toc'
   | 'lineage_tree'
   | 'lineage_table'
@@ -54,6 +55,15 @@ export function resolveTargetPreviewPageForSettingsFocus(
           'toc',
           'copyright',
           'lineage_index',
+        ]) ?? 1
+      );
+    case 'lineage_index':
+      return (
+        findFirstPhysicalPageByTypes(pages, [
+          'lineage_index',
+          'lineage_tree',
+          'lineage_table',
+          'toc',
         ]) ?? 1
       );
     case 'copyright_toc':

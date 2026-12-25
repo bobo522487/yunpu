@@ -24,8 +24,8 @@ export interface BookSettingsPageProps {
   bookId: string;
   /** 嵌入谱书工作台左栏时指定当前面板（cover: 选择封面 / layout: 设置版式）；省略则为独立页模式 */
   embeddedPanel?: 'cover' | 'layout';
-  /** 切入版式设置时自动打开指定设置弹窗（如「目录 -> 改样式」） */
-  initialLayoutDialog?: { kind: 'tocStyle'; seq: number } | null;
+  /** 切入版式设置时自动打开指定设置弹窗（如「目录 / 索引 -> 改样式」） */
+  initialLayoutDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onLayoutDialogConsumed?: () => void;
   /** 操作封面扉页或体例分组时通知外部将右侧真实成书预览智能翻至对应页 */
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;

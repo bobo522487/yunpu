@@ -322,16 +322,17 @@ export function resolvePageChromeSpec(
   const isEulerRegisterWithWindowTitle =
     page.type === 'lineage_table' &&
     Boolean(page.eulerGridPage?.windowRangeTitle);
-
+  const isTocPage = page.type === 'toc';
   const midParts = formatBanxinMiddleParts({
     railOnLeft:
       kind.variant === 'classical_banxin' ? true : kind.outerSide === 'left',
     mode: kind.variant === 'classical_banxin' ? 'single' : 'spread',
     volumeNo: resolvedVolume,
-    chapterTitle: isEulerRegisterWithWindowTitle
-      ? ''
-      : page.eyebrowTitle || page.chapterTitle,
-    articleTitle: page.banxinTitle || page.title,
+    chapterTitle:
+      isEulerRegisterWithWindowTitle || isTocPage
+        ? ''
+        : page.eyebrowTitle || page.chapterTitle,
+    articleTitle: isTocPage ? '' : page.banxinTitle || page.title,
     rightNavTitle,
     alwaysShowDetail,
   });

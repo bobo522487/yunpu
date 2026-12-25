@@ -46,7 +46,6 @@ import {
 } from './bookSpouseFormat';
 import {
   formatCompactPageNo,
-  formatVerticalTocPageNo,
   normalizeBookArticleHtml,
   shouldSuppressArticlePageTitle,
 } from './bookTypesettingEngine';
@@ -314,21 +313,21 @@ export function buildPageRenderScene(options: {
       ? ''
       : rawExplicit && rawExplicit !== '谱书总目'
         ? rawExplicit
-        : isModernMode
-          ? '目录'
-          : rawExplicit || '谱书总目';
+        : '目录';
     body = {
       kind: 'toc',
       heading,
       isModernStyle: isModernMode,
       direction: resolved.tocStyle,
-      entries: rawEntries.map((entry) => ({
-        ...entry,
-        pageNumberLabel: formatPageNumberLabel(entry.pageNo, pageNumberStyle),
-        verticalPageLabel: formatVerticalTocPageNo(entry.pageNo, pageNumberStyle),
-        showSectionPrefix:
-          !isModernMode && Boolean(entry.sectionLabel) && entry.level === 1,
-      })),
+      entries: rawEntries.map((entry) => {
+        const pageLabel = formatPageNumberLabel(entry.pageNo, pageNumberStyle);
+        return {
+          ...entry,
+          pageNumberLabel: pageLabel,
+          verticalPageLabel: pageLabel,
+          showSectionPrefix: false,
+        };
+      }),
     };
   } else if (vm.type === 'lineage_index') {
     const effectiveStyle = page.lineageStyle ?? layout.lineageStyle;

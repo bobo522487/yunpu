@@ -404,6 +404,7 @@ describe('四页前置/后置页同源渲染与印刷导出（ADR-0103）', () =
       }),
     );
     expect(tocHtml).toContain('目录');
+    expect((tocHtml.match(/目录/g) ?? []).length).toBe(1);
     expect(tocHtml).not.toContain('谱书总目');
     expect(tocHtml).toContain('重修谱序');
 

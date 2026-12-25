@@ -56,7 +56,65 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
       expect(scene.body.heading).toBe('目录');
       expect(scene.body.entries).toHaveLength(1);
       expect(scene.body.entries[0]?.title).toBe('重修谱序');
-      expect(scene.body.entries[0]?.pageNumberLabel).toBe('第二页');
+      expect(scene.body.entries[0]?.pageNumberLabel).toBe('二');
+      expect(scene.body.entries[0]?.verticalPageLabel).toBe('二');
+      expect(scene.body.entries[0]?.showSectionPrefix).toBe(false);
+    }
+  });
+
+  it('unifies TOC heading to 目录, strips [正文] prefix, and aligns horizontal/vertical page numbers without 第/页', () => {
+    const tocPage: CompiledPage = {
+      pageNo: 1,
+      type: 'toc',
+      sectionCode: 'toc',
+      headerTitle: '清河张氏',
+      eyebrowTitle: '目录',
+      hallName: '百忍堂',
+      title: '谱书总目',
+      tocEntries: [
+        { title: '正文', sectionLabel: '正文', level: 1, pageNo: 1 },
+        { title: '姓氏源流', sectionLabel: '正文', level: 2, pageNo: 16 },
+      ],
+    };
+
+    const cnBook = makeBook({
+      lineageStyle: 'euler',
+      tocStyle: 'horizontal',
+      pageNumberStyle: 'chinese',
+    });
+    const cnScene = buildPageRenderScene({
+      page: tocPage,
+      book: cnBook,
+      layout: cnBook.layoutConfig,
+    });
+    expect(cnScene.chrome.middleBodyText).toBe('');
+    expect(cnScene.body.kind).toBe('toc');
+    if (cnScene.body.kind === 'toc') {
+      expect(cnScene.body.heading).toBe('目录');
+      expect(cnScene.body.entries[0]?.showSectionPrefix).toBe(false);
+      expect(cnScene.body.entries[0]?.pageNumberLabel).toBe('一');
+      expect(cnScene.body.entries[0]?.verticalPageLabel).toBe('一');
+      expect(cnScene.body.entries[1]?.pageNumberLabel).toBe('十六');
+      expect(cnScene.body.entries[1]?.verticalPageLabel).toBe('十六');
+    }
+
+    const arabicBook = makeBook({
+      lineageStyle: 'euler',
+      tocStyle: 'vertical',
+      pageNumberStyle: 'arabic',
+    });
+    const arabicScene = buildPageRenderScene({
+      page: tocPage,
+      book: arabicBook,
+      layout: arabicBook.layoutConfig,
+    });
+    expect(arabicScene.body.kind).toBe('toc');
+    if (arabicScene.body.kind === 'toc') {
+      expect(arabicScene.body.heading).toBe('目录');
+      expect(arabicScene.body.entries[0]?.pageNumberLabel).toBe('1');
+      expect(arabicScene.body.entries[0]?.verticalPageLabel).toBe('1');
+      expect(arabicScene.body.entries[1]?.pageNumberLabel).toBe('16');
+      expect(arabicScene.body.entries[1]?.verticalPageLabel).toBe('16');
     }
   });
 

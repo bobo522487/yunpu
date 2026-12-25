@@ -76,35 +76,15 @@ export function formatCompactPageNo(
   return style === 'chinese' ? toChineseNumeral(pageNo) : String(pageNo);
 }
 
-const VERTICAL_TOC_CN_DIGITS = [
-  '〇',
-  '一',
-  '二',
-  '三',
-  '四',
-  '五',
-  '六',
-  '七',
-  '八',
-  '九',
-];
-
 /**
- * 竖排目录底部逐位页码（参考传统古籍竖目：无「第/页」，10→「一〇」、16→「一六」、22→「二二」）。
+ * 竖排目录页码（与横排目录及全书印刷页码统一：无「第/页」，中文为标准进位制「一/十/十六」，阿拉伯数字为纯数字「1/10/16」）。
  */
 export function formatVerticalTocPageNo(
   pageNo: number,
   style: BookLayoutConfig['pageNumberStyle'],
 ): string {
   const safeNo = Number.isFinite(pageNo) && pageNo > 0 ? Math.trunc(pageNo) : 1;
-  if (style === 'arabic') return String(safeNo);
-  return String(safeNo)
-    .split('')
-    .map((ch) => {
-      const idx = Number(ch);
-      return Number.isInteger(idx) ? (VERTICAL_TOC_CN_DIGITS[idx] ?? ch) : ch;
-    })
-    .join('');
+  return formatCompactPageNo(safeNo, style);
 }
 
 /**

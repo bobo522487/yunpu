@@ -64,13 +64,13 @@ const EULER_LAYOUT: BookLayoutConfig = {
 };
 
 describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () => {
-  it('formats digit-by-digit vertical Chinese page numbers without 第/页', () => {
+  it('formats standard Chinese or Arabic TOC page numbers without 第/页 across vertical & horizontal', () => {
     expect(formatVerticalTocPageNo(1, 'chinese')).toBe('一');
     expect(formatVerticalTocPageNo(9, 'chinese')).toBe('九');
-    expect(formatVerticalTocPageNo(10, 'chinese')).toBe('一〇');
-    expect(formatVerticalTocPageNo(11, 'chinese')).toBe('一一');
-    expect(formatVerticalTocPageNo(16, 'chinese')).toBe('一六');
-    expect(formatVerticalTocPageNo(22, 'chinese')).toBe('二二');
+    expect(formatVerticalTocPageNo(10, 'chinese')).toBe('十');
+    expect(formatVerticalTocPageNo(11, 'chinese')).toBe('十一');
+    expect(formatVerticalTocPageNo(16, 'chinese')).toBe('十六');
+    expect(formatVerticalTocPageNo(22, 'chinese')).toBe('二十二');
     expect(formatVerticalTocPageNo(16, 'arabic')).toBe('16');
   });
 
@@ -139,7 +139,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     expect(rec.texts.every((t) => t.y <= box.y + box.h + 1)).toBe(true);
   });
 
-  it('bottom-aligns digit-by-digit vertical Chinese page numbers (一 vs 一六) with tens stacked above ones', () => {
+  it('bottom-aligns vertical Chinese page numbers (一 vs 十六) with tens stacked above ones', () => {
     const pxPerMm = 4;
     const { widthMm, heightMm } = resolvePaperDimensionsMm(EULER_LAYOUT.paperSize);
     const box = computePageContentBox(
@@ -155,7 +155,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
       box,
       {
         kind: 'toc',
-        heading: '全卷目录',
+        heading: '目录',
         isModernStyle: false,
         direction: 'vertical',
         entries: [
@@ -165,7 +165,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
             sectionLabel: '正文',
             level: 2,
             pageNo: 1,
-            pageNumberLabel: '第一页',
+            pageNumberLabel: '一',
             verticalPageLabel: '一',
             showSectionPrefix: false,
           },
@@ -175,8 +175,8 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
             sectionLabel: '正文',
             level: 2,
             pageNo: 16,
-            pageNumberLabel: '第十六页',
-            verticalPageLabel: '一六',
+            pageNumberLabel: '十六',
+            verticalPageLabel: '十六',
             showSectionPrefix: false,
           },
         ],
@@ -187,10 +187,10 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
 
     const col1Ones = rec.texts.find((t) => t.text === '一' && t.x < box.x + box.w * 0.4)!;
     const col16Six = rec.texts.find((t) => t.text === '六')!;
-    const col16One = rec.texts.find((t) => t.text === '一' && t.x === col16Six.x)!;
-    // 个位「一」与「六」底端齐平，十位「一」叠在「六」上方
+    const col16Ten = rec.texts.find((t) => t.text === '十' && t.x === col16Six.x)!;
+    // 个位「一」与「六」底端齐平，十位「十」叠在「六」上方
     expect(col16Six.y).toBe(col1Ones.y);
-    expect(col16One.y).toBeLessThan(col16Six.y);
+    expect(col16Ten.y).toBeLessThan(col16Six.y);
     expect(col16Six.y).toBeLessThanOrEqual(box.y + box.h);
   });
 
@@ -209,7 +209,7 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
               sectionLabel: '正文',
               level: 1,
               pageNo: 1,
-              pageNumberLabel: '第一页',
+              pageNumberLabel: '一',
               verticalPageLabel: '一',
               showSectionPrefix: false,
             },
@@ -219,8 +219,8 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
               sectionLabel: '正文',
               level: 2,
               pageNo: 16,
-              pageNumberLabel: '第十六页',
-              verticalPageLabel: '一六',
+              pageNumberLabel: '十六',
+              verticalPageLabel: '十六',
               showSectionPrefix: false,
             },
           ],
@@ -236,8 +236,38 @@ describe('vertical TOC reference style parity (Web DOM + PDF + capacity)', () =>
     expect(html).not.toContain('flex-row-reverse');
     expect(html).not.toContain('pt-[1.6em]');
     expect(html).toContain('︵编年体︶');
-    expect(html).toContain('>一六<');
+    expect(html).toContain('>十六<');
+    expect(html).not.toContain('第十六页');
     expect(html).toContain('<button');
+
+    const horizontalHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'toc',
+          heading: '目录',
+          isModernStyle: false,
+          direction: 'horizontal',
+          entries: [
+            {
+              key: 'vol-body',
+              title: '正文',
+              sectionLabel: '正文',
+              level: 1,
+              pageNo: 1,
+              pageNumberLabel: '一',
+              verticalPageLabel: '一',
+              showSectionPrefix: true,
+            },
+          ],
+        },
+        pageNumberStyle: 'chinese',
+        densityClass: '',
+      }),
+    );
+    expect(horizontalHtml).toContain('>正文<');
+    expect(horizontalHtml).not.toContain('[正文]');
+    expect(horizontalHtml).toContain('>一<');
+    expect(horizontalHtml).not.toContain('第一页');
     expect(html).toContain('border-dotted');
     expect(html).not.toContain('overflow-x-auto');
     expect(html).not.toContain('overflow-y-auto');

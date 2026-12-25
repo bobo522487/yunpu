@@ -14,6 +14,7 @@ import {
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
 import { useBookPreviewPaneWidth } from '../hooks/useBookPreviewPaneWidth';
+import { usePdfAlignedLiveEdition } from '../hooks/usePdfAlignedLiveEdition';
 import {
   isPreviewOnCoverOrBackMatter,
   resolveTargetPreviewPageForSettingsFocus,
@@ -210,8 +211,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const resolvedHall = activeProject?.hallName || '';
 
-  // Real-time deterministic book compilation (SSOT with Preview & Export PDF)
-  const liveEdition = useMemo(() => {
+  // Synchronous baseline compilation for instant first paint
+  const baseLiveEdition = useMemo(() => {
     if (!activeBook) return null;
     return compileBookEdition({
       projectId: activeProjectId,
@@ -239,6 +240,12 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     bookQrCode?.resolvedDataUrl,
     bookQrCode?.qrUrl,
   ]);
+
+  // Async PDF-grade Canvas pagination (SSOT with exported PDF, ADR-0184)
+  const liveEdition = usePdfAlignedLiveEdition(
+    baseLiveEdition,
+    activeBook?.layoutConfig,
+  );
 
   const {
     splitContainerRef,

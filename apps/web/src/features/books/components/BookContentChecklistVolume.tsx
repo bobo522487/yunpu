@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { formatCatalogPageRange } from '../bookFormat';
 import type {
   BookArticleAuditIssue,
   BookLineageAuditIssue,
@@ -26,6 +27,7 @@ import {
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
 import type {
+  BookLayoutConfig,
   CatalogChapterNode,
   CatalogLeafNode,
   CatalogLineageNode,
@@ -50,12 +52,7 @@ function getLeafTitle(node: CatalogLeafNode): string {
   return node.displayTitle || '系统页';
 }
 
-function formatPageRange(range?: { start: number; end: number }): string {
-  if (!range) return '';
-  return range.start === range.end
-    ? `P.${range.start}`
-    : `P.${range.start}-${range.end}`;
-}
+
 
 export interface BookContentChecklistVolumeProps {
   volume: CatalogVolume;
@@ -65,6 +62,7 @@ export interface BookContentChecklistVolumeProps {
   lineageIssueByNodeId?: Map<string, BookLineageAuditIssue>;
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
+  pageNumberStyle?: BookLayoutConfig['pageNumberStyle'];
   activeItemKey: string | null;
   onRunCommand: (command: BookCatalogCommand) => void;
   onSelectLeaf: (nodeId: string, pageNo: number) => void;
@@ -84,6 +82,7 @@ export const BookContentChecklistVolume: React.FC<
   lineageIssueByNodeId,
   pageRanges,
   physicalPageRanges,
+  pageNumberStyle = 'arabic',
   activeItemKey,
   onRunCommand,
   onSelectLeaf,
@@ -142,7 +141,7 @@ export const BookContentChecklistVolume: React.FC<
     const title = getLeafTitle(node);
     const displayRange = pageRanges[node.id];
     const jumpRange = physicalPageRanges?.[node.id] ?? displayRange;
-    const pageLabel = formatPageRange(displayRange);
+    const pageLabel = formatCatalogPageRange(displayRange, pageNumberStyle);
     const isActivePage = activeItemKey === `node:${node.id}`;
     const articleIssue =
       node.nodeType === 'article'
@@ -201,8 +200,8 @@ export const BookContentChecklistVolume: React.FC<
               disabled={!jumpRange}
               title={
                 jumpRange
-                  ? displayRange
-                    ? `点击跳转到第 ${displayRange.start} 页预览`
+                  ? pageLabel
+                    ? `点击跳转到「${title}」（${pageLabel}）预览`
                     : `点击跳转到「${title}」预览`
                   : title
               }

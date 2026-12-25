@@ -1,4 +1,8 @@
-import { toChineseNumeral } from '@/lib/banxinTypography';
+import {
+  formatPageNumberLabel,
+  toChineseNumeral,
+  type BanxinPageNumberStyle,
+} from '@/lib/banxinTypography';
 import { groupIndexRowsByStrokeAndPinyin } from './domain/chineseIndexGrouper';
 import type { BookPaperSize, CompiledPage } from './types';
 export {
@@ -85,7 +89,7 @@ export function formatGenerationRangeText(generations: number[]): string {
  * - article: article title (persisted across continuation pages via banxinTitle)
  * - lineage_tree / lineage_table: "支系/世系名·世代范围" (e.g. "陈氏源流世系·一至九世")
  * - lineage_index: "索引·四画至十四画"
- * - toc: "目录"
+ * - toc: ""（目录页正文区已显示唯一主标题「目录」，版心/页眉留空避免重复）
  */
 export function derivePageBanxinNavTitle(
   page: Pick<
@@ -100,7 +104,7 @@ export function derivePageBanxinNavTitle(
   >,
 ): string {
   if (page.type === 'toc') {
-    return '目录';
+    return '';
   }
 
   const rawBase = (page.banxinTitle || page.title || '')
@@ -198,6 +202,22 @@ export function formatBanxinMiddleParts(opts: {
     volumeNo: '',
     bodyText: detail || chapter,
   };
+}
+
+/**
+ * Formats a compiled catalog page range for the Book Content Checklist & toolbar
+ * badges using the active book's `pageNumberStyle` without `P.` / `第` / `页`
+ * (ADR-0184): e.g. `一` / `一-三` (chinese) or `1` / `1-3` (arabic).
+ */
+export function formatCatalogPageRange(
+  range: { start: number; end: number } | undefined,
+  pageNumberStyle: BanxinPageNumberStyle = 'arabic',
+): string {
+  if (!range) return '';
+  const startLabel = formatPageNumberLabel(range.start, pageNumberStyle);
+  if (range.start === range.end) return startLabel;
+  const endLabel = formatPageNumberLabel(range.end, pageNumberStyle);
+  return `${startLabel}-${endLabel}`;
 }
 
 export function formatTimestampNow(): string {

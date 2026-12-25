@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   derivePageBanxinNavTitle,
   formatBanxinMiddleParts,
+  formatCatalogPageRange,
   formatBanxinPageNumber,
   formatBanxinText,
   formatGenerationRangeText,
@@ -90,7 +91,16 @@ describe('bookFormat Banxin helpers', () => {
       }),
     ).toBe('索引·四画至七画');
 
-    expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('目录');
+    expect(derivePageBanxinNavTitle({ type: 'toc' })).toBe('');
+  });
+
+  it('formats catalog page ranges following pageNumberStyle without P. or 第/页 (ADR-0184)', () => {
+    expect(formatCatalogPageRange(undefined, 'chinese')).toBe('');
+    expect(formatCatalogPageRange({ start: 1, end: 1 }, 'chinese')).toBe('一');
+    expect(formatCatalogPageRange({ start: 1, end: 3 }, 'chinese')).toBe('一-三');
+    expect(formatCatalogPageRange({ start: 10, end: 16 }, 'chinese')).toBe('十-十六');
+    expect(formatCatalogPageRange({ start: 1, end: 1 }, 'arabic')).toBe('1');
+    expect(formatCatalogPageRange({ start: 1, end: 3 }, 'arabic')).toBe('1-3');
   });
 
   it('formats Banxin middle parts using left-macro / right-detail and single-page rules', () => {

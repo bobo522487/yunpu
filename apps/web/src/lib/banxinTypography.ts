@@ -103,8 +103,9 @@ export function formatPageNumberLabel(
   pageNo: number,
   style: BanxinPageNumberStyle,
 ): string {
-  if (style === 'arabic') return `第 ${pageNo} 页`;
-  return `第${toChineseNumeral(pageNo)}页`;
+  const safeNo = Number.isFinite(pageNo) && pageNo > 0 ? Math.trunc(pageNo) : 1;
+  if (style === 'arabic') return String(safeNo);
+  return toChineseNumeral(safeNo);
 }
 
 export function escapeProofHtml(raw: string): string {

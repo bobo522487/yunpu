@@ -551,7 +551,7 @@ export const CompiledLineageTreeBody: React.FC<{
 
   // 竖排吊线图：euler_grid（素纸无横格线，ADR-0186）vs su_beads（无横格垂珠体）
   const isEulerGrid = body.chartGeometry === 'euler_grid';
-  const showPlaques = isEulerGrid ? body.showTierPlaques !== false : true;
+  const showPlaques = body.showTierPlaques !== false;
   const chartFontFamily = isEulerGrid
     ? getBookFontStack(body.typography.body.fontFamily)
     : SERIF_FONT;

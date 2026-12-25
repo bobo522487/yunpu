@@ -34,7 +34,7 @@ import {
 import { buildCanonicalLineageGraph } from './canonicalLineageGraph';
 import {
   buildEulerRegisterPages,
-  resolveEulerPageSpreadSide,
+  isReadingStartPageInSpread,
 } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
@@ -79,6 +79,11 @@ export interface AppendLineagePagesParams {
    * 单世系切片预览不传此字段，保持原有内联生成行为。
    */
   deferredIndexRows?: NonNullable<CompiledPage['indexRows']>;
+  /**
+   * 整书编译时由前序延迟插入页（全书索引、多页目录）带来的页索引偏移量，
+   * 用于确保世系图与世系表的对开左右页奇偶判定与最终成书严格一致。
+   */
+  pageIndexOffset?: number;
 }
 
 /** 编译单个世系目录节点（检索表 → 世系图 → 世系表），返回新增字数。 */
@@ -100,6 +105,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     chapterTitle,
     leaf,
     deferredIndexRows,
+    pageIndexOffset = 0,
   } = params;
 
   const { persons: chartPersons } = resolveChartPersons(
@@ -277,7 +283,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     resolvedLayout.chartGeometry === 'euler_grid' && !isHorizontalDiaoxian;
   const startsWithCover = pages[0]?.type === 'cover';
   const hasRealInsideCover = pages[1]?.type === 'cover_inside';
-  const firstDiaoxianPageIndex = pages.length + indexPagesCount;
+  const firstDiaoxianPageIndex = pages.length + indexPagesCount + pageIndexOffset;
   const entrySummaryById = new Map(entries.map((e) => [e.id, e.summaryText]));
   const rawTreePersons: NonNullable<CompiledPage['treePersons']> = [];
   const refTargetByNodeId = canonicalGraph.refTargetByNodeId;
@@ -371,6 +377,17 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     layout.paperSize,
     resolvedLayout.eulerChartMode,
   );
+  const resolveTreeShowTierPlaques = (
+    windowPageIdx: number,
+    globalOffset: number,
+  ): boolean => {
+    if (windowPageIdx === 0) return true;
+    return isReadingStartPageInSpread(
+      firstDiaoxianPageIndex + globalOffset,
+      startsWithCover,
+      hasRealInsideCover,
+    );
+  };
   const diaoxianWindows = effectiveDiaoxianEnabled
     ? isHorizontalDiaoxian
       ? buildHorizontalDiaoxianWindows(
@@ -385,16 +402,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             colsWithPlaque: budget.maxLeavesPerPage,
             colsWithoutPlaque: budget.maxLeavesPerPage + 2,
             showSpouse: resolvedLayout.showTreeSpouse,
-            resolveShowTierPlaques: (windowPageIdx, globalOffset) => {
-              if (windowPageIdx === 0) return true;
-              const side = resolveEulerPageSpreadSide(
-                firstDiaoxianPageIndex + globalOffset,
-                startsWithCover,
-                resolvedLayout.openDirection,
-                hasRealInsideCover,
-              );
-              return side === 'right';
-            },
+            resolveShowTierPlaques: resolveTreeShowTierPlaques,
           })
         : buildVerticalDiaoxianWindows(
             rawTreePersons,
@@ -405,6 +413,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             {
               showSpouse: resolvedLayout.showTreeSpouse,
               maxLeavesPerPage: budget.maxLeavesPerPage,
+              resolveShowTierPlaques: resolveTreeShowTierPlaques,
             },
           )
     : [];
@@ -420,7 +429,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   const firstShixiPageNo =
     pages.length + 1 + indexPagesCount + diaoxianPagesCount;
   const firstShixiPageIndex =
-    pages.length + indexPagesCount + diaoxianPagesCount;
+    pages.length + indexPagesCount + diaoxianPagesCount + pageIndexOffset;
   const isEulerVerticalRegister =
     effectiveShixiEnabled && registerVariant === 'euler_vertical_grid';
 

@@ -19,6 +19,10 @@ import {
 } from '../bookCompiler';
 import type { BookRecord, CatalogLineageNode } from '../types';
 import {
+  buildFlipSpreads,
+  resolveSpreadVisualSlots,
+} from './bookFlipReaderModel';
+import {
   classifyBookFixedParts,
   computeLineageSubSegmentRanges,
 } from './bookStructureBlueprint';
@@ -269,5 +273,138 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     expect(subRanges['node-lin-1']?.table).toBeDefined();
     expect(subRanges['node-lin-2']?.tree).toBeDefined();
     expect(subRanges['node-lin-2']?.table).toBeDefined();
+  });
+
+  it('keeps right-page-only tier plaques on same-generation thread-bound spreads even after inserting an odd number of unified index pages (ADR-0186 Rev 2026-12-25)', () => {
+    const chart1 = 'chart-wide';
+    const rootP = makePerson('w-root', chart1, '始祖');
+    const persons: PersonDto[] = [rootP];
+    const relations: IndexRelation[] = [];
+    // Create 16 children so Euler vertical lineage tree splits across 2 pages in gens 1..2
+    // while total members (17) fits in exactly 1 unified index page (odd parity shift!).
+    for (let i = 1; i <= 16; i += 1) {
+      const child = makePerson(`w-c${i}`, chart1, `房${i}`);
+      persons.push(child);
+      relations.push(makeRel(`w-r${i}`, rootP.id, child.id));
+    }
+
+    const sections = createEmptyBookSections();
+    // 1 body article page + 1 unified index page ensures tree page 0 lands at odd index 7
+    // (right page of spread [7, 8]) and tree page 1 lands at even index 8 (left page of [7, 8]).
+    sections.body.items.push({
+      id: 'node-wide-body',
+      nodeType: 'article',
+      sourceArticleId: 'art-wide-body',
+      sourceTitle: '源流考',
+      displayTitle: '源流考',
+    });
+    sections.lineage.items.push({
+      id: 'node-lin-wide',
+      nodeType: 'lineage',
+      totalTitle: '陈氏总世系',
+      eyebrowTitle: '陈氏总世系',
+      chartId: chart1,
+      chartName: '陈氏总世系',
+      startMemberId: rootP.id,
+      startMemberName: '始祖',
+      descendantScope: 'all',
+      indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+    });
+
+    const book: BookRecord = {
+      id: 'book-wide',
+      projectId: PROJECT_ID,
+      bookName: '毛台陈氏宗谱',
+      headerName: '毛台陈氏宗谱',
+      hallName: '颍川堂',
+      volumeNo: '卷一',
+      editor: '陈主编',
+      compilationDate: '2026',
+      sections,
+      layoutConfig: {
+        ...DEFAULT_BOOK_LAYOUT,
+        bindingStyle: 'thread',
+        openDirection: 'right',
+        lineageStyle: 'ou_classic',
+        showIndexTable: true,
+        showDiaoxian: true,
+        showShixi: true,
+        startPageNo: 1,
+      },
+      createdAt: ISO,
+      updatedAt: ISO,
+    } as unknown as BookRecord;
+
+    const edition = compileBookEdition({
+      projectId: PROJECT_ID,
+      book,
+      articlesByKey: {
+        [makeArticleStorageKey(PROJECT_ID, 'art-wide-body')]: {
+          id: 'art-wide-body',
+          title: '源流考',
+          contentJson: {
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: '清河陈氏源流。' }] },
+            ],
+          },
+          wordCount: 7,
+          updatedAt: ISO,
+        } as unknown as ArticleDocument,
+      },
+      lineageTree: [{ id: chart1, title: '陈氏总世系', type: 'item' } as unknown as TreeItem],
+      personsByChart: { [`${PROJECT_ID}::${chart1}`]: persons },
+      graphIndexByChart: {
+        [`${PROJECT_ID}::${chart1}`]: buildLineageGraphIndex({ persons, relations }),
+      },
+      projectSurname: '陈',
+      resolvedHall: '颍川堂',
+    });
+
+    const pages = edition.pages;
+    const indexPages = pages.filter((p) => p.type === 'lineage_index');
+    expect(indexPages.length % 2).toBe(1); // confirm odd index page insertion occurred
+
+    const treePages = pages.filter((p) => p.type === 'lineage_tree');
+    expect(treePages.length).toBeGreaterThanOrEqual(2);
+
+    const spreads = buildFlipSpreads(pages.length, true, pages);
+    let checkedSameGenTreeSpread = false;
+    for (const spread of spreads) {
+      if (spread.indices.length !== 2) continue;
+      const slots = resolveSpreadVisualSlots(spread, 'right');
+      const rightPage =
+        typeof slots.rightIndex === 'number' ? pages[slots.rightIndex] : undefined;
+      const leftPage =
+        typeof slots.leftIndex === 'number' ? pages[slots.leftIndex] : undefined;
+      if (!rightPage || !leftPage) continue;
+
+      if (
+        rightPage.type === 'lineage_tree' &&
+        leftPage.type === 'lineage_tree' &&
+        (rightPage.treeGenerations ?? []).join(',') ===
+          (leftPage.treeGenerations ?? []).join(',')
+      ) {
+        checkedSameGenTreeSpread = true;
+        // Thread-bound right-opening: ONLY the right page shows tier plaques; left page omits them
+        expect(rightPage.showTierPlaques).toBe(true);
+        expect(leftPage.showTierPlaques).toBe(false);
+      }
+
+      if (
+        rightPage.type === 'lineage_table' &&
+        leftPage.type === 'lineage_table' &&
+        rightPage.eulerGridPage &&
+        leftPage.eulerGridPage &&
+        rightPage.eulerGridPage.tiers.map((t) => t.generation).join(',') ===
+          leftPage.eulerGridPage.tiers.map((t) => t.generation).join(',')
+      ) {
+        expect(rightPage.eulerGridPage.showTierPlaques).toBe(true);
+        expect(leftPage.eulerGridPage.showTierPlaques).toBe(false);
+      }
+    }
+    expect(checkedSameGenTreeSpread).toBe(true);
   });
 });

@@ -6,12 +6,14 @@ import type {
   CompiledPage,
 } from '../types';
 import { ptToPx } from './bookTypesettingSpec';
+import { reconcileSpreadTierPlaques } from './bookFlipReaderModel';
 import {
   buildEulerRegisterPages,
   buildFallbackEulerGridPage,
   computeEulerPageMetrics,
   computeEulerTypographyPx,
   formatEulerGenerationLabel,
+  isReadingStartPageInSpread,
   remapEulerGridPageCrossRefs,
   resolveEulerPageSpreadSide,
 } from './eulerRegisterLayout';
@@ -617,5 +619,78 @@ describe('eulerRegisterLayout', () => {
     const metrics = computeEulerPageMetrics(layout, false, 4);
     const col0Text = bodyCols[0].spans.map((s) => s.text).join('');
     expect(col0Text.length).toBeGreaterThan(metrics.charsPerColumn);
+  });
+
+  it('omits tier plaques on second-read page for modern left-opening spreads as well (ADR-0186 Rev 2026-12-25)', () => {
+    expect(isReadingStartPageInSpread(1, true, true)).toBe(true);
+    expect(isReadingStartPageInSpread(2, true, true)).toBe(false);
+    expect(resolveEulerPageSpreadSide(1, true, 'left', true)).toBe('left');
+    expect(resolveEulerPageSpreadSide(2, true, 'left', true)).toBe('right');
+
+    const sentence =
+      '聚元公生于光绪二年四月初一巳时，历任楼地小学首任校长，为人乐善好施，乡里称贤。';
+    const res = buildEulerRegisterPages({
+      entries: [makeEntry('g1', '聚元', 13, sentence.repeat(18))],
+      parentByPersonId: new Map([['g1', null]]),
+      layout: makeEulerLayout({ openDirection: 'left' }),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 2,
+      firstPageIndex: 1, // left (reading-start) page of spread [1, 2]
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+
+    expect(res.pages.length).toBeGreaterThanOrEqual(3);
+    // Page 0 (spread left, reading-start) shows plaques
+    expect(res.pages[0].eulerGridPage.showTierPlaques).toBe(true);
+    // Page 1 (spread right, second-read continuation) omits plaques
+    expect(res.pages[1].eulerGridPage.showTierPlaques).toBe(false);
+    // Page 2 (next spread left, reading-start) restores plaques
+    expect(res.pages[2].eulerGridPage.showTierPlaques).toBe(true);
+  });
+
+  it('reconcileSpreadTierPlaques enforces reading-start-only plaques on same-generation spreads and keeps both when generations differ', () => {
+    const pages = [
+      { pageNo: 1, type: 'cover', title: '封面' },
+      { pageNo: 2, type: 'cover_inside', title: '封二' },
+      { pageNo: 3, type: 'title_page', title: '扉页' },
+      // Spread [3, 4]: same generations [1,2,3,4,5] -> index 3 (reading-start) true, index 4 (second-read) false
+      {
+        pageNo: 4,
+        type: 'lineage_tree',
+        title: '世系图',
+        treeGenerations: [1, 2, 3, 4, 5],
+        showTierPlaques: false, // deliberately wrong before reconciliation
+      },
+      {
+        pageNo: 5,
+        type: 'lineage_tree',
+        title: '世系图',
+        treeGenerations: [1, 2, 3, 4, 5],
+        showTierPlaques: true, // deliberately wrong before reconciliation
+      },
+      // Spread [5, 6]: different generations [1..5] vs [5..9] -> both true
+      {
+        pageNo: 6,
+        type: 'lineage_tree',
+        title: '世系图',
+        treeGenerations: [1, 2, 3, 4, 5],
+        showTierPlaques: true,
+      },
+      {
+        pageNo: 7,
+        type: 'lineage_tree',
+        title: '世系图',
+        treeGenerations: [5, 6, 7, 8, 9],
+        showTierPlaques: false,
+      },
+    ] as unknown as CompiledPage[];
+
+    const fixed = reconcileSpreadTierPlaques(pages);
+    expect(fixed[3]?.showTierPlaques).toBe(true);
+    expect(fixed[4]?.showTierPlaques).toBe(false);
+    expect(fixed[5]?.showTierPlaques).toBe(true);
+    expect(fixed[6]?.showTierPlaques).toBe(true);
   });
 });

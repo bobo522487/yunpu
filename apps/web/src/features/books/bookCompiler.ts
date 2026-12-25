@@ -24,6 +24,7 @@ import {
   sliceLineagePersons,
   splitHtmlIntoPages,
 } from './domain/bookCompilerHelpers';
+import { reconcileSpreadTierPlaques } from './domain/bookFlipReaderModel';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import { appendLineagePages } from './domain/bookLineagePages';
@@ -176,6 +177,8 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   };
 
+  let lineagePageIndexOffset = 0;
+
   const appendLineageNode = (
     sectionCode: CatalogSectionCode,
     volumeTitle: string,
@@ -199,6 +202,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
       chapterTitle,
       leaf,
       deferredIndexRows,
+      pageIndexOffset: lineagePageIndexOffset,
     });
   };
 
@@ -275,13 +279,65 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
   // 3. 正文 / 索引（自动汇总）/ 世系 / 附录排在总目之后（ADR-0186）
   let lineageStartPageIndex: number | null = null;
   let lineageTocInsertIndex: number | null = null;
-  for (const vol of volumes) {
+  let lineageVolumeStartIdx: number | null = null;
+  let preLineageWords = 0;
+  let preLineageMemberIds: Set<string> | null = null;
+  for (let vIdx = 0; vIdx < volumes.length; vIdx++) {
+    const vol = volumes[vIdx]!;
     if (vol.id === 'preface') continue;
     if (vol.id === 'lineage' && lineageStartPageIndex === null) {
       lineageStartPageIndex = pages.length;
       lineageTocInsertIndex = tocEntries.length;
+      lineageVolumeStartIdx = vIdx;
+      preLineageWords = totalWords;
+      preLineageMemberIds = new Set(uniqueMemberIds);
     }
     compileVolume(vol);
+  }
+
+  // 奇偶收敛二遍重排（ADR-0186 修订）：
+  // 全书统一「索引」段与多页「目录」会在世系段之前插入页面；若插入总数为奇数，
+  // 会导致世系图/世系表的物理对开左右页翻面。此处以精确的前序偏移量重编世系段，
+  // 确保无世数标签页真正享有更宽列容量且跨页横梁严格对齐。
+  const tocCapacity = computeTocPageCapacity(layout, resolvedLayout.tocStyle);
+  const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
+  const projectedIdxPages =
+    deferredIndexRows.length > 0 &&
+    lineageStartPageIndex !== null &&
+    lineageTocInsertIndex !== null
+      ? Math.max(1, Math.ceil(deferredIndexRows.length / indexRowsPerPage))
+      : 0;
+  const projectedTocCount =
+    (tocEntries.length > 0 ? tocEntries.length : prefaceTocEntries.length) +
+    (projectedIdxPages > 0 ? 1 : 0);
+  const projectedExtraTocPages =
+    projectedTocCount <= tocCapacity.firstPage
+      ? 0
+      : Math.ceil(
+          (projectedTocCount - tocCapacity.firstPage) /
+            Math.max(1, tocCapacity.continuationPage),
+        );
+  const preLineageParityShift = projectedIdxPages + projectedExtraTocPages;
+  if (
+    lineageStartPageIndex !== null &&
+    lineageTocInsertIndex !== null &&
+    lineageVolumeStartIdx !== null &&
+    preLineageParityShift % 2 === 1
+  ) {
+    pages.length = lineageStartPageIndex;
+    tocEntries.length = lineageTocInsertIndex;
+    deferredIndexRows.length = 0;
+    totalWords = preLineageWords;
+    uniqueMemberIds.clear();
+    if (preLineageMemberIds) {
+      for (const id of preLineageMemberIds) uniqueMemberIds.add(id);
+    }
+    lineagePageIndexOffset = preLineageParityShift;
+    for (let vIdx = lineageVolumeStartIdx; vIdx < volumes.length; vIdx++) {
+      const vol = volumes[vIdx]!;
+      if (vol.id === 'preface') continue;
+      compileVolume(vol);
+    }
   }
 
   // 在「正文」与「世系」之间插入全书统一「索引」段，并顺延其后全部页码与跨页引用（ADR-0186）
@@ -290,7 +346,6 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     lineageStartPageIndex !== null &&
     lineageTocInsertIndex !== null
   ) {
-    const indexRowsPerPage = layout.lineageStyle === 'modern_double' ? 60 : 18;
     const totalIdxPages = Math.max(
       1,
       Math.ceil(deferredIndexRows.length / indexRowsPerPage),
@@ -401,7 +456,6 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
 
   const finalTocEntries =
     tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
-  const tocCapacity = computeTocPageCapacity(layout, resolvedLayout.tocStyle);
   expandCompiledTocPages(
     pages,
     tocPageIndex,
@@ -430,8 +484,9 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     });
   }
 
+  const reconciledPages = reconcileSpreadTierPlaques(pages);
   const numberedPages = applyBookStartPageNumbering(
-    pages,
+    reconciledPages,
     resolvedLayout.startPageNo,
   );
 

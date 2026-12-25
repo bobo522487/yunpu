@@ -2,7 +2,10 @@ import { computePageContentBox } from './banxinChromeModel';
 import type { BookLayoutConfig, CompiledPage } from '../types';
 import { articleBlocksToHtml, htmlToArticleBlocks } from './bookArticleBlocks';
 import { type ImageAspectRatioMap, splitArticleBlocksToFit } from './bookArticleSplitter';
-import { resolvePageBanxinSide } from './bookFlipReaderModel';
+import {
+  reconcileSpreadTierPlaques,
+  resolvePageBanxinSide,
+} from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
 import {
   isUnnumberedBookPage,
@@ -230,5 +233,9 @@ export function paginateArticlePages(
   }
 
   if (!anyExpanded) return pages;
-  return remapBookCrossReferences(expanded, oldToNewFirstPageNo, startPageNo);
+  return remapBookCrossReferences(
+    reconcileSpreadTierPlaques(expanded),
+    oldToNewFirstPageNo,
+    startPageNo,
+  );
 }

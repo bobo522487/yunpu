@@ -26,6 +26,7 @@ import {
   SECTION_META,
   type BookCatalogCommand,
 } from '../domain/bookCatalog';
+import type { LineageSubSegmentRanges } from '../domain/bookStructureBlueprint';
 import type {
   CatalogChapterNode,
   CatalogLeafNode,
@@ -61,6 +62,8 @@ export interface BookContentChecklistVolumeProps {
   lineageIssueByNodeId?: Map<string, BookLineageAuditIssue>;
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
+  lineageSubRanges?: Record<string, LineageSubSegmentRanges>;
+  activePreviewPages?: number[];
   activeItemKey: string | null;
   onRunCommand: (command: BookCatalogCommand) => void;
   onSelectLeaf: (nodeId: string, pageNo: number) => void;
@@ -80,6 +83,8 @@ export const BookContentChecklistVolume: React.FC<
   lineageIssueByNodeId,
   pageRanges,
   physicalPageRanges,
+  lineageSubRanges,
+  activePreviewPages = [],
   activeItemKey,
   onRunCommand,
   onSelectLeaf,
@@ -158,6 +163,28 @@ export const BookContentChecklistVolume: React.FC<
             ? '结束族人已删除'
             : '';
 
+    const subRanges =
+      node.nodeType === 'lineage' ? lineageSubRanges?.[node.id] : undefined;
+    const subItems =
+      node.nodeType === 'lineage' && subRanges
+        ? ([
+            subRanges.tree
+              ? {
+                  key: 'tree' as const,
+                  label: '世系图',
+                  range: subRanges.tree,
+                }
+              : null,
+            subRanges.table
+              ? {
+                  key: 'table' as const,
+                  label: '世系表',
+                  range: subRanges.table,
+                }
+              : null,
+          ].filter((s): s is NonNullable<typeof s> => s !== null))
+        : [];
+
     return (
       <SortableRow
         key={node.id}
@@ -172,12 +199,13 @@ export const BookContentChecklistVolume: React.FC<
         {(handleProps) => (
           <div
             data-testid={`book-checklist-item-${node.id}`}
-            className={`group flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+            className={`group rounded-lg border px-2 py-1.5 transition-colors ${
               isActivePage
                 ? 'border-primary/40 bg-primary/5'
                 : 'border-transparent hover:border-border/80 hover:bg-muted/45'
             }`}
           >
+            <div className="flex items-center gap-1.5">
             <button
               type="button"
               {...handleProps}
@@ -288,6 +316,46 @@ export const BookContentChecklistVolume: React.FC<
                 <Trash2 size={12} />
               </button>
             </div>
+            </div>
+            {subItems.length > 0 && (
+              <div className="mt-1.5 pl-12 flex flex-wrap items-center gap-1.5">
+                {subItems.map((sub) => {
+                  const subPageLabel = formatCatalogPageRange(sub.range.printed);
+                  const isSubActive = activePreviewPages.some(
+                    (p) =>
+                      p >= sub.range.physical.start &&
+                      p <= sub.range.physical.end,
+                  );
+                  return (
+                    <button
+                      key={sub.key}
+                      type="button"
+                      data-testid={`book-checklist-lineage-sub-${node.id}-${sub.key}`}
+                      onClick={() =>
+                        onSelectLeaf(node.id, sub.range.physical.start)
+                      }
+                      title={
+                        subPageLabel
+                          ? `跳转到「${title} · ${sub.label}」（${subPageLabel}）`
+                          : `跳转到「${title} · ${sub.label}」`
+                      }
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                        isSubActive
+                          ? 'border-primary/45 bg-primary/10 text-primary font-medium'
+                          : 'border-border/70 bg-background/80 text-muted-foreground hover:border-primary/35 hover:text-foreground'
+                      }`}
+                    >
+                      <span>{sub.label}</span>
+                      {subPageLabel && (
+                        <span className="font-mono tabular-nums opacity-85">
+                          {subPageLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </SortableRow>

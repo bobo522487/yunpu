@@ -119,7 +119,7 @@ export interface BookStyleWorkbenchProps {
   uploadAsset: WorkbenchAssetUploader;
   embeddedPanel?: 'cover' | 'layout';
   initialPanel?: 'cover' | 'layout';
-  initialLayoutDialog?: { kind: 'tocStyle'; seq: number } | null;
+  initialLayoutDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onLayoutDialogConsumed?: () => void;
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
   headerLeading?: React.ReactNode;

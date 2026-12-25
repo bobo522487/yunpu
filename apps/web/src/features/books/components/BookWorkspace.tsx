@@ -114,7 +114,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const [previewTargetSeq, setPreviewTargetSeq] = useState(0);
   const [activePreviewPages, setActivePreviewPages] = useState<number[]>([1]);
   const [pendingLayoutDialog, setPendingLayoutDialog] = useState<{
-    kind: 'tocStyle';
+    kind: 'tocStyle' | 'indexTableStyle';
     seq: number;
   } | null>(null);
 
@@ -434,16 +434,11 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     if (target !== null) jumpPreviewSilently(target);
   };
 
-  const handleOpenTocSettings = () => {
-    if (activeBook) {
-      onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
-    }
+  const handleOpenLayoutDialog = (kind: 'tocStyle' | 'indexTableStyle', focus: BookSettingsPreviewFocus) => {
+    if (activeBook) onSearchChange({ book: activeBook.id, panel: 'layout' }, { replace: true });
     setMobilePane('checklist');
-    setPendingLayoutDialog({ kind: 'tocStyle', seq: Date.now() });
-    const target = resolveTargetPreviewPageForSettingsFocus(
-      liveEdition?.pages ?? [],
-      'toc',
-    );
+    setPendingLayoutDialog({ kind, seq: Date.now() });
+    const target = resolveTargetPreviewPageForSettingsFocus(liveEdition?.pages ?? [], focus);
     if (target !== null) jumpPreviewSilently(target);
   };
 
@@ -565,7 +560,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               onJumpToPage={handleJumpToPage}
               onOpenCoverSettings={() => handlePanelChange('cover')}
               onOpenTitlePageSettings={handleOpenTitlePageSettings}
-              onOpenTocSettings={handleOpenTocSettings}
+              onOpenTocSettings={() => handleOpenLayoutDialog('tocStyle', 'toc')}
+              onOpenIndexSettings={() => handleOpenLayoutDialog('indexTableStyle', 'lineage_index')}
             />
           ) : (
             <BookSettingsPage

@@ -3,15 +3,18 @@ import type { CompiledPage } from '../types';
 import {
   CANONICAL_BOOK_SLOTS,
   classifyBookFixedParts,
+  computeLineageSubSegmentRanges,
 } from './bookStructureBlueprint';
 
 function makePage(
   type: CompiledPage['type'],
   pageNo: number,
   sectionCode: CompiledPage['sectionCode'] = 'body',
+  sourceNodeId?: string,
 ): CompiledPage {
   return {
     pageNo,
+    ...(sourceNodeId ? { sourceNodeId } : {}),
     type,
     sectionCode,
     headerTitle: '清河张氏宗谱',
@@ -73,9 +76,44 @@ describe('bookStructureBlueprint (ADR-0186)', () => {
       startPhysicalPage: 5,
       endPhysicalPage: 6,
     });
+    expect(parts.indexInfo).toBeNull();
     expect(parts.backCoverItems).toEqual([
       { key: 'back_cover_inside-8', label: '内页（封三）', physicalPage: 8 },
       { key: 'back_cover-9', label: '封底（封四）', physicalPage: 9 },
     ]);
+  });
+
+  it('extracts unified indexInfo and per-lineage 世系图/世系表 sub-segment ranges', () => {
+    const pages: CompiledPage[] = [
+      makePage('cover', 1, 'front_matter'),
+      makePage('toc', 2, 'toc'),
+      makePage('article', 1, 'body', 'art-1'),
+      makePage('lineage_index', 2, 'lineage'),
+      makePage('lineage_index', 3, 'lineage'),
+      makePage('lineage_tree', 4, 'lineage', 'lin-node-1'),
+      makePage('lineage_tree', 5, 'lineage', 'lin-node-1'),
+      makePage('lineage_table', 6, 'lineage', 'lin-node-1'),
+      makePage('lineage_table', 7, 'lineage', 'lin-node-1'),
+    ];
+
+    const parts = classifyBookFixedParts(pages);
+    expect(parts.indexInfo).toEqual({
+      count: 2,
+      startPhysicalPage: 4,
+      endPhysicalPage: 5,
+      printedRange: { start: 2, end: 3 },
+    });
+
+    const subRanges = computeLineageSubSegmentRanges(pages);
+    expect(subRanges['lin-node-1']).toEqual({
+      tree: {
+        physical: { start: 6, end: 7 },
+        printed: { start: 4, end: 5 },
+      },
+      table: {
+        physical: { start: 8, end: 9 },
+        printed: { start: 6, end: 7 },
+      },
+    });
   });
 });

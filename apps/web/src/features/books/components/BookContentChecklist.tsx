@@ -18,6 +18,7 @@ import {
   GitFork,
   ListOrdered,
   RefreshCw,
+  Search,
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,8 +33,12 @@ import {
   collectExistingChartIds,
   type BookArticleAuditIssue,
 } from '../domain/bookArticleAudit';
+import { formatCatalogPageRange } from '../bookFormat';
 import { countFamilyBookableAssets } from '../domain/bookAutoAssemble';
-import { classifyBookFixedParts } from '../domain/bookStructureBlueprint';
+import {
+  classifyBookFixedParts,
+  computeLineageSubSegmentRanges,
+} from '../domain/bookStructureBlueprint';
 import {
   resolveFollowLeafNodeId,
   resolveSingleActiveChecklistKey,
@@ -80,6 +85,7 @@ export interface BookContentChecklistProps {
   onOpenCoverSettings?: () => void;
   onOpenTitlePageSettings?: () => void;
   onOpenTocSettings?: () => void;
+  onOpenIndexSettings?: () => void;
 }
 
 interface ArticleModalTarget {
@@ -112,6 +118,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onOpenCoverSettings,
   onOpenTitlePageSettings,
   onOpenTocSettings,
+  onOpenIndexSettings,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -172,8 +179,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     coverItems: coverBindingItems,
     titlePageItems: titleBindingItems,
     tocInfo: tocBindingInfo,
+    indexInfo: indexBindingInfo,
     backCoverItems: backBindingItems,
   } = useMemo(() => classifyBookFixedParts(compiledPages), [compiledPages]);
+
+  const lineageSubRanges = useMemo(
+    () => computeLineageSubSegmentRanges(compiledPages),
+    [compiledPages],
+  );
 
   const checklistPageEntries = useMemo<ChecklistPageEntry[]>(() => {
     const entries: ChecklistPageEntry[] = [];
@@ -217,7 +230,19 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
       });
     }
     for (const volume of volumes) {
-      if (volume.id !== 'preface') appendVolumeEntries(volume);
+      if (volume.id === 'body') appendVolumeEntries(volume);
+    }
+    if (indexBindingInfo) {
+      entries.push({
+        key: 'binding:index',
+        start: indexBindingInfo.startPhysicalPage,
+        end: indexBindingInfo.endPhysicalPage,
+      });
+    }
+    for (const volume of volumes) {
+      if (volume.id !== 'preface' && volume.id !== 'body') {
+        appendVolumeEntries(volume);
+      }
     }
     for (const item of backBindingItems) {
       entries.push({
@@ -231,6 +256,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     coverBindingItems,
     titleBindingItems,
     tocBindingInfo,
+    indexBindingInfo,
     backBindingItems,
     volumes,
     physicalPageRanges,
@@ -559,7 +585,10 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           >
             {(() => {
               const prefaceVolumes = volumes.filter((v) => v.id === 'preface');
-              const mainVolumes = volumes.filter((v) => v.id !== 'preface');
+              const bodyVolumes = volumes.filter((v) => v.id === 'body');
+              const lineageAndAfterVolumes = volumes.filter(
+                (v) => v.id !== 'preface' && v.id !== 'body',
+              );
               const renderVolume = (volume: CatalogVolume) => (
                 <BookContentChecklistVolume
                   key={volume.id}
@@ -570,6 +599,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   lineageIssueByNodeId={lineageIssueByNodeId}
                   pageRanges={pageRanges}
                   physicalPageRanges={physicalPageRanges}
+                  lineageSubRanges={lineageSubRanges}
+                  activePreviewPages={activePreviewPages}
                   activeItemKey={activeItemKey}
                   onRunCommand={runCommand}
                   onSelectLeaf={(nodeId, pageNo) =>
@@ -586,6 +617,9 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                   onOpenLineageSettings={setSettingsNode}
                   onRequestDelete={setPendingDelete}
                 />
+              );
+              const indexPageLabel = formatCatalogPageRange(
+                indexBindingInfo?.printedRange,
               );
               return (
                 <>
@@ -671,7 +705,94 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                       )}
                     </section>
                   )}
-                  {mainVolumes.map(renderVolume)}
+                  {bodyVolumes.map(renderVolume)}
+                  {indexBindingInfo && (
+                    <section
+                      data-testid="book-checklist-index"
+                      className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                    >
+                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                        <button
+                          type="button"
+                          onClick={() => toggleSection('__index__')}
+                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                        >
+                          {collapsedSections.__index__ ? (
+                            <ChevronRight
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={14}
+                              className="text-muted-foreground shrink-0"
+                            />
+                          )}
+                          <span className="text-[12px] font-semibold text-foreground">
+                            索引
+                          </span>
+                          <span className="text-[12px] text-muted-foreground tabular-nums">
+                            ({indexBindingInfo.count})
+                          </span>
+                        </button>
+                        {onOpenIndexSettings ? (
+                          <button
+                            type="button"
+                            data-testid="book-checklist-change-index-style-btn"
+                            onClick={onOpenIndexSettings}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
+                          >
+                            <span>改样式</span>
+                          </button>
+                        ) : (
+                          <Link
+                            to="/projects/$projectId/books/$bookId/settings"
+                            params={{ projectId, bookId: book.id }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
+                          >
+                            <span>改样式</span>
+                          </Link>
+                        )}
+                      </div>
+                      {!collapsedSections.__index__ && (
+                        <div className="p-1.5 space-y-0.5">
+                          <button
+                            type="button"
+                            data-testid="book-checklist-binding-index"
+                            aria-current={
+                              activeItemKey === 'binding:index'
+                                ? 'true'
+                                : undefined
+                            }
+                            onClick={() =>
+                              selectAndJump(
+                                'binding:index',
+                                indexBindingInfo.startPhysicalPage,
+                              )
+                            }
+                            className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                              activeItemKey === 'binding:index'
+                                ? 'border-primary/40 bg-primary/5'
+                                : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                            }`}
+                          >
+                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                              <Search size={13} />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                              族丁索引（自动生成）
+                            </span>
+                            {indexPageLabel && (
+                              <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
+                                {indexPageLabel}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                  {lineageAndAfterVolumes.map(renderVolume)}
                 </>
               );
             })()}

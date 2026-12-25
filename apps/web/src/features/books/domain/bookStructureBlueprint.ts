@@ -113,10 +113,28 @@ export interface TocChecklistInfo {
   endPhysicalPage: number;
 }
 
+export interface IndexChecklistInfo {
+  count: number;
+  startPhysicalPage: number;
+  endPhysicalPage: number;
+  printedRange?: { start: number; end: number };
+}
+
+export interface LineageSubSegmentRange {
+  printed?: { start: number; end: number };
+  physical: { start: number; end: number };
+}
+
+export interface LineageSubSegmentRanges {
+  tree?: LineageSubSegmentRange;
+  table?: LineageSubSegmentRange;
+}
+
 export interface ClassifiedBookFixedParts {
   coverItems: BindingChecklistItem[];
   titlePageItems: BindingChecklistItem[];
   tocInfo: TocChecklistInfo | null;
+  indexInfo: IndexChecklistInfo | null;
   backCoverItems: BindingChecklistItem[];
 }
 
@@ -145,6 +163,8 @@ export function classifyBookFixedParts(
   const titlePageItems: BindingChecklistItem[] = [];
   const backCoverItems: BindingChecklistItem[] = [];
   const tocPhysicalPages: number[] = [];
+  const indexPhysicalPages: number[] = [];
+  const indexPrintedPages: number[] = [];
 
   compiledPages.forEach((page, idx) => {
     const physicalPage = idx + 1;
@@ -167,6 +187,12 @@ export function classifyBookFixedParts(
     if (page.type === 'toc') {
       tocPhysicalPages.push(physicalPage);
     }
+    if (page.type === 'lineage_index') {
+      indexPhysicalPages.push(physicalPage);
+      if (Number.isFinite(page.pageNo) && page.pageNo > 0) {
+        indexPrintedPages.push(page.pageNo);
+      }
+    }
     const backLabel = BACK_COVER_PAGE_LABELS[page.type];
     if (backLabel) {
       backCoverItems.push({
@@ -186,10 +212,71 @@ export function classifyBookFixedParts(
         }
       : null;
 
+  const indexInfo: IndexChecklistInfo | null =
+    indexPhysicalPages.length > 0
+      ? {
+          count: indexPhysicalPages.length,
+          startPhysicalPage: indexPhysicalPages[0]!,
+          endPhysicalPage: indexPhysicalPages[indexPhysicalPages.length - 1]!,
+          ...(indexPrintedPages.length > 0
+            ? {
+                printedRange: {
+                  start: Math.min(...indexPrintedPages),
+                  end: Math.max(...indexPrintedPages),
+                },
+              }
+            : {}),
+        }
+      : null;
+
   return {
     coverItems,
     titlePageItems,
     tocInfo,
+    indexInfo,
     backCoverItems,
   };
+}
+
+/**
+ * 按世系节点 ID 提取每个世系项下「世系图 / 世系表」各自的印刷页码区间与物理跳页区间（ADR-0186）。
+ */
+export function computeLineageSubSegmentRanges(
+  compiledPages: readonly CompiledPage[],
+): Record<string, LineageSubSegmentRanges> {
+  const result: Record<string, LineageSubSegmentRanges> = {};
+  compiledPages.forEach((page, idx) => {
+    if (!page.sourceNodeId) return;
+    const kind =
+      page.type === 'lineage_tree'
+        ? 'tree'
+        : page.type === 'lineage_table'
+          ? 'table'
+          : null;
+    if (!kind) return;
+    const physicalPage = idx + 1;
+    const entry = (result[page.sourceNodeId] ??= {});
+    const prev = entry[kind];
+    const hasPrinted = Number.isFinite(page.pageNo) && page.pageNo > 0;
+    if (!prev) {
+      entry[kind] = {
+        physical: { start: physicalPage, end: physicalPage },
+        ...(hasPrinted
+          ? { printed: { start: page.pageNo, end: page.pageNo } }
+          : {}),
+      };
+    } else {
+      prev.physical.start = Math.min(prev.physical.start, physicalPage);
+      prev.physical.end = Math.max(prev.physical.end, physicalPage);
+      if (hasPrinted) {
+        if (!prev.printed) {
+          prev.printed = { start: page.pageNo, end: page.pageNo };
+        } else {
+          prev.printed.start = Math.min(prev.printed.start, page.pageNo);
+          prev.printed.end = Math.max(prev.printed.end, page.pageNo);
+        }
+      }
+    }
+  });
+  return result;
 }

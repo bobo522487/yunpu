@@ -1,0 +1,272 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createEmptyBookSections,
+  DEFAULT_BOOK_LAYOUT,
+  type PersonDto,
+} from '@yunpu/shared';
+import type { TreeItem } from '../../../components/common/Tree/types';
+import { makeArticleStorageKey } from '../../articles/articleData';
+import type { ArticleDocument } from '../../articles/types';
+import {
+  buildLineageGraphIndex,
+  type IndexRelation,
+  type LineageGraphIndex,
+} from '../../lineage/domain/lineageGraphIndex';
+import {
+  compileBookEdition,
+  computeCatalogPageRanges,
+} from '../bookCompiler';
+import type { BookRecord, CatalogLineageNode } from '../types';
+import {
+  classifyBookFixedParts,
+  computeLineageSubSegmentRanges,
+} from './bookStructureBlueprint';
+
+const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
+const ISO = '2026-01-01T00:00:00.000Z';
+
+function makePerson(id: string, lineageId: string, givenName: string): PersonDto {
+  return {
+    id,
+    projectId: PROJECT_ID,
+    lineageId,
+    surname: '陈',
+    givenName,
+    displayName: `陈${givenName}`,
+    sex: 'male',
+    isLiving: false,
+    privacy: 'family',
+    biography: `${givenName}，勤勉持家。`,
+    biographySource: null,
+    avatarKey: null,
+    version: 1,
+    createdAt: ISO,
+    updatedAt: ISO,
+    names: [],
+    events: [],
+  } as unknown as PersonDto;
+}
+
+function makeRel(
+  id: string,
+  fromPersonId: string,
+  toPersonId: string,
+): IndexRelation {
+  return {
+    id,
+    fromPersonId,
+    toPersonId,
+    kind: 'biological_parent',
+    isPrimary: true,
+    fromRoleLabel: '父',
+    toRoleLabel: null,
+    sortOrder: 0,
+  };
+}
+
+describe('compileBookEdition unified book-level index (ADR-0186)', () => {
+  it('places a single book-level 索引 section between 正文 and 世系, includes level-1 索引 in TOC, and keeps cross-lineage pageRef accurate', () => {
+    const chart1 = 'chart-1';
+    const chart2 = 'chart-2';
+
+    const p1Root = makePerson('p1-root', chart1, '文祥');
+    const p1Son = makePerson('p1-son', chart1, '长房');
+    const p2Root = makePerson('p2-root', chart2, '文瑞');
+    const p2Son = makePerson('p2-son', chart2, '次房');
+
+    const personsByChart: Record<string, PersonDto[]> = {
+      [`${PROJECT_ID}::${chart1}`]: [p1Root, p1Son],
+      [`${PROJECT_ID}::${chart2}`]: [p2Root, p2Son],
+    };
+
+    const graphIndexByChart: Record<string, LineageGraphIndex> = {
+      [`${PROJECT_ID}::${chart1}`]: buildLineageGraphIndex({
+        persons: [p1Root, p1Son],
+        relations: [makeRel('r1', p1Root.id, p1Son.id)],
+      }),
+      [`${PROJECT_ID}::${chart2}`]: buildLineageGraphIndex({
+        persons: [p2Root, p2Son],
+        relations: [makeRel('r2', p2Root.id, p2Son.id)],
+      }),
+    };
+
+    const lineageTree: TreeItem[] = [
+      { id: chart1, name: '文祥公支', type: 'file', children: [] },
+      { id: chart2, name: '文瑞公支', type: 'file', children: [] },
+    ];
+
+    const sections = createEmptyBookSections();
+    const bodyVol = sections.find((v) => v.id === 'body')!;
+    const lineageVol = sections.find((v) => v.id === 'lineage')!;
+    const appendixVol = sections.find((v) => v.id === 'appendix')!;
+
+    bodyVol.items.push({
+      id: 'node-body-art',
+      nodeType: 'article',
+      sourceArticleId: 'art-body',
+      sourceTitle: '源流考',
+      displayTitle: '源流考',
+    });
+
+    const linNode1: CatalogLineageNode = {
+      id: 'node-lin-1',
+      nodeType: 'lineage',
+      totalTitle: '文祥公支世系',
+      eyebrowTitle: '文祥公支',
+      chartId: chart1,
+      chartName: '文祥公支',
+      startMemberId: p1Root.id,
+      startMemberName: '文祥',
+      descendantScope: 'all',
+      indexConfig: { enabled: true, inToc: true, tocTitle: '族丁检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+    };
+
+    const linNode2: CatalogLineageNode = {
+      id: 'node-lin-2',
+      nodeType: 'lineage',
+      totalTitle: '文瑞公支世系',
+      eyebrowTitle: '文瑞公支',
+      chartId: chart2,
+      chartName: '文瑞公支',
+      startMemberId: p2Root.id,
+      startMemberName: '文瑞',
+      descendantScope: 'all',
+      indexConfig: { enabled: false, inToc: true, tocTitle: '族丁检索表' },
+      diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
+      shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+    };
+
+    lineageVol.items.push(linNode1, linNode2);
+
+    appendixVol.items.push({
+      id: 'node-app-art',
+      nodeType: 'article',
+      sourceArticleId: 'art-app',
+      sourceTitle: '编后记',
+      displayTitle: '编后记',
+    });
+
+    const articlesByKey: Record<string, ArticleDocument> = {
+      [makeArticleStorageKey(PROJECT_ID, 'art-body')]: {
+        id: 'art-body',
+        title: '源流考',
+        contentJson: {
+          type: 'doc',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: '清河陈氏源流。' }] },
+          ],
+        },
+        wordCount: 7,
+        updatedAt: ISO,
+      },
+      [makeArticleStorageKey(PROJECT_ID, 'art-app')]: {
+        id: 'art-app',
+        title: '编后记',
+        contentJson: {
+          type: 'doc',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: '续修后记。' }] },
+          ],
+        },
+        wordCount: 5,
+        updatedAt: ISO,
+      },
+    };
+
+    const book: BookRecord = {
+      id: 'book-1',
+      projectId: PROJECT_ID,
+      bookName: '毛台陈氏宗谱',
+      headerName: '毛台陈氏宗谱',
+      hallName: '颍川堂',
+      volumeNo: '卷一',
+      editor: '陈主编',
+      compilationDate: '2026',
+      sections,
+      layoutConfig: {
+        ...DEFAULT_BOOK_LAYOUT,
+        showIndexTable: true,
+        showDiaoxian: true,
+        showShixi: true,
+        startPageNo: 1,
+      },
+      createdAt: ISO,
+      updatedAt: ISO,
+    } as unknown as BookRecord;
+
+    const edition = compileBookEdition({
+      projectId: PROJECT_ID,
+      book,
+      articlesByKey,
+      lineageTree,
+      personsByChart,
+      graphIndexByChart,
+      projectSurname: '陈',
+      resolvedHall: '颍川堂',
+    });
+
+    const pages = edition.pages;
+    const bodyIdx = pages.findIndex((p) => p.sourceNodeId === 'node-body-art');
+    const firstIndexIdx = pages.findIndex((p) => p.type === 'lineage_index');
+    const lastIndexIdx = pages.map((p) => p.type).lastIndexOf('lineage_index');
+    const firstLineageIdx = pages.findIndex(
+      (p) => p.type === 'lineage_tree' || p.type === 'lineage_table',
+    );
+    const appendixIdx = pages.findIndex((p) => p.sourceNodeId === 'node-app-art');
+
+    // Canonical order: 正文 → 索引 → 世系 → 附录
+    expect(bodyIdx).toBeGreaterThan(-1);
+    expect(firstIndexIdx).toBeGreaterThan(bodyIdx);
+    expect(firstLineageIdx).toBeGreaterThan(lastIndexIdx);
+    expect(appendixIdx).toBeGreaterThan(firstLineageIdx);
+
+    // Unified index has no per-lineage sourceNodeId and aggregates members from BOTH lineages
+    const indexPages = pages.filter((p) => p.type === 'lineage_index');
+    expect(indexPages.length).toBeGreaterThan(0);
+    for (const ip of indexPages) {
+      expect(ip.sourceNodeId).toBeUndefined();
+    }
+    const allIndexRows = indexPages.flatMap((p) => p.indexRows ?? []);
+    expect(allIndexRows.map((r) => r.name)).toEqual(
+      expect.arrayContaining(['文祥', '长房', '文瑞', '次房']),
+    );
+
+    // Verify each index row's pageRef points to the actual lineage_table printed pageNo containing that person
+    for (const row of allIndexRows) {
+      const targetTablePage = pages.find(
+        (p) =>
+          p.type === 'lineage_table' &&
+          p.pageNo === row.pageRef &&
+          p.lineageEntries?.some((e) => e.name === row.name),
+      );
+      expect(targetTablePage).toBeDefined();
+    }
+
+    // Verify TOC contains a level-1 '索引' entry pointing to the unified index printed pageNo
+    const tocEntries = pages
+      .filter((p) => p.type === 'toc')
+      .flatMap((p) => p.tocEntries ?? []);
+    const indexToc = tocEntries.find(
+      (e) => e.level === 1 && e.title === '索引',
+    );
+    expect(indexToc).toBeDefined();
+    expect(indexToc?.pageNo).toBe(indexPages[0]!.pageNo);
+
+    // Verify fixed parts & sub-segment ranges
+    const fixedParts = classifyBookFixedParts(pages);
+    expect(fixedParts.indexInfo?.printedRange?.start).toBe(indexPages[0]!.pageNo);
+
+    const catalogRanges = computeCatalogPageRanges(pages, sections);
+    expect(catalogRanges['node-lin-1']!.start).toBeGreaterThan(
+      indexPages[indexPages.length - 1]!.pageNo,
+    );
+
+    const subRanges = computeLineageSubSegmentRanges(pages);
+    expect(subRanges['node-lin-1']?.tree).toBeDefined();
+    expect(subRanges['node-lin-1']?.table).toBeDefined();
+    expect(subRanges['node-lin-2']?.tree).toBeDefined();
+    expect(subRanges['node-lin-2']?.table).toBeDefined();
+  });
+});

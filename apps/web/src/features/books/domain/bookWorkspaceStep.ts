@@ -13,10 +13,16 @@ export const BOOK_WORKSPACE_PANELS = [
 
 export type BookWorkspacePanel = (typeof BOOK_WORKSPACE_PANELS)[number];
 
+export const BOOK_WORKSPACE_VIEW_MODES = ['edit', 'preview'] as const;
+
+export type BookWorkspaceViewMode = (typeof BOOK_WORKSPACE_VIEW_MODES)[number];
+
 export interface BookWorkspaceSearch {
   step?: BookWorkspaceStep;
   book?: string;
   panel?: BookWorkspacePanel;
+  mode?: BookWorkspaceViewMode;
+  target?: string;
 }
 
 export const BOOK_STEP_META: Record<
@@ -67,9 +73,36 @@ export function resolveBookWorkspacePanel(
   return isBookWorkspacePanel(value) ? value : 'content';
 }
 
+export function isBookWorkspaceViewMode(
+  value: unknown,
+): value is BookWorkspaceViewMode {
+  return (
+    typeof value === 'string' &&
+    (BOOK_WORKSPACE_VIEW_MODES as readonly string[]).includes(value)
+  );
+}
+
 /**
- * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107）。
- * 仅保留白名单步骤、面板模式与谱书标识；历史 `?step=cover` 静默回落到默认第一步 `catalog`。
+ * 解析工作台右侧视图模式（ADR-0188）：
+ * - 显式 `?mode=edit|preview` 优先；
+ * - 兼容旧链接 `?panel=cover|layout` 自动落入 `'edit'`；
+ * - 其余默认 `'preview'`。
+ */
+export function resolveBookWorkspaceViewMode(
+  search: Pick<BookWorkspaceSearch, 'mode' | 'panel'>,
+): BookWorkspaceViewMode {
+  if (isBookWorkspaceViewMode(search.mode)) {
+    return search.mode;
+  }
+  if (search.panel === 'cover' || search.panel === 'layout') {
+    return 'edit';
+  }
+  return 'preview';
+}
+
+/**
+ * 校验并规范化 `/projects/:projectId/books` 的 URL 搜索参数（ADR-0099 / ADR-0107 / ADR-0188）。
+ * 仅保留白名单步骤、面板模式、编辑/预览模式、选区 target 与谱书标识。
  */
 export function parseBookWorkspaceSearch(
   search: Record<string, unknown>,
@@ -83,6 +116,12 @@ export function parseBookWorkspaceSearch(
   }
   if (isBookWorkspacePanel(search.panel)) {
     result.panel = search.panel;
+  }
+  if (isBookWorkspaceViewMode(search.mode)) {
+    result.mode = search.mode;
+  }
+  if (typeof search.target === 'string' && search.target.trim().length > 0) {
+    result.target = search.target.trim();
   }
   return result;
 }

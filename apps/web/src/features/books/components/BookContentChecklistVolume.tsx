@@ -12,7 +12,6 @@ import {
   GripVertical,
   Pencil,
   Plus,
-  Settings2,
   Sparkles,
   Trash2,
   X,
@@ -30,7 +29,6 @@ import type { LineageSubSegmentRanges } from '../domain/bookStructureBlueprint';
 import type {
   CatalogChapterNode,
   CatalogLeafNode,
-  CatalogLineageNode,
   CatalogNode,
   CatalogSectionCode,
   CatalogVolume,
@@ -68,7 +66,7 @@ export interface BookContentChecklistVolumeProps {
   onSelectLeaf: (nodeId: string, pageNo: number, subKey?: 'tree' | 'table') => void;
   onRequestAddArticle: (volume: CatalogVolume, chapter?: CatalogChapterNode) => void;
   onRequestAddLineage: (volume: CatalogVolume) => void;
-  onOpenLineageSettings: (node: CatalogLineageNode) => void;
+  onSelectChapter?: (volume: CatalogVolume, chapter: CatalogChapterNode) => void;
   onRequestDelete: (target: { id: string; title: string; isChapter?: boolean }) => void;
 }
 
@@ -88,7 +86,7 @@ export const BookContentChecklistVolume: React.FC<
   onSelectLeaf,
   onRequestAddArticle,
   onRequestAddLineage,
-  onOpenLineageSettings,
+  onSelectChapter,
   onRequestDelete,
 }) => {
   const isLineageSection = volume.id === 'lineage';
@@ -296,17 +294,6 @@ export const BookContentChecklistVolume: React.FC<
               >
                 <ArrowDown size={12} />
               </button>
-              {node.nodeType === 'lineage' && (
-                <button
-                  type="button"
-                  aria-label="世系范围设置"
-                  title="世系范围设置"
-                  onClick={() => onOpenLineageSettings(node)}
-                  className="h-6 w-6 rounded flex items-center justify-center text-muted-foreground hover:bg-background hover:text-foreground cursor-pointer"
-                >
-                  <Settings2 size={12} />
-                </button>
-              )}
               <button
                 type="button"
                 aria-label={`移出「${title}」`}
@@ -423,12 +410,13 @@ export const BookContentChecklistVolume: React.FC<
               ) : (
                 <button
                   type="button"
+                  onClick={() => onSelectChapter?.(volume, chapter)}
                   onDoubleClick={() => {
                     setEditingChapterId(chapter.id);
                     setEditingChapterTitle(chapter.title);
                   }}
-                  title="双击重命名章节"
-                  className="flex-1 min-w-0 text-left truncate text-[12px] font-semibold text-foreground/85 hover:text-foreground cursor-text"
+                  title="单击管理章节，双击重命名"
+                  className="flex-1 min-w-0 text-left truncate text-[12px] font-semibold text-foreground/85 hover:text-foreground cursor-pointer"
                 >
                   {chapter.title}
                 </button>

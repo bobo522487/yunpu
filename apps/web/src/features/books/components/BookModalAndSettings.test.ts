@@ -121,9 +121,9 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       resolve(__dirname, './BookListPanel.tsx'),
       'utf-8',
     );
-    expect(bookListSrc).toContain('book-card-info-btn');
+    expect(bookListSrc).not.toContain('book-card-info-btn');
     expect(bookListSrc).toContain('book-card-settings-btn');
-    expect(bookListSrc).toContain('/projects/$projectId/books/$bookId/settings');
+    expect(bookListSrc).toContain("mode: 'edit', target: 'global'");
     expect(bookListSrc).not.toContain('/books/new');
 
     const workspaceSrc =
@@ -131,9 +131,11 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       '\n' +
       readFileSync(resolve(__dirname, './BookWorkspaceTopBar.tsx'), 'utf-8');
     expect(workspaceSrc).toContain('book-workspace-mode-switcher');
-    expect(workspaceSrc).toContain('选择封面');
-    expect(workspaceSrc).toContain('编辑内容');
-    expect(workspaceSrc).toContain('设置版式');
+    expect(workspaceSrc).toContain('book-global-settings-btn');
+    expect(workspaceSrc).toContain('编辑');
+    expect(workspaceSrc).toContain('预览');
+    expect(workspaceSrc).not.toContain('选择封面');
+    expect(workspaceSrc).not.toContain('设置版式');
     expect(workspaceSrc).not.toContain('book-settings-shortcut');
     expect(workspaceSrc).not.toContain('外观与排版');
     expect(workspaceSrc).not.toContain('/books/new');
@@ -146,7 +148,7 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       'utf-8',
     );
     expect(settingsRouteSrc).toContain('redirect(');
-    expect(settingsRouteSrc).toContain("panel: 'layout'");
+    expect(settingsRouteSrc).toContain("mode: 'edit', target: 'global'");
 
     const bookSettingsSrc = readFileSync(
       resolve(__dirname, './BookSettingsPage.tsx'),
@@ -255,7 +257,7 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     expect(blueprintSrc).toContain('封底（封四）');
     expect(checklistSrc).not.toContain('封面与扉页');
     expect(checklistSrc).not.toContain('第{item.physicalPage}页');
-    expect(checklistSrc).toContain('改样式');
+    expect(checklistSrc).not.toContain('改样式');
     expect(checklistSrc).toContain('DndContext');
     expect(checklistSrc).toContain('resolveCatalogDropCommand');
     expect(checklistSrc).toContain('physicalPageRanges');

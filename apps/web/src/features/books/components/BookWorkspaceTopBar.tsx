@@ -1,11 +1,10 @@
 import React from 'react';
-import { BookCheck, CheckCircle2, RotateCw } from 'lucide-react';
+import { BookCheck, CheckCircle2, Eye, ListTree, Pencil, RotateCw, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { BookWorkspacePanel } from '../domain/bookWorkspaceStep';
+import type { BookWorkspaceViewMode } from '../domain/bookWorkspaceStep';
 import type { BookSaveEntry } from '../queries';
 import {
   BOOK_WORKSPACE_MODE_OPTIONS,
-  BookModeMobileBar,
   BookModeSegmentedBar,
 } from './BookModeSegmentedBar';
 
@@ -13,8 +12,10 @@ export interface BookWorkspaceTopBarProps {
   bookName: string;
   volumeNo?: string;
   totalPages: number;
-  activePanel: BookWorkspacePanel;
-  onPanelChange: (panel: BookWorkspacePanel) => void;
+  viewMode: BookWorkspaceViewMode;
+  isGlobalSettingsActive: boolean;
+  onViewModeChange: (mode: BookWorkspaceViewMode) => void;
+  onOpenGlobalSettings: () => void;
   saveState: BookSaveEntry;
   publishedEditionSeq?: number | null;
   onRetrySave: () => void;
@@ -23,17 +24,19 @@ export interface BookWorkspaceTopBarProps {
 }
 
 /**
- * 一体化谱书工作台顶栏：
- * - 左侧：谱书名、卷号、页数与自动保存微状态；
- * - 正中：常驻「选择封面 | 编辑内容 | 设置版式」三段 Segmented 切换条，原地切换左栏且共享右侧实时预览；
- * - 右侧：已发布状态徽标（若有线上版）+「制作谱书」主入口（所有草稿制作、发布、PDF 下载统一收口至制作中心）。
+ * 一体化谱书工作台顶栏（ADR-0188）：
+ * - 左侧：谱书名、卷号、全局「谱书设置」入口、页数与自动保存微状态；
+ * - 正中：常驻「编辑 | 预览」Segmented 双态切换（支持 Alt+P）；
+ * - 右侧：已发布状态徽标（若有线上版）+「制作谱书」主入口。
  */
 export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   bookName,
   volumeNo,
   totalPages,
-  activePanel,
-  onPanelChange,
+  viewMode,
+  isGlobalSettingsActive,
+  onViewModeChange,
+  onOpenGlobalSettings,
   saveState,
   publishedEditionSeq,
   onRetrySave,
@@ -101,7 +104,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
       data-testid="book-workspace-topbar"
       className="h-12 px-3 sm:px-4 border-b border-border/80 bg-card/80 backdrop-blur-xs flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-2 shrink-0"
     >
-      {/* 左侧：谱书信息与保存状态 */}
+      {/* 左侧：谱书信息、全局设置按钮与保存状态 */}
       <div className="flex items-center gap-2 min-w-0">
         <h1 className="text-[14px] font-semibold text-foreground truncate">
           {bookName}
@@ -111,6 +114,21 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
             {volumeNo}
           </span>
         )}
+        <button
+          type="button"
+          data-testid="book-global-settings-btn"
+          aria-pressed={isGlobalSettingsActive}
+          onClick={onOpenGlobalSettings}
+          title="谱书设置"
+          className={`yp-touch-target inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[12px] font-medium transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            isGlobalSettingsActive
+              ? 'border-primary/40 bg-primary/10 text-primary'
+              : 'border-border/75 bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
+          }`}
+        >
+          <Settings size={12} aria-hidden />
+          <span className="hidden sm:inline">谱书设置</span>
+        </button>
         <span className="text-[12px] text-muted-foreground tabular-nums hidden xl:inline shrink-0">
           · 共 {totalPages} 页
         </span>
@@ -119,15 +137,15 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
         </div>
       </div>
 
-      {/* 顶部正中：常驻「选择封面 | 编辑内容 | 设置版式」Segmented 切换条 */}
+      {/* 顶部正中：常驻「编辑 | 预览」双态 Segmented 切换条（Alt+P） */}
       <BookModeSegmentedBar
         options={BOOK_WORKSPACE_MODE_OPTIONS}
-        activeId={activePanel}
-        onChange={onPanelChange}
-        navAriaLabel="谱书工作台模式"
-        tablistAriaLabel="谱书编辑模式"
+        activeId={viewMode}
+        onChange={onViewModeChange}
+        navAriaLabel="编辑或预览"
+        tablistAriaLabel="谱书视图模式"
         testId="book-workspace-mode-switcher"
-        itemTestIdPrefix="book-workspace-panel-"
+        itemTestIdPrefix="book-workspace-mode-"
       />
 
       {/* 右侧：线上状态徽标（若有）+ 制作谱书 */}
@@ -160,26 +178,41 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
 };
 
 export interface BookWorkspaceMobileBarProps {
-  activePanel: BookWorkspacePanel;
-  mobilePane: 'checklist' | 'preview';
+  mobilePane: 'outline' | 'edit' | 'preview';
   totalPages: number;
-  onSelectPanel: (panel: BookWorkspacePanel) => void;
-  onSelectPreview: () => void;
+  onSelectPane: (pane: 'outline' | 'edit' | 'preview') => void;
 }
 
 export const BookWorkspaceMobileBar: React.FC<BookWorkspaceMobileBarProps> = ({
-  activePanel,
   mobilePane,
   totalPages,
-  onSelectPanel,
-  onSelectPreview,
+  onSelectPane,
 }) => (
-  <BookModeMobileBar
-    options={BOOK_WORKSPACE_MODE_OPTIONS}
-    activeId={activePanel}
-    isPreviewActive={mobilePane === 'preview'}
-    previewCountLabel={String(totalPages)}
-    onSelectMode={onSelectPanel}
-    onSelectPreview={onSelectPreview}
-  />
+  <div className="lg:hidden flex items-center gap-1 px-2.5 py-1.5 border-b border-border/70 bg-[var(--surface-subtle)] shrink-0">
+    {(
+      [
+        { id: 'outline', label: '目录', icon: ListTree },
+        { id: 'edit', label: '编辑', icon: Pencil },
+        { id: 'preview', label: `预览(${totalPages})`, icon: Eye },
+      ] as const
+    ).map((tab) => {
+      const Icon = tab.icon;
+      const active = mobilePane === tab.id;
+      return (
+        <button
+          key={tab.id}
+          type="button"
+          onClick={() => onSelectPane(tab.id)}
+          className={`yp-touch-target flex-1 h-8 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer ${
+            active
+              ? 'bg-card text-primary shadow-2xs border border-primary/25'
+              : 'text-muted-foreground'
+          }`}
+        >
+          <Icon size={13} aria-hidden />
+          <span>{tab.label}</span>
+        </button>
+      );
+    })}
+  </div>
 );

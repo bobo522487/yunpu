@@ -51,17 +51,19 @@ import {
   type CatalogDragSource,
   type CatalogDropTarget,
 } from '../domain/bookCatalog';
+import {
+  resolveTargetFromChecklistKey,
+  type BookWorkspaceTarget,
+} from '../domain/bookWorkspaceSelection';
 import type {
   BookRecord,
   CatalogChapterNode,
-  CatalogLineageNode,
   CatalogVolume,
   CompiledPage,
 } from '../types';
 import { AddArticleModal } from './AddArticleModal';
 import { AddLineageModal } from './AddLineageModal';
 import { BookContentChecklistVolume } from './BookContentChecklistVolume';
-import { LineageSettingsModal } from './LineageSettingsModal';
 
 export interface BookContentChecklistProps {
   projectId: string;
@@ -71,6 +73,9 @@ export interface BookContentChecklistProps {
   pageRanges: Record<string, { start: number; end: number }>;
   physicalPageRanges?: Record<string, { start: number; end: number }>;
   activePreviewPages?: number[];
+  /** 编辑态下锁定的选中清单项 key（优先于翻页联动高亮） */
+  selectedTargetKey?: string | null;
+  lockHighlightToSelection?: boolean;
   lineageTree: TreeItem[];
   personsByChart: Record<string, PersonDto[]>;
   graphIndexByChart: Record<string, LineageGraphIndex>;
@@ -82,10 +87,7 @@ export interface BookContentChecklistProps {
   ) => { blockedReason?: string };
   onSyncAllFamilyContent: () => void;
   onJumpToPage: (pageNo: number) => void;
-  onOpenCoverSettings?: () => void;
-  onOpenTitlePageSettings?: () => void;
-  onOpenTocSettings?: () => void;
-  onOpenIndexSettings?: () => void;
+  onSelectTarget?: (target: BookWorkspaceTarget, physicalPage?: number) => void;
 }
 
 interface ArticleModalTarget {
@@ -107,6 +109,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   pageRanges,
   physicalPageRanges,
   activePreviewPages = [],
+  selectedTargetKey = null,
+  lockHighlightToSelection = false,
   lineageTree,
   personsByChart,
   graphIndexByChart,
@@ -115,10 +119,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   dispatchCatalogCommand,
   onSyncAllFamilyContent,
   onJumpToPage,
-  onOpenCoverSettings,
-  onOpenTitlePageSettings,
-  onOpenTocSettings,
-  onOpenIndexSettings,
+  onSelectTarget,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -150,9 +151,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     useState<ArticleModalTarget | null>(null);
   const [lineageModalTarget, setLineageModalTarget] =
     useState<CatalogVolume | null>(null);
-  const [settingsNode, setSettingsNode] = useState<CatalogLineageNode | null>(
-    null,
-  );
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     title: string;
@@ -283,15 +281,22 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     pageRanges,
   ]);
 
-  const activeItemKey = useMemo(
-    () =>
-      resolveSingleActiveChecklistKey({
-        selectedKey: selectedItemKey,
-        activePreviewPages,
-        entries: checklistPageEntries,
-      }),
-    [selectedItemKey, activePreviewPages, checklistPageEntries],
-  );
+  const activeItemKey = useMemo(() => {
+    if (lockHighlightToSelection) {
+      return selectedTargetKey;
+    }
+    return resolveSingleActiveChecklistKey({
+      selectedKey: selectedItemKey,
+      activePreviewPages,
+      entries: checklistPageEntries,
+    });
+  }, [
+    lockHighlightToSelection,
+    selectedTargetKey,
+    selectedItemKey,
+    activePreviewPages,
+    checklistPageEntries,
+  ]);
 
   useEffect(() => {
     const pending = pendingFollowRef.current;
@@ -320,7 +325,11 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
   const selectAndJump = (itemKey: string, pageNo: number) => {
     setSelectedItemState({ bookId: book.id, key: itemKey });
-    onJumpToPage(pageNo);
+    if (onSelectTarget) {
+      onSelectTarget(resolveTargetFromChecklistKey(itemKey, book), pageNo);
+    } else {
+      onJumpToPage(pageNo);
+    }
   };
 
   const runCommand = (command: BookCatalogCommand) => {
@@ -440,18 +449,14 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
           {
             id: '__front_matter__',
             testId: 'book-checklist-front-matter',
-            btnTestId: 'book-checklist-change-cover-style-btn',
             title: '封面',
             items: coverBindingItems,
-            onOpenSettings: onOpenCoverSettings,
           },
           {
             id: '__title_page__',
             testId: 'book-checklist-title-page',
-            btnTestId: 'book-checklist-change-title-style-btn',
             title: '扉页',
             items: titleBindingItems,
-            onOpenSettings: onOpenTitlePageSettings ?? onOpenCoverSettings,
           },
         ]
           .filter((group) => group.items.length > 0)
@@ -485,24 +490,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     ({group.items.length})
                   </span>
                 </button>
-                {group.onOpenSettings ? (
-                  <button
-                    type="button"
-                    data-testid={group.btnTestId}
-                    onClick={group.onOpenSettings}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
-                  >
-                    <span>改样式</span>
-                  </button>
-                ) : (
-                  <Link
-                    to="/projects/$projectId/books/$bookId/settings"
-                    params={{ projectId, bookId: book.id }}
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
-                  >
-                    <span>改样式</span>
-                  </Link>
-                )}
               </div>
               {!collapsedSections[group.id] && (
                 <div className="p-1.5 space-y-0.5">
@@ -636,7 +623,13 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     })
                   }
                   onRequestAddLineage={(vol) => setLineageModalTarget(vol)}
-                  onOpenLineageSettings={setSettingsNode}
+                  onSelectChapter={(vol, chapter) =>
+                    onSelectTarget?.({
+                      kind: 'chapter',
+                      volumeId: vol.id,
+                      chapterId: chapter.id,
+                    })
+                  }
                   onRequestDelete={setPendingDelete}
                 />
               );
@@ -675,24 +668,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                             ({tocBindingInfo.count})
                           </span>
                         </button>
-                        {onOpenTocSettings ? (
-                          <button
-                            type="button"
-                            data-testid="book-checklist-change-toc-style-btn"
-                            onClick={onOpenTocSettings}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
-                          >
-                            <span>改样式</span>
-                          </button>
-                        ) : (
-                          <Link
-                            to="/projects/$projectId/books/$bookId/settings"
-                            params={{ projectId, bookId: book.id }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
-                          >
-                            <span>改样式</span>
-                          </Link>
-                        )}
                       </div>
                       {!collapsedSections.__toc__ && (
                         <div className="p-1.5 space-y-0.5">
@@ -757,24 +732,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                             ({indexBindingInfo.count})
                           </span>
                         </button>
-                        {onOpenIndexSettings ? (
-                          <button
-                            type="button"
-                            data-testid="book-checklist-change-index-style-btn"
-                            onClick={onOpenIndexSettings}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0 cursor-pointer"
-                          >
-                            <span>改样式</span>
-                          </button>
-                        ) : (
-                          <Link
-                            to="/projects/$projectId/books/$bookId/settings"
-                            params={{ projectId, bookId: book.id }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10 transition-colors shrink-0"
-                          >
-                            <span>改样式</span>
-                          </Link>
-                        )}
                       </div>
                       {!collapsedSections.__index__ && (
                         <div className="p-1.5 space-y-0.5">
@@ -930,22 +887,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             payload,
           });
           setLineageModalTarget(null);
-        }}
-      />
-
-      {/* 高级：世系起止范围设置弹窗 */}
-      <LineageSettingsModal
-        open={Boolean(settingsNode)}
-        node={settingsNode}
-        onClose={() => setSettingsNode(null)}
-        onSave={(updates) => {
-          if (!settingsNode) return;
-          runCommand({
-            type: 'update_lineage_ref',
-            nodeId: settingsNode.id,
-            updates,
-          });
-          setSettingsNode(null);
         }}
       />
 

@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import type { BookRecord } from '../types';
+import {
+  countBooksReferencingArticle,
+  resolveChecklistKeyFromTarget,
+  resolveInitialWorkspaceTarget,
+  resolveTargetBreadcrumb,
+  resolveTargetFromChecklistKey,
+  serializeWorkspaceTargetParam,
+} from './bookWorkspaceSelection';
+import {
+  parseBookWorkspaceSearch,
+  resolveBookWorkspaceViewMode,
+} from './bookWorkspaceStep';
+
+function makeBook(id: string, articleId = 'art-1'): BookRecord {
+  const sections = createEmptyBookSections();
+  const volumes = sections.volumes ?? [];
+  const body = volumes.find((v) => v.id === 'body')!;
+  body.items.push({
+    id: `node-${id}-art`,
+    nodeType: 'article',
+    sourceArticleId: articleId,
+    sourceTitle: '修谱序',
+    displayTitle: '修谱序',
+  });
+  const lineage = volumes.find((v) => v.id === 'lineage')!;
+  lineage.items.push({
+    id: `node-${id}-lin`,
+    nodeType: 'lineage',
+    chartId: 'chart-1',
+    chartName: '陈氏主支',
+    eyebrowTitle: '陈氏主支',
+    totalTitle: '陈氏总系',
+    startMemberId: 'p-1',
+    startMemberName: '始祖',
+    descendantScope: 'all',
+    indexConfig: { enabled: true, inToc: true, tocTitle: '索引' },
+    diaoxianConfig: { enabled: true, inToc: true, tocTitle: '世系图' },
+    shixiConfig: { enabled: true, inToc: true, tocTitle: '世系表' },
+  });
+  return {
+    id,
+    projectId: 'p1',
+    folderId: null,
+    seq: 1,
+    bookName: `谱书-${id}`,
+    headerName: '陈氏宗谱',
+    hallName: '聚兴堂',
+    volumeNo: '卷一',
+    editor: '',
+    compilationDate: '2026',
+    sections,
+    layoutConfig: { ...DEFAULT_BOOK_LAYOUT },
+    version: 1,
+    createdAt: '',
+    updatedAt: '',
+  };
+}
+
+describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
+  it('defaults to preview mode and keeps legacy ?panel=cover|layout opening in edit mode', () => {
+    expect(resolveBookWorkspaceViewMode({})).toBe('preview');
+    expect(resolveBookWorkspaceViewMode({ mode: 'edit' })).toBe('edit');
+    expect(resolveBookWorkspaceViewMode({ mode: 'preview' })).toBe('preview');
+    expect(resolveBookWorkspaceViewMode({ panel: 'cover' })).toBe('edit');
+    expect(resolveBookWorkspaceViewMode({ panel: 'layout' })).toBe('edit');
+
+    expect(parseBookWorkspaceSearch({ mode: 'edit', target: 'global' })).toEqual({
+      mode: 'edit',
+      target: 'global',
+    });
+    expect(parseBookWorkspaceSearch({ mode: 'invalid' })).toEqual({});
+  });
+
+  it('resolves initial workspace target and serializes fixed targets cleanly', () => {
+    expect(resolveInitialWorkspaceTarget({ panel: 'layout' })).toEqual({
+      kind: 'global',
+    });
+    expect(resolveInitialWorkspaceTarget({ panel: 'cover' })).toEqual({
+      kind: 'front_matter',
+      pageKey: 'cover',
+    });
+    expect(resolveInitialWorkspaceTarget({ target: 'index' })).toEqual({
+      kind: 'index',
+    });
+    expect(resolveInitialWorkspaceTarget({ target: 'copyright' })).toEqual({
+      kind: 'front_matter',
+      pageKey: 'copyright',
+    });
+    expect(serializeWorkspaceTargetParam({ kind: 'global' })).toBe('global');
+    expect(
+      serializeWorkspaceTargetParam({ kind: 'front_matter', pageKey: 'title_page' }),
+    ).toBe('title_page');
+    expect(
+      serializeWorkspaceTargetParam({ kind: 'article', nodeId: 'n1', articleId: 'a1' }),
+    ).toBeUndefined();
+  });
+
+  it('maps checklist keys to exact contextual targets and builds scoped breadcrumbs', () => {
+    const book = makeBook('b1', 'art-1');
+    expect(resolveTargetFromChecklistKey('binding:cover-1', book)).toEqual({
+      kind: 'front_matter',
+      pageKey: 'cover',
+    });
+    expect(resolveTargetFromChecklistKey('binding:cover_inside-2', book)).toEqual({
+      kind: 'front_matter',
+      pageKey: 'cover_inside',
+    });
+    expect(resolveTargetFromChecklistKey('binding:toc', book)).toEqual({
+      kind: 'toc',
+    });
+    expect(resolveTargetFromChecklistKey('binding:index', book)).toEqual({
+      kind: 'index',
+    });
+    expect(resolveTargetFromChecklistKey('node:node-b1-art', book)).toEqual({
+      kind: 'article',
+      nodeId: 'node-b1-art',
+      articleId: 'art-1',
+    });
+    expect(resolveTargetFromChecklistKey('node:node-b1-lin', book)).toEqual({
+      kind: 'lineage_node',
+      nodeId: 'node-b1-lin',
+    });
+    expect(resolveTargetFromChecklistKey('node:node-b1-lin:tree', book)).toEqual({
+      kind: 'lineage_tree',
+      nodeId: 'node-b1-lin',
+    });
+    expect(resolveTargetFromChecklistKey('node:node-b1-lin:table', book)).toEqual({
+      kind: 'lineage_table',
+      nodeId: 'node-b1-lin',
+    });
+    expect(
+      resolveChecklistKeyFromTarget({ kind: 'front_matter', pageKey: 'copyright' }),
+    ).toBe('binding:copyright');
+
+    expect(
+      resolveTargetBreadcrumb({ kind: 'lineage_tree' }, book, {}).scopeBadge,
+    ).toBe('作用于全书世系图');
+    expect(
+      resolveTargetBreadcrumb({ kind: 'lineage_table' }, book, {}).scopeBadge,
+    ).toBe('作用于全书世系表');
+  });
+
+  it('counts how many books reference a shared article', () => {
+    const b1 = makeBook('b1', 'art-shared');
+    const b2 = makeBook('b2', 'art-shared');
+    const b3 = makeBook('b3', 'art-unique');
+    expect(countBooksReferencingArticle([b1, b2, b3], 'art-shared')).toBe(2);
+    expect(countBooksReferencingArticle([b1, b2, b3], 'art-unique')).toBe(1);
+    expect(countBooksReferencingArticle([b1, b2, b3], 'art-missing')).toBe(0);
+  });
+});

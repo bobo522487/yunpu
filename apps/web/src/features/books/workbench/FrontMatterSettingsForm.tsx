@@ -41,6 +41,7 @@ export interface FrontMatterTextFieldPatch {
   printSheets?: string;
   printRun?: string;
   summary?: string;
+  archiveCode?: string;
 }
 
 export interface FrontMatterStylePatch {
@@ -70,6 +71,8 @@ export interface FrontMatterSettingsFormProps {
   sectionRef?: React.RefObject<HTMLElement | null>;
   disabled: boolean;
   values: FrontMatterFormValues;
+  /** 仅渲染指定装帧单页（单册上下文工作台按页拆分复用；省略则渲染全部 6 页） */
+  visiblePage?: FrontMatterBgPageKey;
   showCopyrightQrToggle?: boolean;
   showCopyrightBookNameInput?: boolean;
   onChangeText: (patch: FrontMatterTextFieldPatch) => void;
@@ -97,6 +100,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   sectionRef,
   disabled,
   values,
+  visiblePage,
   showCopyrightQrToggle = false,
   showCopyrightBookNameInput = false,
   onChangeText,
@@ -107,6 +111,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   onUploadFile,
   onFocusSpread,
 }) => {
+  const showPage = (key: FrontMatterBgPageKey) => !visiblePage || visiblePage === key;
   const coverBgCustom = values.customPageBgModes.cover === 'custom';
   const coverInsideBgCustom = values.customPageBgModes.cover_inside === 'custom';
   const titleBgCustom = values.customPageBgModes.title_page === 'custom';
@@ -126,13 +131,16 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
       className="space-y-4 pb-6"
     >
       {/* 分组 1：封一 */}
+      {showPage('cover') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('cover')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          封一
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            封一
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <MiniInputRow
             id={`${idPrefix}-fm-book-name`}
@@ -375,15 +383,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           ))}
         </div>
       </div>
+      )}
 
       {/* 分组 2：封二 */}
+      {showPage('cover_inside') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('cover_inside_title')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          封二
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            封二
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
             <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
@@ -439,15 +451,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           )}
         </div>
       </div>
+      )}
 
       {/* 分组 3：扉页 */}
+      {showPage('title_page') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('cover_inside_title')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          扉页
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            扉页
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
             <span className="w-[62px] shrink-0 text-[13px] text-foreground select-none">
@@ -558,15 +574,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           />
         </div>
       </div>
+      )}
 
       {/* 分组 4：牌记 */}
+      {showPage('copyright') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('copyright_toc')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          牌记
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            牌记
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
             <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
@@ -732,15 +752,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           )}
         </div>
       </div>
+      )}
 
       {/* 分组 5：封三 */}
+      {showPage('back_cover_inside') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('back_cover_inside')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          封三
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            封三
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
             <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
@@ -796,15 +820,19 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           )}
         </div>
       </div>
+      )}
 
       {/* 分组 6：封四 */}
+      {showPage('back_cover') && (
       <div
         className="space-y-1.5"
         onPointerDown={() => onFocusSpread('back_cover')}
       >
-        <div className="px-1 text-[12px] font-medium text-muted-foreground">
-          封四
-        </div>
+        {!visiblePage && (
+          <div className="px-1 text-[12px] font-medium text-muted-foreground">
+            封四
+          </div>
+        )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
             <span className="w-[56px] shrink-0 text-[13px] text-foreground select-none">
@@ -968,6 +996,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           )}
         </div>
       </div>
+      )}
     </section>
   );
 };

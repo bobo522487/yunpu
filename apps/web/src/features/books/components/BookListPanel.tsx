@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
-  Info,
   Plus,
   Search,
   Settings,
@@ -125,21 +124,13 @@ export const BookListPanel: React.FC = () => {
     });
   };
 
-  const openEditModal = (book: BookRecord) => {
-    setModalError(null);
-    setModalState({
-      open: true,
-      mode: 'edit',
-      book,
-    });
-  };
-
   const openBookSettings = (book: BookRecord) => {
     if (!activeProjectId) return;
     selectBook(activeProjectId, book.id);
     void navigate({
-      to: '/projects/$projectId/books/$bookId/settings',
-      params: { projectId: activeProjectId, bookId: book.id },
+      to: '/projects/$projectId/books',
+      params: { projectId: activeProjectId },
+      search: { book: book.id, mode: 'edit', target: 'global' },
     });
   };
 
@@ -401,22 +392,9 @@ export const BookListPanel: React.FC = () => {
                   )}
                 </div>
 
-                {/* 右上角对称双图标：谱书信息（轻量弹窗） / 谱书设置（独立设置页，ADR-0172） */}
+                {/* 右上角单一齿轮入口：进入谱书全局参数设置（ADR-0188） */}
                 {canWrite && (
-                  <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5 transition-opacity duration-150 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none">
-                    <button
-                      type="button"
-                      data-testid="book-card-info-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openEditModal(book);
-                      }}
-                      title="谱书信息"
-                      aria-label={`修改「${book.bookName}」谱书信息`}
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-background/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Info size={13} aria-hidden="true" />
-                    </button>
+                  <div className="absolute top-1.5 right-1.5 z-10 flex items-center transition-opacity duration-150 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100 motion-reduce:transition-none">
                     <button
                       type="button"
                       data-testid="book-card-settings-btn"

@@ -16,6 +16,7 @@ import {
 import type { BookSettingsPreviewFocus } from '../domain/bookSettingsPreviewJump';
 import {
   BookStyleWorkbench,
+  type BookContextualSettingsSection,
   type BookWorkbenchDraft,
   type BookWorkbenchSource,
 } from '../workbench';
@@ -24,6 +25,8 @@ export interface BookSettingsPageProps {
   bookId: string;
   /** 嵌入谱书工作台左栏时指定当前面板（cover: 选择封面 / layout: 设置版式）；省略则为独立页模式 */
   embeddedPanel?: 'cover' | 'layout';
+  /** 单册上下文编辑区按模块切片渲染（ADR-0188） */
+  contextSection?: BookContextualSettingsSection;
   /** 切入版式设置时自动打开指定设置弹窗（如「目录 / 索引 -> 改样式」） */
   initialLayoutDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onLayoutDialogConsumed?: () => void;
@@ -39,6 +42,7 @@ export interface BookSettingsPageProps {
 export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   bookId,
   embeddedPanel,
+  contextSection,
   initialLayoutDialog,
   onLayoutDialogConsumed,
   onPreviewFocus,
@@ -193,6 +197,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       externalSaveStatus={saveState.status}
       uploadAsset={uploadAsset}
       embeddedPanel={embeddedPanel}
+      contextSection={contextSection}
       initialLayoutDialog={initialLayoutDialog}
       onLayoutDialogConsumed={onLayoutDialogConsumed}
       onPreviewFocus={onPreviewFocus}

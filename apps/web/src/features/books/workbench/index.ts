@@ -1,5 +1,6 @@
 export {
   BookStyleWorkbench,
+  type BookContextualSettingsSection,
   type BookStyleWorkbenchProps,
   type BookStyleWorkbenchSource,
   type BookWorkbenchSource,

@@ -1,0 +1,607 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { BookOpen, Eye, FilePlus, FileText, GitFork, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { useArticleStore } from '../../../store/useArticleStore';
+import { ArticleConflictDialog } from '../../articles/components/ArticleConflictDialog';
+import { WordArticleEditor } from '../../articles/components/WordArticleEditor';
+import { useArticleActions } from '../../articles/queries';
+import type { ArticleDocument } from '../../articles/types';
+import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
+import { getCatalogVolumes, type BookCatalogCommand } from '../domain/bookCatalog';
+import {
+  countBooksReferencingArticle,
+  resolveTargetBreadcrumb,
+  type BookWorkspaceTarget,
+} from '../domain/bookWorkspaceSelection';
+import type {
+  BookLayoutConfig,
+  BookRecord,
+  CatalogChapterNode,
+  CatalogLineageNode,
+  LineageSubTableConfig,
+} from '../types';
+import { BookSettingsPage } from './BookSettingsPage';
+
+export interface BookContextualEditPaneProps {
+  projectId: string;
+  familyName: string;
+  hallName: string;
+  book: BookRecord;
+  books: readonly BookRecord[];
+  layout: BookLayoutConfig;
+  target: BookWorkspaceTarget;
+  articlesByKey: Record<string, ArticleDocument>;
+  canWrite: boolean;
+  dispatchCatalogCommand: (
+    bookId: string,
+    command: BookCatalogCommand,
+  ) => { blockedReason?: string };
+  onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
+  onSwitchToPreview: () => void;
+  onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
+}
+
+const ContextHeader: React.FC<{
+  section: string;
+  title: string;
+  scopeBadge?: string;
+  trailing?: React.ReactNode;
+}> = ({ section, title, scopeBadge, trailing }) => (
+  <div className="px-5 py-3 border-b border-border/70 bg-card/60 flex items-center justify-between gap-3 shrink-0">
+    <div className="flex items-center gap-2 min-w-0">
+      <span className="text-[12px] text-muted-foreground shrink-0">
+        {section}
+      </span>
+      <span className="text-[12px] text-muted-foreground/60 shrink-0">/</span>
+      <h2 className="text-[14px] font-semibold text-foreground truncate">
+        {title}
+      </h2>
+      {scopeBadge && (
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary shrink-0">
+          {scopeBadge}
+        </span>
+      )}
+    </div>
+    {trailing}
+  </div>
+);
+
+const InlineLineageNodeSettings: React.FC<{
+  projectId: string;
+  node: CatalogLineageNode;
+  disabled: boolean;
+  onSave: (
+    updates: Pick<
+      CatalogLineageNode,
+      'indexConfig' | 'diaoxianConfig' | 'shixiConfig'
+    >,
+  ) => void;
+}> = ({ projectId, node, disabled, onSave }) => {
+  const [diaoxianCfg, setDiaoxianCfg] = useState<LineageSubTableConfig>(() => ({
+    ...node.diaoxianConfig,
+  }));
+  const [shixiCfg, setShixiCfg] = useState<LineageSubTableConfig>(() => ({
+    ...node.shixiConfig,
+  }));
+
+  useEffect(() => {
+    setDiaoxianCfg({ ...node.diaoxianConfig });
+    setShixiCfg({ ...node.shixiConfig });
+  }, [node.id, node.diaoxianConfig, node.shixiConfig]);
+
+  const commit = (
+    nextDiaoxian: LineageSubTableConfig,
+    nextShixi: LineageSubTableConfig,
+  ) => {
+    onSave({
+      indexConfig: { ...node.indexConfig, inToc: true },
+      diaoxianConfig: { ...nextDiaoxian, inToc: true },
+      shixiConfig: { ...nextShixi, inToc: true },
+    });
+  };
+
+  return (
+    <div
+      data-testid="book-context-lineage-node-panel"
+      className="flex-1 h-full overflow-y-auto bg-background"
+    >
+      <div className="max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-5">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              支系输出范围
+            </span>
+            <Link
+              to="/projects/$projectId/lineage"
+              params={{ projectId }}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+            >
+              <GitFork size={12} />
+              <span>编辑族谱</span>
+            </Link>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            {(
+              [
+                {
+                  id: 'diaoxian',
+                  label: '世系图',
+                  cfg: diaoxianCfg,
+                  update: (patch: Partial<LineageSubTableConfig>) => {
+                    const next = { ...diaoxianCfg, ...patch };
+                    setDiaoxianCfg(next);
+                    if (patch.enabled !== undefined) {
+                      commit(next, shixiCfg);
+                    }
+                  },
+                },
+                {
+                  id: 'shixi',
+                  label: '世系表',
+                  cfg: shixiCfg,
+                  update: (patch: Partial<LineageSubTableConfig>) => {
+                    const next = { ...shixiCfg, ...patch };
+                    setShixiCfg(next);
+                    if (patch.enabled !== undefined) {
+                      commit(diaoxianCfg, next);
+                    }
+                  },
+                },
+              ] as const
+            ).map((row) => (
+              <div key={row.id} className="px-4 py-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <label
+                    htmlFor={`inline-lin-${row.id}`}
+                    className="text-[13px] font-medium text-foreground cursor-pointer"
+                  >
+                    生成{row.label}
+                  </label>
+                  <Switch
+                    id={`inline-lin-${row.id}`}
+                    disabled={disabled}
+                    checked={row.cfg.enabled}
+                    onCheckedChange={(checked) =>
+                      row.update({ enabled: checked })
+                    }
+                  />
+                </div>
+                {row.cfg.enabled && (
+                  <div className="flex items-center gap-3">
+                    <label
+                      htmlFor={`inline-lin-title-${row.id}`}
+                      className="w-16 shrink-0 text-[12px] text-muted-foreground"
+                    >
+                      目录标题
+                    </label>
+                    <Input
+                      id={`inline-lin-title-${row.id}`}
+                      disabled={disabled}
+                      value={row.cfg.tocTitle}
+                      onChange={(e) =>
+                        row.update({ tocTitle: e.target.value })
+                      }
+                      onBlur={() => commit(diaoxianCfg, shixiCfg)}
+                      className="h-8 text-[13px]"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {(node.startMemberName || node.chartName) && (
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            {node.chartName && (
+              <div className="min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-[13px]">
+                <span className="text-muted-foreground">来源世系</span>
+                <span className="text-foreground font-medium truncate">
+                  {node.chartName}
+                </span>
+              </div>
+            )}
+            {node.startMemberName && (
+              <div className="min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-[13px]">
+                <span className="text-muted-foreground">起始族人</span>
+                <span className="text-foreground">
+                  {node.startMemberName}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const InlineChapterPanel: React.FC<{
+  volumeId: string;
+  chapter: CatalogChapterNode;
+  disabled: boolean;
+  onRename: (title: string) => void;
+  onAddArticle: () => void;
+  onOpenArticle: (nodeId: string, articleId: string) => void;
+  onRemoveNode: (nodeId: string) => void;
+}> = ({
+  chapter,
+  disabled,
+  onRename,
+  onAddArticle,
+  onOpenArticle,
+  onRemoveNode,
+}) => {
+  const [title, setTitle] = useState(chapter.title);
+
+  useEffect(() => {
+    setTitle(chapter.title);
+  }, [chapter.id, chapter.title]);
+
+  const commitTitle = () => {
+    const trimmed = title.trim();
+    if (trimmed && trimmed !== chapter.title) {
+      onRename(trimmed);
+    } else {
+      setTitle(chapter.title);
+    }
+  };
+
+  return (
+    <div
+      data-testid="book-context-chapter-panel"
+      className="flex-1 h-full overflow-y-auto bg-background"
+    >
+      <div className="max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-5">
+        <div className="rounded-xl border border-border/70 bg-card px-4 py-3 flex items-center gap-3">
+          <label
+            htmlFor="book-context-chapter-title"
+            className="w-16 shrink-0 text-[13px] text-foreground"
+          >
+            章节名称
+          </label>
+          <Input
+            id="book-context-chapter-title"
+            disabled={disabled}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTitle();
+              }
+            }}
+            className="h-8 text-[13px]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[12px] font-medium text-muted-foreground">
+              章内篇目（{chapter.children.length}）
+            </span>
+            {!disabled && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onAddArticle}
+                className="h-7 px-2.5 text-[12px] gap-1"
+              >
+                <FilePlus size={12} />
+                <span>添加谱文</span>
+              </Button>
+            )}
+          </div>
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            {chapter.children.length === 0 ? (
+              <div className="px-4 py-8 text-center text-[12px] text-muted-foreground">
+                暂无篇目
+              </div>
+            ) : (
+              chapter.children.map((child) => (
+                <div
+                  key={child.id}
+                  className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-muted/35 transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (child.nodeType === 'article') {
+                        onOpenArticle(child.id, child.sourceArticleId);
+                      }
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer"
+                  >
+                    <FileText size={13} className="text-primary shrink-0" />
+                    <span className="truncate text-[13px] text-foreground">
+                      {child.nodeType === 'article'
+                        ? child.displayTitle || child.sourceTitle || '未命名谱文'
+                        : child.nodeType === 'lineage'
+                          ? child.totalTitle || child.eyebrowTitle || child.chartName || '世系'
+                          : child.displayTitle || '条目'}
+                    </span>
+                  </button>
+                  {!disabled && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveNode(child.id)}
+                      aria-label="移出章节"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 谱书工作台右侧「编辑」态上下文面板（ADR-0188）：
+ * - 谱文：100% 宽度嵌入 WordArticleEditor 直接写回家族谱文单一真相源；
+ * - 设置类节点：复用 BookSettingsPage(contextSection=...) 共享零双轨表单；
+ * - 支系主行 / 章节 / 空白衬页：原地轻量管理。
+ */
+export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
+  projectId,
+  familyName,
+  hallName,
+  book,
+  books,
+  layout,
+  target,
+  articlesByKey,
+  canWrite,
+  dispatchCatalogCommand,
+  onSelectTarget,
+  onSwitchToPreview,
+  onRequestAddArticle,
+}) => {
+  const articleConflict = useArticleStore((s) => s.articleConflict);
+  const { updateArticleContent, chooseArticleConflictResolution } =
+    useArticleActions(projectId);
+
+  const breadcrumb = useMemo(
+    () => resolveTargetBreadcrumb(target, book, articlesByKey),
+    [target, book, articlesByKey],
+  );
+
+  const switchableBooks = useMemo(
+    () =>
+      books.map((b) => ({
+        id: b.id,
+        bookName: b.bookName,
+        paperSizeLabel:
+          PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize] ??
+          b.layoutConfig.paperSize,
+      })),
+    [books],
+  );
+
+  if (target.kind === 'article') {
+    const articleDoc = articlesByKey[target.articleId];
+    const sharedCount = countBooksReferencingArticle(books, target.articleId);
+    if (!articleDoc) {
+      return (
+        <div
+          data-testid="book-context-article-missing"
+          className="flex-1 h-full flex flex-col min-w-0 bg-background"
+        >
+          <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+            <p className="text-[13px] text-muted-foreground">
+              原谱文已不存在
+            </p>
+            {canWrite && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  dispatchCatalogCommand(book.id, {
+                    type: 'remove_node',
+                    nodeId: target.nodeId,
+                  });
+                  onSelectTarget({ kind: 'global' });
+                }}
+              >
+                移出引用
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        data-testid="book-context-article-editor"
+        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
+      >
+        {sharedCount >= 2 && (
+          <div
+            data-testid="book-context-article-shared-banner"
+            className="h-7 px-4 border-b border-amber-500/20 bg-amber-500/10 flex items-center justify-between text-[12px] text-amber-800 dark:text-amber-300 shrink-0"
+          >
+            <span>{sharedCount} 部谱书共用</span>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <WordArticleEditor
+            key={articleDoc.id}
+            article={articleDoc}
+            familyName={familyName}
+            bookName={book.headerName || book.bookName}
+            volumeNo={book.volumeNo}
+            hallName={book.hallName || hallName}
+            bookLayout={layout}
+            activeBook={book}
+            projectBooks={books}
+            activeBookId={book.id}
+            switchableBooks={switchableBooks}
+            readOnly={!canWrite}
+            onUpdateArticle={
+              canWrite
+                ? (updates) => updateArticleContent(articleDoc.id, updates)
+                : undefined
+            }
+          />
+        </div>
+        {articleConflict ? (
+          <ArticleConflictDialog
+            open
+            local={articleConflict.local}
+            server={articleConflict.server}
+            onChoose={chooseArticleConflictResolution}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  if (target.kind === 'blank_spacer') {
+    return (
+      <div className="flex-1 h-full flex flex-col min-w-0 bg-background">
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+          <div className="w-10 h-10 rounded-xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-muted-foreground">
+            <BookOpen size={18} />
+          </div>
+          <p className="text-[13px] text-muted-foreground">
+            自动补白页，无需设置
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onSwitchToPreview}
+            className="gap-1.5"
+          >
+            <Eye size={13} />
+            <span>查看预览</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (target.kind === 'lineage_node') {
+    let foundNode: CatalogLineageNode | null = null;
+    for (const volume of getCatalogVolumes(book.sections)) {
+      for (const item of volume.items) {
+        if (item.nodeType === 'lineage' && item.id === target.nodeId) {
+          foundNode = item;
+          break;
+        }
+        if (item.nodeType === 'chapter') {
+          const hit = item.children.find(
+            (c): c is CatalogLineageNode =>
+              c.nodeType === 'lineage' && c.id === target.nodeId,
+          );
+          if (hit) {
+            foundNode = hit;
+            break;
+          }
+        }
+      }
+      if (foundNode) break;
+    }
+
+    return (
+      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        {foundNode ? (
+          <InlineLineageNodeSettings
+            projectId={projectId}
+            node={foundNode}
+            disabled={!canWrite}
+            onSave={(updates) =>
+              dispatchCatalogCommand(book.id, {
+                type: 'update_lineage_ref',
+                nodeId: foundNode.id,
+                updates,
+              })
+            }
+          />
+        ) : (
+          <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
+            未找到该支系条目
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (target.kind === 'chapter') {
+    const volume = getCatalogVolumes(book.sections).find(
+      (v) => v.id === target.volumeId,
+    );
+    const chapter = volume?.items.find(
+      (item): item is CatalogChapterNode =>
+        item.nodeType === 'chapter' && item.id === target.chapterId,
+    );
+    return (
+      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        {chapter ? (
+          <InlineChapterPanel
+            volumeId={target.volumeId}
+            chapter={chapter}
+            disabled={!canWrite}
+            onRename={(nextTitle) =>
+              dispatchCatalogCommand(book.id, {
+                type: 'rename_chapter',
+                chapterId: chapter.id,
+                title: nextTitle,
+              })
+            }
+            onAddArticle={() => onRequestAddArticle(target.volumeId, chapter)}
+            onOpenArticle={(nodeId, articleId) =>
+              onSelectTarget({ kind: 'article', nodeId, articleId })
+            }
+            onRemoveNode={(nodeId) =>
+              dispatchCatalogCommand(book.id, { type: 'remove_node', nodeId })
+            }
+          />
+        ) : (
+          <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
+            未找到该章节
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const contextSection =
+    target.kind === 'front_matter' ? target.pageKey : target.kind;
+
+  return (
+    <div
+      data-testid={`book-context-settings-${contextSection}`}
+      className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
+    >
+      <ContextHeader
+        section={breadcrumb.section}
+        title={breadcrumb.title}
+        scopeBadge={breadcrumb.scopeBadge}
+      />
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <BookSettingsPage
+          key={`${book.id}-${contextSection}`}
+          bookId={book.id}
+          contextSection={contextSection}
+        />
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,296 @@
+import type { FrontMatterBgPageKey } from '@yunpu/shared';
+import type { ArticleDocument } from '../../articles/types';
+import type {
+  BookRecord,
+  CatalogChapterNode,
+  CatalogLeafNode,
+  CatalogVolume,
+} from '../types';
+import { getCatalogVolumes } from './bookCatalog';
+import type { BookWorkspaceSearch } from './bookWorkspaceStep';
+
+export type BookWorkspaceTarget =
+  | { kind: 'global' }
+  | { kind: 'front_matter'; pageKey: FrontMatterBgPageKey }
+  | { kind: 'blank_spacer' }
+  | { kind: 'toc' }
+  | { kind: 'index' }
+  | { kind: 'article'; nodeId: string; articleId: string }
+  | { kind: 'chapter'; volumeId: string; chapterId: string }
+  | { kind: 'lineage_node'; nodeId: string }
+  | { kind: 'lineage_tree'; nodeId?: string }
+  | { kind: 'lineage_table'; nodeId?: string };
+
+const FRONT_MATTER_KEYS: ReadonlySet<string> = new Set<FrontMatterBgPageKey>([
+  'cover',
+  'cover_inside',
+  'title_page',
+  'copyright',
+  'back_cover_inside',
+  'back_cover',
+]);
+
+function isFrontMatterBgPageKey(value: string): value is FrontMatterBgPageKey {
+  return FRONT_MATTER_KEYS.has(value);
+}
+
+function findCatalogNode(
+  book: BookRecord,
+  nodeId: string,
+): {
+  volume: CatalogVolume;
+  leaf?: CatalogLeafNode;
+  chapter?: CatalogChapterNode;
+} | null {
+  for (const volume of getCatalogVolumes(book.sections)) {
+    for (const item of volume.items) {
+      if (item.id === nodeId) {
+        if (item.nodeType === 'chapter') {
+          return { volume, chapter: item };
+        }
+        return { volume, leaf: item };
+      }
+      if (item.nodeType === 'chapter') {
+        const child = item.children.find((c) => c.id === nodeId);
+        if (child) {
+          return { volume, chapter: item, leaf: child };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 将工作台 URL 搜索参数解析为初始选中节点（ADR-0188）：
+ * - `?target=global` 或旧链接 `?panel=layout` → 全局设置；
+ * - 旧链接 `?panel=cover` → 封一；
+ * - 其他默认封一。
+ */
+export function resolveInitialWorkspaceTarget(
+  search: Pick<BookWorkspaceSearch, 'target' | 'panel'>,
+): BookWorkspaceTarget {
+  if (search.target === 'global' || search.panel === 'layout') {
+    return { kind: 'global' };
+  }
+  if (search.target === 'toc') return { kind: 'toc' };
+  if (search.target === 'index') return { kind: 'index' };
+  if (search.target === 'blank_spacer') return { kind: 'blank_spacer' };
+  if (search.target === 'lineage_tree') return { kind: 'lineage_tree' };
+  if (search.target === 'lineage_table') return { kind: 'lineage_table' };
+  if (search.target && isFrontMatterBgPageKey(search.target)) {
+    return { kind: 'front_matter', pageKey: search.target };
+  }
+  if (search.panel === 'cover') {
+    return { kind: 'front_matter', pageKey: 'cover' };
+  }
+  return { kind: 'front_matter', pageKey: 'cover' };
+}
+
+/** 将内部 target 编码为简洁 URL target 参数（仅对稳定固定节点写回 URL）。 */
+export function serializeWorkspaceTargetParam(
+  target: BookWorkspaceTarget,
+): string | undefined {
+  switch (target.kind) {
+    case 'global':
+      return 'global';
+    case 'front_matter':
+      return target.pageKey;
+    case 'toc':
+      return 'toc';
+    case 'index':
+      return 'index';
+    case 'blank_spacer':
+      return 'blank_spacer';
+    case 'lineage_tree':
+      return 'lineage_tree';
+    case 'lineage_table':
+      return 'lineage_table';
+    default:
+      return undefined;
+  }
+}
+
+/** 将左侧清单 key（binding:* / node:* / chapter:*）解析为精确上下文选区。 */
+export function resolveTargetFromChecklistKey(
+  key: string,
+  book: BookRecord,
+): BookWorkspaceTarget {
+  if (key.startsWith('binding:')) {
+    const raw = key.slice('binding:'.length);
+    const base = raw.split('-')[0] ?? raw;
+    if (base === 'toc') return { kind: 'toc' };
+    if (base === 'index') return { kind: 'index' };
+    if (base === 'blank_spacer') return { kind: 'blank_spacer' };
+    if (isFrontMatterBgPageKey(base)) {
+      return { kind: 'front_matter', pageKey: base };
+    }
+    return { kind: 'front_matter', pageKey: 'cover' };
+  }
+
+  if (key.startsWith('chapter:')) {
+    const rest = key.slice('chapter:'.length);
+    const sep = rest.indexOf(':');
+    if (sep > 0) {
+      return {
+        kind: 'chapter',
+        volumeId: rest.slice(0, sep),
+        chapterId: rest.slice(sep + 1),
+      };
+    }
+  }
+
+  if (key.startsWith('node:')) {
+    const rest = key.slice('node:'.length);
+    if (rest.endsWith(':tree')) {
+      return { kind: 'lineage_tree', nodeId: rest.slice(0, -5) };
+    }
+    if (rest.endsWith(':table')) {
+      return { kind: 'lineage_table', nodeId: rest.slice(0, -6) };
+    }
+    const found = findCatalogNode(book, rest);
+    if (found?.leaf?.nodeType === 'article') {
+      return {
+        kind: 'article',
+        nodeId: found.leaf.id,
+        articleId: found.leaf.sourceArticleId,
+      };
+    }
+    if (found?.leaf?.nodeType === 'lineage') {
+      return { kind: 'lineage_node', nodeId: found.leaf.id };
+    }
+  }
+
+  return { kind: 'global' };
+}
+
+/** 将上下文选区反查为左侧清单高亮 key前缀。 */
+export function resolveChecklistKeyFromTarget(
+  target: BookWorkspaceTarget,
+): string | null {
+  switch (target.kind) {
+    case 'global':
+      return null;
+    case 'front_matter':
+      return `binding:${target.pageKey}`;
+    case 'blank_spacer':
+      return 'binding:blank_spacer';
+    case 'toc':
+      return 'binding:toc';
+    case 'index':
+      return 'binding:index';
+    case 'article':
+    case 'lineage_node':
+      return `node:${target.nodeId}`;
+    case 'lineage_tree':
+      return target.nodeId ? `node:${target.nodeId}:tree` : null;
+    case 'lineage_table':
+      return target.nodeId ? `node:${target.nodeId}:table` : null;
+    case 'chapter':
+      return `chapter:${target.volumeId}:${target.chapterId}`;
+  }
+}
+
+const FRONT_MATTER_BREADCRUMBS: Record<
+  FrontMatterBgPageKey,
+  { section: string; title: string }
+> = {
+  cover: { section: '封面', title: '封面（封一）' },
+  cover_inside: { section: '封面', title: '内页（封二）' },
+  title_page: { section: '扉页', title: '扉页（正面）' },
+  copyright: { section: '扉页', title: '扉页（反面）' },
+  back_cover_inside: { section: '封底', title: '内页（封三）' },
+  back_cover: { section: '封底', title: '封底（封四）' },
+};
+
+export function resolveTargetBreadcrumb(
+  target: BookWorkspaceTarget,
+  book: BookRecord,
+  articlesByKey: Record<string, ArticleDocument>,
+): { section: string; title: string; scopeBadge?: string } {
+  switch (target.kind) {
+    case 'global':
+      return { section: '谱书设置', title: '全局参数' };
+    case 'front_matter':
+      return FRONT_MATTER_BREADCRUMBS[target.pageKey];
+    case 'blank_spacer':
+      return { section: '封底', title: '空白衬页' };
+    case 'toc':
+      return { section: '目录', title: '目录样式' };
+    case 'index':
+      return { section: '索引', title: '检索表设置' };
+    case 'lineage_tree':
+      return {
+        section: '世系',
+        title: '世系图设置',
+        scopeBadge: '作用于全书世系图',
+      };
+    case 'lineage_table':
+      return {
+        section: '世系',
+        title: '世系表设置',
+        scopeBadge: '作用于全书世系表',
+      };
+    case 'lineage_node': {
+      const found = findCatalogNode(book, target.nodeId);
+      const leaf = found?.leaf;
+      const label =
+        leaf?.nodeType === 'lineage'
+          ? leaf.totalTitle || leaf.eyebrowTitle || leaf.chartName || '支系'
+          : '支系';
+      return { section: '世系', title: label };
+    }
+    case 'article': {
+      const found = findCatalogNode(book, target.nodeId);
+      const doc = articlesByKey[target.articleId];
+      const title =
+        doc?.title ||
+        (found?.leaf?.nodeType === 'article'
+          ? found.leaf.displayTitle || found.leaf.sourceTitle
+          : '') ||
+        '未命名谱文';
+      return { section: found?.volume.title || '正文', title };
+    }
+    case 'chapter': {
+      const found = findCatalogNode(book, target.chapterId);
+      return {
+        section: found?.volume.title || '正文',
+        title: found?.chapter?.title || '章节',
+      };
+    }
+  }
+}
+
+/** 统计当前家族中有多少部谱书引用了同一篇谱文（用于多书共用提示徽标）。 */
+export function countBooksReferencingArticle(
+  books: readonly BookRecord[],
+  articleId: string,
+): number {
+  if (!articleId) return 0;
+  let count = 0;
+  for (const book of books) {
+    let hit = false;
+    for (const volume of getCatalogVolumes(book.sections)) {
+      for (const item of volume.items) {
+        if (item.nodeType === 'article' && item.sourceArticleId === articleId) {
+          hit = true;
+          break;
+        }
+        if (
+          item.nodeType === 'chapter' &&
+          item.children.some(
+            (child) =>
+              child.nodeType === 'article' &&
+              child.sourceArticleId === articleId,
+          )
+        ) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) break;
+    }
+    if (hit) count += 1;
+  }
+  return count;
+}

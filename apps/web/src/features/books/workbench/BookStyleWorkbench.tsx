@@ -63,7 +63,15 @@ import {
   type FrontMatterStylePatch,
   type FrontMatterTextFieldPatch,
 } from './FrontMatterSettingsForm';
-import type { WorkbenchAssetUploader } from './WorkbenchFormRows';
+import { MiniInputRow, type WorkbenchAssetUploader } from './WorkbenchFormRows';
+
+export type BookContextualSettingsSection =
+  | 'global'
+  | FrontMatterBgPageKey
+  | 'toc'
+  | 'index'
+  | 'lineage_tree'
+  | 'lineage_table';
 
 const TEXT_DEBOUNCE_MS = 600;
 const DISCRETE_DEBOUNCE_MS = 220;
@@ -118,6 +126,8 @@ export interface BookStyleWorkbenchProps {
   onRefreshLatest?: () => void;
   uploadAsset: WorkbenchAssetUploader;
   embeddedPanel?: 'cover' | 'layout';
+  /** 单册上下文编辑区按模块切片渲染（ADR-0188） */
+  contextSection?: BookContextualSettingsSection;
   initialPanel?: 'cover' | 'layout';
   initialLayoutDialog?: { kind: 'tocStyle' | 'indexTableStyle'; seq: number } | null;
   onLayoutDialogConsumed?: () => void;
@@ -139,6 +149,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   onRefreshLatest,
   uploadAsset,
   embeddedPanel,
+  contextSection,
   initialPanel = 'cover',
   initialLayoutDialog,
   onLayoutDialogConsumed,
@@ -148,7 +159,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   containerTestId,
 }) => {
   const isFamily = source.scope === 'family';
-  const isEmbedded = embeddedPanel !== undefined;
+  const isEmbedded = embeddedPanel !== undefined || contextSection !== undefined;
 
   const [familyDraftState, setFamilyDraftState] = useState<{
     entityKey: string;
@@ -932,7 +943,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         </div>
       )}
 
-      {activeSettingsPanel === 'cover' && (
+      {contextSection === undefined && activeSettingsPanel === 'cover' && (
         <>
           <BookBindingAndStylePicker
             previewBook={previewBook}
@@ -968,7 +979,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
         </>
       )}
 
-      {activeSettingsPanel === 'layout' && (
+      {contextSection === undefined && activeSettingsPanel === 'layout' && (
         <section
           ref={layoutSectionRef}
           role="tabpanel"
@@ -995,29 +1006,195 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           />
         </section>
       )}
+      {contextSection === 'global' && !isFamily && (
+        <div
+          data-testid="book-settings-section-global"
+          className="space-y-5 pb-8"
+        >
+          <div className="space-y-1.5">
+            <div className="px-1 text-[12px] font-medium text-muted-foreground">
+              基本信息
+            </div>
+            <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+              <MiniInputRow
+                id="book-global-book-name"
+                label="谱名"
+                disabled={!canEdit}
+                maxLength={200}
+                value={frontMatterValues.bookName}
+                onChange={(v) => handleFrontMatterTextChange({ bookName: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-volume-no"
+                label="卷号"
+                disabled={!canEdit}
+                maxLength={40}
+                value={frontMatterValues.volumeNo}
+                onChange={(v) => handleFrontMatterTextChange({ volumeNo: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-volume-title"
+                label="卷名"
+                disabled={!canEdit}
+                maxLength={80}
+                value={frontMatterValues.volumeTitle}
+                onChange={(v) => handleFrontMatterTextChange({ volumeTitle: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-cover-year"
+                label="年份"
+                disabled={!canEdit}
+                maxLength={40}
+                value={frontMatterValues.coverYear}
+                onChange={(v) => handleFrontMatterTextChange({ coverYear: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-edition-round"
+                label="修次"
+                disabled={!canEdit}
+                maxLength={60}
+                value={frontMatterValues.editionRound}
+                onChange={(v) => handleFrontMatterTextChange({ editionRound: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-editor"
+                label="编者"
+                disabled={!canEdit}
+                maxLength={120}
+                value={frontMatterValues.editor}
+                onChange={(v) => handleFrontMatterTextChange({ editor: v })}
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-compilation-date"
+                label="编纂日期"
+                disabled={!canEdit}
+                maxLength={60}
+                value={frontMatterValues.compilationDate}
+                onChange={(v) =>
+                  handleFrontMatterTextChange({ compilationDate: v })
+                }
+                onBlur={flushNow}
+              />
+              <MiniInputRow
+                id="book-global-archive-code"
+                label="存档号"
+                disabled={!canEdit}
+                maxLength={60}
+                value={currentBookDraft?.publishingMeta?.archiveCode ?? ''}
+                onChange={(v) =>
+                  handleFrontMatterTextChange({ archiveCode: v })
+                }
+                onBlur={flushNow}
+              />
+            </div>
+          </div>
+
+          <BookLayoutSettingsPanel
+            embedded
+            visibleSections={['preset', 'general', 'style']}
+            book={previewBook}
+            onSelectPreset={handleSelectPreset}
+            volumeNo={effectiveVolumeNo}
+            onVolumeNoChange={handleVolumeNoChange}
+            onSectionInteract={handleLayoutSectionInteract}
+            onLayoutPatch={handleLayoutPanelPatch}
+            disabled={!canEdit}
+          />
+        </div>
+      )}
+
+      {contextSection !== undefined &&
+        (contextSection === 'cover' ||
+          contextSection === 'cover_inside' ||
+          contextSection === 'title_page' ||
+          contextSection === 'copyright' ||
+          contextSection === 'back_cover_inside' ||
+          contextSection === 'back_cover') && (
+          <FrontMatterSettingsForm
+            idPrefix="book"
+            sectionTestId={`book-settings-section-${contextSection}`}
+            disabled={!canEdit}
+            values={frontMatterValues}
+            visiblePage={contextSection}
+            showCopyrightQrToggle
+            onChangeText={handleFrontMatterTextChange}
+            onFlushText={flushNow}
+            onChangeStyle={handleFrontMatterStyleChange}
+            onChangeBgMode={handleBgModeChange}
+            onChangeBgImage={handleBgImageChange}
+            onUploadFile={uploadAsset}
+            onFocusSpread={focusSpread}
+          />
+        )}
+
+      {contextSection !== undefined &&
+        (contextSection === 'toc' ||
+          contextSection === 'index' ||
+          contextSection === 'lineage_tree' ||
+          contextSection === 'lineage_table') && (
+          <section
+            data-testid={`book-settings-section-${contextSection}`}
+            className="pb-6"
+          >
+            <BookLayoutSettingsPanel
+              embedded
+              visibleSections={[contextSection]}
+              book={previewBook}
+              onLayoutPatch={handleLayoutPanelPatch}
+              onSectionInteract={handleLayoutSectionInteract}
+              onIndexInteract={() => focusSpread('copyright_toc')}
+              disabled={!canEdit}
+            />
+          </section>
+        )}
     </>
   );
 
   if (isEmbedded) {
     return (
       <div className="flex-1 h-full overflow-y-auto bg-background">
-        <div className="relative w-full px-3.5 py-3">
+        <div
+          className={`relative w-full ${
+            contextSection !== undefined
+              ? 'max-w-2xl mx-auto px-5 sm:px-7 py-5'
+              : 'px-3.5 py-3'
+          }`}
+        >
           <div
             data-testid={containerTestId ?? 'book-settings-page'}
             className="flex flex-col min-h-0"
           >
             <div className="w-full space-y-4 min-h-0">
               {canEdit && hasOverrides && (
-                <button
-                  type="button"
-                  data-testid="book-settings-reset-family-defaults-btn"
-                  onClick={handleResetToFamilyDefaults}
-                  title="恢复家族默认"
-                  aria-label="恢复家族默认"
-                  className="absolute top-2.5 right-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <div
+                  className={
+                    contextSection !== undefined
+                      ? 'flex justify-end'
+                      : 'contents'
+                  }
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                  <button
+                    type="button"
+                    data-testid="book-settings-reset-family-defaults-btn"
+                    onClick={handleResetToFamilyDefaults}
+                    title="恢复家族默认"
+                    aria-label="恢复家族默认"
+                    className={
+                      contextSection !== undefined
+                        ? 'inline-flex h-7 items-center gap-1 rounded-md border border-border/70 bg-background px-2.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                        : 'absolute top-2.5 right-3 z-10 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                    }
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    {contextSection !== undefined && <span>恢复默认</span>}
+                  </button>
+                </div>
               )}
               {settingsContent}
             </div>

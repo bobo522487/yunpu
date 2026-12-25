@@ -61,6 +61,15 @@ export type LayoutSettingsTab =
   | 'lineage'
   | 'biography';
 
+export type LayoutPanelSectionKey =
+  | 'preset'
+  | 'general'
+  | 'style'
+  | 'toc'
+  | 'lineage_tree'
+  | 'lineage_table'
+  | 'index';
+
 export interface BookLayoutSettingsPanelProps {
   book: BookRecord;
   activeTab?: LayoutSettingsTab;
@@ -73,6 +82,8 @@ export interface BookLayoutSettingsPanelProps {
   onVolumeNoChange?: (nextVolumeNo: string) => void;
   /** 嵌入统一设置页时隐藏外层冗余标题条 */
   embedded?: boolean;
+  /** 按模块切片渲染（单册上下文编辑区复用；省略则渲染全部设置组） */
+  visibleSections?: readonly LayoutPanelSectionKey[];
   /** 操作各分组时通知外部同步右侧实时预览页 */
   onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
@@ -242,12 +253,17 @@ export const BookLayoutSettingsPanel: React.FC<
   volumeNo,
   onVolumeNoChange,
   embedded = false,
+  visibleSections,
   onSectionInteract,
   onIndexInteract,
   initialDialog,
   onInitialDialogConsumed,
   disabled = false,
 }) => {
+  const isSliced = Array.isArray(visibleSections);
+  const showSection = (key: LayoutPanelSectionKey) =>
+    !isSliced || visibleSections.includes(key);
+  const showInlineIndex = !isSliced || visibleSections.includes('index');
   const layout = book.layoutConfig;
   const resolved = resolveBookLayoutOptions(layout);
   const proseTypo = resolveBookProseTypography(layout);
@@ -712,7 +728,7 @@ export const BookLayoutSettingsPanel: React.FC<
       }
     >
       {/* 顶部体例预设（现代 / 欧式 / 苏式）：一键套用，下方 4 组为详细生成参数（ADR-0168） */}
-      {onSelectPreset && (
+      {onSelectPreset && showSection('preset') && (
         <div
           data-testid="layout-preset-row-card"
           className="space-y-2"
@@ -750,6 +766,7 @@ export const BookLayoutSettingsPanel: React.FC<
       )}
 
       {/* 1. 样式设置（原通用 + 边框合并；起始页码供多卷谱书续编使用，去掉与封一重复的卷号） */}
+      {showSection('general') && (
       <SettingsGroupCard
         title="样式设置"
         testId="layout-panel-general"
@@ -787,13 +804,15 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="script-conversion-group"
           onClick={() => setActiveDialog({ kind: 'scriptConversion' })}
         />
-        <SettingsValueRow
-          label="目录样式"
-          valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
-          disabled={disabled}
-          testId="toc-style-group"
-          onClick={() => setActiveDialog({ kind: 'tocStyle' })}
-        />
+        {!isSliced && (
+          <SettingsValueRow
+            label="目录样式"
+            valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
+            disabled={disabled}
+            testId="toc-style-group"
+            onClick={() => setActiveDialog({ kind: 'tocStyle' })}
+          />
+        )}
         <SettingsValueRow
           label="谱文样式"
           valueText={resolved.articleDirection === 'vertical' ? '竖排' : '横排'}
@@ -801,7 +820,7 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="article-direction-group"
           onClick={() => setActiveDialog({ kind: 'articleDirection' })}
         />
-        {!embedded && (
+        {(!embedded || isSliced) && (
           <SettingsValueRow
             label="起始页码"
             valueText={String(effectiveStartPageNo)}
@@ -853,8 +872,27 @@ export const BookLayoutSettingsPanel: React.FC<
           onClick={() => setActiveDialog({ kind: 'pageNumber' })}
         />
       </SettingsGroupCard>
+      )}
+
+      {/* 独立目录设置卡片（单册上下文选中「目录」时展示） */}
+      {isSliced && showSection('toc') && (
+        <SettingsGroupCard
+          title="目录设置"
+          testId="layout-panel-toc"
+          onInteract={() => onSectionInteract?.('general')}
+        >
+          <SettingsValueRow
+            label="目录样式"
+            valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
+            disabled={disabled}
+            testId="toc-style-group"
+            onClick={() => setActiveDialog({ kind: 'tocStyle' })}
+          />
+        </SettingsGroupCard>
+      )}
 
       {/* 2. 字体设置（正文、标题 1–3 字体字号 + 行距） */}
+      {showSection('style') && (
       <SettingsGroupCard
         title="字体设置"
         testId="layout-panel-style"
@@ -890,8 +928,10 @@ export const BookLayoutSettingsPanel: React.FC<
           onClick={() => setActiveDialog({ kind: 'lineHeight' })}
         />
       </SettingsGroupCard>
+      )}
 
       {/* 3. 世系设置 */}
+      {showSection('lineage_tree') && (
       <SettingsGroupCard
         title="世系设置"
         testId="layout-panel-lineage"
@@ -964,8 +1004,10 @@ export const BookLayoutSettingsPanel: React.FC<
           }
         />
       </SettingsGroupCard>
+      )}
 
       {/* 4. 行传设置（含检索表） */}
+      {showSection('lineage_table') && (
       <SettingsGroupCard
         title="行传设置"
         testId="layout-panel-biography"
@@ -1053,6 +1095,7 @@ export const BookLayoutSettingsPanel: React.FC<
         )}
 
         {/* 检索表子分组（白底统一视觉） */}
+        {showInlineIndex && (
         <div
           data-testid="layout-panel-index"
           onPointerDown={onIndexInteract}
@@ -1099,7 +1142,56 @@ export const BookLayoutSettingsPanel: React.FC<
             }}
           />
         </div>
+        )}
       </SettingsGroupCard>
+      )}
+
+      {/* 独立检索表设置卡片（单册上下文选中「索引」时展示） */}
+      {isSliced && showSection('index') && (
+        <SettingsGroupCard
+          title="检索表设置"
+          testId="layout-panel-index-standalone"
+          onInteract={() => onIndexInteract?.()}
+        >
+          <SettingsSwitchRow
+            id="layout-show-index-table-standalone"
+            label="显示检索表"
+            testId="show-index-table-group"
+            disabled={disabled || styleCaps.forceIndexTable}
+            checked={resolved.showIndexTable}
+            onCheckedChange={(checked) => {
+              onIndexInteract?.();
+              onLayoutPatch({ showIndexTable: checked });
+            }}
+          />
+          <SettingsValueRow
+            label="检索表样式"
+            valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
+            disabled={disabled || !resolved.showIndexTable}
+            testId="index-table-style-group"
+            onClick={() => {
+              onIndexInteract?.();
+              setActiveDialog({ kind: 'indexTableStyle' });
+            }}
+          />
+          <SettingsValueRow
+            label="显示列数"
+            valueText={lookupLabel(
+              INDEX_COLUMN_OPTIONS.map((o) => ({
+                value: String(o.value),
+                label: o.label,
+              })),
+              String(currentIndexCols),
+            )}
+            disabled={disabled || !resolved.showIndexTable}
+            testId="index-table-columns-group"
+            onClick={() => {
+              onIndexInteract?.();
+              setActiveDialog({ kind: 'indexTableColumns' });
+            }}
+          />
+        </SettingsGroupCard>
+      )}
 
       {/* 单选类弹窗（即点即关） */}
       {renderChoiceDialog()}

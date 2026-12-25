@@ -6,8 +6,7 @@ import {
   paginateCompiledPagesWithPdfMetrics,
   PRINT_PDF_PX_PER_MM,
 } from './bookPdfPagination';
-import { paginateArticlePages } from './bookTypesettingEngine';
-import type { TextMeasurer } from './bookArticleSplitter';
+import { paginateArticlePages, type TextMeasurer } from './bookTypesettingEngine';
 
 const FIXED_MEASURER: TextMeasurer = {
   measureWidth: (text: string, fontSizePx: number) => text.length * fontSizePx,
@@ -101,7 +100,7 @@ describe('bookPdfPagination (ADR-0184)', () => {
     ];
 
     const sections: BookRecord['sections'] = createEmptyBookSections();
-    sections.body = [
+    sections.body.items = [
       {
         id: 'node-long',
         nodeType: 'article',

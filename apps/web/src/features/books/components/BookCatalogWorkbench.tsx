@@ -154,6 +154,7 @@ export const BookCatalogWorkbench: React.FC<BookCatalogWorkbenchProps> = ({
         <LineageSettingsModal
           open={Boolean(settingsNode)}
           node={settingsNode}
+          layoutConfig={book.layoutConfig}
           onClose={() => setSettingsNode(null)}
           onSave={(updates) => {
             if (!settingsNode) return;

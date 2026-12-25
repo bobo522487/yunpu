@@ -115,7 +115,7 @@ describe('BookCatalogWorkbench', () => {
     expect(html).toContain('后代显示：');
     expect(html).toContain('张挥公支系');
     expect(html).toContain('检索表');
-    expect(html).toContain('吊线图');
+    expect(html).toContain('世系图');
     expect(html).toContain('世系表');
     expect(html).toContain('更多设置');
 

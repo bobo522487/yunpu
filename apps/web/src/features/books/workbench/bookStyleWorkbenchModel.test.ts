@@ -10,6 +10,7 @@ import {
   applyBookOverrideLineageStyle,
   applyBookOverridePageBgImage,
   applyBookOverridePageBgMode,
+  applyBookStylePreset,
   applyFamilyLayoutPatch,
   applyLineageStyleOrthogonal,
   applyPageBgImage,
@@ -243,5 +244,24 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
     expect(resolveLayoutSectionInteractSpread('biography', 'cover')).toBe(
       'lineage_table',
     );
+  });
+
+  it('restores showDiaoxian and showShixi when switching to chart-capable presets (euler / su / modern_double)', () => {
+    const disabled = applyFamilyLayoutPatch(DEFAULT_FAMILY_LAYOUT, {
+      showDiaoxian: false,
+      showShixi: false,
+    });
+    expect(disabled.showDiaoxian).toBe(false);
+    expect(disabled.showShixi).toBe(false);
+
+    for (const preset of BOOK_STYLE_PRESETS) {
+      const viaOrthogonal = applyLineageStyleOrthogonal(disabled, preset);
+      expect(viaOrthogonal.showDiaoxian).toBe(true);
+      expect(viaOrthogonal.showShixi).toBe(true);
+
+      const viaPreset = applyBookStylePreset(disabled, preset);
+      expect(viaPreset.showDiaoxian).toBe(true);
+      expect(viaPreset.showShixi).toBe(true);
+    }
   });
 });

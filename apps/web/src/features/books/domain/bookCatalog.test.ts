@@ -57,7 +57,7 @@ describe('bookCatalog deep module', () => {
     ]);
     expect(SECTION_META.preface.tips).toBe('显示在目录之前的内容');
     expect(SECTION_META.body.tips).toBe('建议放源流、字辈、碑文等');
-    expect(SECTION_META.lineage.tips).toBe('族丁检索表、吊线图、世系表');
+    expect(SECTION_META.lineage.tips).toBe('世系图、世系表');
     expect(SECTION_META.appendix.tips).toBe('');
   });
 

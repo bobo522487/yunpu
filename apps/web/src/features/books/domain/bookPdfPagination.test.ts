@@ -8,8 +8,13 @@ import {
 } from './bookPdfPagination';
 import { paginateArticlePages, type TextMeasurer } from './bookTypesettingEngine';
 
+let currentFontPx = 32;
 const FIXED_MEASURER: TextMeasurer = {
-  measureWidth: (text: string, fontSizePx: number) => text.length * fontSizePx,
+  setFont(fontSpec: string) {
+    const match = /(\d+(?:\.\d+)?)px/.exec(fontSpec);
+    if (match) currentFontPx = Number(match[1]);
+  },
+  measureWidth: (text: string) => Array.from(text).length * currentFontPx,
 };
 
 describe('bookPdfPagination (ADR-0184)', () => {

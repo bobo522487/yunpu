@@ -16,6 +16,7 @@ import {
   resolveEulerPageSpreadSide,
 } from './eulerRegisterLayout';
 import { convertCompiledPageScript } from './bookScriptConverter';
+import { createDeterministicTextMeasurer } from './bookTextMeasurer';
 import { paginateArticlePages } from './bookTypesettingEngine';
 
 function makeEulerLayout(
@@ -505,10 +506,14 @@ describe('eulerRegisterLayout', () => {
       eulerGridPage: p.eulerGridPage,
       lineageStyle: 'euler',
     }));
-    const measurer = {
-      measureTextWidth: (t: string) => t.length * 10,
-    } as Parameters<typeof paginateArticlePages>[0];
-    const out = paginateArticlePages(measurer, inputPages, layout, 740, 1160, 4);
+    const out = paginateArticlePages(
+      createDeterministicTextMeasurer(),
+      inputPages,
+      layout,
+      740,
+      1160,
+      4,
+    );
     expect(out).toHaveLength(inputPages.length);
     expect(out[0].eulerGridPage).toBe(inputPages[0].eulerGridPage);
   });

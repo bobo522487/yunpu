@@ -22,6 +22,7 @@ import {
   loadImage,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
+  toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
 import {
   computeEulerTitleReserveH,

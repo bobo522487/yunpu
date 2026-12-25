@@ -42,6 +42,7 @@ export interface EulerTypographyPx {
   bodyFontFamily: string;
   nameFontFamily: string;
   titleFontFamily: string;
+  titleFontPx: number;
   nameFontPx: number;
   bioFontPx: number;
   refFontPx: number;
@@ -73,6 +74,7 @@ export function computeEulerTypographyPx(
     bodyFontFamily: reg.bodyFontFamily,
     nameFontFamily: reg.nameFontFamily,
     titleFontFamily: reg.titleFontFamily,
+    titleFontPx: reg.titleFontPx,
     nameFontPx: reg.nameFontPx,
     bioFontPx: reg.bodyFontPx,
     refFontPx: reg.bodyFontPx,

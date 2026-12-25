@@ -11,7 +11,11 @@ import {
 import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import { resolveRegisterTypography } from './bookTextMeasurer';
-import { resolvePaperDimensionsMm } from './bookTypesettingSpec';
+import {
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+  resolvePaperDimensionsMm,
+} from './bookTypesettingSpec';
 
 /**
  * 谱书页码编排、跨页索引重映射与世系表高度分页器（P3-2A）。

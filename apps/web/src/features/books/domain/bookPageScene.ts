@@ -345,15 +345,11 @@ export function buildPageRenderScene(options: {
     const rawRows = page.indexRows ?? [];
     body = {
       kind: 'lineage_index',
-      title: showLineageHeading
-        ? page.title || (isModernStrokeLayout ? '索引' : '族丁检索表')
-        : '',
+      title: showLineageHeading ? page.title || '检索表' : '',
       isModernStrokeLayout,
       columns: resolved.indexTableColumns,
       tableDirection: resolved.indexTableStyle,
-      strokeGroups: isModernStrokeLayout
-        ? groupIndexRowsByStrokeAndPinyin(rawRows)
-        : [],
+      strokeGroups: groupIndexRowsByStrokeAndPinyin(rawRows),
       classicalRows: vm.indexRows.map((row, idx) => {
         const raw = rawRows[idx];
         const targetPageNo = row.targetPageNo || raw?.pageRef || 0;

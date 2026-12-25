@@ -1,8 +1,13 @@
 import React from 'react';
 import type { PageBodyRenderScene } from '../domain/bookPageScene';
 import {
+  buildHorizontalIndexColumns,
+  buildVerticalIndexTiers,
+  normalizeIndexColumnCount,
+} from '../domain/bookIndexLayout';
+import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
+import {
   EDITOR_CSS_PX_PER_MM,
-  formatCompactPageNo,
   formatVerticalTocPageNo,
   mapVerticalPunctuation,
   mapVerticalRegisterPunctuation,
@@ -33,13 +38,6 @@ export interface RegisterPreviewRenderContext {
 
 const VERTICAL_ARTICLE_PROSE_CLASSNAME =
   "break-words [&_p]:m-0 [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-w-[1em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:font-[var(--pv-h1-font)] [&_h1]:text-[length:var(--pv-h1-size)] [&_h1]:font-bold [&_h1]:indent-0 [&_h1]:my-0 [&_h1]:mx-[0.55em] [&_h2]:font-[var(--pv-h2-font)] [&_h2]:text-[length:var(--pv-h2-size)] [&_h2]:font-bold [&_h2]:indent-0 [&_h2]:my-0 [&_h2]:mx-[0.55em] [&_h3]:font-[var(--pv-h3-font)] [&_h3]:text-[length:var(--pv-h3-size)] [&_h3]:font-bold [&_h3]:indent-0 [&_h3]:my-0 [&_h3]:mx-[0.55em] [&_ul]:list-disc [&_ul]:pt-[1.4em] [&_ul]:mx-[0.45em] [&_ol]:list-decimal [&_ol]:pt-[1.4em] [&_ol]:mx-[0.45em] [&_li]:m-0 [&_li_p]:indent-0 [&_li_p]:m-0 [&_blockquote]:mx-[0.6em] [&_blockquote]:pt-[2em] [&_blockquote]:pr-[0.65em] [&_blockquote]:border-r-2 [&_blockquote]:border-[#8f3a2b] [&_blockquote]:text-[#4a423a] [&_blockquote_p]:indent-0 [&_blockquote_p]:m-0 [&_figure]:[writing-mode:horizontal-tb] [&_figure]:[text-orientation:initial] [&_figure]:my-0 [&_figure]:mx-[0.6em] [&_figure]:h-full [&_figure]:[width:calc(var(--pv-v-width,100%)*var(--puwen-fig-w-pct,70)/100)] [&_figure]:[max-width:calc(var(--pv-v-width,100%)*0.9)] [&_figure]:[max-height:var(--pv-v-height,100%)] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure]:justify-center [&_figure]:overflow-hidden [&_figure]:box-border [&_figure_img]:!w-full [&_figure_img]:max-w-full [&_figure_img]:[max-height:calc(var(--pv-v-height,100%)-24px)] [&_figure_img]:!h-auto [&_figure_img]:object-contain [&_figure_img]:block [&_img]:max-w-full [&_img]:max-h-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:[writing-mode:horizontal-tb] [&_figcaption]:text-center [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_table]:[writing-mode:horizontal-tb] [&_table]:[text-orientation:initial] [&_table]:my-auto [&_table]:mx-[0.6em] [&_table]:border-collapse [&_table]:text-[0.84em] [&_table]:max-w-full [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_hr]:border-0 [&_hr]:border-r [&_hr]:border-[#9b948c] [&_hr]:mx-[0.6em] [&_hr]:h-full [&_hr]:w-0";
-
-function partitionIntoColumns<T>(items: readonly T[], colCount: number): T[][] {
-  const rowsPerCol = Math.max(1, Math.ceil(items.length / colCount));
-  return Array.from({ length: colCount }, (_, colIdx) =>
-    items.slice(colIdx * rowsPerCol, (colIdx + 1) * rowsPerCol),
-  );
-}
 
 export const CompiledPageBody: React.FC<{
   body: PageBodyRenderScene;
@@ -441,197 +439,278 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'lineage_index') {
-    const colCount =
-      body.columns === 3 || body.columns === 4 || body.columns === 5 || body.columns === 6
-        ? body.columns
-        : 4;
+    const colCount = normalizeIndexColumnCount(body.columns);
     const isVerticalIndex = body.tableDirection === 'vertical';
+    const isModern = body.isModernStrokeLayout;
+    const effectiveGroups =
+      body.strokeGroups.length > 0
+        ? body.strokeGroups
+        : groupIndexRowsByStrokeAndPinyin(
+            body.classicalRows.map((r) => ({
+              name: r.name,
+              generation: r.generation,
+              fatherName: r.fatherName,
+              pageRef: r.targetPageNo,
+            })),
+          );
 
-    if (body.isModernStrokeLayout) {
+    if (isVerticalIndex) {
+      const verticalLayout = buildVerticalIndexTiers(
+        effectiveGroups,
+        colCount,
+        pageNumberStyle,
+      );
+      const borderTone = isModern
+        ? 'border-[#c8c2ba]'
+        : 'border-[#8f3a2b]/35';
+
       return (
         <div
-          className="h-full flex flex-col"
+          className="h-full flex flex-col overflow-hidden"
           data-index-direction={body.tableDirection}
           data-index-columns={colCount}
+          data-index-tiers={verticalLayout.tierCount}
         >
           {body.title && (
-            <h2 className="text-[17px] font-bold text-center mb-3">
+            <h2 className="text-[16px] font-bold text-center mb-2 shrink-0 tracking-[0.2em]">
               {body.title}
             </h2>
           )}
-          {isVerticalIndex ? (
-            <div
-              className="flex-1 overflow-x-auto flex flex-row-reverse gap-2.5 text-[11px] py-1"
-              data-index-flow="rtl"
-            >
-              {body.strokeGroups.map((g) => (
-                <div
-                  key={g.strokeCount}
-                  className="flex flex-row-reverse gap-1.5 border-r border-[#c8c2ba] pr-2 shrink-0"
-                >
-                  <div
-                    className="bg-[#1c1815] text-white text-center font-bold text-[10px] px-0.5 py-1.5 rounded-[3px] shrink-0"
-                    style={{
-                      writingMode: 'vertical-rl',
-                      textOrientation: 'mixed',
-                    }}
-                  >
-                    {g.strokeLabel}
-                  </div>
-                  {g.initialGroups.map((ig) => (
-                    <div key={ig.initial} className="flex flex-row-reverse gap-1">
+          <div
+            className={`flex-1 min-h-0 flex flex-col border-y ${borderTone} divide-y ${
+              isModern ? 'divide-[#c8c2ba]' : 'divide-[#8f3a2b]/35'
+            }`}
+            data-index-flow="rtl"
+          >
+            {verticalLayout.tiers.map((tier) => (
+              <div
+                key={`idx-tier-${tier.tierIndex}`}
+                data-index-tier={tier.tierIndex}
+                className="flex-1 min-h-0 flex flex-row-reverse items-stretch px-1 py-1.5 gap-0.5 overflow-hidden"
+              >
+                {tier.slots.map((slot) => {
+                  const slotStyle: React.CSSProperties = {
+                    width: `${100 / verticalLayout.slotsPerTier}%`,
+                  };
+
+                  if (slot.kind === 'stroke') {
+                    return (
                       <div
-                        className="font-bold text-[10px] text-[#1c1815] shrink-0"
-                        style={{
-                          writingMode: 'vertical-rl',
-                          textOrientation: 'mixed',
-                        }}
+                        key={slot.key}
+                        style={slotStyle}
+                        className="min-w-0 shrink-0 flex items-center justify-center"
                       >
-                        【{ig.initial}】
-                      </div>
-                      {ig.rows.map((r, rIdx) => (
                         <div
-                          key={`${r.name}-${r.pageRef}-${rIdx}`}
-                          className="flex items-center justify-between gap-1.5 py-0.5"
+                          className={`h-full max-h-full px-0.5 py-1 flex items-center justify-center font-bold text-[10px] tracking-[0.12em] ${
+                            isModern
+                              ? 'bg-[#1c1815] text-white rounded-[2px]'
+                              : 'border border-[#8f3a2b]/70 bg-[#8f3a2b]/[0.07] text-[#8f3a2b]'
+                          }`}
                           style={{
                             writingMode: 'vertical-rl',
                             textOrientation: 'mixed',
                           }}
                         >
-                          <span>{r.name}</span>
-                          <span className="tabular-nums text-[#6b635b] text-[10px]">
-                            {formatCompactPageNo(r.pageRef, pageNumberStyle)}
-                          </span>
+                          {slot.label}
                         </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div
-              className="gap-3 text-[11px] [column-rule:1px_solid_#c8c2ba] flex-1 overflow-hidden"
-              style={{ columnCount: colCount }}
-            >
-              {body.strokeGroups.map((g) => (
-                <div key={g.strokeCount} className="mb-2 break-inside-avoid-column">
-                  <div className="bg-[#1c1815] text-white text-center font-bold text-[10px] h-[20px] flex items-center justify-center rounded-[3px] mb-1">
-                    {g.strokeLabel}
-                  </div>
-                  {g.initialGroups.map((ig) => (
-                    <div key={ig.initial} className="mb-1">
-                      <div className="text-center font-bold text-[10px] text-[#1c1815] mb-0.5">
-                        【 {ig.initial} 】
                       </div>
-                      {ig.rows.map((r, rIdx) => (
-                        <div
-                          key={`${r.name}-${r.pageRef}-${rIdx}`}
-                          className="flex items-center justify-between py-0.5 px-0.5"
+                    );
+                  }
+
+                  if (slot.kind === 'initial') {
+                    return (
+                      <div
+                        key={slot.key}
+                        style={slotStyle}
+                        className="min-w-0 shrink-0 flex flex-col items-center justify-start pt-0.5"
+                      >
+                        <span
+                          className={`text-[9.5px] font-bold leading-none ${
+                            isModern ? 'text-[#5c544d]' : 'text-[#8f3a2b]/80'
+                          }`}
                         >
-                          <span className="truncate">{r.name}</span>
-                          {onJumpToPage && r.pageRef > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => onJumpToPage(r.pageRef)}
-                              className="tabular-nums text-[#1c1815] hover:text-primary cursor-pointer shrink-0 ml-1"
-                            >
-                              {formatCompactPageNo(r.pageRef, pageNumberStyle)}
-                            </button>
-                          ) : (
-                            <span className="tabular-nums shrink-0 ml-1">
-                              {formatCompactPageNo(r.pageRef, pageNumberStyle)}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                          {slot.initial}
+                        </span>
+                        <span className="mt-1 flex-1 w-px bg-current/15" />
+                      </div>
+                    );
+                  }
+
+                  const entryContent = (
+                    <>
+                      <span
+                        className="font-medium text-[#1c1815] text-[11px] leading-none tracking-[0.06em] overflow-hidden"
+                        style={{
+                          writingMode: 'vertical-rl',
+                          textOrientation: 'mixed',
+                        }}
+                      >
+                        {slot.name}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="my-1 flex-1 min-h-[4px] border-r border-dotted border-[#bfb7ab]"
+                      />
+                      {slot.generationLabel && (
+                        <span
+                          className="text-[9px] text-[#7a7167] leading-none shrink-0 mb-0.5"
+                          style={{
+                            writingMode: 'vertical-rl',
+                            textOrientation: 'mixed',
+                          }}
+                        >
+                          {slot.generationLabel}
+                        </span>
+                      )}
+                      <span className="text-[9.5px] tabular-nums font-medium text-[#3f3832] leading-none shrink-0">
+                        {slot.compactPageLabel}
+                      </span>
+                    </>
+                  );
+
+                  if (onJumpToPage && slot.pageRef > 0) {
+                    return (
+                      <button
+                        key={slot.key}
+                        type="button"
+                        style={slotStyle}
+                        onClick={() => onJumpToPage(slot.pageRef)}
+                        className="min-w-0 shrink-0 h-full flex flex-col items-center justify-between py-0.5 hover:bg-primary/5 rounded-[2px] transition-colors cursor-pointer"
+                      >
+                        {entryContent}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={slot.key}
+                      style={slotStyle}
+                      className="min-w-0 shrink-0 h-full flex flex-col items-center justify-between py-0.5"
+                    >
+                      {entryContent}
                     </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       );
     }
 
+    const horizontalColumns = buildHorizontalIndexColumns(
+      effectiveGroups,
+      colCount,
+      pageNumberStyle,
+    );
+
     return (
       <div
-        className="h-full flex flex-col"
+        className="h-full flex flex-col overflow-hidden"
         data-index-direction={body.tableDirection}
         data-index-columns={colCount}
       >
         {body.title && (
-          <h2 className="text-[16px] font-bold mb-3 text-center">{body.title}</h2>
+          <h2 className="text-[16px] font-bold text-center mb-2.5 shrink-0 tracking-[0.18em]">
+            {body.title}
+          </h2>
         )}
-        {isVerticalIndex ? (
-          <div
-            className="flex-1 overflow-hidden flex flex-row-reverse gap-1.5 text-[11.5px]"
-            data-index-flow="rtl"
-          >
-            {partitionIntoColumns(body.classicalRows, colCount).map((colRows, colIdx) => (
-              <div
-                key={`idx-col-${colIdx}`}
-                className="flex-1 min-w-0 flex flex-col gap-1.5"
-              >
-                {colRows.map((r) => (
-                  <div
-                    key={r.key}
-                    className="border border-current/25 rounded-[2px] px-1.5 py-2 flex flex-col items-center justify-between gap-1 bg-white"
-                  >
-                    <span
-                      className="font-semibold text-[#1c1815] leading-none"
-                      style={{
-                        writingMode: 'vertical-rl',
-                        textOrientation: 'mixed',
-                      }}
+        <div
+          className="flex-1 min-h-0 grid overflow-hidden"
+          style={{
+            gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
+          }}
+        >
+          {horizontalColumns.map((colItems, colIdx) => (
+            <div
+              key={`h-idx-col-${colIdx}`}
+              data-index-column={colIdx}
+              className={`min-w-0 flex flex-col px-2 overflow-hidden ${
+                colIdx > 0
+                  ? isModern
+                    ? 'border-l border-[#d4cdc3]'
+                    : 'border-l border-[#8f3a2b]/25'
+                  : ''
+              }`}
+            >
+              {colItems.map((item) => {
+                if (item.kind === 'stroke') {
+                  return (
+                    <div
+                      key={item.key}
+                      className={`mt-1.5 first:mt-0 mb-1 px-1.5 py-0.5 text-center font-bold text-[10.5px] tracking-[0.12em] shrink-0 ${
+                        isModern
+                          ? 'bg-[#1c1815] text-white rounded-[2px]'
+                          : 'border-y border-[#8f3a2b]/65 bg-[#8f3a2b]/[0.06] text-[#8f3a2b]'
+                      }`}
                     >
-                      {r.name}
+                      {item.label}
+                    </div>
+                  );
+                }
+
+                if (item.kind === 'initial') {
+                  return (
+                    <div
+                      key={item.key}
+                      className="mt-0.5 mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-[#6b635b] shrink-0"
+                    >
+                      <span className="h-px flex-1 bg-current/20" />
+                      <span>{item.label}</span>
+                      <span className="h-px flex-1 bg-current/20" />
+                    </div>
+                  );
+                }
+
+                const rowInner = (
+                  <>
+                    <span className="font-medium text-[#1c1815] truncate">
+                      {item.name}
                     </span>
-                    <span className="text-[10px] text-[#6b635b] tabular-nums shrink-0">
-                      {r.pageNumberLabel}
+                    {item.generationLabel && (
+                      <span className="text-[9.5px] text-[#7a7167] shrink-0 ml-1">
+                        {item.generationLabel}
+                      </span>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className="flex-1 min-w-[6px] border-b border-dotted border-[#bfb7ab] mx-1 translate-y-[-2px]"
+                    />
+                    <span className="tabular-nums font-medium text-[#1c1815] shrink-0">
+                      {item.compactPageLabel}
                     </span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            className="grid gap-x-2.5 gap-y-1 text-[11.5px]"
-            style={{
-              gridTemplateColumns: `repeat(${colCount}, minmax(0, 1fr))`,
-            }}
-          >
-            {body.classicalRows.map((r) => (
-              <div
-                key={r.key}
-                className="flex items-center justify-between gap-1 py-1 px-1.5 border-b border-dotted border-current/25"
-              >
-                <span className="truncate font-semibold text-[#1c1815]">
-                  {r.name}
-                </span>
-                {onJumpToPage && r.targetPageNo > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => onJumpToPage(r.targetPageNo)}
-                    className="tabular-nums text-primary hover:underline cursor-pointer shrink-0 text-[10.5px]"
+                  </>
+                );
+
+                if (onJumpToPage && item.pageRef > 0) {
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => onJumpToPage(item.pageRef)}
+                      className="w-full flex items-baseline py-[2px] text-[11px] leading-[1.35] text-left hover:text-primary transition-colors cursor-pointer shrink-0"
+                    >
+                      {rowInner}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={item.key}
+                    className="w-full flex items-baseline py-[2px] text-[11px] leading-[1.35] shrink-0"
                   >
-                    {r.pageNumberLabel}
-                  </button>
-                ) : (
-                  <span className="tabular-nums opacity-75 shrink-0 text-[10.5px]">
-                    {r.pageNumberLabel}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+                    {rowInner}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
-
 
   if (body.kind === 'lineage_tree') {
     return (

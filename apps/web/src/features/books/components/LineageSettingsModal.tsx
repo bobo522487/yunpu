@@ -101,7 +101,7 @@ export const LineageSettingsModal: React.FC<LineageSettingsModalProps> = ({
 
         <div className="p-5 space-y-3">
           <p className="text-[12px] text-muted-foreground leading-relaxed">
-            族丁索引已统一为整书「索引」段，可在左侧「索引」中统一设置。
+            检索表已统一归入整书「索引」段，可在左侧「索引 → 改样式」中统一设置。
           </p>
           {rows.map((r) => (
             <div

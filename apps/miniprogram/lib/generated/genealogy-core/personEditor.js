@@ -60,7 +60,7 @@ exports.INLINE_BASIC_INFO_CATEGORIES = [
     },
     { key: "name:courtesy", label: "字", group: "name", code: "courtesy" },
     { key: "name:art", label: "号", group: "name", code: "art" },
-    { key: "name:title", label: "封号", group: "name", code: "title" },
+    { key: "name:title", label: "头衔", group: "name", code: "title" },
     {
         key: "name:posthumous",
         label: "谥号",

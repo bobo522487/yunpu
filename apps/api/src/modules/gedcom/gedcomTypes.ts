@@ -9,6 +9,7 @@ import {
   LABEL_TO_PERSON_NAME_KIND,
   PERSON_NAME_KIND_LABELS,
   PERSON_NAME_KINDS,
+  resolvePersonNameLabel,
   type PersonEventType,
   type PersonNameKind,
   type PersonSex,
@@ -261,6 +262,8 @@ export const NAME_KIND_LABEL: Readonly<Record<PersonNameKind, string>> =
 
 export const LABEL_TO_NAME_KIND: ReadonlyMap<string, PersonNameKind> =
   LABEL_TO_PERSON_NAME_KIND;
+
+export { resolvePersonNameLabel };
 
 export const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 

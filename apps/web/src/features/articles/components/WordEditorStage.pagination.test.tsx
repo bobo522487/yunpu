@@ -6,7 +6,7 @@ import { WordEditorStage } from './WordEditorStage';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
 import { useWordPaginationSync } from './useWordPaginationSync';
 import type { ArticleInjectedHeaderState } from '../extensions/ArticleInjectedHeader';
-import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import type { BanxinSide } from '@/lib/banxinTypography';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import {
   DEFAULT_ARTICLE_SHEET_SPEC,

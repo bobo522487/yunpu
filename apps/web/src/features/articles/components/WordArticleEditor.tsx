@@ -57,7 +57,7 @@ import {
 } from '../domain/articleFormatting';
 import { toast } from 'sonner';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
-import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import type { BanxinSide } from '@/lib/banxinTypography';
 import {
   EDITOR_CSS_PX_PER_MM,
   PDF_TYPOGRAPHY_PT,

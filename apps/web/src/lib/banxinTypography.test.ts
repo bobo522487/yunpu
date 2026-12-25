@@ -46,8 +46,10 @@ describe('banxinTypography shared module', () => {
       }),
     ).toBe('003百忍堂');
 
-    expect(formatPageNumberLabel(5, 'chinese')).toBe('第五页');
-    expect(formatPageNumberLabel(5, 'arabic')).toBe('第 5 页');
+    expect(formatPageNumberLabel(5, 'chinese')).toBe('五');
+    expect(formatPageNumberLabel(16, 'chinese')).toBe('十六');
+    expect(formatPageNumberLabel(5, 'arabic')).toBe('5');
+    expect(formatPageNumberLabel(16, 'arabic')).toBe('16');
   });
 
   it('provides unified publication font stacks and Banxin CSS/HTML rendering', () => {

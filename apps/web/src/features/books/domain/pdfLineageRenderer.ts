@@ -176,7 +176,7 @@ export function drawLineageIndexPage(
 
     ctx.fillStyle = '#6b635b';
     ctx.textAlign = 'right';
-    ctx.fillText(`P.${row.pageNumberLabel}`, cx + colW - 8, cy + rowH * 0.66);
+    ctx.fillText(row.pageNumberLabel, cx + colW - 8, cy + rowH * 0.66);
   });
 }
 

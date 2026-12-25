@@ -2,7 +2,8 @@ import type { CompiledPage } from '../types';
 
 export type BookOpenDirection = 'left' | 'right';
 
-export type BanxinSide = 'left' | 'right';
+import type { BanxinSide } from '@/lib/banxinTypography';
+export type { BanxinSide };
 
 export interface FlipSpread {
   /**

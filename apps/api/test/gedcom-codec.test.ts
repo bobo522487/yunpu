@@ -954,7 +954,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     );
   });
 
-  it("ADR-0160: round-trips title (封号) and custom other labels (庙号) without colliding with relationTitle", () => {
+  it("ADR-0160: round-trips title (头衔) and custom other labels (庙号) without colliding with relationTitle", () => {
     const exported = serializeGedcomV7({
       lineage: { name: "南陈宗谱", surname: "陈" },
       persons: [
@@ -979,7 +979,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     });
 
     assert.ok(exported.includes("1 TITL 始兴昭烈王次子"));
-    assert.ok(exported.includes("1 NAME 南陈第四代皇帝\n2 TYPE OTHER\n3 PHRASE 封号"));
+    assert.ok(exported.includes("1 NAME 南陈第四代皇帝\n2 TYPE OTHER\n3 PHRASE 头衔"));
     assert.ok(exported.includes("1 NAME 高宗\n2 TYPE OTHER\n3 PHRASE 庙号"));
 
     const reparsed = parseGedcomV7(exported);
@@ -987,7 +987,7 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.equal(p1?.relationTitle, "始兴昭烈王次子");
     const titleName = p1?.names.find((n) => n.kind === "title");
     assert.equal(titleName?.value, "南陈第四代皇帝");
-    assert.equal(titleName?.label, "封号");
+    assert.equal(titleName?.label, "头衔");
     const templeName = p1?.names.find((n) => n.kind === "other" && n.label === "庙号");
     assert.equal(templeName?.value, "高宗");
     const postName = p1?.names.find((n) => n.kind === "posthumous");
@@ -1019,8 +1019,8 @@ describe("GEDCOM 7.0 codec (single lineage 1:1)", () => {
     assert.deepEqual(
       titles.map((t) => ({ value: t.value, label: t.label })),
       [
-        { value: "江国公", label: "封号" },
-        { value: "礼部尚书", label: "封号" },
+        { value: "江国公", label: "头衔" },
+        { value: "礼部尚书", label: "头衔" },
       ],
     );
     const occu = p1.events.find((e) => e.type === "career");

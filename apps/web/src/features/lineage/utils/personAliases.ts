@@ -15,7 +15,7 @@ export const ALIAS_TYPE_OPTIONS: ReadonlyArray<{
   { value: '别名', label: '别名' },
   { value: '字', label: '字' },
   { value: '号', label: '号' },
-  { value: '封号', label: '封号' },
+  { value: '头衔', label: '头衔' },
   { value: '谥号', label: '谥号' },
   { value: '其他', label: '其他' },
 ];
@@ -28,7 +28,7 @@ export const CUSTOM_ALIAS_LABEL_PRESETS = [
   '法号',
 ] as const;
 
-/** 仅名姓完整称谓需要「姓氏」输入框，字/号/封号/谥号/其他默认单行全宽录入 */
+/** 仅名姓完整称谓需要「姓氏」输入框，字/号/头衔/谥号/其他默认单行全宽录入 */
 export const SURNAME_ELIGIBLE_ALIAS_TYPES = new Set<string>([
   '常用名',
   '别名',

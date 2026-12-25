@@ -55,8 +55,8 @@ exports.PERSON_NAME_KIND_SPECS = [
     },
     {
         kind: "title",
-        label: "封号",
-        aliases: ["封爵", "爵号"],
+        label: "头衔",
+        aliases: ["封号", "封爵", "爵号"],
         bioSlot: "title",
     },
     {
@@ -96,13 +96,17 @@ function resolvePersonNameKind(typeOrLabel) {
         return "other";
     return (_a = exports.LABEL_TO_PERSON_NAME_KIND.get(clean)) !== null && _a !== void 0 ? _a : "other";
 }
-/** 解析名号展示标签：优先非空自定义 `label`，否则回退标准中文名。 */
+/** 解析名号展示标签：优先非空自定义 `label`，否则回退标准中文名；若 `label` 为同类型历史别名（如 `title` 的「封号」），自动归一为标准中文名。 */
 function resolvePersonNameLabel(kind, label) {
     var _a;
-    const custom = typeof label === "string" ? label.trim() : "";
-    if (custom)
-        return custom;
     const spec = kind ? SPEC_BY_KIND.get(kind) : undefined;
+    const custom = typeof label === "string" ? label.trim() : "";
+    if (custom) {
+        if (spec && spec.aliases.includes(custom)) {
+            return spec.label;
+        }
+        return custom;
+    }
     return (_a = spec === null || spec === void 0 ? void 0 : spec.label) !== null && _a !== void 0 ? _a : "其他";
 }
 const TEMPLE_LABELS = new Set(["庙号", "尊号"]);
@@ -166,7 +170,7 @@ function resolvePersonNameSemantics(item) {
     if (kind === "title") {
         return {
             kind,
-            displayType: displayType || "封号",
+            displayType: displayType || "头衔",
             fullName,
             bioSlot: "title",
             strippedValue: fullName,

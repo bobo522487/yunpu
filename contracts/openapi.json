@@ -6071,6 +6071,7 @@
           "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
           "openDirection": {"type":"string","enum":["right","left"]},
           "tocStyle": {"type":"string","enum":["vertical","horizontal"]},
+          "articleDirection": {"type":"string","enum":["vertical","horizontal"]},
           "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
           "showDiaoxian": {"type":"boolean"},
           "showShixi": {"type":"boolean"},

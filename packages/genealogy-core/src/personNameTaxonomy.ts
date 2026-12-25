@@ -78,8 +78,8 @@ export const PERSON_NAME_KIND_SPECS: ReadonlyArray<PersonNameKindSpec> = [
   },
   {
     kind: "title",
-    label: "封号",
-    aliases: ["封爵", "爵号"],
+    label: "头衔",
+    aliases: ["封号", "封爵", "爵号"],
     bioSlot: "title",
   },
   {
@@ -134,14 +134,19 @@ export function resolvePersonNameKind(
   return LABEL_TO_PERSON_NAME_KIND.get(clean) ?? "other";
 }
 
-/** 解析名号展示标签：优先非空自定义 `label`，否则回退标准中文名。 */
+/** 解析名号展示标签：优先非空自定义 `label`，否则回退标准中文名；若 `label` 为同类型历史别名（如 `title` 的「封号」），自动归一为标准中文名。 */
 export function resolvePersonNameLabel(
   kind: string | null | undefined,
   label?: string | null,
 ): string {
-  const custom = typeof label === "string" ? label.trim() : "";
-  if (custom) return custom;
   const spec = kind ? SPEC_BY_KIND.get(kind) : undefined;
+  const custom = typeof label === "string" ? label.trim() : "";
+  if (custom) {
+    if (spec && spec.aliases.includes(custom)) {
+      return spec.label;
+    }
+    return custom;
+  }
   return spec?.label ?? "其他";
 }
 
@@ -223,7 +228,7 @@ export function resolvePersonNameSemantics(item: {
   if (kind === "title") {
     return {
       kind,
-      displayType: displayType || "封号",
+      displayType: displayType || "头衔",
       fullName,
       bioSlot: "title",
       strippedValue: fullName,

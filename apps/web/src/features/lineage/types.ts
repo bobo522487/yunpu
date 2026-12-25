@@ -27,7 +27,7 @@ export type PersonAliasType =
   | '别名'
   | '字'
   | '号'
-  | '封号'
+  | '头衔'
   | '曾用名'
   | '乳名'
   | '谱名'

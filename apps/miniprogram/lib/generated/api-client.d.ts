@@ -216,6 +216,7 @@ export interface ApiComponents {
     pageNumberStyle?: "chinese" | "arabic";
     openDirection?: "right" | "left";
     tocStyle?: "vertical" | "horizontal";
+    articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
     showShixi?: boolean;

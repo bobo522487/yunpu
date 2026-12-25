@@ -31,6 +31,7 @@ import {
   LABEL_TO_NAME_KIND,
   NAME_KIND_SET,
   PARENT_RELATION_SET,
+  resolvePersonNameLabel,
 } from "./gedcomTypes";
 
 /**
@@ -464,7 +465,7 @@ function parsePersonNames(
     aliases.push({
       kind,
       value: parsedAlias.displayName,
-      label: typePhrase || undefined,
+      label: typePhrase ? resolvePersonNameLabel(kind, typePhrase) : undefined,
     });
   }
 
@@ -729,7 +730,7 @@ function parseIndiRecords(
         aliases.push({
           kind: "title",
           value: extraTitle,
-          label: "封号",
+          label: "头衔",
         });
       }
     }

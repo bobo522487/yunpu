@@ -22,8 +22,8 @@ import {
   type GedcomExportPerson,
   type GedcomExportRelation,
   LABEL_TO_NAME_KIND,
-  NAME_KIND_LABEL,
   PARENT_RELATION_SET,
+  resolvePersonNameLabel,
   SCHMA_TAGS,
   SPOUSE_RELATION_SET,
 } from "./gedcomTypes";
@@ -403,7 +403,7 @@ function writePersonRecord(
           ? "OTHER"
           : "AKA";
     pushLine(lines, 2, "TYPE", gedType);
-    const phrase = alias.label?.trim() || NAME_KIND_LABEL[alias.kind];
+    const phrase = resolvePersonNameLabel(alias.kind, alias.label);
     if (phrase) {
       pushLine(lines, 3, "PHRASE", escapeGedcomPayload(phrase));
     }

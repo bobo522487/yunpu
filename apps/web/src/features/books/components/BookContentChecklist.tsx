@@ -389,7 +389,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
 
       {/* 主体：封面 + 编排四段（可拖拽/章节管理）+ 封底 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
-        {/* 固定装帧页：封面（封一、封二）与扉页（正面、反面）拆分呈现（ADR-0185） */}
+        {/* 固定装帧页：封面（封一、封二）与扉页（正面、反面）拆分呈现（ADR-0186） */}
         {[
           {
             id: '__front_matter__',

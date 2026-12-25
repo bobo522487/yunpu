@@ -21,7 +21,7 @@ function makePage(
   };
 }
 
-describe('bookStructureBlueprint (ADR-0185)', () => {
+describe('bookStructureBlueprint (ADR-0186)', () => {
   it('defines the canonical 9-slot book order and numbering/TOC rules', () => {
     expect(CANONICAL_BOOK_SLOTS.map((s) => s.label)).toEqual([
       '封面',

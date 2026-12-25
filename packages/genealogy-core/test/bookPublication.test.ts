@@ -30,7 +30,7 @@ describe("bookPublication", () => {
     expect(toChineseNumeral(-1)).toBe("-1");
   });
 
-  it("uses 附录 as the authoritative label for appendix section (ADR-0185)", () => {
+  it("uses 附录 as the authoritative label for appendix section (ADR-0186)", () => {
     expect(BOOK_SECTION_LABELS.preface).toBe("卷首");
     expect(BOOK_SECTION_LABELS.body).toBe("正文");
     expect(BOOK_SECTION_LABELS.lineage).toBe("世系");

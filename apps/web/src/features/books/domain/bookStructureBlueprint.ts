@@ -23,7 +23,7 @@ export interface BookStructureSlotSpec {
 }
 
 /**
- * 谱书九段标准结构蓝图（ADR-0185 唯一真相源）：
+ * 谱书九段标准结构蓝图（ADR-0186 唯一真相源）：
  * 封面（封一、封二） → 扉页（正面、反面） → 卷首 → 目录 → 正文 → 索引 → 世系（世系图、世系表） → 附录 → 封底
  */
 export const CANONICAL_BOOK_SLOTS: readonly BookStructureSlotSpec[] = [
@@ -136,7 +136,7 @@ const BACK_COVER_PAGE_LABELS: Partial<Record<CompiledPage['type'], string>> = {
 };
 
 /**
- * 将编译后的页面序列按九段蓝图归类为「封面 / 扉页 / 目录 / 封底」四组固定清单项（ADR-0185）。
+ * 将编译后的页面序列按九段蓝图归类为「封面 / 扉页 / 目录 / 封底」四组固定清单项（ADR-0186）。
  */
 export function classifyBookFixedParts(
   compiledPages: readonly CompiledPage[],

@@ -107,6 +107,7 @@ export function wrapHorizontalText(
 export interface ArticleMetrics {
   font: string;
   headingFont: string;
+  headingFontFamilies: { h1: string; h2: string; h3: string };
   bodyFont: number;
   titleFont: number;
   authorFont: number;
@@ -124,6 +125,16 @@ export interface ArticleMetrics {
 export const VERTICAL_ARTICLE_CHAR_STEP_RATIO = 1.08;
 export const VERTICAL_MIN_COL_PITCH_RATIO = 1.35;
 
+/**
+ * 精确浮点竖排列距（去除逐列 Math.ceil 累计漂移，保证与 CSS line-height 一致）。
+ */
+export function computeVerticalColumnPitch(
+  fontPx: number,
+  lineRatio: number,
+): number {
+  return fontPx * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, lineRatio);
+}
+
 export function resolveArticleMetrics(
   layout: BookLayoutConfig,
   pxPerMm: number,
@@ -131,9 +142,15 @@ export function resolveArticleMetrics(
 ): ArticleMetrics {
   const token = resolveDensityToken(layout.density);
   const pt = layout.proseTypography;
+  const prose = resolveBookProseTypography(layout);
   const bodyPt = pt?.body?.fontSizePt ?? token.bodyPt;
   const bodyFont = ptToPx(bodyPt, pxPerMm);
   const bodyFontFamily = pt?.body?.fontFamily ?? layout.fontFamily;
+  const headingFontFamilies = {
+    h1: getBookFontStack(prose.h1.fontFamily),
+    h2: getBookFontStack(prose.h2.fontFamily),
+    h3: getBookFontStack(prose.h3.fontFamily),
+  };
   const headingFont = pt?.h1?.fontFamily
     ? getBookFontStack(pt.h1.fontFamily)
     : PDF_HEADING_FONT_STACK;
@@ -142,9 +159,7 @@ export function resolveArticleMetrics(
     layout,
     writingDirection ?? null,
   );
-  const verticalColStepX = Math.ceil(
-    bodyFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, lineRatio),
-  );
+  const verticalColStepX = computeVerticalColumnPitch(bodyFont, lineRatio);
   const verticalColGap = Math.max(
     Math.round(bodyFont * 0.35),
     verticalColStepX - bodyFont,
@@ -152,6 +167,7 @@ export function resolveArticleMetrics(
   return {
     font: getBookFontStack(bodyFontFamily),
     headingFont,
+    headingFontFamilies,
     bodyFont,
     titleFont: ptToPx(
       pt?.h1?.fontSizePt ?? PDF_TYPOGRAPHY_PT.article.pageTitle,
@@ -322,11 +338,10 @@ export interface VerticalArticleHeaderMetrics {
 export function resolveVerticalArticleHeaderMetrics(
   m: Pick<ArticleMetrics, 'titleFont' | 'authorFont' | 'bodyFont' | 'lineRatio'>,
 ): VerticalArticleHeaderMetrics {
-  const pitchRatio = Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio);
   return {
-    titlePitch: Math.ceil(m.titleFont * pitchRatio),
-    authorPitch: Math.ceil(m.authorFont * pitchRatio),
-    headerTrailingGap: Math.ceil(m.bodyFont * 0.8),
+    titlePitch: computeVerticalColumnPitch(m.titleFont, m.lineRatio),
+    authorPitch: computeVerticalColumnPitch(m.authorFont, m.lineRatio),
+    headerTrailingGap: Math.round(m.bodyFont * 0.8),
   };
 }
 

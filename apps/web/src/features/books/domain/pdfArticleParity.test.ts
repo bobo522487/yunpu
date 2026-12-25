@@ -529,12 +529,10 @@ describe('PDF chrome & article parity (ADR-0131)', () => {
     const pxPerMm = EDITOR_CSS_PX_PER_MM;
     const bodyFont = 19;
     const bodyLineH = Math.round(bodyFont * 1.5); // 29px
-    const startOffset = Math.round(pxPerMm * 2); // 8px
-    // Craft a box tall enough for 3 full line-boxes (8 + 3*29 = 95px) plus
-    // 22px leftover (> bodyFont=19px, < bodyLineH=29px). Previously, the
-    // splitter checked `cursorY + pFont <= maxY` and squeezed a 4th line whose
-    // bottom overflowed maxY by 7px.
-    const box = { x: 0, y: 0, w: 220, h: startOffset + bodyLineH * 3 + 22 };
+    // Craft a box tall enough for 3 full line-boxes (3*29 = 87px) plus
+    // 22px leftover (> bodyFont=19px, < bodyLineH=29px). Since startTopY equals
+    // box.y (ADR-0189), only 3 full line-boxes fit without clipping the 4th line.
+    const box = { x: 0, y: 0, w: 220, h: bodyLineH * 3 + 22 };
     const text = '桐梓毛台陈氏宗谱凡例正文条款测试文字'.repeat(5);
     const chunks = splitArticleBlocksToFit(
       createDeterministicTextMeasurer(),

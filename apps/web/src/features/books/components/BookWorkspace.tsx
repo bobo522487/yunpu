@@ -669,6 +669,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
               book={activeBook}
               books={books}
               layout={liveEdition.layoutSnapshot ?? activeBook.layoutConfig}
+              compiledPages={liveEdition.pages ?? []}
               target={selectedTarget}
               articlesByKey={articlesByKey}
               canWrite={canWrite}

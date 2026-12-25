@@ -382,6 +382,7 @@
 .puwen-paginated-stage .article-word-prose.is-vertical.rm-with-pagination[rm-pagination-disabled] {
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  text-spacing-trim: normal;
   line-height: max(1.35, var(--puwen-body-line-height, 1.5));
   letter-spacing: 0.08em;
   width: var(--puwen-vertical-width, 497px) !important;
@@ -544,6 +545,56 @@
   display: block;
   width: 0;
   height: auto;
+}
+
+/* Injected read-only article header widget (page 1 title & author parity with Book Preview / PDF) */
+.article-word-prose .puwen-injected-header {
+  user-select: none;
+  pointer-events: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+
+.article-word-prose .puwen-injected-header-title {
+  font-family: var(--puwen-h1-font-family, 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  font-size: var(--puwen-h1-font-size, 29.33px);
+  font-weight: 700;
+  line-height: 1.4;
+  text-indent: 0;
+  margin: 0;
+}
+
+.article-word-prose .puwen-injected-header-author {
+  font-family: var(--puwen-body-font-family, 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif);
+  font-size: 14px;
+  line-height: 1.4;
+  opacity: 0.7;
+  text-indent: 0;
+  margin: 0;
+}
+
+.article-word-prose .puwen-injected-header.is-modern-center .puwen-injected-header-title,
+.article-word-prose .puwen-injected-header.is-modern-center .puwen-injected-header-author {
+  text-align: center;
+}
+
+.article-word-prose.is-vertical .puwen-injected-header {
+  display: block;
+  margin: 0;
+  margin-left: calc(var(--puwen-body-font-size, 18.67px) * 0.8);
+}
+
+.article-word-prose.is-vertical .puwen-injected-header-title {
+  line-height: max(1.35, var(--puwen-body-line-height, 1.5));
+  margin: 0;
+}
+
+.article-word-prose.is-vertical .puwen-injected-header-author {
+  line-height: max(1.35, var(--puwen-body-line-height, 1.5));
+  padding-top: 2em;
+  margin: 0;
 }
 
 /* Clean print / PDF capture state (forced light paper + crisp ink, ADR-0065) */

@@ -39,6 +39,10 @@ import { useWordPaginationSync } from './useWordPaginationSync';
 import { useWordArticleViewport } from './useWordArticleViewport';
 import type { ArticleDocument } from '../types';
 import { createArticleExtensions } from '../extensions/createArticleExtensions';
+import {
+  ARTICLE_INJECTED_HEADER_REFRESH_META,
+  type ArticleInjectedHeaderState,
+} from '../extensions/ArticleInjectedHeader';
 import { createPersonMentionView } from './personMentionViewRegistry';
 import type { MentionCandidate } from '../domain/personMention';
 import { useProjectId } from '../../../hooks/useProjectId';
@@ -53,6 +57,12 @@ import {
 } from '../domain/articleFormatting';
 import { toast } from 'sonner';
 import type { BookLayoutConfig, BookRecord } from '../../books/types';
+import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
+import {
+  EDITOR_CSS_PX_PER_MM,
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+} from '../../books/domain/bookTypesettingSpec';
 import { resolveBookHeaderMeta } from '../../books/domain/bookResolution';
 import {
   buildSyntheticDefaultBook,
@@ -62,8 +72,10 @@ import {
 import { openTypesetSliceInNewTab } from '../../../store/useTypesetSlicePreviewStore';
 import {
   getArticleSheetSpecKey,
+  resolveArticlePageBanxinSide,
   resolveArticleSheetSpec,
 } from '../domain/articleBookLayout';
+import type { ZoomFitMode } from '../domain/articleZoom';
 import {
   isEditorComposing,
   shouldSyncExternalArticleContent,
@@ -85,6 +97,10 @@ interface WordArticleEditorProps {
     paperSizeLabel: string;
   }>;
   onSelectReferenceBook?: (bookId: string) => void;
+  defaultFitMode?: ZoomFitMode;
+  startPageNo?: number;
+  initialBanxinSide?: BanxinSide;
+  suppressInjectedHeader?: boolean;
   readOnly?: boolean;
   onUpdateArticle?: (
     updates: Partial<
@@ -133,6 +149,10 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
   activeBookId,
   switchableBooks,
   onSelectReferenceBook,
+  defaultFitMode,
+  startPageNo = 1,
+  initialBanxinSide,
+  suppressInjectedHeader = false,
   readOnly = false,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -210,13 +230,54 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     graphIndexByChart,
   );
 
-  const sheetSpec = useMemo(
+  const baseSheetSpec = useMemo(
     () => resolveArticleSheetSpec(bookLayout),
     [bookLayout],
   );
-  const sheetSpecKey = getArticleSheetSpecKey(sheetSpec);
+  const sheetSpec = useMemo(() => {
+    if (!initialBanxinSide) return baseSheetSpec;
+    const defaultOddSide = resolveArticlePageBanxinSide(
+      1,
+      baseSheetSpec.bindingStyle,
+    );
+    if (initialBanxinSide === defaultOddSide) return baseSheetSpec;
+    return {
+      ...baseSheetSpec,
+      oddExtraMarginLeft: baseSheetSpec.evenExtraMarginLeft,
+      oddExtraMarginRight: baseSheetSpec.evenExtraMarginRight,
+      evenExtraMarginLeft: baseSheetSpec.oddExtraMarginLeft,
+      evenExtraMarginRight: baseSheetSpec.oddExtraMarginRight,
+    };
+  }, [baseSheetSpec, initialBanxinSide]);
+  const sheetSpecKey = `${getArticleSheetSpecKey(sheetSpec)}|${initialBanxinSide ?? ''}`;
   const sheetSpecRef = useRef(sheetSpec);
   sheetSpecRef.current = sheetSpec;
+
+  const docAuthor = article.author?.trim() || '';
+  const bookEditor = activeBook?.editor?.trim() || '';
+  const displayedAuthor =
+    docAuthor && docAuthor !== bookEditor ? docAuthor : '';
+  const isModernCenter = sheetSpec.layoutConfig.lineageStyle === 'modern_double';
+  const injectedHeaderState = useMemo<ArticleInjectedHeaderState | null>(() => {
+    if (suppressInjectedHeader) return null;
+    return {
+      title: article.title,
+      author: displayedAuthor,
+      writingMode,
+      isModernCenter,
+      authorFontPx: ptToPx(PDF_TYPOGRAPHY_PT.article.author, EDITOR_CSS_PX_PER_MM),
+    };
+  }, [
+    suppressInjectedHeader,
+    article.title,
+    displayedAuthor,
+    writingMode,
+    isModernCenter,
+  ]);
+  const injectedHeaderRef = useRef<ArticleInjectedHeaderState | null>(
+    injectedHeaderState,
+  );
+  injectedHeaderRef.current = injectedHeaderState;
 
   const extensions = useMemo(() => {
     void sheetSpecKey;
@@ -226,6 +287,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
       sheetSpec: sheetSpecRef.current,
       getProjectId: () => activeProjectIdRef.current,
       getPeople: () => mentionPeopleRef.current,
+      getInjectedHeader: () => injectedHeaderRef.current,
       mentionView: createPersonMentionView(() =>
         mentionPeopleRef.current.map((p) => ({
           id: p.personId,
@@ -361,6 +423,17 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     if (!editor) return;
     editor.setEditable(!isPreview);
   }, [editor, isPreview]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (isEditorComposing(editor, isEditorComposingRef.current)) return;
+    const tr = editor.state.tr.setMeta(
+      ARTICLE_INJECTED_HEADER_REFRESH_META,
+      Date.now(),
+    );
+    tr.setMeta('addToHistory', false);
+    editor.view.dispatch(tr);
+  }, [editor, injectedHeaderState]);
 
   useEffect(() => {
     if (!editor) return;
@@ -521,6 +594,7 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
     paginatedPageCount,
     setCurrentPage,
     sheetSpec,
+    defaultFitMode,
   });
 
   const liveWordCount = useMemo(() => {
@@ -641,6 +715,8 @@ export const WordArticleEditor: React.FC<WordArticleEditorProps> = ({
           hallName={resolvedHallName}
           articleTitle={article.title}
           sheetSpec={sheetSpec}
+          startPageNo={startPageNo}
+          initialBanxinSide={initialBanxinSide}
           contextMenu={contextMenu}
           onDismissContextMenu={() => setContextMenu(null)}
           onOpenContextMenu={setContextMenu}

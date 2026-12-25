@@ -3,6 +3,7 @@ import { EditorContent, type Editor } from '@tiptap/react';
 import { ArticleBubbleMenu } from './ArticleBubbleMenu';
 import type { ArticleContextMenuState } from './ArticleContextMenu';
 import { BanxinPageOverlay } from './BanxinPageOverlay';
+import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   DEFAULT_ARTICLE_SHEET_SPEC,
@@ -30,6 +31,8 @@ interface WordEditorStageProps {
   hallName: string;
   articleTitle: string;
   sheetSpec?: ArticleSheetSpec;
+  startPageNo?: number;
+  initialBanxinSide?: BanxinSide;
   contextMenu: ArticleContextMenuState | null;
   onDismissContextMenu: () => void;
   onOpenContextMenu: (position: ArticleContextMenuState) => void;
@@ -50,6 +53,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
   hallName,
   articleTitle,
   sheetSpec,
+  startPageNo = 1,
+  initialBanxinSide,
   contextMenu,
   onDismissContextMenu,
   onOpenContextMenu,
@@ -57,6 +62,19 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
 }) => {
   const effectiveDims = sheetSpec ?? DEFAULT_ARTICLE_SHEET_SPEC;
   const verticalMetrics = computeVerticalLayoutMetrics(effectiveDims);
+  const verticalSideBox =
+    writingMode === 'vertical' && initialBanxinSide
+      ? effectiveDims.chromeGeometryBySide[initialBanxinSide].contentBox
+      : null;
+  const verticalProseWidth = verticalSideBox
+    ? Math.max(180, verticalSideBox.w)
+    : verticalMetrics.prosePageWidth;
+  const verticalPadLeft = verticalSideBox
+    ? verticalSideBox.x
+    : effectiveDims.marginLeft + effectiveDims.oddExtraMarginLeft;
+  const verticalPadRight = verticalSideBox
+    ? Math.max(0, effectiveDims.pageWidth - (verticalSideBox.x + verticalSideBox.w))
+    : effectiveDims.marginRight + effectiveDims.oddExtraMarginRight;
   const proseTypo = resolveBookProseTypography(sheetSpec?.layoutConfig);
   const ptToCssPx = (pt: number) => `${ptToPx(pt, EDITOR_CSS_PX_PER_MM)}px`;
   const stageStyle = {
@@ -70,7 +88,7 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
           )}px`,
         }
       : {}),
-    '--puwen-vertical-width': `${verticalMetrics.prosePageWidth}px`,
+    '--puwen-vertical-width': `${verticalProseWidth}px`,
     '--puwen-vertical-height': `${verticalMetrics.contentHeight}px`,
     '--puwen-vertical-gap': `${verticalMetrics.columnGap}px`,
     '--puwen-body-font-family': getBookFontStack(proseTypo.body.fontFamily),
@@ -151,6 +169,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
             hallName={hallName}
             writingMode={writingMode}
             sheetSpec={sheetSpec}
+            startPageNo={startPageNo}
+            initialBanxinSide={initialBanxinSide}
           />
           {!readOnly && <ArticleBubbleMenu editor={editor} isPreview={isPreview} defaultLineHeight={proseTypo.lineHeight} />}
           <div
@@ -159,8 +179,8 @@ export const WordEditorStage: React.FC<WordEditorStageProps> = ({
               writingMode === 'vertical'
                 ? {
                     paddingTop: `${verticalMetrics.topInset}px`,
-                    paddingLeft: `${effectiveDims.marginLeft + effectiveDims.oddExtraMarginLeft}px`,
-                    paddingRight: `${effectiveDims.marginRight + effectiveDims.oddExtraMarginRight}px`,
+                    paddingLeft: `${verticalPadLeft}px`,
+                    paddingRight: `${verticalPadRight}px`,
                   }
                 : undefined
             }

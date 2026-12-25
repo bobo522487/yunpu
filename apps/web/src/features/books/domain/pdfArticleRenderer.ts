@@ -7,6 +7,7 @@ import {
   createCanvasTextMeasurer,
   getBookFontStack as getCanvasFontFamily,
   htmlToArticleBlocks,
+  computeVerticalColumnPitch,
   isZeroIndentVerticalParagraph,
   MIN_IMAGE_WIDTH_PCT,
   paginateArticlePages,
@@ -17,7 +18,6 @@ import {
   resolveBlockFontSizePx,
   resolveRunFontSpec,
   splitArticleBlocksToFit,
-  VERTICAL_MIN_COL_PITCH_RATIO,
   type ArticleBlock as PdfArticleBlock,
   type ArticleTableRow,
   type ArticleTextAlign,
@@ -695,7 +695,7 @@ export async function drawArticlePage(
         1,
         drawRichVerticalTextBlock(ctx, {
           runs: [{ text: visibleTitle, bold: true }],
-          box: { x: box.x, y: box.y + 8, w: Math.max(m.titleFont, rightEdge - box.x), h: box.h - 16 },
+          box: { x: box.x, y: box.y, w: Math.max(m.titleFont, rightEdge - box.x), h: box.h },
           defaultFontPx: m.titleFont,
           defaultFontFamily: m.headingFont,
           defaultColor: ink,
@@ -712,7 +712,7 @@ export async function drawArticlePage(
           1,
           drawRichVerticalTextBlock(ctx, {
             runs: [{ text: visibleAuthor }],
-            box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
+            box: { x: box.x, y: box.y, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h },
             defaultFontPx: m.authorFont,
             defaultFontFamily: m.font,
             defaultColor: muted,
@@ -800,9 +800,7 @@ export async function drawArticlePage(
           ? m.titleFont
           : m.headingSizePx[block.kind];
         const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-        const hStepX = Math.ceil(
-          hFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-        );
+        const hStepX = computeVerticalColumnPitch(hFont, m.lineRatio);
         const leadingGap = isLeadingSuppressedTitle ? 0 : Math.ceil(hFont * 0.55);
         const trailingGap = isLeadingSuppressedTitle
           ? Math.ceil(hFont * 0.65)
@@ -813,7 +811,7 @@ export async function drawArticlePage(
           block.runs && block.runs.length > 0 ? block.runs : [{ text: block.text }];
         const cols = drawRichVerticalTextBlock(ctx, {
           runs: hRuns,
-          box: { x: box.x, y: box.y + 8, w: Math.max(hFont, rightEdge - box.x), h: box.h - 16 },
+          box: { x: box.x, y: box.y, w: Math.max(hFont, rightEdge - box.x), h: box.h },
           defaultFontPx: hFont,
           defaultFontFamily: hFamily,
           defaultColor: block.color || ink,
@@ -833,7 +831,7 @@ export async function drawArticlePage(
             1,
             drawRichVerticalTextBlock(ctx, {
               runs: [{ text: rawAuthor }],
-              box: { x: box.x, y: box.y + 8, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h - 16 },
+              box: { x: box.x, y: box.y, w: Math.max(m.authorFont, rightEdge - box.x), h: box.h },
               defaultFontPx: m.authorFont,
               defaultFontFamily: m.font,
               defaultColor: muted,
@@ -849,8 +847,9 @@ export async function drawArticlePage(
         }
       } else {
         const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
-        const pStepX = Math.ceil(
-          pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
+        const pStepX = computeVerticalColumnPitch(
+          pFont,
+          block.lineHeight ?? m.lineRatio,
         );
         const pFamily = block.fontFamily || m.font;
         const prevBlock = blocks[idx - 1];
@@ -878,7 +877,7 @@ export async function drawArticlePage(
           : baseRuns;
         const cols = drawRichVerticalTextBlock(ctx, {
           runs: pRuns,
-          box: { x: box.x, y: box.y + 8, w: Math.max(pFont, rightEdge - box.x), h: box.h - 16 },
+          box: { x: box.x, y: box.y, w: Math.max(pFont, rightEdge - box.x), h: box.h },
           defaultFontPx: pFont,
           defaultFontFamily: pFamily,
           defaultColor: block.color || (block.isQuote ? '#4a423a' : ink),
@@ -897,7 +896,7 @@ export async function drawArticlePage(
     return;
   }
 
-  let y = box.y + Math.round(pxPerMm * 2);
+  let y = box.y;
   if (showPageTitle) {
     ctx.fillStyle = ink;
     ctx.font = `700 ${m.titleFont}px ${m.headingFont}`;

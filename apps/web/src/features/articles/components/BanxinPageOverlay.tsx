@@ -1,5 +1,6 @@
 import React from 'react';
 import { PageChromeFrame } from '@/components/PageChromeFrame';
+import type { BanxinSide } from '../../books/domain/bookFlipReaderModel';
 import type { ArticleWritingMode } from '../extensions/ArticleDocument';
 import {
   resolveArticleOverlayChromeSpec,
@@ -17,6 +18,8 @@ export interface BanxinPageOverlayProps {
   hallName: string;
   writingMode?: ArticleWritingMode;
   sheetSpec?: ArticleSheetSpec;
+  startPageNo?: number;
+  initialBanxinSide?: BanxinSide;
 }
 
 /**
@@ -35,8 +38,11 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
   hallName,
   writingMode = 'horizontal',
   sheetSpec,
+  startPageNo = 1,
+  initialBanxinSide,
 }) => {
   const safeCount = Math.max(1, pageCount);
+  const safeStartPageNo = Math.max(1, Math.floor(startPageNo));
   const spec = sheetSpec ?? resolveArticleSheetSpec();
   const {
     pageWidth,
@@ -59,13 +65,20 @@ export const BanxinPageOverlay: React.FC<BanxinPageOverlayProps> = ({
       style={{ width: `${pageWidth}px` }}
     >
       {Array.from({ length: safeCount }, (_, idx) => {
-        const pageNo = idx + 1;
-        // 竖排多栏编辑态为单一连续容器，无法按页切换左右内边距；统一对齐奇数页版心避免偶数页压字（ADR-0185）。
+        const pageNo = safeStartPageNo + idx;
+        // 竖排多栏编辑态为单一连续容器，无法按页切换左右内边距；统一对齐首屏版心避免偶数页压字（ADR-0185 / ADR-0189）。
         // 单篇预览、谱书在线预览与 PDF 均按单页独立渲染并保留完整奇偶镜像版心。
-        const pageBanxinSide = resolveArticlePageBanxinSide(
-          writingMode === 'vertical' ? 1 : pageNo,
-          spec.bindingStyle,
-        );
+        const pageBanxinSide =
+          writingMode === 'vertical'
+            ? (initialBanxinSide ??
+              resolveArticlePageBanxinSide(1, spec.bindingStyle))
+            : initialBanxinSide
+              ? idx % 2 === 0
+                ? initialBanxinSide
+                : initialBanxinSide === 'left'
+                  ? 'right'
+                  : 'left'
+              : resolveArticlePageBanxinSide(pageNo, spec.bindingStyle);
         const framePad = resolveArticlePageFramePadding(spec, pageBanxinSide);
         const chrome = resolveArticleOverlayChromeSpec({
           pageNo,

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   type Dispatch,
   type RefObject,
@@ -24,6 +25,7 @@ interface UseWordArticleViewportOptions {
   paginatedPageCount: number;
   setCurrentPage: Dispatch<SetStateAction<number>>;
   sheetSpec?: PaginatedSheetDimensions;
+  defaultFitMode?: ZoomFitMode;
 }
 
 export function useWordArticleViewport({
@@ -32,9 +34,10 @@ export function useWordArticleViewport({
   paginatedPageCount,
   setCurrentPage,
   sheetSpec = DEFAULT_ARTICLE_SHEET_SPEC,
+  defaultFitMode = 'custom',
 }: UseWordArticleViewportOptions) {
   const [zoomPercent, setZoomPercent] = useState<number>(125);
-  const [fitMode, setFitMode] = useState<ZoomFitMode>('custom');
+  const [fitMode, setFitMode] = useState<ZoomFitMode>(defaultFitMode);
   const {
     fallbackFullscreen,
     effectiveFullscreen,
@@ -57,6 +60,12 @@ export function useWordArticleViewport({
     },
     [scrollContainerRef, sheetSpec],
   );
+
+  // Compute initial fit zoom before first paint when defaultFitMode is non-custom
+  useLayoutEffect(() => {
+    if (fitMode === 'custom') return;
+    recomputeFitZoom(fitMode);
+  }, [fitMode, recomputeFitZoom]);
 
   // Keep fitMode synced when viewport resizes or sheet dimensions change
   useEffect(() => {

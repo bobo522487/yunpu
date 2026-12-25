@@ -13,13 +13,13 @@ import {
 import {
   type ArticleMetrics,
   buildCharMappedVerticalTokens,
+  computeVerticalColumnPitch,
   isZeroIndentVerticalParagraph,
   planVerticalTokenColumns,
   resolveArticleMetrics,
   resolveDefaultTextMeasurer,
   resolveVerticalArticleHeaderMetrics,
   type TextMeasurer,
-  VERTICAL_MIN_COL_PITCH_RATIO,
   wrapHorizontalText,
 } from './bookTextMeasurer';
 import {
@@ -196,7 +196,7 @@ function splitVerticalArticleBlocks(
       ? Math.max(
           1,
           planVerticalTokenColumns(buildCharMappedVerticalTokens(pageTitle), {
-            maxHeight: Math.max(m.titleFont * m.verticalCharStepRatio, box.h - 16),
+            maxHeight: Math.max(m.titleFont * m.verticalCharStepRatio, box.h),
             stepY: m.titleFont * m.verticalCharStepRatio,
             firstColIndentUnits: 0,
           }).columns.length,
@@ -207,7 +207,7 @@ function splitVerticalArticleBlocks(
       ? Math.max(
           1,
           planVerticalTokenColumns(buildCharMappedVerticalTokens(pageAuthor), {
-            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h - 16),
+            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h),
             stepY: m.authorFont * m.verticalCharStepRatio,
             firstColIndentUnits: 0,
             allColsTopIndentUnits: 2,
@@ -309,13 +309,11 @@ function splitVerticalArticleBlocks(
         ? m.titleFont
         : m.headingSizePx[block.kind];
       const hFont = resolveBlockFontSizePx(block, defaultHFont, pxPerMm);
-      const hStepX = Math.ceil(
-        hFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
-      );
+      const hStepX = computeVerticalColumnPitch(hFont, m.lineRatio);
       const hStepY = hFont * m.verticalCharStepRatio;
       const hTokens = buildCharMappedVerticalTokens(block.text);
       const hPlan = planVerticalTokenColumns(hTokens, {
-        maxHeight: Math.max(hStepY, box.h - 16),
+        maxHeight: Math.max(hStepY, box.h),
         stepY: hStepY,
         firstColIndentUnits: 0,
       });
@@ -339,7 +337,7 @@ function splitVerticalArticleBlocks(
         const inlineAuthorCols = Math.max(
           1,
           planVerticalTokenColumns(buildCharMappedVerticalTokens(pageAuthor), {
-            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h - 16),
+            maxHeight: Math.max(m.authorFont * m.verticalCharStepRatio, box.h),
             stepY: m.authorFont * m.verticalCharStepRatio,
             firstColIndentUnits: 0,
             allColsTopIndentUnits: 2,
@@ -351,8 +349,9 @@ function splitVerticalArticleBlocks(
     }
 
     const pFont = resolveBlockFontSizePx(block, m.bodyFont, pxPerMm);
-    const stepX = Math.ceil(
-      pFont * Math.max(VERTICAL_MIN_COL_PITCH_RATIO, m.lineRatio),
+    const stepX = computeVerticalColumnPitch(
+      pFont,
+      block.lineHeight ?? m.lineRatio,
     );
     const stepY = pFont * m.verticalCharStepRatio;
     const prevBlock = currentBlocks[currentBlocks.length - 1];
@@ -363,7 +362,7 @@ function splitVerticalArticleBlocks(
       Boolean(block.isQuote) && !(nextBlock?.kind === 'p' && nextBlock.isQuote);
     const quoteRuleW = startsQuoteRun ? Math.round(pFont * 0.6) : 0;
     const quoteGap = endsQuoteRun ? Math.round(pFont * 0.55) : 0;
-    const availCols = Math.floor((availW - quoteRuleW) / stepX);
+    const availCols = Math.floor((availW - quoteRuleW + 0.5) / stepX);
     if (availCols <= 0 && currentBlocks.length > 0) {
       flushPage();
       queue.unshift(block);
@@ -382,7 +381,7 @@ function splitVerticalArticleBlocks(
     const combinedTokens = [...markerTokens, ...bodyTokens];
 
     const maxColsHere = Math.max(1, availCols);
-    const usableH = Math.max(stepY, box.h - 16);
+    const usableH = Math.max(stepY, box.h);
     const plan = planVerticalTokenColumns(combinedTokens, {
       maxHeight: usableH,
       stepY,
@@ -445,7 +444,7 @@ function splitHorizontalArticleBlocks(
   const pagesOut: ArticleBlock[][] = [];
   let currentBlocks: ArticleBlock[] = [];
   const maxY = box.y + box.h;
-  const startTopY = box.y + Math.round(pxPerMm * 2);
+  const startTopY = box.y;
 
   const getInitialY = (firstPage: boolean): number => {
     let y = startTopY;

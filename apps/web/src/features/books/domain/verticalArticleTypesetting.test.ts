@@ -189,7 +189,7 @@ describe('Vertical column planning, GB/T 15835 weights, and kinsoku', () => {
     };
     const m = resolveArticleMetrics(layout, 4, 'vertical');
     expect(m.isVertical).toBe(true);
-    expect(m.verticalColStepX).toBe(Math.round(m.bodyFont * 1.8));
+    expect(m.verticalColStepX).toBeCloseTo(m.bodyFont * 1.8, 5);
     expect(m.verticalCharStepRatio).toBe(1.08);
   });
 
@@ -543,5 +543,116 @@ describe('Vertical PDF DisplayList recording & Web preview parity', () => {
       const plainLen = String(pg.contentHtml || '').replace(/<[^>]+>/g, '').length;
       expect(plainLen).toBeGreaterThan(80);
     }
+  });
+
+  it('packs vertical columns without Math.ceil rounding drift or 16px height subtraction (ADR-0189)', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 22 },
+        h2: { fontFamily: 'hei', fontSizePt: 16 },
+        h3: { fontFamily: 'hei', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+    };
+    const m = resolveArticleMetrics(layout, 3.7795, 'vertical');
+    // 20 columns exact width: float pitch avoids losing a column due to Math.ceil
+    const targetCols = 20;
+    const exactWidth = Math.floor(targetCols * m.verticalColStepX);
+    const charStepY = m.bodyFont * m.verticalCharStepRatio;
+    const charsPerCol = 10;
+    const box = { x: 0, y: 0, w: exactWidth, h: Math.ceil(charsPerCol * charStepY) };
+    // 20 columns * 10 chars = 200 chars; previously box.h - 16 dropped chars/col and ceil dropped cols
+    const text = '甲'.repeat(targetCols * charsPerCol - 2);
+    const chunks = splitArticleBlocksToFit(
+      mockMeasurer,
+      box,
+      '',
+      '',
+      [{ kind: 'p', text, noIndent: true }],
+      true,
+      layout,
+      3.7795,
+      undefined,
+      'vertical',
+    );
+    expect(chunks).toHaveLength(1);
+  });
+
+  it('renders vertical preview with zero top/bottom padding and horizontal preview with dynamic heading CSS vars (ADR-0189)', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      articleDirection: 'vertical',
+      proseTypography: {
+        body: { fontFamily: 'song', fontSizePt: 14 },
+        h1: { fontFamily: 'hei', fontSizePt: 24 },
+        h2: { fontFamily: 'kai', fontSizePt: 18 },
+        h3: { fontFamily: 'fangsong', fontSizePt: 15 },
+        lineHeight: 1.6,
+      },
+    };
+    const vertHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'article',
+          normalizedHtml: '<h1>卷首</h1><p>正文测试。</p>',
+          suppressTitle: true,
+          rawTitle: '卷首',
+          rawAuthor: '',
+          visibleTitle: '',
+          visibleAuthor: '',
+          isModernCenter: false,
+          writingDirection: 'vertical',
+        },
+        pageNumberStyle: 'chinese',
+        densityClass: 'text-[14px]',
+        articleRenderContext: {
+          layout,
+          editorContentWidth: 497,
+          editorContentHeight: 795,
+          scale: 1,
+        },
+      }),
+    );
+    expect(vertHtml).toContain('padding-top:0');
+    expect(vertHtml).toContain('padding-bottom:0');
+    expect(vertHtml).not.toContain('padding-top:8px');
+    expect(vertHtml).toContain('text-spacing-trim:normal');
+    expect(vertHtml).toContain('--pv-h1-font:');
+    expect(vertHtml).toContain('--pv-h2-font:');
+    expect(vertHtml).toContain('--pv-h3-font:');
+
+    const horizHtml = renderToStaticMarkup(
+      React.createElement(CompiledPageBody, {
+        body: {
+          kind: 'article',
+          normalizedHtml: '<h1>一</h1><h2>二</h2><h3>三</h3><p>正文</p>',
+          suppressTitle: false,
+          rawTitle: '谱序',
+          rawAuthor: '',
+          visibleTitle: '谱序',
+          visibleAuthor: '',
+          isModernCenter: true,
+          writingDirection: 'horizontal',
+        },
+        pageNumberStyle: 'arabic',
+        densityClass: 'text-[14px]',
+        articleRenderContext: {
+          layout,
+          editorContentWidth: 560,
+          editorContentHeight: 820,
+          scale: 1,
+        },
+      }),
+    );
+    expect(horizHtml).toContain('padding-top:0');
+    expect(horizHtml).toContain('--pv-h1-size:');
+    expect(horizHtml).toContain('--pv-h2-size:');
+    expect(horizHtml).toContain('--pv-h3-size:');
+    expect(horizHtml).not.toContain('text-[29px]');
+    expect(horizHtml).not.toContain('text-[21px]');
+    expect(horizHtml).not.toContain('text-[20px]');
   });
 });

@@ -11,6 +11,8 @@ import { useArticleActions } from '../../articles/queries';
 import type { ArticleDocument } from '../../articles/types';
 import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
+import { resolvePageBanxinSide } from '../domain/bookFlipReaderModel';
+import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import {
   countBooksReferencingArticle,
   findCatalogNode,
@@ -23,6 +25,7 @@ import type {
   BookRecord,
   CatalogChapterNode,
   CatalogLineageNode,
+  CompiledPage,
   LineageSubTableConfig,
 } from '../types';
 import { BookSettingsPage } from './BookSettingsPage';
@@ -34,6 +37,7 @@ export interface BookContextualEditPaneProps {
   book: BookRecord;
   books: readonly BookRecord[];
   layout: BookLayoutConfig;
+  compiledPages?: readonly CompiledPage[];
   target: BookWorkspaceTarget;
   articlesByKey: Record<string, ArticleDocument>;
   canWrite: boolean;
@@ -360,6 +364,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   book,
   books,
   layout,
+  compiledPages = [],
   target,
   articlesByKey,
   canWrite,
@@ -396,6 +401,24 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       articlesByKey,
     );
     const sharedCount = countBooksReferencingArticle(books, target.articleId);
+    const firstCompiledIdx = compiledPages.findIndex(
+      (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
+    );
+    const firstCompiledPage =
+      firstCompiledIdx >= 0 ? compiledPages[firstCompiledIdx] : undefined;
+    const startPageNo =
+      firstCompiledPage && firstCompiledPage.pageNo > 0
+        ? firstCompiledPage.pageNo
+        : 1;
+    const initialBanxinSide =
+      firstCompiledIdx >= 0
+        ? resolvePageBanxinSide(
+            firstCompiledIdx,
+            compiledPages.length,
+            resolveBookLayoutOptions(layout).openDirection,
+            compiledPages as CompiledPage[],
+          )
+        : undefined;
     if (!articleDoc) {
       return (
         <div
@@ -454,6 +477,9 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             projectBooks={books}
             activeBookId={book.id}
             switchableBooks={switchableBooks}
+            defaultFitMode="page-width"
+            startPageNo={startPageNo}
+            initialBanxinSide={initialBanxinSide}
             readOnly={!canWrite}
             onUpdateArticle={
               canWrite

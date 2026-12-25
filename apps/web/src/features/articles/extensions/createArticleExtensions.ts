@@ -31,12 +31,17 @@ import { PersonMention } from './PersonMention';
 import { InlineAnnotation } from './InlineAnnotation';
 import { SlashCommand, PersonMentionSuggestion } from './SlashCommand';
 import { PersonMentionLiveRefresh } from './PersonMentionLiveRefresh';
+import {
+  ArticleInjectedHeader,
+  type ArticleInjectedHeaderState,
+} from './ArticleInjectedHeader';
 import type { MentionCandidate } from '../domain/personMention';
 
 export function createArticleExtensions(options?: {
   mentionView?: ComponentType<ReactNodeViewProps>;
   getPeople?: () => MentionCandidate[];
   getProjectId?: () => string;
+  getInjectedHeader?: () => ArticleInjectedHeaderState | null;
   withFigureView?: boolean;
   withPagination?: boolean;
   sheetSpec?: PaginatedSheetDimensions;
@@ -127,6 +132,14 @@ export function createArticleExtensions(options?: {
 
   if (options?.mentionView) {
     extensions.push(PersonMentionLiveRefresh);
+  }
+
+  if (options?.getInjectedHeader) {
+    extensions.push(
+      ArticleInjectedHeader.configure({
+        getHeaderState: options.getInjectedHeader,
+      }),
+    );
   }
 
   return extensions;

@@ -32,7 +32,7 @@ export interface RegisterPreviewRenderContext {
 }
 
 const VERTICAL_ARTICLE_PROSE_CLASSNAME =
-  "break-words [&_p]:m-0 [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-w-[1em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:font-[var(--pv-h-font)] [&_h1]:text-[length:var(--pv-h1-size)] [&_h1]:font-bold [&_h1]:indent-0 [&_h1]:mx-[0.55em] [&_h2]:font-[var(--pv-h-font)] [&_h2]:text-[length:var(--pv-h2-size)] [&_h2]:font-bold [&_h2]:indent-0 [&_h2]:mx-[0.55em] [&_h3]:font-[var(--pv-h-font)] [&_h3]:text-[length:var(--pv-h3-size)] [&_h3]:font-bold [&_h3]:indent-0 [&_h3]:mx-[0.55em] [&_ul]:list-disc [&_ul]:pt-[1.4em] [&_ul]:mx-[0.45em] [&_ol]:list-decimal [&_ol]:pt-[1.4em] [&_ol]:mx-[0.45em] [&_li]:m-0 [&_li_p]:indent-0 [&_li_p]:m-0 [&_blockquote]:mx-[0.6em] [&_blockquote]:pt-[2em] [&_blockquote]:pr-[0.65em] [&_blockquote]:border-r-2 [&_blockquote]:border-[#8f3a2b] [&_blockquote]:text-[#4a423a] [&_blockquote_p]:indent-0 [&_blockquote_p]:m-0 [&_figure]:[writing-mode:horizontal-tb] [&_figure]:[text-orientation:initial] [&_figure]:my-auto [&_figure]:mx-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure]:justify-center [&_figure]:max-w-full [&_figure]:max-h-full [&_img]:max-w-full [&_img]:max-h-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:[writing-mode:horizontal-tb] [&_figcaption]:text-center [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_table]:[writing-mode:horizontal-tb] [&_table]:[text-orientation:initial] [&_table]:my-auto [&_table]:mx-[0.6em] [&_table]:border-collapse [&_table]:text-[0.84em] [&_table]:max-w-full [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_hr]:border-0 [&_hr]:border-r [&_hr]:border-[#9b948c] [&_hr]:mx-[0.6em] [&_hr]:h-full [&_hr]:w-0";
+  "break-words [&_p]:m-0 [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-w-[1em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:font-[var(--pv-h1-font)] [&_h1]:text-[length:var(--pv-h1-size)] [&_h1]:font-bold [&_h1]:indent-0 [&_h1]:mx-[0.55em] [&_h2]:font-[var(--pv-h2-font)] [&_h2]:text-[length:var(--pv-h2-size)] [&_h2]:font-bold [&_h2]:indent-0 [&_h2]:mx-[0.55em] [&_h3]:font-[var(--pv-h3-font)] [&_h3]:text-[length:var(--pv-h3-size)] [&_h3]:font-bold [&_h3]:indent-0 [&_h3]:mx-[0.55em] [&_ul]:list-disc [&_ul]:pt-[1.4em] [&_ul]:mx-[0.45em] [&_ol]:list-decimal [&_ol]:pt-[1.4em] [&_ol]:mx-[0.45em] [&_li]:m-0 [&_li_p]:indent-0 [&_li_p]:m-0 [&_blockquote]:mx-[0.6em] [&_blockquote]:pt-[2em] [&_blockquote]:pr-[0.65em] [&_blockquote]:border-r-2 [&_blockquote]:border-[#8f3a2b] [&_blockquote]:text-[#4a423a] [&_blockquote_p]:indent-0 [&_blockquote_p]:m-0 [&_figure]:[writing-mode:horizontal-tb] [&_figure]:[text-orientation:initial] [&_figure]:my-auto [&_figure]:mx-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure]:justify-center [&_figure]:max-w-full [&_figure]:max-h-full [&_img]:max-w-full [&_img]:max-h-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:[writing-mode:horizontal-tb] [&_figcaption]:text-center [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_table]:[writing-mode:horizontal-tb] [&_table]:[text-orientation:initial] [&_table]:my-auto [&_table]:mx-[0.6em] [&_table]:border-collapse [&_table]:text-[0.84em] [&_table]:max-w-full [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_hr]:border-0 [&_hr]:border-r [&_hr]:border-[#9b948c] [&_hr]:mx-[0.6em] [&_hr]:h-full [&_hr]:w-0";
 
 function partitionIntoColumns<T>(items: readonly T[], colCount: number): T[][] {
   const rowsPerCol = Math.max(1, Math.ceil(items.length / colCount));
@@ -217,13 +217,20 @@ export const CompiledPageBody: React.FC<{
         EDITOR_CSS_PX_PER_MM,
         body.writingDirection,
       );
-      const topInsetPx = Math.round(EDITOR_CSS_PX_PER_MM * 2);
       const titleBottomPx = Math.round(
         metrics.titleFont * (body.visibleAuthor ? 0.55 : 1.15),
       );
       const authorBottomPx = Math.round(metrics.authorFont * 1.2);
       const scaledHeightPx = Math.floor(editorContentHeight * scale);
       const scaledWidthPx = Math.floor(editorContentWidth * scale);
+      const headingCssVars = {
+        '--pv-h1-font': metrics.headingFontFamilies.h1,
+        '--pv-h2-font': metrics.headingFontFamilies.h2,
+        '--pv-h3-font': metrics.headingFontFamilies.h3,
+        '--pv-h1-size': `${metrics.headingSizePx.h1}px`,
+        '--pv-h2-size': `${metrics.headingSizePx.h2}px`,
+        '--pv-h3-size': `${metrics.headingSizePx.h3}px`,
+      } as React.CSSProperties;
 
       if (metrics.isVertical) {
         const verticalLineHeight = Math.max(
@@ -245,21 +252,19 @@ export const CompiledPageBody: React.FC<{
               style={{
                 width: `${editorContentWidth}px`,
                 height: `${editorContentHeight}px`,
-                paddingTop: '8px',
-                paddingBottom: '8px',
+                paddingTop: 0,
+                paddingBottom: 0,
                 boxSizing: 'border-box',
                 writingMode: 'vertical-rl',
                 textOrientation: 'mixed',
+                textSpacingTrim: 'normal',
                 fontFamily: metrics.font,
                 fontSize: `${metrics.bodyFont}px`,
                 lineHeight: verticalLineHeight,
                 letterSpacing: '0.08em',
                 transform: `scale(${scale})`,
                 transformOrigin: 'top left',
-                '--pv-h-font': metrics.headingFont,
-                '--pv-h1-size': `${metrics.headingSizePx.h1}px`,
-                '--pv-h2-size': `${metrics.headingSizePx.h2}px`,
-                '--pv-h3-size': `${metrics.headingSizePx.h3}px`,
+                ...headingCssVars,
               } as React.CSSProperties}
             >
               {body.visibleTitle && (
@@ -317,13 +322,14 @@ export const CompiledPageBody: React.FC<{
           <div
             style={{
               width: `${editorContentWidth}px`,
-              paddingTop: `${topInsetPx}px`,
+              paddingTop: 0,
               fontFamily: metrics.font,
               fontSize: `${metrics.bodyFont}px`,
               lineHeight: metrics.lineRatio,
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
-            }}
+              ...headingCssVars,
+            } as React.CSSProperties}
           >
             {body.visibleTitle && (
               <h2
@@ -352,9 +358,9 @@ export const CompiledPageBody: React.FC<{
               </div>
             )}
             <div
-              className={`break-words [&_p]:mt-0 [&_p]:mb-[0.4em] [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-h-[1.5em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:text-[29px] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-[0.5em] [&_h1]:mb-[0.35em] [&_h1:first-child]:mt-0 [&_h2]:text-[21px] [&_h2]:font-bold [&_h2]:leading-[1.4] [&_h2]:mt-[0.5em] [&_h2]:mb-[0.35em] [&_h2:first-child]:mt-0 [&_h3]:text-[20px] [&_h3]:font-bold [&_h3]:leading-[1.4] [&_h3]:mt-[0.5em] [&_h3]:mb-[0.35em] [&_h3:first-child]:mt-0 [&_ul]:list-disc [&_ul]:pl-[1.6em] [&_ul]:my-[0.4em] [&_ol]:list-decimal [&_ol]:pl-[1.6em] [&_ol]:my-[0.4em] [&_li_p]:indent-0 [&_li_p]:my-[0.15em] [&_table]:w-full [&_table]:border-collapse [&_table]:my-[0.4em] [&_table]:text-[0.84em] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_figure]:my-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure[data-align='left']]:items-start [&_figure[data-align='right']]:items-end [&_img]:max-w-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_blockquote]:my-[0.4em] [&_blockquote]:pl-[0.95em] [&_blockquote]:py-[0.48em] [&_blockquote]:border-l-2 [&_blockquote]:border-[#b8b0a4] [&_blockquote]:text-[#5c544d] [&_blockquote_p]:indent-0 [&_hr]:border-t [&_hr]:border-[#b8b0a4] [&_hr]:my-[0.45em] ${
+              className={`break-words [&_p]:mt-0 [&_p]:mb-[0.4em] [&_p]:indent-[2em] [&_p]:leading-[inherit] [&_li]:leading-[inherit] [&_p[data-cont='1']]:indent-0 [&_p[data-spacer='1']]:indent-0 [&_p[data-spacer='1']]:min-h-[1.5em] [&_p[style*='text-indent: 0']]:indent-0 [&_p[style*='text-indent:0']]:indent-0 [&_p[style*='center']]:indent-0 [&_p[style*='right']]:indent-0 [&_h1]:font-[var(--pv-h1-font)] [&_h1]:text-[length:var(--pv-h1-size)] [&_h1]:font-bold [&_h1]:leading-[1.4] [&_h1]:mt-[0.5em] [&_h1]:mb-[0.35em] [&_h1:first-child]:mt-0 [&_h2]:font-[var(--pv-h2-font)] [&_h2]:text-[length:var(--pv-h2-size)] [&_h2]:font-bold [&_h2]:leading-[1.4] [&_h2]:mt-[0.5em] [&_h2]:mb-[0.35em] [&_h2:first-child]:mt-0 [&_h3]:font-[var(--pv-h3-font)] [&_h3]:text-[length:var(--pv-h3-size)] [&_h3]:font-bold [&_h3]:leading-[1.4] [&_h3]:mt-[0.5em] [&_h3]:mb-[0.35em] [&_h3:first-child]:mt-0 [&_ul]:list-disc [&_ul]:pl-[1.6em] [&_ul]:my-[0.4em] [&_ol]:list-decimal [&_ol]:pl-[1.6em] [&_ol]:my-[0.4em] [&_li_p]:indent-0 [&_li_p]:my-[0.15em] [&_table]:w-full [&_table]:border-collapse [&_table]:my-[0.4em] [&_table]:text-[0.84em] [&_th]:border [&_th]:border-[#7c746a] [&_th]:bg-[#f3efe6] [&_th]:px-2 [&_th]:py-1.5 [&_th]:font-bold [&_td]:border [&_td]:border-[#7c746a] [&_td]:px-2 [&_td]:py-1.5 [&_figure]:my-[0.6em] [&_figure]:flex [&_figure]:flex-col [&_figure]:items-center [&_figure[data-align='left']]:items-start [&_figure[data-align='right']]:items-end [&_img]:max-w-full [&_img]:h-auto [&_img]:object-contain [&_figcaption]:text-[0.8em] [&_figcaption]:opacity-75 [&_figcaption]:mt-1 [&_blockquote]:my-[0.4em] [&_blockquote]:pl-[0.95em] [&_blockquote]:py-[0.48em] [&_blockquote]:border-l-2 [&_blockquote]:border-[#b8b0a4] [&_blockquote]:text-[#5c544d] [&_blockquote_p]:indent-0 [&_hr]:border-t [&_hr]:border-[#b8b0a4] [&_hr]:my-[0.45em] ${
                 body.suppressTitle
-                  ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:text-[29px] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-[0.75em] [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:text-[29px] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-[0.75em]'
+                  ? '[&_h1:first-child]:mt-0 [&_h1:first-child]:text-center [&_h1:first-child]:font-[var(--pv-h1-font)] [&_h1:first-child]:text-[length:var(--pv-h1-size)] [&_h1:first-child]:font-bold [&_h1:first-child]:mb-[0.75em] [&_h2:first-child]:mt-0 [&_h2:first-child]:text-center [&_h2:first-child]:font-[var(--pv-h1-font)] [&_h2:first-child]:text-[length:var(--pv-h1-size)] [&_h2:first-child]:font-bold [&_h2:first-child]:mb-[0.75em]'
                   : ''
               }`}
               dangerouslySetInnerHTML={{ __html: body.normalizedHtml }}

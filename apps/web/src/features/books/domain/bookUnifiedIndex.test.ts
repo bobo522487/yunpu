@@ -289,6 +289,15 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     }
 
     const sections = createEmptyBookSections();
+    // 1 body article page + 1 unified index page ensures tree page 0 lands at odd index 7
+    // (right page of spread [7, 8]) and tree page 1 lands at even index 8 (left page of [7, 8]).
+    sections.body.items.push({
+      id: 'node-wide-body',
+      nodeType: 'article',
+      sourceArticleId: 'art-wide-body',
+      sourceTitle: '源流考',
+      displayTitle: '源流考',
+    });
     sections.lineage.items.push({
       id: 'node-lin-wide',
       nodeType: 'lineage',
@@ -331,7 +340,20 @@ describe('compileBookEdition unified book-level index (ADR-0186)', () => {
     const edition = compileBookEdition({
       projectId: PROJECT_ID,
       book,
-      articlesByKey: {},
+      articlesByKey: {
+        [makeArticleStorageKey(PROJECT_ID, 'art-wide-body')]: {
+          id: 'art-wide-body',
+          title: '源流考',
+          contentJson: {
+            type: 'doc',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: '清河陈氏源流。' }] },
+            ],
+          },
+          wordCount: 7,
+          updatedAt: ISO,
+        } as unknown as ArticleDocument,
+      },
       lineageTree: [{ id: chart1, title: '陈氏总世系', type: 'item' } as unknown as TreeItem],
       personsByChart: { [`${PROJECT_ID}::${chart1}`]: persons },
       graphIndexByChart: {

@@ -93,6 +93,60 @@ export interface CompiledTocEntry {
   level: 1 | 2;
 }
 
+export interface EulerGridColumnSpan {
+  text: string;
+  bold: boolean;
+}
+
+export interface EulerGridTextColumn {
+  colOffset: number;
+  spans: EulerGridColumnSpan[];
+  isNameColumn?: boolean;
+  isContinuationStart?: boolean;
+  isCrossRefColumn?: boolean;
+}
+
+export interface EulerGridAvatarSlot {
+  colOffset: number;
+  colSpan: number;
+  avatarUrl: string;
+  alt: string;
+}
+
+export interface EulerGridEntryFragment {
+  personId: string;
+  name: string;
+  generation: number;
+  startCol: number;
+  colSpan: number;
+  isContinuation: boolean;
+  isOverlapAnchor?: boolean;
+  continuationFromPageRef?: number;
+  continuationToPageRef?: number;
+  avatar?: EulerGridAvatarSlot;
+  columns: EulerGridTextColumn[];
+}
+
+export interface EulerGridTierSlice {
+  generation: number;
+  chineseLabel: string;
+  fragments: EulerGridEntryFragment[];
+}
+
+export interface EulerRegisterPageData {
+  windowIndex: number;
+  windowPageIndex: number;
+  startGen: number;
+  endGen: number;
+  tierCount: number;
+  showTierPlaques: boolean;
+  columnsPerPage: number;
+  charsPerColumn: number;
+  windowRangeTitle: string;
+  continuationBadgeLabel?: string;
+  tiers: EulerGridTierSlice[];
+}
+
 export interface CompiledLineageEntry {
   id: string;
   name: string;
@@ -172,6 +226,7 @@ export type CompiledPage = SharedCompiledPage & {
     generationWord?: string;
   }>;
   lineageEntries?: CompiledLineageEntry[];
+  eulerGridPage?: EulerRegisterPageData;
   lineageStyle?: BookLineageStyle;
   /** 世系图几何骨架标识（ADR-0182） */
   chartGeometry?:

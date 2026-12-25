@@ -14,6 +14,7 @@ import type {
   BookRecord,
   CompiledLineageEntry,
   CompiledPage,
+  EulerRegisterPageData,
 } from '../types';
 import {
   resolvePageChromeSpec,
@@ -29,6 +30,7 @@ import {
   resolveBookLayoutOptions,
   type ResolvedBookLayoutOptions,
 } from './bookLayoutPresets';
+import { buildFallbackEulerGridPage } from './eulerRegisterLayout';
 import {
   getLineageStyleStrategy,
   type ChartGeometryKind,
@@ -196,6 +198,7 @@ export interface LineageTablePageScene {
   classicalTierCount: number;
   groups: LineageTableGenerationGroup[];
   classicalEntries: LineageTableMemberScene[];
+  eulerGridPage?: EulerRegisterPageData;
 }
 
 export type PageBodyRenderScene =
@@ -484,6 +487,23 @@ export function buildPageRenderScene(options: {
         ? `  第${toChineseNumeral(gens[0])}世—第${toChineseNumeral(gens[gens.length - 1])}世`
         : '';
 
+    const minGen = gens.length > 0 ? gens[0] : 1;
+    const classicalTierCount = Math.min(
+      6,
+      Math.max(5, resolved.lineageTreeGenerations || 5),
+    );
+    const eulerGridPage =
+      registerVariant === 'euler_vertical_grid'
+        ? (page.eulerGridPage ??
+          buildFallbackEulerGridPage(
+            memberScenes,
+            minGen,
+            classicalTierCount,
+            layout,
+            showLineageHeading,
+          ))
+        : undefined;
+
     body = {
       kind: 'lineage_table',
       generationTitleBorderStyle: resolved.generationTitleBorderStyle,
@@ -494,13 +514,11 @@ export function buildPageRenderScene(options: {
       genRangeLabel: showLineageHeading ? genRangeLabel : '',
       showBiography: resolved.showBiography,
       photoDisplayMode: resolved.photoDisplayMode,
-      minGen: gens.length > 0 ? gens[0] : 1,
-      classicalTierCount: Math.min(
-        10,
-        Math.max(5, resolved.lineageTreeGenerations || 5),
-      ),
+      minGen,
+      classicalTierCount,
       groups,
       classicalEntries: memberScenes,
+      ...(eulerGridPage ? { eulerGridPage } : {}),
     };
   } else {
     const normalizedHtml = normalizeBookArticleHtml(vm.contentHtml);

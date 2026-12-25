@@ -32,6 +32,7 @@ import {
   shouldAppendNoHeirNote,
 } from './bookLineageOrdering';
 import { buildCanonicalLineageGraph } from './canonicalLineageGraph';
+import { buildEulerRegisterPages } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import type { ResolvedBookLayoutOptions } from './bookLayoutPresets';
 import {
@@ -365,20 +366,66 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       ? Math.max(1, diaoxianWindows.length)
       : 0;
 
+  const registerVariant = strategy.resolveRegisterLayout(
+    resolvedLayout.registerDirection,
+    resolvedLayout.headerStyle,
+  );
   const firstShixiPageNo =
     pages.length + 1 + indexPagesCount + diaoxianPagesCount;
-  const shixiPageChunks = paginateLineageTableEntries(
-    entries,
-    layout,
-    resolvedLayout.showBiography,
-    resolvedLayout.headerStyle === 'none',
-  );
+  const firstShixiPageIndex =
+    pages.length + indexPagesCount + diaoxianPagesCount;
+  const isEulerVerticalRegister =
+    effectiveShixiEnabled && registerVariant === 'euler_vertical_grid';
+
+  let eulerBuiltPages: ReturnType<typeof buildEulerRegisterPages>['pages'] = [];
   const shixiPageByPersonId = new Map<string, number>();
-  shixiPageChunks.forEach((chunk, pageIdx) => {
-    for (const entry of chunk) {
-      shixiPageByPersonId.set(entry.id, firstShixiPageNo + pageIdx);
+  let shixiPageChunks: CompiledLineageEntry[][];
+
+  if (isEulerVerticalRegister) {
+    const parentByPersonId = new Map<string, string | null>();
+    for (const p of sliced) {
+      parentByPersonId.set(p.id, resolveParentId(p));
     }
-  });
+    const orderedChildIdsByParentId = new Map<string, string[]>();
+    for (const [pid, refs] of childrenMap.entries()) {
+      const primaryIds = refs.filter((r) => !r.isSecondary).map((r) => r.id);
+      if (primaryIds.length > 0) {
+        orderedChildIdsByParentId.set(pid, primaryIds);
+      }
+    }
+    const eulerResult = buildEulerRegisterPages({
+      entries,
+      parentByPersonId,
+      orderedChildIdsByParentId,
+      layout,
+      showBiography: resolvedLayout.showBiography,
+      photoDisplayMode: resolvedLayout.photoDisplayMode,
+      firstPageNo: firstShixiPageNo,
+      firstPageIndex: firstShixiPageIndex,
+      startsWithCover: pages[0]?.type === 'cover',
+      hasRealInsideCover: pages[1]?.type === 'cover_inside',
+      hasPageTitle: resolvedLayout.headerStyle === 'none',
+      rootAncestorName: sliced[0] ? getPersonGivenName(sliced[0]) : undefined,
+      baseTitle: totalTitle,
+    });
+    eulerBuiltPages = eulerResult.pages;
+    shixiPageChunks = eulerBuiltPages.map((p) => p.entries);
+    for (const [pid, pNo] of eulerResult.primaryPageByPersonId.entries()) {
+      shixiPageByPersonId.set(pid, pNo);
+    }
+  } else {
+    shixiPageChunks = paginateLineageTableEntries(
+      entries,
+      layout,
+      resolvedLayout.showBiography,
+      resolvedLayout.headerStyle === 'none',
+    );
+    shixiPageChunks.forEach((chunk, pageIdx) => {
+      for (const entry of chunk) {
+        shixiPageByPersonId.set(entry.id, firstShixiPageNo + pageIdx);
+      }
+    });
+  }
   for (const entry of entries) {
     const person = personById.get(entry.id);
     const pid = person ? resolveParentId(person) : null;
@@ -559,6 +606,9 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         banxinTitle: totalTitle,
         title: `${totalTitle} · ${leaf.shixiConfig.tocTitle || '世系表'}`,
         lineageEntries: shixiPageChunks[i],
+        ...(isEulerVerticalRegister && eulerBuiltPages[i]
+          ? { eulerGridPage: eulerBuiltPages[i].eulerGridPage }
+          : {}),
         lineageStyle: layout.lineageStyle,
       });
     }

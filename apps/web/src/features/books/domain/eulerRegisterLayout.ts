@@ -1,0 +1,1071 @@
+import { toChineseNumeral } from '@yunpu/genealogy-core';
+import { formatGenerationRangeText } from '../bookFormat';
+import type {
+  BookLayoutConfig,
+  CompiledLineageEntry,
+  EulerGridAvatarSlot,
+  EulerGridColumnSpan,
+  EulerGridEntryFragment,
+  EulerGridTextColumn,
+  EulerGridTierSlice,
+  EulerRegisterPageData,
+} from '../types';
+import { computePageContentBox } from './banxinChromeModel';
+import {
+  mergeBiographyRunsWithBoldNames,
+  partitionChildrenRefsBySex,
+} from './bookBiographyHighlight';
+import type { BookOpenDirection } from './bookFlipReaderModel';
+import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { formatSpouseFallbackLine } from './bookSpouseFormat';
+import {
+  PDF_TYPOGRAPHY_PT,
+  ptToPx,
+  resolvePaperDimensionsMm,
+} from './bookTypesettingSpec';
+
+export const EULER_BADGE_WIDTH_RATIO = 0.082;
+
+export function computeEulerTitleReserveH(pxPerMm: number): number {
+  return Math.round(ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm) * 1.9);
+}
+
+/** 纯中文世次标牌文案（不含「第」字，复用 `@yunpu/genealogy-core` 的 `toChineseNumeral` 单一真相源）。 */
+export function formatEulerGenerationLabel(gen: number): string {
+  const safe = Number.isFinite(gen) && gen > 0 ? Math.floor(gen) : 1;
+  return `${toChineseNumeral(safe)}世`;
+}
+
+/**
+ * 与 `buildFlipSpreads` + `resolveSpreadVisualSlots` 完全一致的对开左右页判定：
+ * - 有封面且含真实 `cover_inside` 时封面占索引 0，内页从 [1,2], [3,4]... 配对（奇数先读、偶数后读）；
+ * - 有封面但无 `cover_inside` 时 `buildFlipSpreads` 插入虚拟 `[null,1]`，内页从 [2,3], [4,5]... 配对（偶数先读、奇数后读）；
+ * - 无封面切片时从 [0,1], [2,3]... 配对（偶数先读、奇数后读）；
+ * - 右开（线装）先读项在右页，左开（精装）先读项在左页。
+ */
+export function resolveEulerPageSpreadSide(
+  pageIndex: number,
+  startsWithCover: boolean,
+  openDirection: BookOpenDirection,
+  hasRealInsideCover = true,
+): 'left' | 'right' {
+  const isFirstInSpread = startsWithCover
+    ? hasRealInsideCover
+      ? pageIndex % 2 === 1
+      : pageIndex % 2 === 0
+    : pageIndex % 2 === 0;
+  if (openDirection === 'right') {
+    return isFirstInSpread ? 'right' : 'left';
+  }
+  return isFirstInSpread ? 'left' : 'right';
+}
+
+export interface EulerPageMetrics {
+  tierCount: number;
+  titleReserveH: number;
+  tierH: number;
+  badgeWidthPx: number;
+  nameFontPx: number;
+  bioFontPx: number;
+  colGapPx: number;
+  colStepPx: number;
+  colsWithPlaque: number;
+  colsWithoutPlaque: number;
+  charsPerColumn: number;
+  nameCharsPerColumn: number;
+  avatarColSpan: number;
+}
+
+export function computeEulerPageMetrics(
+  layout: BookLayoutConfig,
+  hasPageTitle: boolean,
+  pxPerMm = 4,
+): EulerPageMetrics {
+  const resolved = resolveBookLayoutOptions(layout);
+  const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
+  const w = Math.round(widthMm * pxPerMm);
+  const h = Math.round(heightMm * pxPerMm);
+  const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
+
+  const tierCount = Math.min(
+    6,
+    Math.max(5, resolved.lineageTreeGenerations || 5),
+  );
+  const titleReserveH = hasPageTitle ? computeEulerTitleReserveH(pxPerMm) : 0;
+  const tierH = Math.max(60, (box.h - titleReserveH) / tierCount);
+  const badgeWidthPx = Math.round(box.w * EULER_BADGE_WIDTH_RATIO);
+  const nameFontPx = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+  const bioFontPx = Math.max(
+    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
+    Math.min(
+      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm),
+      Math.round(tierH * 0.125),
+    ),
+  );
+  const densityFactor =
+    layout.density === 'loose' ? 1.15 : layout.density === 'compact' ? 0.9 : 1.0;
+  const colGapPx = Math.max(3, Math.round(bioFontPx * 0.42 * densityFactor));
+  const colStepPx = bioFontPx + colGapPx;
+
+  const textAreaWWithPlaque = Math.max(60, box.w - badgeWidthPx - 14);
+  const textAreaWWithoutPlaque = Math.max(80, box.w - 14);
+  const colsWithPlaque = Math.max(
+    4,
+    Math.floor(textAreaWWithPlaque / colStepPx),
+  );
+  const colsWithoutPlaque = Math.max(
+    colsWithPlaque,
+    Math.floor(textAreaWWithoutPlaque / colStepPx),
+  );
+  const charsPerColumn = Math.max(
+    4,
+    Math.floor((tierH - 18) / (bioFontPx * 1.18)),
+  );
+  const nameCharsPerColumn = Math.max(
+    2,
+    Math.floor((tierH - 18) / (nameFontPx * 1.15)),
+  );
+  const avatarColSpan = Math.max(
+    2,
+    Math.min(3, Math.ceil((tierH * 0.62) / colStepPx)),
+  );
+
+  return {
+    tierCount,
+    titleReserveH,
+    tierH,
+    badgeWidthPx,
+    nameFontPx,
+    bioFontPx,
+    colGapPx,
+    colStepPx,
+    colsWithPlaque,
+    colsWithoutPlaque,
+    charsPerColumn,
+    nameCharsPerColumn,
+    avatarColSpan,
+  };
+}
+
+export interface BuildEulerRegisterPagesParams {
+  entries: readonly CompiledLineageEntry[];
+  parentByPersonId: ReadonlyMap<string, string | null>;
+  /** 仅主脉有序子女 ID 映射（可选，缺省时按 entries 顺序 + parentByPersonId 派生）。 */
+  orderedChildIdsByParentId?: ReadonlyMap<string, readonly string[]>;
+  layout: BookLayoutConfig;
+  showBiography: boolean;
+  photoDisplayMode: 'none' | 'inline_euler' | 'standalone';
+  firstPageNo: number;
+  firstPageIndex: number;
+  startsWithCover: boolean;
+  hasRealInsideCover?: boolean;
+  hasPageTitle: boolean;
+  rootAncestorName?: string;
+  baseTitle?: string;
+  pxPerMm?: number;
+}
+
+export interface BuiltEulerRegisterPage {
+  entries: CompiledLineageEntry[];
+  eulerGridPage: EulerRegisterPageData;
+}
+
+export interface BuildEulerRegisterPagesResult {
+  pages: BuiltEulerRegisterPage[];
+  primaryPageByPersonId: Map<string, number>;
+}
+
+interface PlacedColumn {
+  absCol: number;
+  spans: EulerGridColumnSpan[];
+  isNameColumn?: boolean;
+  isContinuationStart?: boolean;
+  isCrossRefColumn?: boolean;
+}
+
+interface PlacedAvatar {
+  absStartCol: number;
+  colSpan: number;
+  avatarUrl: string;
+  alt: string;
+}
+
+interface PlacedEntry {
+  entry: CompiledLineageEntry;
+  startCol: number;
+  endCol: number;
+  isOverlapAnchor: boolean;
+  continuationFromPageRef?: number;
+  continuationToPageRef?: number;
+  avatar?: PlacedAvatar;
+  columns: PlacedColumn[];
+}
+
+interface PageLayoutHelper {
+  showTierPlaques(pageIdx: number): boolean;
+  pageCap(pageIdx: number): number;
+  getPageRange(pageIdx: number): { pageStart: number; pageEnd: number; cap: number };
+  locatePage(virtualCol: number): {
+    pageIdx: number;
+    pageStart: number;
+    pageEnd: number;
+    cap: number;
+  };
+}
+
+function createPageLayoutHelper(
+  metrics: EulerPageMetrics,
+  globalStartPageIndex: number,
+  startsWithCover: boolean,
+  openDirection: BookOpenDirection,
+  hasRealInsideCover = true,
+): PageLayoutHelper {
+  const pageStarts: number[] = [0];
+
+  const showTierPlaques = (pageIdx: number): boolean => {
+    if (pageIdx === 0) return true;
+    const side = resolveEulerPageSpreadSide(
+      globalStartPageIndex + pageIdx,
+      startsWithCover,
+      openDirection,
+      hasRealInsideCover,
+    );
+    return side === 'right';
+  };
+
+  const pageCap = (pageIdx: number): number =>
+    showTierPlaques(pageIdx)
+      ? metrics.colsWithPlaque
+      : metrics.colsWithoutPlaque;
+
+  const ensureStart = (pageIdx: number) => {
+    while (pageStarts.length <= pageIdx + 1) {
+      const idx = pageStarts.length - 1;
+      pageStarts.push(pageStarts[idx] + pageCap(idx));
+    }
+  };
+
+  const getPageRange = (pageIdx: number) => {
+    ensureStart(pageIdx);
+    const pageStart = pageStarts[pageIdx];
+    const pageEnd = pageStarts[pageIdx + 1];
+    return { pageStart, pageEnd, cap: pageEnd - pageStart };
+  };
+
+  const locatePage = (virtualCol: number) => {
+    const safeCol = Math.max(0, virtualCol);
+    let pageIdx = 0;
+    while (true) {
+      const range = getPageRange(pageIdx);
+      if (safeCol < range.pageEnd) {
+        return { pageIdx, ...range };
+      }
+      pageIdx += 1;
+    }
+  };
+
+  return { showTierPlaques, pageCap, getPageRange, locatePage };
+}
+
+function splitNameColumns(
+  name: string,
+  charsPerCol: number,
+): EulerGridColumnSpan[][] {
+  const chars = Array.from(name.trim());
+  if (chars.length === 0) return [];
+  const cap = Math.max(2, charsPerCol);
+  const cols: EulerGridColumnSpan[][] = [];
+  for (let i = 0; i < chars.length; i += cap) {
+    cols.push([{ text: chars.slice(i, i + cap).join(''), bold: true }]);
+  }
+  return cols;
+}
+
+function buildFallbackBodySpans(
+  entry: CompiledLineageEntry,
+): EulerGridColumnSpan[] {
+  const spans: EulerGridColumnSpan[] = [];
+  const pushLine = (segs: EulerGridColumnSpan[]) => {
+    if (segs.length === 0) return;
+    if (spans.length > 0) spans.push({ text: '\n', bold: false });
+    spans.push(...segs);
+  };
+
+  if (entry.fatherName) {
+    pushLine([
+      { text: entry.fatherName, bold: true },
+      { text: entry.rank ? entry.rank : '之子', bold: false },
+    ]);
+  }
+  const spouseLine = formatSpouseFallbackLine(entry);
+  if (spouseLine) {
+    pushLine([
+      { text: `${spouseLine.prefix} `, bold: false },
+      { text: spouseLine.names, bold: true },
+    ]);
+  }
+  const { sons, daughters } = partitionChildrenRefsBySex(entry.childrenRefs);
+  const pushKids = (
+    label: string,
+    kids: readonly { name: string; annotation?: string }[],
+  ) => {
+    if (kids.length === 0) return;
+    const segs: EulerGridColumnSpan[] = [{ text: `${label} `, bold: false }];
+    kids.forEach((k, idx) => {
+      if (idx > 0) segs.push({ text: ' ', bold: false });
+      segs.push({ text: k.name, bold: true });
+      if (k.annotation) {
+        segs.push({ text: `（${k.annotation}）`, bold: false });
+      }
+    });
+    pushLine(segs);
+  };
+  pushKids(`子${sons.length}`, sons);
+  pushKids(`女${daughters.length}`, daughters);
+  return spans;
+}
+
+function formatWindowRangeTitle(
+  rootAncestorName: string | undefined,
+  baseTitle: string | undefined,
+  startGen: number,
+  endGen: number,
+): string {
+  const rangeText = formatGenerationRangeText([startGen, endGen]);
+  const root = rootAncestorName?.trim();
+  if (root) {
+    return `${root}派下${rangeText}`;
+  }
+  const base = baseTitle?.trim();
+  if (base) {
+    return `${base}·${rangeText}`;
+  }
+  return rangeText;
+}
+
+function appendSpanChar(
+  spans: EulerGridColumnSpan[],
+  ch: string,
+  bold: boolean,
+): void {
+  const prev = spans[spans.length - 1];
+  if (prev && prev.bold === bold) {
+    prev.text += ch;
+  } else {
+    spans.push({ text: ch, bold });
+  }
+}
+
+function wrapSpansToColumns(
+  bodySpans: readonly EulerGridColumnSpan[],
+  startCol: number,
+  baseCharsPerCol: number,
+  options: {
+    getColMeta?: (absCol: number) => { cap: number; isContinuationStart: boolean };
+    maxAbsCol?: number;
+  } = {},
+): { columns: PlacedColumn[]; nextCol: number } {
+  const columns: PlacedColumn[] = [];
+  let cur = startCol;
+  let colOpen = false;
+  let colChars = 0;
+  let colCap = baseCharsPerCol;
+  let colSpans: EulerGridColumnSpan[] = [];
+  let colIsCont = false;
+
+  const flushCol = () => {
+    if (!colOpen) return;
+    columns.push({
+      absCol: cur,
+      spans: colSpans,
+      ...(colIsCont ? { isContinuationStart: true } : {}),
+    });
+    cur += 1;
+    colOpen = false;
+    colChars = 0;
+    colSpans = [];
+    colIsCont = false;
+  };
+
+  const ensureCol = () => {
+    if (colOpen) return;
+    const meta = options.getColMeta
+      ? options.getColMeta(cur)
+      : { cap: baseCharsPerCol, isContinuationStart: false };
+    colCap = meta.cap;
+    colIsCont = meta.isContinuationStart;
+    colOpen = true;
+    colChars = 0;
+    colSpans = [];
+  };
+
+  for (const span of bodySpans) {
+    for (const ch of Array.from(span.text)) {
+      if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
+        flushCol();
+        return { columns, nextCol: cur };
+      }
+      if (ch === '\n') {
+        if (colOpen) flushCol();
+        continue;
+      }
+      if (colOpen && colChars >= colCap) {
+        flushCol();
+        if (options.maxAbsCol !== undefined && cur >= options.maxAbsCol) {
+          return { columns, nextCol: cur };
+        }
+      }
+      ensureCol();
+      appendSpanChar(colSpans, ch, span.bold);
+      colChars += 1;
+    }
+  }
+  flushCol();
+  return { columns, nextCol: cur };
+}
+
+export function buildEulerRegisterPages(
+  params: BuildEulerRegisterPagesParams,
+): BuildEulerRegisterPagesResult {
+  const {
+    entries,
+    parentByPersonId,
+    orderedChildIdsByParentId,
+    layout,
+    showBiography,
+    photoDisplayMode,
+    firstPageNo,
+    firstPageIndex,
+    startsWithCover,
+    hasRealInsideCover = true,
+    hasPageTitle,
+    rootAncestorName,
+    baseTitle,
+    pxPerMm = 4,
+  } = params;
+
+  const primaryPageByPersonId = new Map<string, number>();
+  if (entries.length === 0) {
+    return { pages: [], primaryPageByPersonId };
+  }
+
+  const resolved = resolveBookLayoutOptions(layout);
+  const metrics = computeEulerPageMetrics(layout, hasPageTitle, pxPerMm);
+  const tierCount = metrics.tierCount;
+  const openDirection = resolved.openDirection;
+
+  const entryById = new Map<string, CompiledLineageEntry>();
+  for (const e of entries) {
+    entryById.set(e.id, e);
+  }
+
+  // 构建主脉子女映射（严格遵循上游 childrenOrderPolicy 顺序）
+  const childrenByParent = new Map<string, CompiledLineageEntry[]>();
+  if (orderedChildIdsByParentId) {
+    for (const [parentId, childIds] of orderedChildIdsByParentId.entries()) {
+      const list: CompiledLineageEntry[] = [];
+      for (const cid of childIds) {
+        const childEntry = entryById.get(cid);
+        if (childEntry) list.push(childEntry);
+      }
+      if (list.length > 0) childrenByParent.set(parentId, list);
+    }
+  } else {
+    for (const e of entries) {
+      const pid = parentByPersonId.get(e.id);
+      if (!pid || !entryById.has(pid)) continue;
+      const list = childrenByParent.get(pid) ?? [];
+      list.push(e);
+      childrenByParent.set(pid, list);
+    }
+  }
+
+  const hasDescendantsBeyond = (personId: string, maxGen: number): boolean => {
+    const stack = [...(childrenByParent.get(personId) ?? [])];
+    const seen = new Set<string>();
+    while (stack.length > 0) {
+      const curr = stack.pop()!;
+      if (seen.has(curr.id)) continue;
+      seen.add(curr.id);
+      if (curr.generation > maxGen) return true;
+      const kids = childrenByParent.get(curr.id);
+      if (kids) stack.push(...kids);
+    }
+    return false;
+  };
+
+  const hasAvatar = (entry: CompiledLineageEntry, isOverlapAnchor: boolean) =>
+    !isOverlapAnchor &&
+    photoDisplayMode === 'inline_euler' &&
+    Boolean(entry.avatarUrl);
+
+  const getNameColChunks = (entry: CompiledLineageEntry) =>
+    splitNameColumns(entry.name, metrics.nameCharsPerColumn);
+
+  const getOwnHeadCols = (
+    entry: CompiledLineageEntry,
+    isOverlapAnchor: boolean,
+  ) =>
+    (hasAvatar(entry, isOverlapAnchor) ? metrics.avatarColSpan : 0) +
+    Math.max(1, getNameColChunks(entry).length);
+
+  const computeSpineAtomicHead = (
+    entry: CompiledLineageEntry,
+    isOverlapAnchor: boolean,
+    endGen: number,
+  ): number => {
+    let maxHead = getOwnHeadCols(entry, isOverlapAnchor);
+    if (entry.generation < endGen) {
+      const kids = (childrenByParent.get(entry.id) ?? []).filter(
+        (k) => k.generation <= endGen,
+      );
+      if (kids.length > 0) {
+        maxHead = Math.max(
+          maxHead,
+          computeSpineAtomicHead(kids[0], false, endGen),
+        );
+      }
+    }
+    return maxHead;
+  };
+
+  const minGen = Math.min(...entries.map((e) => e.generation));
+  const maxGen = Math.max(...entries.map((e) => e.generation));
+  const step = Math.max(1, tierCount - 1);
+
+  // 第 0 窗根节点：顶层且其父不在当前窗集合中
+  const initialRoots = entries.filter((e) => {
+    const pid = parentByPersonId.get(e.id);
+    if (!pid) return true;
+    const parent = entryById.get(pid);
+    return !parent || parent.generation < minGen;
+  });
+
+  // 按 entries 顺序保留所有在目标世次的节点，用作后续重叠窗根节点
+  const overlapOrderIndex = new Map<string, number>();
+  entries.forEach((e, idx) => overlapOrderIndex.set(e.id, idx));
+
+  const pages: BuiltEulerRegisterPage[] = [];
+  const windowPageStartIndices: number[] = [];
+
+  let currentStartGen = minGen;
+  let currentRoots: Array<{
+    entry: CompiledLineageEntry;
+    isOverlapAnchor: boolean;
+  }> = initialRoots.map((entry) => ({ entry, isOverlapAnchor: false }));
+  let windowIndex = 0;
+
+  while (currentRoots.length > 0) {
+    const startGen = currentStartGen;
+    const endGen = startGen + tierCount - 1;
+    const windowGlobalPageStart = firstPageIndex + pages.length;
+    const helper = createPageLayoutHelper(
+      metrics,
+      windowGlobalPageStart,
+      startsWithCover,
+      openDirection,
+      hasRealInsideCover,
+    );
+
+    const placedList: PlacedEntry[] = [];
+    const nextOverlapMap = new Map<string, CompiledLineageEntry>();
+
+    const flowEntryColumns = (
+      entry: CompiledLineageEntry,
+      startCol: number,
+      isOverlapAnchor: boolean,
+    ): PlacedEntry => {
+      const columns: PlacedColumn[] = [];
+      let cur = startCol;
+      let avatar: PlacedAvatar | undefined;
+
+      if (hasAvatar(entry, isOverlapAnchor)) {
+        avatar = {
+          absStartCol: cur,
+          colSpan: metrics.avatarColSpan,
+          avatarUrl: entry.avatarUrl!,
+          alt: entry.name,
+        };
+        cur += metrics.avatarColSpan;
+      }
+
+      const nameChunks = getNameColChunks(entry);
+      for (const spans of nameChunks) {
+        columns.push({
+          absCol: cur,
+          spans,
+          isNameColumn: true,
+        });
+        cur += 1;
+      }
+
+      let continuationFromPageRef: number | undefined;
+      if (isOverlapAnchor) {
+        const fromPage = primaryPageByPersonId.get(entry.id);
+        continuationFromPageRef = fromPage;
+        columns.push({
+          absCol: cur,
+          spans: [
+            {
+              text: fromPage ? `上承第${fromPage}页` : '上承前页',
+              bold: false,
+            },
+          ],
+          isCrossRefColumn: true,
+        });
+        cur += 1;
+      } else {
+        let bodySpans: EulerGridColumnSpan[] = [];
+        if (showBiography && entry.summaryText) {
+          bodySpans = mergeBiographyRunsWithBoldNames(
+            entry.summaryRuns,
+            entry.summaryText,
+            entry.highlightNames,
+          );
+        } else if (!showBiography) {
+          bodySpans = buildFallbackBodySpans(entry);
+        }
+
+        if (bodySpans.length > 0) {
+          const wrapped = wrapSpansToColumns(
+            bodySpans,
+            cur,
+            metrics.charsPerColumn,
+            {
+              getColMeta: (absCol) => {
+                const loc = helper.locatePage(absCol);
+                const isContinuationStart =
+                  absCol === loc.pageStart && absCol > startCol;
+                return {
+                  cap: isContinuationStart
+                    ? Math.max(2, metrics.charsPerColumn - 1)
+                    : metrics.charsPerColumn,
+                  isContinuationStart,
+                };
+              },
+            },
+          );
+          columns.push(...wrapped.columns);
+          cur = wrapped.nextCol;
+        }
+
+        // 若为当前五世窗末世且有更深后代，预留 1 列「下接第Y页」，待下一窗页码确立后回填
+        if (
+          entry.generation === endGen &&
+          hasDescendantsBeyond(entry.id, endGen)
+        ) {
+          columns.push({
+            absCol: cur,
+            spans: [{ text: '下接第—页', bold: false }],
+            isCrossRefColumn: true,
+          });
+          cur += 1;
+          nextOverlapMap.set(entry.id, entry);
+        }
+      }
+
+      return {
+        entry,
+        startCol,
+        endCol: Math.max(startCol + 1, cur),
+        isOverlapAnchor,
+        ...(continuationFromPageRef !== undefined
+          ? { continuationFromPageRef }
+          : {}),
+        ...(avatar ? { avatar } : {}),
+        columns,
+      };
+    };
+
+    const assignSubtree = (
+      entry: CompiledLineageEntry,
+      cursorCol: number,
+      isOverlapAnchor: boolean,
+    ): number => {
+      const spineHead = computeSpineAtomicHead(
+        entry,
+        isOverlapAnchor,
+        endGen,
+      );
+      let uStart = cursorCol;
+      const loc = helper.locatePage(uStart);
+      const remaining = loc.pageEnd - uStart;
+      if (uStart > loc.pageStart && remaining < Math.min(spineHead, loc.cap)) {
+        uStart = loc.pageEnd;
+      }
+
+      const placed = flowEntryColumns(entry, uStart, isOverlapAnchor);
+      placedList.push(placed);
+
+      let maxEnd = placed.endCol;
+      if (entry.generation < endGen) {
+        const kids = (childrenByParent.get(entry.id) ?? []).filter(
+          (k) => k.generation <= endGen,
+        );
+        if (kids.length > 0) {
+          let childCursor = uStart;
+          kids.forEach((child, idx) => {
+            if (idx > 0) childCursor += 1;
+            const cEnd = assignSubtree(child, childCursor, false);
+            childCursor = cEnd;
+            if (cEnd > maxEnd) maxEnd = cEnd;
+          });
+        }
+      }
+      return maxEnd;
+    };
+
+    let rootCursor = 0;
+    currentRoots.forEach((root, idx) => {
+      if (idx > 0) rootCursor += 1;
+      const rEnd = assignSubtree(
+        root.entry,
+        rootCursor,
+        root.isOverlapAnchor,
+      );
+      rootCursor = rEnd;
+    });
+
+    const totalCols = Math.max(
+      1,
+      ...placedList.map((p) => p.endCol),
+    );
+    const lastPageIdx = helper.locatePage(totalCols - 1).pageIdx;
+    const windowRangeTitle = formatWindowRangeTitle(
+      rootAncestorName,
+      baseTitle,
+      startGen,
+      endGen,
+    );
+
+    windowPageStartIndices.push(pages.length);
+
+    for (let pIdx = 0; pIdx <= lastPageIdx; pIdx += 1) {
+      const { pageStart, pageEnd, cap } = helper.getPageRange(pIdx);
+      const pageNo = firstPageNo + pages.length;
+      const tiers: EulerGridTierSlice[] = [];
+      const pageEntryIds = new Set<string>();
+      const pageEntries: CompiledLineageEntry[] = [];
+
+      for (let g = startGen; g <= endGen; g += 1) {
+        const fragments: EulerGridEntryFragment[] = [];
+        const tierPlaced = placedList
+          .filter((p) => p.entry.generation === g)
+          .sort((a, b) => a.startCol - b.startCol);
+
+        for (const p of tierPlaced) {
+          const fragStart = Math.max(p.startCol, pageStart);
+          const fragEnd = Math.min(p.endCol, pageEnd);
+          if (fragStart >= fragEnd) continue;
+
+          const isContinuation = fragStart > p.startCol;
+          const colsOnPage: EulerGridTextColumn[] = p.columns
+            .filter((c) => c.absCol >= fragStart && c.absCol < fragEnd)
+            .map((c) => ({
+              colOffset: c.absCol - pageStart,
+              spans: c.spans.map((s) => ({ ...s })),
+              ...(c.isNameColumn ? { isNameColumn: true } : {}),
+              ...(c.isContinuationStart ? { isContinuationStart: true } : {}),
+              ...(c.isCrossRefColumn ? { isCrossRefColumn: true } : {}),
+            }));
+
+          let avatarSlot: EulerGridAvatarSlot | undefined;
+          if (
+            p.avatar &&
+            p.avatar.absStartCol >= fragStart &&
+            p.avatar.absStartCol + p.avatar.colSpan <= fragEnd
+          ) {
+            avatarSlot = {
+              colOffset: p.avatar.absStartCol - pageStart,
+              colSpan: p.avatar.colSpan,
+              avatarUrl: p.avatar.avatarUrl,
+              alt: p.avatar.alt,
+            };
+          }
+
+          fragments.push({
+            personId: p.entry.id,
+            name: p.entry.name,
+            generation: g,
+            startCol: fragStart - pageStart,
+            colSpan: fragEnd - fragStart,
+            isContinuation,
+            ...(p.isOverlapAnchor ? { isOverlapAnchor: true } : {}),
+            ...(p.continuationFromPageRef !== undefined
+              ? { continuationFromPageRef: p.continuationFromPageRef }
+              : {}),
+            ...(avatarSlot ? { avatar: avatarSlot } : {}),
+            columns: colsOnPage,
+          });
+
+          if (!pageEntryIds.has(p.entry.id)) {
+            pageEntryIds.add(p.entry.id);
+            pageEntries.push(p.entry);
+          }
+
+          if (
+            !p.isOverlapAnchor &&
+            !isContinuation &&
+            !primaryPageByPersonId.has(p.entry.id)
+          ) {
+            primaryPageByPersonId.set(p.entry.id, pageNo);
+          }
+        }
+
+        tiers.push({
+          generation: g,
+          chineseLabel: formatEulerGenerationLabel(g),
+          fragments,
+        });
+      }
+
+      pages.push({
+        entries: pageEntries,
+        eulerGridPage: {
+          windowIndex,
+          windowPageIndex: pIdx,
+          startGen,
+          endGen,
+          tierCount,
+          showTierPlaques: helper.showTierPlaques(pIdx),
+          columnsPerPage: cap,
+          charsPerColumn: metrics.charsPerColumn,
+          windowRangeTitle,
+          continuationBadgeLabel: '续',
+          tiers,
+        },
+      });
+    }
+
+    // 若为后续重叠窗，回填前一窗对应末世人物的「下接第Y页」
+    if (windowIndex > 0) {
+      const prevWinStart = windowPageStartIndices[windowIndex - 1];
+      const currWinStart = windowPageStartIndices[windowIndex];
+      const currAnchorPageByPerson = new Map<string, number>();
+
+      for (let i = currWinStart; i < pages.length; i += 1) {
+        const pageNo = firstPageNo + i;
+        const firstTier = pages[i].eulerGridPage.tiers[0];
+        if (!firstTier) continue;
+        for (const frag of firstTier.fragments) {
+          if (
+            frag.isOverlapAnchor &&
+            !frag.isContinuation &&
+            !currAnchorPageByPerson.has(frag.personId)
+          ) {
+            currAnchorPageByPerson.set(frag.personId, pageNo);
+          }
+        }
+      }
+
+      for (let i = prevWinStart; i < currWinStart; i += 1) {
+        const lastTier =
+          pages[i].eulerGridPage.tiers[
+            pages[i].eulerGridPage.tiers.length - 1
+          ];
+        if (!lastTier) continue;
+        for (const frag of lastTier.fragments) {
+          const nextPageNo = currAnchorPageByPerson.get(frag.personId);
+          if (!nextPageNo) continue;
+          const tailCol = frag.columns.find(
+            (c) =>
+              c.isCrossRefColumn &&
+              c.spans.some((s) => s.text.startsWith('下接')),
+          );
+          if (tailCol) {
+            frag.continuationToPageRef = nextPageNo;
+            tailCol.spans = [{ text: `下接第${nextPageNo}页`, bold: false }];
+          }
+        }
+      }
+    }
+
+    // 准备下一重叠窗（五世一提：endGen 尚有下代子嗣者作为新窗首格锚点）
+    if (endGen >= maxGen || nextOverlapMap.size === 0) {
+      break;
+    }
+
+    const nextRoots = Array.from(nextOverlapMap.values()).sort(
+      (a, b) =>
+        (overlapOrderIndex.get(a.id) ?? 0) - (overlapOrderIndex.get(b.id) ?? 0),
+    );
+    currentStartGen = startGen + step;
+    currentRoots = nextRoots.map((entry) => ({
+      entry,
+      isOverlapAnchor: true,
+    }));
+    windowIndex += 1;
+  }
+
+  return { pages, primaryPageByPersonId };
+}
+
+/**
+ * 全书页码重排后同步更新欧式五世格跨窗「上承第X页 / 下接第Y页」页码与文案。
+ */
+export function remapEulerGridPageCrossRefs(
+  grid: EulerRegisterPageData,
+  remapPageNo: (oldNo: number) => number,
+): EulerRegisterPageData {
+  return {
+    ...grid,
+    tiers: grid.tiers.map((tier) => ({
+      ...tier,
+      fragments: tier.fragments.map((frag) => {
+        const nextFrom =
+          frag.continuationFromPageRef !== undefined
+            ? remapPageNo(frag.continuationFromPageRef)
+            : undefined;
+        const nextTo =
+          frag.continuationToPageRef !== undefined
+            ? remapPageNo(frag.continuationToPageRef)
+            : undefined;
+        if (
+          nextFrom === frag.continuationFromPageRef &&
+          nextTo === frag.continuationToPageRef
+        ) {
+          return frag;
+        }
+        return {
+          ...frag,
+          ...(nextFrom !== undefined
+            ? { continuationFromPageRef: nextFrom }
+            : {}),
+          ...(nextTo !== undefined ? { continuationToPageRef: nextTo } : {}),
+          columns: frag.columns.map((col) => {
+            if (!col.isCrossRefColumn) return col;
+            const joined = col.spans.map((s) => s.text).join('');
+            if (nextFrom !== undefined && joined.startsWith('上承')) {
+              return {
+                ...col,
+                spans: [{ text: `上承第${nextFrom}页`, bold: false }],
+              };
+            }
+            if (nextTo !== undefined && joined.startsWith('下接')) {
+              return {
+                ...col,
+                spans: [{ text: `下接第${nextTo}页`, bold: false }],
+              };
+            }
+            return col;
+          }),
+        };
+      }),
+    })),
+  };
+}
+
+/**
+ * 兼容旧版已保存 `BookEdition` 快照（仅有 `lineageEntries` 无 `eulerGridPage`）：
+ * 派生最小可用的纯中文五世横格结构，确保历史版本仍可安全预览与导出。
+ */
+export function buildFallbackEulerGridPage(
+  entries: readonly {
+    id: string;
+    name: string;
+    generation: number;
+    avatarUrl?: string;
+    hasRenderedBio: boolean;
+    bioSpans: EulerGridColumnSpan[];
+    spouseFallback: { prefix: string; names: string } | null;
+  }[],
+  minGen: number,
+  tierCount: number,
+  layout: BookLayoutConfig,
+  hasPageTitle: boolean,
+): EulerRegisterPageData {
+  const safeTiers = Math.min(6, Math.max(5, tierCount || 5));
+  const metrics = computeEulerPageMetrics(layout, hasPageTitle);
+  const colsPerPage = metrics.colsWithPlaque;
+  const charsPerCol = metrics.charsPerColumn;
+  const tiers: EulerGridTierSlice[] = [];
+
+  for (let i = 0; i < safeTiers; i += 1) {
+    const gen = minGen + i;
+    const tierEntries = entries.filter((e) => e.generation === gen);
+    const fragments: EulerGridEntryFragment[] = [];
+    let cursor = 0;
+
+    for (const e of tierEntries) {
+      if (cursor >= colsPerPage) break;
+      const startCol = cursor;
+      const cols: EulerGridTextColumn[] = [];
+      let avatarSlot: EulerGridAvatarSlot | undefined;
+
+      if (e.avatarUrl && cursor + metrics.avatarColSpan < colsPerPage) {
+        avatarSlot = {
+          colOffset: cursor,
+          colSpan: metrics.avatarColSpan,
+          avatarUrl: e.avatarUrl,
+          alt: e.name,
+        };
+        cursor += metrics.avatarColSpan;
+      }
+
+      const nameChunks = splitNameColumns(e.name, metrics.nameCharsPerColumn);
+      for (const spans of nameChunks) {
+        if (cursor >= colsPerPage) break;
+        cols.push({
+          colOffset: cursor,
+          spans,
+          isNameColumn: true,
+        });
+        cursor += 1;
+      }
+
+      const bodySpans: EulerGridColumnSpan[] = e.hasRenderedBio
+        ? e.bioSpans
+        : e.spouseFallback
+          ? [
+              { text: `${e.spouseFallback.prefix} `, bold: false },
+              { text: e.spouseFallback.names, bold: true },
+            ]
+          : [];
+
+      const wrapped = wrapSpansToColumns(bodySpans, cursor, charsPerCol, {
+        maxAbsCol: colsPerPage,
+      });
+      for (const c of wrapped.columns) {
+        cols.push({ colOffset: c.absCol, spans: c.spans });
+      }
+      cursor = wrapped.nextCol;
+
+      if (cols.length > 0 || avatarSlot) {
+        fragments.push({
+          personId: e.id,
+          name: e.name,
+          generation: gen,
+          startCol,
+          colSpan: Math.max(1, cursor - startCol),
+          isContinuation: false,
+          ...(avatarSlot ? { avatar: avatarSlot } : {}),
+          columns: cols,
+        });
+      }
+      cursor += 1;
+    }
+
+    tiers.push({
+      generation: gen,
+      chineseLabel: formatEulerGenerationLabel(gen),
+      fragments,
+    });
+  }
+
+  return {
+    windowIndex: 0,
+    windowPageIndex: 0,
+    startGen: minGen,
+    endGen: minGen + safeTiers - 1,
+    tierCount: safeTiers,
+    showTierPlaques: true,
+    columnsPerPage: colsPerPage,
+    charsPerColumn: charsPerCol,
+    windowRangeTitle: formatGenerationRangeText([
+      minGen,
+      minGen + safeTiers - 1,
+    ]),
+    continuationBadgeLabel: '续',
+    tiers,
+  };
+}

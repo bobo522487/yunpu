@@ -60,6 +60,12 @@ export function paginateArticlePages(
       oldToNewFirstPageNo.set(page.pageNo, newStartPageNo);
     }
 
+    if (page.type === 'lineage_table' && page.eulerGridPage) {
+      expanded.push(page);
+      nextInteriorPageNo += 1;
+      continue;
+    }
+
     if (
       page.type === 'lineage_table' &&
       page.lineageEntries &&

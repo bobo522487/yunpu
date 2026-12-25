@@ -1,0 +1,513 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import type {
+  BookLayoutConfig,
+  CompiledLineageEntry,
+  CompiledPage,
+} from '../types';
+import {
+  buildEulerRegisterPages,
+  buildFallbackEulerGridPage,
+  computeEulerPageMetrics,
+  formatEulerGenerationLabel,
+  remapEulerGridPageCrossRefs,
+  resolveEulerPageSpreadSide,
+} from './eulerRegisterLayout';
+import { convertCompiledPageScript } from './bookScriptConverter';
+import { paginateArticlePages } from './bookTypesettingEngine';
+
+function makeEulerLayout(
+  overrides?: Partial<BookLayoutConfig>,
+): BookLayoutConfig {
+  return {
+    ...DEFAULT_BOOK_LAYOUT,
+    lineageStyle: 'euler',
+    bindingStyle: 'thread',
+    openDirection: 'right',
+    paperSize: 'thread_185x290',
+    headerStyle: 'style_1',
+    lineageTreeGenerations: 5,
+    density: 'standard',
+    showBiography: true,
+    photoDisplayMode: 'inline_euler',
+    ...overrides,
+  };
+}
+
+function makeEntry(
+  id: string,
+  name: string,
+  generation: number,
+  summaryText = '',
+  extra?: Partial<CompiledLineageEntry>,
+): CompiledLineageEntry {
+  return {
+    id,
+    name,
+    generation,
+    summaryText,
+    childrenNames: [],
+    ...extra,
+  };
+}
+
+function collectPersonBodyText(
+  pages: ReturnType<typeof buildEulerRegisterPages>['pages'],
+  personId: string,
+  options?: { excludeOverlapAnchor?: boolean },
+): string {
+  let out = '';
+  for (const p of pages) {
+    for (const t of p.eulerGridPage.tiers) {
+      for (const f of t.fragments) {
+        if (f.personId !== personId) continue;
+        if (options?.excludeOverlapAnchor && f.isOverlapAnchor) continue;
+        for (const c of f.columns) {
+          if (c.isNameColumn || c.isCrossRefColumn) continue;
+          out += c.spans.map((s) => s.text).join('');
+        }
+      }
+    }
+  }
+  return out;
+}
+
+describe('eulerRegisterLayout', () => {
+  it('formats pure Chinese generation labels without 第', () => {
+    expect(formatEulerGenerationLabel(1)).toBe('一世');
+    expect(formatEulerGenerationLabel(5)).toBe('五世');
+    expect(formatEulerGenerationLabel(10)).toBe('十世');
+    expect(formatEulerGenerationLabel(13)).toBe('十三世');
+    expect(formatEulerGenerationLabel(17)).toBe('十七世');
+    expect(formatEulerGenerationLabel(21)).toBe('二十一世');
+  });
+
+  it('resolves spread sides matching buildFlipSpreads parity', () => {
+    expect(resolveEulerPageSpreadSide(1, true, 'right')).toBe('right');
+    expect(resolveEulerPageSpreadSide(2, true, 'right')).toBe('left');
+    expect(resolveEulerPageSpreadSide(3, true, 'right')).toBe('right');
+    // Legacy books without cover_inside insert virtual [null, 1], flipping parity
+    expect(resolveEulerPageSpreadSide(1, true, 'right', false)).toBe('left');
+    expect(resolveEulerPageSpreadSide(2, true, 'right', false)).toBe('right');
+    expect(resolveEulerPageSpreadSide(0, false, 'right')).toBe('right');
+    expect(resolveEulerPageSpreadSide(1, false, 'right')).toBe('left');
+    expect(resolveEulerPageSpreadSide(0, false, 'left')).toBe('left');
+    expect(resolveEulerPageSpreadSide(1, false, 'left')).toBe('right');
+  });
+
+  it('always renders fixed 5 equal tiers even for a 3-generation family', () => {
+    const entries = [
+      makeEntry('g1', '聚元', 13, '字怀德，生于光绪二年。'),
+      makeEntry('g2', '裕丰', 14, '聚元长子。'),
+      makeEntry('g3', '浩文', 15, '裕丰长子。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['g1', null],
+      ['g2', 'g1'],
+      ['g3', 'g2'],
+    ]);
+
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 2,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+      rootAncestorName: '聚元',
+    });
+
+    expect(res.pages).toHaveLength(1);
+    const grid = res.pages[0].eulerGridPage;
+    expect(grid.tierCount).toBe(5);
+    expect(grid.tiers.map((t) => t.chineseLabel)).toEqual([
+      '十三世',
+      '十四世',
+      '十五世',
+      '十六世',
+      '十七世',
+    ]);
+    expect(grid.tiers[3].fragments).toHaveLength(0);
+    expect(grid.tiers[4].fragments).toHaveLength(0);
+    expect(grid.windowRangeTitle).toBe('聚元派下十三至十七世');
+  });
+
+  it('aligns father → first child → first grandchild vertically and places sibling branch left of widest descendant', () => {
+    const entries = [
+      makeEntry('root', '聚元', 13, '始祖生平较短。'),
+      makeEntry('c1', '裕丰', 14, '长子生平。'),
+      makeEntry(
+        'gc1',
+        '浩文',
+        15,
+        '长孙生平非常长长长长长长长长长长长长长长长长长长长长长长长长。',
+      ),
+      makeEntry('c2', '杰文', 14, '次子生平。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['root', null],
+      ['c1', 'root'],
+      ['gc1', 'c1'],
+      ['c2', 'root'],
+    ]);
+
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+
+    expect(res.pages).toHaveLength(1);
+    const grid = res.pages[0].eulerGridPage;
+    const findFrag = (id: string) =>
+      grid.tiers.flatMap((t) => t.fragments).find((f) => f.personId === id)!;
+
+    const rootFrag = findFrag('root');
+    const c1Frag = findFrag('c1');
+    const gc1Frag = findFrag('gc1');
+    const c2Frag = findFrag('c2');
+
+    expect(rootFrag.startCol).toBe(0);
+    expect(c1Frag.startCol).toBe(0);
+    expect(gc1Frag.startCol).toBe(0);
+    expect(c2Frag.startCol).toBeGreaterThanOrEqual(
+      Math.max(
+        c1Frag.startCol + c1Frag.colSpan,
+        gc1Frag.startCol + gc1Frag.colSpan,
+      ) + 1,
+    );
+  });
+
+  it('continues ultra-long biography across 3+ pages with 续 micro-badge, Q7-A plaque omission on left page, and zero text loss', () => {
+    const sentence =
+      '聚元公生于光绪二年四月初一巳时，历任楼地小学首任校长，为人乐善好施，乡里称贤。';
+    const longBio = sentence.repeat(18);
+    const entries = [makeEntry('g1', '聚元', 13, longBio)];
+    const parents = new Map<string, string | null>([['g1', null]]);
+    const layout = makeEulerLayout();
+
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 2,
+      firstPageIndex: 1, // right page of spread [1, 2]
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+
+    expect(res.pages.length).toBeGreaterThanOrEqual(3);
+    // Page 0 (spread right, window page 0) shows plaques
+    expect(res.pages[0].eulerGridPage.showTierPlaques).toBe(true);
+    // Page 1 (spread left continuation) omits plaques and gains wider column budget
+    expect(res.pages[1].eulerGridPage.showTierPlaques).toBe(false);
+    expect(res.pages[1].eulerGridPage.columnsPerPage).toBeGreaterThan(
+      res.pages[0].eulerGridPage.columnsPerPage,
+    );
+    // Page 2 (next spread right) restores plaques
+    expect(res.pages[2].eulerGridPage.showTierPlaques).toBe(true);
+
+    // First column of continuation page carries 续 badge and reduces capacity by 1
+    const contFrag = res.pages[1].eulerGridPage.tiers[0].fragments[0];
+    expect(contFrag.isContinuation).toBe(true);
+    expect(contFrag.columns[0].isContinuationStart).toBe(true);
+    const firstContChars = contFrag.columns[0].spans
+      .map((s) => s.text)
+      .join('').length;
+    expect(firstContChars).toBeLessThanOrEqual(
+      res.pages[1].eulerGridPage.charsPerColumn - 1,
+    );
+
+    // Zero text loss across all pages
+    expect(collectPersonBodyText(res.pages, 'g1')).toBe(longBio);
+  });
+
+  it('never splits inline_euler avatar across page boundaries and keeps vertical spine aligned', () => {
+    const layout = makeEulerLayout({ photoDisplayMode: 'inline_euler' });
+    const metrics = computeEulerPageMetrics(layout, false);
+    const bioFiller = '甲'.repeat(
+      metrics.charsPerColumn * (metrics.colsWithPlaque - 3),
+    );
+    const entries = [
+      makeEntry('r', '始祖', 1, '首代简介。'),
+      makeEntry('b1', '长房', 2, bioFiller),
+      makeEntry('b2', '二房', 2, '二房带头像。', {
+        avatarUrl: 'https://example.com/b2.jpg',
+      }),
+      makeEntry('b2c', '二房长子', 3, '二房长子随父齐头。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['r', null],
+      ['b1', 'r'],
+      ['b2', 'r'],
+      ['b2c', 'b2'],
+    ]);
+
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'inline_euler',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+
+    const b2Pages = res.pages
+      .map((p, idx) => ({
+        idx,
+        frag: p.eulerGridPage.tiers
+          .flatMap((t) => t.fragments)
+          .find((f) => f.personId === 'b2'),
+      }))
+      .filter((x) => Boolean(x.frag));
+
+    expect(b2Pages.length).toBeGreaterThan(0);
+    // Avatar stays intact on b2's first page
+    const firstB2 = b2Pages[0].frag!;
+    expect(firstB2.avatar).toBeDefined();
+    expect(firstB2.avatar?.colSpan).toBe(metrics.avatarColSpan);
+    // First child aligns with father b2 on that exact page
+    const b2cFrag = res.pages[b2Pages[0].idx].eulerGridPage.tiers
+      .flatMap((t) => t.fragments)
+      .find((f) => f.personId === 'b2c');
+    expect(b2cFrag?.startCol).toBe(firstB2.startCol);
+  });
+
+  it('creates overlap window (五世一提) for >5 generations with bidirectional 上承/下接 and remaps refs', () => {
+    const entries = [
+      makeEntry('g1', '一祖', 1, '一世传。'),
+      makeEntry('g2', '二祖', 2, '二世传。'),
+      makeEntry('g3', '三祖', 3, '三世传。'),
+      makeEntry('g4', '四祖', 4, '四世传。'),
+      makeEntry('g5', '五祖', 5, '五世完整传记。'),
+      makeEntry('g6', '六祖', 6, '六世传。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['g1', null],
+      ['g2', 'g1'],
+      ['g3', 'g2'],
+      ['g4', 'g3'],
+      ['g5', 'g4'],
+      ['g6', 'g5'],
+    ]);
+
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 10,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+
+    expect(res.pages).toHaveLength(2);
+    expect(res.pages[0].eulerGridPage.startGen).toBe(1);
+    expect(res.pages[0].eulerGridPage.endGen).toBe(5);
+    expect(res.pages[1].eulerGridPage.startGen).toBe(5);
+    expect(res.pages[1].eulerGridPage.endGen).toBe(9);
+
+    // Primary page of g5 is window 0 page (10), NOT overlap window page (11)
+    expect(res.primaryPageByPersonId.get('g5')).toBe(10);
+
+    const w0g5 = res.pages[0].eulerGridPage.tiers[4].fragments[0];
+    expect(w0g5.continuationToPageRef).toBe(11);
+    expect(w0g5.columns.some((c) => c.spans.some((s) => s.text === '下接第11页'))).toBe(true);
+
+    const w1g5 = res.pages[1].eulerGridPage.tiers[0].fragments[0];
+    expect(w1g5.isOverlapAnchor).toBe(true);
+    expect(w1g5.continuationFromPageRef).toBe(10);
+    expect(w1g5.columns.some((c) => c.spans.some((s) => s.text === '上承第10页'))).toBe(true);
+    // Overlap anchor does NOT duplicate full biography
+    expect(
+      w1g5.columns
+        .filter((c) => !c.isNameColumn && !c.isCrossRefColumn)
+        .length,
+    ).toBe(0);
+
+    // Remap cross-references
+    const remappedW0 = remapEulerGridPageCrossRefs(
+      res.pages[0].eulerGridPage,
+      (n) => n + 5,
+    );
+    const remappedW1 = remapEulerGridPageCrossRefs(
+      res.pages[1].eulerGridPage,
+      (n) => n + 5,
+    );
+    expect(remappedW0.tiers[4].fragments[0].continuationToPageRef).toBe(16);
+    expect(
+      remappedW0.tiers[4].fragments[0].columns.some((c) =>
+        c.spans.some((s) => s.text === '下接第16页'),
+      ),
+    ).toBe(true);
+    expect(remappedW1.tiers[0].fragments[0].continuationFromPageRef).toBe(15);
+    expect(
+      remappedW1.tiers[0].fragments[0].columns.some((c) =>
+        c.spans.some((s) => s.text === '上承第15页'),
+      ),
+    ).toBe(true);
+  });
+
+  it('preserves BiographyTemplate punctuation, newlines, and bold spans verbatim', () => {
+    const entries = [
+      makeEntry('g1', '聚元', 1, '字怀德，生于光绪二年。\n配招氏。', {
+        summaryRuns: [
+          { text: '字怀德，生于光绪二年。\n配', bold: false },
+          { text: '招氏', bold: true },
+          { text: '。', bold: false },
+        ],
+        highlightNames: ['招氏'],
+      }),
+    ];
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: new Map([['g1', null]]),
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+
+    const bodyCols = res.pages[0].eulerGridPage.tiers[0].fragments[0].columns.filter(
+      (c) => !c.isNameColumn && !c.isCrossRefColumn,
+    );
+    expect(bodyCols.length).toBeGreaterThanOrEqual(2);
+    // Punctuation preserved verbatim
+    expect(bodyCols[0].spans.map((s) => s.text).join('')).toContain('，');
+    // Line break started a fresh column for 配招氏。
+    const lastCol = bodyCols[bodyCols.length - 1];
+    const spouseColText = lastCol.spans.map((s) => s.text).join('');
+    expect(spouseColText).toBe('配招氏。');
+    expect(lastCol.spans.find((s) => s.text === '招氏')?.bold).toBe(true);
+  });
+
+  it('builds fallback eulerGridPage for legacy snapshots without eulerGridPage', () => {
+    const layout = makeEulerLayout();
+    const fallback = buildFallbackEulerGridPage(
+      [
+        {
+          id: 'legacy-1',
+          name: '始祖',
+          generation: 13,
+          hasRenderedBio: true,
+          bioSpans: [{ text: '旧版快照生平。', bold: false }],
+          spouseFallback: null,
+        },
+      ],
+      13,
+      5,
+      layout,
+      false,
+    );
+    expect(fallback.tierCount).toBe(5);
+    expect(fallback.continuationBadgeLabel).toBe('续');
+    expect(fallback.tiers.map((t) => t.chineseLabel)).toEqual([
+      '十三世',
+      '十四世',
+      '十五世',
+      '十六世',
+      '十七世',
+    ]);
+    const text = fallback.tiers[0].fragments[0].columns
+      .filter((c) => !c.isNameColumn)
+      .flatMap((c) => c.spans.map((s) => s.text))
+      .join('');
+    expect(text).toBe('旧版快照生平。');
+  });
+
+  it('converts eulerGridPage text including continuationBadgeLabel via convertCompiledPageScript', () => {
+    const res = buildEulerRegisterPages({
+      entries: [makeEntry('g1', '聚元', 13, '历任校长。')],
+      parentByPersonId: new Map([['g1', null]]),
+      layout: makeEulerLayout(),
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+      rootAncestorName: '聚元',
+    });
+    const page: CompiledPage = {
+      pageNo: 1,
+      type: 'lineage_table',
+      sectionCode: 'lineage',
+      headerTitle: '宗谱',
+      eyebrowTitle: '世系',
+      hallName: '百忍堂',
+      lineageEntries: res.pages[0].entries,
+      eulerGridPage: res.pages[0].eulerGridPage,
+      lineageStyle: 'euler',
+    };
+    const converted = convertCompiledPageScript(page, (s) =>
+      s
+        .replaceAll('续', '續')
+        .replaceAll('历', '歷')
+        .replaceAll('聚元', '聚圓'),
+    );
+    expect(converted.eulerGridPage?.continuationBadgeLabel).toBe('續');
+    expect(converted.eulerGridPage?.windowRangeTitle).toContain('聚圓');
+    const bodyText = converted.eulerGridPage?.tiers[0].fragments[0].columns
+      .filter((c) => !c.isNameColumn)
+      .flatMap((c) => c.spans.map((sp) => sp.text))
+      .join('');
+    expect(bodyText).toContain('歷任');
+  });
+
+  it('does not re-slice lineage_table pages that already carry eulerGridPage in paginateArticlePages', () => {
+    const layout = makeEulerLayout();
+    const res = buildEulerRegisterPages({
+      entries: [
+        makeEntry('g1', '聚元', 13, '长传。'.repeat(20)),
+        makeEntry('g2', '裕丰', 14, '次传。'.repeat(20)),
+      ],
+      parentByPersonId: new Map([
+        ['g1', null],
+        ['g2', 'g1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+    const inputPages: CompiledPage[] = res.pages.map((p, idx) => ({
+      pageNo: idx + 1,
+      type: 'lineage_table',
+      sectionCode: 'lineage',
+      headerTitle: '宗谱',
+      eyebrowTitle: '世系',
+      hallName: '百忍堂',
+      lineageEntries: p.entries,
+      eulerGridPage: p.eulerGridPage,
+      lineageStyle: 'euler',
+    }));
+    const measurer = {
+      measureTextWidth: (t: string) => t.length * 10,
+    } as Parameters<typeof paginateArticlePages>[0];
+    const out = paginateArticlePages(measurer, inputPages, layout, 740, 1160, 4);
+    expect(out).toHaveLength(inputPages.length);
+    expect(out[0].eulerGridPage).toBe(inputPages[0].eulerGridPage);
+  });
+});

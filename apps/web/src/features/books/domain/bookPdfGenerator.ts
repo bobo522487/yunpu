@@ -159,7 +159,7 @@ export async function renderCompiledPageToContext(
       drawLineageTreePage(ctx, box, scene.body, layout, pxPerMm);
       break;
     case 'lineage_table':
-      drawLineageTablePage(ctx, box, scene.body, layout, pxPerMm);
+      await drawLineageTablePage(ctx, box, scene.body, layout, pxPerMm);
       break;
     case 'article':
     default:

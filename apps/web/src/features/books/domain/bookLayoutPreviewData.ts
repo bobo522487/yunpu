@@ -5,6 +5,8 @@ import {
 import { generatePersonBiographyRuns } from '../../lineage/domain/personBiographyGenerator';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
+import { buildEulerRegisterPages } from './eulerRegisterLayout';
+import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import {
   buildDiaoxianSpouseItems,
   formatBookSpousesText,
@@ -494,7 +496,11 @@ export function buildLiveLayoutPreviewPages(
   const memberSummary = memberRuns.map((r) => r.text).join('');
   const femaleSummary = femaleRuns.map((r) => r.text).join('');
 
-  const tablePage: CompiledPage = {
+  const previewRegisterVariant = getLineageStyleStrategy(
+    layout.lineageStyle,
+  ).resolveRegisterLayout(resolved.registerDirection, resolved.headerStyle);
+
+  let tablePage: CompiledPage = {
     pageNo: 5,
     type: 'lineage_table',
     sectionCode: 'lineage',
@@ -544,7 +550,7 @@ export function buildLiveLayoutPreviewPages(
     ],
   };
 
-  const tablePage2: CompiledPage = {
+  let tablePage2: CompiledPage = {
     pageNo: 6,
     type: 'lineage_table',
     sectionCode: 'lineage',
@@ -592,6 +598,150 @@ export function buildLiveLayoutPreviewPages(
       },
     ],
   };
+
+  if (previewRegisterVariant === 'euler_vertical_grid') {
+    const eulerSampleEntries = [
+      {
+        id: 'sample-m-1',
+        name: '明远',
+        surname: '陈',
+        aliasesText: '字敬之，号松溪',
+        generation: 18,
+        rank: '长子',
+        fatherName: '世松',
+        fatherPageRef: 1,
+        spousesText: '李秀兰、王桂芬',
+        spouseFallbackPrefix: '配',
+        summaryText: memberSummary,
+        summaryRuns: memberRuns,
+        childrenNames: ['建国', '建华', '秀英'],
+        childrenRefs: [
+          { name: '建国', sex: 'male' as const, pageRef: 5 },
+          { name: '建华', sex: 'male' as const, pageRef: 6 },
+          { name: '秀英', sex: 'female' as const, pageRef: 5 },
+        ],
+      },
+      {
+        id: 'sample-m-2',
+        name: '建国',
+        surname: '陈',
+        aliasesText: '字振邦',
+        generation: 19,
+        rank: '长子',
+        fatherName: '明远',
+        fatherPageRef: 5,
+        spousesText: '周敏',
+        spouseFallbackPrefix: '配',
+        summaryText:
+          '明远长子，生于一九六四年甲辰岁仲春，大学本科毕业，任职省城建筑设计院高级工程师，历任总工程师兼规划所所长，主持多项重点工程并多次获省部级奖励，热心宗族修谱公益事业。配周敏，生一子文博、一女思涵。',
+        childrenNames: ['文博', '思涵'],
+        childrenRefs: [
+          { name: '文博', sex: 'male' as const, pageRef: 5 },
+          { name: '思涵', sex: 'female' as const, pageRef: 5 },
+        ],
+      },
+      {
+        id: 'sample-m-4',
+        name: '文博',
+        surname: '陈',
+        generation: 20,
+        rank: '长子',
+        fatherName: '建国',
+        fatherPageRef: 5,
+        summaryText: '建国长子，生于一九九一年辛未岁冬月，硕士研究生毕业，现居北京从事信息技术研发工作。',
+        childrenNames: [],
+      },
+      {
+        id: 'sample-m-5',
+        name: '思涵',
+        surname: '陈',
+        generation: 20,
+        rank: '长女',
+        fatherName: '建国',
+        fatherPageRef: 5,
+        summaryText: '建国长女，生于一九九四年甲戌岁孟夏，大学毕业后供职于公立医院儿科。',
+        childrenNames: [],
+      },
+      {
+        id: 'sample-m-3',
+        name: '建华',
+        surname: '陈',
+        aliasesText: '字景行',
+        generation: 19,
+        rank: '次子',
+        fatherName: '明远',
+        fatherPageRef: 5,
+        spousesText: '林芳',
+        spouseFallbackPrefix: '配',
+        summaryText:
+          '明远次子，生于一九六七年丁未岁季秋，师范毕业，执教乡里三十余载，桃李满门，晚年协助整理家族旧谱与碑铭史料，颇有功绩。配林芳，生一子文杰。',
+        childrenNames: ['文杰'],
+        childrenRefs: [{ name: '文杰', sex: 'male' as const, pageRef: 6 }],
+      },
+      {
+        id: 'sample-m-6',
+        name: '文杰',
+        surname: '陈',
+        generation: 20,
+        rank: '长子',
+        fatherName: '建华',
+        fatherPageRef: 6,
+        summaryText: '建华长子，生于一九九五年乙亥岁仲秋，大学本科，现供职于市水利设计院。',
+        childrenNames: [],
+      },
+      {
+        id: 'sample-f-1',
+        name: '秀英',
+        surname: '陈',
+        generation: 19,
+        rank: '长女',
+        fatherName: '明远',
+        fatherPageRef: 5,
+        spousesText: '张志强',
+        spouseFallbackPrefix: '适',
+        summaryText: femaleSummary,
+        summaryRuns: femaleRuns,
+        childrenNames: ['志远'],
+        childrenRefs: [{ name: '志远', sex: 'male' as const, pageRef: 6 }],
+      },
+    ];
+    const eulerParents = new Map<string, string | null>([
+      ['sample-m-1', null],
+      ['sample-m-2', 'sample-m-1'],
+      ['sample-m-4', 'sample-m-2'],
+      ['sample-m-5', 'sample-m-2'],
+      ['sample-m-3', 'sample-m-1'],
+      ['sample-m-6', 'sample-m-3'],
+      ['sample-f-1', 'sample-m-1'],
+    ]);
+    const eulerRes = buildEulerRegisterPages({
+      entries: eulerSampleEntries,
+      parentByPersonId: eulerParents,
+      layout,
+      showBiography: resolved.showBiography,
+      photoDisplayMode: resolved.photoDisplayMode,
+      firstPageNo: 5,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: resolved.headerStyle === 'none',
+      rootAncestorName: '明远',
+      baseTitle: '世系行传',
+    });
+    if (eulerRes.pages[0]) {
+      tablePage = {
+        ...tablePage,
+        lineageEntries: eulerRes.pages[0].entries,
+        eulerGridPage: eulerRes.pages[0].eulerGridPage,
+      };
+    }
+    if (eulerRes.pages[1]) {
+      tablePage2 = {
+        ...tablePage2,
+        lineageEntries: eulerRes.pages[1].entries,
+        eulerGridPage: eulerRes.pages[1].eulerGridPage,
+      };
+    }
+  }
 
   const allPages: CompiledPage[] = [
     tocPage,

@@ -1,0 +1,236 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import type { BookLayoutConfig, CompiledLineageEntry } from '../types';
+import { buildEulerRegisterPages } from './eulerRegisterLayout';
+import type { LineageTablePageScene } from './bookPageScene';
+import * as pdfPrimitives from './pdfCanvasPrimitives';
+import { drawLineageTablePage } from './pdfLineageRenderer';
+import { RecordingDrawContext } from './recordingDrawContext';
+
+function makeEulerLayout(
+  overrides?: Partial<BookLayoutConfig>,
+): BookLayoutConfig {
+  return {
+    ...DEFAULT_BOOK_LAYOUT,
+    lineageStyle: 'euler',
+    bindingStyle: 'thread',
+    openDirection: 'right',
+    paperSize: 'thread_185x290',
+    headerStyle: 'style_1',
+    generationTitleBorderStyle: 'style_8',
+    lineageTreeGenerations: 5,
+    showBiography: true,
+    photoDisplayMode: 'none',
+    ...overrides,
+  };
+}
+
+function makeMeasureCtx(): CanvasRenderingContext2D {
+  return {
+    font: '',
+    measureText: (text: string) => ({ width: text.length * 10 }),
+  } as unknown as CanvasRenderingContext2D;
+}
+
+describe('pdfLineageRenderer: euler_vertical_grid', () => {
+  it('draws plaques on window page 0, omits on left continuation page, emits 续 badge, and aligns father/child X', async () => {
+    const layout = makeEulerLayout();
+    const longBio =
+      '聚元公生于光绪二年四月初一巳时，历任楼地小学首任校长，为人乐善好施，乡里称贤。'.repeat(
+        6,
+      );
+    const entries: CompiledLineageEntry[] = [
+      {
+        id: 'g1',
+        name: '聚元',
+        generation: 13,
+        summaryText: longBio,
+        childrenNames: ['裕丰'],
+      },
+      {
+        id: 'g2',
+        name: '裕丰',
+        generation: 14,
+        summaryText: '长子简传。',
+        childrenNames: [],
+      },
+    ];
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: new Map([
+        ['g1', null],
+        ['g2', 'g1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 2,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+    });
+
+    expect(res.pages.length).toBeGreaterThanOrEqual(2);
+
+    const box = { x: 40, y: 40, w: 620, h: 980 };
+    const ctx0 = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    const scene0: LineageTablePageScene = {
+      kind: 'lineage_table',
+      generationTitleBorderStyle: 'style_8',
+      variant: 'euler_vertical_grid',
+      title: '',
+      genRangeLabel: '',
+      showBiography: true,
+      photoDisplayMode: 'none',
+      minGen: 13,
+      classicalTierCount: 5,
+      groups: [],
+      classicalEntries: [],
+      eulerGridPage: res.pages[0].eulerGridPage,
+    };
+    await drawLineageTablePage(ctx0, box, scene0, layout, 4);
+    const ops0 = ctx0.getOps();
+    const texts0 = ops0.filter(
+      (op): op is Extract<(typeof ops0)[number], { op: 'text' }> =>
+        op.op === 'text',
+    );
+
+    // Pure Chinese generation labels rendered without 第
+    expect(texts0.some((t) => t.text === '十')).toBe(true);
+    expect(texts0.some((t) => t.text === '第')).toBe(false);
+
+    // Father (聚) and first child (裕) share identical x coordinate
+    const fatherChar = texts0.find((t) => t.text === '聚');
+    const childChar = texts0.find((t) => t.text === '裕');
+    expect(fatherChar).toBeDefined();
+    expect(childChar).toBeDefined();
+    expect(Math.abs(fatherChar!.x - childChar!.x)).toBeLessThan(0.05);
+
+    // Red style_8 plaque fill (#dc1414) appears on window page 0
+    expect(
+      ops0.some(
+        (op) =>
+          (op.op === 'path' || op.op === 'rect') &&
+          String(op.fill ?? '').toLowerCase() === '#dc1414',
+      ),
+    ).toBe(true);
+
+    // No full-height vertical divider line near plaque column (scale = widthPt / pixelW)
+    const scale = 524 / 740;
+    const tallVerticalLines = ops0.filter((op) => {
+      if (op.op !== 'path' || !op.cmds) return false;
+      const move = op.cmds.find((c) => c.t === 'M');
+      const line = op.cmds.find((c) => c.t === 'L');
+      if (!move || !line) return false;
+      const isVertical = Math.abs(move.x - line.x) < 0.5;
+      const spansFullHeight = Math.abs(line.y - move.y) > box.h * scale * 0.85;
+      const insideRightStrip =
+        move.x > (box.x + box.w * 0.8) * scale &&
+        move.x < (box.x + box.w - 1) * scale;
+      return isVertical && spansFullHeight && insideRightStrip;
+    });
+    expect(tallVerticalLines).toHaveLength(0);
+
+    // Page 1 (spread left continuation): no plaques, renders 续 micro-badge
+    const ctx1 = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    const scene1: LineageTablePageScene = {
+      ...scene0,
+      eulerGridPage: res.pages[1].eulerGridPage,
+    };
+    await drawLineageTablePage(ctx1, box, scene1, layout, 4);
+    const ops1 = ctx1.getOps();
+    const texts1 = ops1.filter(
+      (op): op is Extract<(typeof ops1)[number], { op: 'text' }> =>
+        op.op === 'text',
+    );
+    expect(texts1.some((t) => t.text === '续')).toBe(true);
+    // Red style_8 plaque fill (#dc1414) must NOT appear when showTierPlaques is false
+    expect(
+      ops1.some(
+        (op) =>
+          (op.op === 'path' || op.op === 'rect') &&
+          String(op.fill ?? '').toLowerCase() === '#dc1414',
+      ),
+    ).toBe(false);
+  });
+
+  it('preloads and draws inline_euler avatar images and respects translated continuationBadgeLabel', async () => {
+    const fakeImg = {
+      currentSrc: 'https://example.com/avatar.jpg',
+      naturalWidth: 200,
+      naturalHeight: 250,
+      width: 200,
+      height: 250,
+    } as unknown as HTMLImageElement;
+    const spy = vi.spyOn(pdfPrimitives, 'loadImage').mockResolvedValue(fakeImg);
+
+    const layout = makeEulerLayout({ photoDisplayMode: 'inline_euler' });
+    const res = buildEulerRegisterPages({
+      entries: [
+        {
+          id: 'a1',
+          name: '聚元',
+          generation: 13,
+          avatarUrl: 'https://example.com/avatar.jpg',
+          summaryText: '生平简传。'.repeat(24),
+          childrenNames: [],
+        },
+      ],
+      parentByPersonId: new Map([['a1', null]]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'inline_euler',
+      firstPageNo: 1,
+      firstPageIndex: 0,
+      startsWithCover: false,
+      hasPageTitle: false,
+    });
+
+    const box = { x: 40, y: 40, w: 620, h: 980 };
+    const ctx0 = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    const scene0: LineageTablePageScene = {
+      kind: 'lineage_table',
+      generationTitleBorderStyle: 'style_8',
+      variant: 'euler_vertical_grid',
+      title: '',
+      genRangeLabel: '',
+      showBiography: true,
+      photoDisplayMode: 'inline_euler',
+      minGen: 13,
+      classicalTierCount: 5,
+      groups: [],
+      classicalEntries: [],
+      eulerGridPage: {
+        ...res.pages[0].eulerGridPage,
+        continuationBadgeLabel: '續',
+      },
+    };
+    await drawLineageTablePage(ctx0, box, scene0, layout, 4);
+    expect(spy).toHaveBeenCalledWith('https://example.com/avatar.jpg');
+    expect(ctx0.getOps().some((op) => op.op === 'image')).toBe(true);
+
+    if (res.pages[1]) {
+      const ctx1 = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+      await drawLineageTablePage(
+        ctx1,
+        box,
+        {
+          ...scene0,
+          eulerGridPage: {
+            ...res.pages[1].eulerGridPage,
+            continuationBadgeLabel: '續',
+          },
+        },
+        layout,
+        4,
+      );
+      expect(
+        ctx1
+          .getOps()
+          .some((op) => op.op === 'text' && op.text === '續'),
+      ).toBe(true);
+    }
+
+    spy.mockRestore();
+  });
+});

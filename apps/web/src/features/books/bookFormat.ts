@@ -90,7 +90,13 @@ export function formatGenerationRangeText(generations: number[]): string {
 export function derivePageBanxinNavTitle(
   page: Pick<
     CompiledPage,
-    'type' | 'title' | 'banxinTitle' | 'treePersons' | 'lineageEntries' | 'indexRows'
+    | 'type'
+    | 'title'
+    | 'banxinTitle'
+    | 'treePersons'
+    | 'lineageEntries'
+    | 'eulerGridPage'
+    | 'indexRows'
   >,
 ): string {
   if (page.type === 'toc') {
@@ -110,6 +116,9 @@ export function derivePageBanxinNavTitle(
   }
 
   if (page.type === 'lineage_table') {
+    if (page.eulerGridPage?.windowRangeTitle) {
+      return page.eulerGridPage.windowRangeTitle;
+    }
     const range = formatGenerationRangeText(
       (page.lineageEntries ?? []).map((e) => e.generation),
     );

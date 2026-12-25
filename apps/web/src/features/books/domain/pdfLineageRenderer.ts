@@ -13,13 +13,18 @@ import {
 } from './bookTypesettingEngine';
 import {
   drawChamferedPlaque,
+  drawImageCover,
   drawVerticalColumn,
   drawVerticalRichTextBlock,
   drawWrappedRichHorizontalLines,
+  loadImage,
   PDF_HEADING_FONT_STACK,
   PDF_TYPOGRAPHY_PT,
-  toChineseGenerationLabel,
 } from './pdfCanvasPrimitives';
+import {
+  computeEulerTitleReserveH,
+  EULER_BADGE_WIDTH_RATIO,
+} from './eulerRegisterLayout';
 import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
 
 export { drawLineageTreePage } from './pdfLineageTreeRenderer';
@@ -180,13 +185,13 @@ export function drawLineageIndexPage(
   });
 }
 
-export function drawLineageTablePage(
+export async function drawLineageTablePage(
   ctx: WebBookDrawContext,
   box: ContentBox,
   scene: LineageTablePageScene,
   layout: BookLayoutConfig,
   pxPerMm: number,
-): void {
+): Promise<void> {
   const font = getCanvasFontFamily(layout.fontFamily);
   const ink = '#1c1815';
   const muted = '#5c544d';
@@ -527,130 +532,199 @@ export function drawLineageTablePage(
     return;
   }
 
-  const tierCount = Math.min(6, Math.max(5, scene.classicalTierCount || 5));
-  const minGen = scene.minGen;
-  const tierH = box.h / tierCount;
-  const badgeW = Math.round(box.w * 0.082);
+  // 欧式五世横格竖排（ADR-0182 / ADR-0184，与 Web CompiledPageBody 同源消费 eulerGridPage IR）
+  const eulerGrid = scene.eulerGridPage;
+  if (!eulerGrid) return;
 
-  // 欧式五世横格外框（ADR-0182，与 Web CompiledPageBody border border-[#1c1815] 同源）
+  const titleOffset = scene.title ? computeEulerTitleReserveH(pxPerMm) : 0;
+  if (scene.title) {
+    const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.diaoxian.title, pxPerMm);
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleFont}px ${PDF_HEADING_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(scene.title, box.x + box.w / 2, box.y + titleFont);
+  }
+
+  const gridY = box.y + titleOffset;
+  const gridH = Math.max(60, box.h - titleOffset);
+  const tierCount = Math.max(1, eulerGrid.tiers.length);
+  const tierH = gridH / tierCount;
+  const badgeW = Math.round(box.w * EULER_BADGE_WIDTH_RATIO);
+  const cols = Math.max(1, eulerGrid.columnsPerPage);
+  const textRightX = eulerGrid.showTierPlaques
+    ? box.x + box.w - badgeW - 6
+    : box.x + box.w - 7;
+  const textLeftX = box.x + 7;
+  const textAreaW = Math.max(40, textRightX - textLeftX);
+  const colStepX = textAreaW / cols;
+
+  const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
+  const bioFont = Math.max(
+    ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
+    Math.min(
+      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm),
+      Math.round(tierH * 0.125),
+    ),
+  );
+  const refFont = Math.max(ptToPx(7.5, pxPerMm), Math.round(bioFont * 0.78));
+  const stepY = bioFont * 1.18;
+  const topPad = 9;
+
+  // 并行预加载本页全部头像，避免多张失效图片在嵌套循环中串行阻塞导出
+  const uniqueAvatarUrls = Array.from(
+    new Set(
+      eulerGrid.tiers.flatMap((tier) =>
+        tier.fragments
+          .map((frag) => frag.avatar?.avatarUrl)
+          .filter((url): url is string => Boolean(url)),
+      ),
+    ),
+  );
+  const loadedAvatars = new Map<string, HTMLImageElement | null>();
+  if (uniqueAvatarUrls.length > 0) {
+    const entries = await Promise.all(
+      uniqueAvatarUrls.map(async (url) => [url, await loadImage(url)] as const),
+    );
+    for (const [url, img] of entries) {
+      loadedAvatars.set(url, img);
+    }
+  }
+
+  // 外框（无世次栏通顶竖分割线）
   ctx.save();
   ctx.strokeStyle = ink;
   ctx.lineWidth = 1.4;
-  ctx.strokeRect(box.x, box.y, box.w, box.h);
+  ctx.strokeRect(box.x, gridY, box.w, gridH);
   ctx.restore();
 
-  for (let i = 0; i < tierCount; i++) {
-    const gen = minGen + i;
-    const tierY = box.y + i * tierH;
+  for (let i = 0; i < tierCount; i += 1) {
+    const tier = eulerGrid.tiers[i];
+    const tierY = gridY + i * tierH;
 
     if (i > 0) {
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(box.x, tierY);
       ctx.lineTo(box.x + box.w, tierY);
       ctx.stroke();
     }
 
-    const badgeX = box.x + box.w - badgeW + 6;
-    const badgeH = Math.min(tierH - 20, Math.round(badgeW * 2.15));
-    const badgeY = tierY + (tierH - badgeH) / 2;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.8;
-    ctx.strokeRect(badgeX, badgeY, badgeW - 12, badgeH);
-    ctx.lineWidth = 0.9;
-    ctx.strokeRect(badgeX + 4, badgeY + 4, badgeW - 20, badgeH - 8);
-
-    const badgeText = toChineseGenerationLabel(gen);
-    const badgeFont = Math.min(
-      Math.round((badgeW - 24) * 0.62),
-      Math.floor(
-        (badgeH - 18) / Math.max(2, Array.from(badgeText).length) / 1.15,
-      ),
-    );
-    ctx.fillStyle = ink;
-    ctx.font = `700 ${badgeFont}px ${PDF_HEADING_FONT_STACK}`;
-    ctx.textAlign = 'center';
-    const bChars = Array.from(badgeText);
-    const bTotalH = bChars.length * badgeFont * 1.18;
-    drawVerticalColumn(
-      ctx,
-      badgeText,
-      badgeX + (badgeW - 12) / 2,
-      badgeY + (badgeH - bTotalH) / 2 + badgeFont,
-      badgeFont * 1.18,
-      badgeY + badgeH - 6,
-    );
-
-    const tierEntries = scene.classicalEntries.filter(
-      (e) => e.generation === gen,
-    );
-    if (tierEntries.length === 0) continue;
-
-    const textAreaW = box.w - badgeW - 18;
-    const nameFont = ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalName, pxPerMm);
-    const bioFont = Math.max(
-      ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBioMin, pxPerMm),
-      Math.min(
-        ptToPx(PDF_TYPOGRAPHY_PT.shixi.classicalBio, pxPerMm),
-        Math.round(tierH * 0.12),
-      ),
-    );
-    const colGap = Math.round(bioFont * 0.42);
-    let cursorRightX = box.x + textAreaW;
-
-    for (const entry of tierEntries) {
-      if (cursorRightX < box.x + bioFont * 2) break;
-      ctx.fillStyle = ink;
-      ctx.font = `700 ${nameFont}px ${font}`;
-      ctx.textAlign = 'center';
-      drawVerticalColumn(
-        ctx,
-        entry.name,
-        cursorRightX - nameFont * 0.6,
-        tierY + 14 + nameFont,
-        nameFont * 1.2,
-        tierY + tierH - 12,
-      );
-      cursorRightX -= nameFont + colGap + 6;
-
-      const bioSpans: BiographyTextSpan[] = [];
-      if (entry.hasRenderedBio) {
-        bioSpans.push(...entry.bioSpans);
-      } else if (entry.spouseFallback) {
-        bioSpans.push(
-          { text: `${entry.spouseFallback.prefix} `, bold: false },
-          { text: entry.spouseFallback.names, bold: true },
-        );
-      }
-      if (bioSpans.length > 0) {
-        const colsUsed = drawVerticalRichTextBlock(
-          ctx,
-          bioSpans,
-          {
-            x: box.x + 8,
-            y: tierY + 12,
-            w: Math.max(20, cursorRightX - box.x - 8),
-            h: tierH - 22,
-          },
-          bioFont,
-          colGap,
-          1.2,
-          true,
-          Math.max(
-            2,
-            Math.floor(
-              textAreaW /
-                (bioFont + colGap) /
-                Math.max(1, tierEntries.length),
-            ),
+    if (eulerGrid.showTierPlaques) {
+      const plaqueW = Math.max(18, badgeW - 10);
+      const plaqueH = Math.min(tierH - 16, Math.round(badgeW * 2.15));
+      const plaqueX = box.x + box.w - badgeW + 5;
+      const plaqueY = tierY + (tierH - plaqueH) / 2;
+      const plaqueLabel = tier.chineseLabel;
+      const plaqueFont = Math.max(
+        8,
+        Math.min(
+          Math.round((plaqueW - 12) * 0.68),
+          Math.floor(
+            (plaqueH - 14) /
+              Math.max(2, Array.from(plaqueLabel).length) /
+              1.15,
           ),
-          `400 ${bioFont}px ${font}`,
-          `700 ${bioFont}px ${font}`,
-          muted,
-          ink,
-        );
-        cursorRightX -= colsUsed * (bioFont + colGap) + bioFont * 0.8;
+        ),
+      );
+      drawPdfGenerationTitlePlaque(ctx, {
+        styleId: scene.generationTitleBorderStyle ?? 'style_1',
+        label: plaqueLabel,
+        x: plaqueX,
+        y: plaqueY,
+        w: plaqueW,
+        h: plaqueH,
+        orientation: 'vertical',
+        fontFamily: PDF_HEADING_FONT_STACK,
+        fontSize: plaqueFont,
+      });
+    }
+
+    for (const frag of tier.fragments) {
+      if (frag.avatar) {
+        const avatarLeftX =
+          textRightX - (frag.avatar.colOffset + frag.avatar.colSpan) * colStepX;
+        const avatarW = Math.max(12, frag.avatar.colSpan * colStepX - 4);
+        const avatarH = Math.min(tierH - 18, Math.round(avatarW * 1.28));
+        const avatarY = tierY + topPad;
+        const img = loadedAvatars.get(frag.avatar.avatarUrl) ?? null;
+        if (img) {
+          drawImageCover(
+            ctx,
+            img,
+            avatarLeftX + 2,
+            avatarY,
+            avatarW,
+            avatarH,
+          );
+          ctx.save();
+          ctx.strokeStyle = 'rgba(28, 24, 21, 0.25)';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(avatarLeftX + 2, avatarY, avatarW, avatarH);
+          ctx.restore();
+        }
+      }
+
+      for (const col of frag.columns) {
+        const cx = textRightX - (col.colOffset + 0.5) * colStepX;
+        let y = tierY + topPad;
+        const maxY = tierY + tierH - 6;
+
+        if (col.isContinuationStart) {
+          const boxSize = Math.max(8, Math.round(bioFont * 0.92));
+          ctx.save();
+          ctx.strokeStyle = '#9a9086';
+          ctx.lineWidth = 0.7;
+          ctx.strokeRect(cx - boxSize / 2, y, boxSize, boxSize);
+          ctx.fillStyle = '#6b635b';
+          ctx.font = `400 ${Math.round(boxSize * 0.78)}px ${font}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(eulerGrid.continuationBadgeLabel ?? '续', cx, y + boxSize / 2);
+          ctx.restore();
+          y += stepY;
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+
+        if (col.isNameColumn) {
+          ctx.fillStyle = ink;
+          ctx.font = `700 ${nameFont}px ${font}`;
+          const charStep = nameFont * 1.15;
+          for (const span of col.spans) {
+            for (const ch of Array.from(span.text)) {
+              if (y + nameFont * 0.85 > maxY) break;
+              ctx.fillText(ch, cx, y + nameFont * 0.85);
+              y += charStep;
+            }
+          }
+          continue;
+        }
+
+        if (col.isCrossRefColumn) {
+          ctx.fillStyle = muted;
+          ctx.font = `400 ${refFont}px ${font}`;
+          const charStep = refFont * 1.15;
+          for (const span of col.spans) {
+            for (const ch of Array.from(span.text)) {
+              if (y + refFont * 0.85 > maxY) break;
+              ctx.fillText(ch, cx, y + refFont * 0.85);
+              y += charStep;
+            }
+          }
+          continue;
+        }
+
+        for (const span of col.spans) {
+          ctx.fillStyle = span.bold ? ink : '#2c2724';
+          ctx.font = `${span.bold ? 700 : 400} ${bioFont}px ${font}`;
+          for (const ch of Array.from(span.text)) {
+            if (y + bioFont * 0.85 > maxY) break;
+            ctx.fillText(ch, cx, y + bioFont * 0.85);
+            y += stepY;
+          }
+        }
       }
     }
   }

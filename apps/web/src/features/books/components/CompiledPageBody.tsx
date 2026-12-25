@@ -697,113 +697,128 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
-    // 欧式五世横格竖排（ADR-0182，与 PDF drawLineageTablePage 同源）
-    const tierCount = Math.min(6, Math.max(5, body.classicalTierCount || 5));
-    const tiers = Array.from({ length: tierCount }, (_, i) => body.minGen + i);
-    return (
-      <div
-        className="h-full flex flex-col"
-        data-register-variant="euler_vertical_grid"
-      >
-        {body.title && (
-          <h2 className="text-[16px] font-bold text-center mb-2">
-            {body.title}
-          </h2>
-        )}
+    // 欧式五世横格竖排（ADR-0182 / ADR-0184，与 PDF drawLineageTablePage 同源消费 eulerGridPage IR）
+    const eulerGrid = body.eulerGridPage;
+    if (eulerGrid) {
+      const cols = Math.max(1, eulerGrid.columnsPerPage);
+      return (
         <div
-          className="flex-1 min-h-0 flex flex-col border border-[#1c1815]"
-          style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+          className="h-full flex flex-col"
+          data-register-variant="euler_vertical_grid"
+          data-euler-show-plaques={eulerGrid.showTierPlaques ? 'true' : 'false'}
         >
-          {tiers.map((gen, idx) => {
-            const tierEntries = body.classicalEntries.filter(
-              (e) => e.generation === gen,
-            );
-            return (
+          {body.title && (
+            <h2 className="text-[16px] font-bold text-center mb-2">
+              {body.title}
+            </h2>
+          )}
+          <div
+            className="flex-1 min-h-0 flex flex-col border border-[#1c1815]"
+            style={{ fontFamily: "'Noto Serif SC', 'Songti SC', serif" }}
+          >
+            {eulerGrid.tiers.map((tier, idx) => (
               <div
-                key={gen}
+                key={tier.generation}
                 className={`flex-1 min-h-0 flex flex-row-reverse items-stretch ${
                   idx > 0 ? 'border-t-[1.5px] border-[#1c1815]' : ''
                 }`}
-                data-euler-tier-gen={gen}
+                data-euler-tier-gen={tier.generation}
               >
-                <div className="w-[9%] min-w-[26px] shrink-0 border-l border-[#1c1815] flex items-center justify-center p-0.5">
-                  <GenerationTitlePlaque
-                    styleId={body.generationTitleBorderStyle ?? 'style_1'}
-                    label={`第${gen}世`}
-                    orientation="vertical"
-                    size="xs"
-                  />
-                </div>
-                <div className="flex-1 min-w-0 flex flex-row-reverse items-start gap-2.5 px-2 py-1.5 overflow-hidden">
-                  {tierEntries.map((e) => (
-                    <div
-                      key={e.key}
-                      className="flex flex-row-reverse items-start gap-1 h-full min-w-0 shrink-0"
+                {eulerGrid.showTierPlaques && (
+                  <div className="w-[8.2%] min-w-[24px] shrink-0 flex items-center justify-center p-0.5">
+                    <GenerationTitlePlaque
+                      styleId={body.generationTitleBorderStyle ?? 'style_1'}
+                      label={tier.chineseLabel}
+                      orientation="vertical"
+                      size="xs"
+                    />
+                  </div>
+                )}
+                <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+                  {tier.fragments.map((frag, fragIdx) => (
+                    <React.Fragment
+                      key={`${frag.personId}-${frag.startCol}-${fragIdx}`}
                     >
-                      {e.avatarUrl && body.photoDisplayMode === 'inline_euler' && (
-                        <img
-                          src={e.avatarUrl}
-                          alt={e.name}
-                          className="w-8 h-10 rounded-[2px] object-cover border border-current/25 shrink-0"
-                        />
-                      )}
-                      <div
-                        className="font-bold text-[13px] leading-[1.08] tracking-[0.06em] text-[#1c1815] shrink-0"
-                        style={{
-                          writingMode: 'vertical-rl',
-                          textOrientation: 'upright',
-                        }}
-                      >
-                        {e.name}
-                      </div>
-                      {e.hasRenderedBio ? (
+                      {frag.avatar && (
                         <div
-                          className="text-[10px] leading-[1.3] text-[#4a423b] h-full overflow-hidden max-w-[140px]"
+                          className="absolute top-1.5 bottom-1.5 flex items-start justify-center px-[2px]"
                           style={{
-                            writingMode: 'vertical-rl',
-                            textOrientation: 'mixed',
+                            right: `${(frag.avatar.colOffset / cols) * 100}%`,
+                            width: `${(frag.avatar.colSpan / cols) * 100}%`,
                           }}
                         >
-                          {e.bioSpans.map((seg, sIdx) =>
-                            seg.bold ? (
-                              <strong
-                                key={sIdx}
-                                className="font-bold text-[#1c1815]"
-                              >
-                                {seg.text}
-                              </strong>
-                            ) : (
-                              <React.Fragment key={sIdx}>
-                                {seg.text}
-                              </React.Fragment>
-                            ),
-                          )}
+                          <img
+                            src={frag.avatar.avatarUrl}
+                            alt={frag.avatar.alt}
+                            className="w-full max-h-[82%] object-cover rounded-[2px] border border-current/25"
+                          />
                         </div>
-                      ) : (
-                        e.spouseFallback && (
+                      )}
+                      {frag.columns.map((col, colIdx) => (
+                        <div
+                          key={`${frag.personId}-c-${col.colOffset}-${colIdx}`}
+                          data-euler-col-offset={col.colOffset}
+                          data-euler-cont-start={
+                            col.isContinuationStart ? 'true' : undefined
+                          }
+                          className="absolute top-0 bottom-0 flex flex-col items-center pt-[4px] pb-[4px] overflow-hidden"
+                          style={{
+                            right: `${(col.colOffset / cols) * 100}%`,
+                            width: `${(1 / cols) * 100}%`,
+                          }}
+                        >
+                          {col.isContinuationStart && (
+                            <span
+                              data-euler-cont-badge="true"
+                              className="inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] text-[8px] leading-none px-[1px] py-[1px] mb-[2px] shrink-0"
+                            >
+                              {eulerGrid.continuationBadgeLabel ?? '续'}
+                            </span>
+                          )}
                           <div
-                            className="text-[10px] leading-[1.3] text-[#4a423b]"
+                            className={
+                              col.isNameColumn
+                                ? 'font-bold text-[12.5px] leading-[1.08] tracking-[0.04em] text-[#1c1815] whitespace-pre'
+                                : col.isCrossRefColumn
+                                  ? 'text-[8.5px] leading-[1.15] text-[#6b635b] whitespace-pre'
+                                  : 'text-[9.5px] leading-[1.18] text-[#2c2724] whitespace-pre'
+                            }
                             style={{
                               writingMode: 'vertical-rl',
-                              textOrientation: 'mixed',
+                              textOrientation:
+                                col.isNameColumn || col.isCrossRefColumn
+                                  ? 'upright'
+                                  : 'mixed',
                             }}
                           >
-                            {e.spouseFallback.prefix}{' '}
-                            <strong className="font-bold text-[#1c1815]">
-                              {e.spouseFallback.names}
-                            </strong>
+                            {col.spans.map((seg, sIdx) =>
+                              seg.bold && !col.isNameColumn ? (
+                                <strong
+                                  key={sIdx}
+                                  className="font-bold text-[#1c1815]"
+                                >
+                                  {seg.text}
+                                </strong>
+                              ) : (
+                                <React.Fragment key={sIdx}>
+                                  {seg.text}
+                                </React.Fragment>
+                              ),
+                            )}
                           </div>
-                        )
-                      )}
-                    </div>
+                        </div>
+                      ))}
+                    </React.Fragment>
                   ))}
                 </div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
-    );
+      );
+    }
+
+    return null;
   }
 
   return null;

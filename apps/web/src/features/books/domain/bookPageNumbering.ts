@@ -8,6 +8,7 @@ import {
   normalizeStartPageNo,
   resolveBookLayoutOptions,
 } from './bookLayoutPresets';
+import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import {
   PDF_TYPOGRAPHY_PT,
@@ -154,6 +155,14 @@ export function remapBookCrossReferences(
                   }
                 : {}),
             })),
+          }
+        : {}),
+      ...(pg.eulerGridPage
+        ? {
+            eulerGridPage: remapEulerGridPageCrossRefs(
+              pg.eulerGridPage,
+              remapPageNo,
+            ),
           }
         : {}),
       ...(pg.lineageEntries

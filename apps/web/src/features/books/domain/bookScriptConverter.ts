@@ -126,6 +126,42 @@ export function convertCompiledPageScript(
         name: convert(sp.name),
       })),
     })),
+    eulerGridPage: page.eulerGridPage
+      ? {
+          ...page.eulerGridPage,
+          windowRangeTitle: convert(page.eulerGridPage.windowRangeTitle),
+          ...(page.eulerGridPage.continuationBadgeLabel !== undefined
+            ? {
+                continuationBadgeLabel: convert(
+                  page.eulerGridPage.continuationBadgeLabel,
+                ),
+              }
+            : {}),
+          tiers: page.eulerGridPage.tiers.map((tier) => ({
+            ...tier,
+            chineseLabel: convert(tier.chineseLabel),
+            fragments: tier.fragments.map((frag) => ({
+              ...frag,
+              name: convert(frag.name),
+              ...(frag.avatar
+                ? {
+                    avatar: {
+                      ...frag.avatar,
+                      alt: convert(frag.avatar.alt),
+                    },
+                  }
+                : {}),
+              columns: frag.columns.map((col) => ({
+                ...col,
+                spans: col.spans.map((sp) => ({
+                  ...sp,
+                  text: convert(sp.text),
+                })),
+              })),
+            })),
+          })),
+        }
+      : page.eulerGridPage,
     lineageEntries: page.lineageEntries?.map((entry) => ({
       ...entry,
       name: convert(entry.name),

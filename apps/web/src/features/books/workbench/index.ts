@@ -9,6 +9,14 @@ export {
 } from './BookStyleWorkbench';
 
 export {
+  FAMILY_OUTLINE_GROUPS,
+  FamilySettingsOutline,
+  type FamilyOutlineGroup,
+  type FamilyOutlineItem,
+  type FamilySettingsOutlineProps,
+} from './FamilySettingsOutline';
+
+export {
   MiniInputRow,
   MiniTextareaRow,
   AssetImageUploadRow,
@@ -43,8 +51,10 @@ export {
   resetBookDraftToFamilyDefaults,
   resolveBindingChangePatch,
   resolveBookFrontMatterFormValues,
+  resolveContextSectionBreadcrumb,
   resolveFamilyFrontMatterFormValues,
   resolveLayoutSectionInteractSpread,
+  resolvePreviewPageForContextSection,
   resolveTopTabChangeSpread,
   writeSavedSplitPercent,
   type BindingOptionMeta,

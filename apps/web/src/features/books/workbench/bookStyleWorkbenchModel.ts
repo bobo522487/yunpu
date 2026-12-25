@@ -677,3 +677,75 @@ export function resolveLayoutSectionInteractSpread(
   if (section === 'biography') return 'lineage_table';
   return activeSpreadId;
 }
+
+// ── 上下文切片面包屑与单页预览跳转映射（ADR-0191） ─────────────────────────
+
+export type BookContextualSettingsSection =
+  | 'global'
+  | FrontMatterBgPageKey
+  | 'toc'
+  | 'index'
+  | 'lineage_tree'
+  | 'lineage_table';
+
+const CONTEXT_SECTION_BREADCRUMBS: Record<
+  Exclude<BookContextualSettingsSection, 'global'>,
+  { section: string; title: string }
+> = {
+  cover: { section: '封面', title: '封面（封一）' },
+  cover_inside: { section: '封面', title: '内页（封二）' },
+  title_page: { section: '扉页', title: '扉页（正面）' },
+  copyright: { section: '扉页', title: '扉页（反面）' },
+  toc: { section: '目录', title: '目录样式' },
+  index: { section: '索引', title: '检索表样式' },
+  lineage_tree: { section: '世系', title: '世系图样式' },
+  lineage_table: { section: '世系', title: '世系表样式' },
+  back_cover_inside: { section: '封底', title: '内页（封三）' },
+  back_cover: { section: '封底', title: '封底（封四）' },
+};
+
+export function resolveContextSectionBreadcrumb(
+  section: BookContextualSettingsSection,
+  scope: 'family' | 'book',
+): { section: string; title: string } {
+  if (section === 'global') {
+    return {
+      section: scope === 'family' ? '家族设置' : '谱书设置',
+      title: '全局参数',
+    };
+  }
+  return CONTEXT_SECTION_BREADCRUMBS[section];
+}
+
+const CONTEXT_SECTION_PAGE_TYPES: Record<
+  BookContextualSettingsSection,
+  readonly string[]
+> = {
+  global: ['cover'],
+  cover: ['cover'],
+  cover_inside: ['cover_inside', 'cover'],
+  title_page: ['title_page', 'cover_inside'],
+  copyright: ['copyright', 'title_page'],
+  toc: ['toc', 'copyright'],
+  index: ['lineage_index', 'toc'],
+  lineage_tree: ['lineage_tree', 'lineage_table'],
+  lineage_table: ['lineage_table', 'lineage_tree'],
+  back_cover_inside: ['back_cover_inside', 'back_cover'],
+  back_cover: ['back_cover'],
+};
+
+/**
+ * 将上下文设置节点映射到右侧示例预览的 1-based 物理页码。
+ */
+export function resolvePreviewPageForContextSection(
+  pages: readonly { type: string }[],
+  section: BookContextualSettingsSection,
+): number | null {
+  if (pages.length === 0) return null;
+  const preferredTypes = CONTEXT_SECTION_PAGE_TYPES[section];
+  for (const pageType of preferredTypes) {
+    const idx = pages.findIndex((p) => p.type === pageType);
+    if (idx >= 0) return idx + 1;
+  }
+  return 1;
+}

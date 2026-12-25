@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -215,13 +215,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     return () => mq.removeEventListener('change', update);
   }, []);
 
-  const setDesktopPreviewOpen = (open: boolean) => {
-    if (isArticleTarget) {
-      setArticlePreviewOverride(open);
-    } else {
-      setSettingsPreviewOpen(open);
-    }
-  };
+  const setDesktopPreviewOpen = useCallback(
+    (open: boolean) => {
+      if (isArticleTarget) {
+        setArticlePreviewOverride(open);
+      } else {
+        setSettingsPreviewOpen(open);
+      }
+    },
+    [isArticleTarget],
+  );
 
   // 快捷键 Alt+P 快速切换右侧预览区展开/收起（移动端切换编辑/预览标签）
   useEffect(() => {
@@ -247,7 +250,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPreviewOpen, isArticleTarget, activeBook, selectedTarget, onSearchChange]);
+  }, [isPreviewOpen, setDesktopPreviewOpen, activeBook, selectedTarget, onSearchChange]);
 
   // 兼容旧链接 ?step=editions：自动打开「发布给族人」弹窗
   useEffect(() => {
@@ -687,6 +690,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             isResizing={isResizingChecklist}
             onMouseDown={startResizingChecklist}
             onDoubleClick={resetChecklistWidth}
+            testId="book-checklist-resize-handle"
+            ariaLabel="拖动调整目录大纲宽度，双击恢复默认宽度"
+            title="拖动调整目录大纲宽度，双击恢复默认宽度"
           />
         )}
 
@@ -737,6 +743,9 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             isResizing={isResizingEditPane}
             onMouseDown={startResizingEditPane}
             onDoubleClick={resetEditPaneWidth}
+            testId="book-edit-pane-resize-handle"
+            ariaLabel="拖动调整编辑区宽度，双击恢复默认宽度"
+            title="拖动调整编辑区宽度，双击恢复默认宽度"
           />
         )}
 

@@ -1,5 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { useResizable } from '../../../hooks/useResizable';
+import {
+  clampPaneWidth,
+  clearPersistedPaneWidth,
+  loadPersistedPaneWidth,
+  savePersistedPaneWidth,
+} from './persistedPaneWidth';
 
 const SETTINGS_STORAGE_KEY = 'yunpu:book-edit-pane-width';
 const ARTICLE_STORAGE_KEY = 'yunpu:book-article-edit-width';
@@ -13,31 +19,6 @@ export const MIN_ARTICLE_EDIT_WIDTH = 440;
 export const MAX_ARTICLE_EDIT_WIDTH = 960;
 
 export const WIDE_SPLIT_BREAKPOINT_PX = 1600;
-
-function clamp(raw: number, min: number, max: number, fallback: number): number {
-  if (!Number.isFinite(raw)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(raw)));
-}
-
-function loadWidth(key: string, min: number, max: number, fallback: number): number {
-  try {
-    if (typeof window === 'undefined') return fallback;
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return clamp(Number(raw), min, max, fallback);
-  } catch {
-    return fallback;
-  }
-}
-
-function saveWidth(key: string, value: number): void {
-  try {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(key, String(value));
-  } catch {
-    // 忽略隐私模式下 localStorage 不可用
-  }
-}
 
 /**
  * 解析分屏预览面板是否默认展开（ADR-0190）：
@@ -63,7 +44,7 @@ export function useBookEditPaneWidth(isArticle: boolean) {
   const editPaneContainerRef = useRef<HTMLDivElement | null>(null);
   const [leftOffset, setLeftOffset] = useState(0);
   const [settingsWidth, setSettingsWidth] = useState<number>(() =>
-    loadWidth(
+    loadPersistedPaneWidth(
       SETTINGS_STORAGE_KEY,
       MIN_SETTINGS_EDIT_WIDTH,
       MAX_SETTINGS_EDIT_WIDTH,
@@ -71,7 +52,7 @@ export function useBookEditPaneWidth(isArticle: boolean) {
     ),
   );
   const [articleWidth, setArticleWidth] = useState<number>(() =>
-    loadWidth(
+    loadPersistedPaneWidth(
       ARTICLE_STORAGE_KEY,
       MIN_ARTICLE_EDIT_WIDTH,
       MAX_ARTICLE_EDIT_WIDTH,
@@ -89,23 +70,23 @@ export function useBookEditPaneWidth(isArticle: boolean) {
   const handleWidthChange = useCallback(
     (next: number) => {
       if (isArticle) {
-        const clamped = clamp(
+        const clamped = clampPaneWidth(
           next,
           MIN_ARTICLE_EDIT_WIDTH,
           MAX_ARTICLE_EDIT_WIDTH,
           DEFAULT_ARTICLE_EDIT_WIDTH,
         );
         setArticleWidth(clamped);
-        saveWidth(ARTICLE_STORAGE_KEY, clamped);
+        savePersistedPaneWidth(ARTICLE_STORAGE_KEY, clamped);
       } else {
-        const clamped = clamp(
+        const clamped = clampPaneWidth(
           next,
           MIN_SETTINGS_EDIT_WIDTH,
           MAX_SETTINGS_EDIT_WIDTH,
           DEFAULT_SETTINGS_EDIT_WIDTH,
         );
         setSettingsWidth(clamped);
-        saveWidth(SETTINGS_STORAGE_KEY, clamped);
+        savePersistedPaneWidth(SETTINGS_STORAGE_KEY, clamped);
       }
     },
     [isArticle],
@@ -133,13 +114,7 @@ export function useBookEditPaneWidth(isArticle: boolean) {
     } else {
       setSettingsWidth(DEFAULT_SETTINGS_EDIT_WIDTH);
     }
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.removeItem(storageKey);
-      }
-    } catch {
-      // 忽略异常
-    }
+    clearPersistedPaneWidth(storageKey);
   }, [isArticle]);
 
   return {

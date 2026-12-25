@@ -532,7 +532,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               onClick={onOpenGlobalSettings}
               title="谱书设置"
               aria-label="谱书设置"
-              className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 isGlobalSettingsActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:text-foreground hover:bg-accent'
@@ -548,7 +548,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               onClick={onToggleCollapse}
               title="收起目录"
               aria-label="收起目录"
-              className="h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="yp-touch-target h-7 w-7 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <PanelLeftClose size={14} />
             </button>
@@ -982,7 +982,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     type="button"
                     data-testid="book-published-status-pill"
                     onClick={onOpenBuildModal}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
+                    className="yp-touch-target inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0"
                   >
                     <CheckCircle2 size={11} aria-hidden />
                     <span>#{publishedEditionSeq}</span>
@@ -1012,7 +1012,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     <button
                       type="button"
                       onClick={onRetrySave}
-                      className="inline-flex items-center gap-0.5 h-5 px-1.5 rounded border border-destructive/40 hover:bg-destructive/10 cursor-pointer"
+                      className="yp-touch-target inline-flex items-center gap-0.5 h-5 px-1.5 rounded border border-destructive/40 hover:bg-destructive/10 cursor-pointer"
                     >
                       <RotateCw size={10} /> 重试
                     </button>
@@ -1021,7 +1021,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                     <button
                       type="button"
                       onClick={onResetSave}
-                      className="inline-flex items-center h-5 px-1.5 rounded border border-border hover:bg-muted cursor-pointer text-foreground"
+                      className="yp-touch-target inline-flex items-center h-5 px-1.5 rounded border border-border hover:bg-muted cursor-pointer text-foreground"
                     >
                       刷新
                     </button>

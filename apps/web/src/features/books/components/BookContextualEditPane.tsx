@@ -398,7 +398,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     [books],
   );
 
-  const expandPreviewButton =
+  const renderExpandPreviewButton = (variant: 'header' | 'toolbar') =>
     !isPreviewOpen && onExpandPreview ? (
       <button
         type="button"
@@ -406,12 +406,17 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         onClick={onExpandPreview}
         title="展开预览"
         aria-label="展开预览"
-        className="yp-touch-target hidden lg:inline-flex items-center gap-1 h-7 px-2 rounded-md border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer shrink-0"
+        className={`yp-touch-target hidden lg:inline-flex items-center gap-1 border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+          variant === 'toolbar'
+            ? 'h-8 px-2.5 rounded-lg'
+            : 'h-7 px-2 rounded-md'
+        }`}
       >
         <PanelRightOpen size={13} aria-hidden />
         <span>展开预览</span>
       </button>
     ) : null;
+  const expandPreviewButton = renderExpandPreviewButton('header');
 
   if (target.kind === 'article') {
     const articleDoc = resolveArticleFromStorageMap(
@@ -444,7 +449,11 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           data-testid="book-context-article-missing"
           className="flex-1 h-full flex flex-col min-w-0 bg-background"
         >
-          <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+          <ContextHeader
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+            trailing={expandPreviewButton}
+          />
           <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
             <p className="text-[13px] text-muted-foreground">
               原谱文已不存在
@@ -470,20 +479,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       );
     }
 
-    const articleExpandPreviewButton =
-      !isPreviewOpen && onExpandPreview ? (
-        <button
-          type="button"
-          data-testid="book-preview-expand-btn"
-          onClick={onExpandPreview}
-          title="展开预览"
-          aria-label="展开预览"
-          className="yp-touch-target hidden lg:inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <PanelRightOpen size={13} aria-hidden />
-          <span>展开预览</span>
-        </button>
-      ) : undefined;
+    const articleExpandPreviewButton = renderExpandPreviewButton('toolbar');
 
     return (
       <div

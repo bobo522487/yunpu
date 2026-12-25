@@ -7,9 +7,12 @@ export interface BookPreviewResizeHandleProps {
   isResizing: boolean;
   onMouseDown: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
+  ariaLabel?: string;
+  title?: string;
+  testId?: string;
 }
 
-/** 桌面端谱书工作台可拖拽垂直分割线（双击恢复双页贴合默认宽度）。 */
+/** 桌面端谱书工作台可拖拽垂直分割线（双击恢复默认宽度）。 */
 export const BookPreviewResizeHandle: React.FC<BookPreviewResizeHandleProps> = ({
   width,
   minWidth,
@@ -17,16 +20,19 @@ export const BookPreviewResizeHandle: React.FC<BookPreviewResizeHandleProps> = (
   isResizing,
   onMouseDown,
   onDoubleClick,
+  ariaLabel = '拖动调整谱书预览宽度，双击恢复双页贴合大小',
+  title = '拖动调整宽度，双击恢复双页贴合大小',
+  testId = 'book-preview-resize-handle',
 }) => (
   <div
     role="separator"
     aria-orientation="vertical"
-    aria-label="拖动调整谱书预览宽度，双击恢复双页贴合大小"
+    aria-label={ariaLabel}
     aria-valuenow={width}
     aria-valuemin={minWidth}
     aria-valuemax={maxWidth}
-    data-testid="book-preview-resize-handle"
-    title="拖动调整宽度，双击恢复双页贴合大小"
+    data-testid={testId}
+    title={title}
     onMouseDown={onMouseDown}
     onDoubleClick={onDoubleClick}
     className="hidden lg:flex w-2 -mx-1 shrink-0 cursor-col-resize items-center justify-center group relative z-20 select-none"

@@ -1,38 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
 import { useResizable } from '../../../hooks/useResizable';
+import {
+  clampPaneWidth,
+  clearPersistedPaneWidth,
+  loadPersistedPaneWidth,
+  savePersistedPaneWidth,
+} from './persistedPaneWidth';
 
 const STORAGE_KEY = 'yunpu:book-checklist-width';
 export const DEFAULT_BOOK_CHECKLIST_WIDTH = 260;
 export const MIN_BOOK_CHECKLIST_WIDTH = 220;
 export const MAX_BOOK_CHECKLIST_WIDTH = 380;
-
-function clampWidth(raw: number): number {
-  if (!Number.isFinite(raw)) return DEFAULT_BOOK_CHECKLIST_WIDTH;
-  return Math.min(
-    MAX_BOOK_CHECKLIST_WIDTH,
-    Math.max(MIN_BOOK_CHECKLIST_WIDTH, Math.round(raw)),
-  );
-}
-
-function loadSavedWidth(): number {
-  try {
-    if (typeof window === 'undefined') return DEFAULT_BOOK_CHECKLIST_WIDTH;
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_BOOK_CHECKLIST_WIDTH;
-    return clampWidth(Number(raw));
-  } catch {
-    return DEFAULT_BOOK_CHECKLIST_WIDTH;
-  }
-}
-
-function saveWidth(width: number): void {
-  try {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(STORAGE_KEY, String(width));
-  } catch {
-    // 忽略隐私模式下 localStorage 不可用
-  }
-}
 
 /**
  * 管理谱书工作台左侧常驻目录大纲宽度（默认 260px，220–380px 可拖拽，双击复位）。
@@ -40,12 +18,24 @@ function saveWidth(width: number): void {
 export function useBookChecklistWidth() {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [leftOffset, setLeftOffset] = useState(0);
-  const [width, setWidth] = useState<number>(() => loadSavedWidth());
+  const [width, setWidth] = useState<number>(() =>
+    loadPersistedPaneWidth(
+      STORAGE_KEY,
+      MIN_BOOK_CHECKLIST_WIDTH,
+      MAX_BOOK_CHECKLIST_WIDTH,
+      DEFAULT_BOOK_CHECKLIST_WIDTH,
+    ),
+  );
 
   const handleWidthChange = useCallback((next: number) => {
-    const clamped = clampWidth(next);
+    const clamped = clampPaneWidth(
+      next,
+      MIN_BOOK_CHECKLIST_WIDTH,
+      MAX_BOOK_CHECKLIST_WIDTH,
+      DEFAULT_BOOK_CHECKLIST_WIDTH,
+    );
     setWidth(clamped);
-    saveWidth(clamped);
+    savePersistedPaneWidth(STORAGE_KEY, clamped);
   }, []);
 
   const {
@@ -69,13 +59,7 @@ export function useBookChecklistWidth() {
 
   const resetWidth = useCallback(() => {
     setResizableWidth(DEFAULT_BOOK_CHECKLIST_WIDTH);
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      // 忽略异常
-    }
+    clearPersistedPaneWidth(STORAGE_KEY);
   }, [setResizableWidth]);
 
   return {

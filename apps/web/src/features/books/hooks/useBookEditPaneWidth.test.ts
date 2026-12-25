@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampPaneWidth,
+  clearPersistedPaneWidth,
+  loadPersistedPaneWidth,
+  savePersistedPaneWidth,
+} from './persistedPaneWidth';
+import {
   DEFAULT_BOOK_CHECKLIST_WIDTH,
   MAX_BOOK_CHECKLIST_WIDTH,
   MIN_BOOK_CHECKLIST_WIDTH,
@@ -73,5 +79,32 @@ describe('Book split workspace sizing and default preview state (ADR-0190)', () 
         settingsOpen: true,
       }),
     ).toBe(false);
+  });
+
+  it('clamps, persists, loads, and clears pane widths cleanly via localStorage', () => {
+    expect(clampPaneWidth(100, 220, 380, 260)).toBe(220);
+    expect(clampPaneWidth(999, 220, 380, 260)).toBe(380);
+    expect(clampPaneWidth(299.6, 220, 380, 260)).toBe(300);
+    expect(clampPaneWidth(Number.NaN, 220, 380, 260)).toBe(260);
+
+    const store = new Map<string, string>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    };
+    try {
+      savePersistedPaneWidth('test:pane', 340);
+      expect(loadPersistedPaneWidth('test:pane', 220, 380, 260)).toBe(340);
+      savePersistedPaneWidth('test:pane', 900);
+      expect(loadPersistedPaneWidth('test:pane', 220, 380, 260)).toBe(380);
+      clearPersistedPaneWidth('test:pane');
+      expect(loadPersistedPaneWidth('test:pane', 220, 380, 260)).toBe(260);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
   });
 });

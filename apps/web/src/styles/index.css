@@ -110,3 +110,95 @@
     transform var(--motion-enter) var(--ease-motion-out);
   transition-delay: calc(min(var(--stagger-i, 0), 6) * 24ms);
 }
+
+/* 谱书双页/单页翻页物理动效（仅动画化 transform/opacity，遵循 prefers-reduced-motion） */
+@keyframes yp-book-flip-from-right {
+  0% {
+    transform: perspective(1800px) rotateY(-8deg) translateX(14px) scale(0.988);
+    opacity: 0.86;
+  }
+  100% {
+    transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes yp-book-flip-from-left {
+  0% {
+    transform: perspective(1800px) rotateY(8deg) translateX(-14px) scale(0.988);
+    opacity: 0.86;
+  }
+  100% {
+    transform: perspective(1800px) rotateY(0deg) translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes yp-book-sheen-from-right {
+  0% {
+    transform: translateX(35%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(-35%);
+    opacity: 0;
+  }
+}
+
+@keyframes yp-book-sheen-from-left {
+  0% {
+    transform: translateX(-35%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(35%);
+    opacity: 0;
+  }
+}
+
+.yp-book-flip-from-right {
+  animation: yp-book-flip-from-right 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.yp-book-flip-from-left {
+  animation: yp-book-flip-from-left 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.yp-book-flip-sheen-from-right {
+  background: linear-gradient(
+    to left,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 45%,
+    rgba(28, 24, 21, 0.08) 54%,
+    transparent 100%
+  );
+  animation: yp-book-sheen-from-right 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.yp-book-flip-sheen-from-left {
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 45%,
+    rgba(28, 24, 21, 0.08) 54%,
+    transparent 100%
+  );
+  animation: yp-book-sheen-from-left 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yp-book-flip-from-right,
+  .yp-book-flip-from-left,
+  .yp-book-flip-sheen-from-right,
+  .yp-book-flip-sheen-from-left {
+    animation: none !important;
+  }
+}

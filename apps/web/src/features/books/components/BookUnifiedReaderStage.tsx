@@ -442,12 +442,17 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
     safeSpreadIdx + rightDelta < spreads.length;
 
   const scale = zoomPct / 100;
-  const flipTransformStyle: React.CSSProperties =
-    flipAnim === 'next'
-      ? { transform: 'perspective(1800px) rotateY(-4deg) scale(0.992)', opacity: 0.9 }
-      : flipAnim === 'prev'
-        ? { transform: 'perspective(1800px) rotateY(4deg) scale(0.992)', opacity: 0.9 }
-        : {};
+  const flipEnterSide: 'left' | 'right' | null =
+    flipAnim === 'none'
+      ? null
+      : openDirection === 'right'
+        ? flipAnim === 'next'
+          ? 'left'
+          : 'right'
+        : flipAnim === 'next'
+          ? 'right'
+          : 'left';
+  const flipTransformStyle: React.CSSProperties = {};
 
   const handleZoomIn = useCallback(() => {
     setAutoFit(false);
@@ -624,8 +629,13 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               resolvedHall={resolvedHall}
               openDirection={openDirection}
               slots={slots}
+              spreadMode={spreadMode}
+              isCover={currentSpread.isCover}
+              isBackCover={currentSpread.isBackCover}
               flipTransformStyle={flipTransformStyle}
               isFlipping={flipAnim !== 'none'}
+              flipEnterSide={flipEnterSide}
+              flipAnimKey={safeSpreadIdx}
               canGoLeft={canGoLeft}
               canGoRight={canGoRight}
               leftDelta={leftDelta}

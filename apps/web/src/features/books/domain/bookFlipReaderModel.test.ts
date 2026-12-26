@@ -7,6 +7,7 @@ import {
   findSpreadIndexForPage,
   resolveDirectionStep,
   resolvePageBanxinSide,
+  resolveSingleBookPageReservedSide,
   resolveSpreadVisualSlots,
 } from './bookFlipReaderModel';
 
@@ -164,5 +165,56 @@ describe('bookFlipReaderModel', () => {
     // 左开：索引 3(toc) 在左页(left)、索引 4(article) 在右页(right)
     expect(resolvePageBanxinSide(3, pages.length, 'left', pages)).toBe('left');
     expect(resolvePageBanxinSide(4, pages.length, 'left', pages)).toBe('right');
+  });
+});
+
+describe('resolveSingleBookPageReservedSide', () => {
+  it('returns null outside spreadMode or for interior spreads', () => {
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: false,
+        isCover: true,
+        openDirection: 'left',
+      }),
+    ).toBeNull();
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: true,
+        isCover: false,
+        isBackCover: false,
+        openDirection: 'right',
+      }),
+    ).toBeNull();
+  });
+
+  it('reserves opposite slot according to physical open direction', () => {
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: true,
+        isCover: true,
+        openDirection: 'left',
+      }),
+    ).toBe('left');
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: true,
+        isBackCover: true,
+        openDirection: 'left',
+      }),
+    ).toBe('right');
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: true,
+        isCover: true,
+        openDirection: 'right',
+      }),
+    ).toBe('right');
+    expect(
+      resolveSingleBookPageReservedSide({
+        spreadMode: true,
+        isBackCover: true,
+        openDirection: 'right',
+      }),
+    ).toBe('left');
   });
 });

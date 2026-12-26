@@ -101,7 +101,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       lineageTreeGenerations: 6,
       registerStyle: 'modern_table',
       registerDirection: 'horizontal',
-      generationTitleBorderStyle: 'none',
+      generationTitleBorderStyle: 'style_1',
       showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
@@ -1025,7 +1025,7 @@ export const REGISTER_STYLE_OPTIONS: ReadonlyArray<{
   {
     value: 'modern_table',
     label: '三列表格',
-    description: '父亲谱名、本世谱名与行传三列细线表格',
+    description: '身份/排行、谱名与行传无表头三列表格（配偶独立成行、右置肖像）',
   },
 ];
 

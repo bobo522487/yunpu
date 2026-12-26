@@ -143,6 +143,10 @@ export function remapLineageEntryCrossRefs(
     entry.fatherPageRef !== undefined
       ? remapPageNo(entry.fatherPageRef)
       : undefined;
+  const nextChartPageRef =
+    entry.chartPageRef !== undefined
+      ? remapPageNo(entry.chartPageRef)
+      : undefined;
   let childRefChanged = false;
   const nextChildrenRefs = entry.childrenRefs
     ? entry.childrenRefs.map((child) => {
@@ -152,13 +156,20 @@ export function remapLineageEntryCrossRefs(
         return nextPage === child.pageRef ? child : { ...child, pageRef: nextPage };
       })
     : undefined;
-  if (nextFatherPageRef === entry.fatherPageRef && !childRefChanged) {
+  if (
+    nextFatherPageRef === entry.fatherPageRef &&
+    nextChartPageRef === entry.chartPageRef &&
+    !childRefChanged
+  ) {
     return entry;
   }
   const nextEntry: CompiledLineageEntry = {
     ...entry,
     ...(nextFatherPageRef !== undefined
       ? { fatherPageRef: nextFatherPageRef }
+      : {}),
+    ...(nextChartPageRef !== undefined
+      ? { chartPageRef: nextChartPageRef }
       : {}),
     ...(nextChildrenRefs ? { childrenRefs: nextChildrenRefs } : {}),
   };
@@ -461,16 +472,15 @@ export function paginateLineageTableEntries(
   const nameFont = regTypo.nameFontPx;
   const bodyFont = regTypo.bodyFontPx;
   const indentPx = Math.round(bodyFont * 2);
-  // ADR-0195: 现代横排三列表格（10% : 10% : 80%）每页重复三列表头，行传列净宽按 80% 扣内边距估算
-  const tableHeaderReserveH = isModernTable ? Math.round(bodyFont * 3.1) : 0;
-  const pageTopReserveH = titleReserveH + tableHeaderReserveH;
+  // ADR-0195 v2: 现代横排无表头三列表格（12% : 14% : 74%），行传列净宽按 74% 扣内边距估算
+  const pageTopReserveH = titleReserveH;
   const bodyAvailW = isModernTable
-    ? Math.max(bodyFont * 10, Math.floor(box.w * 0.8) - 18)
+    ? Math.max(bodyFont * 10, Math.floor(box.w * 0.74) - 20)
     : Math.max(bodyFont * 12, box.w - indentPx - 12);
   const charsPerLine = Math.max(10, Math.floor(bodyAvailW / bodyFont));
   const plaqueTotalH = isModernTable
     ? Math.round(
-        ((resolved.generationTitleBorderStyle ?? 'none') === 'none'
+        ((resolved.generationTitleBorderStyle ?? 'style_1') === 'none'
           ? headFont * 2.15
           : headFont * 2.65) * densityFactor,
       )
@@ -479,11 +489,15 @@ export function paginateLineageTableEntries(
   const branchHeaderH = Math.round(branchFont * 1.65 * densityFactor);
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
+    const hasPortrait = isModernTable && Boolean(entry.avatarUrl);
+    const entryCharsPerLine = hasPortrait
+      ? Math.max(8, Math.floor((bodyAvailW - Math.round(bodyFont * 4.9)) / bodyFont))
+      : charsPerLine;
     // 现代三列表格的谱名位于独立列，无需在行传上方额外叠加姓名行高
     let eh = isModernTable ? 0 : Math.round(nameFont * 1.5);
     const hasBio = Boolean(showBiography && entry.summaryText);
     if (hasBio) {
-      const bioLines = countWrappedBioLines(entry.summaryText, charsPerLine);
+      const bioLines = countWrappedBioLines(entry.summaryText, entryCharsPerLine);
       eh += Math.round(bioLines * bodyFont * 1.62);
       const hasSecondaryNote = Boolean(
         entry.childrenRefs?.some(
@@ -515,7 +529,10 @@ export function paginateLineageTableEntries(
       }
     }
     if (isModernTable) {
-      eh = Math.max(Math.round(nameFont * 1.6), eh) + Math.round(bodyFont * 1.05);
+      const minContentH = hasPortrait
+        ? Math.max(Math.round(nameFont * 2.4), Math.round(bodyFont * 5.6))
+        : Math.round(nameFont * 2.4);
+      eh = Math.max(minContentH, eh) + Math.round(bodyFont * 1.15);
     } else {
       eh += Math.round(bodyFont * 0.9);
     }

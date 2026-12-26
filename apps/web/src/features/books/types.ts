@@ -179,6 +179,12 @@ export interface CompiledLineageEntry {
   rank?: string;
   fatherName?: string;
   fatherPageRef?: number;
+  /** 回指世系图对应节点的页码（如现代横排三列表格第二列下方 `↖7`，ADR-0195） */
+  chartPageRef?: number;
+  /** 是否为现代横排三列表格中的独立配偶行（ADR-0195） */
+  isSpouseRow?: boolean;
+  /** 第一列显式身份标签（如 `始祖`、`配`、`继配`、`夫`，ADR-0195） */
+  identityLabel?: string;
   spousesText?: string;
   spouseFallbackPrefix?: string;
   summaryText: string;

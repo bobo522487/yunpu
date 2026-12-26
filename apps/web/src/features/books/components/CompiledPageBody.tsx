@@ -654,7 +654,7 @@ export const CompiledPageBody: React.FC<{
     const regTypo = resolveRegisterTypography(regLayoutSource, regPxPerMm);
 
     if (body.variant === 'modern_horizontal_table') {
-      const plaqueStyleId = body.generationTitleBorderStyle ?? 'none';
+      const plaqueStyleId = body.generationTitleBorderStyle ?? 'style_1';
       return (
         <div
           data-register-variant="modern_horizontal_table"
@@ -665,18 +665,18 @@ export const CompiledPageBody: React.FC<{
             lineHeight: regTypo.lineHeight,
           }}
         >
-          <table className="w-full table-fixed border-collapse border border-[#b8b2aa]">
+          <table className="w-full table-fixed border-collapse border border-[#1c1815]">
             <colgroup>
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '80%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '74%' }} />
             </colgroup>
-            <thead>
-              {body.title && (
+            {body.title && (
+              <thead>
                 <tr>
                   <th
                     colSpan={3}
-                    className="border-b border-[#b8b2aa] px-3 py-2 text-center text-[#1c1815]"
+                    className="border-b border-[#1c1815] px-3 py-2 text-center text-[#1c1815]"
                   >
                     <h2
                       className="m-0 font-bold text-center"
@@ -690,41 +690,8 @@ export const CompiledPageBody: React.FC<{
                     </h2>
                   </th>
                 </tr>
-              )}
-              <tr className="text-[#1c1815]">
-                <th
-                  className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-normal leading-tight"
-                  style={{
-                    fontFamily: regTypo.headingFontFamily,
-                    fontSize: `${regTypo.bodyFontPx}px`,
-                  }}
-                >
-                  父亲
-                  <br />
-                  谱名
-                </th>
-                <th
-                  className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-normal leading-tight"
-                  style={{
-                    fontFamily: regTypo.headingFontFamily,
-                    fontSize: `${regTypo.bodyFontPx}px`,
-                  }}
-                >
-                  本世
-                  <br />
-                  谱名
-                </th>
-                <th
-                  className="border-b border-[#b8b2aa] px-3 py-1.5 text-center font-normal tracking-[0.5em]"
-                  style={{
-                    fontFamily: regTypo.headingFontFamily,
-                    fontSize: `${regTypo.bodyFontPx}px`,
-                  }}
-                >
-                  行传
-                </th>
-              </tr>
-            </thead>
+              </thead>
+            )}
             <tbody>
               {body.groups.map((group) => (
                 <React.Fragment key={group.key}>
@@ -732,7 +699,7 @@ export const CompiledPageBody: React.FC<{
                     <tr>
                       <td
                         colSpan={3}
-                        className="border-b border-[#b8b2aa] px-3 py-1.5 text-center font-semibold tracking-widest text-[#7a2e22]"
+                        className="border-b border-[#1c1815] px-3 py-1.5 text-center font-semibold tracking-widest text-[#7a2e22]"
                         style={{
                           fontFamily: regTypo.headingFontFamily,
                           fontSize: `${regTypo.headingFontPx}px`,
@@ -745,12 +712,12 @@ export const CompiledPageBody: React.FC<{
                   <tr data-modern-table-gen-row={group.generation}>
                     <td
                       colSpan={3}
-                      className="border-b border-[#b8b2aa] px-3 py-1.5 text-center"
+                      className="border-b border-[#1c1815] px-3 py-1.5 text-center"
                     >
                       <div className="flex justify-center">
                         <GenerationTitlePlaque
                           styleId={plaqueStyleId}
-                          label={`第${group.chineseGenerationLabel}`}
+                          label={group.chineseGenerationLabel}
                           orientation="horizontal"
                           size="sm"
                           fontSizePx={regTypo.plaqueFontPx}
@@ -766,44 +733,60 @@ export const CompiledPageBody: React.FC<{
                   </tr>
                   {group.entries.map((entry) => (
                     <tr
-                      key={entry.id}
+                      key={entry.key}
                       data-modern-table-person-row={entry.id}
-                      className="align-top"
+                      data-modern-table-spouse-row={
+                        entry.isSpouseRow ? 'true' : undefined
+                      }
+                      className="align-middle"
                     >
                       <td
-                        className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-bold text-[#1c1815] break-words"
+                        className="border-b border-r border-[#1c1815] px-1 py-2 text-center align-middle text-[#1c1815] break-words"
+                        style={{
+                          fontFamily: regTypo.bodyFontFamily,
+                          fontSize: `${regTypo.bodyFontPx}px`,
+                        }}
+                      >
+                        {entry.identityLabel ? (
+                          <div>{entry.identityLabel}</div>
+                        ) : entry.fatherName ? (
+                          <div className="leading-[1.35]">
+                            <div>{entry.fatherName}</div>
+                            <div>{entry.rank || '之子'}</div>
+                          </div>
+                        ) : null}
+                      </td>
+                      <td
+                        className="border-b border-r border-[#1c1815] px-1 py-2 text-center align-middle text-[#1c1815] break-words"
                         style={{
                           fontFamily: regTypo.nameFontFamily,
                           fontSize: `${regTypo.nameFontPx}px`,
                         }}
                       >
-                        {entry.fatherName || ''}
+                        <div className="leading-[1.25]">
+                          <div className="font-medium text-[#1c1815]">
+                            {entry.name}
+                          </div>
+                          {entry.chartCompactPageNo && (
+                            <div
+                              data-chart-page-ref="1"
+                              className="mt-0.5 text-[0.72em] font-normal text-[#5c544d] tabular-nums"
+                              style={{ fontFamily: regTypo.bodyFontFamily }}
+                            >
+                              ↖{entry.chartCompactPageNo}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td
-                        className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-bold text-[#1c1815] break-words"
-                        style={{
-                          fontFamily: regTypo.nameFontFamily,
-                          fontSize: `${regTypo.nameFontPx}px`,
-                        }}
-                      >
-                        {entry.name}
-                      </td>
-                      <td
-                        className="border-b border-[#b8b2aa] px-2.5 py-1.5 text-left text-[#2c2724]"
+                        className="border-b border-[#1c1815] px-2.5 py-2 text-left align-top text-[#2c2724]"
                         style={{
                           fontFamily: regTypo.bodyFontFamily,
                           fontSize: `${regTypo.bodyFontPx}px`,
                           lineHeight: regTypo.lineHeight,
                         }}
                       >
-                        <div className="flex items-start gap-2.5">
-                          {entry.avatarUrl && (
-                            <img
-                              src={entry.avatarUrl}
-                              alt={entry.name}
-                              className="h-12 w-10 shrink-0 rounded-[2px] border border-[#d6cfc7] object-cover mt-0.5"
-                            />
-                          )}
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="min-w-0 flex-1 space-y-0.5">
                             {entry.hasRenderedBio ? (
                               <>
@@ -839,7 +822,7 @@ export const CompiledPageBody: React.FC<{
                               </>
                             ) : (
                               <>
-                                {entry.fatherName && (
+                                {!entry.isSpouseRow && entry.fatherName && (
                                   <div>
                                     <strong className="font-bold">
                                       {entry.fatherName}
@@ -850,12 +833,12 @@ export const CompiledPageBody: React.FC<{
                                         data-inline-page-ref="1"
                                         className="ml-1 text-[0.78em] text-[#5c544d] tabular-nums"
                                       >
-                                        P{entry.fatherCompactPageNo}
+                                        ☞{entry.fatherCompactPageNo}
                                       </span>
                                     )}
                                   </div>
                                 )}
-                                {entry.spouseFallback && (
+                                {!entry.isSpouseRow && entry.spouseFallback && (
                                   <div>
                                     {entry.spouseFallback.prefix}{' '}
                                     <strong className="font-bold text-[#1c1815]">
@@ -884,7 +867,7 @@ export const CompiledPageBody: React.FC<{
                                                 data-inline-page-ref="1"
                                                 className="ml-0.5 text-[0.78em] text-[#5c544d] tabular-nums"
                                               >
-                                                P{c.compactPageNo}
+                                                ☞{c.compactPageNo}
                                               </span>
                                             )}
                                           </span>
@@ -909,7 +892,7 @@ export const CompiledPageBody: React.FC<{
                                                 data-inline-page-ref="1"
                                                 className="ml-0.5 text-[0.78em] text-[#5c544d] tabular-nums"
                                               >
-                                                P{c.compactPageNo}
+                                                ☞{c.compactPageNo}
                                               </span>
                                             )}
                                           </span>
@@ -921,6 +904,14 @@ export const CompiledPageBody: React.FC<{
                               </>
                             )}
                           </div>
+                          {entry.avatarUrl && (
+                            <img
+                              src={entry.avatarUrl}
+                              alt={entry.name}
+                              data-modern-table-portrait="right"
+                              className="w-[4.2em] aspect-[3/4] shrink-0 object-cover border border-[#d6cfc7] mt-0.5"
+                            />
+                          )}
                         </div>
                       </td>
                     </tr>

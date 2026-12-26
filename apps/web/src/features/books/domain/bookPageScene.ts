@@ -198,6 +198,10 @@ export interface LineageTableMemberScene {
   fatherName: string;
   fatherPageRef?: number;
   fatherCompactPageNo: string;
+  chartPageRef?: number;
+  chartCompactPageNo: string;
+  isSpouseRow: boolean;
+  identityLabel: string;
   rank: string;
   avatarUrl?: string;
   hasRenderedBio: boolean;
@@ -585,6 +589,12 @@ export function buildPageRenderScene(options: {
           fatherCompactPageNo: rawEntry.fatherPageRef
             ? formatCompactPageNo(rawEntry.fatherPageRef, pageNumberStyle)
             : '',
+          chartPageRef: rawEntry.chartPageRef,
+          chartCompactPageNo: rawEntry.chartPageRef
+            ? formatCompactPageNo(rawEntry.chartPageRef, pageNumberStyle)
+            : '',
+          isSpouseRow: Boolean(rawEntry.isSpouseRow),
+          identityLabel: rawEntry.identityLabel ?? '',
           rank: rawEntry.rank ?? '',
           avatarUrl:
             resolved.photoDisplayMode !== 'none'

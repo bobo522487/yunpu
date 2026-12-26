@@ -171,137 +171,242 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     projectId,
   );
 
-  const entries: CompiledLineageEntry[] = sliced
-    .map((p) => {
-      const parentId = resolveParentId(p);
-      const father = parentId ? personById.get(parentId) : undefined;
-      const kids = childrenMap.get(p.id) || [];
-      const spouses = readModel.getSpouses(p.id);
-      const rank = readModel.getRankLabel(p.id);
-      const aliasesText = readModel.getAliasesText(p.id) || undefined;
-      const useManualBio =
-        !resolvedLayout.biographyTemplate.overrideManualBiography &&
-        isBiographyManuallyEdited(p) &&
-        Boolean(p.biography?.trim());
-      const manualBio = useManualBio ? p.biography!.trim() : '';
-      const personProfile = selectBiographyProfile(
-        resolvedLayout.biographyTemplate,
-        false,
-        p.sex,
-      );
-      const childrenItemCfg = personProfile.find((i) => i.key === 'children');
-      const childLeadPrefix =
-        unescapeBiographyAffix(childrenItemCfg?.prefix)
-          .replace(/^\n+|\n+$/g, '')
-          .trim() || '生';
-      const childSuffixTemplate = unescapeBiographyAffix(
-        childrenItemCfg?.suffix,
-      )
+  const emitIndependentSpouseRows =
+    earlyRegisterVariant === 'modern_horizontal_table';
+  const mainBioFields = emitIndependentSpouseRows
+    ? resolvedLayout.biographyFields.filter((f) => f !== 'spouses')
+    : resolvedLayout.biographyFields;
+  const spouseBioFields = resolvedLayout.biographyFields.filter(
+    (f) => f !== 'spouses' && f !== 'rank',
+  );
+  const minRegisterGen =
+    sliced.length > 0
+      ? Math.min(...sliced.map((p) => resolveGen(p.id)))
+      : 1;
+  const spousePersonByEntryId = new Map<string, PersonDto>();
+  const spouseChildrenByEntryId = new Map<
+    string,
+    NonNullable<ReturnType<typeof childrenMap.get>>
+  >();
+
+  const entries: CompiledLineageEntry[] = [];
+  for (const p of sliced) {
+    const parentId = resolveParentId(p);
+    const father = parentId ? personById.get(parentId) : undefined;
+    const kids = childrenMap.get(p.id) || [];
+    const spouses = readModel.getSpouses(p.id);
+    const rank = readModel.getRankLabel(p.id);
+    const aliasesText = readModel.getAliasesText(p.id) || undefined;
+    const useManualBio =
+      !resolvedLayout.biographyTemplate.overrideManualBiography &&
+      isBiographyManuallyEdited(p) &&
+      Boolean(p.biography?.trim());
+    const manualBio = useManualBio ? p.biography!.trim() : '';
+    const personProfile = selectBiographyProfile(
+      resolvedLayout.biographyTemplate,
+      false,
+      p.sex,
+    );
+    const childrenItemCfg = personProfile.find((i) => i.key === 'children');
+    const childLeadPrefix =
+      unescapeBiographyAffix(childrenItemCfg?.prefix)
         .replace(/^\n+|\n+$/g, '')
-        .trim();
-      const generatedRuns =
-        !resolvedLayout.showBiography || manualBio
+        .trim() || '生';
+    const childSuffixTemplate = unescapeBiographyAffix(
+      childrenItemCfg?.suffix,
+    )
+      .replace(/^\n+|\n+$/g, '')
+      .trim();
+    const generatedRuns =
+      !resolvedLayout.showBiography || manualBio
+        ? undefined
+        : generatePersonBiographyRuns(p, chartPersons, chartGraphIndex, {
+            clanSurname: projectSurname,
+            format: {
+              fields: mainBioFields,
+              template: resolvedLayout.biographyTemplate,
+              lineageStyle: layout.lineageStyle,
+              biographyPunctuation: resolvedLayout.biographyPunctuation,
+              childrenPunctuation: resolvedLayout.childrenPunctuation,
+              emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
+              omitHeaderIdentity: true,
+              eulerStructuredChildren: earlyIsEulerRegister,
+            },
+          });
+    const rawSummary = !resolvedLayout.showBiography
+      ? ''
+      : manualBio || (generatedRuns ?? []).map((r) => r.text).join('');
+    const hasAnyChildInGraph =
+      getChildren(chartGraphIndex, p.id).length > 0 || kids.length > 0;
+    const addNoHeir =
+      resolvedLayout.showBiography &&
+      shouldAppendNoHeirNote({
+        person: p,
+        hasAnyChild: hasAnyChildInGraph,
+        useManualBio,
+        summaryText: rawSummary,
+      });
+    const summary = appendNoHeirNoteIfNeeded(rawSummary, addNoHeir);
+    const effectiveRuns =
+      addNoHeir && generatedRuns && generatedRuns.length > 0
+        ? [
+            ...generatedRuns,
+            {
+              text: /[。！？；;]$/.test(rawSummary.trim())
+                ? '无传。'
+                : '，无传。',
+              bold: false,
+            },
+          ]
+        : generatedRuns;
+    if (
+      resolvedLayout.showBiography &&
+      !summary &&
+      (resolvedLayout.emptyBiographyPolicy === 'none' ||
+        (resolvedLayout.emptyBiographyPolicy === 'male_only' &&
+          p.sex === 'female') ||
+        (resolvedLayout.emptyBiographyPolicy === 'female_only' &&
+          p.sex !== 'female'))
+    ) {
+      continue;
+    }
+    const given = getPersonGivenName(p);
+    const personGen = resolveGen(p.id);
+    addedWords += given.length + summary.length;
+    entries.push({
+      id: p.id,
+      name: given,
+      surname: p.surname ?? undefined,
+      aliasesText,
+      generation: personGen,
+      rank: rank || undefined,
+      identityLabel:
+        emitIndependentSpouseRows && !father && personGen === minRegisterGen
+          ? '始祖'
+          : undefined,
+      fatherName: father ? getPersonGivenName(father) : undefined,
+      spousesText:
+        emitIndependentSpouseRows && spouses.length > 0
           ? undefined
-          : generatePersonBiographyRuns(p, chartPersons, chartGraphIndex, {
-              clanSurname: projectSurname,
-              format: {
-                fields: resolvedLayout.biographyFields,
-                template: resolvedLayout.biographyTemplate,
-                lineageStyle: layout.lineageStyle,
-                biographyPunctuation: resolvedLayout.biographyPunctuation,
-                childrenPunctuation: resolvedLayout.childrenPunctuation,
-                emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
-                omitHeaderIdentity: true,
-                eulerStructuredChildren: earlyIsEulerRegister,
-              },
-            });
-      const rawSummary = !resolvedLayout.showBiography
-        ? ''
-        : manualBio || (generatedRuns ?? []).map((r) => r.text).join('');
-      const hasAnyChildInGraph =
-        getChildren(chartGraphIndex, p.id).length > 0 || kids.length > 0;
-      const addNoHeir =
-        resolvedLayout.showBiography &&
-        shouldAppendNoHeirNote({
-          person: p,
-          hasAnyChild: hasAnyChildInGraph,
-          useManualBio,
-          summaryText: rawSummary,
-        });
-      const summary = appendNoHeirNoteIfNeeded(rawSummary, addNoHeir);
-      const effectiveRuns =
-        addNoHeir && generatedRuns && generatedRuns.length > 0
-          ? [
-              ...generatedRuns,
-              {
-                text: /[。！？；;]$/.test(rawSummary.trim())
-                  ? '无传。'
-                  : '，无传。',
-                bold: false,
-              },
-            ]
-          : generatedRuns;
-      if (
-        resolvedLayout.showBiography &&
-        !summary &&
-        (resolvedLayout.emptyBiographyPolicy === 'none' ||
-          (resolvedLayout.emptyBiographyPolicy === 'male_only' &&
-            p.sex === 'female') ||
-          (resolvedLayout.emptyBiographyPolicy === 'female_only' &&
-            p.sex !== 'female'))
-      ) {
-        return null;
-      }
-      const given = getPersonGivenName(p);
-      addedWords += given.length + summary.length;
-      return {
-        id: p.id,
-        name: given,
-        surname: p.surname ?? undefined,
-        aliasesText,
-        generation: resolveGen(p.id),
-        rank: rank || undefined,
+          : formatBookSpousesText(spouses),
+      spouseFallbackPrefix:
+        !emitIndependentSpouseRows && spouses.length > 0
+          ? resolveSpouseFallbackPrefix(spouses, p.sex)
+          : undefined,
+      branchHeader: plan.branchHeaderByPersonId.get(p.id),
+      summaryText: summary,
+      summaryRuns:
+        effectiveRuns && effectiveRuns.length > 0 ? effectiveRuns : undefined,
+      highlightNames: collectBiographyHighlightNames({
+        selfName: given,
         fatherName: father ? getPersonGivenName(father) : undefined,
-        spousesText: formatBookSpousesText(spouses),
-        spouseFallbackPrefix:
-          spouses.length > 0
-            ? resolveSpouseFallbackPrefix(spouses, p.sex)
-            : undefined,
-        branchHeader: plan.branchHeaderByPersonId.get(p.id),
-        summaryText: summary,
-        summaryRuns:
-          effectiveRuns && effectiveRuns.length > 0 ? effectiveRuns : undefined,
-        highlightNames: collectBiographyHighlightNames({
-          selfName: given,
-          fatherName: father ? getPersonGivenName(father) : undefined,
-          spouses,
-          childrenNames: kids.map((c) => c.name),
-        }),
+        spouses: emitIndependentSpouseRows ? [] : spouses,
         childrenNames: kids.map((c) => c.name),
-        childrenRefs:
-          kids.length > 0
-            ? kids.map((c) => ({
-                id: c.id,
-                name: c.name,
-                sex: c.sex,
-                ...(c.annotation ? { annotation: c.annotation } : {}),
-              }))
-            : undefined,
-        ...(earlyIsEulerRegister && kids.length > 0
-          ? {
-              eulerChildrenConfig: {
-                leadPrefix: childLeadPrefix,
-                suffixTemplate: childSuffixTemplate,
-              },
-            }
-          : {}),
-        avatarUrl:
-          resolvedLayout.photoDisplayMode !== 'none'
-            ? (p.avatarKey ?? undefined)
-            : undefined,
-      };
-    })
-    .filter((e): e is NonNullable<typeof e> => e !== null);
+      }),
+      childrenNames: kids.map((c) => c.name),
+      childrenRefs:
+        kids.length > 0
+          ? kids.map((c) => ({
+              id: c.id,
+              name: c.name,
+              sex: c.sex,
+              ...(c.annotation ? { annotation: c.annotation } : {}),
+            }))
+          : undefined,
+      ...(earlyIsEulerRegister && kids.length > 0
+        ? {
+            eulerChildrenConfig: {
+              leadPrefix: childLeadPrefix,
+              suffixTemplate: childSuffixTemplate,
+            },
+          }
+        : {}),
+      avatarUrl:
+        resolvedLayout.photoDisplayMode !== 'none'
+          ? (p.avatarKey ?? undefined)
+          : undefined,
+    });
+
+    if (emitIndependentSpouseRows && spouses.length > 0) {
+      spouses.forEach((sp, spIdx) => {
+        const spEntryId = `${p.id}::spouse::${sp.id}`;
+        const spRole =
+          readModel.getRankLabel(sp.id) ||
+          (p.sex === 'female'
+            ? spIdx === 0
+              ? '夫'
+              : '继夫'
+            : spIdx === 0
+              ? '配'
+              : '继配');
+        const spGraphKids = getChildren(chartGraphIndex, sp.id);
+        const spKidIds = new Set(spGraphKids.map((c) => c.id));
+        const spKids =
+          spKidIds.size > 0
+            ? kids.filter((k) => spKidIds.has(k.id))
+            : [];
+        const spUseManualBio =
+          !resolvedLayout.biographyTemplate.overrideManualBiography &&
+          isBiographyManuallyEdited(sp) &&
+          Boolean(sp.biography?.trim());
+        const spManualBio = spUseManualBio ? sp.biography!.trim() : '';
+        const spGeneratedRuns =
+          !resolvedLayout.showBiography || spManualBio
+            ? undefined
+            : generatePersonBiographyRuns(sp, chartPersons, chartGraphIndex, {
+                clanSurname: projectSurname,
+                format: {
+                  fields: spouseBioFields,
+                  template: resolvedLayout.biographyTemplate,
+                  lineageStyle: layout.lineageStyle,
+                  biographyPunctuation: resolvedLayout.biographyPunctuation,
+                  childrenPunctuation: resolvedLayout.childrenPunctuation,
+                  emptyBiographyPolicy: resolvedLayout.emptyBiographyPolicy,
+                  omitHeaderIdentity: true,
+                },
+              });
+        const spSummary = !resolvedLayout.showBiography
+          ? ''
+          : spManualBio || (spGeneratedRuns ?? []).map((r) => r.text).join('');
+        const spDisplayName = sp.displayName.trim() || getPersonGivenName(sp);
+        addedWords += spDisplayName.length + spSummary.length;
+        spousePersonByEntryId.set(spEntryId, sp);
+        spouseChildrenByEntryId.set(spEntryId, spKids);
+        entries.push({
+          id: spEntryId,
+          name: spDisplayName,
+          surname: sp.surname ?? undefined,
+          generation: personGen,
+          isSpouseRow: true,
+          identityLabel: spRole,
+          summaryText: spSummary,
+          summaryRuns:
+            spGeneratedRuns && spGeneratedRuns.length > 0
+              ? spGeneratedRuns
+              : undefined,
+          highlightNames: collectBiographyHighlightNames({
+            selfName: spDisplayName,
+            spouses: [],
+            childrenNames: spKids.map((c) => c.name),
+          }),
+          childrenNames: spKids.map((c) => c.name),
+          childrenRefs:
+            spKids.length > 0
+              ? spKids.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  sex: c.sex,
+                  ...(c.annotation ? { annotation: c.annotation } : {}),
+                }))
+              : undefined,
+          avatarUrl:
+            resolvedLayout.photoDisplayMode !== 'none'
+              ? (sp.avatarKey ?? undefined)
+              : undefined,
+        });
+      });
+    }
+  }
 
   const bookIndexEnabled =
     strategy.forceIndexTable || resolvedLayout.showIndexTable;
@@ -469,6 +574,18 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     effectiveDiaoxianEnabled && sliced.length > 0
       ? Math.max(1, diaoxianWindows.length)
       : 0;
+  const chartPageByPersonId = new Map<string, number>();
+  if (effectiveDiaoxianEnabled && diaoxianWindows.length > 0) {
+    const firstChartPageNo = pages.length + 1 + indexPagesCount;
+    diaoxianWindows.forEach((win, wIdx) => {
+      const pNo = firstChartPageNo + wIdx;
+      for (const tp of win.persons) {
+        if (!chartPageByPersonId.has(tp.id)) {
+          chartPageByPersonId.set(tp.id, pNo);
+        }
+      }
+    });
+  }
 
   const registerVariant = strategy.resolveRegisterLayout(
     resolvedLayout.registerDirection,
@@ -536,17 +653,30 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
     );
     shixiPageChunks.forEach((chunk, pageIdx) => {
       for (const entry of chunk) {
-        shixiPageByPersonId.set(entry.id, firstShixiPageNo + pageIdx);
+        if (!entry.isSpouseRow) {
+          shixiPageByPersonId.set(entry.id, firstShixiPageNo + pageIdx);
+        }
       }
     });
   }
   for (const entry of entries) {
-    const person = personById.get(entry.id);
-    const pid = person ? resolveParentId(person) : null;
-    if (pid) {
-      entry.fatherPageRef = shixiPageByPersonId.get(pid);
+    const isSpouse = Boolean(entry.isSpouseRow);
+    const person = isSpouse
+      ? spousePersonByEntryId.get(entry.id)
+      : personById.get(entry.id);
+    if (!isSpouse) {
+      const pid = person ? resolveParentId(person) : null;
+      if (pid) {
+        entry.fatherPageRef = shixiPageByPersonId.get(pid);
+      }
+      const chartRef = chartPageByPersonId.get(entry.id);
+      if (chartRef !== undefined) {
+        entry.chartPageRef = chartRef;
+      }
     }
-    const kidObjs = childrenMap.get(entry.id) || [];
+    const kidObjs = isSpouse
+      ? (spouseChildrenByEntryId.get(entry.id) ?? [])
+      : (childrenMap.get(entry.id) || []);
     if (kidObjs.length > 0) {
       entry.childrenRefs = kidObjs.map((c) => {
         const refPage = shixiPageByPersonId.get(c.id);
@@ -562,7 +692,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           ...(annotation ? { annotation } : {}),
         };
       });
-      // 非竖排欧式子列（流式行传 + 横排五世分格）：若子女后缀包含 `$page`，待全书页码落定后用最终页码重渲染一次
+      // 非竖排欧式子列（流式行传 + 现代三列表格 + 横排五世分格）：若子女后缀包含 `$page`，待全书页码落定后用最终页码重渲染一次
       if (!earlyIsEulerRegister && resolvedLayout.showBiography && person) {
         const useManualBio =
           !resolvedLayout.biographyTemplate.overrideManualBiography &&
@@ -570,7 +700,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           Boolean(person.biography?.trim());
         const profile = selectBiographyProfile(
           resolvedLayout.biographyTemplate,
-          false,
+          isSpouse,
           person.sex,
         );
         const childrenCfg = profile.find((i) => i.key === 'children');
@@ -591,7 +721,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             {
               clanSurname: projectSurname,
               format: {
-                fields: resolvedLayout.biographyFields,
+                fields: isSpouse ? spouseBioFields : mainBioFields,
                 template: resolvedLayout.biographyTemplate,
                 lineageStyle: layout.lineageStyle,
                 biographyPunctuation: resolvedLayout.biographyPunctuation,

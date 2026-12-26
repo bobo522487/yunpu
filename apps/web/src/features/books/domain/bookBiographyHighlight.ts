@@ -197,7 +197,7 @@ export function mergeBiographyRunsWithBoldNames(
 }
 
 const INLINE_PAGE_REF_PATTERN =
-  /(?<![A-Za-z0-9])(P(?:\d+|[零〇一二三四五六七八九十百千]+))(?![A-Za-z0-9])/g;
+  /(☞(?:\d+|[零〇一二三四五六七八九十百千]+)|(?<![A-Za-z0-9])P(?:\d+|[零〇一二三四五六七八九十百千]+))(?![A-Za-z0-9])/g;
 
 /**
  * 将行传富文本 span 中的互见页码（如 `P2`、`P12`、`P五`）拆分为独立 `isPageRef: true` 片段，

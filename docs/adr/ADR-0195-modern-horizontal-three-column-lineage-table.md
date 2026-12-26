@@ -2,33 +2,33 @@
 status: accepted
 ---
 
-# ADR-0195: 现代横排三列世系表（`modern_table`）与流式横排行传分离
+# ADR-0195: 现代横排三列世系表（`modern_table`）与配偶独立成行规范
 
-- **日期**: 2026-12-26
+- **日期**: 2026-12-26（同日修订为无表头三列 + 配偶独立成行版）
 - **关联**: ADR-0182、ADR-0192、ADR-0193、`GLOSSARY.md`
 
 ## Context
 
-在 ADR-0192 / ADR-0193 落地 5 套标准 4 字体例后，「现代横排（`modern_horizontal`）」与「苏式横排（`su_horizontal`）」在世系表层均落入同一个无格线流式骨架 `modern_horizontal_flow`，存在两个问题：
-1. 现代家谱精装横排最常见且最易扫读的世系表版式为「父亲谱名 | 本世谱名 | 行传」三列细线表格，原流式版式缺乏清晰的父子对齐参照列；
-2. 现代横排与苏式横排在世系表视觉形态上缺乏区分。
+在 ADR-0192 / ADR-0193 落地 5 套标准 4 字体例后，「现代横排（`modern_horizontal`）」与「苏式横排（`su_horizontal`）」在世系表层均落入无格线流式骨架 `modern_horizontal_flow`。现代精装横排家谱中，更清晰易读的版式是**无表头三列深墨细线表格**，并支持配偶独立成行、姓名下回指世系图页码与右侧立式人像照片。
 
 ## Decision
 
 1. **扩展正交世系表样式枚举（零 SQL migration）**
    - `BOOK_REGISTER_STYLES` 扩展为 `['euler_grid', 'flow', 'modern_table']`，同步更新 `contracts/openapi.json` 及 Web / 小程序生成类型；
    - `RegisterLayoutKind` 新增 `'modern_horizontal_table'`：当 `registerStyle === 'modern_table'` 且 `registerDirection === 'horizontal'` 时解析为三列表格，竖排时回退 `su_vertical_flow`；
-   - 「现代横排（`modern_horizontal`）」预设切换为 `registerStyle: 'modern_table'` 与 `generationTitleBorderStyle: 'none'`（无边框居中加粗世次行）；「苏式横排（`su_horizontal`）」保持 `registerStyle: 'flow'`（无格线流式横排）；
-   - 历史已保存为 `lineageStyle: 'modern_double'` 且 `registerStyle: 'flow'` 的存量家族配置在 `modernDoubleStrategy.normalizeLayout()` 中无损升级为 `'modern_table'`。
+   - 「现代横排（`modern_horizontal`）」预设采用 `registerStyle: 'modern_table'` 与默认 `generationTitleBorderStyle: 'style_1'`（黑底白字圆角双线牌匾，用户可在设置中自由切换 `none` 或 `style_2`–`style_8`）；「苏式横排（`su_horizontal`）」保持 `registerStyle: 'flow'`；
+   - 存量 `lineageStyle: 'modern_double'` 且 `registerStyle: 'flow'` 的家族配置在 `modernDoubleStrategy.normalizeLayout()` 中无损升级为 `'modern_table'`。
 
 2. **三列表格几何与排版规范（Web 预览 / PDF 矢量 / 分页估算三端一致）**
-   - **统一细线表框**：最外层以细灰线（`#b8b2aa`）将「顶部通栏标题行（如 `某某世系 第一世-第四世`）→ 三列表头行 → 世次通栏行 → 人物三列数据行」包成完整表格；
-   - **列宽与术语**：按 `10% : 10% : 80%` 分配，表头按 `GLOSSARY.md` 统一命名为 `父亲谱名`、`本世谱名`、`行传`，且每页续页顶部重复显示表头；
-   - **世次通栏行**：横跨三列无内部竖线，复用 `GenerationTitlePlaque` / `drawPdfGenerationTitlePlaque`（默认 `none` 无边框居中加粗深墨色，亦兼容用户切换 `style_1`–`style_8`）；
-   - **人物数据行**：`父亲谱名` 与 `本世谱名` 均加粗、水平居中、顶部对齐（始祖或无父记录时 `父亲谱名` 留空）；`行传` 列继续以家族 `biographyTemplate` 为唯一真相源，渲染层自动将内嵌 `P\d+` 互见页码以小号紧凑字号（约 `0.78em`、浅墨色）呈现；开启人物头像且有图时在行传列内紧凑展示，无图零占位；
-   - **分页预算**：`paginateLineageTableEntries` 为 `modern_horizontal_table` 预留每页重复表头高度并按 `80%` 行传列宽计算折行，避免 PDF 溢出或大片留白。
+   - **无表头深墨细线框**：不设三列表头行，最外层及单元格采用深墨色 `1px` 实线（`#1c1815`），表格直接由通栏世次牌匾行起头；
+   - **世次通栏行**：横跨三列无内部竖线，复用 `GenerationTitlePlaque` / `drawPdfGenerationTitlePlaque`，文字采用简洁的 `一世`、`二世`（不带「第」字）；
+   - **三列比例与双居中**：按 **`12% : 14% : 74%`** 分配，第一、二列均**水平与垂直双居中**：
+     - **第一列（身份/排行）**：始祖显示 `始祖`；其余主脉族人两行显示 `{父名}\n{排行}`（如 `聚元\n长子`、`聚元\n之女`）；独立配偶行显示 `配` / `继配`（女性族人配偶为 `夫` / `继夫`）；
+     - **第二列（谱名 + 图页互见）**：显示人物谱名（常规衬线字重），主脉人物若在世系图中有对应节点，正下方以小号浅墨色展示回指世系图的页码 **`↖{页码}`**（`CompiledLineageEntry.chartPageRef`，纳入 `remapCompiledPageCrossRefs` 终审重映射）；
+     - **第三列（行传 + 右侧立式人像）**：左侧为行传正文（继续以家族 `biographyTemplate` 为唯一真相源，内嵌 `☞\d+` 与 `P\d+` 互见页码统一以小号浅墨色紧凑呈现；无传记回退时子女互见默认采用 `☞{页码}`）；开启人物头像且有图时，在第三列**最右侧**以 3:4 立式人像展示（无图零占位）；
+   - **配偶独立成行（`supportsIndependentSpouseRows`）**：`bookLineagePages.ts` 在 `modern_horizontal_table` 下为主脉人物的每位配偶紧随其后生成独立 `isSpouseRow: true` 行（走 `biographyTemplate` 配偶角色模板及各自照片），主脉行传自动跳过 `spouses` 字段避免重复。
 
 ## Consequences
 
-- 五套标准 4 字体例在世系表层形成清晰视觉梯度：欧式（五世横格）、苏式（无格线流式）、现代横排（三列细线表格）。
+- 五套标准 4 字体例在世系表层形成清晰视觉梯度：欧式（五世横格）、苏式（无格线流式）、现代横排（无表头三列细线表格 + 配偶独立成行 + 右侧人像）。
 - 严格遵循 ADR-0192 正交原则，世系表几何骨架仍由 `(registerStyle, registerDirection)` 唯一决定。

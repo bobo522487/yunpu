@@ -3,7 +3,10 @@ import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord, CompiledLineageEntry } from '../types';
 import { splitInlinePageRefSpans } from './bookBiographyHighlight';
 import { BOOK_STYLE_PRESETS } from './bookLayoutPresets';
-import { paginateLineageTableEntries } from './bookPageNumbering';
+import {
+  paginateLineageTableEntries,
+  remapLineageEntryCrossRefs,
+} from './bookPageNumbering';
 import { buildPageRenderScene } from './bookPageScene';
 import { drawLineageTablePage } from './pdfLineageRenderer';
 import type { WebBookDrawContext } from './recordingDrawContext';
@@ -16,8 +19,8 @@ const MODERN_LAYOUT: BookLayoutConfig = {
 function makeBook(layoutConfig: BookLayoutConfig): BookRecord {
   return {
     id: 'book-modern-1',
-    bookName: '陈氏家谱',
-    headerName: '陈氏家谱',
+    bookName: '陈氏宗谱',
+    headerName: '陈氏宗谱',
     hallName: '聚兴堂',
     volumeNo: '卷一',
     editor: '陈氏编委会',
@@ -28,22 +31,40 @@ function makeBook(layoutConfig: BookLayoutConfig): BookRecord {
   };
 }
 
-describe('modern horizontal three-column lineage table (ADR-0195)', () => {
-  it('splitInlinePageRefSpans isolates P<num> and Chinese page refs without matching ordinary alphanumeric tokens', () => {
+describe('modern horizontal three-column lineage table v2 (ADR-0195)', () => {
+  it('splitInlinePageRefSpans isolates both ☞<num> and P<num> refs without matching ordinary alphanumeric tokens', () => {
     const spans = splitInlinePageRefSpans([
-      { text: '满长子 P2 ', bold: false },
+      { text: '生子二 聚元☞8 裕龙☞8，旧版 P2 ', bold: false },
       { text: '犀', bold: true },
-      { text: '，子二 申 P2 孝 P12，型号CPU2000，见P五。', bold: false },
+      { text: '，型号CPU2000，见☞十二、P五。', bold: false },
     ]);
 
     const pageRefs = spans.filter((s) => s.isPageRef).map((s) => s.text);
-    expect(pageRefs).toEqual(['P2', 'P2', 'P12', 'P五']);
+    expect(pageRefs).toEqual(['☞8', '☞8', 'P2', '☞十二', 'P五']);
     expect(spans.some((s) => s.text.includes('CPU2000') && !s.isPageRef)).toBe(
       true,
     );
   });
 
-  it('modern_horizontal preset defaults to modern_table with generationTitleBorderStyle=none while su_horizontal stays flow', () => {
+  it('remapLineageEntryCrossRefs remaps chartPageRef alongside fatherPageRef and childrenRefs', () => {
+    const entry: CompiledLineageEntry = {
+      id: 'p2',
+      name: '聚元',
+      generation: 2,
+      fatherName: '始祖',
+      fatherPageRef: 5,
+      chartPageRef: 7,
+      summaryText: '生平简介。',
+      childrenNames: ['裕谷'],
+      childrenRefs: [{ id: 'p3', name: '裕谷', sex: 'male', pageRef: 8 }],
+    };
+    const remapped = remapLineageEntryCrossRefs(entry, (n) => n + 2);
+    expect(remapped.fatherPageRef).toBe(7);
+    expect(remapped.chartPageRef).toBe(9);
+    expect(remapped.childrenRefs?.[0]?.pageRef).toBe(10);
+  });
+
+  it('modern_horizontal preset defaults to modern_table with generationTitleBorderStyle=style_1 while su_horizontal stays flow', () => {
     const modernPreset = BOOK_STYLE_PRESETS.find(
       (p) => p.id === 'modern_horizontal',
     )!;
@@ -52,35 +73,49 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
     )!;
 
     expect(modernPreset.layoutPatch.registerStyle).toBe('modern_table');
-    expect(modernPreset.layoutPatch.generationTitleBorderStyle).toBe('none');
+    expect(modernPreset.layoutPatch.generationTitleBorderStyle).toBe('style_1');
     expect(suHorizPreset.layoutPatch.registerStyle).toBe('flow');
 
     const book = makeBook(MODERN_LAYOUT);
     const scene = buildPageRenderScene({
       page: {
-        pageNo: 2,
+        pageNo: 8,
         type: 'lineage_table',
         sectionCode: 'lineage',
-        headerTitle: '陈氏家谱',
+        headerTitle: '陈氏宗谱',
         eyebrowTitle: '世系',
         hallName: '聚兴堂',
-        title: '陈箕位下世系',
+        title: '陈济派下',
         lineageStyle: 'modern_double',
         lineageEntries: [
           {
             id: 'p1',
-            name: '满',
+            name: '聚元',
             generation: 1,
-            summaryText: '胡 满公，谥胡。\n妣 大姬\n子二 申 P2 孝 P2',
-            childrenNames: ['申', '孝'],
+            identityLabel: '始祖',
+            chartPageRef: 7,
+            avatarUrl: 'https://example.com/p1.jpg',
+            summaryText: '字怀德，号山人，生平简介。',
+            childrenNames: ['裕龙'],
+          },
+          {
+            id: 'p1::spouse::s1',
+            name: '招氏',
+            generation: 1,
+            isSpouseRow: true,
+            identityLabel: '配',
+            summaryText: '生子二 聚元☞8 裕龙☞8。',
+            childrenNames: ['聚元', '裕龙'],
           },
           {
             id: 'p2',
-            name: '申',
+            name: '裕龙',
             generation: 2,
-            fatherName: '满',
-            summaryText: '满长子 P2 犀 申公讳犀。',
-            childrenNames: ['振刚'],
+            fatherName: '聚元',
+            rank: '次子',
+            chartPageRef: 7,
+            summaryText: '',
+            childrenNames: [],
           },
         ],
       },
@@ -91,12 +126,22 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
     expect(scene.body.kind).toBe('lineage_table');
     if (scene.body.kind === 'lineage_table') {
       expect(scene.body.variant).toBe('modern_horizontal_table');
-      expect(scene.body.generationTitleBorderStyle).toBe('none');
-      const gen1Entry = scene.body.groups[0]?.entries[0];
-      expect(gen1Entry?.fatherName).toBe('');
-      expect(gen1Entry?.bioSpans.some((s) => s.isPageRef && s.text === 'P2')).toBe(
+      expect(scene.body.generationTitleBorderStyle).toBe('style_1');
+      const founder = scene.body.groups[0]?.entries[0];
+      const spouse = scene.body.groups[0]?.entries[1];
+      const son = scene.body.groups[1]?.entries[0];
+      expect(founder?.identityLabel).toBe('始祖');
+      expect(founder?.chartCompactPageNo).toBe('7');
+      expect(founder?.isSpouseRow).toBe(false);
+      expect(spouse?.isSpouseRow).toBe(true);
+      expect(spouse?.identityLabel).toBe('配');
+      expect(spouse?.name).toBe('招氏');
+      expect(spouse?.bioSpans.some((s) => s.isPageRef && s.text === '☞8')).toBe(
         true,
       );
+      expect(son?.fatherName).toBe('聚元');
+      expect(son?.rank).toBe('次子');
+      expect(son?.chartCompactPageNo).toBe('7');
     }
   });
 
@@ -115,7 +160,7 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
     expect(pages.flat().map((e) => e.id)).toEqual(entries.map((e) => e.id));
   });
 
-  it('drawLineageTablePage renders three-column table frame, headers, generation rows, and compact P2 refs in PDF', async () => {
+  it('drawLineageTablePage renders headerless crisp black table, 一世/二世 plaques, ↖7 chart refs, independent spouse rows, and ☞8 inline refs in PDF', async () => {
     const layoutWithTitle: BookLayoutConfig = {
       ...MODERN_LAYOUT,
       headerStyle: 'none',
@@ -123,28 +168,41 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
     const book = makeBook(layoutWithTitle);
     const scene = buildPageRenderScene({
       page: {
-        pageNo: 2,
+        pageNo: 8,
         type: 'lineage_table',
         sectionCode: 'lineage',
-        headerTitle: '陈氏家谱',
+        headerTitle: '陈氏宗谱',
         eyebrowTitle: '世系',
         hallName: '聚兴堂',
-        title: '陈箕位下世系',
+        title: '陈济派下世系',
         lineageStyle: 'modern_double',
         lineageEntries: [
           {
             id: 'p1',
-            name: '满',
+            name: '聚元',
             generation: 1,
-            summaryText: '胡 满公，谥胡。\n子二 申 P2 孝 P2',
-            childrenNames: ['申', '孝'],
+            identityLabel: '始祖',
+            chartPageRef: 7,
+            summaryText: '字怀德，号山人，生平简介。',
+            childrenNames: ['裕龙'],
+          },
+          {
+            id: 'p1::spouse::s1',
+            name: '招氏',
+            generation: 1,
+            isSpouseRow: true,
+            identityLabel: '配',
+            summaryText: '生子二 聚元☞8 裕龙☞8。',
+            childrenNames: ['聚元', '裕龙'],
           },
           {
             id: 'p2',
-            name: '申',
+            name: '裕龙',
             generation: 2,
-            fatherName: '满',
-            summaryText: '满长子 P2 犀。',
+            fatherName: '聚元',
+            rank: '次子',
+            chartPageRef: 7,
+            summaryText: '',
             childrenNames: [],
           },
         ],
@@ -201,21 +259,25 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
     }
 
     const texts = drawnTexts.map((d) => d.text);
-    expect(texts).toContain('陈箕位下世系  第一世—第二世');
-    expect(texts).toContain('父亲');
-    expect(texts).toContain('本世');
-    expect(texts).toContain('谱名');
-    expect(texts).toContain('行　　传');
-    expect(texts).toContain('第一世');
-    expect(texts).toContain('第二世');
-    expect(texts).toContain('满');
-    expect(texts).toContain('申');
+    expect(texts).toContain('陈济派下世系  第一世—第二世');
+    // Headerless: no 父亲 / 本世 / 谱名 / 行传 header row
+    expect(texts).not.toContain('父亲');
+    expect(texts).not.toContain('本世');
+    expect(texts).not.toContain('行　　传');
+    // Concise plaques + identity/rank + chart back-ref + spouse row
+    expect(texts).toContain('一世');
+    expect(texts).toContain('二世');
+    expect(texts).toContain('始祖');
+    expect(texts).toContain('配');
+    expect(texts).toContain('招氏');
+    expect(texts).toContain('次子');
+    expect(texts).toContain('↖7');
     expect(strokeRectCount).toBeGreaterThanOrEqual(1);
 
-    const p2Draw = drawnTexts.find((d) => d.text === 'P2');
-    expect(p2Draw).toBeDefined();
-    expect(p2Draw?.font).not.toBe(
-      drawnTexts.find((d) => d.text.includes('满公'))?.font,
+    const refDraw = drawnTexts.find((d) => d.text === '☞8');
+    expect(refDraw).toBeDefined();
+    expect(refDraw?.font).not.toBe(
+      drawnTexts.find((d) => d.text.includes('字怀德'))?.font,
     );
   });
 });

@@ -259,17 +259,18 @@ export async function drawLineageTablePage(
     : null;
 
   if (scene.variant === 'modern_horizontal_table') {
-    const borderColor = '#b8b2aa';
+    const borderColor = '#1c1815';
     const titleFont = regTypo.titleFontPx;
     const headFont = regTypo.headingFontPx;
     const nameFont = regTypo.nameFontPx;
     const bodyFont = regTypo.bodyFontPx;
     const refFont = Math.max(7, Math.round(bodyFont * 0.78));
+    const chartRefFont = Math.max(7, Math.round(nameFont * 0.72));
     const lineStep = Math.round(bodyFont * regTypo.lineHeight);
     const padX = Math.max(6, Math.round(bodyFont * 0.65));
-    const padY = Math.max(5, Math.round(bodyFont * 0.45));
-    const col1W = Math.round(box.w * 0.1);
-    const col2W = Math.round(box.w * 0.1);
+    const padY = Math.max(6, Math.round(bodyFont * 0.5));
+    const col1W = Math.round(box.w * 0.12);
+    const col2W = Math.round(box.w * 0.14);
     const col1X = box.x;
     const col2X = box.x + col1W;
     const col3X = box.x + col1W + col2W;
@@ -280,7 +281,7 @@ export async function drawLineageTablePage(
 
     const strokeHLine = (ly: number) => {
       ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(box.x, ly);
       ctx.lineTo(box.x + box.w, ly);
@@ -289,7 +290,7 @@ export async function drawLineageTablePage(
 
     const strokeRowVLines = (topY: number, bottomY: number) => {
       ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 0.8;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(col2X, topY);
       ctx.lineTo(col2X, bottomY);
@@ -298,7 +299,7 @@ export async function drawLineageTablePage(
       ctx.stroke();
     };
 
-    // Row 0: 顶部通栏标题行
+    // Row 0: 可选顶部通栏标题行（仅当无页眉模式启用标题时）
     if (scene.title) {
       const titleRowH = Math.round(titleFont * 1.9);
       ctx.fillStyle = ink;
@@ -315,27 +316,7 @@ export async function drawLineageTablePage(
       strokeHLine(y);
     }
 
-    // Row 1: 三列表头行（每页顶部重复）
-    const headerRowH = Math.round(bodyFont * 2.95);
-    const headerTopY = y;
-    const headerBottomY = y + headerRowH;
-    const headerLineGap = Math.round(bodyFont * 1.2);
-    const headerMidY = headerTopY + headerRowH / 2;
-    ctx.fillStyle = ink;
-    ctx.font = `400 ${bodyFont}px ${headingFontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('父亲', col1X + col1W / 2, headerMidY - headerLineGap / 2);
-    ctx.fillText('谱名', col1X + col1W / 2, headerMidY + headerLineGap / 2);
-    ctx.fillText('本世', col2X + col2W / 2, headerMidY - headerLineGap / 2);
-    ctx.fillText('谱名', col2X + col2W / 2, headerMidY + headerLineGap / 2);
-    ctx.fillText('行　　传', col3X + col3W / 2, headerMidY);
-    ctx.textBaseline = 'alphabetic';
-    strokeRowVLines(headerTopY, headerBottomY);
-    y = headerBottomY;
-    strokeHLine(y);
-
-    const plaqueStyleId = scene.generationTitleBorderStyle ?? 'none';
+    const plaqueStyleId = scene.generationTitleBorderStyle ?? 'style_1';
     const normalFontStr = `400 ${bodyFont}px ${bodyFontFamily}`;
     const boldFontStr = `700 ${bodyFont}px ${bodyFontFamily}`;
     const pageRefFontStr = `400 ${refFont}px ${bodyFontFamily}`;
@@ -347,19 +328,19 @@ export async function drawLineageTablePage(
       const pushLineBreak = () => {
         if (spans.length > 0) spans.push({ text: '\n', bold: false });
       };
-      if (entry.fatherName) {
+      if (!entry.isSpouseRow && entry.fatherName) {
         spans.push({ text: entry.fatherName, bold: true });
         spans.push({ text: entry.rank ? entry.rank : '之子', bold: false });
         if (entry.fatherCompactPageNo) {
           spans.push({ text: ' ', bold: false });
           spans.push({
-            text: `P${entry.fatherCompactPageNo}`,
+            text: `☞${entry.fatherCompactPageNo}`,
             bold: false,
             isPageRef: true,
           });
         }
       }
-      if (entry.spouseFallback) {
+      if (!entry.isSpouseRow && entry.spouseFallback) {
         pushLineBreak();
         spans.push({ text: `${entry.spouseFallback.prefix} `, bold: false });
         spans.push({ text: entry.spouseFallback.names, bold: true });
@@ -388,7 +369,7 @@ export async function drawLineageTablePage(
             if (c.compactPageNo) {
               spans.push({ text: ' ', bold: false });
               spans.push({
-                text: `P${c.compactPageNo}`,
+                text: `☞${c.compactPageNo}`,
                 bold: false,
                 isPageRef: true,
               });
@@ -415,10 +396,10 @@ export async function drawLineageTablePage(
         if (y > maxBottomY - 36) break;
       }
 
-      // 世次通栏行（无内部竖线）
+      // 世次通栏行（无内部竖线；默认 style_1 黑底圆角双线牌匾，简洁「一世」「二世」）
       const plaqueW = Math.min(
-        Math.round(box.w * 0.28),
-        Math.round(headFont * 9),
+        Math.round(box.w * 0.24),
+        Math.round(headFont * 7.5),
       );
       const plaqueH =
         plaqueStyleId === 'none'
@@ -431,7 +412,7 @@ export async function drawLineageTablePage(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
-          `第${group.chineseGenerationLabel}`,
+          group.chineseGenerationLabel,
           box.x + box.w / 2,
           y + genRowH / 2,
         );
@@ -439,7 +420,7 @@ export async function drawLineageTablePage(
       } else {
         drawPdfGenerationTitlePlaque(ctx, {
           styleId: plaqueStyleId,
-          label: `第${group.chineseGenerationLabel}`,
+          label: group.chineseGenerationLabel,
           x: box.x + (box.w - plaqueW) / 2,
           y: y + (genRowH - plaqueH) / 2,
           w: plaqueW,
@@ -456,10 +437,10 @@ export async function drawLineageTablePage(
       for (const entry of group.entries) {
         if (y > maxBottomY - 20) break;
         const rowTopY = y;
-        const avatarW = entry.avatarUrl ? Math.round(bodyFont * 2.9) : 0;
-        const avatarH = entry.avatarUrl ? Math.round(bodyFont * 3.5) : 0;
-        const avatarGap = entry.avatarUrl ? Math.round(bodyFont * 0.65) : 0;
-        const textStartX = col3X + padX + avatarW + avatarGap;
+        const avatarW = entry.avatarUrl ? Math.round(bodyFont * 4.2) : 0;
+        const avatarH = entry.avatarUrl ? Math.round((avatarW * 4) / 3) : 0;
+        const avatarGap = entry.avatarUrl ? Math.round(bodyFont * 0.7) : 0;
+        const textStartX = col3X + padX;
         const textMaxW = Math.max(
           bodyFont * 6,
           col3W - padX * 2 - avatarW - avatarGap,
@@ -504,29 +485,51 @@ export async function drawLineageTablePage(
             : firstBaselineY + lineStep;
 
         const textContentH = Math.max(
-          Math.round(nameFont * 1.45),
+          Math.round(nameFont * 2.35),
           measuredEndY - firstBaselineY + Math.round(bodyFont * 0.25),
         );
         const minRowH = Math.max(textContentH, avatarH) + padY * 2;
         const rowBottomY = Math.min(maxBottomY, rowTopY + minRowH);
+        const rowMidY = (rowTopY + rowBottomY) / 2;
 
-        // Col 1 & Col 2: 父亲谱名 / 本世谱名（加粗、居中、顶对齐）
-        const nameBaselineY = rowTopY + padY + nameFont;
+        // Col 1: 身份/父名排行（水平+垂直居中）
         ctx.fillStyle = ink;
-        ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
+        ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
         ctx.textAlign = 'center';
-        if (entry.fatherName) {
-          ctx.fillText(entry.fatherName, col1X + col1W / 2, nameBaselineY);
+        ctx.textBaseline = 'middle';
+        if (entry.identityLabel) {
+          ctx.fillText(entry.identityLabel, col1X + col1W / 2, rowMidY);
+        } else if (entry.fatherName) {
+          const lineGap = Math.round(bodyFont * 0.68);
+          ctx.fillText(entry.fatherName, col1X + col1W / 2, rowMidY - lineGap);
+          ctx.fillText(
+            entry.rank || '之子',
+            col1X + col1W / 2,
+            rowMidY + lineGap,
+          );
         }
-        ctx.fillText(entry.name, col2X + col2W / 2, nameBaselineY);
 
-        // Col 3: 头像（如有）+ 行传富文本
-        if (entry.avatarUrl && avatarW > 0 && avatarH > 0) {
-          const img = await loadImage(entry.avatarUrl).catch(() => null);
-          if (img) {
-            drawImageCover(ctx, img, col3X + padX, rowTopY + padY, avatarW, avatarH);
-          }
+        // Col 2: 谱名 + 世系图反查页码 ↖N（水平+垂直居中）
+        if (entry.chartCompactPageNo) {
+          const offset = Math.round(nameFont * 0.45);
+          ctx.fillStyle = ink;
+          ctx.font = `500 ${nameFont}px ${nameFontFamily}`;
+          ctx.fillText(entry.name, col2X + col2W / 2, rowMidY - offset);
+          ctx.fillStyle = muted;
+          ctx.font = `400 ${chartRefFont}px ${bodyFontFamily}`;
+          ctx.fillText(
+            `↖${entry.chartCompactPageNo}`,
+            col2X + col2W / 2,
+            rowMidY + Math.round(nameFont * 0.58),
+          );
+        } else {
+          ctx.fillStyle = ink;
+          ctx.font = `500 ${nameFont}px ${nameFontFamily}`;
+          ctx.fillText(entry.name, col2X + col2W / 2, rowMidY);
         }
+        ctx.textBaseline = 'alphabetic';
+
+        // Col 3: 左侧行传富文本 + 右侧 3:4 竖版肖像（无头像不占位）
         if (rowSpans.length > 0) {
           drawWrappedRichHorizontalLines(
             ctx,
@@ -546,6 +549,19 @@ export async function drawLineageTablePage(
             },
           );
         }
+        if (entry.avatarUrl && avatarW > 0 && avatarH > 0) {
+          const img = await loadImage(entry.avatarUrl).catch(() => null);
+          if (img) {
+            drawImageCover(
+              ctx,
+              img,
+              col3X + col3W - padX - avatarW,
+              rowTopY + padY,
+              avatarW,
+              avatarH,
+            );
+          }
+        }
 
         strokeRowVLines(rowTopY, rowBottomY);
         y = rowBottomY;
@@ -553,9 +569,9 @@ export async function drawLineageTablePage(
       }
     }
 
-    // 表格统一细外框
+    // 表格统一 crisp 1px 黑框
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 1;
     ctx.strokeRect(box.x, tableTopY, box.w, Math.max(0, y - tableTopY));
     return;
   }

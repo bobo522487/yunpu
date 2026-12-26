@@ -324,4 +324,24 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     expect(volumeSrc).toContain("aria-current={isActivePage ? 'true' : undefined}");
     expect(volumeSrc).not.toContain('activePreviewPages.some');
   });
+
+  it('keeps TOC and index left-rail entries accessible when hidden and preserves right-rail target on recompile', () => {
+    const checklistSrc = readFileSync(
+      resolve(__dirname, './BookContentChecklist.tsx'),
+      'utf-8',
+    );
+    const workspaceSrc = readFileSync(
+      resolve(__dirname, './BookWorkspace.tsx'),
+      'utf-8',
+    );
+    // 目录与索引左栏入口不得仅在 tocBindingInfo / indexBindingInfo 存在时才渲染，避免关闭后彻底丢失设置入口
+    expect(checklistSrc).not.toContain('{tocBindingInfo && (');
+    expect(checklistSrc).not.toContain('{indexBindingInfo && (');
+    expect(checklistSrc).toContain('tocBindingInfo?.startPhysicalPage ?? 0');
+    expect(checklistSrc).toContain('indexBindingInfo?.startPhysicalPage ?? 0');
+    expect(checklistSrc).toContain("selectedTargetKey === 'binding:toc' && !tocBindingInfo");
+    // 谱书重编译导致同页索引重发时不得把右侧目录/索引设置面板踢回邻页
+    expect(workspaceSrc).toContain('lastActivePagesKeyRef');
+    expect(workspaceSrc).toContain('if (prevPagesKey === nextPagesKey) return;');
+  });
 });

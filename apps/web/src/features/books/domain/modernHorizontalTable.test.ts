@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
+import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord, CompiledLineageEntry } from '../types';
-import { createEmptyBookSections } from './bookCatalog';
 import { splitInlinePageRefSpans } from './bookBiographyHighlight';
 import { BOOK_STYLE_PRESETS } from './bookLayoutPresets';
 import { paginateLineageTableEntries } from './bookPageNumbering';

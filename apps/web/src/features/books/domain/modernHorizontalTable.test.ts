@@ -7,6 +7,7 @@ import {
   paginateLineageTableEntries,
   remapLineageEntryCrossRefs,
 } from './bookPageNumbering';
+import { resolveBookPortraitUrl } from './bookLineagePages';
 import { buildPageRenderScene } from './bookPageScene';
 import { drawLineageTablePage } from './pdfLineageRenderer';
 import type { WebBookDrawContext } from './recordingDrawContext';
@@ -212,6 +213,9 @@ describe('modern horizontal three-column lineage table v2 (ADR-0195)', () => {
     });
 
     const drawnTexts: Array<{ text: string; font: string }> = [];
+    const hLineStarts: Array<{ x1: number; x2: number; y: number }> = [];
+    let lastMoveX = 0;
+    let lastMoveY = 0;
     let strokeRectCount = 0;
     let currentFont = '400 12px serif';
     const mockCtx = {
@@ -230,8 +234,15 @@ describe('modern horizontal three-column lineage table v2 (ADR-0195)', () => {
       restore() {},
       beginPath() {},
       closePath() {},
-      moveTo() {},
-      lineTo() {},
+      moveTo(x: number, y: number) {
+        lastMoveX = x;
+        lastMoveY = y;
+      },
+      lineTo(x: number, y: number) {
+        if (Math.abs(y - lastMoveY) < 0.01) {
+          hLineStarts.push({ x1: lastMoveX, x2: x, y });
+        }
+      },
       quadraticCurveTo() {},
       stroke() {},
       fill() {},
@@ -279,5 +290,24 @@ describe('modern horizontal three-column lineage table v2 (ADR-0195)', () => {
     expect(refDraw?.font).not.toBe(
       drawnTexts.find((d) => d.text.includes('字怀德'))?.font,
     );
+    // 夫妻不分栏：夫与配偶之间存在从 col2X (40 + 500*0.12 = 100) 起画的内部分隔线，跳过第 1 列
+    expect(hLineStarts.some((l) => l.x1 === 100 && l.x2 === 540)).toBe(true);
+  });
+
+  it('resolveBookPortraitUrl resolves bare avatarKey to project media URL and preserves absolute URLs', () => {
+    expect(
+      resolveBookPortraitUrl('proj-1', { avatarKey: 'portrait 1.webp' }),
+    ).toBe('/api/v1/projects/proj-1/media/portrait%201.webp');
+    expect(
+      resolveBookPortraitUrl('proj-1', {
+        avatarKey: 'https://cdn.example.com/a.jpg',
+      }),
+    ).toBe('https://cdn.example.com/a.jpg');
+    expect(
+      resolveBookPortraitUrl('proj-1', {
+        avatarKey: '/api/v1/projects/proj-1/media/existing.png',
+      }),
+    ).toBe('/api/v1/projects/proj-1/media/existing.png');
+    expect(resolveBookPortraitUrl('proj-1', { avatarKey: null })).toBeUndefined();
   });
 });

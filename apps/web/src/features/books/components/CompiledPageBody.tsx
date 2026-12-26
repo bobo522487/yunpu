@@ -668,8 +668,8 @@ export const CompiledPageBody: React.FC<{
           <table className="w-full table-fixed border-collapse border border-[#1c1815]">
             <colgroup>
               <col style={{ width: '12%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '74%' }} />
+              <col style={{ width: '16%' }} />
+              <col style={{ width: '72%' }} />
             </colgroup>
             {body.title && (
               <thead>
@@ -731,7 +731,22 @@ export const CompiledPageBody: React.FC<{
                       </div>
                     </td>
                   </tr>
-                  {group.entries.map((entry) => (
+                  {group.entries.map((entry, entryIdx) => {
+                    // ADR-0195 v3: 夫妻不分栏 — 第 1 列（父名/排行）跨行合并主脉族人及其紧随配偶行
+                    const isMergedSpouseFollower =
+                      entry.isSpouseRow && entryIdx > 0;
+                    let col1RowSpan = 1;
+                    if (!isMergedSpouseFollower) {
+                      let nextIdx = entryIdx + 1;
+                      while (
+                        nextIdx < group.entries.length &&
+                        group.entries[nextIdx].isSpouseRow
+                      ) {
+                        col1RowSpan += 1;
+                        nextIdx += 1;
+                      }
+                    }
+                    return (
                     <tr
                       key={entry.key}
                       data-modern-table-person-row={entry.id}
@@ -740,30 +755,45 @@ export const CompiledPageBody: React.FC<{
                       }
                       className="align-middle"
                     >
+                      {!isMergedSpouseFollower && (
+                        <td
+                          rowSpan={col1RowSpan}
+                          data-modern-table-col1-span={
+                            col1RowSpan > 1 ? col1RowSpan : undefined
+                          }
+                          className="border-b border-r border-[#1c1815] px-1 py-2 text-center align-middle text-[#1c1815] break-words"
+                          style={{
+                            fontFamily: regTypo.bodyFontFamily,
+                            fontSize: `${regTypo.bodyFontPx}px`,
+                          }}
+                        >
+                          {entry.identityLabel ? (
+                            <div>{entry.identityLabel}</div>
+                          ) : entry.fatherName ? (
+                            <div className="leading-[1.35]">
+                              <div>{entry.fatherName}</div>
+                              <div>{entry.rank || '之子'}</div>
+                            </div>
+                          ) : null}
+                        </td>
+                      )}
                       <td
-                        className="border-b border-r border-[#1c1815] px-1 py-2 text-center align-middle text-[#1c1815] break-words"
-                        style={{
-                          fontFamily: regTypo.bodyFontFamily,
-                          fontSize: `${regTypo.bodyFontPx}px`,
-                        }}
-                      >
-                        {entry.identityLabel ? (
-                          <div>{entry.identityLabel}</div>
-                        ) : entry.fatherName ? (
-                          <div className="leading-[1.35]">
-                            <div>{entry.fatherName}</div>
-                            <div>{entry.rank || '之子'}</div>
-                          </div>
-                        ) : null}
-                      </td>
-                      <td
-                        className="border-b border-r border-[#1c1815] px-1 py-2 text-center align-middle text-[#1c1815] break-words"
+                        className="border-b border-r border-[#1c1815] px-1.5 py-2 text-center align-middle text-[#1c1815] break-words"
                         style={{
                           fontFamily: regTypo.nameFontFamily,
                           fontSize: `${regTypo.nameFontPx}px`,
                         }}
                       >
-                        <div className="leading-[1.25]">
+                        <div className="flex flex-col items-center leading-[1.25]">
+                          {entry.isSpouseRow && entry.identityLabel && (
+                            <div
+                              data-modern-table-spouse-role="1"
+                              className="text-[0.82em] font-normal text-[#1c1815]"
+                              style={{ fontFamily: regTypo.bodyFontFamily }}
+                            >
+                              {entry.identityLabel}
+                            </div>
+                          )}
                           <div className="font-medium text-[#1c1815]">
                             {entry.name}
                           </div>
@@ -776,6 +806,14 @@ export const CompiledPageBody: React.FC<{
                               ↖{entry.chartCompactPageNo}
                             </div>
                           )}
+                          {entry.avatarUrl && (
+                            <img
+                              src={entry.avatarUrl}
+                              alt={entry.name}
+                              data-modern-table-portrait="below-name"
+                              className="mt-1.5 w-[80%] max-w-[5.2em] aspect-[3/4] object-cover border border-[#d6cfc7]"
+                            />
+                          )}
                         </div>
                       </td>
                       <td
@@ -786,8 +824,7 @@ export const CompiledPageBody: React.FC<{
                           lineHeight: regTypo.lineHeight,
                         }}
                       >
-                        <div className="flex items-start justify-between gap-2.5">
-                          <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="min-w-0 w-full space-y-0.5">
                             {entry.hasRenderedBio ? (
                               <>
                                 <div className="whitespace-pre-line break-words">
@@ -903,19 +940,11 @@ export const CompiledPageBody: React.FC<{
                                 )}
                               </>
                             )}
-                          </div>
-                          {entry.avatarUrl && (
-                            <img
-                              src={entry.avatarUrl}
-                              alt={entry.name}
-                              data-modern-table-portrait="right"
-                              className="w-[4.2em] aspect-[3/4] shrink-0 object-cover border border-[#d6cfc7] mt-0.5"
-                            />
-                          )}
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </React.Fragment>
               ))}
             </tbody>

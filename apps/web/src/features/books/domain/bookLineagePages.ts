@@ -20,6 +20,7 @@ import {
   isBiographyManuallyEdited,
 } from '../../lineage/domain/personBiographyGenerator';
 import {
+  getPersonAvatarUrl,
   getPersonGeneration,
   getPersonGivenName,
 } from '../../lineage/utils/personDisplay';
@@ -66,6 +67,23 @@ import {
  * 谱书世系节点编译器（P4-3C）：
  * 统一编排族丁检索表、横/竖吊线图窗口与跨页双向引用，以及按物理高度分页的世系表。
  */
+
+export function resolveBookPortraitUrl(
+  projectId: string,
+  person: Pick<PersonDto, 'avatarKey'>,
+): string | undefined {
+  const raw = person.avatarKey?.trim();
+  if (!raw) return undefined;
+  if (
+    raw.startsWith('http://') ||
+    raw.startsWith('https://') ||
+    raw.startsWith('data:') ||
+    raw.startsWith('/')
+  ) {
+    return raw;
+  }
+  return getPersonAvatarUrl(projectId, person);
+}
 
 export interface AppendLineagePagesParams {
   projectId: string;
@@ -323,7 +341,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         : {}),
       avatarUrl:
         resolvedLayout.photoDisplayMode !== 'none'
-          ? (p.avatarKey ?? undefined)
+          ? resolveBookPortraitUrl(projectId, p)
           : undefined,
     });
 
@@ -401,7 +419,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
               : undefined,
           avatarUrl:
             resolvedLayout.photoDisplayMode !== 'none'
-              ? (sp.avatarKey ?? undefined)
+              ? resolveBookPortraitUrl(projectId, sp)
               : undefined,
         });
       });

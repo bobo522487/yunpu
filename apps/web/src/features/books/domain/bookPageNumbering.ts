@@ -472,10 +472,11 @@ export function paginateLineageTableEntries(
   const nameFont = regTypo.nameFontPx;
   const bodyFont = regTypo.bodyFontPx;
   const indentPx = Math.round(bodyFont * 2);
-  // ADR-0195 v2: 现代横排无表头三列表格（12% : 14% : 74%），行传列净宽按 74% 扣内边距估算
+  // ADR-0195 v3: 现代横排无表头三列表格（12% : 16% : 72%），肖像置于第 2 列谱名正下方，行传列享有 100% 净宽
   const pageTopReserveH = titleReserveH;
+  const col2WEst = Math.floor(box.w * 0.16);
   const bodyAvailW = isModernTable
-    ? Math.max(bodyFont * 10, Math.floor(box.w * 0.74) - 20)
+    ? Math.max(bodyFont * 10, Math.floor(box.w * 0.72) - 20)
     : Math.max(bodyFont * 12, box.w - indentPx - 12);
   const charsPerLine = Math.max(10, Math.floor(bodyAvailW / bodyFont));
   const plaqueTotalH = isModernTable
@@ -490,9 +491,7 @@ export function paginateLineageTableEntries(
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
     const hasPortrait = isModernTable && Boolean(entry.avatarUrl);
-    const entryCharsPerLine = hasPortrait
-      ? Math.max(8, Math.floor((bodyAvailW - Math.round(bodyFont * 4.9)) / bodyFont))
-      : charsPerLine;
+    const entryCharsPerLine = charsPerLine;
     // 现代三列表格的谱名位于独立列，无需在行传上方额外叠加姓名行高
     let eh = isModernTable ? 0 : Math.round(nameFont * 1.5);
     const hasBio = Boolean(showBiography && entry.summaryText);
@@ -529,9 +528,14 @@ export function paginateLineageTableEntries(
       }
     }
     if (isModernTable) {
+      const portraitWEst = Math.max(24, Math.min(Math.round(col2WEst * 0.8), Math.round(bodyFont * 5.2)));
+      const portraitHEst = Math.round((portraitWEst * 4) / 3);
+      const col2ContentH = entry.isSpouseRow
+        ? Math.round(nameFont * 1.35 + bodyFont * 1.25)
+        : Math.round(nameFont * 1.35 + (entry.chartPageRef ? nameFont * 0.95 : 0));
       const minContentH = hasPortrait
-        ? Math.max(Math.round(nameFont * 2.4), Math.round(bodyFont * 5.6))
-        : Math.round(nameFont * 2.4);
+        ? Math.max(Math.round(nameFont * 2.4), col2ContentH + Math.round(bodyFont * 0.45) + portraitHEst)
+        : Math.max(Math.round(nameFont * 2.4), col2ContentH);
       eh = Math.max(minContentH, eh) + Math.round(bodyFont * 1.15);
     } else {
       eh += Math.round(bodyFont * 0.9);

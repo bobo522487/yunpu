@@ -17,19 +17,35 @@ const ALL_17_COMMON_ITEMS: BookBiographyItemConfig[] = [
   { key: 'title', enabled: true, prefix: '衔' },
   { key: 'common_name', enabled: true, prefix: '又名' },
   { key: 'other_names', enabled: true, prefix: '别称' },
-  { key: 'birth_date', enabled: true, suffix: '生' },
+  { key: 'birth_date', enabled: true, suffix: '生', format: { dateStyle: 'gregorian' } },
   { key: 'birth_place', enabled: true, prefix: '生于' },
   { key: 'education', enabled: true },
   { key: 'career', enabled: true },
   { key: 'residence', enabled: true },
   { key: 'other_facts', enabled: true },
-  { key: 'death_date', enabled: true, suffix: '殁' },
+  { key: 'death_date', enabled: true, suffix: '殁', format: { dateStyle: 'gregorian' } },
   { key: 'age', enabled: true, prefix: '享年', suffix: '岁' },
   { key: 'posthumous', enabled: true, prefix: '谥' },
   { key: 'burial_place', enabled: true, prefix: '葬于' },
   { key: 'cremation', enabled: true, prefix: '火葬于' },
   { key: 'reburial', enabled: true, prefix: '迁葬于' },
 ];
+
+function makeSpouseRelation(
+  id: string,
+  fromPersonId: string,
+  toPersonId: string,
+) {
+  return {
+    id,
+    projectId: 'proj-1',
+    lineageId: 'lin-1',
+    kind: 'spouse' as const,
+    fromPersonId,
+    toPersonId,
+    sortOrder: 0,
+  };
+}
 
 function makeFullPerson(
   id: string,
@@ -172,17 +188,7 @@ describe('templateRenderer', () => {
     const persons = [member, spouse];
     const graphIndex = buildLineageGraphIndex({
       persons,
-      relations: [
-        {
-          id: 'rel-sp',
-          projectId: 'proj-1',
-          lineageId: 'lin-1',
-          type: 'spouse',
-          fromPersonId: member.id,
-          toPersonId: spouse.id,
-          sortOrder: 0,
-        } as never,
-      ],
+      relations: [makeSpouseRelation('rel-sp', member.id, spouse.id) as never],
     });
 
     const memberOnlyTpl = makeTemplate(ALL_17_COMMON_ITEMS, []);
@@ -279,15 +285,7 @@ describe('templateRenderer', () => {
     const graphIndex = buildLineageGraphIndex({
       persons,
       relations: [
-        {
-          id: 'rel-sp-empty',
-          projectId: 'proj-1',
-          lineageId: 'lin-1',
-          type: 'spouse',
-          fromPersonId: member.id,
-          toPersonId: spouse.id,
-          sortOrder: 0,
-        } as never,
+        makeSpouseRelation('rel-sp-empty', member.id, spouse.id) as never,
       ],
     });
     const tpl = getPresetBiographyTemplate('classical');
@@ -304,9 +302,9 @@ describe('templateRenderer', () => {
         tpl,
       ),
     );
-    assert.ok(text.includes('生殁失考'), text);
+    assert.ok(text.includes('生卒失考'), text);
     assert.ok(text.includes('配王氏。'), text);
-    assert.ok(!text.includes('配王氏，生殁失考'), text);
+    assert.ok(!text.includes('配王氏，生卒失考'), text);
   });
 
   test('supports all 4 biographyPunctuation modes for main person and spouse without inserting periods inside spouse details', () => {
@@ -316,25 +314,17 @@ describe('templateRenderer', () => {
     const graphIndex = buildLineageGraphIndex({
       persons,
       relations: [
-        {
-          id: 'rel-sp-punct',
-          projectId: 'proj-1',
-          lineageId: 'lin-1',
-          type: 'spouse',
-          fromPersonId: member.id,
-          toPersonId: spouse.id,
-          sortOrder: 0,
-        } as never,
+        makeSpouseRelation('rel-sp-punct', member.id, spouse.id) as never,
       ],
     });
     const tpl = makeTemplate(
       [
-        { key: 'birth_date', enabled: true, suffix: '生' },
+        { key: 'birth_date', enabled: true, suffix: '生', format: { dateStyle: 'gregorian' } },
         { key: 'spouses', enabled: true, prefix: '配' },
       ],
       [
-        { key: 'birth_date', enabled: true, suffix: '生' },
-        { key: 'death_date', enabled: true, suffix: '殁' },
+        { key: 'birth_date', enabled: true, suffix: '生', format: { dateStyle: 'gregorian' } },
+        { key: 'death_date', enabled: true, suffix: '殁', format: { dateStyle: 'gregorian' } },
       ],
     );
 
@@ -373,22 +363,14 @@ describe('templateRenderer', () => {
     const graphIndex = buildLineageGraphIndex({
       persons,
       relations: [
-        {
-          id: 'rel-sp-nl',
-          projectId: 'proj-1',
-          lineageId: 'lin-1',
-          type: 'spouse',
-          fromPersonId: member.id,
-          toPersonId: spouse.id,
-          sortOrder: 0,
-        } as never,
+        makeSpouseRelation('rel-sp-nl', member.id, spouse.id) as never,
       ],
     });
     const tpl = makeTemplate(
       [{ key: 'spouses', enabled: true, prefix: '配' }],
       [
-        { key: 'birth_date', enabled: true, prefix: '\\n', suffix: '生' },
-        { key: 'death_date', enabled: true, suffix: '殁' },
+        { key: 'birth_date', enabled: true, prefix: '\\n', suffix: '生', format: { dateStyle: 'gregorian' } },
+        { key: 'death_date', enabled: true, suffix: '殁', format: { dateStyle: 'gregorian' } },
       ],
     );
 

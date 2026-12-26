@@ -10,6 +10,10 @@ exports.htmlToParagraphs = htmlToParagraphs;
 exports.getBookPageDisplayTitle = getBookPageDisplayTitle;
 exports.extractBookToc = extractBookToc;
 exports.normalizeCompiledPage = normalizeCompiledPage;
+exports.buildFlipSpreads = buildFlipSpreads;
+exports.findSpreadIndexForPage = findSpreadIndexForPage;
+exports.resolveSpreadVisualSlots = resolveSpreadVisualSlots;
+exports.resolveDirectionStep = resolveDirectionStep;
 exports.BOOK_SECTION_LABELS = {
     cover: "封面",
     cover_inside: "封面内页",
@@ -291,4 +295,106 @@ function normalizeCompiledPage(rawPage, index = 0) {
             : [];
     }
     return base;
+}
+/**
+ * 将谱书页序列组织为符合物理装订规律的翻书页组：
+ * - 单页模式：每页独立成组；
+ * - 双页对开：封面单页居中 → 衬页/扉页对开 → 内页两两对开 → 封底单页居中。
+ * 与 Web 历史 bookFlipReaderModel.buildFlipSpreads 行为逐字一致（下沉到 core，ADR-0139）。
+ */
+function buildFlipSpreads(totalPages, spreadMode, pages) {
+    var _a, _b, _c, _d;
+    if (totalPages <= 0)
+        return [];
+    const hasPagesHint = Array.isArray(pages) && pages.length > 0;
+    const hasExactPages = hasPagesHint && pages.length === totalPages;
+    const startsWithCover = hasPagesHint ? ((_a = pages[0]) === null || _a === void 0 ? void 0 : _a.type) === "cover" : true;
+    const endsWithBackCover = hasExactPages
+        ? ((_b = pages[totalPages - 1]) === null || _b === void 0 ? void 0 : _b.type) === "back_cover"
+        : hasPagesHint
+            ? ((_c = pages[pages.length - 1]) === null || _c === void 0 ? void 0 : _c.type) === "back_cover"
+            : totalPages > 1;
+    if (!spreadMode) {
+        return Array.from({ length: totalPages }, (_, i) => ({
+            indices: [i],
+            isCover: i === 0 && startsWithCover,
+            isBackCover: i === totalPages - 1 && endsWithBackCover,
+        }));
+    }
+    if (hasPagesHint && !startsWithCover) {
+        const spreads = [];
+        for (let i = 0; i < totalPages; i += 2) {
+            if (i + 1 < totalPages) {
+                spreads.push({ indices: [i, i + 1] });
+            }
+            else {
+                spreads.push({ indices: [i, null] });
+            }
+        }
+        return spreads;
+    }
+    if (totalPages === 1) {
+        return [{ indices: [0], isCover: startsWithCover }];
+    }
+    if (totalPages === 2) {
+        return [
+            { indices: [0], isCover: startsWithCover },
+            { indices: [1], isBackCover: endsWithBackCover },
+        ];
+    }
+    const hasRealInsideCover = hasPagesHint && ((_d = pages[1]) === null || _d === void 0 ? void 0 : _d.type) === "cover_inside";
+    const spreads = [{ indices: [0], isCover: true }];
+    const innerEnd = endsWithBackCover ? totalPages - 1 : totalPages;
+    if (hasRealInsideCover) {
+        for (let i = 1; i < innerEnd; i += 2) {
+            if (i + 1 < innerEnd) {
+                spreads.push({ indices: [i, i + 1] });
+            }
+            else {
+                spreads.push({ indices: [i, null] });
+            }
+        }
+    }
+    else {
+        spreads.push({ indices: [null, 1] });
+        for (let i = 2; i < innerEnd; i += 2) {
+            if (i + 1 < innerEnd) {
+                spreads.push({ indices: [i, i + 1] });
+            }
+            else {
+                spreads.push({ indices: [i, null] });
+            }
+        }
+    }
+    if (endsWithBackCover) {
+        spreads.push({ indices: [totalPages - 1], isBackCover: true });
+    }
+    return spreads;
+}
+/** 按逻辑页索引定位其所在页组索引；找不到时回退到末组。 */
+function findSpreadIndexForPage(spreads, pageIndex) {
+    if (spreads.length === 0)
+        return 0;
+    const clamped = Math.max(0, pageIndex);
+    const found = spreads.findIndex((s) => s.indices.includes(clamped));
+    return found >= 0 ? found : spreads.length - 1;
+}
+/** 按开本方向解析对开页的左右槽位。右Open 先读右页，左Open 先读左页。 */
+function resolveSpreadVisualSlots(spread, openDirection) {
+    if (spread.indices.length <= 1) {
+        const only = spread.indices[0];
+        return { singleIndex: typeof only === "number" ? only : 0 };
+    }
+    const [first, second] = spread.indices;
+    if (openDirection === "right") {
+        return { rightIndex: first, leftIndex: second };
+    }
+    return { leftIndex: first, rightIndex: second };
+}
+/** 把点按方向（left/right）映射为页组步进；右开向左翻为下一组。 */
+function resolveDirectionStep(side, openDirection) {
+    if (openDirection === "right") {
+        return side === "left" ? 1 : -1;
+    }
+    return side === "right" ? 1 : -1;
 }

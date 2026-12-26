@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BOOK_SECTION_LABELS,
+  buildFlipSpreads,
   extractBookToc,
+  findSpreadIndexForPage,
   getBookPageDisplayTitle,
   htmlToParagraphs,
   normalizeCompiledPage,
+  resolveDirectionStep,
+  resolveSpreadVisualSlots,
   toChineseNumeral,
 } from "../src/bookPublication";
 
@@ -257,5 +261,95 @@ describe("bookPublication", () => {
     expect(tree.treePersons[0]).toMatchObject({ generationLabel: "", indentLevel: 0 });
     expect(tree.treePersons[1]).toMatchObject({ key: "p2_1", generationLabel: "[三世]", indentLevel: 0 });
     expect(tree.treePersons[2]).toMatchObject({ key: "p2_2", generationLabel: "[四世]", indentLevel: 1 });
+  });
+});
+
+describe("bookPublication flip spreads (ADR-0139)", () => {
+  it("follows physical binding: cover -> [inside, title] -> [copyright, toc] -> ... -> back_cover", () => {
+    const spreads7 = buildFlipSpreads(7, true);
+    expect(spreads7).toEqual([
+      { indices: [0], isCover: true },
+      { indices: [null, 1] },
+      { indices: [2, 3] },
+      { indices: [4, 5] },
+      { indices: [6], isBackCover: true },
+    ]);
+    expect(findSpreadIndexForPage(spreads7, 0)).toBe(0);
+    expect(findSpreadIndexForPage(spreads7, 1)).toBe(1);
+    expect(findSpreadIndexForPage(spreads7, 3)).toBe(2);
+    expect(findSpreadIndexForPage(spreads7, 6)).toBe(4);
+
+    const spreads6 = buildFlipSpreads(6, true);
+    expect(spreads6).toEqual([
+      { indices: [0], isCover: true },
+      { indices: [null, 1] },
+      { indices: [2, 3] },
+      { indices: [4, null] },
+      { indices: [5], isBackCover: true },
+    ]);
+  });
+
+  it("uses real cover_inside pages and handles no-cover slices", () => {
+    const withInside = buildFlipSpreads(7, true, [
+      { type: "cover" },
+      { type: "cover_inside" },
+      { type: "title_page" },
+      { type: "copyright" },
+      { type: "toc" },
+      { type: "article" },
+      { type: "back_cover" },
+    ]);
+    expect(withInside).toEqual([
+      { indices: [0], isCover: true },
+      { indices: [1, 2] },
+      { indices: [3, 4] },
+      { indices: [5, null] },
+      { indices: [6], isBackCover: true },
+    ]);
+
+    const noCover = buildFlipSpreads(4, true, [
+      { type: "article" },
+      { type: "article" },
+      { type: "article" },
+      { type: "article" },
+    ]);
+    expect(noCover).toEqual([
+      { indices: [0, 1] },
+      { indices: [2, 3] },
+    ]);
+  });
+
+  it("single-page mode keeps one page per spread", () => {
+    expect(buildFlipSpreads(3, false)).toEqual([
+      { indices: [0], isCover: true, isBackCover: false },
+      { indices: [1], isCover: false, isBackCover: false },
+      { indices: [2], isCover: false, isBackCover: true },
+    ]);
+  });
+
+  it("resolves facing-page slots by open direction", () => {
+    const titleSpread = { indices: [null, 1] };
+    expect(resolveSpreadVisualSlots(titleSpread, "right")).toEqual({
+      rightIndex: null,
+      leftIndex: 1,
+    });
+    expect(resolveSpreadVisualSlots(titleSpread, "left")).toEqual({
+      leftIndex: null,
+      rightIndex: 1,
+    });
+    expect(resolveSpreadVisualSlots({ indices: [2, 3] }, "left")).toEqual({
+      leftIndex: 2,
+      rightIndex: 3,
+    });
+    expect(resolveSpreadVisualSlots({ indices: [0] }, "left")).toEqual({
+      singleIndex: 0,
+    });
+  });
+
+  it("maps navigation direction to spread step", () => {
+    expect(resolveDirectionStep("left", "right")).toBe(1);
+    expect(resolveDirectionStep("right", "right")).toBe(-1);
+    expect(resolveDirectionStep("right", "left")).toBe(1);
+    expect(resolveDirectionStep("left", "left")).toBe(-1);
   });
 });

@@ -29,6 +29,7 @@
     }
   ],
   "darkmode": true,
+  "resizable": true,
   "themeLocation": "theme.json",
   "__usePrivacyCheck__": true,
   "lazyCodeLoading": "requiredComponents",

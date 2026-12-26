@@ -501,3 +501,150 @@ export function normalizeCompiledPage(
 
   return base;
 }
+
+// ---- 翻书对开（Spread）纯模型（ADR-0139：Web 与小程序谱书阅读器共用） ----
+//
+// 只依赖页型（type），不依赖任何平台/渲染细节；Web 阅读器与小程序横屏双页摊开
+// 共用同一份装订分组规则，避免两端各维护一份而对开口径漂移。
+
+/** 开本方向：古籍右开（先读右页）或现代左开（先读左页）。 */
+export type CoreBookOpenDirection = "left" | "right";
+
+/** 物理对开页组：indices 为逻辑页索引（按阅读顺序）；null 表示素白衬页。 */
+export interface CoreFlipSpread {
+  indices: Array<number | null>;
+  isCover?: boolean;
+  isBackCover?: boolean;
+}
+
+/** 对开页在屏幕上的左右槽位：单页用 singleIndex，双页用 leftIndex/rightIndex。 */
+export interface CoreSpreadVisualSlots {
+  singleIndex?: number;
+  leftIndex?: number | null;
+  rightIndex?: number | null;
+}
+
+/** 仅取页型的最小结构，Web CompiledPage 与 core view model 均兼容。 */
+export interface CoreBookPageTypeInput {
+  type?: string | null;
+}
+
+/**
+ * 将谱书页序列组织为符合物理装订规律的翻书页组：
+ * - 单页模式：每页独立成组；
+ * - 双页对开：封面单页居中 → 衬页/扉页对开 → 内页两两对开 → 封底单页居中。
+ * 与 Web 历史 bookFlipReaderModel.buildFlipSpreads 行为逐字一致（下沉到 core，ADR-0139）。
+ */
+export function buildFlipSpreads(
+  totalPages: number,
+  spreadMode: boolean,
+  pages?: readonly CoreBookPageTypeInput[] | null,
+): CoreFlipSpread[] {
+  if (totalPages <= 0) return [];
+  const hasPagesHint = Array.isArray(pages) && pages.length > 0;
+  const hasExactPages = hasPagesHint && pages!.length === totalPages;
+  const startsWithCover = hasPagesHint ? pages![0]?.type === "cover" : true;
+  const endsWithBackCover = hasExactPages
+    ? pages![totalPages - 1]?.type === "back_cover"
+    : hasPagesHint
+      ? pages![pages!.length - 1]?.type === "back_cover"
+      : totalPages > 1;
+
+  if (!spreadMode) {
+    return Array.from({ length: totalPages }, (_, i) => ({
+      indices: [i],
+      isCover: i === 0 && startsWithCover,
+      isBackCover: i === totalPages - 1 && endsWithBackCover,
+    }));
+  }
+
+  if (hasPagesHint && !startsWithCover) {
+    const spreads: CoreFlipSpread[] = [];
+    for (let i = 0; i < totalPages; i += 2) {
+      if (i + 1 < totalPages) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
+    }
+    return spreads;
+  }
+
+  if (totalPages === 1) {
+    return [{ indices: [0], isCover: startsWithCover }];
+  }
+
+  if (totalPages === 2) {
+    return [
+      { indices: [0], isCover: startsWithCover },
+      { indices: [1], isBackCover: endsWithBackCover },
+    ];
+  }
+
+  const hasRealInsideCover = hasPagesHint && pages![1]?.type === "cover_inside";
+
+  const spreads: CoreFlipSpread[] = [{ indices: [0], isCover: true }];
+  const innerEnd = endsWithBackCover ? totalPages - 1 : totalPages;
+
+  if (hasRealInsideCover) {
+    for (let i = 1; i < innerEnd; i += 2) {
+      if (i + 1 < innerEnd) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
+    }
+  } else {
+    spreads.push({ indices: [null, 1] });
+    for (let i = 2; i < innerEnd; i += 2) {
+      if (i + 1 < innerEnd) {
+        spreads.push({ indices: [i, i + 1] });
+      } else {
+        spreads.push({ indices: [i, null] });
+      }
+    }
+  }
+
+  if (endsWithBackCover) {
+    spreads.push({ indices: [totalPages - 1], isBackCover: true });
+  }
+  return spreads;
+}
+
+/** 按逻辑页索引定位其所在页组索引；找不到时回退到末组。 */
+export function findSpreadIndexForPage(
+  spreads: readonly CoreFlipSpread[],
+  pageIndex: number,
+): number {
+  if (spreads.length === 0) return 0;
+  const clamped = Math.max(0, pageIndex);
+  const found = spreads.findIndex((s) => s.indices.includes(clamped));
+  return found >= 0 ? found : spreads.length - 1;
+}
+
+/** 按开本方向解析对开页的左右槽位。右Open 先读右页，左Open 先读左页。 */
+export function resolveSpreadVisualSlots(
+  spread: CoreFlipSpread,
+  openDirection: CoreBookOpenDirection,
+): CoreSpreadVisualSlots {
+  if (spread.indices.length <= 1) {
+    const only = spread.indices[0];
+    return { singleIndex: typeof only === "number" ? only : 0 };
+  }
+  const [first, second] = spread.indices;
+  if (openDirection === "right") {
+    return { rightIndex: first, leftIndex: second };
+  }
+  return { leftIndex: first, rightIndex: second };
+}
+
+/** 把点按方向（left/right）映射为页组步进；右开向左翻为下一组。 */
+export function resolveDirectionStep(
+  side: "left" | "right",
+  openDirection: CoreBookOpenDirection,
+): -1 | 1 {
+  if (openDirection === "right") {
+    return side === "left" ? 1 : -1;
+  }
+  return side === "right" ? 1 : -1;
+}

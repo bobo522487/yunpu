@@ -186,3 +186,34 @@ export declare function extractBookToc(pages: readonly CoreCompiledPageInput[] |
  * Web（预览/打印）与小程序只需按自身单位映射展示。
  */
 export declare function normalizeCompiledPage(rawPage: CoreCompiledPageInput | null | undefined, index?: number): CoreCompiledPageViewModel;
+/** 开本方向：古籍右开（先读右页）或现代左开（先读左页）。 */
+export type CoreBookOpenDirection = "left" | "right";
+/** 物理对开页组：indices 为逻辑页索引（按阅读顺序）；null 表示素白衬页。 */
+export interface CoreFlipSpread {
+    indices: Array<number | null>;
+    isCover?: boolean;
+    isBackCover?: boolean;
+}
+/** 对开页在屏幕上的左右槽位：单页用 singleIndex，双页用 leftIndex/rightIndex。 */
+export interface CoreSpreadVisualSlots {
+    singleIndex?: number;
+    leftIndex?: number | null;
+    rightIndex?: number | null;
+}
+/** 仅取页型的最小结构，Web CompiledPage 与 core view model 均兼容。 */
+export interface CoreBookPageTypeInput {
+    type?: string | null;
+}
+/**
+ * 将谱书页序列组织为符合物理装订规律的翻书页组：
+ * - 单页模式：每页独立成组；
+ * - 双页对开：封面单页居中 → 衬页/扉页对开 → 内页两两对开 → 封底单页居中。
+ * 与 Web 历史 bookFlipReaderModel.buildFlipSpreads 行为逐字一致（下沉到 core，ADR-0139）。
+ */
+export declare function buildFlipSpreads(totalPages: number, spreadMode: boolean, pages?: readonly CoreBookPageTypeInput[] | null): CoreFlipSpread[];
+/** 按逻辑页索引定位其所在页组索引；找不到时回退到末组。 */
+export declare function findSpreadIndexForPage(spreads: readonly CoreFlipSpread[], pageIndex: number): number;
+/** 按开本方向解析对开页的左右槽位。右Open 先读右页，左Open 先读左页。 */
+export declare function resolveSpreadVisualSlots(spread: CoreFlipSpread, openDirection: CoreBookOpenDirection): CoreSpreadVisualSlots;
+/** 把点按方向（left/right）映射为页组步进；右开向左翻为下一组。 */
+export declare function resolveDirectionStep(side: "left" | "right", openDirection: CoreBookOpenDirection): -1 | 1;

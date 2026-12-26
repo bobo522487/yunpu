@@ -29,6 +29,7 @@ const {
   createMiniProgramLineageSession,
 } = require("../../lib/lineage-session");
 const { applyPageTheme, subscribeThemeChange } = require("../../lib/theme");
+const { readIsPc, subscribeWindowResize } = require("../../lib/platform");
 const { treeFormHandlers } = require("./tree-form-handlers");
 
 Page({
@@ -38,6 +39,8 @@ Page({
     themeClass: "theme-default theme-light",
 
     // Custom navigation bar metrics (physical px aligned with capsule)
+    // PC 大屏模式不支持自定义导航栏，改由微信原生导航栏承载标题，指标归零
+    isPc: false,
     navTopPx: 24,
     navHeightPx: 44,
     navTotalHeightPx: 68,
@@ -79,6 +82,7 @@ Page({
   _currentY: 0,
   _currentScale: 1,
   _unsubTheme: null,
+  _unsubWindowResize: null,
   _rulerTimer: null,
   _lastRulerSig: "",
   _layoutUnits: [],
@@ -152,10 +156,15 @@ Page({
 
   onLoad() {
     this._ensureSession();
+    if (readIsPc()) this.setData({ isPc: true });
     this._syncNavBarMetrics();
     this._syncViewportMetrics();
     this._unsubTheme = subscribeThemeChange(() => {
       applyPageTheme(this, { isTabPage: true });
+    });
+    // PC 大屏模式窗口可自由拉伸，官方通过 wx.onWindowResize 通知尺寸变化
+    this._unsubWindowResize = subscribeWindowResize((w, h) => {
+      this.onResize({ size: { windowWidth: w, windowHeight: h } });
     });
   },
 
@@ -210,6 +219,10 @@ Page({
     if (this._unsubTheme) {
       this._unsubTheme();
       this._unsubTheme = null;
+    }
+    if (this._unsubWindowResize) {
+      this._unsubWindowResize();
+      this._unsubWindowResize = null;
     }
   },
 
@@ -267,6 +280,23 @@ Page({
   },
 
   _syncNavBarMetrics() {
+    // PC 大屏下微信原生导航栏由框架绘制，页面不再占位，也不读胶囊信息
+    if (this.data.isPc) {
+      if (
+        this.data.navTopPx !== 0 ||
+        this.data.navHeightPx !== 0 ||
+        this.data.navTotalHeightPx !== 0 ||
+        this.data.navSidePadPx !== 0
+      ) {
+        this.setData({
+          navTopPx: 0,
+          navHeightPx: 0,
+          navTotalHeightPx: 0,
+          navSidePadPx: 0,
+        });
+      }
+      return;
+    }
     try {
       const winInfo = wx.getWindowInfo
         ? wx.getWindowInfo()

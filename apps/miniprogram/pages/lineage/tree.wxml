@@ -1,6 +1,7 @@
 <view class="tree-page {{themeClass}} {{isLandscape ? 'is-landscape' : ''}}">
   <!-- 自定义顶栏（页面标准：一级 tab 标题居中、无返回按钮；点击居中世系名切换世系） -->
   <view
+    wx:if="{{!isPc}}"
     class="custom-nav"
     style="padding-top: {{navTopPx}}px; height: {{navHeightPx}}px; padding-left: {{navSidePadPx}}px; padding-right: {{navSidePadPx}}px;"
   >

@@ -343,5 +343,13 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     // 谱书重编译导致同页索引重发时不得把右侧目录/索引设置面板踢回邻页
     expect(workspaceSrc).toContain('lastActivePagesKeyRef');
     expect(workspaceSrc).toContain('if (prevPagesKey === nextPagesKey) return;');
+    // 左侧目录行去除「（自动生成）」后缀，右栏目录样式区在无目录时常驻置灰而非隐藏
+    expect(checklistSrc).not.toContain('目录（自动生成）');
+    const inlineInspectorSrc = readFileSync(
+      resolve(__dirname, './BookInlineFamilyLayoutInspector.tsx'),
+      'utf-8',
+    );
+    expect(inlineInspectorSrc).toContain('data-testid="inline-toc-style-section"');
+    expect(inlineInspectorSrc).not.toContain('{currentShowToc && (');
   });
 });

@@ -835,7 +835,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                             <ListOrdered size={13} />
                           </span>
                           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                            目录（自动生成）
+                            目录
                           </span>
                           {!tocBindingInfo && (
                             <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] text-muted-foreground">

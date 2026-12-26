@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { resolveProjectCapabilities } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
+import { WorkspaceFrame } from '@/components/layout/workspace-frame';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '../../dashboard/components/ConfirmDialog';
 import PageError from '../../dashboard/components/PageError';
@@ -204,11 +205,20 @@ const ProjectSettingsPage: React.FC = () => {
     activeSection === 'settings' || activeSection === 'style';
 
   return (
-    <div
-      className={cn(
-        'flex-1 h-full bg-background',
-        isUnifiedWorkbench ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto',
-      )}
+    <WorkspaceFrame
+      scrollable={!isUnifiedWorkbench}
+      breadcrumbs={[
+        {
+          label: activeProject.name,
+          to: '/projects/$projectId',
+          params: { projectId: activeProjectId },
+        },
+        { label: '家族设置' },
+        { label: meta.title },
+      ]}
+      contentClassName={
+        isUnifiedWorkbench ? 'overflow-y-auto lg:overflow-hidden' : undefined
+      }
     >
       <div
         className={cn(
@@ -365,7 +375,7 @@ const ProjectSettingsPage: React.FC = () => {
           onCancel={() => setConfirmDelete(false)}
         />
       </div>
-    </div>
+    </WorkspaceFrame>
   );
 };
 

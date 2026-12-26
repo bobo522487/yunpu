@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
+import {
+  WorkspaceFrame,
+  WorkspaceToolbarButton,
+} from '@/components/layout/workspace-frame';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { composeBookLayoutConfig } from '@yunpu/shared';
 import { useActiveProject } from '../../../hooks/useActiveProject';
@@ -212,10 +216,10 @@ const ArticlesPage: React.FC = () => {
     [projectBooks, routeSearch.fromBook],
   );
 
-  const returnToBookBar = routeSearch.fromBook && activeProjectId ? (
+  const returnToBookTrigger = routeSearch.fromBook && activeProjectId ? (
     <div
       data-testid="articles-return-to-book-bar"
-      className="h-9 px-4 border-b border-border/70 bg-[var(--surface-subtle)] flex items-center justify-between gap-3 shrink-0"
+      className="flex shrink-0 items-center"
     >
       <Link
         to="/projects/$projectId/books"
@@ -224,23 +228,38 @@ const ArticlesPage: React.FC = () => {
           book: routeSearch.fromBook,
           ...(routeSearch.fromNode ? { node: routeSearch.fromNode } : {}),
         }}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline"
+        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-[12px] font-medium text-primary transition-colors hover:bg-[var(--surface-hover)]"
       >
         <ArrowLeft size={13} aria-hidden />
         <span>
           返回{sourceBook ? `《${sourceBook.bookName}》` : '谱书工作台'}
         </span>
       </Link>
-      <span className="text-[12px] text-muted-foreground">
-        修改将自动同步至谱书预览
-      </span>
     </div>
   ) : null;
 
   if (activeArticleDoc) {
     return (
-      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background">
-        {returnToBookBar}
+      <WorkspaceFrame
+        scrollable={false}
+        headerLeading={returnToBookTrigger}
+        breadcrumbs={[
+          {
+            label: activeProject?.name || '当前家族',
+            to: '/projects/$projectId',
+            params: { projectId: activeProjectId },
+          },
+          { label: '谱文' },
+          { label: activeArticleDoc.title || '未命名谱文' },
+        ]}
+        headerActions={
+          routeSearch.fromBook ? (
+            <span className="hidden text-[12px] text-muted-foreground sm:inline">
+              修改将自动同步至谱书预览
+            </span>
+          ) : null
+        }
+      >
         <WordArticleEditor
           article={activeArticleDoc}
           familyName={activeProject?.name}
@@ -272,14 +291,73 @@ const ArticlesPage: React.FC = () => {
             onChoose={chooseArticleConflictResolution}
           />
         ) : null}
-      </div>
+      </WorkspaceFrame>
     );
   }
 
   return (
-    <div className="flex-1 h-full flex flex-col overflow-hidden bg-background">
-      {returnToBookBar}
-      <div className="flex-1 overflow-y-auto">
+    <WorkspaceFrame
+      scrollable={true}
+      headerLeading={returnToBookTrigger}
+      breadcrumbs={[
+        {
+          label: activeProject?.name || '当前家族',
+          to: '/projects/$projectId',
+          params: { projectId: activeProjectId },
+        },
+        { label: '谱文' },
+        ...(selectedArticleNode?.type === 'folder'
+          ? [{ label: selectedArticleNode.data?.name || '谱文卷目' }]
+          : []),
+      ]}
+      headerActions={
+        canWrite ? (
+          <Button
+            size="sm"
+            onClick={() => setIsCreateArticleOpen(true)}
+            className="h-8 gap-1.5 text-[12px]"
+          >
+            <Plus size={13} />
+            <span>新建谱文</span>
+          </Button>
+        ) : null
+      }
+      toolbarLeading={
+        canWrite ? (
+          <>
+            <WorkspaceToolbarButton
+              onClick={() => setIsCreateArticleOpen(true)}
+            >
+              <Plus size={13} aria-hidden="true" />
+              <span>新建谱文</span>
+            </WorkspaceToolbarButton>
+            <WorkspaceToolbarButton
+              onClick={() => {
+                void addArticleFolder().catch((err) =>
+                  toast.error(
+                    `新建卷目失败：${err instanceof Error ? err.message : '未知错误'}`,
+                  ),
+                );
+              }}
+            >
+              <FolderPlus size={13} aria-hidden="true" />
+              <span>新建卷目</span>
+            </WorkspaceToolbarButton>
+          </>
+        ) : null
+      }
+      footerLeading={
+        <span className="tabular-nums">
+          {selectedArticleNode?.type === 'folder'
+            ? `当前卷目共 ${selectedArticleNode.children?.length || 0} 篇谱文`
+            : `共 ${articlesById.size} 篇谱文`}
+        </span>
+      }
+      footerTrailing={
+        <span className="hidden sm:inline">⌘\ 切换侧栏</span>
+      }
+    >
+      <div>
       <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -541,7 +619,7 @@ const ArticlesPage: React.FC = () => {
         }}
       />
       )}
-    </div>
+    </WorkspaceFrame>
   );
 };
 

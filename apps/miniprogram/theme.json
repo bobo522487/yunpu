@@ -1,8 +1,8 @@
 {
   "light": {
-    "navBgColor": "#f3f5f7",
+    "navBgColor": "#f9f9fa",
     "navTxtStyle": "black",
-    "bgColor": "#f3f5f7",
+    "bgColor": "#f9f9fa",
     "bgTxtStyle": "dark",
     "tabColor": "#5e6b75",
     "tabSelectedColor": "#007b9d",

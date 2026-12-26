@@ -57,8 +57,6 @@ export function ProjectSidebar({
 
   if (!panel) return null
 
-  const isArticlesRailMatched = section === 'articles'
-
   return (
     <aside
       id={id}
@@ -66,19 +64,15 @@ export function ProjectSidebar({
       data-panel='business-sidebar'
       style={{ width }}
       className={cn(
-        'relative flex h-full shrink-0 flex-col select-none',
-        isArticlesRailMatched ? 'bg-[var(--surface-rail)]' : 'bg-background',
+        'relative flex h-full shrink-0 flex-col bg-sidebar select-none',
         !inDrawer && 'z-30'
       )}
     >
       <div
         data-testid='nc-sidebar-header'
         className={cn(
-          'relative flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border ps-3.5 md:h-14',
-          isArticlesRailMatched
-            ? 'bg-[var(--surface-rail)]'
-            : 'bg-[var(--surface-subtle)]',
-          inDrawer ? 'pe-11' : 'pe-2.5'
+          'relative flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar ps-3',
+          inDrawer ? 'pe-11' : 'pe-2'
         )}
       >
         <span className='truncate text-[14px] font-semibold text-foreground'>
@@ -97,12 +91,7 @@ export function ProjectSidebar({
           {!inDrawer && collapseControl}
         </div>
       </div>
-      <div
-        className={cn(
-          'flex min-h-0 flex-1 flex-col overflow-hidden',
-          isArticlesRailMatched ? 'bg-[var(--surface-rail)]' : 'bg-background'
-        )}
-      >
+      <div className='flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar'>
         {panel}
       </div>
     </aside>

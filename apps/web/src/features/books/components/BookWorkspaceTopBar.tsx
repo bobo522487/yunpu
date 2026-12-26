@@ -17,6 +17,7 @@ import {
   Stamp,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useEmbeddedSidebarToggle } from '@/components/layout/project-shell-context';
 import type { BookSaveEntry } from '../queries';
 import type { BookRecord } from '../types';
 import type { BookReaderToolbarState } from './BookUnifiedReaderStage';
@@ -70,6 +71,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   onOpenGlobalSettings,
   onOpenBuildModal,
 }) => {
+  const sidebarToggle = useEmbeddedSidebarToggle();
   const [pageDraft, setPageDraft] = useState(
     String(readerState.currentPageNumber),
   );
@@ -94,10 +96,11 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   return (
     <header
       data-testid="book-workspace-topbar"
-      className="h-12 px-3 lg:px-4 border-b border-border/75 bg-card/95 flex items-center justify-between gap-3 shrink-0"
+      className="h-12 px-3 lg:px-4 border-b border-border bg-card flex items-center justify-between gap-3 shrink-0"
     >
       {/* Left: Book identity / switcher & quiet save status */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        {sidebarToggle}
         {books.length > 1 ? (
           <select
             aria-label="切换谱书"

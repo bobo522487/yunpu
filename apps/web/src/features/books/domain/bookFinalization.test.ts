@@ -10,6 +10,7 @@ function makeBasePage(
   partial: Partial<CompiledPage> & Pick<CompiledPage, 'pageNo' | 'type'>,
 ): CompiledPage {
   return {
+    sectionCode: 'body',
     headerTitle: '清河张氏宗谱',
     eyebrowTitle: '',
     hallName: '百忍堂',
@@ -27,30 +28,33 @@ describe('book finalization pipeline (Candidate 05)', () => {
       tocEntries: [{ title: '世系', sectionLabel: '世系', pageNo: 10, level: 1 }],
       indexRows: [
         {
-          personId: 'p1',
           name: '张明',
           generation: 1,
+          fatherName: '张公',
           pageRef: 11,
-        } as NonNullable<CompiledPage['indexRows']>[number],
+        },
       ],
       treePersons: [
         {
           id: 'p1',
           name: '张明',
-          gen: 1,
+          generation: 1,
+          fatherId: null,
           shixiPageRef: 12,
           continuationPageRef: 13,
           continuationFromPageRef: 9,
-        } as NonNullable<CompiledPage['treePersons']>[number],
+        },
       ],
       lineageEntries: [
         {
-          personId: 'p1',
-          displayName: '张明',
+          id: 'p1',
+          name: '张明',
           generation: 1,
+          summaryText: '',
+          childrenNames: ['张华'],
           fatherPageRef: 10,
           childrenRefs: [{ id: 'p2', name: '张华', pageRef: 14 }],
-        } as NonNullable<CompiledPage['lineageEntries']>[number],
+        },
       ],
     });
 
@@ -100,9 +104,10 @@ describe('book finalization pipeline (Candidate 05)', () => {
           {
             id: 'p1',
             name: '张明',
-            gen: 1,
+            generation: 1,
+            fatherId: null,
             shixiPageRef: 5,
-          } as NonNullable<CompiledPage['treePersons']>[number],
+          },
         ],
       }),
       makeBasePage({
@@ -111,11 +116,13 @@ describe('book finalization pipeline (Candidate 05)', () => {
         sectionCode: 'lineage',
         lineageEntries: [
           {
-            personId: 'p1',
-            displayName: '张明',
+            id: 'p1',
+            name: '张明',
             generation: 1,
+            summaryText: '',
+            childrenNames: [],
             fatherPageRef: 4,
-          } as NonNullable<CompiledPage['lineageEntries']>[number],
+          },
         ],
       }),
     ];
@@ -140,11 +147,11 @@ describe('book finalization pipeline (Candidate 05)', () => {
       tocCapacity: { firstPage: 2, continuationPage: 2 },
       deferredIndexRows: [
         {
-          personId: 'p1',
           name: '张明',
           generation: 1,
+          fatherName: '张公',
           pageRef: 5,
-        } as NonNullable<CompiledPage['indexRows']>[number],
+        },
       ],
       indexRowsPerPage: 20,
       lineageStartPageIndex: 3,

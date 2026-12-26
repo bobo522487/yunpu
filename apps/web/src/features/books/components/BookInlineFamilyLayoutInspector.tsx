@@ -96,7 +96,7 @@ const GENERATION_TABS: ReadonlyArray<{
   label: string;
 }> = [
   { key: 'general', label: '样式' },
-  { key: 'font', label: '字体' },
+  { key: 'style', label: '字体' },
   { key: 'index', label: '检索表' },
   { key: 'lineage_tree', label: '世系图' },
   { key: 'lineage_table', label: '世系表' },

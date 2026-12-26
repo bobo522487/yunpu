@@ -940,7 +940,6 @@ export const CompiledPageBody: React.FC<{
                                 )}
                               </>
                             )}
-                          </div>
                         </div>
                       </td>
                     </tr>

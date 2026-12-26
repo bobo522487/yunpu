@@ -13,8 +13,12 @@ import {
 } from '../bookCompiler';
 import { auditBookArticles } from '../domain/bookArticleAudit';
 import { buildAutoAssembledBookSections } from '../domain/bookAutoAssemble';
-import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
-import { useBookEditPaneWidth } from '../hooks/useBookEditPaneWidth';
+import {
+  COLLAPSED_BOOK_LEFT_PX,
+  MIN_BOOK_LEFT_PX,
+  MIN_BOOK_RIGHT_PX,
+  useBookPaneRatios,
+} from '../hooks/useBookPaneRatios';
 import { usePdfAlignedLiveEdition } from '../hooks/usePdfAlignedLiveEdition';
 import {
   resolveChecklistKeyFromTarget,
@@ -154,7 +158,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     () => (resolveBookWorkspaceViewMode(search) === 'edit' ? 'edit' : 'preview'),
   );
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(
     null,
   );
@@ -216,7 +219,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   // 响应外部路由跳转（如谱书卡片齿轮按钮跳至 ?mode=edit&target=global）
   useEffect(() => {
     if (search.mode === 'edit' || search.panel === 'cover' || search.panel === 'layout') {
-      setInspectorOpen(true);
       setMobilePane('edit');
     } else if (search.mode === 'preview') {
       setMobilePane('preview');
@@ -229,23 +231,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       setSelectedTarget(resolveInitialWorkspaceTarget(search));
     }
   }, [search.mode, search.target, search.panel]);
-
-  // 快捷键 Alt+I / Alt+P 切换右侧属性检查器展开/收起
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.altKey &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        (e.key.toLowerCase() === 'i' || e.key.toLowerCase() === 'p')
-      ) {
-        e.preventDefault();
-        setInspectorOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   // 兼容旧链接 ?step=editions：自动打开「制作谱书」弹窗
   useEffect(() => {
@@ -352,23 +337,20 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
   const {
     splitContainerRef,
-    width: checklistWidth,
-    minWidth: checklistMinWidth,
-    maxWidth: checklistMaxWidth,
-    isResizing: isResizingChecklist,
-    startResizing: startResizingChecklist,
-    resetWidth: resetChecklistWidth,
-  } = useBookChecklistWidth();
-
-  const {
-    editPaneContainerRef: inspectorContainerRef,
-    width: inspectorWidth,
-    minWidth: inspectorMinWidth,
-    maxWidth: inspectorMaxWidth,
-    isResizing: isResizingInspector,
-    startResizing: startResizingInspector,
-    resetWidth: resetInspectorWidth,
-  } = useBookEditPaneWidth(false, { edge: 'right' });
+    leftRatio,
+    rightRatio,
+    leftWidthPx,
+    rightWidthPx,
+    leftMinPx,
+    leftMaxPx,
+    rightMinPx,
+    rightMaxPx,
+    isResizingLeft,
+    isResizingRight,
+    startResizingLeft,
+    startResizingRight,
+    resetRatios,
+  } = useBookPaneRatios({ leftCollapsed: checklistCollapsed });
 
   const pageRanges = useMemo(() => {
     if (!activeBook || !liveEdition) return {};
@@ -537,7 +519,6 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const handleOpenGlobalSettings = () => {
     const nextTarget: BookWorkspaceTarget = { kind: 'global' };
     setSelectedTarget(nextTarget);
-    setInspectorOpen(true);
     setMobilePane('edit');
     if (activeBook) {
       onSearchChange(
@@ -673,12 +654,8 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         }
         onOpenSearch={() => stageHandleRef.current?.openSearch()}
         onToggleFullscreen={() => stageHandleRef.current?.toggleFullscreen()}
-        isGlobalSettingsActive={
-          inspectorOpen && selectedTarget.kind === 'global'
-        }
+        isGlobalSettingsActive={selectedTarget.kind === 'global'}
         onOpenGlobalSettings={handleOpenGlobalSettings}
-        inspectorOpen={inspectorOpen}
-        onToggleInspector={() => setInspectorOpen((prev) => !prev)}
         onOpenBuildModal={openBuildModal}
       />
 
@@ -688,24 +665,27 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         onSelectPane={handleMobilePaneChange}
       />
 
-      {/* 三区画布优先主体：左大纲 + 中央核心实时书页画布 + 右侧稳定属性检查器（ADR-0196） */}
+      {/* 三区比例布局（默认 4:4:2：左谱书内容区 / 中效果预览区 / 右常驻属性设置区，ADR-0196 v2） */}
       <div
         ref={splitContainerRef}
         className="flex-1 min-h-0 flex overflow-hidden"
       >
-        {/* 左栏：九段书目大纲 */}
+        {/* 左栏：谱书内容区（九段书目大纲，默认 40%，范围 20%–55% 且 ≥260px） */}
         <div
           data-testid="book-workspace-left-pane-outline"
           style={
             {
-              '--book-checklist-width': checklistCollapsed
-                ? '40px'
-                : `${checklistWidth}px`,
+              '--book-checklist-basis': checklistCollapsed
+                ? `${COLLAPSED_BOOK_LEFT_PX}px`
+                : `${(leftRatio * 100).toFixed(2)}%`,
+              '--book-checklist-min': checklistCollapsed
+                ? `${COLLAPSED_BOOK_LEFT_PX}px`
+                : `${MIN_BOOK_LEFT_PX}px`,
             } as React.CSSProperties
           }
           className={`${
             mobilePane === 'outline' ? 'flex w-full' : 'hidden'
-          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-checklist-width)] min-w-0 h-full min-h-0 flex-col`}
+          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-checklist-basis)] lg:min-w-[var(--book-checklist-min)] min-w-0 h-full min-h-0 flex-col`}
         >
           <BookContentChecklist
             projectId={activeProjectId}
@@ -744,24 +724,24 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
 
         {!checklistCollapsed && (
           <BookPreviewResizeHandle
-            width={checklistWidth}
-            minWidth={checklistMinWidth}
-            maxWidth={checklistMaxWidth}
-            isResizing={isResizingChecklist}
-            onMouseDown={startResizingChecklist}
-            onDoubleClick={resetChecklistWidth}
+            width={leftWidthPx}
+            minWidth={leftMinPx}
+            maxWidth={leftMaxPx}
+            isResizing={isResizingLeft}
+            onMouseDown={startResizingLeft}
+            onDoubleClick={resetRatios}
             testId="book-checklist-resize-handle"
-            ariaLabel="拖动调整目录大纲宽度，双击恢复默认宽度"
-            title="拖动调整目录大纲宽度，双击恢复默认宽度"
+            ariaLabel="拖动调整谱书内容区宽度，双击恢复 4:4:2 默认比例"
+            title="拖动调整谱书内容区宽度，双击恢复 4:4:2 默认比例"
           />
         )}
 
-        {/* 中央核心舞台：全天候实时书页画布 */}
+        {/* 中央核心舞台：效果预览区（默认 40%，保底 25% 且 ≥320px） */}
         <div
           data-testid="book-live-preview-pane"
           className={`${
             mobilePane === 'preview' ? 'flex w-full flex-1' : 'hidden'
-          } lg:flex lg:flex-1 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+          } lg:flex lg:flex-1 lg:min-w-[320px] min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookUnifiedReaderStage
             key={activeBook.id}
@@ -784,36 +764,30 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           />
         </div>
 
-        {inspectorOpen && (
-          <BookPreviewResizeHandle
-            width={inspectorWidth}
-            minWidth={inspectorMinWidth}
-            maxWidth={inspectorMaxWidth}
-            isResizing={isResizingInspector}
-            onMouseDown={startResizingInspector}
-            onDoubleClick={resetInspectorWidth}
-            testId="book-edit-pane-resize-handle"
-            ariaLabel="拖动调整属性检查器宽度，双击恢复默认宽度"
-            title="拖动调整属性检查器宽度，双击恢复默认宽度"
-          />
-        )}
+        <BookPreviewResizeHandle
+          width={rightWidthPx}
+          minWidth={rightMinPx}
+          maxWidth={rightMaxPx}
+          isResizing={isResizingRight}
+          onMouseDown={startResizingRight}
+          onDoubleClick={resetRatios}
+          testId="book-edit-pane-resize-handle"
+          ariaLabel="拖动调整属性设置区宽度，双击恢复 4:4:2 默认比例"
+          title="拖动调整属性设置区宽度，双击恢复 4:4:2 默认比例"
+        />
 
-        {/* 右栏：稳定宽度上下文属性检查器 */}
+        {/* 右栏：常驻上下文属性设置区（默认 20%，范围 15%–35% 且 ≥240px） */}
         <div
-          ref={inspectorContainerRef}
           data-testid="book-contextual-edit-pane"
           style={
             {
-              '--book-inspector-width': `${inspectorWidth}px`,
+              '--book-inspector-basis': `${(rightRatio * 100).toFixed(2)}%`,
+              '--book-inspector-min': `${MIN_BOOK_RIGHT_PX}px`,
             } as React.CSSProperties
           }
           className={`${
             mobilePane === 'edit' ? 'flex w-full flex-1' : 'hidden'
-          } ${
-            inspectorOpen
-              ? 'lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-inspector-width)] border-l border-border/75'
-              : 'lg:hidden'
-          } min-w-0 h-full min-h-0 flex-col overflow-hidden`}
+          } lg:flex lg:flex-none lg:shrink-0 lg:w-[var(--book-inspector-basis)] lg:min-w-[var(--book-inspector-min)] border-l border-border/75 min-w-0 h-full min-h-0 flex-col overflow-hidden`}
         >
           <BookContextualEditPane
             projectId={activeProjectId}

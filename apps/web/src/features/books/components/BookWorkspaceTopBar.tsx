@@ -9,8 +9,6 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  PanelRightClose,
-  PanelRightOpen,
   Plus,
   RotateCw,
   Search,
@@ -42,8 +40,6 @@ export interface BookWorkspaceTopBarProps {
   onToggleFullscreen: () => void;
   isGlobalSettingsActive: boolean;
   onOpenGlobalSettings: () => void;
-  inspectorOpen: boolean;
-  onToggleInspector: () => void;
   onOpenBuildModal: () => void;
 }
 
@@ -72,8 +68,6 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
   onToggleFullscreen,
   isGlobalSettingsActive,
   onOpenGlobalSettings,
-  inspectorOpen,
-  onToggleInspector,
   onOpenBuildModal,
 }) => {
   const [pageDraft, setPageDraft] = useState(
@@ -324,7 +318,7 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
         </div>
       </div>
 
-      {/* Right: Global settings, inspector toggle & sole primary CTA */}
+      {/* Right: Global settings & sole primary CTA */}
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
@@ -340,22 +334,6 @@ export const BookWorkspaceTopBar: React.FC<BookWorkspaceTopBarProps> = ({
         >
           <Settings size={14} aria-hidden />
           <span className="hidden sm:inline">全书设置</span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="book-inspector-toggle-btn"
-          aria-pressed={inspectorOpen}
-          onClick={onToggleInspector}
-          title={inspectorOpen ? '收起右侧属性栏' : '展开右侧属性栏'}
-          aria-label={inspectorOpen ? '收起右侧属性栏' : '展开右侧属性栏'}
-          className="hidden lg:inline-flex h-8 w-8 rounded-md items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors cursor-pointer"
-        >
-          {inspectorOpen ? (
-            <PanelRightClose size={15} aria-hidden />
-          ) : (
-            <PanelRightOpen size={15} aria-hidden />
-          )}
         </button>
 
         <Button

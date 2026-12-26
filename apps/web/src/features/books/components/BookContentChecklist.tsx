@@ -838,7 +838,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                             目录（自动生成）
                           </span>
                           {!tocBindingInfo && (
-                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] text-muted-foreground">
                               已隐藏
                             </span>
                           )}
@@ -909,7 +909,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
                               {indexPageLabel}
                             </span>
                           ) : !indexBindingInfo ? (
-                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] text-muted-foreground">
                               已隐藏
                             </span>
                           ) : null}

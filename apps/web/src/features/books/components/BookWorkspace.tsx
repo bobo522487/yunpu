@@ -178,6 +178,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const stageHandleRef = useRef<BookUnifiedReaderStageHandle | null>(null);
   const lastUrlBookRef = useRef<string | undefined>(undefined);
   const programmaticJumpUntilRef = useRef<number>(0);
+  const lastActivePagesKeyRef = useRef<string>('');
 
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
@@ -480,8 +481,13 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   // 中央画布翻页 → 反向联动大纲高亮与右侧检查器上下文（ADR-0196）
   const handleActivePagesChange = useCallback(
     (pages1Based: number[]) => {
+      const nextPagesKey = pages1Based.join(',');
+      const prevPagesKey = lastActivePagesKeyRef.current;
+      lastActivePagesKeyRef.current = nextPagesKey;
       setActivePreviewPages(pages1Based);
       if (Date.now() < programmaticJumpUntilRef.current) return;
+      // 仅在可见物理页实际变化时才覆写右侧检查器目标，避免切换「无目录 / 隐藏检索表」触发重编译时把右侧设置面板踢回邻页
+      if (prevPagesKey === nextPagesKey) return;
       if (!activeBook || !liveEdition?.pages?.length || pages1Based.length === 0) {
         return;
       }

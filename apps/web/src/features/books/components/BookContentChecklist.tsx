@@ -334,6 +334,12 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     if (lockHighlightToSelection) {
       return selectedTargetKey;
     }
+    if (
+      (selectedTargetKey === 'binding:toc' && !tocBindingInfo) ||
+      (selectedTargetKey === 'binding:index' && !indexBindingInfo)
+    ) {
+      return selectedTargetKey;
+    }
     return resolveSingleActiveChecklistKey({
       selectedKey: selectedItemKey,
       activePreviewPages,
@@ -342,6 +348,8 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   }, [
     lockHighlightToSelection,
     selectedTargetKey,
+    tocBindingInfo,
+    indexBindingInfo,
     selectedItemKey,
     activePreviewPages,
     checklistPageEntries,
@@ -774,138 +782,141 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               return (
                 <>
                   {prefaceVolumes.map(renderVolume)}
-                  {tocBindingInfo && (
-                    <section
-                      data-testid="book-checklist-toc"
-                      className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-                    >
-                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                  <section
+                    data-testid="book-checklist-toc"
+                    className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                  >
+                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                      <button
+                        type="button"
+                        onClick={() => toggleSection('__toc__')}
+                        className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                      >
+                        {collapsedSections.__toc__ ? (
+                          <ChevronRight
+                            size={14}
+                            className="text-muted-foreground shrink-0"
+                          />
+                        ) : (
+                          <ChevronDown
+                            size={14}
+                            className="text-muted-foreground shrink-0"
+                          />
+                        )}
+                        <span className="text-[12px] font-semibold text-foreground">
+                          目录
+                        </span>
+                        <span className="text-[12px] text-muted-foreground tabular-nums">
+                          ({tocBindingInfo?.count ?? 0})
+                        </span>
+                      </button>
+                    </div>
+                    {!collapsedSections.__toc__ && (
+                      <div className="p-1.5 space-y-0.5">
                         <button
                           type="button"
-                          onClick={() => toggleSection('__toc__')}
-                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                          data-testid="book-checklist-binding-toc"
+                          aria-current={
+                            activeItemKey === 'binding:toc' ? 'true' : undefined
+                          }
+                          onClick={() =>
+                            selectAndJump(
+                              'binding:toc',
+                              tocBindingInfo?.startPhysicalPage ?? 0,
+                            )
+                          }
+                          className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                            activeItemKey === 'binding:toc'
+                              ? 'border-primary/40 bg-primary/5'
+                              : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                          }`}
                         >
-                          {collapsedSections.__toc__ ? (
-                            <ChevronRight
-                              size={14}
-                              className="text-muted-foreground shrink-0"
-                            />
-                          ) : (
-                            <ChevronDown
-                              size={14}
-                              className="text-muted-foreground shrink-0"
-                            />
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                            <ListOrdered size={13} />
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                            目录（自动生成）
+                          </span>
+                          {!tocBindingInfo && (
+                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] text-muted-foreground">
+                              已隐藏
+                            </span>
                           )}
-                          <span className="text-[12px] font-semibold text-foreground">
-                            目录
-                          </span>
-                          <span className="text-[12px] text-muted-foreground tabular-nums">
-                            ({tocBindingInfo.count})
-                          </span>
                         </button>
                       </div>
-                      {!collapsedSections.__toc__ && (
-                        <div className="p-1.5 space-y-0.5">
-                          <button
-                            type="button"
-                            data-testid="book-checklist-binding-toc"
-                            aria-current={
-                              activeItemKey === 'binding:toc'
-                                ? 'true'
-                                : undefined
-                            }
-                            onClick={() =>
-                              selectAndJump(
-                                'binding:toc',
-                                tocBindingInfo.startPhysicalPage,
-                              )
-                            }
-                            className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                              activeItemKey === 'binding:toc'
-                                ? 'border-primary/40 bg-primary/5'
-                                : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                            }`}
-                          >
-                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                              <ListOrdered size={13} />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                              目录（自动生成）
-                            </span>
-                          </button>
-                        </div>
-                      )}
-                    </section>
-                  )}
+                    )}
+                  </section>
                   {bodyVolumes.map(renderVolume)}
-                  {indexBindingInfo && (
-                    <section
-                      data-testid="book-checklist-index"
-                      className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
-                    >
-                      <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                  <section
+                    data-testid="book-checklist-index"
+                    className="rounded-xl border border-border/70 bg-card/60 overflow-hidden"
+                  >
+                    <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/60">
+                      <button
+                        type="button"
+                        onClick={() => toggleSection('__index__')}
+                        className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                      >
+                        {collapsedSections.__index__ ? (
+                          <ChevronRight
+                            size={14}
+                            className="text-muted-foreground shrink-0"
+                          />
+                        ) : (
+                          <ChevronDown
+                            size={14}
+                            className="text-muted-foreground shrink-0"
+                          />
+                        )}
+                        <span className="text-[12px] font-semibold text-foreground">
+                          索引
+                        </span>
+                        <span className="text-[12px] text-muted-foreground tabular-nums">
+                          ({indexBindingInfo?.count ?? 0})
+                        </span>
+                      </button>
+                    </div>
+                    {!collapsedSections.__index__ && (
+                      <div className="p-1.5 space-y-0.5">
                         <button
                           type="button"
-                          onClick={() => toggleSection('__index__')}
-                          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+                          data-testid="book-checklist-binding-index"
+                          aria-current={
+                            activeItemKey === 'binding:index'
+                              ? 'true'
+                              : undefined
+                          }
+                          onClick={() =>
+                            selectAndJump(
+                              'binding:index',
+                              indexBindingInfo?.startPhysicalPage ?? 0,
+                            )
+                          }
+                          className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                            activeItemKey === 'binding:index'
+                              ? 'border-primary/40 bg-primary/5'
+                              : 'border-transparent hover:border-border/80 hover:bg-muted/45'
+                          }`}
                         >
-                          {collapsedSections.__index__ ? (
-                            <ChevronRight
-                              size={14}
-                              className="text-muted-foreground shrink-0"
-                            />
-                          ) : (
-                            <ChevronDown
-                              size={14}
-                              className="text-muted-foreground shrink-0"
-                            />
-                          )}
-                          <span className="text-[12px] font-semibold text-foreground">
-                            索引
+                          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
+                            <Search size={13} />
                           </span>
-                          <span className="text-[12px] text-muted-foreground tabular-nums">
-                            ({indexBindingInfo.count})
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+                            检索表
                           </span>
+                          {indexPageLabel ? (
+                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
+                              {indexPageLabel}
+                            </span>
+                          ) : !indexBindingInfo ? (
+                            <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] text-muted-foreground">
+                              已隐藏
+                            </span>
+                          ) : null}
                         </button>
                       </div>
-                      {!collapsedSections.__index__ && (
-                        <div className="p-1.5 space-y-0.5">
-                          <button
-                            type="button"
-                            data-testid="book-checklist-binding-index"
-                            aria-current={
-                              activeItemKey === 'binding:index'
-                                ? 'true'
-                                : undefined
-                            }
-                            onClick={() =>
-                              selectAndJump(
-                                'binding:index',
-                                indexBindingInfo.startPhysicalPage,
-                              )
-                            }
-                            className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                              activeItemKey === 'binding:index'
-                                ? 'border-primary/40 bg-primary/5'
-                                : 'border-transparent hover:border-border/80 hover:bg-muted/45'
-                            }`}
-                          >
-                            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background border border-border/70 text-primary">
-                              <Search size={13} />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
-                              检索表
-                            </span>
-                            {indexPageLabel && (
-                              <span className="shrink-0 rounded bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono tabular-nums text-muted-foreground">
-                                {indexPageLabel}
-                              </span>
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </section>
-                  )}
+                    )}
+                  </section>
                   {lineageAndAfterVolumes.map(renderVolume)}
                 </>
               );

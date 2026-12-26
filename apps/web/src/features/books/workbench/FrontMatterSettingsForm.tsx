@@ -19,6 +19,8 @@ import {
 import { TITLE_PAGE_VISIBILITY_OPTIONS } from '../domain/bookFrontMatter';
 import type {
   FrontMatterFormValues,
+  FrontMatterStylePatch,
+  FrontMatterTextFieldPatch,
   UnifiedPreviewSpreadId,
 } from './bookStyleWorkbenchModel';
 import {
@@ -28,42 +30,7 @@ import {
   type WorkbenchAssetUploader,
 } from './WorkbenchFormRows';
 
-export interface FrontMatterTextFieldPatch {
-  bookName?: string;
-  volumeNo?: string;
-  volumeTitle?: string;
-  coverYear?: string;
-  editionRound?: string;
-  compilationDate?: string;
-  editor?: string;
-  issueDate?: string;
-  bookFormat?: string;
-  printSheets?: string;
-  printRun?: string;
-  summary?: string;
-  archiveCode?: string;
-}
-
-export interface FrontMatterStylePatch {
-  coverStyle?: BookFrontMatterStyle;
-  titleStyle?: BookFrontMatterStyle;
-  coverPattern?: CoverPatternId;
-  coverTitleSlipStyle?: CoverTitleSlipStyle;
-  showCoverJunwang?: boolean;
-  showCoverHallName?: boolean;
-  showTitlePageBookName?: boolean;
-  showTitlePageVolumeTitle?: boolean;
-  showTitlePageVolumeNo?: boolean;
-  showTitlePageJunwang?: boolean;
-  showTitlePageHallName?: boolean;
-  showCopyrightQr?: boolean;
-  copyrightQrImageUrl?: string | undefined;
-  showBackCoverJunwang?: boolean;
-  showBackCoverHallName?: boolean;
-  showBackCoverSeal?: boolean;
-  showBackCoverCustodyNote?: boolean;
-  resetBgModeToDefault?: FrontMatterBgPageKey;
-}
+export type { FrontMatterStylePatch, FrontMatterTextFieldPatch };
 
 export interface FrontMatterSettingsFormProps {
   idPrefix: 'family' | 'book';

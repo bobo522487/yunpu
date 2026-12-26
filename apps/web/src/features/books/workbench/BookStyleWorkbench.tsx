@@ -1,19 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
-import {
-  composeBookLayoutConfig,
-  createEmptyBookSections,
-  type BookPublishingMeta,
-  type FamilyFrontMatterDefaults,
-  type FamilyLayoutConfigInput,
-  type FrontMatterBgPageKey,
-} from '@yunpu/shared';
+import type { FrontMatterBgPageKey } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
-import {
-  buildFrontMatterPages,
-  FRONT_MATTER_CUSTODY_NOTE,
-  TITLE_PAGE_VISIBILITY_OPTIONS,
-} from '../domain/bookFrontMatter';
+import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
 import {
@@ -29,85 +18,41 @@ import {
 import { BookWorkspaceMobileBar } from '../components/BookWorkspaceTopBar';
 import { useBookChecklistWidth } from '../hooks/useBookChecklistWidth';
 import { useBookEditPaneWidth } from '../hooks/useBookEditPaneWidth';
-import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
+import type { BookLayoutConfig, CompiledPage } from '../types';
 import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
-  applyBookOverrideLayoutPatch,
-  applyBookOverrideLineageStyle,
-  applyBookOverridePageBgImage,
-  applyBookOverridePageBgMode,
-  applyFamilyLayoutPatch,
-  applyFrontMatterDefaultsPatch,
-  applyLineageStyleOrthogonal,
-  applyPageBgImage,
-  applyPageBgMode,
-  formatDefaultBookFormatLabel,
-  hasBookWorkbenchOverrides,
+  createWorkbenchScopeAdapter,
   PREVIEW_SPREAD_IDS,
-  resetBookDraftToFamilyDefaults,
   resolveBindingChangePatch,
-  resolveBookFrontMatterFormValues,
   resolveContextSectionBreadcrumb,
-  resolveFamilyFrontMatterFormValues,
   resolveLayoutSectionInteractSpread,
   resolvePreviewPageForContextSection,
   type BookContextualSettingsSection,
-  type BookWorkbenchDraft,
-  type UnifiedPreviewSpreadId,
-} from './bookStyleWorkbenchModel';
-import { FamilySettingsOutline } from './FamilySettingsOutline';
-import {
-  FrontMatterSettingsForm,
+  type BookStyleWorkbenchSource,
+  type BookWorkbenchSource,
+  type FamilyWorkbenchSource,
   type FrontMatterStylePatch,
   type FrontMatterTextFieldPatch,
-} from './FrontMatterSettingsForm';
+  type UnifiedPreviewSpreadId,
+  type WorkbenchMutationResult,
+  type WorkbenchPersistPayload,
+  type WorkbenchScopeSnapshot,
+} from './bookStyleWorkbenchModel';
+import { FamilySettingsOutline } from './FamilySettingsOutline';
+import { FrontMatterSettingsForm } from './FrontMatterSettingsForm';
 import { MiniInputRow, type WorkbenchAssetUploader } from './WorkbenchFormRows';
 
-export type { BookContextualSettingsSection };
-
-const TEXT_DEBOUNCE_MS = 600;
-const DISCRETE_DEBOUNCE_MS = 220;
+export type {
+  BookContextualSettingsSection,
+  BookStyleWorkbenchSource,
+  BookWorkbenchSource,
+  FamilyWorkbenchSource,
+};
 
 export interface WorkbenchSaveError {
   message: string;
   canRefresh?: boolean;
 }
-
-export interface FamilyWorkbenchSource {
-  scope: 'family';
-  entityKey: string;
-  projectId: string;
-  familyName: string;
-  hallName: string;
-  junwang: string;
-  initialLayout: FamilyLayoutConfigInput;
-  persist: (nextLayout: FamilyLayoutConfigInput) => Promise<boolean>;
-}
-
-export interface BookWorkbenchSource {
-  scope: 'book';
-  entityKey: string;
-  projectId: string;
-  bookId: string;
-  familyName: string;
-  hallName: string;
-  familyLayout: FamilyLayoutConfigInput;
-  initialDraft: BookWorkbenchDraft;
-  headerName?: string;
-  sections?: BookRecord['sections'];
-  updatedAt?: string;
-  qrImageDataUrl?: string;
-  qrUrl?: string;
-  persist: (
-    nextDraft: BookWorkbenchDraft,
-    options?: { replacePublishingMeta?: boolean },
-  ) => Promise<boolean>;
-  onResetComplete?: () => void;
-}
-
-export type BookStyleWorkbenchSource =
-  | FamilyWorkbenchSource
-  | BookWorkbenchSource;
 
 export interface BookStyleWorkbenchProps {
   source: BookStyleWorkbenchSource;
@@ -131,6 +76,7 @@ export interface BookStyleWorkbenchProps {
 /**
  * 谱书版式工作台（BookStyleWorkbench）——统一家族默认版式母版（三栏上下文工作台，ADR-0191）
  * 与单册谱书覆写（单切片表单，ADR-0188）的单一 deep module。
+ * 家族/单册差异通过 `createWorkbenchScopeAdapter` 收口在纯域模型双适配器中。
  */
 export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   source,
@@ -151,68 +97,41 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   const isFamily = source.scope === 'family';
   const isEmbedded = contextSection !== undefined;
 
-  const [familyDraftState, setFamilyDraftState] = useState<{
+  const adapter = useMemo(() => createWorkbenchScopeAdapter(source), [source]);
+
+  const [draftEntry, setDraftEntry] = useState<{
     entityKey: string;
-    layout: FamilyLayoutConfigInput;
-  } | null>(null);
-  const [bookDraftState, setBookDraftState] = useState<{
-    entityKey: string;
-    draft: BookWorkbenchDraft;
+    snapshot: WorkbenchScopeSnapshot;
   } | null>(null);
 
-  const currentFamilyLayout: FamilyLayoutConfigInput =
-    source.scope === 'family'
-      ? familyDraftState && familyDraftState.entityKey === source.entityKey
-        ? familyDraftState.layout
-        : source.initialLayout
-      : source.familyLayout;
+  const currentSnapshot: WorkbenchScopeSnapshot =
+    draftEntry &&
+    draftEntry.entityKey === source.entityKey &&
+    draftEntry.snapshot.scope === source.scope
+      ? draftEntry.snapshot
+      : adapter.getInitialSnapshot();
 
-  const currentBookDraft: BookWorkbenchDraft | null =
-    source.scope === 'book'
-      ? bookDraftState && bookDraftState.entityKey === source.entityKey
-        ? bookDraftState.draft
-        : source.initialDraft
-      : null;
+  const snapshotRef = useRef(currentSnapshot);
+  snapshotRef.current = currentSnapshot;
 
-  const familyLayoutRef = useRef(currentFamilyLayout);
-  familyLayoutRef.current = currentFamilyLayout;
-  const bookDraftRef = useRef(currentBookDraft);
-  bookDraftRef.current = currentBookDraft;
-
-  const persistFamily = useCallback(
-    async (next: FamilyLayoutConfigInput): Promise<boolean> => {
-      if (!canEdit || source.scope !== 'family') return true;
-      return source.persist(next);
+  const persistSnapshot = useCallback(
+    async (payload: WorkbenchPersistPayload): Promise<boolean> => {
+      if (!canEdit) return true;
+      return adapter.persist(payload);
     },
-    [canEdit, source],
+    [canEdit, adapter],
   );
 
-  const persistBook = useCallback(
-    async (payload: {
-      draft: BookWorkbenchDraft;
-      replacePublishingMeta?: boolean;
-    }): Promise<boolean> => {
-      if (!canEdit || source.scope !== 'book') return true;
-      return source.persist(payload.draft, {
-        replacePublishingMeta: payload.replacePublishingMeta,
-      });
-    },
-    [canEdit, source],
-  );
-
-  const familyAutoSave = useAutoSaveQueue(persistFamily);
-  const bookAutoSave = useAutoSaveQueue(persistBook);
+  const autoSave = useAutoSaveQueue(persistSnapshot);
 
   const prevEntityKeyRef = useRef(source.entityKey);
   useEffect(() => {
     if (prevEntityKeyRef.current !== source.entityKey) {
       prevEntityKeyRef.current = source.entityKey;
-      familyAutoSave.cancel();
-      bookAutoSave.cancel();
-      setFamilyDraftState(null);
-      setBookDraftState(null);
+      autoSave.cancel();
+      setDraftEntry(null);
     }
-  }, [source.entityKey, familyAutoSave, bookAutoSave]);
+  }, [source.entityKey, autoSave]);
 
   const [activeSection, setActiveSection] =
     useState<BookContextualSettingsSection>(initialSection);
@@ -225,9 +144,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   const [outlineCollapsed, setOutlineCollapsed] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(true);
   const [activeSpreadId, setActiveSpreadIdState] =
-    useState<UnifiedPreviewSpreadId>(
-      initialSection === 'global' ? 'cover' : 'cover',
-    );
+    useState<UnifiedPreviewSpreadId>('cover');
   const [previewTargetPage, setPreviewTargetPage] = useState<number | null>(
     null,
   );
@@ -236,168 +153,51 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const liveHallName = source.hallName.trim();
 
-  const composedLayout = useMemo<BookLayoutConfig>(() => {
-    if (source.scope === 'family') {
-      const defaults = currentFamilyLayout.frontMatterDefaults ?? {};
-      const isModernPreset =
-        currentFamilyLayout.lineageStyle === 'modern_double';
-      const uploadedQr =
-        (defaults.copyrightQrImageUrl ?? '').trim() || undefined;
-      return composeBookLayoutConfig(
-        currentFamilyLayout,
-        {
-          junwang: source.junwang.trim() || undefined,
-          showBackCoverJunwang:
-            currentFamilyLayout.showBackCoverJunwang ?? isModernPreset,
-          showBackCoverHallName:
-            currentFamilyLayout.showBackCoverHallName ?? isModernPreset,
-          showBackCoverCustodyNote:
-            currentFamilyLayout.showBackCoverCustodyNote ?? isModernPreset,
-          showCopyrightQr: Boolean(uploadedQr),
-          copyrightQrImageUrl: uploadedQr,
-          ...(defaults.volumeTitle === undefined ? { volumeTitle: '总谱' } : {}),
-          ...(defaults.editionRound === undefined
-            ? { editionRound: '初修' }
-            : {}),
-          ...(defaults.issueDate === undefined
-            ? { issueDate: `${currentYear}年` }
-            : {}),
-          ...(defaults.bookFormat === undefined
-            ? {
-                bookFormat: formatDefaultBookFormatLabel(
-                  currentFamilyLayout.paperSize,
-                ),
-              }
-            : {}),
-          ...(defaults.printSheets === undefined
-            ? { printSheets: '162页' }
-            : {}),
-          ...(defaults.printRun === undefined ? { printRun: '100本' } : {}),
-        },
-        currentFamilyLayout.defaultStartPageNo ?? 1,
-      );
-    }
-    const draft = currentBookDraft!;
-    return composeBookLayoutConfig(
-      source.familyLayout,
-      draft.publishingMeta,
-      draft.startPageNo,
-    );
-  }, [source, currentFamilyLayout, currentBookDraft, currentYear]);
-
-  const frontMatterValues = useMemo(() => {
-    if (source.scope === 'family') {
-      return resolveFamilyFrontMatterFormValues(
-        currentFamilyLayout,
-        source.familyName,
-        currentYear,
-      );
-    }
-    return resolveBookFrontMatterFormValues(
-      currentBookDraft!,
-      composedLayout,
-      source.familyLayout,
-      currentYear,
-    );
-  }, [
-    source,
-    currentFamilyLayout,
-    currentBookDraft,
-    composedLayout,
-    currentYear,
-  ]);
-
-  const effectiveVolumeNo =
-    source.scope === 'family'
-      ? (currentFamilyLayout.defaultVolumeNo ?? '卷一')
-      : currentBookDraft!.volumeNo;
-
-  const hasOverrides = useMemo(
-    () =>
-      source.scope === 'book' &&
-      hasBookWorkbenchOverrides(currentBookDraft?.publishingMeta),
-    [source.scope, currentBookDraft],
+  const composedLayout = useMemo(
+    () => adapter.composeLayout(currentSnapshot, currentYear),
+    [adapter, currentSnapshot, currentYear],
   );
 
-  const previewBook = useMemo<BookRecord>(() => {
-    if (source.scope === 'family') {
-      const familyLabel = source.familyName.trim() || '家族';
-      const defaults = currentFamilyLayout.frontMatterDefaults ?? {};
-      const title =
-        defaults.bookName !== undefined
-          ? defaults.bookName
-          : `${familyLabel}家谱`;
-      const editor =
-        defaults.editor !== undefined
-          ? defaults.editor
-          : `${familyLabel}编纂委员会`;
-      return {
-        id: `family-unified-preview-${source.projectId}`,
-        projectId: source.projectId,
-        folderId: null,
-        bookName: title,
-        headerName: title,
-        hallName: liveHallName,
-        volumeNo: effectiveVolumeNo,
-        editor,
-        compilationDate: defaults.compilationDate ?? '',
-        sections: createEmptyBookSections(),
-        publishingMeta: composedLayout.publishingMeta,
-        startPageNo: currentFamilyLayout.defaultStartPageNo ?? 1,
-        layoutConfig: composedLayout,
-        seq: 0,
-        version: 1,
-        createdAt: '',
-        updatedAt: '',
-      };
-    }
-    const draft = currentBookDraft!;
-    const fallbackName = source.familyName
-      ? `${source.familyName}家谱`
-      : '家族谱书';
-    return {
-      id: source.bookId,
-      bookName: draft.bookName.trim() || fallbackName,
-      headerName:
-        source.headerName?.trim() || draft.bookName.trim() || fallbackName,
-      hallName: liveHallName,
-      volumeNo: draft.volumeNo.trim() || '卷一',
-      editor: draft.editor.trim(),
-      compilationDate: draft.compilationDate.trim(),
-      sections: source.sections ?? createEmptyBookSections(),
-      publishingMeta: composedLayout.publishingMeta,
-      startPageNo: draft.startPageNo,
-      layoutConfig: composedLayout,
-      updatedAt: source.updatedAt ?? '',
-    };
-  }, [
-    source,
-    currentFamilyLayout,
-    currentBookDraft,
-    composedLayout,
-    effectiveVolumeNo,
-    liveHallName,
-  ]);
+  const frontMatterValues = useMemo(
+    () =>
+      adapter.resolveFrontMatterValues(
+        currentSnapshot,
+        composedLayout,
+        currentYear,
+      ),
+    [adapter, currentSnapshot, composedLayout, currentYear],
+  );
+
+  const effectiveVolumeNo = adapter.getVolumeNo(currentSnapshot);
+  const effectiveArchiveCode = adapter.getArchiveCode(currentSnapshot);
+  const hasOverrides = useMemo(
+    () => adapter.hasOverrides(currentSnapshot),
+    [adapter, currentSnapshot],
+  );
+
+  const previewBook = useMemo(
+    () => adapter.buildPreviewBook(currentSnapshot, composedLayout, liveHallName),
+    [adapter, currentSnapshot, composedLayout, liveHallName],
+  );
 
   const frontMatterPages = useMemo(() => {
     if (isEmbedded) return null;
-    const qrDataUrl =
-      source.scope === 'family'
-        ? frontMatterValues.copyrightQrImageUrl
-        : composedLayout.publishingMeta?.copyrightQrImageUrl ||
-          source.qrImageDataUrl;
+    const { qrImageDataUrl, qrUrl } = adapter.resolveQrPreviewInputs(
+      composedLayout,
+      frontMatterValues,
+    );
     return buildFrontMatterPages(previewBook, {
       resolvedHall: liveHallName,
-      qrImageDataUrl: qrDataUrl,
-      qrUrl: source.scope === 'book' ? source.qrUrl : undefined,
+      qrImageDataUrl,
+      qrUrl,
     });
   }, [
     isEmbedded,
-    source,
+    adapter,
     previewBook,
     liveHallName,
-    frontMatterValues.copyrightQrImageUrl,
-    composedLayout.publishingMeta?.copyrightQrImageUrl,
+    composedLayout,
+    frontMatterValues,
   ]);
 
   const interiorBundle = useMemo(
@@ -491,66 +291,32 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isEmbedded, activeSpreadId, focusSpread]);
 
-  const commitFamily = useCallback(
-    (nextLayout: FamilyLayoutConfigInput, delayMs: number) => {
-      if (!canEdit || source.scope !== 'family') return;
-      familyLayoutRef.current = nextLayout;
-      setFamilyDraftState({ entityKey: source.entityKey, layout: nextLayout });
-      familyAutoSave.schedule(nextLayout, delayMs);
-    },
-    [canEdit, source, familyAutoSave],
-  );
-
-  const commitBook = useCallback(
-    (
-      nextDraft: BookWorkbenchDraft,
-      delayMs: number,
-      replacePublishingMeta?: boolean,
-    ) => {
-      if (!canEdit || source.scope !== 'book') return;
-      bookDraftRef.current = nextDraft;
-      setBookDraftState({ entityKey: source.entityKey, draft: nextDraft });
-      bookAutoSave.schedule(
-        { draft: nextDraft, replacePublishingMeta },
-        delayMs,
+  const commitMutation = useCallback(
+    (result: WorkbenchMutationResult) => {
+      if (!canEdit) return;
+      snapshotRef.current = result.snapshot;
+      setDraftEntry({ entityKey: source.entityKey, snapshot: result.snapshot });
+      autoSave.schedule(
+        {
+          snapshot: result.snapshot,
+          replacePublishingMeta: result.replacePublishingMeta,
+        },
+        result.delayMs,
       );
     },
-    [canEdit, source, bookAutoSave],
+    [canEdit, source.entityKey, autoSave],
   );
 
   const flushNow = useCallback(() => {
-    if (source.scope === 'family') {
-      familyAutoSave.flushNow();
-    } else {
-      bookAutoSave.flushNow();
-    }
-  }, [source.scope, familyAutoSave, bookAutoSave]);
+    autoSave.flushNow();
+  }, [autoSave]);
 
   const handleSelectPreset = useCallback(
     (preset: BookStylePreset) => {
-      if (source.scope === 'family') {
-        commitFamily(
-          applyLineageStyleOrthogonal(
-            familyLayoutRef.current,
-            preset,
-            FRONT_MATTER_CUSTODY_NOTE,
-          ),
-          DISCRETE_DEBOUNCE_MS,
-        );
-      } else {
-        commitBook(
-          applyBookOverrideLineageStyle(
-            bookDraftRef.current!,
-            source.familyLayout,
-            preset,
-            FRONT_MATTER_CUSTODY_NOTE,
-          ),
-          0,
-        );
-      }
+      commitMutation(adapter.selectPreset(snapshotRef.current, preset));
       focusSpread('lineage_tree');
     },
-    [source, commitFamily, commitBook, focusSpread],
+    [adapter, commitMutation, focusSpread],
   );
 
   const handleLayoutPanelPatch = useCallback(
@@ -560,282 +326,61 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
             ...patch,
             ...resolveBindingChangePatch(
               patch.bindingStyle,
-              patch.paperSize ??
-                (source.scope === 'family'
-                  ? familyLayoutRef.current.paperSize
-                  : composedLayout.paperSize),
+              patch.paperSize ?? composedLayout.paperSize,
             ),
           }
         : patch;
-
-      if (source.scope === 'family') {
-        const { startPageNo, ...rest } = normalizedPatch;
-        commitFamily(
-          applyFamilyLayoutPatch(familyLayoutRef.current, {
-            ...rest,
-            ...(startPageNo !== undefined
-              ? { defaultStartPageNo: startPageNo }
-              : {}),
-          }),
-          DISCRETE_DEBOUNCE_MS,
-        );
-      } else {
-        commitBook(
-          applyBookOverrideLayoutPatch(bookDraftRef.current!, normalizedPatch),
-          0,
-        );
-      }
+      commitMutation(
+        adapter.applyLayoutPatch(snapshotRef.current, normalizedPatch),
+      );
     },
-    [source.scope, composedLayout.paperSize, commitFamily, commitBook],
+    [adapter, composedLayout.paperSize, commitMutation],
   );
 
   const handleVolumeNoChange = useCallback(
     (nextVol: string) => {
-      if (source.scope === 'family') {
-        commitFamily(
-          applyFamilyLayoutPatch(familyLayoutRef.current, {
-            defaultVolumeNo: nextVol,
-          }),
-          DISCRETE_DEBOUNCE_MS,
-        );
-      } else {
-        commitBook({ ...bookDraftRef.current!, volumeNo: nextVol }, 0);
-      }
+      commitMutation(adapter.changeVolumeNo(snapshotRef.current, nextVol));
     },
-    [source.scope, commitFamily, commitBook],
+    [adapter, commitMutation],
   );
 
   const handleFrontMatterTextChange = useCallback(
     (patch: FrontMatterTextFieldPatch) => {
-      if (source.scope === 'family') {
-        const { volumeNo, ...defaultPatch } = patch;
-        let next = familyLayoutRef.current;
-        if (volumeNo !== undefined) {
-          next = applyFamilyLayoutPatch(next, { defaultVolumeNo: volumeNo });
-        }
-        if (Object.keys(defaultPatch).length > 0) {
-          next = applyFrontMatterDefaultsPatch(
-            next,
-            defaultPatch as Partial<FamilyFrontMatterDefaults>,
-          );
-        }
-        commitFamily(next, TEXT_DEBOUNCE_MS);
-      } else {
-        const {
-          bookName,
-          volumeNo,
-          editor,
-          compilationDate,
-          ...metaPatch
-        } = patch;
-        const prev = bookDraftRef.current!;
-        const next: BookWorkbenchDraft = {
-          ...prev,
-          ...(bookName !== undefined ? { bookName } : {}),
-          ...(volumeNo !== undefined ? { volumeNo } : {}),
-          ...(editor !== undefined ? { editor } : {}),
-          ...(compilationDate !== undefined ? { compilationDate } : {}),
-          ...(Object.keys(metaPatch).length > 0
-            ? {
-                publishingMeta: {
-                  ...prev.publishingMeta,
-                  ...(metaPatch as Partial<BookPublishingMeta>),
-                },
-              }
-            : {}),
-        };
-        commitBook(next, TEXT_DEBOUNCE_MS);
-      }
+      commitMutation(adapter.changeFrontMatterText(snapshotRef.current, patch));
     },
-    [source.scope, commitFamily, commitBook],
+    [adapter, commitMutation],
   );
 
   const handleFrontMatterStyleChange = useCallback(
     (patch: FrontMatterStylePatch, immediate = false) => {
-      const delayMs = immediate ? 0 : DISCRETE_DEBOUNCE_MS;
-      if (source.scope === 'family') {
-        const cur = familyLayoutRef.current;
-        const curDefaults = cur.frontMatterDefaults ?? {};
-        const nextLayoutPatch: Partial<FamilyLayoutConfigInput> = {};
-        const nextDefaultsPatch: Partial<FamilyFrontMatterDefaults> = {};
-
-        if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
-          nextLayoutPatch.pageTemplates = {
-            ...(cur.pageTemplates ?? {}),
-            ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
-            ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
-          };
-        }
-        if (patch.coverPattern !== undefined) {
-          nextLayoutPatch.coverPattern = patch.coverPattern;
-        }
-        if (patch.coverTitleSlipStyle !== undefined) {
-          nextLayoutPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle;
-        }
-        if (patch.showCoverJunwang !== undefined) {
-          nextLayoutPatch.showCoverJunwang = patch.showCoverJunwang;
-        }
-        if (patch.showCoverHallName !== undefined) {
-          nextLayoutPatch.showCoverHallName = patch.showCoverHallName;
-        }
-        for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
-          if (patch[item.key] !== undefined) {
-            nextLayoutPatch[item.key] = patch[item.key];
-          }
-        }
-        if (patch.showBackCoverJunwang !== undefined) {
-          nextLayoutPatch.showBackCoverJunwang = patch.showBackCoverJunwang;
-        }
-        if (patch.showBackCoverHallName !== undefined) {
-          nextLayoutPatch.showBackCoverHallName = patch.showBackCoverHallName;
-        }
-        if (patch.showBackCoverSeal !== undefined) {
-          nextLayoutPatch.showBackCoverSeal = patch.showBackCoverSeal;
-        }
-        if (patch.showBackCoverCustodyNote !== undefined) {
-          nextLayoutPatch.showBackCoverCustodyNote =
-            patch.showBackCoverCustodyNote;
-          if (patch.showBackCoverCustodyNote) {
-            nextDefaultsPatch.summary = FRONT_MATTER_CUSTODY_NOTE;
-          }
-        }
-        if (patch.showCopyrightQr !== undefined) {
-          nextDefaultsPatch.showCopyrightQr = patch.showCopyrightQr;
-        }
-        if ('copyrightQrImageUrl' in patch) {
-          nextDefaultsPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
-        }
-        if (patch.resetBgModeToDefault) {
-          nextDefaultsPatch.customPageBgModes = {
-            ...(curDefaults.customPageBgModes ?? {}),
-            [patch.resetBgModeToDefault]: 'default',
-          };
-        }
-
-        let next = cur;
-        if (Object.keys(nextLayoutPatch).length > 0) {
-          next = applyFamilyLayoutPatch(next, nextLayoutPatch);
-        }
-        if (Object.keys(nextDefaultsPatch).length > 0) {
-          next = applyFrontMatterDefaultsPatch(next, nextDefaultsPatch);
-        }
-        commitFamily(next, delayMs);
-      } else {
-        const prev = bookDraftRef.current!;
-        let next = prev;
-        const layoutPatch: Partial<BookLayoutConfig> = {};
-        const metaPatch: Partial<BookPublishingMeta> = {};
-
-        if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
-          metaPatch.pageTemplates = {
-            ...(prev.publishingMeta.pageTemplates ?? {}),
-            ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
-            ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
-          };
-        }
-        if (patch.coverPattern !== undefined) {
-          layoutPatch.coverPattern = patch.coverPattern;
-        }
-        if (patch.coverTitleSlipStyle !== undefined) {
-          layoutPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle;
-        }
-        if (patch.showCoverJunwang !== undefined) {
-          layoutPatch.showCoverJunwang = patch.showCoverJunwang;
-        }
-        if (patch.showCoverHallName !== undefined) {
-          layoutPatch.showCoverHallName = patch.showCoverHallName;
-        }
-        for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
-          if (patch[item.key] !== undefined) {
-            metaPatch[item.key] = patch[item.key];
-          }
-        }
-        if (patch.showBackCoverJunwang !== undefined) {
-          metaPatch.showBackCoverJunwang = patch.showBackCoverJunwang;
-        }
-        if (patch.showBackCoverHallName !== undefined) {
-          metaPatch.showBackCoverHallName = patch.showBackCoverHallName;
-        }
-        if (patch.showBackCoverSeal !== undefined) {
-          metaPatch.showBackCoverSeal = patch.showBackCoverSeal;
-        }
-        if (patch.showBackCoverCustodyNote !== undefined) {
-          metaPatch.showBackCoverCustodyNote = patch.showBackCoverCustodyNote;
-          if (
-            patch.showBackCoverCustodyNote &&
-            prev.publishingMeta.summary === undefined
-          ) {
-            metaPatch.summary = FRONT_MATTER_CUSTODY_NOTE;
-          }
-        }
-        if (patch.showCopyrightQr !== undefined) {
-          metaPatch.showCopyrightQr = patch.showCopyrightQr;
-        }
-        if ('copyrightQrImageUrl' in patch) {
-          metaPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
-        }
-        if (patch.resetBgModeToDefault) {
-          metaPatch.customPageBgModes = {
-            ...(prev.publishingMeta.customPageBgModes ?? {}),
-            [patch.resetBgModeToDefault]: 'default',
-          };
-        }
-
-        if (Object.keys(layoutPatch).length > 0) {
-          next = applyBookOverrideLayoutPatch(next, layoutPatch);
-        }
-        if (Object.keys(metaPatch).length > 0) {
-          next = {
-            ...next,
-            publishingMeta: {
-              ...next.publishingMeta,
-              ...metaPatch,
-            },
-          };
-        }
-        commitBook(next, 0);
-      }
+      commitMutation(
+        adapter.changeFrontMatterStyle(snapshotRef.current, patch, immediate),
+      );
     },
-    [source.scope, commitFamily, commitBook],
+    [adapter, commitMutation],
   );
 
   const handleBgModeChange = useCallback(
     (pageKey: FrontMatterBgPageKey, mode: 'default' | 'custom') => {
-      if (source.scope === 'family') {
-        commitFamily(applyPageBgMode(familyLayoutRef.current, pageKey, mode), 0);
-      } else {
-        commitBook(
-          applyBookOverridePageBgMode(bookDraftRef.current!, pageKey, mode),
-          0,
-        );
-      }
+      commitMutation(adapter.changeBgMode(snapshotRef.current, pageKey, mode));
     },
-    [source.scope, commitFamily, commitBook],
+    [adapter, commitMutation],
   );
 
   const handleBgImageChange = useCallback(
     (pageKey: FrontMatterBgPageKey, url: string | undefined) => {
-      if (source.scope === 'family') {
-        commitFamily(
-          applyPageBgImage(familyLayoutRef.current, pageKey, url),
-          0,
-        );
-      } else {
-        commitBook(
-          applyBookOverridePageBgImage(bookDraftRef.current!, pageKey, url),
-          0,
-        );
-      }
+      commitMutation(adapter.changeBgImage(snapshotRef.current, pageKey, url));
     },
-    [source.scope, commitFamily, commitBook],
+    [adapter, commitMutation],
   );
 
   const handleResetToFamilyDefaults = useCallback(() => {
-    if (!canEdit || source.scope !== 'book') return;
-    const cleared = resetBookDraftToFamilyDefaults(bookDraftRef.current!);
-    commitBook(cleared, 0, true);
-    source.onResetComplete?.();
-  }, [canEdit, source, commitBook]);
+    if (!canEdit) return;
+    const resetResult = adapter.resetToFamilyDefaults(snapshotRef.current);
+    if (!resetResult) return;
+    commitMutation(resetResult);
+    adapter.notifyResetComplete();
+  }, [canEdit, adapter, commitMutation]);
 
   const handleLayoutSectionInteract = (section: LayoutSettingsTab) => {
     focusSpread(resolveLayoutSectionInteractSpread(section, activeSpreadId));
@@ -861,9 +406,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
     resetWidth: resetEditPaneWidth,
   } = useBookEditPaneWidth(false);
 
-  const effectiveSaveStatus =
-    externalSaveStatus ??
-    (source.scope === 'family' ? familyAutoSave.status : bookAutoSave.status);
+  const effectiveSaveStatus = externalSaveStatus ?? autoSave.status;
 
   const renderAutoSaveStatus = () => {
     if (!canEdit) return <span>只读预览</span>;
@@ -887,10 +430,8 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   };
 
   const handleRefresh = () => {
-    familyAutoSave.cancel();
-    bookAutoSave.cancel();
-    setFamilyDraftState(null);
-    setBookDraftState(null);
+    autoSave.cancel();
+    setDraftEntry(null);
     onRefreshLatest?.();
   };
 
@@ -1013,7 +554,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
                   label="存档号"
                   disabled={!canEdit}
                   maxLength={120}
-                  value={currentBookDraft?.publishingMeta?.archiveCode ?? ''}
+                  value={effectiveArchiveCode}
                   onChange={(v) =>
                     handleFrontMatterTextChange({ archiveCode: v })
                   }

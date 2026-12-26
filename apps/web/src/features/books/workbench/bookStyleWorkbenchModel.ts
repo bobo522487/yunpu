@@ -1,6 +1,7 @@
 import {
   clearBookFrontMatterOverrides,
   composeBookLayoutConfig,
+  createEmptyBookSections,
   DEFAULT_FAMILY_LAYOUT,
   extractFamilyLayoutConfig,
   hasBookFrontMatterOverride,
@@ -14,9 +15,12 @@ import {
   type FrontMatterBgPageKey,
 } from '@yunpu/shared';
 import type { BookStylePreset } from '../domain/bookLayoutPresets';
-import type { BookLayoutConfig } from '../types';
+import type { BookLayoutConfig, BookRecord } from '../types';
 import type { LayoutSettingsTab } from '../components/BookLayoutSettingsPanel';
-import { FRONT_MATTER_CUSTODY_NOTE } from '../domain/bookFrontMatter';
+import {
+  FRONT_MATTER_CUSTODY_NOTE,
+  TITLE_PAGE_VISIBILITY_OPTIONS,
+} from '../domain/bookFrontMatter';
 import {
   normalizeCoverStyle,
   normalizeTitleStyle,
@@ -748,4 +752,621 @@ export function resolvePreviewPageForContextSection(
     if (idx >= 0) return idx + 1;
   }
   return 1;
+}
+
+
+// ── 统一双作用域适配器（家族母版 / 单册覆写） ────────────────────────────────
+
+export const WORKBENCH_TEXT_DEBOUNCE_MS = 600;
+export const WORKBENCH_DISCRETE_DEBOUNCE_MS = 220;
+
+export interface FrontMatterTextFieldPatch {
+  bookName?: string;
+  volumeNo?: string;
+  volumeTitle?: string;
+  coverYear?: string;
+  editionRound?: string;
+  compilationDate?: string;
+  editor?: string;
+  issueDate?: string;
+  bookFormat?: string;
+  printSheets?: string;
+  printRun?: string;
+  summary?: string;
+  archiveCode?: string;
+}
+
+export interface FrontMatterStylePatch {
+  coverStyle?: BookFrontMatterStyle;
+  titleStyle?: BookFrontMatterStyle;
+  coverPattern?: CoverPatternId;
+  coverTitleSlipStyle?: CoverTitleSlipStyle;
+  showCoverJunwang?: boolean;
+  showCoverHallName?: boolean;
+  showTitlePageBookName?: boolean;
+  showTitlePageVolumeTitle?: boolean;
+  showTitlePageVolumeNo?: boolean;
+  showTitlePageJunwang?: boolean;
+  showTitlePageHallName?: boolean;
+  showCopyrightQr?: boolean;
+  copyrightQrImageUrl?: string | undefined;
+  showBackCoverJunwang?: boolean;
+  showBackCoverHallName?: boolean;
+  showBackCoverSeal?: boolean;
+  showBackCoverCustodyNote?: boolean;
+  resetBgModeToDefault?: FrontMatterBgPageKey;
+}
+
+export interface FamilyWorkbenchSource {
+  scope: 'family';
+  entityKey: string;
+  projectId: string;
+  familyName: string;
+  hallName: string;
+  junwang: string;
+  initialLayout: FamilyLayoutConfigInput;
+  persist: (nextLayout: FamilyLayoutConfigInput) => Promise<boolean>;
+}
+
+export interface BookWorkbenchSource {
+  scope: 'book';
+  entityKey: string;
+  projectId: string;
+  bookId: string;
+  familyName: string;
+  hallName: string;
+  familyLayout: FamilyLayoutConfigInput;
+  initialDraft: BookWorkbenchDraft;
+  headerName?: string;
+  sections?: BookRecord['sections'];
+  updatedAt?: string;
+  qrImageDataUrl?: string;
+  qrUrl?: string;
+  persist: (
+    nextDraft: BookWorkbenchDraft,
+    options?: { replacePublishingMeta?: boolean },
+  ) => Promise<boolean>;
+  onResetComplete?: () => void;
+}
+
+export type BookStyleWorkbenchSource =
+  | FamilyWorkbenchSource
+  | BookWorkbenchSource;
+
+export type WorkbenchScopeSnapshot =
+  | { scope: 'family'; state: FamilyLayoutConfigInput }
+  | { scope: 'book'; state: BookWorkbenchDraft };
+
+export interface WorkbenchPersistPayload {
+  snapshot: WorkbenchScopeSnapshot;
+  replacePublishingMeta?: boolean;
+}
+
+export interface WorkbenchMutationResult {
+  snapshot: WorkbenchScopeSnapshot;
+  delayMs: number;
+  replacePublishingMeta?: boolean;
+}
+
+export interface WorkbenchScopeAdapter {
+  readonly scope: 'family' | 'book';
+  readonly entityKey: string;
+  getInitialSnapshot(): WorkbenchScopeSnapshot;
+  persist(payload: WorkbenchPersistPayload): Promise<boolean>;
+  composeLayout(
+    snapshot: WorkbenchScopeSnapshot,
+    currentYear: number,
+  ): BookLayoutConfig;
+  resolveFrontMatterValues(
+    snapshot: WorkbenchScopeSnapshot,
+    composedLayout: BookLayoutConfig,
+    currentYear: number,
+  ): FrontMatterFormValues;
+  getVolumeNo(snapshot: WorkbenchScopeSnapshot): string;
+  getArchiveCode(snapshot: WorkbenchScopeSnapshot): string;
+  hasOverrides(snapshot: WorkbenchScopeSnapshot): boolean;
+  buildPreviewBook(
+    snapshot: WorkbenchScopeSnapshot,
+    composedLayout: BookLayoutConfig,
+    liveHallName: string,
+  ): BookRecord;
+  resolveQrPreviewInputs(
+    composedLayout: BookLayoutConfig,
+    frontMatterValues: FrontMatterFormValues,
+  ): { qrImageDataUrl?: string; qrUrl?: string };
+  selectPreset(
+    snapshot: WorkbenchScopeSnapshot,
+    preset: BookStylePreset,
+  ): WorkbenchMutationResult;
+  applyLayoutPatch(
+    snapshot: WorkbenchScopeSnapshot,
+    normalizedPatch: Partial<BookLayoutConfig>,
+  ): WorkbenchMutationResult;
+  changeVolumeNo(
+    snapshot: WorkbenchScopeSnapshot,
+    nextVol: string,
+  ): WorkbenchMutationResult;
+  changeFrontMatterText(
+    snapshot: WorkbenchScopeSnapshot,
+    patch: FrontMatterTextFieldPatch,
+  ): WorkbenchMutationResult;
+  changeFrontMatterStyle(
+    snapshot: WorkbenchScopeSnapshot,
+    patch: FrontMatterStylePatch,
+    immediate?: boolean,
+  ): WorkbenchMutationResult;
+  changeBgMode(
+    snapshot: WorkbenchScopeSnapshot,
+    pageKey: FrontMatterBgPageKey,
+    mode: 'default' | 'custom',
+  ): WorkbenchMutationResult;
+  changeBgImage(
+    snapshot: WorkbenchScopeSnapshot,
+    pageKey: FrontMatterBgPageKey,
+    url: string | undefined,
+  ): WorkbenchMutationResult;
+  resetToFamilyDefaults(
+    snapshot: WorkbenchScopeSnapshot,
+  ): WorkbenchMutationResult | null;
+  notifyResetComplete(): void;
+}
+
+function unwrapFamilyState(
+  snapshot: WorkbenchScopeSnapshot,
+  fallback: FamilyLayoutConfigInput,
+): FamilyLayoutConfigInput {
+  return snapshot.scope === 'family' ? snapshot.state : fallback;
+}
+
+function unwrapBookState(
+  snapshot: WorkbenchScopeSnapshot,
+  fallback: BookWorkbenchDraft,
+): BookWorkbenchDraft {
+  return snapshot.scope === 'book' ? snapshot.state : fallback;
+}
+
+export function createFamilyWorkbenchAdapter(
+  source: FamilyWorkbenchSource,
+): WorkbenchScopeAdapter {
+  const wrap = (
+    state: FamilyLayoutConfigInput,
+    delayMs: number,
+  ): WorkbenchMutationResult => ({
+    snapshot: { scope: 'family', state },
+    delayMs,
+  });
+
+  return {
+    scope: 'family',
+    entityKey: source.entityKey,
+    getInitialSnapshot: () => ({ scope: 'family', state: source.initialLayout }),
+    persist: async (payload) => {
+      if (payload.snapshot.scope !== 'family') return true;
+      return source.persist(payload.snapshot.state);
+    },
+    composeLayout: (snapshot, currentYear) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      const defaults = cur.frontMatterDefaults ?? {};
+      const isModernPreset = cur.lineageStyle === 'modern_double';
+      const uploadedQr =
+        (defaults.copyrightQrImageUrl ?? '').trim() || undefined;
+      return composeBookLayoutConfig(
+        cur,
+        {
+          junwang: source.junwang.trim() || undefined,
+          showBackCoverJunwang: cur.showBackCoverJunwang ?? isModernPreset,
+          showBackCoverHallName: cur.showBackCoverHallName ?? isModernPreset,
+          showBackCoverCustodyNote:
+            cur.showBackCoverCustodyNote ?? isModernPreset,
+          showCopyrightQr: Boolean(uploadedQr),
+          copyrightQrImageUrl: uploadedQr,
+          ...(defaults.volumeTitle === undefined ? { volumeTitle: '总谱' } : {}),
+          ...(defaults.editionRound === undefined
+            ? { editionRound: '初修' }
+            : {}),
+          ...(defaults.issueDate === undefined
+            ? { issueDate: `${currentYear}年` }
+            : {}),
+          ...(defaults.bookFormat === undefined
+            ? { bookFormat: formatDefaultBookFormatLabel(cur.paperSize) }
+            : {}),
+          ...(defaults.printSheets === undefined
+            ? { printSheets: '162页' }
+            : {}),
+          ...(defaults.printRun === undefined ? { printRun: '100本' } : {}),
+        },
+        cur.defaultStartPageNo ?? 1,
+      );
+    },
+    resolveFrontMatterValues: (snapshot, _composedLayout, currentYear) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return resolveFamilyFrontMatterFormValues(
+        cur,
+        source.familyName,
+        currentYear,
+      );
+    },
+    getVolumeNo: (snapshot) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return cur.defaultVolumeNo ?? '卷一';
+    },
+    getArchiveCode: () => '',
+    hasOverrides: () => false,
+    buildPreviewBook: (snapshot, composedLayout, liveHallName) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      const familyLabel = source.familyName.trim() || '家族';
+      const defaults = cur.frontMatterDefaults ?? {};
+      const title =
+        defaults.bookName !== undefined
+          ? defaults.bookName
+          : `${familyLabel}家谱`;
+      const editor =
+        defaults.editor !== undefined
+          ? defaults.editor
+          : `${familyLabel}编纂委员会`;
+      return {
+        id: `family-unified-preview-${source.projectId}`,
+        projectId: source.projectId,
+        folderId: null,
+        bookName: title,
+        headerName: title,
+        hallName: liveHallName,
+        volumeNo: cur.defaultVolumeNo ?? '卷一',
+        editor,
+        compilationDate: defaults.compilationDate ?? '',
+        sections: createEmptyBookSections(),
+        publishingMeta: composedLayout.publishingMeta,
+        startPageNo: cur.defaultStartPageNo ?? 1,
+        layoutConfig: composedLayout,
+        seq: 0,
+        version: 1,
+        createdAt: '',
+        updatedAt: '',
+      };
+    },
+    resolveQrPreviewInputs: (_composedLayout, frontMatterValues) => ({
+      qrImageDataUrl: frontMatterValues.copyrightQrImageUrl,
+      qrUrl: undefined,
+    }),
+    selectPreset: (snapshot, preset) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(
+        applyLineageStyleOrthogonal(cur, preset, FRONT_MATTER_CUSTODY_NOTE),
+        WORKBENCH_DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    applyLayoutPatch: (snapshot, normalizedPatch) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      const { startPageNo, ...rest } = normalizedPatch;
+      return wrap(
+        applyFamilyLayoutPatch(cur, {
+          ...rest,
+          ...(startPageNo !== undefined
+            ? { defaultStartPageNo: startPageNo }
+            : {}),
+        }),
+        WORKBENCH_DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    changeVolumeNo: (snapshot, nextVol) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(
+        applyFamilyLayoutPatch(cur, { defaultVolumeNo: nextVol }),
+        WORKBENCH_DISCRETE_DEBOUNCE_MS,
+      );
+    },
+    changeFrontMatterText: (snapshot, patch) => {
+      const { volumeNo, ...defaultPatch } = patch;
+      let next = unwrapFamilyState(snapshot, source.initialLayout);
+      if (volumeNo !== undefined) {
+        next = applyFamilyLayoutPatch(next, { defaultVolumeNo: volumeNo });
+      }
+      if (Object.keys(defaultPatch).length > 0) {
+        next = applyFrontMatterDefaultsPatch(
+          next,
+          defaultPatch as Partial<FamilyFrontMatterDefaults>,
+        );
+      }
+      return wrap(next, WORKBENCH_TEXT_DEBOUNCE_MS);
+    },
+    changeFrontMatterStyle: (snapshot, patch, immediate = false) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      const curDefaults = cur.frontMatterDefaults ?? {};
+      const nextLayoutPatch: Partial<FamilyLayoutConfigInput> = {};
+      const nextDefaultsPatch: Partial<FamilyFrontMatterDefaults> = {};
+
+      if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
+        nextLayoutPatch.pageTemplates = {
+          ...(cur.pageTemplates ?? {}),
+          ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
+          ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
+        };
+      }
+      if (patch.coverPattern !== undefined) {
+        nextLayoutPatch.coverPattern = patch.coverPattern;
+      }
+      if (patch.coverTitleSlipStyle !== undefined) {
+        nextLayoutPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle;
+      }
+      if (patch.showCoverJunwang !== undefined) {
+        nextLayoutPatch.showCoverJunwang = patch.showCoverJunwang;
+      }
+      if (patch.showCoverHallName !== undefined) {
+        nextLayoutPatch.showCoverHallName = patch.showCoverHallName;
+      }
+      for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
+        if (patch[item.key] !== undefined) {
+          nextLayoutPatch[item.key] = patch[item.key];
+        }
+      }
+      if (patch.showBackCoverJunwang !== undefined) {
+        nextLayoutPatch.showBackCoverJunwang = patch.showBackCoverJunwang;
+      }
+      if (patch.showBackCoverHallName !== undefined) {
+        nextLayoutPatch.showBackCoverHallName = patch.showBackCoverHallName;
+      }
+      if (patch.showBackCoverSeal !== undefined) {
+        nextLayoutPatch.showBackCoverSeal = patch.showBackCoverSeal;
+      }
+      if (patch.showBackCoverCustodyNote !== undefined) {
+        nextLayoutPatch.showBackCoverCustodyNote =
+          patch.showBackCoverCustodyNote;
+        if (patch.showBackCoverCustodyNote) {
+          nextDefaultsPatch.summary = FRONT_MATTER_CUSTODY_NOTE;
+        }
+      }
+      if (patch.showCopyrightQr !== undefined) {
+        nextDefaultsPatch.showCopyrightQr = patch.showCopyrightQr;
+      }
+      if ('copyrightQrImageUrl' in patch) {
+        nextDefaultsPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
+      }
+      if (patch.resetBgModeToDefault) {
+        nextDefaultsPatch.customPageBgModes = {
+          ...(curDefaults.customPageBgModes ?? {}),
+          [patch.resetBgModeToDefault]: 'default',
+        };
+      }
+
+      let next = cur;
+      if (Object.keys(nextLayoutPatch).length > 0) {
+        next = applyFamilyLayoutPatch(next, nextLayoutPatch);
+      }
+      if (Object.keys(nextDefaultsPatch).length > 0) {
+        next = applyFrontMatterDefaultsPatch(next, nextDefaultsPatch);
+      }
+      return wrap(next, immediate ? 0 : WORKBENCH_DISCRETE_DEBOUNCE_MS);
+    },
+    changeBgMode: (snapshot, pageKey, mode) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(applyPageBgMode(cur, pageKey, mode), 0);
+    },
+    changeBgImage: (snapshot, pageKey, url) => {
+      const cur = unwrapFamilyState(snapshot, source.initialLayout);
+      return wrap(applyPageBgImage(cur, pageKey, url), 0);
+    },
+    resetToFamilyDefaults: () => null,
+    notifyResetComplete: () => {},
+  };
+}
+
+export function createBookWorkbenchAdapter(
+  source: BookWorkbenchSource,
+): WorkbenchScopeAdapter {
+  const wrap = (
+    state: BookWorkbenchDraft,
+    delayMs: number,
+    replacePublishingMeta?: boolean,
+  ): WorkbenchMutationResult => ({
+    snapshot: { scope: 'book', state },
+    delayMs,
+    replacePublishingMeta,
+  });
+
+  return {
+    scope: 'book',
+    entityKey: source.entityKey,
+    getInitialSnapshot: () => ({ scope: 'book', state: source.initialDraft }),
+    persist: async (payload) => {
+      if (payload.snapshot.scope !== 'book') return true;
+      return source.persist(payload.snapshot.state, {
+        replacePublishingMeta: payload.replacePublishingMeta,
+      });
+    },
+    composeLayout: (snapshot) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      return composeBookLayoutConfig(
+        source.familyLayout,
+        draft.publishingMeta,
+        draft.startPageNo,
+      );
+    },
+    resolveFrontMatterValues: (snapshot, composedLayout, currentYear) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      return resolveBookFrontMatterFormValues(
+        draft,
+        composedLayout,
+        source.familyLayout,
+        currentYear,
+      );
+    },
+    getVolumeNo: (snapshot) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      return draft.volumeNo;
+    },
+    getArchiveCode: (snapshot) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      return draft.publishingMeta?.archiveCode ?? '';
+    },
+    hasOverrides: (snapshot) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      return hasBookWorkbenchOverrides(draft.publishingMeta);
+    },
+    buildPreviewBook: (snapshot, composedLayout, liveHallName) => {
+      const draft = unwrapBookState(snapshot, source.initialDraft);
+      const fallbackName = source.familyName
+        ? `${source.familyName}家谱`
+        : '家族谱书';
+      return {
+        id: source.bookId,
+        bookName: draft.bookName.trim() || fallbackName,
+        headerName:
+          source.headerName?.trim() || draft.bookName.trim() || fallbackName,
+        hallName: liveHallName,
+        volumeNo: draft.volumeNo.trim() || '卷一',
+        editor: draft.editor.trim(),
+        compilationDate: draft.compilationDate.trim(),
+        sections: source.sections ?? createEmptyBookSections(),
+        publishingMeta: composedLayout.publishingMeta,
+        startPageNo: draft.startPageNo,
+        layoutConfig: composedLayout,
+        updatedAt: source.updatedAt ?? '',
+      };
+    },
+    resolveQrPreviewInputs: (composedLayout) => ({
+      qrImageDataUrl:
+        composedLayout.publishingMeta?.copyrightQrImageUrl ||
+        source.qrImageDataUrl,
+      qrUrl: source.qrUrl,
+    }),
+    selectPreset: (snapshot, preset) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(
+        applyBookOverrideLineageStyle(
+          prev,
+          source.familyLayout,
+          preset,
+          FRONT_MATTER_CUSTODY_NOTE,
+        ),
+        0,
+      );
+    },
+    applyLayoutPatch: (snapshot, normalizedPatch) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(applyBookOverrideLayoutPatch(prev, normalizedPatch), 0);
+    },
+    changeVolumeNo: (snapshot, nextVol) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap({ ...prev, volumeNo: nextVol }, 0);
+    },
+    changeFrontMatterText: (snapshot, patch) => {
+      const { bookName, volumeNo, editor, compilationDate, ...metaPatch } =
+        patch;
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      const next: BookWorkbenchDraft = {
+        ...prev,
+        ...(bookName !== undefined ? { bookName } : {}),
+        ...(volumeNo !== undefined ? { volumeNo } : {}),
+        ...(editor !== undefined ? { editor } : {}),
+        ...(compilationDate !== undefined ? { compilationDate } : {}),
+        ...(Object.keys(metaPatch).length > 0
+          ? {
+              publishingMeta: {
+                ...prev.publishingMeta,
+                ...(metaPatch as Partial<BookPublishingMeta>),
+              },
+            }
+          : {}),
+      };
+      return wrap(next, WORKBENCH_TEXT_DEBOUNCE_MS);
+    },
+    changeFrontMatterStyle: (snapshot, patch) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      let next = prev;
+      const layoutPatch: Partial<BookLayoutConfig> = {};
+      const metaPatch: Partial<BookPublishingMeta> = {};
+
+      if (patch.coverStyle !== undefined || patch.titleStyle !== undefined) {
+        metaPatch.pageTemplates = {
+          ...(prev.publishingMeta.pageTemplates ?? {}),
+          ...(patch.coverStyle !== undefined ? { cover: patch.coverStyle } : {}),
+          ...(patch.titleStyle !== undefined ? { title: patch.titleStyle } : {}),
+        };
+      }
+      if (patch.coverPattern !== undefined) {
+        layoutPatch.coverPattern = patch.coverPattern;
+      }
+      if (patch.coverTitleSlipStyle !== undefined) {
+        layoutPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle;
+      }
+      if (patch.showCoverJunwang !== undefined) {
+        layoutPatch.showCoverJunwang = patch.showCoverJunwang;
+      }
+      if (patch.showCoverHallName !== undefined) {
+        layoutPatch.showCoverHallName = patch.showCoverHallName;
+      }
+      for (const item of TITLE_PAGE_VISIBILITY_OPTIONS) {
+        if (patch[item.key] !== undefined) {
+          metaPatch[item.key] = patch[item.key];
+        }
+      }
+      if (patch.showBackCoverJunwang !== undefined) {
+        metaPatch.showBackCoverJunwang = patch.showBackCoverJunwang;
+      }
+      if (patch.showBackCoverHallName !== undefined) {
+        metaPatch.showBackCoverHallName = patch.showBackCoverHallName;
+      }
+      if (patch.showBackCoverSeal !== undefined) {
+        metaPatch.showBackCoverSeal = patch.showBackCoverSeal;
+      }
+      if (patch.showBackCoverCustodyNote !== undefined) {
+        metaPatch.showBackCoverCustodyNote = patch.showBackCoverCustodyNote;
+        if (
+          patch.showBackCoverCustodyNote &&
+          prev.publishingMeta.summary === undefined
+        ) {
+          metaPatch.summary = FRONT_MATTER_CUSTODY_NOTE;
+        }
+      }
+      if (patch.showCopyrightQr !== undefined) {
+        metaPatch.showCopyrightQr = patch.showCopyrightQr;
+      }
+      if ('copyrightQrImageUrl' in patch) {
+        metaPatch.copyrightQrImageUrl = patch.copyrightQrImageUrl;
+      }
+      if (patch.resetBgModeToDefault) {
+        metaPatch.customPageBgModes = {
+          ...(prev.publishingMeta.customPageBgModes ?? {}),
+          [patch.resetBgModeToDefault]: 'default',
+        };
+      }
+
+      if (Object.keys(layoutPatch).length > 0) {
+        next = applyBookOverrideLayoutPatch(next, layoutPatch);
+      }
+      if (Object.keys(metaPatch).length > 0) {
+        next = {
+          ...next,
+          publishingMeta: {
+            ...next.publishingMeta,
+            ...metaPatch,
+          },
+        };
+      }
+      return wrap(next, 0);
+    },
+    changeBgMode: (snapshot, pageKey, mode) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(applyBookOverridePageBgMode(prev, pageKey, mode), 0);
+    },
+    changeBgImage: (snapshot, pageKey, url) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(applyBookOverridePageBgImage(prev, pageKey, url), 0);
+    },
+    resetToFamilyDefaults: (snapshot) => {
+      const prev = unwrapBookState(snapshot, source.initialDraft);
+      return wrap(resetBookDraftToFamilyDefaults(prev), 0, true);
+    },
+    notifyResetComplete: () => {
+      source.onResetComplete?.();
+    },
+  };
+}
+
+export function createWorkbenchScopeAdapter(
+  source: BookStyleWorkbenchSource,
+): WorkbenchScopeAdapter {
+  return source.scope === 'family'
+    ? createFamilyWorkbenchAdapter(source)
+    : createBookWorkbenchAdapter(source);
 }

@@ -116,7 +116,11 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
   });
 
   it('drawLineageTablePage renders three-column table frame, headers, generation rows, and compact P2 refs in PDF', async () => {
-    const book = makeBook(MODERN_LAYOUT);
+    const layoutWithTitle: BookLayoutConfig = {
+      ...MODERN_LAYOUT,
+      headerStyle: 'none',
+    };
+    const book = makeBook(layoutWithTitle);
     const scene = buildPageRenderScene({
       page: {
         pageNo: 2,
@@ -146,7 +150,7 @@ describe('modern horizontal three-column lineage table (ADR-0195)', () => {
         ],
       },
       book,
-      layout: MODERN_LAYOUT,
+      layout: layoutWithTitle,
     });
 
     const drawnTexts: Array<{ text: string; font: string }> = [];

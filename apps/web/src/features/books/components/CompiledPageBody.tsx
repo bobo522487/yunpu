@@ -676,14 +676,18 @@ export const CompiledPageBody: React.FC<{
                 <tr>
                   <th
                     colSpan={3}
-                    className="border-b border-[#b8b2aa] px-3 py-2 text-center font-bold text-[#1c1815]"
-                    style={{
-                      fontFamily: regTypo.titleFontFamily,
-                      fontSize: `${regTypo.titleFontPx}px`,
-                    }}
+                    className="border-b border-[#b8b2aa] px-3 py-2 text-center text-[#1c1815]"
                   >
-                    {body.title}
-                    {body.genRangeLabel}
+                    <h2
+                      className="m-0 font-bold text-center"
+                      style={{
+                        fontFamily: regTypo.titleFontFamily,
+                        fontSize: `${regTypo.titleFontPx}px`,
+                      }}
+                    >
+                      {body.title}
+                      {body.genRangeLabel}
+                    </h2>
                   </th>
                 </tr>
               )}

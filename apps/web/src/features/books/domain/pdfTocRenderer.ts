@@ -84,7 +84,10 @@ export function drawTocPage(
     for (const entry of entries) {
       if (colX < box.x + itemFont * 1.2) break;
       const isVol = entry.level === 1;
-      const curFont = isVol ? volFont : itemFont;
+      const curFont =
+        isVol && layout.tocTypography?.chapter?.fontSizePt !== undefined
+          ? volFont
+          : itemFont;
 
       // 底部页码底端对齐（中文个位齐底；阿拉伯数字按 GB/T 15835 §13 顺时针转 90°）
       const pageText = mapVerticalPunctuation(

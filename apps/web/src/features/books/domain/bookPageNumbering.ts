@@ -17,7 +17,6 @@ import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
 import { getLineageStyleStrategy } from './lineageStyleStrategy';
 import { resolveRegisterTypography } from './bookTextMeasurer';
 import {
-  PDF_TYPOGRAPHY_PT,
   ptToPx,
   resolveTocTypography,
   resolvePaperDimensionsMm,

@@ -499,8 +499,9 @@ const ArticlesPage: React.FC = () => {
         />
       ) : null}
 
-{canWrite && (
       </div>
+
+      {canWrite && (
       <ArticleMetaModal
         open={isCreateArticleOpen}
         mode="create"

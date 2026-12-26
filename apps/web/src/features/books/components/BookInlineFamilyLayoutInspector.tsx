@@ -618,129 +618,131 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </div>
           </div>
 
-          {currentShowToc && (
-            <div
-              data-testid="inline-toc-style-section"
-              className="space-y-4 rounded-xl border border-border/70 bg-card p-3.5"
-            >
-              <div className="text-[12px] font-semibold text-foreground">
-                目录样式
-              </div>
+          <div
+            data-testid="inline-toc-style-section"
+            aria-disabled={!currentShowToc ? 'true' : undefined}
+            className={cn(
+              'space-y-4 rounded-xl border border-border/70 bg-card p-3.5 transition-opacity',
+              !currentShowToc && 'opacity-60',
+            )}
+          >
+            <div className="text-[12px] font-semibold text-foreground">
+              目录样式
+            </div>
 
-              <CompactOptionGroup
-                label="目录排向"
-                testId="inline-toc-group-direction"
-              >
-                {DIRECTION_PILLS.map((opt) => (
+            <CompactOptionGroup
+              label="目录排向"
+              testId="inline-toc-group-direction"
+            >
+              {DIRECTION_PILLS.map((opt) => (
+                <CompactPill
+                  key={opt.value}
+                  active={currentTocStyle === opt.value}
+                  disabled={isDisabled || !currentShowToc}
+                  testId={`inline-toc-direction-${opt.value}`}
+                  onClick={() =>
+                    handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
+                  }
+                >
+                  {opt.label}
+                </CompactPill>
+              ))}
+            </CompactOptionGroup>
+
+            <CompactOptionGroup
+              label="页码样式"
+              testId="inline-toc-group-page-num"
+            >
+              <div className="flex w-full flex-col gap-1.5">
+                {TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => (
                   <CompactPill
                     key={opt.value}
-                    active={currentTocStyle === opt.value}
-                    disabled={isDisabled}
-                    testId={`inline-toc-direction-${opt.value}`}
+                    active={currentTocPageNumStyle === opt.value}
+                    disabled={isDisabled || !currentShowToc}
+                    testId={`inline-toc-page-num-${opt.value}`}
                     onClick={() =>
-                      handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
+                      handleSharedLayoutPatch(
+                        { tocPageNumberStyle: opt.value },
+                        0,
+                      )
                     }
                   >
                     {opt.label}
                   </CompactPill>
                 ))}
-              </CompactOptionGroup>
+              </div>
+            </CompactOptionGroup>
 
-              <CompactOptionGroup
-                label="页码样式"
-                testId="inline-toc-group-page-num"
-              >
-                <div className="flex w-full flex-col gap-1.5">
-                  {TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => (
-                    <CompactPill
-                      key={opt.value}
-                      active={currentTocPageNumStyle === opt.value}
-                      disabled={isDisabled}
-                      testId={`inline-toc-page-num-${opt.value}`}
-                      onClick={() =>
-                        handleSharedLayoutPatch(
-                          { tocPageNumberStyle: opt.value },
-                          0,
-                        )
-                      }
+            <div
+              role="group"
+              aria-label="字体字号设置"
+              data-testid="inline-toc-group-typography"
+              className="space-y-2"
+            >
+              <div className="text-[11.5px] font-medium text-muted-foreground">
+                字体字号设置
+              </div>
+              <div className="space-y-2">
+                {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
+                  const slotVal = resolvedTocTypo[slot.key];
+                  const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
+                    slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
+                  )
+                    ? [...TOC_FONT_SIZE_OPTIONS]
+                    : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
+                        (a, b) => a - b,
+                      );
+                  return (
+                    <div
+                      key={slot.key}
+                      data-testid={`inline-toc-typo-${slot.key}`}
+                      className="flex items-center gap-1.5"
                     >
-                      {opt.label}
-                    </CompactPill>
-                  ))}
-                </div>
-              </CompactOptionGroup>
-
-              <div
-                role="group"
-                aria-label="字体字号设置"
-                data-testid="inline-toc-group-typography"
-                className="space-y-2"
-              >
-                <div className="text-[11.5px] font-medium text-muted-foreground">
-                  字体字号设置
-                </div>
-                <div className="space-y-2">
-                  {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
-                    const slotVal = resolvedTocTypo[slot.key];
-                    const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
-                      slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
-                    )
-                      ? [...TOC_FONT_SIZE_OPTIONS]
-                      : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
-                          (a, b) => a - b,
-                        );
-                    return (
-                      <div
-                        key={slot.key}
-                        data-testid={`inline-toc-typo-${slot.key}`}
-                        className="flex items-center gap-1.5"
+                      <span className="w-8 shrink-0 text-[12px] text-muted-foreground">
+                        {slot.label}
+                      </span>
+                      <select
+                        aria-label={`目录${slot.label}字体`}
+                        data-testid={`inline-toc-typo-${slot.key}-font`}
+                        disabled={isDisabled || !currentShowToc}
+                        value={slotVal.fontFamily}
+                        onChange={(e) =>
+                          handlePatchTocTypography(slot.key, {
+                            fontFamily: e.target.value as BookFontFamily,
+                          })
+                        }
+                        className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                       >
-                        <span className="w-8 shrink-0 text-[12px] text-muted-foreground">
-                          {slot.label}
-                        </span>
-                        <select
-                          aria-label={`目录${slot.label}字体`}
-                          data-testid={`inline-toc-typo-${slot.key}-font`}
-                          disabled={isDisabled}
-                          value={slotVal.fontFamily}
-                          onChange={(e) =>
-                            handlePatchTocTypography(slot.key, {
-                              fontFamily: e.target.value as BookFontFamily,
-                            })
-                          }
-                          className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                        >
-                          {FONT_OPTIONS.map((f) => (
-                            <option key={f.value} value={f.value}>
-                              {f.label}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label={`目录${slot.label}字号`}
-                          data-testid={`inline-toc-typo-${slot.key}-size`}
-                          disabled={isDisabled}
-                          value={slotVal.fontSizePt}
-                          onChange={(e) =>
-                            handlePatchTocTypography(slot.key, {
-                              fontSizePt: Number(e.target.value),
-                            })
-                          }
-                          className="h-7 w-[68px] shrink-0 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                        >
-                          {sizeOptions.map((pt) => (
-                            <option key={pt} value={pt}>
-                              {pt}pt
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  })}
-                </div>
+                        {FONT_OPTIONS.map((f) => (
+                          <option key={f.value} value={f.value}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={`目录${slot.label}字号`}
+                        data-testid={`inline-toc-typo-${slot.key}-size`}
+                        disabled={isDisabled || !currentShowToc}
+                        value={slotVal.fontSizePt}
+                        onChange={(e) =>
+                          handlePatchTocTypography(slot.key, {
+                            fontSizePt: Number(e.target.value),
+                          })
+                        }
+                        className="h-7 w-[68px] shrink-0 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                      >
+                        {sizeOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}pt
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 

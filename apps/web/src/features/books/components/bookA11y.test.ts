@@ -53,7 +53,7 @@ describe('book workflow accessibility (W12)', () => {
     expect(nav).toContain('Home');
     expect(nav).toContain('End');
     expect(read('./BookWorkspace.tsx')).toContain('BookWorkspaceMobileBar');
-    expect(read('./BookWorkspace.tsx')).not.toContain('<BookWorkspaceTopBar');
+    expect(read('./BookWorkspace.tsx')).toContain('<BookWorkspaceTopBar');
   });
 
   it('keeps catalog reorder controls visible with focus rings and labels', () => {

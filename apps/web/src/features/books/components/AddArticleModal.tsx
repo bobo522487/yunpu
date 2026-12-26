@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Check, FileText, FolderOpen, Search, X } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import {
+  ArrowUpRight,
+  Check,
+  FileText,
+  FolderOpen,
+  Search,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ModalFooter, ModalHeader, ModalShell } from '@/components/ui/modal';
@@ -50,7 +58,7 @@ function collectFolderArticles(
 }
 
 /**
- * 添加谱文弹窗（ADR-0108）：按文件夹分组多选谱文，支持搜索与整夹全选。
+ * 添加谱文弹窗（ADR-0108 / ADR-0196）：按文件夹分组多选谱文，支持搜索、整夹全选与直达谱文库新建。
  */
 export const AddArticleModal: React.FC<AddArticleModalProps> = ({
   open,
@@ -230,10 +238,24 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 space-y-3 max-h-[52vh]">
         {filteredGroups.length === 0 ? (
-          <div className="py-12 text-center text-[13px] text-muted-foreground">
-            {keyword.trim()
-              ? '未找到匹配的谱文或文件夹'
-              : '当前家族暂无谱文，可先前往「谱文」模块撰写'}
+          <div className="py-12 text-center space-y-2.5 text-[13px] text-muted-foreground">
+            <p>
+              {keyword.trim()
+                ? '未找到匹配的谱文或文件夹'
+                : '当前家族暂无谱文，可先前往谱文库撰写'}
+            </p>
+            {!keyword.trim() && (
+              <Link
+                to="/projects/$projectId/articles"
+                params={{ projectId }}
+                search={{ fromBook: book.id }}
+                onClick={handleClose}
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+              >
+                <span>前往谱文库新建</span>
+                <ArrowUpRight size={13} aria-hidden />
+              </Link>
+            )}
           </div>
         ) : (
           filteredGroups.map((group) => {
@@ -313,10 +335,23 @@ export const AddArticleModal: React.FC<AddArticleModalProps> = ({
       </div>
 
       <ModalFooter className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-muted-foreground tabular-nums">
-          已选 {selectedList.length} 篇谱文
-        </span>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-[12px] text-muted-foreground tabular-nums shrink-0">
+            已选 {selectedList.length} 篇谱文
+          </span>
+          <Link
+            to="/projects/$projectId/articles"
+            params={{ projectId }}
+            search={{ fromBook: book.id }}
+            onClick={handleClose}
+            data-testid="add-article-create-link"
+            className="inline-flex items-center gap-0.5 text-[12px] font-medium text-primary hover:underline truncate"
+          >
+            <span>新建谱文并去写作</span>
+            <ArrowUpRight size={12} aria-hidden />
+          </Link>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"

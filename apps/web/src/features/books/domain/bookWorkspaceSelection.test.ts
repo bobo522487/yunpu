@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
-import type { BookLayoutConfig, BookRecord } from '../types';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   findCatalogNode,
   matchesChecklistItemKey,
@@ -14,6 +14,7 @@ import {
   resolveLineageNodeOutputState,
   resolveTargetBreadcrumb,
   resolveTargetFromChecklistKey,
+  resolveTargetFromCompiledPage,
   serializeWorkspaceTargetParam,
 } from './bookWorkspaceSelection';
 import {
@@ -265,5 +266,101 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
       'utf-8',
     );
     expect(workbenchSrc).toContain('hideLineageOutputToggles={!isFamily}');
+  });
+
+  it('resolves workspace target from compiled page for bidirectional canvas-to-inspector sync (ADR-0196)', () => {
+    const book = makeBook('b1', 'art-1');
+    const makePage = (
+      partial: Partial<CompiledPage> & Pick<CompiledPage, 'type' | 'pageNo'>,
+    ): CompiledPage => ({
+      sectionCode: 'body',
+      headerTitle: '陈氏宗谱',
+      eyebrowTitle: '正文',
+      hallName: '聚兴堂',
+      ...partial,
+    });
+
+    expect(
+      resolveTargetFromCompiledPage(makePage({ type: 'cover', pageNo: 0 }), book),
+    ).toEqual({ kind: 'front_matter', pageKey: 'cover' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({ type: 'cover_inside', pageNo: 0 }),
+        book,
+      ),
+    ).toEqual({ kind: 'front_matter', pageKey: 'cover_inside' });
+
+    expect(
+      resolveTargetFromCompiledPage(makePage({ type: 'toc', pageNo: 0 }), book),
+    ).toEqual({ kind: 'toc' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({ type: 'lineage_index', pageNo: 1 }),
+        book,
+      ),
+    ).toEqual({ kind: 'index' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({ type: 'article', pageNo: 3, sourceNodeId: 'node-b1-art' }),
+        book,
+      ),
+    ).toEqual({ kind: 'article', nodeId: 'node-b1-art', articleId: 'art-1' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({
+          type: 'lineage_tree',
+          pageNo: 5,
+          sourceNodeId: 'node-b1-lin',
+        }),
+        book,
+      ),
+    ).toEqual({ kind: 'lineage_tree', nodeId: 'node-b1-lin' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({
+          type: 'lineage_table',
+          pageNo: 8,
+          sourceNodeId: 'node-b1-lin',
+        }),
+        book,
+      ),
+    ).toEqual({ kind: 'lineage_table', nodeId: 'node-b1-lin' });
+
+    expect(
+      resolveTargetFromCompiledPage(
+        makePage({ type: 'blank_spacer', pageNo: 9 }),
+        book,
+      ),
+    ).toEqual({ kind: 'blank_spacer' });
+  });
+
+  it('decouples WordArticleEditor from BookContextualEditPane and wires round-trip return strip in ArticlesPage (ADR-0196)', () => {
+    const editPaneSrc = readFileSync(
+      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
+      'utf-8',
+    );
+    expect(editPaneSrc).not.toContain('WordArticleEditor');
+    expect(editPaneSrc).not.toContain('ArticleConflictDialog');
+    expect(editPaneSrc).toContain('book-context-article-inspector');
+    expect(editPaneSrc).toContain('book-article-edit-link');
+    expect(editPaneSrc).toContain('前往谱文库编辑');
+
+    const articlesPageSrc = readFileSync(
+      resolve(__dirname, '../../articles/pages/ArticlesPage.tsx'),
+      'utf-8',
+    );
+    expect(articlesPageSrc).toContain('articles-return-to-book-bar');
+    expect(articlesPageSrc).toContain('fromBook');
+
+    const addModalSrc = readFileSync(
+      resolve(__dirname, '../components/AddArticleModal.tsx'),
+      'utf-8',
+    );
+    expect(addModalSrc).toContain('add-article-create-link');
   });
 });

@@ -9,7 +9,7 @@ import {
   Plus,
   ScrollText,
 } from 'lucide-react';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { findItemDeep } from '../../../components/common/Tree/utilities';
 import { composeBookLayoutConfig } from '@yunpu/shared';
@@ -49,6 +49,9 @@ import { ArticleMetaModal } from '../components/ArticleMetaModal';
 
 const ArticlesPage: React.FC = () => {
   const navigate = useNavigate();
+  const routeSearch = useSearch({
+    from: '/_authenticated/projects/$projectId/articles',
+  });
   const {
     projectId: activeProjectId,
     project: activeProject,
@@ -85,6 +88,12 @@ const ArticlesPage: React.FC = () => {
     toast.error(`谱文保存失败：${saveError}`);
     clearSaveError();
   }, [saveError, clearSaveError]);
+
+  useEffect(() => {
+    if (activeProjectId && routeSearch.articleId) {
+      selectArticleNode(activeProjectId, routeSearch.articleId);
+    }
+  }, [activeProjectId, routeSearch.articleId, selectArticleNode]);
 
   const defaultArticleId = useMemo(
     () =>
@@ -195,9 +204,40 @@ const ArticlesPage: React.FC = () => {
     );
   };
 
+  const sourceBook = useMemo(
+    () =>
+      routeSearch.fromBook
+        ? (projectBooks ?? []).find((b) => b.id === routeSearch.fromBook) ?? null
+        : null,
+    [projectBooks, routeSearch.fromBook],
+  );
+
+  const returnToBookBar = routeSearch.fromBook && activeProjectId ? (
+    <div
+      data-testid="articles-return-to-book-bar"
+      className="h-9 px-4 border-b border-border/70 bg-[var(--surface-subtle)] flex items-center justify-between gap-3 shrink-0"
+    >
+      <Link
+        to="/projects/$projectId/books"
+        params={{ projectId: activeProjectId }}
+        search={{ book: routeSearch.fromBook }}
+        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline"
+      >
+        <ArrowLeft size={13} aria-hidden />
+        <span>
+          返回{sourceBook ? `《${sourceBook.bookName}》` : '谱书工作台'}
+        </span>
+      </Link>
+      <span className="text-[12px] text-muted-foreground">
+        修改将自动同步至谱书预览
+      </span>
+    </div>
+  ) : null;
+
   if (activeArticleDoc) {
     return (
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-background">
+        {returnToBookBar}
         <WordArticleEditor
           article={activeArticleDoc}
           familyName={activeProject?.name}
@@ -234,7 +274,9 @@ const ArticlesPage: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-background">
+    <div className="flex-1 h-full flex flex-col overflow-hidden bg-background">
+      {returnToBookBar}
+      <div className="flex-1 overflow-y-auto">
       <div className="max-w-5xl mx-auto px-4 md:px-8 py-7 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -457,7 +499,9 @@ const ArticlesPage: React.FC = () => {
         />
       ) : null}
 
-{canWrite && (
+      </div>
+
+      {canWrite && (
       <ArticleMetaModal
         open={isCreateArticleOpen}
         mode="create"

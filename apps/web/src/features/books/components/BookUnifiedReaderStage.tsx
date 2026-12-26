@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { errorMessage } from '../../../lib/api';
 import { useElementFullscreen } from '../../../hooks/useElementFullscreen';
@@ -35,6 +35,30 @@ import { BookUnifiedReaderTopBar } from './BookUnifiedReaderTopBar';
 
 const BASE_PAGE_WIDTH = 560;
 
+export interface BookReaderToolbarState {
+  currentPageNumber: number;
+  totalPages: number;
+  zoomPct: number;
+  fitMode: 'page' | 'width';
+  spreadMode: boolean;
+  showProofWatermark: boolean;
+  isFullscreen: boolean;
+  sidebarOpen: boolean;
+}
+
+export interface BookUnifiedReaderStageHandle {
+  jumpToPageNumber: (pageNo: number) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  setZoomPct: (pct: number) => void;
+  toggleFitMode: () => void;
+  toggleSpreadMode: () => void;
+  toggleProofWatermark: () => void;
+  openSearch: () => void;
+  toggleFullscreen: () => void;
+  openProperties: () => void;
+}
+
 export interface BookUnifiedReaderStageProps {
   title: string;
   book: BookRecord;
@@ -60,6 +84,12 @@ export interface BookUnifiedReaderStageProps {
   targetPageSeq?: number;
   /** 右侧翻页时同步当前可见页的 1-based 物理页索引，用于左侧目录双向高亮 */
   onActivePagesChange?: (activePages1Based: number[]) => void;
+  /** 隐藏内层阅读器顶栏（ADR-0196：由外层 48px 工作台唯一顶栏接管，避免双顶栏堆叠） */
+  hideTopBar?: boolean;
+  /** 供外层唯一顶栏驱动阅读器画布的命令句柄 */
+  stageHandleRef?: React.Ref<BookUnifiedReaderStageHandle>;
+  /** 向上同步页码、缩放、单双页、校样水印等顶栏状态 */
+  onToolbarStateChange?: (state: BookReaderToolbarState) => void;
 }
 
 export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
@@ -79,6 +109,9 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
   targetPageNumber = null,
   targetPageSeq = 0,
   onActivePagesChange,
+  hideTopBar = false,
+  stageHandleRef,
+  onToolbarStateChange,
 }) => {
   const layoutOpts = useMemo(() => resolveBookLayoutOptions(layout), [layout]);
   const openDirection: BookOpenDirection = layoutOpts.openDirection;
@@ -416,6 +449,84 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         ? { transform: 'perspective(1800px) rotateY(4deg) scale(0.992)', opacity: 0.9 }
         : {};
 
+  const handleZoomIn = useCallback(() => {
+    setAutoFit(false);
+    setZoomPct((z) => stepViewportZoomPercent(z, 1));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setAutoFit(false);
+    setZoomPct((z) => stepViewportZoomPercent(z, -1));
+  }, []);
+
+  const handleSetZoom = useCallback((next: number) => {
+    setAutoFit(false);
+    setZoomPct(clampViewportZoomPercent(next));
+  }, []);
+
+  const handleToggleFit = useCallback(() => {
+    const next = fitMode === 'page' ? 'width' : 'page';
+    setAutoFit(true);
+    setFitMode(next);
+    computeFitZoom(next);
+  }, [fitMode, computeFitZoom]);
+
+  const handleToggleProof = useCallback(() => {
+    setShowProofWatermark((v) => !v);
+  }, []);
+
+  useImperativeHandle(
+    stageHandleRef,
+    () => ({
+      jumpToPageNumber: (pageNo: number) => jumpToPageIndex(pageNo - 1),
+      zoomIn: handleZoomIn,
+      zoomOut: handleZoomOut,
+      setZoomPct: handleSetZoom,
+      toggleFitMode: handleToggleFit,
+      toggleSpreadMode: handleToggleSpreadMode,
+      toggleProofWatermark: handleToggleProof,
+      openSearch: handleOpenSearch,
+      toggleFullscreen: () => void handleToggleFullscreen(),
+      openProperties: () => setPropertiesOpen(true),
+    }),
+    [
+      jumpToPageIndex,
+      handleZoomIn,
+      handleZoomOut,
+      handleSetZoom,
+      handleToggleFit,
+      handleToggleSpreadMode,
+      handleToggleProof,
+      handleOpenSearch,
+      handleToggleFullscreen,
+    ],
+  );
+
+  const onToolbarStateChangeRef = useRef(onToolbarStateChange);
+  onToolbarStateChangeRef.current = onToolbarStateChange;
+
+  useEffect(() => {
+    onToolbarStateChangeRef.current?.({
+      currentPageNumber,
+      totalPages: pages.length,
+      zoomPct,
+      fitMode,
+      spreadMode,
+      showProofWatermark,
+      isFullscreen: effectiveFullscreen,
+      sidebarOpen,
+    });
+  }, [
+    currentPageNumber,
+    pages.length,
+    zoomPct,
+    fitMode,
+    spreadMode,
+    showProofWatermark,
+    effectiveFullscreen,
+    sidebarOpen,
+  ]);
+
   return (
     <div
       ref={rootRef}
@@ -423,8 +534,8 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
       data-testid={embedded ? 'book-viewer-reader' : 'unified-pdf-reader'}
       className={`${fallbackFullscreen ? 'fixed inset-0 z-50 h-screen w-screen' : embedded ? 'flex-1 h-full' : 'h-screen w-screen'} flex flex-col bg-[var(--lineage-canvas-bg)] text-foreground overflow-hidden select-none focus:outline-none`}
     >
-      {/* Top Toolbar (Chrome Native PDF Viewer) */}
-      <BookUnifiedReaderTopBar
+      {/* Top Toolbar (hidden when hoisted into BookWorkspace 48px single topbar per ADR-0196) */}
+      {!hideTopBar && <BookUnifiedReaderTopBar
         title={title}
         specSummary={specSummary}
         readOnlyViewer={readOnlyViewer}
@@ -471,7 +582,7 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
         isFullscreen={effectiveFullscreen}
         onToggleFullscreen={() => void handleToggleFullscreen()}
         onOpenProperties={() => setPropertiesOpen(true)}
-      />
+      />}
 
       {/* Body: Left Dual-Column Sidebar + Right Theme-Adaptive Stage */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">

@@ -131,7 +131,9 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       readFileSync(resolve(__dirname, './BookWorkspace.tsx'), 'utf-8') +
       '\n' +
       readFileSync(resolve(__dirname, './BookContentChecklist.tsx'), 'utf-8');
-    expect(workspaceSrc).not.toContain('<BookWorkspaceTopBar');
+    expect(workspaceSrc).toContain('<BookWorkspaceTopBar');
+    expect(workspaceSrc).toContain('hideTopBar');
+    expect(workspaceSrc).toContain('hideGlobalActions');
     expect(workspaceSrc).toContain('book-contextual-edit-pane');
     expect(workspaceSrc).toContain('book-live-preview-pane');
     expect(workspaceSrc).toContain('defaultSpreadMode={false}');
@@ -284,7 +286,7 @@ describe('ADR-0176 preview jump fix & front/back binding pages checklist', () =>
     );
     expect(workspaceSrc).toContain('physicalPageRanges');
     expect(workspaceSrc).toContain('activePreviewPages');
-    expect(workspaceSrc).toContain('onActivePagesChange={setActivePreviewPages}');
+    expect(workspaceSrc).toContain('onActivePagesChange={handleActivePagesChange}');
   });
 
   it('enforces strict single-item highlight and follows moved nodes in BookContentChecklist', () => {

@@ -1,21 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BookOpen, Eye, FilePlus, FileText, GitFork, PanelRightOpen, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  FilePlus,
+  FileText,
+  GitFork,
+  Trash2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { useArticleStore } from '../../../store/useArticleStore';
-import { ArticleConflictDialog } from '../../articles/components/ArticleConflictDialog';
-import { WordArticleEditor } from '../../articles/components/WordArticleEditor';
-import { useArticleActions } from '../../articles/queries';
 import type { ArticleDocument } from '../../articles/types';
-import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
-import { resolvePageBanxinSide } from '../domain/bookFlipReaderModel';
-import {
-  resolveBookLayoutOptions,
-  resolveBookStylePreset,
-} from '../domain/bookLayoutPresets';
+import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
 import {
   findCatalogNode,
   resolveArticleFromStorageMap,
@@ -26,6 +24,7 @@ import {
 import type {
   BookLayoutConfig,
   BookRecord,
+  CatalogArticleNode,
   CatalogChapterNode,
   CatalogLineageNode,
   CompiledPage,
@@ -38,7 +37,7 @@ export interface BookContextualEditPaneProps {
   familyName: string;
   hallName: string;
   book: BookRecord;
-  books: readonly BookRecord[];
+  books?: readonly BookRecord[];
   layout: BookLayoutConfig;
   compiledPages?: readonly CompiledPage[];
   target: BookWorkspaceTarget;
@@ -50,9 +49,6 @@ export interface BookContextualEditPaneProps {
     command: BookCatalogCommand,
   ) => { blockedReason?: string };
   onSelectTarget: (target: BookWorkspaceTarget, physicalPage?: number) => void;
-  onSwitchToPreview: () => void;
-  isPreviewOpen?: boolean;
-  onExpandPreview?: () => void;
   onRequestAddArticle: (volumeId: string, chapter?: CatalogChapterNode) => void;
 }
 
@@ -60,26 +56,216 @@ const ContextHeader: React.FC<{
   section: string;
   title: string;
   scopeBadge?: string;
-  trailing?: React.ReactNode;
-}> = ({ section, title, scopeBadge, trailing }) => (
-  <div className="px-5 py-3 border-b border-border/70 bg-card/60 flex items-center justify-between gap-3 shrink-0">
-    <div className="flex items-center gap-2 min-w-0">
+}> = ({ section, title, scopeBadge }) => (
+  <div className="px-4 py-2.5 border-b border-border/70 bg-card/60 flex items-center justify-between gap-2 shrink-0">
+    <div className="flex items-center gap-1.5 min-w-0">
       <span className="text-[12px] text-muted-foreground shrink-0">
         {section}
       </span>
       <span className="text-[12px] text-muted-foreground/60 shrink-0">/</span>
-      <h2 className="text-[14px] font-semibold text-foreground truncate">
+      <h2 className="text-[13px] font-semibold text-foreground truncate">
         {title}
       </h2>
-      {scopeBadge && (
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary shrink-0">
-          {scopeBadge}
-        </span>
-      )}
     </div>
-    {trailing}
+    {scopeBadge && (
+      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary shrink-0">
+        {scopeBadge}
+      </span>
+    )}
   </div>
 );
+
+const InlineArticleInspectorPanel: React.FC<{
+  projectId: string;
+  book: BookRecord;
+  node: CatalogArticleNode;
+  volumeTitle: string;
+  chapterTitle?: string;
+  articleDoc: ArticleDocument;
+  pageRangeLabel: string;
+  disabled: boolean;
+  onUpdateNode: (updates: {
+    displayTitle?: string;
+    inToc?: boolean;
+    pageBreakBefore?: boolean;
+  }) => void;
+  onRemoveNode: () => void;
+}> = ({
+  projectId,
+  book,
+  node,
+  volumeTitle,
+  chapterTitle,
+  articleDoc,
+  pageRangeLabel,
+  disabled,
+  onUpdateNode,
+  onRemoveNode,
+}) => {
+  const [displayTitle, setDisplayTitle] = useState(
+    node.displayTitle || articleDoc.title || node.sourceTitle || '',
+  );
+
+  useEffect(() => {
+    setDisplayTitle(
+      node.displayTitle || articleDoc.title || node.sourceTitle || '',
+    );
+  }, [node.id, node.displayTitle, articleDoc.title, node.sourceTitle]);
+
+  const wordCount = articleDoc.wordCount ?? 0;
+
+  const commitDisplayTitle = () => {
+    const trimmed = displayTitle.trim();
+    const fallback = articleDoc.title || node.sourceTitle || '未命名谱文';
+    const nextValue = trimmed || fallback;
+    setDisplayTitle(nextValue);
+    if (nextValue !== node.displayTitle) {
+      onUpdateNode({ displayTitle: nextValue });
+    }
+  };
+
+  return (
+    <div
+      data-testid="book-context-article-inspector"
+      className="flex-1 h-full overflow-y-auto bg-background"
+    >
+      <div className="px-4 py-4 space-y-4">
+        {/* 元信息摘要 */}
+        <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden text-[13px]">
+          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">来源谱文</span>
+            <span className="text-foreground font-medium truncate">
+              {articleDoc.title}
+            </span>
+          </div>
+          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">所属分卷</span>
+            <span className="text-foreground truncate">
+              {chapterTitle ? `${volumeTitle} · ${chapterTitle}` : volumeTitle}
+            </span>
+          </div>
+          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">本册页码</span>
+            <span className="text-foreground font-mono text-[12px] tabular-nums">
+              {pageRangeLabel}
+            </span>
+          </div>
+          <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">正文规模</span>
+            <span className="text-foreground tabular-nums">
+              约 {wordCount.toLocaleString('zh-CN')} 字
+            </span>
+          </div>
+        </div>
+
+        {/* 本册编排属性 */}
+        <div className="space-y-1.5">
+          <span className="px-1 text-[12px] font-medium text-muted-foreground">
+            本册编排属性
+          </span>
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+            <div className="px-3.5 py-2.5 space-y-1.5">
+              <label
+                htmlFor="book-article-display-title"
+                className="block text-[12px] font-medium text-foreground"
+              >
+                入册显示名
+              </label>
+              <Input
+                id="book-article-display-title"
+                data-testid="book-article-display-title-input"
+                disabled={disabled}
+                value={displayTitle}
+                onChange={(e) => setDisplayTitle(e.target.value)}
+                onBlur={commitDisplayTitle}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitDisplayTitle();
+                  }
+                }}
+                className="h-8 text-[13px]"
+              />
+            </div>
+
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <label
+                htmlFor="book-article-in-toc"
+                className={`text-[13px] font-medium text-foreground ${
+                  disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
+                收录至目录
+              </label>
+              <Switch
+                id="book-article-in-toc"
+                data-testid="book-article-in-toc-switch"
+                disabled={disabled}
+                checked={node.inToc !== false}
+                onCheckedChange={(checked) => onUpdateNode({ inToc: checked })}
+              />
+            </div>
+
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <label
+                htmlFor="book-article-page-break"
+                className={`text-[13px] font-medium text-foreground ${
+                  disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              >
+                篇前另起一页
+              </label>
+              <Switch
+                id="book-article-page-break"
+                data-testid="book-article-page-break-switch"
+                disabled={disabled}
+                checked={Boolean(node.pageBreakBefore)}
+                onCheckedChange={(checked) =>
+                  onUpdateNode({ pageBreakBefore: checked })
+                }
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 写作回环与移出操作 */}
+        <div className="space-y-2 pt-1">
+          <Link
+            to="/projects/$projectId/articles"
+            params={{ projectId }}
+            search={{
+              articleId: articleDoc.id,
+              fromBook: book.id,
+              fromNode: node.id,
+            }}
+            data-testid="book-article-edit-link"
+            className="w-full h-9 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium transition-colors"
+          >
+            <span>前往谱文库编辑</span>
+            <ArrowUpRight size={14} aria-hidden />
+          </Link>
+
+          {!disabled && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="book-article-remove-btn"
+              onClick={onRemoveNode}
+              className="w-full h-8 gap-1.5 text-[12px] text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+            >
+              <Trash2 size={13} aria-hidden />
+              <span>从本册移除</span>
+            </Button>
+          )}
+          <p className="text-[11px] text-muted-foreground leading-relaxed px-0.5">
+            正文修改在「谱文库」完成，返回本册即实时同步；移出仅影响本册编排，不会删除原稿。
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const InlineLineageNodeSettings: React.FC<{
   projectId: string;
@@ -137,7 +323,7 @@ const InlineLineageNodeSettings: React.FC<{
       data-testid="book-context-lineage-node-panel"
       className="flex-1 h-full overflow-y-auto bg-background"
     >
-      <div className="max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-5">
+      <div className="px-4 py-4 space-y-4">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
             <span className="text-[12px] font-medium text-muted-foreground">
@@ -187,12 +373,14 @@ const InlineLineageNodeSettings: React.FC<{
                 },
               ] as const
             ).map((row) => (
-              <div key={row.id} className="px-4 py-3 space-y-1.5">
+              <div key={row.id} className="px-3.5 py-2.5 space-y-1">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor={`inline-lin-${row.id}`}
                     className={`text-[13px] font-medium text-foreground ${
-                      row.rowDisabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                      row.rowDisabled
+                        ? 'opacity-60 cursor-not-allowed'
+                        : 'cursor-pointer'
                     }`}
                   >
                     生成{row.label}
@@ -215,7 +403,7 @@ const InlineLineageNodeSettings: React.FC<{
         {(node.startMemberName || node.chartName) && (
           <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
             {node.chartName && (
-              <div className="min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-[13px]">
+              <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px]">
                 <span className="text-muted-foreground">来源世系</span>
                 <span className="text-foreground font-medium truncate">
                   {node.chartName}
@@ -223,7 +411,7 @@ const InlineLineageNodeSettings: React.FC<{
               </div>
             )}
             {node.startMemberName && (
-              <div className="min-h-[42px] px-4 py-2 flex items-center justify-between gap-3 text-[13px]">
+              <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px]">
                 <span className="text-muted-foreground">起始族人</span>
                 <span className="text-foreground">
                   {node.startMemberName}
@@ -272,11 +460,11 @@ const InlineChapterPanel: React.FC<{
       data-testid="book-context-chapter-panel"
       className="flex-1 h-full overflow-y-auto bg-background"
     >
-      <div className="max-w-2xl mx-auto px-5 sm:px-7 py-5 space-y-5">
-        <div className="rounded-xl border border-border/70 bg-card px-4 py-3 flex items-center gap-3">
+      <div className="px-4 py-4 space-y-4">
+        <div className="rounded-xl border border-border/70 bg-card px-3.5 py-2.5 space-y-1.5">
           <label
             htmlFor="book-context-chapter-title"
-            className="w-16 shrink-0 text-[13px] text-foreground"
+            className="block text-[12px] font-medium text-foreground"
           >
             章节名称
           </label>
@@ -298,7 +486,7 @@ const InlineChapterPanel: React.FC<{
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[12px] font-medium text-muted-foreground">
+            <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
               章内篇目（{chapter.children.length}）
             </span>
             {!disabled && (
@@ -323,7 +511,7 @@ const InlineChapterPanel: React.FC<{
               chapter.children.map((child) => (
                 <div
                   key={child.id}
-                  className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-muted/35 transition-colors"
+                  className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-muted/35 transition-colors"
                 >
                   <button
                     type="button"
@@ -339,7 +527,10 @@ const InlineChapterPanel: React.FC<{
                       {child.nodeType === 'article'
                         ? child.displayTitle || child.sourceTitle || '未命名谱文'
                         : child.nodeType === 'lineage'
-                          ? child.totalTitle || child.eyebrowTitle || child.chartName || '世系'
+                          ? child.totalTitle ||
+                            child.eyebrowTitle ||
+                            child.chartName ||
+                            '世系'
                           : child.displayTitle || '条目'}
                     </span>
                   </button>
@@ -348,7 +539,7 @@ const InlineChapterPanel: React.FC<{
                       type="button"
                       onClick={() => onRemoveNode(child.id)}
                       aria-label="移出章节"
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0"
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer shrink-0 transition-colors"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -364,17 +555,15 @@ const InlineChapterPanel: React.FC<{
 };
 
 /**
- * 谱书工作台右侧「编辑」态上下文面板（ADR-0188）：
- * - 谱文：100% 宽度嵌入 WordArticleEditor 直接写回家族谱文单一真相源；
- * - 设置类节点：复用 BookSettingsPage(contextSection=...) 共享零双轨表单；
- * - 支系主行 / 章节 / 空白衬页：原地轻量管理。
+ * 谱书工作台右侧属性检查器（ADR-0196）：
+ * - 谱文：展示编排属性卡片（入册显示名、收录目录、篇前分页、页码/字数）与「前往谱文库编辑 ↗」回环；
+ * - 设置类节点（全书/装帧）：复用 BookSettingsPage(contextSection=...) 共享表单；
+ * - 自动生成页（目录/索引/世系图/世系表/补白页）：保持检查器面板稳定不抖动，展示体例摘要与快捷跳转；
+ * - 支系主行 / 章节：原地轻量管理。
  */
 export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   projectId,
-  familyName,
-  hallName,
   book,
-  books,
   layout,
   compiledPages = [],
   target,
@@ -383,91 +572,32 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   canEditFamilyLayout = false,
   dispatchCatalogCommand,
   onSelectTarget,
-  onSwitchToPreview,
-  isPreviewOpen = true,
-  onExpandPreview,
   onRequestAddArticle,
 }) => {
-  const articleConflict = useArticleStore((s) => s.articleConflict);
-  const { updateArticleContent, chooseArticleConflictResolution } =
-    useArticleActions(projectId);
-
   const breadcrumb = useMemo(
     () => resolveTargetBreadcrumb(target, book, articlesByKey),
     [target, book, articlesByKey],
   );
 
-  const switchableBooks = useMemo(
-    () =>
-      books.map((b) => ({
-        id: b.id,
-        bookName: b.bookName,
-        paperSizeLabel:
-          PAPER_SIZE_SHORT_LABELS[b.layoutConfig.paperSize] ??
-          b.layoutConfig.paperSize,
-      })),
-    [books],
-  );
-
-  const renderExpandPreviewButton = (variant: 'header' | 'toolbar') =>
-    !isPreviewOpen && onExpandPreview ? (
-      <button
-        type="button"
-        data-testid="book-preview-expand-btn"
-        onClick={onExpandPreview}
-        title="展开预览"
-        aria-label="展开预览"
-        className={`yp-touch-target hidden lg:inline-flex items-center gap-1 border border-border/80 bg-background text-[12px] font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-          variant === 'toolbar'
-            ? 'h-8 px-2.5 rounded-lg'
-            : 'h-7 px-2 rounded-md'
-        }`}
-      >
-        <PanelRightOpen size={13} aria-hidden />
-        <span>展开预览</span>
-      </button>
-    ) : null;
-  const expandPreviewButton = renderExpandPreviewButton('header');
-
   if (target.kind === 'article') {
+    const found = findCatalogNode(book, target.nodeId);
+    const articleNode =
+      found?.leaf?.nodeType === 'article' ? found.leaf : null;
     const articleDoc = resolveArticleFromStorageMap(
       projectId,
       target.articleId,
       articlesByKey,
     );
-    const firstCompiledIdx = compiledPages.findIndex(
-      (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
-    );
-    const firstCompiledPage =
-      firstCompiledIdx >= 0 ? compiledPages[firstCompiledIdx] : undefined;
-    const startPageNo =
-      firstCompiledPage && firstCompiledPage.pageNo > 0
-        ? firstCompiledPage.pageNo
-        : 1;
-    const initialBanxinSide =
-      firstCompiledIdx >= 0
-        ? resolvePageBanxinSide(
-            firstCompiledIdx,
-            compiledPages.length,
-            resolveBookLayoutOptions(layout).openDirection,
-            compiledPages,
-          )
-        : undefined;
-    if (!articleDoc) {
+
+    if (!articleDoc || !articleNode) {
       return (
         <div
           data-testid="book-context-article-missing"
           className="flex-1 h-full flex flex-col min-w-0 bg-background"
         >
-          <ContextHeader
-            section={breadcrumb.section}
-            title={breadcrumb.title}
-            trailing={expandPreviewButton}
-          />
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-            <p className="text-[13px] text-muted-foreground">
-              原谱文已不存在
-            </p>
+          <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+          <div className="px-4 py-8 text-center space-y-3">
+            <p className="text-[13px] text-muted-foreground">原谱文已不存在</p>
             {canWrite && (
               <Button
                 type="button"
@@ -489,75 +619,65 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       );
     }
 
-    const articleExpandPreviewButton = renderExpandPreviewButton('toolbar');
+    const matchingPages = compiledPages.filter(
+      (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
+    );
+    let pageRangeLabel = '未编排页码';
+    if (matchingPages.length > 0) {
+      const firstNo = matchingPages[0].pageNo;
+      const lastNo = matchingPages[matchingPages.length - 1].pageNo;
+      pageRangeLabel =
+        firstNo === lastNo ? `第 ${firstNo} 页` : `第 ${firstNo}–${lastNo} 页`;
+    }
 
     return (
-      <div
-        data-testid="book-context-article-editor"
-        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
-      >
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <WordArticleEditor
-            key={articleDoc.id}
-            article={articleDoc}
-            familyName={familyName}
-            bookName={book.headerName || book.bookName}
-            volumeNo={book.volumeNo}
-            hallName={book.hallName || hallName}
-            bookLayout={layout}
-            activeBook={book}
-            projectBooks={books}
-            activeBookId={book.id}
-            switchableBooks={switchableBooks}
-            defaultFitMode="page-width"
-            startPageNo={startPageNo}
-            initialBanxinSide={initialBanxinSide}
-            toolbarTrailingSlot={articleExpandPreviewButton}
-            readOnly={!canWrite}
-            onUpdateArticle={
-              canWrite
-                ? (updates) => updateArticleContent(articleDoc.id, updates)
-                : undefined
-            }
-          />
-        </div>
-        {articleConflict ? (
-          <ArticleConflictDialog
-            open
-            local={articleConflict.local}
-            server={articleConflict.server}
-            onChoose={chooseArticleConflictResolution}
-          />
-        ) : null}
+      <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <InlineArticleInspectorPanel
+          projectId={projectId}
+          book={book}
+          node={articleNode}
+          volumeTitle={found?.volume.title ?? '正文'}
+          chapterTitle={found?.chapter?.title}
+          articleDoc={articleDoc}
+          pageRangeLabel={pageRangeLabel}
+          disabled={!canWrite}
+          onUpdateNode={(updates) =>
+            dispatchCatalogCommand(book.id, {
+              type: 'update_article_ref',
+              nodeId: articleNode.id,
+              updates,
+            })
+          }
+          onRemoveNode={() => {
+            dispatchCatalogCommand(book.id, {
+              type: 'remove_node',
+              nodeId: articleNode.id,
+            });
+            onSelectTarget({ kind: 'global' });
+          }}
+        />
       </div>
     );
   }
 
   if (target.kind === 'blank_spacer') {
     return (
-      <div className="flex-1 h-full flex flex-col min-w-0 bg-background">
-        <ContextHeader
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          trailing={expandPreviewButton}
-        />
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-          <div className="w-10 h-10 rounded-xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-muted-foreground">
-            <BookOpen size={18} />
+      <div
+        data-testid="book-context-blank-spacer"
+        className="flex-1 h-full flex flex-col min-w-0 bg-background"
+      >
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
+        <div className="px-4 py-4 space-y-3">
+          <div className="rounded-xl border border-border/70 bg-card p-3.5 space-y-2">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+              <BookOpen size={15} className="text-muted-foreground shrink-0" />
+              <span>自动补白页</span>
+            </div>
+            <p className="text-[12px] text-muted-foreground leading-relaxed">
+              用于双面印制与章节偶页对齐，随排版自动维护，无需手动设置。
+            </p>
           </div>
-          <p className="text-[13px] text-muted-foreground">
-            自动补白页，无需设置
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onExpandPreview ?? onSwitchToPreview}
-            className="gap-1.5"
-          >
-            <Eye size={13} />
-            <span>查看预览</span>
-          </Button>
         </div>
       </div>
     );
@@ -569,11 +689,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
 
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          trailing={expandPreviewButton}
-        />
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
         {foundNode ? (
           <InlineLineageNodeSettings
             projectId={projectId}
@@ -601,11 +717,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     const chapter = findCatalogNode(book, target.chapterId)?.chapter ?? null;
     return (
       <div className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background">
-        <ContextHeader
-          section={breadcrumb.section}
-          title={breadcrumb.title}
-          trailing={expandPreviewButton}
-        />
+        <ContextHeader section={breadcrumb.section} title={breadcrumb.title} />
         {chapter ? (
           <InlineChapterPanel
             chapter={chapter}
@@ -637,7 +749,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   const contextSection =
     target.kind === 'front_matter' ? target.pageKey : target.kind;
 
-  // ADR-0194：内页体例与生成参数收归家族设置；封一/封二/扉页/封三/封底归还单册独立维护
+  // ADR-0194 / ADR-0196：内页体例与生成参数收归家族设置；检查器保持稳定宽度展示摘要与快捷跳转
   const isFamilyStyleOnlySection =
     target.kind === 'toc' ||
     target.kind === 'index' ||
@@ -648,6 +760,24 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
     const activePreset = resolveBookStylePreset(layout);
     const generationFocus =
       target.kind === 'toc' ? 'general' : target.kind;
+    const sectionPageCount = compiledPages.filter((p) => {
+      if (target.kind === 'toc') return p.type === 'toc';
+      if (target.kind === 'index') return p.type === 'lineage_index';
+      if (target.kind === 'lineage_tree') {
+        return (
+          p.type === 'lineage_tree' &&
+          (!target.nodeId || p.sourceNodeId === target.nodeId)
+        );
+      }
+      if (target.kind === 'lineage_table') {
+        return (
+          p.type === 'lineage_table' &&
+          (!target.nodeId || p.sourceNodeId === target.nodeId)
+        );
+      }
+      return false;
+    }).length;
+
     return (
       <div
         data-testid="book-context-family-style-readonly"
@@ -657,34 +787,48 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           section={breadcrumb.section}
           title={breadcrumb.title}
           scopeBadge={breadcrumb.scopeBadge}
-          trailing={expandPreviewButton}
         />
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
-          <div className="w-10 h-10 rounded-xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-primary">
-            <BookOpen size={18} />
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden text-[13px]">
+            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">家族体例</span>
+              <span className="text-foreground font-medium">
+                {activePreset.name}
+              </span>
+            </div>
+            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">本节页数</span>
+              <span className="text-foreground tabular-nums">
+                {sectionPageCount} 页
+              </span>
+            </div>
+            <div className="min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">维护方式</span>
+              <span className="text-foreground">自动排版生成</span>
+            </div>
           </div>
-          <p className="text-[13px] font-medium text-foreground">
-            家族体例：{activePreset.name}
-          </p>
+
           {canEditFamilyLayout && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Link
                 to="/projects/$projectId/settings"
                 params={{ projectId }}
                 search={{ section: 'style', preset: activePreset.id }}
                 data-testid="book-context-goto-family-style-btn"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
               >
-                体例设置
+                <span>体例设置</span>
+                <ArrowUpRight size={12} aria-hidden />
               </Link>
               <Link
                 to="/projects/$projectId/settings"
                 params={{ projectId }}
                 search={{ section: 'settings', focus: generationFocus }}
                 data-testid="book-context-goto-family-settings-btn"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
               >
-                生成设置
+                <span>生成设置</span>
+                <ArrowUpRight size={12} aria-hidden />
               </Link>
             </div>
           )}
@@ -702,7 +846,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         section={breadcrumb.section}
         title={breadcrumb.title}
         scopeBadge={breadcrumb.scopeBadge}
-        trailing={expandPreviewButton}
       />
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <BookSettingsPage

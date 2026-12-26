@@ -8,6 +8,7 @@ import type {
   CatalogLeafNode,
   CatalogLineageNode,
   CatalogVolume,
+  CompiledPage,
 } from '../types';
 import { getCatalogVolumes } from './bookCatalog';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
@@ -325,4 +326,49 @@ export function resolveLineageNodeOutputState(
     needsEnableLayoutDiaoxian: styleHasChart && !resolved.showDiaoxian,
     needsEnableLayoutShixi: !resolved.showShixi,
   };
+}
+
+/**
+ * 将中央成书预览画布当前可见的编译页反查为对应的工作台上下文选区（ADR-0196）：
+ * 用于画布翻页与左右两栏（书目大纲 + 上下文属性栏）的双向联动。
+ */
+export function resolveTargetFromCompiledPage(
+  page: CompiledPage | undefined,
+  book: BookRecord,
+): BookWorkspaceTarget | null {
+  if (!page) return null;
+  switch (page.type) {
+    case 'cover':
+    case 'cover_inside':
+    case 'title_page':
+    case 'copyright':
+    case 'back_cover_inside':
+    case 'back_cover':
+      return { kind: 'front_matter', pageKey: page.type };
+    case 'blank_spacer':
+      return { kind: 'blank_spacer' };
+    case 'toc':
+      return { kind: 'toc' };
+    case 'lineage_index':
+      return { kind: 'index' };
+    case 'lineage_tree':
+      return { kind: 'lineage_tree', nodeId: page.sourceNodeId };
+    case 'lineage_table':
+      return { kind: 'lineage_table', nodeId: page.sourceNodeId };
+    case 'article': {
+      if (page.sourceNodeId) {
+        const found = findCatalogNode(book, page.sourceNodeId);
+        if (found?.leaf?.nodeType === 'article') {
+          return {
+            kind: 'article',
+            nodeId: found.leaf.id,
+            articleId: found.leaf.sourceArticleId,
+          };
+        }
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
 }

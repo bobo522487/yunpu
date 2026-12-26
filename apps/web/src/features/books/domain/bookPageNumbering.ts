@@ -179,6 +179,76 @@ export function remapLineageEntryCrossRefs(
  * Numbered interior pages start at `startPageNo` (default 1); unnumbered front/back
  * matter pages retain positive physical indices for schema compatibility.
  */
+/**
+ * 单页级全量跨页互见重映射唯一真相源：
+ * 统一重映射索引行、吊线图页码引用（shixi/续页去向/来向）、欧式世系表跨页引用、
+ * 非欧式行传父/子页码引用及可选的目录条目与物理页码。
+ */
+export function remapCompiledPageCrossRefs(
+  pg: CompiledPage,
+  remapPageNo: (oldNo: number) => number,
+  options?: {
+    pageNo?: number;
+    remapTocEntries?: boolean;
+  },
+): CompiledPage {
+  return {
+    ...pg,
+    ...(options?.pageNo !== undefined ? { pageNo: options.pageNo } : {}),
+    ...(options?.remapTocEntries && pg.tocEntries
+      ? {
+          tocEntries: pg.tocEntries.map((entry) => ({
+            ...entry,
+            pageNo: remapPageNo(entry.pageNo),
+          })),
+        }
+      : {}),
+    ...(pg.indexRows
+      ? {
+          indexRows: pg.indexRows.map((row) => ({
+            ...row,
+            pageRef: remapPageNo(row.pageRef),
+          })),
+        }
+      : {}),
+    ...(pg.treePersons
+      ? {
+          treePersons: pg.treePersons.map((tp) => ({
+            ...tp,
+            ...(tp.shixiPageRef
+              ? { shixiPageRef: remapPageNo(tp.shixiPageRef) }
+              : {}),
+            ...(tp.continuationPageRef
+              ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
+              : {}),
+            ...(tp.continuationFromPageRef
+              ? {
+                  continuationFromPageRef: remapPageNo(
+                    tp.continuationFromPageRef,
+                  ),
+                }
+              : {}),
+          })),
+        }
+      : {}),
+    ...(pg.eulerGridPage
+      ? {
+          eulerGridPage: remapEulerGridPageCrossRefs(
+            pg.eulerGridPage,
+            remapPageNo,
+          ),
+        }
+      : {}),
+    ...(pg.lineageEntries
+      ? {
+          lineageEntries: pg.lineageEntries.map((entry) =>
+            remapLineageEntryCrossRefs(entry, remapPageNo),
+          ),
+        }
+      : {}),
+  };
+}
+
 export function remapBookCrossReferences(
   pages: CompiledPage[],
   oldToNewFirstPageNo: Map<number, number>,
@@ -192,61 +262,10 @@ export function remapBookCrossReferences(
     const resolvedPageNo = isUnnumberedBookPage(pg)
       ? idx + 1
       : nextInteriorPageNo++;
-    return {
-      ...pg,
+    return remapCompiledPageCrossRefs(pg, remapPageNo, {
       pageNo: resolvedPageNo,
-      ...(pg.tocEntries
-        ? {
-            tocEntries: pg.tocEntries.map((entry) => ({
-              ...entry,
-              pageNo: remapPageNo(entry.pageNo),
-            })),
-          }
-        : {}),
-      ...(pg.indexRows
-        ? {
-            indexRows: pg.indexRows.map((row) => ({
-              ...row,
-              pageRef: remapPageNo(row.pageRef),
-            })),
-          }
-        : {}),
-      ...(pg.treePersons
-        ? {
-            treePersons: pg.treePersons.map((tp) => ({
-              ...tp,
-              ...(tp.shixiPageRef
-                ? { shixiPageRef: remapPageNo(tp.shixiPageRef) }
-                : {}),
-              ...(tp.continuationPageRef
-                ? { continuationPageRef: remapPageNo(tp.continuationPageRef) }
-                : {}),
-              ...(tp.continuationFromPageRef
-                ? {
-                    continuationFromPageRef: remapPageNo(
-                      tp.continuationFromPageRef,
-                    ),
-                  }
-                : {}),
-            })),
-          }
-        : {}),
-      ...(pg.eulerGridPage
-        ? {
-            eulerGridPage: remapEulerGridPageCrossRefs(
-              pg.eulerGridPage,
-              remapPageNo,
-            ),
-          }
-        : {}),
-      ...(pg.lineageEntries
-        ? {
-            lineageEntries: pg.lineageEntries.map((entry) =>
-              remapLineageEntryCrossRefs(entry, remapPageNo),
-            ),
-          }
-        : {}),
-    };
+      remapTocEntries: true,
+    });
   });
 }
 

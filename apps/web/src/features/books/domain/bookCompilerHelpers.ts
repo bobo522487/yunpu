@@ -12,11 +12,14 @@ import type {
 } from '@yunpu/shared';
 import type { LineageGraphIndex } from '../../lineage/domain/lineageGraphIndex';
 import { buildBookLineagePlan } from './bookLineageOrdering';
+import { reconcileSpreadTierPlaques } from './bookFlipReaderModel';
 import {
+  applyBookStartPageNumbering,
   isUnnumberedBookPage,
-  remapLineageEntryCrossRefs,
+  remapCompiledPageCrossRefs,
+  type TocPageCapacity,
 } from './bookPageNumbering';
-import { remapEulerGridPageCrossRefs } from './eulerRegisterLayout';
+import { sortIndexRowsGlobally } from './chineseIndexGrouper';
 import type {
   BookLayoutConfig,
   BookRecord,
@@ -310,55 +313,9 @@ export function expandCompiledTocPages(
     oldNo > tocFirstPageNo ? oldNo + extraTocPages : oldNo;
   for (let i = tocPageIndex + 1; i < pages.length; i++) {
     const pg = pages[i];
-    pages[i] = {
-      ...pg,
+    pages[i] = remapCompiledPageCrossRefs(pg, shiftTocRef, {
       pageNo: pg.pageNo + extraTocPages,
-      ...(pg.indexRows
-        ? {
-            indexRows: pg.indexRows.map((row) => ({
-              ...row,
-              pageRef: shiftTocRef(row.pageRef),
-            })),
-          }
-        : {}),
-      ...(pg.treePersons
-        ? {
-            treePersons: pg.treePersons.map((tp) => ({
-              ...tp,
-              ...(tp.shixiPageRef
-                ? { shixiPageRef: shiftTocRef(tp.shixiPageRef) }
-                : {}),
-              ...(tp.continuationPageRef
-                ? {
-                    continuationPageRef: shiftTocRef(tp.continuationPageRef),
-                  }
-                : {}),
-              ...(tp.continuationFromPageRef
-                ? {
-                    continuationFromPageRef: shiftTocRef(
-                      tp.continuationFromPageRef,
-                    ),
-                  }
-                : {}),
-            })),
-          }
-        : {}),
-      ...(pg.eulerGridPage
-        ? {
-            eulerGridPage: remapEulerGridPageCrossRefs(
-              pg.eulerGridPage,
-              shiftTocRef,
-            ),
-          }
-        : {}),
-      ...(pg.lineageEntries
-        ? {
-            lineageEntries: pg.lineageEntries.map((entry) =>
-              remapLineageEntryCrossRefs(entry, shiftTocRef),
-            ),
-          }
-        : {}),
-    };
+    });
   }
 
   const baseTocPage = pages[tocPageIndex];
@@ -420,4 +377,186 @@ export function computeCatalogPageRanges(
     }
   }
   return ranges;
+}
+
+
+export interface PreLineageParityShiftParams {
+  deferredIndexRowsCount: number;
+  hasLineageAnchor: boolean;
+  tocEntriesCount: number;
+  prefaceTocEntriesCount: number;
+  tocCapacity: TocPageCapacity;
+  indexRowsPerPage: number;
+}
+
+/**
+ * 预估世系段之前将要插入的全书「索引」页与多页「总目」续页总数，
+ * 供整书编译器在奇偶翻面时按精确前序偏移量执行二遍重排（ADR-0186）。
+ */
+export function computePreLineageParityShift(
+  params: PreLineageParityShiftParams,
+): {
+  projectedIdxPages: number;
+  projectedExtraTocPages: number;
+  preLineageParityShift: number;
+} {
+  const {
+    deferredIndexRowsCount,
+    hasLineageAnchor,
+    tocEntriesCount,
+    prefaceTocEntriesCount,
+    tocCapacity,
+    indexRowsPerPage,
+  } = params;
+  const projectedIdxPages =
+    deferredIndexRowsCount > 0 && hasLineageAnchor
+      ? Math.max(1, Math.ceil(deferredIndexRowsCount / indexRowsPerPage))
+      : 0;
+  const projectedTocCount =
+    (tocEntriesCount > 0 ? tocEntriesCount : prefaceTocEntriesCount) +
+    (projectedIdxPages > 0 ? 1 : 0);
+  const projectedExtraTocPages =
+    projectedTocCount <= tocCapacity.firstPage
+      ? 0
+      : Math.ceil(
+          (projectedTocCount - tocCapacity.firstPage) /
+            Math.max(1, tocCapacity.continuationPage),
+        );
+  return {
+    projectedIdxPages,
+    projectedExtraTocPages,
+    preLineageParityShift: projectedIdxPages + projectedExtraTocPages,
+  };
+}
+
+export interface FinalizeCompiledBookPagesParams {
+  book: Pick<BookRecord, 'bookName' | 'headerName' | 'hallName'>;
+  pages: CompiledPage[];
+  tocPageIndex: number;
+  tocEntries: CompiledTocEntry[];
+  prefaceTocEntries: CompiledTocEntry[];
+  tocCapacity: TocPageCapacity;
+  deferredIndexRows: NonNullable<CompiledPage['indexRows']>;
+  indexRowsPerPage: number;
+  lineageStartPageIndex: number | null;
+  lineageTocInsertIndex: number | null;
+  backPages: readonly CompiledPage[];
+  startPageNo?: number;
+}
+
+/**
+ * 谱书终审定稿单一深模块管线：
+ * 严格按不可逆顺序完成：
+ * 1) 在正文与世系之间插入全书统一「索引」段并同步顺延互见页码；
+ * 2) 展开多页「谱书总目」并同步顺延互见页码；
+ * 3) 双面打印奇偶补白（空白衬页）；
+ * 4) 追加封底内页与封底；
+ * 5) 校正对开世数牌左右归属（reconcileSpreadTierPlaques）；
+ * 6) 按 startPageNo 编排正文印刷页码并做终轮全书互见重映射。
+ */
+export function finalizeCompiledBookPages(
+  params: FinalizeCompiledBookPagesParams,
+): CompiledPage[] {
+  const {
+    book,
+    pages,
+    tocPageIndex,
+    tocEntries,
+    prefaceTocEntries,
+    tocCapacity,
+    deferredIndexRows,
+    indexRowsPerPage,
+    lineageStartPageIndex,
+    lineageTocInsertIndex,
+    backPages,
+    startPageNo,
+  } = params;
+
+  // 1) 在「正文」与「世系」之间插入全书统一「索引」段，并顺延其后全部页码与跨页引用（ADR-0186）
+  if (
+    deferredIndexRows.length > 0 &&
+    lineageStartPageIndex !== null &&
+    lineageTocInsertIndex !== null
+  ) {
+    const totalIdxPages = Math.max(
+      1,
+      Math.ceil(deferredIndexRows.length / indexRowsPerPage),
+    );
+    const threshold = lineageStartPageIndex;
+    const shiftRef = (oldNo: number) =>
+      oldNo > threshold ? oldNo + totalIdxPages : oldNo;
+
+    for (const entry of tocEntries) {
+      if (entry.pageNo > threshold) {
+        entry.pageNo += totalIdxPages;
+      }
+    }
+
+    for (let i = lineageStartPageIndex; i < pages.length; i++) {
+      const pg = pages[i];
+      pages[i] = remapCompiledPageCrossRefs(pg, shiftRef, {
+        pageNo: pg.pageNo + totalIdxPages,
+      });
+    }
+
+    const sortedDeferredRows = sortIndexRowsGlobally(deferredIndexRows);
+    const unifiedIndexPages: CompiledPage[] = [];
+    for (let i = 0; i < totalIdxPages; i++) {
+      const sliceRows = sortedDeferredRows
+        .slice(i * indexRowsPerPage, (i + 1) * indexRowsPerPage)
+        .map((row) => ({
+          ...row,
+          pageRef: shiftRef(row.pageRef),
+        }));
+      unifiedIndexPages.push({
+        pageNo: lineageStartPageIndex + 1 + i,
+        type: 'lineage_index',
+        sectionCode: 'lineage',
+        headerTitle: book.headerName || book.bookName,
+        eyebrowTitle: '索引',
+        hallName: book.hallName || '',
+        banxinTitle: '检索表',
+        title: '检索表',
+        indexRows: sliceRows,
+      });
+    }
+
+    pages.splice(lineageStartPageIndex, 0, ...unifiedIndexPages);
+    tocEntries.splice(lineageTocInsertIndex, 0, {
+      title: '索引',
+      sectionLabel: '索引',
+      pageNo: lineageStartPageIndex + 1,
+      level: 1,
+    });
+  }
+
+  // 2) 展开多页总目并顺延后续页码与互见引用
+  const finalTocEntries =
+    tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
+  expandCompiledTocPages(pages, tocPageIndex, finalTocEntries, tocCapacity);
+
+  // 3) 双面打印奇偶补白（ADR-0135）：若正文总页数为奇数，在封底内页前补 1 页纯素净空白衬页
+  if (backPages.length > 0 && pages.length % 2 === 1) {
+    pages.push({
+      pageNo: pages.length + 1,
+      type: 'blank_spacer',
+      sectionCode: 'blank_spacer',
+      headerTitle: (book.headerName || book.bookName || '').trim(),
+      eyebrowTitle: '',
+      hallName: (book.hallName || '').trim(),
+      title: '空白衬页',
+    });
+  }
+
+  // 4) 追加封底内页与封底（不入总目录）
+  for (const bp of backPages) {
+    pages.push({
+      ...bp,
+      pageNo: pages.length + 1,
+    });
+  }
+
+  // 5) 全书插页全部落位后再校正对开世数牌，6) 最后按 startPageNo 重编印刷页码与互见
+  const reconciledPages = reconcileSpreadTierPlaques(pages);
+  return applyBookStartPageNumbering(reconciledPages, startPageNo);
 }

@@ -172,7 +172,7 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
 
   it('writes book cover visual/visibility patches directly to publishingMeta, never layoutOverride (ADR-0194)', () => {
     const src = readFileSync(
-      resolve(__dirname, './BookStyleWorkbench.tsx'),
+      resolve(__dirname, './bookStyleWorkbenchModel.ts'),
       'utf-8',
     );
     expect(src).toContain('metaPatch.coverPattern = patch.coverPattern');

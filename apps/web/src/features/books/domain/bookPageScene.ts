@@ -42,16 +42,28 @@ import {
   type RegisterLayoutKind,
 } from './lineageStyleStrategy';
 import {
-  type DiaoxianSpouseItem,
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
-  parseLegacySpousesTextToItems,
+  resolveDiaoxianSpouseItems,
 } from './bookSpouseFormat';
 import { normalizeVerticalArticleImageHtml } from './bookArticleBlocks';
 import {
+  buildHorizontalIndexColumns,
+  buildVerticalIndexTiers,
+  normalizeIndexColumnCount,
+  type HorizontalIndexItem,
+  type VerticalIndexLayout,
+} from './bookIndexLayout';
+import {
+  EDITOR_CSS_PX_PER_MM,
   formatCompactPageNo,
   normalizeBookArticleHtml,
+  resolveArticleMetrics,
+  resolveVerticalArticleHeaderMetrics,
   shouldSuppressArticlePageTitle,
+  VERTICAL_MIN_COL_PITCH_RATIO,
+  type ArticleMetrics,
+  type VerticalArticleHeaderMetrics,
 } from './bookTypesettingEngine';
 import {
   groupIndexRowsByStrokeAndPinyin,
@@ -106,6 +118,13 @@ export interface TocPageScene {
   entries: TocSceneEntry[];
 }
 
+export interface ArticleHeaderLayoutMetrics
+  extends VerticalArticleHeaderMetrics {
+  titleBottomPx: number;
+  authorBottomPx: number;
+  verticalLineHeight: number;
+}
+
 export interface ArticlePageScene {
   kind: 'article';
   normalizedHtml: string;
@@ -116,6 +135,9 @@ export interface ArticlePageScene {
   visibleAuthor: string;
   isModernCenter: boolean;
   writingDirection: BookWritingDirection;
+  metricsPxPerMm?: number;
+  metrics?: ArticleMetrics;
+  headerMetrics?: ArticleHeaderLayoutMetrics;
 }
 
 export interface LineageIndexClassicRow {
@@ -138,6 +160,8 @@ export interface LineageIndexPageScene {
   tableDirection: 'horizontal' | 'vertical';
   strokeGroups: StrokeIndexGroup[];
   classicalRows: LineageIndexClassicRow[];
+  verticalLayout?: VerticalIndexLayout;
+  horizontalColumns?: HorizontalIndexItem[][];
 }
 
 export interface LineageTreePageScene {
@@ -266,18 +290,94 @@ export function buildDiaoxianSpouseCaptionForNode(
     : undefined;
 }
 
-export function resolveDiaoxianSpouseItems(
-  person: {
-    spouses?: ReadonlyArray<DiaoxianSpouseItem>;
-    spousesText?: string;
-  },
-  showTreeSpouse: boolean,
-): DiaoxianSpouseItem[] {
-  if (!showTreeSpouse) return [];
-  if (person.spouses && person.spouses.length > 0) {
-    return person.spouses.filter((item) => Boolean(item.name?.trim()));
+export { resolveDiaoxianSpouseItems };
+
+function buildArticleHeaderLayoutMetrics(
+  metrics: ArticleMetrics,
+  hasVisibleAuthor: boolean,
+): ArticleHeaderLayoutMetrics {
+  const verticalHeader = resolveVerticalArticleHeaderMetrics(metrics);
+  return {
+    ...verticalHeader,
+    titleBottomPx: Math.round(
+      metrics.titleFont * (hasVisibleAuthor ? 0.55 : 1.15),
+    ),
+    authorBottomPx: Math.round(metrics.authorFont * 1.2),
+    verticalLineHeight: Math.max(
+      VERTICAL_MIN_COL_PITCH_RATIO,
+      metrics.lineRatio,
+    ),
+  };
+}
+
+export function resolveArticlePageLayoutMetrics(
+  scene: ArticlePageScene,
+  layout: BookLayoutConfig,
+  pxPerMm: number,
+): { metrics: ArticleMetrics; headerMetrics: ArticleHeaderLayoutMetrics } {
+  if (
+    scene.metrics &&
+    scene.headerMetrics &&
+    scene.metricsPxPerMm === pxPerMm
+  ) {
+    return {
+      metrics: scene.metrics,
+      headerMetrics: scene.headerMetrics,
+    };
   }
-  return parseLegacySpousesTextToItems(person.spousesText);
+  const metrics = resolveArticleMetrics(
+    layout,
+    pxPerMm,
+    scene.writingDirection,
+  );
+  return {
+    metrics,
+    headerMetrics: buildArticleHeaderLayoutMetrics(
+      metrics,
+      Boolean(scene.visibleAuthor),
+    ),
+  };
+}
+
+export function resolveIndexPageLayout(
+  scene: LineageIndexPageScene,
+  pageNumberStyle: 'chinese' | 'arabic',
+): {
+  colCount: BookIndexColumnCount;
+  strokeGroups: StrokeIndexGroup[];
+  verticalLayout: VerticalIndexLayout | null;
+  horizontalColumns: HorizontalIndexItem[][] | null;
+} {
+  const colCount = normalizeIndexColumnCount(scene.columns);
+  const strokeGroups =
+    scene.strokeGroups.length > 0
+      ? scene.strokeGroups
+      : groupIndexRowsByStrokeAndPinyin(
+          scene.classicalRows.map((r) => ({
+            name: r.name,
+            generation: r.generation,
+            fatherName: r.fatherName,
+            pageRef: r.targetPageNo,
+          })),
+        );
+  if (scene.tableDirection === 'vertical') {
+    return {
+      colCount,
+      strokeGroups,
+      verticalLayout:
+        scene.verticalLayout ??
+        buildVerticalIndexTiers(strokeGroups, colCount, pageNumberStyle),
+      horizontalColumns: null,
+    };
+  }
+  return {
+    colCount,
+    strokeGroups,
+    verticalLayout: null,
+    horizontalColumns:
+      scene.horizontalColumns ??
+      buildHorizontalIndexColumns(strokeGroups, colCount, pageNumberStyle),
+  };
 }
 
 export function buildPageRenderScene(options: {
@@ -287,9 +387,17 @@ export function buildPageRenderScene(options: {
   resolvedHall?: string;
   banxinSide?: BanxinSide;
   allPages?: CompiledPage[];
+  pxPerMm?: number;
 }): PageRenderScene {
-  const { page, book, layout, resolvedHall, banxinSide, allPages = [] } =
-    options;
+  const {
+    page,
+    book,
+    layout,
+    resolvedHall,
+    banxinSide,
+    allPages = [],
+    pxPerMm = EDITOR_CSS_PX_PER_MM,
+  } = options;
   const resolved = resolveBookLayoutOptions(layout);
   const chrome = resolvePageChromeSpec({
     page,
@@ -343,13 +451,32 @@ export function buildPageRenderScene(options: {
     const isModernStrokeLayout =
       effectiveStyle === 'modern_double' || isModernMode;
     const rawRows = page.indexRows ?? [];
+    const normalizedIndexColumns = normalizeIndexColumnCount(
+      resolved.indexTableColumns,
+    );
+    const indexStrokeGroups = groupIndexRowsByStrokeAndPinyin(rawRows);
     body = {
       kind: 'lineage_index',
       title: showLineageHeading ? page.title || '检索表' : '',
       isModernStrokeLayout,
-      columns: resolved.indexTableColumns,
+      columns: normalizedIndexColumns,
       tableDirection: resolved.indexTableStyle,
-      strokeGroups: groupIndexRowsByStrokeAndPinyin(rawRows),
+      strokeGroups: indexStrokeGroups,
+      ...(resolved.indexTableStyle === 'vertical'
+        ? {
+            verticalLayout: buildVerticalIndexTiers(
+              indexStrokeGroups,
+              normalizedIndexColumns,
+              pageNumberStyle,
+            ),
+          }
+        : {
+            horizontalColumns: buildHorizontalIndexColumns(
+              indexStrokeGroups,
+              normalizedIndexColumns,
+              pageNumberStyle,
+            ),
+          }),
       classicalRows: vm.indexRows.map((row, idx) => {
         const raw = rawRows[idx];
         const targetPageNo = row.targetPageNo || raw?.pageRef || 0;
@@ -555,16 +682,30 @@ export function buildPageRenderScene(options: {
       rawTitle,
       normalizedHtml,
     );
+    const visibleTitle = suppressTitle ? '' : rawTitle;
+    const visibleAuthor = suppressTitle ? '' : rawAuthor;
+    const articleMetrics = resolveArticleMetrics(
+      layout,
+      pxPerMm,
+      writingDirection,
+    );
+    const articleHeaderMetrics = buildArticleHeaderLayoutMetrics(
+      articleMetrics,
+      Boolean(visibleAuthor),
+    );
     body = {
       kind: 'article',
       normalizedHtml,
       suppressTitle,
       rawTitle,
       rawAuthor,
-      visibleTitle: suppressTitle ? '' : rawTitle,
-      visibleAuthor: suppressTitle ? '' : rawAuthor,
+      visibleTitle,
+      visibleAuthor,
       isModernCenter: isModernMode,
       writingDirection,
+      metricsPxPerMm: pxPerMm,
+      metrics: articleMetrics,
+      headerMetrics: articleHeaderMetrics,
     };
   }
 

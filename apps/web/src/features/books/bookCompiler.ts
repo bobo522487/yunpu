@@ -19,23 +19,19 @@ import {
   appendHtmlDocumentPages,
   buildSystemNodeHtml,
   computeCatalogPageRanges,
-  expandCompiledTocPages,
+  computePreLineageParityShift,
+  finalizeCompiledBookPages,
   resolveChartPersons,
   sliceLineagePersons,
   splitHtmlIntoPages,
 } from './domain/bookCompilerHelpers';
-import { reconcileSpreadTierPlaques } from './domain/bookFlipReaderModel';
 import { buildFrontMatterPages } from './domain/bookFrontMatter';
 import { resolveBookLayoutOptions } from './domain/bookLayoutPresets';
 import { computeIndexRowsPerPage } from './domain/bookIndexLayout';
 import { appendLineagePages } from './domain/bookLineagePages';
-import { sortIndexRowsGlobally } from './domain/chineseIndexGrouper';
-import { remapEulerGridPageCrossRefs } from './domain/eulerRegisterLayout';
 import {
-  applyBookStartPageNumbering,
   computeTocPageCapacity,
   normalizeBookArticleHtml,
-  remapLineageEntryCrossRefs,
 } from './domain/bookTypesettingEngine';
 import type {
   BookEdition,
@@ -307,23 +303,15 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     resolvedLayout.indexTableStyle,
     resolvedLayout.indexTableColumns,
   );
-  const projectedIdxPages =
-    deferredIndexRows.length > 0 &&
-    lineageStartPageIndex !== null &&
-    lineageTocInsertIndex !== null
-      ? Math.max(1, Math.ceil(deferredIndexRows.length / indexRowsPerPage))
-      : 0;
-  const projectedTocCount =
-    (tocEntries.length > 0 ? tocEntries.length : prefaceTocEntries.length) +
-    (projectedIdxPages > 0 ? 1 : 0);
-  const projectedExtraTocPages =
-    projectedTocCount <= tocCapacity.firstPage
-      ? 0
-      : Math.ceil(
-          (projectedTocCount - tocCapacity.firstPage) /
-            Math.max(1, tocCapacity.continuationPage),
-        );
-  const preLineageParityShift = projectedIdxPages + projectedExtraTocPages;
+  const { preLineageParityShift } = computePreLineageParityShift({
+    deferredIndexRowsCount: deferredIndexRows.length,
+    hasLineageAnchor:
+      lineageStartPageIndex !== null && lineageTocInsertIndex !== null,
+    tocEntriesCount: tocEntries.length,
+    prefaceTocEntriesCount: prefaceTocEntries.length,
+    tocCapacity,
+    indexRowsPerPage,
+  });
   if (
     lineageStartPageIndex !== null &&
     lineageTocInsertIndex !== null &&
@@ -346,143 +334,20 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     }
   }
 
-  // 在「正文」与「世系」之间插入全书统一「索引」段，并顺延其后全部页码与跨页引用（ADR-0186）
-  if (
-    deferredIndexRows.length > 0 &&
-    lineageStartPageIndex !== null &&
-    lineageTocInsertIndex !== null
-  ) {
-    const totalIdxPages = Math.max(
-      1,
-      Math.ceil(deferredIndexRows.length / indexRowsPerPage),
-    );
-    const threshold = lineageStartPageIndex;
-    const shiftRef = (oldNo: number) =>
-      oldNo > threshold ? oldNo + totalIdxPages : oldNo;
-
-    for (const entry of tocEntries) {
-      if (entry.pageNo > threshold) {
-        entry.pageNo += totalIdxPages;
-      }
-    }
-
-    for (let i = lineageStartPageIndex; i < pages.length; i++) {
-      const pg = pages[i];
-      pages[i] = {
-        ...pg,
-        pageNo: pg.pageNo + totalIdxPages,
-        ...(pg.indexRows
-          ? {
-              indexRows: pg.indexRows.map((row) => ({
-                ...row,
-                pageRef: shiftRef(row.pageRef),
-              })),
-            }
-          : {}),
-        ...(pg.treePersons
-          ? {
-              treePersons: pg.treePersons.map((tp) => ({
-                ...tp,
-                ...(tp.shixiPageRef
-                  ? { shixiPageRef: shiftRef(tp.shixiPageRef) }
-                  : {}),
-                ...(tp.continuationPageRef
-                  ? { continuationPageRef: shiftRef(tp.continuationPageRef) }
-                  : {}),
-                ...(tp.continuationFromPageRef
-                  ? {
-                      continuationFromPageRef: shiftRef(
-                        tp.continuationFromPageRef,
-                      ),
-                    }
-                  : {}),
-              })),
-            }
-          : {}),
-        ...(pg.eulerGridPage
-          ? {
-              eulerGridPage: remapEulerGridPageCrossRefs(
-                pg.eulerGridPage,
-                shiftRef,
-              ),
-            }
-          : {}),
-        ...(pg.lineageEntries
-          ? {
-              lineageEntries: pg.lineageEntries.map((entry) =>
-                remapLineageEntryCrossRefs(entry, shiftRef),
-              ),
-            }
-          : {}),
-      };
-    }
-
-    const sortedDeferredRows = sortIndexRowsGlobally(deferredIndexRows);
-    const unifiedIndexPages: CompiledPage[] = [];
-    for (let i = 0; i < totalIdxPages; i++) {
-      const sliceRows = sortedDeferredRows
-        .slice(i * indexRowsPerPage, (i + 1) * indexRowsPerPage)
-        .map((row) => ({
-          ...row,
-          pageRef: shiftRef(row.pageRef),
-        }));
-      unifiedIndexPages.push({
-        pageNo: lineageStartPageIndex + 1 + i,
-        type: 'lineage_index',
-        sectionCode: 'lineage',
-        headerTitle: book.headerName || book.bookName,
-        eyebrowTitle: '索引',
-        hallName: book.hallName || '',
-        banxinTitle: '检索表',
-        title: '检索表',
-        indexRows: sliceRows,
-      });
-    }
-
-    pages.splice(lineageStartPageIndex, 0, ...unifiedIndexPages);
-    tocEntries.splice(lineageTocInsertIndex, 0, {
-      title: '索引',
-      sectionLabel: '索引',
-      pageNo: lineageStartPageIndex + 1,
-      level: 1,
-    });
-  }
-
-  const finalTocEntries =
-    tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
-  expandCompiledTocPages(
+  const numberedPages = finalizeCompiledBookPages({
+    book,
     pages,
     tocPageIndex,
-    finalTocEntries,
+    tocEntries,
+    prefaceTocEntries,
     tocCapacity,
-  );
-
-  // 双面打印奇偶补白（ADR-0135）：若正文总页数为奇数，在封底内页前补 1 页纯素净空白衬页
-  if (frontMatter.backPages.length > 0 && pages.length % 2 === 1) {
-    pages.push({
-      pageNo: pages.length + 1,
-      type: 'blank_spacer',
-      sectionCode: 'blank_spacer',
-      headerTitle: (book.headerName || book.bookName || '').trim(),
-      eyebrowTitle: '',
-      hallName: (book.hallName || '').trim(),
-      title: '空白衬页',
-    });
-  }
-
-  // Back cover (封底内页 + 封底：随封面组开关追加至全书末页，不入总目录)
-  for (const bp of frontMatter.backPages) {
-    pages.push({
-      ...bp,
-      pageNo: pages.length + 1,
-    });
-  }
-
-  const reconciledPages = reconcileSpreadTierPlaques(pages);
-  const numberedPages = applyBookStartPageNumbering(
-    reconciledPages,
-    resolvedLayout.startPageNo,
-  );
+    deferredIndexRows,
+    indexRowsPerPage,
+    lineageStartPageIndex,
+    lineageTocInsertIndex,
+    backPages: frontMatter.backPages,
+    startPageNo: resolvedLayout.startPageNo,
+  });
 
   return {
     id: createEntityId('ed'),

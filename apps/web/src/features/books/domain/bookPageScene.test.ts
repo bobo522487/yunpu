@@ -1,7 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
-import { buildPageRenderScene } from './bookPageScene';
+import {
+  buildPageRenderScene,
+  resolveArticlePageLayoutMetrics,
+  resolveIndexPageLayout,
+} from './bookPageScene';
+import { EDITOR_CSS_PX_PER_MM } from './bookTypesettingEngine';
 
 function makeBook(layoutOverrides?: Partial<BookLayoutConfig>): BookRecord {
   const layoutConfig: BookLayoutConfig = {
@@ -507,5 +514,134 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
       modernCrossTable.body.kind === 'lineage_table' &&
         modernCrossTable.body.variant,
     ).toBe('su_vertical_flow');
+  });
+
+  it('precomputes ready vertical/horizontal index layouts inside LineageIndexPageScene', () => {
+    const rows = [
+      { name: '张一', generation: 1, fatherName: '', pageRef: 5 },
+      { name: '张二', generation: 2, fatherName: '张一', pageRef: 6 },
+      { name: '王三', generation: 2, fatherName: '张一', pageRef: 7 },
+    ];
+    const indexPage: CompiledPage = {
+      pageNo: 2,
+      type: 'lineage_index',
+      sectionCode: 'lineage',
+      headerTitle: '清河张氏',
+      eyebrowTitle: '',
+      hallName: '百忍堂',
+      title: '检索表',
+      indexRows: rows,
+    };
+
+    const verticalBook = makeBook({
+      indexTableStyle: 'vertical',
+      indexTableColumns: 4,
+    });
+    const verticalScene = buildPageRenderScene({
+      page: indexPage,
+      book: verticalBook,
+      layout: verticalBook.layoutConfig,
+    });
+    expect(verticalScene.body.kind).toBe('lineage_index');
+    if (verticalScene.body.kind === 'lineage_index') {
+      expect(verticalScene.body.columns).toBe(4);
+      expect(verticalScene.body.verticalLayout).toBeDefined();
+      expect(verticalScene.body.horizontalColumns).toBeUndefined();
+      const resolved = resolveIndexPageLayout(verticalScene.body, 'arabic');
+      expect(resolved.verticalLayout).toBe(verticalScene.body.verticalLayout);
+    }
+
+    const horizontalBook = makeBook({
+      indexTableStyle: 'horizontal',
+      indexTableColumns: 3,
+    });
+    const horizontalScene = buildPageRenderScene({
+      page: indexPage,
+      book: horizontalBook,
+      layout: horizontalBook.layoutConfig,
+    });
+    expect(horizontalScene.body.kind).toBe('lineage_index');
+    if (horizontalScene.body.kind === 'lineage_index') {
+      expect(horizontalScene.body.columns).toBe(3);
+      expect(horizontalScene.body.horizontalColumns).toHaveLength(3);
+      expect(horizontalScene.body.verticalLayout).toBeUndefined();
+      const resolved = resolveIndexPageLayout(horizontalScene.body, 'arabic');
+      expect(resolved.horizontalColumns).toBe(
+        horizontalScene.body.horizontalColumns,
+      );
+    }
+  });
+
+  it('precomputes article metrics & header metrics for default Web and explicit PDF pxPerMm', () => {
+    const book = makeBook();
+    const articlePage: CompiledPage = {
+      pageNo: 1,
+      type: 'article',
+      sectionCode: 'preface',
+      headerTitle: '清河张氏',
+      eyebrowTitle: '',
+      hallName: '百忍堂',
+      title: '修谱序',
+      author: '张公撰',
+      writingDirection: 'vertical',
+      contentHtml: '<p>正文内容。</p>',
+    };
+
+    const webScene = buildPageRenderScene({
+      page: articlePage,
+      book,
+      layout: book.layoutConfig,
+    });
+    const pdfScene = buildPageRenderScene({
+      page: articlePage,
+      book,
+      layout: book.layoutConfig,
+      pxPerMm: 6,
+    });
+
+    expect(webScene.body.kind).toBe('article');
+    expect(pdfScene.body.kind).toBe('article');
+    if (webScene.body.kind === 'article' && pdfScene.body.kind === 'article') {
+      expect(webScene.body.metricsPxPerMm).toBe(EDITOR_CSS_PX_PER_MM);
+      expect(webScene.body.metrics).toBeDefined();
+      expect(webScene.body.headerMetrics).toBeDefined();
+      expect(pdfScene.body.metricsPxPerMm).toBe(6);
+      expect(pdfScene.body.metrics!.bodyFont).toBeGreaterThan(
+        webScene.body.metrics!.bodyFont,
+      );
+      expect(pdfScene.body.headerMetrics!.headerTrailingGap).toBe(
+        Math.round(pdfScene.body.metrics!.bodyFont * 0.8),
+      );
+      const cached = resolveArticlePageLayoutMetrics(
+        pdfScene.body,
+        book.layoutConfig,
+        6,
+      );
+      expect(cached.metrics).toBe(pdfScene.body.metrics);
+      expect(cached.headerMetrics).toBe(pdfScene.body.headerMetrics);
+    }
+  });
+
+  it('keeps Web and PDF adapters decoupled from duplicated index grouping and article metric formulas', () => {
+    const webBody = fs.readFileSync(
+      path.resolve(__dirname, '../components/CompiledPageBody.tsx'),
+      'utf8',
+    );
+    const pdfLineage = fs.readFileSync(
+      path.resolve(__dirname, 'pdfLineageRenderer.ts'),
+      'utf8',
+    );
+    const pdfArticle = fs.readFileSync(
+      path.resolve(__dirname, 'pdfArticleRenderer.ts'),
+      'utf8',
+    );
+
+    expect(webBody).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
+    expect(webBody).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
+    expect(webBody).not.toMatch(/\bresolveArticleMetrics\b/);
+    expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
+    expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
+    expect(pdfArticle).not.toMatch(/\bresolveArticleMetrics\b/);
+    expect(pdfArticle).not.toMatch(/\bresolveVerticalArticleHeaderMetrics\b/);
   });
 });

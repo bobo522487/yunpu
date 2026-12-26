@@ -2,6 +2,7 @@ import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig } from '../types';
 import type { BiographyTextSpan } from './bookBiographyHighlight';
 import {
+  resolveIndexPageLayout,
   type LineageIndexPageScene,
   type LineageTablePageScene,
 } from './bookPageScene';
@@ -25,12 +26,6 @@ import {
   PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
 import {
-  buildHorizontalIndexColumns,
-  buildVerticalIndexTiers,
-  normalizeIndexColumnCount,
-} from './bookIndexLayout';
-import { groupIndexRowsByStrokeAndPinyin } from './chineseIndexGrouper';
-import {
   computeEulerTitleReserveH,
   computeEulerTypographyPx,
   EULER_BADGE_WIDTH_RATIO,
@@ -53,19 +48,9 @@ export function drawLineageIndexPage(
   pxPerMm: number,
 ): void {
   const font = getCanvasFontFamily(layout.fontFamily);
-  const cols = normalizeIndexColumnCount(scene.columns);
   const pageNumberStyle = layout.pageNumberStyle ?? 'arabic';
-  const effectiveGroups =
-    scene.strokeGroups.length > 0
-      ? scene.strokeGroups
-      : groupIndexRowsByStrokeAndPinyin(
-          scene.classicalRows.map((r) => ({
-            name: r.name,
-            generation: r.generation,
-            fatherName: r.fatherName,
-            pageRef: r.targetPageNo,
-          })),
-        );
+  const indexLayout = resolveIndexPageLayout(scene, pageNumberStyle);
+  const cols = indexLayout.colCount;
 
   const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.index.title, pxPerMm);
   if (scene.title) {
@@ -80,12 +65,8 @@ export function drawLineageIndexPage(
     : box.y + Math.round(pxPerMm * 1.5);
   const availH = Math.max(40, box.h - (startY - box.y));
 
-  if (scene.tableDirection === 'vertical') {
-    const verticalLayout = buildVerticalIndexTiers(
-      effectiveGroups,
-      cols,
-      pageNumberStyle,
-    );
+  if (indexLayout.verticalLayout) {
+    const { verticalLayout } = indexLayout;
     const tierH = availH / verticalLayout.tierCount;
     const slotW = box.w / verticalLayout.slotsPerTier;
     ctx.strokeStyle = '#a8a29e';
@@ -172,11 +153,7 @@ export function drawLineageIndexPage(
   }
 
   // Horizontal deterministic N-column layout (matches Web preview 1:1)
-  const columns = buildHorizontalIndexColumns(
-    effectiveGroups,
-    cols,
-    pageNumberStyle,
-  );
+  const columns = indexLayout.horizontalColumns ?? [];
   const colGap = Math.max(8, Math.round(box.w * 0.018));
   const colWidth = (box.w - colGap * (cols - 1)) / cols;
 

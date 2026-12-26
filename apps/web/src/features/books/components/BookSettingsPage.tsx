@@ -29,6 +29,8 @@ export interface BookSettingsPageProps {
   onLayoutDialogConsumed?: () => void;
   /** 操作封面扉页或体例分组时通知外部将右侧真实成书预览智能翻至对应页 */
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
+  /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
+  embeddedFooter?: React.ReactNode;
 }
 
 /**
@@ -41,6 +43,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   initialLayoutDialog,
   onLayoutDialogConsumed,
   onPreviewFocus,
+  embeddedFooter,
 }) => {
   const { projectId, project, canWrite } = useActiveProject();
   const selectBook = useBookStore((s) => s.selectBook);
@@ -184,6 +187,7 @@ export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
       onPreviewFocus={onPreviewFocus}
       headerBadge={book.volumeNo || undefined}
       containerTestId="book-settings-page"
+      embeddedFooter={embeddedFooter}
     />
   );
 };

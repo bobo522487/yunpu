@@ -74,6 +74,8 @@ export interface BookStyleWorkbenchProps {
   onPreviewFocus?: (focus: BookSettingsPreviewFocus) => void;
   headerBadge?: string;
   containerTestId?: string;
+  /** 嵌入模式（contextSection）下追加在同一滚动区底部的扩展设置槽位 */
+  embeddedFooter?: React.ReactNode;
 }
 
 /**
@@ -97,6 +99,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
   onPreviewFocus,
   headerBadge,
   containerTestId,
+  embeddedFooter,
 }) => {
   const isFamily = source.scope === 'family';
   const isEmbedded = contextSection !== undefined;
@@ -720,6 +723,7 @@ export const BookStyleWorkbench: React.FC<BookStyleWorkbenchProps> = ({
           >
             <div className="w-full space-y-4 min-h-0">
               {settingsContent}
+              {embeddedFooter}
             </div>
           </div>
         </div>

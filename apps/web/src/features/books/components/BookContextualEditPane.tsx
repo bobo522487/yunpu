@@ -30,6 +30,7 @@ import type {
   CompiledPage,
   LineageSubTableConfig,
 } from '../types';
+import { BookInlineFamilyLayoutInspector } from './BookInlineFamilyLayoutInspector';
 import { BookSettingsPage } from './BookSettingsPage';
 
 export interface BookContextualEditPaneProps {
@@ -749,17 +750,14 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   const contextSection =
     target.kind === 'front_matter' ? target.pageKey : target.kind;
 
-  // ADR-0194 / ADR-0196：内页体例与生成参数收归家族设置；检查器保持稳定宽度展示摘要与快捷跳转
-  const isFamilyStyleOnlySection =
+  // ADR-0194 / ADR-0196 v4：有家族体例编辑权限者直接在右栏即时点改并回写家族配置；只读成员展示摘要
+  if (
     target.kind === 'toc' ||
     target.kind === 'index' ||
     target.kind === 'lineage_tree' ||
-    target.kind === 'lineage_table';
-
-  if (isFamilyStyleOnlySection) {
+    target.kind === 'lineage_table'
+  ) {
     const activePreset = resolveBookStylePreset(layout);
-    const generationFocus =
-      target.kind === 'toc' ? 'general' : target.kind;
     const sectionPageCount = compiledPages.filter((p) => {
       if (target.kind === 'toc') return p.type === 'toc';
       if (target.kind === 'index') return p.type === 'lineage_index';
@@ -777,6 +775,29 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       }
       return false;
     }).length;
+
+    if (canEditFamilyLayout) {
+      return (
+        <div
+          data-testid="book-context-family-style-inline-pane"
+          className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
+        >
+          <ContextHeader
+            section={breadcrumb.section}
+            title={breadcrumb.title}
+            scopeBadge={breadcrumb.scopeBadge}
+          />
+          <BookInlineFamilyLayoutInspector
+            projectId={projectId}
+            book={book}
+            layout={layout}
+            activeSection={target.kind}
+            sectionPageCount={sectionPageCount}
+            canEdit={canEditFamilyLayout}
+          />
+        </div>
+      );
+    }
 
     return (
       <div
@@ -807,31 +828,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
               <span className="text-foreground">自动排版生成</span>
             </div>
           </div>
-
-          {canEditFamilyLayout && (
-            <div className="grid grid-cols-2 gap-2">
-              <Link
-                to="/projects/$projectId/settings"
-                params={{ projectId }}
-                search={{ section: 'style', preset: activePreset.id }}
-                data-testid="book-context-goto-family-style-btn"
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
-              >
-                <span>体例设置</span>
-                <ArrowUpRight size={12} aria-hidden />
-              </Link>
-              <Link
-                to="/projects/$projectId/settings"
-                params={{ projectId }}
-                search={{ section: 'settings', focus: generationFocus }}
-                data-testid="book-context-goto-family-settings-btn"
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
-              >
-                <span>生成设置</span>
-                <ArrowUpRight size={12} aria-hidden />
-              </Link>
-            </div>
-          )}
         </div>
       </div>
     );

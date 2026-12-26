@@ -171,6 +171,18 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
       'utf-8',
     );
     expect(editPaneSrc).toContain('book-context-family-style-readonly');
+    expect(editPaneSrc).toContain('book-context-family-style-inline-pane');
+    expect(editPaneSrc).toContain('BookInlineFamilyLayoutInspector');
+    expect(editPaneSrc).not.toContain('book-context-goto-family-style-btn');
+    expect(editPaneSrc).not.toContain('book-context-goto-family-settings-btn');
+    const inlineInspectorSrc = readFileSync(
+      resolve(__dirname, './BookInlineFamilyLayoutInspector.tsx'),
+      'utf-8',
+    );
+    expect(inlineInspectorSrc).toContain('switchFamilyPresetInstant');
+    expect(inlineInspectorSrc).toContain('patchFamilyPresetOptionInstant');
+    expect(inlineInspectorSrc).toContain('updateFamilyLayoutConfig');
+    expect(inlineInspectorSrc).toContain('BookLayoutSettingsPanel');
     expect(workbenchSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
   });
 });

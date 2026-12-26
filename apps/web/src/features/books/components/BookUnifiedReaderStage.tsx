@@ -630,8 +630,8 @@ export const BookUnifiedReaderStage: React.FC<BookUnifiedReaderStageProps> = ({
               openDirection={openDirection}
               slots={slots}
               spreadMode={spreadMode}
-              isCover={activeSpread.isCover}
-              isBackCover={activeSpread.isBackCover}
+              isCover={currentSpread.isCover}
+              isBackCover={currentSpread.isBackCover}
               flipTransformStyle={flipTransformStyle}
               isFlipping={flipAnim !== 'none'}
               flipEnterSide={flipEnterSide}

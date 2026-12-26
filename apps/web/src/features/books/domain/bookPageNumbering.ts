@@ -19,6 +19,7 @@ import { resolveRegisterTypography } from './bookTextMeasurer';
 import {
   PDF_TYPOGRAPHY_PT,
   ptToPx,
+  resolveTocTypography,
   resolvePaperDimensionsMm,
 } from './bookTypesettingSpec';
 
@@ -77,9 +78,10 @@ export function computeTocPageCapacity(
   const h = Math.round(heightMm * pxPerMm);
   const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
 
-  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.title, pxPerMm);
-  const volFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.volume, pxPerMm);
-  const itemFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.item, pxPerMm);
+  const tocTypo = resolveTocTypography(layout);
+  const titleFont = ptToPx(tocTypo.title.fontSizePt, pxPerMm);
+  const volFont = ptToPx(tocTypo.chapter.fontSizePt, pxPerMm);
+  const itemFont = ptToPx(tocTypo.entry.fontSizePt, pxPerMm);
 
   if (direction === 'vertical') {
     const colStep = Math.round(itemFont * 2.85);

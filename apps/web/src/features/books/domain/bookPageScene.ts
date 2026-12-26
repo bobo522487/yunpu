@@ -58,6 +58,9 @@ import {
 import {
   EDITOR_CSS_PX_PER_MM,
   formatCompactPageNo,
+  formatTocPageNumber,
+  resolveTocTypography,
+  type ResolvedTocTypography,
   normalizeBookArticleHtml,
   resolveArticleMetrics,
   resolveVerticalArticleHeaderMetrics,
@@ -116,6 +119,7 @@ export interface TocPageScene {
   heading: string;
   isModernStyle: boolean;
   direction: 'vertical' | 'horizontal';
+  typography?: ResolvedTocTypography;
   entries: TocSceneEntry[];
 }
 
@@ -436,13 +440,17 @@ export function buildPageRenderScene(options: {
       : rawExplicit && rawExplicit !== '谱书总目'
         ? rawExplicit
         : '目录';
+    const tocTypography = resolveTocTypography(layout);
     body = {
       kind: 'toc',
       heading,
       isModernStyle: isModernMode,
       direction: resolved.tocStyle,
+      typography: tocTypography,
       entries: rawEntries.map((entry) => {
-        const pageLabel = formatPageNumberLabel(entry.pageNo, pageNumberStyle);
+        const pageLabel = layout.tocPageNumberStyle
+          ? formatTocPageNumber(entry.pageNo, layout.tocPageNumberStyle)
+          : formatPageNumberLabel(entry.pageNo, pageNumberStyle);
         return {
           ...entry,
           pageNumberLabel: pageLabel,

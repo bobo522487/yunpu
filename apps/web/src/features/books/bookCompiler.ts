@@ -262,18 +262,21 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     if (vol.id === 'preface') compileVolume(vol);
   }
 
-  // 2. 谱书总目紧接卷首之后
-  const tocPageIndex = pages.length;
-  pages.push({
-    pageNo: tocPageIndex + 1,
-    type: 'toc',
-    sectionCode: 'toc',
-    headerTitle: book.headerName || book.bookName,
-    eyebrowTitle: '目录',
-    hallName: book.hallName || '',
-    title: '谱书总目',
-    tocEntries: [],
-  });
+  // 2. 谱书总目紧接卷首之后（showToc === false 时跳过生成）
+  const showToc = layout.showToc !== false;
+  const tocPageIndex = showToc ? pages.length : -1;
+  if (showToc) {
+    pages.push({
+      pageNo: tocPageIndex + 1,
+      type: 'toc',
+      sectionCode: 'toc',
+      headerTitle: book.headerName || book.bookName,
+      eyebrowTitle: '目录',
+      hallName: book.hallName || '',
+      title: '谱书总目',
+      tocEntries: [],
+    });
+  }
 
   // 3. 正文 / 索引（自动汇总）/ 世系 / 附录排在总目之后（ADR-0186）
   let lineageStartPageIndex: number | null = null;
@@ -311,6 +314,7 @@ export function compileBookEdition(params: CompileBookParams): BookEdition {
     prefaceTocEntriesCount: prefaceTocEntries.length,
     tocCapacity,
     indexRowsPerPage,
+    showToc,
   });
   if (
     lineageStartPageIndex !== null &&

@@ -645,3 +645,65 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     expect(pdfArticle).not.toMatch(/\bresolveVerticalArticleHeaderMetrics\b/);
   });
 });
+
+describe('ADR-0196 TOC settings (tocPageNumberStyle & tocTypography)', () => {
+  it('formats TOC page numbers for arabic, chinese_circle (一〇六), and chinese_zero (一零六) and resolves typography', () => {
+    const tocPage: CompiledPage = {
+      pageNo: 3,
+      type: 'toc',
+      sectionCode: 'toc',
+      headerTitle: '陈氏宗谱',
+      hallName: '聚兴堂',
+      title: '目录',
+      tocEntries: [
+        { title: '卷一 宗谱源流', sectionLabel: '正文', pageNo: 106, level: 1 },
+        { title: '修谱凡例', sectionLabel: '正文', pageNo: 24, level: 2 },
+      ],
+    };
+
+    const circleScene = buildPageRenderScene({
+      page: tocPage,
+      book: makeBook(),
+      layout: {
+        ...makeBook().layoutConfig,
+        tocPageNumberStyle: 'chinese_circle',
+        tocTypography: {
+          title: { fontFamily: 'kai', fontSizePt: 20 },
+          chapter: { fontFamily: 'hei', fontSizePt: 14 },
+          entry: { fontFamily: 'song', fontSizePt: 11 },
+        },
+      },
+      allPages: [tocPage],
+    });
+    expect(circleScene.body.kind).toBe('toc');
+    if (circleScene.body.kind === 'toc') {
+      expect(circleScene.body.entries[0]?.pageNumberLabel).toBe('一〇六');
+      expect(circleScene.body.entries[1]?.pageNumberLabel).toBe('二四');
+      expect(circleScene.body.typography?.title.fontSizePt).toBe(20);
+      expect(circleScene.body.typography?.chapter.fontSizePt).toBe(14);
+      expect(circleScene.body.typography?.entry.fontSizePt).toBe(11);
+    }
+
+    const zeroScene = buildPageRenderScene({
+      page: tocPage,
+      book: makeBook(),
+      layout: { ...makeBook().layoutConfig, tocPageNumberStyle: 'chinese_zero' },
+      allPages: [tocPage],
+    });
+    if (zeroScene.body.kind === 'toc') {
+      expect(zeroScene.body.entries[0]?.pageNumberLabel).toBe('一零六');
+      expect(zeroScene.body.entries[1]?.pageNumberLabel).toBe('二四');
+    }
+
+    const arabicScene = buildPageRenderScene({
+      page: tocPage,
+      book: makeBook(),
+      layout: { ...makeBook().layoutConfig, tocPageNumberStyle: 'arabic' },
+      allPages: [tocPage],
+    });
+    if (arabicScene.body.kind === 'toc') {
+      expect(arabicScene.body.entries[0]?.pageNumberLabel).toBe('106');
+      expect(arabicScene.body.entries[1]?.pageNumberLabel).toBe('24');
+    }
+  });
+});

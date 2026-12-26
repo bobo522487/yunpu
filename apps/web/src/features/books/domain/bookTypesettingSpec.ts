@@ -13,6 +13,7 @@ import {
   type PageMarginsMm,
 } from '@yunpu/book-engine';
 import { toChineseNumeral } from '@yunpu/genealogy-core';
+import type { BookTocPageNumberStyle } from '@yunpu/shared';
 import type { BookLayoutConfig, BookPaperSize } from '../types';
 import type { BanxinSide } from './bookFlipReaderModel';
 import { resolveBookLayoutOptions } from './bookLayoutPresets';
@@ -85,6 +86,81 @@ export function formatVerticalTocPageNo(
 ): string {
   const safeNo = Number.isFinite(pageNo) && pageNo > 0 ? Math.trunc(pageNo) : 1;
   return formatCompactPageNo(safeNo, style);
+}
+
+const TOC_CN_DIGITS_CIRCLE = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+const TOC_CN_DIGITS_ZERO = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'] as const;
+
+export function resolveTocPageNumberStyle(
+  layout: Pick<BookLayoutConfig, 'pageNumberStyle' | 'tocPageNumberStyle'>,
+): BookTocPageNumberStyle {
+  if (layout.tocPageNumberStyle) return layout.tocPageNumberStyle;
+  return layout.pageNumberStyle === 'arabic' ? 'arabic' : 'chinese_circle';
+}
+
+/**
+ * 目录条目页码格式化（ADR-0196）：
+ * - `arabic`：阿拉伯数字（1, 2, 106）
+ * - `chinese_circle`：中文数字逐位记法（一〇六）
+ * - `chinese_zero`：中文数字逐位记法（一零六）
+ */
+export function formatTocPageNumber(
+  pageNo: number,
+  style: BookTocPageNumberStyle,
+): string {
+  const safeNo = Number.isFinite(pageNo) && pageNo > 0 ? Math.trunc(pageNo) : 1;
+  if (style === 'arabic') return String(safeNo);
+  const digits = style === 'chinese_zero' ? TOC_CN_DIGITS_ZERO : TOC_CN_DIGITS_CIRCLE;
+  return String(safeNo)
+    .split('')
+    .map((ch) => digits[Number(ch)] ?? ch)
+    .join('');
+}
+
+export const DEFAULT_TOC_TYPOGRAPHY_PT = {
+  title: 18,
+  chapter: 13,
+  entry: 12,
+} as const;
+
+export interface ResolvedTocTextStyle {
+  fontFamily: PublicationFontFamily;
+  fontStack: string;
+  fontSizePt: number;
+}
+
+export interface ResolvedTocTypography {
+  title: ResolvedTocTextStyle;
+  chapter: ResolvedTocTextStyle;
+  entry: ResolvedTocTextStyle;
+}
+
+export function resolveTocTypography(
+  layout: Pick<BookLayoutConfig, 'fontFamily' | 'tocTypography'>,
+): ResolvedTocTypography {
+  const fallbackFont: PublicationFontFamily = layout.fontFamily ?? 'song';
+  const raw = layout.tocTypography;
+  const resolveSlot = (
+    slot: { fontFamily?: PublicationFontFamily; fontSizePt?: number } | undefined,
+    defaultPt: number,
+  ): ResolvedTocTextStyle => {
+    const fontFamily = slot?.fontFamily ?? fallbackFont;
+    const rawPt = slot?.fontSizePt;
+    const fontSizePt =
+      typeof rawPt === 'number' && Number.isFinite(rawPt)
+        ? Math.max(8, Math.min(72, rawPt))
+        : defaultPt;
+    return {
+      fontFamily,
+      fontStack: getBookFontStack(fontFamily),
+      fontSizePt,
+    };
+  };
+  return {
+    title: resolveSlot(raw?.title, DEFAULT_TOC_TYPOGRAPHY_PT.title),
+    chapter: resolveSlot(raw?.chapter, DEFAULT_TOC_TYPOGRAPHY_PT.chapter),
+    entry: resolveSlot(raw?.entry, DEFAULT_TOC_TYPOGRAPHY_PT.entry),
+  };
 }
 
 /**

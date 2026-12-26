@@ -387,6 +387,7 @@ export interface PreLineageParityShiftParams {
   prefaceTocEntriesCount: number;
   tocCapacity: TocPageCapacity;
   indexRowsPerPage: number;
+  showToc?: boolean;
 }
 
 /**
@@ -407,6 +408,7 @@ export function computePreLineageParityShift(
     prefaceTocEntriesCount,
     tocCapacity,
     indexRowsPerPage,
+    showToc = true,
   } = params;
   const projectedIdxPages =
     deferredIndexRowsCount > 0 && hasLineageAnchor
@@ -415,8 +417,9 @@ export function computePreLineageParityShift(
   const projectedTocCount =
     (tocEntriesCount > 0 ? tocEntriesCount : prefaceTocEntriesCount) +
     (projectedIdxPages > 0 ? 1 : 0);
-  const projectedExtraTocPages =
-    projectedTocCount <= tocCapacity.firstPage
+  const projectedExtraTocPages = !showToc
+    ? 0
+    : projectedTocCount <= tocCapacity.firstPage
       ? 0
       : Math.ceil(
           (projectedTocCount - tocCapacity.firstPage) /
@@ -530,10 +533,12 @@ export function finalizeCompiledBookPages(
     });
   }
 
-  // 2) 展开多页总目并顺延后续页码与互见引用
-  const finalTocEntries =
-    tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
-  expandCompiledTocPages(pages, tocPageIndex, finalTocEntries, tocCapacity);
+  // 2) 展开多页总目并顺延后续页码与互见引用（showToc === false 时 tocPageIndex < 0，跳过）
+  if (tocPageIndex >= 0) {
+    const finalTocEntries =
+      tocEntries.length > 0 ? tocEntries : prefaceTocEntries;
+    expandCompiledTocPages(pages, tocPageIndex, finalTocEntries, tocCapacity);
+  }
 
   // 3) 双面打印奇偶补白（ADR-0135）：若正文总页数为奇数，在封底内页前补 1 页纯素净空白衬页
   if (backPages.length > 0 && pages.length % 2 === 1) {

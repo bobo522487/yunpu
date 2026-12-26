@@ -6,6 +6,7 @@ import {
   extractFamilyLayoutConfig,
   type BookBorderStyle,
   type BookEulerChartMode,
+  type BookFontFamily,
   type BookGenerationTitleBorderStyle,
   type BookLineageTreeVariant,
   type BookPaperSize,
@@ -13,6 +14,8 @@ import {
   type BookPresetProfileInput,
   type BookRegisterStyle,
   type BookStylePresetId,
+  type BookTocPageNumberStyle,
+  type BookTocTypography,
   type BookWritingDirection,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
@@ -30,6 +33,7 @@ import { useAutoSaveQueue } from '../../project/hooks/useAutoSaveQueue';
 import {
   BOOK_STYLE_PRESETS,
   EULER_CHART_MODE_OPTIONS,
+  FONT_OPTIONS,
   GENERATION_TITLE_BORDER_STYLE_OPTIONS,
   getLineageTreeVariantSpec,
   HEADER_STYLE_OPTIONS,
@@ -50,6 +54,10 @@ import {
   getAllowedPaperSizesForBinding,
   resolveBindingChangePatch,
 } from '../workbench/bookStyleWorkbenchModel';
+import {
+  resolveTocPageNumberStyle,
+  resolveTocTypography,
+} from '../domain/bookTypesettingSpec';
 import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
@@ -94,6 +102,37 @@ const DIRECTION_PILLS: ReadonlyArray<{
   { value: 'horizontal', label: '横排' },
   { value: 'vertical', label: '竖排' },
 ];
+
+const TOC_VISIBILITY_PILLS: ReadonlyArray<{
+  value: boolean;
+  label: string;
+  key: 'show' | 'hide';
+}> = [
+  { value: true, label: '有目录', key: 'show' },
+  { value: false, label: '无目录', key: 'hide' },
+];
+
+const TOC_PAGE_NUMBER_STYLE_PILLS: ReadonlyArray<{
+  value: BookTocPageNumberStyle;
+  label: string;
+}> = [
+  { value: 'arabic', label: '阿拉伯数字（1,2,3）' },
+  { value: 'chinese_circle', label: '中文数字（一〇六）' },
+  { value: 'chinese_zero', label: '中文数字（一零六）' },
+];
+
+const TOC_TYPOGRAPHY_SLOTS: ReadonlyArray<{
+  key: keyof BookTocTypography;
+  label: string;
+}> = [
+  { key: 'title', label: '标题' },
+  { key: 'chapter', label: '章节' },
+  { key: 'entry', label: '条目' },
+];
+
+const TOC_FONT_SIZE_OPTIONS = [
+  10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32,
+] as const;
 
 const CompactOptionGroup: React.FC<{
   label: string;
@@ -356,10 +395,35 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   const currentPageNum = effectiveProfile.pageNumberStyle ?? 'chinese';
   const currentPhoto: BookPhotoDisplayMode =
     effectiveProfile.photoDisplayMode ?? 'none';
+  const currentShowToc = composedLayout.showToc !== false;
   const currentTocStyle: BookWritingDirection =
     composedLayout.tocStyle ?? 'horizontal';
+  const currentTocPageNumStyle: BookTocPageNumberStyle =
+    resolveTocPageNumberStyle(composedLayout);
+  const resolvedTocTypo = useMemo(
+    () => resolveTocTypography(composedLayout),
+    [composedLayout],
+  );
   const currentIndexTableStyle: BookWritingDirection =
     composedLayout.indexTableStyle ?? 'horizontal';
+
+  const handlePatchTocTypography = useCallback(
+    (
+      slot: keyof BookTocTypography,
+      patch: Partial<{ fontFamily: BookFontFamily; fontSizePt: number }>,
+    ) => {
+      const currentSlot = resolvedTocTypo[slot];
+      const nextTocTypo: BookTocTypography = {
+        ...currentLayout.tocTypography,
+        [slot]: {
+          fontFamily: patch.fontFamily ?? currentSlot.fontFamily,
+          fontSizePt: patch.fontSizePt ?? currentSlot.fontSizePt,
+        },
+      };
+      handleSharedLayoutPatch({ tocTypography: nextTocTypo }, 0);
+    },
+    [currentLayout.tocTypography, handleSharedLayoutPatch, resolvedTocTypo],
+  );
 
   const isDisabled = !canEdit || !layoutRecord;
 
@@ -527,24 +591,157 @@ export const BookInlineFamilyLayoutInspector: React.FC<
       )}
 
       {mode === 'toc' && (
-        <CompactOptionGroup
-          label="目录排向"
-          testId="inline-toc-group-direction"
-        >
-          {DIRECTION_PILLS.map((opt) => (
-            <CompactPill
-              key={opt.value}
-              active={currentTocStyle === opt.value}
-              disabled={isDisabled}
-              testId={`inline-toc-direction-${opt.value}`}
-              onClick={() =>
-                handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
-              }
+        <div className="space-y-4">
+          <div className="space-y-2.5 rounded-xl border border-border/70 bg-card p-3.5">
+            <div className="text-[12px] font-semibold text-foreground">
+              目录内容
+            </div>
+            <div
+              role="group"
+              aria-label="目录内容"
+              data-testid="inline-toc-group-visibility"
+              className="grid grid-cols-2 gap-1.5"
             >
-              {opt.label}
-            </CompactPill>
-          ))}
-        </CompactOptionGroup>
+              {TOC_VISIBILITY_PILLS.map((opt) => (
+                <CompactPill
+                  key={opt.key}
+                  active={currentShowToc === opt.value}
+                  disabled={isDisabled}
+                  testId={`inline-toc-visibility-${opt.key}`}
+                  onClick={() =>
+                    handleSharedLayoutPatch({ showToc: opt.value }, 0)
+                  }
+                >
+                  {opt.label}
+                </CompactPill>
+              ))}
+            </div>
+          </div>
+
+          {currentShowToc && (
+            <div
+              data-testid="inline-toc-style-section"
+              className="space-y-4 rounded-xl border border-border/70 bg-card p-3.5"
+            >
+              <div className="text-[12px] font-semibold text-foreground">
+                目录样式
+              </div>
+
+              <CompactOptionGroup
+                label="目录排向"
+                testId="inline-toc-group-direction"
+              >
+                {DIRECTION_PILLS.map((opt) => (
+                  <CompactPill
+                    key={opt.value}
+                    active={currentTocStyle === opt.value}
+                    disabled={isDisabled}
+                    testId={`inline-toc-direction-${opt.value}`}
+                    onClick={() =>
+                      handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
+                    }
+                  >
+                    {opt.label}
+                  </CompactPill>
+                ))}
+              </CompactOptionGroup>
+
+              <CompactOptionGroup
+                label="页码样式"
+                testId="inline-toc-group-page-num"
+              >
+                <div className="flex w-full flex-col gap-1.5">
+                  {TOC_PAGE_NUMBER_STYLE_PILLS.map((opt) => (
+                    <CompactPill
+                      key={opt.value}
+                      active={currentTocPageNumStyle === opt.value}
+                      disabled={isDisabled}
+                      testId={`inline-toc-page-num-${opt.value}`}
+                      onClick={() =>
+                        handleSharedLayoutPatch(
+                          { tocPageNumberStyle: opt.value },
+                          0,
+                        )
+                      }
+                    >
+                      {opt.label}
+                    </CompactPill>
+                  ))}
+                </div>
+              </CompactOptionGroup>
+
+              <div
+                role="group"
+                aria-label="字体字号设置"
+                data-testid="inline-toc-group-typography"
+                className="space-y-2"
+              >
+                <div className="text-[11.5px] font-medium text-muted-foreground">
+                  字体字号设置
+                </div>
+                <div className="space-y-2">
+                  {TOC_TYPOGRAPHY_SLOTS.map((slot) => {
+                    const slotVal = resolvedTocTypo[slot.key];
+                    const sizeOptions = TOC_FONT_SIZE_OPTIONS.includes(
+                      slotVal.fontSizePt as (typeof TOC_FONT_SIZE_OPTIONS)[number],
+                    )
+                      ? [...TOC_FONT_SIZE_OPTIONS]
+                      : [...TOC_FONT_SIZE_OPTIONS, slotVal.fontSizePt].sort(
+                          (a, b) => a - b,
+                        );
+                    return (
+                      <div
+                        key={slot.key}
+                        data-testid={`inline-toc-typo-${slot.key}`}
+                        className="flex items-center gap-1.5"
+                      >
+                        <span className="w-8 shrink-0 text-[12px] text-muted-foreground">
+                          {slot.label}
+                        </span>
+                        <select
+                          aria-label={`目录${slot.label}字体`}
+                          data-testid={`inline-toc-typo-${slot.key}-font`}
+                          disabled={isDisabled}
+                          value={slotVal.fontFamily}
+                          onChange={(e) =>
+                            handlePatchTocTypography(slot.key, {
+                              fontFamily: e.target.value as BookFontFamily,
+                            })
+                          }
+                          className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                        >
+                          {FONT_OPTIONS.map((f) => (
+                            <option key={f.value} value={f.value}>
+                              {f.label}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label={`目录${slot.label}字号`}
+                          data-testid={`inline-toc-typo-${slot.key}-size`}
+                          disabled={isDisabled}
+                          value={slotVal.fontSizePt}
+                          onChange={(e) =>
+                            handlePatchTocTypography(slot.key, {
+                              fontSizePt: Number(e.target.value),
+                            })
+                          }
+                          className="h-7 w-[68px] shrink-0 rounded-md border border-border bg-background px-1.5 text-[12px] text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                        >
+                          {sizeOptions.map((pt) => (
+                            <option key={pt} value={pt}>
+                              {pt}pt
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {mode === 'index' && (

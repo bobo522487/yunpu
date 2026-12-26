@@ -6,7 +6,6 @@ import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
 import type { BookLayoutConfig, BookRecord } from '../types';
 import {
-  countBooksReferencingArticle,
   findCatalogNode,
   matchesChecklistItemKey,
   resolveArticleFromStorageMap,
@@ -157,13 +156,32 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
     ).toBe('作用于全书世系表');
   });
 
-  it('counts how many books reference a shared article', () => {
-    const b1 = makeBook('b1', 'art-shared');
-    const b2 = makeBook('b2', 'art-shared');
-    const b3 = makeBook('b3', 'art-unique');
-    expect(countBooksReferencingArticle([b1, b2, b3], 'art-shared')).toBe(2);
-    expect(countBooksReferencingArticle([b1, b2, b3], 'art-unique')).toBe(1);
-    expect(countBooksReferencingArticle([b1, b2, b3], 'art-missing')).toBe(0);
+  it('removes redundant shared-article banner and ADR-0105 instructional copy', () => {
+    const editPaneSrc = readFileSync(
+      resolve(__dirname, '../components/BookContextualEditPane.tsx'),
+      'utf-8',
+    );
+    expect(editPaneSrc).not.toContain('book-context-article-shared-banner');
+    expect(editPaneSrc).not.toContain('部谱书共用');
+
+    const checklistSrc = readFileSync(
+      resolve(__dirname, '../components/BookContentChecklist.tsx'),
+      'utf-8',
+    );
+    expect(checklistSrc).not.toContain('提示：点击条目跳转对应书页');
+
+    const checklistVolumeSrc = readFileSync(
+      resolve(__dirname, '../components/BookContentChecklistVolume.tsx'),
+      'utf-8',
+    );
+    expect(checklistVolumeSrc).not.toContain('拖拽谱文至此');
+    expect(checklistVolumeSrc).not.toContain('点击右上角「添加」收录');
+
+    const extensionsSrc = readFileSync(
+      resolve(__dirname, '../../articles/extensions/createArticleExtensions.ts'),
+      'utf-8',
+    );
+    expect(extensionsSrc).not.toContain('在此撰写谱文正文');
   });
 
   it('resolves article documents using makeArticleStorageKey in articlesByKey', () => {

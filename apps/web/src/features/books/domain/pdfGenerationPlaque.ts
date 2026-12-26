@@ -1,5 +1,29 @@
 import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookGenerationTitleBorderStyle } from '@yunpu/shared';
+import {
+  getGenerationPlaqueImageSpec,
+  type GenerationPlaqueImageSpec,
+} from './generationPlaqueAssets';
+import { loadImage } from './pdfCanvasPrimitives';
+
+const plaqueImagePromiseCache = new Map<
+  string,
+  Promise<HTMLImageElement | null>
+>();
+
+/** 按资源 URL 缓存世数边框贴图加载 Promise（含失败结果），避免多页导出逐页阻塞等待超时。 */
+export function loadCachedGenerationPlaqueImage(
+  styleId: BookGenerationTitleBorderStyle | undefined,
+): Promise<HTMLImageElement | null> {
+  if (!styleId) return Promise.resolve(null);
+  const spec = getGenerationPlaqueImageSpec(styleId);
+  if (!spec) return Promise.resolve(null);
+  const cached = plaqueImagePromiseCache.get(spec.src);
+  if (cached) return cached;
+  const pending = loadImage(spec.src).catch(() => null);
+  plaqueImagePromiseCache.set(spec.src, pending);
+  return pending;
+}
 
 function drawVerticalChars(
   ctx: WebBookDrawContext,
@@ -42,9 +66,92 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+function drawNineSlicePlaqueBorder(
+  ctx: WebBookDrawContext,
+  img: HTMLImageElement,
+  spec: GenerationPlaqueImageSpec,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const imgW = img.naturalWidth || img.width;
+  const imgH = img.naturalHeight || img.height;
+  const { top: st, right: sr, bottom: sb, left: sl } = spec.slice;
+  if (
+    !imgW ||
+    !imgH ||
+    w <= 0 ||
+    h <= 0 ||
+    imgW <= sl + sr ||
+    imgH <= st + sb
+  ) {
+    return;
+  }
+
+  const sMidW = imgW - sl - sr;
+  const sMidH = imgH - st - sb;
+  const bw = Math.min(
+    Math.max(3.5, Math.min(w, h) * spec.pdfWidthRatio),
+    w * 0.42,
+    h * 0.42,
+  );
+  const dMidW = Math.max(0, w - bw * 2);
+  const dMidH = Math.max(0, h - bw * 2);
+
+  // 4 corners
+  ctx.drawImage(img, 0, 0, sl, st, x, y, bw, bw);
+  ctx.drawImage(img, imgW - sr, 0, sr, st, x + w - bw, y, bw, bw);
+  ctx.drawImage(img, 0, imgH - sb, sl, sb, x, y + h - bw, bw, bw);
+  ctx.drawImage(
+    img,
+    imgW - sr,
+    imgH - sb,
+    sr,
+    sb,
+    x + w - bw,
+    y + h - bw,
+    bw,
+    bw,
+  );
+
+  if (dMidW > 0) {
+    if (spec.repeat === 'round') {
+      const tileW = Math.max(bw * 0.8, (sMidW / Math.max(1, st)) * bw);
+      const count = Math.max(1, Math.round(dMidW / tileW));
+      const segW = dMidW / count;
+      for (let i = 0; i < count; i += 1) {
+        const dx = x + bw + i * segW;
+        ctx.drawImage(img, sl, 0, sMidW, st, dx, y, segW, bw);
+        ctx.drawImage(img, sl, imgH - sb, sMidW, sb, dx, y + h - bw, segW, bw);
+      }
+    } else {
+      ctx.drawImage(img, sl, 0, sMidW, st, x + bw, y, dMidW, bw);
+      ctx.drawImage(img, sl, imgH - sb, sMidW, sb, x + bw, y + h - bw, dMidW, bw);
+    }
+  }
+
+  if (dMidH > 0) {
+    if (spec.repeat === 'round') {
+      const tileH = Math.max(bw * 0.8, (sMidH / Math.max(1, sl)) * bw);
+      const count = Math.max(1, Math.round(dMidH / tileH));
+      const segH = dMidH / count;
+      for (let i = 0; i < count; i += 1) {
+        const dy = y + bw + i * segH;
+        ctx.drawImage(img, 0, st, sl, sMidH, x, dy, bw, segH);
+        ctx.drawImage(img, imgW - sr, st, sr, sMidH, x + w - bw, dy, bw, segH);
+      }
+    } else {
+      ctx.drawImage(img, 0, st, sl, sMidH, x, y + bw, bw, dMidH);
+      ctx.drawImage(img, imgW - sr, st, sr, sMidH, x + w - bw, y + bw, bw, dMidH);
+    }
+  }
+}
+
 /**
  * 在 PDF 导出 Canvas 上绘制 9 套世数标题边框（style_1 ~ style_8 + none），
- * 与 Web 端 `GenerationTitlePlaque` 保持同源视觉（ADR-0125）。
+ * 其中 style_2 ~ style_7 在提供 `borderImage` 时走 9-slice PNG 贴图（与 Web 同源），
+ * 缺失时回退矢量绘制以兼容无 DOM 环境的单测（ADR-0125）。
  */
 export function drawPdfGenerationTitlePlaque(
   ctx: WebBookDrawContext,
@@ -58,9 +165,21 @@ export function drawPdfGenerationTitlePlaque(
     orientation: 'horizontal' | 'vertical';
     fontFamily: string;
     fontSize: number;
+    borderImage?: HTMLImageElement | null;
   },
 ): void {
-  const { styleId, label, x, y, w, h, orientation, fontFamily, fontSize } = opts;
+  const {
+    styleId,
+    label,
+    x,
+    y,
+    w,
+    h,
+    orientation,
+    fontFamily,
+    fontSize,
+    borderImage,
+  } = opts;
   ctx.save();
   ctx.font = `bold ${fontSize}px ${fontFamily}`;
 
@@ -98,91 +217,38 @@ export function drawPdfGenerationTitlePlaque(
     return;
   }
 
-  if (styleId === 'style_7') {
-    ctx.fillStyle = '#fdfaf7';
+  const imageSpec = getGenerationPlaqueImageSpec(styleId);
+  if (
+    imageSpec &&
+    borderImage &&
+    w > 0 &&
+    h > 0 &&
+    (borderImage.naturalWidth || borderImage.width) >
+      imageSpec.slice.left + imageSpec.slice.right &&
+    (borderImage.naturalHeight || borderImage.height) >
+      imageSpec.slice.top + imageSpec.slice.bottom
+  ) {
+    ctx.fillStyle = imageSpec.bgColor;
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#c58879';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(x + 0.6, y + 0.6, w - 1.2, h - 1.2);
-    ctx.strokeStyle = '#d49e90';
-    ctx.lineWidth = 0.8;
-    ctx.strokeRect(x + 3.2, y + 3.2, w - 6.4, h - 6.4);
-    // 四角折角
-    const c = Math.min(6, w * 0.18, h * 0.25);
-    ctx.strokeStyle = '#c58879';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.6, y + c);
-    ctx.lineTo(x + c, y + c);
-    ctx.lineTo(x + c, y + 0.6);
-    ctx.moveTo(x + w - 0.6, y + c);
-    ctx.lineTo(x + w - c, y + c);
-    ctx.lineTo(x + w - c, y + 0.6);
-    ctx.moveTo(x + 0.6, y + h - c);
-    ctx.lineTo(x + c, y + h - c);
-    ctx.lineTo(x + c, y + h - 0.6);
-    ctx.moveTo(x + w - 0.6, y + h - c);
-    ctx.lineTo(x + w - c, y + h - c);
-    ctx.lineTo(x + w - c, y + h - 0.6);
-    ctx.stroke();
-    drawText('#4a3933');
+    drawNineSlicePlaqueBorder(ctx, borderImage, imageSpec, x, y, w, h);
+    drawText(imageSpec.textColor);
     ctx.restore();
     return;
   }
 
-  // 样式二 ~ 样式六：外框花纹带 + 白底内框（按窄边约束，避免竖排窄牌挤压文字）
-  const band = Math.max(2.5, Math.min(4.2, Math.min(w, h) * 0.13));
-  ctx.fillStyle = styleId === 'style_3' ? '#242424' : '#f4f4f4';
-  ctx.fillRect(x, y, w, h);
-
-  // 绘制花纹带纹理
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.strokeStyle = styleId === 'style_3' ? '#ffffff' : '#333333';
-  ctx.lineWidth = 0.8;
-  const step = styleId === 'style_6' ? 8 : 5;
-  if (styleId === 'style_5') {
-    for (let d = -h; d < w + h; d += step) {
-      ctx.beginPath();
-      ctx.moveTo(x + d, y);
-      ctx.lineTo(x + d - h, y + h);
-      ctx.stroke();
-    }
-  } else if (styleId === 'style_6') {
-    for (let px = x; px < x + w + step; px += step) {
-      ctx.beginPath();
-      ctx.arc(px, y + band, step / 2, Math.PI, 0);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(px, y + h, step / 2, Math.PI, 0);
-      ctx.stroke();
-    }
-  } else {
-    // 样式二/三/四：四边几何点阵/回纹格
-    for (let px = x + 2; px < x + w - 2; px += step) {
-      ctx.strokeRect(px, y + 1.2, step - 2, band - 2);
-      ctx.strokeRect(px, y + h - band + 0.8, step - 2, band - 2);
-    }
-    for (let py = y + band; py < y + h - band; py += step) {
-      ctx.strokeRect(x + 1.2, py, band - 2, step - 2);
-      ctx.strokeRect(x + w - band + 0.8, py, band - 2, step - 2);
+  // 图片不可用（如无 DOM 的单元测试）时的最小双线回退框
+  if (w > 0 && h > 0) {
+    const stroke = styleId === 'style_7' ? '#c58879' : '#333333';
+    ctx.fillStyle = imageSpec?.bgColor ?? '#ffffff';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1));
+    if (w > 8 && h > 8) {
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
     }
   }
-  ctx.restore();
-
-  // 外框边线 + 内部纯白底框
-  ctx.strokeStyle = '#333333';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(x + band, y + band, w - band * 2, h - band * 2);
-  ctx.strokeStyle = '#444444';
-  ctx.lineWidth = 0.8;
-  ctx.strokeRect(x + band, y + band, w - band * 2, h - band * 2);
-
-  drawText('#3a3530');
+  drawText(imageSpec?.textColor ?? '#3a3530');
   ctx.restore();
 }

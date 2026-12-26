@@ -73,6 +73,8 @@ export interface FrontMatterSettingsFormProps {
   values: FrontMatterFormValues;
   /** 仅渲染指定装帧单页（单册上下文工作台按页拆分复用；省略则渲染全部 6 页） */
   visiblePage?: FrontMatterBgPageKey;
+  /** 仅渲染本册文案与字段显隐，隐藏颜色/底图/暗纹/题签框/模板等视觉母版控件（ADR-0193） */
+  contentOnly?: boolean;
   showCopyrightQrToggle?: boolean;
   showCopyrightBookNameInput?: boolean;
   onChangeText: (patch: FrontMatterTextFieldPatch) => void;
@@ -101,6 +103,7 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
   disabled,
   values,
   visiblePage,
+  contentOnly = false,
   showCopyrightQrToggle = false,
   showCopyrightBookNameInput = false,
   onChangeText,
@@ -193,6 +196,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
             onBlur={onFlushText}
           />
 
+          {!contentOnly && (
+          <>
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
             <span className="w-[56px] shrink-0 text-[13px] text-foreground select-none">
               颜色
@@ -345,6 +350,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               })}
             </div>
           </div>
+          </>
+          )}
 
           {(
             [
@@ -465,6 +472,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           </div>
         )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+          {!contentOnly && (
+          <>
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
             <span className="w-[62px] shrink-0 text-[13px] text-foreground select-none">
               扉页内容
@@ -540,6 +549,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onFocus={() => onFocusSpread('cover_inside_title')}
             />
           )}
+          </>
+          )}
           {TITLE_PAGE_VISIBILITY_OPTIONS.map((item) => (
             <div
               key={item.key}
@@ -588,6 +599,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           </div>
         )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+          {!contentOnly && (
+          <>
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
             <span className="w-[76px] shrink-0 text-[13px] text-foreground select-none">
               背景
@@ -639,6 +652,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onImageChange={(u) => onChangeBgImage('copyright', u)}
               onFocus={() => onFocusSpread('copyright_toc')}
             />
+          )}
+          </>
           )}
           {showCopyrightBookNameInput && (
             <MiniInputRow
@@ -834,6 +849,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
           </div>
         )}
         <div className="rounded-xl border border-border/70 bg-card divide-y divide-border/55 overflow-hidden">
+          {!contentOnly && (
+          <>
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-2">
             <span className="w-[56px] shrink-0 text-[13px] text-foreground select-none">
               颜色
@@ -913,6 +930,8 @@ export const FrontMatterSettingsForm: React.FC<FrontMatterSettingsFormProps> = (
               onImageChange={(u) => onChangeBgImage('back_cover', u)}
               onFocus={() => onFocusSpread('back_cover')}
             />
+          )}
+          </>
           )}
           <div className="min-h-[42px] px-3.5 py-1.5 flex items-center justify-between gap-3">
             <label

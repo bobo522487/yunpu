@@ -298,40 +298,6 @@ export function resolveTargetBreadcrumb(
   }
 }
 
-/** 统计当前家族中有多少部谱书引用了同一篇谱文（用于多书共用提示徽标）。 */
-export function countBooksReferencingArticle(
-  books: readonly BookRecord[],
-  articleId: string,
-): number {
-  if (!articleId) return 0;
-  let count = 0;
-  for (const book of books) {
-    let hit = false;
-    for (const volume of getCatalogVolumes(book.sections)) {
-      for (const item of volume.items) {
-        if (item.nodeType === 'article' && item.sourceArticleId === articleId) {
-          hit = true;
-          break;
-        }
-        if (
-          item.nodeType === 'chapter' &&
-          item.children.some(
-            (child) =>
-              child.nodeType === 'article' &&
-              child.sourceArticleId === articleId,
-          )
-        ) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) break;
-    }
-    if (hit) count += 1;
-  }
-  return count;
-}
-
 export interface LineageNodeOutputState {
   styleHasChart: boolean;
   effectiveDiaoxianEnabled: boolean;

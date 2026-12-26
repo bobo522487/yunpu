@@ -139,7 +139,7 @@ export function getWizardStyleOnlyPatch(
   lineageStyle: BookLineageStyle,
 ): Partial<BookLayoutConfig> {
   const preset =
-    BOOK_STYLE_PRESETS.find((item) => item.id === lineageStyle) ??
+    BOOK_STYLE_PRESETS.find((item) => item.lineageStyle === lineageStyle) ??
     BOOK_STYLE_PRESETS[0];
   const {
     bindingStyle: _b,

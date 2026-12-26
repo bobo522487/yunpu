@@ -35,6 +35,7 @@ export function drawLineageTreePage(
   scene: LineageTreePageScene,
   layout: BookLayoutConfig,
   pxPerMm: number,
+  plaqueBorderImage?: HTMLImageElement | null,
 ): void {
   const font = getCanvasFontFamily(layout.fontFamily);
   const { persons, title, direction, generationsPerPage, showSpouse } = scene;
@@ -106,6 +107,7 @@ export function drawLineageTreePage(
           orientation: 'horizontal',
           fontFamily: font,
           fontSize: plaqueFont,
+          borderImage: plaqueBorderImage,
         });
       } else if (variant === 'style_1') {
         ctx.save();
@@ -556,6 +558,7 @@ export function drawLineageTreePage(
           orientation: 'vertical',
           fontFamily: chartFont,
           fontSize: bFont,
+          borderImage: plaqueBorderImage,
         });
         return;
       }

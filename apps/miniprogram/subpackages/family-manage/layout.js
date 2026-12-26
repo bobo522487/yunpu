@@ -39,58 +39,146 @@ const TITLE_OPTIONS = [
 ];
 
 const PRESET_OPTIONS = [
-  { id: "euler", label: "欧式" },
-  { id: "su", label: "苏式" },
-  { id: "modern", label: "现代横排" },
+  { id: "modern_horizontal", label: "现代横排" },
+  { id: "euler_vertical", label: "欧式竖排" },
+  { id: "euler_horizontal", label: "欧式横排" },
+  { id: "su_vertical", label: "苏式竖排" },
+  { id: "su_horizontal", label: "苏式横排" },
 ];
 
 const BOOK_STYLE_PRESET_PATCHES = {
-  euler: {
+  modern_horizontal: {
+    lineageStyle: "modern_double",
+    bindingStyle: "hardcover",
+    openDirection: "left",
+    paperSize: "d16_210x285",
+    borderStyle: "double",
+    fontFamily: "song",
+    density: "standard",
+    fishtailStyle: "black",
+    headerStyle: "style_1",
+    tocStyle: "horizontal",
+    articleDirection: "horizontal",
+    indexTableStyle: "horizontal",
+    lineageTreeStyle: "horizontal",
+    lineageTreeVariant: "style_1",
+    lineageTreeGenerations: 6,
+    registerStyle: "flow",
+    registerDirection: "horizontal",
+    pageNumberStyle: "arabic",
+    showHeaderName: true,
+  },
+  euler_vertical: {
     lineageStyle: "euler",
     bindingStyle: "thread",
     openDirection: "right",
     paperSize: "thread_185x290",
     borderStyle: "double",
-    fontFamily: "song",
+    fontFamily: "kinghwa",
     density: "standard",
     fishtailStyle: "black",
     headerStyle: "style_1",
     tocStyle: "vertical",
+    articleDirection: "vertical",
+    indexTableStyle: "vertical",
+    lineageTreeStyle: "vertical",
+    lineageTreeVariant: "euler",
+    lineageTreeGenerations: 5,
+    registerStyle: "euler_grid",
+    registerDirection: "vertical",
     pageNumberStyle: "chinese",
     showHeaderName: true,
-    showHallName: true,
   },
-  su: {
+  euler_horizontal: {
+    lineageStyle: "euler",
+    bindingStyle: "hardcover",
+    openDirection: "left",
+    paperSize: "d16_210x285",
+    borderStyle: "double",
+    fontFamily: "kinghwa",
+    density: "standard",
+    fishtailStyle: "black",
+    headerStyle: "style_1",
+    tocStyle: "horizontal",
+    articleDirection: "horizontal",
+    indexTableStyle: "horizontal",
+    lineageTreeStyle: "horizontal",
+    lineageTreeVariant: "style_1",
+    lineageTreeGenerations: 6,
+    registerStyle: "euler_grid",
+    registerDirection: "horizontal",
+    pageNumberStyle: "arabic",
+    showHeaderName: true,
+  },
+  su_vertical: {
     lineageStyle: "su",
     bindingStyle: "thread",
     openDirection: "right",
     paperSize: "thread_185x290",
     borderStyle: "double",
-    fontFamily: "song",
+    fontFamily: "kinghwa",
     density: "standard",
     fishtailStyle: "black",
-    headerStyle: "style_1",
+    headerStyle: "style_2",
     tocStyle: "vertical",
+    articleDirection: "vertical",
+    indexTableStyle: "vertical",
+    lineageTreeStyle: "vertical",
+    lineageTreeVariant: "style_2",
+    lineageTreeGenerations: 5,
+    registerStyle: "flow",
+    registerDirection: "vertical",
     pageNumberStyle: "chinese",
     showHeaderName: true,
-    showHallName: true,
   },
-  modern: {
-    lineageStyle: "modern",
+  su_horizontal: {
+    lineageStyle: "su",
     bindingStyle: "hardcover",
     openDirection: "left",
-    paperSize: "16k_185x260",
-    borderStyle: "none",
-    fontFamily: "song",
+    paperSize: "d16_210x285",
+    borderStyle: "double",
+    fontFamily: "kinghwa",
     density: "standard",
-    fishtailStyle: "none",
-    headerStyle: "style_4",
+    fishtailStyle: "black",
+    headerStyle: "style_2",
     tocStyle: "horizontal",
+    articleDirection: "horizontal",
+    indexTableStyle: "horizontal",
+    lineageTreeStyle: "horizontal",
+    lineageTreeVariant: "style_2",
+    lineageTreeGenerations: 6,
+    registerStyle: "flow",
+    registerDirection: "horizontal",
     pageNumberStyle: "arabic",
     showHeaderName: true,
-    showHallName: true,
   },
 };
+
+const PER_PRESET_KEYS = [
+  "bindingStyle",
+  "paperSize",
+  "borderStyle",
+  "generationTitleBorderStyle",
+  "headerStyle",
+  "pageNumberStyle",
+  "lineageTreeVariant",
+  "lineageTreeGenerations",
+  "registerStyle",
+  "eulerChartMode",
+  "photoDisplayMode",
+];
+
+function extractPerPresetProfile(cfg) {
+  const source = cfg || {};
+  const profile = {};
+  for (let i = 0; i < PER_PRESET_KEYS.length; i += 1) {
+    const key = PER_PRESET_KEYS[i];
+    if (source[key] !== undefined) {
+      profile[key] = source[key];
+    }
+  }
+  return profile;
+}
 
 function normalizeTitleStyle(raw) {
   const val = String(raw || "").trim();
@@ -99,11 +187,29 @@ function normalizeTitleStyle(raw) {
   return "pine_gold";
 }
 
-function normalizeLineageStyle(raw) {
-  const val = String(raw || "").trim();
-  if (val === "su") return "su";
-  if (val === "modern") return "modern";
-  return "euler";
+function normalizePresetId(cfg) {
+  const source = cfg || {};
+  const style = String(source.lineageStyle || "").trim();
+  if (style === "modern_double" || style === "modern") {
+    return "modern_horizontal";
+  }
+  const regDir = String(source.registerDirection || "").trim();
+  const treeDir = String(source.lineageTreeStyle || "").trim();
+  const openDir = String(source.openDirection || "").trim();
+  const isHorizontal =
+    regDir === "horizontal"
+      ? true
+      : regDir === "vertical"
+        ? false
+        : treeDir === "horizontal"
+          ? true
+          : treeDir === "vertical"
+            ? false
+            : openDir === "left";
+  if (style === "su") {
+    return isHorizontal ? "su_horizontal" : "su_vertical";
+  }
+  return isHorizontal ? "euler_horizontal" : "euler_vertical";
 }
 
 Page({
@@ -117,7 +223,7 @@ Page({
     version: 1,
     coverStyle: "pine_gold",
     titleStyle: "pine_gold",
-    lineageStyle: "euler",
+    lineageStyle: "euler_vertical",
     coverOptions: COVER_OPTIONS,
     titleOptions: TITLE_OPTIONS,
     presetOptions: PRESET_OPTIONS,
@@ -170,7 +276,7 @@ Page({
         version: Number(layoutRes && layoutRes.version) || 1,
         coverStyle: normalizeCoverStyle(templates.cover),
         titleStyle: normalizeTitleStyle(templates.title),
-        lineageStyle: normalizeLineageStyle(cfg.lineageStyle),
+        lineageStyle: normalizePresetId(cfg),
       });
     } catch (err) {
       this.setData({
@@ -210,7 +316,7 @@ Page({
         version: Number(res && res.version) || this.data.version + 1,
         coverStyle: normalizeCoverStyle(updatedTemplates.cover),
         titleStyle: normalizeTitleStyle(updatedTemplates.title),
-        lineageStyle: normalizeLineageStyle(updatedCfg.lineageStyle),
+        lineageStyle: normalizePresetId(updatedCfg),
       });
       wx.showToast({ title: "已更新", icon: "success" });
     } catch (err) {
@@ -263,14 +369,29 @@ Page({
     const patch = presetId && BOOK_STYLE_PRESET_PATCHES[presetId];
     if (!patch || presetId === this.data.lineageStyle) return;
     const base = this._layoutConfig || {};
-    const nextConfig = {
+    const prevPresetId = normalizePresetId(base);
+    const nextProfiles = {
+      ...(base.presetProfiles || {}),
+    };
+    if (prevPresetId !== presetId) {
+      nextProfiles[prevPresetId] = extractPerPresetProfile(base);
+    }
+    const savedProfile = nextProfiles[presetId] || {};
+    const mergedFlat = {
       ...base,
       ...patch,
+      ...savedProfile,
+      ...(base.fontFamily ? { fontFamily: base.fontFamily } : {}),
       pageTemplates: {
         ...(base.pageTemplates || {}),
         cover: this.data.coverStyle,
         title: this.data.titleStyle,
       },
+    };
+    nextProfiles[presetId] = extractPerPresetProfile(mergedFlat);
+    const nextConfig = {
+      ...mergedFlat,
+      presetProfiles: nextProfiles,
     };
     this._persistLayout(nextConfig, { lineageStyle: presetId });
   },

@@ -23,7 +23,9 @@ import { ProjectStatsSection } from '../components/ProjectStatsSection';
 import CensusWorkspacePage from '@/features/census/pages/CensusWorkspacePage';
 import { FamilyInfoSettingsSection } from '../components/FamilyInfoSettingsSection';
 import { FamilyLayoutSettingsSection } from '../components/FamilyLayoutSettingsSection';
+import { FamilyPresetStyleSection } from '../components/FamilyPresetStyleSection';
 import {
+  DEFAULT_GENERATION_FOCUS,
   isWideFamilyManagementSection,
   parseFamilyManagementSearch,
   resolveVisibleFamilyManagementSection,
@@ -38,8 +40,11 @@ const SECTION_META: Record<
   info: {
     title: '家族信息',
   },
+  style: {
+    title: '体例设置',
+  },
   settings: {
-    title: '家族设置',
+    title: '生成设置',
   },
   members: {
     title: '家族成员',
@@ -163,7 +168,7 @@ const ProjectSettingsPage: React.FC = () => {
   };
 
   const containerWidthClass =
-    activeSection === 'settings'
+    activeSection === 'settings' || activeSection === 'style'
       ? 'max-w-none'
       : isWideFamilyManagementSection(activeSection)
         ? 'max-w-5xl'
@@ -195,7 +200,8 @@ const ProjectSettingsPage: React.FC = () => {
 
   const meta = SECTION_META[activeSection];
 
-  const isUnifiedWorkbench = activeSection === 'settings';
+  const isUnifiedWorkbench =
+    activeSection === 'settings' || activeSection === 'style';
 
   return (
     <div
@@ -243,13 +249,24 @@ const ProjectSettingsPage: React.FC = () => {
           />
         )}
 
-        {/* 分区 2：家族设置工作台（封面扉页 / 体例设置 + 右侧实时双页预览） */}
+        {/* 分区 2：体例设置工作台（5 套标准体例各自个性参数 + 样式范例） */}
+        {activeSection === 'style' && (
+          <FamilyPresetStyleSection
+            project={activeProject}
+            canEdit={canEdit}
+            readonlyReason={readonlyReason}
+            selectedPresetId={parsedSearch.preset}
+            onRefreshProject={() => void projectQuery.refetch()}
+          />
+        )}
+
+        {/* 分区 3：生成设置工作台（共性设置 + 实时双页预览） */}
         {activeSection === 'settings' && (
           <FamilyLayoutSettingsSection
             project={activeProject}
             canEdit={canEdit}
             readonlyReason={readonlyReason}
-            initialFocus={parsedSearch.focus}
+            activeFocus={parsedSearch.focus ?? DEFAULT_GENERATION_FOCUS}
             onRefreshProject={() => void projectQuery.refetch()}
           />
         )}

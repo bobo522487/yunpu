@@ -60,6 +60,7 @@ vi.mock('../../dashboard/queries', async () => {
 
 import { FamilyInfoSettingsSection } from './FamilyInfoSettingsSection';
 import { FamilyLayoutSettingsSection } from './FamilyLayoutSettingsSection';
+import { FamilyPresetStyleSection } from './FamilyPresetStyleSection';
 
 const sampleProject = {
   id: 'p1',
@@ -115,44 +116,53 @@ describe('FamilyInfoSettingsSection & FamilyLayoutSettingsSection', () => {
     expect(profileHtml).not.toContain('data-testid="book-preview-resize-handle"');
     expect(profileHtml).not.toContain('data-testid="unified-preview-stage"');
 
-    const coverHtml = renderWithQuery(
+    const generationHtml = renderWithQuery(
       React.createElement(FamilyLayoutSettingsSection, {
         project: sampleProject,
         canEdit: true,
-        initialFocus: 'front_matter',
+        activeFocus: 'general',
         onRefreshProject: vi.fn(),
       }),
     );
-    expect(coverHtml).not.toContain('data-testid="family-settings-mode-switcher"');
-    expect(coverHtml).toContain('data-testid="family-settings-left-pane-outline"');
-    expect(coverHtml).toContain('data-testid="family-settings-outline"');
-    expect(coverHtml).toContain('data-testid="family-global-settings-btn"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-cover"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-title_page"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-toc"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-index"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-lineage"');
-    expect(coverHtml).toContain('data-testid="family-outline-group-back_cover"');
-    expect(coverHtml).not.toContain('卷首');
-    expect(coverHtml).not.toContain('附录');
-    expect(coverHtml).toContain('data-testid="family-settings-section-cover"');
-    expect(coverHtml).toContain('data-testid="unified-preview-stage"');
-    expect(coverHtml).toContain('data-testid="book-preview-resize-handle"');
+    expect(generationHtml).not.toContain('data-testid="family-settings-outline"');
+    expect(generationHtml).not.toContain('data-testid="family-settings-left-pane-outline"');
+    expect(generationHtml).toContain('data-testid="family-generation-section-general"');
+    expect(generationHtml).toContain('data-testid="script-conversion-group"');
+    expect(generationHtml).toContain('data-testid="header-show-hall-switch"');
+    expect(generationHtml).not.toContain('data-testid="binding-style-group"');
+    expect(generationHtml).not.toContain('data-testid="page-border-style-group"');
+    expect(generationHtml).not.toContain('data-testid="layout-preset-row-card"');
+    expect(generationHtml).toContain('data-testid="unified-preview-stage"');
 
-    const layoutHtml = renderWithQuery(
+    const treeFocusHtml = renderWithQuery(
       React.createElement(FamilyLayoutSettingsSection, {
         project: sampleProject,
         canEdit: true,
-        initialFocus: 'layout',
+        activeFocus: 'lineage_tree',
         onRefreshProject: vi.fn(),
       }),
     );
-    expect(layoutHtml).toContain('data-testid="family-settings-section-global"');
-    expect(layoutHtml).toContain('默认谱书信息');
-    expect(layoutHtml).not.toContain('book-global-archive-code');
-    expect(layoutHtml).toContain('data-testid="unified-preview-stage"');
-    expect(layoutHtml).toContain('欧式');
-    expect(layoutHtml).toContain('苏式');
+    expect(treeFocusHtml).toContain('data-testid="show-diaoxian-group"');
+    expect(treeFocusHtml).toContain('data-testid="chart-member-scope-group"');
+    expect(treeFocusHtml).not.toContain('data-testid="lineage-tree-variant-select"');
+    expect(treeFocusHtml).not.toContain('data-testid="lineage-tree-generations-group"');
+
+    const presetHtml = renderWithQuery(
+      React.createElement(FamilyPresetStyleSection, {
+        project: sampleProject,
+        canEdit: true,
+        selectedPresetId: 'euler_vertical',
+        onRefreshProject: vi.fn(),
+      }),
+    );
+    expect(presetHtml).toContain('data-testid="family-preset-style-section"');
+    expect(presetHtml).toContain('欧式竖排');
+    expect(presetHtml).toContain('data-testid="preset-option-group-generations"');
+    expect(presetHtml).toContain('data-testid="preset-option-group-register-style"');
+    expect(presetHtml).toContain('data-testid="preset-style-preview-stage"');
+    expect(presetHtml).toContain('样式范例');
+    expect(presetHtml).not.toContain('保存并应用');
+    expect(presetHtml).not.toContain('恢复默认');
   });
 
   it('shows readonly status banner and disables auto-save indicator for non-editors', () => {

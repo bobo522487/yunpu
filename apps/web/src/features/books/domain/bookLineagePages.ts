@@ -135,6 +135,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   const earlyRegisterVariant = strategy.resolveRegisterLayout(
     resolvedLayout.registerDirection,
     resolvedLayout.headerStyle,
+    resolvedLayout.registerStyle,
   );
   const earlyIsEulerRegister =
     earlyRegisterVariant === 'euler_vertical_grid';
@@ -422,6 +423,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   const budget = strategy.resolveChartPageBudget(
     layout.paperSize,
     resolvedLayout.eulerChartMode,
+    resolvedLayout.chartGeometry,
   );
   const resolveTreeShowTierPlaques = (
     windowPageIdx: number,
@@ -471,19 +473,23 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
   const registerVariant = strategy.resolveRegisterLayout(
     resolvedLayout.registerDirection,
     resolvedLayout.headerStyle,
+    resolvedLayout.registerStyle,
   );
   const firstShixiPageNo =
     pages.length + 1 + indexPagesCount + diaoxianPagesCount;
   const firstShixiPageIndex =
     pages.length + indexPagesCount + diaoxianPagesCount + pageIndexOffset;
-  const isEulerVerticalRegister =
-    effectiveShixiEnabled && registerVariant === 'euler_vertical_grid';
+  const isEulerGridRegister =
+    effectiveShixiEnabled &&
+    (registerVariant === 'euler_vertical_grid' ||
+      registerVariant === 'euler_horizontal_grid');
 
   let eulerBuiltPages: ReturnType<typeof buildEulerRegisterPages>['pages'] = [];
   const shixiPageByPersonId = new Map<string, number>();
   let shixiPageChunks: CompiledLineageEntry[][];
 
-  if (isEulerVerticalRegister) {
+  let didUpdateHorizontalEulerEntry = false;
+  const runEulerGridBuild = () => {
     const parentByPersonId = new Map<string, string | null>();
     for (const p of sliced) {
       parentByPersonId.set(p.id, resolveParentId(p));
@@ -495,7 +501,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         orderedChildIdsByParentId.set(pid, primaryIds);
       }
     }
-    const eulerResult = buildEulerRegisterPages({
+    return buildEulerRegisterPages({
       entries,
       parentByPersonId,
       orderedChildIdsByParentId,
@@ -509,7 +515,13 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
       hasPageTitle: resolvedLayout.headerStyle === 'none',
       rootAncestorName: sliced[0] ? getPersonGivenName(sliced[0]) : undefined,
       baseTitle: totalTitle,
+      direction:
+        registerVariant === 'euler_horizontal_grid' ? 'horizontal' : 'vertical',
     });
+  };
+
+  if (isEulerGridRegister) {
+    const eulerResult = runEulerGridBuild();
     eulerBuiltPages = eulerResult.pages;
     shixiPageChunks = eulerBuiltPages.map((p) => p.entries);
     for (const [pid, pNo] of eulerResult.primaryPageByPersonId.entries()) {
@@ -550,8 +562,8 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
           ...(annotation ? { annotation } : {}),
         };
       });
-      // 非欧式流式行传：若子女后缀包含 `$page`，待全书页码落定后用最终页码重渲染一次
-      if (!isEulerVerticalRegister && resolvedLayout.showBiography && person) {
+      // 非竖排欧式子列（流式行传 + 横排五世分格）：若子女后缀包含 `$page`，待全书页码落定后用最终页码重渲染一次
+      if (!earlyIsEulerRegister && resolvedLayout.showBiography && person) {
         const useManualBio =
           !resolvedLayout.biographyTemplate.overrideManualBiography &&
           isBiographyManuallyEdited(person) &&
@@ -614,12 +626,31 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
             suffixTemplate: childrenCfg.suffix,
             runs: finalTokenRuns,
           };
-          entry.summaryText = appendNoHeirNoteIfNeeded(rawSummary, addNoHeir);
+          const nextSummary = appendNoHeirNoteIfNeeded(rawSummary, addNoHeir);
+          if (nextSummary !== entry.summaryText) {
+            didUpdateHorizontalEulerEntry = true;
+          }
+          entry.summaryText = nextSummary;
           entry.summaryRuns = addNoHeir
             ? [...resolvedRuns, { text: noHeirSuffix, bold: false }]
             : resolvedRuns;
         }
       }
+    }
+  }
+
+  // 横排五世分格：若 `$page` 子女页码回填更新了摘要，按最新文本重建分格页以保证 `horizontalLines` 同步
+  if (
+    effectiveShixiEnabled &&
+    registerVariant === 'euler_horizontal_grid' &&
+    didUpdateHorizontalEulerEntry
+  ) {
+    const rebuilt = runEulerGridBuild();
+    eulerBuiltPages = rebuilt.pages;
+    shixiPageChunks = eulerBuiltPages.map((p) => p.entries);
+    shixiPageByPersonId.clear();
+    for (const [pid, pNo] of rebuilt.primaryPageByPersonId.entries()) {
+      shixiPageByPersonId.set(pid, pNo);
     }
   }
 
@@ -808,7 +839,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
         banxinTitle: totalTitle,
         title: `${totalTitle} · 世系表`,
         lineageEntries: shixiPageChunks[i],
-        ...(isEulerVerticalRegister && eulerBuiltPages[i]
+        ...(isEulerGridRegister && eulerBuiltPages[i]
           ? { eulerGridPage: eulerBuiltPages[i].eulerGridPage }
           : {}),
         lineageStyle: layout.lineageStyle,

@@ -62,6 +62,9 @@ status: accepted
 
 ### 5. 五大体例生成规范矩阵（强体例策略引擎 `LineageStyleStrategy`）
 
+> [!NOTE] 2026-12-26 修订（见 [ADR-0192](./ADR-0192-orthogonal-style-preset-and-direction-matrix.md)）
+> 本节中的「排向白名单强锁死」与「`headerStyle` 隐式覆盖世系表排向」条款已由 ADR-0192 取代：`lineageStyle` 现作为默认预设，不再锁定 `allowedChartDirections` / `allowedRegisterDirections`；世系图（`direction × variant`）与世系表（`registerStyle × registerDirection`）均已正交解耦为多对多自由组合。
+
 体例（`lineageStyle`）升级为决定底层拓扑切分、图录结合方式与页内几何骨架的第一公民策略。UI「高级自定义」仅暴露当前体例白名单内的合法参数，历史快照中的跨体例混搭参数在编译期按体例做无损兜底映射。
 
 | 体例 | 结合模式 | 世系图骨架与排向 | 默认/合法世数 | 世系表形态与排向 | 世系目录（检索表） |

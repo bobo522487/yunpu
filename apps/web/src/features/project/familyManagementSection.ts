@@ -1,5 +1,8 @@
+import { BOOK_STYLE_PRESET_IDS, type BookStylePresetId } from '@yunpu/shared';
+
 export type FamilyManagementSection =
   | 'info'
+  | 'style'
   | 'settings'
   | 'members'
   | 'requests'
@@ -10,16 +13,37 @@ export type FamilyManagementSection =
 
 export type RequestsWorkbenchTab = 'pending' | 'invites' | 'bindings';
 
-export type UnifiedSettingsFocus = 'front_matter' | 'layout';
+export type GenerationSettingsFocus =
+  | 'general'
+  | 'style'
+  | 'index'
+  | 'lineage_tree'
+  | 'lineage_table';
+
+export const GENERATION_SETTINGS_FOCUS_LIST: readonly GenerationSettingsFocus[] =
+  ['general', 'style', 'index', 'lineage_tree', 'lineage_table'] as const;
+
+export const GENERATION_SETTINGS_FOCUS_ITEMS: ReadonlyArray<{
+  key: GenerationSettingsFocus;
+  label: string;
+}> = [
+  { key: 'general', label: '样式' },
+  { key: 'style', label: '字体' },
+  { key: 'index', label: '检索表' },
+  { key: 'lineage_tree', label: '世系图' },
+  { key: 'lineage_table', label: '世系表' },
+];
 
 export interface FamilyManagementSearch {
   section?: FamilyManagementSection;
+  preset?: BookStylePresetId;
+  focus?: GenerationSettingsFocus;
   tab?: RequestsWorkbenchTab;
-  focus?: UnifiedSettingsFocus;
 }
 
 export const DEFAULT_FAMILY_MANAGEMENT_SECTION: FamilyManagementSection = 'info';
 export const DEFAULT_REQUESTS_TAB: RequestsWorkbenchTab = 'pending';
+export const DEFAULT_GENERATION_FOCUS: GenerationSettingsFocus = 'general';
 
 export function isWideFamilyManagementSection(
   section: FamilyManagementSection,
@@ -34,21 +58,55 @@ export function parseRequestsWorkbenchTab(raw: unknown): RequestsWorkbenchTab {
   return DEFAULT_REQUESTS_TAB;
 }
 
+export function parseBookStylePresetId(
+  raw: unknown,
+): BookStylePresetId | undefined {
+  if (
+    typeof raw === 'string' &&
+    (BOOK_STYLE_PRESET_IDS as readonly string[]).includes(raw)
+  ) {
+    return raw as BookStylePresetId;
+  }
+  return undefined;
+}
+
+export function parseGenerationSettingsFocus(
+  raw: unknown,
+): GenerationSettingsFocus | undefined {
+  if (
+    raw === 'general' ||
+    raw === 'style' ||
+    raw === 'index' ||
+    raw === 'lineage_tree' ||
+    raw === 'lineage_table'
+  ) {
+    return raw;
+  }
+  if (raw === 'front_matter' || raw === 'layout') {
+    return 'general';
+  }
+  return undefined;
+}
+
 export function parseFamilyManagementSection(
   raw: unknown,
 ): FamilyManagementSection {
   if (raw === 'clan' || raw === 'clan-requests' || raw === 'clan-bindings') {
     return 'requests';
   }
-  // 历史深链兼容：协作管理归口「家族信息 (info)」，封面扉页与版式设置归口「家族设置 (settings)」
+  // 历史深链兼容：collaborators -> info；layout -> style（体例设置）；front_matter -> settings（生成设置）
   if (raw === 'collaborators') {
     return 'info';
   }
-  if (raw === 'front_matter' || raw === 'layout') {
+  if (raw === 'layout') {
+    return 'style';
+  }
+  if (raw === 'front_matter') {
     return 'settings';
   }
   if (
     raw === 'info' ||
+    raw === 'style' ||
     raw === 'settings' ||
     raw === 'members' ||
     raw === 'requests' ||
@@ -67,24 +125,26 @@ export function parseFamilyManagementSearch(
 ): FamilyManagementSearch {
   const rawSection = search.section;
   const section = parseFamilyManagementSection(rawSection);
-  const rawFocus =
-    search.focus === 'front_matter' || search.focus === 'layout'
-      ? search.focus
-      : undefined;
+  const parsedFocus = parseGenerationSettingsFocus(search.focus);
+  const parsedPreset = parseBookStylePresetId(search.preset);
+
+  if (section === 'style') {
+    return parsedPreset
+      ? { section: 'style', preset: parsedPreset }
+      : { section: 'style' };
+  }
 
   if (section === 'settings') {
     const inferredFocus =
-      rawSection === 'front_matter' || rawSection === 'layout'
-        ? rawSection
-        : rawFocus;
+      rawSection === 'front_matter' ? 'general' : parsedFocus;
     return inferredFocus
       ? { section: 'settings', focus: inferredFocus }
       : { section: 'settings' };
   }
 
   if (section === DEFAULT_FAMILY_MANAGEMENT_SECTION) {
-    if (rawFocus) {
-      return { section: 'settings', focus: rawFocus };
+    if (parsedFocus) {
+      return { section: 'settings', focus: parsedFocus };
     }
     return {};
   }

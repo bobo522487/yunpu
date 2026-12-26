@@ -14,6 +14,11 @@ import {
   isBookEditionOutdated,
   isEditionLayoutStale,
 } from '@yunpu/shared';
+import {
+  patchFamilyPresetOptionInstant,
+  resolveBookStylePresetId,
+  switchFamilyPresetInstant,
+} from './bookLayoutPresets';
 
 describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)', () => {
   it('preserves family-level front-matter settings while stripping per-book volume fields', () => {
@@ -268,7 +273,7 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
     });
   });
 
-  it('supports per-book layoutOverride and front-matter visual overrides with one-click reset (ADR-0171)', () => {
+  it('uses family layout for inner style while allowing per-book front-matter visual overrides (ADR-0194)', () => {
     const familyLayout = {
       ...DEFAULT_FAMILY_LAYOUT,
       lineageStyle: 'euler' as const,
@@ -279,14 +284,17 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
       showBackCoverSeal: false,
     };
 
-    // 选择现代谱例覆写时，保留家族封面视觉底色与暗纹
-    const withPresetOverride = composeBookLayoutConfig(
+    // 单册遗留 layoutOverride 不再覆盖家族内页体例；单册 6 项封面/扉页/封底视觉键与事实文案独立生效
+    const composed = composeBookLayoutConfig(
       familyLayout,
       {
         volumeTitle: '普及本',
         printSheets: '12',
         printRun: '500',
         archiveCode: 'TZ-001',
+        coverPattern: 'pattern_3' as const,
+        pageTemplates: { cover: 'indigo_gold' as const },
+        showBackCoverSeal: true,
         layoutOverride: {
           lineageStyle: 'modern_double',
           bindingStyle: 'hardcover',
@@ -296,58 +304,68 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
       },
       3,
     );
-    expect(withPresetOverride.lineageStyle).toBe('modern_double');
-    expect(withPresetOverride.bindingStyle).toBe('hardcover');
-    expect(withPresetOverride.openDirection).toBe('left');
-    expect(withPresetOverride.paperSize).toBe('d16_210x285');
-    expect(withPresetOverride.coverPattern).toBe('pattern_2');
-    expect(withPresetOverride.publishingMeta?.pageTemplates).toEqual({
-      cover: 'pine_gold',
+    expect(composed.lineageStyle).toBe('euler');
+    expect(composed.bindingStyle).toBe('thread');
+    expect(composed.paperSize).toBe('thread_185x290');
+    expect(composed.coverPattern).toBe('pattern_3');
+    expect(composed.publishingMeta?.pageTemplates).toEqual({
+      cover: 'indigo_gold',
       title: 'palace_dragon',
     });
-    expect(hasBookFrontMatterOverride(withPresetOverride.publishingMeta && {
-      volumeTitle: '普及本',
-      printSheets: '12',
-      layoutOverride: { lineageStyle: 'modern_double' },
-    })).toBe(false);
+    expect(composed.publishingMeta?.volumeTitle).toBe('普及本');
+    expect(composed.publishingMeta?.archiveCode).toBe('TZ-001');
+    expect(composed.publishingMeta?.layoutOverride).toBeUndefined();
+    expect(composed.showBackCoverSeal).toBe(true);
+    expect(composed.startPageNo).toBe(3);
 
-    // 单册封面视觉覆写优先于家族默认，且按页浅合并保留家族扉页模板
-    const bookMetaWithVisualOverride = {
+    // ADR-0194：封一/扉页/封底 6 项视觉键归还单册独立维护；layoutOverride 仍被忽略
+    const againstBlankFamily = composeBookLayoutConfig(
+      DEFAULT_FAMILY_LAYOUT,
+      {
+        volumeTitle: '普及本',
+        pageTemplates: { cover: 'indigo_gold' as const },
+        fieldStyles: { bookName: { fontSize: 28 } },
+        customPageBgModes: { cover: 'custom' as const },
+        customPageImages: { cover: 'https://cdn.example/legacy.png' },
+        coverPattern: 'pattern_2' as const,
+        coverTitleSlipStyle: 'gold' as const,
+        layoutOverride: { lineageStyle: 'modern_double' },
+      },
+      1,
+    );
+    expect(againstBlankFamily.publishingMeta?.pageTemplates).toEqual({
+      cover: 'indigo_gold',
+    });
+    expect(againstBlankFamily.publishingMeta?.fieldStyles).toEqual({
+      bookName: { fontSize: 28 },
+    });
+    expect(againstBlankFamily.publishingMeta?.customPageBgModes).toEqual({
+      cover: 'custom',
+    });
+    expect(againstBlankFamily.publishingMeta?.customPageImages).toEqual({
+      cover: 'https://cdn.example/legacy.png',
+    });
+    expect(againstBlankFamily.coverPattern).toBe('pattern_2');
+    expect(againstBlankFamily.coverTitleSlipStyle).toBe('gold');
+    expect(againstBlankFamily.publishingMeta?.layoutOverride).toBeUndefined();
+    expect(againstBlankFamily.lineageStyle).toBe('euler');
+    expect(againstBlankFamily.publishingMeta?.volumeTitle).toBe('普及本');
+
+    // 清理辅助函数仍兼容单册事实字段保留
+    const cleared = clearBookFrontMatterOverrides({
       volumeTitle: '普及本',
       archiveCode: 'TZ-001',
       printSheets: '12',
       printRun: '500',
       pageTemplates: { cover: 'indigo_gold' as const },
       showBackCoverSeal: true,
-    };
-    expect(hasBookFrontMatterOverride(bookMetaWithVisualOverride)).toBe(true);
-    const overridden = composeBookLayoutConfig(
-      familyLayout,
-      bookMetaWithVisualOverride,
-      1,
-    );
-    expect(overridden.publishingMeta?.pageTemplates).toEqual({
-      cover: 'indigo_gold',
-      title: 'palace_dragon',
     });
-    expect(overridden.showBackCoverSeal).toBe(true);
-
-    // 一键恢复跟随家族默认：清除视觉覆写键，保留单册事实字段
-    const cleared = clearBookFrontMatterOverrides(bookMetaWithVisualOverride);
     expect(hasBookFrontMatterOverride(cleared)).toBe(false);
     expect(cleared.volumeTitle).toBe('普及本');
     expect(cleared.archiveCode).toBe('TZ-001');
-    expect(cleared.printSheets).toBe('12');
-    expect(cleared.printRun).toBe('500');
-    const restored = composeBookLayoutConfig(familyLayout, cleared, 1);
-    expect(restored.publishingMeta?.pageTemplates).toEqual({
-      cover: 'pine_gold',
-      title: 'palace_dragon',
-    });
-    expect(restored.showBackCoverSeal).toBe(false);
   });
 
-  it('preserves articleDirection in BookLayoutOverrideSchema and overrides family vertical default', () => {
+  it('keeps family articleDirection as runtime source even if legacy layoutOverride carries articleDirection (ADR-0193)', () => {
     const familyLayout = {
       ...DEFAULT_FAMILY_LAYOUT,
       articleDirection: 'vertical' as const,
@@ -362,7 +380,7 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
       { layoutOverride: parsedOverride },
       1,
     );
-    expect(composed.articleDirection).toBe('horizontal');
+    expect(composed.articleDirection).toBe('vertical');
   });
 
   it('keeps BookLayoutOverrideSchema in sync with every non-front-matter key of BookLayoutConfigSchema', () => {
@@ -376,5 +394,82 @@ describe('family layout & front-matter config composition (ADR-0154 & ADR-0155)'
         key !== 'startPageNo',
     );
     expect(missingKeys).toEqual([]);
+  });
+
+  it('snapshots and restores per-preset profiles independently while preserving shared generation settings (ADR-0194)', () => {
+    const base = {
+      ...DEFAULT_FAMILY_LAYOUT,
+      lineageStyle: 'euler' as const,
+      bindingStyle: 'thread' as const,
+      openDirection: 'right' as const,
+      registerDirection: 'vertical' as const,
+      registerStyle: 'euler_grid' as const,
+      scriptConversion: 'traditional' as const,
+      showHallName: false,
+      showTreeSpouse: true,
+      indexTableColumns: 5 as const,
+      proseTypography: {
+        body: { fontFamily: 'song' as const, fontSizePt: 12 },
+        h1: { fontFamily: 'hei' as const, fontSizePt: 22 },
+        h2: { fontFamily: 'hei' as const, fontSizePt: 16 },
+        h3: { fontFamily: 'hei' as const, fontSizePt: 15 },
+        lineHeight: 1.75,
+      },
+    };
+
+    // Customize euler_vertical
+    const customizedEuler = patchFamilyPresetOptionInstant(
+      base,
+      'euler_vertical',
+      {
+        borderStyle: 'ornate',
+        lineageTreeGenerations: 6,
+        eulerChartMode: 'inline_brief',
+        pageNumberStyle: 'arabic',
+      },
+    );
+    expect(resolveBookStylePresetId(customizedEuler)).toBe('euler_vertical');
+    expect(customizedEuler.borderStyle).toBe('ornate');
+    expect(customizedEuler.lineageTreeGenerations).toBe(6);
+    expect(customizedEuler.eulerChartMode).toBe('inline_brief');
+
+    // Switch to su_horizontal & customize it
+    const switchedToSu = switchFamilyPresetInstant(
+      customizedEuler,
+      'su_horizontal',
+    );
+    expect(resolveBookStylePresetId(switchedToSu)).toBe('su_horizontal');
+    expect(switchedToSu.borderStyle).toBe('double');
+    expect(switchedToSu.openDirection).toBe('left');
+    // Shared generation settings MUST be preserved across preset switches
+    expect(switchedToSu.scriptConversion).toBe('traditional');
+    expect(switchedToSu.showHallName).toBe(false);
+    expect(switchedToSu.showTreeSpouse).toBe(true);
+    expect(switchedToSu.indexTableColumns).toBe(5);
+    expect(switchedToSu.proseTypography?.body?.fontSizePt).toBe(12);
+
+    const customizedSu = patchFamilyPresetOptionInstant(
+      switchedToSu,
+      'su_horizontal',
+      {
+        bindingStyle: 'thread',
+        borderStyle: 'single',
+        registerStyle: 'euler_grid',
+      },
+    );
+    expect(customizedSu.paperSize).toBe('thread_185x290');
+    expect(customizedSu.eulerChartMode).toBe('split');
+
+    // Switch back to euler_vertical: previous customizations must restore intact
+    const backToEuler = switchFamilyPresetInstant(customizedSu, 'euler_vertical');
+    expect(resolveBookStylePresetId(backToEuler)).toBe('euler_vertical');
+    expect(backToEuler.borderStyle).toBe('ornate');
+    expect(backToEuler.lineageTreeGenerations).toBe(6);
+    expect(backToEuler.eulerChartMode).toBe('inline_brief');
+    expect(backToEuler.pageNumberStyle).toBe('arabic');
+    expect(backToEuler.scriptConversion).toBe('traditional');
+    // su_horizontal bucket remains saved
+    expect(backToEuler.presetProfiles?.su_horizontal?.borderStyle).toBe('single');
+    expect(backToEuler.presetProfiles?.su_horizontal?.bindingStyle).toBe('thread');
   });
 });

@@ -218,8 +218,8 @@ describe('ProjectShellLayout business sidebar toggle', () => {
     { path: '/projects/p1/lineage', title: '世系导航' },
     { path: '/projects/p1/articles', title: '谱文目录' },
     { path: '/projects/p1/books', title: '谱书目录' },
-    { path: '/projects/p1/settings', title: '我的设置' },
-    { path: '/account/profile', title: '我的设置' },
+    { path: '/projects/p1/settings', title: '家族设置' },
+    { path: '/account/profile', title: '个人设置' },
   ])(
     'renders paired toggle to the left of Breadcrumb and toggles sidebar on $path',
     async ({ path, title }) => {

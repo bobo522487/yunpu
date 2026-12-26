@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Check, Lock, Maximize2 } from 'lucide-react';
 import {
   type BookBindingStyle,
-  type BookLineageStyle,
   type BookPaperSize,
 } from '@yunpu/shared';
 import { Button } from '@/components/ui/button';
@@ -21,6 +20,7 @@ import { buildFrontMatterPages } from '../domain/bookFrontMatter';
 import { buildLiveLayoutPreviewPages } from '../domain/bookLayoutPreviewData';
 import {
   BOOK_STYLE_PRESETS,
+  resolveBookStylePresetId,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
 import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
@@ -152,7 +152,7 @@ export const BookBindingAndStylePicker: React.FC<
   const activePaperSize: BookPaperSize =
     layout.paperSize ??
     (activeBinding === 'hardcover' ? 'd16_210x285' : 'thread_185x290');
-  const activeLineageStyle: BookLineageStyle = layout.lineageStyle ?? 'euler';
+  const activePresetId = resolveBookStylePresetId(layout);
 
   const allowedPaperSizes = useMemo(
     () => getAllowedPaperSizesForBinding(activeBinding),
@@ -221,7 +221,9 @@ export const BookBindingAndStylePicker: React.FC<
       };
       const bundle = buildLiveLayoutPreviewPages(cardBook, cardLayout);
       const thumbPage =
-        preset.id === 'modern_double' ? bundle.tablePage : bundle.treePage;
+        preset.lineageStyle === 'modern_double'
+          ? bundle.tablePage
+          : bundle.treePage;
       return {
         preset,
         layout: cardLayout,
@@ -458,9 +460,8 @@ export const BookBindingAndStylePicker: React.FC<
               treePage,
               tablePage,
             }) => {
-              const selected = activeLineageStyle === preset.id;
-              const styleLabel =
-                preset.id === 'modern_double' ? '现代式' : preset.name;
+              const selected = activePresetId === preset.id;
+              const styleLabel = preset.name;
               return (
                 <div
                   key={preset.id}
@@ -506,7 +507,9 @@ export const BookBindingAndStylePicker: React.FC<
                       onClick={(e) => {
                         e.stopPropagation();
                         setZoomStyleTab(
-                          preset.id === 'modern_double' ? 'table' : 'tree',
+                          preset.lineageStyle === 'modern_double'
+                            ? 'table'
+                            : 'tree',
                         );
                         setZoomState({
                           preset,
@@ -607,7 +610,7 @@ export const BookBindingAndStylePicker: React.FC<
             >
               关闭
             </Button>
-            {!disabled && activeLineageStyle !== zoomState.preset.id && (
+            {!disabled && activePresetId !== zoomState.preset.id && (
               <Button
                 type="button"
                 size="sm"

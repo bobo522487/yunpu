@@ -16,11 +16,13 @@ import {
   type BookProseTypography,
   type BookPunctuationStyle,
   type BookRegisterDirection,
+  type BookRegisterStyle,
   type BookScriptConversion,
   type BookWritingDirection,
 } from '@yunpu/shared';
 import { countEnabledTemplateItems } from '../../lineage/domain/biographyTemplate';
 import {
+  ALL_CONTENT_DIRECTION_OPTIONS,
   BOOK_STYLE_PRESETS,
   CHART_MEMBER_SCOPE_OPTIONS,
   EULER_CHART_MODE_OPTIONS,
@@ -37,7 +39,9 @@ import {
   PHOTO_DISPLAY_OPTIONS,
   PUNCTUATION_OPTIONS,
   REGISTER_DIRECTION_OPTIONS,
+  REGISTER_STYLE_OPTIONS,
   resolveBookLayoutOptions,
+  resolveBookStylePreset,
   resolveGenerationsForTreeStyle,
   SCRIPT_CONVERSION_OPTIONS,
   type BookStylePreset,
@@ -88,6 +92,8 @@ export interface BookLayoutSettingsPanelProps {
   visibleSections?: readonly LayoutPanelSectionKey[];
   /** 单册上下文模式下隐藏整书「显示世系图 / 显示世系表」双开关（统一收口至支系输出范围） */
   hideLineageOutputToggles?: boolean;
+  /** 家族「生成设置」模式：仅展示跨体例共性字段（ADR-0194） */
+  sharedOnly?: boolean;
   /** 操作各分组时通知外部同步右侧实时预览页 */
   onSectionInteract?: (section: LayoutSettingsTab) => void;
   /** 操作检索表子分组时通知外部将预览切换至「目录 · 检索」对页 */
@@ -194,6 +200,7 @@ type ActiveDialog =
   | { kind: 'openDirection' }
   | { kind: 'paperSize' }
   | { kind: 'scriptConversion' }
+  | { kind: 'allContentDirection' }
   | { kind: 'tocStyle' }
   | { kind: 'articleDirection' }
   | { kind: 'volumeNo' }
@@ -209,6 +216,7 @@ type ActiveDialog =
   | { kind: 'lineageGenerations' }
   | { kind: 'chartMemberScope' }
   | { kind: 'eulerChartMode' }
+  | { kind: 'registerStyle' }
   | { kind: 'registerDirection' }
   | { kind: 'lineageEntryOrder' }
   | { kind: 'childrenOrderPolicy' }
@@ -261,6 +269,7 @@ export const BookLayoutSettingsPanel: React.FC<
   embedded = false,
   visibleSections,
   hideLineageOutputToggles = false,
+  sharedOnly = false,
   onSectionInteract,
   onIndexInteract,
   initialDialog,
@@ -317,9 +326,7 @@ export const BookLayoutSettingsPanel: React.FC<
     });
   };
 
-  const currentPreset =
-    BOOK_STYLE_PRESETS.find((p) => p.id === layout.lineageStyle) ??
-    BOOK_STYLE_PRESETS[0]!;
+  const currentPreset = resolveBookStylePreset(layout);
 
   const renderIndexRows = (idSuffix: string) => (
     <>
@@ -332,16 +339,6 @@ export const BookLayoutSettingsPanel: React.FC<
         onCheckedChange={(checked) => {
           onIndexInteract?.();
           onLayoutPatch({ showIndexTable: checked });
-        }}
-      />
-      <SettingsValueRow
-        label="检索表样式"
-        valueText={resolved.indexTableStyle === 'vertical' ? '竖排' : '横排'}
-        disabled={disabled || !resolved.showIndexTable}
-        testId="index-table-style-group"
-        onClick={() => {
-          onIndexInteract?.();
-          setActiveDialog({ kind: 'indexTableStyle' });
         }}
       />
       <SettingsValueRow
@@ -418,15 +415,48 @@ export const BookLayoutSettingsPanel: React.FC<
   );
   const totalMemberCount = resolved.biographyTemplate.maleMember.length;
 
-  const handleDirectionChange = (nextDir: BookWritingDirection) => {
+  const allDirections = [
+    resolved.tocStyle,
+    resolved.articleDirection,
+    resolved.indexTableStyle,
+    currentDirection,
+    resolved.registerDirection,
+  ] as const;
+
+  const handleAllContentDirectionChange = (nextDir: BookWritingDirection) => {
+    const nextVariant: BookLineageTreeVariant =
+      nextDir === 'horizontal' && currentVariant === 'euler'
+        ? 'style_1'
+        : currentVariant;
     const nextGenerations = resolveGenerationsForTreeStyle(
       nextDir,
-      currentVariant,
+      nextVariant,
+      resolved.lineageTreeGenerations,
+    );
+    onLayoutPatch({
+      tocStyle: nextDir,
+      articleDirection: nextDir,
+      indexTableStyle: nextDir,
+      lineageTreeStyle: nextDir,
+      lineageTreeVariant: nextVariant,
+      lineageTreeGenerations: nextGenerations,
+      registerDirection: nextDir,
+    });
+  };
+
+  const handleDirectionChange = (nextDir: BookWritingDirection) => {
+    const nextVariant: BookLineageTreeVariant =
+      nextDir === 'horizontal' && currentVariant === 'euler'
+        ? 'style_1'
+        : currentVariant;
+    const nextGenerations = resolveGenerationsForTreeStyle(
+      nextDir,
+      nextVariant,
       resolved.lineageTreeGenerations,
     );
     onLayoutPatch({
       lineageTreeStyle: nextDir,
-      lineageTreeVariant: currentVariant,
+      lineageTreeVariant: nextVariant,
       lineageTreeGenerations: nextGenerations,
     });
   };
@@ -522,8 +552,19 @@ export const BookLayoutSettingsPanel: React.FC<
         onSelect: (v) =>
           onLayoutPatch({ scriptConversion: v as BookScriptConversion }),
       },
+      allContentDirection: {
+        title: '全书排向',
+        value: allDirections.every((d) => d === 'horizontal')
+          ? 'horizontal'
+          : allDirections.every((d) => d === 'vertical')
+            ? 'vertical'
+            : '',
+        options: ALL_CONTENT_DIRECTION_OPTIONS,
+        onSelect: (v) =>
+          handleAllContentDirectionChange(v as BookWritingDirection),
+      },
       tocStyle: {
-        title: '目录样式',
+        title: '目录排向',
         value: resolved.tocStyle,
         options: [
           { value: 'horizontal', label: '横排' },
@@ -532,7 +573,7 @@ export const BookLayoutSettingsPanel: React.FC<
         onSelect: (v) => onLayoutPatch({ tocStyle: v as BookWritingDirection }),
       },
       articleDirection: {
-        title: '谱文样式',
+        title: '谱文排向',
         value: resolved.articleDirection,
         options: [
           { value: 'horizontal', label: '横排' },
@@ -645,12 +686,17 @@ export const BookLayoutSettingsPanel: React.FC<
         onSelect: (v) =>
           onLayoutPatch({ eulerChartMode: v as BookEulerChartMode }),
       },
+      registerStyle: {
+        title: '世系表样式',
+        value: resolved.registerStyle,
+        options: REGISTER_STYLE_OPTIONS,
+        onSelect: (v) =>
+          onLayoutPatch({ registerStyle: v as BookRegisterStyle }),
+      },
       registerDirection: {
-        title: '正文排向',
+        title: '排布方向',
         value: resolved.registerDirection,
-        options: REGISTER_DIRECTION_OPTIONS.filter((o) =>
-          styleCaps.allowedRegisterDirections.includes(o.value),
-        ),
+        options: REGISTER_DIRECTION_OPTIONS,
         onSelect: (v) =>
           onLayoutPatch({ registerDirection: v as BookRegisterDirection }),
       },
@@ -727,7 +773,7 @@ export const BookLayoutSettingsPanel: React.FC<
           }),
       },
       indexTableStyle: {
-        title: '检索表样式',
+        title: '检索表排向',
         value: resolved.indexTableStyle,
         options: [
           { value: 'vertical', label: '竖排' },
@@ -794,6 +840,10 @@ export const BookLayoutSettingsPanel: React.FC<
         currentDirection !== presetPatch.lineageTreeStyle) ||
       (presetPatch.lineageTreeVariant !== undefined &&
         currentVariant !== presetPatch.lineageTreeVariant) ||
+      (presetPatch.registerStyle !== undefined &&
+        resolved.registerStyle !== presetPatch.registerStyle) ||
+      (presetPatch.registerDirection !== undefined &&
+        resolved.registerDirection !== presetPatch.registerDirection) ||
       resolved.biographyTemplate.customized,
   );
 
@@ -807,7 +857,7 @@ export const BookLayoutSettingsPanel: React.FC<
       }
     >
       {/* 顶部体例预设（现代 / 欧式 / 苏式）：一键套用，下方 4 组为详细生成参数（ADR-0168） */}
-      {onSelectPreset && showSection('preset') && (
+      {!sharedOnly && onSelectPreset && showSection('preset') && (
         <div
           data-testid="layout-preset-row-card"
           className="space-y-2"
@@ -844,34 +894,31 @@ export const BookLayoutSettingsPanel: React.FC<
         </div>
       )}
 
-      {/* 1. 样式设置（原通用 + 边框合并；起始页码供多卷谱书续编使用，去掉与封一重复的卷号） */}
+      {/* 1. 样式设置（生成设置模式下仅展示共性字段：简繁转换、显示堂号、起始页码） */}
       {showSection('general') && (
       <SettingsGroupCard
         title="样式设置"
         testId="layout-panel-general"
         onInteract={() => onSectionInteract?.('general')}
       >
-        <SettingsValueRow
-          label="装订方式"
-          valueText={lookupLabel(BINDING_STYLE_OPTIONS, layout.bindingStyle, '线装')}
-          disabled={disabled}
-          testId="binding-style-group"
-          onClick={() => setActiveDialog({ kind: 'bindingStyle' })}
-        />
-        <SettingsValueRow
-          label="开本方向"
-          valueText={lookupLabel(OPEN_DIRECTION_OPTIONS, resolved.openDirection, '古籍右开')}
-          disabled={disabled}
-          testId="open-direction-group"
-          onClick={() => setActiveDialog({ kind: 'openDirection' })}
-        />
-        <SettingsValueRow
-          label="纸张尺寸"
-          valueText={lookupLabel(PAPER_SIZE_OPTIONS, layout.paperSize, '标准线装')}
-          disabled={disabled}
-          testId="paper-size-group"
-          onClick={() => setActiveDialog({ kind: 'paperSize' })}
-        />
+        {!sharedOnly && (
+          <>
+            <SettingsValueRow
+              label="装订方式"
+              valueText={lookupLabel(BINDING_STYLE_OPTIONS, layout.bindingStyle, '线装')}
+              disabled={disabled}
+              testId="binding-style-group"
+              onClick={() => setActiveDialog({ kind: 'bindingStyle' })}
+            />
+            <SettingsValueRow
+              label="纸张尺寸"
+              valueText={lookupLabel(PAPER_SIZE_OPTIONS, layout.paperSize, '标准线装')}
+              disabled={disabled}
+              testId="paper-size-group"
+              onClick={() => setActiveDialog({ kind: 'paperSize' })}
+            />
+          </>
+        )}
         <SettingsValueRow
           label="简繁转换"
           valueText={lookupLabel(
@@ -883,22 +930,6 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="script-conversion-group"
           onClick={() => setActiveDialog({ kind: 'scriptConversion' })}
         />
-        {!isSliced && (
-          <SettingsValueRow
-            label="目录样式"
-            valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
-            disabled={disabled}
-            testId="toc-style-group"
-            onClick={() => setActiveDialog({ kind: 'tocStyle' })}
-          />
-        )}
-        <SettingsValueRow
-          label="谱文样式"
-          valueText={resolved.articleDirection === 'vertical' ? '竖排' : '横排'}
-          disabled={disabled}
-          testId="article-direction-group"
-          onClick={() => setActiveDialog({ kind: 'articleDirection' })}
-        />
         {(!embedded || isSliced) && (
           <SettingsValueRow
             label="起始页码"
@@ -908,13 +939,15 @@ export const BookLayoutSettingsPanel: React.FC<
             onClick={() => setActiveDialog({ kind: 'startPageNo' })}
           />
         )}
-        <SettingsValueRow
-          label="页眉样式"
-          valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
-          disabled={disabled}
-          testId="header-style-group"
-          onClick={() => setActiveDialog({ kind: 'headerStyle' })}
-        />
+        {!sharedOnly && (
+          <SettingsValueRow
+            label="页眉样式"
+            valueText={lookupLabel(HEADER_STYLE_OPTIONS, currentHeaderChoice)}
+            disabled={disabled}
+            testId="header-style-group"
+            onClick={() => setActiveDialog({ kind: 'headerStyle' })}
+          />
+        )}
         <SettingsSwitchRow
           id="layout-show-hall-name"
           label="显示堂号"
@@ -923,51 +956,38 @@ export const BookLayoutSettingsPanel: React.FC<
           checked={Boolean(layout.showHallName)}
           onCheckedChange={(checked) => onLayoutPatch({ showHallName: checked })}
         />
-        <SettingsValueRow
-          label="世数边框"
-          valueText={lookupLabel(
-            GENERATION_TITLE_BORDER_STYLE_OPTIONS,
-            currentGenBorderStyle,
-          )}
-          disabled={disabled}
-          testId="generation-title-border-picker"
-          onClick={() => setActiveDialog({ kind: 'genBorder' })}
-        />
-        <SettingsValueRow
-          label="页面边框"
-          valueText={lookupLabel(
-            PAGE_BORDER_STYLE_OPTIONS,
-            layout.borderStyle,
-          )}
-          disabled={disabled}
-          testId="page-border-style-group"
-          onClick={() => setActiveDialog({ kind: 'pageBorder' })}
-        />
-        <SettingsValueRow
-          label="页码样式"
-          valueText={lookupLabel(PAGE_NUMBER_OPTIONS, layout.pageNumberStyle)}
-          disabled={disabled}
-          testId="page-number-style-group"
-          onClick={() => setActiveDialog({ kind: 'pageNumber' })}
-        />
+        {!sharedOnly && (
+          <>
+            <SettingsValueRow
+              label="世数边框"
+              valueText={lookupLabel(
+                GENERATION_TITLE_BORDER_STYLE_OPTIONS,
+                currentGenBorderStyle,
+              )}
+              disabled={disabled}
+              testId="generation-title-border-picker"
+              onClick={() => setActiveDialog({ kind: 'genBorder' })}
+            />
+            <SettingsValueRow
+              label="页面边框"
+              valueText={lookupLabel(
+                PAGE_BORDER_STYLE_OPTIONS,
+                layout.borderStyle,
+              )}
+              disabled={disabled}
+              testId="page-border-style-group"
+              onClick={() => setActiveDialog({ kind: 'pageBorder' })}
+            />
+            <SettingsValueRow
+              label="页码样式"
+              valueText={lookupLabel(PAGE_NUMBER_OPTIONS, layout.pageNumberStyle)}
+              disabled={disabled}
+              testId="page-number-style-group"
+              onClick={() => setActiveDialog({ kind: 'pageNumber' })}
+            />
+          </>
+        )}
       </SettingsGroupCard>
-      )}
-
-      {/* 独立目录设置卡片（单册上下文选中「目录」时展示） */}
-      {isSliced && showSection('toc') && (
-        <SettingsGroupCard
-          title="目录设置"
-          testId="layout-panel-toc"
-          onInteract={() => onSectionInteract?.('general')}
-        >
-          <SettingsValueRow
-            label="目录样式"
-            valueText={resolved.tocStyle === 'vertical' ? '竖排' : '横排'}
-            disabled={disabled}
-            testId="toc-style-group"
-            onClick={() => setActiveDialog({ kind: 'tocStyle' })}
-          />
-        </SettingsGroupCard>
       )}
 
       {/* 2. 字体设置（正文、标题 1–3 字体字号 + 行距） */}
@@ -1026,33 +1046,26 @@ export const BookLayoutSettingsPanel: React.FC<
           onCheckedChange={(checked) => onLayoutPatch({ showDiaoxian: checked })}
         />
         )}
-        <SettingsValueRow
-          label="排布方向"
-          valueText={currentDirection === 'vertical' ? '竖排' : '横排'}
-          disabled={
-            disabled ||
-            !effectiveShowDiaoxian ||
-            styleCaps.allowedChartDirections.length <= 1
-          }
-          testId="lineage-tree-direction-group"
-          onClick={() => setActiveDialog({ kind: 'lineageDirection' })}
-        />
-        <SettingsValueRow
-          label="图谱样式"
-          valueText={lookupLabel(variantList, currentVariant)}
-          disabled={disabled || !effectiveShowDiaoxian}
-          testId="lineage-tree-variant-select"
-          onClick={() => setActiveDialog({ kind: 'lineageVariant' })}
-        />
-        <SettingsValueRow
-          label="每页世数"
-          valueText={
-            GEN_NUM_LABELS[effectiveGenerations] ?? `${effectiveGenerations}世`
-          }
-          disabled={disabled || !effectiveShowDiaoxian}
-          testId="lineage-tree-generations-group"
-          onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
-        />
+        {!sharedOnly && (
+          <>
+            <SettingsValueRow
+              label="图谱样式"
+              valueText={lookupLabel(variantList, currentVariant)}
+              disabled={disabled || !effectiveShowDiaoxian}
+              testId="lineage-tree-variant-select"
+              onClick={() => setActiveDialog({ kind: 'lineageVariant' })}
+            />
+            <SettingsValueRow
+              label="每页世数"
+              valueText={
+                GEN_NUM_LABELS[effectiveGenerations] ?? `${effectiveGenerations}世`
+              }
+              disabled={disabled || !effectiveShowDiaoxian}
+              testId="lineage-tree-generations-group"
+              onClick={() => setActiveDialog({ kind: 'lineageGenerations' })}
+            />
+          </>
+        )}
         <SettingsValueRow
           label="收录范围"
           valueText={lookupLabel(
@@ -1063,7 +1076,7 @@ export const BookLayoutSettingsPanel: React.FC<
           testId="chart-member-scope-group"
           onClick={() => setActiveDialog({ kind: 'chartMemberScope' })}
         />
-        {styleCaps.supportsEulerInlineBrief && (
+        {!sharedOnly && resolved.chartGeometry === 'euler_grid' && (
           <SettingsValueRow
             label="图录形态"
             valueText={lookupLabel(
@@ -1134,27 +1147,17 @@ export const BookLayoutSettingsPanel: React.FC<
 
         {effectiveShowShixi && (
           <>
-            {styleCaps.allowedRegisterDirections.length > 1 && (
+            {!sharedOnly && (
               <SettingsValueRow
-                label="正文排向"
+                label="显示照片"
                 valueText={lookupLabel(
-                  REGISTER_DIRECTION_OPTIONS,
-                  resolved.registerDirection,
+                  PHOTO_DISPLAY_OPTIONS,
+                  resolved.photoDisplayMode,
                 )}
                 disabled={disabled}
-                testId="register-direction-group"
-                onClick={() => setActiveDialog({ kind: 'registerDirection' })}
+                onClick={() => setActiveDialog({ kind: 'photoDisplayMode' })}
               />
             )}
-            <SettingsValueRow
-              label="显示照片"
-              valueText={lookupLabel(
-                PHOTO_DISPLAY_OPTIONS,
-                resolved.photoDisplayMode,
-              )}
-              disabled={disabled}
-              onClick={() => setActiveDialog({ kind: 'photoDisplayMode' })}
-            />
             <SettingsValueRow
               label="手工传记"
               valueText={

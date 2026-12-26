@@ -98,6 +98,12 @@ export interface EulerGridColumnSpan {
   bold: boolean;
 }
 
+export interface EulerGridHorizontalLine {
+  spans: EulerGridColumnSpan[];
+  isNameLine?: boolean;
+  isCrossRefLine?: boolean;
+}
+
 export interface EulerGridChildColumnMeta {
   groupHeader?: string;
   childName: string;
@@ -117,6 +123,8 @@ export interface EulerGridTextColumn {
   isContinuationStart?: boolean;
   isCrossRefColumn?: boolean;
   childColumn?: EulerGridChildColumnMeta;
+  /** 横排五世分格（ADR-0192）单元格内的多行横排文本 */
+  horizontalLines?: EulerGridHorizontalLine[];
 }
 
 export interface EulerGridAvatarSlot {
@@ -157,6 +165,8 @@ export interface EulerRegisterPageData {
   charsPerColumn: number;
   windowRangeTitle: string;
   continuationBadgeLabel?: string;
+  /** 排布方向（ADR-0192）；缺省按历史行为视为 vertical */
+  direction?: BookRegisterDirection;
   tiers: EulerGridTierSlice[];
 }
 

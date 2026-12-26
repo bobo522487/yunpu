@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FAMILY_LAYOUT } from '@yunpu/shared';
@@ -44,7 +46,7 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     expect(coverHtml).toContain('data-testid="family-outline-item-cover_inside"');
     expect(coverHtml).toContain('data-testid="family-outline-item-title_page"');
     expect(coverHtml).toContain('data-testid="family-outline-item-copyright"');
-    expect(coverHtml).toContain('data-testid="family-outline-item-toc"');
+    expect(coverHtml).not.toContain('data-testid="family-outline-item-toc"');
     expect(coverHtml).toContain('data-testid="family-outline-item-index"');
     expect(coverHtml).toContain('data-testid="family-outline-item-lineage_tree"');
     expect(coverHtml).toContain('data-testid="family-outline-item-lineage_table"');
@@ -76,12 +78,15 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     );
     expect(globalHtml).toContain('data-testid="family-settings-section-global"');
     expect(globalHtml).toContain('默认谱书信息');
-    expect(globalHtml).toContain('欧式');
-    expect(globalHtml).toContain('苏式');
+    expect(globalHtml).toContain('现代横排');
+    expect(globalHtml).toContain('欧式竖排');
+    expect(globalHtml).toContain('欧式横排');
+    expect(globalHtml).toContain('苏式竖排');
+    expect(globalHtml).toContain('苏式横排');
     expect(globalHtml).not.toContain('book-global-archive-code');
   });
 
-  it('renders book scope embedded contextSection slice and only exposes reset button when overrides exist', () => {
+  it('renders book scope embedded contextSection slice with full front-matter controls and no layout panel or reset button (ADR-0194)', () => {
     const baseSource: BookWorkbenchSource = {
       scope: 'book',
       entityKey: 'b1',
@@ -101,7 +106,7 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
       persist: vi.fn().mockResolvedValue(true),
     };
 
-    const withoutOverrideHtml = renderToStaticMarkup(
+    const titleHtml = renderToStaticMarkup(
       React.createElement(BookStyleWorkbench, {
         source: baseSource,
         canEdit: true,
@@ -109,37 +114,31 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
         contextSection: 'title_page',
       }),
     );
-    expect(withoutOverrideHtml).toContain(
+    expect(titleHtml).toContain(
       'data-testid="book-settings-section-title_page"',
     );
-    expect(withoutOverrideHtml).toContain('book-fm-showTitlePageBookName');
-    expect(withoutOverrideHtml).toContain('book-fm-showTitlePageHallName');
-    expect(withoutOverrideHtml).not.toContain('170×260mm');
-    expect(withoutOverrideHtml).not.toContain(
+    expect(titleHtml).toContain('book-fm-showTitlePageBookName');
+    expect(titleHtml).toContain('book-fm-showTitlePageHallName');
+    expect(titleHtml).toContain('title-tpl-');
+    expect(titleHtml).not.toContain(
       'book-settings-reset-family-defaults-btn',
     );
-    expect(withoutOverrideHtml).not.toContain('data-testid="unified-preview-stage"');
+    expect(titleHtml).not.toContain('data-testid="unified-preview-stage"');
 
-    const withOverrideHtml = renderToStaticMarkup(
+    const globalHtml = renderToStaticMarkup(
       React.createElement(BookStyleWorkbench, {
-        source: {
-          ...baseSource,
-          initialDraft: {
-            ...baseSource.initialDraft,
-            publishingMeta: {
-              layoutOverride: { bindingStyle: 'hardcover' },
-            },
-          },
-        },
+        source: baseSource,
         canEdit: true,
         uploadAsset: noopUpload,
         contextSection: 'global',
       }),
     );
-    expect(withOverrideHtml).toContain(
+    expect(globalHtml).not.toContain(
       'data-testid="book-settings-reset-family-defaults-btn"',
     );
-    expect(withOverrideHtml).toContain('book-global-archive-code');
+    expect(globalHtml).toContain('book-global-archive-code');
+    expect(globalHtml).toContain('book-global-start-page-no');
+    expect(globalHtml).not.toContain('data-testid="book-layout-minimal-settings"');
   });
 
   it('maps contextual sections to breadcrumbs and sample preview pages deterministically', () => {
@@ -169,5 +168,20 @@ describe('BookStyleWorkbench (deep module interface with in-memory adapters)', (
     expect(resolvePreviewPageForContextSection(samplePages, 'lineage_tree')).toBe(7);
     expect(resolvePreviewPageForContextSection(samplePages, 'lineage_table')).toBe(8);
     expect(resolvePreviewPageForContextSection(samplePages, 'back_cover')).toBe(10);
+  });
+
+  it('writes book cover visual/visibility patches directly to publishingMeta, never layoutOverride (ADR-0194)', () => {
+    const src = readFileSync(
+      resolve(__dirname, './BookStyleWorkbench.tsx'),
+      'utf-8',
+    );
+    expect(src).toContain('metaPatch.coverPattern = patch.coverPattern');
+    expect(src).toContain('metaPatch.coverTitleSlipStyle = patch.coverTitleSlipStyle');
+    expect(src).toContain('metaPatch.showCoverJunwang = patch.showCoverJunwang');
+    expect(src).toContain('metaPatch.showCoverHallName = patch.showCoverHallName');
+    expect(src).not.toContain('layoutPatch.coverPattern');
+    expect(src).not.toContain('layoutPatch.coverTitleSlipStyle');
+    expect(src).not.toContain('layoutPatch.showCoverJunwang');
+    expect(src).not.toContain('layoutPatch.showCoverHallName');
   });
 });

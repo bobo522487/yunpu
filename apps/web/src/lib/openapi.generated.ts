@@ -275,10 +275,11 @@ export interface OpenApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -318,10 +319,11 @@ export interface OpenApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -349,6 +351,26 @@ export interface OpenApiComponents {
     title?: OpenApiComponents["BookFrontMatterStyleSchema"];
   };
   BookPdfExportProfileSchema: "print" | "digital";
+  BookPresetProfileSchema: {
+    bindingStyle?: "thread" | "hardcover";
+    paperSize?: "thread_185x290" | "d16_210x285" | "k16_185x260";
+    borderStyle?: "double" | "single" | "ornate" | "none";
+    generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
+    headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
+    pageNumberStyle?: "chinese" | "arabic";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageTreeGenerations?: number;
+    registerStyle?: "euler_grid" | "flow";
+    eulerChartMode?: "split" | "inline_brief";
+    photoDisplayMode?: "none" | "inline_euler" | "standalone";
+  };
+  BookPresetProfilesMapSchema: {
+    modern_horizontal?: OpenApiComponents["BookPresetProfileSchema"];
+    euler_vertical?: OpenApiComponents["BookPresetProfileSchema"];
+    euler_horizontal?: OpenApiComponents["BookPresetProfileSchema"];
+    su_vertical?: OpenApiComponents["BookPresetProfileSchema"];
+    su_horizontal?: OpenApiComponents["BookPresetProfileSchema"];
+  };
   BookPrintFallbackGlyphSchema: {
     char: string;
     codePoint: string;
@@ -1165,10 +1187,11 @@ export interface OpenApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -1187,6 +1210,7 @@ export interface OpenApiComponents {
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
     frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
+    presetProfiles?: OpenApiComponents["BookPresetProfilesMapSchema"];
     defaultVolumeNo?: string;
     defaultStartPageNo?: number;
   };
@@ -1830,10 +1854,11 @@ export interface OpenApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -1852,6 +1877,7 @@ export interface OpenApiComponents {
     pageTemplates?: OpenApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, OpenApiComponents["FrontMatterFieldTypographySchema"]>;
     frontMatterDefaults?: OpenApiComponents["FamilyFrontMatterDefaultsSchema"];
+    presetProfiles?: OpenApiComponents["BookPresetProfilesMapSchema"];
     defaultVolumeNo?: string;
     defaultStartPageNo?: number;
   };

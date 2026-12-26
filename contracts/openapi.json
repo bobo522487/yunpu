@@ -6031,10 +6031,11 @@
           "scriptConversion": {"type":"string","enum":["none","simplified","traditional"]},
           "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
           "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
-          "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
           "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerStyle": {"type":"string","enum":["euler_grid","flow"]},
           "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
           "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
@@ -6088,10 +6089,11 @@
           "scriptConversion": {"type":"string","enum":["none","simplified","traditional"]},
           "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
           "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
-          "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
           "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerStyle": {"type":"string","enum":["euler_grid","flow"]},
           "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
           "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
@@ -6130,6 +6132,32 @@
         }
       },
       "BookPdfExportProfileSchema": {"type":"string","enum":["print","digital"]},
+      "BookPresetProfileSchema": {
+        "type": "object",
+        "properties": {
+          "bindingStyle": {"type":"string","enum":["thread","hardcover"]},
+          "paperSize": {"type":"string","enum":["thread_185x290","d16_210x285","k16_185x260"]},
+          "borderStyle": {"type":"string","enum":["double","single","ornate","none"]},
+          "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
+          "headerStyle": {"type":"string","enum":["style_1","style_2","classical_3","style_3","tongzi","tongzi_center","none"]},
+          "pageNumberStyle": {"type":"string","enum":["chinese","arabic"]},
+          "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
+          "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
+          "registerStyle": {"type":"string","enum":["euler_grid","flow"]},
+          "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
+          "photoDisplayMode": {"type":"string","enum":["none","inline_euler","standalone"]}
+        }
+      },
+      "BookPresetProfilesMapSchema": {
+        "type": "object",
+        "properties": {
+          "modern_horizontal": {"$ref":"#/components/schemas/BookPresetProfileSchema"},
+          "euler_vertical": {"$ref":"#/components/schemas/BookPresetProfileSchema"},
+          "euler_horizontal": {"$ref":"#/components/schemas/BookPresetProfileSchema"},
+          "su_vertical": {"$ref":"#/components/schemas/BookPresetProfileSchema"},
+          "su_horizontal": {"$ref":"#/components/schemas/BookPresetProfileSchema"}
+        }
+      },
       "BookPrintFallbackGlyphSchema": {
         "type": "object",
         "properties": {
@@ -7306,10 +7334,11 @@
           "scriptConversion": {"type":"string","enum":["none","simplified","traditional"]},
           "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
           "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
-          "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
           "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerStyle": {"type":"string","enum":["euler_grid","flow"]},
           "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
           "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
@@ -7335,6 +7364,7 @@
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
           },
           "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"},
+          "presetProfiles": {"$ref":"#/components/schemas/BookPresetProfilesMapSchema"},
           "defaultVolumeNo": {"type":"string","maxLength":40},
           "defaultStartPageNo": {"type":"integer","minimum":1,"maximum":99999}
         },
@@ -8270,10 +8300,11 @@
           "scriptConversion": {"type":"string","enum":["none","simplified","traditional"]},
           "generationTitleBorderStyle": {"type":"string","enum":["style_1","style_2","style_3","style_4","style_5","style_6","style_7","style_8","none"]},
           "lineageTreeStyle": {"type":"string","enum":["vertical","horizontal"]},
-          "lineageTreeVariant": {"type":"string","enum":["style_1","style_2","style_3"]},
+          "lineageTreeVariant": {"type":"string","enum":["euler","style_1","style_2","style_3"]},
           "lineageTreeGenerations": {"type":"integer","minimum":5,"maximum":10},
           "showTreeSpouse": {"type":"boolean"},
           "chartMemberScope": {"type":"string","enum":["all_members","male_only_in_chart"]},
+          "registerStyle": {"type":"string","enum":["euler_grid","flow"]},
           "registerDirection": {"type":"string","enum":["vertical","horizontal"]},
           "eulerChartMode": {"type":"string","enum":["split","inline_brief"]},
           "showBiography": {"type":"boolean"},
@@ -8299,6 +8330,7 @@
             "additionalProperties": {"$ref":"#/components/schemas/FrontMatterFieldTypographySchema"}
           },
           "frontMatterDefaults": {"$ref":"#/components/schemas/FamilyFrontMatterDefaultsSchema"},
+          "presetProfiles": {"$ref":"#/components/schemas/BookPresetProfilesMapSchema"},
           "defaultVolumeNo": {"type":"string","maxLength":40},
           "defaultStartPageNo": {"type":"integer","minimum":1,"maximum":99999}
         }

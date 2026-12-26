@@ -3,6 +3,7 @@ import {
   GitBranch,
   Home,
   LibraryBig,
+  Settings,
 } from 'lucide-react';
 
 export const railItems = [
@@ -36,6 +37,14 @@ export const railItems = [
     accessibleLabel: '谱书',
     to: '/projects/:projectId/books',
     icon: LibraryBig,
+    requiresProject: true,
+  },
+  {
+    key: 'settings',
+    label: '设置',
+    accessibleLabel: '设置',
+    to: '/projects/:projectId/settings',
+    icon: Settings,
     requiresProject: true,
   },
 ] as const;

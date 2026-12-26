@@ -150,6 +150,8 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     const book = makeBook({
       lineageStyle: 'euler',
       headerStyle: 'style_3',
+      registerStyle: 'flow',
+      registerDirection: 'horizontal',
       photoDisplayMode: 'none',
       showBiography: false,
     });
@@ -476,6 +478,34 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
     });
     expect(eulerTable.body.kind === 'lineage_table' && eulerTable.body.variant).toBe('euler_vertical_grid');
     expect(suTable.body.kind === 'lineage_table' && suTable.body.variant).toBe('su_vertical_flow');
-    expect(eulerHorizTable.body.kind === 'lineage_table' && eulerHorizTable.body.variant).toBe('modern_horizontal_flow');
+    expect(eulerHorizTable.body.kind === 'lineage_table' && eulerHorizTable.body.variant).toBe('euler_horizontal_grid');
+
+    // Cross-preset many-to-many combination: modern preset with euler orthogonal chart & flow vertical register
+    const modernCrossBook = makeBook({
+      lineageStyle: 'modern_double',
+      headerStyle: 'style_3',
+      lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'euler',
+      registerStyle: 'flow',
+      registerDirection: 'vertical',
+    });
+    const modernCrossTree = buildPageRenderScene({
+      page: treePage,
+      book: modernCrossBook,
+      layout: modernCrossBook.layoutConfig,
+    });
+    const modernCrossTable = buildPageRenderScene({
+      page: tablePage,
+      book: modernCrossBook,
+      layout: modernCrossBook.layoutConfig,
+    });
+    expect(
+      modernCrossTree.body.kind === 'lineage_tree' &&
+        modernCrossTree.body.chartGeometry,
+    ).toBe('euler_grid');
+    expect(
+      modernCrossTable.body.kind === 'lineage_table' &&
+        modernCrossTable.body.variant,
+    ).toBe('su_vertical_flow');
   });
 });

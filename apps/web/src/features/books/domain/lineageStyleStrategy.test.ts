@@ -4,9 +4,11 @@ import {
   getLineageStyleStrategy,
   LINEAGE_STYLE_STRATEGY_REGISTRY,
   LIST_IMPLEMENTED_LINEAGE_STYLES,
+  resolveChartGeometryForSelection,
+  resolveRegisterLayoutKind,
 } from './lineageStyleStrategy';
 
-describe('lineageStyleStrategy (ADR-0182)', () => {
+describe('lineageStyleStrategy (ADR-0182 / ADR-0192)', () => {
   it('registers all 5 canonical styles with euler/su/modern implemented and pagoda/dieji reserved', () => {
     expect(LIST_IMPLEMENTED_LINEAGE_STYLES).toEqual([
       'euler',
@@ -20,69 +22,140 @@ describe('lineageStyleStrategy (ADR-0182)', () => {
     expect(LINEAGE_STYLE_STRATEGY_REGISTRY.dieji.implemented).toBe(false);
   });
 
-  it('normalizes legacy conflicting layouts without throwing', () => {
-    // 老快照若给欧式误配了 horizontal + 8世，无损收敛回 vertical + 6世
+  it('preserves explicit orthogonal directions and styles across all implemented presets (ADR-0192)', () => {
     const euler = getLineageStyleStrategy('euler');
-    const normEuler = euler.normalizeLayout({
+    expect(euler.allowedChartDirections).toEqual(['vertical', 'horizontal']);
+    expect(euler.allowedRegisterDirections).toEqual(['vertical', 'horizontal']);
+    expect(euler.allowedRegisterStyles).toEqual(['euler_grid', 'flow']);
+
+    const normEulerHoriz = euler.normalizeLayout({
       ...DEFAULT_BOOK_LAYOUT,
       lineageStyle: 'euler',
       lineageTreeStyle: 'horizontal',
+      lineageTreeVariant: 'euler',
       lineageTreeGenerations: 8,
       eulerChartMode: 'inline_brief',
+      registerStyle: 'flow',
+      registerDirection: 'horizontal',
     });
-    expect(normEuler.chartGeometry).toBe('euler_grid');
-    expect(normEuler.chartDirection).toBe('vertical');
-    expect(normEuler.generationsPerPage).toBe(6);
-    expect(normEuler.eulerChartMode).toBe('inline_brief');
+    expect(normEulerHoriz.chartDirection).toBe('horizontal');
+    expect(normEulerHoriz.chartVariant).toBe('style_1');
+    expect(normEulerHoriz.chartGeometry).toBe('modern_horizontal');
+    expect(normEulerHoriz.generationsPerPage).toBe(8);
+    expect(normEulerHoriz.registerStyle).toBe('flow');
+    expect(normEulerHoriz.registerDirection).toBe('horizontal');
 
-    // 老快照若给现代式误配了 vertical + vertical 正文，收敛为 horizontal
     const modern = getLineageStyleStrategy('modern_double');
-    const normModern = modern.normalizeLayout({
+    expect(modern.allowedChartDirections).toEqual(['vertical', 'horizontal']);
+    expect(modern.allowedRegisterDirections).toEqual(['vertical', 'horizontal']);
+    expect(modern.allowedRegisterStyles).toEqual(['euler_grid', 'flow']);
+
+    const normModernVert = modern.normalizeLayout({
       ...DEFAULT_BOOK_LAYOUT,
       lineageStyle: 'modern_double',
       lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'euler',
+      registerStyle: 'euler_grid',
       registerDirection: 'vertical',
     });
-    expect(normModern.chartGeometry).toBe('modern_horizontal');
-    expect(normModern.chartDirection).toBe('horizontal');
-    expect(normModern.registerDirection).toBe('horizontal');
+    expect(normModernVert.chartDirection).toBe('vertical');
+    expect(normModernVert.chartVariant).toBe('euler');
+    expect(normModernVert.chartGeometry).toBe('euler_grid');
+    expect(normModernVert.registerStyle).toBe('euler_grid');
+    expect(normModernVert.registerDirection).toBe('vertical');
+
+    // Legacy defaults still resolve cleanly when optional fields are omitted
+    const legacyEuler = euler.normalizeLayout({
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'euler',
+    });
+    expect(legacyEuler.chartDirection).toBe('vertical');
+    expect(legacyEuler.chartVariant).toBe('euler');
+    expect(legacyEuler.chartGeometry).toBe('euler_grid');
+    expect(legacyEuler.registerStyle).toBe('euler_grid');
+    expect(legacyEuler.registerDirection).toBe('vertical');
   });
 
-  it('distinguishes euler_grid vs su_beads vs modern_horizontal geometries and budgets', () => {
+  it('resolves the 2x2 register matrix independently from headerStyle (no header hijacking)', () => {
+    expect(resolveRegisterLayoutKind('euler_grid', 'vertical')).toBe(
+      'euler_vertical_grid',
+    );
+    expect(resolveRegisterLayoutKind('euler_grid', 'horizontal')).toBe(
+      'euler_horizontal_grid',
+    );
+    expect(resolveRegisterLayoutKind('flow', 'vertical')).toBe(
+      'su_vertical_flow',
+    );
+    expect(resolveRegisterLayoutKind('flow', 'horizontal')).toBe(
+      'modern_horizontal_flow',
+    );
+
     const euler = getLineageStyleStrategy('euler');
     const su = getLineageStyleStrategy('su');
     const modern = getLineageStyleStrategy('modern_double');
 
-    expect(euler.resolveChartPageBudget('thread_185x290', 'split')).toEqual({
+    // Changing headerStyle to style_3 / none MUST NOT force vertical registers into horizontal
+    expect(euler.resolveRegisterLayout('vertical', 'style_3', 'euler_grid')).toBe(
+      'euler_vertical_grid',
+    );
+    expect(euler.resolveRegisterLayout('vertical', 'none', 'euler_grid')).toBe(
+      'euler_vertical_grid',
+    );
+    expect(su.resolveRegisterLayout('vertical', 'style_3', 'flow')).toBe(
+      'su_vertical_flow',
+    );
+    expect(modern.resolveRegisterLayout('vertical', 'none', 'flow')).toBe(
+      'su_vertical_flow',
+    );
+    expect(
+      modern.resolveRegisterLayout('horizontal', 'style_1', 'euler_grid'),
+    ).toBe('euler_horizontal_grid');
+  });
+
+  it('resolves chart geometry solely from (direction, variant) and budgets by geometry', () => {
+    expect(resolveChartGeometryForSelection('vertical', 'euler')).toBe(
+      'euler_grid',
+    );
+    expect(resolveChartGeometryForSelection('vertical', 'style_2')).toBe(
+      'su_beads',
+    );
+    expect(resolveChartGeometryForSelection('horizontal', 'style_1')).toBe(
+      'modern_horizontal',
+    );
+
+    const euler = getLineageStyleStrategy('euler');
+    expect(
+      euler.resolveChartPageBudget('thread_185x290', 'split', 'euler_grid'),
+    ).toEqual({
       maxUnitsPerPage: 13,
       maxLeavesPerPage: 12,
     });
     expect(
-      euler.resolveChartPageBudget('thread_185x290', 'inline_brief'),
+      euler.resolveChartPageBudget(
+        'thread_185x290',
+        'inline_brief',
+        'euler_grid',
+      ),
     ).toEqual({
       maxUnitsPerPage: 10,
       maxLeavesPerPage: 8,
     });
-    expect(su.resolveChartPageBudget('thread_185x290', 'split')).toEqual({
-      maxUnitsPerPage: 16,
-      maxLeavesPerPage: 10,
-    });
-    expect(su.resolveChartPageBudget('d16_210x285', 'split')).toEqual({
+    expect(
+      euler.resolveChartPageBudget('d16_210x285', 'split', 'su_beads'),
+    ).toEqual({
       maxUnitsPerPage: 18,
       maxLeavesPerPage: 10,
     });
-    expect(euler.resolveRegisterLayout('vertical', 'style_1')).toBe(
-      'euler_vertical_grid',
-    );
-    expect(su.resolveRegisterLayout('vertical', 'style_2')).toBe(
-      'su_vertical_flow',
-    );
-    expect(euler.resolveRegisterLayout('horizontal', 'style_1')).toBe(
-      'modern_horizontal_flow',
-    );
-    expect(modern.resolveRegisterLayout('horizontal', 'style_1')).toBe(
-      'modern_horizontal_flow',
-    );
+    expect(
+      euler.resolveChartPageBudget(
+        'k16_185x260',
+        'split',
+        'modern_horizontal',
+      ),
+    ).toEqual({
+      maxUnitsPerPage: 14,
+      maxLeavesPerPage: 16,
+    });
   });
 
   it('declares pagoda and dieji contracts accurately', () => {

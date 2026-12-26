@@ -963,13 +963,160 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
-    // 欧式五世横格竖排（ADR-0182 / ADR-0184，严格直读版式设置「字体设置」，禁止缩放/改字号）
+    // 欧式五世分格（竖排 / 横排，ADR-0182 / ADR-0184 / ADR-0192，严格直读版式设置「字体设置」，禁止缩放/改字号）
     const eulerGrid = body.eulerGridPage;
     if (eulerGrid) {
       const cols = Math.max(1, eulerGrid.columnsPerPage);
       const typo = computeEulerTypographyPx(regLayoutSource, regPxPerMm);
       const contBadgeBoxSize = Math.round(typo.bioFontPx * EULER_CHAR_STEP_RATIO);
       const letterSpacingEm = `${Number((EULER_CHAR_STEP_RATIO - 1).toFixed(2))}em`;
+      const isHorizontalEuler =
+        body.variant === 'euler_horizontal_grid' ||
+        eulerGrid.direction === 'horizontal';
+
+      if (isHorizontalEuler) {
+        return (
+          <div
+            className="h-full flex flex-col"
+            data-register-variant="euler_horizontal_grid"
+            data-euler-show-plaques={eulerGrid.showTierPlaques ? 'true' : 'false'}
+          >
+            {body.title && (
+              <h2
+                className="font-bold text-center mb-2"
+                style={{
+                  fontFamily: typo.titleFontFamily,
+                  fontSize: `${typo.titleFontPx}px`,
+                }}
+              >
+                {body.title}
+              </h2>
+            )}
+            <div
+              className="flex-1 min-h-0 flex flex-col border border-[#1c1815]"
+              style={{ fontFamily: typo.bodyFontFamily }}
+            >
+              {eulerGrid.tiers.map((tier, idx) => (
+                <div
+                  key={tier.generation}
+                  className={`flex-1 min-h-0 flex flex-row items-stretch ${
+                    idx > 0 ? 'border-t-[1.5px] border-[#1c1815]' : ''
+                  }`}
+                  data-euler-tier-gen={tier.generation}
+                >
+                  {eulerGrid.showTierPlaques && (
+                    <div className="w-[8.2%] min-w-[24px] shrink-0 flex items-center justify-center p-0.5">
+                      <GenerationTitlePlaque
+                        styleId={body.generationTitleBorderStyle ?? 'style_1'}
+                        label={tier.chineseLabel}
+                        orientation="vertical"
+                        size="xs"
+                        fontSizePx={regTypo.plaqueFontPx}
+                        fontFamily={regTypo.headingFontFamily}
+                      />
+                    </div>
+                  )}
+                  <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+                    {tier.fragments.map((frag, fragIdx) => (
+                      <React.Fragment
+                        key={`${frag.personId}-${frag.startCol}-${fragIdx}`}
+                      >
+                        {frag.avatar && (
+                          <div
+                            className="absolute flex items-start justify-center px-[2px]"
+                            style={{
+                              top: `${typo.tierVertPadPx}px`,
+                              bottom: `${typo.tierVertPadPx}px`,
+                              left: `${(frag.avatar.colOffset / cols) * 100}%`,
+                              width: `${(frag.avatar.colSpan / cols) * 100}%`,
+                            }}
+                          >
+                            <img
+                              src={frag.avatar.avatarUrl}
+                              alt={frag.avatar.alt}
+                              className="w-full max-h-[82%] object-cover rounded-[2px] border border-current/25"
+                            />
+                          </div>
+                        )}
+                        {frag.columns.map((col, colIdx) => (
+                          <div
+                            key={`${frag.personId}-hc-${col.colOffset}-${colIdx}`}
+                            data-euler-col-offset={col.colOffset}
+                            data-euler-cont-start={
+                              col.isContinuationStart ? 'true' : undefined
+                            }
+                            className="absolute top-0 bottom-0 px-1.5 overflow-hidden flex flex-col justify-start"
+                            style={{
+                              paddingTop: `${typo.tierVertPadPx}px`,
+                              paddingBottom: `${typo.tierVertPadPx}px`,
+                              left: `${(col.colOffset / cols) * 100}%`,
+                              width: `${(1 / cols) * 100}%`,
+                              fontSize: `${typo.bioFontPx}px`,
+                              lineHeight: typo.lineHeight,
+                            }}
+                          >
+                            {(col.horizontalLines ?? []).map((line, lineIdx) => (
+                              <div
+                                key={lineIdx}
+                                className={
+                                  line.isNameLine
+                                    ? 'font-bold text-[#1c1815] whitespace-nowrap'
+                                    : line.isCrossRefLine
+                                      ? 'text-[#6b635b] whitespace-nowrap'
+                                      : 'text-[#2c2724] whitespace-pre'
+                                }
+                                style={{
+                                  fontFamily: line.isNameLine
+                                    ? typo.nameFontFamily
+                                    : typo.bodyFontFamily,
+                                  fontSize: `${
+                                    line.isNameLine
+                                      ? typo.nameFontPx
+                                      : typo.bioFontPx
+                                  }px`,
+                                }}
+                              >
+                                {lineIdx === 0 && col.isContinuationStart && (
+                                  <span
+                                    data-euler-cont-badge="true"
+                                    className="mr-1 inline-flex items-center justify-center border border-[#9a9086] text-[#6b635b] leading-none align-middle"
+                                    style={{
+                                      width: `${contBadgeBoxSize}px`,
+                                      height: `${contBadgeBoxSize}px`,
+                                      fontFamily: typo.bodyFontFamily,
+                                      fontSize: `${typo.bioFontPx}px`,
+                                    }}
+                                  >
+                                    {eulerGrid.continuationBadgeLabel ?? '续'}
+                                  </span>
+                                )}
+                                {line.spans.map((seg, sIdx) =>
+                                  seg.bold && !line.isNameLine ? (
+                                    <strong
+                                      key={sIdx}
+                                      className="font-bold text-[#1c1815]"
+                                    >
+                                      {seg.text}
+                                    </strong>
+                                  ) : (
+                                    <React.Fragment key={sIdx}>
+                                      {seg.text}
+                                    </React.Fragment>
+                                  ),
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
 
       return (
         <div

@@ -284,6 +284,15 @@ export type BookBindingStyle = (typeof BOOK_BINDING_STYLES)[number];
 export const BOOK_LINEAGE_STYLES = ["euler", "su", "modern_double"] as const;
 export type BookLineageStyle = (typeof BOOK_LINEAGE_STYLES)[number];
 
+export const BOOK_STYLE_PRESET_IDS = [
+  "modern_horizontal",
+  "euler_vertical",
+  "euler_horizontal",
+  "su_vertical",
+  "su_horizontal",
+] as const;
+export type BookStylePresetId = (typeof BOOK_STYLE_PRESET_IDS)[number];
+
 export const BOOK_PAPER_SIZES = [
   "thread_185x290",
   "d16_210x285",
@@ -342,10 +351,14 @@ export type BookChartMemberScope = (typeof BOOK_CHART_MEMBER_SCOPES)[number];
 export const BOOK_REGISTER_DIRECTIONS = ["vertical", "horizontal"] as const;
 export type BookRegisterDirection = (typeof BOOK_REGISTER_DIRECTIONS)[number];
 
+export const BOOK_REGISTER_STYLES = ["euler_grid", "flow"] as const;
+export type BookRegisterStyle = (typeof BOOK_REGISTER_STYLES)[number];
+
 export const BOOK_EULER_CHART_MODES = ["split", "inline_brief"] as const;
 export type BookEulerChartMode = (typeof BOOK_EULER_CHART_MODES)[number];
 
 export const BOOK_LINEAGE_TREE_VARIANTS = [
+  "euler",
   "style_1",
   "style_2",
   "style_3",

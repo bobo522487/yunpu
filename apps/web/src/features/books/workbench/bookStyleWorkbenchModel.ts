@@ -144,19 +144,17 @@ export function getAllowedPaperSizesForBinding(
     : THREAD_PAPER_SIZES;
 }
 
-/** 规范化装订方式与尺寸组合：古籍线装强制锁定 185×290mm，硬壳精装仅允许 210×285mm 或 185×260mm。 */
+/** 规范化装订方式与尺寸组合：古籍线装强制锁定 185×290mm，硬壳精装仅允许 210×285mm 或 185×260mm（不覆写体例的 openDirection，ADR-0193）。 */
 export function resolveBindingChangePatch(
   nextBinding: BookBindingStyle,
   currentPaperSize?: BookPaperSize | null,
 ): {
   bindingStyle: BookBindingStyle;
-  openDirection: 'right' | 'left';
   paperSize: BookPaperSize;
 } {
   if (nextBinding === 'thread') {
     return {
       bindingStyle: 'thread',
-      openDirection: 'right',
       paperSize: 'thread_185x290',
     };
   }
@@ -166,7 +164,6 @@ export function resolveBindingChangePatch(
       : 'd16_210x285';
   return {
     bindingStyle: 'hardcover',
-    openDirection: 'left',
     paperSize: validHardcoverSize,
   };
 }
@@ -257,7 +254,7 @@ export function applyLineageStyleOrthogonal(
   defaultCustodyNote: string = FRONT_MATTER_CUSTODY_NOTE,
 ): FamilyLayoutConfigInput {
   const keepCustomBio = current.biographyTemplate?.customized === true;
-  const isModernPreset = preset.id === 'modern_double';
+  const isModernPreset = preset.lineageStyle === 'modern_double';
   const nextDefaults: FamilyFrontMatterDefaults = {
     ...(current.frontMatterDefaults ?? {}),
     ...(isModernPreset && current.frontMatterDefaults?.summary === undefined
@@ -292,7 +289,7 @@ export function applyBookStylePreset(
   defaultCustodyNote: string = FRONT_MATTER_CUSTODY_NOTE,
 ): FamilyLayoutConfigInput {
   const keepCustomBio = current.biographyTemplate?.customized === true;
-  const isModernPreset = preset.id === 'modern_double';
+  const isModernPreset = preset.lineageStyle === 'modern_double';
   const nextDefaults: FamilyFrontMatterDefaults = {
     ...(current.frontMatterDefaults ?? {}),
     ...(isModernPreset && current.frontMatterDefaults?.summary === undefined
@@ -396,7 +393,7 @@ export function applyBookOverrideLineageStyle(
     draft.startPageNo,
   );
   const keepCustomBio = effective.biographyTemplate?.customized === true;
-  const isModernPreset = preset.id === 'modern_double';
+  const isModernPreset = preset.lineageStyle === 'modern_double';
   const {
     bindingStyle: _ignoredBinding,
     openDirection: _ignoredOpenDirection,

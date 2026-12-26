@@ -10,12 +10,13 @@ import { WordArticleEditor } from '../../articles/components/WordArticleEditor';
 import { useArticleActions } from '../../articles/queries';
 import type { ArticleDocument } from '../../articles/types';
 import { PAPER_SIZE_SHORT_LABELS } from '../bookFormat';
-import { useBookActions } from '../queries';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolvePageBanxinSide } from '../domain/bookFlipReaderModel';
-import { resolveBookLayoutOptions } from '../domain/bookLayoutPresets';
 import {
-  countBooksReferencingArticle,
+  resolveBookLayoutOptions,
+  resolveBookStylePreset,
+} from '../domain/bookLayoutPresets';
+import {
   findCatalogNode,
   resolveArticleFromStorageMap,
   resolveLineageNodeOutputState,
@@ -43,6 +44,7 @@ export interface BookContextualEditPaneProps {
   target: BookWorkspaceTarget;
   articlesByKey: Record<string, ArticleDocument>;
   canWrite: boolean;
+  canEditFamilyLayout?: boolean;
   dispatchCatalogCommand: (
     bookId: string,
     command: BookCatalogCommand,
@@ -378,6 +380,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   target,
   articlesByKey,
   canWrite,
+  canEditFamilyLayout = false,
   dispatchCatalogCommand,
   onSelectTarget,
   onSwitchToPreview,
@@ -388,7 +391,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
   const articleConflict = useArticleStore((s) => s.articleConflict);
   const { updateArticleContent, chooseArticleConflictResolution } =
     useArticleActions(projectId);
-  const { updateBookMeta } = useBookActions(projectId);
 
   const breadcrumb = useMemo(
     () => resolveTargetBreadcrumb(target, book, articlesByKey),
@@ -433,7 +435,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       target.articleId,
       articlesByKey,
     );
-    const sharedCount = countBooksReferencingArticle(books, target.articleId);
     const firstCompiledIdx = compiledPages.findIndex(
       (p) => p.type === 'article' && p.sourceNodeId === target.nodeId,
     );
@@ -495,14 +496,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
         data-testid="book-context-article-editor"
         className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
       >
-        {sharedCount >= 2 && (
-          <div
-            data-testid="book-context-article-shared-banner"
-            className="h-7 px-4 border-b border-amber-500/20 bg-amber-500/10 flex items-center justify-between text-[12px] text-amber-800 dark:text-amber-300 shrink-0"
-          >
-            <span>{sharedCount} 部谱书共用</span>
-          </div>
-        )}
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <WordArticleEditor
             key={articleDoc.id}
@@ -587,17 +580,6 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             node={foundNode}
             layout={layout}
             disabled={!canWrite}
-            onEnsureLayoutFlags={(patch) => {
-              void updateBookMeta(book.id, {
-                publishingMeta: {
-                  ...(book.publishingMeta ?? {}),
-                  layoutOverride: {
-                    ...(book.publishingMeta?.layoutOverride ?? {}),
-                    ...patch,
-                  },
-                },
-              });
-            }}
             onSave={(updates) =>
               dispatchCatalogCommand(book.id, {
                 type: 'update_lineage_ref',
@@ -654,6 +636,62 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
 
   const contextSection =
     target.kind === 'front_matter' ? target.pageKey : target.kind;
+
+  // ADR-0194：内页体例与生成参数收归家族设置；封一/封二/扉页/封三/封底归还单册独立维护
+  const isFamilyStyleOnlySection =
+    target.kind === 'toc' ||
+    target.kind === 'index' ||
+    target.kind === 'lineage_tree' ||
+    target.kind === 'lineage_table';
+
+  if (isFamilyStyleOnlySection) {
+    const activePreset = resolveBookStylePreset(layout);
+    const generationFocus =
+      target.kind === 'toc' ? 'general' : target.kind;
+    return (
+      <div
+        data-testid="book-context-family-style-readonly"
+        className="flex-1 h-full flex flex-col min-w-0 min-h-0 overflow-hidden bg-background"
+      >
+        <ContextHeader
+          section={breadcrumb.section}
+          title={breadcrumb.title}
+          scopeBadge={breadcrumb.scopeBadge}
+          trailing={expandPreviewButton}
+        />
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+          <div className="w-10 h-10 rounded-xl border border-border bg-[var(--surface-subtle)] flex items-center justify-center text-primary">
+            <BookOpen size={18} />
+          </div>
+          <p className="text-[13px] font-medium text-foreground">
+            家族体例：{activePreset.name}
+          </p>
+          {canEditFamilyLayout && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Link
+                to="/projects/$projectId/settings"
+                params={{ projectId }}
+                search={{ section: 'style', preset: activePreset.id }}
+                data-testid="book-context-goto-family-style-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
+              >
+                体例设置
+              </Link>
+              <Link
+                to="/projects/$projectId/settings"
+                params={{ projectId }}
+                search={{ section: 'settings', focus: generationFocus }}
+                data-testid="book-context-goto-family-settings-btn"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:border-primary/40 hover:text-primary transition-colors"
+              >
+                生成设置
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

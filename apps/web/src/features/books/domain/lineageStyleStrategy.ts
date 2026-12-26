@@ -2,16 +2,19 @@ import type {
   BookChartMemberScope,
   BookEulerChartMode,
   BookLineageStyle,
+  BookLineageTreeVariant,
   BookPaperSize,
   BookRegisterDirection,
+  BookRegisterStyle,
   BookWritingDirection,
 } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
 
 /**
- * 可插拔世系体例策略引擎（ADR-0182）：
- * 体例（euler / su / modern_double / pagoda / dieji）作为第一公民策略，
- * 决定拓扑几何骨架、图录结合方式、合法白名单参数与分页密度预算。
+ * 可插拔世系体例预设与正交策略引擎（ADR-0182 / ADR-0192）：
+ * - 顶层体例（euler / su / modern_double）仅作为默认 Preset；
+ * - 世系图（direction × variant）与世系表（registerStyle × registerDirection）彻底正交解耦，
+ *   支持跨体例多对多自由组合；页眉等装饰设置不干涉正文排向。
  */
 
 export type ExtensibleLineageStyle = BookLineageStyle | 'pagoda' | 'dieji';
@@ -25,6 +28,7 @@ export type ChartGeometryKind =
 
 export type RegisterLayoutKind =
   | 'euler_vertical_grid'
+  | 'euler_horizontal_grid'
   | 'su_vertical_flow'
   | 'modern_horizontal_flow'
   | 'dieji_text';
@@ -39,9 +43,12 @@ export interface LineageStyleCapabilities {
   bindingMode: StyleBindingMode;
   chartGeometry: ChartGeometryKind;
   defaultChartDirection: BookWritingDirection;
+  defaultChartVariant: BookLineageTreeVariant;
   allowedChartDirections: readonly BookWritingDirection[];
   defaultGenerationsPerPage: number;
   allowedGenerationsPerPage: readonly number[];
+  defaultRegisterStyle: BookRegisterStyle;
+  allowedRegisterStyles: readonly BookRegisterStyle[];
   defaultRegisterDirection: BookRegisterDirection;
   allowedRegisterDirections: readonly BookRegisterDirection[];
   supportsEulerInlineBrief: boolean;
@@ -52,8 +59,10 @@ export interface LineageStyleCapabilities {
 export interface NormalizedStyleOptions {
   chartGeometry: ChartGeometryKind;
   chartDirection: BookWritingDirection;
+  chartVariant: BookLineageTreeVariant;
   generationsPerPage: number;
   chartMemberScope: BookChartMemberScope;
+  registerStyle: BookRegisterStyle;
   registerDirection: BookRegisterDirection;
   eulerChartMode: BookEulerChartMode;
 }
@@ -68,11 +77,65 @@ export interface LineageStyleStrategy extends LineageStyleCapabilities {
   resolveChartPageBudget(
     paperSize: BookPaperSize | undefined,
     eulerChartMode: BookEulerChartMode,
+    chartGeometry?: ChartGeometryKind,
   ): ChartPageBudget;
   resolveRegisterLayout(
     registerDirection: BookRegisterDirection,
     headerStyle?: BookLayoutConfig['headerStyle'],
+    registerStyle?: BookRegisterStyle,
   ): RegisterLayoutKind;
+}
+
+/** 世系表 2×2 正交矩阵解析（ADR-0192）。 */
+export function resolveRegisterLayoutKind(
+  registerStyle: BookRegisterStyle,
+  registerDirection: BookRegisterDirection,
+): RegisterLayoutKind {
+  if (registerStyle === 'euler_grid') {
+    return registerDirection === 'horizontal'
+      ? 'euler_horizontal_grid'
+      : 'euler_vertical_grid';
+  }
+  return registerDirection === 'horizontal'
+    ? 'modern_horizontal_flow'
+    : 'su_vertical_flow';
+}
+
+/** 世系图几何骨架完全由 (direction, variant) 决定，不再读取顶层 lineageStyle（ADR-0192）。 */
+export function resolveChartGeometryForSelection(
+  direction: BookWritingDirection,
+  variant: BookLineageTreeVariant,
+): ChartGeometryKind {
+  if (direction === 'horizontal') return 'modern_horizontal';
+  return variant === 'euler' ? 'euler_grid' : 'su_beads';
+}
+
+/** 按实际生效的世系图几何骨架解析单页密度预算。 */
+export function resolveChartPageBudgetForGeometry(
+  chartGeometry: ChartGeometryKind,
+  paperSize: BookPaperSize | undefined,
+  eulerChartMode: BookEulerChartMode,
+): ChartPageBudget {
+  switch (chartGeometry) {
+    case 'euler_grid':
+      return eulerChartMode === 'inline_brief'
+        ? { maxUnitsPerPage: 10, maxLeavesPerPage: 8 }
+        : { maxUnitsPerPage: 13, maxLeavesPerPage: 12 };
+    case 'su_beads':
+      return {
+        maxUnitsPerPage: paperSize === 'd16_210x285' ? 18 : 16,
+        maxLeavesPerPage: 10,
+      };
+    case 'modern_horizontal':
+      return {
+        maxUnitsPerPage: paperSize === 'k16_185x260' ? 14 : 16,
+        maxLeavesPerPage: 16,
+      };
+    case 'pagoda_pyramid':
+      return { maxUnitsPerPage: 12, maxLeavesPerPage: 8 };
+    case 'none':
+      return { maxUnitsPerPage: 0, maxLeavesPerPage: 0 };
+  }
 }
 
 function clampGenerations(
@@ -91,6 +154,67 @@ function clampGenerations(
   return fallback;
 }
 
+function normalizeOrthogonalLayout(
+  strategy: Pick<
+    LineageStyleCapabilities,
+    | 'defaultChartDirection'
+    | 'defaultChartVariant'
+    | 'defaultGenerationsPerPage'
+    | 'defaultRegisterStyle'
+    | 'defaultRegisterDirection'
+  >,
+  layout: BookLayoutConfig,
+): NormalizedStyleOptions {
+  const chartDirection: BookWritingDirection =
+    layout.lineageTreeStyle === 'horizontal' ||
+    layout.lineageTreeStyle === 'vertical'
+      ? layout.lineageTreeStyle
+      : strategy.defaultChartDirection;
+  const rawVariant: BookLineageTreeVariant =
+    layout.lineageTreeVariant ??
+    (chartDirection === 'vertical' ? strategy.defaultChartVariant : 'style_1');
+  const chartVariant: BookLineageTreeVariant =
+    chartDirection === 'horizontal' && rawVariant === 'euler'
+      ? 'style_1'
+      : rawVariant;
+  const chartGeometry = resolveChartGeometryForSelection(
+    chartDirection,
+    chartVariant,
+  );
+  const allowedGens =
+    chartGeometry === 'euler_grid' ? ([5, 6] as const) : ([5, 6, 7, 8] as const);
+  const registerDirection: BookRegisterDirection =
+    layout.registerDirection === 'horizontal' ||
+    layout.registerDirection === 'vertical'
+      ? layout.registerDirection
+      : strategy.defaultRegisterDirection;
+  const registerStyle: BookRegisterStyle =
+    layout.registerStyle === 'euler_grid' || layout.registerStyle === 'flow'
+      ? layout.registerStyle
+      : strategy.defaultRegisterStyle;
+  const chartMemberScope: BookChartMemberScope =
+    layout.chartMemberScope === 'male_only_in_chart'
+      ? 'male_only_in_chart'
+      : 'all_members';
+  const eulerChartMode: BookEulerChartMode =
+    layout.eulerChartMode === 'inline_brief' ? 'inline_brief' : 'split';
+
+  return {
+    chartGeometry,
+    chartDirection,
+    chartVariant,
+    generationsPerPage: clampGenerations(
+      layout.lineageTreeGenerations,
+      allowedGens,
+      chartGeometry === 'euler_grid' ? 5 : strategy.defaultGenerationsPerPage,
+    ),
+    chartMemberScope,
+    registerStyle,
+    registerDirection,
+    eulerChartMode,
+  };
+}
+
 const eulerStrategy: LineageStyleStrategy = {
   id: 'euler',
   label: '欧式',
@@ -99,50 +223,32 @@ const eulerStrategy: LineageStyleStrategy = {
   bindingMode: 'integrated_optional',
   chartGeometry: 'euler_grid',
   defaultChartDirection: 'vertical',
-  allowedChartDirections: ['vertical'],
+  defaultChartVariant: 'euler',
+  allowedChartDirections: ['vertical', 'horizontal'],
   defaultGenerationsPerPage: 5,
-  allowedGenerationsPerPage: [5, 6],
+  allowedGenerationsPerPage: [5, 6, 7, 8],
+  defaultRegisterStyle: 'euler_grid',
+  allowedRegisterStyles: ['euler_grid', 'flow'],
   defaultRegisterDirection: 'vertical',
   allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: true,
   supportsIndependentSpouseRows: false,
   forceIndexTable: false,
   normalizeLayout(layout) {
-    const eulerChartMode: BookEulerChartMode =
-      layout.eulerChartMode === 'inline_brief' ? 'inline_brief' : 'split';
-    const registerDirection: BookRegisterDirection =
-      layout.registerDirection === 'horizontal' ? 'horizontal' : 'vertical';
-    const chartMemberScope: BookChartMemberScope =
-      layout.chartMemberScope === 'male_only_in_chart'
-        ? 'male_only_in_chart'
-        : 'all_members';
-    return {
-      chartGeometry: 'euler_grid',
-      chartDirection: 'vertical',
-      generationsPerPage: clampGenerations(
-        layout.lineageTreeGenerations,
-        this.allowedGenerationsPerPage,
-        this.defaultGenerationsPerPage,
-      ),
-      chartMemberScope,
-      registerDirection,
+    return normalizeOrthogonalLayout(this, layout);
+  },
+  resolveChartPageBudget(paperSize, eulerChartMode, chartGeometry) {
+    return resolveChartPageBudgetForGeometry(
+      chartGeometry ?? this.chartGeometry,
+      paperSize,
       eulerChartMode,
-    };
+    );
   },
-  resolveChartPageBudget(_paperSize, eulerChartMode) {
-    return eulerChartMode === 'inline_brief'
-      ? { maxUnitsPerPage: 10, maxLeavesPerPage: 8 }
-      : { maxUnitsPerPage: 13, maxLeavesPerPage: 12 };
-  },
-  resolveRegisterLayout(registerDirection, headerStyle) {
-    if (
-      registerDirection === 'horizontal' ||
-      headerStyle === 'style_3' ||
-      headerStyle === 'none'
-    ) {
-      return 'modern_horizontal_flow';
-    }
-    return 'euler_vertical_grid';
+  resolveRegisterLayout(registerDirection, _headerStyle, registerStyle) {
+    return resolveRegisterLayoutKind(
+      registerStyle ?? this.defaultRegisterStyle,
+      registerDirection,
+    );
   },
 };
 
@@ -154,49 +260,32 @@ const suStrategy: LineageStyleStrategy = {
   bindingMode: 'split',
   chartGeometry: 'su_beads',
   defaultChartDirection: 'vertical',
-  allowedChartDirections: ['vertical'],
+  defaultChartVariant: 'style_2',
+  allowedChartDirections: ['vertical', 'horizontal'],
   defaultGenerationsPerPage: 5,
   allowedGenerationsPerPage: [5, 6, 7, 8],
+  defaultRegisterStyle: 'flow',
+  allowedRegisterStyles: ['euler_grid', 'flow'],
   defaultRegisterDirection: 'vertical',
   allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: false,
   supportsIndependentSpouseRows: false,
   forceIndexTable: false,
   normalizeLayout(layout) {
-    const registerDirection: BookRegisterDirection =
-      layout.registerDirection === 'horizontal' ? 'horizontal' : 'vertical';
-    const chartMemberScope: BookChartMemberScope =
-      layout.chartMemberScope === 'male_only_in_chart'
-        ? 'male_only_in_chart'
-        : 'all_members';
-    return {
-      chartGeometry: 'su_beads',
-      chartDirection: 'vertical',
-      generationsPerPage: clampGenerations(
-        layout.lineageTreeGenerations,
-        this.allowedGenerationsPerPage,
-        this.defaultGenerationsPerPage,
-      ),
-      chartMemberScope,
+    return normalizeOrthogonalLayout(this, layout);
+  },
+  resolveChartPageBudget(paperSize, eulerChartMode, chartGeometry) {
+    return resolveChartPageBudgetForGeometry(
+      chartGeometry ?? this.chartGeometry,
+      paperSize,
+      eulerChartMode,
+    );
+  },
+  resolveRegisterLayout(registerDirection, _headerStyle, registerStyle) {
+    return resolveRegisterLayoutKind(
+      registerStyle ?? this.defaultRegisterStyle,
       registerDirection,
-      eulerChartMode: 'split',
-    };
-  },
-  resolveChartPageBudget(paperSize) {
-    return {
-      maxUnitsPerPage: paperSize === 'd16_210x285' ? 18 : 16,
-      maxLeavesPerPage: 10,
-    };
-  },
-  resolveRegisterLayout(registerDirection, headerStyle) {
-    if (
-      registerDirection === 'horizontal' ||
-      headerStyle === 'style_3' ||
-      headerStyle === 'none'
-    ) {
-      return 'modern_horizontal_flow';
-    }
-    return 'su_vertical_flow';
+    );
   },
 };
 
@@ -208,40 +297,32 @@ const modernDoubleStrategy: LineageStyleStrategy = {
   bindingMode: 'split',
   chartGeometry: 'modern_horizontal',
   defaultChartDirection: 'horizontal',
-  allowedChartDirections: ['horizontal'],
+  defaultChartVariant: 'style_1',
+  allowedChartDirections: ['vertical', 'horizontal'],
   defaultGenerationsPerPage: 6,
   allowedGenerationsPerPage: [5, 6, 7, 8],
+  defaultRegisterStyle: 'flow',
+  allowedRegisterStyles: ['euler_grid', 'flow'],
   defaultRegisterDirection: 'horizontal',
-  allowedRegisterDirections: ['horizontal'],
+  allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: false,
   supportsIndependentSpouseRows: true,
   forceIndexTable: false,
   normalizeLayout(layout) {
-    const chartMemberScope: BookChartMemberScope =
-      layout.chartMemberScope === 'male_only_in_chart'
-        ? 'male_only_in_chart'
-        : 'all_members';
-    return {
-      chartGeometry: 'modern_horizontal',
-      chartDirection: 'horizontal',
-      generationsPerPage: clampGenerations(
-        layout.lineageTreeGenerations,
-        this.allowedGenerationsPerPage,
-        this.defaultGenerationsPerPage,
-      ),
-      chartMemberScope,
-      registerDirection: 'horizontal',
-      eulerChartMode: 'split',
-    };
+    return normalizeOrthogonalLayout(this, layout);
   },
-  resolveChartPageBudget(paperSize) {
-    return {
-      maxUnitsPerPage: paperSize === 'k16_185x260' ? 14 : 16,
-      maxLeavesPerPage: 16,
-    };
+  resolveChartPageBudget(paperSize, eulerChartMode, chartGeometry) {
+    return resolveChartPageBudgetForGeometry(
+      chartGeometry ?? this.chartGeometry,
+      paperSize,
+      eulerChartMode,
+    );
   },
-  resolveRegisterLayout() {
-    return 'modern_horizontal_flow';
+  resolveRegisterLayout(registerDirection, _headerStyle, registerStyle) {
+    return resolveRegisterLayoutKind(
+      registerStyle ?? this.defaultRegisterStyle,
+      registerDirection,
+    );
   },
 };
 
@@ -254,9 +335,12 @@ const pagodaReservedStrategy: LineageStyleStrategy = {
   bindingMode: 'split',
   chartGeometry: 'pagoda_pyramid',
   defaultChartDirection: 'vertical',
+  defaultChartVariant: 'style_1',
   allowedChartDirections: ['vertical'],
   defaultGenerationsPerPage: 5,
   allowedGenerationsPerPage: [4, 5],
+  defaultRegisterStyle: 'flow',
+  allowedRegisterStyles: ['flow'],
   defaultRegisterDirection: 'horizontal',
   allowedRegisterDirections: ['horizontal', 'vertical'],
   supportsEulerInlineBrief: false,
@@ -266,6 +350,7 @@ const pagodaReservedStrategy: LineageStyleStrategy = {
     return {
       chartGeometry: 'pagoda_pyramid',
       chartDirection: 'vertical',
+      chartVariant: 'style_1',
       generationsPerPage: clampGenerations(
         layout.lineageTreeGenerations,
         this.allowedGenerationsPerPage,
@@ -275,6 +360,7 @@ const pagodaReservedStrategy: LineageStyleStrategy = {
         layout.chartMemberScope === 'male_only_in_chart'
           ? 'male_only_in_chart'
           : 'all_members',
+      registerStyle: 'flow',
       registerDirection:
         layout.registerDirection === 'vertical' ? 'vertical' : 'horizontal',
       eulerChartMode: 'split',
@@ -297,9 +383,12 @@ const diejiReservedStrategy: LineageStyleStrategy = {
   bindingMode: 'register_only',
   chartGeometry: 'none',
   defaultChartDirection: 'horizontal',
+  defaultChartVariant: 'style_1',
   allowedChartDirections: [],
   defaultGenerationsPerPage: 0,
   allowedGenerationsPerPage: [],
+  defaultRegisterStyle: 'flow',
+  allowedRegisterStyles: ['flow'],
   defaultRegisterDirection: 'horizontal',
   allowedRegisterDirections: ['horizontal', 'vertical'],
   supportsEulerInlineBrief: false,
@@ -309,11 +398,13 @@ const diejiReservedStrategy: LineageStyleStrategy = {
     return {
       chartGeometry: 'none',
       chartDirection: 'horizontal',
+      chartVariant: 'style_1',
       generationsPerPage: 0,
       chartMemberScope:
         layout.chartMemberScope === 'male_only_in_chart'
           ? 'male_only_in_chart'
           : 'all_members',
+      registerStyle: 'flow',
       registerDirection:
         layout.registerDirection === 'vertical' ? 'vertical' : 'horizontal',
       eulerChartMode: 'split',

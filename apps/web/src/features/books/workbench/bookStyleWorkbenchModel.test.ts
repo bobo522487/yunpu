@@ -31,9 +31,9 @@ import {
   type BookWorkbenchDraft,
 } from './bookStyleWorkbenchModel';
 
-const eulerPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'euler')!;
-const suPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'su')!;
-const modernPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'modern_double')!;
+const eulerPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'euler_vertical')!;
+const suPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'su_vertical')!;
+const modernPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'modern_horizontal')!;
 
 describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
   it('enforces binding-to-paper-size constraints and unified book format labels', () => {
@@ -46,17 +46,14 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
 
     expect(resolveBindingChangePatch('thread', 'd16_210x285')).toEqual({
       bindingStyle: 'thread',
-      openDirection: 'right',
       paperSize: 'thread_185x290',
     });
     expect(resolveBindingChangePatch('hardcover', 'thread_185x290')).toEqual({
       bindingStyle: 'hardcover',
-      openDirection: 'left',
       paperSize: 'd16_210x285',
     });
     expect(resolveBindingChangePatch('hardcover', 'k16_185x260')).toEqual({
       bindingStyle: 'hardcover',
-      openDirection: 'left',
       paperSize: 'k16_185x260',
     });
 
@@ -104,7 +101,7 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
     expect(afterModern.frontMatterDefaults?.summary).toBe('默认保管语');
   });
 
-  it('applies lineage style orthogonally on book overrides and preserves binding/paperSize & book facts on reset', () => {
+  it('keeps family layout as single source of truth when composing book layouts (ADR-0193)', () => {
     const familyLayout: FamilyLayoutConfigInput = {
       ...DEFAULT_FAMILY_LAYOUT,
       bindingStyle: 'thread',
@@ -120,27 +117,26 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
       publishingMeta: {},
     };
 
-    // 第一步先选硬壳精装小 16 开
     const afterBinding = applyBookOverrideLayoutPatch(
       initialDraft,
       resolveBindingChangePatch('hardcover', 'k16_185x260'),
     );
     expect(hasBookWorkbenchOverrides(afterBinding.publishingMeta)).toBe(true);
 
-    // 第二步切欧式 / 现代式，不得覆写第一步已选装订与尺寸
     const afterEuler = applyBookOverrideLineageStyle(
       afterBinding,
       familyLayout,
       eulerPreset,
       '妥善珍藏',
     );
+    // ADR-0193：运行时合成始终以家族版式为准，忽略单册 layoutOverride
     const composedEuler = composeBookLayoutConfig(
       familyLayout,
       afterEuler.publishingMeta,
       afterEuler.startPageNo,
     );
-    expect(composedEuler.bindingStyle).toBe('hardcover');
-    expect(composedEuler.paperSize).toBe('k16_185x260');
+    expect(composedEuler.bindingStyle).toBe('thread');
+    expect(composedEuler.paperSize).toBe('thread_185x290');
     expect(composedEuler.lineageStyle).toBe('euler');
 
     const afterModern = applyBookOverrideLineageStyle(
@@ -151,15 +147,6 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
     );
     expect(afterModern.publishingMeta.showBackCoverCustodyNote).toBe(true);
     expect(afterModern.publishingMeta.summary).toBe('妥善珍藏');
-    const composedModern = composeBookLayoutConfig(
-      familyLayout,
-      afterModern.publishingMeta,
-      afterModern.startPageNo,
-    );
-    expect(composedModern.bindingStyle).toBe('hardcover');
-    expect(composedModern.paperSize).toBe('k16_185x260');
-
-    // 一键恢复家族默认：清除版式与封面覆写，保留卷册事实字段
     const reset = resetBookDraftToFamilyDefaults(afterModern);
     expect(hasBookWorkbenchOverrides(reset.publishingMeta)).toBe(false);
     expect(reset.bookName).toBe('桐梓毛台陈氏宗谱');

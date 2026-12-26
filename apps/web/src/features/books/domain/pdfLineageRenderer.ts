@@ -36,7 +36,10 @@ import {
   EULER_BADGE_WIDTH_RATIO,
   EULER_CHAR_STEP_RATIO,
 } from './eulerRegisterLayout';
-import { drawPdfGenerationTitlePlaque } from './pdfGenerationPlaque';
+import {
+  drawPdfGenerationTitlePlaque,
+  loadCachedGenerationPlaqueImage,
+} from './pdfGenerationPlaque';
 
 export { drawLineageTreePage } from './pdfLineageTreeRenderer';
 
@@ -267,6 +270,15 @@ export async function drawLineageTablePage(
   const titleFontFamily = regTypo.titleFontFamily;
   const ink = '#1c1815';
   const muted = '#5c544d';
+  const needsPlaqueImage = Boolean(
+    scene.generationTitleBorderStyle &&
+      (scene.variant === 'modern_horizontal_flow' ||
+        scene.variant === 'su_vertical_flow' ||
+        (scene.eulerGridPage && scene.eulerGridPage.showTierPlaques !== false)),
+  );
+  const plaqueBorderImage = needsPlaqueImage
+    ? await loadCachedGenerationPlaqueImage(scene.generationTitleBorderStyle)
+    : null;
 
   if (scene.variant === 'modern_horizontal_flow') {
     let y = box.y + 4;
@@ -329,6 +341,7 @@ export async function drawLineageTablePage(
           orientation: 'horizontal',
           fontFamily: headingFontFamily,
           fontSize: headFont,
+          borderImage: plaqueBorderImage,
         });
       } else {
         drawChamferedPlaque(
@@ -534,6 +547,7 @@ export async function drawLineageTablePage(
           orientation: 'vertical',
           fontFamily: headingFontFamily,
           fontSize: regTypo.headingFontPx,
+          borderImage: plaqueBorderImage,
         });
       } else {
         ctx.strokeStyle = ink;
@@ -605,9 +619,13 @@ export async function drawLineageTablePage(
     return;
   }
 
-  // 欧式五世横格竖排（ADR-0182 / ADR-0184，严格直读版式设置「字体设置」，禁止缩放/改字号）
+  // 欧式五世分格（横排 / 竖排，ADR-0182 / ADR-0184 / ADR-0192）
   const eulerGrid = scene.eulerGridPage;
   if (!eulerGrid) return;
+
+  const isHorizontalEuler =
+    scene.variant === 'euler_horizontal_grid' ||
+    eulerGrid.direction === 'horizontal';
 
   const titleOffset = scene.title
     ? computeEulerTitleReserveH(layout, pxPerMm)
@@ -626,12 +644,6 @@ export async function drawLineageTablePage(
   const tierH = gridH / tierCount;
   const badgeW = Math.round(box.w * EULER_BADGE_WIDTH_RATIO);
   const cols = Math.max(1, eulerGrid.columnsPerPage);
-  const textRightX = eulerGrid.showTierPlaques
-    ? box.x + box.w - badgeW - 6
-    : box.x + box.w - 7;
-  const textLeftX = box.x + 7;
-  const textAreaW = Math.max(40, textRightX - textLeftX);
-  const colStepX = textAreaW / cols;
 
   const typo = computeEulerTypographyPx(layout, pxPerMm);
   const nameFont = typo.nameFontPx;
@@ -666,6 +678,146 @@ export async function drawLineageTablePage(
   ctx.lineWidth = 1.4;
   ctx.strokeRect(box.x, gridY, box.w, gridH);
   ctx.restore();
+
+  if (isHorizontalEuler) {
+    const hTextLeftX = eulerGrid.showTierPlaques
+      ? box.x + badgeW + 6
+      : box.x + 7;
+    const hTextRightX = box.x + box.w - 7;
+    const hTextAreaW = Math.max(40, hTextRightX - hTextLeftX);
+    const cellW = hTextAreaW / cols;
+    const lineStepY = Math.max(bioFont + 2, Math.round(bioFont * typo.lineHeight));
+
+    for (let i = 0; i < tierCount; i += 1) {
+      const tier = eulerGrid.tiers[i];
+      const tierY = gridY + i * tierH;
+
+      if (i > 0) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(box.x, tierY);
+        ctx.lineTo(box.x + box.w, tierY);
+        ctx.stroke();
+      }
+
+      if (eulerGrid.showTierPlaques) {
+        const plaqueFont = regTypo.plaqueFontPx;
+        const plaqueLabel = tier.chineseLabel;
+        const plaqueW = Math.min(
+          Math.max(18, badgeW - 2),
+          Math.max(badgeW - 8, Math.ceil(plaqueFont + 14)),
+        );
+        const plaqueH = Math.min(
+          tierH - 10,
+          Math.max(
+            Math.round(badgeW * 2.15),
+            Math.ceil(Array.from(plaqueLabel).length * plaqueFont * 1.15 + 22),
+          ),
+        );
+        const plaqueX = box.x + Math.max(1, Math.round((badgeW - plaqueW) / 2));
+        const plaqueY = tierY + (tierH - plaqueH) / 2;
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: scene.generationTitleBorderStyle ?? 'style_1',
+          label: plaqueLabel,
+          x: plaqueX,
+          y: plaqueY,
+          w: plaqueW,
+          h: plaqueH,
+          orientation: 'vertical',
+          fontFamily: headingFontFamily,
+          fontSize: plaqueFont,
+          borderImage: plaqueBorderImage,
+        });
+      }
+
+      for (const frag of tier.fragments) {
+        if (frag.avatar) {
+          const avatarX = hTextLeftX + frag.avatar.colOffset * cellW + 2;
+          const avatarW = Math.max(12, frag.avatar.colSpan * cellW - 4);
+          const avatarH = Math.min(tierH - 18, Math.round(avatarW * 1.28));
+          const avatarY = tierY + topPad;
+          const img = loadedAvatars.get(frag.avatar.avatarUrl) ?? null;
+          if (img) {
+            drawImageCover(ctx, img, avatarX, avatarY, avatarW, avatarH);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(28, 24, 21, 0.25)';
+            ctx.lineWidth = 0.8;
+            ctx.strokeRect(avatarX, avatarY, avatarW, avatarH);
+            ctx.restore();
+          }
+        }
+
+        for (const col of frag.columns) {
+          const cellBoxX = hTextLeftX + col.colOffset * cellW;
+          const baseCellX = cellBoxX + 4;
+          const maxCellRightX = hTextLeftX + (col.colOffset + 1) * cellW - 4;
+          const maxY = tierY + tierH - 4;
+          let lineY = tierY + topPad;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cellBoxX, tierY + 1, cellW, Math.max(0, tierH - 2));
+          ctx.clip();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+
+          for (const [lineIdx, line] of (col.horizontalLines ?? []).entries()) {
+            const lineFont = line.isNameLine ? nameFont : bioFont;
+            if (lineY + lineFont > maxY) break;
+            let cursorX = baseCellX;
+            if (lineIdx === 0 && col.isContinuationStart) {
+              const boxSize = Math.round(bioFont * EULER_CHAR_STEP_RATIO);
+              ctx.save();
+              ctx.strokeStyle = '#9a9086';
+              ctx.lineWidth = 0.7;
+              ctx.strokeRect(cursorX, lineY, boxSize, boxSize);
+              ctx.fillStyle = '#6b635b';
+              ctx.font = `400 ${bioFont}px ${bodyFontFamily}`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(
+                eulerGrid.continuationBadgeLabel ?? '续',
+                cursorX + boxSize / 2,
+                lineY + boxSize / 2,
+              );
+              ctx.restore();
+              cursorX += boxSize + 3;
+            }
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            const baselineY = lineY + lineFont * 0.88;
+            for (const span of line.spans) {
+              if (!span.text || cursorX >= maxCellRightX) continue;
+              ctx.fillStyle = line.isNameLine
+                ? ink
+                : line.isCrossRefLine
+                  ? muted
+                  : span.bold
+                    ? ink
+                    : '#2c2724';
+              const weight = line.isNameLine || span.bold ? 700 : 400;
+              const family = line.isNameLine ? nameFontFamily : bodyFontFamily;
+              ctx.font = `${weight} ${lineFont}px ${family}`;
+              ctx.fillText(span.text, cursorX, baselineY);
+              cursorX += ctx.measureText(span.text).width;
+            }
+            lineY += line.isNameLine
+              ? Math.max(lineFont + 2, Math.round(lineFont * typo.lineHeight))
+              : lineStepY;
+          }
+          ctx.restore();
+        }
+      }
+    }
+    return;
+  }
+
+  const textRightX = eulerGrid.showTierPlaques
+    ? box.x + box.w - badgeW - 6
+    : box.x + box.w - 7;
+  const textLeftX = box.x + 7;
+  const textAreaW = Math.max(40, textRightX - textLeftX);
+  const colStepX = textAreaW / cols;
 
   for (let i = 0; i < tierCount; i += 1) {
     const tier = eulerGrid.tiers[i];
@@ -706,6 +858,7 @@ export async function drawLineageTablePage(
         orientation: 'vertical',
         fontFamily: headingFontFamily,
         fontSize: plaqueFont,
+        borderImage: plaqueBorderImage,
       });
     }
 

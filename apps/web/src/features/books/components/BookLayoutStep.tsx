@@ -14,8 +14,8 @@ import {
   type LivePreviewSpread,
 } from '../domain/bookLayoutPreviewData';
 import {
-  BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
+  resolveBookStylePreset,
   type BookStylePreset,
 } from '../domain/bookLayoutPresets';
 import { resolvePaperDimensionsMm } from '../domain/bookTypesettingSpec';
@@ -181,9 +181,7 @@ export const BookLayoutStep: React.FC<BookLayoutStepProps> = ({
     [book, layout],
   );
 
-  const activePreset =
-    BOOK_STYLE_PRESETS.find((p) => p.id === layout.lineageStyle) ??
-    BOOK_STYLE_PRESETS[0]!;
+  const activePreset = resolveBookStylePreset(layout);
   const spreads = previewBundle.spreads;
   const safeSpreadIndex = Math.max(
     0,

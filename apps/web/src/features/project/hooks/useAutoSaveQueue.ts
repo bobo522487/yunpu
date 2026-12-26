@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -90,11 +90,14 @@ export function useAutoSaveQueue<T>(
     };
   }, [clearTimer]);
 
-  return {
-    status,
-    schedule,
-    flushNow,
-    cancel,
-    setStatus,
-  };
+  return useMemo(
+    () => ({
+      status,
+      schedule,
+      flushNow,
+      cancel,
+      setStatus,
+    }),
+    [status, schedule, flushNow, cancel],
+  );
 }

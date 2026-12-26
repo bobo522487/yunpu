@@ -53,9 +53,10 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     expect(html.indexOf('book-basic-cover-year')).toBeLessThan(
       html.indexOf('book-basic-edition-round'),
     );
-    expect(html).toContain('跟随家族默认');
+    expect(html).not.toContain('跟随家族默认');
+    expect(html).not.toContain('初始谱例');
     expect(html).toContain('更多卷册信息');
-    expect(html).toContain('立即创建');
+    expect(html).toContain('创建');
   });
 
   it('BookBasicInfoModal 编辑模式隐藏初始谱例选择，保留轻量基本信息编辑', () => {
@@ -163,7 +164,11 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     );
     expect(bookSettingsSrc).toContain('contextSection?: BookContextualSettingsSection');
     expect(bookSettingsSrc).not.toContain('book-settings-edit-info-btn');
-    expect(workbenchSrc).toContain('book-settings-reset-family-defaults-btn');
+    const editPaneSrc = readFileSync(
+      resolve(__dirname, './BookContextualEditPane.tsx'),
+      'utf-8',
+    );
+    expect(editPaneSrc).toContain('book-context-family-style-readonly');
     expect(workbenchSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
   });
 });

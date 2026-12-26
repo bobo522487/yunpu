@@ -48,11 +48,6 @@ export const FAMILY_OUTLINE_GROUPS: readonly FamilyOutlineGroup[] = [
     ],
   },
   {
-    id: 'toc',
-    title: '目录',
-    items: [{ section: 'toc', label: '目录', icon: 'toc' }],
-  },
-  {
     id: 'index',
     title: '索引',
     items: [{ section: 'index', label: '检索表', icon: 'index' }],

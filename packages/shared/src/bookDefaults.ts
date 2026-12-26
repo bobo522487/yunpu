@@ -504,27 +504,26 @@ export function clearBookFrontMatterOverrides(
 }
 
 function mergeDefinedRecord<T extends Record<string, unknown>>(
-  base: T | undefined,
-  override: T | undefined,
+  base?: T,
+  override?: T,
 ): T | undefined {
   if (!base && !override) return undefined;
-  const merged: Record<string, unknown> = {};
-  if (base) {
-    for (const [k, v] of Object.entries(base)) {
-      if (v !== undefined) merged[k] = v;
-    }
-  }
+  const merged: Record<string, unknown> = { ...(base ?? {}) };
   if (override) {
-    for (const [k, v] of Object.entries(override)) {
-      if (v !== undefined) merged[k] = v;
+    for (const [key, value] of Object.entries(override)) {
+      if (value !== undefined) {
+        merged[key] = value;
+      }
     }
   }
   return Object.keys(merged).length > 0 ? (merged as T) : undefined;
 }
 
 /**
- * 将家族默认母版与单本谱书事实字段/覆写合成为运行时完整的 BookLayoutConfig（ADR-0154 / ADR-0171）。
- * 优先级：单册显式覆写（publishingMeta / layoutOverride）> 家族默认母版（familyLayout）> 系统默认。
+ * 将家族默认母版与单本谱书卷册及封面视觉字段合成为运行时完整的 BookLayoutConfig（ADR-0154 / ADR-0194）。
+ * 自 ADR-0194 起：
+ * - 内页体例与生成参数以家族设置为唯一真相源，忽略单册 layoutOverride 与家族 presetProfiles；
+ * - 封面 / 封二 / 扉页（正反面）/ 封三 / 封底的 6 项视觉键归还单本谱书独立维护（单册优先，缺省回退家族）。
  */
 export function composeBookLayoutConfig(
   familyLayout: FamilyLayoutConfigInput | null | undefined,
@@ -536,6 +535,7 @@ export function composeBookLayoutConfig(
     pageTemplates,
     frontMatterFieldStyles,
     frontMatterDefaults,
+    presetProfiles: _ignoredPresetProfiles,
     defaultStartPageNo,
     showCoverJunwang: familyShowCoverJunwang,
     showCoverHallName: familyShowCoverHallName,
@@ -556,6 +556,7 @@ export function composeBookLayoutConfig(
     ...familyFields
   } = base;
   const bookMeta = publishingMeta ?? {};
+  // ADR-0194：封面/扉页/封底 6 项视觉键支持单册独立覆写（缺省回退家族）
   const mergedPageTemplates = mergeDefinedRecord(
     pageTemplates,
     bookMeta.pageTemplates,
@@ -595,6 +596,17 @@ export function composeBookLayoutConfig(
     bookMeta.showBackCoverSeal ?? familyShowBackCoverSeal;
   const effectiveShowBackCoverCustodyNote =
     bookMeta.showBackCoverCustodyNote ?? familyShowBackCoverCustodyNote;
+
+  const {
+    customPageBgModes: _ignoredBgModes,
+    customPageImages: _ignoredBgImages,
+    pageTemplates: _ignoredPageTemplates,
+    fieldStyles: _ignoredFieldStyles,
+    coverPattern: _ignoredCoverPattern,
+    coverTitleSlipStyle: _ignoredSlipStyle,
+    layoutOverride: _ignoredLayoutOverride,
+    ...bookFactMeta
+  } = bookMeta;
 
   const meta: BookPublishingMeta = {
     ...(frontMatterDefaults?.showCoverPage !== undefined
@@ -660,7 +672,7 @@ export function composeBookLayoutConfig(
     ...(frontMatterDefaults?.hiddenFields
       ? { hiddenFields: frontMatterDefaults.hiddenFields }
       : {}),
-    ...bookMeta,
+    ...bookFactMeta,
     ...(mergedCustomPageBgModes
       ? { customPageBgModes: mergedCustomPageBgModes }
       : {}),
@@ -730,7 +742,6 @@ export function composeBookLayoutConfig(
 
   return {
     ...familyFields,
-    ...(bookMeta.layoutOverride ?? {}),
     startPageNo: effectiveStartPageNo,
     ...coverVisibility,
     ...(effectiveShowCoverJunwang !== undefined
@@ -816,11 +827,13 @@ export function isEditionLayoutStale(
   const {
     defaultStartPageNo: _aStart,
     defaultVolumeNo: _aVol,
+    presetProfiles: _aPresets,
     ...comparableA
   } = extractFamilyLayoutConfig(editionLayoutSnapshot);
   const {
     defaultStartPageNo: _bStart,
     defaultVolumeNo: _bVol,
+    presetProfiles: _bPresets,
     ...comparableB
   } = extractFamilyLayoutConfig(currentLayout);
   return !canonicalEqual(comparableA, comparableB);

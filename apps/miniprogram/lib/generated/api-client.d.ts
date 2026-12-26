@@ -183,10 +183,11 @@ export interface ApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -226,10 +227,11 @@ export interface ApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -255,6 +257,26 @@ export interface ApiComponents {
   BookPageTemplatesSchema: {
     cover?: ApiComponents["BookFrontMatterStyleSchema"];
     title?: ApiComponents["BookFrontMatterStyleSchema"];
+  };
+  BookPresetProfileSchema: {
+    bindingStyle?: "thread" | "hardcover";
+    paperSize?: "thread_185x290" | "d16_210x285" | "k16_185x260";
+    borderStyle?: "double" | "single" | "ornate" | "none";
+    generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
+    headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
+    pageNumberStyle?: "chinese" | "arabic";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
+    lineageTreeGenerations?: number;
+    registerStyle?: "euler_grid" | "flow";
+    eulerChartMode?: "split" | "inline_brief";
+    photoDisplayMode?: "none" | "inline_euler" | "standalone";
+  };
+  BookPresetProfilesMapSchema: {
+    modern_horizontal?: ApiComponents["BookPresetProfileSchema"];
+    euler_vertical?: ApiComponents["BookPresetProfileSchema"];
+    euler_horizontal?: ApiComponents["BookPresetProfileSchema"];
+    su_vertical?: ApiComponents["BookPresetProfileSchema"];
+    su_horizontal?: ApiComponents["BookPresetProfileSchema"];
   };
   BookProseTextStyleSchema: {
     fontFamily: "song" | "hei" | "zhaohua" | "kinghwa" | "kai" | "fangsong";
@@ -721,10 +743,11 @@ export interface ApiComponents {
     scriptConversion?: "none" | "simplified" | "traditional";
     generationTitleBorderStyle?: "style_1" | "style_2" | "style_3" | "style_4" | "style_5" | "style_6" | "style_7" | "style_8" | "none";
     lineageTreeStyle?: "vertical" | "horizontal";
-    lineageTreeVariant?: "style_1" | "style_2" | "style_3";
+    lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
+    registerStyle?: "euler_grid" | "flow";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -743,6 +766,7 @@ export interface ApiComponents {
     pageTemplates?: ApiComponents["BookPageTemplatesSchema"];
     frontMatterFieldStyles?: Record<string, ApiComponents["FrontMatterFieldTypographySchema"]>;
     frontMatterDefaults?: ApiComponents["FamilyFrontMatterDefaultsSchema"];
+    presetProfiles?: ApiComponents["BookPresetProfilesMapSchema"];
     defaultVolumeNo?: string;
     defaultStartPageNo?: number;
   };

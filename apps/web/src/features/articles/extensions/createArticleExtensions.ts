@@ -4,7 +4,6 @@ import TextAlign from '@tiptap/extension-text-align';
 import TextStyle from '@tiptap/extension-text-style';
 import FontFamily from '@tiptap/extension-font-family';
 import { Color } from '@tiptap/extension-color';
-import Placeholder from '@tiptap/extension-placeholder';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { AnyExtension } from '@tiptap/core';
 import type { ComponentType } from 'react';
@@ -95,9 +94,6 @@ export function createArticleExtensions(options?: {
     TableRowPlus,
     TableHeaderPlus,
     TableCellPlus,
-    Placeholder.configure({
-      placeholder: '在此撰写谱文正文，支持标题、列表、引用与表格排版……',
-    }),
     SlashCommand,
     PersonMentionSuggestion.configure({ getPeople }),
   ];

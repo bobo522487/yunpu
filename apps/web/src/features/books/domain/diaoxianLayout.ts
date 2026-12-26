@@ -1446,21 +1446,23 @@ export function resolveDiaoxianVariantSpec(
   direction: 'horizontal' | 'vertical',
   variant: BookLineageTreeVariant = 'style_1',
 ): DiaoxianVariantSpec {
+  const effectiveVariant: BookLineageTreeVariant =
+    direction === 'horizontal' && variant === 'euler' ? 'style_1' : variant;
   return {
     direction,
-    variant,
-    horizontalAlign: variant === 'style_2' ? 'center' : 'top',
+    variant: effectiveVariant,
+    horizontalAlign: effectiveVariant === 'style_2' ? 'center' : 'top',
     verticalMode:
-      variant === 'style_2'
+      effectiveVariant === 'style_2'
         ? 'rtl_right'
-        : variant === 'style_3'
+        : effectiveVariant === 'style_3'
           ? 'ltr_left'
           : 'rtl_center',
-    isLeftBadge: variant === 'style_3',
-    isDetailed: variant === 'style_3',
+    isLeftBadge: effectiveVariant === 'style_3',
+    isDetailed: effectiveVariant === 'style_3',
     formatGenerationLabel: (gen: number) => {
       const cnGen = toChineseNumeral(gen);
-      return variant === 'style_3' ? `第${cnGen}世` : `${cnGen}世`;
+      return effectiveVariant === 'style_3' ? `第${cnGen}世` : `${cnGen}世`;
     },
   };
 }

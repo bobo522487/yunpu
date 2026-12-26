@@ -318,6 +318,7 @@ export function paginateLineageTableEntries(
   const registerVariant = strategy.resolveRegisterLayout(
     resolved.registerDirection,
     resolved.headerStyle,
+    resolved.registerStyle,
   );
   const isModern = registerVariant === 'modern_horizontal_flow';
   const pxPerMm = 4;

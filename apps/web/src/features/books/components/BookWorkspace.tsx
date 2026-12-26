@@ -78,6 +78,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     project: activeProject,
     surname: projectSurname,
     canWrite,
+    capabilities,
   } = useActiveProject();
 
   const { articleTree, articlesByKey } =
@@ -724,6 +725,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
             target={selectedTarget}
             articlesByKey={articlesByKey}
             canWrite={canWrite}
+            canEditFamilyLayout={capabilities.canEditFamilyLayout}
             dispatchCatalogCommand={dispatchCatalogCommand}
             onSelectTarget={handleSelectTarget}
             onSwitchToPreview={() => handleViewModeChange('preview')}

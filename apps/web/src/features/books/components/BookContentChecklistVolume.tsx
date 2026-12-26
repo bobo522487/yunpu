@@ -517,7 +517,7 @@ export const BookContentChecklistVolume: React.FC<
               >
                 {chapter.children.length === 0 ? (
                   <p className="px-2 py-1.5 text-[11px] text-muted-foreground/70">
-                    拖拽谱文至此，或点右上角图标添加
+                    暂无内容
                   </p>
                 ) : (
                   chapter.children.map((child, childIdx) =>
@@ -645,7 +645,7 @@ export const BookContentChecklistVolume: React.FC<
           >
             {volume.items.length === 0 ? (
               <p className="px-2 py-2 text-[12px] text-muted-foreground/75">
-                暂无内容，点击右上角「添加」收录
+                暂无内容
               </p>
             ) : (
               volume.items.map((node: CatalogNode, idx: number) =>

@@ -142,7 +142,7 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
     expect(flippingSpreadTag).toContain('transition-[transform,opacity]');
   });
 
-  it('hoists layoutOverride synchronously into optimistic layoutConfig and preserves it on partial meta patches', () => {
+  it('keeps family layout as single source of truth in buildOptimisticBookLayoutConfig (ADR-0193)', () => {
     const threadBase = {
       ...DEFAULT_BOOK_LAYOUT,
       bindingStyle: 'thread' as const,
@@ -151,42 +151,27 @@ describe('BookUnifiedReader theme-adaptive chrome & new-tab contract', () => {
       publishingMeta: { coverYear: '2026年' },
     };
 
-    const afterSwitchToHardcover = buildOptimisticBookLayoutConfig(threadBase, {
-      publishingMeta: {
-        coverYear: '2026年',
-        layoutOverride: {
-          bindingStyle: 'hardcover',
-          openDirection: 'left',
-          paperSize: 'd16_210x285',
-        },
-      },
-    });
-    expect(afterSwitchToHardcover.bindingStyle).toBe('hardcover');
-    expect(afterSwitchToHardcover.openDirection).toBe('left');
-    expect(afterSwitchToHardcover.paperSize).toBe('d16_210x285');
-
-    const afterPartialMetaEdit = buildOptimisticBookLayoutConfig(
-      afterSwitchToHardcover,
+    const afterMetaWithLegacyOverride = buildOptimisticBookLayoutConfig(
+      threadBase,
       {
-        publishingMeta: { coverSubtitle: '六修' },
+        publishingMeta: {
+          coverYear: '2026年',
+          layoutOverride: {
+            bindingStyle: 'hardcover',
+            openDirection: 'left',
+            paperSize: 'd16_210x285',
+          },
+        },
+        startPageNo: 5,
       },
     );
-    expect(afterPartialMetaEdit.bindingStyle).toBe('hardcover');
-    expect(afterPartialMetaEdit.paperSize).toBe('d16_210x285');
-    expect(afterPartialMetaEdit.publishingMeta?.layoutOverride).toEqual({
-      bindingStyle: 'hardcover',
-      openDirection: 'left',
-      paperSize: 'd16_210x285',
-    });
-
-    const afterTopLevelOverride = buildOptimisticBookLayoutConfig(
-      afterSwitchToHardcover,
-      { paperSize: 'k16_185x260' },
-    );
-    expect(afterTopLevelOverride.paperSize).toBe('k16_185x260');
+    expect(afterMetaWithLegacyOverride.bindingStyle).toBe('thread');
+    expect(afterMetaWithLegacyOverride.openDirection).toBe('right');
+    expect(afterMetaWithLegacyOverride.paperSize).toBe('thread_185x290');
+    expect(afterMetaWithLegacyOverride.startPageNo).toBe(5);
 
     const afterReplaceClear = buildOptimisticBookLayoutConfig(
-      afterSwitchToHardcover,
+      afterMetaWithLegacyOverride,
       {
         publishingMeta: { coverYear: '2026年' },
         replacePublishingMeta: true,

@@ -954,10 +954,6 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             )}
           </section>
         )}
-
-        <p className="px-1 pt-1 text-[12px] text-muted-foreground/80">
-          提示：点击条目跳转对应书页，拖拽左侧手柄或点上下箭头可编排顺序。
-        </p>
       </div>
 
       {/* 固定底栏：页数 / 发布态 / 保存异常 + 制作谱书主按钮（ADR-0190） */}

@@ -347,7 +347,7 @@ function toLatestBookCover(book: BookRecord): ProjectLatestBookCover {
   };
 }
 
-/** 合并单册元数据变更至乐观 `layoutConfig`（同步展开 `layoutOverride`，避免左右栏失同步；清空覆写时由服务端按家族母版回填）。 */
+/** 合并单册卷册元数据变更至乐观 `layoutConfig`（ADR-0193：体例与封面视觉样式以家族为单一真相源，不再展开 `layoutOverride`）。 */
 export function buildOptimisticBookLayoutConfig(
   current: BookLayoutConfig,
   meta: Pick<
@@ -369,20 +369,8 @@ export function buildOptimisticBookLayoutConfig(
             ...meta.publishingMeta,
           }
       : undefined;
-  const layoutOverride =
-    nextPublishingMeta !== undefined
-      ? nextPublishingMeta.layoutOverride
-      : current.publishingMeta?.layoutOverride;
   return {
     ...current,
-    ...(layoutOverride ?? {}),
-    ...(meta.bindingStyle !== undefined
-      ? { bindingStyle: meta.bindingStyle }
-      : {}),
-    ...(meta.openDirection !== undefined
-      ? { openDirection: meta.openDirection }
-      : {}),
-    ...(meta.paperSize !== undefined ? { paperSize: meta.paperSize } : {}),
     ...(meta.startPageNo !== undefined
       ? { startPageNo: meta.startPageNo }
       : {}),

@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
+import { resolveProjectCapabilities } from '@yunpu/shared'
 import { cn } from '@/lib/utils'
 import { railItems } from './project-mini-rail-items'
 import { useFamilyLayoutConfigQuery, useProjectQuery } from '@/features/dashboard/queries'
@@ -35,6 +36,12 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
   const section =
     segments[0] === 'projects' && segments[1] ? (segments[2] ?? 'home') : ''
   const activeKey = section
+  const canAccessSettings = activeProject
+    ? resolveProjectCapabilities(activeProject.myRole).canAccessSettings
+    : !projectId
+  const visibleRailItems = railItems.filter((item) =>
+    item.key === 'settings' && projectId ? canAccessSettings : true
+  )
 
   const indicator = useSlidingIndicator({
     containerRef: navRef,
@@ -160,7 +167,7 @@ export function ProjectMiniRail({ projectId }: ProjectMiniRailProps) {
         )}
 
         <div className='flex w-full flex-col items-center gap-2'>
-          {railItems.map(renderNavItem)}
+          {visibleRailItems.map(renderNavItem)}
         </div>
       </nav>
 

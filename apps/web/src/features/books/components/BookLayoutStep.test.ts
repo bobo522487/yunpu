@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT, createEmptyBookSections } from '@yunpu/shared';
-import type { BookRecord } from '../types';
+import type { BookLayoutConfig, BookRecord } from '../types';
 import { BookLayoutStep } from './BookLayoutStep';
 import { BookLayoutSettingsPanel, HEADER_STYLE_OPTIONS } from './BookLayoutSettingsPanel';
 import { CompiledPageRenderer } from './CompiledPageRenderer';
@@ -14,6 +14,7 @@ import { buildEulerRegisterPages } from '../domain/eulerRegisterLayout';
 import {
   BOOK_STYLE_PRESETS,
   resolveBookLayoutOptions,
+  resolveBookStylePresetId,
   resolveGenerationsForTreeStyle,
 } from '../domain/bookLayoutPresets';
 import {
@@ -70,9 +71,9 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('>世系设置<');
     expect(html).toContain('>行传设置<');
 
-    // Single-row text items & switches inside 世系图 / 世系表
+    // Single-row text items & switches inside 世系图 / 世系表（ADR-0193 收口重复排向开关）
     expect(html).toContain('显示世系图');
-    expect(html).toContain('data-testid="lineage-tree-direction-group"');
+    expect(html).not.toContain('data-testid="lineage-tree-direction-group"');
     expect(html).toContain('data-testid="lineage-tree-variant-select"');
     expect(html).toContain('每页世数');
     expect(html).toContain('五世');
@@ -129,15 +130,15 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
     expect(html).toContain('data-testid="binding-style-group"');
     expect(html).toContain('线装');
     expect(html).not.toContain('简装');
-    expect(html).toContain('data-testid="open-direction-group"');
-    expect(html).toContain('开本方向');
-    expect(html).toContain('古籍右开');
+    expect(html).not.toContain('data-testid="open-direction-group"');
     expect(html).not.toContain('翻阅方向');
     expect(html).not.toContain('>右翻<');
     expect(html).not.toContain('>左翻<');
     expect(html).toContain('data-testid="paper-size-group"');
     expect(html).toContain('简繁转换');
-    expect(html).toContain('目录样式');
+    expect(html).not.toContain('data-testid="all-content-direction-group"');
+    expect(html).not.toContain('data-testid="toc-style-group"');
+    expect(html).not.toContain('data-testid="article-direction-group"');
     expect(html).not.toContain('data-testid="layout-volume-no-row"');
     expect(html).toContain('data-testid="layout-start-page-no-row"');
 
@@ -150,7 +151,7 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
 
     expect(html).toContain('data-testid="layout-panel-index"');
     expect(html).toContain('显示检索表');
-    expect(html).toContain('检索表样式');
+    expect(html).not.toContain('data-testid="index-table-style-group"');
     expect(html).toContain('显示列数');
   });
 
@@ -170,15 +171,25 @@ describe('BookLayoutStep (ADR-0109 / ADR-0110)', () => {
 });
 
 describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
-  it('provides distinct defaults for euler, su, and modern_double presets', () => {
+  it('provides 5 canonical 4-char presets with aligned directions and open directions (ADR-0193)', () => {
     expect(BOOK_STYLE_PRESETS.map((p) => p.id)).toEqual([
-      'euler',
-      'su',
-      'modern_double',
+      'modern_horizontal',
+      'euler_vertical',
+      'euler_horizontal',
+      'su_vertical',
+      'su_horizontal',
     ]);
+    expect(BOOK_STYLE_PRESETS.map((p) => p.name)).toEqual([
+      '现代横排',
+      '欧式竖排',
+      '欧式横排',
+      '苏式竖排',
+      '苏式横排',
+    ]);
+    const modernPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'modern_horizontal')!;
     const modern = resolveBookLayoutOptions({
       ...DEFAULT_BOOK_LAYOUT,
-      ...BOOK_STYLE_PRESETS[2].layoutPatch,
+      ...modernPreset.layoutPatch,
     });
     expect(modern.openDirection).toBe('left');
     expect(modern.tocStyle).toBe('horizontal');
@@ -188,6 +199,17 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
     expect(modern.lineageTreeVariant).toBe('style_1');
     expect(modern.lineageTreeGenerations).toBe(6);
     expect(modern.photoDisplayMode).toBe('standalone');
+
+    // resolveBookStylePresetId 无损映射全部 5 套预设与 DEFAULT_BOOK_LAYOUT
+    for (const preset of BOOK_STYLE_PRESETS) {
+      expect(
+        resolveBookStylePresetId({
+          ...DEFAULT_BOOK_LAYOUT,
+          ...preset.layoutPatch,
+        }),
+      ).toBe(preset.id);
+    }
+    expect(resolveBookStylePresetId(DEFAULT_BOOK_LAYOUT)).toBe('euler_vertical');
   });
 
   it('enforces 5-8 generation bounds per diaoxian direction and variant (ADR-0124 / ADR-0125 Rev 2026-12-24)', () => {
@@ -254,7 +276,7 @@ describe('bookLayoutPresets & biography formatting (ADR-0109)', () => {
 describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
   const modernLayout = {
     ...DEFAULT_BOOK_LAYOUT,
-    ...BOOK_STYLE_PRESETS[2].layoutPatch,
+    ...BOOK_STYLE_PRESETS.find((p) => p.id === 'modern_horizontal')!.layoutPatch,
   };
   const modernBook = makeBook({
     bookName: '陈氏家谱',
@@ -885,5 +907,78 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(html).toContain('生女一');
     expect(html).toContain('data-euler-child-page-badge="true"');
     expect(html).toContain('页6');
+  });
+
+  it('hides redundant direction/registerStyle switches in UI across all 5 canonical presets (ADR-0193)', () => {
+    for (const preset of BOOK_STYLE_PRESETS) {
+      const layout: BookLayoutConfig = {
+        ...DEFAULT_BOOK_LAYOUT,
+        ...preset.layoutPatch,
+      };
+      const html = renderToStaticMarkup(
+        React.createElement(BookLayoutSettingsPanel, {
+          book: makeBook({ layoutConfig: layout }),
+          onLayoutPatch: vi.fn(),
+        }),
+      );
+      expect(html).not.toContain('data-testid="all-content-direction-group"');
+      expect(html).not.toContain('data-testid="open-direction-group"');
+      expect(html).not.toContain('data-testid="toc-style-group"');
+      expect(html).not.toContain('data-testid="article-direction-group"');
+      expect(html).not.toContain('data-testid="index-table-style-group"');
+      expect(html).not.toContain('data-testid="lineage-tree-direction-group"');
+      expect(html).not.toContain('data-testid="register-style-group"');
+      expect(html).not.toContain('data-testid="register-direction-group"');
+      expect(html).toContain('data-testid="lineage-tree-variant-select"');
+    }
+  });
+
+  it('renders euler_horizontal_grid in Web DOM with left plaques and horizontal cells (ADR-0192)', () => {
+    const layout: BookLayoutConfig = {
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'modern_double',
+      registerStyle: 'euler_grid',
+      registerDirection: 'horizontal',
+      lineageTreeGenerations: 5,
+      showBiography: true,
+    };
+    const eulerRes = buildEulerRegisterPages({
+      entries: [
+        { id: 'f1', name: '明远', generation: 15, summaryText: '始迁祖。', childrenNames: ['建国'] },
+        { id: 'f2', name: '建国', generation: 16, summaryText: '长子。', childrenNames: [] },
+      ],
+      parentByPersonId: new Map([
+        ['f1', null],
+        ['f2', 'f1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+      direction: 'horizontal',
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(CompiledPageRenderer, {
+        book: makeBook({ layoutConfig: layout }),
+        layout,
+        banxinSide: 'left',
+        page: {
+          pageNo: 6,
+          type: 'lineage_table',
+          sectionCode: 'lineage',
+          headerTitle: '陈氏宗谱',
+          eyebrowTitle: '世系',
+          hallName: '颍川堂',
+          eulerGridPage: eulerRes.pages[0].eulerGridPage,
+        },
+      }),
+    );
+    expect(html).toContain('data-register-variant="euler_horizontal_grid"');
+    expect(html).toContain('明远');
+    expect(html).toContain('始迁祖。');
+    expect(html).toContain('十五世');
   });
 });

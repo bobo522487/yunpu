@@ -485,12 +485,13 @@ describe('LINEAGE_TREE_VARIANT_MATRIX & formatCompactDiaoxianLifespan (ADR-0124 
       ...LINEAGE_TREE_VARIANT_MATRIX.vertical,
       ...LINEAGE_TREE_VARIANT_MATRIX.horizontal,
     ];
-    expect(allSpecs).toHaveLength(6);
+    expect(allSpecs).toHaveLength(7);
     for (const spec of allSpecs) {
       expect(spec.label).not.toMatch(/回纹|黑标|黑牌|双线黑框/);
       expect(spec.desc).not.toMatch(/回纹|黑标|黑牌|双线黑框/);
     }
     expect(LINEAGE_TREE_VARIANT_MATRIX.vertical.map((s) => s.label)).toEqual([
+      '欧式 · 素纸正交吊线',
       '样式一 · 右标居中垂丝',
       '样式二 · 右标长子直下',
       '样式三 · 左标侧注排行',

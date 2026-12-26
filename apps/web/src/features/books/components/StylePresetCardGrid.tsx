@@ -16,8 +16,13 @@ export interface StylePresetCardGridProps {
 
 const PRESET_ICON: Record<string, React.ReactNode> = {
   euler: <BadgeCheck className="h-4 w-4 shrink-0" />,
+  euler_vertical: <BadgeCheck className="h-4 w-4 shrink-0" />,
+  euler_horizontal: <BadgeCheck className="h-4 w-4 shrink-0" />,
   su: <GitFork className="h-4 w-4 shrink-0" />,
+  su_vertical: <GitFork className="h-4 w-4 shrink-0" />,
+  su_horizontal: <GitFork className="h-4 w-4 shrink-0" />,
   modern_double: <LayoutGrid className="h-4 w-4 shrink-0" />,
+  modern_horizontal: <LayoutGrid className="h-4 w-4 shrink-0" />,
 };
 
 export const PRESET_MINI_THUMBNAIL: Record<string, React.ReactNode> = {
@@ -111,15 +116,27 @@ export const StylePresetCardGrid: React.FC<StylePresetCardGridProps> = ({
       <div
         role="radiogroup"
         aria-label="体例模板"
-        className="grid grid-cols-1 @[520px]:grid-cols-3 gap-3"
+        className="grid grid-cols-1 @[420px]:grid-cols-2 @[640px]:grid-cols-3 gap-3"
       >
       {presets.map((preset) => {
         const selected = selectedId === preset.id;
         const badgeLabel = selected
           ? '当前使用'
-          : preset.id === 'euler'
-            ? '推荐版式'
+          : preset.id === 'euler_vertical'
+            ? '经典'
             : null;
+        const thumbKey =
+          preset.id === 'euler_vertical'
+            ? 'euler'
+            : preset.id === 'euler_horizontal'
+              ? 'modern_double'
+              : preset.id === 'su_vertical'
+                ? 'su'
+                : preset.id === 'su_horizontal'
+                  ? 'modern_double'
+                  : preset.id === 'modern_horizontal'
+                    ? 'modern_double'
+                    : preset.id;
         return (
           <div
             key={preset.id}
@@ -174,7 +191,7 @@ export const StylePresetCardGrid: React.FC<StylePresetCardGridProps> = ({
 
             {/* 版式缩略预览图 */}
             <div className="mt-2.5 h-[84px] w-full overflow-hidden rounded-lg border border-border/60 bg-[var(--surface-subtle)] p-1.5">
-              {PRESET_MINI_THUMBNAIL[preset.id] ?? PRESET_MINI_THUMBNAIL.modern_double}
+              {PRESET_MINI_THUMBNAIL[thumbKey] ?? PRESET_MINI_THUMBNAIL.modern_double}
             </div>
 
             {/* 短标签与一行简介 */}

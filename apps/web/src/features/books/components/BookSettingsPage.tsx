@@ -33,8 +33,7 @@ export interface BookSettingsPageProps {
 
 /**
  * 谱书设置（薄 adapter）：
- * 仅负责读取单册谱书与家族母版、持久化单册 publishingMeta / layoutOverride、
- * 以及提供恢复家族默认回调；全部交互与预览逻辑收敛于 BookStyleWorkbench。
+ * 仅负责读取单册谱书与家族母版、持久化本册卷册事实字段；全部交互与预览逻辑收敛于 BookStyleWorkbench。
  */
 export const BookSettingsPage: React.FC<BookSettingsPageProps> = ({
   bookId,

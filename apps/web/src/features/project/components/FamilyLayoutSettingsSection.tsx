@@ -24,17 +24,22 @@ import {
   useFamilyLayoutConfigQuery,
 } from '../../dashboard/queries';
 
+import {
+  DEFAULT_GENERATION_FOCUS,
+  type GenerationSettingsFocus,
+} from '../familyManagementSection';
+
 export interface FamilyLayoutSettingsSectionProps {
   project: ProjectRecord;
   canEdit: boolean;
   readonlyReason?: string | null;
-  initialFocus?: 'profile' | 'front_matter' | 'layout';
+  activeFocus?: GenerationSettingsFocus;
   onRefreshProject: () => void;
 }
 
 /**
- * 家族默认版式设置（薄 adapter）：
- * 仅负责把家族级 layoutConfig 查询、版本冲突处理与图片上传适配到 BookStyleWorkbench 三栏上下文工作台（ADR-0191）。
+ * 家族「生成设置」两栏工作台（薄 adapter，ADR-0194）：
+ * 由外层二级导航控制 activeFocus，隐藏内部第二层大纲，仅维护全族共性生成参数。
  */
 export const FamilyLayoutSettingsSection: React.FC<
   FamilyLayoutSettingsSectionProps
@@ -42,7 +47,7 @@ export const FamilyLayoutSettingsSection: React.FC<
   project,
   canEdit,
   readonlyReason,
-  initialFocus,
+  activeFocus = DEFAULT_GENERATION_FOCUS,
   onRefreshProject,
 }) => {
   const projectId = project.id;
@@ -171,8 +176,8 @@ export const FamilyLayoutSettingsSection: React.FC<
       saveError={saveError}
       onRefreshLatest={handleRefreshLatest}
       uploadAsset={uploadAsset}
-      initialSection={initialFocus === 'layout' ? 'global' : 'cover'}
-      headerBadge="默认版式"
+      controlledFamilyFocus={activeFocus}
+      headerBadge="共性设置"
       containerTestId="project-unified-settings-section"
     />
   );

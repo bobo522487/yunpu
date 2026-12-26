@@ -398,6 +398,7 @@ export function buildPageRenderScene(options: {
     const registerVariant = styleStrategy.resolveRegisterLayout(
       resolved.registerDirection,
       resolved.headerStyle,
+      resolved.registerStyle,
     );
     const isModernBiography = registerVariant === 'modern_horizontal_flow';
     const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
@@ -508,7 +509,8 @@ export function buildPageRenderScene(options: {
       Math.max(5, resolved.lineageTreeGenerations || 5),
     );
     const eulerGridPage =
-      registerVariant === 'euler_vertical_grid'
+      registerVariant === 'euler_vertical_grid' ||
+      registerVariant === 'euler_horizontal_grid'
         ? (page.eulerGridPage ??
           buildFallbackEulerGridPage(
             memberScenes,
@@ -516,6 +518,9 @@ export function buildPageRenderScene(options: {
             classicalTierCount,
             layout,
             showLineageHeading,
+            registerVariant === 'euler_horizontal_grid'
+              ? 'horizontal'
+              : 'vertical',
           ))
         : undefined;
 

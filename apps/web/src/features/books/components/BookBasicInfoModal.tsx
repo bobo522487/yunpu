@@ -1,16 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  BadgeCheck,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  GitFork,
-  LayoutGrid,
-  Sparkles,
-} from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   DEFAULT_FAMILY_LAYOUT,
-  type BookLayoutOverride,
   type BookPublishingMeta,
   type FamilyLayoutConfigInput,
 } from '@yunpu/shared';
@@ -24,14 +15,8 @@ import {
   ModalShell,
 } from '@/components/ui/modal';
 import { sanitizeVolumeNo } from '../bookFormat';
-import {
-  BOOK_STYLE_PRESETS,
-  normalizeStartPageNo,
-  type BookStylePreset,
-} from '../domain/bookLayoutPresets';
+import { normalizeStartPageNo } from '../domain/bookLayoutPresets';
 import type { BookMetaInput, BookRecord } from '../types';
-
-export type BookPresetChoice = 'family_default' | BookStylePreset['id'];
 
 export interface BookBasicInfoModalProps {
   open: boolean;
@@ -80,17 +65,9 @@ export function suggestNextVolumeNo(
   return `卷${existingCount + 1}`;
 }
 
-const PRESET_ICON: Record<BookPresetChoice, React.ReactNode> = {
-  family_default: <Sparkles className="h-3.5 w-3.5 shrink-0" />,
-  euler: <BadgeCheck className="h-3.5 w-3.5 shrink-0" />,
-  su: <GitFork className="h-3.5 w-3.5 shrink-0" />,
-  modern_double: <LayoutGrid className="h-3.5 w-3.5 shrink-0" />,
-};
-
 /**
- * 轻量谱书基本信息弹窗（ADR-0172）：
- * - 与家族侧 AssetEditorModal 逻辑完全对称：仅承担谱书新建与基本信息修改；
- * - 封面扉页与体例设置统一收口至独立「谱书设置」页（/projects/$projectId/books/$bookId/settings）。
+ * 轻量谱书基本信息弹窗（ADR-0172 / ADR-0193）：
+ * 仅承担谱书新建与卷册信息修改；体例与封面视觉样式统一由家族设置维护。
  */
 export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
   open,
@@ -108,13 +85,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
 }) => {
   const effectiveFamilyLayout = familyLayout ?? DEFAULT_FAMILY_LAYOUT;
   const fmDefaults = effectiveFamilyLayout.frontMatterDefaults;
-  const familyPreset = useMemo(
-    () =>
-      BOOK_STYLE_PRESETS.find(
-        (p) => p.id === effectiveFamilyLayout.lineageStyle,
-      ) ?? BOOK_STYLE_PRESETS[0]!,
-    [effectiveFamilyLayout.lineageStyle],
-  );
 
   const [bookName, setBookName] = useState('');
   const [volumeNo, setVolumeNo] = useState('');
@@ -127,8 +97,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
   const [startPageNo, setStartPageNo] = useState('1');
   const [printSheets, setPrintSheets] = useState('');
   const [printRun, setPrintRun] = useState('');
-  const [presetChoice, setPresetChoice] =
-    useState<BookPresetChoice>('family_default');
   const [showMore, setShowMore] = useState(false);
   const [autoAssemble, setAutoAssemble] = useState(true);
   const [bookNameError, setBookNameError] = useState('');
@@ -152,7 +120,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
       setStartPageNo(String(book.startPageNo ?? book.layoutConfig?.startPageNo ?? 1));
       setPrintSheets(meta.printSheets ?? '');
       setPrintRun(meta.printRun ?? '');
-      setPresetChoice('family_default');
       return;
     }
 
@@ -180,7 +147,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
     setStartPageNo('1');
     setPrintSheets(fmDefaults?.printSheets ?? '');
     setPrintRun(fmDefaults?.printRun ?? '');
-    setPresetChoice('family_default');
   }, [
     open,
     mode,
@@ -227,7 +193,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
     const trimmedPrintRun = printRun.trim();
 
     if (mode === 'edit' && book) {
-      // 保留该册已有的封面扉页覆写与 layoutOverride，仅更新基本信息字段
+      // 仅更新本册卷册基本信息（ADR-0193）
       const nextPublishingMeta: BookPublishingMeta = {
         ...(book.publishingMeta ?? {}),
         volumeTitle: trimmedVolTitle,
@@ -250,11 +216,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
       return;
     }
 
-    const selectedPreset =
-      presetChoice === 'family_default'
-        ? null
-        : (BOOK_STYLE_PRESETS.find((p) => p.id === presetChoice) ?? null);
-
     const createPublishingMeta: BookPublishingMeta = {
       ...(familyJunwang ? { junwang: familyJunwang } : {}),
       ...(trimmedVolTitle ? { volumeTitle: trimmedVolTitle } : {}),
@@ -263,9 +224,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
       ...(trimmedArchiveCode ? { archiveCode: trimmedArchiveCode } : {}),
       ...(trimmedPrintSheets ? { printSheets: trimmedPrintSheets } : {}),
       ...(trimmedPrintRun ? { printRun: trimmedPrintRun } : {}),
-      ...(selectedPreset
-        ? { layoutOverride: selectedPreset.layoutPatch as BookLayoutOverride }
-        : {}),
     };
 
     void onSubmit({
@@ -411,66 +369,6 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
             />
           </div>
 
-          {/* 谱例选择（仅新建模式：轻量 4 选 1，默认跟随家族默认） */}
-          {isCreate && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label>初始谱例</Label>
-                <span className="text-[11px] text-muted-foreground">
-                  创建后可在「谱书设置」中精细调整封面扉页与体例
-                </span>
-              </div>
-              <div
-                role="radiogroup"
-                aria-label="初始谱例"
-                className="grid grid-cols-2 gap-2"
-              >
-                {(
-                  [
-                    {
-                      id: 'family_default' as BookPresetChoice,
-                      name: '跟随家族默认',
-                      desc: `当前：${familyPreset.name}`,
-                    },
-                    ...BOOK_STYLE_PRESETS.map((p) => ({
-                      id: p.id as BookPresetChoice,
-                      name: p.name,
-                      desc: p.subtitle,
-                    })),
-                  ] as const
-                ).map((item) => {
-                  const active = presetChoice === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={submitting}
-                      data-testid={`book-basic-preset-${item.id}`}
-                      onClick={() => setPresetChoice(item.id)}
-                      className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-left transition-all cursor-pointer disabled:opacity-60 ${
-                        active
-                          ? 'border-primary bg-primary/[0.08] text-primary shadow-2xs'
-                          : 'border-border/80 bg-background text-foreground hover:border-primary/40 hover:bg-muted/40'
-                      }`}
-                    >
-                      <span className="mt-0.5">{PRESET_ICON[item.id]}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-medium">
-                          {item.name}
-                        </span>
-                        <span className="block truncate text-[11px] text-muted-foreground">
-                          {item.desc}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {/* 折叠区：更多卷册信息 */}
           <div className="rounded-lg border border-border/75 bg-muted/20">
             <button
@@ -612,7 +510,7 @@ export const BookBasicInfoModal: React.FC<BookBasicInfoModalProps> = ({
                 ? '创建中…'
                 : '保存中…'
               : isCreate
-                ? '立即创建'
+                ? '创建'
                 : '保存'}
           </Button>
         </ModalFooter>

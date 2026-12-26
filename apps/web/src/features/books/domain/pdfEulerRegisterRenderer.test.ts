@@ -369,4 +369,77 @@ describe('pdfLineageRenderer: euler_vertical_grid', () => {
     expect(texts.filter((t) => t.text === '瑾').length).toBeGreaterThanOrEqual(6);
     expect(ops.some((op) => op.op === 'rect' && op.stroke != null)).toBe(true);
   });
+
+  it('renders euler_horizontal_grid PDF with left-side tier plaques and left-to-right horizontal lines (ADR-0192)', async () => {
+    const layout = makeEulerLayout({
+      lineageStyle: 'modern_double',
+      registerStyle: 'euler_grid',
+      registerDirection: 'horizontal',
+    });
+    const res = buildEulerRegisterPages({
+      entries: [
+        {
+          id: 'p1',
+          name: '明远',
+          generation: 15,
+          summaryText: '生于民国初年，性情温厚，勤于耕读。',
+          childrenNames: ['建国'],
+        },
+        {
+          id: 'p2',
+          name: '建国',
+          generation: 16,
+          summaryText: '明远长子。',
+          childrenNames: [],
+        },
+      ],
+      parentByPersonId: new Map([
+        ['p1', null],
+        ['p2', 'p1'],
+      ]),
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 6,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+      direction: 'horizontal',
+    });
+    const ctx = new RecordingDrawContext(makeMeasureCtx(), 740, 1160, 524, false);
+    await drawLineageTablePage(
+      ctx,
+      { x: 40, y: 40, w: 620, h: 980 },
+      {
+        kind: 'lineage_table',
+        generationTitleBorderStyle: 'style_1',
+        variant: 'euler_horizontal_grid',
+        title: '',
+        genRangeLabel: '',
+        showBiography: true,
+        photoDisplayMode: 'none',
+        minGen: 15,
+        classicalTierCount: 5,
+        groups: [],
+        classicalEntries: [],
+        typography: resolveBookProseTypography(layout),
+        eulerGridPage: res.pages[0].eulerGridPage,
+      },
+      layout,
+      4,
+    );
+    const ops = ctx.getOps();
+    const texts = ops.filter(
+      (op): op is Extract<(typeof ops)[number], { op: 'text' }> => op.op === 'text',
+    );
+    const nameOp = texts.find((t) => t.text === '明远');
+    expect(nameOp).toBeTruthy();
+    expect(nameOp!.x).toBeGreaterThan(40);
+    expect(nameOp!.x).toBeLessThan(660);
+    expect(texts.some((t) => t.text.includes('生于民国'))).toBe(true);
+    // 左侧世数牌应位于 x < 110 的左栏内
+    const plaqueOp = texts.find((t) => t.text === '十五世' || t.text === '十');
+    expect(plaqueOp).toBeTruthy();
+    expect(plaqueOp!.x).toBeLessThan(110);
+  });
 });

@@ -1,3 +1,4 @@
+import type { BookRegisterDirection } from '@yunpu/shared';
 import { toChineseNumeral } from '@yunpu/genealogy-core';
 import { EULER_CHILDREN_SLOT_TOKEN } from '../../lineage/domain/biography/facts';
 import {
@@ -12,6 +13,7 @@ import type {
   EulerGridChildColumnMeta,
   EulerGridColumnSpan,
   EulerGridEntryFragment,
+  EulerGridHorizontalLine,
   EulerGridTextColumn,
   EulerGridTierSlice,
   EulerRegisterPageData,
@@ -140,6 +142,7 @@ export function resolveEulerPageSpreadSide(
 }
 
 export interface EulerPageMetrics {
+  direction: BookRegisterDirection;
   tierCount: number;
   titleReserveH: number;
   tierH: number;
@@ -153,18 +156,28 @@ export interface EulerPageMetrics {
   charsPerColumn: number;
   nameCharsPerColumn: number;
   avatarColSpan: number;
+  lineStepY: number;
+  linesPerCell: number;
+  charsPerLine: number;
 }
 
 export function computeEulerPageMetrics(
   layout: BookLayoutConfig,
   hasPageTitle: boolean,
   pxPerMm = 4,
+  direction: BookRegisterDirection = 'vertical',
 ): EulerPageMetrics {
   const resolved = resolveBookLayoutOptions(layout);
   const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
   const w = Math.round(widthMm * pxPerMm);
   const h = Math.round(heightMm * pxPerMm);
-  const box = computePageContentBox(w, h, layout, pxPerMm, 'right');
+  const box = computePageContentBox(
+    w,
+    h,
+    layout,
+    pxPerMm,
+    direction === 'horizontal' ? 'left' : 'right',
+  );
 
   const tierCount = Math.min(
     6,
@@ -181,6 +194,49 @@ export function computeEulerPageMetrics(
 
   const textAreaWWithPlaque = Math.max(60, box.w - badgeWidthPx - 14);
   const textAreaWWithoutPlaque = Math.max(80, box.w - 14);
+  const usableTierH = Math.max(20, tierH - typo.tierVertPadPx * 2);
+
+  if (direction === 'horizontal') {
+    const lineStepY = Math.max(
+      bioFontPx + 2,
+      Math.round(bioFontPx * typo.lineHeight),
+    );
+    const linesPerCell = Math.max(2, Math.floor(usableTierH / lineStepY));
+    const targetCellW = Math.max(bioFontPx * 8, 128);
+    const colsWithPlaque = Math.max(
+      2,
+      Math.floor(textAreaWWithPlaque / targetCellW),
+    );
+    const colsWithoutPlaque = Math.max(
+      colsWithPlaque,
+      Math.floor(textAreaWWithoutPlaque / targetCellW),
+    );
+    const actualCellW = textAreaWWithPlaque / colsWithPlaque;
+    const charsPerLine = Math.max(
+      4,
+      Math.floor((actualCellW - 10) / (bioFontPx * 1.02)),
+    );
+    return {
+      direction: 'horizontal',
+      tierCount,
+      titleReserveH,
+      tierH,
+      badgeWidthPx,
+      nameFontPx,
+      bioFontPx,
+      colGapPx,
+      colStepPx,
+      colsWithPlaque,
+      colsWithoutPlaque,
+      charsPerColumn: charsPerLine,
+      nameCharsPerColumn: charsPerLine,
+      avatarColSpan: 1,
+      lineStepY,
+      linesPerCell,
+      charsPerLine,
+    };
+  }
+
   const colsWithPlaque = Math.max(
     4,
     Math.floor(textAreaWWithPlaque / colStepPx),
@@ -189,7 +245,6 @@ export function computeEulerPageMetrics(
     colsWithPlaque,
     Math.floor(textAreaWWithoutPlaque / colStepPx),
   );
-  const usableTierH = Math.max(20, tierH - typo.tierVertPadPx * 2);
   const charsPerColumn = Math.max(1, Math.floor(usableTierH / typo.stepY));
   const nameCharsPerColumn = Math.max(
     1,
@@ -201,6 +256,7 @@ export function computeEulerPageMetrics(
   );
 
   return {
+    direction: 'vertical',
     tierCount,
     titleReserveH,
     tierH,
@@ -214,6 +270,9 @@ export function computeEulerPageMetrics(
     charsPerColumn,
     nameCharsPerColumn,
     avatarColSpan,
+    lineStepY: Math.round(typo.stepY),
+    linesPerCell: charsPerColumn,
+    charsPerLine: charsPerColumn,
   };
 }
 
@@ -233,6 +292,8 @@ export interface BuildEulerRegisterPagesParams {
   rootAncestorName?: string;
   baseTitle?: string;
   pxPerMm?: number;
+  /** 排布方向（ADR-0192）：默认为 vertical */
+  direction?: BookRegisterDirection;
 }
 
 export interface BuiltEulerRegisterPage {
@@ -252,6 +313,7 @@ interface PlacedColumn {
   isContinuationStart?: boolean;
   isCrossRefColumn?: boolean;
   childColumn?: EulerGridChildColumnMeta;
+  horizontalLines?: EulerGridHorizontalLine[];
 }
 
 interface PlacedAvatar {
@@ -613,6 +675,167 @@ function wrapSpansToColumns(
   return { columns, nextCol: cur };
 }
 
+function estimateHorizCharWidth(ch: string): number {
+  const code = ch.codePointAt(0) ?? 0;
+  if (ch === ' ') return 0.35;
+  if (code <= 0x7f) return 0.55;
+  return 1;
+}
+
+function wrapSpansToHorizontalLines(
+  spans: readonly EulerGridColumnSpan[],
+  charsPerLine: number,
+  options?: {
+    firstLineReserve?: number;
+    maxLinesPerCell?: number;
+  },
+): EulerGridHorizontalLine[] {
+  const lines: EulerGridHorizontalLine[] = [];
+  let lineSpans: EulerGridColumnSpan[] = [];
+  let lineWidth = 0;
+  const maxLinesPerCell = options?.maxLinesPerCell ?? Number.POSITIVE_INFINITY;
+  const lineCap = (lineIdx: number) => {
+    const reserve =
+      lineIdx % maxLinesPerCell === 0 && options?.firstLineReserve
+        ? options.firstLineReserve
+        : 0;
+    return Math.max(2, charsPerLine - reserve);
+  };
+
+  const pushSpanChar = (ch: string, bold: boolean) => {
+    const last = lineSpans[lineSpans.length - 1];
+    if (last && last.bold === bold) {
+      last.text += ch;
+    } else {
+      lineSpans.push({ text: ch, bold });
+    }
+  };
+
+  const flushLine = (force = false) => {
+    if (lineSpans.length > 0 || force) {
+      lines.push({ spans: lineSpans });
+      lineSpans = [];
+      lineWidth = 0;
+    }
+  };
+
+  for (const span of spans) {
+    if (!span.text) continue;
+    for (const ch of Array.from(span.text)) {
+      if (ch === '\n') {
+        flushLine(true);
+        continue;
+      }
+      const w = estimateHorizCharWidth(ch);
+      if (lineWidth > 0 && lineWidth + w > lineCap(lines.length)) {
+        flushLine();
+      }
+      pushSpanChar(ch, span.bold);
+      lineWidth += w;
+    }
+  }
+  if (lineSpans.length > 0) {
+    flushLine();
+  }
+  return lines;
+}
+
+function splitHorizontalLineForReserve(
+  line: EulerGridHorizontalLine,
+  maxWidth: number,
+): [EulerGridHorizontalLine, EulerGridHorizontalLine | null] {
+  const firstSpans: EulerGridColumnSpan[] = [];
+  const restSpans: EulerGridColumnSpan[] = [];
+  let width = 0;
+  let overflowed = false;
+  const push = (target: EulerGridColumnSpan[], ch: string, bold: boolean) => {
+    const last = target[target.length - 1];
+    if (last && last.bold === bold) {
+      last.text += ch;
+    } else {
+      target.push({ text: ch, bold });
+    }
+  };
+  for (const span of line.spans) {
+    for (const ch of Array.from(span.text)) {
+      const w = estimateHorizCharWidth(ch);
+      if (!overflowed && (width === 0 || width + w <= maxWidth)) {
+        push(firstSpans, ch, span.bold);
+        width += w;
+      } else {
+        overflowed = true;
+        push(restSpans, ch, span.bold);
+      }
+    }
+  }
+  const head: EulerGridHorizontalLine = {
+    spans: firstSpans,
+    ...(line.isNameLine ? { isNameLine: true } : {}),
+    ...(line.isCrossRefLine ? { isCrossRefLine: true } : {}),
+  };
+  if (restSpans.length === 0) return [head, null];
+  const tail: EulerGridHorizontalLine = {
+    spans: restSpans,
+    ...(line.isCrossRefLine ? { isCrossRefLine: true } : {}),
+  };
+  return [head, tail];
+}
+
+function packHorizontalLinesIntoCells(
+  allLines: readonly EulerGridHorizontalLine[],
+  startCol: number,
+  linesPerCell: number,
+  helper: PageLayoutHelper,
+  entryStartCol: number,
+  options?: { maxAbsCol?: number; charsPerLine?: number },
+): { columns: PlacedColumn[]; nextCol: number } {
+  const columns: PlacedColumn[] = [];
+  const capLines = Math.max(1, linesPerCell);
+  const queue: EulerGridHorizontalLine[] = [...allLines];
+  let cur = startCol;
+  let lineCursor = 0;
+  while (lineCursor < queue.length) {
+    if (options?.maxAbsCol !== undefined && cur >= options.maxAbsCol) break;
+    const loc = helper.locatePage(cur);
+    const isContinuationStart =
+      cur === loc.pageStart && cur > entryStartCol;
+    if (
+      isContinuationStart &&
+      options?.charsPerLine !== undefined &&
+      !queue[lineCursor]!.isNameLine
+    ) {
+      const reservedCap = Math.max(2, options.charsPerLine - 1.5);
+      const [head, tail] = splitHorizontalLineForReserve(
+        queue[lineCursor]!,
+        reservedCap,
+      );
+      if (tail) {
+        queue.splice(lineCursor, 1, head, tail);
+      }
+    }
+    const chunk = queue.slice(lineCursor, lineCursor + capLines);
+    const flatSpans: EulerGridColumnSpan[] = chunk.map((l, idx) => ({
+      text: (idx > 0 ? '\n' : '') + l.spans.map((s) => s.text).join(''),
+      bold: Boolean(l.isNameLine),
+    }));
+    const hasCrossRef = chunk.some((l) => l.isCrossRefLine);
+    columns.push({
+      absCol: cur,
+      spans: flatSpans,
+      horizontalLines: chunk.map((l) => ({
+        spans: l.spans.map((s) => ({ ...s })),
+        ...(l.isNameLine ? { isNameLine: true } : {}),
+        ...(l.isCrossRefLine ? { isCrossRefLine: true } : {}),
+      })),
+      ...(isContinuationStart ? { isContinuationStart: true } : {}),
+      ...(hasCrossRef ? { isCrossRefColumn: true } : {}),
+    });
+    lineCursor += chunk.length;
+    cur += 1;
+  }
+  return { columns, nextCol: cur };
+}
+
 export function buildEulerRegisterPages(
   params: BuildEulerRegisterPagesParams,
 ): BuildEulerRegisterPagesResult {
@@ -631,15 +854,22 @@ export function buildEulerRegisterPages(
     rootAncestorName,
     baseTitle,
     pxPerMm = 4,
+    direction = 'vertical',
   } = params;
 
+  const isHorizontal = direction === 'horizontal';
   const primaryPageByPersonId = new Map<string, number>();
   if (entries.length === 0) {
     return { pages: [], primaryPageByPersonId };
   }
 
   const resolved = resolveBookLayoutOptions(layout);
-  const metrics = computeEulerPageMetrics(layout, hasPageTitle, pxPerMm);
+  const metrics = computeEulerPageMetrics(
+    layout,
+    hasPageTitle,
+    pxPerMm,
+    direction,
+  );
   const tierCount = metrics.tierCount;
   const openDirection = resolved.openDirection;
 
@@ -695,8 +925,10 @@ export function buildEulerRegisterPages(
     entry: CompiledLineageEntry,
     isOverlapAnchor: boolean,
   ) =>
-    (hasAvatar(entry, isOverlapAnchor) ? metrics.avatarColSpan : 0) +
-    Math.max(1, getNameColChunks(entry).length);
+    isHorizontal
+      ? (hasAvatar(entry, isOverlapAnchor) ? 1 : 0) + 1
+      : (hasAvatar(entry, isOverlapAnchor) ? metrics.avatarColSpan : 0) +
+        Math.max(1, getNameColChunks(entry).length);
 
   const computeSpineAtomicHead = (
     entry: CompiledLineageEntry,
@@ -776,6 +1008,91 @@ export function buildEulerRegisterPages(
           alt: entry.name,
         };
         cur += metrics.avatarColSpan;
+      }
+
+      if (isHorizontal) {
+        const horizLines: EulerGridHorizontalLine[] = [];
+        const nameLine: EulerGridHorizontalLine = {
+          spans: [{ text: entry.name, bold: true }],
+          isNameLine: true,
+        };
+        horizLines.push(nameLine);
+
+        let continuationFromPageRef: number | undefined;
+        let hasTailCrossRef = false;
+        if (isOverlapAnchor) {
+          const fromPage = primaryPageByPersonId.get(entry.id);
+          continuationFromPageRef = fromPage;
+          horizLines.push({
+            spans: [
+              {
+                text: fromPage ? `上承第${fromPage}页` : '上承前页',
+                bold: false,
+              },
+            ],
+            isCrossRefLine: true,
+          });
+        } else {
+          let bodySpans: EulerGridColumnSpan[] = [];
+          if (showBiography && entry.summaryText) {
+            bodySpans = mergeBiographyRunsWithBoldNames(
+              entry.summaryRuns,
+              entry.summaryText,
+              entry.highlightNames,
+            ).map((s) => ({
+              ...s,
+              text: s.text.split(EULER_CHILDREN_SLOT_TOKEN).join(''),
+            }));
+          } else if (!showBiography) {
+            bodySpans = buildFallbackBodySpans(entry);
+          }
+
+          if (bodySpans.length > 0) {
+            const wrappedLines = wrapSpansToHorizontalLines(
+              bodySpans,
+              metrics.charsPerLine,
+            );
+            horizLines.push(...wrappedLines);
+          }
+
+          if (
+            entry.generation === endGen &&
+            hasDescendantsBeyond(entry.id, endGen)
+          ) {
+            hasTailCrossRef = true;
+            horizLines.push({
+              spans: [{ text: '下接第—页', bold: false }],
+              isCrossRefLine: true,
+            });
+            nextOverlapMap.set(entry.id, entry);
+          }
+        }
+
+        const packed = packHorizontalLinesIntoCells(
+          horizLines,
+          cur,
+          metrics.linesPerCell,
+          helper,
+          startCol,
+          { charsPerLine: metrics.charsPerLine },
+        );
+        columns.push(...packed.columns);
+        if (hasTailCrossRef && columns.length > 0) {
+          columns[columns.length - 1]!.isCrossRefColumn = true;
+        }
+        cur = packed.nextCol;
+
+        return {
+          entry,
+          startCol,
+          endCol: Math.max(startCol + 1, cur),
+          isOverlapAnchor,
+          ...(continuationFromPageRef !== undefined
+            ? { continuationFromPageRef }
+            : {}),
+          ...(avatar ? { avatar } : {}),
+          columns,
+        };
       }
 
       const nameChunks = getNameColChunks(entry);
@@ -1003,6 +1320,15 @@ export function buildEulerRegisterPages(
               ...(c.isContinuationStart ? { isContinuationStart: true } : {}),
               ...(c.isCrossRefColumn ? { isCrossRefColumn: true } : {}),
               ...(c.childColumn ? { childColumn: { ...c.childColumn } } : {}),
+              ...(c.horizontalLines
+                ? {
+                    horizontalLines: c.horizontalLines.map((l) => ({
+                      spans: l.spans.map((s) => ({ ...s })),
+                      ...(l.isNameLine ? { isNameLine: true } : {}),
+                      ...(l.isCrossRefLine ? { isCrossRefLine: true } : {}),
+                    })),
+                  }
+                : {}),
             }));
 
           let avatarSlot: EulerGridAvatarSlot | undefined;
@@ -1068,6 +1394,7 @@ export function buildEulerRegisterPages(
           charsPerColumn: metrics.charsPerColumn,
           windowRangeTitle,
           continuationBadgeLabel: '续',
+          direction,
           tiers,
         },
       });
@@ -1106,11 +1433,34 @@ export function buildEulerRegisterPages(
           const tailCol = frag.columns.find(
             (c) =>
               c.isCrossRefColumn &&
-              c.spans.some((s) => s.text.startsWith('下接')),
+              (c.spans.some((s) => s.text.startsWith('下接')) ||
+                Boolean(
+                  c.horizontalLines?.some(
+                    (l) =>
+                      l.isCrossRefLine &&
+                      l.spans.some((s) => s.text.startsWith('下接')),
+                  ),
+                )),
           );
           if (tailCol) {
             frag.continuationToPageRef = nextPageNo;
-            tailCol.spans = [{ text: `下接第${nextPageNo}页`, bold: false }];
+            if (tailCol.horizontalLines) {
+              tailCol.horizontalLines = tailCol.horizontalLines.map((l) =>
+                l.isCrossRefLine &&
+                l.spans.some((s) => s.text.startsWith('下接'))
+                  ? {
+                      ...l,
+                      spans: [{ text: `下接第${nextPageNo}页`, bold: false }],
+                    }
+                  : l,
+              );
+              tailCol.spans = tailCol.horizontalLines.map((l, idx) => ({
+                text: (idx > 0 ? '\n' : '') + l.spans.map((s) => s.text).join(''),
+                bold: Boolean(l.isNameLine),
+              }));
+            } else {
+              tailCol.spans = [{ text: `下接第${nextPageNo}页`, bold: false }];
+            }
           }
         }
       }
@@ -1255,6 +1605,34 @@ export function remapEulerGridPageCrossRefs(
               };
             }
             if (!col.isCrossRefColumn) return col;
+            if (col.horizontalLines) {
+              const nextLines = col.horizontalLines.map((l) => {
+                if (!l.isCrossRefLine) return l;
+                const lineText = l.spans.map((s) => s.text).join('');
+                if (nextFrom !== undefined && lineText.startsWith('上承')) {
+                  return {
+                    ...l,
+                    spans: [{ text: `上承第${nextFrom}页`, bold: false }],
+                  };
+                }
+                if (nextTo !== undefined && lineText.startsWith('下接')) {
+                  return {
+                    ...l,
+                    spans: [{ text: `下接第${nextTo}页`, bold: false }],
+                  };
+                }
+                return l;
+              });
+              return {
+                ...col,
+                horizontalLines: nextLines,
+                spans: nextLines.map((l, idx) => ({
+                  text:
+                    (idx > 0 ? '\n' : '') + l.spans.map((s) => s.text).join(''),
+                  bold: Boolean(l.isNameLine),
+                })),
+              };
+            }
             const joined = col.spans.map((s) => s.text).join('');
             if (nextFrom !== undefined && joined.startsWith('上承')) {
               return {
@@ -1294,11 +1672,13 @@ export function buildFallbackEulerGridPage(
   tierCount: number,
   layout: BookLayoutConfig,
   hasPageTitle: boolean,
+  direction: BookRegisterDirection = 'vertical',
 ): EulerRegisterPageData {
   const safeTiers = Math.min(6, Math.max(5, tierCount || 5));
-  const metrics = computeEulerPageMetrics(layout, hasPageTitle);
+  const metrics = computeEulerPageMetrics(layout, hasPageTitle, 4, direction);
   const colsPerPage = metrics.colsWithPlaque;
   const charsPerCol = metrics.charsPerColumn;
+  const isHorizontal = direction === 'horizontal';
   const tiers: EulerGridTierSlice[] = [];
 
   for (let i = 0; i < safeTiers; i += 1) {
@@ -1323,17 +1703,6 @@ export function buildFallbackEulerGridPage(
         cursor += metrics.avatarColSpan;
       }
 
-      const nameChunks = splitNameColumns(e.name, metrics.nameCharsPerColumn);
-      for (const spans of nameChunks) {
-        if (cursor >= colsPerPage) break;
-        cols.push({
-          colOffset: cursor,
-          spans,
-          isNameColumn: true,
-        });
-        cursor += 1;
-      }
-
       const bodySpans: EulerGridColumnSpan[] = e.hasRenderedBio
         ? e.bioSpans
         : e.spouseFallback
@@ -1343,13 +1712,71 @@ export function buildFallbackEulerGridPage(
             ]
           : [];
 
-      const wrapped = wrapSpansToColumns(bodySpans, cursor, charsPerCol, {
-        maxAbsCol: colsPerPage,
-      });
-      for (const c of wrapped.columns) {
-        cols.push({ colOffset: c.absCol, spans: c.spans });
+      if (isHorizontal) {
+        const sanitizedBodySpans = bodySpans.map((s) => ({
+          ...s,
+          text: s.text.split(EULER_CHILDREN_SLOT_TOKEN).join(''),
+        }));
+        const allLines: EulerGridHorizontalLine[] = [
+          { spans: [{ text: e.name, bold: true }], isNameLine: true },
+          ...wrapSpansToHorizontalLines(
+            sanitizedBodySpans,
+            metrics.charsPerLine,
+          ),
+        ];
+        const fakeHelper: PageLayoutHelper = {
+          showTierPlaques: () => true,
+          pageCap: () => colsPerPage,
+          getPageRange: () => ({
+            pageStart: 0,
+            pageEnd: colsPerPage,
+            cap: colsPerPage,
+          }),
+          locatePage: () => ({
+            pageIdx: 0,
+            pageStart: 0,
+            pageEnd: colsPerPage,
+            cap: colsPerPage,
+          }),
+        };
+        const packed = packHorizontalLinesIntoCells(
+          allLines,
+          cursor,
+          metrics.linesPerCell,
+          fakeHelper,
+          startCol,
+          { maxAbsCol: colsPerPage, charsPerLine: metrics.charsPerLine },
+        );
+        for (const c of packed.columns) {
+          cols.push({
+            colOffset: c.absCol,
+            spans: c.spans,
+            ...(c.horizontalLines
+              ? { horizontalLines: c.horizontalLines }
+              : {}),
+          });
+        }
+        cursor = packed.nextCol;
+      } else {
+        const nameChunks = splitNameColumns(e.name, metrics.nameCharsPerColumn);
+        for (const spans of nameChunks) {
+          if (cursor >= colsPerPage) break;
+          cols.push({
+            colOffset: cursor,
+            spans,
+            isNameColumn: true,
+          });
+          cursor += 1;
+        }
+
+        const wrapped = wrapSpansToColumns(bodySpans, cursor, charsPerCol, {
+          maxAbsCol: colsPerPage,
+        });
+        for (const c of wrapped.columns) {
+          cols.push({ colOffset: c.absCol, spans: c.spans });
+        }
+        cursor = wrapped.nextCol;
       }
-      cursor = wrapped.nextCol;
 
       if (cols.length > 0 || avatarSlot) {
         fragments.push({
@@ -1387,6 +1814,7 @@ export function buildFallbackEulerGridPage(
       minGen + safeTiers - 1,
     ]),
     continuationBadgeLabel: '续',
+    direction,
     tiers,
   };
 }

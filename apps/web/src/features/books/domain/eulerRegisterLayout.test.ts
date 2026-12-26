@@ -865,4 +865,76 @@ describe('eulerRegisterLayout', () => {
     expect(f2Child?.reserveBottomUnits).toBe(2 + 6);
     expect(f2Child?.pageSuffixText).toBe('（见6页）');
   });
+
+  it('builds horizontal 5-tier Euler register grids with left-to-right cells, continuation badges, and cross-window refs (ADR-0192)', () => {
+    const layout = makeEulerLayout({
+      lineageStyle: 'modern_double',
+      registerStyle: 'euler_grid',
+      registerDirection: 'horizontal',
+      lineageTreeGenerations: 5,
+    });
+    const entries = [
+      makeEntry('g1', '明远', 1, '第一世始迁祖，生于明洪武年间，性情温厚，勤于耕读，传家有法。'.repeat(4)),
+      makeEntry('g2', '建国', 2, '明远长子，承父业，兴修水利，惠及乡里。'),
+      makeEntry('g3', '文博', 3, '建国长子。'),
+      makeEntry('g4', '致远', 4, '文博长子。'),
+      makeEntry('g5', '天赐', 5, '致远长子，有后。'),
+      makeEntry('g6', '承德', 6, '天赐长子，开启下一五世窗。'),
+    ];
+    const parents = new Map<string, string | null>([
+      ['g1', null],
+      ['g2', 'g1'],
+      ['g3', 'g2'],
+      ['g4', 'g3'],
+      ['g5', 'g4'],
+      ['g6', 'g5'],
+    ]);
+    const res = buildEulerRegisterPages({
+      entries,
+      parentByPersonId: parents,
+      layout,
+      showBiography: true,
+      photoDisplayMode: 'none',
+      firstPageNo: 5,
+      firstPageIndex: 1,
+      startsWithCover: true,
+      hasPageTitle: false,
+      direction: 'horizontal',
+    });
+    expect(res.pages.length).toBeGreaterThanOrEqual(2);
+    expect(res.pages[0].eulerGridPage.direction).toBe('horizontal');
+    expect(res.pages[0].eulerGridPage.tiers).toHaveLength(5);
+
+    const g1Frag = res.pages[0].eulerGridPage.tiers[0].fragments.find(
+      (f) => f.personId === 'g1',
+    )!;
+    const g2Frag = res.pages[0].eulerGridPage.tiers[1].fragments.find(
+      (f) => f.personId === 'g2',
+    )!;
+    expect(g1Frag.startCol).toBe(0);
+    expect(g2Frag.startCol).toBe(0);
+    expect(g1Frag.columns[0].horizontalLines?.[0]?.isNameLine).toBe(true);
+    expect(g1Frag.columns[0].horizontalLines?.[0]?.spans[0]?.text).toBe('明远');
+
+    // 第 5 世 g5 应有「下接第X页」，第 2 窗首世 g5 应有「上承第Y页」
+    const g5FirstText = res.pages
+      .flatMap((p) => p.eulerGridPage.tiers)
+      .flatMap((t) => t.fragments)
+      .filter((f) => f.personId === 'g5' && !f.isOverlapAnchor)
+      .flatMap((f) => f.columns)
+      .flatMap((c) => c.horizontalLines ?? [])
+      .map((l) => l.spans.map((s) => s.text).join(''))
+      .join('|');
+    expect(g5FirstText).toMatch(/下接第\d+页/);
+
+    const g5OverlapText = res.pages
+      .flatMap((p) => p.eulerGridPage.tiers)
+      .flatMap((t) => t.fragments)
+      .filter((f) => f.personId === 'g5' && f.isOverlapAnchor)
+      .flatMap((f) => f.columns)
+      .flatMap((c) => c.horizontalLines ?? [])
+      .map((l) => l.spans.map((s) => s.text).join(''))
+      .join('|');
+    expect(g5OverlapText).toMatch(/上承第\d+页/);
+  });
 });

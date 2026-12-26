@@ -51,6 +51,7 @@ import {
   type PdfOutlineItem,
 } from './pdfBinaryWriter';
 import { toChineseGenerationLabel } from './pdfCanvasPrimitives';
+import { loadCachedGenerationPlaqueImage } from './pdfGenerationPlaque';
 import { drawPageChrome } from './pdfChromeRenderer';
 import {
   isFrontMatterScenePageType,
@@ -156,9 +157,20 @@ export async function renderCompiledPageToContext(
     case 'lineage_index':
       drawLineageIndexPage(ctx, box, scene.body, layout, pxPerMm);
       break;
-    case 'lineage_tree':
-      drawLineageTreePage(ctx, box, scene.body, layout, pxPerMm);
+    case 'lineage_tree': {
+      const plaqueBorderImage = await loadCachedGenerationPlaqueImage(
+        scene.body.generationTitleBorderStyle,
+      );
+      drawLineageTreePage(
+        ctx,
+        box,
+        scene.body,
+        layout,
+        pxPerMm,
+        plaqueBorderImage,
+      );
       break;
+    }
     case 'lineage_table':
       await drawLineageTablePage(ctx, box, scene.body, layout, pxPerMm);
       break;

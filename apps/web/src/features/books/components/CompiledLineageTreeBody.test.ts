@@ -107,7 +107,7 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
     expect(longWithBottom.bottomY).toBeLessThanOrEqual(190);
   });
 
-  it('aligns horizontal xs plaque height to 20px and gives vertical plaques uncrushed spacing and vertical style_7 viewBox', () => {
+  it('aligns horizontal xs plaque height to 20px, renders 9-slice PNG borders for style_2..style_7, and gives vertical plaques uncrushed spacing', () => {
     const hHtml = renderToStaticMarkup(
       React.createElement(GenerationTitlePlaque, {
         styleId: 'style_1',
@@ -126,10 +126,48 @@ describe('CompiledLineageTreeBody — no-scrollbar auto-fit', () => {
         size: 'xs',
       }),
     );
-    expect(vStyle7Html).toContain('viewBox="0 0 36 120"');
+    expect(vStyle7Html).toContain(
+      'data-gen-plaque-image="/images/generation-plaques/style_7.png"',
+    );
+    expect(vStyle7Html).toContain('border-image-source:url(/images/generation-plaques/style_7.png)');
+    expect(vStyle7Html).toContain('border-image-repeat:stretch');
     expect(vStyle7Html).toContain('min-w-[24px]');
     expect(vStyle7Html).toContain('min-h-[64px]');
     expect(vStyle7Html).toContain('leading-[1.2]');
+
+    const hStyle7SmHtml = renderToStaticMarkup(
+      React.createElement(GenerationTitlePlaque, {
+        styleId: 'style_7',
+        label: '样式七',
+        orientation: 'horizontal',
+        size: 'sm',
+      }),
+    );
+    expect(hStyle7SmHtml).toContain('padding-top:10px');
+    expect(hStyle7SmHtml).toContain('padding-bottom:10px');
+    expect(hStyle7SmHtml).toContain('min-height:32px');
+
+    for (const id of [
+      'style_2',
+      'style_3',
+      'style_4',
+      'style_5',
+      'style_6',
+    ] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(GenerationTitlePlaque, {
+          styleId: id,
+          label: '第一世',
+          orientation: 'horizontal',
+          size: 'sm',
+        }),
+      );
+      expect(html).toContain(
+        `data-gen-plaque-image="/images/generation-plaques/${id}.png"`,
+      );
+      expect(html).toContain(`border-image-source:url(/images/generation-plaques/${id}.png)`);
+      expect(html).toContain('border-image-repeat:round');
+    }
 
     const vShortHtml = renderToStaticMarkup(
       React.createElement(GenerationTitlePlaque, {

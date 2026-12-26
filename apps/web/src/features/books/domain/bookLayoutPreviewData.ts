@@ -463,8 +463,15 @@ export function buildLiveLayoutPreviewPages(
   );
   const previewRegisterVariant = getLineageStyleStrategy(
     layout.lineageStyle,
-  ).resolveRegisterLayout(resolved.registerDirection, resolved.headerStyle);
+  ).resolveRegisterLayout(
+    resolved.registerDirection,
+    resolved.headerStyle,
+    resolved.registerStyle,
+  );
   const isEulerPreview = previewRegisterVariant === 'euler_vertical_grid';
+  const isEulerGridPreview =
+    previewRegisterVariant === 'euler_vertical_grid' ||
+    previewRegisterVariant === 'euler_horizontal_grid';
 
   const maleChildrenCfg = selectBiographyProfile(
     resolved.biographyTemplate,
@@ -633,7 +640,7 @@ export function buildLiveLayoutPreviewPages(
     ],
   };
 
-  if (previewRegisterVariant === 'euler_vertical_grid') {
+  if (isEulerGridPreview) {
     const eulerSampleEntries = [
       {
         id: 'sample-m-1',
@@ -762,6 +769,10 @@ export function buildLiveLayoutPreviewPages(
       hasPageTitle: resolved.headerStyle === 'none',
       rootAncestorName: '明远',
       baseTitle: '世系行传',
+      direction:
+        previewRegisterVariant === 'euler_horizontal_grid'
+          ? 'horizontal'
+          : 'vertical',
     });
     if (eulerRes.pages[0]) {
       tablePage = {

@@ -126,7 +126,8 @@ export const CompiledPageRenderer: React.FC<CompiledPageRendererProps> = ({
   const isLineageTablePage = scene.body.kind === 'lineage_table';
   const isEulerVerticalTable =
     scene.body.kind === 'lineage_table' &&
-    scene.body.variant === 'euler_vertical_grid';
+    (scene.body.variant === 'euler_vertical_grid' ||
+      scene.body.variant === 'euler_horizontal_grid');
   const articleRenderContext = isArticlePage
     ? (() => {
         const editorWidthPx = Math.round(paperMm.widthMm * EDITOR_CSS_PX_PER_MM);

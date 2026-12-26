@@ -18,9 +18,14 @@ import {
   type BookLineageTreeVariant,
   type BookOpenDirection,
   type BookPhotoDisplayMode,
+  type BookPresetProfileInput,
+  type BookPresetProfilesMap,
   type BookPunctuationStyle,
   type BookRegisterDirection,
+  type BookRegisterStyle,
+  type BookStylePresetId,
   type BookWritingDirection,
+  type FamilyLayoutConfigInput,
   resolveDefaultArticleDirection,
 } from '@yunpu/shared';
 import type { BookLayoutConfig } from '../types';
@@ -32,10 +37,15 @@ import {
   getLineageStyleStrategy,
   type ChartGeometryKind,
   type LineageStyleCapabilities,
+  type RegisterLayoutKind,
 } from './lineageStyleStrategy';
 
+export type { BookStylePresetId };
+
 export interface BookStylePreset {
-  id: BookLineageStyle;
+  id: BookStylePresetId;
+  /** 底层 DB `lineage_style` 映射值（zero SQL migration） */
+  lineageStyle: BookLineageStyle;
   name: string;
   subtitle: string;
   badge: string;
@@ -47,108 +57,18 @@ export const ALL_BIOGRAPHY_FIELDS: BookBiographyField[] = [
   ...BOOK_BIOGRAPHY_FIELDS,
 ];
 
+/**
+ * 5 套统一 4 字标准体例预设（ADR-0193）：
+ * 现代横排（左开）、欧式竖排（右开）、欧式横排（左开）、苏式竖排（右开）、苏式横排（左开）。
+ */
 export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
   {
-    id: 'euler',
-    name: '欧式',
-    subtitle: '五世提行 · 古籍经典',
-    badge: '欧阳修体例',
-    description: '仿古线装右开、185×290mm 标准线装，双边黑鱼尾版心，五世一提行配传记。',
-    layoutPatch: {
-      lineageStyle: 'euler',
-      bindingStyle: 'thread',
-      openDirection: 'right',
-      paperSize: 'thread_185x290',
-      borderStyle: 'double',
-      fontFamily: 'kinghwa',
-      proseTypography: {
-        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
-        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
-        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
-        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
-        lineHeight: 1.5,
-      },
-      density: 'standard',
-      fishtailStyle: 'black',
-      headerStyle: 'style_1',
-      tocStyle: 'vertical',
-      articleDirection: 'vertical',
-      pageNumberStyle: 'chinese',
-      showHeaderName: true,
-      showHallName: true,
-      showDiaoxian: true,
-      showShixi: true,
-      showIndexTable: true,
-      indexTableStyle: 'vertical',
-      indexTableColumns: 4,
-      lineageTreeStyle: 'vertical',
-      lineageTreeVariant: 'style_1',
-      lineageTreeGenerations: 5,
-      showTreeSpouse: false,
-      showBiography: true,
-      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
-      biographyPunctuation: 'punctuation',
-      childrenPunctuation: 'punctuation',
-      photoDisplayMode: 'inline_euler',
-      emptyBiographyPolicy: 'all',
-      birthDateFormat: 'date_born',
-      deathDateFormat: 'date_died',
-    },
-  },
-  {
-    id: 'su',
-    name: '苏式',
-    subtitle: '垂丝横列 · 脉络清晰',
-    badge: '苏洵体例',
-    description: '仿古线装右开、185×290mm 标准线装，双边黑鱼尾版心，纵横垂丝适合大族。',
-    layoutPatch: {
-      lineageStyle: 'su',
-      bindingStyle: 'thread',
-      openDirection: 'right',
-      paperSize: 'thread_185x290',
-      borderStyle: 'double',
-      fontFamily: 'kinghwa',
-      proseTypography: {
-        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
-        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
-        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
-        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
-        lineHeight: 1.5,
-      },
-      density: 'standard',
-      fishtailStyle: 'black',
-      headerStyle: 'style_2',
-      tocStyle: 'vertical',
-      articleDirection: 'vertical',
-      pageNumberStyle: 'chinese',
-      showHeaderName: true,
-      showHallName: true,
-      showDiaoxian: true,
-      showShixi: true,
-      showIndexTable: true,
-      indexTableStyle: 'vertical',
-      indexTableColumns: 4,
-      lineageTreeStyle: 'vertical',
-      lineageTreeVariant: 'style_2',
-      lineageTreeGenerations: 5,
-      showTreeSpouse: false,
-      showBiography: true,
-      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
-      biographyPunctuation: 'punctuation',
-      childrenPunctuation: 'punctuation',
-      photoDisplayMode: 'none',
-      emptyBiographyPolicy: 'all',
-      birthDateFormat: 'date_born',
-      deathDateFormat: 'date_died',
-    },
-  },
-  {
-    id: 'modern_double',
-    name: '现代书籍',
-    subtitle: '横排吊线 · 行传不分栏 · 古典一页眉',
-    badge: '现代书籍',
-    description:
-      '以现代书籍阅读习惯及设计风格，对世系、传记进行排版设计；符合现代人从左至右的阅读习惯。',
+    id: 'modern_horizontal',
+    lineageStyle: 'modern_double',
+    name: '现代横排',
+    subtitle: '横排 · 左开 · 现代精装',
+    badge: '现代横排',
+    description: '现代书籍阅读习惯，左起横排吊线与流式行传，默认硬壳精装左开。',
     layoutPatch: {
       lineageStyle: 'modern_double',
       bindingStyle: 'hardcover',
@@ -179,6 +99,8 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       lineageTreeStyle: 'horizontal',
       lineageTreeVariant: 'style_1',
       lineageTreeGenerations: 6,
+      registerStyle: 'flow',
+      registerDirection: 'horizontal',
       showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
@@ -190,7 +112,439 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       deathDateFormat: 'date_died',
     },
   },
+  {
+    id: 'euler_vertical',
+    lineageStyle: 'euler',
+    name: '欧式竖排',
+    subtitle: '竖排 · 右开 · 五世分格',
+    badge: '欧阳修体例',
+    description: '古籍线装右开、185×290mm 标准线装，右起竖排素纸吊线配五世横格。',
+    layoutPatch: {
+      lineageStyle: 'euler',
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'thread_185x290',
+      borderStyle: 'double',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+      density: 'standard',
+      fishtailStyle: 'black',
+      headerStyle: 'style_1',
+      tocStyle: 'vertical',
+      articleDirection: 'vertical',
+      pageNumberStyle: 'chinese',
+      showHeaderName: true,
+      showHallName: true,
+      showDiaoxian: true,
+      showShixi: true,
+      showIndexTable: true,
+      indexTableStyle: 'vertical',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'euler',
+      lineageTreeGenerations: 5,
+      registerStyle: 'euler_grid',
+      registerDirection: 'vertical',
+      showTreeSpouse: false,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'inline_euler',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
+    },
+  },
+  {
+    id: 'euler_horizontal',
+    lineageStyle: 'euler',
+    name: '欧式横排',
+    subtitle: '横排 · 左开 · 五世分格',
+    badge: '欧式横排',
+    description: '硬壳精装左开，左起横排吊线配上下五层横格分世行传。',
+    layoutPatch: {
+      lineageStyle: 'euler',
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'd16_210x285',
+      borderStyle: 'double',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+      density: 'standard',
+      fishtailStyle: 'black',
+      headerStyle: 'style_1',
+      tocStyle: 'horizontal',
+      articleDirection: 'horizontal',
+      pageNumberStyle: 'arabic',
+      showHeaderName: true,
+      showHallName: true,
+      showDiaoxian: true,
+      showShixi: true,
+      showIndexTable: true,
+      indexTableStyle: 'horizontal',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'horizontal',
+      lineageTreeVariant: 'style_1',
+      lineageTreeGenerations: 6,
+      registerStyle: 'euler_grid',
+      registerDirection: 'horizontal',
+      showTreeSpouse: false,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'inline_euler',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
+    },
+  },
+  {
+    id: 'su_vertical',
+    lineageStyle: 'su',
+    name: '苏式竖排',
+    subtitle: '竖排 · 右开 · 垂珠流式',
+    badge: '苏洵体例',
+    description: '古籍线装右开、185×290mm 标准线装，右起垂丝世系与流式竖排行传。',
+    layoutPatch: {
+      lineageStyle: 'su',
+      bindingStyle: 'thread',
+      openDirection: 'right',
+      paperSize: 'thread_185x290',
+      borderStyle: 'double',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+      density: 'standard',
+      fishtailStyle: 'black',
+      headerStyle: 'style_2',
+      tocStyle: 'vertical',
+      articleDirection: 'vertical',
+      pageNumberStyle: 'chinese',
+      showHeaderName: true,
+      showHallName: true,
+      showDiaoxian: true,
+      showShixi: true,
+      showIndexTable: true,
+      indexTableStyle: 'vertical',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'vertical',
+      lineageTreeVariant: 'style_2',
+      lineageTreeGenerations: 5,
+      registerStyle: 'flow',
+      registerDirection: 'vertical',
+      showTreeSpouse: false,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'none',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
+    },
+  },
+  {
+    id: 'su_horizontal',
+    lineageStyle: 'su',
+    name: '苏式横排',
+    subtitle: '横排 · 左开 · 垂珠流式',
+    badge: '苏式横排',
+    description: '硬壳精装左开，左起横排世系图配无横格流式横排行传。',
+    layoutPatch: {
+      lineageStyle: 'su',
+      bindingStyle: 'hardcover',
+      openDirection: 'left',
+      paperSize: 'd16_210x285',
+      borderStyle: 'double',
+      fontFamily: 'kinghwa',
+      proseTypography: {
+        body: { fontFamily: 'kinghwa', fontSizePt: 14 },
+        h1: { fontFamily: 'zhaohua', fontSizePt: 22 },
+        h2: { fontFamily: 'zhaohua', fontSizePt: 16 },
+        h3: { fontFamily: 'zhaohua', fontSizePt: 15 },
+        lineHeight: 1.5,
+      },
+      density: 'standard',
+      fishtailStyle: 'black',
+      headerStyle: 'style_2',
+      tocStyle: 'horizontal',
+      articleDirection: 'horizontal',
+      pageNumberStyle: 'arabic',
+      showHeaderName: true,
+      showHallName: true,
+      showDiaoxian: true,
+      showShixi: true,
+      showIndexTable: true,
+      indexTableStyle: 'horizontal',
+      indexTableColumns: 4,
+      lineageTreeStyle: 'horizontal',
+      lineageTreeVariant: 'style_2',
+      lineageTreeGenerations: 6,
+      registerStyle: 'flow',
+      registerDirection: 'horizontal',
+      showTreeSpouse: false,
+      showBiography: true,
+      biographyFields: [...ALL_BIOGRAPHY_FIELDS],
+      biographyPunctuation: 'punctuation',
+      childrenPunctuation: 'punctuation',
+      photoDisplayMode: 'none',
+      emptyBiographyPolicy: 'all',
+      birthDateFormat: 'date_born',
+      deathDateFormat: 'date_died',
+    },
+  },
 ];
+
+/** 从持久化 BookLayoutConfig 无损派生当前 5 选 1 标准体例 ID（ADR-0193）。 */
+export function resolveBookStylePresetId(
+  layout: Pick<
+    BookLayoutConfig,
+    | 'lineageStyle'
+    | 'openDirection'
+    | 'registerDirection'
+    | 'lineageTreeStyle'
+    | 'bindingStyle'
+  >,
+): BookStylePresetId {
+  if (layout.lineageStyle === 'modern_double') {
+    return 'modern_horizontal';
+  }
+  const isHorizontal =
+    layout.registerDirection === 'horizontal'
+      ? true
+      : layout.registerDirection === 'vertical'
+        ? false
+        : layout.lineageTreeStyle === 'horizontal'
+          ? true
+          : layout.lineageTreeStyle === 'vertical'
+            ? false
+            : layout.openDirection === 'left';
+  if (layout.lineageStyle === 'su') {
+    return isHorizontal ? 'su_horizontal' : 'su_vertical';
+  }
+  return isHorizontal ? 'euler_horizontal' : 'euler_vertical';
+}
+
+export function resolveBookStylePreset(
+  layout: Pick<
+    BookLayoutConfig,
+    | 'lineageStyle'
+    | 'openDirection'
+    | 'registerDirection'
+    | 'lineageTreeStyle'
+    | 'bindingStyle'
+  >,
+): BookStylePreset {
+  const id = resolveBookStylePresetId(layout);
+  return (
+    BOOK_STYLE_PRESETS.find((p) => p.id === id) ?? BOOK_STYLE_PRESETS[0]!
+  );
+}
+
+/** 5 套标准体例的简洁方向标题（用于「体例设置」顶标，ADR-0194）。 */
+export const PRESET_SUBTITLE_META: Readonly<Record<BookStylePresetId, string>> =
+  {
+    modern_horizontal: '现代 · 横排 · 左开',
+    euler_vertical: '欧式 · 竖排 · 右开',
+    euler_horizontal: '欧式 · 横排 · 左开',
+    su_vertical: '苏式 · 竖排 · 右开',
+    su_horizontal: '苏式 · 横排 · 左开',
+  };
+
+/** 归属「体例设置」按 5 套体例独立保存的 11 项个性化字段（ADR-0194）。 */
+export const PER_PRESET_LAYOUT_KEYS = [
+  'bindingStyle',
+  'paperSize',
+  'borderStyle',
+  'generationTitleBorderStyle',
+  'headerStyle',
+  'pageNumberStyle',
+  'lineageTreeVariant',
+  'lineageTreeGenerations',
+  'registerStyle',
+  'eulerChartMode',
+  'photoDisplayMode',
+] as const satisfies readonly (keyof BookPresetProfileInput)[];
+
+/** 提取平铺布局中的 11 项体例个性化字段。 */
+export function extractPresetProfileFields(
+  layout: Partial<BookLayoutConfig>,
+): BookPresetProfileInput {
+  const profile: BookPresetProfileInput = {};
+  for (const key of PER_PRESET_LAYOUT_KEYS) {
+    const val = layout[key];
+    if (val !== undefined) {
+      (profile as Record<string, unknown>)[key] = val;
+    }
+  }
+  return profile;
+}
+
+/** 获取指定体例预设的默认个性化参数桶。 */
+export function getPresetDefaultProfile(
+  preset: BookStylePreset,
+): BookPresetProfileInput {
+  return {
+    generationTitleBorderStyle: 'style_1',
+    eulerChartMode: 'split',
+    ...extractPresetProfileFields(preset.layoutPatch),
+  };
+}
+
+/** 解析某套体例在当前家族配置下实际生效的个性化参数桶（默认值 ⊕ presetProfiles[id]）。 */
+export function resolveEffectivePresetProfile(
+  familyLayout: FamilyLayoutConfigInput,
+  presetId: BookStylePresetId,
+): BookPresetProfileInput {
+  const preset =
+    BOOK_STYLE_PRESETS.find((p) => p.id === presetId) ?? BOOK_STYLE_PRESETS[0]!;
+  const saved = familyLayout.presetProfiles?.[presetId];
+  return {
+    ...getPresetDefaultProfile(preset),
+    ...(saved ?? {}),
+  };
+}
+
+/** 从预设补丁提取仅决定体例骨架的结构字段（不覆盖「生成设置」共性字段）。 */
+function extractPresetStructuralPatch(
+  preset: BookStylePreset,
+): Partial<FamilyLayoutConfigInput> {
+  const p = preset.layoutPatch;
+  return {
+    lineageStyle: preset.lineageStyle,
+    openDirection: p.openDirection,
+    tocStyle: p.tocStyle,
+    articleDirection: p.articleDirection,
+    indexTableStyle: p.indexTableStyle,
+    lineageTreeStyle: p.lineageTreeStyle,
+    registerDirection: p.registerDirection,
+    density: p.density,
+    fishtailStyle: p.fishtailStyle,
+    showHeaderName: p.showHeaderName,
+  };
+}
+
+/**
+ * 即时切换家族生效体例（ADR-0194）：
+ * 1. 先把切换前体例的 11 项个性字段快照存回 `presetProfiles[prevId]`；
+ * 2. 读取目标体例已保存的个性字段（缺省回退预设默认）并应用其骨架方向；
+ * 3. 严格保留全部「生成设置」共性字段（字体、简繁、堂号、收录范围、配偶、行传模板、断句、检索表等）。
+ */
+export function switchFamilyPresetInstant(
+  current: FamilyLayoutConfigInput,
+  targetPresetId: BookStylePresetId,
+): FamilyLayoutConfigInput {
+  const prevPresetId = resolveBookStylePresetId(current);
+  const targetPreset =
+    BOOK_STYLE_PRESETS.find((p) => p.id === targetPresetId) ??
+    BOOK_STYLE_PRESETS[0]!;
+
+  const nextProfiles: BookPresetProfilesMap = {
+    ...(current.presetProfiles ?? {}),
+  };
+
+  if (prevPresetId !== targetPresetId) {
+    nextProfiles[prevPresetId] = extractPresetProfileFields(current);
+  }
+
+  const targetProfile: BookPresetProfileInput = {
+    ...getPresetDefaultProfile(targetPreset),
+    ...(nextProfiles[targetPresetId] ?? {}),
+  };
+  nextProfiles[targetPresetId] = targetProfile;
+
+  const structural = extractPresetStructuralPatch(targetPreset);
+
+  return {
+    ...current,
+    ...structural,
+    ...targetProfile,
+    presetProfiles: nextProfiles,
+  };
+}
+
+/**
+ * 即时更新指定体例的某项个性化参数（ADR-0194）：
+ * 若目标体例不是当前生效体例则先切换过去，随后联动规整装订/尺寸与图谱/世数，
+ * 并同步写入顶层平铺字段与 `presetProfiles[targetPresetId]`。
+ */
+export function patchFamilyPresetOptionInstant(
+  current: FamilyLayoutConfigInput,
+  targetPresetId: BookStylePresetId,
+  patch: Partial<BookPresetProfileInput>,
+): FamilyLayoutConfigInput {
+  const base =
+    resolveBookStylePresetId(current) === targetPresetId
+      ? current
+      : switchFamilyPresetInstant(current, targetPresetId);
+
+  const nextPatch: Partial<BookPresetProfileInput> = { ...patch };
+
+  if (nextPatch.bindingStyle !== undefined) {
+    if (nextPatch.bindingStyle === 'thread') {
+      nextPatch.paperSize = 'thread_185x290';
+    } else {
+      const candidatePaper = nextPatch.paperSize ?? base.paperSize;
+      nextPatch.paperSize =
+        candidatePaper === 'd16_210x285' || candidatePaper === 'k16_185x260'
+          ? candidatePaper
+          : 'd16_210x285';
+    }
+  }
+
+  if (nextPatch.lineageTreeVariant !== undefined) {
+    const direction: BookWritingDirection =
+      base.lineageTreeStyle === 'vertical' ||
+      base.lineageTreeStyle === 'horizontal'
+        ? base.lineageTreeStyle
+        : base.openDirection === 'right'
+          ? 'vertical'
+          : 'horizontal';
+    nextPatch.lineageTreeGenerations = resolveGenerationsForTreeStyle(
+      direction,
+      nextPatch.lineageTreeVariant,
+      nextPatch.lineageTreeGenerations ?? base.lineageTreeGenerations,
+    );
+  }
+
+  if (nextPatch.registerStyle === 'euler_grid' && !base.eulerChartMode && !nextPatch.eulerChartMode) {
+    nextPatch.eulerChartMode = 'split';
+  }
+
+  const nextFlat: FamilyLayoutConfigInput = {
+    ...base,
+    ...nextPatch,
+  };
+
+  const nextProfiles: BookPresetProfilesMap = {
+    ...(base.presetProfiles ?? {}),
+    [targetPresetId]: extractPresetProfileFields(nextFlat),
+  };
+
+  return {
+    ...nextFlat,
+    presetProfiles: nextProfiles,
+  };
+}
 
 export interface ResolvedBookLayoutOptions {
   openDirection: BookOpenDirection;
@@ -207,7 +561,9 @@ export interface ResolvedBookLayoutOptions {
   lineageTreeGenerations: number;
   chartGeometry: ChartGeometryKind;
   chartMemberScope: BookChartMemberScope;
+  registerStyle: BookRegisterStyle;
   registerDirection: BookRegisterDirection;
+  registerLayout: RegisterLayoutKind;
   eulerChartMode: BookEulerChartMode;
   styleCapabilities: LineageStyleCapabilities;
   showTreeSpouse: boolean;
@@ -269,13 +625,17 @@ export function resolveBookLayoutOptions(
       (layout.bindingStyle === 'thread' ? 'vertical' : 'horizontal'),
     indexTableColumns: layout.indexTableColumns ?? 4,
     lineageTreeStyle: normalizedStyle.chartDirection,
-    lineageTreeVariant:
-      layout.lineageTreeVariant ??
-      (layout.lineageStyle === 'su' ? 'style_2' : 'style_1'),
+    lineageTreeVariant: normalizedStyle.chartVariant,
     lineageTreeGenerations: normalizedStyle.generationsPerPage,
     chartGeometry: normalizedStyle.chartGeometry,
     chartMemberScope: normalizedStyle.chartMemberScope,
+    registerStyle: normalizedStyle.registerStyle,
     registerDirection: normalizedStyle.registerDirection,
+    registerLayout: strategy.resolveRegisterLayout(
+      normalizedStyle.registerDirection,
+      layout.headerStyle ?? defaultHeader,
+      normalizedStyle.registerStyle,
+    ),
     eulerChartMode: normalizedStyle.eulerChartMode,
     styleCapabilities: {
       id: strategy.id,
@@ -285,9 +645,12 @@ export function resolveBookLayoutOptions(
       bindingMode: strategy.bindingMode,
       chartGeometry: strategy.chartGeometry,
       defaultChartDirection: strategy.defaultChartDirection,
+      defaultChartVariant: strategy.defaultChartVariant,
       allowedChartDirections: strategy.allowedChartDirections,
       defaultGenerationsPerPage: strategy.defaultGenerationsPerPage,
       allowedGenerationsPerPage: strategy.allowedGenerationsPerPage,
+      defaultRegisterStyle: strategy.defaultRegisterStyle,
+      allowedRegisterStyles: strategy.allowedRegisterStyles,
       defaultRegisterDirection: strategy.defaultRegisterDirection,
       allowedRegisterDirections: strategy.allowedRegisterDirections,
       supportsEulerInlineBrief: strategy.supportsEulerInlineBrief,
@@ -536,6 +899,14 @@ export const LINEAGE_TREE_VARIANT_MATRIX: Record<
 > = {
   vertical: [
     {
+      value: 'euler',
+      label: '欧式 · 素纸正交吊线',
+      shortLabel: '欧式正交',
+      desc: '素纸无横格正交吊线，去姓氏、跨页延伸横梁',
+      allowedGenerations: [5, 6],
+      defaultGenerations: 5,
+    },
+    {
       value: 'style_1',
       label: '样式一 · 右标居中垂丝',
       shortLabel: '样式一',
@@ -635,12 +1006,46 @@ export const CHART_MEMBER_SCOPE_OPTIONS: ReadonlyArray<{
   { value: 'male_only_in_chart', label: '仅男丁入图' },
 ];
 
+export const REGISTER_STYLE_OPTIONS: ReadonlyArray<{
+  value: BookRegisterStyle;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'euler_grid',
+    label: '五世分格',
+    description: '上下五层横格分世，父子同列齐头对齐',
+  },
+  {
+    value: 'flow',
+    label: '流式行传',
+    description: '无五世横格限制，按阅读方向流式排版',
+  },
+];
+
 export const REGISTER_DIRECTION_OPTIONS: ReadonlyArray<{
   value: BookRegisterDirection;
   label: string;
 }> = [
   { value: 'vertical', label: '竖排' },
   { value: 'horizontal', label: '横排' },
+];
+
+export const ALL_CONTENT_DIRECTION_OPTIONS: ReadonlyArray<{
+  value: BookWritingDirection;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'horizontal',
+    label: '全部横排',
+    description: '目录、谱文、检索表、世系图与世系表统一切为横排',
+  },
+  {
+    value: 'vertical',
+    label: '全部竖排',
+    description: '目录、谱文、检索表、世系图与世系表统一切为竖排',
+  },
 ];
 
 export const EULER_CHART_MODE_OPTIONS: ReadonlyArray<{

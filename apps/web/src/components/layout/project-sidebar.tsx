@@ -21,7 +21,8 @@ const sectionTitles: Record<string, string> = {
   lineage: '世系导航',
   articles: '谱文目录',
   books: '谱书目录',
-  settings: '我的设置',
+  settings: '家族设置',
+  account: '个人设置',
 }
 
 export function ProjectSidebar({
@@ -35,7 +36,7 @@ export function ProjectSidebar({
   const isAccountRoute =
     pathname === '/account' || pathname.startsWith('/account/')
   const section = isAccountRoute
-    ? 'settings'
+    ? 'account'
     : projectId && pathname.startsWith(`/projects/${projectId}/`)
       ? (pathname.split('/')[3] ?? '')
       : ''
@@ -49,7 +50,9 @@ export function ProjectSidebar({
     ) : section === 'books' ? (
       <BookListPanel />
     ) : section === 'settings' ? (
-      <FamilyManagementSidebar projectId={projectId} />
+      <FamilyManagementSidebar projectId={projectId} mode='family' />
+    ) : section === 'account' ? (
+      <FamilyManagementSidebar projectId={projectId} mode='account' />
     ) : null
 
   if (!panel) return null

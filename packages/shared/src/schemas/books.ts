@@ -33,6 +33,7 @@ import {
   BOOK_PHOTO_DISPLAY_MODES,
   BOOK_PUNCTUATION_STYLES,
   BOOK_REGISTER_DIRECTIONS,
+  BOOK_REGISTER_STYLES,
   BOOK_SCRIPT_CONVERSIONS,
   BOOK_WRITING_DIRECTIONS,
 } from "../enums.ts";
@@ -414,6 +415,7 @@ export const BookLayoutOverrideSchema = z.object({
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showTreeSpouse: z.boolean().optional(),
   chartMemberScope: z.enum(BOOK_CHART_MEMBER_SCOPES).optional(),
+  registerStyle: z.enum(BOOK_REGISTER_STYLES).optional(),
   registerDirection: z.enum(BOOK_REGISTER_DIRECTIONS).optional(),
   eulerChartMode: z.enum(BOOK_EULER_CHART_MODES).optional(),
   showBiography: z.boolean().optional(),
@@ -539,6 +541,7 @@ export const BookLayoutConfigSchema = z.object({
   lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
   showTreeSpouse: z.boolean().optional(),
   chartMemberScope: z.enum(BOOK_CHART_MEMBER_SCOPES).optional(),
+  registerStyle: z.enum(BOOK_REGISTER_STYLES).optional(),
   registerDirection: z.enum(BOOK_REGISTER_DIRECTIONS).optional(),
   eulerChartMode: z.enum(BOOK_EULER_CHART_MODES).optional(),
   showBiography: z.boolean().optional(),
@@ -592,7 +595,35 @@ export type FamilyFrontMatterDefaults = z.infer<
   typeof FamilyFrontMatterDefaultsSchema
 >;
 
-/** 家族级 1:1 成书体例与封面扉页配置（ADR-0154 / ADR-0155）：剥离单本卷册 publishingMeta / startPageNo。 */
+/** 单套标准体例下独立保存的个性化参数桶（ADR-0194）。 */
+export const BookPresetProfileSchema = z.object({
+  bindingStyle: z.enum(BOOK_BINDING_STYLES).optional(),
+  paperSize: z.enum(BOOK_PAPER_SIZES).optional(),
+  borderStyle: z.enum(BOOK_BORDER_STYLES).optional(),
+  generationTitleBorderStyle: z
+    .enum(BOOK_GENERATION_TITLE_BORDER_STYLES)
+    .optional(),
+  headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
+  pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES).optional(),
+  lineageTreeVariant: z.enum(BOOK_LINEAGE_TREE_VARIANTS).optional(),
+  lineageTreeGenerations: z.coerce.number().int().min(5).max(10).optional(),
+  registerStyle: z.enum(BOOK_REGISTER_STYLES).optional(),
+  eulerChartMode: z.enum(BOOK_EULER_CHART_MODES).optional(),
+  photoDisplayMode: z.enum(BOOK_PHOTO_DISPLAY_MODES).optional(),
+});
+export type BookPresetProfileInput = z.infer<typeof BookPresetProfileSchema>;
+
+/** 5 套标准体例个性化参数显式映射表（避免 z.record(enum) 影响 OpenAPI 生成）。 */
+export const BookPresetProfilesMapSchema = z.object({
+  modern_horizontal: BookPresetProfileSchema.optional(),
+  euler_vertical: BookPresetProfileSchema.optional(),
+  euler_horizontal: BookPresetProfileSchema.optional(),
+  su_vertical: BookPresetProfileSchema.optional(),
+  su_horizontal: BookPresetProfileSchema.optional(),
+});
+export type BookPresetProfilesMap = z.infer<typeof BookPresetProfilesMapSchema>;
+
+/** 家族级 1:1 成书体例与生成母版配置（ADR-0154 / ADR-0155 / ADR-0194）：剥离单本卷册 publishingMeta / startPageNo。 */
 export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
   startPageNo: true,
   publishingMeta: true,
@@ -602,6 +633,8 @@ export const FamilyLayoutConfigSchema = BookLayoutConfigSchema.omit({
     .record(z.string().max(40), FrontMatterFieldTypographySchema)
     .optional(),
   frontMatterDefaults: FamilyFrontMatterDefaultsSchema.optional(),
+  /** 5 套标准体例各自独立的个性化参数桶（ADR-0194，JSONB 零 SQL 迁移） */
+  presetProfiles: BookPresetProfilesMapSchema.optional(),
   /** 家族默认成书起始页码（缺省为 1，新建谱书自动继承） */
   defaultVolumeNo: z.string().trim().max(40).optional(),
   defaultStartPageNo: z.coerce.number().int().min(1).max(99999).optional(),

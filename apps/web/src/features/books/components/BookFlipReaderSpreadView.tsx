@@ -253,6 +253,10 @@ export const BookFlipReaderSpreadView: React.FC<
         data-testid="flip-reader-spread"
         className={`relative flex items-stretch ${
           reservedSide ? 'bg-transparent' : paperElevationClass
+        } ${
+          isFlipping
+            ? 'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none'
+            : ''
         }`}
         style={combinedStyle}
       >

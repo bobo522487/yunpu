@@ -364,7 +364,7 @@ describe('createWorkbenchScopeAdapter (family & book dual adapters)', () => {
     expect(adapter.getArchiveCode(snap)).toBe('ARC-001');
 
     const styleRes = adapter.changeFrontMatterStyle(snap, {
-      coverPattern: 'cloud',
+      coverPattern: 'pattern_1',
       titleStyle: 'modern',
     });
     expect(styleRes.delayMs).toBe(0);
@@ -374,7 +374,7 @@ describe('createWorkbenchScopeAdapter (family & book dual adapters)', () => {
     const composed = adapter.composeLayout(snap, 2026);
     const previewBook = adapter.buildPreviewBook(snap, composed, '百忍堂');
     expect(previewBook.bookName).toBe('清河张氏东房谱');
-    expect(composed.coverPattern).toBe('cloud');
+    expect(composed.coverPattern).toBe('pattern_1');
 
     const resetRes = adapter.resetToFamilyDefaults(snap);
     expect(resetRes).not.toBeNull();

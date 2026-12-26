@@ -340,7 +340,7 @@ export function appendLineagePages(params: AppendLineagePagesParams): number {
               ? '配'
               : '继配');
         const spGraphKids = getChildren(chartGraphIndex, sp.id);
-        const spKidIds = new Set(spGraphKids.map((c) => c.id));
+        const spKidIds = new Set(spGraphKids.map((c) => c.childId));
         const spKids =
           spKidIds.size > 0
             ? kids.filter((k) => spKidIds.has(k.id))

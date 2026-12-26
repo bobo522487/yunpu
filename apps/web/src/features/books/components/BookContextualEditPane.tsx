@@ -11,7 +11,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { extractPlainTextFromHtml } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
 import { type BookCatalogCommand } from '../domain/bookCatalog';
 import { resolveBookStylePreset } from '../domain/bookLayoutPresets';
@@ -113,10 +112,7 @@ const InlineArticleInspectorPanel: React.FC<{
     );
   }, [node.id, node.displayTitle, articleDoc.title, node.sourceTitle]);
 
-  const wordCount = useMemo(() => {
-    const plain = extractPlainTextFromHtml(articleDoc.contentHtml || '');
-    return plain.replace(/\s+/g, '').length;
-  }, [articleDoc.contentHtml]);
+  const wordCount = articleDoc.wordCount ?? 0;
 
   const commitDisplayTitle = () => {
     const trimmed = displayTitle.trim();

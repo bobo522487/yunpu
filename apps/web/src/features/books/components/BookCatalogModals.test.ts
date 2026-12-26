@@ -2,6 +2,30 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    children,
+    className,
+    onClick,
+    ...rest
+  }: {
+    children?: React.ReactNode;
+    className?: string;
+    onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+    'data-testid'?: string;
+  }) =>
+    React.createElement(
+      'a',
+      {
+        href: '#',
+        className,
+        onClick,
+        'data-testid': rest['data-testid'],
+      },
+      children,
+    ),
+}));
 import {
   createEmptyBookSections,
   DEFAULT_BOOK_LAYOUT,

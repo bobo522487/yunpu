@@ -270,7 +270,7 @@ export async function drawLineageTablePage(
     const padX = Math.max(6, Math.round(bodyFont * 0.65));
     const padY = Math.max(6, Math.round(bodyFont * 0.5));
     const col1W = Math.round(box.w * 0.12);
-    const col2W = Math.round(box.w * 0.14);
+    const col2W = Math.round(box.w * 0.16);
     const col1X = box.x;
     const col2X = box.x + col1W;
     const col3X = box.x + col1W + col2W;
@@ -279,11 +279,11 @@ export async function drawLineageTablePage(
     const maxBottomY = box.y + box.h - 2;
     let y = tableTopY;
 
-    const strokeHLine = (ly: number) => {
+    const strokeHLine = (ly: number, fromX: number = box.x) => {
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(box.x, ly);
+      ctx.moveTo(fromX, ly);
       ctx.lineTo(box.x + box.w, ly);
       ctx.stroke();
     };
@@ -434,17 +434,59 @@ export async function drawLineageTablePage(
       y += genRowH;
       strokeHLine(y);
 
-      for (const entry of group.entries) {
+      let pendingCol1Span: {
+        topY: number;
+        entry: LineageTablePageScene['groups'][number]['entries'][number];
+      } | null = null;
+
+      const flushCol1Span = (bottomY: number) => {
+        if (!pendingCol1Span) return;
+        const { topY, entry: spanEntry } = pendingCol1Span;
+        const midY = (topY + bottomY) / 2;
+        ctx.fillStyle = ink;
+        ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (spanEntry.identityLabel) {
+          ctx.fillText(spanEntry.identityLabel, col1X + col1W / 2, midY);
+        } else if (spanEntry.fatherName) {
+          const lineGap = Math.round(bodyFont * 0.68);
+          ctx.fillText(spanEntry.fatherName, col1X + col1W / 2, midY - lineGap);
+          ctx.fillText(
+            spanEntry.rank || '之子',
+            col1X + col1W / 2,
+            midY + lineGap,
+          );
+        }
+        ctx.textBaseline = 'alphabetic';
+        pendingCol1Span = null;
+      };
+
+      for (let entryIdx = 0; entryIdx < group.entries.length; entryIdx += 1) {
+        const entry = group.entries[entryIdx];
         if (y > maxBottomY - 20) break;
         const rowTopY = y;
-        const avatarW = entry.avatarUrl ? Math.round(bodyFont * 4.2) : 0;
-        const avatarH = entry.avatarUrl ? Math.round((avatarW * 4) / 3) : 0;
-        const avatarGap = entry.avatarUrl ? Math.round(bodyFont * 0.7) : 0;
+        const isMergedSpouseFollower = entry.isSpouseRow && entryIdx > 0;
+        const nextEntry = group.entries[entryIdx + 1];
+        const nextIsMergedSpouse = Boolean(nextEntry?.isSpouseRow);
+
+        if (!isMergedSpouseFollower) {
+          pendingCol1Span = { topY: rowTopY, entry };
+        }
+
+        const hasAvatar = Boolean(entry.avatarUrl);
+        const avatarW = hasAvatar
+          ? Math.max(
+              24,
+              Math.min(Math.round(col2W * 0.8), Math.round(bodyFont * 5.2)),
+            )
+          : 0;
+        const avatarH = hasAvatar ? Math.round((avatarW * 4) / 3) : 0;
+        const avatarGap = hasAvatar ? Math.round(bodyFont * 0.45) : 0;
+
+        // Col 3 enjoys 100% of its 72% width now that portrait lives under name in Col 2
         const textStartX = col3X + padX;
-        const textMaxW = Math.max(
-          bodyFont * 6,
-          col3W - padX * 2 - avatarW - avatarGap,
-        );
+        const textMaxW = Math.max(bodyFont * 6, col3W - padX * 2);
 
         const rowSpans: BiographyTextSpan[] = entry.hasRenderedBio
           ? [
@@ -488,48 +530,68 @@ export async function drawLineageTablePage(
           Math.round(nameFont * 2.35),
           measuredEndY - firstBaselineY + Math.round(bodyFont * 0.25),
         );
-        const minRowH = Math.max(textContentH, avatarH) + padY * 2;
-        const rowBottomY = Math.min(maxBottomY, rowTopY + minRowH);
-        const rowMidY = (rowTopY + rowBottomY) / 2;
 
-        // Col 1: 身份/父名排行（水平+垂直居中）
-        ctx.fillStyle = ink;
-        ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
+        const roleLineH =
+          entry.isSpouseRow && entry.identityLabel
+            ? Math.round(bodyFont * 1.25)
+            : 0;
+        const nameLineH = Math.round(nameFont * 1.35);
+        const chartRefLineH = entry.chartCompactPageNo
+          ? Math.round(chartRefFont * 1.3)
+          : 0;
+        const col2StackH =
+          roleLineH + nameLineH + chartRefLineH + (hasAvatar ? avatarGap + avatarH : 0);
+
+        const minRowH = Math.max(textContentH, col2StackH) + padY * 2;
+        const rowBottomY = Math.min(maxBottomY, rowTopY + minRowH);
+
+        // Col 2: 配偶称谓（仅配偶行）+ 谱名 + 世系图反查页码 ↖N + 谱名正下方 3:4 肖像（水平+垂直居中）
+        let col2CursorY = (rowTopY + rowBottomY - col2StackH) / 2;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        if (entry.identityLabel) {
-          ctx.fillText(entry.identityLabel, col1X + col1W / 2, rowMidY);
-        } else if (entry.fatherName) {
-          const lineGap = Math.round(bodyFont * 0.68);
-          ctx.fillText(entry.fatherName, col1X + col1W / 2, rowMidY - lineGap);
-          ctx.fillText(
-            entry.rank || '之子',
-            col1X + col1W / 2,
-            rowMidY + lineGap,
-          );
-        }
-
-        // Col 2: 谱名 + 世系图反查页码 ↖N（水平+垂直居中）
-        if (entry.chartCompactPageNo) {
-          const offset = Math.round(nameFont * 0.45);
+        if (entry.isSpouseRow && entry.identityLabel) {
           ctx.fillStyle = ink;
-          ctx.font = `500 ${nameFont}px ${nameFontFamily}`;
-          ctx.fillText(entry.name, col2X + col2W / 2, rowMidY - offset);
+          ctx.font = `400 ${bodyFont}px ${bodyFontFamily}`;
+          ctx.fillText(
+            entry.identityLabel,
+            col2X + col2W / 2,
+            col2CursorY + roleLineH / 2,
+          );
+          col2CursorY += roleLineH;
+        }
+        ctx.fillStyle = ink;
+        ctx.font = `500 ${nameFont}px ${nameFontFamily}`;
+        ctx.fillText(
+          entry.name,
+          col2X + col2W / 2,
+          col2CursorY + nameLineH / 2,
+        );
+        col2CursorY += nameLineH;
+        if (entry.chartCompactPageNo) {
           ctx.fillStyle = muted;
           ctx.font = `400 ${chartRefFont}px ${bodyFontFamily}`;
           ctx.fillText(
             `↖${entry.chartCompactPageNo}`,
             col2X + col2W / 2,
-            rowMidY + Math.round(nameFont * 0.58),
+            col2CursorY + chartRefLineH / 2,
           );
-        } else {
-          ctx.fillStyle = ink;
-          ctx.font = `500 ${nameFont}px ${nameFontFamily}`;
-          ctx.fillText(entry.name, col2X + col2W / 2, rowMidY);
+          col2CursorY += chartRefLineH;
         }
         ctx.textBaseline = 'alphabetic';
 
-        // Col 3: 左侧行传富文本 + 右侧 3:4 竖版肖像（无头像不占位）
+        if (entry.avatarUrl && avatarW > 0 && avatarH > 0) {
+          const img = await loadImage(entry.avatarUrl).catch(() => null);
+          if (img) {
+            const imgX = col2X + Math.round((col2W - avatarW) / 2);
+            const imgY = Math.round(col2CursorY + avatarGap);
+            drawImageCover(ctx, img, imgX, imgY, avatarW, avatarH);
+            ctx.strokeStyle = '#d6cfc7';
+            ctx.lineWidth = 0.75;
+            ctx.strokeRect(imgX, imgY, avatarW, avatarH);
+          }
+        }
+
+        // Col 3: 100% 宽度行传富文本
         if (rowSpans.length > 0) {
           drawWrappedRichHorizontalLines(
             ctx,
@@ -549,24 +611,18 @@ export async function drawLineageTablePage(
             },
           );
         }
-        if (entry.avatarUrl && avatarW > 0 && avatarH > 0) {
-          const img = await loadImage(entry.avatarUrl).catch(() => null);
-          if (img) {
-            drawImageCover(
-              ctx,
-              img,
-              col3X + col3W - padX - avatarW,
-              rowTopY + padY,
-              avatarW,
-              avatarH,
-            );
-          }
-        }
 
         strokeRowVLines(rowTopY, rowBottomY);
         y = rowBottomY;
-        strokeHLine(y);
+        if (nextIsMergedSpouse) {
+          // 夫妻不分栏：第 1 列内部不画横线，仅从第 2 列起绘制分隔线
+          strokeHLine(y, col2X);
+        } else {
+          flushCol1Span(y);
+          strokeHLine(y);
+        }
       }
+      flushCol1Span(y);
     }
 
     // 表格统一 crisp 1px 黑框

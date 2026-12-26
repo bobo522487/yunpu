@@ -138,3 +138,17 @@ export function formatDiaoxianSpouseCaption(
   if (chars.length <= maxChars) return full;
   return `${chars.slice(0, Math.max(2, maxChars - 1)).join('')}…`;
 }
+
+export function resolveDiaoxianSpouseItems(
+  person: {
+    spouses?: ReadonlyArray<DiaoxianSpouseItem>;
+    spousesText?: string;
+  },
+  showTreeSpouse: boolean,
+): DiaoxianSpouseItem[] {
+  if (!showTreeSpouse) return [];
+  if (person.spouses && person.spouses.length > 0) {
+    return person.spouses.filter((item) => Boolean(item.name?.trim()));
+  }
+  return parseLegacySpousesTextToItems(person.spousesText);
+}

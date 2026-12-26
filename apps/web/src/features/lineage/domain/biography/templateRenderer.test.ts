@@ -341,6 +341,7 @@ describe('templateRenderer', () => {
     const expectedByMode: Record<BookPunctuationStyle, string> = {
       punctuation: '1920年生。配李秀兰，1920年生，1995年殁。',
       punctuation_no_period: '1920年生，配李秀兰，1920年生，1995年殁',
+      punctuation_ellipsis: '1920年生。配李秀兰，1920年生，1995年殁。',
       space: '1920年生 配李秀兰 1920年生 1995年殁',
       none: '1920年生配李秀兰1920年生1995年殁',
     };

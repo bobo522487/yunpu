@@ -33,7 +33,7 @@ ADR-0193 将标准体例收口为 5 套 4 字预设后，实践中暴露三类�
 
 4. **封面 / 扉页 / 封底归还单本谱书**
    - `composeBookLayoutConfig` 恢复单册 6 项视觉键合并（`pageTemplates`、`fieldStyles`、`customPageBgModes`、`customPageImages`、`coverPattern`、`coverTitleSlipStyle`），仍剥离 `layoutOverride` 与 `presetProfiles`。
-   - 谱书编辑器开放封一、封二、扉页正面/反面、封三、封底的完整独立配置（`contentOnly={false}`）；目录 / 索引 / 世系图 / 世系表维持只读卡并仅向有编辑权限者提供 `体例设置` 与 `生成设置` 直达入口。
+   - 谱书编辑器开放封一、封二、扉页正面/反面、封三、封底的完整独立配置（`contentOnly={false}`）；目录 / 索引 / 世系图 / 世系表在具备编辑权限时直接在谱书编辑器右栏内嵌体例与生成设置即时回写家族 `layoutConfig`（参见 ADR-0196 v4），无编辑权限者维持只读卡。
 
 5. **小程序端对齐**
    - `subpackages/family-manage/layout.js` 切换预设时快照当前体例个性字段到 `presetProfiles` 并还原目标体例已保存的个性字段，保留全族共性字段。

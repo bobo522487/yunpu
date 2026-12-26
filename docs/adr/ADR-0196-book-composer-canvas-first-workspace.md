@@ -30,6 +30,11 @@
    - 在双页预览模式下，封面与封底仍保持 `buildFlipSpreads` 的单页数据语义（`indices: [0]` / `[totalPages - 1]`），视图层按物理开本方向（左开：封面居右左留空、封底居左右留空；右开反之）在另一侧渲染**透明虚线占位框**（无纸面阴影、无中缝线，仅真实封面/封底单页带纸张投影），明确指示双页模式已开启且避免与真实白纸衬页混淆。
    - 翻页时按 `openDirection` 与步进方向触发 240ms `cubic-bezier(0.22, 1, 0.36, 1)` 关键帧翻转（仅动画化 `transform` / `opacity`）与轻高光扫过，并完整响应 `prefers-reduced-motion: reduce`。
 
+7. **右栏内嵌家族体例与生成设置即时回写（v4 补充）**：
+   - 在选中目录 / 索引 / 世系图 / 世系表节点且具备家族体例编辑权限时，右栏直接挂载 `BookInlineFamilyLayoutInspector`（无页内抽屉、无路由跳转），通过「体例设置 / 生成设置」双分段标签在右栏纵向滚动直接点改全部 5 套体例预设、11 项 `presetProfiles` 个性参数与 5 类全族共性生成设置（复用 `BookLayoutSettingsPanel` `sharedOnly`）。
+   - 修改即时静默回写家族 `layoutConfig`（`updateFamilyLayoutConfig`，不弹 toast、不加作用域微提示，仅保留异常/409 冲突错误恢复），并通过缓存失效实时刷新中栏真实谱书预览。
+   - `/projects/:projectId/settings` 仍保留作为全族统一管理入口，双向同源同步；无编辑权限的只读成员继续展示 `book-context-family-style-readonly` 摘要卡。
+
 ## 后果
 
 - **正面**：桌面任意主流分辨率下成书预览始终居中常驻、视野最大化；彻底消除双顶栏与中栏空置；谱文与世系两条内容生产线与谱书编纂边界完全对称清晰。

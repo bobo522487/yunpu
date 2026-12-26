@@ -147,6 +147,7 @@ export async function renderCompiledPageToContext(
     resolvedHall,
     banxinSide,
     allPages,
+    pxPerMm,
   });
 
   switch (scene.body.kind) {

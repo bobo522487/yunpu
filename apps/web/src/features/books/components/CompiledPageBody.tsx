@@ -1,17 +1,14 @@
 import React from 'react';
-import type { PageBodyRenderScene } from '../domain/bookPageScene';
 import {
-  buildHorizontalIndexColumns,
-  buildVerticalIndexTiers,
-  normalizeIndexColumnCount,
-} from '../domain/bookIndexLayout';
-import { groupIndexRowsByStrokeAndPinyin } from '../domain/chineseIndexGrouper';
+  resolveArticlePageLayoutMetrics,
+  resolveIndexPageLayout,
+  type PageBodyRenderScene,
+} from '../domain/bookPageScene';
 import {
   EDITOR_CSS_PX_PER_MM,
   formatVerticalTocPageNo,
   mapVerticalPunctuation,
   mapVerticalRegisterPunctuation,
-  resolveArticleMetrics,
   resolveRegisterTypography,
   VERTICAL_MIN_COL_PITCH_RATIO,
 } from '../domain/bookTypesettingEngine';
@@ -210,15 +207,12 @@ export const CompiledPageBody: React.FC<{
     if (articleRenderContext) {
       const { layout, editorContentWidth, editorContentHeight, scale } =
         articleRenderContext;
-      const metrics = resolveArticleMetrics(
+      const { metrics, headerMetrics } = resolveArticlePageLayoutMetrics(
+        body,
         layout,
         EDITOR_CSS_PX_PER_MM,
-        body.writingDirection,
       );
-      const titleBottomPx = Math.round(
-        metrics.titleFont * (body.visibleAuthor ? 0.55 : 1.15),
-      );
-      const authorBottomPx = Math.round(metrics.authorFont * 1.2);
+      const { titleBottomPx, authorBottomPx } = headerMetrics;
       const scaledHeightPx = Math.floor(editorContentHeight * scale);
       const scaledWidthPx = Math.floor(editorContentWidth * scale);
       const headingCssVars = {
@@ -231,11 +225,8 @@ export const CompiledPageBody: React.FC<{
       } as React.CSSProperties;
 
       if (metrics.isVertical) {
-        const verticalLineHeight = Math.max(
-          VERTICAL_MIN_COL_PITCH_RATIO,
-          metrics.lineRatio,
-        );
-        const headerTrailingGapPx = Math.round(metrics.bodyFont * 0.8);
+        const { verticalLineHeight, headerTrailingGap: headerTrailingGapPx } =
+          headerMetrics;
         return (
           <div
             data-article-physical-preview="true"
@@ -439,26 +430,11 @@ export const CompiledPageBody: React.FC<{
   }
 
   if (body.kind === 'lineage_index') {
-    const colCount = normalizeIndexColumnCount(body.columns);
-    const isVerticalIndex = body.tableDirection === 'vertical';
-    const effectiveGroups =
-      body.strokeGroups.length > 0
-        ? body.strokeGroups
-        : groupIndexRowsByStrokeAndPinyin(
-            body.classicalRows.map((r) => ({
-              name: r.name,
-              generation: r.generation,
-              fatherName: r.fatherName,
-              pageRef: r.targetPageNo,
-            })),
-          );
+    const indexLayout = resolveIndexPageLayout(body, pageNumberStyle);
+    const { colCount } = indexLayout;
 
-    if (isVerticalIndex) {
-      const verticalLayout = buildVerticalIndexTiers(
-        effectiveGroups,
-        colCount,
-        pageNumberStyle,
-      );
+    if (indexLayout.verticalLayout) {
+      const { verticalLayout } = indexLayout;
 
       return (
         <div
@@ -569,11 +545,7 @@ export const CompiledPageBody: React.FC<{
       );
     }
 
-    const horizontalColumns = buildHorizontalIndexColumns(
-      effectiveGroups,
-      colCount,
-      pageNumberStyle,
-    );
+    const horizontalColumns = indexLayout.horizontalColumns ?? [];
 
     return (
       <div

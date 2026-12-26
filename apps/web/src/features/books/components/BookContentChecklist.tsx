@@ -11,6 +11,7 @@ import {
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import {
+  AlertTriangle,
   BookCheck,
   BookOpen,
   CheckCircle2,
@@ -106,6 +107,8 @@ export interface BookContentChecklistProps {
   onRetrySave?: () => void;
   onResetSave?: () => void;
   onOpenBuildModal?: () => void;
+  /** 顶栏已承载全书设置与制作导出时，隐藏清单内重复按钮，仅在有异常或未同步项时显示静默提示条（ADR-0196） */
+  hideGlobalActions?: boolean;
 }
 
 interface ArticleModalTarget {
@@ -148,6 +151,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
   onRetrySave,
   onResetSave,
   onOpenBuildModal,
+  hideGlobalActions = false,
 }) => {
   const volumes = useMemo(
     () => getCatalogVolumes(book.sections),
@@ -157,6 +161,23 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
     () => countFamilyBookableAssets({ articleTree, lineageTree }),
     [articleTree, lineageTree],
   );
+  const unsyncedFamilyCount = useMemo(() => {
+    const refArticles = new Set<string>();
+    const refCharts = new Set<string>();
+    for (const vol of volumes) {
+      for (const item of vol.items) {
+        const leaves = item.nodeType === 'chapter' ? item.children : [item];
+        for (const leaf of leaves) {
+          if (leaf.nodeType === 'article') refArticles.add(leaf.sourceArticleId);
+          else if (leaf.nodeType === 'lineage') refCharts.add(leaf.chartId);
+        }
+      }
+    }
+    return (
+      Math.max(0, familyCounts.articleCount - refArticles.size) +
+      Math.max(0, familyCounts.chartCount - refCharts.size)
+    );
+  }, [volumes, familyCounts]);
   const issueByArticleId = useMemo(
     () => new Map(auditIssues.map((i) => [i.sourceArticleId, i])),
     [auditIssues],
@@ -431,7 +452,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               <PanelLeftOpen size={16} />
             </button>
           )}
-          {onOpenGlobalSettings && (
+          {!hideGlobalActions && onOpenGlobalSettings && (
             <button
               type="button"
               data-testid="book-global-settings-btn"
@@ -449,7 +470,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
             </button>
           )}
         </div>
-        {onOpenBuildModal && (
+        {!hideGlobalActions && onOpenBuildModal && (
           <button
             type="button"
             data-testid="book-publish-open-btn"
@@ -524,7 +545,7 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
               <GitFork size={13} />
             </Button>
           )}
-          {onOpenGlobalSettings && (
+          {!hideGlobalActions && onOpenGlobalSettings && (
             <button
               type="button"
               data-testid="book-global-settings-btn"
@@ -956,8 +977,57 @@ export const BookContentChecklist: React.FC<BookContentChecklistProps> = ({
         )}
       </div>
 
-      {/* 固定底栏：页数 / 发布态 / 保存异常 + 制作谱书主按钮（ADR-0190） */}
-      {onOpenBuildModal && (
+      {/* 静默异常/增量提醒条（ADR-0196）：仅存在审计异常或未入册新内容时出现 */}
+      {hideGlobalActions &&
+        (auditIssues.length > 0 || (totalItems > 0 && unsyncedFamilyCount > 0)) && (
+          <div
+            data-testid="book-checklist-notice-bar"
+            className={`shrink-0 border-t px-3 py-2 flex items-center justify-between gap-2 text-[12px] ${
+              auditIssues.length > 0
+                ? 'border-amber-500/30 bg-amber-500/8 text-amber-800 dark:text-amber-300'
+                : 'border-border/75 bg-[var(--surface-subtle)]/80 text-muted-foreground'
+            }`}
+          >
+            {auditIssues.length > 0 ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <AlertTriangle size={13} className="shrink-0" aria-hidden />
+                  <span className="truncate tabular-nums">
+                    {auditIssues.length} 处谱文引用异常
+                  </span>
+                </span>
+                {onOpenBuildModal && (
+                  <button
+                    type="button"
+                    onClick={onOpenBuildModal}
+                    className="shrink-0 font-medium underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                  >
+                    检查
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                  <Sparkles size={13} className="text-primary shrink-0" aria-hidden />
+                  <span className="truncate tabular-nums">
+                    {unsyncedFamilyCount} 项新内容未入册
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onSyncAllFamilyContent}
+                  className="shrink-0 font-medium text-primary hover:underline cursor-pointer"
+                >
+                  同步
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+      {/* 固定底栏：独立使用时保留（ADR-0190 兼容） */}
+      {!hideGlobalActions && onOpenBuildModal && (
         <div
           data-testid="book-checklist-footer"
           className="shrink-0 border-t border-border/80 bg-card/90 px-3 py-2.5 space-y-2"

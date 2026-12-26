@@ -15,7 +15,7 @@ import {
   type DiaoxianNodeCaptions,
   type DiaoxianPerson,
   type DiaoxianVariantSpec,
-  type HorizontalConnectorSegment,
+  type DiaoxianLineSegment,
 } from './diaoxianLayout';
 
 export interface DiaoxianFitMetrics {
@@ -201,7 +201,7 @@ export interface HorizontalDrawNode {
   captions: DiaoxianNodeCaptions;
 }
 
-export interface HorizontalDrawSegment extends HorizontalConnectorSegment {
+export interface HorizontalDrawSegment extends DiaoxianLineSegment {
   isSecondary: boolean;
 }
 
@@ -298,7 +298,7 @@ export function buildHorizontalLineageTreeDrawPlan(
       );
     };
 
-    const anchors = new Map<string, DiaoxianNodeAnchor>();
+    const anchors = new Map<string, DiaoxianNodeAnchor & { rightX: number }>();
     for (const n of layoutNodes) {
       anchors.set(n.person.id, {
         dotX: computeRawDotCenterX(n.colIdx, n.person.name),
@@ -474,6 +474,7 @@ export function buildHorizontalLineageTreeDrawPlan(
   );
 
   interface PdfHorizontalAnchor extends DiaoxianNodeAnchor {
+    rightX: number;
     colCenterX: number;
     fittedFont: number;
     label: string;

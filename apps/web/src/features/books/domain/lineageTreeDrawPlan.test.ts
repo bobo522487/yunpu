@@ -22,6 +22,7 @@ function makePerson(
 ): DiaoxianPerson {
   return {
     sex: 'male',
+    fatherId: null,
     ...overrides,
   };
 }
@@ -52,6 +53,7 @@ describe('lineageTreeDrawPlan — vertical draw plan (Web & PDF parity)', () => 
       crossPageBuses: [
         {
           parentId: 'p1',
+          parentName: '文祥',
           parentGeneration: 1,
           childGeneration: 2,
           childIds: ['p2', 'p3'],

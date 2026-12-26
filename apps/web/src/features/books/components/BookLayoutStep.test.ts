@@ -426,7 +426,13 @@ describe('CompiledPageRenderer modern book layout (ADR-0112)', () => {
     expect(bioHtml).toContain('第二世');
     expect(bioHtml).toContain('金氏');
     expect(bioHtml).toContain('子一');
+    expect(bioHtml).toContain('data-register-variant="modern_horizontal_table"');
+    expect(bioHtml).toContain('data-gen-plaque-style="none"');
+    expect(bioHtml).toContain('父亲<br/>谱名');
+    expect(bioHtml).toContain('本世<br/>谱名');
+    expect(bioHtml).toContain('行传');
     expect(bioHtml).toContain('<strong class="font-bold">箕</strong>之子');
+    expect(bioHtml).toContain('data-inline-page-ref="1"');
     expect(bioHtml).toContain('P6');
   });
 

@@ -26,7 +26,7 @@ describe('lineageStyleStrategy (ADR-0182 / ADR-0192)', () => {
     const euler = getLineageStyleStrategy('euler');
     expect(euler.allowedChartDirections).toEqual(['vertical', 'horizontal']);
     expect(euler.allowedRegisterDirections).toEqual(['vertical', 'horizontal']);
-    expect(euler.allowedRegisterStyles).toEqual(['euler_grid', 'flow']);
+    expect(euler.allowedRegisterStyles).toEqual(['euler_grid', 'flow', 'modern_table']);
 
     const normEulerHoriz = euler.normalizeLayout({
       ...DEFAULT_BOOK_LAYOUT,
@@ -48,7 +48,7 @@ describe('lineageStyleStrategy (ADR-0182 / ADR-0192)', () => {
     const modern = getLineageStyleStrategy('modern_double');
     expect(modern.allowedChartDirections).toEqual(['vertical', 'horizontal']);
     expect(modern.allowedRegisterDirections).toEqual(['vertical', 'horizontal']);
-    expect(modern.allowedRegisterStyles).toEqual(['euler_grid', 'flow']);
+    expect(modern.allowedRegisterStyles).toEqual(['euler_grid', 'flow', 'modern_table']);
 
     const normModernVert = modern.normalizeLayout({
       ...DEFAULT_BOOK_LAYOUT,
@@ -74,6 +74,15 @@ describe('lineageStyleStrategy (ADR-0182 / ADR-0192)', () => {
     expect(legacyEuler.chartGeometry).toBe('euler_grid');
     expect(legacyEuler.registerStyle).toBe('euler_grid');
     expect(legacyEuler.registerDirection).toBe('vertical');
+
+    // ADR-0195: legacy modern_double with 'flow' or omitted registerStyle upgrades to 'modern_table'
+    const upgradedModern = modern.normalizeLayout({
+      ...DEFAULT_BOOK_LAYOUT,
+      lineageStyle: 'modern_double',
+      registerStyle: 'flow',
+      registerDirection: 'horizontal',
+    });
+    expect(upgradedModern.registerStyle).toBe('modern_table');
   });
 
   it('resolves the 2x2 register matrix independently from headerStyle (no header hijacking)', () => {
@@ -88,6 +97,12 @@ describe('lineageStyleStrategy (ADR-0182 / ADR-0192)', () => {
     );
     expect(resolveRegisterLayoutKind('flow', 'horizontal')).toBe(
       'modern_horizontal_flow',
+    );
+    expect(resolveRegisterLayoutKind('modern_table', 'horizontal')).toBe(
+      'modern_horizontal_table',
+    );
+    expect(resolveRegisterLayoutKind('modern_table', 'vertical')).toBe(
+      'su_vertical_flow',
     );
 
     const euler = getLineageStyleStrategy('euler');

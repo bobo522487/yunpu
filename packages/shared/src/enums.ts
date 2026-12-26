@@ -351,7 +351,11 @@ export type BookChartMemberScope = (typeof BOOK_CHART_MEMBER_SCOPES)[number];
 export const BOOK_REGISTER_DIRECTIONS = ["vertical", "horizontal"] as const;
 export type BookRegisterDirection = (typeof BOOK_REGISTER_DIRECTIONS)[number];
 
-export const BOOK_REGISTER_STYLES = ["euler_grid", "flow"] as const;
+export const BOOK_REGISTER_STYLES = [
+  "euler_grid",
+  "flow",
+  "modern_table",
+] as const;
 export type BookRegisterStyle = (typeof BOOK_REGISTER_STYLES)[number];
 
 export const BOOK_EULER_CHART_MODES = ["split", "inline_brief"] as const;

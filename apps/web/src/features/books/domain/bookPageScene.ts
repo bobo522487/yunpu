@@ -28,6 +28,7 @@ import {
 import {
   mergeBiographyRunsWithBoldNames,
   partitionChildrenRefsBySex,
+  splitInlinePageRefSpans,
   type BiographyTextSpan,
 } from './bookBiographyHighlight';
 import type { BanxinSide } from './bookFlipReaderModel';
@@ -527,7 +528,9 @@ export function buildPageRenderScene(options: {
       resolved.headerStyle,
       resolved.registerStyle,
     );
-    const isModernBiography = registerVariant === 'modern_horizontal_flow';
+    const isModernTable = registerVariant === 'modern_horizontal_table';
+    const isModernBiography =
+      registerVariant === 'modern_horizontal_flow' || isModernTable;
     const rawEntries: CompiledLineageEntry[] = page.lineageEntries ?? [];
 
     const memberScenes: LineageTableMemberScene[] = rawEntries.map(
@@ -535,13 +538,16 @@ export function buildPageRenderScene(options: {
         const vmItem = vm.lineageEntries[idx];
         const summaryText = vmItem?.summaryText ?? rawEntry.summaryText ?? '';
         const hasRenderedBio = Boolean(resolved.showBiography && summaryText);
-        const bioSpans = hasRenderedBio
+        const rawBioSpans = hasRenderedBio
           ? mergeBiographyRunsWithBoldNames(
               rawEntry.summaryRuns,
               summaryText,
               rawEntry.highlightNames,
             )
           : [];
+        const bioSpans = isModernTable
+          ? splitInlinePageRefSpans(rawBioSpans)
+          : rawBioSpans;
         const secondaryKinshipNotes = hasRenderedBio
           ? (rawEntry.childrenRefs ?? [])
               .filter(

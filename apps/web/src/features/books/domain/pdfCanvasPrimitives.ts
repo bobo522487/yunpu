@@ -294,10 +294,23 @@ export function drawWrappedRichHorizontalLines(
   boldFont: string,
   normalColor: string,
   boldColor: string,
+  options?: {
+    pageRefFont?: string;
+    pageRefColor?: string;
+    dryRun?: boolean;
+  },
 ): number {
+  const pageRefFont = options?.pageRefFont;
+  const pageRefColor = options?.pageRefColor ?? normalColor;
+  const dryRun = Boolean(options?.dryRun);
   let y = startY;
-  let lineRuns: Array<{ text: string; bold: boolean }> = [];
+  let lineRuns: Array<{ text: string; bold: boolean; isPageRef: boolean }> = [];
   let lineW = 0;
+
+  const fontFor = (bold: boolean, isPageRef: boolean) =>
+    isPageRef && pageRefFont ? pageRefFont : bold ? boldFont : normalFont;
+  const colorFor = (bold: boolean, isPageRef: boolean) =>
+    isPageRef && pageRefFont ? pageRefColor : bold ? boldColor : normalColor;
 
   const flushLine = () => {
     if (y > maxY) {
@@ -305,13 +318,15 @@ export function drawWrappedRichHorizontalLines(
       lineW = 0;
       return;
     }
-    let cx = startX;
-    ctx.textAlign = 'left';
-    for (const run of lineRuns) {
-      ctx.font = run.bold ? boldFont : normalFont;
-      ctx.fillStyle = run.bold ? boldColor : normalColor;
-      ctx.fillText(run.text, cx, y);
-      cx += ctx.measureText(run.text).width;
+    if (!dryRun) {
+      let cx = startX;
+      ctx.textAlign = 'left';
+      for (const run of lineRuns) {
+        ctx.font = fontFor(run.bold, run.isPageRef);
+        ctx.fillStyle = colorFor(run.bold, run.isPageRef);
+        ctx.fillText(run.text, cx, y);
+        cx += ctx.measureText(run.text).width;
+      }
     }
     y += lineStep;
     lineRuns = [];
@@ -319,7 +334,8 @@ export function drawWrappedRichHorizontalLines(
   };
 
   for (const span of spans) {
-    ctx.font = span.bold ? boldFont : normalFont;
+    const isPageRef = Boolean(span.isPageRef);
+    ctx.font = fontFor(span.bold, isPageRef);
     for (const ch of Array.from(span.text)) {
       if (ch === '\n') {
         flushLine();
@@ -330,13 +346,13 @@ export function drawWrappedRichHorizontalLines(
       if (lineRuns.length > 0 && lineW + cw > maxWidth) {
         flushLine();
         if (y > maxY) return y;
-        ctx.font = span.bold ? boldFont : normalFont;
+        ctx.font = fontFor(span.bold, isPageRef);
       }
       const prev = lineRuns[lineRuns.length - 1];
-      if (prev && prev.bold === span.bold) {
+      if (prev && prev.bold === span.bold && prev.isPageRef === isPageRef) {
         prev.text += ch;
       } else {
-        lineRuns.push({ text: ch, bold: span.bold });
+        lineRuns.push({ text: ch, bold: span.bold, isPageRef });
       }
       lineW += cw;
     }

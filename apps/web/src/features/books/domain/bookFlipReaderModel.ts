@@ -171,6 +171,26 @@ export function resolveSpreadVisualSlots(
 }
 
 /**
+ * 在双页对开模式下，封面与封底虽然单独成页，但仍按物理装订方向预留另一页的空位，
+ * 让用户一眼确认当前处于双页对开预览状态：
+ * - 现代左开（left）：封面居右（左留空），封底居左（右留空）；
+ * - 古籍右开（right）：封面居左（右留空），封底居右（左留空）。
+ */
+export function resolveSingleBookPageReservedSide(params: {
+  spreadMode: boolean;
+  isCover?: boolean;
+  isBackCover?: boolean;
+  openDirection: BookOpenDirection;
+}): 'left' | 'right' | null {
+  if (!params.spreadMode) return null;
+  if (!params.isCover && !params.isBackCover) return null;
+  if (params.openDirection === 'left') {
+    return params.isCover ? 'left' : 'right';
+  }
+  return params.isCover ? 'right' : 'left';
+}
+
+/**
  * 将「点击/按键方向（left / right）」映射为逻辑页组步进（+1 下一页 / -1 上一页）。
  * - 古籍右开：按 ← / 左侧箭头 = 下一页（+1），按 → / 右侧箭头 = 上一页（-1）；
  * - 现代左开：按 → / 右侧箭头 = 下一页（+1），按 ← / 左侧箭头 = 上一页（-1）。

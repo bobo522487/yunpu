@@ -151,7 +151,7 @@ export function resolveWorkspaceTargetFromNodeId(
     return {
       kind: 'article',
       nodeId: found.leaf.id,
-      articleId: found.leaf.articleId,
+      articleId: found.leaf.sourceArticleId,
     };
   }
   if (found.leaf?.nodeType === 'lineage') {

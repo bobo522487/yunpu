@@ -19,10 +19,10 @@
 
 在 `default-light` 模式中升级外框中性表面色与细线边框（保留云谱青蓝主色 `oklch(0.5427 0.1035 225.72)`，小程序同步兼容 `bg` / `border` 校验）：
 
-- 结构面纯白：`--surface-rail`、`--sidebar`、`--card` 统一为 `oklch(1.0000 0 0)`（`#ffffff`）；
-- 微灰画布：`--background`、`--surface-subtle` 调整为 `oklch(0.9821 0.0014 286.38)`（`#f9f9fa`）；
-- 悬浮与网格细线：`--surface-hover`、`--border-subtle` 调整为 `oklch(0.9674 0.0013 286.38)`（`#f4f4f5`）；
-- 统一 1px 结构边框：`--border` 调整为 `oklch(0.9278 0.0029 286.35)`（`#e7e7e9`），`--border-strong` 为 `oklch(0.8712 0.0055 286.29)`（`#d4d4d8`）；
+- 结构面纯白：`--surface-rail`、`--sidebar`、`--card` 统一为 `oklch(1.0000 0 248)`（`#ffffff`）；
+- 微灰画布：`--background`、`--surface-subtle` 调整为 `oklch(0.9821 0.0014 255)`（`#f8f9fa`）；
+- 悬浮与网格细线：`--surface-hover`、`--border-subtle` 调整为 `oklch(0.9674 0.0013 255)`（`#f4f4f5`）；
+- 统一 1px 结构边框：`--border` 调整为 `oklch(0.9278 0.0029 255)`（`#e6e7e9`），`--border-strong` 为 `oklch(0.8712 0.0055 255)`（`#d2d5d8`）；
 - 选中态底色：`--surface-active` 调整为 `oklch(0.946 0.022 220)`，保证与 `--accent-foreground` 对比度满足 WCAG AA（`>= 4.5:1`）。
 
 ### 2. 左侧双栏瘦身与全站 48px 顶栏基准线

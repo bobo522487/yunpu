@@ -17,8 +17,8 @@ const THEME_PRESETS = [
 
 const CHROME_PALETTES = {
   "default:light": {
-    "bg": "#f9f9fa",
-    "navBg": "#f9f9fa",
+    "bg": "#f8f9fa",
+    "navBg": "#f8f9fa",
     "navFg": "#000000",
     "tabBg": "#ffffff",
     "tabBorder": "black",

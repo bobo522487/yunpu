@@ -6,7 +6,7 @@
 [data-preset='default'] {
   --radius: 0.625rem;
   --density-scale: 1;
-  --background: oklch(0.9821 0.0014 286.38);
+  --background: oklch(0.9821 0.0014 255);
   --foreground: oklch(0.2110 0.0141 253.14);
   --card: oklch(1.0000 0 0);
   --card-foreground: oklch(0.2110 0.0141 253.14);
@@ -23,7 +23,7 @@
   --accent-foreground: oklch(0.34 0.095 220);
   --destructive: oklch(0.5771 0.2152 27.33);
   --destructive-foreground: oklch(0.992 0.002 220);
-  --border: oklch(0.9278 0.0029 286.35);
+  --border: oklch(0.9278 0.0029 255);
   --input: oklch(0.905 0.012 222);
   --ring: oklch(0.5427 0.1035 225.72);
   --chart-1: oklch(0.646 0.222 41.116);
@@ -31,11 +31,11 @@
   --chart-3: oklch(0.53 0.124 220);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --surface-subtle: oklch(0.9821 0.0014 286.38);
-  --surface-hover: oklch(0.9674 0.0013 286.38);
+  --surface-subtle: oklch(0.9821 0.0014 255);
+  --surface-hover: oklch(0.9674 0.0013 255);
   --surface-active: oklch(0.946 0.022 220);
-  --border-subtle: oklch(0.9674 0.0013 286.38);
-  --border-strong: oklch(0.8712 0.0055 286.29);
+  --border-subtle: oklch(0.9674 0.0013 255);
+  --border-strong: oklch(0.8712 0.0055 255);
   --shadow-control: 0 1px 2px 0 rgb(0 0 0 / 0.04);
   --shadow-card: 0 1px 3px 0 rgb(8 35 46 / 0.06), 0 1px 2px -1px rgb(8 35 46 / 0.04);
   --shadow-card-hover: 0 4px 12px -2px rgb(8 35 46 / 0.09), 0 1px 4px -1px rgb(8 35 46 / 0.05);
@@ -43,8 +43,8 @@
   --shadow-focus-halo: 0 0 0 2px rgb(0 122 156 / 0.14);
   --shadow-field-focus: 0 0 0 2px rgb(0 122 156 / 0.14);
   --shadow-field-focus-error: 0 0 0 2px rgb(220 38 38 / 0.14);
-  --surface-rail: oklch(1.0000 0 0);
-  --sidebar: oklch(1.0000 0 0);
+  --surface-rail: oklch(1.0000 0 248);
+  --sidebar: oklch(1.0000 0 248);
   --sidebar-indicator: var(--primary);
   --space-2xs: 2px;
   --space-xs: 4px;

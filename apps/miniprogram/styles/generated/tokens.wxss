@@ -3,13 +3,13 @@
  */
 
 page {
-  --bg: #f9f9fa;
+  --bg: #f8f9fa;
   --card: #ffffff;
   --popover: #ffffff;
   --fg: #14191f;
   --muted: #e9eef1;
   --muted-fg: #5e6b75;
-  --border: #e7e7e9;
+  --border: #e6e7e9;
   --primary: #007b9d;
   --primary-fg: #fbfdfd;
   --accent: #d6eef7;
@@ -92,13 +92,13 @@ page {
 }
 
 .theme-default.theme-light {
-  --bg: #f9f9fa;
+  --bg: #f8f9fa;
   --card: #ffffff;
   --popover: #ffffff;
   --fg: #14191f;
   --muted: #e9eef1;
   --muted-fg: #5e6b75;
-  --border: #e7e7e9;
+  --border: #e6e7e9;
   --primary: #007b9d;
   --primary-fg: #fbfdfd;
   --accent: #d6eef7;

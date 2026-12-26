@@ -114,9 +114,9 @@ const InlineArticleInspectorPanel: React.FC<{
   }, [node.id, node.displayTitle, articleDoc.title, node.sourceTitle]);
 
   const wordCount = useMemo(() => {
-    const plain = extractPlainTextFromHtml(articleDoc.content || '');
+    const plain = extractPlainTextFromHtml(articleDoc.contentHtml || '');
     return plain.replace(/\s+/g, '').length;
-  }, [articleDoc.content]);
+  }, [articleDoc.contentHtml]);
 
   const commitDisplayTitle = () => {
     const trimmed = displayTitle.trim();
@@ -766,7 +766,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
       target.kind === 'toc' ? 'general' : target.kind;
     const sectionPageCount = compiledPages.filter((p) => {
       if (target.kind === 'toc') return p.type === 'toc';
-      if (target.kind === 'index') return p.type === 'index';
+      if (target.kind === 'index') return p.type === 'lineage_index';
       if (target.kind === 'lineage_tree') {
         return (
           p.type === 'lineage_tree' &&

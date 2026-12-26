@@ -169,6 +169,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       spreadMode: false,
       showProofWatermark: false,
       isFullscreen: false,
+      sidebarOpen: false,
     });
 
   const stageHandleRef = useRef<BookUnifiedReaderStageHandle | null>(null);

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyBookSections, DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
 import { makeArticleStorageKey } from '../../articles/articleData';
 import type { ArticleDocument } from '../../articles/types';
-import type { BookLayoutConfig, BookRecord } from '../types';
+import type { BookLayoutConfig, BookRecord, CompiledPage } from '../types';
 import {
   findCatalogNode,
   matchesChecklistItemKey,
@@ -270,77 +270,70 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
 
   it('resolves workspace target from compiled page for bidirectional canvas-to-inspector sync (ADR-0196)', () => {
     const book = makeBook('b1', 'art-1');
+    const makePage = (
+      partial: Partial<CompiledPage> & Pick<CompiledPage, 'type' | 'pageNo'>,
+    ): CompiledPage => ({
+      sectionCode: 'body',
+      headerTitle: '陈氏宗谱',
+      eyebrowTitle: '正文',
+      hallName: '聚兴堂',
+      ...partial,
+    });
 
     expect(
-      resolveTargetFromCompiledPage(
-        { id: 'p1', type: 'cover', pageNo: 0, title: '封面' },
-        book,
-      ),
+      resolveTargetFromCompiledPage(makePage({ type: 'cover', pageNo: 0 }), book),
     ).toEqual({ kind: 'front_matter', pageKey: 'cover' });
 
     expect(
       resolveTargetFromCompiledPage(
-        { id: 'p2', type: 'cover_inside', pageNo: 0, title: '内页' },
+        makePage({ type: 'cover_inside', pageNo: 0 }),
         book,
       ),
     ).toEqual({ kind: 'front_matter', pageKey: 'cover_inside' });
 
     expect(
-      resolveTargetFromCompiledPage(
-        { id: 'p3', type: 'toc', pageNo: 0, title: '目录' },
-        book,
-      ),
+      resolveTargetFromCompiledPage(makePage({ type: 'toc', pageNo: 0 }), book),
     ).toEqual({ kind: 'toc' });
 
     expect(
       resolveTargetFromCompiledPage(
-        { id: 'p4', type: 'index', pageNo: 1, title: '索引' },
+        makePage({ type: 'lineage_index', pageNo: 1 }),
         book,
       ),
     ).toEqual({ kind: 'index' });
 
     expect(
       resolveTargetFromCompiledPage(
-        {
-          id: 'p5',
-          type: 'article',
-          pageNo: 3,
-          title: '修谱序',
-          sourceNodeId: 'node-b1-art',
-        },
+        makePage({ type: 'article', pageNo: 3, sourceNodeId: 'node-b1-art' }),
         book,
       ),
     ).toEqual({ kind: 'article', nodeId: 'node-b1-art', articleId: 'art-1' });
 
     expect(
       resolveTargetFromCompiledPage(
-        {
-          id: 'p6',
+        makePage({
           type: 'lineage_tree',
           pageNo: 5,
-          title: '世系图',
           sourceNodeId: 'node-b1-lin',
-        },
+        }),
         book,
       ),
     ).toEqual({ kind: 'lineage_tree', nodeId: 'node-b1-lin' });
 
     expect(
       resolveTargetFromCompiledPage(
-        {
-          id: 'p7',
+        makePage({
           type: 'lineage_table',
           pageNo: 8,
-          title: '世系表',
           sourceNodeId: 'node-b1-lin',
-        },
+        }),
         book,
       ),
     ).toEqual({ kind: 'lineage_table', nodeId: 'node-b1-lin' });
 
     expect(
       resolveTargetFromCompiledPage(
-        { id: 'p8', type: 'blank_spacer', pageNo: 9, title: '补白页' },
+        makePage({ type: 'blank_spacer', pageNo: 9 }),
         book,
       ),
     ).toEqual({ kind: 'blank_spacer' });

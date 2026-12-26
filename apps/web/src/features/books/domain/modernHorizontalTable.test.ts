@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BOOK_LAYOUT } from '@yunpu/shared';
-import type { BookLayoutConfig, BookRecord, CompiledLineageEntry } from '../types';
+import { createEmptyBookSections, type BookLayoutConfig, type BookRecord, type CompiledLineageEntry } from '../types';
 import { splitInlinePageRefSpans } from './bookBiographyHighlight';
 import { BOOK_STYLE_PRESETS } from './bookLayoutPresets';
 import { paginateLineageTableEntries } from './bookPageNumbering';
@@ -16,13 +16,14 @@ const MODERN_LAYOUT: BookLayoutConfig = {
 function makeBook(layoutConfig: BookLayoutConfig): BookRecord {
   return {
     id: 'book-modern-1',
-    projectId: 'proj-1',
     bookName: '陈氏家谱',
     headerName: '陈氏家谱',
     hallName: '聚兴堂',
+    volumeNo: '卷一',
+    editor: '陈氏编委会',
+    compilationDate: '2026-12',
+    sections: createEmptyBookSections(),
     layoutConfig,
-    catalog: [],
-    createdAt: '2026-12-26T00:00:00Z',
     updatedAt: '2026-12-26T00:00:00Z',
   };
 }

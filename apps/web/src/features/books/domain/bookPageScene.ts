@@ -28,6 +28,7 @@ import {
 import {
   mergeBiographyRunsWithBoldNames,
   partitionChildrenRefsBySex,
+  splitInlinePageRefSpans,
   type BiographyTextSpan,
 } from './bookBiographyHighlight';
 import type { BanxinSide } from './bookFlipReaderModel';

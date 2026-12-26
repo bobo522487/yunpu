@@ -24,6 +24,8 @@ import {
   resolveChecklistKeyFromTarget,
   resolveInitialWorkspaceTarget,
   resolveTargetFromCompiledPage,
+  resolveWorkspaceTargetFromNodeId,
+  serializeWorkspaceNodeParam,
   serializeWorkspaceTargetParam,
   type BookWorkspaceTarget,
 } from '../domain/bookWorkspaceSelection';
@@ -179,6 +181,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
   const lastUrlBookRef = useRef<string | undefined>(undefined);
   const programmaticJumpUntilRef = useRef<number>(0);
   const lastActivePagesKeyRef = useRef<string>('');
+  const lastRestoredNodeKeyRef = useRef<string>('');
 
   const selectedBookId =
     selectedBookIdByProject[activeProjectId] || books[0]?.id || '';
@@ -278,6 +281,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           book: targetBookId,
           ...(search.mode ? { mode: search.mode } : {}),
           ...(search.target ? { target: search.target } : {}),
+          ...(search.node ? { node: search.node } : {}),
         },
         { replace: true },
       );
@@ -288,6 +292,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
     search.book,
     search.mode,
     search.target,
+    search.node,
     selectedBookIdByProject,
     selectBook,
     onSearchChange,
@@ -488,6 +493,14 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       if (Date.now() < programmaticJumpUntilRef.current) return;
       // 仅在可见物理页实际变化时才覆写右侧检查器目标，避免切换「无目录 / 隐藏检索表」触发重编译时把右侧设置面板踢回邻页
       if (prevPagesKey === nextPagesKey) return;
+      // 若 URL 携带待恢复的 ?node=<nodeId>（如从谱文库返回），在原位跳转完成前不让初始第 1 页回调覆盖目标
+      if (
+        search.node &&
+        (!activeBook ||
+          lastRestoredNodeKeyRef.current !== `${activeBook.id}:${search.node}`)
+      ) {
+        return;
+      }
       if (!activeBook || !liveEdition?.pages?.length || pages1Based.length === 0) {
         return;
       }
@@ -499,8 +512,26 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
         isSameWorkspaceTarget(prev, derived) ? prev : derived,
       );
     },
-    [activeBook, liveEdition],
+    [activeBook, liveEdition, search.node],
   );
+
+  // 响应 ?node=<nodeId>（从谱文库点「返回《书名》」或刷新页面时，三栏同步恢复至对应谱文节点，ADR-0196）
+  useEffect(() => {
+    if (!activeBook || !search.node) return;
+    const restoreKey = `${activeBook.id}:${search.node}`;
+    if (lastRestoredNodeKeyRef.current === restoreKey) return;
+    const resolved = resolveWorkspaceTargetFromNodeId(activeBook, search.node);
+    if (!resolved) {
+      lastRestoredNodeKeyRef.current = restoreKey;
+      return;
+    }
+    setSelectedTarget(resolved);
+    const startPage = physicalPageRanges[search.node]?.start;
+    if (typeof startPage === 'number' && startPage >= 1) {
+      lastRestoredNodeKeyRef.current = restoreKey;
+      jumpPreviewSilently(startPage);
+    }
+  }, [activeBook, search.node, physicalPageRanges, jumpPreviewSilently]);
 
   const handleSelectTarget = (
     nextTarget: BookWorkspaceTarget,
@@ -511,11 +542,16 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
       jumpPreviewSilently(physicalPage);
     }
     setMobilePane('preview');
+    const nextNodeParam = serializeWorkspaceNodeParam(nextTarget);
     if (activeBook) {
+      if (nextNodeParam) {
+        lastRestoredNodeKeyRef.current = `${activeBook.id}:${nextNodeParam}`;
+      }
       onSearchChange(
         {
           book: activeBook.id,
           target: serializeWorkspaceTargetParam(nextTarget),
+          node: nextNodeParam,
         },
         { replace: true },
       );
@@ -547,6 +583,7 @@ export const BookWorkspace: React.FC<BookWorkspaceProps> = ({
           book: activeBook.id,
           mode: nextMode,
           target: serializeWorkspaceTargetParam(selectedTarget),
+          node: serializeWorkspaceNodeParam(selectedTarget),
         },
         { replace: true },
       );

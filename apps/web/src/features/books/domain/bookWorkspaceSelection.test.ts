@@ -15,6 +15,8 @@ import {
   resolveTargetBreadcrumb,
   resolveTargetFromChecklistKey,
   resolveTargetFromCompiledPage,
+  resolveWorkspaceTargetFromNodeId,
+  serializeWorkspaceNodeParam,
   serializeWorkspaceTargetParam,
 } from './bookWorkspaceSelection';
 import {
@@ -362,5 +364,42 @@ describe('bookWorkspaceSelection & view mode (ADR-0188)', () => {
       'utf-8',
     );
     expect(addModalSrc).toContain('add-article-create-link');
+    expect(articlesPageSrc).toContain('routeSearch.fromNode');
+  });
+
+  it('round-trips article nodeId via ?node= search param and restores all three panes (ADR-0196)', () => {
+    const book = makeBook('b1', 'art-42');
+    expect(parseBookWorkspaceSearch({ book: 'b1', node: ' node-b1-art ' })).toEqual({
+      book: 'b1',
+      node: 'node-b1-art',
+    });
+    expect(parseBookWorkspaceSearch({ book: 'b1', node: '   ' })).toEqual({
+      book: 'b1',
+    });
+
+    expect(
+      serializeWorkspaceNodeParam({
+        kind: 'article',
+        nodeId: 'node-b1-art',
+        articleId: 'art-42',
+      }),
+    ).toBe('node-b1-art');
+    expect(serializeWorkspaceNodeParam({ kind: 'toc' })).toBeUndefined();
+
+    expect(resolveWorkspaceTargetFromNodeId(book, 'node-b1-art')).toEqual({
+      kind: 'article',
+      nodeId: 'node-b1-art',
+      articleId: 'art-42',
+    });
+    expect(resolveWorkspaceTargetFromNodeId(book, 'non-existent-node')).toBeNull();
+    expect(resolveWorkspaceTargetFromNodeId(book, undefined)).toBeNull();
+
+    const workspaceSrc = readFileSync(
+      resolve(__dirname, '../components/BookWorkspace.tsx'),
+      'utf-8',
+    );
+    expect(workspaceSrc).toContain('resolveWorkspaceTargetFromNodeId');
+    expect(workspaceSrc).toContain('serializeWorkspaceNodeParam');
+    expect(workspaceSrc).toContain('lastRestoredNodeKeyRef');
   });
 });

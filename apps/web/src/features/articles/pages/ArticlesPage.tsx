@@ -220,7 +220,10 @@ const ArticlesPage: React.FC = () => {
       <Link
         to="/projects/$projectId/books"
         params={{ projectId: activeProjectId }}
-        search={{ book: routeSearch.fromBook }}
+        search={{
+          book: routeSearch.fromBook,
+          ...(routeSearch.fromNode ? { node: routeSearch.fromNode } : {}),
+        }}
         className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline"
       >
         <ArrowLeft size={13} aria-hidden />

@@ -40,6 +40,7 @@ export interface BookWorkspaceSearch {
   panel?: BookWorkspacePanel;
   mode?: BookWorkspaceViewMode;
   target?: BookWorkspaceUrlTarget;
+  node?: string;
 }
 
 export const BOOK_STEP_META: Record<
@@ -148,6 +149,9 @@ export function parseBookWorkspaceSearch(
   }
   if (isBookWorkspaceUrlTarget(search.target)) {
     result.target = search.target;
+  }
+  if (typeof search.node === 'string' && search.node.trim().length > 0) {
+    result.node = search.node.trim();
   }
   return result;
 }

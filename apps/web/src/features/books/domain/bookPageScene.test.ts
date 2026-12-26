@@ -543,18 +543,17 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
   });
 
   it('precomputes article metrics & header metrics for default Web and explicit PDF pxPerMm', () => {
-    const book = makeBook({
-      writingDirection: 'vertical',
-    });
+    const book = makeBook();
     const articlePage: CompiledPage = {
       pageNo: 1,
       type: 'article',
-      sectionCode: 'front',
+      sectionCode: 'preface',
       headerTitle: '清河张氏',
       eyebrowTitle: '',
       hallName: '百忍堂',
       title: '修谱序',
       author: '张公撰',
+      writingDirection: 'vertical',
       contentHtml: '<p>正文内容。</p>',
     };
 

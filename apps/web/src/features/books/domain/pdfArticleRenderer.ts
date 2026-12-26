@@ -1,7 +1,10 @@
 import type { BookWritingDirection } from '@yunpu/shared';
 import type { WebBookDrawContext } from './recordingDrawContext';
 import type { BookLayoutConfig, CompiledPage } from '../types';
-import type { ArticlePageScene } from './bookPageScene';
+import {
+  resolveArticlePageLayoutMetrics,
+  type ArticlePageScene,
+} from './bookPageScene';
 import {
   buildCharMappedVerticalTokens,
   createCanvasTextMeasurer,
@@ -12,8 +15,6 @@ import {
   MIN_IMAGE_WIDTH_PCT,
   paginateArticlePages,
   planVerticalTokenColumns,
-  resolveArticleMetrics,
-  resolveVerticalArticleHeaderMetrics,
   sliceArticleTextRuns,
   resolveBlockFontSizePx,
   resolveRunFontSpec,
@@ -679,7 +680,11 @@ export async function drawArticlePage(
   layout: BookLayoutConfig,
   pxPerMm: number,
 ): Promise<void> {
-  const m = resolveArticleMetrics(layout, pxPerMm, scene.writingDirection);
+  const { metrics: m, headerMetrics } = resolveArticlePageLayoutMetrics(
+    scene,
+    layout,
+    pxPerMm,
+  );
   const blocks = htmlToArticleBlocks(scene.normalizedHtml);
   const ink = '#1c1815';
   const muted = '#5c544d';
@@ -688,8 +693,7 @@ export async function drawArticlePage(
 
   if (m.isVertical) {
     let rightEdge = box.x + box.w;
-    const { titlePitch, authorPitch, headerTrailingGap } =
-      resolveVerticalArticleHeaderMetrics(m);
+    const { titlePitch, authorPitch, headerTrailingGap } = headerMetrics;
     if (showPageTitle) {
       const titleCols = Math.max(
         1,

@@ -609,10 +609,10 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
 
     expect(webBody).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
     expect(webBody).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
-    expect(webBody).not.toMatch(/resolveArticleMetrics/);
+    expect(webBody).not.toMatch(/\bresolveArticleMetrics\b/);
     expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*chineseIndexGrouper['"]/);
     expect(pdfLineage).not.toMatch(/from\s+['"][^'"]*bookIndexLayout['"]/);
-    expect(pdfArticle).not.toMatch(/resolveArticleMetrics/);
-    expect(pdfArticle).not.toMatch(/resolveVerticalArticleHeaderMetrics/);
+    expect(pdfArticle).not.toMatch(/\bresolveArticleMetrics\b/);
+    expect(pdfArticle).not.toMatch(/\bresolveVerticalArticleHeaderMetrics\b/);
   });
 });

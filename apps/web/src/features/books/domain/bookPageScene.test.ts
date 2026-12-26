@@ -653,6 +653,7 @@ describe('ADR-0196 TOC settings (tocPageNumberStyle & tocTypography)', () => {
       type: 'toc',
       sectionCode: 'toc',
       headerTitle: '陈氏宗谱',
+      eyebrowTitle: '目录',
       hallName: '聚兴堂',
       title: '目录',
       tocEntries: [

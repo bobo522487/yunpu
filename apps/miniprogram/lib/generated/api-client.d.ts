@@ -172,7 +172,10 @@ export interface ApiComponents {
     coverTitleSlipStyle?: ApiComponents["BookCoverTitleSlipStyleSchema"];
     publishingMeta?: ApiComponents["BookPublishingMetaSchema"];
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
@@ -216,7 +219,10 @@ export interface ApiComponents {
     showHeaderName?: boolean;
     pageNumberStyle?: "chinese" | "arabic";
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
@@ -364,6 +370,11 @@ export interface ApiComponents {
     lineage: ApiComponents["CatalogSectionStateSchema"];
     appendix: ApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<ApiComponents["CatalogVolumeSchema"]>;
+  };
+  BookTocTypographySchema: {
+    title?: ApiComponents["BookProseTextStyleSchema"];
+    chapter?: ApiComponents["BookProseTextStyleSchema"];
+    entry?: ApiComponents["BookProseTextStyleSchema"];
   };
   BoundPersonSummarySchema: {
     personId: ApiComponents["Uuid"];
@@ -732,7 +743,10 @@ export interface ApiComponents {
     coverPattern?: ApiComponents["BookCoverPatternSchema"];
     coverTitleSlipStyle?: ApiComponents["BookCoverTitleSlipStyleSchema"];
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: ApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;

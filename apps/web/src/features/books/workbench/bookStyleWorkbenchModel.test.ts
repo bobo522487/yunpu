@@ -27,8 +27,13 @@ import {
   resolveBookFrontMatterFormValues,
   resolveFamilyFrontMatterFormValues,
   resolveLayoutSectionInteractSpread,
+  createWorkbenchScopeAdapter,
   resolveTopTabChangeSpread,
+  WORKBENCH_DISCRETE_DEBOUNCE_MS,
+  WORKBENCH_TEXT_DEBOUNCE_MS,
   type BookWorkbenchDraft,
+  type BookWorkbenchSource,
+  type FamilyWorkbenchSource,
 } from './bookStyleWorkbenchModel';
 
 const eulerPreset = BOOK_STYLE_PRESETS.find((p) => p.id === 'euler')!;
@@ -263,5 +268,128 @@ describe('bookStyleWorkbenchModel (ADR-0171 / ADR-0181 unified domain)', () => {
       expect(viaPreset.showDiaoxian).toBe(true);
       expect(viaPreset.showShixi).toBe(true);
     }
+  });
+});
+
+describe('createWorkbenchScopeAdapter (family & book dual adapters)', () => {
+  it('routes family scope mutations, projections, debounce timing, and null reset through family adapter', async () => {
+    const persisted: unknown[] = [];
+    const source: FamilyWorkbenchSource = {
+      scope: 'family',
+      entityKey: 'proj-1',
+      projectId: 'proj-1',
+      familyName: '清河张氏',
+      hallName: '百忍堂',
+      junwang: '清河郡',
+      initialLayout: { ...DEFAULT_FAMILY_LAYOUT },
+      persist: async (next) => {
+        persisted.push(next);
+        return true;
+      },
+    };
+    const adapter = createWorkbenchScopeAdapter(source);
+    let snap = adapter.getInitialSnapshot();
+    expect(adapter.hasOverrides(snap)).toBe(false);
+    expect(adapter.getVolumeNo(snap)).toBe('卷一');
+    expect(adapter.resetToFamilyDefaults(snap)).toBeNull();
+
+    const textRes = adapter.changeFrontMatterText(snap, {
+      bookName: '清河张氏总谱',
+      volumeNo: '卷二',
+    });
+    expect(textRes.delayMs).toBe(WORKBENCH_TEXT_DEBOUNCE_MS);
+    snap = textRes.snapshot;
+    expect(adapter.getVolumeNo(snap)).toBe('卷二');
+
+    const styleRes = adapter.changeFrontMatterStyle(snap, {
+      coverStyle: 'modern',
+      showBackCoverCustodyNote: true,
+    });
+    expect(styleRes.delayMs).toBe(WORKBENCH_DISCRETE_DEBOUNCE_MS);
+    snap = styleRes.snapshot;
+
+    const layoutRes = adapter.applyLayoutPatch(snap, { startPageNo: 5 });
+    expect(layoutRes.delayMs).toBe(WORKBENCH_DISCRETE_DEBOUNCE_MS);
+    snap = layoutRes.snapshot;
+
+    const composed = adapter.composeLayout(snap, 2026);
+    const fmValues = adapter.resolveFrontMatterValues(snap, composed, 2026);
+    const previewBook = adapter.buildPreviewBook(snap, composed, '百忍堂');
+    expect(fmValues.bookName).toBe('清河张氏总谱');
+    expect(fmValues.coverStyle).toBe('modern');
+    expect(previewBook.startPageNo).toBe(5);
+    expect(previewBook.volumeNo).toBe('卷二');
+
+    await adapter.persist({ snapshot: snap });
+    expect(persisted).toHaveLength(1);
+  });
+
+  it('routes book scope overrides, archiveCode, immediate discrete saves, and resetToFamilyDefaults through book adapter', async () => {
+    const persisted: Array<{ draft: BookWorkbenchDraft; replace?: boolean }> = [];
+    let resetNotified = false;
+    const source: BookWorkbenchSource = {
+      scope: 'book',
+      entityKey: 'book-1',
+      projectId: 'proj-1',
+      bookId: 'book-1',
+      familyName: '清河张氏',
+      hallName: '百忍堂',
+      familyLayout: { ...DEFAULT_FAMILY_LAYOUT },
+      initialDraft: {
+        bookName: '清河张氏分谱',
+        volumeNo: '卷一',
+        editor: '编委会',
+        compilationDate: '2026年',
+        startPageNo: 1,
+        publishingMeta: {},
+      },
+      persist: async (draft, opts) => {
+        persisted.push({ draft, replace: opts?.replacePublishingMeta });
+        return true;
+      },
+      onResetComplete: () => {
+        resetNotified = true;
+      },
+    };
+    const adapter = createWorkbenchScopeAdapter(source);
+    let snap = adapter.getInitialSnapshot();
+    expect(adapter.hasOverrides(snap)).toBe(false);
+
+    const textRes = adapter.changeFrontMatterText(snap, {
+      bookName: '清河张氏东房谱',
+      archiveCode: 'ARC-001',
+    });
+    expect(textRes.delayMs).toBe(WORKBENCH_TEXT_DEBOUNCE_MS);
+    snap = textRes.snapshot;
+    expect(adapter.getArchiveCode(snap)).toBe('ARC-001');
+
+    const styleRes = adapter.changeFrontMatterStyle(snap, {
+      coverPattern: 'cloud',
+      titleStyle: 'modern',
+    });
+    expect(styleRes.delayMs).toBe(0);
+    snap = styleRes.snapshot;
+    expect(adapter.hasOverrides(snap)).toBe(true);
+
+    const composed = adapter.composeLayout(snap, 2026);
+    const previewBook = adapter.buildPreviewBook(snap, composed, '百忍堂');
+    expect(previewBook.bookName).toBe('清河张氏东房谱');
+    expect(composed.coverPattern).toBe('cloud');
+
+    const resetRes = adapter.resetToFamilyDefaults(snap);
+    expect(resetRes).not.toBeNull();
+    expect(resetRes?.delayMs).toBe(0);
+    expect(resetRes?.replacePublishingMeta).toBe(true);
+    snap = resetRes!.snapshot;
+    expect(adapter.hasOverrides(snap)).toBe(false);
+
+    await adapter.persist({
+      snapshot: snap,
+      replacePublishingMeta: resetRes!.replacePublishingMeta,
+    });
+    adapter.notifyResetComplete();
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]?.replace).toBe(true);
+    expect(resetNotified).toBe(true);
   });
 });

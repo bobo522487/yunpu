@@ -132,6 +132,41 @@ export function serializeWorkspaceTargetParam(
   }
 }
 
+/** 将内部 target 中的谱文目录节点编码为 URL `node` 参数（用于谱文库返回原位与刷新保持，ADR-0196）。 */
+export function serializeWorkspaceNodeParam(
+  target: BookWorkspaceTarget,
+): string | undefined {
+  return target.kind === 'article' ? target.nodeId : undefined;
+}
+
+/** 根据 URL `node` 参数在当前谱书中解析出精确目标节点（找不到返回 null，由调用方静默回退）。 */
+export function resolveWorkspaceTargetFromNodeId(
+  book: BookRecord,
+  nodeId: string | undefined,
+): BookWorkspaceTarget | null {
+  if (!nodeId) return null;
+  const found = findCatalogNode(book, nodeId);
+  if (!found) return null;
+  if (found.leaf?.nodeType === 'article') {
+    return {
+      kind: 'article',
+      nodeId: found.leaf.id,
+      articleId: found.leaf.articleId,
+    };
+  }
+  if (found.leaf?.nodeType === 'lineage') {
+    return { kind: 'lineage_node', nodeId: found.leaf.id };
+  }
+  if (found.chapter) {
+    return {
+      kind: 'chapter',
+      volumeId: found.volume.id,
+      chapterId: found.chapter.id,
+    };
+  }
+  return null;
+}
+
 /** 将左侧清单 key（binding:* / node:* / chapter:*）解析为精确上下文选区。 */
 export function resolveTargetFromChecklistKey(
   key: string,

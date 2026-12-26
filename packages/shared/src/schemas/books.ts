@@ -35,6 +35,7 @@ import {
   BOOK_REGISTER_DIRECTIONS,
   BOOK_REGISTER_STYLES,
   BOOK_SCRIPT_CONVERSIONS,
+  BOOK_TOC_PAGE_NUMBER_STYLES,
   BOOK_WRITING_DIRECTIONS,
 } from "../enums.ts";
 
@@ -383,6 +384,14 @@ export const BookProseTypographySchema = z.object({
 });
 export type BookProseTypography = z.infer<typeof BookProseTypographySchema>;
 
+/** 目录分级字体字号设置（标题、章节、条目），Web 预览与 PDF 导出同步生效 */
+export const BookTocTypographySchema = z.object({
+  title: BookProseTextStyleSchema.optional(),
+  chapter: BookProseTextStyleSchema.optional(),
+  entry: BookProseTextStyleSchema.optional(),
+});
+export type BookTocTypography = z.infer<typeof BookTocTypographySchema>;
+
 /** 单册谱书可选体例/版式覆写（ADR-0171）：新建选不同谱例或单册微调时存入 publishingMeta，缺省继承家族默认母版。 */
 export const BookLayoutOverrideSchema = z.object({
   bindingStyle: z.enum(BOOK_BINDING_STYLES).optional(),
@@ -396,7 +405,10 @@ export const BookLayoutOverrideSchema = z.object({
   showHeaderName: z.boolean().optional(),
   pageNumberStyle: z.enum(BOOK_PAGE_NUMBER_STYLES).optional(),
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
+  showToc: z.boolean().optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  tocPageNumberStyle: z.enum(BOOK_TOC_PAGE_NUMBER_STYLES).optional(),
+  tocTypography: BookTocTypographySchema.optional(),
   articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),
   showDiaoxian: z.boolean().optional(),
@@ -521,7 +533,10 @@ export const BookLayoutConfigSchema = z.object({
   publishingMeta: BookPublishingMetaSchema.optional(),
   // 精细版式配置（ADR-0109）：全部可选，兼容历史草稿与已发布快照
   openDirection: z.enum(BOOK_OPEN_DIRECTIONS).optional(),
+  showToc: z.boolean().optional(),
   tocStyle: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
+  tocPageNumberStyle: z.enum(BOOK_TOC_PAGE_NUMBER_STYLES).optional(),
+  tocTypography: BookTocTypographySchema.optional(),
   /** 谱文默认排向（ADR-0185）：与装订方式解耦；缺省按欧/苏竖排、现代/精装横排回退 */
   articleDirection: z.enum(BOOK_WRITING_DIRECTIONS).optional(),
   headerStyle: z.enum(BOOK_HEADER_STYLES).optional(),

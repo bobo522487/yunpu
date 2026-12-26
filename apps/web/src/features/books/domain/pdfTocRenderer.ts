@@ -6,6 +6,7 @@ import {
   getBookFontStack as getCanvasFontFamily,
   mapVerticalPunctuation,
   ptToPx,
+  resolveTocTypography,
   tokenizeVerticalRegisterText,
   type ContentBox,
 } from './bookTypesettingEngine';
@@ -14,7 +15,6 @@ import {
   drawVerticalTokensColumn,
   measureVerticalTokensHeight,
   PDF_HEADING_FONT_STACK,
-  PDF_TYPOGRAPHY_PT,
 } from './pdfCanvasPrimitives';
 
 /** Canvas PDF 目录页绘制器（独立于谱文富文本渲染，高 locality）。 */
@@ -30,10 +30,21 @@ export function drawTocPage(
   const ink = '#1c1815';
   const secondary = '#332e2a';
   const muted = '#5c544d';
-  const headingFont = PDF_HEADING_FONT_STACK;
-  const titleFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.title, pxPerMm);
-  const volFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.volume, pxPerMm);
-  const itemFont = ptToPx(PDF_TYPOGRAPHY_PT.toc.item, pxPerMm);
+  const tocTypo = scene.typography ?? resolveTocTypography(layout);
+  const titleFontStack = layout.tocTypography?.title?.fontFamily
+    ? getCanvasFontFamily(tocTypo.title.fontFamily)
+    : direction === 'vertical'
+      ? font
+      : PDF_HEADING_FONT_STACK;
+  const chapterFontStack = layout.tocTypography?.chapter?.fontFamily
+    ? getCanvasFontFamily(tocTypo.chapter.fontFamily)
+    : direction === 'vertical'
+      ? font
+      : PDF_HEADING_FONT_STACK;
+  const entryFontStack = getCanvasFontFamily(tocTypo.entry.fontFamily);
+  const titleFont = ptToPx(tocTypo.title.fontSizePt, pxPerMm);
+  const volFont = ptToPx(tocTypo.chapter.fontSizePt, pxPerMm);
+  const itemFont = ptToPx(tocTypo.entry.fontSizePt, pxPerMm);
 
   if (direction === 'vertical') {
     const colStep = Math.round(itemFont * 2.85);
@@ -46,7 +57,7 @@ export function drawTocPage(
       const headingX = box.x + box.w - Math.round(titleFont * 1.3);
       const headingStartY = box.y + Math.round(box.h * 0.2) + titleFont;
       ctx.fillStyle = ink;
-      ctx.font = `500 ${titleFont}px ${font}`;
+      ctx.font = `500 ${titleFont}px ${titleFontStack}`;
       ctx.textAlign = 'center';
       drawVerticalColumn(
         ctx,
@@ -73,7 +84,10 @@ export function drawTocPage(
     for (const entry of entries) {
       if (colX < box.x + itemFont * 1.2) break;
       const isVol = entry.level === 1;
-      const curFont = itemFont;
+      const curFont =
+        isVol && layout.tocTypography?.chapter?.fontSizePt !== undefined
+          ? volFont
+          : itemFont;
 
       // 底部页码底端对齐（中文个位齐底；阿拉伯数字按 GB/T 15835 §13 顺时针转 90°）
       const pageText = mapVerticalPunctuation(
@@ -119,7 +133,7 @@ export function drawTocPage(
       }
 
       ctx.fillStyle = isVol ? ink : '#2c2724';
-      ctx.font = `${isVol ? 600 : 400} ${curFont}px ${font}`;
+      ctx.font = `${isVol ? 600 : 400} ${curFont}px ${isVol ? chapterFontStack : entryFontStack}`;
       const titleBottomEdgeY = drawVerticalTokensColumn(
         ctx,
         titleTokens,
@@ -146,7 +160,7 @@ export function drawTocPage(
       }
 
       ctx.fillStyle = '#2c2724';
-      ctx.font = `400 ${itemFont}px ${font}`;
+      ctx.font = `400 ${itemFont}px ${entryFontStack}`;
       drawVerticalTokensColumn(
         ctx,
         pageTokens,
@@ -164,7 +178,7 @@ export function drawTocPage(
   let y = box.y + Math.round(volFont * 1.2);
   if (heading) {
     ctx.fillStyle = ink;
-    ctx.font = `700 ${titleFont}px ${headingFont}`;
+    ctx.font = `700 ${titleFont}px ${titleFontStack}`;
     ctx.textAlign = 'center';
     ctx.fillText(heading, box.x + box.w / 2, box.y + titleFont + 8);
     y = box.y + titleFont + Math.round(titleFont * 1.35);
@@ -185,21 +199,21 @@ export function drawTocPage(
     const isVol = entry.level === 1;
     const curFont = isVol ? volFont : itemFont;
     const indent = isVol ? 0 : indentPx;
-    const entryFontStack = isVol ? headingFont : font;
+    const rowFontStack = isVol ? chapterFontStack : entryFontStack;
     ctx.fillStyle = isVol ? ink : secondary;
-    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${entryFontStack}`;
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${rowFontStack}`;
     ctx.textAlign = 'left';
     ctx.fillText(entry.title, box.x + indent, y);
 
     const pageStr = entry.pageNumberLabel;
     ctx.fillStyle = muted;
-    ctx.font = `400 ${itemFont}px ${font}`;
+    ctx.font = `400 ${itemFont}px ${entryFontStack}`;
     ctx.textAlign = 'right';
     ctx.fillText(pageStr, box.x + box.w, y);
 
-    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${entryFontStack}`;
+    ctx.font = `${isVol ? 700 : 400} ${curFont}px ${rowFontStack}`;
     const titleW = ctx.measureText(entry.title).width;
-    ctx.font = `400 ${itemFont}px ${font}`;
+    ctx.font = `400 ${itemFont}px ${entryFontStack}`;
     const pageW = ctx.measureText(pageStr).width;
     const lineStart = box.x + indent + titleW + 12;
     const lineEnd = box.x + box.w - pageW - 12;

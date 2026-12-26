@@ -332,6 +332,14 @@ export type BookFishtailStyle = (typeof BOOK_FISHTAIL_STYLES)[number];
 export const BOOK_PAGE_NUMBER_STYLES = ["chinese", "arabic"] as const;
 export type BookPageNumberStyle = (typeof BOOK_PAGE_NUMBER_STYLES)[number];
 
+export const BOOK_TOC_PAGE_NUMBER_STYLES = [
+  "arabic",
+  "chinese_circle",
+  "chinese_zero",
+] as const;
+export type BookTocPageNumberStyle =
+  (typeof BOOK_TOC_PAGE_NUMBER_STYLES)[number];
+
 export const BOOK_EDITION_PRINT_STATUSES = ["none", "finalized"] as const;
 export type BookEditionPrintStatus =
   (typeof BOOK_EDITION_PRINT_STATUSES)[number];

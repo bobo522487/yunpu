@@ -54,6 +54,26 @@ export const CompiledPageBody: React.FC<{
   if (body.kind === 'toc') {
     const entries = body.entries;
     const isVertical = body.direction === 'vertical';
+    const tocTypo = body.typography;
+    const titleStyle: React.CSSProperties = tocTypo
+      ? {
+          fontFamily: tocTypo.title.fontStack,
+          fontSize: `${tocTypo.title.fontSizePt}px`,
+        }
+      : {};
+    const chapterStyle: React.CSSProperties = tocTypo
+      ? {
+          fontFamily: tocTypo.chapter.fontStack,
+          fontSize: `${tocTypo.chapter.fontSizePt}px`,
+        }
+      : {};
+    const entryStyle: React.CSSProperties = tocTypo
+      ? {
+          fontFamily: tocTypo.entry.fontStack,
+          fontSize: `${tocTypo.entry.fontSizePt}px`,
+        }
+      : {};
+
     if (isVertical) {
       return (
         <div
@@ -67,6 +87,7 @@ export const CompiledPageBody: React.FC<{
                 style={{
                   writingMode: 'vertical-rl',
                   textOrientation: 'mixed',
+                  ...titleStyle,
                 }}
               >
                 {mapVerticalPunctuation(body.heading)}
@@ -97,6 +118,7 @@ export const CompiledPageBody: React.FC<{
                       style={{
                         writingMode: 'vertical-rl',
                         textOrientation: 'mixed',
+                        ...(isVolume ? chapterStyle : entryStyle),
                       }}
                     >
                       {mapVerticalPunctuation(entry.title)}
@@ -110,6 +132,7 @@ export const CompiledPageBody: React.FC<{
                       style={{
                         writingMode: 'vertical-rl',
                         textOrientation: 'mixed',
+                        ...entryStyle,
                       }}
                     >
                       {mapVerticalPunctuation(vPageLabel)}
@@ -149,6 +172,7 @@ export const CompiledPageBody: React.FC<{
       <div className="h-full flex flex-col">
         {body.heading ? (
           <h2
+            style={titleStyle}
             className={`text-[17px] font-bold pb-2 mb-3 ${
               body.isModernStyle ? 'text-center' : 'border-b border-current/40'
             }`}
@@ -163,10 +187,19 @@ export const CompiledPageBody: React.FC<{
         ) : (
           <div className="space-y-1.5 text-[13px]">
             {entries.map((entry) => {
+              const isVolume = entry.level === 1;
               const rowContent = (
                 <>
-                  <span className="truncate">{entry.title}</span>
-                  <span className="tabular-nums shrink-0 ml-3">
+                  <span
+                    className={`truncate ${isVolume ? 'font-semibold' : 'font-normal'}`}
+                    style={isVolume ? chapterStyle : entryStyle}
+                  >
+                    {entry.title}
+                  </span>
+                  <span
+                    className="tabular-nums shrink-0 ml-3"
+                    style={entryStyle}
+                  >
                     {entry.pageNumberLabel}
                   </span>
                 </>

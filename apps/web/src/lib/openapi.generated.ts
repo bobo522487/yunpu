@@ -264,7 +264,10 @@ export interface OpenApiComponents {
     coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     publishingMeta?: OpenApiComponents["BookPublishingMetaSchema"];
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
@@ -308,7 +311,10 @@ export interface OpenApiComponents {
     showHeaderName?: boolean;
     pageNumberStyle?: "chinese" | "arabic";
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
@@ -499,6 +505,11 @@ export interface OpenApiComponents {
     lineage: OpenApiComponents["CatalogSectionStateSchema"];
     appendix: OpenApiComponents["CatalogSectionStateSchema"];
     volumes?: Array<OpenApiComponents["CatalogVolumeSchema"]>;
+  };
+  BookTocTypographySchema: {
+    title?: OpenApiComponents["BookProseTextStyleSchema"];
+    chapter?: OpenApiComponents["BookProseTextStyleSchema"];
+    entry?: OpenApiComponents["BookProseTextStyleSchema"];
   };
   BoundPersonSummarySchema: {
     personId: OpenApiComponents["Uuid"];
@@ -1176,7 +1187,10 @@ export interface OpenApiComponents {
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;
@@ -1843,7 +1857,10 @@ export interface OpenApiComponents {
     coverPattern?: OpenApiComponents["BookCoverPatternSchema"];
     coverTitleSlipStyle?: OpenApiComponents["BookCoverTitleSlipStyleSchema"];
     openDirection?: "right" | "left";
+    showToc?: boolean;
     tocStyle?: "vertical" | "horizontal";
+    tocPageNumberStyle?: "arabic" | "chinese_circle" | "chinese_zero";
+    tocTypography?: OpenApiComponents["BookTocTypographySchema"];
     articleDirection?: "vertical" | "horizontal";
     headerStyle?: "style_1" | "style_2" | "classical_3" | "style_3" | "tongzi" | "tongzi_center" | "none";
     showDiaoxian?: boolean;

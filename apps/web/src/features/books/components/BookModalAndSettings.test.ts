@@ -183,6 +183,12 @@ describe('家族与谱书统一交互模型（ADR-0172）', () => {
     expect(inlineInspectorSrc).toContain('patchFamilyPresetOptionInstant');
     expect(inlineInspectorSrc).toContain('updateFamilyLayoutConfig');
     expect(inlineInspectorSrc).toContain('BookLayoutSettingsPanel');
+    expect(inlineInspectorSrc).toContain("mode === 'global'");
+    expect(inlineInspectorSrc).toContain("mode === 'toc'");
+    expect(inlineInspectorSrc).toContain("mode === 'index'");
+    expect(inlineInspectorSrc).toContain("mode === 'lineage_tree'");
+    expect(inlineInspectorSrc).toContain("mode === 'lineage_table'");
+    expect(inlineInspectorSrc).not.toContain('book-inline-layout-tab-preset');
     expect(workbenchSrc).toContain("e.key !== 'ArrowLeft' && e.key !== 'ArrowRight'");
   });
 });

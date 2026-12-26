@@ -50,13 +50,11 @@ import {
   getAllowedPaperSizesForBinding,
   resolveBindingChangePatch,
 } from '../workbench/bookStyleWorkbenchModel';
-import {
-  BookLayoutSettingsPanel,
-  type LayoutPanelSectionKey,
-} from './BookLayoutSettingsPanel';
+import { BookLayoutSettingsPanel } from './BookLayoutSettingsPanel';
 import { GenerationTitlePlaque } from './GenerationTitlePlaque';
 
-export type InlineFamilyLayoutSection =
+export type InlineFamilyLayoutMode =
+  | 'global'
   | 'toc'
   | 'index'
   | 'lineage_tree'
@@ -66,12 +64,10 @@ export interface BookInlineFamilyLayoutInspectorProps {
   projectId: string;
   book: BookRecord;
   layout: BookLayoutConfig;
-  activeSection: InlineFamilyLayoutSection;
-  sectionPageCount: number;
+  mode: InlineFamilyLayoutMode;
+  sectionPageCount?: number;
   canEdit: boolean;
 }
-
-type InspectorTab = 'preset' | 'generation';
 
 const GEN_NUM_LABELS: Readonly<Record<number, string>> = {
   5: '五世',
@@ -91,23 +87,13 @@ const BINDING_PILLS = [
   { value: 'hardcover', label: '精装' },
 ] as const;
 
-const GENERATION_TABS: ReadonlyArray<{
-  key: LayoutPanelSectionKey;
+const DIRECTION_PILLS: ReadonlyArray<{
+  value: BookWritingDirection;
   label: string;
 }> = [
-  { key: 'general', label: '样式' },
-  { key: 'style', label: '字体' },
-  { key: 'index', label: '检索表' },
-  { key: 'lineage_tree', label: '世系图' },
-  { key: 'lineage_table', label: '世系表' },
+  { value: 'horizontal', label: '横排' },
+  { value: 'vertical', label: '竖排' },
 ];
-
-const resolveDefaultGenFocus = (
-  section: InlineFamilyLayoutSection,
-): LayoutPanelSectionKey => {
-  if (section === 'toc') return 'general';
-  return section;
-};
 
 const CompactOptionGroup: React.FC<{
   label: string;
@@ -159,21 +145,22 @@ const CompactPill: React.FC<{
 );
 
 /**
- * 谱书编辑器右栏内嵌「家族体例 / 生成设置」直接编辑器（ADR-0196 v4）：
- * - 不跳转路由、不开抽屉，直接在右栏纵向滚动点改全部 5 套体例 + 11 项个性参数 + 5 类生成设置；
- * - 即时静默回写家族 `layoutConfig`（无提示文案、无 toast），并通过 React Query 缓存失效驱动中栏真实谱书实时预览。
+ * 谱书编辑器右栏按节点上下文切片的「家族体例 / 生成设置」直接编辑器（ADR-0196 v4）：
+ * - 左侧点什么、右侧只显示该节点专属设置，不再全部堆在一起；
+ *   - `global`（全书设置）：标准体例、装订、纸张、页面边框、页眉、页码、全书共性样式与字体；
+ *   - `toc`（目录）：目录排向（横排 / 竖排）；
+ *   - `index`（索引）：检索表排向 + 检索表显示与列数；
+ *   - `lineage_tree`（世系图）：世系图世数、图谱样式 + 世系图生成设置；
+ *   - `lineage_table`（世系表）：行传样式、图录形态、世数边框、显示照片 + 世系表生成设置；
+ * - 即时静默回写家族 `layoutConfig`（无提示文案、无 toast），驱动中栏真实谱书实时预览。
  */
 export const BookInlineFamilyLayoutInspector: React.FC<
   BookInlineFamilyLayoutInspectorProps
-> = ({ projectId, book, layout, activeSection, sectionPageCount, canEdit }) => {
+> = ({ projectId, book, layout, mode, sectionPageCount, canEdit }) => {
   const queryClient = useQueryClient();
   const layoutQuery = useFamilyLayoutConfigQuery(projectId);
   const layoutRecord = layoutQuery.data;
 
-  const [tab, setTab] = useState<InspectorTab>('preset');
-  const [genFocus, setGenFocus] = useState<LayoutPanelSectionKey>(() =>
-    resolveDefaultGenFocus(activeSection),
-  );
   const [saveError, setSaveError] = useState<{
     projectId: string;
     message: string;
@@ -183,10 +170,6 @@ export const BookInlineFamilyLayoutInspector: React.FC<
     projectId: string;
     layout: FamilyLayoutConfigInput;
   } | null>(null);
-
-  useEffect(() => {
-    setGenFocus(resolveDefaultGenFocus(activeSection));
-  }, [activeSection]);
 
   const layoutVersionRef = useRef<number>(layoutRecord?.version ?? 1);
   useEffect(() => {
@@ -297,7 +280,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   );
 
   const handleSharedLayoutPatch = useCallback(
-    (patch: Partial<BookLayoutConfig>) => {
+    (patch: Partial<BookLayoutConfig>, delayMs = 180) => {
       if (!canEdit || !layoutRecord) return;
       const normalizedPatch: Partial<BookLayoutConfig> = patch.bindingStyle
         ? {
@@ -313,7 +296,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
         ...normalizedPatch,
       });
       setDraftState({ projectId, layout: next });
-      scheduleAutoSave(next, 180);
+      scheduleAutoSave(next, delayMs);
     },
     [canEdit, layoutRecord, layout.paperSize, projectId, scheduleAutoSave],
   );
@@ -373,79 +356,50 @@ export const BookInlineFamilyLayoutInspector: React.FC<
   const currentPageNum = effectiveProfile.pageNumberStyle ?? 'chinese';
   const currentPhoto: BookPhotoDisplayMode =
     effectiveProfile.photoDisplayMode ?? 'none';
+  const currentTocStyle: BookWritingDirection =
+    composedLayout.tocStyle ?? 'horizontal';
+  const currentIndexTableStyle: BookWritingDirection =
+    composedLayout.indexTableStyle ?? 'horizontal';
 
-  return (
+  const isDisabled = !canEdit || !layoutRecord;
+
+  const content = (
     <div
-      data-testid="book-context-family-style-editor"
-      className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      data-testid={`book-inline-family-layout-${mode}`}
+      className="space-y-4 pb-4"
     >
-      {/* 顶部摘要 + 体例/生成切换 */}
-      <div className="px-3.5 pt-3 pb-2.5 border-b border-border/60 shrink-0 space-y-2.5">
-        <div className="flex items-center justify-between text-[12px]">
+      {visibleSaveError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
+        >
+          <span>{visibleSaveError.message}</span>
+          {visibleSaveError.canRefresh && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleRefreshLatest}
+              className="h-6 px-2 text-[11.5px]"
+            >
+              刷新
+            </Button>
+          )}
+        </div>
+      )}
+
+      {sectionPageCount !== undefined && mode !== 'global' && (
+        <div className="flex items-center justify-between rounded-lg border border-border/60 bg-card px-3 py-2 text-[12px]">
           <span className="text-muted-foreground">本节页数</span>
           <span className="text-foreground tabular-nums font-medium">
             {sectionPageCount} 页
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-0.5">
-          <button
-            type="button"
-            data-testid="book-inline-layout-tab-preset"
-            aria-pressed={tab === 'preset'}
-            onClick={() => setTab('preset')}
-            className={cn(
-              'h-7 rounded-md text-[12px] transition-colors cursor-pointer',
-              tab === 'preset'
-                ? 'bg-background font-medium text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            体例设置
-          </button>
-          <button
-            type="button"
-            data-testid="book-inline-layout-tab-generation"
-            aria-pressed={tab === 'generation'}
-            onClick={() => setTab('generation')}
-            className={cn(
-              'h-7 rounded-md text-[12px] transition-colors cursor-pointer',
-              tab === 'generation'
-                ? 'bg-background font-medium text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            生成设置
-          </button>
-        </div>
-      </div>
+      )}
 
-      {/* 纵向滚动编辑区 */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5 space-y-4">
-        {visibleSaveError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] text-destructive"
-          >
-            <span>{visibleSaveError.message}</span>
-            {visibleSaveError.canRefresh && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleRefreshLatest}
-                className="h-6 px-2 text-[11.5px]"
-              >
-                刷新
-              </Button>
-            )}
-          </div>
-        )}
-
-        {tab === 'preset' ? (
-          <div
-            data-testid="book-inline-preset-panel"
-            className="space-y-4 pb-4"
-          >
+      {mode === 'global' && (
+        <>
+          <div className="space-y-4 rounded-xl border border-border/70 bg-card p-3.5">
             <CompactOptionGroup
               label="标准体例"
               testId="inline-preset-group-style"
@@ -455,7 +409,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                   <CompactPill
                     key={preset.id}
                     active={activePresetId === preset.id}
-                    disabled={!canEdit || !layoutRecord}
+                    disabled={isDisabled}
                     testId={`inline-preset-switch-${preset.id}`}
                     onClick={() => handleSwitchPreset(preset.id)}
                   >
@@ -466,84 +420,6 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </CompactOptionGroup>
 
             <CompactOptionGroup
-              label="世系图世数"
-              testId="inline-preset-group-generations"
-            >
-              {variantSpec.allowedGenerations.map((g) => (
-                <CompactPill
-                  key={g}
-                  active={currentGenerations === g}
-                  disabled={!canEdit || !layoutRecord}
-                  testId={`inline-preset-gen-${g}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ lineageTreeGenerations: g })
-                  }
-                >
-                  {GEN_NUM_LABELS[g] ?? `${g}世`}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-
-            <CompactOptionGroup
-              label="图谱样式"
-              testId="inline-preset-group-tree-variant"
-            >
-              {variantList.map((item) => (
-                <CompactPill
-                  key={item.value}
-                  active={currentVariant === item.value}
-                  disabled={!canEdit || !layoutRecord}
-                  testId={`inline-preset-variant-${item.value}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ lineageTreeVariant: item.value })
-                  }
-                >
-                  {item.shortLabel}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-
-            <CompactOptionGroup
-              label="行传样式"
-              testId="inline-preset-group-register-style"
-            >
-              {REGISTER_STYLE_OPTIONS.map((opt) => (
-                <CompactPill
-                  key={opt.value}
-                  active={currentRegisterStyle === opt.value}
-                  disabled={!canEdit || !layoutRecord}
-                  testId={`inline-preset-register-${opt.value}`}
-                  onClick={() =>
-                    handlePatchPresetOption({ registerStyle: opt.value })
-                  }
-                >
-                  {opt.label}
-                </CompactPill>
-              ))}
-            </CompactOptionGroup>
-
-            {currentRegisterStyle === 'euler_grid' && (
-              <CompactOptionGroup
-                label="图录形态"
-                testId="inline-preset-group-euler-mode"
-              >
-                {EULER_CHART_MODE_OPTIONS.map((opt) => (
-                  <CompactPill
-                    key={opt.value}
-                    active={currentEulerChartMode === opt.value}
-                    disabled={!canEdit || !layoutRecord}
-                    testId={`inline-preset-euler-mode-${opt.value}`}
-                    onClick={() =>
-                      handlePatchPresetOption({ eulerChartMode: opt.value })
-                    }
-                  >
-                    {opt.label}
-                  </CompactPill>
-                ))}
-              </CompactOptionGroup>
-            )}
-
-            <CompactOptionGroup
               label="装订方式"
               testId="inline-preset-group-binding"
             >
@@ -551,7 +427,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 <CompactPill
                   key={opt.value}
                   active={currentBinding === opt.value}
-                  disabled={!canEdit || !layoutRecord}
+                  disabled={isDisabled}
                   testId={`inline-preset-binding-${opt.value}`}
                   onClick={() =>
                     handlePatchPresetOption({ bindingStyle: opt.value })
@@ -570,7 +446,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 <CompactPill
                   key={opt.id}
                   active={currentPaperSize === opt.id}
-                  disabled={!canEdit || !layoutRecord}
+                  disabled={isDisabled}
                   testId={`inline-preset-paper-${opt.id}`}
                   onClick={() =>
                     handlePatchPresetOption({ paperSize: opt.id })
@@ -589,7 +465,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 <CompactPill
                   key={opt.value}
                   active={currentBorder === opt.value}
-                  disabled={!canEdit || !layoutRecord}
+                  disabled={isDisabled}
                   testId={`inline-preset-border-${opt.value}`}
                   onClick={() =>
                     handlePatchPresetOption({ borderStyle: opt.value })
@@ -601,43 +477,6 @@ export const BookInlineFamilyLayoutInspector: React.FC<
             </CompactOptionGroup>
 
             <CompactOptionGroup
-              label="世数边框"
-              testId="inline-preset-group-gen-border"
-            >
-              {GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => {
-                const active = currentGenBorder === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={!canEdit || !layoutRecord}
-                    data-testid={`inline-preset-gen-border-${opt.value}`}
-                    onClick={() =>
-                      handlePatchPresetOption({
-                        generationTitleBorderStyle: opt.value,
-                      })
-                    }
-                    className={cn(
-                      'inline-flex h-8 items-center justify-center rounded-md border px-1.5 transition-colors cursor-pointer',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed',
-                      active
-                        ? 'border-primary bg-primary/8'
-                        : 'border-border bg-card hover:border-foreground/30 hover:bg-accent/50',
-                    )}
-                  >
-                    <GenerationTitlePlaque
-                      styleId={opt.value}
-                      label={opt.label}
-                      orientation="horizontal"
-                      size="sm"
-                    />
-                  </button>
-                );
-              })}
-            </CompactOptionGroup>
-
-            <CompactOptionGroup
               label="页眉样式"
               testId="inline-preset-group-header"
             >
@@ -645,7 +484,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 <CompactPill
                   key={opt.value}
                   active={currentHeader === opt.value}
-                  disabled={!canEdit || !layoutRecord}
+                  disabled={isDisabled}
                   testId={`inline-preset-header-${opt.value}`}
                   onClick={() =>
                     handlePatchPresetOption({ headerStyle: opt.value })
@@ -664,7 +503,7 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 <CompactPill
                   key={opt.value}
                   active={currentPageNum === opt.value}
-                  disabled={!canEdit || !layoutRecord}
+                  disabled={isDisabled}
                   testId={`inline-preset-page-num-${opt.value}`}
                   onClick={() =>
                     handlePatchPresetOption({ pageNumberStyle: opt.value })
@@ -674,54 +513,247 @@ export const BookInlineFamilyLayoutInspector: React.FC<
                 </CompactPill>
               ))}
             </CompactOptionGroup>
+          </div>
 
-            <CompactOptionGroup
-              label="显示照片"
-              testId="inline-preset-group-photo"
+          <BookLayoutSettingsPanel
+            embedded
+            sharedOnly
+            visibleSections={['general', 'style']}
+            book={panelBook}
+            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+            disabled={isDisabled}
+          />
+        </>
+      )}
+
+      {mode === 'toc' && (
+        <CompactOptionGroup
+          label="目录排向"
+          testId="inline-toc-group-direction"
+        >
+          {DIRECTION_PILLS.map((opt) => (
+            <CompactPill
+              key={opt.value}
+              active={currentTocStyle === opt.value}
+              disabled={isDisabled}
+              testId={`inline-toc-direction-${opt.value}`}
+              onClick={() =>
+                handleSharedLayoutPatch({ tocStyle: opt.value }, 0)
+              }
             >
-              {PHOTO_DISPLAY_OPTIONS.map((opt) => (
+              {opt.label}
+            </CompactPill>
+          ))}
+        </CompactOptionGroup>
+      )}
+
+      {mode === 'index' && (
+        <>
+          <CompactOptionGroup
+            label="检索表排向"
+            testId="inline-index-group-direction"
+          >
+            {DIRECTION_PILLS.map((opt) => (
+              <CompactPill
+                key={opt.value}
+                active={currentIndexTableStyle === opt.value}
+                disabled={isDisabled}
+                testId={`inline-index-direction-${opt.value}`}
+                onClick={() =>
+                  handleSharedLayoutPatch({ indexTableStyle: opt.value }, 0)
+                }
+              >
+                {opt.label}
+              </CompactPill>
+            ))}
+          </CompactOptionGroup>
+
+          <BookLayoutSettingsPanel
+            embedded
+            sharedOnly
+            visibleSections={['index']}
+            book={panelBook}
+            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+            disabled={isDisabled}
+          />
+        </>
+      )}
+
+      {mode === 'lineage_tree' && (
+        <>
+          <CompactOptionGroup
+            label="世系图世数"
+            testId="inline-preset-group-generations"
+          >
+            {variantSpec.allowedGenerations.map((g) => (
+              <CompactPill
+                key={g}
+                active={currentGenerations === g}
+                disabled={isDisabled}
+                testId={`inline-preset-gen-${g}`}
+                onClick={() =>
+                  handlePatchPresetOption({ lineageTreeGenerations: g })
+                }
+              >
+                {GEN_NUM_LABELS[g] ?? `${g}世`}
+              </CompactPill>
+            ))}
+          </CompactOptionGroup>
+
+          <CompactOptionGroup
+            label="图谱样式"
+            testId="inline-preset-group-tree-variant"
+          >
+            {variantList.map((item) => (
+              <CompactPill
+                key={item.value}
+                active={currentVariant === item.value}
+                disabled={isDisabled}
+                testId={`inline-preset-variant-${item.value}`}
+                onClick={() =>
+                  handlePatchPresetOption({ lineageTreeVariant: item.value })
+                }
+              >
+                {item.shortLabel}
+              </CompactPill>
+            ))}
+          </CompactOptionGroup>
+
+          <BookLayoutSettingsPanel
+            embedded
+            sharedOnly
+            visibleSections={['lineage_tree']}
+            book={panelBook}
+            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+            disabled={isDisabled}
+          />
+        </>
+      )}
+
+      {mode === 'lineage_table' && (
+        <>
+          <CompactOptionGroup
+            label="行传样式"
+            testId="inline-preset-group-register-style"
+          >
+            {REGISTER_STYLE_OPTIONS.map((opt) => (
+              <CompactPill
+                key={opt.value}
+                active={currentRegisterStyle === opt.value}
+                disabled={isDisabled}
+                testId={`inline-preset-register-${opt.value}`}
+                onClick={() =>
+                  handlePatchPresetOption({ registerStyle: opt.value })
+                }
+              >
+                {opt.label}
+              </CompactPill>
+            ))}
+          </CompactOptionGroup>
+
+          {currentRegisterStyle === 'euler_grid' && (
+            <CompactOptionGroup
+              label="图录形态"
+              testId="inline-preset-group-euler-mode"
+            >
+              {EULER_CHART_MODE_OPTIONS.map((opt) => (
                 <CompactPill
                   key={opt.value}
-                  active={currentPhoto === opt.value}
-                  disabled={!canEdit || !layoutRecord}
-                  testId={`inline-preset-photo-${opt.value}`}
+                  active={currentEulerChartMode === opt.value}
+                  disabled={isDisabled}
+                  testId={`inline-preset-euler-mode-${opt.value}`}
                   onClick={() =>
-                    handlePatchPresetOption({ photoDisplayMode: opt.value })
+                    handlePatchPresetOption({ eulerChartMode: opt.value })
                   }
                 >
-                  {PHOTO_SHORT_LABELS[opt.value]}
+                  {opt.label}
                 </CompactPill>
               ))}
             </CompactOptionGroup>
-          </div>
-        ) : (
-          <div
-            data-testid="book-inline-generation-panel"
-            className="space-y-3 pb-4"
+          )}
+
+          <CompactOptionGroup
+            label="世数边框"
+            testId="inline-preset-group-gen-border"
           >
-            <div className="flex flex-wrap gap-1.5">
-              {GENERATION_TABS.map((item) => (
-                <CompactPill
-                  key={item.key}
-                  active={genFocus === item.key}
-                  testId={`inline-gen-tab-${item.key}`}
-                  onClick={() => setGenFocus(item.key)}
+            {GENERATION_TITLE_BORDER_STYLE_OPTIONS.map((opt) => {
+              const active = currentGenBorder === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={isDisabled}
+                  data-testid={`inline-preset-gen-border-${opt.value}`}
+                  onClick={() =>
+                    handlePatchPresetOption({
+                      generationTitleBorderStyle: opt.value,
+                    })
+                  }
+                  className={cn(
+                    'inline-flex h-8 items-center justify-center rounded-md border px-1.5 transition-colors cursor-pointer',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed',
+                    active
+                      ? 'border-primary bg-primary/8'
+                      : 'border-border bg-card hover:border-foreground/30 hover:bg-accent/50',
+                  )}
                 >
-                  {item.label}
-                </CompactPill>
-              ))}
-            </div>
-            <BookLayoutSettingsPanel
-              embedded
-              sharedOnly
-              visibleSections={[genFocus]}
-              book={panelBook}
-              onLayoutPatch={handleSharedLayoutPatch}
-              disabled={!canEdit || !layoutRecord}
-            />
-          </div>
-        )}
-      </div>
+                  <GenerationTitlePlaque
+                    styleId={opt.value}
+                    label={opt.label}
+                    orientation="horizontal"
+                    size="sm"
+                  />
+                </button>
+              );
+            })}
+          </CompactOptionGroup>
+
+          <CompactOptionGroup
+            label="显示照片"
+            testId="inline-preset-group-photo"
+          >
+            {PHOTO_DISPLAY_OPTIONS.map((opt) => (
+              <CompactPill
+                key={opt.value}
+                active={currentPhoto === opt.value}
+                disabled={isDisabled}
+                testId={`inline-preset-photo-${opt.value}`}
+                onClick={() =>
+                  handlePatchPresetOption({ photoDisplayMode: opt.value })
+                }
+              >
+                {PHOTO_SHORT_LABELS[opt.value]}
+              </CompactPill>
+            ))}
+          </CompactOptionGroup>
+
+          <BookLayoutSettingsPanel
+            embedded
+            sharedOnly
+            visibleSections={['lineage_table']}
+            book={panelBook}
+            onLayoutPatch={(patch) => handleSharedLayoutPatch(patch)}
+            disabled={isDisabled}
+          />
+        </>
+      )}
+    </div>
+  );
+
+  // `global` 嵌入在 BookSettingsPage 的单滚动容器内，无需再套内层滚动容器
+  if (mode === 'global') {
+    return (
+      <div data-testid="book-context-family-style-editor">{content}</div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="book-context-family-style-editor"
+      className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5"
+    >
+      {content}
     </div>
   );
 };

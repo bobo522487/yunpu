@@ -791,7 +791,7 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
             projectId={projectId}
             book={book}
             layout={layout}
-            activeSection={target.kind}
+            mode={target.kind}
             sectionPageCount={sectionPageCount}
             canEdit={canEditFamilyLayout}
           />
@@ -848,6 +848,17 @@ export const BookContextualEditPane: React.FC<BookContextualEditPaneProps> = ({
           key={`${book.id}-${contextSection}`}
           bookId={book.id}
           contextSection={contextSection}
+          embeddedFooter={
+            contextSection === 'global' && canEditFamilyLayout ? (
+              <BookInlineFamilyLayoutInspector
+                projectId={projectId}
+                book={book}
+                layout={layout}
+                mode="global"
+                canEdit={canEditFamilyLayout}
+              />
+            ) : undefined
+          }
         />
       </div>
     </div>

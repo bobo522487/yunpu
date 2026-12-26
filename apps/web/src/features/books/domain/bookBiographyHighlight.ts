@@ -3,6 +3,8 @@ import { formatBookSpouseName, type SpouseLike } from './bookSpouseFormat';
 export interface BiographyTextSpan {
   text: string;
   bold: boolean;
+  /** 是否为内嵌互见页码标记（如 P2、P12），用于现代横排三列表格以小号紧凑字号渲染。 */
+  isPageRef?: boolean;
 }
 
 const SINGLE_CHAR_PREV_DELIM = new Set([
@@ -192,4 +194,44 @@ export function mergeBiographyRunsWithBoldNames(
     }
   }
   return result;
+}
+
+const INLINE_PAGE_REF_PATTERN =
+  /(?<![A-Za-z0-9])(P(?:\d+|[零〇一二三四五六七八九十百千]+))(?![A-Za-z0-9])/g;
+
+/**
+ * 将行传富文本 span 中的互见页码（如 `P2`、`P12`、`P五`）拆分为独立 `isPageRef: true` 片段，
+ * 供现代横排三列表格在 Web 预览与 PDF 矢量绘制中统一以小号紧凑字号呈现（ADR-0195）。
+ */
+export function splitInlinePageRefSpans(
+  spans: readonly BiographyTextSpan[],
+): BiographyTextSpan[] {
+  const out: BiographyTextSpan[] = [];
+  for (const span of spans) {
+    if (!span.text) continue;
+    INLINE_PAGE_REF_PATTERN.lastIndex = 0;
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    while ((match = INLINE_PAGE_REF_PATTERN.exec(span.text)) !== null) {
+      if (match.index > lastIdx) {
+        out.push({
+          text: span.text.slice(lastIdx, match.index),
+          bold: span.bold,
+        });
+      }
+      out.push({
+        text: match[1]!,
+        bold: false,
+        isPageRef: true,
+      });
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < span.text.length) {
+      out.push({
+        text: span.text.slice(lastIdx),
+        bold: span.bold,
+      });
+    }
+  }
+  return out;
 }

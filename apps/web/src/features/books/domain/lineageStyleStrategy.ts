@@ -31,6 +31,7 @@ export type RegisterLayoutKind =
   | 'euler_horizontal_grid'
   | 'su_vertical_flow'
   | 'modern_horizontal_flow'
+  | 'modern_horizontal_table'
   | 'dieji_text';
 
 export type StyleBindingMode = 'split' | 'integrated_optional' | 'register_only';
@@ -86,7 +87,7 @@ export interface LineageStyleStrategy extends LineageStyleCapabilities {
   ): RegisterLayoutKind;
 }
 
-/** 世系表 2×2 正交矩阵解析（ADR-0192）。 */
+/** 世系表正交矩阵解析（ADR-0192 / ADR-0195）。 */
 export function resolveRegisterLayoutKind(
   registerStyle: BookRegisterStyle,
   registerDirection: BookRegisterDirection,
@@ -95,6 +96,11 @@ export function resolveRegisterLayoutKind(
     return registerDirection === 'horizontal'
       ? 'euler_horizontal_grid'
       : 'euler_vertical_grid';
+  }
+  if (registerStyle === 'modern_table') {
+    return registerDirection === 'horizontal'
+      ? 'modern_horizontal_table'
+      : 'su_vertical_flow';
   }
   return registerDirection === 'horizontal'
     ? 'modern_horizontal_flow'
@@ -189,7 +195,9 @@ function normalizeOrthogonalLayout(
       ? layout.registerDirection
       : strategy.defaultRegisterDirection;
   const registerStyle: BookRegisterStyle =
-    layout.registerStyle === 'euler_grid' || layout.registerStyle === 'flow'
+    layout.registerStyle === 'euler_grid' ||
+    layout.registerStyle === 'flow' ||
+    layout.registerStyle === 'modern_table'
       ? layout.registerStyle
       : strategy.defaultRegisterStyle;
   const chartMemberScope: BookChartMemberScope =
@@ -228,7 +236,7 @@ const eulerStrategy: LineageStyleStrategy = {
   defaultGenerationsPerPage: 5,
   allowedGenerationsPerPage: [5, 6, 7, 8],
   defaultRegisterStyle: 'euler_grid',
-  allowedRegisterStyles: ['euler_grid', 'flow'],
+  allowedRegisterStyles: ['euler_grid', 'flow', 'modern_table'],
   defaultRegisterDirection: 'vertical',
   allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: true,
@@ -265,7 +273,7 @@ const suStrategy: LineageStyleStrategy = {
   defaultGenerationsPerPage: 5,
   allowedGenerationsPerPage: [5, 6, 7, 8],
   defaultRegisterStyle: 'flow',
-  allowedRegisterStyles: ['euler_grid', 'flow'],
+  allowedRegisterStyles: ['euler_grid', 'flow', 'modern_table'],
   defaultRegisterDirection: 'vertical',
   allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: false,
@@ -301,15 +309,20 @@ const modernDoubleStrategy: LineageStyleStrategy = {
   allowedChartDirections: ['vertical', 'horizontal'],
   defaultGenerationsPerPage: 6,
   allowedGenerationsPerPage: [5, 6, 7, 8],
-  defaultRegisterStyle: 'flow',
-  allowedRegisterStyles: ['euler_grid', 'flow'],
+  defaultRegisterStyle: 'modern_table',
+  allowedRegisterStyles: ['euler_grid', 'flow', 'modern_table'],
   defaultRegisterDirection: 'horizontal',
   allowedRegisterDirections: ['vertical', 'horizontal'],
   supportsEulerInlineBrief: false,
   supportsIndependentSpouseRows: true,
   forceIndexTable: false,
   normalizeLayout(layout) {
-    return normalizeOrthogonalLayout(this, layout);
+    // ADR-0195: 存量 modern_double 家族若仍为旧默认 'flow'，无损升级为 'modern_table' 三列表格
+    const upgradedLayout: BookLayoutConfig =
+      layout.registerStyle === 'flow'
+        ? { ...layout, registerStyle: 'modern_table' }
+        : layout;
+    return normalizeOrthogonalLayout(this, upgradedLayout);
   },
   resolveChartPageBudget(paperSize, eulerChartMode, chartGeometry) {
     return resolveChartPageBudgetForGeometry(

@@ -339,7 +339,9 @@ export function paginateLineageTableEntries(
     resolved.headerStyle,
     resolved.registerStyle,
   );
-  const isModern = registerVariant === 'modern_horizontal_flow';
+  const isModernTable = registerVariant === 'modern_horizontal_table';
+  const isModern =
+    registerVariant === 'modern_horizontal_flow' || isModernTable;
   const pxPerMm = 4;
   const { widthMm, heightMm } = resolvePaperDimensionsMm(layout.paperSize);
   const w = Math.round(widthMm * pxPerMm);
@@ -459,16 +461,26 @@ export function paginateLineageTableEntries(
   const nameFont = regTypo.nameFontPx;
   const bodyFont = regTypo.bodyFontPx;
   const indentPx = Math.round(bodyFont * 2);
-  const bodyAvailW = Math.max(bodyFont * 12, box.w - indentPx - 12);
-  const charsPerLine = Math.max(12, Math.floor(bodyAvailW / bodyFont));
-  const plaqueTotalH = Math.round(
-    (headFont * 1.95 + bodyFont * 1.55) * densityFactor,
-  );
+  // ADR-0195: 现代横排三列表格（10% : 10% : 80%）每页重复三列表头，行传列净宽按 80% 扣内边距估算
+  const tableHeaderReserveH = isModernTable ? Math.round(bodyFont * 3.1) : 0;
+  const pageTopReserveH = titleReserveH + tableHeaderReserveH;
+  const bodyAvailW = isModernTable
+    ? Math.max(bodyFont * 10, Math.floor(box.w * 0.8) - 18)
+    : Math.max(bodyFont * 12, box.w - indentPx - 12);
+  const charsPerLine = Math.max(10, Math.floor(bodyAvailW / bodyFont));
+  const plaqueTotalH = isModernTable
+    ? Math.round(
+        ((resolved.generationTitleBorderStyle ?? 'none') === 'none'
+          ? headFont * 2.15
+          : headFont * 2.65) * densityFactor,
+      )
+    : Math.round((headFont * 1.95 + bodyFont * 1.55) * densityFactor);
   const branchFont = Math.max(10, Math.round(bodyFont * 1.05));
   const branchHeaderH = Math.round(branchFont * 1.65 * densityFactor);
 
   const estimateEntryHeight = (entry: CompiledLineageEntry): number => {
-    let eh = Math.round(nameFont * 1.5);
+    // 现代三列表格的谱名位于独立列，无需在行传上方额外叠加姓名行高
+    let eh = isModernTable ? 0 : Math.round(nameFont * 1.5);
     const hasBio = Boolean(showBiography && entry.summaryText);
     if (hasBio) {
       const bioLines = countWrappedBioLines(entry.summaryText, charsPerLine);
@@ -502,13 +514,17 @@ export function paginateLineageTableEntries(
         eh += Math.round(childLines * bodyFont * 1.58);
       }
     }
-    eh += Math.round(bodyFont * 0.9);
+    if (isModernTable) {
+      eh = Math.max(Math.round(nameFont * 1.6), eh) + Math.round(bodyFont * 1.05);
+    } else {
+      eh += Math.round(bodyFont * 0.9);
+    }
     return Math.round(eh * densityFactor);
   };
 
   const pages: CompiledLineageEntry[][] = [];
   let current: CompiledLineageEntry[] = [];
-  let currentY = titleReserveH;
+  let currentY = pageTopReserveH;
   let prevGen: number | null = null;
 
   for (const entry of orderedEntries) {
@@ -525,7 +541,7 @@ export function paginateLineageTableEntries(
       current = [entry];
       prevGen = entry.generation;
       currentY =
-        titleReserveH +
+        pageTopReserveH +
         (needsBranch ? branchHeaderH : 0) +
         plaqueTotalH +
         entryH;

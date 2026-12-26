@@ -249,13 +249,316 @@ export async function drawLineageTablePage(
   const muted = '#5c544d';
   const needsPlaqueImage = Boolean(
     scene.generationTitleBorderStyle &&
-      (scene.variant === 'modern_horizontal_flow' ||
+      (scene.variant === 'modern_horizontal_table' ||
+        scene.variant === 'modern_horizontal_flow' ||
         scene.variant === 'su_vertical_flow' ||
         (scene.eulerGridPage && scene.eulerGridPage.showTierPlaques !== false)),
   );
   const plaqueBorderImage = needsPlaqueImage
     ? await loadCachedGenerationPlaqueImage(scene.generationTitleBorderStyle)
     : null;
+
+  if (scene.variant === 'modern_horizontal_table') {
+    const borderColor = '#b8b2aa';
+    const titleFont = regTypo.titleFontPx;
+    const headFont = regTypo.headingFontPx;
+    const nameFont = regTypo.nameFontPx;
+    const bodyFont = regTypo.bodyFontPx;
+    const refFont = Math.max(7, Math.round(bodyFont * 0.78));
+    const lineStep = Math.round(bodyFont * regTypo.lineHeight);
+    const padX = Math.max(6, Math.round(bodyFont * 0.65));
+    const padY = Math.max(5, Math.round(bodyFont * 0.45));
+    const col1W = Math.round(box.w * 0.1);
+    const col2W = Math.round(box.w * 0.1);
+    const col1X = box.x;
+    const col2X = box.x + col1W;
+    const col3X = box.x + col1W + col2W;
+    const col3W = box.w - col1W - col2W;
+    const tableTopY = box.y + 2;
+    const maxBottomY = box.y + box.h - 2;
+    let y = tableTopY;
+
+    const strokeHLine = (ly: number) => {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(box.x, ly);
+      ctx.lineTo(box.x + box.w, ly);
+      ctx.stroke();
+    };
+
+    const strokeRowVLines = (topY: number, bottomY: number) => {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(col2X, topY);
+      ctx.lineTo(col2X, bottomY);
+      ctx.moveTo(col3X, topY);
+      ctx.lineTo(col3X, bottomY);
+      ctx.stroke();
+    };
+
+    // Row 0: 顶部通栏标题行
+    if (scene.title) {
+      const titleRowH = Math.round(titleFont * 1.9);
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${titleFont}px ${titleFontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        `${scene.title}${scene.genRangeLabel}`,
+        box.x + box.w / 2,
+        y + titleRowH / 2,
+      );
+      ctx.textBaseline = 'alphabetic';
+      y += titleRowH;
+      strokeHLine(y);
+    }
+
+    // Row 1: 三列表头行（每页顶部重复）
+    const headerRowH = Math.round(bodyFont * 2.95);
+    const headerTopY = y;
+    const headerBottomY = y + headerRowH;
+    const headerLineGap = Math.round(bodyFont * 1.2);
+    const headerMidY = headerTopY + headerRowH / 2;
+    ctx.fillStyle = ink;
+    ctx.font = `400 ${bodyFont}px ${headingFontFamily}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('父亲', col1X + col1W / 2, headerMidY - headerLineGap / 2);
+    ctx.fillText('谱名', col1X + col1W / 2, headerMidY + headerLineGap / 2);
+    ctx.fillText('本世', col2X + col2W / 2, headerMidY - headerLineGap / 2);
+    ctx.fillText('谱名', col2X + col2W / 2, headerMidY + headerLineGap / 2);
+    ctx.fillText('行　　传', col3X + col3W / 2, headerMidY);
+    ctx.textBaseline = 'alphabetic';
+    strokeRowVLines(headerTopY, headerBottomY);
+    y = headerBottomY;
+    strokeHLine(y);
+
+    const plaqueStyleId = scene.generationTitleBorderStyle ?? 'none';
+    const normalFontStr = `400 ${bodyFont}px ${bodyFontFamily}`;
+    const boldFontStr = `700 ${bodyFont}px ${bodyFontFamily}`;
+    const pageRefFontStr = `400 ${refFont}px ${bodyFontFamily}`;
+
+    const buildFallbackSpans = (
+      entry: LineageTablePageScene['groups'][number]['entries'][number],
+    ): BiographyTextSpan[] => {
+      const spans: BiographyTextSpan[] = [];
+      const pushLineBreak = () => {
+        if (spans.length > 0) spans.push({ text: '\n', bold: false });
+      };
+      if (entry.fatherName) {
+        spans.push({ text: entry.fatherName, bold: true });
+        spans.push({ text: entry.rank ? entry.rank : '之子', bold: false });
+        if (entry.fatherCompactPageNo) {
+          spans.push({ text: ' ', bold: false });
+          spans.push({
+            text: `P${entry.fatherCompactPageNo}`,
+            bold: false,
+            isPageRef: true,
+          });
+        }
+      }
+      if (entry.spouseFallback) {
+        pushLineBreak();
+        spans.push({ text: `${entry.spouseFallback.prefix} `, bold: false });
+        spans.push({ text: entry.spouseFallback.names, bold: true });
+      }
+      if (entry.sons.length > 0 || entry.daughters.length > 0) {
+        pushLineBreak();
+        const groups = [
+          entry.sons.length > 0
+            ? { label: entry.sonsCountLabel, list: entry.sons }
+            : null,
+          entry.daughters.length > 0
+            ? { label: entry.daughtersCountLabel, list: entry.daughters }
+            : null,
+        ].filter(
+          (g): g is { label: string; list: typeof entry.sons } => g !== null,
+        );
+        groups.forEach((g, gIdx) => {
+          if (gIdx > 0) spans.push({ text: '  ', bold: false });
+          spans.push({ text: `${g.label} `, bold: false });
+          g.list.forEach((c, cIdx) => {
+            if (cIdx > 0) spans.push({ text: ' ', bold: false });
+            spans.push({ text: c.name, bold: true });
+            if (c.annotation) {
+              spans.push({ text: `（${c.annotation}）`, bold: false });
+            }
+            if (c.compactPageNo) {
+              spans.push({ text: ' ', bold: false });
+              spans.push({
+                text: `P${c.compactPageNo}`,
+                bold: false,
+                isPageRef: true,
+              });
+            }
+          });
+        });
+      }
+      return spans;
+    };
+
+    for (const group of scene.groups) {
+      if (y > maxBottomY - 36) break;
+
+      if (group.branchHeader) {
+        const branchRowH = Math.round(headFont * 1.85);
+        ctx.fillStyle = '#7a2e22';
+        ctx.font = `700 ${headFont}px ${headingFontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(group.branchHeader, box.x + box.w / 2, y + branchRowH / 2);
+        ctx.textBaseline = 'alphabetic';
+        y += branchRowH;
+        strokeHLine(y);
+        if (y > maxBottomY - 36) break;
+      }
+
+      // 世次通栏行（无内部竖线）
+      const plaqueW = Math.min(
+        Math.round(box.w * 0.28),
+        Math.round(headFont * 9),
+      );
+      const plaqueH =
+        plaqueStyleId === 'none'
+          ? Math.round(headFont * 1.55)
+          : Math.round(headFont * 1.95);
+      const genRowH = plaqueH + Math.round(padY * 1.3);
+      if (plaqueStyleId === 'none') {
+        ctx.fillStyle = ink;
+        ctx.font = `700 ${headFont}px ${headingFontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `第${group.chineseGenerationLabel}`,
+          box.x + box.w / 2,
+          y + genRowH / 2,
+        );
+        ctx.textBaseline = 'alphabetic';
+      } else {
+        drawPdfGenerationTitlePlaque(ctx, {
+          styleId: plaqueStyleId,
+          label: `第${group.chineseGenerationLabel}`,
+          x: box.x + (box.w - plaqueW) / 2,
+          y: y + (genRowH - plaqueH) / 2,
+          w: plaqueW,
+          h: plaqueH,
+          orientation: 'horizontal',
+          fontFamily: headingFontFamily,
+          fontSize: headFont,
+          borderImage: plaqueBorderImage,
+        });
+      }
+      y += genRowH;
+      strokeHLine(y);
+
+      for (const entry of group.entries) {
+        if (y > maxBottomY - 20) break;
+        const rowTopY = y;
+        const avatarW = entry.avatarUrl ? Math.round(bodyFont * 2.9) : 0;
+        const avatarH = entry.avatarUrl ? Math.round(bodyFont * 3.5) : 0;
+        const avatarGap = entry.avatarUrl ? Math.round(bodyFont * 0.65) : 0;
+        const textStartX = col3X + padX + avatarW + avatarGap;
+        const textMaxW = Math.max(
+          bodyFont * 6,
+          col3W - padX * 2 - avatarW - avatarGap,
+        );
+
+        const rowSpans: BiographyTextSpan[] = entry.hasRenderedBio
+          ? [
+              ...entry.bioSpans,
+              ...(entry.secondaryKinshipNotes.length > 0
+                ? [
+                    { text: '\n', bold: false },
+                    {
+                      text: `注：${entry.secondaryKinshipNotes.join('、')}`,
+                      bold: false,
+                    },
+                  ]
+                : []),
+            ]
+          : buildFallbackSpans(entry);
+
+        const firstBaselineY = rowTopY + padY + bodyFont;
+        const measuredEndY =
+          rowSpans.length > 0
+            ? drawWrappedRichHorizontalLines(
+                ctx,
+                rowSpans,
+                textStartX,
+                firstBaselineY,
+                textMaxW,
+                lineStep,
+                maxBottomY - padY,
+                normalFontStr,
+                boldFontStr,
+                '#2c2724',
+                ink,
+                {
+                  pageRefFont: pageRefFontStr,
+                  pageRefColor: muted,
+                  dryRun: true,
+                },
+              )
+            : firstBaselineY + lineStep;
+
+        const textContentH = Math.max(
+          Math.round(nameFont * 1.45),
+          measuredEndY - firstBaselineY + Math.round(bodyFont * 0.25),
+        );
+        const minRowH = Math.max(textContentH, avatarH) + padY * 2;
+        const rowBottomY = Math.min(maxBottomY, rowTopY + minRowH);
+
+        // Col 1 & Col 2: 父亲谱名 / 本世谱名（加粗、居中、顶对齐）
+        const nameBaselineY = rowTopY + padY + nameFont;
+        ctx.fillStyle = ink;
+        ctx.font = `700 ${nameFont}px ${nameFontFamily}`;
+        ctx.textAlign = 'center';
+        if (entry.fatherName) {
+          ctx.fillText(entry.fatherName, col1X + col1W / 2, nameBaselineY);
+        }
+        ctx.fillText(entry.name, col2X + col2W / 2, nameBaselineY);
+
+        // Col 3: 头像（如有）+ 行传富文本
+        if (entry.avatarUrl && avatarW > 0 && avatarH > 0) {
+          const img = await loadImage(entry.avatarUrl).catch(() => null);
+          if (img) {
+            drawImageCover(ctx, img, col3X + padX, rowTopY + padY, avatarW, avatarH);
+          }
+        }
+        if (rowSpans.length > 0) {
+          drawWrappedRichHorizontalLines(
+            ctx,
+            rowSpans,
+            textStartX,
+            firstBaselineY,
+            textMaxW,
+            lineStep,
+            rowBottomY - padY * 0.5,
+            normalFontStr,
+            boldFontStr,
+            '#2c2724',
+            ink,
+            {
+              pageRefFont: pageRefFontStr,
+              pageRefColor: muted,
+            },
+          );
+        }
+
+        strokeRowVLines(rowTopY, rowBottomY);
+        y = rowBottomY;
+        strokeHLine(y);
+      }
+    }
+
+    // 表格统一细外框
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(box.x, tableTopY, box.w, Math.max(0, y - tableTopY));
+    return;
+  }
 
   if (scene.variant === 'modern_horizontal_flow') {
     let y = box.y + 4;

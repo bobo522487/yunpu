@@ -187,7 +187,7 @@ export interface ApiComponents {
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
-    registerStyle?: "euler_grid" | "flow";
+    registerStyle?: "euler_grid" | "flow" | "modern_table";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -231,7 +231,7 @@ export interface ApiComponents {
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
-    registerStyle?: "euler_grid" | "flow";
+    registerStyle?: "euler_grid" | "flow" | "modern_table";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;
@@ -267,7 +267,7 @@ export interface ApiComponents {
     pageNumberStyle?: "chinese" | "arabic";
     lineageTreeVariant?: "euler" | "style_1" | "style_2" | "style_3";
     lineageTreeGenerations?: number;
-    registerStyle?: "euler_grid" | "flow";
+    registerStyle?: "euler_grid" | "flow" | "modern_table";
     eulerChartMode?: "split" | "inline_brief";
     photoDisplayMode?: "none" | "inline_euler" | "standalone";
   };
@@ -747,7 +747,7 @@ export interface ApiComponents {
     lineageTreeGenerations?: number;
     showTreeSpouse?: boolean;
     chartMemberScope?: "all_members" | "male_only_in_chart";
-    registerStyle?: "euler_grid" | "flow";
+    registerStyle?: "euler_grid" | "flow" | "modern_table";
     registerDirection?: "vertical" | "horizontal";
     eulerChartMode?: "split" | "inline_brief";
     showBiography?: boolean;

@@ -68,7 +68,7 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
     name: '现代横排',
     subtitle: '横排 · 左开 · 现代精装',
     badge: '现代横排',
-    description: '现代书籍阅读习惯，左起横排吊线与流式行传，默认硬壳精装左开。',
+    description: '现代书籍阅读习惯，左起横排吊线与三列表格行传，默认硬壳精装左开。',
     layoutPatch: {
       lineageStyle: 'modern_double',
       bindingStyle: 'hardcover',
@@ -99,8 +99,9 @@ export const BOOK_STYLE_PRESETS: readonly BookStylePreset[] = [
       lineageTreeStyle: 'horizontal',
       lineageTreeVariant: 'style_1',
       lineageTreeGenerations: 6,
-      registerStyle: 'flow',
+      registerStyle: 'modern_table',
       registerDirection: 'horizontal',
+      generationTitleBorderStyle: 'none',
       showTreeSpouse: false,
       showBiography: true,
       biographyFields: [...ALL_BIOGRAPHY_FIELDS],
@@ -1020,6 +1021,11 @@ export const REGISTER_STYLE_OPTIONS: ReadonlyArray<{
     value: 'flow',
     label: '流式行传',
     description: '无五世横格限制，按阅读方向流式排版',
+  },
+  {
+    value: 'modern_table',
+    label: '三列表格',
+    description: '父亲谱名、本世谱名与行传三列细线表格',
   },
 ];
 

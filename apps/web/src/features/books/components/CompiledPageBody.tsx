@@ -653,6 +653,282 @@ export const CompiledPageBody: React.FC<{
     };
     const regTypo = resolveRegisterTypography(regLayoutSource, regPxPerMm);
 
+    if (body.variant === 'modern_horizontal_table') {
+      const plaqueStyleId = body.generationTitleBorderStyle ?? 'none';
+      return (
+        <div
+          data-register-variant="modern_horizontal_table"
+          className="w-full"
+          style={{
+            fontFamily: regTypo.bodyFontFamily,
+            fontSize: `${regTypo.bodyFontPx}px`,
+            lineHeight: regTypo.lineHeight,
+          }}
+        >
+          <table className="w-full table-fixed border-collapse border border-[#b8b2aa]">
+            <colgroup>
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '80%' }} />
+            </colgroup>
+            <thead>
+              {body.title && (
+                <tr>
+                  <th
+                    colSpan={3}
+                    className="border-b border-[#b8b2aa] px-3 py-2 text-center font-bold text-[#1c1815]"
+                    style={{
+                      fontFamily: regTypo.titleFontFamily,
+                      fontSize: `${regTypo.titleFontPx}px`,
+                    }}
+                  >
+                    {body.title}
+                    {body.genRangeLabel}
+                  </th>
+                </tr>
+              )}
+              <tr className="text-[#1c1815]">
+                <th
+                  className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-normal leading-tight"
+                  style={{
+                    fontFamily: regTypo.headingFontFamily,
+                    fontSize: `${regTypo.bodyFontPx}px`,
+                  }}
+                >
+                  父亲
+                  <br />
+                  谱名
+                </th>
+                <th
+                  className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-normal leading-tight"
+                  style={{
+                    fontFamily: regTypo.headingFontFamily,
+                    fontSize: `${regTypo.bodyFontPx}px`,
+                  }}
+                >
+                  本世
+                  <br />
+                  谱名
+                </th>
+                <th
+                  className="border-b border-[#b8b2aa] px-3 py-1.5 text-center font-normal tracking-[0.5em]"
+                  style={{
+                    fontFamily: regTypo.headingFontFamily,
+                    fontSize: `${regTypo.bodyFontPx}px`,
+                  }}
+                >
+                  行传
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {body.groups.map((group) => (
+                <React.Fragment key={group.key}>
+                  {group.branchHeader && (
+                    <tr>
+                      <td
+                        colSpan={3}
+                        className="border-b border-[#b8b2aa] px-3 py-1.5 text-center font-semibold tracking-widest text-[#7a2e22]"
+                        style={{
+                          fontFamily: regTypo.headingFontFamily,
+                          fontSize: `${regTypo.headingFontPx}px`,
+                        }}
+                      >
+                        {group.branchHeader}
+                      </td>
+                    </tr>
+                  )}
+                  <tr data-modern-table-gen-row={group.generation}>
+                    <td
+                      colSpan={3}
+                      className="border-b border-[#b8b2aa] px-3 py-1.5 text-center"
+                    >
+                      <div className="flex justify-center">
+                        <GenerationTitlePlaque
+                          styleId={plaqueStyleId}
+                          label={`第${group.chineseGenerationLabel}`}
+                          orientation="horizontal"
+                          size="sm"
+                          fontSizePx={regTypo.plaqueFontPx}
+                          fontFamily={regTypo.headingFontFamily}
+                          className={
+                            plaqueStyleId === 'none'
+                              ? '!font-bold !text-[#1c1815]'
+                              : ''
+                          }
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                  {group.entries.map((entry) => (
+                    <tr
+                      key={entry.id}
+                      data-modern-table-person-row={entry.id}
+                      className="align-top"
+                    >
+                      <td
+                        className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-bold text-[#1c1815] break-words"
+                        style={{
+                          fontFamily: regTypo.nameFontFamily,
+                          fontSize: `${regTypo.nameFontPx}px`,
+                        }}
+                      >
+                        {entry.fatherName || ''}
+                      </td>
+                      <td
+                        className="border-b border-r border-[#b8b2aa] px-1 py-1.5 text-center font-bold text-[#1c1815] break-words"
+                        style={{
+                          fontFamily: regTypo.nameFontFamily,
+                          fontSize: `${regTypo.nameFontPx}px`,
+                        }}
+                      >
+                        {entry.name}
+                      </td>
+                      <td
+                        className="border-b border-[#b8b2aa] px-2.5 py-1.5 text-left text-[#2c2724]"
+                        style={{
+                          fontFamily: regTypo.bodyFontFamily,
+                          fontSize: `${regTypo.bodyFontPx}px`,
+                          lineHeight: regTypo.lineHeight,
+                        }}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          {entry.avatarUrl && (
+                            <img
+                              src={entry.avatarUrl}
+                              alt={entry.name}
+                              className="h-12 w-10 shrink-0 rounded-[2px] border border-[#d6cfc7] object-cover mt-0.5"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            {entry.hasRenderedBio ? (
+                              <>
+                                <div className="whitespace-pre-line break-words">
+                                  {entry.bioSpans.map((seg, sIdx) =>
+                                    seg.isPageRef ? (
+                                      <span
+                                        key={sIdx}
+                                        data-inline-page-ref="1"
+                                        className="mx-0.5 text-[0.78em] font-normal text-[#5c544d] tabular-nums"
+                                      >
+                                        {seg.text}
+                                      </span>
+                                    ) : seg.bold ? (
+                                      <strong
+                                        key={sIdx}
+                                        className="font-bold text-[#1c1815]"
+                                      >
+                                        {seg.text}
+                                      </strong>
+                                    ) : (
+                                      <React.Fragment key={sIdx}>
+                                        {seg.text}
+                                      </React.Fragment>
+                                    ),
+                                  )}
+                                </div>
+                                {entry.secondaryKinshipNotes.length > 0 && (
+                                  <div className="text-[#6b635b]">
+                                    注：{entry.secondaryKinshipNotes.join('、')}
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {entry.fatherName && (
+                                  <div>
+                                    <strong className="font-bold">
+                                      {entry.fatherName}
+                                    </strong>
+                                    {entry.rank ? entry.rank : '之子'}
+                                    {entry.fatherCompactPageNo && (
+                                      <span
+                                        data-inline-page-ref="1"
+                                        className="ml-1 text-[0.78em] text-[#5c544d] tabular-nums"
+                                      >
+                                        P{entry.fatherCompactPageNo}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                {entry.spouseFallback && (
+                                  <div>
+                                    {entry.spouseFallback.prefix}{' '}
+                                    <strong className="font-bold text-[#1c1815]">
+                                      {entry.spouseFallback.names}
+                                    </strong>
+                                  </div>
+                                )}
+                                {(entry.sons.length > 0 ||
+                                  entry.daughters.length > 0) && (
+                                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                                    {entry.sons.length > 0 && (
+                                      <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                        <span>{entry.sonsCountLabel}</span>
+                                        {entry.sons.map((c, idx) => (
+                                          <span key={`son-${c.name}-${idx}`}>
+                                            <strong className="font-bold text-[#1c1815]">
+                                              {c.name}
+                                            </strong>
+                                            {c.annotation && (
+                                              <span className="ml-0.5 text-[#6b635b]">
+                                                （{c.annotation}）
+                                              </span>
+                                            )}
+                                            {c.compactPageNo && (
+                                              <span
+                                                data-inline-page-ref="1"
+                                                className="ml-0.5 text-[0.78em] text-[#5c544d] tabular-nums"
+                                              >
+                                                P{c.compactPageNo}
+                                              </span>
+                                            )}
+                                          </span>
+                                        ))}
+                                      </span>
+                                    )}
+                                    {entry.daughters.length > 0 && (
+                                      <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+                                        <span>{entry.daughtersCountLabel}</span>
+                                        {entry.daughters.map((c, idx) => (
+                                          <span key={`dau-${c.name}-${idx}`}>
+                                            <strong className="font-bold text-[#1c1815]">
+                                              {c.name}
+                                            </strong>
+                                            {c.annotation && (
+                                              <span className="ml-0.5 text-[#6b635b]">
+                                                （{c.annotation}）
+                                              </span>
+                                            )}
+                                            {c.compactPageNo && (
+                                              <span
+                                                data-inline-page-ref="1"
+                                                className="ml-0.5 text-[0.78em] text-[#5c544d] tabular-nums"
+                                              >
+                                                P{c.compactPageNo}
+                                              </span>
+                                            )}
+                                          </span>
+                                        ))}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
     if (body.variant === 'modern_horizontal_flow') {
       return (
         <div

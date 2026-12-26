@@ -232,7 +232,7 @@ describe('bookPageScene: buildPageRenderScene IR', () => {
 
     expect(tableScene.body.kind).toBe('lineage_table');
     if (tableScene.body.kind === 'lineage_table') {
-      expect(tableScene.body.variant).toBe('modern_horizontal_flow');
+      expect(tableScene.body.variant).toBe('modern_horizontal_table');
       expect(tableScene.body.title).toBe('');
       expect(tableScene.body.genRangeLabel).toBe('');
       // ADR-0141: preserves exact entry order without in-page generation re-sorting

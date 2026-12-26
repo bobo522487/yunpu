@@ -4,7 +4,7 @@ import type {
   CompiledPage,
   VerticalCrossPageBus,
 } from '../types';
-import { resolveDiaoxianSpouseItems } from './bookPageScene';
+import { resolveDiaoxianSpouseItems } from './bookSpouseFormat';
 import { formatCompactPageNo } from './bookTypesettingSpec';
 
 export type { VerticalCrossPageBus };
@@ -49,10 +49,8 @@ export function resolveCrossPageBusSpan(params: {
   return { startX, endX };
 }
 
-/** 欧式世系图纯汉字世数标签（不带「第」字，ADR-0186 Q8）。 */
-export function formatEulerGenerationLabel(gen: number): string {
-  return `${toChineseNumeral(gen)}世`;
-}
+/** 欧式世系图纯汉字世数标签（不带「第」字，ADR-0186 Q8，复用 eulerRegisterLayout 单一实现）。 */
+export { formatEulerGenerationLabel } from './eulerRegisterLayout';
 
 /** 确定性分支横梁 Y 坐标（Web 与 PDF 共享，保证跨页对开像素齐平）。 */
 export function computeEulerTierMidY(

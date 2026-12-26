@@ -42,10 +42,9 @@ import {
   type RegisterLayoutKind,
 } from './lineageStyleStrategy';
 import {
-  type DiaoxianSpouseItem,
   formatDiaoxianSpouseCaption,
   formatSpouseFallbackLine,
-  parseLegacySpousesTextToItems,
+  resolveDiaoxianSpouseItems,
 } from './bookSpouseFormat';
 import { normalizeVerticalArticleImageHtml } from './bookArticleBlocks';
 import {
@@ -266,19 +265,7 @@ export function buildDiaoxianSpouseCaptionForNode(
     : undefined;
 }
 
-export function resolveDiaoxianSpouseItems(
-  person: {
-    spouses?: ReadonlyArray<DiaoxianSpouseItem>;
-    spousesText?: string;
-  },
-  showTreeSpouse: boolean,
-): DiaoxianSpouseItem[] {
-  if (!showTreeSpouse) return [];
-  if (person.spouses && person.spouses.length > 0) {
-    return person.spouses.filter((item) => Boolean(item.name?.trim()));
-  }
-  return parseLegacySpousesTextToItems(person.spousesText);
-}
+export { resolveDiaoxianSpouseItems };
 
 export function buildPageRenderScene(options: {
   page: CompiledPage;

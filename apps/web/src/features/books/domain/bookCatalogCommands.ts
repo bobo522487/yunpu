@@ -334,8 +334,8 @@ export function applyBookCatalogCommand(
         sections: appendNodesToVolume(
           sections,
           volumeId,
-          [command.node],
           command.chapterId,
+          [command.node],
         ),
         changed: true,
       };

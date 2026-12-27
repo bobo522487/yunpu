@@ -1,3 +1,4 @@
+import { resolveArticleEffectiveLayout } from './bookArticleLayoutOverride';
 import {
   BOOK_DISPLAY_LIST_VERSION,
   type BookDisplayList,

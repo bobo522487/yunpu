@@ -19,14 +19,10 @@ import {
   resolveFocusedCanvasPages,
   shouldMountFlowPage,
 } from '../domain/bookFocusedCanvas';
-import type { BookRecord } from '../types';
+import type { ArticleLayoutOverride, BookRecord } from '../types';
 
 function makeBookWithArticle(
-  override?: BookRecord['sections']['body']['items'][number] extends infer T
-    ? T extends { nodeType: 'article' }
-      ? T['layoutOverride']
-      : never
-    : never,
+  override?: ArticleLayoutOverride,
   enabledFixedPages: BookRecord['sections']['enabledFixedPages'] = ['cover'],
 ): BookRecord {
   const base = createEmptyBookSections({ enabledFixedPages });
@@ -41,6 +37,7 @@ function makeBookWithArticle(
     sections: {
       ...base,
       body: {
+        ...base.body,
         items: [
           {
             id: 'art-node-1',

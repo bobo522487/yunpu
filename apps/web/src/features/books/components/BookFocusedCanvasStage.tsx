@@ -305,9 +305,9 @@ export const BookFocusedCanvasStage: React.FC<BookFocusedCanvasStageProps> = ({
         <BookCanvasFloatingBar
           readerState={{
             ...readerToolbarState,
-            zoomPercent: useContinuousFlow
+            zoomPct: useContinuousFlow
               ? Math.round(flowZoomScale * 100)
-              : readerToolbarState.zoomPercent,
+              : readerToolbarState.zoomPct,
             currentPageNumber: clampedSubIndex + 1,
             totalPages: focusedSlice.pages.length,
           }}
